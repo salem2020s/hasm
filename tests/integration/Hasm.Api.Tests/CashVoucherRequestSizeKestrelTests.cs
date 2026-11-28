@@ -3,8 +3,7 @@ namespace Hasm.Api.Tests;
 /// <summary>
 /// Review L4 (iv) of PR 247: the request-size limits of the cash voucher routes are ENFORCED by the real Kestrel server, not only declared (the in-memory test server answers 400 and does not show it). The real
 /// application is hosted on a loopback Kestrel port with every request admitted (<see cref="RealKestrelHost"/>), so a request reaches the endpoint, where the limit applies: create and update carry the 512 KiB
-/// limit of a document body, cancel the 16 KiB limit of action routes (<c>RequestLimits.Action</c>). One byte over the limit is answered 413; a body exactly at the limit is not refused for its size.
-/// <c>submit</c> binds NO body: the server never reads one, so no size refusal can be observed for it; its declared 16 KiB limit is pinned by the completeness test <c>RequestSizeLimitTests</c>.
+/// limit of a document body, submit and cancel the 16 KiB limit of action routes (<c>RequestLimits.Action</c>). One byte over the limit is answered 413; a body exactly at the limit is not refused for its size.
 /// </summary>
 public sealed class CashVoucherRequestSizeKestrelTests(CashVoucherRequestSizeKestrelTests.AdmittedServer admitted) : IClassFixture<CashVoucherRequestSizeKestrelTests.AdmittedServer>
 {
@@ -18,8 +17,18 @@ public sealed class CashVoucherRequestSizeKestrelTests(CashVoucherRequestSizeKes
     private const string Root = "/api/v1/company/cash-vouchers";
     private const int Document = 512 * 1024, Action = 16 * 1024;
 
-    /// <summary>Every voucher route that BINDS a body, with its method and its limit (the route list is pinned by <c>CashVoucherUnitTests</c>; submit binds none).</summary>
+    /// <summary>Every body-accepting voucher route with its method and its limit (there is no other one: the route list is pinned by <c>CashVoucherUnitTests</c>).</summary>
     public static TheoryData<string, string, int> Routes => new()
+    {
+        { "POST", Root, Document },
+        { "PUT", Root + "/{0}", Document },
+        { "POST", Root + "/{0}/submit", Action },
+        { "POST", Root + "/{0}/cancel", Action },
+    };
+
+    /// <summary>The routes that BIND a request body: Kestrel enforces a limit only when the body is read, so the submit route (a state transition that binds no body, limit declared and pinned by <c>RequestSizeLimitTests</c>)
+    /// never answers 413 and is covered by the at-limit test only.</summary>
+    public static TheoryData<string, string, int> BodyBindingRoutes => new()
     {
         { "POST", Root, Document },
         { "PUT", Root + "/{0}", Document },
@@ -35,7 +44,7 @@ public sealed class CashVoucherRequestSizeKestrelTests(CashVoucherRequestSizeKes
         return prefix + new string('x', bytes - prefix.Length - suffix.Length) + suffix;
     }
 
-    [Theory, MemberData(nameof(Routes))]
+    [Theory, MemberData(nameof(BodyBindingRoutes))]
     public async Task One_byte_over_the_limit_of_a_voucher_route_is_refused_413_by_Kestrel(string method, string route, int limit)
     {
         Assert.Equal(413, await server.PostStatus(Path(route), Body(limit + 1), method: method));

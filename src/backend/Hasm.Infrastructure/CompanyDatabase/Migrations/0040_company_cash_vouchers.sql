@@ -83,7 +83,9 @@ CREATE TABLE t_ba09cd09 (
     c_3b2a326e timestamptz NOT NULL,
     CONSTRAINT k_eaac3421 PRIMARY KEY (c_7822f105),
     CONSTRAINT k_95f3d008 FOREIGN KEY (c_abddc114) REFERENCES t_05fb4037 (c_9d4a288c),
-    CONSTRAINT k_5f734d93 CHECK (c_351c5cdd BETWEEN 1 AND 30 AND c_bbe96a4d BETWEEN 1 AND 9 AND (c_c9bb8a25 IS NULL OR c_c9bb8a25 BETWEEN 1 AND 9) AND c_e2361087 > 0)
+    -- written as a flat list of comparisons (no BETWEEN): a BETWEEN at the HEAD of an AND chain is printed nested by PostgreSQL and flattened when a dump is restored, so the constraint text would differ after a restore
+    CONSTRAINT k_5f734d93 CHECK (c_e2361087 > 0 AND c_351c5cdd >= 1 AND c_351c5cdd <= 30 AND c_bbe96a4d >= 1 AND c_bbe96a4d <= 9
+        AND (c_c9bb8a25 IS NULL OR (c_c9bb8a25 >= 1 AND c_c9bb8a25 <= 9)))
 );
 CREATE UNIQUE INDEX k_4e5dee0c ON t_ba09cd09 (c_abddc114, c_e2361087);
 

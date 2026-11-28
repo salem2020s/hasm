@@ -110,7 +110,9 @@ CREATE TABLE {{CashVoucherEvent}} (
     {{CashVoucherEvent.AtUtc}} timestamptz NOT NULL,
     CONSTRAINT {{CashVoucherEvent.Pk}} PRIMARY KEY ({{CashVoucherEvent.Id}}),
     CONSTRAINT {{CashVoucherEvent.FkVoucher}} FOREIGN KEY ({{CashVoucherEvent.VoucherId}}) REFERENCES {{CashVoucher}} ({{CashVoucher.Id}}),
-    CONSTRAINT {{CashVoucherEvent.CkValues}} CHECK ({{CashVoucherEvent.Kind}} BETWEEN 1 AND 30 AND {{CashVoucherEvent.ToStatus}} BETWEEN 1 AND 9 AND ({{CashVoucherEvent.FromStatus}} IS NULL OR {{CashVoucherEvent.FromStatus}} BETWEEN 1 AND 9) AND {{CashVoucherEvent.Revision}} > 0)
+    -- written as a flat list of comparisons (no BETWEEN): a BETWEEN at the HEAD of an AND chain is printed nested by PostgreSQL and flattened when a dump is restored, so the constraint text would differ after a restore
+    CONSTRAINT {{CashVoucherEvent.CkValues}} CHECK ({{CashVoucherEvent.Revision}} > 0 AND {{CashVoucherEvent.Kind}} >= 1 AND {{CashVoucherEvent.Kind}} <= 30 AND {{CashVoucherEvent.ToStatus}} >= 1 AND {{CashVoucherEvent.ToStatus}} <= 9
+        AND ({{CashVoucherEvent.FromStatus}} IS NULL OR ({{CashVoucherEvent.FromStatus}} >= 1 AND {{CashVoucherEvent.FromStatus}} <= 9)))
 );
 CREATE UNIQUE INDEX {{CashVoucherEvent.UqRevision}} ON {{CashVoucherEvent}} ({{CashVoucherEvent.VoucherId}}, {{CashVoucherEvent.Revision}});
 

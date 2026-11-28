@@ -69,8 +69,7 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
         Assert.Equal(21, after.Keys.Except(before.Keys).Count(k => k.StartsWith("function ")));
     }
 
-    /// <summary>The CHECK constraints (of other migrations) whose printed text changes in a dump and restore: PostgreSQL re-parses the expression. None belongs to migration 0035. Pinned by review L4.
-    /// The CHECK of the cash voucher event table (company migration 0040: its BETWEEN ranges are printed expanded after a restore) joined the list with that migration; as for every entry, its validity and deferrability must stay identical.</summary>
+    /// <summary>The CHECK constraints (all of earlier migrations) whose printed text changes in a dump and restore: PostgreSQL re-parses the expression. None belongs to migration 0035. Pinned by review L4.</summary>
     private static readonly string[] CosmeticCheckDifferences = [
         "constraint t_28e40627.k_d6ad16bf",
         "constraint t_3069b85b.k_d070c05a",
@@ -82,7 +81,6 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
         "constraint t_a8b39266.k_5d1e394e",
         "constraint t_b6491d4d.k_2e340a81",
         "constraint t_b9231a6b.k_851f3da2",
-        $"constraint {CompanySchema.CashVoucherEvent.Table}.{CompanySchema.CashVoucherEvent.CkValues}",
         "constraint t_c0e5f7b5.k_85514d93",
         "constraint t_f3158869.k_eb8d49c6",
     ];
