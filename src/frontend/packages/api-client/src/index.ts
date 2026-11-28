@@ -234,6 +234,28 @@ export interface CashAccountsResponse {
 }
 export interface CashGlCandidates { accounts: CashAccountGl[]; total: number }
 
+/** Cash vouchers (Phase 3.14 S2a backend, no posting): states draft, submitted, cancelled only. No number, approver or journal exists (D-214). `revision` is sent as If-Match; the server enforces every rule. */
+export type CashDocStatus = "draft" | "submitted" | "cancelled";
+export interface CashDocEvent { kind: number; fromStatus: CashDocStatus | null; toStatus: CashDocStatus; revision: number; actorUserId: string; reason: string | null; atUtc: string }
+export type CashVoucherKind = "receipt" | "payment";
+export interface CashVoucherLine { lineNo: number; accountId: string; amount: number; description: string | null }
+export interface CashVoucher {
+  id: string; kind: CashVoucherKind; cashAccountId: string; branchId: string; currency: string; voucherDate: string; partyId: string | null; reference: string | null; note: string | null; status: CashDocStatus;
+  total: number; submittedBy: string | null; updatedBy: string; revision: number; createdBy: string; createdAtUtc: string; updatedAtUtc: string; replayed: boolean; lines: CashVoucherLine[]; events: CashDocEvent[];
+}
+export interface CashVoucherLineInput { accountId: string | null; amount: number | null; description: string | null }
+/** On create `kind`, `cashAccountId` and `idempotencyKey` are required; on update they are omitted or unchanged. The branch and the currency are the cash account's and are never sent. */
+export interface CashVoucherInput { kind?: CashVoucherKind; cashAccountId?: string; voucherDate: string | null; partyId: string | null; reference: string | null; note: string | null; idempotencyKey?: string; lines: CashVoucherLineInput[] }
+export interface CashVoucherQuery { status?: CashDocStatus; kind?: CashVoucherKind; cashAccountId?: string; branchId?: string; limit?: number; offset?: number }
+
+/** Cash transfers (Phase 3.14 S3a backend, no posting): one amount between two cash or bank accounts of the same branch. Same states and conventions as vouchers. */
+export interface CashTransfer {
+  id: string; fromAccountId: string; toAccountId: string; branchId: string; currency: string; transferDate: string; amount: number; reference: string | null; note: string | null; status: CashDocStatus;
+  submittedBy: string | null; updatedBy: string; revision: number; createdBy: string; createdAtUtc: string; updatedAtUtc: string; replayed: boolean; events: CashDocEvent[];
+}
+export interface CashTransferInput { fromAccountId?: string; toAccountId?: string; transferDate: string | null; amount: number | null; reference: string | null; note: string | null; idempotencyKey?: string }
+export interface CashTransferQuery { status?: CashDocStatus; cashAccountId?: string; branchId?: string; limit?: number; offset?: number }
+
 export type FiscalPeriodStatus = "open" | "soft_closed" | "final_closed";
 export interface FiscalPeriod {
   id: string;
@@ -924,6 +946,13 @@ async function lookupByIds<T>(ids: readonly string[], fetchBatch: (batch: string
   return (await Promise.all(batches.map(fetchBatch))).flat();
 }
 
+function cashDocQuery(q: object): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "") p.set(k, String(v));
+  const text = p.toString();
+  return text ? `?${text}` : "";
+}
+
 /** Typed HTTP client for the HASM Backend API. It never talks to the database. */
 export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...args) => fetch(...args), options: ApiClientOptions = {}) {
   const root = baseUrl.replace(/\/+$/, "");
@@ -1086,6 +1115,19 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     /** The FULL number (audited on the server; needs the sensitive permission on the branch). Keep it in memory only and for as short a time as possible. */
     revealCashAccountNumber: (id: string) => get<{ accountNumber: string }>(`/api/v1/company/cash-accounts/${enc(id)}/account-number`),
     listCashGlCandidates: (search: string, limit = 20) => get<CashGlCandidates>(`/api/v1/company/cash-accounts/gl-candidates?limit=${limit}${search.trim() ? `&search=${enc(search.trim())}` : ""}`),
+    // Cash vouchers and cash transfers (Phase 3.14 S4a): no delete, approve, reject, number, journal or withdraw exists on the server (D-214). Changes carry the revision as If-Match; create carries an idempotency key.
+    listCashVouchers: (q: CashVoucherQuery = {}) => get<{ vouchers: CashVoucher[] }>(`/api/v1/company/cash-vouchers${cashDocQuery(q)}`),
+    getCashVoucher: (id: string) => get<CashVoucher>(`/api/v1/company/cash-vouchers/${enc(id)}`),
+    createCashVoucher: (input: CashVoucherInput) => request<CashVoucher>("POST", "/api/v1/company/cash-vouchers", { body: input }),
+    updateCashVoucher: (id: string, input: CashVoucherInput, revision: number) => request<CashVoucher>("PUT", `/api/v1/company/cash-vouchers/${enc(id)}`, { body: input, ifMatch: revision }),
+    submitCashVoucher: (id: string, revision: number) => request<CashVoucher>("POST", `/api/v1/company/cash-vouchers/${enc(id)}/submit`, { ifMatch: revision }),
+    cancelCashVoucher: (id: string, reason: string, revision: number) => request<CashVoucher>("POST", `/api/v1/company/cash-vouchers/${enc(id)}/cancel`, { body: { reason }, ifMatch: revision }),
+    listCashTransfers: (q: CashTransferQuery = {}) => get<{ transfers: CashTransfer[] }>(`/api/v1/company/cash-transfers${cashDocQuery(q)}`),
+    getCashTransfer: (id: string) => get<CashTransfer>(`/api/v1/company/cash-transfers/${enc(id)}`),
+    createCashTransfer: (input: CashTransferInput) => request<CashTransfer>("POST", "/api/v1/company/cash-transfers", { body: input }),
+    updateCashTransfer: (id: string, input: CashTransferInput, revision: number) => request<CashTransfer>("PUT", `/api/v1/company/cash-transfers/${enc(id)}`, { body: input, ifMatch: revision }),
+    submitCashTransfer: (id: string, revision: number) => request<CashTransfer>("POST", `/api/v1/company/cash-transfers/${enc(id)}/submit`, { ifMatch: revision }),
+    cancelCashTransfer: (id: string, reason: string, revision: number) => request<CashTransfer>("POST", `/api/v1/company/cash-transfers/${enc(id)}/cancel`, { body: { reason }, ifMatch: revision }),
     // Warehouse management (Phase 3.1C). Same conventions as branches: the warehouse revision is sent as If-Match; the server enforces every rule.
     listWarehouses: () => get<WarehousesResponse>("/api/v1/company/warehouses"),
     getWarehouse: (id: string) => get<Warehouse>(`/api/v1/company/warehouses/${enc(id)}`),
