@@ -1,7 +1,7 @@
 import { createApiClient, type ApiClient, type SessionGate } from "@hasm/api-client";
 import { AccountingIcon, AppShell, CascadingMenu, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, useI18n, type MenuItem } from "@hasm/ui";
 import "@hasm/ui/src/tokens.css";
-import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 // Official branding assets, used unmodified (see assets/branding/BRANDING.md).
 import markUrl from "../../../../../assets/branding/hasm-mark.png";
 import { AuthProvider, createSessionBridge, useAuth, type SessionBridge } from "./auth";
@@ -50,7 +50,7 @@ import { CurrenciesPage } from "./pages/Currencies";
 import { HistoryPage } from "./pages/History";
 import { HomePage } from "./pages/Home";
 import { LoginPage } from "./pages/Login";
-import { CompanyDetailsPage } from "./pages/CompanyDetails";
+import { CompanyDetailsPage, DETAILS_PATH, GENERAL_PATH } from "./pages/CompanyDetails";
 import { navigate, useRoute } from "./router";
 import { UnsavedProvider, useUnsaved } from "./unsaved";
 import "./app.css";
@@ -208,7 +208,16 @@ function Shell() {
   }, [t, auth, locale]);
 
   // Move focus to the new page content on navigation (keyboard and screen-reader users).
-  useEffect(() => { document.getElementById("content")?.focus({ preventScroll: true }); }, [route]);
+  // Exception: switching between the tabs of one screen (Company Details <-> General Settings) while a tab has focus keeps focus on that tab, so the
+  // shared Tabs keyboard navigation (which focuses synchronously in the key event) is not pulled away by the route change.
+  const previousRoute = useRef(route);
+  useEffect(() => {
+    const before = previousRoute.current;
+    previousRoute.current = route;
+    const sameScreenTabs = before !== route && [before, route].every((r) => r === DETAILS_PATH || r === GENERAL_PATH);
+    if (sameScreenTabs && document.activeElement?.getAttribute("role") === "tab") return;
+    document.getElementById("content")?.focus({ preventScroll: true });
+  }, [route]);
 
   // Old Profile / Settings routes redirect (replace, so Back does not bounce) to the unified page.
   useEffect(() => { const to = REDIRECTS[route]; if (to) window.location.replace(`#${to}`); }, [route]);

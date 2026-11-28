@@ -137,7 +137,7 @@ describe("unsaved-changes safeguard", () => {
     renderApp(dirtyClient());
     await go("#/company/details");
     await screen.findByLabelText("المدينة");
-    const hiddenPanel = document.getElementById("panel-settings")!;
+    const hiddenPanel = screen.getAllByRole("tabpanel", { hidden: true })[1];
     expect(hiddenPanel).toHaveAttribute("hidden");
     expect(hiddenPanel).toHaveAttribute("inert");
     for (let i = 0; i < 60; i++) { await userEvent.tab(); expect(hiddenPanel.contains(document.activeElement)).toBe(false); }
@@ -256,6 +256,26 @@ describe("unified Company Details & Settings page", () => {
     expect(await screen.findByTestId("forbidden")).toBeInTheDocument();
     expect(client.getProfile).not.toHaveBeenCalled();
     expect(client.getSettings).not.toHaveBeenCalled();
+  });
+
+  it("keyboard tab moves focus synchronously in the key event (no animation frame) and Home/End work", async () => {
+    const raf = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", raf);
+    try {
+      renderApp(signedIn({ getProfile: vi.fn().mockResolvedValue(profileResp()), getSettings: vi.fn().mockResolvedValue(settingsResp()) }));
+      await go("#/company/details");
+      await screen.findByLabelText("المدينة");
+      raf.mockClear();
+      const details = screen.getByRole("tab", { name: /بيانات الشركة/ });
+      details.focus();
+      fireEvent.keyDown(details, { key: "End" });
+      expect(screen.getByRole("tab", { name: /الإعدادات العامة/ })).toHaveFocus(); // same tick: no waitFor
+      await waitFor(() => expect(window.location.hash).toBe("#/company/details/general"));
+      fireEvent.keyDown(document.activeElement!, { key: "Home" });
+      expect(screen.getByRole("tab", { name: /بيانات الشركة/ })).toHaveFocus();
+      await waitFor(() => expect(window.location.hash).toBe("#/company/details"));
+      expect(raf).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("is keyboard operable (arrow keys move between tabs) and switches to English LTR keeping the route and edits", async () => {

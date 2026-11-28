@@ -1,5 +1,5 @@
-import { useI18n } from "@hasm/ui";
-import { useCallback, useState, type KeyboardEvent } from "react";
+import { Tabs, useI18n } from "@hasm/ui";
+import { useCallback, useState } from "react";
 import { useAuth } from "../auth";
 import { PageHeader } from "../components";
 import { useReportUnsaved } from "../unsaved";
@@ -33,42 +33,24 @@ export function CompanyDetailsPage() {
   useReportUnsaved("profile", dirty.profile, t("details.tab_details"));
   useReportUnsaved("settings", dirty.settings, t("details.tab_settings"));
 
-  const go = (tab: Tab) => navigate(tab === "settings" ? GENERAL_PATH : DETAILS_PATH);
-  const onKey = (e: KeyboardEvent) => {
-    if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
-      e.preventDefault();
-      const next: Tab = e.key === "Home" ? "profile" : e.key === "End" ? "settings" : active === "profile" ? "settings" : "profile";
-      go(next);
-      requestAnimationFrame(() => document.getElementById(`tab-${next}`)?.focus());
-    }
-  };
-  const tab = (id: Tab, label: string) => (
-    <button type="button" role="tab" id={`tab-${id}`} aria-selected={active === id} aria-controls={`panel-${id}`} tabIndex={active === id ? 0 : -1}
-      className={`tab${active === id ? " is-active" : ""}`} onClick={() => go(id)} onKeyDown={onKey}>
-      {label}
-      {dirty[id] && <><span className="tab-dot" aria-hidden="true" /><span className="visually-hidden"> ({t("details.unsaved")})</span></>}
-    </button>
-  );
+  const go = (tab: string) => navigate(tab === "settings" ? GENERAL_PATH : DETAILS_PATH);
+  const profile = <ProfilePage embedded onDirty={onProfileDirty} />;
+  const settings = <SettingsPage embedded onDirty={onSettingsDirty} />;
 
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={t("details.title")} description={t("details.subtitle")} />
-      {canProfile && canSettings && (
-        <div role="tablist" aria-label={t("details.title")} className="tabs">
-          {tab("profile", t("details.tab_details"))}
-          {tab("settings", t("details.tab_settings"))}
-        </div>
-      )}
-      {canProfile && (
-        <div role="tabpanel" id="panel-profile" aria-labelledby={canSettings ? "tab-profile" : "page-title"} hidden={active !== "profile"} inert={active !== "profile"} className="tab-panel">
-          <ProfilePage embedded onDirty={onProfileDirty} />
-        </div>
-      )}
-      {canSettings && (
-        <div role="tabpanel" id="panel-settings" aria-labelledby={canProfile ? "tab-settings" : "page-title"} hidden={active !== "settings"} inert={active !== "settings"} className="tab-panel">
-          <SettingsPage embedded onDirty={onSettingsDirty} />
-        </div>
-      )}
+      {canProfile && canSettings ? (
+        // The shared Tabs (packages/ui): controlled by the route, both panels stay mounted (hidden + inert), keyboard focus moves synchronously in the key event.
+        <Tabs label={t("details.title")} value={active} onChange={go} tabs={[
+          { id: "profile", label: t("details.tab_details"), dirty: dirty.profile, content: profile },
+          { id: "settings", label: t("details.tab_settings"), dirty: dirty.settings, content: settings },
+        ]} />
+      ) : canProfile ? (
+        <div className="tab-panel">{profile}</div>
+      ) : canSettings ? (
+        <div className="tab-panel">{settings}</div>
+      ) : null}
     </section>
   );
 }
