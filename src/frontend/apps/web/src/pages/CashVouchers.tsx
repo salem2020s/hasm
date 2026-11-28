@@ -1,0 +1,444 @@
+import { ApiError, type Account, type CashDocStatus, type CashVoucher, type CashVoucherInput, type CashVoucherKind, type PartyRole } from "@hasm/api-client";
+import { Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useAuth } from "../auth";
+import { Banner, Card, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
+import { useDisplayFormat } from "../useDisplayFormat";
+import { parsePositiveDecimal } from "../numberInput";
+import { useReportUnsaved, useUnsaved } from "../unsaved";
+import { localName } from "../ledgerCommon";
+import { CancelDialog, DATE_SHAPE, EventsTable, StatusChip, blankToNull, newKey, shortId, showDate, showMoney, todayIso, useCashLabels, useCashLookups, useCreateKey, type CashLookups } from "./cashDocs";
+import { cashAccountName } from "./CashAccounts";
+
+/**
+ * Cash receipt and payment vouchers (Phase 3.14 slice S4a over the S2a backend). ONE implementation for the Web app and the Windows Desktop app. The server decides everything again (branch RBAC, the active account and
+ * base-currency rules, the counter-account rules, optimistic concurrency by If-Match, idempotent creation, PostgreSQL guards); this screen validates for convenience and shows or hides controls from the caller's grants.
+ * States: draft, submitted, cancelled ONLY. There is no approval, number, journal entry or balance here (D-214 keeps cash posting closed) and none is offered. A submitted voucher can only be cancelled, with a reason.
+ */
+type Editor = { mode: "new" } | { mode: "open"; voucher: CashVoucher };
+const PAGE = 100;
+const MAX_LINES = 499;
+const P = "company.cashvouchers";
+
+interface LineForm { key: string; accountId: string; amount: string; description: string }
+interface Form { kind: CashVoucherKind; cashAccountId: string; date: string; party: { id: string; label: string } | null; reference: string; note: string; lines: LineForm[] }
+const blankLine = (): LineForm => ({ key: newKey(), accountId: "", amount: "", description: "" });
+const toForm = (v: CashVoucher | null): Form => v
+  ? { kind: v.kind, cashAccountId: v.cashAccountId, date: v.voucherDate, party: v.partyId ? { id: v.partyId, label: shortId(v.partyId) } : null, reference: v.reference ?? "", note: v.note ?? "",
+      lines: v.lines.map((l) => ({ key: newKey(), accountId: l.accountId, amount: String(l.amount), description: l.description ?? "" })) }
+  : { kind: "receipt", cashAccountId: "", date: todayIso(), party: null, reference: "", note: "", lines: [blankLine()] };
+const signature = (f: Form) => JSON.stringify({ ...f, party: f.party?.id ?? null, lines: f.lines.map(({ accountId, amount, description }) => ({ accountId, amount, description })) });
+
+export function CashVouchersPage() {
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
+  const auth = useAuth();
+  const { guard } = useUnsaved();
+  const { format } = useDisplayFormat();
+  const lookups = useCashLookups();
+  const labels = useCashLabels(lookups);
+  const [items, setItems] = useState<CashVoucher[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [status, setStatus] = useState<"all" | CashDocStatus>("all");
+  const [kind, setKind] = useState<"all" | CashVoucherKind>("all");
+  const [account, setAccount] = useState("all");
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const query = useMemo(() => ({ status: status === "all" ? undefined : status, kind: kind === "all" ? undefined : kind, cashAccountId: account === "all" ? undefined : account }), [status, kind, account]);
+  const load = useCallback(async () => {
+    try {
+      const r = await auth.api.listCashVouchers({ ...query, limit: PAGE });
+      setItems(r.vouchers); setHasMore(r.vouchers.length >= PAGE); setLoadError(null);
+    } catch (e) {
+      if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "cashd.error."));
+    }
+  }, [auth.api, auth.handleError, query]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function more() {
+    try {
+      const r = await auth.api.listCashVouchers({ ...query, limit: PAGE, offset: items?.length ?? 0 });
+      setItems((cur) => [...(cur ?? []), ...r.vouchers.filter((v) => !(cur ?? []).some((c) => c.id === v.id))]); setHasMore(r.vouchers.length >= PAGE);
+    } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "cashd.error.")); }
+  }
+
+  if (loadError && !items) return <Banner kind="error">{loadError}</Banner>;
+  if (!items || !lookups) return <Loading />;
+
+  const creatable = creatableAccounts(lookups, auth.canOnBranch);
+  const canNew = auth.canAny(`${P}.create`);
+  const minor = lookups.minor;
+
+  function openEditor(next: Editor) { guard(() => { setNotice(null); setEditor(next); }); }
+  function changed(v: CashVoucher) { setItems((cur) => (cur ?? []).some((c) => c.id === v.id) ? (cur ?? []).map((c) => (c.id === v.id ? v : c)) : [v, ...(cur ?? [])]); }
+
+  return (
+    <section aria-labelledby="page-title">
+      <PageHeader
+        title={t("cashv.title")}
+        description={t("cashv.subtitle")}
+        actions={canNew && <button type="button" className="primary" disabled={creatable.length === 0} onClick={() => openEditor({ mode: "new" })}>{t("cashv.new")}</button>}
+      />
+      {lookups.denied && <Banner kind="warning" testId="lookup-denied">{t("cashd.lookup_denied")}</Banner>}
+      {loadError && <Banner kind="error">{loadError}</Banner>}
+      {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
+
+      <Card title={t("cashv.list")}>
+        <div className="toolbar">
+          <Field id="cv-f-status" label={t("cashd.filter_status")}>
+            {(aria) => (
+              <select {...aria} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+                <option value="all">{t("cashd.filter_all")}</option>
+                {(["draft", "submitted", "cancelled"] as const).map((s) => <option key={s} value={s}>{t(`cashd.status.${s}`)}</option>)}
+              </select>
+            )}
+          </Field>
+          <Field id="cv-f-kind" label={t("cashv.filter_kind")}>
+            {(aria) => (
+              <select {...aria} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+                <option value="all">{t("cashv.filter_kind_all")}</option>
+                <option value="receipt">{t("cashv.kind.receipt")}</option>
+                <option value="payment">{t("cashv.kind.payment")}</option>
+              </select>
+            )}
+          </Field>
+          <Field id="cv-f-account" label={t("cashd.filter_account")}>
+            {(aria) => (
+              <select {...aria} value={account} onChange={(e) => setAccount(e.target.value)}>
+                <option value="all">{t("cashd.filter_account_all")}</option>
+                {lookups.accounts.map((a) => <option key={a.id} value={a.id}>{labels.account(a.id)}</option>)}
+              </select>
+            )}
+          </Field>
+        </div>
+        <div className="table-wrap">
+          <table className="data-table">
+            <caption className="visually-hidden">{t("cashv.list")}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("cashv.col.date")}</th><th scope="col">{t("cashv.col.kind")}</th><th scope="col">{t("cashv.col.account")}</th><th scope="col">{t("cashv.col.reference")}</th>
+                <th scope="col">{t("cashv.col.total")}</th><th scope="col">{t("cashd.status")}</th><th scope="col">{t("cashd.actions")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.length === 0 && <tr><td colSpan={7}>{status === "all" && kind === "all" && account === "all" ? t("cashv.none") : t("cashv.none_filtered")}</td></tr>}
+              {items.map((v) => (
+                <tr key={v.id} data-testid={`cv-${v.id}`}>
+                  <td><bdi dir="ltr">{showDate(v.voucherDate, format)}</bdi></td>
+                  <td>{t(`cashv.kind.${v.kind}`)}</td>
+                  <td><bdi>{labels.account(v.cashAccountId)}</bdi></td>
+                  <td>{v.reference ? <bdi>{v.reference}</bdi> : "—"}</td>
+                  <td className="num"><bdi dir="ltr">{showMoney(v.total, v.currency, format, minor)}</bdi></td>
+                  <td><StatusChip status={v.status} /></td>
+                  <td><button type="button" onClick={() => openEditor({ mode: "open", voucher: v })}>{v.status === "draft" && auth.canOnBranch(`${P}.update`, v.branchId) ? t("cashd.edit") : t("cashd.view")}</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {hasMore && <div className="actions"><button type="button" onClick={() => void more()}>{t("cashd.reload_more")}</button></div>}
+      </Card>
+
+      {editor && (
+        <VoucherForm
+          key={editor.mode === "open" ? editor.voucher.id : "new"}
+          initial={editor.mode === "open" ? editor.voucher : null}
+          lookups={lookups}
+          onClose={() => guard(() => setEditor(null))}
+          onChanged={changed}
+          onCreated={(v, message) => { changed(v); setNotice(message); setEditor({ mode: "open", voucher: v }); }}
+          onNotice={setNotice}
+        />
+      )}
+    </section>
+  );
+}
+
+/** Active cash and bank accounts of an active branch where the caller holds the create permission (the server decides again). */
+function creatableAccounts(lookups: CashLookups, canOnBranch: (p: string, b: string) => boolean) {
+  const active = new Set(lookups.branches.filter((b) => b.isActive).map((b) => b.id));
+  return lookups.accounts.filter((a) => a.isActive && active.has(a.branchId) && canOnBranch(`${P}.create`, a.branchId));
+}
+
+function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice }: {
+  initial: CashVoucher | null; lookups: CashLookups; onClose: () => void; onChanged: (v: CashVoucher) => void; onCreated: (v: CashVoucher, message: string) => void; onNotice: (m: string | null) => void;
+}) {
+  const { t, locale } = useI18n();
+  const auth = useAuth();
+  const { format } = useDisplayFormat();
+  const labels = useCashLabels(lookups);
+  const createKey = useCreateKey();
+  const minor = lookups.minor;
+  const [current, setCurrent] = useState<CashVoucher | null>(initial);
+  const [baseline, setBaseline] = useState(() => signature(toForm(initial)));
+  const [form, setForm] = useState<Form>(() => toForm(initial));
+  const [tab, setTab] = useState("details");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [counter, setCounter] = useState<{ accounts: Account[]; denied: boolean } | null>(null);
+
+  const isNew = current === null;
+  const creatable = useMemo(() => creatableAccounts(lookups, auth.canOnBranch), [lookups, auth.canOnBranch]);
+  const branchId = current?.branchId ?? lookups.accounts.find((a) => a.id === form.cashAccountId)?.branchId ?? "";
+  const canEdit = isNew ? creatable.length > 0 : current.status === "draft" && auth.canOnBranch(`${P}.update`, current.branchId);
+  const canSubmit = !!current && current.status === "draft" && auth.canOnBranch(`${P}.submit`, current.branchId);
+  const canCancel = !!current && current.status !== "cancelled" && auth.canOnBranch(`${P}.cancel`, current.branchId);
+  const currency = current?.currency ?? lookups.accounts.find((a) => a.id === form.cashAccountId)?.currency ?? "";
+  const dirty = signature(form) !== baseline;
+  useReportUnsaved("cash-voucher-form", dirty, t("cashv.form_section"));
+
+  // the chart is read only to offer counter accounts; without the permission the picker is empty and says so (the server validates every account again)
+  useEffect(() => {
+    if (!auth.can("company.accounts.view")) { setCounter({ accounts: [], denied: true }); return; }
+    let live = true;
+    auth.api.listAccounts().then((r) => { if (live) setCounter({ accounts: r.accounts.filter((a) => a.postable && a.isActive), denied: false }); }, (e) => { if (!auth.handleError(e) && live) setCounter({ accounts: [], denied: true }); });
+    return () => { live = false; };
+  }, [auth.api, auth.handleError, auth.can]);
+
+  const setField = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const setLine = (key: string, patch: Partial<LineForm>) => setForm((f) => ({ ...f, lines: f.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }));
+  const parsedLines = form.lines.map((l) => parsePositiveDecimal(l.amount, minor));
+  const total = parsedLines.reduce((n, a) => n + (Number.isFinite(a) ? a : 0), 0);
+
+  function validate(): Record<string, string> {
+    const v: Record<string, string> = {};
+    if (isNew && !form.cashAccountId) v.cashAccountId = t("cashv.account_required");
+    if (!DATE_SHAPE.test(form.date)) v.voucherDate = t("cashv.date_required");
+    form.lines.forEach((l, n) => {
+      if (!l.accountId) v[`lines[${n}].accountId`] = t("cashv.line_account_required");
+      if (!Number.isFinite(parsedLines[n]!)) v[`lines[${n}].amount`] = t("cashv.amount_invalid");
+    });
+    return v;
+  }
+  const tabOf = (errs: Record<string, string>) => (Object.keys(errs).some((k) => k.startsWith("lines")) && !Object.keys(errs).some((k) => !k.startsWith("lines") && k !== "cashAccountId") ? "lines" : "details");
+
+  function apply(v: CashVoucher) {
+    const next = toForm(v);
+    setCurrent(v); setBaseline(signature(next)); setForm(next); setErrors({}); setConflict(false); onChanged(v);
+  }
+
+  function body(): CashVoucherInput {
+    return {
+      voucherDate: form.date, partyId: form.party?.id ?? null, reference: blankToNull(form.reference), note: blankToNull(form.note),
+      lines: form.lines.map((l, n) => ({ accountId: l.accountId || null, amount: Number.isFinite(parsedLines[n]!) ? parsedLines[n]! : null, description: blankToNull(l.description) })),
+    };
+  }
+
+  function failure(err: unknown) {
+    if (auth.handleError(err)) return;
+    if (err instanceof ApiError && err.status === 412) setConflict(true);
+    else if (err instanceof ApiError && err.status === 400 && err.details.fields?.length) {
+      const fe = fieldErrors(t, err, "cashd");
+      setErrors(fe); setError(t("form.fix_errors")); setTab(tabOf(fe));
+    } else {
+      if (err instanceof ApiError && err.code === "idempotency_key_reused") createKey.rotate();
+      setError(errorText(t, err, "cashd.error."));
+    }
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!canEdit) return;
+    const v = validate();
+    setErrors(v);
+    if (Object.keys(v).length > 0) { setError(t("form.fix_errors")); setTab(tabOf(v)); return; }
+    setBusy(true); setError(null); setConflict(false); onNotice(null);
+    try {
+      if (current === null) {
+        const input: CashVoucherInput = { ...body(), kind: form.kind, cashAccountId: form.cashAccountId };
+        const saved = await auth.api.createCashVoucher({ ...input, idempotencyKey: createKey.keyFor(signature(form)) });
+        createKey.rotate();
+        onCreated(saved, saved.replayed ? t("cashv.replayed") : t("cashv.created"));
+      } else {
+        apply(await auth.api.updateCashVoucher(current.id, { ...body(), kind: current.kind, cashAccountId: current.cashAccountId }, current.revision));
+        onNotice(t("cashv.updated"));
+      }
+    } catch (err) { failure(err); } finally { setBusy(false); }
+  }
+
+  async function act(call: (v: CashVoucher) => Promise<CashVoucher>, message: string) {
+    if (!current) return;
+    setBusy(true); setError(null); setConflict(false); onNotice(null);
+    try { apply(await call(current)); onNotice(message); } catch (err) { failure(err); } finally { setBusy(false); setCancelling(false); }
+  }
+
+  async function reloadLatest() {
+    if (!current) return;
+    try { apply(await auth.api.getCashVoucher(current.id)); } catch (err) { if (!auth.handleError(err)) setError(errorText(t, err, "cashd.error.")); }
+  }
+
+  const counterOptions = (selected: string) => {
+    const list = counter?.accounts ?? [];
+    return (
+      <>
+        <option value="">{t("cashv.select_account")}</option>
+        {list.map((a) => <option key={a.id} value={a.id}>{a.code} — {localName(a, locale)}</option>)}
+        {selected && !list.some((a) => a.id === selected) && <option value={selected}>{shortId(selected)}</option>}
+      </>
+    );
+  };
+
+  const detailsPanel = (
+    <div className="fields">
+      <Field id="cv-date" label={t("cashv.date")} error={errors.voucherDate} required>
+        {(aria) => <input {...aria} name="voucherDate" type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => setField("date", e.target.value)} />}
+      </Field>
+      <PartyPicker value={form.party} error={errors.partyId} disabled={!canEdit} onPick={(p) => setField("party", p)} onClear={() => setField("party", null)} />
+      <Field id="cv-reference" label={t("cashv.reference")} error={errors.reference}>
+        {(aria) => <input {...aria} name="reference" type="text" value={form.reference} readOnly={!canEdit} maxLength={100} autoComplete="off" onChange={(e) => setField("reference", e.target.value)} />}
+      </Field>
+      <Field id="cv-note" label={t("cashv.note")} error={errors.note}>
+        {(aria) => <textarea {...aria} name="note" value={form.note} readOnly={!canEdit} rows={3} maxLength={500} onChange={(e) => setField("note", e.target.value)} />}
+      </Field>
+    </div>
+  );
+
+  const linesPanel = (
+    <div data-testid="cv-lines">
+      <p className="hint">{t("cashv.lines_hint")}</p>
+      {counter?.denied && canEdit && <Banner kind="warning" testId="counter-denied">{t("cashv.counter_denied")}</Banner>}
+      {errors.lines && <p className="field-error" role="alert">{errors.lines}</p>}
+      <div className="table-wrap">
+        <table className="data-table">
+          <caption className="visually-hidden">{t("cashv.lines")}</caption>
+          <thead><tr><th scope="col">#</th><th scope="col">{t("cashv.line_account")}</th><th scope="col">{t("cashv.line_amount")}</th><th scope="col">{t("cashv.line_description")}</th>{canEdit && <th scope="col">{t("cashd.actions")}</th>}</tr></thead>
+          <tbody>
+            {form.lines.map((l, n) => (
+              <tr key={l.key} data-testid={`cv-line-${n}`}>
+                <td>{n + 1}</td>
+                <td>
+                  <Field id={`cv-l${n}-account`} label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_account")}`} error={errors[`lines[${n}].accountId`]}>
+                    {(aria) => <select {...aria} value={l.accountId} disabled={!canEdit} onChange={(e) => setLine(l.key, { accountId: e.target.value })}>{counterOptions(l.accountId)}</select>}
+                  </Field>
+                </td>
+                <td>
+                  <Field id={`cv-l${n}-amount`} label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_amount")}`} error={errors[`lines[${n}].amount`]}>
+                    {(aria) => <input {...aria} type="text" inputMode="decimal" dir="ltr" value={l.amount} readOnly={!canEdit} autoComplete="off" onChange={(e) => setLine(l.key, { amount: e.target.value })} />}
+                  </Field>
+                </td>
+                <td>
+                  <Field id={`cv-l${n}-description`} label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_description")}`} error={errors[`lines[${n}].description`]}>
+                    {(aria) => <input {...aria} type="text" value={l.description} readOnly={!canEdit} maxLength={500} autoComplete="off" onChange={(e) => setLine(l.key, { description: e.target.value })} />}
+                  </Field>
+                </td>
+                {canEdit && <td><button type="button" aria-label={t("cashv.remove_line", { n: n + 1 })} onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((x) => x.key !== l.key) }))}>×</button></td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {canEdit && <div className="actions"><button type="button" disabled={form.lines.length >= MAX_LINES} onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, blankLine()] }))}>{t("cashv.add_line")}</button></div>}
+      <p data-testid="cv-total"><strong>{t("cashv.total")}:</strong> <bdi dir="ltr">{showMoney(total, currency, format, minor)}</bdi></p>
+    </div>
+  );
+
+  const detailsErr = ["voucherDate", "partyId", "reference", "note"].some((k) => errors[k]);
+  const linesErr = Object.keys(errors).some((k) => k.startsWith("lines"));
+  const base = dirtyTabs(baseline, form);
+  const tabs: TabItem[] = [
+    { id: "details", label: t("cashv.tab.details"), content: detailsPanel, invalid: detailsErr, dirty: base.details },
+    { id: "lines", label: t("cashv.tab.lines"), content: linesPanel, invalid: linesErr, dirty: base.lines },
+    ...(current ? [{ id: "history", label: t("cashd.tab.history"), content: <EventsTable events={current.events} format={format} /> } as TabItem] : []),
+  ];
+
+  return (
+    <Card title={isNew ? t("cashv.form_new") : t("cashv.form_edit")}>
+      {!isNew && current.status === "submitted" && <Banner kind="info" testId="form-submitted">{t("cashd.submitted_note")}</Banner>}
+      {!isNew && current.status === "cancelled" && <Banner kind="info" testId="form-cancelled">{t("cashd.cancelled_note")}</Banner>}
+      {!canEdit && !isNew && current.status === "draft" && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}
+      {conflict && (
+        <Banner kind="error" testId="form-conflict">
+          {t("cashd.error.revision_conflict")} <button type="button" onClick={() => void reloadLatest()}>{t("form.reload_latest")}</button>
+        </Banner>
+      )}
+      {error && <Banner kind="error" testId="form-error">{error}</Banner>}
+      <form onSubmit={(e) => void save(e)} noValidate className="form-grid" aria-label={t("cashv.form_section")}>
+        {/* the identity of the voucher stays visible whichever tab is open */}
+        <div className="fields">
+          <Field id="cv-kind" label={t("cashv.kind_field")}>
+            {(aria) => isNew
+              ? <select {...aria} name="kind" value={form.kind} disabled={!canEdit} onChange={(e) => setField("kind", e.target.value as CashVoucherKind)}><option value="receipt">{t("cashv.kind.receipt")}</option><option value="payment">{t("cashv.kind.payment")}</option></select>
+              : <input {...aria} name="kind" value={t(`cashv.kind.${current.kind}`)} readOnly />}
+          </Field>
+          <Field id="cv-account" label={t("cashv.account_field")} error={errors.cashAccountId} required={isNew} hint={isNew ? (creatable.length === 0 ? t("cashv.no_account") : t("cashv.account_hint")) : undefined}>
+            {(aria) => isNew
+              ? (
+                <select {...aria} name="cashAccountId" value={form.cashAccountId} disabled={!canEdit} onChange={(e) => setField("cashAccountId", e.target.value)}>
+                  <option value="">{t("form.select")}</option>
+                  {creatable.map((a) => <option key={a.id} value={a.id}>{a.code} — {cashAccountName(a, locale)}</option>)}
+                </select>
+              )
+              : <input {...aria} name="cashAccountId" value={labels.account(current.cashAccountId)} readOnly />}
+          </Field>
+          {branchId && <p className="hint" data-testid="cv-branch">{t("cashv.branch")}: <bdi>{labels.branch(branchId)}</bdi>{current && <> · {t("cashv.currency")}: <bdi dir="ltr">{current.currency}</bdi></>}</p>}
+          {current && <p data-testid="cv-status">{t("cashd.status")}: <StatusChip status={current.status} /></p>}
+        </div>
+        <Tabs label={t("cashv.tabs_label")} tabs={tabs} value={tab} onChange={setTab} testId="cv-tabs" />
+        <p className="hint">{t("cashd.no_posting")}</p>
+        <div className="actions">
+          <button type="button" onClick={onClose}>{t("cashd.close_form")}</button>
+          {canEdit && <button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : t("cashd.save")}</button>}
+          {canSubmit && <button type="button" disabled={busy || dirty} onClick={() => void act((v) => auth.api.submitCashVoucher(v.id, v.revision), t("cashv.submitted"))}>{t("cashd.submit")}</button>}
+          {canCancel && <button type="button" className="danger" disabled={busy} onClick={() => setCancelling(true)}>{t("cashd.cancel_doc")}</button>}
+        </div>
+        {canSubmit && dirty && <p className="hint" data-testid="save-first">{t("cashd.save_first")}</p>}
+      </form>
+      {cancelling && <CancelDialog busy={busy} onClose={() => setCancelling(false)} onConfirm={(reason) => void act((v) => auth.api.cancelCashVoucher(v.id, reason, v.revision), t("cashv.cancelled"))} />}
+    </Card>
+  );
+}
+
+/** Which tab holds unsaved edits: the lines tab when the line set differs from the saved one, the details tab for everything else. */
+function dirtyTabs(baseline: string, form: Form) {
+  const saved = JSON.parse(baseline) as { lines: unknown; date: string; party: string | null; reference: string; note: string };
+  const now = JSON.parse(signature(form)) as typeof saved;
+  return {
+    lines: JSON.stringify(saved.lines) !== JSON.stringify(now.lines),
+    details: saved.date !== now.date || saved.party !== now.party || saved.reference !== now.reference || saved.note !== now.note,
+  };
+}
+
+/** Searches customers and suppliers on the server (the caller needs the party-role view permission, otherwise the lookup is refused and says so). The party is optional. */
+function PartyPicker({ value, error, disabled, onPick, onClear }: { value: { id: string; label: string } | null; error?: string; disabled: boolean; onPick: (p: { id: string; label: string }) => void; onClear: () => void }) {
+  const { t } = useI18n();
+  const auth = useAuth();
+  const [term, setTerm] = useState("");
+  const [results, setResults] = useState<PartyRole[]>([]);
+  const [denied, setDenied] = useState(false);
+  useEffect(() => {
+    if (!term.trim()) { setResults([]); return; }
+    const h = setTimeout(() => {
+      void auth.api.listPartyRoles(undefined, { search: term.trim(), limit: 20 }).then((r) => { setDenied(false); setResults(r.items.filter((x) => x.isActive)); })
+        .catch((e) => { if (e instanceof ApiError && e.status === 403) setDenied(true); setResults([]); });
+    }, 250);
+    return () => clearTimeout(h);
+  }, [term, auth.api]);
+  return (
+    <div>
+      {value && (
+        <div data-testid="party-chosen">
+          <bdi>{value.label}</bdi>{" "}
+          {!disabled && <button type="button" onClick={onClear}>{t("cashv.party_clear")}</button>}
+        </div>
+      )}
+      {!disabled && (
+        <Field id="cv-party" label={t("cashv.party")} error={error} hint={t("cashv.party_search")}>
+          {(aria) => <input {...aria} type="search" value={term} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}
+        </Field>
+      )}
+      {denied && <p className="hint" data-testid="party-denied">{t("cashv.party_denied")}</p>}
+      {!disabled && results.length > 0 && (
+        <select aria-label={t("cashv.party_pick")} value="" onChange={(e) => { const r = results.find((x) => x.partyId === e.target.value); if (r) { onPick({ id: r.partyId, label: `${r.partyCode} — ${r.partyName}` }); setTerm(""); setResults([]); } }}>
+          <option value="">{t("form.select")}</option>
+          {results.map((r) => <option key={r.id} value={r.partyId}>{r.partyCode} — {r.partyName}</option>)}
+        </select>
+      )}
+    </div>
+  );
+}
