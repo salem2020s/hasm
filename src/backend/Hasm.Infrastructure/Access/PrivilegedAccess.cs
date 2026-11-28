@@ -31,6 +31,8 @@ public static class PrivilegedAccess
         // Phase 3.14 S2a: docs/PHASE-3.14.md section 6 lists view, create, submit and cancel of vouchers as ordinary and does NOT classify the voucher's update; its pin sentence (section 8) names "update" among the privileged
         // actions. An unclassified permission is privileged (D-096, when in doubt), so editing a draft voucher counts as privileged until the lead or the owner says otherwise.
         "company.cashvouchers.update",
+        // Phase 3.14 S3a: the same fail-closed reading for the update of a draft transfer (D-269).
+        "company.cashtransfers.update",
     };
 
     /// <summary>Resources classified as ordinary at resource level (their privileged ACTIONS, see <see cref="PrivilegedActions"/>, still count). Listing a resource here is a deliberate review decision.</summary>
@@ -45,6 +47,8 @@ public static class PrivilegedAccess
         "company.cashaccounts",
         // Phase 3.14 S2a: view, create, submit and cancel of cash vouchers are ordinary (docs/PHASE-3.14.md section 6); update is listed in PrivilegedPermissions (see there). Approve is privileged by action when S2b adds it; reverse is then listed in PrivilegedPermissions.
         "company.cashvouchers",
+        // Phase 3.14 S3a: view, create, submit and cancel of cash transfers are ordinary (docs/PHASE-3.14.md section 6); update is listed in PrivilegedPermissions. Approve is privileged by action when S3b adds it.
+        "company.cashtransfers",
     };
 
     /// <summary>Actions that are privileged on every resource: approving (an approver is a sensitive grant), overriding a control, reopening and final-closing a period, approving the negative-stock exception.</summary>

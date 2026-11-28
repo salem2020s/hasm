@@ -1,0 +1,67 @@
+using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.CompanyConfiguration;
+
+namespace Hasm.Infrastructure.Cash;
+
+/// <summary>
+/// Authorized entry point for cash transfers (the only thing the API calls). Permissions are re-read from Hasm_System on every call and are BRANCH-scoped: a transfer belongs to the branch of its cash or bank account, and a transfer of
+/// a branch the caller does not hold is never listed, never returned and never changed, and answers exactly like an unknown id (404). A caller who holds the permission of the action nowhere gets 403 before the company database
+/// is asked anything. Creating needs <c>create</c> on the branch of BOTH chosen accounts (an account of a branch the caller does not hold answers like an unknown account); updating needs <c>update</c>; submitting needs
+/// <c>submit</c>; cancelling needs <c>cancel</c>. The business rules live in <see cref="CashTransferService"/> and PostgreSQL; the client is never trusted for any of them. Nothing here approves, numbers or posts (D-214).
+/// </summary>
+public sealed class CashTransferManagementService(AccessService access, CashTransferService transfers)
+{
+    private static ConfigResult<T> Denied<T>() => ConfigResult<T>.Fail(ConfigStatus.Forbidden, "forbidden");
+    private static ConfigResult<T> Unknown<T>() => ConfigResult<T>.Fail(ConfigStatus.NotFound, "cash_transfer_not_found");
+
+    /// <summary>403 when the caller holds the permission nowhere; 404 when the transfer does not exist or belongs to a branch the caller does not hold it on; otherwise null (authorized). The branch of a transfer never changes.</summary>
+    private async Task<ConfigResult<CashTransferView>?> Refusal(Guid userId, Guid companyId, Guid id, string code, CancellationToken ct)
+    {
+        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
+        if (!eff.HeldPermissionCodes.Contains(code)) return Denied<CashTransferView>();
+        var current = await transfers.GetAsync(companyId, id, ct);
+        return current is null || !eff.Has(code, ScopeTarget.Branch(current.BranchId)) ? Unknown<CashTransferView>() : null;
+    }
+
+    public async Task<ConfigResult<CashTransferView>> GetAsync(Guid userId, Guid companyId, Guid id, CancellationToken ct = default)
+    {
+        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
+        if (!eff.HeldPermissionCodes.Contains(PermissionCatalog.Codes.CashTransfersView)) return Denied<CashTransferView>();
+        var v = await transfers.GetAsync(companyId, id, ct);
+        return v is null || !eff.Has(PermissionCatalog.Codes.CashTransfersView, ScopeTarget.Branch(v.BranchId)) ? Unknown<CashTransferView>() : ConfigResult<CashTransferView>.Ok(v);
+    }
+
+    /// <summary>Lists the transfers of the branches the caller may view (the restriction runs inside the query, before paging).</summary>
+    public async Task<ConfigResult<IReadOnlyList<CashTransferView>>> ListAsync(Guid userId, Guid companyId, CashTransferFilter filter, CancellationToken ct = default)
+    {
+        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
+        IReadOnlyList<Guid>? allowed = null;   // null = company-wide view
+        if (!eff.Has(PermissionCatalog.Codes.CashTransfersView, ScopeTarget.Company))
+        {
+            allowed = [.. eff.Grants.Where(g => g.Scope == ScopeKind.Branch && g.ScopeId is not null && g.Permissions.Contains(PermissionCatalog.Codes.CashTransfersView)).Select(g => g.ScopeId!.Value).Distinct()];
+            if (allowed.Count == 0) return Denied<IReadOnlyList<CashTransferView>>();
+        }
+        return ConfigResult<IReadOnlyList<CashTransferView>>.Ok(await transfers.ListAsync(companyId, filter with { AllowedBranches = allowed }, ct));
+    }
+
+    public async Task<ConfigResult<CashTransferView>> CreateAsync(Guid userId, Guid companyId, CashTransferInput? input, CancellationToken ct = default)
+    {
+        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
+        if (!eff.HeldPermissionCodes.Contains(PermissionCatalog.Codes.CashTransfersCreate)) return Denied<CashTransferView>();
+        // the branch is the cash account's: it is authorized inside the transaction, on the branch read under the lock, and an account of a branch the caller does not hold answers like an unknown account
+        var created = await transfers.CreateAsync(userId, companyId, input, branch => eff.Has(PermissionCatalog.Codes.CashTransfersCreate, ScopeTarget.Branch(branch)), ct);
+        // a REPLAY returns the current state of the transfer: a caller who may create but no longer view it (or create on its branch) receives only the identifiers, never the amount, texts or history
+        if (created.IsOk && created.Value!.Replayed && !(eff.Has(PermissionCatalog.Codes.CashTransfersView, ScopeTarget.Branch(created.Value.BranchId)) && eff.Has(PermissionCatalog.Codes.CashTransfersCreate, ScopeTarget.Branch(created.Value.BranchId))))
+            return ConfigResult<CashTransferView>.Ok(created.Value with { Reference = null, Note = null, SubmittedBy = null, Amount = 0m, Events = [] });
+        return created;
+    }
+
+    public async Task<ConfigResult<CashTransferView>> UpdateAsync(Guid userId, Guid companyId, Guid id, long? revision, CashTransferInput? input, CancellationToken ct = default) =>
+        await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashTransfersUpdate, ct) ?? await transfers.UpdateAsync(userId, companyId, id, revision, input, ct);
+
+    public async Task<ConfigResult<CashTransferView>> SubmitAsync(Guid userId, Guid companyId, Guid id, long? revision, CancellationToken ct = default) =>
+        await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashTransfersSubmit, ct) ?? await transfers.SubmitAsync(userId, companyId, id, revision, ct);
+
+    public async Task<ConfigResult<CashTransferView>> CancelAsync(Guid userId, Guid companyId, Guid id, long? revision, string? reason, CancellationToken ct = default) =>
+        await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashTransfersCancel, ct) ?? await transfers.CancelAsync(userId, companyId, id, revision, reason, ct);
+}
