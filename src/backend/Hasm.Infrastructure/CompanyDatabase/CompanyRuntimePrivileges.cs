@@ -181,6 +181,9 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.CashVoucher.Table, ["SELECT", "INSERT", "UPDATE"]),
         (CompanySchema.CashVoucherLine.Table, ["SELECT", "INSERT"]),
         (CompanySchema.CashVoucherEvent.Table, ["SELECT", "INSERT"]),
+        // Phase 3.14 slice S3a (company migration 0041): cash transfers WITHOUT posting (D-214). The transfer advances by revision-fenced updates and is never deleted; its history is APPEND-ONLY.
+        (CompanySchema.CashTransfer.Table, ["SELECT", "INSERT", "UPDATE"]),
+        (CompanySchema.CashTransferEvent.Table, ["SELECT", "INSERT"]),
     ];
 
     /// <summary>Privileges that must never reach a runtime role on the audit table or on the schema-state tables.</summary>

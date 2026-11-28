@@ -64,7 +64,6 @@ public class CashVoucherUnitTests
         Assert.Equal(["company.cashvouchers.cancel", "company.cashvouchers.create", "company.cashvouchers.submit", "company.cashvouchers.update", "company.cashvouchers.view"], codes);
         Assert.All(PermissionCatalog.Default.All.Where(p => p.Resource.Key == "company.cashvouchers"), p => Assert.Equal(ScopeKind.Branch, p.Resource.Scope));
         foreach (var later in new[] { "approve", "reverse", "post", "reject" }) Assert.False(PermissionCatalog.Default.TryGet("company.cashvouchers." + later, out _), later);
-        Assert.False(PermissionCatalog.Default.TryGet("company.cashtransfers.view", out _));   // transfers are slice S3
         Assert.All(codes, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));   // in no preset role (no system migration in this slice)
     }
 

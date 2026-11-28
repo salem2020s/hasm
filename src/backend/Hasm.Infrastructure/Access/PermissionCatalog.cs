@@ -174,6 +174,9 @@ public sealed partial class PermissionCatalog
         // submit (and withdraw) and cancel. Approve and reverse, which the plan names for this resource, arrive with the slice that implements them (S2b, behind the D-214 review gate): a code without a route is not created early.
         // In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A): a preset for these codes is a system migration with its own review.
         new("company.cashvouchers", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Cancel]),
+        // Cash transfers (Phase 3.14 slice S3a, docs/PHASE-3.14.md sections 5b and 6, D-211 Q7, D-269): BRANCH-scoped (a transfer belongs to the one branch of its two accounts). Only the actions that have a route: view, create, update,
+        // submit and cancel; approve and reverse arrive with the slice that implements them (S3b, behind the D-214 review gate). In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A).
+        new("company.cashtransfers", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Cancel]),
     ]);
 
     public static class Codes
@@ -326,6 +329,11 @@ public sealed partial class PermissionCatalog
         public const string CashVouchersUpdate = "company.cashvouchers.update";
         public const string CashVouchersSubmit = "company.cashvouchers.submit";
         public const string CashVouchersCancel = "company.cashvouchers.cancel";
+        public const string CashTransfersView = "company.cashtransfers.view";
+        public const string CashTransfersCreate = "company.cashtransfers.create";
+        public const string CashTransfersUpdate = "company.cashtransfers.update";
+        public const string CashTransfersSubmit = "company.cashtransfers.submit";
+        public const string CashTransfersCancel = "company.cashtransfers.cancel";
         public const string RetentionView = "company.attachmentretention.view";
         public const string RetentionConfigure = "company.attachmentretention.configure";
         public const string RetentionHold = "company.attachmentretention.hold";
@@ -387,11 +395,15 @@ public static class PresetRoles
     private static readonly string[] CashVoucherCodes =
         [PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersCreate, PermissionCatalog.Codes.CashVouchersUpdate, PermissionCatalog.Codes.CashVouchersSubmit, PermissionCatalog.Codes.CashVouchersCancel];
 
+    /// <summary>The cash transfer permissions (Phase 3.14 slice S3a): in the catalog and in NO preset role, exactly like <see cref="CashVoucherCodes"/> (fail-closed: nobody can obtain them today; a preset or grant path is its own reviewed change, D-254).</summary>
+    private static readonly string[] CashTransferCodes =
+        [PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersCreate, PermissionCatalog.Codes.CashTransfersUpdate, PermissionCatalog.Codes.CashTransfersSubmit, PermissionCatalog.Codes.CashTransfersCancel];
+
     public static IReadOnlyDictionary<Guid, (string Key, IReadOnlySet<string> Permissions)> Definitions { get; } =
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
         {
             // The approval of exceptional reopenings is deliberately outside this preset (segregation of duties); it belongs to Fiscal Approver.
-            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
+            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
             [AccessManagerId] = ("access-manager", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.MembersCreate, PermissionCatalog.Codes.MembersDelete,

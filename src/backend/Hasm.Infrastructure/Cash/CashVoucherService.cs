@@ -15,6 +15,7 @@ using CU = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Currency;
 using CV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucher;
 using VE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucherEvent;
 using VL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucherLine;
+using TR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashTransfer;
 using PR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.PartyRole;
 
 namespace Hasm.Infrastructure.Cash;
@@ -22,14 +23,16 @@ namespace Hasm.Infrastructure.Cash;
 /// <summary>
 /// The real usage probe of the cash account master (the plan's section 4), now that vouchers exist: an account is REFERENCED once any voucher names it (its branch and its ledger binding are then frozen) and has OPEN documents
 /// while one of its vouchers is not cancelled. In slice S2a nothing can be approved, so "not cancelled" is exactly "open"; the slice that adds approval and the journal link refines it (approved with a posted or cancelled entry is
-/// closed), and slice S3 adds transfers. PostgreSQL enforces the same two rules on the account row (company migration 0040).
+/// closed), and transfers (slice S3a) count the same way as source or target. PostgreSQL enforces the same two rules on the account row (company migrations 0040 and 0041).
 /// </summary>
 public sealed class CashDocumentUsageProbe : ICashAccountUsageProbe
 {
     public async Task<CashAccountUsage> GetAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid cashAccountId, CancellationToken ct)
     {
+        // a voucher names the account once; a transfer names it as source or as target. The documents are open while they are not cancelled (S3a: nothing can be approved yet).
         await using var q = new NpgsqlCommand(
-            $"SELECT EXISTS (SELECT 1 FROM {CV.Table} WHERE {CV.CashAccountId} = @id), EXISTS (SELECT 1 FROM {CV.Table} WHERE {CV.CashAccountId} = @id AND {CV.Status} <> {(short)CashVoucherStatus.Cancelled})", connection, transaction);
+            $"SELECT EXISTS (SELECT 1 FROM {CV.Table} WHERE {CV.CashAccountId} = @id) OR EXISTS (SELECT 1 FROM {TR.Table} WHERE {TR.FromAccountId} = @id OR {TR.ToAccountId} = @id), " +
+            $"EXISTS (SELECT 1 FROM {CV.Table} WHERE {CV.CashAccountId} = @id AND {CV.Status} <> {(short)CashVoucherStatus.Cancelled}) OR EXISTS (SELECT 1 FROM {TR.Table} WHERE ({TR.FromAccountId} = @id OR {TR.ToAccountId} = @id) AND {TR.Status} <> {(short)CashTransferStatus.Cancelled})", connection, transaction);
         q.Parameters.AddWithValue("id", cashAccountId);
         await using var r = await q.ExecuteReaderAsync(ct);
         await r.ReadAsync(ct);

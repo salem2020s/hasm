@@ -12,7 +12,7 @@ public static class CashAccountSetup
 {
     public static IServiceCollection AddHasmCashAccounts(this IServiceCollection services)
     {
-        // the real probe since slice S2a: an account is referenced once a voucher names it, and has open documents while one of its vouchers is not cancelled (S3 adds transfers)
+        // the real probe since slice S2a: an account is referenced once a voucher names it, and has open documents while one of its vouchers is not cancelled (transfers since slice S3a)
         services.AddSingleton<ICashAccountUsageProbe, CashDocumentUsageProbe>();
         services.AddSingleton(sp => new CashAccountService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(),
             sp.GetRequiredService<EnvelopeEncryptor>(), sp.GetRequiredService<ICashAccountUsageProbe>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger("Hasm.Cash")));
