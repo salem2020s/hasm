@@ -3,7 +3,8 @@ namespace Hasm.Api.Tests;
 /// <summary>
 /// Review L4 (iv) of PR 247: the request-size limits of the cash voucher routes are ENFORCED by the real Kestrel server, not only declared (the in-memory test server answers 400 and does not show it). The real
 /// application is hosted on a loopback Kestrel port with every request admitted (<see cref="RealKestrelHost"/>), so a request reaches the endpoint, where the limit applies: create and update carry the 512 KiB
-/// limit of a document body, submit and cancel the 16 KiB limit of action routes (<c>RequestLimits.Action</c>). One byte over the limit is answered 413; a body exactly at the limit is not refused for its size.
+/// limit of a document body, cancel the 16 KiB limit of action routes (<c>RequestLimits.Action</c>). One byte over the limit is answered 413; a body exactly at the limit is not refused for its size.
+/// <c>submit</c> binds NO body: the server never reads one, so no size refusal can be observed for it; its declared 16 KiB limit is pinned by the completeness test <c>RequestSizeLimitTests</c>.
 /// </summary>
 public sealed class CashVoucherRequestSizeKestrelTests(CashVoucherRequestSizeKestrelTests.AdmittedServer admitted) : IClassFixture<CashVoucherRequestSizeKestrelTests.AdmittedServer>
 {
@@ -17,12 +18,11 @@ public sealed class CashVoucherRequestSizeKestrelTests(CashVoucherRequestSizeKes
     private const string Root = "/api/v1/company/cash-vouchers";
     private const int Document = 512 * 1024, Action = 16 * 1024;
 
-    /// <summary>Every body-accepting voucher route with its method and its limit (there is no other one: the route list is pinned by <c>CashVoucherUnitTests</c>).</summary>
+    /// <summary>Every voucher route that BINDS a body, with its method and its limit (the route list is pinned by <c>CashVoucherUnitTests</c>; submit binds none).</summary>
     public static TheoryData<string, string, int> Routes => new()
     {
         { "POST", Root, Document },
         { "PUT", Root + "/{0}", Document },
-        { "POST", Root + "/{0}/submit", Action },
         { "POST", Root + "/{0}/cancel", Action },
     };
 

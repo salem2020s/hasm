@@ -380,7 +380,9 @@ public static class PresetRoles
 
     /// <summary>
     /// The cash voucher permissions (Phase 3.14 slice S2a) are in the catalog and in NO preset role: the Company Administrator is not widened (X4-PRESET-ROLE, Option A) and a dedicated preset is a system migration with the paired
-    /// trigger pattern, which needs its own explicit review (D-254). Until one exists they are held through roles a company defines. This list is the exclusion that keeps the Company Administrator definition equal to its seed.
+    /// trigger pattern, which needs its own explicit review (D-254). TODAY NOBODY CAN OBTAIN THESE CODES, and that is the intended fail-closed state of slice S2a: a role is created or granted only by someone who holds its codes
+    /// company-wide (<c>AccessService</c>, <c>cannot_grant_permission</c>), the Company Administrator does not hold them, no preset contains them and no administrative-tool command grants them. Cash vouchers are unusable in every
+    /// company until a preset or a grant path is approved and built. This list is the exclusion that keeps the Company Administrator definition equal to its seed.
     /// </summary>
     private static readonly string[] CashVoucherCodes =
         [PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersCreate, PermissionCatalog.Codes.CashVouchersUpdate, PermissionCatalog.Codes.CashVouchersSubmit, PermissionCatalog.Codes.CashVouchersCancel];

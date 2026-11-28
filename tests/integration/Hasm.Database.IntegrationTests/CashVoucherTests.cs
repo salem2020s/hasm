@@ -182,7 +182,7 @@ public class CashVoucherLifecycleTests : CashVoucherTestBase
         // a submitted voucher never returns to draft: there is no route for it, and PostgreSQL refuses the transition by itself (with or without a submitter, with any event kind)
         var withdraw = await Act(cookie, id, "withdraw", 2);
         Assert.True(NoRoute(withdraw), $"{(int)withdraw.Status} {withdraw.Body}");
-        Assert.NotEqual("cash_voucher_not_found", withdraw.Error);                                                // the refusal is the missing route, not the voucher service
+        Assert.DoesNotContain("cash_voucher", withdraw.Body);                                                     // the refusal is the missing route, not an answer of the voucher service
         const string Illegal = "illegal cash voucher status transition";
         Assert.Equal(Illegal, await SqlErrorAsync(MoveSql(id, 1)));
         Assert.Equal(Illegal, await SqlErrorAsync(MoveSql(id, 1, clerk.Id.ToString())));
@@ -401,7 +401,7 @@ public class CashVoucherValidationTests : CashVoucherTestBase
         Assert.Equal("cancelled", StatusOf(await Act(cookie, draft, "cancel", 1, new { reason = "base currency changed" })));
         Assert.Equal("", await SqlErrorAsync($"{MoveSql(second, 5)}; {EventSql(second, 5, 1, 5, 2)}"));
         // back in the old base currency the account takes vouchers again
-        await Sql($"UPDATE {Cc.Table} SET {Cc.IsBase} = ({Cc.Code} = 'JOD'), {Cc.Revision} = {Cc.Revision} + 1");
+        await Sql($"UPDATE {Cc.Table} SET {Cc.IsBase} = false, {Cc.Revision} = {Cc.Revision} + 1 WHERE {Cc.Code} = 'USD'; UPDATE {Cc.Table} SET {Cc.IsBase} = true, {Cc.Revision} = {Cc.Revision} + 1 WHERE {Cc.Code} = 'JOD'");
         Assert.Equal(HttpStatusCode.Created, (await Post(cookie, Body("receipt", box, "base-change-004", Line(sales, 1m)))).Status);
     }
 
