@@ -47,8 +47,11 @@ public class AccessModelTests
         // The cash voucher codes (Phase 3.14 S2a) are in the catalog and in NO preset role: Company Administrator is not widened, and a dedicated preset is a system migration with its own review (D-254).
         string[] noPreset = [PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersCreate, PermissionCatalog.Codes.CashVouchersUpdate, PermissionCatalog.Codes.CashVouchersSubmit, PermissionCatalog.Codes.CashVouchersCancel];
         Assert.All(noPreset, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        // The cash transfer codes (Phase 3.14 S3a) are likewise in the catalog and in NO preset role (fail-closed, D-254).
+        string[] noPresetTransfers = [PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersCreate, PermissionCatalog.Codes.CashTransfersUpdate, PermissionCatalog.Codes.CashTransfersSubmit, PermissionCatalog.Codes.CashTransfersCancel];
+        Assert.All(noPresetTransfers, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.Equal(PresetRoles.CommercialDocumentCloserId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.CommercialClose)).Key);
-        Assert.Equal(PermissionCatalog.Default.All.Select(p => p.Code).Except(approval).Except(pendingPresetGrant).Except(dedicatedPreset).Except(noPreset).Order(), PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions.Order());
+        Assert.Equal(PermissionCatalog.Default.All.Select(p => p.Code).Except(approval).Except(pendingPresetGrant).Except(dedicatedPreset).Except(noPreset).Except(noPresetTransfers).Order(), PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions.Order());
         Assert.Equal(PresetRoles.FiscalApproverId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.FiscalReopenApprove)).Key);
         Assert.Equal(PresetRoles.JournalApproverId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.JournalApprove)).Key);
     }
