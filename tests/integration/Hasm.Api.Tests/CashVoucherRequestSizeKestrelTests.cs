@@ -26,15 +26,6 @@ public sealed class CashVoucherRequestSizeKestrelTests(CashVoucherRequestSizeKes
         { "POST", Root + "/{0}/cancel", Action },
     };
 
-    /// <summary>The routes that BIND a request body: Kestrel enforces a limit only when the body is read, so the submit route (a state transition that binds no body, limit declared and pinned by <c>RequestSizeLimitTests</c>)
-    /// never answers 413 and is covered by the at-limit test only.</summary>
-    public static TheoryData<string, string, int> BodyBindingRoutes => new()
-    {
-        { "POST", Root, Document },
-        { "PUT", Root + "/{0}", Document },
-        { "POST", Root + "/{0}/cancel", Action },
-    };
-
     private static string Path(string route) => string.Format(route, Guid.NewGuid());
 
     /// <summary>A JSON body of exactly <paramref name="bytes"/> bytes.</summary>
@@ -44,7 +35,7 @@ public sealed class CashVoucherRequestSizeKestrelTests(CashVoucherRequestSizeKes
         return prefix + new string('x', bytes - prefix.Length - suffix.Length) + suffix;
     }
 
-    [Theory, MemberData(nameof(BodyBindingRoutes))]
+    [Theory, MemberData(nameof(Routes))]
     public async Task One_byte_over_the_limit_of_a_voucher_route_is_refused_413_by_Kestrel(string method, string route, int limit)
     {
         Assert.Equal(413, await server.PostStatus(Path(route), Body(limit + 1), method: method));
