@@ -23,3 +23,11 @@ The lead may implement approved scope, open focused short-lived PRs, resolve ord
 
 ## 6. Handoff and reporting
 GitHub is the source of truth: docs/RESTART-HANDOFF.md is refreshed at meaningful milestones and before a planned transition or expected exhaustion (main commit, open PRs and remaining work, CI and review results, decisions and provisional proposals, activation prerequisites, next tasks). Owner reports are concise milestone summaries; nothing important lives only in a scratchpad.
+
+## 7. Pull request lifecycle (owner instruction, 2026-11-28)
+- Every open PR has an owner (Lead unless a subagent is named), a recorded blocker and an explicit next action in the "PR lifecycle record" of docs/RESTART-HANDOFF.md, which is the single authoritative record (no extra tracking files, no docs-only PR per small update; refresh at milestones and before handoffs).
+- Check the open list at the start of a session and after each merge, not by polling. Watch: failing or stale CI, conflicts, awaiting review, migration numbers colliding with newer main, no progress for days, PRs blocking dependent work.
+- Aging triggers evaluation only: 24 h identify whether it needs action or legitimately waits; 48 h resolve avoidable blockers, stale CI and conflicts; 72 h focused lifecycle review: complete, safely defer with a documented prerequisite, or close as superseded. Never merge or close because of age; never close a PR with unique work or review evidence; do not re-review a deferred PR whose blocker is unchanged.
+- New work: small, short-lived, independently reviewable PRs; merge reviewed inert slices promptly and keep activation separate; migrations follow real dependencies and expected merge order; do not renumber or merge main into a PR that cannot progress (renumber once, right before its review and merge).
+- Security-sensitive PRs (238, 234) stay Draft until an independent security reviewer is available, then are prioritized before further migration-bearing PRs; no manufactured approval.
+- When choosing the next task, weigh both release progress and which open PR gets costlier to integrate if delayed; every PR ends merged, deferred with a documented prerequisite, or closed as superseded.
