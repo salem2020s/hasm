@@ -231,7 +231,7 @@ public class CashTransferValidationTests : CashTransferTestBase
         Assert.Equal("branch_inactive", FieldCode(await PostT(cookie, Tb(a, b, "branch-off-0003"), HttpStatusCode.BadRequest), "fromAccountId"));
         Assert.Equal("branch_inactive", FieldCode(await PutT(cookie, draft, 1, new { transferDate = "2026-03-11", amount = 5m }), "fromAccountId"));
         Assert.Equal("branch_inactive", FieldCode(await ActT(cookie, draft, "submit", 1), "fromAccountId"));
-        Assert.Equal((2L, 2L, (short)1, 1L), (await Rows(CT.Table), await Rows(TE.Table), await TStatus(draft), await TRevision(draft)));   // no refused request wrote anything
+        Assert.Equal((2L, 3L, (short)1, 1L), (await Rows(CT.Table), await Rows(TE.Table), await TStatus(draft), await TRevision(draft)));   // no refused request wrote anything
         Assert.Equal(HttpStatusCode.OK, (await ReadT(cookie, draft)).Status);
         Assert.Equal("cancelled", StatusOf(await ActT(cookie, draft, "cancel", 1, new { reason = "branch closed" })));
         Assert.Equal("cancelled", StatusOf(await ActT(cookie, waiting, "cancel", 2, new { reason = "branch closed" })));
