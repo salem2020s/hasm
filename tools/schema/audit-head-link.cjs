@@ -11,8 +11,8 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const SYSTEM_FILE = "0036_audit_head_link.sql";           // PROVISIONAL number: renamed at the final round
-const COMPANY_FILE = "0037_company_audit_head_link.sql";   // PROVISIONAL number: renamed at the final round
+const SYSTEM_FILE = "0042_audit_head_link.sql";           // PROVISIONAL number: renamed at the final round
+const COMPANY_FILE = "0042_company_audit_head_link.sql";   // PROVISIONAL number: renamed at the final round
 const root = path.resolve(__dirname, "..", "..");
 const infra = path.join(root, "src", "backend", "Hasm.Infrastructure");
 const outSystemSql = path.join(infra, "SystemDatabase", "Migrations", SYSTEM_FILE);

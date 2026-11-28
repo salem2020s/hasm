@@ -88,6 +88,7 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         P("/api/v1/company/commercial-documents/{id:guid}/submit", branch: BranchTarget.CommercialDocument), P("/api/v1/company/commercial-documents/{id:guid}/withdraw", branch: BranchTarget.CommercialDocument),
         P("/api/v1/company/commercial-documents/{id:guid}/approve", branch: BranchTarget.CommercialDocument), P("/api/v1/company/commercial-documents/{id:guid}/reject", branch: BranchTarget.CommercialDocument),
         P("/api/v1/company/commercial-documents/{id:guid}/cancel", branch: BranchTarget.CommercialDocument), P("/api/v1/company/commercial-documents/links"),
+        P("/api/v1/company/commercial-documents/{id:guid}/short-close", branch: BranchTarget.CommercialDocument),   // D-201: needs company.commercialdocs.close, which no administrator-made role can hold (ShortCloseApiTests covers the holder)
         // company configuration
         U("/api/v1/company/profile"), P("/api/v1/company/profile/display-name-sync"), U("/api/v1/company/settings"), U("/api/v1/company/currencies/{code}"),
         // cost centers and their policies
@@ -148,6 +149,10 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         P("/api/v1/company/warehouses/"), U("/api/v1/company/warehouses/{id:guid}"), P("/api/v1/company/warehouses/{id:guid}/deactivate"), P("/api/v1/company/warehouses/{id:guid}/activate"),
         // cash and bank accounts (Phase 3.14 S1): branch-scoped; the branch-scope and sensitivity rules are pinned by CashAccountAccessTests and CashAccountSensitiveTests
         P("/api/v1/company/cash-accounts/"), U("/api/v1/company/cash-accounts/{id:guid}"), P("/api/v1/company/cash-accounts/{id:guid}/deactivate"), P("/api/v1/company/cash-accounts/{id:guid}/activate"), P("/api/v1/company/cash-accounts/maintenance/rewrap"),
+        // cash vouchers without posting (Phase 3.14 S2a): branch-scoped through the cash account; the branch scope and the separate permissions are pinned by CashVoucherAccessTests
+        P("/api/v1/company/cash-vouchers/"), U("/api/v1/company/cash-vouchers/{id:guid}"), P("/api/v1/company/cash-vouchers/{id:guid}/submit"), P("/api/v1/company/cash-vouchers/{id:guid}/cancel"),
+        // cash transfers without posting (Phase 3.14 S3a): branch-scoped through the branch of both cash accounts; the branch scope and the separate permissions are pinned by CashTransferAccessTests
+        P("/api/v1/company/cash-transfers/"), U("/api/v1/company/cash-transfers/{id:guid}"), P("/api/v1/company/cash-transfers/{id:guid}/submit"), P("/api/v1/company/cash-transfers/{id:guid}/cancel"),
     ];
 
     /// <summary>Mutating company routes deliberately NOT in the matrix, each with its reason: an in-flight pull request owns the route and its 403 tests.</summary>
@@ -164,7 +169,7 @@ public class EndpointPermissionMatrixTests : JournalTestBase
 
     private void RegisterServices(IServiceCollection s)
     {
-        s.AddSingleton<KekRing>(new InMemoryKekRing("k1"));
+        s.AddSingleton<KekRing>(new InMemoryKekRing("k1", TestIdentityKeys.Master));
         s.AddSingleton(new EncryptionOptions { AllowInsecureFilePermissions = true });
         s.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([CommercialTestType.Name]));   // the internal test document type (D-049), as in CommercialApiTests
     }
@@ -382,7 +387,7 @@ public class EndpointPermissionMatrixTests : JournalTestBase
             _ => throw new InvalidOperationException(r.Key),
         };
         var scoped = Matrix.Where(r => r.Branch != BranchTarget.None).ToList();
-        Assert.Equal(19, scoped.Count);                                                                             // branches 4, commercial documents 7, journal 8
+        Assert.Equal(20, scoped.Count);                                                                             // branches 4, commercial documents 8 (with the short close), journal 8
 
         // branch B: every branch-scoped endpoint refuses, and nothing is written
         var before = await Footprint();

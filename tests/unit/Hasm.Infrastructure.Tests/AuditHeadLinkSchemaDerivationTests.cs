@@ -7,14 +7,14 @@ using Hasm.Infrastructure.SystemDatabase;
 namespace Hasm.Infrastructure.Tests;
 
 /// <summary>
-/// Audit head integrity, slice 1 (option (a) of docs/AUDIT-HEAD-INTEGRITY-PLAN.md; PROVISIONAL numbers: system 0036, company 0037): the four physical names are the deterministic derivation of their logical tokens
+/// Audit head integrity, slice 1 (option (a) of docs/AUDIT-HEAD-INTEGRITY-PLAN.md; PROVISIONAL numbers: system 0042, company 0042): the four physical names are the deterministic derivation of their logical tokens
 /// (seed without a migration number, <c>tools/schema/audit-head-link.cjs</c>), unique in their dictionaries and absent from every other migration; each migration is strictly additive (one function, one BEFORE INSERT
 /// trigger, nothing replaced, dropped, disabled or written); every relation is schema-qualified and no type or relation name is left that a temporary object could shadow (review Y1 of PR 228); the genesis
 /// expression is the one the plan states (review Y2); and both migrations pass the migration guard.
 /// </summary>
 public class AuditHeadLinkSchemaDerivationTests
 {
-    private const int SystemVersion = 36, CompanyVersion = 37;   // PROVISIONAL numbers: change with the merge order (together with the generator constants and the file names)
+    private const int SystemVersion = 42, CompanyVersion = 42;   // PROVISIONAL numbers: change with the merge order (together with the generator constants and the file names)
     private const string GenesisExpression = "sha256(convert_to('HASM-AUDIT-GENESIS-v1', 'UTF8') || decode('00', 'hex') || convert_to(NEW.{0}, 'UTF8'))";
 
     private static string Derive(string token)

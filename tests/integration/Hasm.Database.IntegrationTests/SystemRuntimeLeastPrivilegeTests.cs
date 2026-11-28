@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using Hasm.Api.Auth;
 using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.Audit;
+using Hasm.Infrastructure.Backup;
 using Hasm.Infrastructure.Configuration;
 using Hasm.Infrastructure.Identity;
 using Hasm.Infrastructure.Security;
@@ -27,7 +29,7 @@ namespace Hasm.Database.IntegrationTests;
 public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
 {
     private const string RolePrefix = "hasm_srt_";
-    private readonly InMemoryKekRing ring = new("k1");
+    private readonly InMemoryKekRing ring = new("k1", TestIdentityKeys.Master);
     private readonly List<string> testRoles = [];
     private string runtimeRole = null!, runtimePassword = null!;
     private HasmDatabaseOptions RuntimeOptions = null!;
@@ -98,7 +100,7 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
             : await SystemRuntimePrivileges.FindAsync(conn, role ?? runtimeRole, readAll ?? SystemRuntimePrivileges.PredefinedReader, writeAll ?? SystemRuntimePrivileges.PredefinedWriter);
     }
 
-    private MfaStore RuntimeMfa(SystemRuntimeGate? gate = null) => new(() => RuntimeConnection, Clock, Audit, new TotpSecretProtector(ring), gate ?? new SystemRuntimeGate(false, Clock) { CheckLifetime = TimeSpan.Zero });
+    private MfaStore RuntimeMfa(SystemRuntimeGate? gate = null) => new(() => RuntimeConnection, Clock, Audit, new TotpSecretProtector(ring), gate ?? new SystemRuntimeGate(false, Clock) { CheckLifetime = TimeSpan.Zero }, TestIdentityKeys.Instance);
     private long Step => Totp.StepFor(Clock.GetUtcNow());
 
     /// <summary>Everything the runtime role holds in the schema, table and column level, as one comparable text.</summary>
@@ -116,7 +118,7 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
     public async Task The_MFA_flows_work_under_the_actual_restricted_runtime_role_and_the_gate_accepts_it()
     {
         await StartRestricted();
-        await using var store = new IdentityStore(RuntimeConnection, Clock, Audit);                              // the identity store under the restricted role too, as in the API
+        await using var store = new IdentityStore(RuntimeConnection, Clock, Audit, keys: TestIdentityKeys.Instance);                              // the identity store under the restricted role too, as in the API
         var auth = new AuthService(store, Passwords, AuthSettings);
         var created = await auth.CreateUserAsync("alice", "Alice", Pw, false);
         Assert.Equal(CreateUserStatus.Created, created.Status);
@@ -131,7 +133,9 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         using (var active = (await mfa.FindActiveSecretAsync(user.Id, default))!) Assert.Equal(secret, active.Secret);   // the runtime role reads and decrypts its users' secrets: that is its job
         Assert.True(await mfa.TryAdvanceLastStepAsync(id, Step + 1, default));
         Assert.False(await mfa.TryAdvanceLastStepAsync(id, Step + 1, default));                                  // replay still refused: enforcement is unchanged
-        Assert.NotNull(await mfa.RecordStepUpAsync(login.SessionId, user.Id));
+        var stepUpSession = Guid.NewGuid();                                                                      // the enrolment changed the user (revision +1): the earlier session is stale, a session issued now takes the step-up
+        await store.CreateSessionAsync(stepUpSession, user.Id, SessionToken.Generate(), SessionClient.Web, Clock.GetUtcNow().AddMinutes(5), Clock.GetUtcNow().AddHours(1));
+        Assert.NotNull(await mfa.RecordStepUpAsync(stepUpSession, user.Id));
         var second = await mfa.CreatePendingAsync(user.Id, Totp.GenerateSecret(), null);                         // re-enrolment: revoke the old pending, insert, activate, revoke the old active
         Assert.True(await mfa.ActivatePendingAsync(user.Id, second, Step + 2, null));
         Assert.Equal(1, await mfa.RevokeAllAsync(user.Id, null, "test"));
@@ -139,7 +143,7 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         Assert.True(await Scalar<long>($"SELECT count(*) FROM {Ev.Table} WHERE {Ev.EventType} BETWEEN 1330 AND 1337") >= 3);   // the audit rows were written by the restricted role, in the same transactions
 
         // the login challenges under the restricted role: issue, count an attempt, consume (the two UPDATE columns), and the housekeeping purge of an expired one (the DELETE of the catalog)
-        await using var challenges = new MfaChallengeStore(() => RuntimeConnection, Clock);
+        await using var challenges = new MfaChallengeStore(() => RuntimeConnection, Clock, keys: TestIdentityKeys.Instance);
         var issued = await challenges.IssueAsync(user.Id, MfaChallengePurpose.Login, SessionClient.Web, "10.0.0.1");
         var info = await challenges.TryBeginAttemptAsync(issued.Token, MfaChallengePurpose.Login, SessionClient.Web, "10.0.0.1");
         Assert.NotNull(info);
@@ -196,7 +200,7 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         var refused = await Assert.ThrowsAsync<PostgresException>(() => mfa.RewrapAsync("k2", 10, null));
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, refused.SqlState);
         Assert.Equal(before, await Scalar<string>($"SELECT encode({TO.Cipher} || {TO.Nonce} || {TO.Tag}, 'hex') || {TO.KekId} FROM {TO.Table} WHERE {TO.SecretId} = @i", ("i", id)));
-        await using var owner = new MfaStore(Options.BuildSystemConnectionString(admin: true), Clock, Audit, new TotpSecretProtector(ring));
+        await using var owner = new MfaStore(Options.BuildSystemConnectionString(admin: true), Clock, Audit, new TotpSecretProtector(ring), keys: TestIdentityKeys.Instance);
         Assert.Equal((1, 0), ((await owner.RewrapAsync("k2", 10, null)) is var done ? (done.Rewrapped, done.Remaining) : default));
         using var active = (await mfa.FindActiveSecretAsync(user.Id, default))!;
         Assert.Equal(secret, active.Secret);
@@ -259,6 +263,63 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
     }
 
     [PostgresRoleFact]
+    public Task A_deletion_pair_forged_by_the_real_runtime_role_is_inserted_but_never_read_as_evidence_by_the_authenticated_read() => ForgedPairIsNeverEvidence(unknownKeyId: false);
+
+    [PostgresRoleFact]
+    public Task A_deletion_pair_forged_by_the_real_runtime_role_under_a_key_id_the_server_does_not_know_is_never_read_as_evidence_either() => ForgedPairIsNeverEvidence(unknownKeyId: true);
+
+    /// <summary>The two reasons the authenticated prefix can end at a forged row (review L2 of PR 232): the REAL key id with a wrong MAC, and a key id the server's key ring does not hold.</summary>
+    private async Task ForgedPairIsNeverEvidence(bool unknownKeyId)
+    {
+        await StartRestricted();
+        var hash = new string('a', 64);
+        const string run = "20260301T020000Z-0a0b0c0d", forgedRun = "20260302T020000Z-0a0b0c0d";
+        var admin = Options.BuildSystemConnectionString(admin: true);
+        await BackupAudit.WriteAsync(admin, Audit, BackupAuditEvents.DeletionStarted, $"backup deletion started operator=os:t run={run} status={hash} reasons=none destination=nas");
+        await BackupAudit.WriteAsync(admin, Audit, BackupAuditEvents.Deleted, $"backup deleted operator=os:t run={run} status={hash} files=1 bytes=1 tombstone=yes resumed=no destination=nas");
+        AuditRecord head;
+        await using (var conn = new NpgsqlConnection(admin))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand($"SELECT {AuditStorage.Columns} FROM {Ev.Table} WHERE {Ev.StreamKey} = @s ORDER BY {Ev.Seq} DESC LIMIT 1", conn);
+            cmd.Parameters.AddWithValue("s", AuditStream.SystemKey);
+            await using var r = await cmd.ExecuteReaderAsync();
+            Assert.True(await r.ReadAsync());
+            head = AuditStorage.Read(r);
+        }
+        // the forgery is made by the RUNTIME role itself (INSERT is its legitimate right), not through the owner connection, with a key it does not hold (review A1 of PR 232)
+        var attacker = new InMemoryAuditKeyRing("k1");
+        long seq = head.Seq; var prev = head.Hash;
+        foreach (var (type, detail) in new[]
+        {
+            (BackupAuditEvents.DeletionStarted, $"backup deletion started operator=os:t run={forgedRun} status={hash} reasons=none destination=nas"),
+            (BackupAuditEvents.Deleted, $"backup deleted operator=os:t run={forgedRun} status={hash} files=1 bytes=1 tombstone=yes resumed=no destination=nas"),
+        })
+        {
+            var rec = AuditCanonical.Seal(head with { Seq = ++seq, EventId = Guid.NewGuid(), EventType = type, Detail = detail, PrevHash = prev, Hash = [], Mac = [], KeyId = unknownKeyId ? "k-forged" : head.KeyId }, attacker.GetActive());
+            prev = rec.Hash;
+            Assert.Equal(!unknownKeyId, rec.KeyId == head.KeyId);                                                   // the real key id (so only the MAC is wrong), or one the server has no key for
+            Assert.Equal(unknownKeyId, AuditKeys.Find(rec.KeyId) is null);
+            await using var rt = await As(RuntimeOptions);
+            await using var ins = new NpgsqlCommand($"INSERT INTO {Ev.Table} ({AuditStorage.Columns}) VALUES (@s,@q,@id,@t,@e,@c,@a,@tu,@su,@l,@d,@v,@k,@p,@h,@m)", rt);
+            ins.Parameters.AddWithValue("s", rec.StreamKey); ins.Parameters.AddWithValue("q", rec.Seq); ins.Parameters.AddWithValue("id", rec.EventId); ins.Parameters.AddWithValue("t", rec.OccurredAtUtc);
+            ins.Parameters.AddWithValue("e", rec.EventType); ins.Parameters.AddWithValue("c", (object?)rec.CompanyId ?? DBNull.Value); ins.Parameters.AddWithValue("a", (object?)rec.ActorUserId ?? DBNull.Value);
+            ins.Parameters.AddWithValue("tu", (object?)rec.TargetUserId ?? DBNull.Value); ins.Parameters.AddWithValue("su", (object?)rec.SubjectId ?? DBNull.Value); ins.Parameters.AddWithValue("l", (object?)rec.LegacyRef ?? DBNull.Value);
+            ins.Parameters.AddWithValue("d", (object?)rec.Detail ?? DBNull.Value); ins.Parameters.AddWithValue("v", rec.FormatVersion); ins.Parameters.AddWithValue("k", rec.KeyId);
+            ins.Parameters.AddWithValue("p", rec.PrevHash); ins.Parameters.AddWithValue("h", rec.Hash); ins.Parameters.AddWithValue("m", rec.Mac);
+            Assert.Equal(1, await ins.ExecuteNonQueryAsync());                                                      // accepted: the runtime role may insert
+        }
+
+        var raw = await ReplicaAuditReader.ReadAsync(admin);
+        Assert.NotNull(raw.CompletedPairSeq("nas", forgedRun, hash));                                               // the informational read shows the forgery
+        var state = await ReplicaAuditReader.ReadVerifiedAsync(admin, AuditKeys, AuditCheckpoints);
+        Assert.Equal(head.Seq, state.VerifiedThroughSeq);
+        Assert.True(state.UnverifiedRemainder);
+        Assert.Null(state.CompletedPairSeq("nas", forgedRun, hash));                                                // the authenticated read does not
+        Assert.NotNull(state.CompletedPairSeq("nas", run, hash));
+    }
+
+    [PostgresRoleFact]
     public async Task The_runtime_role_holds_CONNECT_only_on_the_system_database_and_a_regrant_of_CREATE_or_TEMPORARY_is_found_refused_and_removed_by_the_grant_routine()
     {
         await StartRestricted();
@@ -309,7 +370,7 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
 
         // the administrative (owner) account as the runtime account: refused, and the MFA store never touches a secret
         var ownerGate = new SystemRuntimeGate(false, Clock, Logs.CreateLogger("gate")) { CheckLifetime = TimeSpan.Zero };
-        await using (var asOwner = new MfaStore(() => Options.BuildSystemConnectionString(admin: true), Clock, Audit, new TotpSecretProtector(ring), ownerGate))
+        await using (var asOwner = new MfaStore(() => Options.BuildSystemConnectionString(admin: true), Clock, Audit, new TotpSecretProtector(ring), ownerGate, keys: TestIdentityKeys.Instance))
         {
             var ex = await Assert.ThrowsAsync<SystemRuntimePrivilegeException>(() => asOwner.CreatePendingAsync(user.Id, Totp.GenerateSecret(), null));
             Assert.Contains("totp_owned_by_runtime", ex.Codes);
@@ -322,7 +383,7 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         // the explicit opt-out: works, and says so at critical level on every check (never silent)
         var optOut = new LogCapture();
         await using (var allowed = new MfaStore(() => Options.BuildSystemConnectionString(admin: true), Clock, Audit, new TotpSecretProtector(ring),
-                         new SystemRuntimeGate(true, Clock, optOut.CreateLogger("gate")) { CheckLifetime = TimeSpan.Zero }))
+                         new SystemRuntimeGate(true, Clock, optOut.CreateLogger("gate")) { CheckLifetime = TimeSpan.Zero }, keys: TestIdentityKeys.Instance))
         {
             await allowed.CreatePendingAsync(user.Id, Totp.GenerateSecret(), null);
             Assert.Contains(optOut.Entries, e => e.Contains("UNSAFE") && e.Contains("AllowOverprivilegedSystemRuntime") && e.Contains("totp_owned_by_runtime"));
@@ -473,15 +534,15 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         await Exec($"INSERT INTO {SystemSchema.Company.Table} ({SystemSchema.Company.Id},{SystemSchema.Company.PhysicalDatabaseName},{SystemSchema.Company.ProvisioningState},{SystemSchema.Company.CreatedAtUtc},{SystemSchema.Company.StateChangedAtUtc}) VALUES (@i,@n,@s,now(),now())",
             ("i", company), ("n", Hasm.Infrastructure.Naming.PhysicalIdentifier.GenerateDatabaseName()), ("s", (short)Hasm.Infrastructure.Companies.ProvisioningState.Ready));
         var validator = new KnownScopeValidator();
-        await using var ownerAccess = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, PermissionCatalog.Default, Audit, validator);
+        await using var ownerAccess = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, PermissionCatalog.Default, Audit, validator, keys: TestIdentityKeys.Instance);
         var admin = await NewUser("poladmin");
         Assert.Equal(AccessService.BootstrapStatus.Granted, await ownerAccess.BootstrapCompanyAdministratorAsync(admin.Login, company));
         var plain = await NewUser("polplain");
         Assert.True((await ownerAccess.GrantMembershipAsync(admin.Id, company, plain.Login)).IsOk);
         await Exec($"UPDATE {U.Table} SET {SystemSchema.UserMfa.State} = 2 WHERE {U.Id} = @i", ("i", admin.Id));      // the administrator has an authenticator (the lock-out guard of the policy)
 
-        await using var access = new AccessService(RuntimeConnection, Clock, PermissionCatalog.Default, Audit, validator);
-        await using var identity = new IdentityStore(RuntimeConnection, Clock, Audit);
+        await using var access = new AccessService(RuntimeConnection, Clock, PermissionCatalog.Default, Audit, validator, keys: TestIdentityKeys.Instance);
+        await using var identity = new IdentityStore(RuntimeConnection, Clock, Audit, keys: TestIdentityKeys.Instance);
         await using var policies = new MfaPolicyService(RuntimeConnection, Clock, Audit, access, identity);
 
         var none = (await policies.GetAsync(admin.Id, company)).Value!;                                          // no row yet: Off at revision 0
@@ -683,7 +744,7 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         await StartRestricted();
         var user = await NewUser("enrolled");
         var secret = Totp.GenerateSecret();
-        await using (var seed = new MfaStore(Options.BuildSystemConnectionString(admin: true), Clock, Audit, new TotpSecretProtector(ring)))
+        await using (var seed = new MfaStore(Options.BuildSystemConnectionString(admin: true), Clock, Audit, new TotpSecretProtector(ring), keys: TestIdentityKeys.Instance))
         {
             var id = await seed.CreatePendingAsync(user.Id, secret, null);
             Assert.True(await seed.ActivatePendingAsync(user.Id, id, Totp.StepFor(Clock.GetUtcNow()) - 5, null));

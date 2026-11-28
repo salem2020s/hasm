@@ -29,9 +29,9 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
         var legacy = await ReadyCompany([.. all.Where(s => s.Version < plan.Version)]);
         var before = await Catalog(legacy.PhysicalDatabaseName);
 
-        var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync());
+        var outcome = Assert.Single(await new CompanyMigrator(Options, Registry, [.. all.Where(s => s.Version <= plan.Version)]).MigrateAsync());       // exactly the scripts up to 0036: later migrations have their own tests
         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
-        Assert.Equal(all.Where(s => s.Version >= plan.Version).Select(s => s.Version), outcome.Applied);
+        Assert.Equal([plan.Version], outcome.Applied);
         var after = await Catalog(legacy.PhysicalDatabaseName);
 
         // the catalog before the migration is not trivially small, and it holds the named backstops of design 3.7
@@ -66,7 +66,7 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
         Assert.All(addedToOld.Where(k => k.Contains(".internal:")), k => Assert.StartsWith("trigger ", k));
         Assert.Equal(9, after.Keys.Count(k => k.StartsWith("table ")) - oldTables.Count);
         // every function the migration added is new by name: none of the earlier names was redefined (CREATE OR REPLACE would have changed a definition above)
-        Assert.Equal(22, after.Keys.Except(before.Keys).Count(k => k.StartsWith("function ")));    // 21 of the plan's migration plus the link guard function of the later audit head migration (0037)
+        Assert.Equal(22, after.Keys.Except(before.Keys).Count(k => k.StartsWith("function ")));    // 21 of the plan's migration plus the link guard function of the later audit head migration (0042)
     }
 
     /// <summary>The CHECK constraints (all of earlier migrations) whose printed text changes in a dump and restore: PostgreSQL re-parses the expression. None belongs to migration 0035. Pinned by review L4.</summary>

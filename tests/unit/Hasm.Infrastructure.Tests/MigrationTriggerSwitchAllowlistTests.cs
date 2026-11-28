@@ -10,7 +10,7 @@ namespace Hasm.Infrastructure.Tests;
 /// </summary>
 public class MigrationTriggerSwitchAllowlistTests
 {
-    // The pinned list, written out independently of the production list: the 26 SYSTEM migrations on main that contain a matched pair (no company migration does).
+    // The pinned list, written out independently of the production list: the 28 SYSTEM migrations that contain a matched pair: the 26 that were on main when the rule was introduced, and the cash account presets and the short-close preset of X4 (no company migration does).
     private static readonly string[] Pinned =
     [
         "0006_company_configuration_support.sql",
@@ -38,7 +38,9 @@ public class MigrationTriggerSwitchAllowlistTests
         "0028_commercial_documents_access.sql",
         "0029_commercial_approver.sql",
         "0030_attachment_retention_access.sql",
-        "0034_company_mfa_policy.sql"
+        "0034_company_mfa_policy.sql",
+        "0036_cash_account_presets.sql",   // X4-PRESET-ROLE: the first approved NEW use
+        "0041_commercial_document_closer.sql"   // X4-PRESET-ROLE (D-254): the short-close preset (D-201); renumbered with its allowlist entry if the merge order changes
     ];
 
     private static IReadOnlyList<MigrationScript> System_ => MigrationScript.LoadEmbedded();
@@ -62,7 +64,7 @@ public class MigrationTriggerSwitchAllowlistTests
     public void The_allowlist_is_exactly_the_embedded_migrations_that_use_the_pattern_with_their_real_checksums_and_triggers()
     {
         var allowed = MigrationGuard.ApprovedTriggerSwitches;
-        Assert.Equal(26, allowed.Count);
+        Assert.Equal(28, allowed.Count);
         Assert.All(allowed, a => Assert.Equal(MigrationSet.System, a.Set));
         Assert.Equal(Pinned.Order(StringComparer.Ordinal), allowed.Select(a => a.Name).Order(StringComparer.Ordinal));
         Assert.Contains("0034_company_mfa_policy.sql", Pinned);
@@ -161,9 +163,10 @@ public class MigrationTriggerSwitchAllowlistTests
     public void The_refusal_names_the_migration_its_identity_checksum_and_triggers()
     {
         var message = Refused(() => MigrationScript.Validate([.. System_, Make(System_.Count + 1, $"{System_.Count + 1:0000}_new.sql", PairSql, MigrationSet.System)]));
-        Assert.Contains("0037_new.sql", message);
+        var next = System_.Count + 1;
+        Assert.Contains($"{next:0000}_new.sql", message);
         Assert.Contains("set System", message);
-        Assert.Contains("number 0037", message);
+        Assert.Contains($"number {next:0000}", message);
         Assert.Contains("t_a/r_a", message);
         Assert.Matches("checksum [0-9a-f]{64}", message);
         Assert.Contains("Q1", message);
