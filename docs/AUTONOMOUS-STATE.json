@@ -1,9 +1,9 @@
 {
   "schema": 2,
-  "updatedAt": "2026-11-24",
+  "updatedAt": "2026-11-29",
   "main": {
-    "verifiedHead": "9f5079d4dd2d3f9419202bec815dfa02500fadbd",
-    "note": "Refresh of 2026-11-24 (after the merges of #242, #241, #243, #245 and #244). main = 9f5079d (merge of #244), read from git (first-parent history) and GitHub REST on 2026-11-24. PostgreSQL registry 1832 (step title of .github/workflows/backend.yml equals the per-class sum of 279 classes). Migrations on main: company 0001-0039, system 0001-0041. Hosted push runs on main for 9f5079d at this read: Verification and Frontend success, Desktop and Picomatch validation in progress, Backend pending: NOT VERIFIED green. mergedRecently is extended for #241 to #245 only; the pull requests merged between #48 and #232 are NOT itemised there (docs/RESTART-HANDOFF.md and GitHub are the record), and the lists next and followUpsNew were not rewritten."
+    "verifiedHead": "c38fdf0e2977ce3b6504bbea1f3e2b0143470509",
+    "note": "Refresh of 2026-11-29 (after the merges of #248, #250, #251, #249, #252, #234 and #253). main = c38fdf0 (merge of #253), read from git and GitHub REST. PostgreSQL registry 1896 (step title of .github/workflows/backend.yml; per-class sum not recomputed). Migrations on main: system 0001-0042, company 0001-0042; next free system 0043, company 0043 (PR 238 is being renumbered to company 0043). Hosted push runs on main: c38fdf0 Verification success, Backend, Frontend, Desktop and Picomatch pending or in progress (NOT READ to completion); 5b7b58c Verification and Frontend success, the rest not completed at the read. NOT VERIFIED green. mergedRecently is extended for #247 to #253 only; the lists next and followUpsNew were not rewritten (docs/RESTART-HANDOFF.md carries the current follow-ups)."
   },
   "baseline": {
     "roadmap": "docs/ROADMAP.md",
@@ -650,13 +650,103 @@
         "docs/review-records/PR-244-short-close-delta-confirmation.md"
       ],
       "note": "approve at f6dfaa4 (five Lows), request changes at 49c3e19 (M1), approve at 9416201; merged head = the last reviewed head plus one commit adding only the review record; hosted CI on the merged head not re-read for this refresh (NOT VERIFIED here)"
+    },
+    {
+      "pr": 247,
+      "phase": "Phase 3.14 S2a cash vouchers without posting (company 0040; registry 1832 to 1863); team decision D-268",
+      "mergeCommit": "31bad516ac9e0ea52c3fae76e76959d4ca07f60e",
+      "headMerged": "bce33850a835ce03ed4093288cc636950b4609ac",
+      "mergedAt": "2026-11-28T21:56:17Z",
+      "reviewRecords": [
+        "docs/review-records/PR-247-cash-vouchers-s2a-review.md",
+        "docs/review-records/PR-247-cash-vouchers-s2a-delta-confirmation.md"
+      ],
+      "note": "request changes at e9f441c (M1, M2), then approve at f1de4b0"
+    },
+    {
+      "pr": 248,
+      "phase": "final handoff of the old lead session (docs only)",
+      "mergeCommit": "4b421375d7c2adcbf80dc7cbfe8571f4f2165035",
+      "headMerged": "41c9a5bb1bb691d196343060a3447eea1a576de9",
+      "mergedAt": "2026-11-28T22:03:55Z",
+      "reviewRecords": [
+        "docs/review-records/PR-248-final-handoff-review.md"
+      ],
+      "note": "verdict not re-read for this entry"
+    },
+    {
+      "pr": 250,
+      "phase": "Phase 3.14 S3a cash transfers without posting (company 0041; registry 1863 to 1888); team decision D-269",
+      "mergeCommit": "fab00a88af349aa3c74fd01c31e18e0bd7e576e4",
+      "headMerged": "c4a567479fc884268679f55272b3573eaf63ac4f",
+      "mergedAt": "2026-11-28T23:29:47Z",
+      "reviewRecords": [
+        "docs/review-records/PR-250-cash-transfers-s3a-review.md"
+      ],
+      "note": "approve at 79777c9, three Lows (L1 full transfer returned to action-only callers, L2 base currency not locked by a transfer, L3 isolation wording)"
+    },
+    {
+      "pr": 251,
+      "phase": "Company Details tabs on the shared Tabs (PR 245 L3); frontend only",
+      "mergeCommit": "393f31a952f05ff661d9876ecb5d155fdc70fa06",
+      "headMerged": "bfb7ce32c9341c7638650cd89b816599eb4c50de",
+      "mergedAt": "2026-11-28T23:49:57Z",
+      "reviewRecords": [
+        "docs/review-records/PR-251-company-details-tabs-focus-review.md"
+      ],
+      "note": "approve at 9fb0715, three Lows"
+    },
+    {
+      "pr": 249,
+      "phase": "continuous autonomous development policy and PR lifecycle (docs/AUTONOMOUS-POLICY.md); docs only",
+      "mergeCommit": "3a4b63a6fd1a31db67d86f8f2db20a6f2efb8f0c",
+      "headMerged": "7b096b575f372c43aa144281c83b6806eb453b90",
+      "mergedAt": "2026-11-28T23:50:28Z",
+      "reviewRecords": [
+        "docs/review-records/PR-249-autonomy-policy-review.md"
+      ],
+      "note": "approve at 14d95e5; Lows on sections 1 and 4 and the stale PR 250 row fixed by the refresh PR docs/state-after-253"
+    },
+    {
+      "pr": 252,
+      "phase": "Phase 3.14 S4a shared Web/Tauri screens for cash vouchers and cash transfers; frontend only",
+      "mergeCommit": "86c73165be26cbb5dad39a1895e643f22e4d2365",
+      "headMerged": "38f4d787bf07712fa0d30a9b5b7a34f5441af366",
+      "mergedAt": "2026-11-29T00:18:57Z",
+      "reviewRecords": [
+        "docs/review-records/PR-252-cash-screens-s4a-review.md"
+      ],
+      "note": "approve at 15e4308, four Lows"
+    },
+    {
+      "pr": 234,
+      "phase": "audit-head link guard, option (a): system 0042 and company 0042; registry 1888 to 1896",
+      "mergeCommit": "5b7b58ca199510e6f8851a6230724ff76d29c5f6",
+      "headMerged": "8e77848a1c611199db94491c44c307f60f3eed45",
+      "mergedAt": "2026-11-29T05:54:03Z",
+      "reviewRecords": [
+        "docs/review-records/PR-234-audit-head-link-security-review.md"
+      ],
+      "note": "Opus security review, approve at b9f6409, three Lows (InsertRaw wording, trigger function without fixed search_path, system audit table without TRUNCATE trigger)"
+    },
+    {
+      "pr": 253,
+      "phase": "Phase 3.15 Purchasing implementation plan (docs/PHASE-3.15.md); docs only",
+      "mergeCommit": "c38fdf0e2977ce3b6504bbea1f3e2b0143470509",
+      "headMerged": "2078b7ffb619f31d62f34d0b29511da72d1687a6",
+      "mergedAt": "2026-11-29T05:54:28Z",
+      "reviewRecords": [
+        "docs/review-records/PR-253-phase-3-15-plan-review.md",
+        "docs/review-records/PR-253-phase-3-15-plan-delta-confirmation.md"
+      ],
+      "note": "request changes at 5bbe92d (3 Medium, 5 Low), then approve at 9b210d8 (all fixed; four new Lows N1-N4 recorded as follow-ups)"
     }
   ],
   "active": {
     "phase": "Refresh after the merges of #212, #210, #213 and #48 (2026-11-22); Phase 3.8D part 1 merged with execution disabled (owner Option D); team running",
     "state": "3.8D: X1-A (D-190) and X2-X8 (D-191) approved by the owner. Team reading (not owner wording): X2–X8 are implemented together with the X1-A replay design and therefore follow the same review gate. Implementation gate (the owner's condition under Q1): MET on the #48 branch (Agent G, record bound to c73b643, approve), so the implementation authorization is effective; execution stays closed until the full N1-N32 test matrix of the approved final design (a superset of the owner's N1-N29) and its review pass. Q3 revaluation contract and Q4 guard modification OPEN. Q5 migration-guard hardening authorized as a separate security workstream (D-194), not started. Legacy cleanup (D-196): #51, #55, #62 closed without merging, branches preserved; #85 closed without merging by the lead under D-196 after #187 ported its remaining capability (branch preserved at 8b87ea3). #176 reopened after an accidental closure caused by a closing keyword in the merged #179 description (D-197), then merged as 2d5da1f. Exact-head verify-head NOT run by this refresh. D-237: #183 merged on the owner's condition; FH's record states the single exception (hbe_not_authenticated accepted under the test helper's digest for the SPKI-length bytes 53/54, the false flaky assertion, replaced by a stricter check under the parser-framed digest).",
     "knownIssues": [
-      "Decisions: next free ID D-269. D-268 the team choices of Phase 3.14 slice S2a, cash vouchers without posting (TEAM decision under D-048, in PR 247, not on main until it merges; company migration 0040 allocated to PR 247, next free company 0041, system 0042). D-267 the team readings of D-201 for the short close (TEAM decision under D-048, on main since the merge of PR 244 as 9f5079d). D-261..D-266 the owner decisions of 2026-11-23 (audit-head recovery D1-D3, off-machine backup protection, container/VM confirmation, identity tagging); D-240..D-260 the owner's consolidated message of 2026-11-22 (on main via #225). D-198..D-239 the owner's consolidated package of 2026-11-21 (on main via #189). D-164..D-166 on main (#172); D-167..D-169 on #181; D-179..D-181 on #182; D-182..D-189 on main (#176); D-190..D-197 the owner decisions of 2026-11-21 (on main via #186); D-108..D-115 and D-122..D-129 allocated, not on main; D-044/D-045 reserved for #48.",
+      "Decisions: next free ID D-270 (updated 2026-11-29; D-269 is on main via PR 250). D-268 the team choices of Phase 3.14 slice S2a, cash vouchers without posting (TEAM decision under D-048, in PR 247, not on main until it merges; company migration 0040 allocated to PR 247, next free company 0041, system 0042). D-267 the team readings of D-201 for the short close (TEAM decision under D-048, on main since the merge of PR 244 as 9f5079d). D-261..D-266 the owner decisions of 2026-11-23 (audit-head recovery D1-D3, off-machine backup protection, container/VM confirmation, identity tagging); D-240..D-260 the owner's consolidated message of 2026-11-22 (on main via #225). D-198..D-239 the owner's consolidated package of 2026-11-21 (on main via #189). D-164..D-166 on main (#172); D-167..D-169 on #181; D-179..D-181 on #182; D-182..D-189 on main (#176); D-190..D-197 the owner decisions of 2026-11-21 (on main via #186); D-108..D-115 and D-122..D-129 allocated, not on main; D-044/D-045 reserved for #48.",
       "Audit: 1336/1337 on main; 1338 allocated to S3b-1b (#181); blocks 2000-2009 R, 2010-2013 slice 5, 2014-2019 slice 6, 2020-2029 slice 7, 2030-2039 Phase 4.4, 2040-2049 slice 8 (#176), 2100-2199 Phase 3.14.",
       "4.1 S3 is NOT complete: S3a (#166), S3b-1a (#172) and the S3b-2a UI (#178) merged; S3b-1b is #181 and S3b-2b is #185 (stacked on #181), both open.",
       "Release acceptance stays blocked per owner item 11 (D-088).",
@@ -713,13 +803,7 @@
       "pr": 238,
       "branch": "feature/t2-a3-epoch-comparison",
       "head": "2ee2ae0d708cf95f8fa7aed4bf34380a2bfb7af0",
-      "state": "T2 slice A3; its provisional company migration 0039 is TAKEN by #244: renumber to company 0040 or the next free number and run a merge round against main (base 78bb2e8; registry lines conflict); REST at the read of 2026-11-24: draft, mergeable state unknown; hosted CI on this head was 7 success on the old base; critical security review deferred after the model change of 2026-11-23 (confirmation record on the final head required)"
-    },
-    {
-      "pr": 234,
-      "branch": "feature/audit-head-trigger",
-      "head": "c773a7c80f9a25af8206bc25f110b6c84d9980ac",
-      "state": "audit-head link guard, option (a), migration numbers provisional (system next free 0042; company 0040 unless another PR merges first); REST at the read of 2026-11-24: draft, mergeable state unknown (conflicts at the earlier reads); not reviewed; needs the merge of main, renumbering and an independent security review (deferred after the model change of 2026-11-23)"
+      "state": "T2 slice A3; Draft; REST read 2026-11-29 (base 78bb2e8, last updated 2026-11-23); being prepared by an agent and renumbered to company 0043; then an independent Opus security review with a record bound to the final head; merge second; inert (activation closed); the head is moving"
     }
   ],
   "inertPullRequests": [],
@@ -744,13 +828,7 @@
     48,
     188
   ],
-  "wipBranches": [
-    {
-      "branch": "feature/3-14-s2-vouchers",
-      "head": "",
-      "state": "Phase 3.14 S2 vouchers backend, first cut without posting (posting gate D-214 closed); started by the lead, Draft PR to follow; per the lead, NOT VERIFIED (branch not on origin at the read of 2026-11-24)"
-    }
-  ],
+  "wipBranches": [],
   "closedWithoutMerging": [
     {
       "pr": 51,
@@ -850,8 +928,9 @@
     "system": {
       "0034": "#181 (on main)",
       "0035": "#210 owner-only trigger on the TOTP secret material (on main, final)",
-      "next": "0042 (main holds system 0001-0041, read from the migration directory on 2026-11-24); Draft PR 234 (provisional numbers) takes the next free number when it resumes",
-      "0041": "#244 preset Commercial Document Closer (on main, final)"
+      "next": "0043 (main holds system 0001-0042, read from the migration directory on 2026-11-29)",
+      "0041": "#244 preset Commercial Document Closer (on main, final)",
+      "0042": "#234 audit-head link guard (on main, final)"
     },
     "company": {
       "0033": "#200 (D-209, on main)",
@@ -859,13 +938,16 @@
       "0035": "#206 (Phase 3.14 S1 cash accounts, on main)",
       "0036": "#48 Phase 3.8D part 1 plan-execution layer (on main, final)",
       "0039": "#244 Phase 3.13 short close (on main, final)",
-      "next": "0040 (main holds company 0001-0039, read from the migration directory on 2026-11-24); Draft PR 238 (its provisional 0039 is taken) and Draft PR 234 renumber to the next free numbers in merge order"
+      "next": "0043 (main holds company 0001-0042, read from the migration directory on 2026-11-29); Draft PR 238 is being renumbered to company 0043, so 0044 is free after it",
+      "0040": "#247 Phase 3.14 S2a cash vouchers (on main, final)",
+      "0041": "#250 Phase 3.14 S3a cash transfers (on main, final)",
+      "0042": "#234 audit-head link guard (on main, final)"
     }
   },
   "registry": {
-    "mainPostgreSqlTests": 1832,
+    "mainPostgreSqlTests": 1896,
     "queued": {},
-    "note": "main read from the step title on 2026-11-24 (equal to the per-class sum 1832 of 279 classes); read at the merge commits: 1815 (#242), 1817 (#241), 1817 (#243, #245), 1832 (#244); earlier per-PR increments not broken down (NOT VERIFIED); queued additions are re-read at each merge"
+    "note": "main read from the step title on 2026-11-29 (1896); read at the merge commits: 1863 (#247, #248), 1888 (#250, #251, #249, #252), 1896 (#234, #253); the per-class sum was NOT recomputed; earlier per-PR increments not broken down (NOT VERIFIED)"
   },
   "inertNote": "No inert pull request: #48 is active and listed under openPullRequests (G approve of the final design revision at c73b643); #85 is under closedWithoutMerging.",
   "flaggedForOwnerNotBlocking": {
@@ -933,8 +1015,13 @@
       "CONTAINER-VM-CONFIRMATION (D-265; docs/PHASE-4.3-S8D-PLAN.md)",
       "IDENTITY-TAGGING-DISPOSITION (D-266; docs/IDENTITY-INTEGRITY-PLAN.md; applies OD-3, D-242)"
     ],
-    "nextFreeDecisionId": "D-269",
+    "nextFreeDecisionId": "D-270",
     "activation": "nothing is activated: audit-head recovery production activation stays disabled until named administrator, fresh MFA and second-person approval exist; the backup deletion gate and 4.3-ACT stay closed",
     "reviewPolicy": "Model change 2026-11-23: critical security reviews (identity, replay authorization, audit recovery) are deferred and their PRs stay Draft until a suitable independent reviewer is available."
+  },
+  "decisionsRecorded2026-11-29": {
+    "nextFreeDecisionId": "D-270",
+    "note": "D-268 (PR 247) and D-269 (PR 250) are TEAM decisions under D-048 on main; no new decision ID in this refresh",
+    "ownerReview": "OWNER-REVIEW-3.15: the Owner-review package of docs/PHASE-3.15.md (Q-P1, Q-P3, Q-P4, Q-P5, Q-P7, Q-P8, Q-P11, Q-P13) is OPEN with the owner, not blocking the Block A skeleton slices; prerequisite gap: the 3.13 physical and accounting tracks and the counting hook are not on main"
   }
 }
