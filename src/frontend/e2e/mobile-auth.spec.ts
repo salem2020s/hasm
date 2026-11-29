@@ -143,7 +143,7 @@ test.describe("safe area on the sign-in page (Chromium emulated inset)", () => {
   }
 });
 
-/** Desktop guard: the computed values at 1280 px are the ones measured on origin/main (same properties measured on both trees; slice 2 changes nothing here). */
+/** Desktop guard: the computed values at 1280 px are the ones measured on origin/main (same properties measured on both trees; slice 2 changes nothing here). Heights that depend on font metrics (text-sized cards: 60px and 52px on the development machine) are not asserted, only the declared min-height, because CI fonts differ. */
 test.describe("desktop 1280 px is unchanged", () => {
   test.use({ ...desktop, viewport: { width: 1280, height: 800 } });
   test("sign-in and company selection keep the pre-change computed values", async ({ page }) => {
@@ -155,8 +155,8 @@ test.describe("desktop 1280 px is unchanged", () => {
     expect(await metrics(page, ".auth-card")).toMatchObject({ padding: "32px 24px" });
     await password(page, E);
     await expect(page.locator(".company-choice").first()).toBeVisible();
-    expect(await metrics(page, ".company-choice")).toMatchObject({ fontSize: "15px", height: 60, minHeight: "40px" });
-    expect(await metrics(page, ".add-company-btn")).toMatchObject({ height: 52, minHeight: "40px" });
+    expect(await metrics(page, ".company-choice")).toMatchObject({ fontSize: "15px", minHeight: "40px" });
+    expect(await metrics(page, ".add-company-btn")).toMatchObject({ minHeight: "40px" });
     expect(await metrics(page, "button.ghost")).toMatchObject({ height: 40, minHeight: "40px" });
   });
 });
