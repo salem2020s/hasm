@@ -9,6 +9,9 @@ export interface RunState {
   webUrl: string; apiUrl: string; caFile: string; totpFile: string;
   admin: { login: string; password: string; totpSecret: string };
   viewer: { login: string; password: string; id: string | null };
+  approver: { login: string; password: string; totpSecret: string; id: string };   // preset Import Approver (offline tool) + custom role "E2E Accounts Reader"
+  dual: { login: string; password: string; totpSecret: string; id: string };       // preset Import Approver + custom role "E2E Import Operator" (can also create/submit/apply)
+  nobody: { login: string; password: string; id: string };                          // company member with NO role
   companyA: { id: string; nameEn: string; nameAr: string };
   companyB: { id: string };
   seededAccountCount: number | null; template: string;
@@ -20,7 +23,9 @@ export const E = (k: string) => catalog.en[k]!;
 export const SESSION_COOKIE = "__Host-hasm_session";
 
 /** One TOTP code for a step newer than any used so far in this run (the server refuses replays). */
-export const freshCode = (): Promise<string> => nextCode(state.admin.totpSecret, state.totpFile);
+export type Who = "admin" | "viewer" | "approver" | "dual" | "nobody";
+export const freshCode = (who: "admin" | "approver" | "dual" = "admin"): Promise<string> =>
+  nextCode(state[who].totpSecret, who === "admin" ? state.totpFile : `${state.totpFile}-${who}`);   // one step file per authenticator: the replay rule is per user
 
 /** Calls the REAL API (TLS verified against the run's CA through NODE_EXTRA_CA_CERTS). Carries the anti-CSRF header every state-changing request needs. */
 export async function apiContext(): Promise<APIRequestContext> {
@@ -30,13 +35,13 @@ export async function apiContext(): Promise<APIRequestContext> {
 /** Password step (and, for the administrator, the second factor) through the API on `api` (its cookie jar keeps the session). */
 const H = { "x-hasm-request": "1" };                       // the anti-CSRF header (a browser context request does not carry the extra headers of apiContext)
 const url = (path: string) => `${state.apiUrl}${path}`;   // absolute: a browser context's request has the WEB origin as base, the API is another origin
-export async function signInApi(api: APIRequestContext, who: "admin" | "viewer"): Promise<void> {
-  const creds = who === "admin" ? state.admin : state.viewer;
+export async function signInApi(api: APIRequestContext, who: Who): Promise<void> {
+  const creds = state[who];
   const login = await api.post(url("/api/v1/auth/login"), { headers: H, data: { login: creds.login, password: creds.password, client: "web" } });
   expect(login.status(), "password step").toBe(200);
   const body = await login.json();
   if (body.status === "mfa_required") {
-    const verify = await api.post(url("/api/v1/auth/mfa/verify"), { headers: H, data: { challenge: body.challenge, code: await freshCode(), client: "web" } });
+    const verify = await api.post(url("/api/v1/auth/mfa/verify"), { headers: H, data: { challenge: body.challenge, code: await freshCode(who as "admin" | "approver" | "dual"), client: "web" } });
     expect(verify.status(), "second factor").toBe(200);
   } else {
     expect(body.status, "login outcome").toBeUndefined();
@@ -47,14 +52,21 @@ export async function selectCompany(api: APIRequestContext, companyId: string) {
   return api.post(url("/api/v1/session/company"), { headers: H, data: { companyId } });
 }
 
-/** Signs the administrator in through the BROWSER CONTEXT's own cookie jar (API calls of context.request share it) and selects company A, so a page opens already signed in. */
-export async function signedInContext(context: BrowserContext): Promise<void> {
-  await signInApi(context.request, "admin");
+/** Signs the administrator (or another seeded user) in through the BROWSER CONTEXT's own cookie jar (API calls of context.request share it) and selects company A, so a page opens already signed in. */
+export async function signedInContext(context: BrowserContext, who: Who = "admin"): Promise<void> {
+  await signInApi(context.request, who);
   expect((await selectCompany(context.request, state.companyA.id)).status(), "select company A").toBe(200);
 }
 
 export async function toEnglish(page: Page) {
   await page.getByRole("button", { name: "English" }).click();            // the same switcher on the login page and in the signed-in header
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+}
+/** Opens the app and makes sure the English UI is shown, whether or not the language choice of an earlier visit of this page was remembered. */
+export async function openEnglish(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^(English|العربية)$/ }).first().waitFor();
+  if ((await page.locator("html").getAttribute("lang")) !== "en") await toEnglish(page);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 }
 export const go = (page: Page, hash: string) => page.evaluate((h) => { window.location.hash = h; }, hash);
@@ -75,3 +87,7 @@ export const test = base.extend<{ diagnostics: void }>({
   }, { auto: true }],
 });
 export { expect };
+
+/** The state-changing request header of the API (see `H`), exported for the specs that call the API of a browser context directly. */
+export const API_HEADERS = H;
+export const apiUrl = url;

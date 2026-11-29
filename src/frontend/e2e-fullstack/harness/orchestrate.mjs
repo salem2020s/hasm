@@ -10,7 +10,8 @@
 //   4. api                the real Hasm.Api (Kestrel, HTTPS, no administrative credential in its environment).
 //   5. web                the production bundle (vite build) behind a small HTTPS static server.
 //   6. seed               through the real API only, as the seeded administrator (password, then the authenticator enrolment of the supported procedure, then a MFA session):
-//                         company profile and the approved generic chart-of-accounts template, plus a second user without any company access.
+//                         company profile and the approved generic chart-of-accounts template, a second user without any company access, and (E2E-005/006) the approver, dual-role and no-role users
+//                         provisioned through the access API and the offline tool (grant-import-approver), the approver and dual-role users with their own enrolled authenticator.
 //   7. playwright         the specs of e2e-fullstack/specs, with the state file that names the URLs and the throw-away credentials.
 // Teardown always runs (API, static server). The PostgreSQL cluster and the run directory are removed by run.sh.
 import { spawn, spawnSync } from "node:child_process";
@@ -165,8 +166,11 @@ try {
       adminPassword: secret(rnd(18) + "-Aa1"),
       viewerLogin: "e2e.viewer",
       viewerPassword: secret(rnd(18) + "-Bb2"),
+      approverLogin: "e2e.approver", approverPassword: secret(rnd(18) + "-Cc3"),
+      dualLogin: "e2e.dual", dualPassword: secret(rnd(18) + "-Dd4"),
+      nobodyLogin: "e2e.nobody", nobodyPassword: secret(rnd(18) + "-Ee5"),
     };
-    for (const d of ["credentials", "audit-keys", "audit-checkpoints", "enc-keys", "attachments", "tls", "home"]) mkdirSync(join(RUN, d), { recursive: true, mode: 0o700 });
+    for (const d of ["credentials", "audit-keys", "audit-checkpoints", "enc-keys", "attachments", "imports", "tls", "home"]) mkdirSync(join(RUN, d), { recursive: true, mode: 0o700 });
     return s;
   });
 
@@ -204,6 +208,7 @@ try {
     Hasm__Audit__KeyDirectory: join(RUN, "audit-keys"), Hasm__Audit__ActiveKeyId: "e2e-1", Hasm__Audit__CheckpointDirectory: join(RUN, "audit-checkpoints"),
     Hasm__Encryption__KeyDirectory: join(RUN, "enc-keys"), Hasm__Encryption__ActiveKeyId: "e2e-1",
     Hasm__Attachments__StorageDirectory: join(RUN, "attachments"),
+    Hasm__Imports__StorageDirectory: join(RUN, "imports"),                                   // encrypted import files (E2E-005); absent => uploads answer 503 import_storage_not_configured
     Hasm__Auth__Pbkdf2Iterations: "100000",
     ...extra,
   });
@@ -303,10 +308,50 @@ try {
     // second company: named so the list shows both; nothing else is seeded (the administrator has no access to it)
     const viewer = expectStatus(await call("POST", "/api/v1/admin/users", { login: S.viewerLogin, displayName: "E2E Viewer", password: S.viewerPassword, isIdentityAdministrator: false }), 201, "second user");
     const accounts = (await call("GET", "/api/v1/company/accounts")).json;
+
+    // ---- E2E-005 / E2E-006 fixture: three more users, provisioned ONLY through supported procedures (no database write, no code change, no bypass of authentication, TOTP or RBAC):
+    //   approver  member + preset role "Import Approver" (granted by the offline tool Hasm.Admin grant-import-approver, the only way to hold company.imports.approve) + the custom role
+    //             "E2E Accounts Reader" (company.accounts.view, created and assigned by the company administrator through the access API: the approver must also be allowed to see the data it approves)
+    //   dual      member + preset "Import Approver" + the custom role "E2E Import Operator" (can create, submit and apply too): the user the separation-of-duties rule is measured on
+    //   nobody    member with NO role at all: the "unauthorized user"
+    // approver and dual enrol their own authenticator through the supported API procedure (own live session, password re-confirmed), exactly like the administrator.
+    const makeUser = async (login, displayName, password) => {
+      const r = expectStatus(await call("POST", "/api/v1/admin/users", { login, displayName, password, isIdentityAdministrator: false }), 201, `user ${login}`);
+      const id = r.json?.user?.id ?? r.json?.id ?? null;
+      if (!id) throw new Error(`user ${login}: no id in the answer`);
+      expectStatus(await call("POST", "/api/v1/access/members", { login }), 201, `membership ${login}`);
+      return id;
+    };
+    const makeRole = async (name, permissions) => expectStatus(await call("POST", "/api/v1/access/roles", { name, permissions }), 201, `role ${name}`).json.id;
+    const assign = async (userId, roleId) => expectStatus(await call("POST", "/api/v1/access/assignments", { userId, roleId, scope: "company" }), 201, "role assignment");
+    const approverId = await makeUser(S.approverLogin, "E2E Import Approver", S.approverPassword);
+    const dualId = await makeUser(S.dualLogin, "E2E Dual Role User", S.dualPassword);
+    const nobodyId = await makeUser(S.nobodyLogin, "E2E No Role User", S.nobodyPassword);
+    const readerRole = await makeRole("E2E Accounts Reader", ["company.accounts.view"]);
+    const operatorRole = await makeRole("E2E Import Operator", ["company.imports.view", "company.imports.upload", "company.imports.submit", "company.imports.apply", "company.accounts.view", "company.accounts.create"]);
+    await assign(approverId, readerRole);
+    await assign(dualId, operatorRole);
+    tool(["grant-import-approver", S.approverLogin, companies.a]);
+    tool(["grant-import-approver", S.dualLogin, companies.a]);
+    const enrol = async (login, password, file) => {
+      const l = expectStatus(await http("POST", "/api/v1/auth/login", { body: { login, password, client: "web" } }), 200, `${login} login`);
+      let c = sessionCookie(l);
+      if (!c) throw new Error(`${login} login gave no session`);
+      const b = expectStatus(await http("POST", "/api/v1/auth/mfa/enrol/begin", { cookie: c, body: { password, client: "web" } }), 200, `${login} MFA enrol begin`);
+      const seed = secret(b.json.secret);
+      const k = expectStatus(await http("POST", "/api/v1/auth/mfa/enrol/confirm", { cookie: c, body: { code: await nextCode(seed, file), client: "web" } }), 200, `${login} MFA enrol confirm`);
+      if (!sessionCookie(k)) throw new Error(`${login} MFA enrolment gave no new session`);
+      return seed;
+    };
+    const approverTotp = await enrol(S.approverLogin, S.approverPassword, `${TOTP_FILE}-approver`);
+    const dualTotp = await enrol(S.dualLogin, S.dualPassword, `${TOTP_FILE}-dual`);
     const st = {
       webUrl: WEB_URL, apiUrl: API_URL, caFile: tls.ca, totpFile: TOTP_FILE,
       admin: { login: S.adminLogin, password: S.adminPassword, totpSecret },
       viewer: { login: S.viewerLogin, password: S.viewerPassword, id: viewer.json?.user?.id ?? viewer.json?.id ?? null },
+      approver: { login: S.approverLogin, password: S.approverPassword, totpSecret: approverTotp, id: approverId },
+      dual: { login: S.dualLogin, password: S.dualPassword, totpSecret: dualTotp, id: dualId },
+      nobody: { login: S.nobodyLogin, password: S.nobodyPassword, id: nobodyId },
       companyA: { id: companies.a, nameEn: "E2E Trading Co", nameAr: "شركة الاختبار الشامل" },
       companyB: { id: companies.b },
       seededAccountCount: Array.isArray(accounts?.accounts) ? accounts.accounts.length : null,
