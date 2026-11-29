@@ -4,6 +4,7 @@ using Hasm.Infrastructure.Companies;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Inventory;
+using Hasm.Infrastructure.Pricing;
 using Npgsql;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
@@ -230,6 +231,24 @@ public class ExecutionIntegritySchemaTests : ExecutionTestBase
     }
 
     [PostgresFact]
+    public async Task G0_the_same_item_in_a_different_unit_is_refused_by_the_database()
+    {
+        await Prepare0045();
+        var unit2 = Ok(await CInv.CreateUnitAsync(Admin.Id, Company.Id, new UnitInput("BOX-X", "علبة", "Box", 0))).Id;
+        var order = await Approved(1, 0);
+        // a draft of the SAME item whose line unit is set to another unit by direct SQL (drafts are replaceable; the services validate the item's units, the database must not rely on that)
+        var d = Ok(await Docs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(CommercialTestType.Name, Branch, Party, "jod", Day, 2, null, "s3g-unit-0001", [new CommercialLineInput(Item, Unit, 10m, W1)])));
+        Assert.Equal((null, ""), await Tx($"UPDATE {CL.Table} SET {CL.UnitId} = '{unit2}' WHERE {CL.DocumentId} = '{d.Id}'"));
+        Ok(await Pricing.CreateEntryAsync(Admin.Id, Company.Id, Prices[Item].List, new PriceEntryInput(Item, null, unit2, 0m, 10m, null)));   // the submit prices the line in its (altered) unit
+        var s = Ok(await Docs.SubmitAsync(Submitter.Id, Company.Id, d.Id, d.Revision));
+        var delivery = Ok(await Approve(s));
+        await SetRole(delivery.Id, 2);
+        var r = await Link(order, delivery, 1, "1");
+        Assert.Equal(Guard, r.State);
+        Assert.Contains("same item and the same unit", r.Message);
+    }
+
+    [PostgresFact]
     public async Task G2_no_link_between_executing_documents_amendments_never_touch_them_and_a_separate_invoice_is_covered_by_executing_sources_only()
     {
         await Prepare0045();
@@ -390,6 +409,45 @@ public class ExecutionIntegritySchemaTests : ExecutionTestBase
         Ok(await Docs.ApproveAsync(Approver.Id, Company.Id, services.Id, services.Revision));
         var plain = await SubmittedWithRole(2, 0, (Item, Unit, 10m));
         Ok(await Docs.ApproveAsync(Approver.Id, Company.Id, plain.Id, plain.Revision));
+    }
+
+    /// <summary>A TEST effect that writes ONE kind-2 link into the invoice being approved, inside the approval transaction (the shape the S3h entry point will have): the covering link of a separate-mode invoice.</summary>
+    private sealed class CoveringLinkEffect(Guid invoice, string linkSql) : ICommercialPhysicalEffect
+    {
+        public string DocType => CommercialTestType.Name;
+        public async Task<PhysicalEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, Guid approver, CancellationToken ct = default)
+        {
+            if (document.Id != invoice) return PhysicalEffectResult.None;
+            await using var cmd = new NpgsqlCommand(linkSql, work.Connection, work.Transaction);
+            await cmd.ExecuteNonQueryAsync(ct);
+            return PhysicalEffectResult.None;
+        }
+    }
+
+    [PostgresFact]
+    public async Task G5_a_separate_mode_invoice_with_goods_lines_commits_when_links_from_an_executing_delivery_cover_its_whole_quantity_and_not_when_they_cover_part()
+    {
+        await Prepare0045();
+        var delivery = await Approved(2, 2, (Item, Unit, 10m));
+        await Execute(delivery);
+        var deliveryLine = await LineId(delivery.Id, 1);
+        async Task<(CommercialDocumentView Invoice, Guid Line)> Invoice()
+        {
+            var i = await SubmittedWithRole(2, 1, (Item, Unit, 10m));
+            return (i, await LineId(i.Id, 1));
+        }
+        var (full, fullLine) = await Invoice();
+        var (partial, partialLine) = await Invoice();
+        // partial cover (6 of 10): the approval does not commit
+        ComposeDirect([new CoveringLinkEffect(partial.Id, LinkSql(delivery.Id, deliveryLine, partial.Id, partialLine, 2, "6"))]);
+        Assert.False(await TryApprove(partial));
+        Assert.Equal((short)2, await Sql<short>($"SELECT {CD.Status} FROM {CD.Table} WHERE {CD.Id} = '{partial.Id}'"));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {DL.Table}"));
+        // whole cover (10 of 10), the link written inside the approving transaction: it commits
+        ComposeDirect([new CoveringLinkEffect(full.Id, LinkSql(delivery.Id, deliveryLine, full.Id, fullLine, 2, "10"))]);
+        Assert.True(await TryApprove(full));
+        Assert.Equal((short)3, await Sql<short>($"SELECT {CD.Status} FROM {CD.Table} WHERE {CD.Id} = '{full.Id}'"));
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {DL.Table} WHERE {DL.ToDocumentId} = '{full.Id}'"));
     }
 
     [PostgresFact]
