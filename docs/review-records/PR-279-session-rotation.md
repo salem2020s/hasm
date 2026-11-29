@@ -1,10 +1,35 @@
 # Independent review record
 
-* **Pull request:** #279 (docs/session-rotation), round 5 delta confirmation (owner-requested changes)
-* **Head SHA reviewed (full 40 characters):** 68c21fbd10337208082ec966eaeb2d11ac22c709
-* **Reviewer context:** same separate reviewer agent as rounds 1-4 (Claude Opus, claude-opus-5-5; not the author's context). Prompt summary: verify `git diff 145df6a 68c21fb` (verify-owner --for assign|finish, DRAINING_NO_NEW_WORK, ready --attest and live-main check, atomic `previous`, retry template, repository bootstrap) in a local sandbox only; compare the stored routine prompt; approve if no Critical/High/Medium.
-* **Scope read:** the full script at 68c21fb; `git diff 145df6a 68c21fb` of SESSION-ROTATION.md and SESSION-ROTATION-PROMPT.md; `git diff --name-only origin/main...68c21fb` = the 4 PR files (no protected file); list_triggers.
+* **Pull request:** #279 (docs/session-rotation), round 6 delta confirmation
+* **Head SHA reviewed (full 40 characters):** dbcfe0b6fa6d53d172179676fbd2e47bea4bcd1d
+* **Reviewer context:** same separate reviewer agent as rounds 1-5 (Claude Opus, claude-opus-5-5; not the author's context). Prompt summary: verify `git diff d104120 dbcfe0b` (generic session-id regex, usage text, docs 5a, prompt steps 0/1/3/5/8), attack the id regex, re-run a quick lifecycle in a local sandbox only, compare the stored routine prompt with the repository copy.
+* **Scope read:** script delta (`need_sid` regex and usage line); prompt steps 0-10 at dbcfe0b; get_trigger of `trig_01JhJb6Y5eS9gGYAnagoZocs`; `git diff --name-only origin/main...dbcfe0b` = the 4 PR files (no protected file).
 * **Checks run (commands and results):** local sandbox (bare repo as `origin`; the real lock and the test branch untouched):
+  * Id regex `^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$`: these ids are all refused with exit 2:
+    * 7 chars; 65 chars; a leading `-`; a leading `_`
+    * ids containing `"`, `;`, a space, `$(id)`, a newline, or a non-ASCII letter
+  * The id never reaches a shell unquoted and reaches the JSON only through python argv.
+  * Lifecycle with a 64-char id and a uuid-style id:
+    * acquire, then drain, then ready with attest; a non-owner id gets NOT_OWNER; post-ready verify-owner gives NOT_OWNER.
+    * The next acquire carries `previous.handover`; heartbeat and drain work.
+    * `--for assign` while DRAINING exits 8.
+    * Outsider block on DRAINING: NOT_OWNER. The owner can block itself; then acquire exits 4.
+    * recover on a fresh lock: REFUSED.
+  * Stored prompt: from "You are the lead" on, 15 lines with the same steps 0-10. Steps 0 and 1 were compared in full, and 6 distinctive new phrases from steps 1, 3, 5 and 8 (plus step 7) are present verbatim in the file. persist_session false; exactly one trigger with this name (round 5 list_triggers; this round get_trigger only).
+* **Findings:** no Critical/High/Medium.
+  * **Low** the trigger now has `notifications.email: true`, while docs/SESSION-ROTATION.md:55 still says "e-mail off". Align the doc, or turn e-mail off if the owner did not ask for it.
+  * **Low** a session that uses the uuid fallback id and later uses its `session_...` id would see itself as NOT_OWNER. That fails safe; the prompt fixes one id per session.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** byte identity of the stored prompt (the stored text cannot be exported to a file here; the comparison is phrase and line level); the fix itself, attaching the repository in the routine UI (owner action); the 20:31Z firing; cron DST; recover on the real remote after 3 h.
+* **Verdict:** approve
+
+## Round 5 (head 68c21fbd10337208082ec966eaeb2d11ac22c709, approve)
+
+* Round 5 Pull request: #279 (docs/session-rotation), round 5 delta confirmation (owner-requested changes)
+* Round 5 Head SHA reviewed (full 40 characters): 68c21fbd10337208082ec966eaeb2d11ac22c709
+* Round 5 Reviewer context: same separate reviewer agent as rounds 1-4 (Claude Opus, claude-opus-5-5; not the author's context). Prompt summary: verify `git diff 145df6a 68c21fb` (verify-owner --for assign|finish, DRAINING_NO_NEW_WORK, ready --attest and live-main check, atomic `previous`, retry template, repository bootstrap) in a local sandbox only; compare the stored routine prompt; approve if no Critical/High/Medium.
+* Round 5 Scope read: the full script at 68c21fb; `git diff 145df6a 68c21fb` of SESSION-ROTATION.md and SESSION-ROTATION-PROMPT.md; `git diff --name-only origin/main...68c21fb` = the 4 PR files (no protected file); list_triggers.
+* Round 5 Checks run (commands and results): local sandbox (bare repo as `origin`; the real lock and the test branch untouched):
   * Concurrent acquire: one ACQUIRED, one LOST_RACE.
   * Normal shutdown:
     * `drain` succeeds.
@@ -26,13 +51,13 @@
   * Stored routine prompt (list_triggers):
     * Exactly one "HASM daily development session" (`trig_01JhJb6Y5eS9gGYAnagoZocs`), `persist_session: false`, cron `CRON_TZ=Europe/Vienna 30 21 * * *`, next run 2026-11-29T20:31:25Z.
     * Its steps 0-10 match the repository copy from "You are the lead". Spot-checked: 7 distinctive phrases all present and the same step list; not byte-diffed.
-* **Findings:** no Critical/High/Medium. Owner items (1)-(6) are implemented and behave as documented.
+* Round 5 Findings: no Critical/High/Medium. Owner items (1)-(6) are implemented and behave as documented.
   * **Low** `ready --attest` is a self-attestation: the script checks only its form, not that agents and check-ins are really stopped. Prompt step 8 (a)-(c) orders the real checks; accepted.
   * **Low** `recover` carries the old `previous` forward and records the recovered state only in `note`; the history is still in the lock branch commits.
   * **Info** list_triggers shows the daily task already fired once at 2026-11-29T19:09:35Z (run SUCCEEDED, session `cse_01JFrf3ZD1LYbPtYysN9KcDy`); SESSION-ROTATION.md 5a calls it a read-only dry run. That session's current state was not inspected. If it is still alive and retrying, the 20:31Z firing is a second waiting session; the lock makes this harmless.
-* **Blocker or High findings open:** none
-* **NOT VERIFIED:** byte-identity of the stored prompt; recover on the real remote after 3 h; the 20:31Z firing; cron DST; proxy claims; REST endpoints on a routine session.
-* **Verdict:** approve
+* Round 5 Blocker or High findings open: none
+* Round 5 NOT VERIFIED: byte-identity of the stored prompt; recover on the real remote after 3 h; the 20:31Z firing; cron DST; proxy claims; REST endpoints on a routine session.
+* Round 5 Verdict: approve
 
 ## Round 4 (head a5b6b6047b026684a6c20b206360473b79da504b, approve)
 
