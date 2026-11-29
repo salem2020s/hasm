@@ -12,6 +12,7 @@ using Npgsql;
 using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using CO = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostOperation;
+using I = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using NI = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NumberIssue;
 using PE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEvent;
@@ -360,11 +361,11 @@ public class CommercialDirectOutboundAtomicityTests : CommercialDirectTestBase
         await AssertBusinessAuditSound();                                                                              // no rolled-back event kept, committed or anchored
     }
 
-    private async Task Forced(string table, string? when, Func<CommercialDocumentView, Task>? extra = null)
+    private async Task Forced(string table, string? when, string op = "INSERT")
     {
         await PrepareDirect();
         var inv = await Submitted();
-        await Sql(FailFunction + $" CREATE TRIGGER zz_forced_failure BEFORE INSERT ON {table} FOR EACH ROW {when} EXECUTE FUNCTION zz_forced_failure();");
+        await Sql(FailFunction + $" CREATE TRIGGER zz_forced_failure BEFORE {op} ON {table} FOR EACH ROW {when} EXECUTE FUNCTION zz_forced_failure();");
         var r = await Approve(inv);
         Assert.False(r.IsOk);
         Assert.Equal((ConfigStatus.Conflict, "invariant_violation"), (r.Status, r.Code));                              // a database error is never a partial success
@@ -383,6 +384,20 @@ public class CommercialDirectOutboundAtomicityTests : CommercialDirectTestBase
     [PostgresFact] public Task A_failure_inserting_the_event_after_costing_leaves_nothing() => Forced(PE.Table, "");
     [PostgresFact] public Task A_failure_inserting_an_event_line_after_the_event_leaves_nothing() => Forced(PEL.Table, "");
     [PostgresFact] public Task A_failure_of_the_audit_event_of_the_physical_event_leaves_nothing() => Forced(Audit_.Table, $"WHEN (NEW.{Audit_.EventType} = {CommercialAuditEvents.PhysicalEventRecorded})");
+
+    // L1 of the independent review of PR 261: the steps BEFORE the posting (the stock document create / submit / approve, their audit events, the costing operation, the journal draft) and the commercial Approved audit event
+    private static string StockAudit(StockEventKind kind) => $"WHEN (NEW.{Audit_.EventType} = {StockAuditEvents.Of(kind)})";
+    private static string StockStatus(StockDocStatus from, StockDocStatus to) => $"WHEN (OLD.{SD.Status} = {(short)from} AND NEW.{SD.Status} = {(short)to})";
+
+    [PostgresFact] public Task A_failure_creating_the_stock_document_leaves_nothing() => Forced(SD.Table, "");
+    [PostgresFact] public Task A_failure_submitting_the_stock_document_leaves_nothing() => Forced(SD.Table, StockStatus(StockDocStatus.Draft, StockDocStatus.Submitted), "UPDATE");
+    [PostgresFact] public Task A_failure_approving_the_stock_document_leaves_nothing() => Forced(SD.Table, StockStatus(StockDocStatus.Submitted, StockDocStatus.Approved), "UPDATE");
+    [PostgresFact] public Task A_failure_of_the_audit_event_of_the_stock_document_create_leaves_nothing() => Forced(Audit_.Table, StockAudit(StockEventKind.Created));
+    [PostgresFact] public Task A_failure_of_the_audit_event_of_the_stock_document_submit_leaves_nothing() => Forced(Audit_.Table, StockAudit(StockEventKind.Submitted));
+    [PostgresFact] public Task A_failure_of_the_audit_event_of_the_stock_document_approve_leaves_nothing() => Forced(Audit_.Table, StockAudit(StockEventKind.Approved));
+    [PostgresFact] public Task A_failure_inserting_the_costing_operation_leaves_nothing() => Forced(CO.Table, "");
+    [PostgresFact] public Task A_failure_inserting_the_journal_draft_leaves_nothing() => Forced(JE.Table, "");
+    [PostgresFact] public Task A_failure_of_the_commercial_Approved_audit_event_leaves_nothing() => Forced(Audit_.Table, $"WHEN (NEW.{Audit_.EventType} = {CommercialAuditEvents.Approved})");
 
     [PostgresFact]
     public async Task A_counting_hook_that_throws_aborts_the_whole_approval_fail_closed()
@@ -494,7 +509,7 @@ public class CommercialApprovalLockOrderTests : CommercialDirectTestBase
     {
         await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
         await conn.OpenAsync();
-        await using var q = new NpgsqlCommand("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND classid = @a AND objid = @b", conn);
+        await using var q = new NpgsqlCommand("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND classid = @a AND objid = @b AND database = (SELECT oid FROM pg_database WHERE datname = current_database())", conn);
         q.Parameters.AddWithValue("a", (long)CompanyBranchService.LockKey1); q.Parameters.AddWithValue("b", (long)CompanyBranchService.LockKey2);
         return (long)(await q.ExecuteScalarAsync())!;
     }
@@ -598,7 +613,7 @@ public class CommercialApprovalLockOrderTests : CommercialDirectTestBase
     {
         await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
         await conn.OpenAsync();
-        await using var q = new NpgsqlCommand("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted AND classid = @a AND objid = @b", conn);
+        await using var q = new NpgsqlCommand("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted AND classid = @a AND objid = @b AND database = (SELECT oid FROM pg_database WHERE datname = current_database())", conn);
         q.Parameters.AddWithValue("a", (long)CompanyBranchService.LockKey1); q.Parameters.AddWithValue("b", (long)CompanyBranchService.LockKey2);
         return (long)(await q.ExecuteScalarAsync())!;
     }
@@ -607,8 +622,86 @@ public class CommercialApprovalLockOrderTests : CommercialDirectTestBase
     {
         await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
         await conn.OpenAsync();
-        await using var q = new NpgsqlCommand("SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype IN ('transactionid', 'tuple')", conn);
+        await using var q = new NpgsqlCommand("SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND l.locktype IN ('transactionid', 'tuple') AND a.datname = current_database() AND l.pid <> pg_backend_pid()", conn);
         return (long)(await q.ExecuteScalarAsync())!;
+    }
+
+    /// <summary>
+    /// M1 of the independent review of PR 261, PINNED (recorded as an ACTIVATION CONDITION in D-271): the business audit stream lock is NOT the last lock of a direct approval (the commercial Approved audit event precedes the effect, whose stock steps
+    /// still take row locks), while every other service takes its row locks first and the audit stream lock last. A REAL standard-order writer (<see cref="CompanyInventoryService.UpdateItemAsync"/> of the invoiced item: inventory lock, item row,
+    /// audit) racing a flagged approval therefore forms a lock cycle that PostgreSQL detects (40P01). Pinned: exactly ONE side is the victim and rolls back WHOLLY, the other completes, nothing is half done, the ledger and the audit chain stay
+    /// sound, and the victim's retry succeeds. The approval as victim returns the clean, retryable 409 <c>concurrent_change</c> (the commercial <c>Mutate</c> maps 40P01; the endpoint maps Conflict to HTTP 409). The rival, if it is the victim, gets the
+    /// raw 40P01 exception (the item service maps no deadlock: a finding for that service, not changed here). Production is inert (no type is flagged).
+    /// </summary>
+    [PostgresFact]
+    public async Task A_standard_order_writer_racing_a_flagged_approval_deadlocks_with_one_clean_victim_and_no_partial_effect()
+    {
+        await PrepareDirect();
+        var inv = await Submitted();
+        var cur = (await CInv.GetItemAsync(Company.Id, Item))!;
+        var input = new ItemInput(cur.Code, "اسم جديد", cur.NameEn, cur.ItemType, cur.GroupId, cur.BaseUnitId, cur.PurchaseUnitId, cur.SalesUnitId, cur.IsLot, cur.IsSerial, cur.HasExpiry, cur.Notes, []);
+        // the gate: a trigger makes the rival's UPDATE wait for an advisory lock held by this test AFTER the rival has locked the item row (and before it appends its audit event)
+        await Sql($"CREATE FUNCTION zz_gate() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(777001, 1); RETURN NEW; END $$; CREATE TRIGGER zz_gate BEFORE UPDATE ON {I.Table} FOR EACH ROW EXECUTE FUNCTION zz_gate();");
+        Task<(ConfigResult<ItemView>? Result, PostgresException? Error)> rival;
+        Task<ConfigResult<CommercialDocumentView>> approval;
+        var holder = await Resolver.OpenAsync(Company.Id);
+        try
+        {
+            var htx = await holder.BeginTransactionAsync();
+            await using (var g = new NpgsqlCommand("SELECT pg_advisory_xact_lock(777001, 1)", holder, htx)) await g.ExecuteNonQueryAsync();
+            rival = Task.Run<(ConfigResult<ItemView>?, PostgresException?)>(async () =>
+            {
+                try { return (await CInv.UpdateItemAsync(Admin.Id, Company.Id, Item, cur.Revision, input), null); }
+                catch (PostgresException e) { return (null, e); }
+            });
+            await WaitUntil("rival holds the item row and waits at the gate", "wait_event_type = 'Lock' AND wait_event = 'advisory'");
+            approval = Task.Run(() => Approve(inv));                                                                    // takes the audit stream lock (Approved event), then waits for the item row of the rival
+            await WaitUntil("approval waits for the item row", "wait_event_type = 'Lock' AND wait_event IN ('transactionid', 'tuple')");
+        }
+        finally { await holder.DisposeAsync(); }                                                                        // rolls the gate transaction back: the rival continues to its audit event = the cycle closes
+        var (rr, rivalError) = await rival.WaitAsync(TimeSpan.FromSeconds(60));
+        var r = await approval.WaitAsync(TimeSpan.FromSeconds(60));
+        await Sql("DROP TRIGGER zz_gate ON " + I.Table + "; DROP FUNCTION zz_gate();");
+        var s = await Everything();
+        var item = (await CInv.GetItemAsync(Company.Id, Item))!;
+        if (rivalError is null)
+        {
+            Assert.True(rr!.IsOk);
+            Assert.False(r.IsOk, "a cycle was expected: both sides cannot complete");
+            Assert.Equal((ConfigStatus.Conflict, "concurrent_change"), (r.Status, r.Code));                             // the approval was the victim: a clean, retryable 409, nothing written
+            Assert.Equal(Nothing, s);
+            Assert.Equal(10m, await OnHand());
+            Assert.Equal((CommercialStatus.Submitted, inv.Revision, (string?)null), ((await Reload(inv.Id)).Status, (await Reload(inv.Id)).Revision, (await Reload(inv.Id)).OfficialNumber));
+            Assert.Equal(cur.Revision + 1, item.Revision);
+            Ok(await Approve(inv));                                                                                     // the retry succeeds
+        }
+        else
+        {
+            Assert.Equal("40P01", rivalError.SqlState);                                                                 // the rival was the victim (raw exception: UpdateItemAsync maps no deadlock)
+            Ok(r);
+            Assert.Equal(cur.Revision, item.Revision);                                                                  // the rival's change rolled back wholly
+            Assert.Equal((1L, 1L), (s.Events, s.StockDocuments));
+            Ok(await CInv.UpdateItemAsync(Admin.Id, Company.Id, Item, cur.Revision, input));                           // its retry succeeds
+        }
+        var after = await Everything();
+        Assert.Equal((1L, 1L, 1L, 1L), (after.Events, after.StockDocuments, after.CostOperations, after.Postings));
+        Assert.Equal(cur.Revision + 1, (await CInv.GetItemAsync(Company.Id, Item))!.Revision);
+        Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+        await AssertBusinessAuditSound();
+    }
+
+    /// <summary>Waits until a backend of THIS test's own database is in the given wait state (never counts another database of the shared cluster).</summary>
+    private async Task WaitUntil(string what, string waitPredicate)
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+        await conn.OpenAsync();
+        for (var i = 0; i < 1000; i++)
+        {
+            await using var q = new NpgsqlCommand($"SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND {waitPredicate}", conn);
+            if ((long)(await q.ExecuteScalarAsync())! >= 1) return;
+            await Task.Delay(10);
+        }
+        Assert.Fail("timed out waiting: " + what);
     }
 
     [PostgresFact]
