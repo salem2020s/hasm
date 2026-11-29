@@ -4,6 +4,7 @@
 //  * a workflow ADDS (occurrence counts, not presence) continue-on-error, a constant-false/never condition, an ignored failure (|| true, || exit 0) or a dotnet test --filter, narrows a paths filter,
 //    adds a job-level name (which renames its check), removes a required job, is deleted or is renamed away;
 //  * the number of test attributes/cases (PostgreSQL/xUnit, frontend, Playwright) decreases, or skipped/ignored/focused tests are added;
+//  * the ONE sanctioned selection form `--filter "$(node tools/verify/pg-shard.js filter --shard ${{ matrix.shard }} --of N)"` is exempt in backend.yml only (it needs tools/verify/pg-shard.js and a postgres-integration job that depends on pg-shard); every other --filter is a finding;
 //  * protected verification files (this guard, the check manifest, the secret allow list, the verification workflow, CODEOWNERS) change without the owner approval flag (env CI_CHANGE_APPROVED=1, set from an owner label).
 // Limits (documented, not hidden): without a GitHub ruleset that requires these checks nothing enforces them at merge time; label approval is not bound to a commit.
 // Usage: node tools/verify/ci-guard.js --base <git ref> [--root <dir>]   Exit 0 = clean, 1 = findings.
@@ -60,6 +61,21 @@ const WEAKENERS = [
   [/--no-verify|--no-gpg-sign/g, "a bypass flag"],
   [/^[^#\n]*\bpull_request_target\b/gm,"pull_request_target (it would run pull-request code with repository secrets and, on the self-hosted runner, on the development machine)"],
 ];
+// The ONE sanctioned selection form (owner-authorized 2026-11-29, docs/CI-OPTIMIZATION-PROPOSAL.md section 4): the shard filter generated from the registry by tools/verify/pg-shard.js, only in backend.yml.
+// Anything else (a plain --filter, another selection command, a changed argument list, a pipe) is NOT matched here and stays a finding.
+const SANCTIONED_SHARD_FILTER = /--filter\s+"\$\(node tools\/verify\/pg-shard\.js filter --shard \$\{\{ matrix\.shard \}\} --of [1-9][0-9]?\)"/g;
+const BACKEND_WF = ".github/workflows/backend.yml";
+const stripSanctioned = (text, rel) => (rel === BACKEND_WF ? text.replace(SANCTIONED_SHARD_FILTER, "SANCTIONED_SHARD_FILTER") : text);
+/** When the sanctioned form is used, the registry-derived tool must exist and the required job postgres-integration must depend on the shard job (an aggregator that waits for every shard). */
+function shardStructure(root, text) {
+  if (!norm(text).match(SANCTIONED_SHARD_FILTER)) return [];
+  const out = [];
+  if (!fs.existsSync(path.join(root, "tools/verify/pg-shard.js"))) out.push(`${BACKEND_WF}: the sanctioned shard filter is used but tools/verify/pg-shard.js does not exist`);
+  const lines = norm(text).split("\n"); const at = lines.findIndex(l => /^  postgres-integration\s*:\s*$/.test(l));
+  const block = at < 0 ? [] : lines.slice(at + 1, (i => (i < 0 ? lines.length : at + 1 + i))(lines.slice(at + 1).findIndex(l => /^  [A-Za-z0-9_-]+\s*:\s*$/.test(l))));
+  if (!block.some(l => /^    needs\s*:.*\bpg-shard\b/.test(l) || /^      -\s*pg-shard\s*$/.test(l))) out.push(`${BACKEND_WF}: the sanctioned shard filter is used but job postgres-integration does not depend on pg-shard`);
+  return out;
+}
 const SKIPS = [/\[(?:Fact|Theory|PostgresFact|PostgresTheory)\s*\(\s*Skip\s*=/g, /\bSkip\s*=\s*"/g, /\b(?:it|test|describe)\.(?:skip|todo|fixme|skipIf|runIf)\s*\(/g, /\b(?:xit|xdescribe)\s*\(/g, /\.only\s*\(/g,
   /\[Ignore\b/g, /\[Explicit\b/g, /Assert\.Skip/g, /\[SkippableFact/g];
 const PROTECTED = [".github/required-checks.json", ".github/secret-scan-allow.json", ".github/workflows/verification.yml", ".github/CODEOWNERS"];
@@ -112,7 +128,8 @@ function run(root, base, env = process.env) {
   for (const f of files) {
     const rel = `.github/workflows/${f}`; const text = fs.readFileSync(path.join(wfDir, f), "utf8");
     const old = showBase(root, base, rel) || "";
-    for (const [re, label] of WEAKENERS) if (occurrences(text, re) > occurrences(old, re)) findings.push(`${rel}: added ${label}`);
+    for (const [re, label] of WEAKENERS) if (occurrences(stripSanctioned(text, rel), re) > occurrences(stripSanctioned(old, rel), re)) findings.push(`${rel}: added ${label}`);
+    if (rel === BACKEND_WF) findings.push(...shardStructure(root, text));
     if (old) {
       jobNames(old).filter(j => !jobNames(text).includes(j) && required.includes(j)).forEach(j => findings.push(`${rel}: required job ${j} was removed`));
       const oldPaths = pathFilters(old), newPaths = pathFilters(text);
