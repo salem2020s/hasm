@@ -1,0 +1,351 @@
+// Full-stack E2E orchestrator (Browser -> React bundle -> HTTPS API -> ASP.NET Core -> PostgreSQL). Started by scripts/e2e-fullstack/run.sh.
+//
+// What it does, in order (each stage prints its name; a failing stage prints the redacted tail of the log that explains it and exits non-zero):
+//   1. secrets            random passwords, database names and key ids for THIS run; kept in memory and in the owner-only run directory, never printed.
+//   2. tls                an ephemeral local CA and a server certificate (SAN 127.0.0.1 / localhost); the CA is imported into a throw-away NSS database that Chromium reads
+//                         (HOME=<run>/home), and is the only extra trust anchor of Node (NODE_EXTRA_CA_CERTS). No certificate check is disabled anywhere.
+//   3. database           the least-privilege PostgreSQL runtime login (created with the CREATEROLE test account), then the OFFICIAL administrative tool (Hasm.Admin):
+//                         audit-keygen, encryption-keygen, init-system-db, grant-system-runtime, bootstrap-admin, register-company, provision-company,
+//                         grant-company-runtime, grant-company-admin. The company databases are created by the official migrations.
+//   4. api                the real Hasm.Api (Kestrel, HTTPS, no administrative credential in its environment).
+//   5. web                the production bundle (vite build) behind a small HTTPS static server.
+//   6. seed               through the real API only, as the seeded administrator (password, then the authenticator enrolment of the supported procedure, then a MFA session):
+//                         company profile and the approved generic chart-of-accounts template, plus a second user without any company access.
+//   7. playwright         the specs of e2e-fullstack/specs, with the state file that names the URLs and the throw-away credentials.
+// Teardown always runs (API, static server). The PostgreSQL cluster and the run directory are removed by run.sh.
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
+import { request } from "node:https";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { nextCode } from "./totp.mjs";
+import { startStaticServer } from "./static-server.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const FRONTEND = resolve(HERE, "../..");
+const need = (name) => { const v = process.env[name]; if (!v) { console.error(`[e2e] ${name} is required (run scripts/e2e-fullstack/run.sh)`); process.exit(2); } return v; };
+
+const RUN = need("HASM_E2E_RUN_DIR");
+const ADMIN_DLL = need("HASM_E2E_ADMIN_DLL");
+const API_DLL = need("HASM_E2E_API_DLL");
+const WEB_DIST = need("HASM_E2E_WEB_DIST");
+const API_PORT = Number(process.env.HASM_E2E_API_PORT ?? 18443);
+const WEB_PORT = Number(process.env.HASM_E2E_WEB_PORT ?? 18444);
+const HOST = "127.0.0.1";
+const API_URL = `https://${HOST}:${API_PORT}`;
+const WEB_URL = `https://${HOST}:${WEB_PORT}`;
+const LOGS = join(RUN, "logs");
+const STATE_FILE = join(RUN, "state.json");
+const TOTP_FILE = join(RUN, "totp-last-step");
+const ARTIFACTS = process.env.HASM_E2E_ARTIFACT_DIR ?? join(RUN, "artifacts");
+
+// ---------------------------------------------------------------- redaction: nothing secret reaches the console or a log tail
+const secrets = new Set();
+const secret = (value) => { if (value && value.length >= 6) secrets.add(value); return value; };
+const redact = (text) => {
+  let out = String(text);
+  for (const s of secrets) out = out.split(s).join("[redacted]");
+  return out.replace(/(Password|Pwd)=[^;\s"']+/gi, "$1=[redacted]").replace(/(__Host-hasm_session=)[^;\s"']+/g, "$1[redacted]");
+};
+const log = (msg) => console.log(`[e2e] ${redact(msg)}`);
+const rnd = (bytes = 24) => randomBytes(bytes).toString("base64url");
+const hex = (bytes = 16) => randomBytes(bytes).toString("hex");
+
+class StageError extends Error { constructor(stage, message, logFile) { super(message); this.stage = stage; this.logFile = logFile; } }
+function tail(file, lines = 40) {
+  if (!file || !existsSync(file)) return "(no log)";
+  const size = statSync(file).size, take = Math.min(size, 24_000), buf = Buffer.alloc(take);
+  const fd = openSync(file, "r"); try { readSync(fd, buf, 0, take, size - take); } finally { closeSync(fd); }
+  return redact(buf.toString("utf8").split("\n").slice(-lines).join("\n"));
+}
+async function stage(name, fn, logFile) {
+  log(`stage ${name} ...`);
+  try { const r = await fn(); log(`stage ${name} ok`); return r; }
+  catch (e) { throw e instanceof StageError ? e : new StageError(name, e?.message ?? String(e), logFile); }
+}
+
+// ---------------------------------------------------------------- minimal environments (allow-list)
+// The API, the browser and the test runner receive ONLY these variables from the parent environment (never HASM_TEST_PG_*, PG*, proxies or anything else that may hold an
+// administrative credential). The administrative tool additionally receives its own explicit credentials (adminEnv below), and nothing else.
+const PASS = ["PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "CI", "GITHUB_ACTIONS", "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_CLI_TELEMETRY_OPTOUT", "DOTNET_NOLOGO",
+  "DISPLAY", "XDG_RUNTIME_DIR", "E2E_CHANNEL", "HASM_E2E_REAL_HOME", "PLAYWRIGHT_BROWSERS_PATH"];
+const baseEnv = () => Object.fromEntries(PASS.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
+// Names (case-insensitive) that must never appear in the environment of the API or of the browser/test runner.
+const FORBIDDEN_NAME = /^(HASM_TEST_PG_|PG[A-Z]*$|HASM_BOOTSTRAP_|HASM__DATABASE__(ADMIN|ROLEADMIN))|ADMINPASSWORD|ROLEADMINPASSWORD|PASSWORD$/i;
+const forbiddenIn = (env, values) => Object.entries(env).filter(([k, v]) => (FORBIDDEN_NAME.test(k) && !/^Hasm__Database__Password$/i.test(k)) || values.some((x) => x && String(v).includes(x))).map(([k]) => k);
+
+// ---------------------------------------------------------------- child processes
+const children = [];
+let pwChild = null;
+function run(cmd, args, { env, input, logName, cwd } = {}) {
+  const logFile = join(LOGS, `${logName ?? "cmd"}.log`);
+  const r = spawnSync(cmd, args, { env: env ?? baseEnv(), input, cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  writeFileSync(logFile, redact(`$ ${cmd} ${args.map((a) => (a.length > 40 ? "..." : a)).join(" ")}\n${r.stdout ?? ""}\n${r.stderr ?? ""}\n`), { flag: "a", mode: 0o600 });
+  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", logFile };
+}
+function spawnLogged(cmd, args, { env, logName, cwd }) {
+  const logFile = join(LOGS, `${logName}.log`);
+  const fd = openSync(logFile, "a", 0o600);
+  const child = spawn(cmd, args, { env, cwd, detached: true, stdio: ["ignore", fd, fd] });
+  children.push(child);
+  return { child, logFile };
+}
+const stopChildren = async () => {
+  if (pwChild && pwChild.exitCode === null) { try { process.kill(-pwChild.pid, "SIGTERM"); } catch { /* already gone */ } children.push(pwChild); }
+  for (const c of children) { try { if (c.exitCode === null) process.kill(-c.pid, "SIGTERM"); } catch { /* already gone */ } }
+  const until = Date.now() + 10_000;
+  while (children.some((c) => c.exitCode === null && c.signalCode === null) && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
+  for (const c of children) { try { if (c.exitCode === null && c.signalCode === null) process.kill(-c.pid, "SIGKILL"); } catch { /* already gone */ } }
+};
+
+// ---------------------------------------------------------------- HTTPS client that VERIFIES the certificate against the run's CA
+let CA_PEM = "";
+function http(method, path, { body, cookie, headers = {}, base = API_URL } = {}) {
+  const url = new URL(path, base);
+  const payload = body === undefined ? undefined : JSON.stringify(body);
+  return new Promise((ok, fail) => {
+    const req = request({ method, host: url.hostname, port: url.port, path: url.pathname + url.search, ca: CA_PEM, rejectUnauthorized: true,
+      headers: { accept: "application/json", "x-hasm-request": "1", ...(payload ? { "content-type": "application/json", "content-length": Buffer.byteLength(payload) } : {}), ...(cookie ? { cookie } : {}), ...headers } }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        let json = null; try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+        const setCookie = (res.headers["set-cookie"] ?? []).map((c) => c.split(";")[0]);
+        ok({ status: res.statusCode ?? 0, json, text, setCookie, headers: res.headers });
+      });
+    });
+    req.on("error", fail);
+    req.setTimeout(30_000, () => req.destroy(new Error(`timeout calling ${method} ${path}`)));
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+const sessionCookie = (r) => r.setCookie.find((c) => c.startsWith("__Host-hasm_session="));
+function expectStatus(r, status, what) {
+  if (r.status !== status) throw new Error(`${what}: expected HTTP ${status}, got ${r.status} (${redact(r.text).slice(0, 300)})`);
+  return r;
+}
+
+// ================================================================ main
+let exitCode = 1;
+let webServerRef = null;
+// SIGINT/SIGTERM/SIGHUP (run.sh forwards them): stop the API, the static server, Playwright and the browser (each in its own process group), then exit; run.sh then releases
+// the capacity token and removes the cluster and the run directory. An interrupted run is never reported as passed.
+let interrupting = false;
+for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
+  process.on(sig, () => {
+    if (interrupting) return;
+    interrupting = true;
+    console.error(`[e2e] ${sig} received: stopping every child process`);
+    try { webServerRef?.close(); } catch { /* ignore */ }
+    stopChildren().finally(() => process.exit(code));
+  });
+}
+try {
+  mkdirSync(LOGS, { recursive: true, mode: 0o700 });
+  mkdirSync(ARTIFACTS, { recursive: true, mode: 0o700 });
+  const connection = (name) => {
+    const text = need(name);
+    const get = (k) => new RegExp(`(?:^|;)\\s*${k}=([^;]*)`, "i").exec(text)?.[1];
+    return { host: get("Host"), port: get("Port"), user: get("Username"), password: secret(get("Password")) };
+  };
+  const pgAdmin = connection("HASM_TEST_PG_ADMIN_CONNECTION");
+  const pgRoleAdmin = connection("HASM_TEST_PG_ROLE_ADMIN_CONNECTION");
+  if (!pgAdmin.host || !pgAdmin.port || !pgAdmin.user || !pgAdmin.password || !pgRoleAdmin.user || !pgRoleAdmin.password) throw new StageError("secrets", "the PostgreSQL connection variables are incomplete");
+
+  // ---- 1. secrets
+  const S = await stage("secrets", () => {
+    const s = {
+      sysDb: "d" + hex(16),
+      runtimeRole: "hasm_e2e_rt_" + hex(4),
+      runtimePassword: secret(rnd()),
+      adminLogin: "e2e.admin",
+      adminPassword: secret(rnd(18) + "-Aa1"),
+      viewerLogin: "e2e.viewer",
+      viewerPassword: secret(rnd(18) + "-Bb2"),
+    };
+    for (const d of ["credentials", "audit-keys", "audit-checkpoints", "enc-keys", "attachments", "tls", "home"]) mkdirSync(join(RUN, d), { recursive: true, mode: 0o700 });
+    return s;
+  });
+
+  // ---- 2. tls
+  const tls = await stage("tls", () => {
+    const dir = join(RUN, "tls");
+    const f = (n) => join(dir, n);
+    const ossl = (args, input) => { const r = run("openssl", args, { input, logName: "openssl" }); if (r.status !== 0) throw new StageError("tls", `openssl ${args[0]} failed`, r.logFile); };
+    ossl(["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", f("ca.key")]);
+    writeFileSync(f("ca.cnf"), "[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=v3\n[dn]\nCN=HASM E2E ephemeral CA\n[v3]\nbasicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n");
+    ossl(["req", "-x509", "-new", "-key", f("ca.key"), "-sha256", "-days", "2", "-config", f("ca.cnf"), "-out", f("ca.pem")]);
+    ossl(["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", f("server.key")]);
+    writeFileSync(f("server.cnf"), "[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=127.0.0.1\n");
+    ossl(["req", "-new", "-key", f("server.key"), "-config", f("server.cnf"), "-out", f("server.csr")]);
+    writeFileSync(f("server.ext"), "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:127.0.0.1,DNS:localhost\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\n");
+    ossl(["x509", "-req", "-in", f("server.csr"), "-CA", f("ca.pem"), "-CAkey", f("ca.key"), "-CAcreateserial", "-sha256", "-days", "2", "-extfile", f("server.ext"), "-out", f("server.pem")]);
+    for (const n of ["ca.key", "server.key"]) chmodSync(f(n), 0o600);
+    // Chromium (Linux) reads trust anchors from the NSS database of $HOME/.pki/nssdb: a private one, holding only this run's CA.
+    const nss = join(RUN, "home", ".pki", "nssdb");
+    mkdirSync(nss, { recursive: true, mode: 0o700 });
+    const c1 = run("certutil", ["-d", `sql:${nss}`, "-N", "--empty-password"], { logName: "certutil" });
+    const c2 = run("certutil", ["-d", `sql:${nss}`, "-A", "-n", "hasm-e2e-ca", "-t", "C,,", "-i", f("ca.pem")], { logName: "certutil" });
+    if (c1.status !== 0 || c2.status !== 0) throw new StageError("tls", "certutil could not create the browser trust store (package libnss3-tools)", c2.logFile);
+    CA_PEM = readFileSync(f("ca.pem"), "utf8");
+    return { ca: f("ca.pem"), cert: f("server.pem"), key: f("server.key") };
+  }, join(LOGS, "openssl.log"));
+
+  // ---- 3. database (official administrative tool)
+  const hasmEnv = (extra = {}) => ({
+    ...baseEnv(),
+    Hasm__Database__Host: pgAdmin.host, Hasm__Database__Port: pgAdmin.port, Hasm__Database__SystemDatabaseName: S.sysDb,
+    Hasm__Database__Username: S.runtimeRole, Hasm__Database__Password: S.runtimePassword,
+    Hasm__Database__SslMode: "Disable", Hasm__Database__AllowInsecureTransport: "true",       // disposable loopback server only (the test cluster has no TLS)
+    Hasm__Database__CompanyCredentialDirectory: join(RUN, "credentials"),
+    Hasm__Audit__KeyDirectory: join(RUN, "audit-keys"), Hasm__Audit__ActiveKeyId: "e2e-1", Hasm__Audit__CheckpointDirectory: join(RUN, "audit-checkpoints"),
+    Hasm__Encryption__KeyDirectory: join(RUN, "enc-keys"), Hasm__Encryption__ActiveKeyId: "e2e-1",
+    Hasm__Attachments__StorageDirectory: join(RUN, "attachments"),
+    Hasm__Auth__Pbkdf2Iterations: "100000",
+    ...extra,
+  });
+  const adminEnv = (extra = {}) => hasmEnv({
+    Hasm__Database__AdminUsername: pgAdmin.user, Hasm__Database__AdminPassword: pgAdmin.password,
+    Hasm__Database__RoleAdminUsername: pgRoleAdmin.user, Hasm__Database__RoleAdminPassword: pgRoleAdmin.password, ...extra,
+  });
+  const tool = (args, extra) => {
+    const r = run("dotnet", [ADMIN_DLL, ...args], { env: adminEnv(extra), logName: "admin-tool" });
+    if (r.status !== 0) throw new StageError("database", `Hasm.Admin ${args[0]} failed with exit code ${r.status}`, r.logFile);
+    return r.stdout;
+  };
+
+  const companies = await stage("database", () => {
+    const psql = run("psql", ["-h", pgRoleAdmin.host, "-p", pgRoleAdmin.port, "-U", pgRoleAdmin.user, "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-X", "-q"], {
+      env: { PATH: process.env.PATH, PGPASSWORD: pgRoleAdmin.password },
+      input: `CREATE ROLE ${S.runtimeRole} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '${S.runtimePassword}';\n`, logName: "psql" });
+    if (psql.status !== 0) throw new StageError("database", "could not create the runtime login role", psql.logFile);
+    tool(["audit-keygen", "e2e-1"]);
+    tool(["encryption-keygen", "e2e-1"]);
+    tool(["init-system-db"]);
+    tool(["grant-system-runtime"]);
+    tool(["bootstrap-admin", S.adminLogin, "E2E Administrator"], { HASM_BOOTSTRAP_ADMIN_PASSWORD: S.adminPassword });
+    const make = () => {
+      const id = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(tool(["register-company"]))?.[1];
+      if (!id) throw new StageError("database", "register-company printed no company id", join(LOGS, "admin-tool.log"));
+      tool(["provision-company", id]);
+      tool(["grant-company-runtime", id]);
+      return id;
+    };
+    const a = make();
+    const b = make();           // the company the seeded administrator is NOT a member of (E2E-003)
+    tool(["grant-company-admin", S.adminLogin, a]);
+    return { a, b };
+  }, join(LOGS, "admin-tool.log"));
+
+  // ---- 4. api
+  await stage("api", async () => {
+    const env = hasmEnv({
+      HOME: join(RUN, "home"), DOTNET_CLI_HOME: join(RUN, "home"),
+      ASPNETCORE_ENVIRONMENT: "Production", DOTNET_ENVIRONMENT: "Production",
+      Kestrel__Endpoints__Https__Url: API_URL, Kestrel__Certificates__Default__Path: tls.cert, Kestrel__Certificates__Default__KeyPath: tls.key,
+      Cors__AllowedOrigins__0: WEB_URL,
+    });
+    const bad = forbiddenIn(env, [pgAdmin.password, pgRoleAdmin.password]);
+    if (bad.length) throw new StageError("api", `harness self-check: the API environment would contain administrative variables: ${bad.join(", ")}`);
+    const { child, logFile } = spawnLogged("dotnet", [API_DLL], { env, logName: "api", cwd: dirname(API_DLL) });
+    const until = Date.now() + 90_000;
+    let last = "no answer yet";
+    while (Date.now() < until) {
+      if (child.exitCode !== null) throw new StageError("api", `the API process exited with code ${child.exitCode}`, logFile);
+      try {
+        const r = await http("GET", "/api/v1/health");
+        if (r.status === 200 && r.json?.status === "healthy") {
+          // Self-check of the RUNNING process (Linux): its real environment holds no administrative credential and no variable of the admin tool.
+          const environ = readFileSync(`/proc/${child.pid}/environ`, "utf8").split("\0").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]);
+          const leaked = forbiddenIn(Object.fromEntries(environ), [pgAdmin.password, pgRoleAdmin.password]);
+          if (leaked.length) throw new StageError("api", `harness self-check failed: the running API process has administrative variables: ${leaked.join(", ")}`, logFile);
+          log(`self-check ok: the API process environment (${environ.length} variables) holds no administrative credential`);
+          return;
+        }
+        last = `HTTP ${r.status}`;
+      } catch (e) { if (e instanceof StageError) throw e; last = e.message; }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    throw new StageError("api", `the API did not become healthy within 90 s (${last})`, logFile);
+  }, join(LOGS, "api.log"));
+
+  // ---- 5. web
+  const webServer = await stage("web", async () => {
+    if (!existsSync(join(WEB_DIST, "index.html"))) throw new Error("the production bundle is missing (run.sh builds it)");
+    const server = await startStaticServer({ root: WEB_DIST, port: WEB_PORT, host: HOST, keyFile: tls.key, certFile: tls.cert });
+    const r = await http("GET", "/", { base: WEB_URL, headers: { accept: "text/html" } });
+    expectStatus(r, 200, "static bundle");
+    webServerRef = server;
+    return server;
+  });
+
+  // ---- 6. seed (real API only)
+  const state = await stage("seed", async () => {
+    // The supported procedure: password login, then the user enrols the authenticator themselves in their live session (password re-confirmed), then confirms with a code.
+    const login = await http("POST", "/api/v1/auth/login", { body: { login: S.adminLogin, password: S.adminPassword, client: "web" } });
+    expectStatus(login, 200, "administrator login");
+    let cookie = sessionCookie(login);
+    if (!cookie) throw new Error(`administrator login gave no session (${redact(login.text).slice(0, 200)})`);
+    const begin = expectStatus(await http("POST", "/api/v1/auth/mfa/enrol/begin", { cookie, body: { password: S.adminPassword, client: "web" } }), 200, "MFA enrol begin");
+    const totpSecret = secret(begin.json.secret);
+    const confirm = expectStatus(await http("POST", "/api/v1/auth/mfa/enrol/confirm", { cookie, body: { code: await nextCode(totpSecret, TOTP_FILE), client: "web" } }), 200, "MFA enrol confirm");
+    cookie = sessionCookie(confirm);
+    if (!cookie) throw new Error("MFA enrolment confirmation gave no new session");
+    const call = async (method, path, body, ifMatch) => http(method, path, { cookie, body, headers: ifMatch !== undefined ? { "if-match": `"${ifMatch}"` } : {} });
+
+    expectStatus(await call("POST", "/api/v1/session/company", { companyId: companies.a }), 200, "select company A");
+    expectStatus(await call("PUT", "/api/v1/company/profile", { nameAr: "شركة الاختبار الشامل", nameEn: "E2E Trading Co", legalName: "E2E Trading Company", countryCode: "SA" }, 0), 200, "company profile");
+    const tpl = await call("POST", "/api/v1/company/accounts/apply-template", { template: "generic" });
+    expectStatus(tpl, 201, "approved generic chart template");
+    // second company: named so the list shows both; nothing else is seeded (the administrator has no access to it)
+    const viewer = expectStatus(await call("POST", "/api/v1/admin/users", { login: S.viewerLogin, displayName: "E2E Viewer", password: S.viewerPassword, isIdentityAdministrator: false }), 201, "second user");
+    const accounts = (await call("GET", "/api/v1/company/accounts")).json;
+    const st = {
+      webUrl: WEB_URL, apiUrl: API_URL, caFile: tls.ca, totpFile: TOTP_FILE,
+      admin: { login: S.adminLogin, password: S.adminPassword, totpSecret },
+      viewer: { login: S.viewerLogin, password: S.viewerPassword, id: viewer.json?.user?.id ?? viewer.json?.id ?? null },
+      companyA: { id: companies.a, nameEn: "E2E Trading Co", nameAr: "شركة الاختبار الشامل" },
+      companyB: { id: companies.b },
+      seededAccountCount: Array.isArray(accounts?.accounts) ? accounts.accounts.length : null,
+      template: "generic",
+    };
+    writeFileSync(STATE_FILE, JSON.stringify(st), { mode: 0o600 });
+    return st;
+  }, join(LOGS, "api.log"));
+
+  // ---- 7. playwright
+  exitCode = await stage("playwright", () => new Promise((ok, fail) => {
+    const env = { ...baseEnv(), HOME: join(RUN, "home"), NODE_EXTRA_CA_CERTS: tls.ca, HASM_E2E_STATE_FILE: STATE_FILE, HASM_E2E_ARTIFACT_DIR: ARTIFACTS,
+      PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(process.env.HASM_E2E_REAL_HOME ?? process.env.HOME ?? "", ".cache", "ms-playwright"),
+      NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
+    const bad = forbiddenIn(env, [pgAdmin.password, pgRoleAdmin.password]);
+    if (bad.length) throw new StageError("playwright", `harness self-check: the browser/test environment would contain administrative variables: ${bad.join(", ")}`);
+    const pw = spawn("npx", ["playwright", "test", "-c", "playwright.fullstack.config.ts", ...process.argv.slice(2)], { cwd: FRONTEND, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    pwChild = pw;
+    pw.stdout.on("data", (d) => process.stdout.write(redact(d)));
+    pw.stderr.on("data", (d) => process.stderr.write(redact(d)));
+    pw.on("error", fail);
+    pw.on("close", (code) => ok(code ?? 1));
+  }));
+  webServer.close();
+} catch (e) {
+  const stageName = e instanceof StageError ? e.stage : "unexpected";
+  console.error(`[e2e] FAILED in stage "${stageName}": ${redact(e?.message ?? e)}`);
+  if (e instanceof StageError && e.logFile) console.error(`[e2e] last lines of ${e.logFile.replace(RUN, "<run>")}:\n${tail(e.logFile)}`);
+  if (existsSync(join(LOGS, "api.log")) && stageName !== "api") console.error(`[e2e] last lines of the API log:\n${tail(join(LOGS, "api.log"), 15)}`);
+  exitCode = 1;
+} finally {
+  await stopChildren();
+  if (exitCode !== 0) {
+    // failure artifacts only: redacted copies of the logs (the API log is written by the child process, so it is redacted here)
+    try {
+      const out = join(ARTIFACTS, "logs");
+      mkdirSync(out, { recursive: true, mode: 0o700 });
+      for (const n of ["api.log", "admin-tool.log", "psql.log", "openssl.log", "certutil.log"]) if (existsSync(join(LOGS, n))) writeFileSync(join(out, n), redact(readFileSync(join(LOGS, n), "utf8")), { mode: 0o600 });
+    } catch { /* best effort */ }
+  }
+}
+process.exit(exitCode);

@@ -1,0 +1,71 @@
+name: E2E full-stack
+
+# Full-stack end-to-end tests: Browser -> React production bundle -> HTTPS API -> ASP.NET Core -> PostgreSQL, with NO mocked API response. A SEPARATE category from the fast mocked
+# Playwright smoke suite (frontend.yml, e2e-smoke) and NOT a required check (it is not listed in .github/required-checks.json). What it proves and how to run it locally:
+# docs/E2E-FULLSTACK.md. The harness (scripts/e2e-fullstack/run.sh) creates every secret at run time, generates an ephemeral local CA for the HTTPS API and trusts it in the
+# browser's own trust store (no ignoreHTTPSErrors, no certificate bypass), provisions the databases only through the official administrative tool, and uploads screenshots,
+# traces and redacted logs of a FAILED run only.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["src/frontend/**", "src/backend/**", "scripts/e2e-fullstack/**", ".github/workflows/e2e-fullstack.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-fullstack-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  e2e-fullstack:
+    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
+    timeout-minutes: 40
+    # Pinned like e2e-smoke: Playwright 1.56 does not support the ubuntu-latest image.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - name: Install the frontend dependencies, the browser and the NSS tools (the browser trust store)
+        working-directory: src/frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends libnss3-tools
+
+      - name: Start a disposable PostgreSQL 16 container on 127.0.0.1:55432 and create the two test accounts
+        run: |
+          set -euo pipefail
+          BOOT_PW="$(openssl rand -hex 24)"; TEST_PW="$(openssl rand -hex 24)"; ROLE_PW="$(openssl rand -hex 24)"
+          echo "::add-mask::${BOOT_PW}"; echo "::add-mask::${TEST_PW}"; echo "::add-mask::${ROLE_PW}"
+          # A job-local container, destroyed with the runner; never 5432 (the harness refuses 5432 outside GitHub Actions and this job does not need it).
+          docker run -d --name hasm-e2e-pg -e POSTGRES_USER=e2e_bootstrap -e POSTGRES_PASSWORD="${BOOT_PW}" -p 127.0.0.1:55432:5432 postgres:16 >/dev/null
+          for i in $(seq 1 30); do docker exec hasm-e2e-pg pg_isready -U e2e_bootstrap >/dev/null 2>&1 && break; sleep 2; done
+          docker exec -i hasm-e2e-pg psql -U e2e_bootstrap -d postgres -v ON_ERROR_STOP=1 -v pw="${TEST_PW}" -v rpw="${ROLE_PW}" <<'SQL'
+          CREATE ROLE hasm_test_admin LOGIN CREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION PASSWORD :'pw';
+          CREATE ROLE hasm_test_roleadmin LOGIN CREATEROLE NOSUPERUSER NOCREATEDB NOREPLICATION PASSWORD :'rpw';
+          SQL
+          echo "HASM_TEST_PG_ADMIN_CONNECTION=Host=127.0.0.1;Port=55432;Username=hasm_test_admin;Password=${TEST_PW};Database=postgres;SSL Mode=Disable" >> "$GITHUB_ENV"
+          echo "HASM_TEST_PG_ROLE_ADMIN_CONNECTION=Host=127.0.0.1;Port=55432;Username=hasm_test_roleadmin;Password=${ROLE_PW};Database=postgres;SSL Mode=Disable" >> "$GITHUB_ENV"
+          echo "HASM_E2E_EXTERNAL_PG_DISPOSABLE=yes-this-server-is-disposable" >> "$GITHUB_ENV"
+
+      - name: Run the full-stack scenarios
+        run: scripts/e2e-fullstack/run.sh
+
+      - name: Upload failure artifacts (screenshots, traces, redacted logs) - failed runs only
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-fullstack-failure
+          path: src/frontend/e2e-fullstack-results
+          if-no-files-found: ignore
+          retention-days: 2   # traces can hold the run's throw-away credentials: keep them short

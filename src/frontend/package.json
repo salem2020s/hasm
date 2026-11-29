@@ -9,8 +9,10 @@
     "dev": "npm run dev -w @hasm/web",
     "build": "npm run build -w @hasm/web",
     "test": "npm run test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "e2e": "playwright test"
+    "typecheck": "npm run typecheck --workspaces --if-present && npm run typecheck:e2e",
+    "typecheck:e2e": "tsc -p tsconfig.e2e.json",
+    "e2e": "playwright test",
+    "e2e:fullstack": "playwright test -c playwright.fullstack.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",
