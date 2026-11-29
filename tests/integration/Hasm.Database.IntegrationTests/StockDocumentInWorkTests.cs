@@ -39,11 +39,11 @@ public abstract class StockDocumentInWorkBase : StockPostingTestBase
         return (r.Status, r.Code!);
     }
 
-    /// <summary>The stored columns the view omits (fiscal year, submitted/decided instants, audit detail text, number issue), with timestamps normalised to "set"/"null" and the document id to a token.</summary>
+    /// <summary>The stored columns the view omits (fiscal year, submitted/decided instants, audit detail text, number issue), with timestamps normalised to "set"/"null" and the document id and the number counter to tokens.</summary>
     protected async Task<string> Columns(Guid id)
     {
         var doc = await Sql<string>($"SELECT concat_ws('|', {SD.FiscalYearId}::text, ({SD.SubmittedAtUtc} IS NOT NULL)::text, ({SD.DecidedAtUtc} IS NOT NULL)::text) FROM {SD.Table} WHERE {SD.Id} = '{id}'");
-        var audit = await Sql<string>($"SELECT coalesce(string_agg(replace(coalesce({Audit_.Detail}, ''), '{id}', '<doc>'), ';' ORDER BY {Audit_.Seq}), '') FROM {Audit_.Table} WHERE {Audit_.SubjectId} = '{id}'");
+        var audit = await Sql<string>($"SELECT coalesce(string_agg(regexp_replace(replace(coalesce({Audit_.Detail}, ''), '{id}', '<doc>'), '-[0-9]{{6}}', '-<n>', 'g'), ';' ORDER BY {Audit_.Seq}), '') FROM {Audit_.Table} WHERE {Audit_.SubjectId} = '{id}'");
         var num = await Sql<string>($"SELECT coalesce(string_agg(concat_ws('|', {NI.DocType}, {NI.FiscalYearId}::text), ';'), '') FROM {NI.Table} WHERE {NI.DocumentId} = '{id}'");
         return $"{doc}#{audit}#{num}";
     }
