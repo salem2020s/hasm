@@ -16,8 +16,14 @@ while [ $# -gt 0 ]; do case "$1" in
   *) echo "RESULT ERROR unknown option $1" >&2; exit 2;; esac; done
 need_sid() { [[ "$sid" =~ ^session_[A-Za-z0-9]+$ ]] || { echo "RESULT ERROR --session session_<id> required" >&2; exit 2; }; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-fetch() { git update-ref -d "$REF" 2>/dev/null || true; git fetch -q origin "+refs/heads/$BR:$REF" 2>/dev/null || true; git rev-parse -q --verify "$REF" 2>/dev/null || true; }
-read_state() { local head="$1"; [ -n "$head" ] && git show "$head:LOCK.json" || echo '{"state":"NONE","seq":0}'; }
+fetch() {  # prints the branch head ("" when the branch does not exist); a NETWORK/GIT error is fatal (exit 9), never read as "no branch"
+  local ls; git update-ref -d "$REF" 2>/dev/null || true
+  ls=$(git ls-remote --heads origin "refs/heads/$BR") || { echo "RESULT ERROR cannot read origin (network/credentials); lock state unknown, do not start work" >&2; exit 9; }
+  [ -z "$ls" ] && return 0
+  git fetch -q origin "+refs/heads/$BR:$REF" 2>/dev/null || { echo "RESULT ERROR fetch of the lock branch failed; lock state unknown, do not start work" >&2; exit 9; }
+  git rev-parse -q --verify "$REF"
+}
+read_state() { local head="$1"; if [ -z "$head" ]; then echo '{"state":"NONE","seq":0}'; else git show "$head:LOCK.json" 2>/dev/null || { echo "RESULT ERROR lock branch tip has no LOCK.json (tampered?); BLOCK and report" >&2; exit 9; }; fi; }
 field() { python3 -c 'import json,sys;print(json.load(sys.stdin).get(sys.argv[1],""))' "$1"; }
 push_state() {  # $1 = new json, $2 = parent head (may be empty for the very first state)
   local blob tree commit
@@ -26,6 +32,7 @@ push_state() {  # $1 = new json, $2 = parent head (may be empty for the very fir
   if [ -n "$2" ]; then commit=$(git -c user.name=hasm-session -c user.email=session@hasm.invalid commit-tree "$tree" -p "$2" -m "session-lock: $(printf '%s' "$1" | field state) $(printf '%s' "$1" | field owner)")
   else commit=$(git -c user.name=hasm-session -c user.email=session@hasm.invalid commit-tree "$tree" -m "session-lock: initial $(printf '%s' "$1" | field state)"); fi
   if git push -q origin "$commit:refs/heads/$BR" 2>/dev/null; then return 0; fi
+  [ "$(git ls-remote --heads origin "refs/heads/$BR" 2>/dev/null | cut -f1)" = "$commit" ] && return 0   # push reached the server but the client saw an error
   return 1
 }
 mk() {  # mk <state> <seq> <owner> <handover_commit> <main_sha> <verified> <acquired_at> <note>
@@ -60,18 +67,46 @@ case "$cmd" in
   ready)    # owner marks handover complete; refuses unless the handover commit is verified to exist on origin
     need_sid; [ "$owner" = "$sid" ] && [ "$state" = "DRAINING" ] || { out NOT_OWNER "ready requires owner in DRAINING"; exit 6; }
     [[ "$handover" =~ ^[0-9a-f]{40}$ && "$main_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "RESULT ERROR --handover-commit and --main-sha must be 40-hex" >&2; exit 2; }
-    git fetch -q origin main 2>/dev/null || true
+    git fetch -q origin main 2>/dev/null || { out REFUSED "cannot fetch origin/main; handover cannot be verified"; exit 7; }
+    git cat-file -e "$main_sha^{commit}" 2>/dev/null && git merge-base --is-ancestor "$main_sha" origin/main || { out REFUSED "--main-sha is not a commit on origin/main"; exit 7; }
+    git cat-file -e "$handover:docs/RESTART-HANDOFF.md" 2>/dev/null || { out REFUSED "handover commit has no docs/RESTART-HANDOFF.md"; exit 7; }
+    git show "$handover:docs/RESTART-HANDOFF.md" | grep -q "${main_sha:0:7}" || { out REFUSED "docs/RESTART-HANDOFF.md at the handover commit does not mention main ${main_sha:0:7}"; exit 7; }
     where="origin/main"
     if ! git merge-base --is-ancestor "$handover" origin/main 2>/dev/null; then
-      # not merged yet: accept only if the commit is the tip of a pushed handover branch (the next session merges it through its own PR)
-      [[ "$hbranch" =~ ^(docs|feature)/[A-Za-z0-9._/-]+$ ]] && [ "$(git ls-remote origin "refs/heads/$hbranch" | cut -f1)" = "$handover" ] || { out REFUSED "handover commit $handover is neither on origin/main nor the tip of a pushed --handover-branch"; exit 7; }
+      # not merged yet: accept only if the commit is the tip of a pushed docs/ handover branch (the next session merges it through its own PR)
+      [[ "$hbranch" =~ ^docs/[A-Za-z0-9._/-]+$ ]] && [ "$hbranch" != "$BR" ] && [ "$(git ls-remote origin "refs/heads/$hbranch" | cut -f1)" = "$handover" ] || { out REFUSED "handover commit $handover is neither on origin/main nor the tip of a pushed docs/ --handover-branch"; exit 7; }
       where="branch $hbranch"
     fi
     new=$(mk HANDOVER_READY "$seq" "$sid" "$handover" "$main_sha" true "$acq" "${note:-handover verified on $where}"); push_state "$new" "$head" && out HANDOVER_READY "" "$new" || { out LOST_RACE ""; exit 3; };;
-  block)    # any session may record a blocker (e.g. recovery impossible); only an explicit owner-confirmed recover clears it
-    need_sid; new=$(mk BLOCKED $((seq+1)) "${owner:-$sid}" "" "" false "$acq" "${note:-blocked by $sid}"); push_state "$new" "$head" && out BLOCKED "" "$new" || { out LOST_RACE ""; exit 3; };;
-  recover)  # evidence-based takeover of ACTIVE/DRAINING/BLOCKED, only when the caller documents that the previous session is verified stopped; never automatic
-    need_sid; [ -n "$evidence" ] || { echo "RESULT ERROR --evidence required (how the previous session $owner was verified stopped)" >&2; exit 2; }
+  block)    # the owner may block its own lock; any session may block only when NO session is working (NONE/HANDOVER_READY/BLOCKED). A healthy ACTIVE/DRAINING owner can never be blocked by another session. The recorded handover is preserved.
+    need_sid
+    if [ "$owner" = "$sid" ] || [ "$state" = "NONE" ] || [ "$state" = "HANDOVER_READY" ] || [ "$state" = "BLOCKED" ]; then
+      new=$(python3 - "$st" "$((seq+1))" "${owner:-$sid}" "${note:-blocked by $sid}" <<'PY'
+import json,sys,datetime
+st=json.loads(sys.argv[1]); now=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+print(json.dumps({"state":"BLOCKED","seq":int(sys.argv[2]),"owner":sys.argv[3],"acquired_at":st.get("acquired_at") or now,"last_activity":now,"handover":st.get("handover",{}),"note":sys.argv[4]},sort_keys=True))
+PY
+)
+      push_state "$new" "$head" && out BLOCKED "" "$new" || { out LOST_RACE ""; exit 3; }
+    else out NOT_OWNER "another session is $state; it cannot be blocked from outside"; exit 6; fi;;
+  recover)  # evidence-based takeover, never automatic. The evidence must be the structured line below (the script checks form and thresholds, the CALLER must have really checked get_session/list_events/list_triggers/list_sessions):
+            #   conn=disconnected|archived;bucket=<not WORKING>;last_event=<UTC ISO, older than 30 min>;triggers=none;children=none
+    need_sid
+    case "$state" in ACTIVE|DRAINING|BLOCKED) ;; *) out REFUSED "recover applies only to ACTIVE, DRAINING or BLOCKED (state is $state)"; exit 7;; esac
+    ok=$(python3 - "$evidence" "$(printf '%s' "$st" | field last_activity)" <<'PY'
+import sys,datetime,re
+ev=dict(p.split("=",1) for p in sys.argv[1].split(";") if "=" in p)
+now=datetime.datetime.now(datetime.timezone.utc)
+def ts(x): return datetime.datetime.strptime(x,"%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+try:
+    ok = ev.get("conn") in ("disconnected","archived") and ev.get("bucket","WORKING").upper() not in ("WORKING","") \
+        and ev.get("triggers")=="none" and ev.get("children")=="none" \
+        and (now-ts(ev["last_event"])).total_seconds()>1800 and (now-ts(sys.argv[2])).total_seconds()>10800
+except Exception: ok=False
+print("yes" if ok else "no")
+PY
+)
+    [ "$ok" = "yes" ] || { out REFUSED "evidence must be exactly conn=disconnected|archived;bucket=<not WORKING>;last_event=<UTC, >30min ago>;triggers=none;children=none and the lock's last_activity must be >3h old; otherwise BLOCK and report"; exit 7; }
     new=$(mk ACTIVE $((seq+1)) "$sid" "" "" false "" "RECOVERY from $state of $owner; evidence: $evidence"); push_state "$new" "$head" && out RECOVERED "owner=$sid seq=$((seq+1))" "$new" || { out LOST_RACE ""; exit 3; };;
   *) echo "usage: session-lock.sh status|acquire|heartbeat|verify-owner|drain|ready|block|recover --session session_<id> [--handover-commit SHA --main-sha SHA [--handover-branch docs/NAME]] [--evidence TEXT] [--note TEXT]" >&2; exit 2;;
 esac
