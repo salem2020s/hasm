@@ -134,6 +134,9 @@ jobs:
               "AlphaTests": 10,
           }
 `;
+const CS = '--shard ${{ matrix.shard }} --of 4 --trx "$RUNNER_TEMP/trx/p.trx" --out s.json --run-id ${{ github.run_id }} --attempt ${{ github.run_attempt }} --sha ${{ github.sha }}';
+const VS = 'verify --dir d --of 4 --run-id ${{ github.run_id }} --attempt ${{ github.run_attempt }} --sha ${{ github.sha }}';
+const RES = 'test "${{ needs.pg-shard.result }}" = "success"';
 const GOOD = `name: Backend
 jobs:
   pg-shard:
@@ -147,17 +150,13 @@ jobs:
           dotnet test tests/x
           --no-build
           ${SANCTIONED}
-      - run: >
-          node tools/verify/pg-shard.js check-shard
-          --shard \${{ matrix.shard }} --of 4 --trx t.trx --out s.json --run-id 1 --attempt 1 --sha abc
+      - run: node tools/verify/pg-shard.js check-shard ${CS}
   postgres-integration:
     needs: pg-shard
     if: \${{ always() && vars.HASM_RUNNER_MODE != 'self-hosted' }}
     steps:
-      - run: |
-          test "\${{ needs.pg-shard.result }}" = success && echo ok
-          [ '\${{ needs.pg-shard.result }}' == 'success' ]
-      - run: node tools/verify/pg-shard.js verify --dir d --of 4 --run-id 1 --attempt 1 --sha abc
+      - run: ${RES}
+      - run: node tools/verify/pg-shard.js ${VS}
       - run: node tools/verify/pg-shard.js discover --list l.txt
       - env:
           R: |
@@ -188,7 +187,7 @@ test("guard: a plain --filter and every modified selection command still fail", 
     `${SANCTIONED}$EXTRA`,                                        // glued shell variable
     `${SANCTIONED}x`, `x${SANCTIONED}`, `${SANCTIONED} --filter Category=Fast`, `${SANCTIONED} ${SANCTIONED}`,
     "-p:VSTestTestCaseFilter=Category=Fast", "--settings ci.runsettings"]) {
-    const f = run(wfRepo(GOOD.replace(SANCTIONED, bad))); assert.ok(f.some(x => /added (dotnet test with --filter|a VSTest|dotnet test with a settings)|exactly one sanctioned/.test(x)), `${bad}: ${f.join(" | ")}`);
+    const f = run(wfRepo(GOOD.replace(SANCTIONED, bad))); assert.ok(f.some(x => /added (dotnet test with --filter|a test case filter|dotnet test with a settings)|exactly one sanctioned/.test(x)), `${bad}: ${f.join(" | ")}`);
   }
 });
 test("guard: a dotnet test continued over many lines before --filter, or far away, is still caught", () => {
@@ -202,43 +201,78 @@ test("guard: matrix tampering is refused (embedded --of, embedded --registry, [1
   assert.ok(hits(mut("        shard: [1, 2, 3, 4]\n", "        shard: [1, 2, 3, 4]\n        extra: [a]\n"), /matrix must be exactly/).length);
   assert.ok(hits(GOOD.replace("      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4]\n", "      fail-fast: false\n"), /no literal matrix/).length);
 });
+const VSLINE = `      - run: node tools/verify/pg-shard.js ${VS}\n`, DISCLINE = "      - run: node tools/verify/pg-shard.js discover --list l.txt\n", RESLINE = `      - run: ${RES}\n`, CSLINE = `      - run: node tools/verify/pg-shard.js check-shard ${CS}\n`;
 test("guard: --of must equal the matrix length everywhere (filter, check-shard, verify)", () => {
-  assert.ok(hits(GOOD.replace("--of 4)\"", "--of 3)\""), /matrix must be exactly/).length);
-  assert.ok(hits(mut("--shard ${{ matrix.shard }} --of 4 --trx", "--shard ${{ matrix.shard }} --of 3 --trx"), /check-shard/).length);
-  assert.ok(hits(mut("verify --dir d --of 4", "verify --dir d --of 3"), /verify --of 4/).length);
+  assert.ok(hits(GOOD.replace('--of 4)"', '--of 3)"'), /matrix must be exactly/).length);
+  assert.ok(hits(mut(CSLINE, CSLINE.replace("--of 4", "--of 3")), /"check-shard" must have exactly the canonical/).length);
+  assert.ok(hits(mut(VSLINE, VSLINE.replace("--of 4", "--of 3")), /"pg-shard\.js verify" must have exactly the canonical/).length);
 });
-test("guard: the aggregator must verify, discover, check the shard result and depend on exactly pg-shard", () => {
-  assert.ok(hits(mut("      - run: node tools/verify/pg-shard.js verify --dir d --of 4 --run-id 1 --attempt 1 --sha abc\n", "      - run: echo ok\n"), /must run pg-shard\.js verify/).length);
-  assert.ok(hits(mut("      - run: node tools/verify/pg-shard.js discover --list l.txt\n", "      - run: echo ok\n"), /must run pg-shard\.js discover/).length);
-  assert.ok(hits(mut("          test \"${{ needs.pg-shard.result }}\" = success && echo ok\n          [ '${{ needs.pg-shard.result }}' == 'success' ]\n", "          echo ok\n"), /needs\.pg-shard\.result/).length);
+test("guard: every gate must be its own canonical single-line step (reviewer variants of M3)", () => {
+  const V = "node tools/verify/pg-shard.js " + VS;
+  const cases = [
+    [VSLINE, `      - run: ${V} | tee v.log\n`, /pg-shard\.js verify" must have exactly/],
+    [VSLINE, `      - run: echo "${V}"\n`, /pg-shard\.js verify" must have exactly/],
+    [VSLINE, `      - run: |\n          set +e\n          ${V}\n          exit 0\n`, /must have exactly|set \+e|exit 0/],
+    [VSLINE, `      - run: test -f nope && ${V}\n`, /pg-shard\.js verify" must have exactly/],
+    [VSLINE, `      - run: |\n          if false; then ${V}; fi\n`, /must have exactly/],
+    [VSLINE, `      - shell: bash {0}\n        run: ${V}\n`, /shell: key/],
+    [VSLINE, `      - run: ${V.replace("--of 4", "--of 3")}; echo --of 4\n`, /must have exactly/],
+    [VSLINE, `      - run: ${V.replace("--of 4", "--of 4; echo ok")}\n`, /must have exactly/],
+    [RESLINE, "      - run: echo needs.pg-shard.result == success\n", /needs\.pg-shard\.result" must have exactly/],
+    [RESLINE, `      - run: ${RES} || true\n`, /needs\.pg-shard\.result" must have exactly/],
+    [RESLINE, "", /gate step "needs\.pg-shard\.result" is missing/],
+    [VSLINE, "", /gate step "pg-shard\.js verify" is missing/],
+    [DISCLINE, "      - run: echo discover\n", /must have exactly|is missing/],
+    [DISCLINE, "", /gate step "pg-shard\.js discover" is missing/],
+    [DISCLINE, DISCLINE + DISCLINE, /more than one step/],
+    [VSLINE, `      - env:\n          GITHUB_ACTIONS: 'false'\n          ARGS: --registry evil.yml\n        run: ${V}\n`, /GITHUB_ACTIONS|--registry|may only have/],
+    [VSLINE, `      - name: v\n        if: always()\n        run: ${V}\n`, /step-level if|may only have/],
+    [VSLINE, `      - name: v\n        continue-on-error: true\n        run: ${V}\n`, /continue-on-error|may only have/],
+    [VSLINE, `      - run: ${V}\n      - run: sed -i s/x/y/ tools/verify/pg-shard.js\n`, /not a gate step/],
+    [VSLINE, `      - run: ${V.replace("--run-id ${{ github.run_id }}", "--run-id 1")}\n`, /must have exactly/],
+    [VSLINE, `      - run: ${V.replace("--sha ${{ github.sha }}", "--sha $SHA")}\n`, /must have exactly/],
+  ];
+  for (const [from, to, re] of cases) assert.ok(hits(mut(from, to), re).length, `${to.slice(0, 90)} => ${run(wfRepo(mut(from, to))).join(" | ").slice(0, 300)}`);
+});
+test("guard: set +e, GITHUB_ACTIONS and exit 0 are refused in the shard and aggregator jobs even outside the gate steps", () => {
+  assert.ok(hits(mut(DISCLINE, DISCLINE + "      - run: set +e\n"), /set \+e is not allowed/).length);
+  assert.ok(hits(mut(DISCLINE, DISCLINE + "      - env:\n          GITHUB_ACTIONS: 'false'\n        run: echo hi\n"), /GITHUB_ACTIONS is not allowed/).length);
+  assert.ok(hits(mut(DISCLINE, DISCLINE + "      - run: exit 0\n"), /exit 0 is not allowed/).length);
+});
+test("guard: the shard job gate (check-shard) must be canonical and unmodified (pipe, echo, wrong N, extra keys)", () => {
+  for (const to of [`      - run: node tools/verify/pg-shard.js check-shard ${CS} | tee c.log\n`, `      - run: echo "node tools/verify/pg-shard.js check-shard ${CS}"\n`, "      - run: echo check-shard\n", `      - run: node tools/verify/pg-shard.js check-shard ${CS} || echo x\n`, `      - run: node tools/verify/pg-shard.js check-shard ${CS.replace("${{ matrix.shard }}", "1")}\n`])
+    assert.ok(hits(mut(CSLINE, to), /check-shard" must have exactly|"check-shard" is missing|gate "check-shard"/).length, to);
+  assert.ok(hits(mut(CSLINE, ""), /"check-shard" is missing/).length);
+});
+test("guard: the aggregator must need exactly pg-shard (exact ids)", () => {
   for (const n of ["needs: pg-shard-dummy", "needs: [pg-shard-dummy]", "needs: [pg-shard, other]", "needs: [pg-shard-x, pg-shard]", "needs: other"])
     assert.ok(hits(mut("    needs: pg-shard\n", `    ${n}\n`), /must need exactly pg-shard/).length, n);
   assert.ok(hits(mut("    needs: pg-shard\n", "    needs:\n      - pg-shard\n      - pg-shard-dummy\n"), /must need exactly pg-shard/).length);
   assert.ok(hits(mut("    needs: pg-shard\n", ""), /must need exactly pg-shard/).length);
-  assert.deepStrictEqual(hits(mut("    needs: pg-shard\n", "    needs: [pg-shard]\n"), /must need|exactly/), []);
+  assert.deepStrictEqual(hits(mut("    needs: pg-shard\n", "    needs: [pg-shard]\n"), /must need|exactly|canonical/), []);
 });
-test("guard: the aggregator may not use ||, continue-on-error, --registry or a skipping if", () => {
-  assert.ok(hits(mut("--run-id 1 --attempt 1 --sha abc\n      - run: node tools/verify/pg-shard.js discover", "--run-id 1 --attempt 1 --sha abc || true\n      - run: node tools/verify/pg-shard.js discover"), /must not use \|\||ignores failure/).length);
-  assert.ok(hits(mut("verify --dir d --of 4", "verify --registry e.yml --dir d --of 4"), /must not be given --registry/).length);
+test("guard: the aggregator may not use || (rule verified alone), continue-on-error, a changed job-level if", () => {
+  const extra = "      - run: echo cleanup || echo ignored\n";                         // not in WEAKENERS (only || true, || exit 0, || :): only the aggregator rule can catch it
+  const f = run(wfRepo(mut(DISCLINE, DISCLINE + extra)));
+  assert.deepStrictEqual(f.filter(x => /backend\.yml/.test(x)), [`.github/workflows/backend.yml: job postgres-integration must not use ||`]);
   assert.ok(hits(mut("    if: ${{ always() && vars.HASM_RUNNER_MODE != 'self-hosted' }}", "    if: ${{ github.event_name == 'push' }}"), /job-level if must be exactly/).length);
   assert.ok(hits(mut("    if: ${{ always() && vars.HASM_RUNNER_MODE != 'self-hosted' }}\n", ""), /job-level if must be exactly/).length);
-  assert.ok(hits(mut("      - run: node tools/verify/pg-shard.js discover --list l.txt", "      - if: false\n        run: node tools/verify/pg-shard.js discover --list l.txt"), /step-level if|constant-false/).length);
-  assert.ok(hits(mut("      - run: node tools/verify/pg-shard.js discover --list l.txt", "      - if: github.ref == 'x'\n        run: node tools/verify/pg-shard.js discover --list l.txt"), /step-level if/).length);
   assert.ok(hits(mut("    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}\n    strategy", "    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}\n    continue-on-error: true\n    strategy"), /continue-on-error/).length);
+  assert.ok(hits(mut("    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}\n    strategy", "    if: ${{ always() }}\n    strategy"), /job-level if must be exactly/).length);
 });
-test("guard: the sanctioned form only inside job pg-shard (not in another job, not in the aggregator, not twice, not in other workflows)", () => {
+test("guard: test case filters are weakeners (rule verified alone): VSTestTestCaseFilter, RunConfiguration.TestCaseFilter", () => {
+  for (const bad of ["-p:VSTestTestCaseFilter=Category=Fast", "-- RunConfiguration.TestCaseFilter=Category=Fast"]) {
+    const f = run(wfRepo(GOOD.replace("          --no-build\n", `          --no-build ${bad}\n`))).filter(x => /backend\.yml/.test(x));
+    assert.deepStrictEqual(f, [".github/workflows/backend.yml: added a test case filter property or runsettings key (VSTestTestCaseFilter, RunConfiguration.TestCaseFilter)"], bad);
+  }
+});
+test("guard: the sanctioned form only inside job pg-shard (not in another job, not in the aggregator, not twice, not in other workflows); the tool must exist", () => {
   assert.ok(hits(GOOD.replace("  postgres-integration:\n    needs: pg-shard\n", `  other:\n    steps:\n      - run: dotnet test tests/x ${SANCTIONED}\n  postgres-integration:\n    needs: pg-shard\n`), /exactly one sanctioned|only inside job pg-shard/).length);
-  assert.ok(hits(mut("      - run: node tools/verify/pg-shard.js discover --list l.txt", `      - run: dotnet test tests/y ${SANCTIONED}\n      - run: node tools/verify/pg-shard.js discover --list l.txt`), /exactly one sanctioned/).length);
+  assert.ok(hits(mut(DISCLINE, `      - run: dotnet test tests/y ${SANCTIONED}\n` + DISCLINE), /exactly one sanctioned/).length);
   const other = wfRepo(GOOD); write(other, ".github/workflows/frontend.yml", GOOD); git(other, "add", "-A"); git(other, "commit", "-q", "-m", "fe");
   assert.ok(run(other).some(x => /frontend\.yml: added dotnet test with --filter/.test(x)));
-});
-test("guard: job pg-shard must run check-shard (an empty or failed filter then fails closed); an id that only contains pg-shard does not count", () => {
-  assert.ok(hits(mut("node tools/verify/pg-shard.js check-shard", "echo check-shard"), /must run pg-shard\.js check-shard/).length);
-  assert.ok(hits(GOOD.replace("  pg-shard:\n", "  pg-shard-dummy:\n"), /job pg-shard is missing|only inside job pg-shard|must/).length);
-});
-test("guard: the tool must exist; step-level if in pg-shard and a changed job-level if are refused", () => {
+  assert.ok(hits(GOOD.replace("  pg-shard:\n", "  pg-shard-dummy:\n"), /job pg-shard is missing|must/).length);
   assert.ok(run(wfRepo(GOOD, { tool: false })).some(x => /pg-shard\.js does not exist/.test(x)));
-  assert.ok(hits(mut("    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}\n    strategy", "    if: ${{ always() }}\n    strategy"), /job-level if must be exactly/).length);
 });
 test("guard: sanctioning does not relax the other weakeners, the registry or the protected-file rule", () => {
   const w = t => run(wfRepo(t));

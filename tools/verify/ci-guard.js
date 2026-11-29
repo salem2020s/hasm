@@ -58,7 +58,7 @@ const WEAKENERS = [
   [/^\s*(?:-\s*)?if\s*:\s*["']?\s*(?:false|0|never|1\s*==\s*2|\$\{\{\s*(?:false|0)\s*\}\})\s*["']?\s*$/gim, "a job or step disabled with a constant-false condition"],
   [/\|\|\s*(?:true|exit\s+0|:)(?=\s|$|;|\))/g, "a command that ignores failure"],
   [/dotnet\s+test[\s\S]{0,1500}?--filter/gi, "dotnet test with --filter"],
-  [/VSTestTestCaseFilter/gi, "a VSTest test case filter property"],
+  [/TestCaseFilter/gi, "a test case filter property or runsettings key (VSTestTestCaseFilter, RunConfiguration.TestCaseFilter)"],
   [/dotnet\s+test[\s\S]{0,1500}?(?:--settings|\.runsettings)/gi, "dotnet test with a settings file (it can carry a test case filter)"],
   [/--no-verify|--no-gpg-sign/g, "a bypass flag"],
   [/^[^#\n]*\bpull_request_target\b/gm,"pull_request_target (it would run pull-request code with repository secrets and, on the self-hosted runner, on the development machine)"],
@@ -74,6 +74,37 @@ function jobBlock(lines, id) {
   const at = lines.findIndex(l => l.trimEnd() === `  ${id}:`); if (at < 0) return null;
   const rest = lines.slice(at + 1); const end = rest.findIndex(l => (l.trim() && /^\S/.test(l)) || /^  [A-Za-z0-9_-]+\s*:\s*$/.test(l));
   return rest.slice(0, end < 0 ? rest.length : end);
+}
+
+// Canonical gate commands (the ENTIRE single-line `run:` of their own step). The gates are bound to the current run: run id, attempt and SHA come from the github context, never from variables or files.
+const PATHARG = String.raw`[A-Za-z0-9_./"$-]+`;
+const CTX = String.raw`--run-id \$\{\{ github\.run_id \}\} --attempt \$\{\{ github\.run_attempt \}\} --sha \$\{\{ github\.sha \}\}`;
+const canon = (cmd, n) => new RegExp("^" + {
+  "check-shard": String.raw`node tools/verify/pg-shard\.js check-shard --shard \$\{\{ matrix\.shard \}\} --of ${n} --trx ${PATHARG} --out ${PATHARG} ${CTX}`,
+  verify: String.raw`node tools/verify/pg-shard\.js verify --dir ${PATHARG} --of ${n} ${CTX}`,
+  discover: String.raw`node tools/verify/pg-shard\.js discover --list ${PATHARG}`,
+}[cmd] + "$");
+const CANON_RESULT = /^test "\$\{\{ needs\.pg-shard\.result \}\}" = "success"$/;
+/** Steps of a job block: arrays of lines, each starting at a `      - ` item. */
+function stepsOf(block) { const out = []; for (const l of block) { if (/^      - /.test(l)) out.push([l]); else if (out.length && /^ {8,}\S/.test(l)) out[out.length - 1].push(l); } return out; }
+/** Every gate (marker text) must be its OWN step whose `run:` is exactly the canonical single-line command; a step may carry only `name` and `run`. Anything that could stop a gate from really running or failing is refused in the whole job. */
+function gateSteps(block, jobName, want, N, F) {
+  const text = block.join("\n"); const steps = stepsOf(block);
+  for (const [re, what] of [[/^\s*(?:-\s+)?shell\s*:/m, "a shell: key"], [/^\s*(?:-\s+)?defaults\s*:/m, "defaults:"], [/GITHUB_ACTIONS/, "GITHUB_ACTIONS"], [/set\s+\+e/, "set +e"], [/--registry/, "--registry"], [/\bexit\s+0\b/, "exit 0"]])
+    if (re.test(text)) F(`job ${jobName}: ${what} is not allowed`);
+  const sanctionedStripped = s => s.replace(SANCTIONED_SHARD_FILTER, "");
+  const used = new Set();
+  for (const st of steps) {
+    const body = st.join("\n"); const keys = st.map(l => (l.match(/^(?:      - |        )([A-Za-z-]+)\s*:/) || [])[1]).filter(Boolean);
+    const marker = want.find(([m]) => body.includes(m));
+    if (!marker) { if (/tools\/verify|pg-shard/.test(sanctionedStripped(body))) F(`job ${jobName}: a step mentions tools/verify or pg-shard but is not a gate step`); continue; }
+    const run = (st.map(l => l.match(/^(?:      - |        )run\s*:\s*(.*)$/)).find(Boolean) || [])[1];
+    const [m, rx] = marker;
+    if (!run || !rx.test(run.trim())) F(`job ${jobName}: the step containing "${m}" must have exactly the canonical single-line run (got: ${String(run).slice(0, 80)})`);
+    if (keys.some(k => k !== "name" && k !== "run")) F(`job ${jobName}: the gate step "${m}" may only have name and run`);
+    if (used.has(m)) F(`job ${jobName}: gate "${m}" appears in more than one step`); used.add(m);
+  }
+  for (const [m] of want) if (!used.has(m)) F(`job ${jobName}: the gate step "${m}" is missing`);
 }
 /** Strict structure of the sharded suite whenever pg-shard.js is referenced by backend.yml. Findings only; every rule is additive (nothing here relaxes another guard rule). */
 function shardStructure(root, text) {
@@ -97,7 +128,8 @@ function shardStructure(root, text) {
   }
   if (shard.some(l => /^\s+(include|exclude)\s*:/.test(l))) F("the pg-shard matrix must not use include or exclude");
   const sj = shard.join("\n");
-  if (!new RegExp(String.raw`pg-shard\.js check-shard\b[^\n]*(?:\n[^\n]*){0,6}?--shard \$\{\{ matrix\.shard \}\}[\s\S]{0,200}?--of ${N}(?![0-9])`).test(sj)) F(`job pg-shard must run pg-shard.js check-shard with --shard \${{ matrix.shard }} --of ${N} (an empty or failed filter then fails closed)`);
+  const gates = (b, name, want) => gateSteps(b, name, want, N, F);
+  gates(shard, "pg-shard", [["check-shard", canon("check-shard", N)]]);
   const jobIf = (b, want, name) => { const ifs = b.filter(l => /^    if\s*:/.test(l)); if (name === "postgres-integration" ? ifs.length !== 1 || ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want : ifs.length > 1 || (ifs.length && ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want)) F(`job ${name}: its job-level if must be exactly ${want}`); if (b.some(l => /^\s{6,}(?:-\s+)?if\s*:/.test(l))) F(`job ${name}: step-level if conditions are not allowed`); };
   jobIf(shard, IF_SHARD, "pg-shard");
   if (!agg) { F("job postgres-integration is missing"); return out; }
@@ -106,9 +138,7 @@ function shardStructure(root, text) {
   if (ni >= 0) { const inline = agg[ni].replace(/^    needs\s*:/, "").trim(); if (inline) needs = inline.replace(/^\[|\]$/g, "").split(",").map(x => x.trim().replace(/^["']|["']$/g, "")); else for (const l of agg.slice(ni + 1)) { const m = l.match(/^      -\s*(\S+)\s*$/); if (!m) break; needs.push(m[1].replace(/^["']|["']$/g, "")); } }
   if (needs.length !== 1 || needs[0] !== "pg-shard") F("job postgres-integration must need exactly pg-shard");
   const aj = agg.join("\n");
-  if (!/needs\.pg-shard\.result\s*(?:\}\}\s*["']?)?\s*==?\s*["']?success\b/.test(aj)) F("job postgres-integration must check needs.pg-shard.result == 'success'");
-  if (!new RegExp(String.raw`pg-shard\.js verify\b[\s\S]{0,300}?--of ${N}(?![0-9])`).test(aj)) F(`job postgres-integration must run pg-shard.js verify --of ${N}`);
-  if (!/pg-shard\.js discover\b/.test(aj)) F("job postgres-integration must run pg-shard.js discover");
+  gates(agg, "postgres-integration", [["needs.pg-shard.result", CANON_RESULT], ["pg-shard.js verify", canon("verify", N)], ["pg-shard.js discover", canon("discover", N)]]);
   if (/\|\|/.test(aj)) F("job postgres-integration must not use ||");
   if (/continue-on-error/.test(aj + sj)) F("continue-on-error is not allowed in the shard jobs");
   return out;
