@@ -1,0 +1,65 @@
+name: Desktop preview package
+
+# INTERNAL, UNSIGNED Windows technical-preview package of the shared HASM desktop app (Tauri 2, NSIS). NOT Phase 4.5 and NOT a release: no signing, no update channel, no deployment model.
+# Not a required check (see docs/WINDOWS-PREVIEW.md). Runs on a GitHub-hosted windows runner only when HASM_RUNNER_MODE is not 'self-hosted'. No secret, key, certificate or production URL is used or embedded.
+# Manual run: workflow_dispatch (available once this file is on the default branch). Pull requests: only when the packaging files themselves change.
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "Optional https:// origin of the TEST backend baked into this build (no credentials, no path). Empty = the app's built-in development default https://localhost:7241."
+        required: false
+        default: ""
+  pull_request:
+    paths: [".github/workflows/desktop-package.yml", "scripts/windows-preview/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-package-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  desktop-preview-package:
+    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
+    timeout-minutes: 60
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Derive the internal version and the build overrides
+        env:
+          API_BASE_URL: ${{ github.event.inputs.api_base_url }}
+        run: ./scripts/windows-preview/prepare-build.ps1 -ApiBaseUrl $env:API_BASE_URL -RunNumber ${{ github.run_number }} -Sha ${{ github.sha }}
+      - run: npm ci
+        working-directory: src/frontend
+      - run: npm ci
+        working-directory: src/desktop
+      - name: Build the Tauri app with the NSIS bundle (unsigned)
+        working-directory: src/desktop
+        run: |
+          if ($env:HASM_PREVIEW_API_BASE_URL) { $env:VITE_API_BASE_URL = $env:HASM_PREVIEW_API_BASE_URL }
+          npx tauri build --bundles nsis --config "$env:RUNNER_TEMP/tauri-preview.json"
+          if ($LASTEXITCODE -ne 0) { throw "tauri build failed with exit code $LASTEXITCODE" }
+      - name: Collect the installer, checksum and manifest
+        run: ./scripts/windows-preview/collect-package.ps1 -OutputDir "$env:RUNNER_TEMP/preview-out"
+      - name: Installation smoke test (hosted runner, not a clean Windows 11 VM)
+        run: ./scripts/windows-preview/smoke-test.ps1 -OutputDir "$env:RUNNER_TEMP/preview-out" -AliveSeconds 20
+      - name: Upload the installer, checksum and manifest (unsigned, internal, 7 days)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.HASM_PREVIEW_ARTIFACT }}
+          path: ${{ runner.temp }}/preview-out/*
+          if-no-files-found: warn
+          retention-days: 7
