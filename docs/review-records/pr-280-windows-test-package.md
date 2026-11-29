@@ -56,3 +56,10 @@ New Low findings (no regression of Critical/High/Medium level found):
 * **NOT VERIFIED:** Windows CryptoAPI/Schannel acceptance of the name-constrained CA (verified with OpenSSL on Linux only); helper unit tests not executed by the reviewer (no pwsh); the setup script and the workflow were not executed (no Windows host, no dispatch run inspected); PR CI status not checked (GraphQL blocked); PowerShell 5.1 compatibility, curl.exe Schannel `--cacert` behaviour, Kestrel loading the SEC1 EC key, and Import-Certificate under pwsh 7 reviewed by reading only.
 * **Verdict (first pass, 8ffd5029):** request changes.
 * **Verdict (re-review, ffd53bfd1fbd1acec267043e1cd190cff2100a76):** approve: no Critical, High or Medium open; Lows recorded above. Merge still subject to exact-head CI and the other merge gates (not checked by the reviewer).
+
+## Summary fields (validator format; bound to head ffd53bfd1fbd1acec267043e1cd190cff2100a76)
+
+* **Findings:** M-1, M-2, M-3 (Medium) and L-1, L-2, L-4 fixed in ffd53bfd; Lows L-3, L-5 to L-8 accepted and recorded above with follow-up (not fixed).
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** PowerShell never executed (no pwsh), workflow never dispatched (cannot be dispatched before it exists on main), Windows acceptance of the name-constrained CA, real Windows VM run.
+* **Verdict:** approve
