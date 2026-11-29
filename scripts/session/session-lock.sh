@@ -72,7 +72,8 @@ case "$cmd" in
     git cat-file -e "$handover:docs/RESTART-HANDOFF.md" 2>/dev/null || { out REFUSED "handover commit has no docs/RESTART-HANDOFF.md"; exit 7; }
     doc=$(git show "$handover:docs/RESTART-HANDOFF.md")
     [[ "$doc" == *"${main_sha:0:7}"* ]] || { out REFUSED "docs/RESTART-HANDOFF.md at the handover commit does not mention main ${main_sha:0:7}"; exit 7; }
-    [ $(( $(date +%s) - $(git show -s --format=%ct "$main_sha") )) -lt 21600 ] || { out REFUSED "--main-sha is older than 6 hours: record the CURRENT origin/main in the handover"; exit 7; }
+    # freshness by position, not by age: --main-sha must be the origin/main tip or one of its 5 latest first-parent commits (a handover document cannot contain its own merge SHA, so it names the pre-merge tip; quiet days must still work)
+    git rev-list --first-parent -n 5 origin/main | grep -qx "$main_sha" || { out REFUSED "--main-sha is not within the 5 latest first-parent commits of origin/main: record the CURRENT origin/main in the handover"; exit 7; }
     where="origin/main"
     if ! git merge-base --is-ancestor "$handover" origin/main 2>/dev/null; then
       # not merged yet: accept only if the commit is the tip of a pushed docs/ handover branch (the next session merges it through its own PR)
