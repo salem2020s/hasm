@@ -160,7 +160,7 @@ public sealed partial class PermissionCatalog
         new("company.salesreps", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure]),
         new("company.pricing", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure, PermissionAction.Override]),
         // Commercial documents (3.13 S1a, system migration 0028): BRANCH-scoped like the journal (SRS 3.5, 4.2). Approve (S1b; it also covers rejection) is NOT in the Company Administrator preset (separation of duties, like the journal approver): it belongs to the Commercial Approver preset role (system migration 0029), which is granted offline (AccessService.GrantCommercialApproverOfflineAsync) or copied into custom roles.
-        new("company.commercialdocs", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Approve, PermissionAction.Cancel]),
+        new("company.commercialdocs", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Approve, PermissionAction.Cancel, PermissionAction.Close]),   // Close = the short-close action (D-201). NOT in the Company Administrator preset (X4-PRESET-ROLE, D-254, Option A: existing roles are not widened): it is held by the dedicated preset Commercial Document Closer (system migration 0041), assigned offline only
         new("company.attachments", ScopeKind.Company, [PermissionAction.View, PermissionAction.Upload, PermissionAction.Delete]),
         new("company.attachmentssensitive", ScopeKind.Company, [PermissionAction.View, PermissionAction.Upload]),
         // Retention of REMOVED attachments (Phase R, decision D-082): the policy, legal holds and (R2) purge. Company-wide. Approve (approving a policy version, revoking it, releasing a legal hold, approving a purge
@@ -170,6 +170,13 @@ public sealed partial class PermissionCatalog
         // number needs the separate privileged resource (the attachments precedent) on the account's branch. Granting these codes to the preset roles is a system migration that waits for the owner's answer on the preset pattern.
         new("company.cashaccounts", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Activate]),
         new("company.cashaccountssensitive", ScopeKind.Branch, [PermissionAction.View]),
+        // Cash vouchers (Phase 3.14 slice S2a, docs/PHASE-3.14.md section 6, D-156): BRANCH-scoped (a voucher belongs to the branch of its cash or bank account). S2a carries ONLY the actions that have a route: view, create, update,
+        // submit (and withdraw) and cancel. Approve and reverse, which the plan names for this resource, arrive with the slice that implements them (S2b, behind the D-214 review gate): a code without a route is not created early.
+        // In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A): a preset for these codes is a system migration with its own review.
+        new("company.cashvouchers", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Cancel]),
+        // Cash transfers (Phase 3.14 slice S3a, docs/PHASE-3.14.md sections 5b and 6, D-211 Q7, D-269): BRANCH-scoped (a transfer belongs to the one branch of its two accounts). Only the actions that have a route: view, create, update,
+        // submit and cancel; approve and reverse arrive with the slice that implements them (S3b, behind the D-214 review gate). In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A).
+        new("company.cashtransfers", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Cancel]),
     ]);
 
     public static class Codes
@@ -300,6 +307,7 @@ public sealed partial class PermissionCatalog
         public const string CommercialSubmit = "company.commercialdocs.submit";
         public const string CommercialCancel = "company.commercialdocs.cancel";
         public const string CommercialApprove = "company.commercialdocs.approve";
+        public const string CommercialClose = "company.commercialdocs.close";
         public const string TaxView = "company.tax.view";
         public const string TaxConfigure = "company.tax.configure";
         public const string PartyRolesView = "company.partyroles.view";
@@ -316,6 +324,16 @@ public sealed partial class PermissionCatalog
         public const string CashAccountsUpdate = "company.cashaccounts.update";
         public const string CashAccountsActivate = "company.cashaccounts.activate";
         public const string CashAccountsSensitiveView = "company.cashaccountssensitive.view";
+        public const string CashVouchersView = "company.cashvouchers.view";
+        public const string CashVouchersCreate = "company.cashvouchers.create";
+        public const string CashVouchersUpdate = "company.cashvouchers.update";
+        public const string CashVouchersSubmit = "company.cashvouchers.submit";
+        public const string CashVouchersCancel = "company.cashvouchers.cancel";
+        public const string CashTransfersView = "company.cashtransfers.view";
+        public const string CashTransfersCreate = "company.cashtransfers.create";
+        public const string CashTransfersUpdate = "company.cashtransfers.update";
+        public const string CashTransfersSubmit = "company.cashtransfers.submit";
+        public const string CashTransfersCancel = "company.cashtransfers.cancel";
         public const string RetentionView = "company.attachmentretention.view";
         public const string RetentionConfigure = "company.attachmentretention.configure";
         public const string RetentionHold = "company.attachmentretention.hold";
@@ -355,6 +373,8 @@ public static class PresetRoles
     public static readonly Guid CashAccountManagerId = new("5c1b0f6e-0000-4a00-8000-00000000000a");
     /// <summary>X4-PRESET-ROLE: the role that may read a FULL bank account number. PRIVILEGED (resource company.cashaccountssensitive, D-155, D-158).</summary>
     public static readonly Guid CashAccountSensitiveViewerId = new("5c1b0f6e-0000-4a00-8000-00000000000b");
+    /// <summary>X4-PRESET-ROLE (D-254, Option A; plan docs/X4-PRESET-ROLES-PLAN.md section 3.3): the role that may close the remaining quantity of a partially fulfilled commercial document short (D-201). NOT privileged (Close is not a privileged action, the resource is ordinary). Dedicated preset: Company Administrator is not widened. The id ...09 is left to the planned Inventory Cost Approver.</summary>
+    public static readonly Guid CommercialDocumentCloserId = new("5c1b0f6e-0000-4a00-8000-00000000000c");
 
     public const string CompanyAdministratorKey = "company-administrator";
 
@@ -366,11 +386,24 @@ public static class PresetRoles
     private static readonly string[] CashAccountCodes =
         [PermissionCatalog.Codes.CashAccountsView, PermissionCatalog.Codes.CashAccountsCreate, PermissionCatalog.Codes.CashAccountsUpdate, PermissionCatalog.Codes.CashAccountsActivate, PermissionCatalog.Codes.CashAccountsSensitiveView];
 
+    /// <summary>
+    /// The cash voucher permissions (Phase 3.14 slice S2a) are in the catalog and in NO preset role: the Company Administrator is not widened (X4-PRESET-ROLE, Option A) and a dedicated preset is a system migration with the paired
+    /// trigger pattern, which needs its own explicit review (D-254). TODAY NOBODY CAN OBTAIN THESE CODES, and that is the intended fail-closed state of slice S2a: a role is created or granted only by someone who holds its codes
+    /// company-wide (<c>AccessService</c>, <c>cannot_grant_permission</c>), the Company Administrator does not hold them, no preset contains them and no administrative-tool command grants them. Cash vouchers are unusable in every
+    /// company until a preset or a grant path is approved and built. This list is the exclusion that keeps the Company Administrator definition equal to its seed.
+    /// </summary>
+    private static readonly string[] CashVoucherCodes =
+        [PermissionCatalog.Codes.CashVouchersView, PermissionCatalog.Codes.CashVouchersCreate, PermissionCatalog.Codes.CashVouchersUpdate, PermissionCatalog.Codes.CashVouchersSubmit, PermissionCatalog.Codes.CashVouchersCancel];
+
+    /// <summary>The cash transfer permissions (Phase 3.14 slice S3a): in the catalog and in NO preset role, exactly like <see cref="CashVoucherCodes"/> (fail-closed: nobody can obtain them today; a preset or grant path is its own reviewed change, D-254).</summary>
+    private static readonly string[] CashTransferCodes =
+        [PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersCreate, PermissionCatalog.Codes.CashTransfersUpdate, PermissionCatalog.Codes.CashTransfersSubmit, PermissionCatalog.Codes.CashTransfersCancel];
+
     public static IReadOnlyDictionary<Guid, (string Key, IReadOnlySet<string> Permissions)> Definitions { get; } =
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
         {
             // The approval of exceptional reopenings is deliberately outside this preset (segregation of duties); it belongs to Fiscal Approver.
-            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, .. CashAccountCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
+            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
             [AccessManagerId] = ("access-manager", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.MembersCreate, PermissionCatalog.Codes.MembersDelete,
@@ -388,6 +421,9 @@ public static class PresetRoles
             // X4 (system migration 0036, provisional number): dedicated presets, assigned offline only (grant-cash-account-manager / grant-cash-account-sensitive-viewer). Neither is in Company Administrator.
             [CashAccountManagerId] = ("cash-account-manager", new HashSet<string> { PermissionCatalog.Codes.CashAccountsView, PermissionCatalog.Codes.CashAccountsCreate, PermissionCatalog.Codes.CashAccountsUpdate, PermissionCatalog.Codes.CashAccountsActivate }),
             [CashAccountSensitiveViewerId] = ("cash-account-sensitive-viewer", new HashSet<string> { PermissionCatalog.Codes.CashAccountsView, PermissionCatalog.Codes.CashAccountsSensitiveView }),
+            // X4 (system migration 0041): the short-close preset (D-201), assigned offline only (grant-commercial-document-closer). View is seeded with Close because the action is taken on a document the holder must read (its revision is the
+            // precondition of the request), as every approver preset pairs its action with the view of its resource. It holds no create, update, submit, approve or cancel code, and neither it nor the Commercial Approver holds the other's action.
+            [CommercialDocumentCloserId] = ("commercial-document-closer", new HashSet<string> { PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.CommercialClose }),
             [AccessAuditorId] = ("access-auditor", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.RolesView,

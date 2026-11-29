@@ -7,8 +7,8 @@ using Hasm.Infrastructure.SystemDatabase;
 namespace Hasm.Infrastructure.Tests;
 
 /// <summary>
-/// The opaque names of company migration 0039 (T2 slice A3: the commit-time checks of a replay grant and the epoch text) are DERIVED: prefix + the first 8 hex digits of SHA-256("hasm.company.0039.replay-epoch.v1:" + logical token), exactly as
-/// <c>tools/schema/company-0039-replay-epoch-commit.cjs</c> generates them. The migration creates no table, replaces nothing and passes the migration guard.
+/// The opaque names of company migration 0043 (T2 slice A3: the commit-time checks of a replay grant and the epoch text) are DERIVED: prefix + the first 8 hex digits of SHA-256("hasm.company.0043.replay-epoch.v1:" + logical token), exactly as
+/// <c>tools/schema/company-0043-replay-epoch-commit.cjs</c> generates them. The migration creates no table, replaces nothing and passes the migration guard.
 /// </summary>
 public class ReplayEpochSchemaDerivationTests
 {
@@ -16,11 +16,11 @@ public class ReplayEpochSchemaDerivationTests
     {
         var last = token.Split('.')[^1];
         var prefix = !token.Contains('.') ? "t_" : Regex.IsMatch(last, "^Fn[A-Z]") ? "f_" : Regex.IsMatch(last, "^Tr[A-Z]") ? "r_" : Regex.IsMatch(last, "^(Pk|Uq|Fk|Ix|Ck)([A-Z]|$)") ? "k_" : "c_";
-        return prefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("hasm.company.0039.replay-epoch.v1:" + token)))[..8].ToLowerInvariant();
+        return prefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("hasm.company.0043.replay-epoch.v1:" + token)))[..8].ToLowerInvariant();
     }
 
     private static IEnumerable<KeyValuePair<string, string>> OwnEntries() => CompanySchema.Map.Where(kv => kv.Key.StartsWith("ReplayEpoch.", StringComparison.Ordinal));
-    private static string Sql() => Regex.Replace(MigrationScript.LoadEmbeddedCompany().Single(s => s.Version == 39).Sql, "--[^\n]*", "");
+    private static string Sql() => Regex.Replace(MigrationScript.LoadEmbeddedCompany().Single(s => s.Version == 43).Sql, "--[^\n]*", "");
 
     [Fact]
     public void Every_name_is_the_deterministic_derivation_of_its_logical_token_and_none_collides()
@@ -47,7 +47,7 @@ public class ReplayEpochSchemaDerivationTests
         Assert.Equal(15, Regex.Matches(sql, @"\bCREATE\s+CONSTRAINT\s+TRIGGER\b").Count);
         Assert.Equal(15, Regex.Matches(sql, @"DEFERRABLE INITIALLY DEFERRED").Count);
         Assert.Equal(15, Regex.Matches(sql, @"AFTER INSERT OR UPDATE OR DELETE ON").Count);
-        foreach (var (mine, theirs) in new[] { ("TrCommitExecution", "CompensationPlanExecution.TrCommit"), ("TrCommitEntry", "EpochGuard.TrEntryCommit"), ("TrCommitMemberRows", "EpochMember.TrCommit"), ("TrCommitPlan", "CompensationPlan.TrCommit"), ("TrCommitApproval", "CompensationPlanApproval.TrCommit") })
+        foreach (var (mine, theirs) in new[] { ("TrCommitExecution", "CompensationPlanExecution.TrCommit"), ("TrCommitEntry", "EpochGuard.TrEntryCommit"), ("TrCommitMemberRowsRecheck", "EpochMember.TrCommit"), ("TrCommitPlan", "CompensationPlan.TrCommit"), ("TrCommitApproval", "CompensationPlanApproval.TrCommit") })
             Assert.True(string.CompareOrdinal(CompanySchema.Map["ReplayEpoch." + mine], CompanySchema.Map[theirs]) > 0, mine + " must fire after the 0036 deferred trigger of the same table on the same event");
         Assert.DoesNotMatch(@"\bLANGUAGE\s+(?!sql\b|plpgsql\b)", sql);
         // every relation named in the text is schema-qualified
@@ -66,7 +66,7 @@ public class ReplayEpochSchemaDerivationTests
     public void The_embedded_set_contains_the_migration_as_number_39_and_the_guard_accepts_the_whole_set()
     {
         var company = MigrationScript.LoadEmbeddedCompany();
-        Assert.Equal("0039_company_replay_epoch_commit.sql", company.Single(s => s.Version == 39).Name);
+        Assert.Equal("0043_company_replay_epoch_commit.sql", company.Single(s => s.Version == 43).Name);
         MigrationGuard.EnsureAcceptableSet(company);
     }
 }

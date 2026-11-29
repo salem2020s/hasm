@@ -24,7 +24,7 @@ using ID = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Identity;
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// T2 slice A3 (company migration 0039): the commit-time checks of an execution grant and the epoch text rebuilt from the rows. The SQL builder is compared with the independent .NET builder of E1b (<see cref="EpochText"/>) on
+/// T2 slice A3 (company migration 0043): the commit-time checks of an execution grant and the epoch text rebuilt from the rows. The SQL builder is compared with the independent .NET builder of E1b (<see cref="EpochText"/>) on
 /// the rows of real epochs (average and FIFO, with layers, consumptions that restore and consume, remaining figures and position totals); every commit-time rule is shown to refuse; and the effect on the rest of the suite is that
 /// every execution now carries a signed grant (the test base writes one automatically). INERT: the runtime role still cannot write a grant or an execution in production.
 /// </summary>
@@ -280,13 +280,13 @@ public class ReplayEpochCommitTests : PlanExecutionTestBase
     {
         await PrepareRuntime();
         // every one is a constraint trigger, deferrable and initially deferred, on INSERT, UPDATE and DELETE, on the tables the epoch text or the grant message reads
-        var tables = new (string Table, string Trigger)[] { (CX.Table, RE2.TrCommitExecution), (RGU2.Table, RE2.TrCommitUse), (OP.Table, RE2.TrCommitOperation), (EM.Table, RE2.TrCommitMemberRows), (EN.Table, RE2.TrCommitEntry), (CL.Table, RE2.TrCommitLayer),
+        var tables = new (string Table, string Trigger)[] { (CX.Table, RE2.TrCommitExecution), (RGU2.Table, RE2.TrCommitUse), (OP.Table, RE2.TrCommitOperation), (EM.Table, RE2.TrCommitMemberRowsRecheck), (EN.Table, RE2.TrCommitEntry), (CL.Table, RE2.TrCommitLayer),
             (CS.Table, RE2.TrCommitConsumption), (PO.Table, RE2.TrCommitPosition), (EL.Table, RE2.TrCommitLineage), (CP.Table, RE2.TrCommitPlan), (CA.Table, RE2.TrCommitApproval), (CPL.Table, RE2.TrCommitLine), (ID.Table, RE2.TrCommitIdentity), (RK2.Table, RE2.TrCommitKey), (RGR2.Table, RE2.TrCommitGrant) };
         Assert.Equal(15, tables.Select(t => t.Trigger).Distinct().Count());
         foreach (var (table, trigger) in tables)
             Assert.True(await Sql<bool>($"SELECT t.tgdeferrable AND t.tginitdeferred AND t.tgconstraint <> 0 AND (t.tgtype & 4) <> 0 AND (t.tgtype & 8) <> 0 AND (t.tgtype & 16) <> 0 AND t.tgfoid = '{RE2.FnRecheck}'::regproc FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE c.relname = '{table}' AND t.tgname = '{trigger}'"), trigger);
         // they fire in name order within an event: each sorts after the deferred trigger of 0036 of the same table, so a 0036 refusal is never masked by this one
-        foreach (var (table, mine, theirs) in new[] { (CX.Table, RE2.TrCommitExecution, CX.TrCommit), (EN.Table, RE2.TrCommitEntry, EG.TrEntryCommit), (EM.Table, RE2.TrCommitMemberRows, EM.TrCommit), (CP.Table, RE2.TrCommitPlan, CP.TrCommit), (CA.Table, RE2.TrCommitApproval, CA.TrCommit) })
+        foreach (var (table, mine, theirs) in new[] { (CX.Table, RE2.TrCommitExecution, CX.TrCommit), (EN.Table, RE2.TrCommitEntry, EG.TrEntryCommit), (EM.Table, RE2.TrCommitMemberRowsRecheck, EM.TrCommit), (CP.Table, RE2.TrCommitPlan, CP.TrCommit), (CA.Table, RE2.TrCommitApproval, CA.TrCommit) })
         {
             var names = (await Rows($"SELECT t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE c.relname = '{table}' AND t.tgconstraint <> 0 AND NOT t.tgisinternal ORDER BY t.tgname")).Select(r => (string)r[0]).ToList();
             Assert.True(names.IndexOf(mine) > names.IndexOf(theirs) && names.Contains(theirs), table);

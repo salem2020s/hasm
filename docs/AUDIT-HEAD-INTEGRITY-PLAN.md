@@ -2,6 +2,31 @@
 
 Status: PLAN ONLY (documentation). Nothing here is built. It answers a pre-existing HIGH availability finding of the independent security review of the S8d plan (PR 223): **one row with a bad authentication code, inserted at the head of the system audit stream with the runtime credentials, makes every further audited write fail** (logins, MFA, administration, backups), and company streams are affected the same way; there is no recovery path, because the audit table is append-only even for its owner. The plan compares three remedies, recommends a combination, lists the adversarial tests, the migration impact (numbers are NOT allocated here; the lead allocates them) and the owner decision that is needed. No audit key, checkpoint or existing record changes; no existing safeguard is weakened.
 
+> **OWNER DECISION 2026-11-23 - D1, D2 and D3 of section 8 are DECIDED.** Recorded once in `docs/DECISIONS.md` (D-261 for D1, D-262 for D2, D-263 for D3) and in the owner-decision register of `docs/INTEGRATION-STATUS.md` (AUDIT-HEAD-RECOVERY-D1-D3). The owner text follows verbatim. The single-operator break-glass is for development and testing only; production activation stays disabled until named administrator, fresh MFA and second-person approval exist. Nothing else of this document changes, nothing is built by this record, and no migration number or audit code is allocated by it.
+>
+> D1 — APPROVED
+> Allow explicit, authorized recovery from a forged audit tail.
+> Mandatory safeguards:
+> * Preserve every original audit record, including forged entries, without modification or deletion.
+> * Mark quarantined entries as untrusted and never use them as authenticated evidence.
+> * Require verification of the trusted prefix and all available protected checkpoints.
+> * Permit recovery only for the explicitly validated contiguous damaged tail. Refuse ambiguous corruption, missing keys, or valid records following an invalid record.
+> * Append an authenticated recovery event identifying the operator, affected range, reason and timestamp.
+> * Use a distinct `VerifiedWithBreaks` status, never ordinary `Verified`.
+> * Ensure all audit consumers, backup retention and recovery checks respect quarantined ranges.
+> * Require an auditable dry run and independent adversarial security tests.
+>
+> D2 — APPROVED WITH A STRICT ENVIRONMENT BOUNDARY
+> During development and testing, allow a documented temporary break-glass recovery by the designated server operator holding the database owner credentials and protected audit key, with explicit authorization and complete audit evidence.
+> Do not permit this single-person exception for production deployments.
+> Production recovery requires a named administrator, fresh MFA verification and independent second-person approval.
+> Design and test the recovery mechanism now. Production activation remains disabled until these controls exist.
+>
+> D3 — APPROVED
+> Recovery must always be a deliberate manual operation.
+> Never automatically skip damaged audit entries or silently repair an audit chain.
+> Repeated attacks must generate visible security findings.
+
 Sources read: `src/backend/Hasm.Infrastructure/Audit/AuditTrail.cs`, `AuditVerifier.cs`, `AuditCanonical.cs`, `AuditModel.cs`, system migration `0005_cryptographic_audit_integrity.sql`, company migration `0002_company_business_audit.sql`, `SystemRuntimePrivileges.cs`, `CompanyRuntimePrivileges.cs`, PR 188's migration guard (`docs/MIGRATION-GUARD.md`), the S8d plan (`docs/PHASE-4.3-S8D-PLAN.md`, section 4B).
 
 ## 1. The problem, exactly
@@ -98,6 +123,8 @@ The writer could walk back to the last valid record and continue with an automat
 
 ## 8. Owner decisions needed (the questions, in the owner-facing wording of the independent review, verbatim)
 
+**Decided 2026-11-23: see the owner decision at the top of this document (D1 = D-261, D2 = D-262, D3 = D-263; register item AUDIT-HEAD-RECOVERY-D1-D3). D1: APPROVED with the mandatory safeguards. D2: APPROVED WITH A STRICT ENVIRONMENT BOUNDARY: the single-operator break-glass is for development and testing only; production activation stays disabled until named administrator, fresh MFA and second-person approval exist. D3: APPROVED, recovery is always manual. The questions below are kept as put to the owner.**
+
 * **D1.** "Today, one forged row inserted with the application's database password stops every audited action (sign-in, administration, backups) for good, because the tamper-proof audit trail can never be continued past a damaged entry. Do you allow an explicit, owner-only recovery that keeps the forged rows as evidence, marks them as untrusted, and continues the trail after an authenticated 'break' entry naming who did it, when and why? Without it the system stays down until the database is rebuilt."
   * Recommended: yes, as (b). The alternative is to accept the permanent denial of service as the price of a chain that can never contain a break (then only (a) is built and the vector stays).
 * **D2.** "Until named administrator logins and two-person approval exist, the recovery may be run by the server operator who holds the database owner account and the audit key, as a dated temporary exception to the two-person rule. Afterwards it needs a named administrator with a fresh second factor and a second person's approval. Do you approve?"
@@ -109,3 +136,13 @@ The writer could walk back to the last valid record and continue with an automat
 ## 9. Out of scope
 
 Compromise of the audit key (a holder of the key can forge valid records); an owner who truncates or rewrites the table (detected by the external checkpoints, outside the runtime-credential model); the splice of a rolled-back history (the S8d plan's chain-verified prefix); a protected change to `tools/verify/**` or the required-checks files.
+
+## 10. As built: slice 1, option (a) only (PROVISIONAL migration numbers: system 0042, company 0042)
+
+* **What was built.** Two additive migrations from one generator (`tools/schema/audit-head-link.cjs`, `--check` is a CI step): a trigger function and a BEFORE INSERT trigger on the SYSTEM audit table (every stream in it) and on the BUSINESS audit table of every company database. A row must continue the chain of its stream: sequence 1 and the genesis hash on an empty stream, otherwise the head's sequence plus one and the head's hash; anything else is refused with `audit_link_violation` and nothing is written. The migrations read no existing row and change nothing that exists (the append-only function and triggers are untouched); they pass the migration guard.
+* **Y1 (no shadowing).** Every relation in the function is `public.<table>`, and the variables take their types from the qualified columns (`%TYPE`), so no unqualified relation or type name is left that a `pg_temp` object could stand in for; the functions used (`sha256`, `convert_to`, `decode`) cannot be shadowed from `pg_temp`. The database-level revocation (CONNECT only) was delivered first as PR 230, and the test with the real restricted role shows that no temporary table or `pg_temp` object can be created and that a gapped or unlinked row is refused.
+* **Y2 (genesis).** The SQL expression is exactly `sha256(convert_to('HASM-AUDIT-GENESIS-v1', 'UTF8') || decode('00', 'hex') || convert_to(<stream>, 'UTF8'))`; a unit test pins the text and a PostgreSQL test pins its value against `AuditCanonical.GenesisHash` for the `system`, a `company:<id>` and a `business:<id>` stream.
+* **The limit, pinned by a test.** A row linked to the real head with a bad authentication code is still accepted (nothing in the database can tell), after which the writer refuses (`audit_head_corrupt`). This slice narrows the shape of the damage to a contiguous tail; the recovery (option (b)) is a later slice and waits for the owner decisions D1 to D3.
+* **Operational notes.** Existing rows are not validated. Test code that forges rows as an attacker now either links them to the head (a realistic forgery) or, for owner-level tampering, switches the link guard off around the statement together with the append-only guard (`AuditTestBase.Tamper`); `InsertRawEnforced` inserts with every trigger on.
+* **Numbers.** The lead assigns the final system and company numbers at the final round (the loader refuses gaps): rename the two files, change the two constants of the generator, re-run `--write`, and update the pinned counts and the two `Version` constants of `AuditHeadLinkSchemaDerivationTests`.
+

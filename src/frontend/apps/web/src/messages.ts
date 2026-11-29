@@ -20,6 +20,7 @@ import { impTplAr, impTplEn } from "./messages.imptpl";
 import { partyAr, partyEn } from "./messages.party";
 import { mfaAr, mfaEn } from "./messages.mfa";
 import { cashAr, cashEn } from "./messages.cash";
+import { cashdocsAr, cashdocsEn } from "./messages.cashdocs";
 
 export const catalog: Catalog = {
   ar: { ...baseAr, ...mfaAr },
@@ -65,3 +66,5 @@ Object.assign(catalog.ar, partyAr);
 Object.assign(catalog.en, partyEn);
 Object.assign(catalog.ar, cashAr);
 Object.assign(catalog.en, cashEn);
+Object.assign(catalog.ar, cashdocsAr);
+Object.assign(catalog.en, cashdocsEn);

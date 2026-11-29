@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-// Deterministic generator for company migration 0039 (Phase 3.8D threat T2, slice A3: the commit-time checks of an execution grant and the epoch text rebuilt from the rows; PROVISIONAL number, it follows the merge order).
+// Deterministic generator for company migration 0043 (Phase 3.8D threat T2, slice A3: the commit-time checks of an execution grant and the epoch text rebuilt from the rows; number 0043 allocated by merge order, regenerated from provisional 0039).
 // SINGLE SOURCE: the SQL template below, written with LOGICAL tokens such as {{ReplayEpoch.FnRowsText}}. Every opaque physical name (D-029) is derived as
 //   prefix + first 8 hex digits of SHA-256("hasm.company.<MIGRATION>.replay-epoch.v1:" + token)
 // (same rules as the generators of 0036 to 0038: a collision aborts the run; names are fixed once committed). References to names that already exist are written [[Entity.Name]].
 // The deferred triggers on tables that already carry a deferred trigger of 0036 must fire AFTER the 0036 trigger on the same event (deferred triggers run in name order): the generator checks it.
-// Usage:  node tools/schema/company-0039-replay-epoch-commit.cjs --write | --check
+// Usage:  node tools/schema/company-0043-replay-epoch-commit.cjs --write | --check
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
 const root = path.resolve(__dirname, "..", "..");
 const infra = path.join(root, "src", "backend", "Hasm.Infrastructure");
-const MIGRATION = "0039";
+const MIGRATION = "0043";
 const outSql = path.join(infra, "CompanyDatabase", "Migrations", `${MIGRATION}_company_replay_epoch_commit.sql`);
 const outCs = path.join(infra, "CompanyDatabase", "CompanySchema.ReplayEpoch.cs");
 
@@ -152,7 +152,7 @@ $$;
 CREATE CONSTRAINT TRIGGER {{ReplayEpoch.TrCommitExecution}} AFTER INSERT OR UPDATE OR DELETE ON public.[[CompensationPlanExecution.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.{{ReplayEpoch.FnRecheck}}();
 CREATE CONSTRAINT TRIGGER {{ReplayEpoch.TrCommitUse}} AFTER INSERT OR UPDATE OR DELETE ON public.[[ReplayGrantUse.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.{{ReplayEpoch.FnRecheck}}();
 CREATE CONSTRAINT TRIGGER {{ReplayEpoch.TrCommitOperation}} AFTER INSERT OR UPDATE OR DELETE ON public.[[CostOperation.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.{{ReplayEpoch.FnRecheck}}();
-CREATE CONSTRAINT TRIGGER {{ReplayEpoch.TrCommitMemberRows}} AFTER INSERT OR UPDATE OR DELETE ON public.[[EpochMember.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.{{ReplayEpoch.FnRecheck}}();
+CREATE CONSTRAINT TRIGGER {{ReplayEpoch.TrCommitMemberRowsRecheck}} AFTER INSERT OR UPDATE OR DELETE ON public.[[EpochMember.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.{{ReplayEpoch.FnRecheck}}();
 CREATE CONSTRAINT TRIGGER {{ReplayEpoch.TrCommitEntry}} AFTER INSERT OR UPDATE OR DELETE ON public.[[CostEntry.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.{{ReplayEpoch.FnRecheck}}();
 CREATE CONSTRAINT TRIGGER {{ReplayEpoch.TrCommitLayer}} AFTER INSERT OR UPDATE OR DELETE ON public.[[CostLayer.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.{{ReplayEpoch.FnRecheck}}();
 CREATE CONSTRAINT TRIGGER {{ReplayEpoch.TrCommitConsumption}} AFTER INSERT OR UPDATE OR DELETE ON public.[[CostConsumption.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.{{ReplayEpoch.FnRecheck}}();
@@ -204,7 +204,7 @@ function generate() {
     if (seen.has(name)) throw new Error(`collision inside the migration: ${t} and ${seen.get(name)} -> ${name}`);
     seen.set(name, t); byToken.set(t, name);
   }
-  for (const [mine, theirs] of [["TrCommitExecution", "CompensationPlanExecution.TrCommit"], ["TrCommitEntry", "EpochGuard.TrEntryCommit"], ["TrCommitMemberRows", "EpochMember.TrCommit"], ["TrCommitPlan", "CompensationPlan.TrCommit"], ["TrCommitApproval", "CompensationPlanApproval.TrCommit"]]) {
+  for (const [mine, theirs] of [["TrCommitExecution", "CompensationPlanExecution.TrCommit"], ["TrCommitEntry", "EpochGuard.TrEntryCommit"], ["TrCommitMemberRowsRecheck", "EpochMember.TrCommit"], ["TrCommitPlan", "CompensationPlan.TrCommit"], ["TrCommitApproval", "CompensationPlanApproval.TrCommit"]]) {
     if (!EXISTING.has(theirs)) throw new Error("unknown 0036 trigger " + theirs);
     if (!(physical("ReplayEpoch." + mine) > ext(theirs))) throw new Error("the trigger " + mine + " must sort after the 0036 deferred trigger " + theirs + " on the same table");
   }

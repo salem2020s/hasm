@@ -147,6 +147,7 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.CommercialDocumentLine.Table, ["SELECT", "INSERT", "UPDATE", "DELETE"]),   // lines are replaceable ONLY while the document is a draft (PostgreSQL trigger); every replacement is audited
         (CompanySchema.CommercialDocumentEvent.Table, ["SELECT", "INSERT"]),
         (CompanySchema.DocumentLink.Table, ["SELECT", "INSERT"]),   // Phase 3.13 S2 (company 0030): links are append-only, so never UPDATE, DELETE or TRUNCATE
+        (CompanySchema.DocumentShortClose.Table, ["SELECT", "INSERT"]),   // Phase 3.13 short close (D-201, company 0039): append-only, so never UPDATE, DELETE or TRUNCATE
         // Phase R slice R1 (company migration 0031): never DELETE or TRUNCATE (append-only guards in PostgreSQL as well). The rules of a version are written once with it.
         (CompanySchema.RetentionPolicy.Table, ["SELECT", "INSERT", "UPDATE"]),   // draft -> approved -> revoked or superseded
         (CompanySchema.RetentionRule.Table, ["SELECT", "INSERT"]),
@@ -175,6 +176,14 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.ReplaySignerKey.Table, ["SELECT"]),
         (CompanySchema.ReplayExecutionGrant.Table, ["SELECT"]),
         (CompanySchema.ReplayGrantUse.Table, ["SELECT"]),
+        // Phase 3.14 slice S2a (company migration 0040): cash vouchers WITHOUT posting (D-214). The voucher advances by revision-fenced updates and is never deleted; its line sets and its history are APPEND-ONLY
+        // (PostgreSQL refuses UPDATE, DELETE and TRUNCATE on them, and the role does not hold them either: an edit of a draft writes a new line set, it never replaces one).
+        (CompanySchema.CashVoucher.Table, ["SELECT", "INSERT", "UPDATE"]),
+        (CompanySchema.CashVoucherLine.Table, ["SELECT", "INSERT"]),
+        (CompanySchema.CashVoucherEvent.Table, ["SELECT", "INSERT"]),
+        // Phase 3.14 slice S3a (company migration 0041): cash transfers WITHOUT posting (D-214). The transfer advances by revision-fenced updates and is never deleted; its history is APPEND-ONLY.
+        (CompanySchema.CashTransfer.Table, ["SELECT", "INSERT", "UPDATE"]),
+        (CompanySchema.CashTransferEvent.Table, ["SELECT", "INSERT"]),
     ];
 
     /// <summary>Privileges that must never reach a runtime role on the audit table or on the schema-state tables.</summary>

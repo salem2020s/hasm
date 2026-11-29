@@ -1,7 +1,7 @@
--- Migration 0039: the commit-time checks of a replay execution grant (Phase 3.8D threat T2, slice A3; design docs/PHASE-3.8D-T2-AUTHORIZATION-DESIGN.md sections 4.3, 4.4 and 16, message version hasm-replay-v5).
+-- Migration 0043: the commit-time checks of a replay execution grant (Phase 3.8D threat T2, slice A3; design docs/PHASE-3.8D-T2-AUTHORIZATION-DESIGN.md sections 4.3, 4.4 and 16, message version hasm-replay-v5).
 -- Forward-only and ADDITIVE: new functions and 15 new DEFERRED constraint triggers (one on each table the epoch text or the grant message reads, plus the execution and grant-use tables); no table is created or altered, nothing existing is replaced or switched off.
 -- The company runtime role still holds SELECT only on the grant tables and on the four execution tables: nothing can reach these triggers through the application, activation stays closed.
--- Opaque physical names (D-029) generated deterministically by tools/schema/company-0039-replay-epoch-commit.cjs (logical dictionary: CompanySchema.ReplayEpoch.cs). Do not edit by hand: re-run the generator.
+-- Opaque physical names (D-029) generated deterministically by tools/schema/company-0043-replay-epoch-commit.cjs (logical dictionary: CompanySchema.ReplayEpoch.cs). Do not edit by hand: re-run the generator.
 --
 -- WHAT THIS IS: at commit every execution of the transaction must have exactly ONE grant use whose grant is the execution's (plan and executor), has not expired (database clock, epoch seconds), whose key was not revoked
 -- before the grant was accepted, whose signature VERIFIES over the message rebuilt NOW from the rows (a closure, line or approval changed after the grant was accepted fails), and whose signed epoch digest equals the SHA-256 of the
@@ -11,7 +11,7 @@
 -- fixed formats (lower-case uuids, decimal integers, numeric at its declared scale 10 or 6, dates by to_char with a fixed pattern, LF as chr(10)), so no session setting can change a byte.
 
 -- the epoch text of an execution (design 4.4): O, E, L, C, R and P lines in this order, LF-joined with no trailing LF; an execution with no rows gives the empty string
-CREATE FUNCTION public.f_0eb1b095(p_execution uuid) RETURNS text LANGUAGE sql AS $$
+CREATE FUNCTION public.f_ed7de326(p_execution uuid) RETURNS text LANGUAGE sql AS $$
     WITH x AS (
         SELECT e.c_07602789 AS posting FROM public.t_5b1a018a e WHERE e.c_02771c43 = p_execution
     ), mem AS (
@@ -77,7 +77,7 @@ CREATE FUNCTION public.f_0eb1b095(p_execution uuid) RETURNS text LANGUAGE sql AS
 $$;
 
 -- every commit-time rule for ONE execution; raises a reason when any fails
-CREATE FUNCTION public.f_217072b6(p_execution uuid) RETURNS void LANGUAGE plpgsql AS $$
+CREATE FUNCTION public.f_1b420f88(p_execution uuid) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
     x public.t_5b1a018a%ROWTYPE;
     g public.t_d9cc2112%ROWTYPE;
@@ -105,35 +105,35 @@ BEGIN
         RAISE EXCEPTION 'grant_signature_invalid_at_commit';
     END IF;
     -- the epoch text rebuilt from the rows hashes to the signed epoch digest
-    IF encode(sha256(convert_to(public.f_0eb1b095(p_execution), 'UTF8')), 'hex') <> g.c_4e121a52::text THEN RAISE EXCEPTION 'epoch_differs_from_the_signed_epoch'; END IF;
+    IF encode(sha256(convert_to(public.f_ed7de326(p_execution), 'UTF8')), 'hex') <> g.c_4e121a52::text THEN RAISE EXCEPTION 'epoch_differs_from_the_signed_epoch'; END IF;
 END;
 $$;
 
 -- H1 (review of PR 238): a check queued only at INSERT of the execution can be fired early (SET CONSTRAINTS ... IMMEDIATE) and later changes would commit unchecked. So EVERY table the epoch text or the grant message reads carries
 -- a deferred row trigger on INSERT, UPDATE and DELETE that re-runs the full check for every execution written by THIS transaction (created_xact = pg_current_xact_id()); the last write of the transaction therefore queues a
 -- check that runs after it (at commit, or at the end of that statement in immediate mode). The cost is one full check per queued event at commit (accepted; measured in the tests, see the pull request).
-CREATE FUNCTION public.f_246d6027() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION public.f_1d4e7d62() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     v_execution uuid;
 BEGIN
     FOR v_execution IN SELECT x.c_02771c43 FROM public.t_5b1a018a x WHERE x.c_fbd0bc4b = pg_current_xact_id() LOOP
-        PERFORM public.f_217072b6(v_execution);
+        PERFORM public.f_1b420f88(v_execution);
     END LOOP;
     RETURN NULL;
 END;
 $$;
-CREATE CONSTRAINT TRIGGER r_eec39f16 AFTER INSERT OR UPDATE OR DELETE ON public.t_5b1a018a DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_21aaa89e AFTER INSERT OR UPDATE OR DELETE ON public.t_a5e631f4 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_59cea2b3 AFTER INSERT OR UPDATE OR DELETE ON public.t_a648ca40 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_b4fcc7fe AFTER INSERT OR UPDATE OR DELETE ON public.t_3bd31c9d DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_a8f8c2e8 AFTER INSERT OR UPDATE OR DELETE ON public.t_bc727c1d DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_af96927f AFTER INSERT OR UPDATE OR DELETE ON public.t_3147676c DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_c6743ae1 AFTER INSERT OR UPDATE OR DELETE ON public.t_6df3b92e DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_9698bfcc AFTER INSERT OR UPDATE OR DELETE ON public.t_a2903683 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_c2ddf748 AFTER INSERT OR UPDATE OR DELETE ON public.t_c38ba586 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_2de0392b AFTER INSERT OR UPDATE OR DELETE ON public.t_d29d5b43 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_e2f99ea3 AFTER INSERT OR UPDATE OR DELETE ON public.t_a1458a29 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_63128ac4 AFTER INSERT OR UPDATE OR DELETE ON public.t_33eef4c2 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_039cd845 AFTER INSERT OR UPDATE OR DELETE ON public.t_209d0f15 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_790740c4 AFTER INSERT OR UPDATE OR DELETE ON public.t_23985c22 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
-CREATE CONSTRAINT TRIGGER r_5efc60ea AFTER INSERT OR UPDATE OR DELETE ON public.t_d9cc2112 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_246d6027();
+CREATE CONSTRAINT TRIGGER r_fbec9fc8 AFTER INSERT OR UPDATE OR DELETE ON public.t_5b1a018a DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_64aad947 AFTER INSERT OR UPDATE OR DELETE ON public.t_a5e631f4 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_1297ff3a AFTER INSERT OR UPDATE OR DELETE ON public.t_a648ca40 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_d4a48b03 AFTER INSERT OR UPDATE OR DELETE ON public.t_3bd31c9d DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_dfa8b5ed AFTER INSERT OR UPDATE OR DELETE ON public.t_bc727c1d DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_88c8bbfd AFTER INSERT OR UPDATE OR DELETE ON public.t_3147676c DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_6aff0b6d AFTER INSERT OR UPDATE OR DELETE ON public.t_6df3b92e DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_83c59428 AFTER INSERT OR UPDATE OR DELETE ON public.t_a2903683 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_d1304633 AFTER INSERT OR UPDATE OR DELETE ON public.t_c38ba586 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_1349a3b6 AFTER INSERT OR UPDATE OR DELETE ON public.t_d29d5b43 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_6b991ade AFTER INSERT OR UPDATE OR DELETE ON public.t_a1458a29 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_b037ee67 AFTER INSERT OR UPDATE OR DELETE ON public.t_33eef4c2 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_4447efd6 AFTER INSERT OR UPDATE OR DELETE ON public.t_209d0f15 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_4d8c8b3b AFTER INSERT OR UPDATE OR DELETE ON public.t_23985c22 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
+CREATE CONSTRAINT TRIGGER r_13261715 AFTER INSERT OR UPDATE OR DELETE ON public.t_d9cc2112 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.f_1d4e7d62();
