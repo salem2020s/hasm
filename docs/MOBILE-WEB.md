@@ -1,6 +1,6 @@
 # Mobile web browser compatibility (owner-authorized Web enhancement)
 
-Status: slice 1 (audit, app shell and main navigation) merged; slice 2 (authentication and company selection) below. This is a responsive-layout enhancement of the EXISTING Web app. It is not a native mobile app, not a separate frontend and changes no business rule. The architecture is unchanged: browser -> HTTPS -> ASP.NET Core -> PostgreSQL; a browser never talks to the database. Authentication/MFA, RBAC, company and branch isolation, session security, CSRF, segregation of duties and audit are unchanged; there is no offline posting and no persistent credential storage. The Windows Desktop (Tauri) client and desktop browsers keep their experience: the shell below the breakpoint is the only thing that changed.
+Status: slice 1 (audit, app shell and main navigation) merged; slice 2 (authentication and company selection) merged; slice 3 (shared forms, tables and dialogs on signed-in screens) below. This is a responsive-layout enhancement of the EXISTING Web app. It is not a native mobile app, not a separate frontend and changes no business rule. The architecture is unchanged: browser -> HTTPS -> ASP.NET Core -> PostgreSQL; a browser never talks to the database. Authentication/MFA, RBAC, company and branch isolation, session security, CSRF, segregation of duties and audit are unchanged; there is no offline posting and no persistent credential storage. The Windows Desktop (Tauri) client and desktop browsers keep their experience: the shell below the breakpoint is the only thing that changed.
 
 ## Supported browsers (statement)
 Target: current Chrome on Android, current Safari on iPhone and iPad (tablet layouts), plus current desktop Chrome, Edge, Firefox and Safari. "Target" is the design goal; the verification status per screen is in the table below and is NOT yet a certification.
@@ -14,6 +14,7 @@ Supported minimum for the navigation drawer: Safari 15.4 (iOS/iPadOS 15.4), Chro
 | Chromium mobile EMULATION (Pixel 7 profile: touch, mobile user agent; 360, 412 and 768/820 px viewports) in the mocked Playwright smoke suite, `e2e/mobile-shell.spec.ts` | done in slice 1, shell and navigation only |
 | Same emulation, `e2e/mobile-auth.spec.ts` (360, 412, 820 px; English and Arabic) | done in slice 2: login, second factor, company selection, logout notice, safe area |
 | Real-backend (API + PostgreSQL, no mock) Chromium Pixel 7 EMULATION, `e2e-fullstack/specs/e2e-007-mobile-web.spec.ts` | done in slice 2: login, TOTP, drawer navigation, logout, forbidden-company refusal, Arabic RTL |
+| Same emulation, `e2e/mobile-forms.spec.ts` (360, 412, 820 px; English and Arabic; plus a short landscape phone with an emulated safe area and a 1280 px desktop guard) | done in slice 3: shared form controls, Tabs, tables, confirmation and unsaved-changes dialogs on three real screens (company MFA policy, chart of accounts, cash and bank accounts) |
 | WebKit / iPhone Safari emulation | BLOCKED / NOT VERIFIED: the WebKit browser is not installed in the development environment and the CI jobs install Chromium only (`npx playwright install --with-deps chromium`); adding WebKit needs a change to a workflow, which is outside this slice. No iPhone or iPad coverage is claimed. |
 | Real Android phone, real iPhone, real iPad | NOT VERIFIED (no device testing has been done) |
 | Tauri compile check | cannot run in this environment (no webkit2gtk); the shell change is shared React/CSS with no platform code |
@@ -33,14 +34,14 @@ Emulation proves layout and event behavior in a desktop Chromium engine; it does
 | Header | Company, user, security, language and sign-out controls wrapped freely; buttons 36px high (below 44px touch size) | Medium | 1 (fixed: drawer layout, 44px on narrow and on `pointer: coarse`) |
 | Safe areas | No `viewport-fit=cover`/insets: notch and home-indicator clearance not handled | Low | 1 (fixed for shell and auth page; measured with an emulated inset in Chromium, not on a real device) |
 | Login, MFA, company selection | Text controls were 15px: iOS Safari zooms on focus below 16px | High | 2 (fixed for the `.auth-card` controls only; Chromium computed style 16px; the zoom itself was NOT observed, no iOS) |
-| All other forms (every screen after sign-in) | Text controls are 14px (`--text-ui`): same focus-zoom risk | High | 3 (shared form controls) |
-| All screens | Buttons, inputs, table-row buttons are 28 to 40px high; 44px is only applied to the shell in slice 1 | Medium | 3 |
+| All other forms (every screen after sign-in) | Text controls are 14px (`--text-ui`): same focus-zoom risk | High | 3 (fixed in the shared stylesheet under the touch condition; Chromium computed style 16px; the zoom itself NOT observed, no iOS) |
+| All screens | Buttons, inputs, table-row buttons are 28 to 40px high; 44px is only applied to the shell in slice 1 | Medium | 3 (fixed for touch devices: buttons, row buttons, tabs, inputs, selects, checkbox/radio rows 44px; link-style buttons grow only their hit area) |
 | Login / MFA / step-up | Card layout is fluid (max 26rem, 40px controls). OTP fields already use `inputMode="numeric"` and `autoComplete="one-time-code"`; password handling must not be weakened | Low | 2 (verified, see below) |
 | Company selection | Fluid list of full-width buttons; long names wrap (`overflow-wrap: anywhere`) | Low | 2 (verified, see below) |
-| Tables / reports (about 38 files use `<table>`; ledger, journal, stock, parties, cash lists) | Horizontal scroll inside `.table-wrap`; no sticky first column or priority columns; scroll hint absent; row buttons 28px | Medium | 3 and 4 |
-| Dialogs (confirm, step-up, re-authentication) | Centered card with fluid width; tall dialogs and the virtual keyboard are not verified | Medium | 3 |
-| Tabs | Strip scrolls horizontally (good); tab height 40px | Low | 3 |
-| Unsaved changes | Guard exists for navigation inside the app (`unsaved.tsx`); the drawer calls the same `navigate`, so the same guard applies; browser back/refresh on mobile not verified | Medium | 3 and 5 |
+| Tables / reports (about 38 files use `<table>`; ledger, journal, stock, parties, cash lists) | Horizontal scroll inside `.table-wrap`; no sticky first column or priority columns; scroll hint absent; row buttons 28px | Medium | 3 (fixed below 48rem: sticky identifying first column at the inline-start edge, scroll stays inside `.table-wrap`, row buttons 44px on touch). Not done: card fallback, priority/hidden columns and a visible scroll hint (a screen-by-screen decision, slice 4); wrappers are not keyboard-focusable | 3 and 4 |
+| Dialogs (confirm, step-up, re-authentication) | Centered card with fluid width; tall dialogs and the virtual keyboard are not verified | Medium | 3 (fixed: dialogs fit narrow and short viewports, clear the safe areas, scroll inside themselves, 44px buttons; the virtual keyboard was NOT exercised, Chromium emulation has none) |
+| Tabs | Strip scrolls horizontally (good); tab height 40px | Low | 3 (fixed: 44px on touch) |
+| Unsaved changes | Guard exists for navigation inside the app (`unsaved.tsx`); the drawer calls the same `navigate`, so the same guard applies; browser back/refresh on mobile not verified | Medium | 3 (verified in Chromium emulation: the Stay/Discard dialog fits and Stay keeps the input; browser back/refresh on a phone still NOT verified) and 5 |
 | Dashboard, chart of accounts (606 lines), inventory/warehouse, parties, approvals/notifications, cash/bank | Not audited screen by screen | n/a | 4 |
 
 ## Slice 1 implementation (shared components only)
@@ -62,6 +63,15 @@ Emulation proves layout and event behavior in a desktop Chromium engine; it does
 - WebKit: not added. WebKit is not installed here and the CI jobs install Chromium only; adding it needs a workflow change (protected). BLOCKED / NOT VERIFIED; no iPhone claim.
 - Not covered: session-expiry banner and the re-authentication dialog at phone width (UNVERIFIED, slice 3 dialogs), long company-name fixtures, a real keyboard overlay.
 
+## Slice 3 implementation (shared forms, tables and dialogs, shared stylesheet only)
+- All changes are CSS appended to `apps/web/src/app.css` (the one shared stylesheet used by the Web and Tauri clients; the shared React components in `packages/ui` and the pages are unchanged), in three media blocks. No TSX, API, authentication, RBAC, CSRF, company-isolation or business logic changed. Because every rule is inside a media query, desktop and Tauri windows (wide, mouse or trackpad) keep their computed values.
+- Touch devices (`(pointer: coarse) and (hover: none)`, the slice 1 and 2 condition): text inputs, selects and textareas 16px (checkbox, radio, file and hidden inputs excluded; textarea inherits the app font instead of the browser monospace default); `.field` inputs/selects and the SearchPicker 44px; every button (including table row buttons, banner buttons and tabs) 44px except `button.link`, which keeps its text layout and only gains a 44px hit area (padding cancelled by a negative margin); checkboxes and radios 22px with a 44px label row (`label:has(> input[type=...])`, Safari 15.4+/Chrome 105+; older engines keep the old row height). Note: on desktop `.field input` also stretches radios to 38px by full width (existing quirk, kept); on touch the radio is a 22px box.
+- Narrow windows (`max-width: 48rem`, the shell breakpoint): the first column of every `.data-table` is sticky at the inline-start edge (left in English, right in Arabic), with a border; the table keeps scrolling inside `.table-wrap` and never widens the page; toolbar and inline-form fields and action buttons go full width.
+- Dialogs (narrow windows or touch devices, so landscape phones are included): the backdrop gets safe-area padding on all four sides (physical `env()` insets), the dialog is `width: 100%` up to its 28rem maximum, `max-height: 100%` with its own `overflow-y: auto` and `overscroll-behavior: contain`, buttons share the row (min 8rem). Focus handling, Escape, the unsaved-changes safeguard and the session-expiry dialog logic are untouched.
+- Desktop literals measured at 1280 px (Desktop Chrome, mouse) on `origin/main` and on the branch with the same assertions (`mobile-forms.spec.ts`, "desktop 1280 px is unchanged"): input 14px/38px/padding 0 12px, select 14px/38px, primary button 14px/38px, tab 40px, table row button 28px, first table cell `position: static`, radio 38px high and wider than 100px, dialog 496px wide (448px content box + 24px padding), backdrop padding 0, dialog `max-height: none`, dialog button 38px. All identical on both trees.
+- Tests: vitest `apps/web/src/mobileFormsCss.test.ts` (6: stylesheet structure, nothing outside a media query, 16px/44px rules present, sticky logical column, safe-area padding, logical properties only); mocked `e2e/mobile-forms.spec.ts` (34: 360/412/820 px x English/Arabic x form with Tabs, radios, table, confirmation dialog, unsaved-changes dialog = 30; a short landscape phone with an emulated safe area in both languages = 2; desktop 1280 literals = 2). Against the `origin/main` stylesheet 25 of the 34 fail (16px/44px/sticky/safe-area assertions); the desktop literals pass on both. Inputs that are not served by the mock (textareas) are checked with an injected `.field > textarea` fixture in the shared markup.
+- Not covered / NOT VERIFIED: WebKit and iPhone/iPad Safari (focus zoom, safe areas, virtual keyboard, momentum scrolling, `:has`), real Android devices, long table fixtures per screen (the table test forces a 900px minimum width), a visible scroll hint, card layout for tables, sticky Save/Cancel bars on phones, and the other screens' own markup (screens with hand-built controls outside `.field`/`.data-table` get the generic input/button rules only). Screen-by-screen review is slice 4.
+
 ## Screen status (everything is UNVERIFIED unless tested)
 | Screen / area | Status | Evidence |
 |---------------|--------|----------|
@@ -69,7 +79,7 @@ Emulation proves layout and event behavior in a desktop Chromium engine; it does
 | Header, company and user controls at 360px | PARTIAL | Chromium emulation (inside viewport, height at least 44px, no sideways scroll) |
 | Login | PARTIAL | Chromium emulation (mocked and real backend), vitest; 360/412/820 px, English and Arabic; no WebKit, no real device |
 | MFA verification (login second step) | PARTIAL | Chromium emulation (mocked and real backend TOTP), vitest; no WebKit, no real device |
-| MFA enrolment, step-up and re-authentication dialogs | UNVERIFIED | enrolment shares the same card and classes (so the 16px/44px rules apply) but was not exercised at phone width; the dialogs are slice 3 |
+| MFA enrolment, step-up and re-authentication dialogs | UNVERIFIED (the shared confirmation and unsaved-changes dialogs are PARTIAL, see below; the sign-in-again dialog inherits the card rules but was not exercised) | enrolment shares the same card and classes (so the 16px/44px rules apply) but was not exercised at phone width; the dialogs are slice 3 |
 | Company selection | PARTIAL | Chromium emulation (mocked, two companies; real backend: empty list, forbidden company refused); no WebKit, no real device. Long company names rely on the existing `overflow-wrap: anywhere` and were not asserted with a long fixture |
 | Dashboard (Home) | UNVERIFIED | rendered in the slice 1 screenshot only, not asserted |
 | Chart of accounts | UNVERIFIED | |
@@ -77,12 +87,12 @@ Emulation proves layout and event behavior in a desktop Chromium engine; it does
 | Parties | UNVERIFIED | |
 | Approvals / notifications | UNVERIFIED | |
 | Cash / bank | UNVERIFIED | |
-| Reports and shared tables | UNVERIFIED | |
-| Shared forms, dialogs, Tabs | UNVERIFIED | |
+| Reports and shared tables | PARTIAL | shared `.data-table` rules (sticky first column, 44px row buttons) measured in Chromium emulation on the chart of accounts only; reports not audited, no card fallback |
+| Shared forms, dialogs, Tabs | PARTIAL | Chromium emulation (360/412/820 px, English and Arabic, landscape phone, emulated safe area): MFA policy form and confirmation dialog, cash and bank form with Tabs, unsaved-changes dialog; no WebKit, no real device, no virtual keyboard |
 
 ## Slice plan
 1. Shell and navigation (this slice).
 2. Authentication and company selection (login, MFA, company list): DONE (PR for `feature/mobile-web-auth-company`); step-up and re-authentication dialogs move to slice 3.
-3. Shared forms, tables and dialogs: 16px text controls on touch, 44px targets, table behavior (priority columns, scroll affordance), dialog sizing with the virtual keyboard, safe unsaved-changes handling.
+3. Shared forms, tables and dialogs: DONE for the shared stylesheet (16px text controls and 44px targets on touch, sticky identifying column, dialog sizing and safe areas, unsaved-changes dialog checked); remaining and moved to slice 4: priority columns / card fallback and a scroll hint per table, dialogs with a real virtual keyboard.
 4. Core screens: dashboard, chart of accounts, inventory/warehouse, parties, approvals/notifications, cash/bank, reports.
 5. Automated mobile regression: mobile projects in the mocked suite, mobile scenarios in the real-backend harness (`docs/E2E-FULLSTACK.md`), WebKit when a CI job can install it, and a real-device checklist. Real devices stay NOT VERIFIED until someone tests them.
