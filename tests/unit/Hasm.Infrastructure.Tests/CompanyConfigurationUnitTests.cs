@@ -252,6 +252,7 @@ public class ConfigurationSchemaContractTests
         // Phase 3.14 S3a (migration 0041): cash transfers WITHOUT posting (D-214), same reading as the vouchers: a draft, a submitted draft or a cancelled one and its append-only history; no journal, number, balance or ledger table.
         CompanySchema.CashTransfer.Table, CompanySchema.CashTransferEvent.Table,
         CompanySchema.DocumentShortClose.Table,   // Phase 3.13 short close (D-201, migration 0039): an append-only record of a quantity that will not be fulfilled or invoiced; quantities only, no amount, no currency, no stock or ledger effect (like DocumentLink)
+        CompanySchema.DocumentPhysicalEvent.Table, CompanySchema.DocumentPhysicalEventLine.Table,   // Phase 3.13 S3b (migration 0044): append-only physical events of commercial documents, quantities only: the ids of the stock document and of the costing operation are references, no cost, price or amount is stored here; no service writes them yet
     ];
 
     /// <summary>

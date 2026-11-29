@@ -52,6 +52,8 @@ public class CompanyRuntimePrivilegesCompletenessTests
         Assert.Equal(["SELECT", "INSERT"], Of(CompanySchema.CommercialDocumentEvent.Table));
         Assert.Equal(["SELECT", "INSERT"], Of(CompanySchema.DocumentLink.Table));
         Assert.Equal(["SELECT", "INSERT"], Of(CompanySchema.DocumentShortClose.Table));
+        Assert.Equal(["SELECT", "INSERT"], Of(CompanySchema.DocumentPhysicalEvent.Table));
+        Assert.Equal(["SELECT", "INSERT"], Of(CompanySchema.DocumentPhysicalEventLine.Table));
         Assert.DoesNotContain("DELETE", Of(CompanySchema.CommercialDocument.Table));
     }
 

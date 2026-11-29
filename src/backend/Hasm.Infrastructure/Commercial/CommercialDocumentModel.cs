@@ -15,6 +15,8 @@ public static class CommercialAuditEvents
     public const short LinkCreated = 1909;
     /// <summary>A quantity of an approved document was closed short (D-201): the detail names the operation, the line count and the total quantity, never the reason text.</summary>
     public const short ShortClosed = 1910;
+    /// <summary>A physical event of an approved document was recorded (3.13-S3b constant; written by the slices that wire the event, in the transaction of the event). Next free value of the range after 1910.</summary>
+    public const short PhysicalEventRecorded = 1911;
 }
 
 /// <summary>The commercial-status track (SRS 19.7): draft, submitted, approved (numbered and sealed), rejected, cancelled.</summary>
