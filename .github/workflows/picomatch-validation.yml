@@ -27,8 +27,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: src/frontend/package-lock.json
       - run: node --test tools/verify/dependency-audit-policy.test.cjs tools/verify/inspect-production-artifacts.test.cjs
       - run: npm ci
         working-directory: src/frontend
@@ -69,10 +67,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            src/frontend/package-lock.json
-            src/desktop/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
         working-directory: src/frontend
