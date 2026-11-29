@@ -47,16 +47,20 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
         {
             return ConfigResult<StockDocumentView>.Ok(await transactions.ExecuteAsync(companyId, async w =>
             {
-                await using (var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", w.Connection, w.Transaction))
-                {
-                    lk.Parameters.AddWithValue("a", CompanyBranchService.LockKey1);
-                    lk.Parameters.AddWithValue("b", CompanyBranchService.LockKey2);
-                    await lk.ExecuteNonQueryAsync(ct);
-                }
+                await LockBranchChangesAsync(w, ct);
                 return await work(w);
             }, ct));
         }
         catch (Abort a) { return a.To<StockDocumentView>(); }
+    }
+
+    /// <summary>The company's branch-change advisory lock, always the FIRST lock of a stock-document mutation (before any row lock; the audit stream lock comes last). Re-entrant inside one transaction.</summary>
+    private static async Task LockBranchChangesAsync(CompanyAuditedWork w, CancellationToken ct)
+    {
+        await using var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", w.Connection, w.Transaction);
+        lk.Parameters.AddWithValue("a", CompanyBranchService.LockKey1);
+        lk.Parameters.AddWithValue("b", CompanyBranchService.LockKey2);
+        await lk.ExecuteNonQueryAsync(ct);
     }
 
     // ================================================================================================================ reads
@@ -282,24 +286,27 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
     public async Task<ConfigResult<StockDocumentView>> CreateAsync(Guid actor, Guid companyId, StockDocumentInput? input, CancellationToken ct = default)
     {
         if (!StockDocumentValidation.TryNormalize(input, null, out var h, out var lines, out var errors)) return ConfigResult<StockDocumentView>.Invalid(errors);
-        return await Mutate(companyId, async work =>
+        return await Mutate(companyId, work => CreateCoreAsync(work, actor, h, lines, ct), ct);
+    }
+
+    /// <summary>The body of <see cref="CreateAsync"/> (unchanged, shared with <see cref="CreateInWorkAsync"/>).</summary>
+    private async Task<StockDocumentView> CreateCoreAsync(CompanyAuditedWork work, Guid actor, StockDocumentValidation.Header h, IReadOnlyList<StockDocumentValidation.Line> lines, CancellationToken ct)
+    {
+        var (branch, _) = await ResolveWarehouses(work, h, ct);
+        var resolved = await ResolveLines(work, lines, ct);
+        var id = Guid.NewGuid();
+        await using (var ins = new NpgsqlCommand(
+            $"INSERT INTO {D.Table} ({D.Id}, {D.DocType}, {D.Status}, {D.BranchId}, {D.SourceWarehouseId}, {D.TargetWarehouseId}, {D.DocumentDate}, {D.Reference}, {D.Notes}, {D.CreatedBy}, {D.CreatedAtUtc}, {D.Revision}, {D.UpdatedAtUtc}) " +
+            "VALUES (@id, @t, 1, @b, @s, @tg, @date, @ref, @notes, @a, @now, 1, @now)", work.Connection, work.Transaction))
         {
-            var (branch, _) = await ResolveWarehouses(work, h, ct);
-            var resolved = await ResolveLines(work, lines, ct);
-            var id = Guid.NewGuid();
-            await using (var ins = new NpgsqlCommand(
-                $"INSERT INTO {D.Table} ({D.Id}, {D.DocType}, {D.Status}, {D.BranchId}, {D.SourceWarehouseId}, {D.TargetWarehouseId}, {D.DocumentDate}, {D.Reference}, {D.Notes}, {D.CreatedBy}, {D.CreatedAtUtc}, {D.Revision}, {D.UpdatedAtUtc}) " +
-                "VALUES (@id, @t, 1, @b, @s, @tg, @date, @ref, @notes, @a, @now, 1, @now)", work.Connection, work.Transaction))
-            {
-                ins.Parameters.AddWithValue("id", id); ins.Parameters.AddWithValue("t", (short)h.Type); ins.Parameters.AddWithValue("b", branch);
-                ins.Parameters.AddWithValue("s", DbN(h.Source)); ins.Parameters.AddWithValue("tg", DbN(h.Target)); ins.Parameters.AddWithValue("date", h.Date);
-                ins.Parameters.AddWithValue("ref", Db(h.Reference)); ins.Parameters.AddWithValue("notes", Db(h.Notes)); ins.Parameters.AddWithValue("a", actor); ins.Parameters.AddWithValue("now", Now);
-                await ins.ExecuteNonQueryAsync(ct);
-            }
-            await WriteLines(work, id, resolved, ct);
-            await RecordAsync(work, StockEventKind.Created, actor, id, null, StockDocStatus.Draft, null, $"stock document created type={(int)h.Type} lines={resolved.Count}", ct);
-            return (await Load(work.Connection, work.Transaction, id, false, ct))!;
-        }, ct);
+            ins.Parameters.AddWithValue("id", id); ins.Parameters.AddWithValue("t", (short)h.Type); ins.Parameters.AddWithValue("b", branch);
+            ins.Parameters.AddWithValue("s", DbN(h.Source)); ins.Parameters.AddWithValue("tg", DbN(h.Target)); ins.Parameters.AddWithValue("date", h.Date);
+            ins.Parameters.AddWithValue("ref", Db(h.Reference)); ins.Parameters.AddWithValue("notes", Db(h.Notes)); ins.Parameters.AddWithValue("a", actor); ins.Parameters.AddWithValue("now", Now);
+            await ins.ExecuteNonQueryAsync(ct);
+        }
+        await WriteLines(work, id, resolved, ct);
+        await RecordAsync(work, StockEventKind.Created, actor, id, null, StockDocStatus.Draft, null, $"stock document created type={(int)h.Type} lines={resolved.Count}", ct);
+        return (await Load(work.Connection, work.Transaction, id, false, ct))!;
     }
 
     private static async Task<StockDocumentView> Require(CompanyAuditedWork work, Guid id, long? expectedRevision, StockDocStatus? mustBe, CancellationToken ct)
@@ -345,13 +352,15 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
 
     /// <summary>Draft to submitted. The references are validated again against the CURRENT data (an item or warehouse may have been deactivated since the draft was saved).</summary>
     public Task<ConfigResult<StockDocumentView>> SubmitAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, CancellationToken ct = default) =>
-        Transition(companyId, id, expectedRevision, StockDocStatus.Draft, async (work, cur) =>
-        {
-            await ResolveWarehouses(work, HeaderOf(cur), ct);
-            await ResolveLines(work, LinesOf(cur), ct);
-            await SetStatus(work, id, StockDocStatus.Submitted, Now, $"{D.SubmittedBy} = @who, {D.SubmittedAtUtc} = @now", c => c.Parameters.AddWithValue("who", actor), ct);
-            await RecordAsync(work, StockEventKind.Submitted, actor, id, StockDocStatus.Draft, StockDocStatus.Submitted, null, "stock document submitted for approval", ct);
-        }, ct);
+        Transition(companyId, id, expectedRevision, StockDocStatus.Draft, (work, cur) => SubmitBodyAsync(work, actor, id, cur, ct), ct);
+
+    private async Task SubmitBodyAsync(CompanyAuditedWork work, Guid actor, Guid id, StockDocumentView cur, CancellationToken ct)
+    {
+        await ResolveWarehouses(work, HeaderOf(cur), ct);
+        await ResolveLines(work, LinesOf(cur), ct);
+        await SetStatus(work, id, StockDocStatus.Submitted, Now, $"{D.SubmittedBy} = @who, {D.SubmittedAtUtc} = @now", c => c.Parameters.AddWithValue("who", actor), ct);
+        await RecordAsync(work, StockEventKind.Submitted, actor, id, StockDocStatus.Draft, StockDocStatus.Submitted, null, "stock document submitted for approval", ct);
+    }
 
     /// <summary>Submitted back to draft (the submitter or an editor takes it back, for example to correct it); no decision exists yet.</summary>
     public Task<ConfigResult<StockDocumentView>> WithdrawAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, CancellationToken ct = default) =>
@@ -366,28 +375,30 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
     /// and fiscal year as configured) in the same transaction, so a rollback leaves no gap. Approval records the decision only: it creates no movement, quantity or accounting entry.
     /// </summary>
     public Task<ConfigResult<StockDocumentView>> ApproveAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, CancellationToken ct = default) =>
-        Transition(companyId, id, expectedRevision, StockDocStatus.Submitted, async (work, cur) =>
+        Transition(companyId, id, expectedRevision, StockDocStatus.Submitted, (work, cur) => ApproveBodyAsync(work, actor, id, cur, ct), ct);
+
+    private async Task ApproveBodyAsync(CompanyAuditedWork work, Guid actor, Guid id, StockDocumentView cur, CancellationToken ct)
+    {
+        if (cur.SubmittedBy == actor) throw new Abort(ConfigStatus.Conflict, "self_approval_not_allowed");
+        var header = HeaderOf(cur);
+        var (_, branchCode) = await ResolveWarehouses(work, header, ct);
+        await ResolveLines(work, LinesOf(cur), ct);
+        var check = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, header.Date, false, ct);
+        if (!check.Allowed) throw new Abort(ConfigStatus.Conflict, check.Reason!);
+        Guid yearId; int yearLabel;
+        await using (var q = new NpgsqlCommand($"SELECT y.{FY.Id}, EXTRACT(YEAR FROM y.{FY.StartDate})::int FROM {CompanySchema.FiscalPeriod.Table} p JOIN {FY.Table} y ON y.{FY.Id} = p.{CompanySchema.FiscalPeriod.YearId} WHERE p.{CompanySchema.FiscalPeriod.Id} = @p", work.Connection, work.Transaction))
         {
-            if (cur.SubmittedBy == actor) throw new Abort(ConfigStatus.Conflict, "self_approval_not_allowed");
-            var header = HeaderOf(cur);
-            var (_, branchCode) = await ResolveWarehouses(work, header, ct);
-            await ResolveLines(work, LinesOf(cur), ct);
-            var check = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, header.Date, false, ct);
-            if (!check.Allowed) throw new Abort(ConfigStatus.Conflict, check.Reason!);
-            Guid yearId; int yearLabel;
-            await using (var q = new NpgsqlCommand($"SELECT y.{FY.Id}, EXTRACT(YEAR FROM y.{FY.StartDate})::int FROM {CompanySchema.FiscalPeriod.Table} p JOIN {FY.Table} y ON y.{FY.Id} = p.{CompanySchema.FiscalPeriod.YearId} WHERE p.{CompanySchema.FiscalPeriod.Id} = @p", work.Connection, work.Transaction))
-            {
-                q.Parameters.AddWithValue("p", check.PeriodId!.Value);
-                await using var r = await q.ExecuteReaderAsync(ct);
-                await r.ReadAsync(ct);
-                yearId = r.GetGuid(0); yearLabel = r.GetInt32(1);
-            }
-            var docType = DocTypeOf((StockDocType)cur.DocType);
-            var number = await NumberingService.IssueOrRefuseAsync(() => NumberingService.IssueAsync(work.Connection, work.Transaction, docType, new NumberScope(cur.BranchId, branchCode, yearId, yearLabel.ToString(CultureInfo.InvariantCulture)), id, actor, Now, ct),
-                docType, logger, () => new Abort(ConfigStatus.Conflict, NumberingService.NumberAlreadyIssued));
-            await SetStatus(work, id, StockDocStatus.Approved, Now, $"{D.Number} = @num, {D.FiscalYearId} = @fy, {D.DecidedBy} = @who, {D.DecidedAtUtc} = @now", c => { c.Parameters.AddWithValue("num", number.Number); c.Parameters.AddWithValue("fy", yearId); c.Parameters.AddWithValue("who", actor); }, ct);
-            await RecordAsync(work, StockEventKind.Approved, actor, id, StockDocStatus.Submitted, StockDocStatus.Approved, null, $"stock document approved number={number.Number}", ct);
-        }, ct);
+            q.Parameters.AddWithValue("p", check.PeriodId!.Value);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            await r.ReadAsync(ct);
+            yearId = r.GetGuid(0); yearLabel = r.GetInt32(1);
+        }
+        var docType = DocTypeOf((StockDocType)cur.DocType);
+        var number = await NumberingService.IssueOrRefuseAsync(() => NumberingService.IssueAsync(work.Connection, work.Transaction, docType, new NumberScope(cur.BranchId, branchCode, yearId, yearLabel.ToString(CultureInfo.InvariantCulture)), id, actor, Now, ct),
+            docType, logger, () => new Abort(ConfigStatus.Conflict, NumberingService.NumberAlreadyIssued));
+        await SetStatus(work, id, StockDocStatus.Approved, Now, $"{D.Number} = @num, {D.FiscalYearId} = @fy, {D.DecidedBy} = @who, {D.DecidedAtUtc} = @now", c => { c.Parameters.AddWithValue("num", number.Number); c.Parameters.AddWithValue("fy", yearId); c.Parameters.AddWithValue("who", actor); }, ct);
+        await RecordAsync(work, StockEventKind.Approved, actor, id, StockDocStatus.Submitted, StockDocStatus.Approved, null, $"stock document approved number={number.Number}", ct);
+    }
 
     public Task<ConfigResult<StockDocumentView>> RejectAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, string? note, CancellationToken ct = default)
     {
@@ -427,12 +438,14 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
     private Task<ConfigResult<StockDocumentView>> Transition(Guid companyId, Guid id, long? expectedRevision, StockDocStatus? from, Func<CompanyAuditedWork, StockDocumentView, Task> body, CancellationToken ct)
     {
         if (expectedRevision is null) return Task.FromResult(ConfigResult<StockDocumentView>.Fail(ConfigStatus.PreconditionRequired, "precondition_required"));
-        return Mutate(companyId, async work =>
-        {
-            var cur = await Require(work, id, expectedRevision, from, ct);
-            await body(work, cur);
-            return (await Load(work.Connection, work.Transaction, id, false, ct))!;
-        }, ct);
+        return Mutate(companyId, work => TransitionCoreAsync(work, id, expectedRevision, from, body, ct), ct);
+    }
+
+    private static async Task<StockDocumentView> TransitionCoreAsync(CompanyAuditedWork work, Guid id, long? expectedRevision, StockDocStatus? from, Func<CompanyAuditedWork, StockDocumentView, Task> body, CancellationToken ct)
+    {
+        var cur = await Require(work, id, expectedRevision, from, ct);
+        await body(work, cur);
+        return (await Load(work.Connection, work.Transaction, id, false, ct))!;
     }
 
     public static string DocTypeOf(StockDocType t) => t switch { StockDocType.Receipt => DocumentTypes.StockReceipt, StockDocType.Issue => DocumentTypes.StockIssue, _ => DocumentTypes.StockTransfer };
