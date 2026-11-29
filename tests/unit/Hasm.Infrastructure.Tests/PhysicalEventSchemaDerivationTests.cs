@@ -115,7 +115,7 @@ public class PhysicalEventSchemaDerivationTests
         string Rel(string f) => Path.GetRelativePath(backend, f).Replace('\\', '/');
         const string effect = "Hasm.Infrastructure/Commercial/CommercialDirectOutboundEffect.cs";
         const string model = "Hasm.Infrastructure/Commercial/CommercialDocumentModel.cs";
-        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.PhysicalEvent.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", effect };   // the generated dictionary, the grant list and (3.13-S3c) the ONE writer: the direct-mode outbound effect, registered by a test composition only
+        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.PhysicalEvent.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", effect, "Hasm.Infrastructure/Commercial/DocumentLinkService.cs" };   // (3.13-S3d, review M1 of PR 271: the link service READS the event tables, two EXISTS queries, to refuse a double execution; it never writes them)   // the generated dictionary, the grant list and (3.13-S3c) the ONE writer: the direct-mode outbound effect, registered by a test composition only
         var sources = Directory.EnumerateFiles(backend, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")).ToList();
         Assert.Contains(sources, f => Rel(f) == effect);                                                              // the exemptions name files that exist
