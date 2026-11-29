@@ -1,0 +1,157 @@
+name: Windows test package
+
+# INTERNAL, UNSIGNED manual-test package for Windows testers (backend win-x64 self-contained + Hasm.Admin + desktop NSIS installer + setup script + guide), all built from ONE commit.
+# NOT a release, NOT Phase 4.5, not a required check, no deployment, no secret, key, certificate or production URL. Manual run only (workflow_dispatch); see docs/WINDOWS-TEST-GUIDE.md.
+# The commit is fixed by the dispatch (github.sha); every job checks out exactly that SHA and every manifest records it; the assemble job fails when any component disagrees.
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "Optional https:// origin of the TEST backend baked into the desktop build (no credentials, no path). Empty = built-in default https://localhost:7241."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-test-package-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backend-package:
+    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
+    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish Hasm.Api and Hasm.Admin (win-x64, self-contained, guards for secrets and dev files)
+        run: scripts/windows-preview/publish-backend.sh "$RUNNER_TEMP/backend-layout"
+      - name: Re-verify the publish manifest and pack the layout
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/backend-layout"
+          sha256sum --check --quiet manifest.sha256
+          entries="$(wc -l < manifest.sha256)"
+          mkdir -p "$RUNNER_TEMP/backend-out"
+          zip -q -X -r "$RUNNER_TEMP/backend-out/HASM-Backend-win-x64.zip" .
+          cd "$RUNNER_TEMP/backend-out"
+          sha256sum HASM-Backend-win-x64.zip > HASM-Backend-win-x64.zip.sha256
+          zip_sha="$(cut -d' ' -f1 HASM-Backend-win-x64.zip.sha256)"
+          printf '{"component":"backend+admin win-x64 self-contained","commit":"%s","zipSha256":"%s","manifestEntries":%s,"signed":false}\n' "$GITHUB_SHA" "$zip_sha" "$entries" > backend-manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wtp-backend-${{ github.sha }}
+          path: ${{ runner.temp }}/backend-out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop-package:
+    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
+    timeout-minutes: 60
+    runs-on: windows-latest
+    outputs:
+      artifact: ${{ steps.prep.outputs.artifact }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.90.0
+      - name: Unit tests of the api_base_url validator and of the setup helpers
+        run: |
+          ./scripts/windows-preview/test-validators.ps1
+          ./scripts/windows-preview/test-setup-helpers.ps1
+      - name: Derive the internal version and the build overrides
+        id: prep
+        env:
+          API_BASE_URL: ${{ github.event.inputs.api_base_url }}
+          HEAD_SHA: ${{ github.sha }}
+        run: ./scripts/windows-preview/prepare-build.ps1 -ApiBaseUrl $env:API_BASE_URL -RunNumber ${{ github.run_number }} -Sha $env:HEAD_SHA -HeadSha $env:HEAD_SHA
+      - run: npm ci
+        working-directory: src/frontend
+      - run: npm ci
+        working-directory: src/desktop
+      - name: Build the Tauri app with the NSIS bundle (unsigned)
+        working-directory: src/desktop
+        run: |
+          if ($env:HASM_PREVIEW_API_BASE_URL) { $env:VITE_API_BASE_URL = $env:HASM_PREVIEW_API_BASE_URL }
+          npx tauri build --bundles nsis --config "$env:RUNNER_TEMP/tauri-preview.json"
+          if ($LASTEXITCODE -ne 0) { throw "tauri build failed with exit code $LASTEXITCODE" }
+      - name: Collect the installer, checksum and manifest
+        run: ./scripts/windows-preview/collect-package.ps1 -OutputDir "$env:RUNNER_TEMP/preview-out"
+      - name: Installation smoke test (hosted runner, not a clean Windows 11 VM)
+        run: ./scripts/windows-preview/smoke-test.ps1 -OutputDir "$env:RUNNER_TEMP/preview-out" -AliveSeconds 20
+      - name: Upload the installer, checksum and manifest (unsigned, internal, 7 days)
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: wtp-desktop-${{ github.sha }}
+          path: ${{ runner.temp }}/preview-out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  assemble:
+    needs: [backend-package, desktop-package]
+    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: wtp-backend-${{ github.sha }}
+          path: ${{ runner.temp }}/in/backend
+      - uses: actions/download-artifact@v4
+        with:
+          name: wtp-desktop-${{ github.sha }}
+          path: ${{ runner.temp }}/in/desktop
+      - name: Verify every component hash and that all components come from this commit
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/in"
+          (cd backend && sha256sum --check --strict HASM-Backend-win-x64.zip.sha256)
+          (cd desktop && sha256sum --check --strict ./*-setup.exe.sha256)
+          test "$(jq -r .commit backend/backend-manifest.json)" = "$GITHUB_SHA"
+          test "$(jq -r .commit desktop/manifest.json)" = "$GITHUB_SHA"
+          test "$(jq -r .authenticode desktop/manifest.json)" = "NotSigned"
+          test "$(jq -r .zipSha256 backend/backend-manifest.json)" = "$(cut -d' ' -f1 backend/HASM-Backend-win-x64.zip.sha256)"
+          test "$(jq -r .sha256 desktop/manifest.json)" = "$(cut -d' ' -f1 desktop/*-setup.exe.sha256)"
+      - name: Assemble the test package and its SHA-256 list
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/package"
+          mkdir -p "$out/backend" "$out/desktop" "$out/scripts"
+          cp "$RUNNER_TEMP"/in/backend/* "$out/backend/"
+          cp "$RUNNER_TEMP"/in/desktop/* "$out/desktop/"
+          cp scripts/windows-preview/setup-test-environment.ps1 scripts/windows-preview/setup-helpers.ps1 "$out/scripts/"
+          cp docs/WINDOWS-TEST-GUIDE.md "$out/"
+          printf '{"label":"UNSIGNED INTERNAL TEST PACKAGE - not a release, not Phase 4.5, not for production","commit":"%s","run":"%s/%s","backendZip":"backend/HASM-Backend-win-x64.zip","installerDir":"desktop","realWindowsVmVerified":false}\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_NUMBER" > "$out/package-manifest.json"
+          cd "$out"
+          find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          sha256sum --check --strict --quiet SHA256SUMS.txt
+          echo "package SHA256SUMS.txt has $(wc -l < SHA256SUMS.txt) entries for commit $GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HASM-WindowsTestPackage-UNSIGNED-INTERNAL_${{ github.sha }}
+          path: ${{ runner.temp }}/package
+          if-no-files-found: error
+          retention-days: 7
