@@ -2,8 +2,8 @@
   "schema": 2,
   "updatedAt": "2026-11-29",
   "main": {
-    "verifiedHead": "c38fdf0e2977ce3b6504bbea1f3e2b0143470509",
-    "note": "Refresh of 2026-11-29 (after the merges of #248, #250, #251, #249, #252, #234 and #253). main = c38fdf0 (merge of #253), read from git and GitHub REST. PostgreSQL registry 1896 (step title of .github/workflows/backend.yml; per-class sum not recomputed). Migrations on main: system 0001-0042, company 0001-0042; next free system 0043, company 0043 (PR 238 is being renumbered to company 0043). Hosted push runs on main: c38fdf0 Verification success, Backend, Frontend, Desktop and Picomatch pending or in progress (NOT READ to completion); 5b7b58c Verification and Frontend success, the rest not completed at the read. NOT VERIFIED green. mergedRecently is extended for #247 to #253 only; the lists next and followUpsNew were not rewritten (docs/RESTART-HANDOFF.md carries the current follow-ups)."
+    "verifiedHead": "943c86d153de134788c937419f45880ac5e15311",
+    "note": "Refresh of 2026-11-29 (after the merges of #255 to #265). main = 943c86d (merge of #265), read from git and GitHub REST. PostgreSQL registry 1935 (step title of .github/workflows/backend.yml; per-class sum not recomputed). Migrations on main: system 0001-0042, company 0001-0044; next free system 0043, company 0045. Decision IDs: D-270 on main, D-271 reserved by open #261, next free D-272. Hosted push runs on main for 943c86d as read: Verification SUCCESS, Frontend SUCCESS, Desktop SUCCESS, Picomatch conditional-policy validation SUCCESS; Backend (with postgres-integration) was still PENDING (queued, not started) at the read, so Backend is NOT READ to completion and main is NOT VERIFIED green on 943c86d; the self-hosted twins and Linux verification were skipped. Push runs of the earlier merge commits (c38fdf0 to d82360a): NOT READ for this refresh (each head had its hosted checks read at its merge gate). mergedRecently is extended for #255 to #265 only."
   },
   "baseline": {
     "roadmap": "docs/ROADMAP.md",
@@ -740,6 +740,138 @@
         "docs/review-records/PR-253-phase-3-15-plan-delta-confirmation.md"
       ],
       "note": "request changes at 5bbe92d (3 Medium, 5 Low), then approve at 9b210d8 (all fixed; four new Lows N1-N4 recorded as follow-ups)"
+    },
+    {
+      "pr": 255,
+      "phase": "3.13 S3 breakdown (physical track), docs only",
+      "mergeCommit": "182cd19629b08ed3830c7bb057bd31183a315042",
+      "headMerged": "9e387003c7945d79aac9fc769b5db1233b2d9bef",
+      "mergedAt": "2026-11-29T06:37:57Z",
+      "reviewRecords": [
+        "docs/review-records/PR-255-phase-3-13-s3-breakdown-review.md",
+        "docs/review-records/PR-255-phase-3-13-s3-breakdown-delta-confirmation.md"
+      ],
+      "note": "request changes at 619ba38, approve at 0ca02e4; Lows N-1 to N-4"
+    },
+    {
+      "pr": 238,
+      "phase": "T2 A3 commit-time grant checks and epoch rebuilt from rows, company 0043, inert",
+      "mergeCommit": "45c17b5c37a6e45341720b86bfff1d0173c9c05a",
+      "headMerged": "1f9c7d485c2300d74d73deb3b46a1b37aa1325a5",
+      "mergedAt": "2026-11-29T08:04:20Z",
+      "reviewRecords": [
+        "docs/review-records/PR-238-t2-a3-review.md",
+        "docs/review-records/PR-238-replay-epoch-commit-security-review.md"
+      ],
+      "note": "Opus security review approve at a935c00; Lows L1-L4"
+    },
+    {
+      "pr": 256,
+      "phase": "3.13 S3-0 in-work stock document create/submit/approve (internal)",
+      "mergeCommit": "e081c99ac92da34a1da1f1eb9255b837f302842e",
+      "headMerged": "7e7b5c81cbc438effdb35759fbd98b030b3bf707",
+      "mergedAt": "2026-11-29T10:40:30Z",
+      "reviewRecords": [
+        "docs/review-records/PR-256-stockdoc-inwork-review.md",
+        "docs/review-records/PR-256-stockdoc-inwork-delta-confirmation.md",
+        "docs/review-records/PR-256-stockdoc-inwork-final-confirmation.md"
+      ],
+      "note": "request changes at d4e0ebb, approve at 5fc987f"
+    },
+    {
+      "pr": 257,
+      "phase": "3.13 S3a physical-track skeleton, not wired, inert",
+      "mergeCommit": "68bb01f3d6b3e1aed1930f05c2a2d7561a5451c3",
+      "headMerged": "975786f18a3fbbfc3cb71ef86cb17f83593efced",
+      "mergedAt": "2026-11-29T11:26:13Z",
+      "reviewRecords": [
+        "docs/review-records/PR-257-physical-skeleton-s3a-review.md",
+        "docs/review-records/PR-257-physical-skeleton-s3a-confirmation.md"
+      ],
+      "note": "approve at 8dc30d4 and 8d8b7a9; L1/L2 comment-only"
+    },
+    {
+      "pr": 259,
+      "phase": "full-stack E2E harness and E2E-001..004 (PR A)",
+      "mergeCommit": "f8012819cb01f336cddd237caeee4c5b8a152873",
+      "headMerged": "9bc7c6429e8e884b3ba45058d3887b37c3483e4e",
+      "mergedAt": "2026-11-29T11:53:29Z",
+      "reviewRecords": [
+        "docs/review-records/PR-259-e2e-fullstack-harness-review.md",
+        "docs/review-records/PR-259-e2e-fullstack-harness-delta-confirmation.md"
+      ],
+      "note": "request changes at c72af64, approve at ac435af"
+    },
+    {
+      "pr": 258,
+      "phase": "3.13 S3b physical event schema, company 0044, D-270, inert",
+      "mergeCommit": "4506a9b9e87c9ece532d882ca654f4d70eb40c0b",
+      "headMerged": "73ffb3b6022ab4e892b549ef367956c5bf0eaa91",
+      "mergedAt": "2026-11-29T12:00:55Z",
+      "reviewRecords": [
+        "docs/review-records/PR-258-physical-event-schema-s3b-review.md",
+        "docs/review-records/PR-258-physical-event-schema-s3b-final-confirmation.md"
+      ],
+      "note": "request changes at 703d4a5, approve at 97e8e73; L6 forward note for S3f2"
+    },
+    {
+      "pr": 260,
+      "phase": "internal unsigned Windows technical-preview package (NOT Phase 4.5)",
+      "mergeCommit": "7fd84173abe7484b3d12a29c28fcdbb49dbe016e",
+      "headMerged": "2e0a8bcc0bc7fb40566d0d3668573befd43532aa",
+      "mergedAt": "2026-11-29T12:27:33Z",
+      "reviewRecords": [
+        "docs/review-records/PR-260-windows-preview-package-review.md",
+        "docs/review-records/PR-260-windows-preview-package-delta-confirmation.md"
+      ],
+      "note": "request changes at aa38885, approve at 449afa9; Lows L-A to L-E"
+    },
+    {
+      "pr": 262,
+      "phase": "full-stack E2E-005 and E2E-006 (PR C)",
+      "mergeCommit": "3a0b5a36acb621b8c6b8c9b42d652aea4003fa1a",
+      "headMerged": "397858f3292780bf6eb9fd8aa7f850daf8340356",
+      "mergedAt": "2026-11-29T13:20:23Z",
+      "reviewRecords": [
+        "docs/review-records/PR-262-e2e-scenarios-005-006-review.md"
+      ],
+      "note": "approve at b56c0c0"
+    },
+    {
+      "pr": 263,
+      "phase": "mobile web slice 1: responsive app shell drawer, viewport, audit (docs/MOBILE-WEB.md)",
+      "mergeCommit": "cd40df74d887779f4596e2e0acf496b1a268e4d1",
+      "headMerged": "0f2a09ea02ecdf00e471716a7e386d967255d14a",
+      "mergedAt": "2026-11-29T13:54:15Z",
+      "reviewRecords": [
+        "docs/review-records/PR-263-mobile-web-shell-review.md",
+        "docs/review-records/PR-263-mobile-web-shell-delta-confirmation.md"
+      ],
+      "note": "request changes at 152d673, approve at 9906976; L1, L2 note only"
+    },
+    {
+      "pr": 264,
+      "phase": "CLAUDE.md development efficiency, agent management and CI strategy (owner-authorized)",
+      "mergeCommit": "d82360a7f26ad81a819ff0c87697b699ee14e776",
+      "headMerged": "8e28f50be8638852af7ad0e187d313b3e78d6b8e",
+      "mergedAt": "2026-11-29T14:00:40Z",
+      "reviewRecords": [
+        "docs/review-records/PR-264-claude-md-efficiency-strategy-review.md",
+        "docs/review-records/PR-264-claude-md-efficiency-strategy-confirmation.md"
+      ],
+      "note": "request changes at 2cd0af0, approve at 86c44d7"
+    },
+    {
+      "pr": 265,
+      "phase": "docs/CI-BASELINE.md (measurement only)",
+      "mergeCommit": "943c86d153de134788c937419f45880ac5e15311",
+      "headMerged": "39eac00c9e5d68b01636888f5daf0904389c90fb",
+      "mergedAt": "2026-11-29T14:24:02Z",
+      "reviewRecords": [
+        "docs/review-records/PR-265-ci-baseline-review.md",
+        "docs/review-records/PR-265-ci-baseline-confirmation.md"
+      ],
+      "note": "approve at 83b1731 and d165246"
     }
   ],
   "active": {
@@ -800,10 +932,16 @@
   },
   "openPullRequests": [
     {
-      "pr": 238,
-      "branch": "feature/t2-a3-epoch-comparison",
-      "head": "2ee2ae0d708cf95f8fa7aed4bf34380a2bfb7af0",
-      "state": "T2 slice A3; Draft; REST read 2026-11-29 (base 78bb2e8, last updated 2026-11-23); being prepared by an agent and renumbered to company 0043; then an independent Opus security review with a record bound to the final head; merge second; inert (activation closed); the head is moving"
+      "pr": 261,
+      "branch": "feature/3-13-s3c-direct-outbound",
+      "head": "d714f203d14d6e28522a1b2c79750beeace8ea12",
+      "state": "3.13 S3c direct-mode outbound physical effect, inert in production, D-271; Draft; Opus request changes then final approve bound to d9d9ee3; exact-head postgres-integration pending at the read (NOT VERIFIED green); registry 1935 to 1968; ACTIVATION CONDITION: no production document type may be flagged with a physical effect until the audit-after-row-locks ordering is resolved or accepted as a documented hazard"
+    },
+    {
+      "pr": 266,
+      "branch": "ci/dependency-caching",
+      "head": "4a2a0d82a687d74c0dbaac9ed52477c793853ba2",
+      "state": "CI caching experiment, no cache beat noise, final tree docs-only; decision: close as superseded (docs/CI-CACHING.md preserved by the refresh PR docs/state-after-265); to be closed by the lead"
     }
   ],
   "inertPullRequests": [],
@@ -938,16 +1076,18 @@
       "0035": "#206 (Phase 3.14 S1 cash accounts, on main)",
       "0036": "#48 Phase 3.8D part 1 plan-execution layer (on main, final)",
       "0039": "#244 Phase 3.13 short close (on main, final)",
-      "next": "0043 (main holds company 0001-0042, read from the migration directory on 2026-11-29); Draft PR 238 is being renumbered to company 0043, so 0044 is free after it",
+      "next": "0045 (main holds company 0001-0044, read from the migration directory on 2026-11-29)",
       "0040": "#247 Phase 3.14 S2a cash vouchers (on main, final)",
       "0041": "#250 Phase 3.14 S3a cash transfers (on main, final)",
-      "0042": "#234 audit-head link guard (on main, final)"
+      "0042": "#234 audit-head link guard (on main, final)",
+      "0043": "#238 T2 A3 replay epoch commit (on main, final)",
+      "0044": "#258 3.13 S3b physical events (on main, final; D-270)"
     }
   },
   "registry": {
-    "mainPostgreSqlTests": 1896,
+    "mainPostgreSqlTests": 1935,
     "queued": {},
-    "note": "main read from the step title on 2026-11-29 (1896); read at the merge commits: 1863 (#247, #248), 1888 (#250, #251, #249, #252), 1896 (#234, #253); the per-class sum was NOT recomputed; earlier per-PR increments not broken down (NOT VERIFIED)"
+    "note": "main read from the step title on 2026-11-29 (1935 at 943c86d; open #261 would make it 1968); earlier read: 1896 at #234/#253; per-merge increments for #238 to #265 and the per-class sum NOT recomputed (NOT VERIFIED)"
   },
   "inertNote": "No inert pull request: #48 is active and listed under openPullRequests (G approve of the final design revision at c73b643); #85 is under closedWithoutMerging.",
   "flaggedForOwnerNotBlocking": {
@@ -1020,8 +1160,26 @@
     "reviewPolicy": "Model change 2026-11-23: critical security reviews (identity, replay authorization, audit recovery) are deferred and their PRs stay Draft until a suitable independent reviewer is available."
   },
   "decisionsRecorded2026-11-29": {
-    "nextFreeDecisionId": "D-270",
+    "nextFreeDecisionId": "D-272 (D-270 = S3b on main; D-271 = S3c reserved by open #261)",
     "note": "D-268 (PR 247) and D-269 (PR 250) are TEAM decisions under D-048 on main; no new decision ID in this refresh",
-    "ownerReview": "OWNER-REVIEW-3.15: the Owner-review package of docs/PHASE-3.15.md (Q-P1, Q-P3, Q-P4, Q-P5, Q-P7, Q-P8, Q-P11, Q-P13) is OPEN with the owner, not blocking the Block A skeleton slices; prerequisite gap: the 3.13 physical and accounting tracks and the counting hook are not on main"
+    "ownerReview": "OWNER-REVIEW-3.15: the Owner-review package of docs/PHASE-3.15.md (Q-P1, Q-P3, Q-P4, Q-P5, Q-P7, Q-P8, Q-P11, Q-P13) is OPEN with the owner, not blocking the Block A skeleton slices; prerequisite gap: the 3.13 physical and accounting tracks and the counting hook are not on main",
+    "teamDecisions": "D-270 (PR 258, on main) and D-271 (PR 261, open) are TEAM decisions under D-048, not owner text"
+  },
+  "efficiencyStrategy2026-11-29": {
+    "source": "CLAUDE.md section Development efficiency, agent management and CI strategy (owner-approved, PR 264)",
+    "agentCap": "3 including the lead",
+    "baseline": "docs/CI-BASELINE.md",
+    "caching": "docs/CI-CACHING.md (measured, not adopted)",
+    "ownerApprovalCandidates": [
+      "verify-head record-only delta (protected tools/verify/**)",
+      "PostgreSQL sharding (ci-guard rejects an added --filter)",
+      "main push path filter (after equivalence evidence)",
+      "merging the self-hosted twins (protected)",
+      "Picomatch duplicate removal"
+    ],
+    "requested": false
+  },
+  "ownerAuthorizedEnhancements": {
+    "mobileWeb": "docs/MOBILE-WEB.md; Android Chrome, iPhone Safari, iPad Safari; one shared frontend, not native apps; slice 1 done; WebKit and real devices NOT VERIFIED; not a Beta blocker"
   }
 }
