@@ -14,6 +14,8 @@ import { SecurityPage } from "./pages/Security";
 import { BranchesPage } from "./pages/Branches";
 import { WarehousesPage } from "./pages/Warehouses";
 import { CashAccountsPage } from "./pages/CashAccounts";
+import { CashTransfersPage } from "./pages/CashTransfers";
+import { CashVouchersPage } from "./pages/CashVouchers";
 import { ImportsPage } from "./pages/Imports";
 import { FinancialStatementsPage } from "./pages/FinancialStatements";
 import { StatementMappingPage } from "./pages/StatementMapping";
@@ -100,6 +102,8 @@ const ROUTES: RouteDef[] = [
   { path: "/company/mfa-policy", permission: "access.mfapolicy.view", element: <MfaPolicyPage /> },
   { path: "/accounting/journal", anyScope: "company.journal.view", element: <JournalPage /> },
   { path: "/accounting/reports", anyScope: "company.ledgerreports.view", element: <LedgerReportsPage /> },
+  { path: "/accounting/cash-vouchers", anyScope: "company.cashvouchers.view", element: <CashVouchersPage /> },
+  { path: "/accounting/cash-transfers", anyScope: "company.cashtransfers.view", element: <CashTransfersPage /> },
   { path: "/accounting/report-center", anyScope: "company.ledgerreports.view", element: <ReportCenterPage /> },
   { path: "/inventory/accounting", permission: "company.inventoryaccounting.view", element: <InventoryAccountingPage /> },
   { path: "/inventory/stock-balances", anyScope: "company.stockbalance.view", element: <StockBalancesPage /> },
@@ -167,6 +171,8 @@ function Shell() {
     const accounting: MenuItem[] = [
       { id: "/accounting/journal", label: t("nav.journal"), permission: "company.journal.view" },
       { id: "/accounting/reports", label: t("nav.gl_reports"), permission: "company.ledgerreports.view" },
+      { id: "/accounting/cash-vouchers", label: t("nav.cash_vouchers"), permission: "company.cashvouchers.view" },
+      { id: "/accounting/cash-transfers", label: t("nav.cash_transfers"), permission: "company.cashtransfers.view" },
       { id: "/accounting/report-center", label: t("nav.report_center"), permission: "company.ledgerreports.view", anyScope: true },
       { id: "/accounting/statements", label: t("nav.statements"), permission: "company.financialstatements.view", anyScope: true },
       { id: "/accounting/statement-mapping", label: t("nav.statement_mapping"), permission: "company.statementmapping.view" },
