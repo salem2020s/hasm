@@ -92,20 +92,29 @@ jobs:
         run: |
           . (Join-Path $env:SMOKE_OUT 'rec.ps1')
           try {
-            # The package carries the scripts of ITS commit. Overlay the scripts of THIS workflow's commit so fixes can be tested without rebuilding; the helper tests below and the
-            # setup step then use the SAME overlaid files. Each overlaid file's SHA-256 is recorded and compared with the package's SHA256SUMS.txt.
-            $sums = @{}
-            foreach ($line in (Get-Content (Join-Path $env:RUNNER_TEMP 'package\SHA256SUMS.txt'))) { $h, $f = $line -split '  ', 2; $sums[($f -replace '^\./', '')] = $h }
+            # The package carries the scripts of ITS commit (assembled on Linux: LF line endings; this Windows checkout may have CRLF). Compare the workflow commit's copies with the
+            # packaged ones after LF normalization. Identical content: the PACKAGED files are used untouched (hash verified against SHA256SUMS.txt above). Different content: the workflow
+            # commit's copies are overlaid so fixes can be tested without rebuilding, and 'package scripts as shipped' is recorded NOT VERIFIED.
+            function Get-LfSha256([string]$Path) {
+              $b = [IO.File]::ReadAllBytes($Path); $ms = New-Object IO.MemoryStream
+              for ($i = 0; $i -lt $b.Length; $i++) { if ($b[$i] -eq 13 -and ($i + 1) -lt $b.Length -and $b[$i + 1] -eq 10) { continue }; $ms.WriteByte($b[$i]) }
+              $sha = [Security.Cryptography.SHA256]::Create()
+              try { return (($sha.ComputeHash($ms.ToArray()) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $sha.Dispose() }
+            }
             $differs = $false
             foreach ($f in 'setup-test-environment.ps1', 'setup-helpers.ps1') {
               $dst = Join-Path $env:RUNNER_TEMP "package\scripts\$f"
-              Copy-Item -LiteralPath (Join-Path 'scripts/windows-preview' $f) -Destination $dst -Force
-              $h = (Get-FileHash -Algorithm SHA256 -LiteralPath $dst).Hash.ToLowerInvariant()
-              $same = ($sums["scripts/$f"] -eq $h)
-              if (-not $same) { $differs = $true }
-              Rec "overlay $f" 'INFO' "sha256 $h; $(if ($same) { 'identical to the package copy' } else { 'DIFFERS from the package copy' })"
+              $pkgHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $dst).Hash.ToLowerInvariant()
+              $repoHash = Get-LfSha256 (Join-Path 'scripts/windows-preview' $f)
+              if ($repoHash -eq $pkgHash) { Rec "scripts/$f" 'INFO' "sha256 $pkgHash; workflow-commit copy identical after LF normalization; the packaged file is used as shipped" }
+              else {
+                $differs = $true
+                Copy-Item -LiteralPath (Join-Path 'scripts/windows-preview' $f) -Destination $dst -Force
+                Rec "overlay $f" 'INFO' "packaged sha256 $pkgHash; workflow-commit copy $repoHash DIFFERS and replaced the packaged file"
+              }
             }
             if ($differs) { Rec 'package scripts as shipped' 'NOT VERIFIED' 'the scripts exercised below come from the workflow commit, not from the package; the packaged copies were not run' }
+            else { Rec 'package scripts as shipped' 'PASS' 'both packaged scripts equal the workflow commit copies (LF-normalized) and are used unmodified' }
             $t = Join-Path $env:RUNNER_TEMP 'helpertest'
             New-Item -ItemType Directory -Force -Path $t | Out-Null
             Copy-Item (Join-Path $env:RUNNER_TEMP 'package\scripts\setup-helpers.ps1') $t
