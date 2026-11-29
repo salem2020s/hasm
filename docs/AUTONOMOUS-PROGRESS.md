@@ -1,5 +1,11 @@
 # HASM — Autonomous execution progress
 
+## End-of-session refresh after the merges of #275, #276, #278 and #277 (2026-11-29T19:03Z, recovered from git and GitHub REST at `main` = `b1647f9`)
+
+Merged: #275 `bded4fc` (mobile web slice 3, shared forms/tables/dialogs), #276 `c3dbf26` (D-273 owner decisions recorded), #278 `e3b1c60` (postgres-integration timeout 45 to 70 min after PR 271's 1995-test job hit 45 min), #277 `b1647f9` (B1 registry-driven PostgreSQL shard tool and the one sanctioned ci-guard exemption, inert until B2; reviewer Lows L9-L11 are follow-ups).
+
+Main CI: Backend VERIFIED green on `7c65833`, `2433ea4` and `c3dbf26`; CANCELLED by newer merges on `bded4fc` and `e3b1c60`; `b1647f9` Backend run 46298038156 in progress at 19:03Z (NOT VERIFIED until it completes). Open: #271 (head `9e15487`, run 46296941216 postgres-integration in progress), #279 (session rotation, head `a82913f`, delta review pending), #274 (this refresh). Owner decision D-273 recorded (protected CI 2a/2b/2c authorized in scope, D-272 OQ-1..OQ-7 approved, O-4, Phase 4.5 wizard with licensing); next free decision id D-274. Registry 1968 (1995 with #271); migrations unchanged. Next actions, owner decisions, gotchas and the `LEAD-FINALIZE` block: `docs/RESTART-HANDOFF.md`. NOT VERIFIED: everything the finalize block lists.
+
 ## Refresh after the merges of #267 to #273 (2026-11-29, recovered from git and GitHub REST at `main` = `2433ea4`)
 
 Merged since #265 (`943c86d`), in merge order: #267 `af8df26` (state refresh; #266 closed unmerged), #261 `b3262ee` (3.13 S3c direct-mode outbound, inert, D-271), #268 `7c65833` (mobile web slice 2), #270 `ae2c0a5` (Phase 4.5 early-preview plan; roadmap note only), #269 `3e832fa` (CI optimization proposal; protected-file approvals NOT granted), #273 `4cdde90` (D-272 invariant design, TEAM PROPOSAL, owner questions OQ-1..OQ-7 open), #272 `2433ea4` (P45-E1 self-contained backend publish: INTERNAL PREVIEW, unsigned, NOT VERIFIED on Windows, no CI job). Review records on `main`: PR-261 (two), PR-267, PR-268, PR-269, PR-270, PR-272, PR-273 under docs/review-records.

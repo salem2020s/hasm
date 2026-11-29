@@ -2,8 +2,10 @@
   "schema": 2,
   "updatedAt": "2026-11-29",
   "main": {
-    "verifiedHead": "2433ea4ed939ee967260e4eabc6f3c0913190366",
-    "note": "Refresh of 2026-11-29 (after the merges of #267 to #273). main = 2433ea4 (merge of #272), read from git and GitHub REST. PostgreSQL registry 1968 (step title of .github/workflows/backend.yml; per-class sum not recomputed); open #271 would make it 1995. Migrations on main unchanged: system 0001-0042, company 0001-0044; next free system 0043, company 0045. Decision IDs: D-270 and D-271 on main, D-272 exists only on the #271 branch, next free D-273. Hosted push runs on main: 7c65833 all five jobs SUCCESS (Backend 47 min); Backend CANCELLED by the concurrency group on 943c86d, af8df26, b3262ee, ae2c0a5, 4cdde90 (superseded, neither failure nor pass); 3e832fa Backend IN PROGRESS at the read and 2433ea4 pending: NOT VERIFIED green on any head after 7c65833. mergedRecently is extended for #267 to #273."
+    "verifiedHead": null,
+    "head": "b1647f9111acd66528b8589a176b63c02a80becf",
+    "note": "End-of-session refresh 2026-11-29T19:03Z (after #275, #276, #278, #277), read from git and GitHub REST. main = b1647f9 (merge of #277); NOT VERIFIED green until Backend push run 46298038156 completes (in progress). Backend push runs: VERIFIED success on 7c65833 (46278045982), 2433ea4 (46288072875), c3dbf26 (46292516359); CANCELLED by newer merges on 943c86d, af8df26, b3262ee, ae2c0a5, 3e832fa, 4cdde90, bded4fc (46292510760), e3b1c60 (46296706821). Registry 1968 (1995 with #271); migrations unchanged (system next 0043, company next 0045); D-270, D-271, D-273 on main, D-272 only on the #271 branch, next free D-274. Authoritative handoff: docs/RESTART-HANDOFF.md (block LEAD-FINALIZE lists what the lead must fill in).",
+    "latestVerifiedGreenBackend": "c3dbf26f"
   },
   "baseline": {
     "roadmap": "docs/ROADMAP.md",
@@ -950,6 +952,34 @@
         "docs/review-records/PR-272-p45-e1.md"
       ],
       "note": "INTERNAL PREVIEW, not production, unsigned, NOT VERIFIED on Windows; no CI job (would need a protected workflow change)"
+    },
+    {
+      "pr": 275,
+      "phase": "mobile web slice 3 forms/tables/dialogs",
+      "mergeCommit": "bded4fc3",
+      "headMerged": "bea2e65c",
+      "note": "short SHAs read by REST 2026-11-29; review record in docs/review-records"
+    },
+    {
+      "pr": 276,
+      "phase": "D-273 owner decisions of 2026-11-29 recorded",
+      "mergeCommit": "c3dbf26f",
+      "headMerged": "b365ad89",
+      "note": "short SHAs read by REST 2026-11-29; review record in docs/review-records"
+    },
+    {
+      "pr": 278,
+      "phase": "postgres-integration timeout 45 to 70 min",
+      "mergeCommit": "e3b1c601",
+      "headMerged": "acf05820",
+      "note": "short SHAs read by REST 2026-11-29; review record in docs/review-records"
+    },
+    {
+      "pr": 277,
+      "phase": "B1 pg-shard tool and ci-guard exemption, inert until B2",
+      "mergeCommit": "b1647f91",
+      "headMerged": "2c9aafc2",
+      "note": "short SHAs read by REST 2026-11-29; review record in docs/review-records"
     }
   ],
   "active": {
@@ -1012,8 +1042,23 @@
     {
       "pr": 271,
       "branch": "feature/3-13-s3d-separate-outbound",
-      "head": "6ce0e407ad842fda03829f52368970d1a715988e",
-      "state": "3.13-S3d separate-mode outbound delivery effect, inert, D-272; Draft; record-only commit above 26465a3; independent review approve after two delta rounds; no migration; registry 1968 to 1995; exact-head postgres-integration and e2e-fullstack IN PROGRESS at the read (NOT VERIFIED green); needs an EXPLICIT OWNER INSTRUCTION to merge (narrow read-only exemption PhysicalEventReader.cs in the guard test PhysicalEventSchemaDerivationTests touches the never-self-merged 'weakens a test' item); S3d must NOT be activated (OWNER-2026-11-29-D272-INVARIANT); follow-up slices 3.13-S3d2, S3g migration, S3h code per PR 273"
+      "head": "9e15487b3c7a0d99879932c91fec4b2c87f942ef",
+      "state": "3.13-S3d separate-mode outbound, inert, D-272; Draft; independent review approve incl. merge-only confirmation at c6aa268; no open finding; guard-test exemption owner-approved (D-273); registry 1968 to 1995; Backend run 46296941216: postgres-integration IN PROGRESS (NOT VERIFIED green), other jobs success; main has diverged (#277)",
+      "nextAction": "wait for the run; then decide merge-main-then-recheck vs merge as is; ready_for_review via ccr route; merge with head sha; S3d must stay inactive"
+    },
+    {
+      "pr": 279,
+      "branch": "docs/session-rotation",
+      "head": "a82913fc8ad7a617e9ba327c1003d53bc264be4c",
+      "state": "daily session rotation (docs, lock script); Draft; review record at 62ffdf6 = request changes; fix commit a82913f; delta confirmation PENDING; Verification success",
+      "nextAction": "independent delta review of a82913f, record bound to head, merge by gate; routine trig_01JhJb6Y5eS9gGYAnagoZocs and lock branch NOT VERIFIED until first firing"
+    },
+    {
+      "pr": 274,
+      "branch": "docs/state-after-273",
+      "head": "see PR (this refresh)",
+      "state": "end-of-session handoff refresh; Draft; docs only",
+      "nextAction": "lead fills LEAD-FINALIZE in docs/RESTART-HANDOFF.md, independent review of the final head, merge"
     }
   ],
   "inertPullRequests": [],
@@ -1165,7 +1210,7 @@
   "registry": {
     "mainPostgreSqlTests": 1968,
     "queued": {},
-    "note": "main read from the step title on 2026-11-29 (1968 at 2433ea4; 1935 at 943c86d; open #271 would make it 1995); per-class sum NOT recomputed (NOT VERIFIED)"
+    "note": "main step title 1968 at b1647f9 (read 2026-11-29); #271 would make it 1995; per-class sum NOT recomputed (NOT VERIFIED)"
   },
   "inertNote": "No inert pull request: #48 is active and listed under openPullRequests (G approve of the final design revision at c73b643); #85 is under closedWithoutMerging.",
   "flaggedForOwnerNotBlocking": {
@@ -1238,10 +1283,11 @@
     "reviewPolicy": "Model change 2026-11-23: critical security reviews (identity, replay authorization, audit recovery) are deferred and their PRs stay Draft until a suitable independent reviewer is available."
   },
   "decisionsRecorded2026-11-29": {
-    "nextFreeDecisionId": "D-273 (D-270 = S3b and D-271 = S3c on main; D-272 = S3d readings on the open #271 branch only)",
+    "nextFreeDecisionId": "D-274 (D-273 = owner decisions of 2026-11-29 on main; D-272 only on the #271 branch)",
     "note": "D-268 (PR 247) and D-269 (PR 250) are TEAM decisions under D-048 on main; no new decision ID in this refresh",
     "ownerReview": "OWNER-REVIEW-3.15: the Owner-review package of docs/PHASE-3.15.md (Q-P1, Q-P3, Q-P4, Q-P5, Q-P7, Q-P8, Q-P11, Q-P13) is OPEN with the owner, not blocking the Block A skeleton slices; prerequisite gap: the 3.13 physical and accounting tracks and the counting hook are not on main",
-    "teamDecisions": "D-270 (PR 258) and D-271 (PR 261) are on main; D-272 (PR 271, open) is not; all TEAM decisions under D-048, not owner text"
+    "teamDecisions": "D-270 (PR 258) and D-271 (PR 261) are on main; D-272 (PR 271, open) is not; all TEAM decisions under D-048, not owner text",
+    "D-273": "OWNER-2026-11-29-CONSOLIDATED: #271 exemption approved; protected CI 2a record-only reuse, 2b four-shard sharding, 2c Windows packaging CI authorized in scope; D-272 OQ-1..OQ-7 approved; O-4 principle; Phase 4.5 wizard supports licensing, 4.2 prerequisite of licensing-dependent portions; Backend never skipped on docs-only main pushes"
   },
   "efficiencyStrategy2026-11-29": {
     "source": "CLAUDE.md section Development efficiency, agent management and CI strategy (owner-approved, PR 264)",
@@ -1255,9 +1301,34 @@
       "merging the self-hosted twins (protected)",
       "Picomatch duplicate removal"
     ],
-    "requested": false
+    "requested": false,
+    "progress": {
+      "B1": "merged (#277 b1647f9), inert until B2",
+      "B2": "pending (backend.yml four shards; measure elapsed and runner minutes, >=10 PR and 10 main runs; L9-L11 follow-ups)",
+      "A1": "pending (B_C == B_now strictly; verify-head, check-review-record --head, CLAUDE.md gate-2 wording)",
+      "2c": "pending (Windows packaging CI)",
+      "timeout": "70 min merged (#278)"
+    }
   },
   "ownerAuthorizedEnhancements": {
-    "mobileWeb": "docs/MOBILE-WEB.md; Android Chrome, iPhone Safari, iPad Safari; one shared frontend, not native apps; slice 1 done; WebKit and real devices NOT VERIFIED; not a Beta blocker"
-  }
+    "mobileWeb": "docs/MOBILE-WEB.md; Android Chrome, iPhone Safari, iPad Safari; one shared frontend, not native apps; slices 1-3 merged (#263, #268, #275); slices 4 and 5 pending; WebKit, iPhone and real devices NOT VERIFIED; not a Beta blocker"
+  },
+  "sessionRotation2026-11-29": {
+    "status": "PR 279 draft, not on main; NOT VERIFIED until first firing",
+    "routine": "trig_01JhJb6Y5eS9gGYAnagoZocs daily 21:30 Europe/Vienna, fresh session",
+    "lockBranch": "feature/session-coordination (state NOT READ)",
+    "docs": [
+      "docs/SESSION-ROTATION.md",
+      "docs/SESSION-ROTATION-PROMPT.md",
+      "scripts/session/session-lock.sh"
+    ]
+  },
+  "leadFinalize": [
+    "PR 271 postgres-integration result on 9e15487 (run 46296941216) and merge or update",
+    "PR 279 delta review verdict and merge",
+    "main SHA and Backend result at end of session (b1647f9 run 46298038156 pending)",
+    "lead shutdown ordering",
+    "PR 274 review and merge",
+    "active runs and final first-parent chain"
+  ]
 }
