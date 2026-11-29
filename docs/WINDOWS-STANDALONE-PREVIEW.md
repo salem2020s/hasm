@@ -26,7 +26,7 @@ Reference run on Linux (`dotnet 10.0.115`): 567 manifest entries, about 252 MB t
 
 ## Safety guarantees checked by the script
 
-* `appsettings.Development.json` is excluded from the publish; only `appsettings.json` (logging, empty CORS list, no secrets) ships. No default passwords, connection strings, certificates or keys exist in the output; the script fails on any `*.pfx`, `*.p12`, `*.pem`, `*.key`, `.env*`, `*.pdb`, `appsettings.Development.json` or private-key text.
+* `appsettings.Development.json` is excluded from the publish; only `appsettings.json` (logging, empty CORS list, no secrets) ships. No default passwords, connection strings, certificates or keys exist in the output; the script (a best-effort denylist, not a proof; binary content is not scanned) fails on any `*.pfx`, `*.p12`, `*.pem`, `*.key`, `.env*`, `*.pdb`, `appsettings.Development.json` or private-key text.
 * **PDB policy:** no debug symbols are shipped (smaller output, no source paths); crash analysis would need symbols from the build. Revisit with the signing/support decision.
 * Authentication, RBAC, HTTPS redirection and audit behavior are the unchanged application code; TLS certificate and database settings are supplied by the operator at run time (see `docs/WINDOWS-PREVIEW.md` section 2).
 

@@ -17,7 +17,12 @@ find "$out" -type f -iname '*.pdb' -delete
 # Guards: nothing secret or development-only may be shipped.
 bad="$(find "$out" -type f \( -iname '*.pfx' -o -iname '*.p12' -o -iname '*.pem' -o -iname '*.key' -o -iname '*.pdb' -o -iname 'appsettings.Development.json' -o -iname '.env*' \) -print)"
 [ -z "$bad" ] || { echo "forbidden files in publish output:" >&2; echo "$bad" >&2; exit 3; }
-if grep -rIlE 'BEGIN (RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY' "$out" >/dev/null 2>&1; then echo "private key material found in output" >&2; exit 3; fi
+# Any PEM-style private key header (RSA, EC, DSA, OPENSSH, ENCRYPTED, PGP ...) in text files fails the build; a grep error (status >= 2) fails closed.
+rc=0; grep -rIlE 'PRIVATE KEY' "$out" >/dev/null 2>&1 || rc=$?
+[ "$rc" -eq 1 ] || { echo "private key material found in output or scan error (grep status $rc)" >&2; exit 3; }
+# Only appsettings.json may ship as an appsettings file (no Development/Local/Production variants).
+extra="$(find "$out" -type f -iname 'appsettings*.json' ! -name 'appsettings.json' -print)"
+[ -z "$extra" ] || { echo "unexpected appsettings variants in publish output:" >&2; echo "$extra" >&2; exit 3; }
 cat > "$out/README-INTERNAL-PREVIEW.txt" <<'TXT'
 HASM backend - INTERNAL PREVIEW. NOT PRODUCTION-READY. UNSIGNED.
 Self-contained win-x64 (no .NET SDK/runtime needed on the target). Contains NO configuration secrets, certificates, keys or default passwords.
