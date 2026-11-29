@@ -107,6 +107,13 @@ Unit tests (`tools/verify/tests/pg-shard.test.js`): partition covers every class
 Risks: imbalance (fixable by weights); every shard has an isolated disposable cluster (own service container), so no cross-shard interference; a class that needs another class's side effects would fail visibly (not expected: each test creates disposable databases); hosted concurrency limits; aggregator `if: always()` must not turn a skipped matrix into success (guarded by the `result` check).
 Rollback: revert B2 (single job again); B1 is inert without B2.
 
+### 4.5 Implementation notes of B1 (TEAM note, PR 277; not an owner decision)
+
+* Measured on the real integration assembly: `dotnet test --list-tests` lists a theory once (1902 entries against 1968 registered cases). Therefore `pg-shard.js discover` checks the discovered class set EXACTLY (every namespace; registry plus `SafetyGateTests`) and only an UPPER bound per class (more listed methods than registered fails); a lower number is normal. This deviates from the wording "per-class counts equal exactly" in 4.1: the exact per-class count is enforced on the executed TRX of each registered class (check-shard and the aggregator `verify`), which is the stronger statement for skipped or missing tests.
+* A failing `$(pg-shard.js filter ...)` inside an argument does not fail a bash step. The net is `check-shard` (an empty filter runs foreign classes and fails) and a ci-guard rule that job `pg-shard` runs `check-shard`; B2 should also compute the filter in its own step under `set -e` and refuse an empty result.
+* ci-guard (judged by the base copy) additionally requires, once `pg-shard.js` is referenced: exactly one sanctioned filter, delimited by whitespace, inside job `pg-shard` only; the literal matrix `shard: [1, ..., N]` with N equal to every `--of`; `postgres-integration` needs exactly `pg-shard`, checks `needs.pg-shard.result`, runs `verify --of N` and `discover`, with no `||`, `--registry`, `continue-on-error` or a skipping `if` (job-level `if` exactly as documented); `pg-shard.js` options are strict (each once, `--registry` refused when `GITHUB_ACTIONS=true`, numeric run id and attempt, 40-hex SHA).
+* Not covered (pre-existing, follow-up): a filter hidden in a script file or in a `.runsettings` file that the workflow does not name; `-p:VSTestTestCaseFilter` and `--settings` on `dotnet test` are now findings.
+
 ## 5. Part C: listed, not designed
 
 * Merge the self-hosted twins into the hosted workflows with a runner-mode matrix (removes 4-5 skipped runs per push; guarded files plus `required-checks.json` semantics; low benefit).

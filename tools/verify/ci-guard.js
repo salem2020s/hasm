@@ -57,23 +57,60 @@ const WEAKENERS = [
   [new RegExp(String.raw`continue-on-error\s*:\s*(?:${bool}|\$\{\{\s*(?:true|1)\s*\}\})`, "gi"), "continue-on-error enabled"],
   [/^\s*(?:-\s*)?if\s*:\s*["']?\s*(?:false|0|never|1\s*==\s*2|\$\{\{\s*(?:false|0)\s*\}\})\s*["']?\s*$/gim, "a job or step disabled with a constant-false condition"],
   [/\|\|\s*(?:true|exit\s+0|:)(?=\s|$|;|\))/g, "a command that ignores failure"],
-  [/dotnet\s+test[\s\S]{0,400}?--filter/gi, "dotnet test with --filter"],
+  [/dotnet\s+test[\s\S]{0,1500}?--filter/gi, "dotnet test with --filter"],
+  [/VSTestTestCaseFilter/gi, "a VSTest test case filter property"],
+  [/dotnet\s+test[\s\S]{0,1500}?(?:--settings|\.runsettings)/gi, "dotnet test with a settings file (it can carry a test case filter)"],
   [/--no-verify|--no-gpg-sign/g, "a bypass flag"],
   [/^[^#\n]*\bpull_request_target\b/gm,"pull_request_target (it would run pull-request code with repository secrets and, on the self-hosted runner, on the development machine)"],
 ];
 // The ONE sanctioned selection form (owner-authorized 2026-11-29, docs/CI-OPTIMIZATION-PROPOSAL.md section 4): the shard filter generated from the registry by tools/verify/pg-shard.js, only in backend.yml.
-// Anything else (a plain --filter, another selection command, a changed argument list, a pipe) is NOT matched here and stays a finding.
-const SANCTIONED_SHARD_FILTER = /--filter\s+"\$\(node tools\/verify\/pg-shard\.js filter --shard \$\{\{ matrix\.shard \}\} --of [1-9][0-9]?\)"/g;
+// It must be preceded and followed by whitespace (no glued text, no `$EXTRA`, no `""&...`). Anything else (a plain --filter, another selection command, a changed argument list, a pipe) is NOT matched here and stays a finding.
+const SANCTIONED_SHARD_FILTER = /(?<=\s)--filter\s+"\$\(node tools\/verify\/pg-shard\.js filter --shard \$\{\{ matrix\.shard \}\} --of ([1-9][0-9]?)\)"(?=\s|$)/g;
 const BACKEND_WF = ".github/workflows/backend.yml";
 const stripSanctioned = (text, rel) => (rel === BACKEND_WF ? text.replace(SANCTIONED_SHARD_FILTER, "SANCTIONED_SHARD_FILTER") : text);
-/** When the sanctioned form is used, the registry-derived tool must exist and the required job postgres-integration must depend on the shard job (an aggregator that waits for every shard). */
+const IF_SHARD = "${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}", IF_AGG = "${{ always() && vars.HASM_RUNNER_MODE != 'self-hosted' }}";
+/** The lines of job <id> (2-space indented key) up to the next job or top-level key; null when absent. Exact id match. */
+function jobBlock(lines, id) {
+  const at = lines.findIndex(l => l.trimEnd() === `  ${id}:`); if (at < 0) return null;
+  const rest = lines.slice(at + 1); const end = rest.findIndex(l => (l.trim() && /^\S/.test(l)) || /^  [A-Za-z0-9_-]+\s*:\s*$/.test(l));
+  return rest.slice(0, end < 0 ? rest.length : end);
+}
+/** Strict structure of the sharded suite whenever pg-shard.js is referenced by backend.yml. Findings only; every rule is additive (nothing here relaxes another guard rule). */
 function shardStructure(root, text) {
-  if (!norm(text).match(SANCTIONED_SHARD_FILTER)) return [];
-  const out = [];
-  if (!fs.existsSync(path.join(root, "tools/verify/pg-shard.js"))) out.push(`${BACKEND_WF}: the sanctioned shard filter is used but tools/verify/pg-shard.js does not exist`);
-  const lines = norm(text).split("\n"); const at = lines.findIndex(l => /^  postgres-integration\s*:\s*$/.test(l));
-  const block = at < 0 ? [] : lines.slice(at + 1, (i => (i < 0 ? lines.length : at + 1 + i))(lines.slice(at + 1).findIndex(l => /^  [A-Za-z0-9_-]+\s*:\s*$/.test(l))));
-  if (!block.some(l => /^    needs\s*:.*\bpg-shard\b/.test(l) || /^      -\s*pg-shard\s*$/.test(l))) out.push(`${BACKEND_WF}: the sanctioned shard filter is used but job postgres-integration does not depend on pg-shard`);
+  const t = norm(text); if (!/pg-shard\.js/.test(t) && !jobBlock(t.split("\n"), "pg-shard")) return [];
+  const out = []; const F = m => out.push(`${BACKEND_WF}: ${m}`); const lines = t.split("\n");
+  if (!fs.existsSync(path.join(root, "tools/verify/pg-shard.js"))) F("tools/verify/pg-shard.js does not exist");
+  if (lines.some(l => /pg-shard\.js/.test(l) && /--registry/.test(l))) F("pg-shard.js must not be given --registry in CI");
+  const forms = [...t.matchAll(SANCTIONED_SHARD_FILTER)];
+  if (forms.length !== 1) { F(`exactly one sanctioned shard filter is required, found ${forms.length}`); return out; }
+  const N = Number(forms[0][1]); const shard = jobBlock(lines, "pg-shard"), agg = jobBlock(lines, "postgres-integration");
+  if (!shard) { F("job pg-shard is missing"); return out; }
+  if (!shard.join("\n").match(SANCTIONED_SHARD_FILTER)) F("the sanctioned shard filter is allowed only inside job pg-shard");
+  // matrix: literally 1..N, nothing else (no include/exclude, no embedded options)
+  const mi = shard.findIndex(l => /^\s+matrix\s*:\s*$/.test(l));
+  if (mi < 0) F("job pg-shard has no literal matrix");
+  else {
+    const ind = shard[mi].search(/\S/); const body = []; for (const l of shard.slice(mi + 1)) { if (l.trim() && l.search(/\S/) <= ind) break; if (l.trim()) body.push(l.trim()); }
+    const m = body.length === 1 && body[0].match(/^shard\s*:\s*\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]$/);
+    const vals = m ? m[1].split(",").map(x => Number(x.trim())) : [];
+    if (!m || vals.length !== N || vals.some((v, i) => v !== i + 1)) F(`the pg-shard matrix must be exactly "shard: [1, ..., ${N}]" (the N of --of)`);
+  }
+  if (shard.some(l => /^\s+(include|exclude)\s*:/.test(l))) F("the pg-shard matrix must not use include or exclude");
+  const sj = shard.join("\n");
+  if (!new RegExp(String.raw`pg-shard\.js check-shard\b[^\n]*(?:\n[^\n]*){0,6}?--shard \$\{\{ matrix\.shard \}\}[\s\S]{0,200}?--of ${N}(?![0-9])`).test(sj)) F(`job pg-shard must run pg-shard.js check-shard with --shard \${{ matrix.shard }} --of ${N} (an empty or failed filter then fails closed)`);
+  const jobIf = (b, want, name) => { const ifs = b.filter(l => /^    if\s*:/.test(l)); if (name === "postgres-integration" ? ifs.length !== 1 || ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want : ifs.length > 1 || (ifs.length && ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want)) F(`job ${name}: its job-level if must be exactly ${want}`); if (b.some(l => /^\s{6,}(?:-\s+)?if\s*:/.test(l))) F(`job ${name}: step-level if conditions are not allowed`); };
+  jobIf(shard, IF_SHARD, "pg-shard");
+  if (!agg) { F("job postgres-integration is missing"); return out; }
+  jobIf(agg, IF_AGG, "postgres-integration");
+  const ni = agg.findIndex(l => /^    needs\s*:/.test(l)); let needs = [];
+  if (ni >= 0) { const inline = agg[ni].replace(/^    needs\s*:/, "").trim(); if (inline) needs = inline.replace(/^\[|\]$/g, "").split(",").map(x => x.trim().replace(/^["']|["']$/g, "")); else for (const l of agg.slice(ni + 1)) { const m = l.match(/^      -\s*(\S+)\s*$/); if (!m) break; needs.push(m[1].replace(/^["']|["']$/g, "")); } }
+  if (needs.length !== 1 || needs[0] !== "pg-shard") F("job postgres-integration must need exactly pg-shard");
+  const aj = agg.join("\n");
+  if (!/needs\.pg-shard\.result\s*(?:\}\}\s*["']?)?\s*==?\s*["']?success\b/.test(aj)) F("job postgres-integration must check needs.pg-shard.result == 'success'");
+  if (!new RegExp(String.raw`pg-shard\.js verify\b[\s\S]{0,300}?--of ${N}(?![0-9])`).test(aj)) F(`job postgres-integration must run pg-shard.js verify --of ${N}`);
+  if (!/pg-shard\.js discover\b/.test(aj)) F("job postgres-integration must run pg-shard.js discover");
+  if (/\|\|/.test(aj)) F("job postgres-integration must not use ||");
+  if (/continue-on-error/.test(aj + sj)) F("continue-on-error is not allowed in the shard jobs");
   return out;
 }
 const SKIPS = [/\[(?:Fact|Theory|PostgresFact|PostgresTheory)\s*\(\s*Skip\s*=/g, /\bSkip\s*=\s*"/g, /\b(?:it|test|describe)\.(?:skip|todo|fixme|skipIf|runIf)\s*\(/g, /\b(?:xit|xdescribe)\s*\(/g, /\.only\s*\(/g,

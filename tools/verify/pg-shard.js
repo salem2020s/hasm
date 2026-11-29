@@ -3,10 +3,12 @@
 // The EXPECTED = { ... } block of .github/workflows/backend.yml stays the single source. Nothing here is hand-written per class.
 //   filter       --shard <i> --of <N>                 prints the VSTest filter of shard i (class-exact; shard 1 also runs SafetyGateTests)
 //   classes      --shard <i> --of <N>                 prints the classes of shard i, one per line
-//   check-shard  --shard <i> --of <N> --trx <f> --out <summary.json> --run-id <id> --sha <sha>   exact counts for exactly this shard's classes; writes the summary
-//   verify       --dir <d> --of <N> --run-id <id> --sha <sha>   aggregator: recomputes everything from the raw shard-<i>.trx files (the JSON is only compared, never trusted)
+//   check-shard  --shard <i> --of <N> --trx <f> --out <summary.json> --run-id <id> --attempt <n> --sha <sha>   exact counts for exactly this shard's classes; writes the summary
+//   verify       --dir <d> --of <N> --run-id <id> --attempt <n> --sha <sha>   aggregator: recomputes everything from the raw shard-<i>.trx files (the JSON is only compared, never trusted)
 //   discover     --list <f>                           whole-assembly discovery: the class set of `dotnet test --list-tests` must equal the registry plus SafetyGateTests; methods per class may not exceed the registry (theory cases are listed once, so exact counts come from the TRX)
-// Common option: --registry <file> (default .github/workflows/backend.yml). Every failure exits 1 (fail closed).
+// Common option: --registry <file> (default .github/workflows/backend.yml; refused when GITHUB_ACTIONS=true). Options are strict: only the documented ones, each exactly once; --run-id/--attempt numeric, --sha 40-hex.
+// A failing `$(pg-shard.js filter ...)` inside an argument does NOT fail a bash step; the safety net is check-shard (an empty filter runs foreign classes and fails closed) and the ci-guard rule that job pg-shard runs check-shard. B2 should also compute the filter in its own step under set -e and refuse an empty result.
+// Every failure exits 1 (fail closed).
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -73,15 +75,16 @@ function checkShard(trxText, registry, i, n) {
   if (i === 1 && !(byClass[SAFETY] && byClass[SAFETY].count > 0)) problems.push(`${SAFETY}: not executed in shard 1`);
   return problems;
 }
-function summarise(trxText, i, n, runId, sha) {
+function summarise(trxText, i, n, runId, sha, attempt) {
   const { byClass } = analyse(trxText); const classes = {};
   for (const [k, v] of Object.entries(byClass)) classes[k] = v.count;
-  return { shard: i, of: n, runId: String(runId), sha, classes };
+  return { shard: i, of: n, runId: String(runId), attempt: String(attempt), sha, classes };
 }
 
 /** Aggregator: <dir>/shard-<i>.json and <dir>/shard-<i>.trx for every i in 1..n. Everything is recomputed from the TRX; a summary that disagrees is a failure. */
-function verifyAll(dir, registry, n, runId, sha) {
-  const problems = []; const seen = {}; let total = 0;
+function verifyAll(dir, registry, n, runId, sha, attempt) {
+  const problems = [];
+  if (!/^\d+$/.test(String(runId)) || !/^[0-9a-f]{40}$/.test(String(sha)) || !/^\d+$/.test(String(attempt))) return ["verify requires a numeric --run-id, a 40-hex --sha and a numeric --attempt"]; const seen = {}; let total = 0;
   for (let i = 1; i <= n; i++) {
     const jf = path.join(dir, `shard-${i}.json`), tf = path.join(dir, `shard-${i}.trx`);
     if (!fs.existsSync(jf) || !fs.existsSync(tf)) { problems.push(`shard ${i}: summary or TRX missing`); continue; }
@@ -89,9 +92,10 @@ function verifyAll(dir, registry, n, runId, sha) {
     const trx = fs.readFileSync(tf, "utf8");
     if (sum.shard !== i || sum.of !== n) problems.push(`shard ${i}: summary says shard ${sum.shard} of ${sum.of}`);
     if (String(sum.runId) !== String(runId)) problems.push(`shard ${i}: summary run id ${sum.runId} is not the current run ${runId}`);
+    if (String(sum.attempt) !== String(attempt)) problems.push(`shard ${i}: summary attempt ${sum.attempt} is not the current attempt ${attempt}`);
     if (sum.sha !== sha) problems.push(`shard ${i}: summary SHA ${String(sum.sha).slice(0, 7)} is not the current SHA ${String(sha).slice(0, 7)}`);
     checkShard(trx, registry, i, n).forEach(p => problems.push(`shard ${i}: ${p}`));
-    const real = summarise(trx, i, n, runId, sha).classes;
+    const real = summarise(trx, i, n, runId, sha, attempt).classes;
     if (JSON.stringify(Object.entries(real).sort()) !== JSON.stringify(Object.entries(sum.classes || {}).sort())) problems.push(`shard ${i}: the summary disagrees with its TRX`);
     for (const [cls, c] of Object.entries(real)) {
       if (cls === SAFETY) continue;
@@ -130,25 +134,44 @@ function discover(listText, registry) {
 
 module.exports = { assign, shardClasses, filterFor, analyse, checkShard, summarise, verifyAll, discover, loadRegistry, PREFIX, SAFETY };
 
+/** Strict option parsing: only the documented options of the command, each exactly once, no positional arguments. */
+const OPTS = { filter: ["--shard", "--of"], classes: ["--shard", "--of"], "check-shard": ["--shard", "--of", "--trx", "--out", "--run-id", "--attempt", "--sha"], verify: ["--of", "--dir", "--run-id", "--attempt", "--sha"], discover: ["--list"] };
+function parseArgs(cmd, a, env = process.env) {
+  if (!(cmd in OPTS)) throw new Error("usage: pg-shard.js filter|classes|check-shard|verify|discover (see the file header)");
+  const allowed = [...OPTS[cmd], "--registry"]; const o = {};
+  for (let k = 0; k < a.length; k += 2) {
+    const key = a[k]; if (!allowed.includes(key)) throw new Error(`unknown or unexpected argument ${key}`);
+    if (key in o) throw new Error(`option ${key} given more than once`);
+    if (a[k + 1] === undefined || a[k + 1].startsWith("--")) throw new Error(`option ${key} needs a value`);
+    o[key] = a[k + 1];
+  }
+  if ("--registry" in o && env.GITHUB_ACTIONS === "true") throw new Error("--registry is not allowed in CI (the registry is always the workflow file)");
+  for (const k of OPTS[cmd]) if (!(k in o)) throw new Error(`missing ${k}`);
+  for (const k of ["--shard", "--of", "--run-id", "--attempt"]) if (k in o && !/^[1-9][0-9]*$/.test(o[k])) throw new Error(`${k} must be a positive integer`);
+  if ("--sha" in o && !/^[0-9a-f]{40}$/.test(o["--sha"])) throw new Error("--sha must be 40 lowercase hex characters");
+  return o;
+}
+module.exports.parseArgs = parseArgs;
+
 if (require.main === module) {
-  const [cmd, ...a] = process.argv.slice(2); const get = k => { const x = a.indexOf(k); return x >= 0 ? a[x + 1] : null; };
+  const [cmd, ...a] = process.argv.slice(2);
   const fail = ps => { console.error("::error::PostgreSQL shard verification FAILED:\n - " + ps.join("\n - ")); process.exit(1); };
   try {
-    const registry = loadRegistry(get("--registry") || ".github/workflows/backend.yml");
-    const i = Number(get("--shard")), n = Number(get("--of"));
+    const o = parseArgs(cmd, a); const registry = loadRegistry(o["--registry"] || ".github/workflows/backend.yml");
+    const i = Number(o["--shard"]), n = Number(o["--of"]);
     if (cmd === "filter") process.stdout.write(filterFor(registry, i, n));
     else if (cmd === "classes") console.log(shardClasses(registry, i, n).join("\n"));
     else if (cmd === "check-shard") {
-      const trx = fs.readFileSync(get("--trx"), "utf8"); const ps = checkShard(trx, registry, i, n);
+      const trx = fs.readFileSync(o["--trx"], "utf8"); const ps = checkShard(trx, registry, i, n);
       if (ps.length) fail(ps);
-      fs.writeFileSync(get("--out"), JSON.stringify(summarise(trx, i, n, get("--run-id"), get("--sha")), null, 1));
+      fs.writeFileSync(o["--out"], JSON.stringify(summarise(trx, i, n, o["--run-id"], o["--sha"], o["--attempt"]), null, 1));
       console.log(`shard ${i}/${n}: ${shardClasses(registry, i, n).length} classes executed with the registered counts, all Passed`);
     } else if (cmd === "verify") {
-      const ps = verifyAll(get("--dir"), registry, n, get("--run-id"), get("--sha")); if (ps.length) fail(ps);
+      const ps = verifyAll(o["--dir"], registry, n, o["--run-id"], o["--sha"], o["--attempt"]); if (ps.length) fail(ps);
       console.log(`all ${n} shards present once; every registered class executed exactly once with the registered count`);
-    } else if (cmd === "discover") {
-      const ps = discover(fs.readFileSync(get("--list"), "utf8"), registry); if (ps.length) fail(ps);
+    } else {
+      const ps = discover(fs.readFileSync(o["--list"], "utf8"), registry); if (ps.length) fail(ps);
       console.log("discovered tests equal the registry plus " + SAFETY);
-    } else { console.error("usage: pg-shard.js filter|classes|check-shard|verify|discover (see the file header)"); process.exit(2); }
+    }
   } catch (e) { fail([e.message]); }
 }
