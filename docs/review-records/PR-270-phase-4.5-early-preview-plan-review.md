@@ -1,7 +1,7 @@
 # Independent review record
 
 * **Pull request:** #270 (feature/4-5-early-preview-plan, documentation and roadmap note)
-* **Head SHA reviewed (full 40 characters):** 1b213b00b963867f38e1fe017510c837a9351c71
+* **Head SHA reviewed (full 40 characters):** 9d151ae16fe4dbd4b088e808b439bbc62a757a4b (delta confirmation, see the section at the end; the full-diff review was at 1b213b00b963867f38e1fe017510c837a9351c71)
 * **Reviewer context:** separate agent (independent reviewer subagent, model family Claude Opus, claude-opus-5-5), not the author's context. Prompt summary: review the FULL diff vs origin/main of PR #270 (Phase 4.5 early-preview sequencing plan, phases.js note, generated ROADMAP.md); check that no phase id, scope, prerequisite, acceptance or Definition of Done changes, that dependency claims match docs/ROADMAP.md (4.1-4.6) and docs/IDENTITY-INTEGRITY-PLAN.md, that no placeholder, bypass or shortcut is implied, that no accounting rule or architecture is invented beyond a labelled provisional proposal, that the two VM scenario claims are honest, and that the roadmap generator, check-docs and scan-secrets pass; report, do not fix, do not merge.
 * **Scope read:** full diff `origin/main...1b213b00` (docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md new, tools/roadmap/phases.js 4.5 notes field only, docs/ROADMAP.md one generated Notes line); phases.js entries 3.17, 4.0-4.7; ROADMAP.md 4.1 notes (D-240..D-247) and counting-hook acceptance lines (3.13); IDENTITY-INTEGRITY-PLAN.md decision headers; docs/WINDOWS-PREVIEW.md existence; src/desktop/src-tauri/tauri.conf.json (CSP connect-src, NSIS target); src/backend/Hasm.Admin existence.
 * **Checks run (commands and results):** `node tools/roadmap/generate.js --check` CHECK OK (42 phases, 115 ids); `node tools/verify/check-docs.js` exit 0; `node tools/verify/scan-secrets.js` exit 0 (all on the PR head). The phases.js diff changes only the last (notes) argument of P("4.5"): id, title, SRS reference, prerequisites ["4.1","4.4"], deliverables, acceptance, tests, database impact and risk are byte-identical; ROADMAP.md differs by the generated Notes line only.
@@ -14,3 +14,15 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** the owner request of 2026-11-29 itself (not in the repository's decision registers); suitability of the virtual service account for the split deployment model; anything about E1-E3 behaviour (not implemented).
 * **Verdict:** approve
+
+## Delta confirmation (head 9d151ae)
+
+Confirmation (same independent reviewer role, a separate subagent, not the author's context; model family Claude Opus, claude-opus-5-5; prompt: delta confirmation of 1b213b0..9d151ae, docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md, tools/roadmap/phases.js and generated docs/ROADMAP.md; verify MEDIUM-1, run the roadmap check, check-docs and scan-secrets, confirm nothing else in the roadmap changed). Checks run at 9d151ae: `node tools/roadmap/generate.js --check` CHECK OK (42 phases, 115 ids); `node tools/verify/check-docs.js` exit 0; `node tools/verify/scan-secrets.js` exit 0. The phases.js delta changes only the notes argument of P("4.5"); ROADMAP.md vs origin/main differs by the single generated 4.5 Notes line; prerequisites stay ["4.1","4.4"].
+
+Finding status:
+* MEDIUM-1 fixed: the roadmap note now says the deferred items stay behind "their prerequisites (4.1, 4.4; licensing is 4.2 scope and is not a 4.5 deliverable)"; E8 states licensing is 4.2 scope and not a 4.5 deliverable, no early slice contains it, and whether the 4.5 wizard needs licence activation (and so whether 4.2 is a missing 4.5 prerequisite) is reported to the owner as an open question instead of being settled; E6 names only 4.1 and 4.4 as its stated prerequisites. No new prerequisite or scope addition is implied.
+* LOW-3 fixed (E3 defines a compatible target as empty or with an applied migration set that is a prefix of the shipped set; credentials never logged or echoed). LOW-1 partly addressed (the header now commits to recording the owner request in the owner-decision register at the next handoff refresh; still not recorded). LOW-2 unchanged (E2 certificate binding vs E5); remains a recorded Low.
+
+New findings: one Low. DC-LOW-1: the roadmap note still begins "The wizard, licensing/Trial, ... stay at this position", which read literally places licensing at the 4.5 position; the parenthesis corrects it, but "licensing/Trial (Phase 4.2 scope)" or removing it from that list would be cleaner. No Critical, High or Medium.
+
+Delta verdict: approve.
