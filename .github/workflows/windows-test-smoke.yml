@@ -166,8 +166,11 @@ jobs:
           try {
             # A child pwsh with output redirected to files (the script itself also sends the API's output to files in WorkDir), so no runner pipe is held by a long-running child.
             # The HASM_SETUP_* variables reach the script through the inherited environment and are never printed.
-            $setupArgs = @('-NoProfile', '-File', (Join-Path $env:RUNNER_TEMP 'package\scripts\setup-test-environment.ps1'), '-PackageRoot', $env:PKG_ROOT, '-WorkDir', $work,
-              '-PgPort', $env:PG_PORT, '-PgAdminUser', 'postgres', '-ConfirmDisposable', '-PgLoopbackNoTls', '-PsqlPath', (Join-Path $env:PG_BIN 'psql.exe'), '-OpenSslPath', $env:OPENSSL_EXE)
+            # Start-Process joins the array with spaces WITHOUT quoting: every value that may contain a space (Program Files paths) is wrapped in double quotes here
+            # (unquoted, 'C:\Program Files\...' split into extra positional arguments and was bound to -PgHost).
+            function Q([string]$v) { '"' + $v + '"' }
+            $setupArgs = @('-NoProfile', '-File', (Q (Join-Path $env:RUNNER_TEMP 'package\scripts\setup-test-environment.ps1')), '-PackageRoot', (Q $env:PKG_ROOT), '-WorkDir', (Q $work),
+              '-PgPort', $env:PG_PORT, '-PgAdminUser', 'postgres', '-ConfirmDisposable', '-PgLoopbackNoTls', '-PsqlPath', (Q (Join-Path $env:PG_BIN 'psql.exe')), '-OpenSslPath', (Q $env:OPENSSL_EXE))
             $p = Start-Process -FilePath pwsh -ArgumentList $setupArgs -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
             if (-not $p.WaitForExit(600000)) { $p.Kill(); throw 'setup script did not finish within 10 minutes' }
             $code = $p.ExitCode
