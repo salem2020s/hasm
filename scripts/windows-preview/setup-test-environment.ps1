@@ -68,6 +68,7 @@ function Step([string]$Message) { Write-Host "[setup] $Message" }
 if (-not $ConfirmDisposable) { Fail 'refused: pass -ConfirmDisposable to assert that the PostgreSQL server is a disposable test server with no real data.' }
 if (-not (Test-PgPortAllowed $PgPort ([bool]$AllowPort5432))) { Fail "refused: PostgreSQL port $PgPort is not allowed (port 5432 needs -AllowPort5432; valid range 1-65535)." }
 if ($PgLoopbackNoTls -and -not (Test-LoopbackHost $PgHost)) { Fail '-PgLoopbackNoTls is allowed for loopback hosts only (localhost, 127.0.0.1, ::1).' }
+if ($WorkDir.Contains('%')) { Fail 'WorkDir must not contain a percent sign (the API start goes through cmd.exe, which would expand it).' }
 if (-not (Test-LoginName $AdminLogin)) { Fail 'AdminLogin must match [a-z][a-z0-9._-]{2,31}.' }
 if (-not (Test-SafeIdentifier $SystemDatabaseName)) { Fail 'SystemDatabaseName must match [a-z][a-z0-9_]{2,39}.' }
 if (-not (Test-SafeIdentifier $RuntimeRole)) { Fail 'RuntimeRole must match [a-z][a-z0-9_]{2,39}.' }
@@ -134,8 +135,8 @@ function Invoke-Tool([string]$Label, [string]$Exe, [string[]]$Arguments, [hashta
     $outTask = $p.StandardOutput.ReadToEndAsync(); $errTask = $p.StandardError.ReadToEndAsync()
     $p.WaitForExit()
     $out = $outTask.Result; $errText = $errTask.Result
-    # Diagnostics for disposable CI runs only: HASM_SETUP_SHOW_TOOL_OUTPUT=1 prints the failing tool's output (it may carry connection details; never set it on a real machine).
-    if ($p.ExitCode -ne 0 -and $env:HASM_SETUP_SHOW_TOOL_OUTPUT -eq '1') { Write-Host "--- $Label stdout/stderr (diagnostic) ---"; Write-Host $out; Write-Host $errText }
+    # Diagnostics for disposable CI runs only: HASM_SETUP_SHOW_TOOL_OUTPUT=1 prints the failing tool's output (it may carry connection details; honoured only inside GitHub Actions, where the runtime password is masked before any tool runs).
+    if ($p.ExitCode -ne 0 -and $env:HASM_SETUP_SHOW_TOOL_OUTPUT -eq '1' -and $env:GITHUB_ACTIONS -eq 'true') { Write-Host "--- $Label stdout/stderr (diagnostic) ---"; Write-Host $out; Write-Host $errText }
     if ($p.ExitCode -ne 0) { Fail "$Label failed with exit code $($p.ExitCode) (output suppressed; rerun the command by hand on the test machine to see it)." }
     return $out
   } finally { $p.Dispose() }
@@ -175,6 +176,7 @@ if (-not $StartBackendOnly) {
   $adminPw = Read-SecretInput 'HASM_SETUP_ADMIN_PASSWORD' "Choose the first administrator's password for '$AdminLogin' (14+ chars, not echoed)"
   if (-not (Test-AdminPasswordShape $adminPw)) { Fail 'the administrator password is too weak (14-128 characters, no whitespace, at least three of: lower, upper, digit, symbol).' }
   $runtimePw = New-RandomSecret 40
+  if ($env:HASM_SETUP_SHOW_TOOL_OUTPUT -eq '1' -and $env:GITHUB_ACTIONS -eq 'true') { Write-Host "::add-mask::$runtimePw" }   # diagnostics on a hosted runner must never reveal the generated password
 
   # ---- 3. runtime login role (least privilege). The password is random alphanumeric, so the SQL literal needs no escaping.
   Step "creating runtime login role '$RuntimeRole' (NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS)"
@@ -267,7 +269,7 @@ $apiFinal = $null
 # the API is the child of cmd.exe: record ITS pid (stop it with Stop-Process -Id <pid>)
 $apiPid = $api.Id
 for ($i = 0; $i -lt 20; $i++) {
-  $child = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($api.Id)" -ErrorAction SilentlyContinue)[0]
+  $child = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($api.Id)" -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'Hasm.Api.exe' })[0]
   if ($child) { $apiPid = $child.ProcessId; break }
   if ($api.HasExited) { break }
   Start-Sleep -Milliseconds 250

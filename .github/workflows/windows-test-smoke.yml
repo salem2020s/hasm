@@ -92,6 +92,20 @@ jobs:
         run: |
           . (Join-Path $env:SMOKE_OUT 'rec.ps1')
           try {
+            # The package carries the scripts of ITS commit. Overlay the scripts of THIS workflow's commit so fixes can be tested without rebuilding; the helper tests below and the
+            # setup step then use the SAME overlaid files. Each overlaid file's SHA-256 is recorded and compared with the package's SHA256SUMS.txt.
+            $sums = @{}
+            foreach ($line in (Get-Content (Join-Path $env:RUNNER_TEMP 'package\SHA256SUMS.txt'))) { $h, $f = $line -split '  ', 2; $sums[($f -replace '^\./', '')] = $h }
+            $differs = $false
+            foreach ($f in 'setup-test-environment.ps1', 'setup-helpers.ps1') {
+              $dst = Join-Path $env:RUNNER_TEMP "package\scripts\$f"
+              Copy-Item -LiteralPath (Join-Path 'scripts/windows-preview' $f) -Destination $dst -Force
+              $h = (Get-FileHash -Algorithm SHA256 -LiteralPath $dst).Hash.ToLowerInvariant()
+              $same = ($sums["scripts/$f"] -eq $h)
+              if (-not $same) { $differs = $true }
+              Rec "overlay $f" 'INFO' "sha256 $h; $(if ($same) { 'identical to the package copy' } else { 'DIFFERS from the package copy' })"
+            }
+            if ($differs) { Rec 'package scripts as shipped' 'NOT VERIFIED' 'the scripts exercised below come from the workflow commit, not from the package; the packaged copies were not run' }
             $t = Join-Path $env:RUNNER_TEMP 'helpertest'
             New-Item -ItemType Directory -Force -Path $t | Out-Null
             Copy-Item (Join-Path $env:RUNNER_TEMP 'package\scripts\setup-helpers.ps1') $t
@@ -172,9 +186,6 @@ jobs:
           HASM_SETUP_SHOW_TOOL_OUTPUT: "1"   # disposable CI only: print the failing tool's output (the runner masks the generated secrets)
         run: |
           . (Join-Path $env:SMOKE_OUT 'rec.ps1')
-          # The package carries the scripts of ITS commit; overlay the scripts of THIS workflow's commit so fixes can be tested without rebuilding (recorded in the result).
-          foreach ($f in 'setup-test-environment.ps1', 'setup-helpers.ps1') { Copy-Item -LiteralPath (Join-Path 'scripts/windows-preview' $f) -Destination (Join-Path $env:RUNNER_TEMP 'package\scripts') -Force }
-          Rec 'note' 'INFO' "setup scripts overlaid from workflow commit $env:GITHUB_SHA (the package's own copies were replaced for this run)"
           $work = Join-Path $env:RUNNER_TEMP 'HasmTest'
           $log = Join-Path $env:SMOKE_OUT 'setup.out.log'; $err = Join-Path $env:SMOKE_OUT 'setup.err.log'
           try {
@@ -186,7 +197,7 @@ jobs:
             $setupArgs = @('-NoProfile', '-File', (Q (Join-Path $env:RUNNER_TEMP 'package\scripts\setup-test-environment.ps1')), '-PackageRoot', (Q $env:PKG_ROOT), '-WorkDir', (Q $work),
               '-PgPort', $env:PG_PORT, '-PgAdminUser', 'hasm_createdb', '-PgRoleAdminUser', 'hasm_createrole', '-ConfirmDisposable', '-PgLoopbackNoTls', '-PsqlPath', (Q (Join-Path $env:PG_BIN 'psql.exe')), '-OpenSslPath', (Q $env:OPENSSL_EXE))
             $p = Start-Process -FilePath pwsh -ArgumentList $setupArgs -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
-            if (-not $p.WaitForExit(600000)) { $p.Kill(); throw 'setup script did not finish within 10 minutes' }
+            if (-not $p.WaitForExit(480000)) { $p.Kill(); throw 'setup script did not finish within 8 minutes (step limit is 10)' }
             $code = $p.ExitCode
             Get-Content $log | ForEach-Object { Write-Host $_ }
             if ($code -ne 0) { Get-Content $err | Select-Object -First 30 | ForEach-Object { Write-Host $_ }; throw "setup-test-environment.ps1 exit $code" }
