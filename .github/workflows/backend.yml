@@ -26,6 +26,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+          # NuGet package cache only (never build output). No packages.lock.json exists, so the key is the hash of every project file (docs/CI-CACHING.md).
+          cache: true
+          cache-dependency-path: |
+            src/backend/**/*.csproj
+            tests/**/*.csproj
       - name: Tax schema files match the deterministic generator (Phase 3.10)
         run: node tools/schema/company-0022-tax.cjs --check
       - name: Party-role schema files match the deterministic generator (Phase 3.9B)
@@ -119,6 +124,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+          # NuGet package cache only (never build output). No packages.lock.json exists, so the key is the hash of every project file (docs/CI-CACHING.md).
+          cache: true
+          cache-dependency-path: |
+            src/backend/**/*.csproj
+            tests/**/*.csproj
 
       - name: Create restricted test-only database roles
         run: |
