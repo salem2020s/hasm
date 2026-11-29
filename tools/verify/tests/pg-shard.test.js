@@ -102,8 +102,11 @@ test("registry loading fails closed on a duplicate key, an unparseable entry, a 
 });
 test("CLI: filter prints the same text as the library; a bad argument exits 1", () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hasm-cli-")), "b.yml"); fs.writeFileSync(f, smallYaml);
-  assert.strictEqual(execFileSync("node", [path.join(__dirname, "../pg-shard.js"), "filter", "--shard", "1", "--of", "2", "--registry", f], { encoding: "utf8" }), sh.filterFor(small, 1, 2));
-  assert.throws(() => execFileSync("node", [path.join(__dirname, "../pg-shard.js"), "filter", "--shard", "3", "--of", "2", "--registry", f], { stdio: "pipe" }));
+  // --registry is refused when GITHUB_ACTIONS=true (that is the rule under test elsewhere), so the child process must not inherit it from the hosted runner.
+  const env = { ...process.env }; delete env.GITHUB_ACTIONS;
+  assert.strictEqual(execFileSync("node", [path.join(__dirname, "../pg-shard.js"), "filter", "--shard", "1", "--of", "2", "--registry", f], { encoding: "utf8", env }), sh.filterFor(small, 1, 2));
+  assert.throws(() => execFileSync("node", [path.join(__dirname, "../pg-shard.js"), "filter", "--shard", "3", "--of", "2", "--registry", f], { stdio: "pipe", env }));
+  assert.throws(() => execFileSync("node", [path.join(__dirname, "../pg-shard.js"), "filter", "--shard", "1", "--of", "2", "--registry", f], { stdio: "pipe", env: { ...env, GITHUB_ACTIONS: "true" } }), /./);   // refused in CI
 });
 
 test("verify refuses missing or malformed run id, SHA and attempt (the binding cannot be disabled by omission)", () => {
