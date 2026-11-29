@@ -83,6 +83,8 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
         "constraint t_b9231a6b.k_851f3da2",
         "constraint t_c0e5f7b5.k_85514d93",
         "constraint t_f3158869.k_eb8d49c6",
+            $"constraint {CompanySchema.DocumentPhysicalEvent.Table}.{CompanySchema.DocumentPhysicalEvent.CkValues}",   // company 0044 (3.13-S3b): BETWEEN ranges and a key built with casts, re-printed after a restore
+        $"constraint {CompanySchema.DocumentPhysicalEventLine.Table}.{CompanySchema.DocumentPhysicalEventLine.CkValues}",
     ];
 
     [PostgresRoleFact]
