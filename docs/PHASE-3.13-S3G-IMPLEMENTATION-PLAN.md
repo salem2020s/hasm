@@ -1,6 +1,6 @@
 # Phase 3.13 S3d2 / S3g / S3h - implementation plan (planning only)
 
-Status: PLAN, documentation only. No migration, code or activation. Written 2026-11-29 on `origin/main` `1e9bf3e5`. Source: `docs/PHASE-3.13-D272-INVARIANT-DESIGN.md` (sections 5-6), D-272, D-273 (OQ-1..OQ-7 approved as recommended).
+Status: PLAN (written first) with the as-built outcome in D-274: migration 0045 (G0-G6, G7 excluded) is implemented, inert; no activation. Original status line: documentation only. Written 2026-11-29 on `origin/main` `1e9bf3e5`. Source: `docs/PHASE-3.13-D272-INVARIANT-DESIGN.md` (sections 5-6), D-272, D-273 (OQ-1..OQ-7 approved as recommended).
 
 ## Finding: S3d2 has no migration-free part
 `docs/PHASE-3.13.md` defines S3d2 as "pre-approval relation or reservation; a NEW company migration slice" (D-272 (4), (7)). The design maps it to **S3g (migration) + S3h (code)**. A no-migration S3d2 does not exist: the approval-time race cannot be refused without a relation that exists before approval. So nothing was implemented; S3d stays inert and nothing may be activated.
@@ -31,3 +31,6 @@ D-273 OQ-3 reads: "one mode per business flow by default, both modes only by an 
 Consequence: G7 is excluded. UPDATE (same day): the lead decided to proceed with G0-G6 only (design RR-8); migration 0045 was written without G7 (D-274); no object of it depends on G7 or on a mode default. G7 remains blocked on the owner answers above.
 
 Superseded sentence kept for the record: because a merged migration is permanent and the owner asked not to guess, the whole of 0045 (G0-G6 included) was first NOT written. G0-G6 do not depend on OQ-3, so they may proceed as a separate migration if the lead prefers, with G7 as a later additive migration (design RR-8). Also still [UNVERIFIED] for G5/G6: the item-master stock-item column and the exact reversal table (`CompanySchema.StockPostingReversal`).
+
+
+Activation condition added by the database-safety review (D-274 (7)): no production commercial type may be registered before S3h assigns roles at creation; S3h acceptance criteria also include the role-0 event gap (D-274 (2), review L3) and re-judging a changed item type (review L5).

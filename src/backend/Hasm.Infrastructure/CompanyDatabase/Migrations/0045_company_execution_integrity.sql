@@ -4,8 +4,9 @@
 -- dictionary: CompanySchema.ExecutionIntegrity.cs). Do not edit by hand: re-run the generator.
 --
 -- WHAT THIS IS: the DATABASE side of the invariant "every physically delivered quantity generates exactly one inventory movement" (D-273). NOTHING in the application writes a role, a type role or a line source yet
--- (slice 3.13-S3h wires them), so every document has PhysicalRole 0 and every guard below is INERT: each guard that concerns documents applies only when at least one participating document has a role other than 0
--- (a pair of role 0 documents, an event of a role 0 document and a role 0 approval behave exactly as before this migration). Company mode policy (G7, owner question OQ-3) is NOT part of this migration and nothing here
+-- (slice 3.13-S3h wires them), so every document has PhysicalRole 0 and the guards are INERT: the link, event line, event and approval guards apply only when at least one participating document has a role other than 0
+-- (a pair of role 0 documents, an event of a role 0 document and a role 0 approval behave exactly as before this migration); G6 (stock posting reversal) is NOT role-gated: it refuses whenever a physical event names the posting's stock document
+-- (no production event exists); a document of role 0 writes no type role row. Company mode policy (G7, owner question OQ-3) is NOT part of this migration and nothing here
 -- depends on a default mode.
 -- Roles: 0 none (orders, quotations, legacy), 1 invoice-like (executing when its mode is direct 1; COVERED by deliveries when its mode is separate 2), 2 delivery or receipt (separate mode only: a CHECK), 3 return.
 -- Executing = role 2, or role 1 with mode 1. Stock-bearing line = the item type of its item is goods (1).
@@ -44,15 +45,19 @@ CREATE TRIGGER r_b4732cc3 BEFORE INSERT OR UPDATE OR DELETE ON t_b26373bd FOR EA
 CREATE TRIGGER r_c0de8c93 BEFORE TRUNCATE ON t_b26373bd FOR EACH STATEMENT EXECUTE FUNCTION f_4899d82a();
 REVOKE ALL ON TABLE t_b26373bd FROM PUBLIC;
 
--- every document of a type carries the role of its type: the first document of a type fixes it (INSERT ... ON CONFLICT DO NOTHING waits for a concurrent first insert of the same type to commit or abort), later documents compare.
+-- every document with a role carries the role of its type: the first document with a role other than 0 fixes it (INSERT ... ON CONFLICT DO NOTHING waits for a concurrent first insert of the same type to commit or abort),
+-- later documents compare. A document with role 0 writes NOTHING here (so a type that never has a role stays out of the table and the migration stays inert); it is only refused when its type already has another role.
 -- A reader that cannot see the row (another isolation level) finds NULL and refuses: fail closed.
 CREATE FUNCTION f_1a9f1b60() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     trole smallint;
 BEGIN
-    INSERT INTO t_b26373bd (c_d710a72e, c_52910932) VALUES (NEW.c_56e38e95, NEW.c_5ac883b2) ON CONFLICT (c_d710a72e) DO NOTHING;
+    IF NEW.c_5ac883b2 <> 0 THEN
+        INSERT INTO t_b26373bd (c_d710a72e, c_52910932) VALUES (NEW.c_56e38e95, NEW.c_5ac883b2) ON CONFLICT (c_d710a72e) DO NOTHING;
+    END IF;
     SELECT t.c_52910932 INTO trole FROM t_b26373bd t WHERE t.c_d710a72e = NEW.c_56e38e95;
-    IF trole IS DISTINCT FROM NEW.c_5ac883b2 THEN RAISE EXCEPTION 'a document carries the physical role of its type'; END IF;
+    IF trole IS NOT NULL AND trole IS DISTINCT FROM NEW.c_5ac883b2 THEN RAISE EXCEPTION 'a document carries the physical role of its type'; END IF;
+    IF trole IS NULL AND NEW.c_5ac883b2 <> 0 THEN RAISE EXCEPTION 'the physical role of the type cannot be determined'; END IF;
     RETURN NEW;
 END;
 $$;

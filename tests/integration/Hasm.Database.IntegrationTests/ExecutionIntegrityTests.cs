@@ -5,6 +5,7 @@ using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Inventory;
 using Hasm.Infrastructure.Pricing;
+using Hasm.Infrastructure.SystemDatabase;
 using Npgsql;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
@@ -129,13 +130,12 @@ public abstract class ExecutionTestBase : CommercialDirectTestBase
 public class ExecutionIntegritySchemaTests : ExecutionTestBase
 {
     [PostgresFact]
-    public async Task A_service_created_document_has_role_0_and_the_first_document_of_its_type_records_the_type_role_nothing_else_is_written()
+    public async Task A_service_created_document_has_role_0_and_writes_no_type_role_no_line_source_nothing_at_all()
     {
         await Prepare0045();
         var doc = await Approved(1, 0);
         Assert.Equal((short)0, await Sql<short>($"SELECT {Role.PhysicalRole} FROM {CD.Table} WHERE {CD.Id} = '{doc.Id}'"));
-        Assert.Equal((short)0, await Sql<short>($"SELECT {TR.Role} FROM {TR.Table} WHERE {TR.DocType} = '{CommercialTestType.Name}'"));
-        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {TR.Table}"));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {TR.Table}"));   // a document of role 0 writes no type role: the migration leaves no trace until a role is assigned (activation condition of D-274)
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {LS.Table}"));
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {CD.Table} WHERE {Role.PhysicalRole} <> 0"));
     }
@@ -158,8 +158,12 @@ public class ExecutionIntegritySchemaTests : ExecutionTestBase
         Assert.Contains("role of its type", other.Message);
         Assert.Equal((null, ""), await Tx(InsertDoc("zz_role_a", mode: 2, role: 2)));
         Assert.Equal((short)2, await Sql<short>($"SELECT {TR.Role} FROM {TR.Table} WHERE {TR.DocType} = 'zz_role_a'"));
-        // a document that arrives with a role the type already fixed to 0 is refused as well
-        Assert.Equal(Guard, (await Tx(InsertDoc(CommercialTestType.Name, mode: 2, role: 2))).State);
+        // once a type has a role, a document of role 0 is refused too; a type that never had a role takes role 0 documents without a trace (and may get its first role later)
+        Assert.Equal(Guard, (await Tx(InsertDoc("zz_role_a", mode: 1, role: 0))).State);
+        Assert.Equal((null, ""), await Tx(InsertDoc("zz_role_c", mode: 1, role: 0)));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {TR.Table} WHERE {TR.DocType} = 'zz_role_c'"));
+        Assert.Equal((null, ""), await Tx(InsertDoc("zz_role_c", mode: 2, role: 2)));
+        Assert.Equal((short)2, await Sql<short>($"SELECT {TR.Role} FROM {TR.Table} WHERE {TR.DocType} = 'zz_role_c'"));
         // a role outside 0..3 is refused
         Assert.Equal(Check, (await Tx(InsertDoc("zz_role_b", mode: 1, role: 4))).State);
     }
@@ -172,12 +176,12 @@ public class ExecutionIntegritySchemaTests : ExecutionTestBase
     public async Task The_type_role_table_is_append_only_even_for_the_owner()
     {
         await Prepare0045();
-        await Approved(1, 0);
-        Assert.Equal(Guard, (await Tx($"UPDATE {TR.Table} SET {TR.Role} = 1")).State);
+        Assert.Equal((null, ""), await Tx($"INSERT INTO {TR.Table} ({TR.DocType}, {TR.Role}) VALUES ('{CommercialTestType.Name}', 1)"));
+        Assert.Equal(Guard, (await Tx($"UPDATE {TR.Table} SET {TR.Role} = 0")).State);
         Assert.Equal(Guard, (await Tx($"DELETE FROM {TR.Table}")).State);
         Assert.Equal(Guard, (await Tx($"TRUNCATE {TR.Table}")).State);
         Assert.Equal(Check, (await Tx($"INSERT INTO {TR.Table} ({TR.DocType}, {TR.Role}) VALUES ('zz_t', 7)")).State);
-        Assert.Equal(Unique, (await Tx($"INSERT INTO {TR.Table} ({TR.DocType}, {TR.Role}) VALUES ('{CommercialTestType.Name}', 0)")).State);
+        Assert.Equal(Unique, (await Tx($"INSERT INTO {TR.Table} ({TR.DocType}, {TR.Role}) VALUES ('{CommercialTestType.Name}', 1)")).State);
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {TR.Table}"));
     }
 
@@ -456,17 +460,19 @@ public class ExecutionIntegritySchemaTests : ExecutionTestBase
         await Prepare0045(effect: true);
         var doc = Ok(await Approve(await Submitted(lines: [(Item, Unit, 2m, W1)])));
         var stockId = await Sql<Guid>($"SELECT {PE.StockDocumentId} FROM {PE.Table} WHERE {PE.DocumentId} = '{doc.Id}'");
-        var reversal = Guid.NewGuid();
         string Insert(Guid posting) => $"INSERT INTO {SPR.Table} ({SPR.PostingId}, {SPR.CostOperationId}, {SPR.JournalAction}, {SPR.EffectiveDate}, {SPR.ReversedAtUtc}, {SPR.ReversedBy}, {SPR.Reason}) VALUES ('{posting}', gen_random_uuid(), 1, '2026-06-15', now(), '{Admin.Id}', 'test')";
         var postingId = await Sql<Guid>($"SELECT {CompanySchema.StockPosting.Id} FROM {CompanySchema.StockPosting.Table} WHERE {CompanySchema.StockPosting.DocumentId} = '{stockId}'");
         var r = await Tx(Insert(postingId));
         Assert.Equal(Guard, r.State);
         Assert.Contains("owned by a commercial document", r.Message);
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {SPR.Table}"));
-        // the service refuses as well and writes nothing
-        try { var result = await Posting.ReverseAsync(Admin.Id, Company.Id, stockId, new StockReverseInput("2026-06-16", "mistake")); Assert.False(result.IsOk); } catch (Exception) { /* a database refusal surfaces as an exception */ }
+        // the service path: refused before or by the database, and nothing is written (the exact refusal is pinned below)
+        string? refusal = null;
+        try { var result = await Posting.ReverseAsync(Admin.Id, Company.Id, stockId, new StockReverseInput("2026-06-16", "mistake")); if (result.IsOk) refusal = "reversed"; }
+        catch (PostgresException ex) { refusal = ex.MessageText; }
+        Assert.NotEqual("reversed", refusal);
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {SPR.Table}"));
-        _ = reversal;
+        Assert.True(await Sql<long>($"SELECT count(*) FROM {CompanySchema.StockPosting.Table} WHERE {CompanySchema.StockPosting.Id} = '{postingId}'") == 1);
     }
 }
 
@@ -569,16 +575,20 @@ public class ExecutionIntegrityRuntimeRoleTests : ExecutionTestBase
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {DL.Table}"));
         // an event line of the executing delivery: G1 reads and locks the document line; a partial quantity is the database's refusal, not a privilege failure
         var e = Guid.NewGuid();
+        PostgresException? refusedPartial = null;
         await using (var tx = await rt.BeginTransactionAsync())
         {
             foreach (var sql in new[] { EventSql(e, delivery.Id, 2, 1, await StockDoc(), 1), EventLineSql(e, 1, await LineId(delivery.Id, 1), "4") })
             {
                 await using var cmd = new NpgsqlCommand(sql, rt, tx);
                 try { await cmd.ExecuteNonQueryAsync(); }
-                catch (PostgresException ex) { Assert.Equal(Guard, ex.SqlState); Assert.Contains("whole quantity", ex.MessageText); break; }
+                catch (PostgresException ex) { refusedPartial = ex; break; }
             }
             await tx.RollbackAsync();
         }
+        Assert.NotNull(refusedPartial);                                                       // the partial event line MUST be refused, by the database's rule and never by a privilege
+        Assert.Equal(Guard, refusedPartial!.SqlState);
+        Assert.Contains("whole quantity", refusedPartial.MessageText);
         // a line source in a draft and its draft-replacement removal; no change, no truncation, and the type role table is insert-only
         var draft = Ok(await Docs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(CommercialTestType.Name, Branch, Party, "jod", Day, 1, null, "s3g-rt-draft-1", [new CommercialLineInput(Item, Unit, 2m, W1)])));
         var insert = $"INSERT INTO {LS.Table} ({LS.TargetDocumentId}, {LS.TargetLineNo}, {LS.SourceLineId}, {LS.Kind}, {LS.Quantity}, {LS.CreatedBy}, {LS.CreatedAtUtc}) VALUES ('{draft.Id}', 1, '{await LineId(order.Id, 1)}', 1, 2, '{Admin.Id}', now())";
@@ -593,4 +603,79 @@ public class ExecutionIntegrityRuntimeRoleTests : ExecutionTestBase
         // a role change through the role is refused by the database's own rule, never silently accepted
         Assert.Equal(Guard, await Try(rt, $"UPDATE {CD.Table} SET {Role.PhysicalRole} = 1 WHERE {CD.Id} = '{order.Id}'"));
     }
+}
+
+/// <summary>
+/// Phase 3.13 slice S3g, MIGRATION ON EXISTING DATA (design 6.4, plan step 5, review L-2): a company database at migration 0044 that already holds approved documents, a link and a (partial) event is migrated to 0045: every
+/// existing row keeps its meaning (role 0, derived quantities unchanged, no type role, nothing back-filled), the old behaviour of role 0 documents is unchanged, and the first NEW document of the same type with a role fixes the
+/// type's role while the old rows stay role 0. Disposable cluster only.
+/// </summary>
+public class ExecutionIntegrityExistingDataTests : ExecutionTestBase
+{
+    private List<MigrationScript>? scripts;
+    protected override IReadOnlyList<MigrationScript>? CompanyScripts => scripts ??= [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 44)];   // lazy (read during base construction); widened after the migration
+    /// <summary>The runtime-access check of this backend requires the two tables of the migration under test, so they exist EMPTY as placeholders while the old data is written; they are dropped again just before the migration (nothing writes to them).</summary>
+    protected override async Task OnCompanyProvisioned(CompanyRecord company)
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(company.PhysicalDatabaseName));
+        await conn.OpenAsync();
+        foreach (var table in new[] { TR.Table, LS.Table })
+        {
+            await using var create = new NpgsqlCommand($"CREATE TABLE {table} (placeholder integer)", conn);
+            await create.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgresFact]
+    public async Task Migrating_a_database_with_existing_documents_links_and_events_keeps_every_row_at_role_0_and_the_first_new_role_fixes_the_type()
+    {
+        await Prepare0045();
+        Assert.Equal(0L, await Sql<long>("SELECT count(*) FROM information_schema.columns WHERE column_name = '" + Role.PhysicalRole + "'"));   // really the pre-0045 schema (the two placeholder tables are empty shells)
+        var order = await Approved(1, 0, (Item, Unit, 10m));
+        var delivery = await Approved(2, 0, (Item, Unit, 10m));
+        var invoice = await Approved(1, 0, (Item, Unit, 10m));
+        Assert.Equal((null, ""), await Link(order, delivery, 1, "6"));
+        Assert.Equal((null, ""), await Link(delivery, invoice, 2, "6"));
+        // a partial event of a role-less document (accepted before 0045; stays untouched, no whole-line rule is applied to old rows)
+        var e = Guid.NewGuid();
+        Assert.Equal((null, ""), await Tx(EventSql(e, delivery.Id, 2, 1, await StockDoc(), 1), EventLineSql(e, 1, await LineId(delivery.Id, 1), "2.5")));
+        var before = await Fingerprint();
+
+        Assert.Equal((null, ""), await Tx($"DROP TABLE {TR.Table}", $"DROP TABLE {LS.Table}"));
+        var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Company.Id);
+        Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
+        Assert.Equal([45], outcome.Applied);
+        scripts!.Add(MigrationScript.LoadEmbeddedCompany().Single(s => s.Version == 45));   // the SAME list the resolver holds
+
+        // everything that existed is unchanged and every document is role 0; nothing is back-filled
+        Assert.Equal(before, await Fingerprint());
+        Assert.Equal(3L, await Sql<long>($"SELECT count(*) FROM {CD.Table} WHERE {Role.PhysicalRole} = 0"));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {CD.Table} WHERE {Role.PhysicalRole} <> 0"));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {TR.Table}"));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {LS.Table}"));
+        // the behaviour of role 0 documents is unchanged: more links within the old limits are accepted, the old over-fulfilment guard still refuses, a partial event line is still accepted
+        Assert.Equal((null, ""), await Link(order, invoice, 2, "1"));
+        Assert.Equal(Unique, (await Link(order, delivery, 1, "1")).State);   // the 0030 one-link-per-pair rule, not a new guard
+        var e2 = Guid.NewGuid();
+        var plain = await Approved(1, 0, (Item, Unit, 10m));
+        Assert.Equal((null, ""), await Tx(EventSql(e2, plain.Id, 1, 1, await StockDoc(), 1), EventLineSql(e2, 1, await LineId(plain.Id, 1), "3")));
+        // the first NEW document of the type with a role fixes the type's role; the old rows stay role 0 and are not executing; a role-0 document of the type is then refused
+        string Insert(int mode, int role) =>
+            $"INSERT INTO {CD.Table} ({CD.Id}, {CD.DocType}, {CD.BranchId}, {CD.PartyId}, {CD.Currency}, {CD.DocumentDate}, {CD.Mode}, {CD.Status}, {CD.IdempotencyKey}, {CD.PayloadHash}, {CD.Revision}, {CD.CreatedBy}, {CD.CreatedAtUtc}, {CD.UpdatedAtUtc}, {Role.PhysicalRole}) " +
+            $"VALUES (gen_random_uuid(), '{CommercialTestType.Name}', '{Branch}', '{Party}', 'JOD', '2026-06-15', {mode}, 1, 'old-{Guid.NewGuid():N}', '{new string('d', 64)}', 1, '{Admin.Id}', now(), now(), {role})";
+        Assert.Equal((null, ""), await Tx(Insert(2, 2)));
+        Assert.Equal((short)2, await Sql<short>($"SELECT {TR.Role} FROM {TR.Table} WHERE {TR.DocType} = '{CommercialTestType.Name}'"));
+        Assert.Equal(3L + 1L, await Sql<long>($"SELECT count(*) FROM {CD.Table} WHERE {Role.PhysicalRole} = 0"));   // the three old rows and the document approved above
+        Assert.Equal(Guard, (await Tx(Insert(1, 0))).State);
+        Assert.Equal(Guard, (await Tx(Insert(1, 1))).State);
+        // running the migrator again changes nothing
+        Assert.Equal(CompanyMigrationStatus.UpToDate, Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Company.Id).Status);
+    }
+
+    /// <summary>The derived quantities and row counts the migration must not change.</summary>
+    private async Task<string> Fingerprint() => string.Join("|",
+        await Sql<long>($"SELECT count(*) FROM {CD.Table}"), await Sql<long>($"SELECT count(*) FROM {CL.Table}"), await Sql<long>($"SELECT count(*) FROM {DL.Table}"),
+        await Sql<long>($"SELECT count(*) FROM {PE.Table}"), await Sql<long>($"SELECT count(*) FROM {PEL.Table}"),
+        await Sql<decimal>($"SELECT COALESCE(sum({DL.Quantity}) FILTER (WHERE {DL.Kind} = 1), 0) FROM {DL.Table}"), await Sql<decimal>($"SELECT COALESCE(sum({DL.Quantity}) FILTER (WHERE {DL.Kind} = 2), 0) FROM {DL.Table}"),
+        await Sql<decimal>($"SELECT COALESCE(sum({PEL.Quantity}), 0) FROM {PEL.Table}"), await Sql<long>($"SELECT count(*) FROM {CD.Table} WHERE {CD.Status} = 3"));
 }

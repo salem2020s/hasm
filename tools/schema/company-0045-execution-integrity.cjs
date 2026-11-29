@@ -28,15 +28,15 @@ const ext = (key) => { const v = EXISTING.get(key); if (!v) throw new Error("unk
 
 // NOTE (review L5 of PR 258): the trigger functions of the template are NOT SECURITY DEFINER and set no search_path; their unqualified relation names are safe only because the runtime role holds no CREATE and no
 // TEMP privilege (CompanyRuntimePrivileges reports a violation otherwise), so nothing in pg_temp or public can shadow them. This comment is outside the SQL template: the generated SQL is unchanged.
-// Notes: no trigger function is SECURITY DEFINER and none sets a search_path (see the note of company-0044-physical-event.cjs): safe because the runtime role holds no CREATE and no TEMP privilege.
 const TEMPLATE = `-- Migration ${MIGRATION}: execution integrity of commercial documents (Phase 3.13 slice S3g, guards G0 to G6 of docs/PHASE-3.13-D272-INVARIANT-DESIGN.md section 6.1). Forward-only and ADDITIVE: ONE new column with its guards on the
 -- commercial document table, TWO new tables, new guard functions and triggers on the link, physical event, event line and stock posting reversal tables; no existing function is dropped or replaced (the 0028, 0029, 0030, 0039
 -- and 0044 functions are untouched), no existing row is read or modified, nothing is seeded. Opaque physical names (D-029) generated deterministically by tools/schema/company-0045-execution-integrity.cjs (logical
 -- dictionary: CompanySchema.ExecutionIntegrity.cs). Do not edit by hand: re-run the generator.
 --
 -- WHAT THIS IS: the DATABASE side of the invariant "every physically delivered quantity generates exactly one inventory movement" (D-273). NOTHING in the application writes a role, a type role or a line source yet
--- (slice 3.13-S3h wires them), so every document has PhysicalRole 0 and every guard below is INERT: each guard that concerns documents applies only when at least one participating document has a role other than 0
--- (a pair of role 0 documents, an event of a role 0 document and a role 0 approval behave exactly as before this migration). Company mode policy (G7, owner question OQ-3) is NOT part of this migration and nothing here
+-- (slice 3.13-S3h wires them), so every document has PhysicalRole 0 and the guards are INERT: the link, event line, event and approval guards apply only when at least one participating document has a role other than 0
+-- (a pair of role 0 documents, an event of a role 0 document and a role 0 approval behave exactly as before this migration); G6 (stock posting reversal) is NOT role-gated: it refuses whenever a physical event names the posting's stock document
+-- (no production event exists); a document of role 0 writes no type role row. Company mode policy (G7, owner question OQ-3) is NOT part of this migration and nothing here
 -- depends on a default mode.
 -- Roles: 0 none (orders, quotations, legacy), 1 invoice-like (executing when its mode is direct 1; COVERED by deliveries when its mode is separate 2), 2 delivery or receipt (separate mode only: a CHECK), 3 return.
 -- Executing = role 2, or role 1 with mode 1. Stock-bearing line = the item type of its item is goods (1).
@@ -75,15 +75,19 @@ CREATE TRIGGER {{CommercialTypeRole.TrRow}} BEFORE INSERT OR UPDATE OR DELETE ON
 CREATE TRIGGER {{CommercialTypeRole.TrTruncate}} BEFORE TRUNCATE ON {{CommercialTypeRole}} FOR EACH STATEMENT EXECUTE FUNCTION {{CommercialTypeRole.FnGuard}}();
 REVOKE ALL ON TABLE {{CommercialTypeRole}} FROM PUBLIC;
 
--- every document of a type carries the role of its type: the first document of a type fixes it (INSERT ... ON CONFLICT DO NOTHING waits for a concurrent first insert of the same type to commit or abort), later documents compare.
+-- every document with a role carries the role of its type: the first document with a role other than 0 fixes it (INSERT ... ON CONFLICT DO NOTHING waits for a concurrent first insert of the same type to commit or abort),
+-- later documents compare. A document with role 0 writes NOTHING here (so a type that never has a role stays out of the table and the migration stays inert); it is only refused when its type already has another role.
 -- A reader that cannot see the row (another isolation level) finds NULL and refuses: fail closed.
 CREATE FUNCTION {{CommercialDocumentRole.FnTypeRole}}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     trole smallint;
 BEGIN
-    INSERT INTO {{CommercialTypeRole}} ({{CommercialTypeRole.DocType}}, {{CommercialTypeRole.Role}}) VALUES (NEW.[[CommercialDocument.DocType]], NEW.{{CommercialDocumentRole.PhysicalRole}}) ON CONFLICT ({{CommercialTypeRole.DocType}}) DO NOTHING;
+    IF NEW.{{CommercialDocumentRole.PhysicalRole}} <> 0 THEN
+        INSERT INTO {{CommercialTypeRole}} ({{CommercialTypeRole.DocType}}, {{CommercialTypeRole.Role}}) VALUES (NEW.[[CommercialDocument.DocType]], NEW.{{CommercialDocumentRole.PhysicalRole}}) ON CONFLICT ({{CommercialTypeRole.DocType}}) DO NOTHING;
+    END IF;
     SELECT t.{{CommercialTypeRole.Role}} INTO trole FROM {{CommercialTypeRole}} t WHERE t.{{CommercialTypeRole.DocType}} = NEW.[[CommercialDocument.DocType]];
-    IF trole IS DISTINCT FROM NEW.{{CommercialDocumentRole.PhysicalRole}} THEN RAISE EXCEPTION 'a document carries the physical role of its type'; END IF;
+    IF trole IS NOT NULL AND trole IS DISTINCT FROM NEW.{{CommercialDocumentRole.PhysicalRole}} THEN RAISE EXCEPTION 'a document carries the physical role of its type'; END IF;
+    IF trole IS NULL AND NEW.{{CommercialDocumentRole.PhysicalRole}} <> 0 THEN RAISE EXCEPTION 'the physical role of the type cannot be determined'; END IF;
     RETURN NEW;
 END;
 $$;
