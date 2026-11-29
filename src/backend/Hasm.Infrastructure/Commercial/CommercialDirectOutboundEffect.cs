@@ -25,7 +25,7 @@ namespace Hasm.Infrastructure.Commercial;
 /// <para>TEAM choices (D-271): one warehouse per document (an Issue document has one source warehouse; several warehouses are refused <c>multiple_warehouses_not_supported</c>, never split into several documents), event line quantities
 /// are the commercial line quantities in the line's own unit, the audit detail names the event key and ids but no amount.</para>
 /// </summary>
-public sealed class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
+public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
 {
     /// <summary>The counting-hook kind of the single S3 call site (D-215; which kinds count is open item O-4 and the registered counter is a no-op).</summary>
     public const string CountingKind = "commercial_direct_outbound";
@@ -37,8 +37,15 @@ public sealed class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
     private readonly TimeProvider clock;
     private readonly ICommercialPhysicalEffectRegistry self;
 
+    private readonly CommercialMode mode;
+
     public CommercialDirectOutboundEffect(string docType, CommercialStockAuthorityCheck authority, StockDocumentService stockDocuments, StockPostingService posting, IPostedBusinessTransactionCounter counter, TimeProvider clock)
+        : this(docType, authority, stockDocuments, posting, counter, clock, CommercialMode.Direct) { }
+
+    /// <summary>The shared body (S3d): <paramref name="mode"/> is the mode of the documents this effect executes; Direct is S3c (an invoice), Separate is S3d (a delivery, see <see cref="CommercialSeparateOutboundEffect"/>).</summary>
+    protected CommercialDirectOutboundEffect(string docType, CommercialStockAuthorityCheck authority, StockDocumentService stockDocuments, StockPostingService posting, IPostedBusinessTransactionCounter counter, TimeProvider clock, CommercialMode mode)
     {
+        this.mode = mode;
         ArgumentException.ThrowIfNullOrWhiteSpace(docType);
         DocType = docType;
         this.authority = authority ?? throw new ArgumentNullException(nameof(authority));
@@ -51,18 +58,22 @@ public sealed class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
 
     public string DocType { get; }
 
+    /// <summary>The answer for a document of the type but of the OTHER mode. S3c: no effect (a separate-mode invoice moves nothing). The delivery effect overrides it to refuse (S3d, D-272 (6)).</summary>
+    protected virtual PhysicalEffectResult OtherModeResult(CommercialDocumentView document) => PhysicalEffectResult.None;
+
     public async Task<PhysicalEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, Guid approver, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(work);
         ArgumentNullException.ThrowIfNull(document);
-        if (document.DocType != DocType || document.Mode != CommercialMode.Direct) return PhysicalEffectResult.None;   // a separate-mode document has its event at delivery (S3d)
+        if (document.DocType != DocType) return PhysicalEffectResult.None;
+        if (document.Mode != mode) return OtherModeResult(document);   // a document of the other mode has no effect here: a separate-mode invoice moves nothing, its event belongs to the delivery (S3d)
 
         var checkedAuthority = await authority.CheckAsync(work.CompanyId, document, approver, ct);
         if (!checkedAuthority.IsOk) return PhysicalEffectResult.Refused(checkedAuthority.Code!);
 
         var warehouseBranches = await WarehouseBranchesAsync(work, document, ct);
         var itemTypes = await ItemTypesAsync(work, document, ct);
-        var mapped = PhysicalLineMapping.MapOutbound(document, self, warehouseBranches, itemTypes);
+        var mapped = PhysicalLineMapping.MapOutbound(document, self, warehouseBranches, itemTypes, mode);
         if (mapped.IsRefused) return PhysicalEffectResult.Refused(mapped.Code!);
         var warehouse = mapped.Lines.Select(l => l.WarehouseId).Distinct().ToList();
         if (warehouse.Count != 1) return PhysicalEffectResult.Refused("multiple_warehouses_not_supported");
@@ -87,8 +98,8 @@ public sealed class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
 
         await InsertEventAsync(work, document, approver, key, posted, mapped.Lines, ct);
         await work.AppendAuditAsync(new AuditEventData(CommercialAuditEvents.PhysicalEventRecorded, ActorUserId: approver, SubjectId: document.Id,
-            Detail: $"physical event recorded key={key} kind=outbound mode=direct stock_document={posted.DocumentId:D} cost_operation={posted.CostOperationId:D} lines={mapped.Lines.Count}"), ct);
-        await counter.RecordOnceAsync(work, CountingKind, document.Id, ct);
+            Detail: $"physical event recorded key={key} kind=outbound mode={(mode == CommercialMode.Direct ? "direct" : "separate")} stock_document={posted.DocumentId:D} cost_operation={posted.CostOperationId:D} lines={mapped.Lines.Count}"), ct);
+        if (mode == CommercialMode.Direct) await counter.RecordOnceAsync(work, CountingKind, document.Id, ct);   // S3d (separate mode) has NO call site: which of a delivery and its invoice counts is O-4
         return PhysicalEffectResult.Ok(key);
     }
 
@@ -123,9 +134,9 @@ public sealed class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
         }
         var eventId = Guid.NewGuid();
         await using (var ins = new NpgsqlCommand($"INSERT INTO {PE.Table} ({PE.Id}, {PE.DocumentId}, {PE.Ordinal}, {PE.Kind}, {PE.Mode}, {PE.EventKey}, {PE.StockDocumentId}, {PE.CostOperationId}, {PE.LineCount}, {PE.CreatedBy}, {PE.CreatedAtUtc}) " +
-            "VALUES (@id, @d, 1, 1, 1, @key, @sd, @co, @n, @by, @now)", work.Connection, work.Transaction))
+            "VALUES (@id, @d, 1, 1, @mode, @key, @sd, @co, @n, @by, @now)", work.Connection, work.Transaction))
         {
-            ins.Parameters.AddWithValue("id", eventId); ins.Parameters.AddWithValue("d", document.Id); ins.Parameters.AddWithValue("key", key);
+            ins.Parameters.AddWithValue("id", eventId); ins.Parameters.AddWithValue("d", document.Id); ins.Parameters.AddWithValue("key", key); ins.Parameters.AddWithValue("mode", (short)mode);
             ins.Parameters.AddWithValue("sd", posted.DocumentId); ins.Parameters.AddWithValue("co", posted.CostOperationId); ins.Parameters.AddWithValue("n", lines.Count);
             ins.Parameters.AddWithValue("by", approver); ins.Parameters.AddWithValue("now", clock.GetUtcNow());
             await ins.ExecuteNonQueryAsync(ct);

@@ -14,8 +14,8 @@ public sealed record PhysicalMappingResult(IReadOnlyList<PhysicalIssueLine> Line
 }
 
 /// <summary>
-/// The pure line mapping of the physical track (S3a; no database, no clock, no write). Direct-mode OUTBOUND only (the Issue document of 3.13-S3c); the inbound mapping belongs to a later slice. Maps NOTHING (not a refusal) for a type without
-/// the physical flag (D-200: orders and quotes) and for mode Separate (the event is then created at delivery approval, S3d). Refusal codes, fail-closed, first offending line wins:
+/// The pure line mapping of the physical track (S3a; no database, no clock, no write). Outbound only (the Issue document of 3.13-S3c for a direct-mode invoice, of 3.13-S3d for a separate-mode delivery: <c>mode</c> is the mode the caller maps, Direct by default); the inbound mapping belongs to a later slice. Maps NOTHING (not a refusal) for a type without
+/// the physical flag (D-200: orders and quotes) and for a document of the other mode (a separate-mode invoice has no effect; its event belongs to the delivery, S3d). Refusal codes, fail-closed, first offending line wins:
 /// <c>lines_required</c>, <c>warehouse_required</c>, <c>quantity_must_be_positive</c>, <c>warehouse_not_in_branch</c> (also for a warehouse unknown to <paramref name="warehouseBranches"/>), <c>non_stock_item</c> (the item is a service: it has no physical effect, and skipping the line could let the document claim one it does not have) and
 /// <c>item_type_unknown</c> (the item is absent from <paramref name="itemTypes"/>: fail closed). Any refused line refuses the whole document. <paramref name="itemTypes"/> is the item master's <see cref="ItemType"/> per item (only Goods is stock-tracked, as in the costing service's <c>item_not_stockable</c>);
 /// S3c reads it in the same transaction as the authority check. Lot/serial/expiry tracking stays refused by the stock services (<c>tracked_item_not_supported_yet</c>). NOT handled here, by design (S3c): unit-to-base quantity-scale conversion, and the authority check answering Ok for a warehouse unknown to the company
@@ -23,13 +23,13 @@ public sealed record PhysicalMappingResult(IReadOnlyList<PhysicalIssueLine> Line
 /// </summary>
 public static class PhysicalLineMapping
 {
-    public static PhysicalMappingResult MapOutbound(CommercialDocumentView document, ICommercialPhysicalEffectRegistry registry, IReadOnlyDictionary<Guid, Guid> warehouseBranches, IReadOnlyDictionary<Guid, ItemType> itemTypes)
+    public static PhysicalMappingResult MapOutbound(CommercialDocumentView document, ICommercialPhysicalEffectRegistry registry, IReadOnlyDictionary<Guid, Guid> warehouseBranches, IReadOnlyDictionary<Guid, ItemType> itemTypes, CommercialMode mode = CommercialMode.Direct)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(warehouseBranches);
         ArgumentNullException.ThrowIfNull(itemTypes);
-        if (!registry.HasPhysicalEffect(document.DocType) || document.Mode != CommercialMode.Direct) return PhysicalMappingResult.None;
+        if (!registry.HasPhysicalEffect(document.DocType) || document.Mode != mode) return PhysicalMappingResult.None;
         if (document.Lines.Count == 0) return PhysicalMappingResult.Refused("lines_required");
         var lines = new List<PhysicalIssueLine>(document.Lines.Count);
         foreach (var l in document.Lines.OrderBy(x => x.LineNo))
