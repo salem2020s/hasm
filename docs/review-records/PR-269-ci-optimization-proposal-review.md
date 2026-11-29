@@ -1,7 +1,7 @@
 # Independent review record
 
 * **Pull request:** #269 (docs/ci-optimization-proposal, documentation-only design proposal)
-* **Head SHA reviewed (full 40 characters):** bd4c814ace25fc6ba76259c8dab4f63751d9f267 (second delta confirmation, see the last section; first delta confirmation at 9c921ef534a6c2860df2b106ecba76e1e95efa78; the full-diff review was at 692efed3b3f72c34debb9f59f3bb080533ff45ea)
+* **Head SHA reviewed (full 40 characters):** 4a3e6b2dfcbc840146196fe5aa377c1688d0dea2 (third delta confirmation, see the last section; second delta confirmation at bd4c814ace25fc6ba76259c8dab4f63751d9f267; first delta confirmation at 9c921ef534a6c2860df2b106ecba76e1e95efa78; the full-diff review was at 692efed3b3f72c34debb9f59f3bb080533ff45ea)
 * **Reviewer context:** separate agent (independent reviewer subagent, model family Claude Opus, claude-opus-5-5), not the author's context. Prompt summary: review the FULL diff vs origin/main of PR #269 (record-only head reuse in verify-head, PostgreSQL sharding with an aggregator) against the owner requirements (all tests mandatory and executed, isolated shards, strict registry-union verification, both elapsed and runner minutes measured with a stated before/after method, reuse only when code/dependencies/configuration/verification inputs are unchanged, no pending or false-green check names, protected files only by owner-approved dedicated PR, no Main CI reduction without merge-result equivalence); verify technical claims against backend.yml, verify-head.js, ci-guard.js, check-review-record.js; hunt for false-green or gate-bypass paths; report, do not fix, do not merge.
 * **Scope read:** full diff `origin/main...692efed3` (one file, docs/CI-OPTIMIZATION-PROPOSAL.md, 211 lines); on origin/main b3262ee: tools/verify/verify-head.js, ci-guard.js, check-review-record.js, pg-trx-check.js, .github/workflows/backend.yml (postgres-integration job and registry), backend-selfhosted.yml (registry use), verification.yml (base-copy guard), .github/required-checks.json, docs/CI-BASELINE.md (figures cited).
 * **Checks run (commands and results):** `node tools/verify/check-docs.js` exit 0; `node tools/verify/scan-secrets.js` exit 0; `node tools/roadmap/generate.js --check` CHECK OK (all on the PR head). Reconstructed the appendix prototype (record-delta.js, evaluateWithRecordDelta, the 12 listed tests with my own helpers and a two-check manifest) and ran `node --test`: 12/12 pass; an extra probe showed `isRecordOnlyDelta(parseRaw(""))` returns true. Code claims checked by reading: WEAKENERS `dotnet test ... --filter` is unconditional (no approval override) - confirmed; guard judged by the BASE copy on PRs (verification.yml) - confirmed; verify-head exact-head, Actions app id, skipped-never-counts - confirmed; check-review-record prefix match - confirmed; baseline numbers (28.0 min, 37/100, 834/2277, 36.6%) - match CI-BASELINE.md.
@@ -16,9 +16,9 @@
   * LOW-3 (4.1 aggregator): the aggregator trusts shard-written JSON summaries; artifact naming across re-run attempts (upload-artifact v4 names are immutable within a run) and binding of each summary to run id and head SHA are unspecified. Recommend uploading the TRX files and re-checking them in the aggregator. Open.
   * LOW-4 (3.2): check runs of a candidate can come from another PR containing the same commit with a different base (stacked PRs); pre-existing for exact-head too, but worth stating. LOW-5: always-on duration "about 0.8 min" differs from the 1.4 min Verification figure of CI-BASELINE.md. LOW-6: with `cancel-in-progress`, a record pushed before C's heavy run completes cancels it, so A1 then saves nothing; the savings estimate assumes completed runs. Open.
   * Positive: protected-file approvals, the two-PR order for the guard change, the CLAUDE.md gate-2 edit, keeping `postgres-integration` and required-checks.json unchanged, per-shard service containers (isolated databases), the `needs.pg-shard.result` check against skipped matrices, and the held `main` path filter with merge-result evidence are correctly stated.
-* **Blocker or High findings open:** none (HIGH-1 and HIGH-2 fixed; DC2-MEDIUM-1 is open at bd4c814 and blocks approval, see the last section)
+* **Blocker or High findings open:** none (HIGH-1, HIGH-2, DC-MEDIUM-1 and DC2-MEDIUM-1 fixed at 4a3e6b2; no Critical, High or Medium open, see the last section)
 * **NOT VERIFIED:** the author's own local prototype run (I ran a reconstruction with my own helpers, not the author's file); GitHub ruleset behaviour for skipped checks on this repository (no ruleset is configured); real shard timings and runner-minute figures (no CI run exists); hosted concurrency limits.
-* **Verdict:** request changes
+* **Verdict:** approve
 
 ## Delta confirmation (head 9c921ef)
 
@@ -52,3 +52,16 @@ New findings at bd4c814:
 * DC2-LOW-1: the 3.5 parenthesis still explains the fix "with `always()` and the explicit `needs.delta.result` test" while the expression now uses `!cancelled()`; align the wording.
 
 Delta verdict: request changes (DC2-MEDIUM-1 open; no Critical or High open).
+
+## Delta confirmation 3 (head 4a3e6b2)
+
+Confirmation (same independent reviewer role, a separate subagent, not the author's context; model family Claude Opus, claude-opus-5-5; prompt: coordinator's request to verify 30a82aa..4a3e6b2 independently, grep the whole proposal including the Appendix and test lists for residual path-exception language, check for new Critical/High/Medium). Scope read: `git diff 30a82aa 4a3e6b2` (only docs/CI-OPTIMIZATION-PROPOSAL.md, 3 lines) and a case-insensitive search of the whole proposal for `baseDeltaPaths`, "no heavy", "heavy-check path", "without heavy", "heavy path", "touch no path" and `always()`. Checks at 4a3e6b2: `node tools/verify/check-docs.js` exit 0, `node tools/verify/scan-secrets.js` exit 0.
+
+Status:
+* DC2-MEDIUM-1 fixed: (a) the 3.2 "base moved" edge case now says any movement of the base (any path) forces a full re-run; (b) the Appendix corrections drop `baseDeltaPaths` from the fetch-layer input, accept only `baseTested === baseNow` ("no path-based exception"; unknown or different refuses), and the test list replaces "base moved without heavy paths accepts" and "touching a heavy path refuses" with "base moved (any path) refuses". The search finds no residual path exception: the only remaining "no heavy job reads" phrase is the step-5 statement that a future allow-list needs its own owner-visible review, and the remaining `always()` occurrences are the aggregator's, which is correct there (it must run to fail on a failed or skipped shard and is guarded by the `needs.pg-shard.result == 'success'` test).
+* DC2-LOW-1 fixed (3.5 parenthesis now says `!cancelled()`).
+* Still recorded, not blocking: DC-LOW-2 (B_C source to be proven and tested in the A1 implementation PR); the corrected prototype is NOT VERIFIED until that PR runs it.
+
+New findings: none.
+
+Delta verdict: approve (no Critical, High or Medium open; DC-LOW-2 recorded for the implementation PR).
