@@ -54,7 +54,7 @@
 ## Second delta confirmation
 
 * **Pull request:** #271, second delta confirmation of the fixes of DC-M1 and DC-L1..L4 (26f5a5cb..26465a3a, one commit 26465a3a; no merge of `origin/main` in between).
-* **Head SHA reviewed (full 40 characters):** 26465a3abb5888e73d1849fd7065f3d15b62cdfa
+* **Head SHA of the second delta confirmation (full 40 characters):** 26465a3abb5888e73d1849fd7065f3d15b62cdfa (the merge-only confirmation below is bound to the later head)
 * **Reviewer context:** the same separate agent as both earlier reviews (Claude Opus 5.5, `claude-opus-5-5`, Opus family), not the author's context. Prompt summary: verify independently that DC-M1 is closed by repeating the mutation (a real INSERT into the event table in the new reader file AND in `DocumentLinkService` must now fail the guard), that the guard is stronger than before and no exemption is widened beyond the reader, that the Lows are closed, no new findings and no test count reduced; do not fix, do not merge. Own detached worktree at the exact head.
 * **Scope read:** `git diff 26f5a5cb 26465a3a` in full (6 files: `DocumentLinkService.cs`, new `PhysicalEventReader.cs`, `PhysicalEventSchemaDerivationTests.cs`, `docs/DECISIONS.md`, `docs/INTEGRATION-STATUS.md`, `docs/PHASE-3.13.md`).
 * **Checks run (commands and results):**
@@ -70,4 +70,19 @@
   * No new finding of any severity. No test count reduced; no protected file touched.
 * **Blocker or High findings open:** none (no Medium open; all Lows closed).
 * **NOT VERIFIED:** no PostgreSQL test executed by this reviewer; hosted CI on 26465a3a (checked by the coordinator, must be green on the merged head including "Verify all 1995"); `verify-head.js` not run; PR #273 not reviewed.
+* **Verdict:** approve
+
+## Merge-only confirmation
+
+* **Pull request:** #271, merge-only confirmation of the merge commit c6aa2683 (parents 6ce0e407 = the approved head 26465a3a plus the record-only commit, and e3b1c601 = `origin/main`), which resolved one conflict in `docs/DECISIONS.md` (the PR's D-272 row and main's D-273 row, both kept in order).
+* **Head SHA reviewed (full 40 characters):** c6aa268322dc272c00a4eab255e65df89362ab93
+* **Reviewer context:** the same separate agent as the earlier reviews (Claude Opus 5.5, `claude-opus-5-5`, Opus family), not the author's context. Prompt summary: confirm the merge is merge-only (main's changes plus the one conflict resolution), that no PR code, test, registry, guard exemption or review-relevant doc changed, and that the PR's code files are byte-identical to 26465a3a; do not fix, do not merge.
+* **Scope read:** `git diff c6aa2683^1 c6aa2683`, `git diff c6aa2683^2 c6aa2683`, `git diff 26465a3a c6aa2683 -- src tests .github`.
+* **Checks run (commands and results):**
+  * Every file changed against the PR parent (22 files) equals main's version, except the four files both sides touched (`backend.yml`, `DECISIONS.md`, `INTEGRATION-STATUS.md`, `PHASE-3.13.md`); in those, the PR-parent-to-merge changes are exactly main's lines (timeout 45 -> 70, D-273 row, OWNER-2026-11-29-CONSOLIDATED register row, the O-4 wording).
+  * For each of the 14 PR files, the change from the merge base 3e832fab to the PR parent equals the change from main to the merge, line for line: the PR's content is preserved unchanged.
+  * `git diff 26465a3a c6aa2683 -- src/backend/Hasm.Infrastructure/Commercial tests/unit tests/integration`: empty (the PR's code files, `PhysicalEventReader.cs` and the guard test with its exemption are byte-identical to the approved head); the other `src` differences are main's frontend and publish-profile files, identical to main. `backend.yml` differs from 26465a3a only by main's timeout change; title and `EXPECTED` still 1995. `DECISIONS.md` has D-272 and D-273 once each.
+* **Findings:** none. The merge is merge-only; the approval at 26465a3a carries over unchanged.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** hosted CI on c6aa2683 (checked by the coordinator; must be green on the exact head); `verify-head.js` not run; main's merged content (PRs 272, 273, 275, 276, 278) not reviewed here.
 * **Verdict:** approve
