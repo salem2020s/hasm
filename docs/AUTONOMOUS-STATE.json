@@ -3,8 +3,8 @@
   "updatedAt": "2026-11-29",
   "main": {
     "verifiedHead": null,
-    "head": "b1647f9111acd66528b8589a176b63c02a80becf",
-    "note": "End-of-session refresh 2026-11-29T19:03Z (after #275, #276, #278, #277), read from git and GitHub REST. main = b1647f9 (merge of #277); NOT VERIFIED green until Backend push run 46298038156 completes (in progress). Backend push runs: VERIFIED success on 7c65833 (46278045982), 2433ea4 (46288072875), c3dbf26 (46292516359); CANCELLED by newer merges on 943c86d, af8df26, b3262ee, ae2c0a5, 3e832fa, 4cdde90, bded4fc (46292510760), e3b1c60 (46296706821). Registry 1968 (1995 with #271); migrations unchanged (system next 0043, company next 0045); D-270, D-271, D-273 on main, D-272 only on the #271 branch, next free D-274. Authoritative handoff: docs/RESTART-HANDOFF.md (block LEAD-FINALIZE lists what the lead must fill in).",
+    "head": "29393712a0e7ffd5a8a9a935cf1a2c45f1fc9af1",
+    "note": "End-of-session final 2026-11-29T19:40Z: main = 2939371 (merge of #271, inert S3d); Backend push run 46301811384 pending, run for ff4e59f pending; b1647f9 run 46298038156 VERIFIED success. Registry 1995. D-272, D-273 on main; next free D-274. See docs/RESTART-HANDOFF.md (authoritative).",
     "latestVerifiedGreenBackend": "c3dbf26f"
   },
   "baseline": {
@@ -1058,7 +1058,7 @@
       "branch": "docs/state-after-273",
       "head": "see PR (this refresh)",
       "state": "end-of-session handoff refresh; Draft; docs only",
-      "nextAction": "lead fills LEAD-FINALIZE in docs/RESTART-HANDOFF.md, independent review of the final head, merge"
+      "nextAction": "independent review and merge of this refresh (docs-only); then the outgoing lead runs ready"
     }
   ],
   "inertPullRequests": [],
@@ -1324,11 +1324,6 @@
     ]
   },
   "leadFinalize": [
-    "PR 271 postgres-integration result on 9e15487 (run 46296941216) and merge or update",
-    "PR 279 delta review verdict and merge",
-    "main SHA and Backend result at end of session (b1647f9 run 46298038156 pending)",
-    "lead shutdown ordering",
-    "PR 274 review and merge",
-    "active runs and final first-parent chain"
+    "filled in docs/RESTART-HANDOFF.md section \"Outgoing-lead final facts\" at 2026-11-29T19:40Z"
   ]
 }
