@@ -34,7 +34,14 @@ public sealed partial class StockDocumentService
 
     private async Task<T> InWorkAsync<T>(CompanyAuditedWork work, string tag, Func<Task<T>> body, CancellationToken ct)
     {
-        await LockBranchChangesAsync(work, ct);                                         // first lock, outside the savepoint: a refusal never releases it
+        try { await LockBranchChangesAsync(work, ct); }                                 // first lock, outside the savepoint: rolling a savepoint back would release it
+        catch
+        {
+            // a failed lock statement (lock_timeout 55P03, deadlock 40P01, cancellation) leaves the ambient transaction aborted and there is no savepoint to roll back to:
+            // a caller that catches this and carries on would otherwise "commit" a transaction PostgreSQL silently rolled back (lost audit event, anchor ahead of the stream)
+            work.Poison();
+            throw;
+        }
         var savepoint = $"hasm_stockdoc_{tag}_inwork_" + Guid.NewGuid().ToString("N");  // unique, so nested or repeated calls in one transaction never clash
         var mark = work.ReceiptMark;
         var touchedMark = await work.TouchedMarkAsync(ct);

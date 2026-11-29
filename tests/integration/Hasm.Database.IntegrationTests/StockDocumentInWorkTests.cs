@@ -39,6 +39,15 @@ public abstract class StockDocumentInWorkBase : StockPostingTestBase
         return (r.Status, r.Code!);
     }
 
+    /// <summary>The stored columns the view omits (fiscal year, submitted/decided instants, audit detail text, number issue), with timestamps normalised to "set"/"null" and the document id to a token.</summary>
+    protected async Task<string> Columns(Guid id)
+    {
+        var doc = await Sql<string>($"SELECT concat_ws('|', {SD.FiscalYearId}::text, ({SD.SubmittedAtUtc} IS NOT NULL)::text, ({SD.DecidedAtUtc} IS NOT NULL)::text) FROM {SD.Table} WHERE {SD.Id} = '{id}'");
+        var audit = await Sql<string>($"SELECT coalesce(string_agg(replace(coalesce({Audit_.Detail}, ''), '{id}', '<doc>'), ';' ORDER BY {Audit_.Seq}), '') FROM {Audit_.Table} WHERE {Audit_.SubjectId} = '{id}'");
+        var num = await Sql<string>($"SELECT coalesce(string_agg(concat_ws('|', {NI.DocType}, {NI.FiscalYearId}::text), ';'), '') FROM {NI.Table} WHERE {NI.DocumentId} = '{id}'");
+        return $"{doc}#{audit}#{num}";
+    }
+
     protected static string Shape(StockDocumentView d) => System.Text.Json.JsonSerializer.Serialize(new
     {
         d.DocType, d.Status, d.Revision, d.BranchId, d.SourceWarehouseId, d.TargetWarehouseId, d.DocumentDate, d.Reference, d.Notes, d.CreatedBy, d.SubmittedBy, d.DecidedBy,
@@ -71,6 +80,7 @@ public class StockDocumentInWorkTests : StockDocumentInWorkBase
         });
 
         Assert.Equal(Shape(a1), Shape(a2));
+        Assert.Equal(await Columns(a1.Id), await Columns(a2.Id));                                                   // the stored rows too: fiscal year, decision/submission instants, audit detail, number issue
         Assert.Equal((2, 3), (a2.Lines.Count, a2.Events.Count));
         Assert.Equal("SR-2026-000001", a1.Number);
         Assert.Equal("SR-2026-000002", a2.Number);                                                                  // the next number of the SAME sequence
@@ -288,6 +298,8 @@ public class StockDocumentInWorkConcurrencyTests : StockDocumentInWorkBase
 public class StockInWorkLockOrderTests : StockDocumentInWorkBase
 {
     /// <summary>
+    /// SCOPE NOTE: every participant here takes the SAME global advisory lock FIRST, so this test serialises by construction: it shows only that the CORRECT order works. It does NOT reproduce the inverted-order hazard and
+    /// involves no commercial row lock; that pin (a commercial row lock taken before the advisory lock) belongs to S3c (<c>CommercialApprovalLockOrderTests</c>) and is NOT covered here.
     /// The documented lock order (branch advisory lock, then row locks, then audit last): a caller that takes the advisory lock FIRST and then a row lock of its own, running the in-work entries, against concurrent
     /// public stock posting, public approvals and a concurrent warehouse (branch-structure) change, many iterations: no PostgreSQL deadlock (40P01), every operation completes or is cleanly refused.
     /// </summary>
@@ -339,6 +351,97 @@ public class StockInWorkLockOrderTests : StockDocumentInWorkBase
         Assert.True(failures.Count == 0, "unexpected failures: " + string.Join(" | ", failures.Select(f => f is PostgresException p ? $"{p.SqlState} {p.MessageText}" : f.GetType().Name + ": " + f.Message)));
         Assert.Equal(0, failures.OfType<PostgresException>().Count(p => p.SqlState == "40P01"));
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+        await AssertBusinessAuditSound();
+    }
+}
+
+
+/// <summary>
+/// H-1 of the review of PR 256: the branch advisory lock of an in-work entry is taken OUTSIDE its savepoint. A failure of that statement (lock_timeout 55P03, deadlock 40P01, cancellation) aborts the caller's ambient
+/// transaction with no savepoint to roll back to; a caller that catches the error and carries on must NOT be able to commit (PostgreSQL would silently roll back the transaction, losing the caller's audit event
+/// while the checkpoint is anchored ahead of the stream). The work is poisoned, the commit refuses, nothing is anchored and the next mutation works.
+/// </summary>
+public class StockDocumentInWorkLockFailureTests : StockDocumentInWorkBase
+{
+    private async Task<NpgsqlConnection> HoldBranchLockAsync()
+    {
+        var holder = await Resolver.OpenAsync(Company.Id);
+        var htx = await holder.BeginTransactionAsync();
+        await using var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", holder, htx);
+        lk.Parameters.AddWithValue("a", CompanyBranchService.LockKey1); lk.Parameters.AddWithValue("b", CompanyBranchService.LockKey2);
+        await lk.ExecuteNonQueryAsync();
+        return holder;                                                                                              // the open transaction holds the lock until the connection is disposed
+    }
+
+    private async Task AssertLockFailureCannotCommit(Func<CompanyAuditedWork, Task> entry)
+    {
+        var before = await Sql<long>($"SELECT count(*) FROM {Audit_.Table}");
+        var everything = await Everything();
+        string? code = null;
+        await using (await HoldBranchLockAsync())
+        {
+            var e = await Assert.ThrowsAsync<AuditIntegrityException>(() => Tx.ExecuteAsync(Company.Id, async work =>
+            {
+                await work.AppendAuditAsync(new AuditEventData(1999, ActorUserId: Admin.Id, Detail: "caller work before"));
+                await using (var t = new NpgsqlCommand("SET LOCAL lock_timeout = '200ms'", work.Connection, work.Transaction)) await t.ExecuteNonQueryAsync();
+                var inner = await Assert.ThrowsAsync<PostgresException>(() => entry(work));
+                Assert.Equal("55P03", inner.SqlState);
+                code = work.PoisonCode;
+                // the caller swallows the error and carries on
+            }));
+            Assert.NotNull(code);
+            Assert.NotNull(e.Message);
+        }
+        Assert.Equal(before, await Sql<long>($"SELECT count(*) FROM {Audit_.Table}"));                              // nothing committed, the caller's event included
+        Assert.Equal(everything, await Everything());
+        await AssertBusinessAuditSound();                                                                           // and the anchor is not ahead of the stream
+    }
+
+    [PostgresFact]
+    public async Task A_failed_branch_lock_of_CreateInWork_caught_by_the_caller_poisons_the_work_and_the_commit_refuses()
+    {
+        await PreparePosting();
+        await AssertLockFailureCannotCommit(w => Docs.CreateInWorkAsync(w, Admin.Id, Receipt(W1, "2026-03-10")));
+        Ok(await Docs.CreateAsync(Admin.Id, Company.Id, Receipt(W1, "2026-03-10")));                                // the next mutation is not blocked
+    }
+
+    [PostgresFact]
+    public async Task A_failed_branch_lock_of_SubmitInWork_caught_by_the_caller_poisons_the_work_and_the_commit_refuses()
+    {
+        await PreparePosting();
+        var d = await Draft(Receipt(W1, "2026-03-10"));
+        await AssertLockFailureCannotCommit(w => Docs.SubmitInWorkAsync(w, Admin.Id, d.Id, d.Revision));
+        Ok(await Docs.SubmitAsync(Admin.Id, Company.Id, d.Id, d.Revision));
+    }
+
+    [PostgresFact]
+    public async Task A_failed_branch_lock_of_ApproveInWork_caught_by_the_caller_poisons_the_work_and_the_commit_refuses()
+    {
+        await PreparePosting();
+        var approver = await Approver();
+        var s = (await Submitted(Admin, Receipt(W1, "2026-03-10"))).Doc;
+        await AssertLockFailureCannotCommit(w => Docs.ApproveInWorkAsync(w, approver.Id, s.Id, s.Revision));
+        Assert.Equal("SR-2026-000001", Ok(await Docs.ApproveAsync(approver.Id, Company.Id, s.Id, s.Revision)).Number);
+    }
+
+    /// <summary>Control: <c>PostInWorkAsync</c> takes its locks INSIDE its savepoint, so the same failure is rolled back to the savepoint, the caller may carry on and commit its own work.</summary>
+    [PostgresFact]
+    public async Task Control_PostInWork_takes_its_lock_inside_the_savepoint_so_a_caught_lock_failure_leaves_the_caller_able_to_commit()
+    {
+        await PreparePosting();
+        var approved = await Approved(Receipt(W1, "2026-03-10", L(Fifo, Pcs, 1)));
+        var before = await Sql<long>($"SELECT count(*) FROM {Audit_.Table}");
+        await using (await HoldBranchLockAsync())
+        {
+            await Tx.ExecuteAsync(Company.Id, async work =>
+            {
+                await work.AppendAuditAsync(new AuditEventData(1999, ActorUserId: Admin.Id, Detail: "caller work before"));
+                await using (var t = new NpgsqlCommand("SET LOCAL lock_timeout = '200ms'", work.Connection, work.Transaction)) await t.ExecuteNonQueryAsync();
+                await Assert.ThrowsAnyAsync<Exception>(() => Posting.PostInWorkAsync(work, Admin.Id, approved.Id, approved.Revision, Amounts(10m)));
+                Assert.Null(work.PoisonCode);
+            });
+        }
+        Assert.Equal(before + 1, await Sql<long>($"SELECT count(*) FROM {Audit_.Table}"));                          // only the caller's own event
         await AssertBusinessAuditSound();
     }
 }
