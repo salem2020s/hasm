@@ -4,7 +4,7 @@ namespace Hasm.Infrastructure.Commercial;
 
 /// <summary>
 /// The physical-track seam of a commercial document type (Phase 3.13 slice S3a, docs/PHASE-3.13.md "S3 breakdown"): what a document of this type does to stock when it is approved in direct mode. S3a delivers the CONTRACT ONLY:
-/// nothing calls it (<c>CommercialDocumentService.ApproveAsync</c> is untouched), production registers no implementation, and the registry below therefore answers "no physical effect" for every type (D-200: quotes and orders never
+/// <c>CommercialDocumentService.ApproveAsync</c> calls it from ONE guarded site (3.13-S3c) and only for a type registered WITH an effect; production registers no implementation, and the registry below therefore answers "no physical effect" for every type (D-200: quotes and orders never
 /// have one). The first implementation arrives with 3.13-S3c, wired through this seam in the TEST composition only.
 /// </summary>
 public interface ICommercialPhysicalEffect
@@ -23,6 +23,8 @@ public interface ICommercialPhysicalEffect
 public sealed record PhysicalEffectResult(bool IsOk, string? Code, string? EventKey)
 {
     public static PhysicalEffectResult Ok(string eventKey) => new(true, null, eventKey);
+    /// <summary>Success with NO physical effect for this document (for example a separate-mode document of a flagged type): nothing was written and there is no event key.</summary>
+    public static PhysicalEffectResult None { get; } = new(true, null, null);
     public static PhysicalEffectResult Refused(string code) => new(false, code, null);
 }
 

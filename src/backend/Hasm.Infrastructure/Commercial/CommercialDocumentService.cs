@@ -30,7 +30,7 @@ namespace Hasm.Infrastructure.Commercial;
 /// Nothing is ever removed (a draft's lines are replaced only while it is a draft, by PostgreSQL's guard). Creation is idempotent per (document type, creator, key); a key reused with another payload is refused.
 /// S1a carries no price, tax, cost, approval, numbering, stock or ledger effect (docs/PHASE-3.13.md).
 /// </summary>
-public sealed partial class CommercialDocumentService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock, ICommercialDocumentTypeRegistry types, PricingConfigService pricing, TaxConfigService taxes)
+public sealed partial class CommercialDocumentService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock, ICommercialDocumentTypeRegistry types, PricingConfigService pricing, TaxConfigService taxes, ICommercialPhysicalEffectRegistry? physical = null)
 {
     private sealed class Abort(ConfigStatus status, string code, IReadOnlyList<FieldError>? fields = null, long? currentRevision = null) : Exception(code)
     {
@@ -292,11 +292,12 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
     // ================================================================================================================ update and transitions
 
     private async Task<ConfigResult<CommercialDocumentView>> Transition(Guid actor, Guid companyId, Guid id, long? expectedRevision,
-        Func<CompanyAuditedWork, CommercialDocumentView, Task> change, CancellationToken ct)
+        Func<CompanyAuditedWork, CommercialDocumentView, Task> change, CancellationToken ct, Func<CompanyAuditedWork, Task>? lockFirst = null)
     {
         if (expectedRevision is null) return ConfigResult<CommercialDocumentView>.Fail(ConfigStatus.PreconditionRequired, "precondition_required");
         var r = await Mutate(companyId, async work =>
         {
+            if (lockFirst is not null) await lockFirst(work);   // S3c: only an approval of a type WITH a physical effect; every other transition keeps its order
             var cur = await LoadAsync(work.Connection, work.Transaction, id, true, true, ct) ?? throw new Abort(ConfigStatus.NotFound, "commercial_document_not_found");
             if (cur.Revision != expectedRevision) throw new Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, cur.Revision);
             await change(work, cur);
@@ -501,7 +502,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
     /// <summary>
     /// Submitted to approved by an INDEPENDENT approver (never the creator, the last editor or the submitter: <c>approver_not_independent</c>), bound to the exact revision (If-Match). In ONE transaction: the document date must
     /// lie in an OPEN fiscal period; the document is priced and taxed AGAIN by the server and must produce exactly the fingerprint recorded at submit (otherwise <c>pricing_changed</c> and nothing changes); the official number is
-    /// issued at the FIRST approval (kept through re-approval, D-050); the quote is sealed. Approval creates no stock movement and no ledger entry (later slices).
+    /// issued at the FIRST approval (kept through re-approval, D-050); the quote is sealed. Approval creates no stock movement and no ledger entry, EXCEPT for a document type registered with a physical effect (3.13-S3c: the direct-mode stock issue, in this same transaction; production registers none).
     /// </summary>
     public Task<ConfigResult<CommercialDocumentView>> ApproveAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, CancellationToken ct = default, IReadOnlySet<Guid>? approverRoles = null) =>
         Transition(actor, companyId, id, expectedRevision, async (work, cur) =>
@@ -548,7 +549,33 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
                 await upd.ExecuteNonQueryAsync(ct);
             }
             await AppendEventAsync(work, cur.Id, CommercialEventKind.Approved, CommercialStatus.Submitted, CommercialStatus.Approved, cur.Revision + 1, actor, null, CommercialAuditEvents.Approved, $"commercial document approved r{cur.Revision + 1} number={number}", ct);
-        }, ct);
+            // 3.13-S3c, the ONE call site of the physical track: only a type registered WITH a physical effect (production registers none, so this line is never reached there). The effect runs in THIS transaction
+            // after the document is approved (the S3b guard needs the approved status), and a refusal or an exception aborts the whole approval: no approval, number, stock, cost or event survives.
+            if (physical?.EffectOf(cur.DocType) is { } effect)
+            {
+                var applied = await effect.ApplyAsync(work, cur, actor, ct);
+                if (!applied.IsOk) throw new Abort(applied.Code == "stock_authority_missing" ? ConfigStatus.Forbidden : ConfigStatus.Conflict, applied.Code ?? "physical_effect_refused");
+            }
+        }, ct, physical is { PhysicalTypes.Count: > 0 } ? work => LockBranchFirstForPhysicalTypeAsync(work, id, ct) : null);
+
+    /// <summary>
+    /// Lock order of a document type WITH a physical effect (docs/PHASE-3.13.md "Lock order"): the company's branch advisory lock FIRST (the lock every stock posting and branch change takes first), THEN the commercial row lock,
+    /// then the stock document and position rows, the audit stream last. The type is read WITHOUT a lock (a document's type never changes). A type without a physical effect takes no advisory lock here and keeps its order.
+    /// </summary>
+    private async Task LockBranchFirstForPhysicalTypeAsync(CompanyAuditedWork work, Guid id, CancellationToken ct)
+    {
+        string? type;
+        await using (var q = new NpgsqlCommand($"SELECT {CD.DocType} FROM {CD.Table} WHERE {CD.Id} = @id", work.Connection, work.Transaction))
+        {
+            q.Parameters.AddWithValue("id", id);
+            type = await q.ExecuteScalarAsync(ct) as string;
+        }
+        if (type is null || !physical!.HasPhysicalEffect(type)) return;
+        await using var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", work.Connection, work.Transaction);
+        lk.Parameters.AddWithValue("a", CompanyBranchService.LockKey1);
+        lk.Parameters.AddWithValue("b", CompanyBranchService.LockKey2);
+        await lk.ExecuteNonQueryAsync(ct);
+    }
 
     /// <summary>
     /// Submitted to rejected with a mandatory reason; the submitter's independence rule is the same as for approval. When a policy governs the revision, the rejection is a decision on the FIRST OPEN stage: a stage

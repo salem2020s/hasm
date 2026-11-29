@@ -110,14 +110,14 @@ public class PhysicalEventSchemaDerivationTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
         Assert.NotNull(dir);
-        var allowed = new[] { "CompanySchema.PhysicalEvent.cs", "CompanyRuntimePrivileges.cs" };   // the generated dictionary and the grant list
+        var allowed = new[] { "CompanySchema.PhysicalEvent.cs", "CompanyRuntimePrivileges.cs", "CommercialDirectOutboundEffect.cs" };   // the generated dictionary, the grant list and (3.13-S3c) the ONE writer: the direct-mode outbound effect, registered by a test composition only
         var offenders = Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src", "backend"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && !allowed.Contains(Path.GetFileName(f)))
             .Where(f => File.ReadAllText(f).Contains("DocumentPhysicalEvent", StringComparison.Ordinal) || File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal))
             .Select(f => Path.GetFileName(f)).Where(n => n != "CommercialDocumentModel.cs").ToList();
         Assert.Empty(offenders);
-        // the audit constant is declared but written by nobody
+        // the audit constant is declared and written only by the S3c effect (3.13-S3c; S3d and S3e will add their own writers here)
         Assert.DoesNotContain(Directory.EnumerateFiles(Path.Combine(dir.FullName, "src", "backend"), "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.EndsWith("CommercialDocumentModel.cs", StringComparison.Ordinal)), f => File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal));
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.EndsWith("CommercialDocumentModel.cs", StringComparison.Ordinal) && !f.EndsWith("CommercialDirectOutboundEffect.cs", StringComparison.Ordinal)), f => File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal));
     }
 }
