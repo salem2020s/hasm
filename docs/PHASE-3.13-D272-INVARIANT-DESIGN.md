@@ -238,6 +238,8 @@ No production document type may be given a physical role other than 0 or a physi
 
 ## 7. Owner questions (business workflow; ready to paste into the consolidated owner package)
 
+> **ANSWERED by the owner on 2026-11-29 (D-273, `docs/INTEGRATION-STATUS.md` register entry OWNER-2026-11-29-CONSOLIDATED): OQ-1 to OQ-7 are approved as recommended in the table below, with OQ-3 as: one mode per business flow by default, both modes only by an explicit audited company setting with every inventory-integrity safeguard enforced. The provisional labels in this section are now owner-approved for these answers; the activation conditions AC-1 to AC-7 still keep S3d and every flagged type inert until implemented and independently reviewed.**
+
 Each question lists the recommended answer and the fail-closed default used until it is answered. None is decided here.
 
 | Id | Question | Recommended answer [PROVISIONAL] | Fail-closed default until answered | Blocks |
