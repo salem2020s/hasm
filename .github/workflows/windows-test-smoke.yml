@@ -29,7 +29,7 @@ concurrency:
 jobs:
   smoke:
     if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
-    timeout-minutes: 40
+    timeout-minutes: 30
     runs-on: windows-latest
     defaults:
       run:
@@ -92,6 +92,20 @@ jobs:
         run: |
           . (Join-Path $env:SMOKE_OUT 'rec.ps1')
           try {
+            # The package carries the scripts of ITS commit. Overlay the scripts of THIS workflow's commit so fixes can be tested without rebuilding; the helper tests below and the
+            # setup step then use the SAME overlaid files. Each overlaid file's SHA-256 is recorded and compared with the package's SHA256SUMS.txt.
+            $sums = @{}
+            foreach ($line in (Get-Content (Join-Path $env:RUNNER_TEMP 'package\SHA256SUMS.txt'))) { $h, $f = $line -split '  ', 2; $sums[($f -replace '^\./', '')] = $h }
+            $differs = $false
+            foreach ($f in 'setup-test-environment.ps1', 'setup-helpers.ps1') {
+              $dst = Join-Path $env:RUNNER_TEMP "package\scripts\$f"
+              Copy-Item -LiteralPath (Join-Path 'scripts/windows-preview' $f) -Destination $dst -Force
+              $h = (Get-FileHash -Algorithm SHA256 -LiteralPath $dst).Hash.ToLowerInvariant()
+              $same = ($sums["scripts/$f"] -eq $h)
+              if (-not $same) { $differs = $true }
+              Rec "overlay $f" 'INFO' "sha256 $h; $(if ($same) { 'identical to the package copy' } else { 'DIFFERS from the package copy' })"
+            }
+            if ($differs) { Rec 'package scripts as shipped' 'NOT VERIFIED' 'the scripts exercised below come from the workflow commit, not from the package; the packaged copies were not run' }
             $t = Join-Path $env:RUNNER_TEMP 'helpertest'
             New-Item -ItemType Directory -Force -Path $t | Out-Null
             Copy-Item (Join-Path $env:RUNNER_TEMP 'package\scripts\setup-helpers.ps1') $t
@@ -122,6 +136,7 @@ jobs:
             Rec 'extract backend, locate tools' 'PASS' "$ver (the guide targets PostgreSQL 16; the runner image's version is recorded here, not chosen)"
           } catch { Rec 'extract backend, locate tools' 'FAIL' $_.Exception.Message; exit 1 }
       - name: Start an isolated disposable PostgreSQL cluster (loopback, non-5432)
+        timeout-minutes: 5
         run: |
           . (Join-Path $env:SMOKE_OUT 'rec.ps1')
           try {
@@ -130,7 +145,10 @@ jobs:
             function New-Secret([int]$n) { $b = New-Object byte[] $n; [Security.Cryptography.RandomNumberGenerator]::Fill($b); -join ($b | ForEach-Object { $abc[$_ % 32] }) }
             $pw = New-Secret 40
             Write-Host "::add-mask::$pw"
-            "HASM_SETUP_PG_ADMIN_PASSWORD=$pw" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            $pwDb = New-Secret 40; $pwRole = New-Secret 40
+            Write-Host "::add-mask::$pwDb"; Write-Host "::add-mask::$pwRole"
+            "HASM_SETUP_PG_ADMIN_PASSWORD=$pwDb" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            "HASM_SETUP_PG_ROLEADMIN_PASSWORD=$pwRole" | Add-Content -Encoding utf8 $env:GITHUB_ENV
             $adminPw = 'Aa1-' + (New-Secret 24)
             Write-Host "::add-mask::$adminPw"
             "HASM_SETUP_ADMIN_PASSWORD=$adminPw" | Add-Content -Encoding utf8 $env:GITHUB_ENV
@@ -140,23 +158,46 @@ jobs:
             try { & (Join-Path $env:PG_BIN 'initdb.exe') -D $data -U postgres --auth=scram-sha-256 --encoding=UTF8 "--pwfile=$pwfile" *> $null } finally { Remove-Item $pwfile -Force -ErrorAction SilentlyContinue }
             if ($LASTEXITCODE -ne 0) { throw "initdb exit $LASTEXITCODE" }
             "PG_DATA=$data" | Add-Content -Encoding utf8 $env:GITHUB_ENV
-            & (Join-Path $env:PG_BIN 'pg_ctl.exe') start -D $data -w -t 60 -l (Join-Path $env:RUNNER_TEMP 'pg.log') -o "-p $env:PG_PORT -c listen_addresses=localhost" *> $null
-            if ($LASTEXITCODE -ne 0) { throw "pg_ctl start exit $LASTEXITCODE" }
-            Rec 'isolated PostgreSQL cluster' 'PASS' "port $env:PG_PORT, loopback only, no TLS, superuser serves as CREATEDB and CREATEROLE account"
+            # pg_ctl (which drops administrative rights on Windows) starts the postmaster; run it through Start-Process with stdin/stdout/stderr on files so the postmaster
+            # inherits no pipe of this step (an inherited pipe keeps the step waiting forever). Only the short pg_ctl process is waited for.
+            $pgLog = Join-Path $env:RUNNER_TEMP 'pg.log'; $nul = Join-Path $env:RUNNER_TEMP 'empty.in'; Set-Content -LiteralPath $nul -Value ''
+            $pgArgs = @('start', '-D', $data, '-w', '-t', '60', '-l', $pgLog, '-o', "`"-p $env:PG_PORT -c listen_addresses=localhost`"")
+            $pc = Start-Process -FilePath (Join-Path $env:PG_BIN 'pg_ctl.exe') -ArgumentList $pgArgs -PassThru -NoNewWindow -RedirectStandardInput $nul -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'pg_ctl.out') -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'pg_ctl.err')
+            if (-not $pc.WaitForExit(90000)) { $pc.Kill(); throw 'pg_ctl start did not return within 90 s' }
+            if ($pc.ExitCode -ne 0) { throw "pg_ctl start exit $($pc.ExitCode)" }
+            & (Join-Path $env:PG_BIN 'pg_isready.exe') -h localhost -p $env:PG_PORT *> $null
+            if ($LASTEXITCODE -ne 0) { throw "pg_isready exit $LASTEXITCODE" }
+            # The migration guard refuses a superuser migration account: two dedicated non-superuser accounts (CREATEDB only / CREATEROLE only), passwords via stdin, never on a command line.
+            $env:PGPASSWORD = $pw
+            try {
+              "CREATE ROLE hasm_createdb LOGIN CREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '$pwDb';`nCREATE ROLE hasm_createrole LOGIN CREATEROLE NOSUPERUSER NOCREATEDB NOREPLICATION NOBYPASSRLS PASSWORD '$pwRole';`n" | & (Join-Path $env:PG_BIN 'psql.exe') -h localhost -p $env:PG_PORT -U postgres -d postgres -v ON_ERROR_STOP=1 -X -q *> $null
+              if ($LASTEXITCODE -ne 0) { throw "psql create admin roles exit $LASTEXITCODE" }
+            } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+            Rec 'isolated PostgreSQL cluster' 'PASS' "port $env:PG_PORT, loopback only, no TLS, non-superuser accounts hasm_createdb (CREATEDB) and hasm_createrole (CREATEROLE)"
             $global:LASTEXITCODE = 0
-          } catch { Rec 'isolated PostgreSQL cluster' 'FAIL' $_.Exception.Message; exit 1 }
+          } catch {
+            Rec 'isolated PostgreSQL cluster' 'FAIL' $_.Exception.Message
+            foreach ($f in 'pg.log', 'pg_ctl.err') { $fp = Join-Path $env:RUNNER_TEMP $f; if (Test-Path $fp) { Write-Host "--- tail of $f (no secrets: server log only) ---"; Get-Content $fp -Tail 30 | ForEach-Object { Write-Host $_ } } }
+            exit 1
+          }
       - name: Run setup-test-environment.ps1 non-interactively (starts the API, checks health against the test CA)
+        timeout-minutes: 10
+        env:
+          HASM_SETUP_SHOW_TOOL_OUTPUT: "1"   # disposable CI only: print the failing tool's output (the runner masks the generated secrets)
         run: |
           . (Join-Path $env:SMOKE_OUT 'rec.ps1')
           $work = Join-Path $env:RUNNER_TEMP 'HasmTest'
           $log = Join-Path $env:SMOKE_OUT 'setup.out.log'; $err = Join-Path $env:SMOKE_OUT 'setup.err.log'
           try {
-            # A child pwsh with output redirected to files: the started API inherits those files, not the runner's pipes (otherwise the step could hang).
+            # A child pwsh with output redirected to files (the script itself also sends the API's output to files in WorkDir), so no runner pipe is held by a long-running child.
             # The HASM_SETUP_* variables reach the script through the inherited environment and are never printed.
-            $setupArgs = @('-NoProfile', '-File', (Join-Path $env:RUNNER_TEMP 'package\scripts\setup-test-environment.ps1'), '-PackageRoot', $env:PKG_ROOT, '-WorkDir', $work,
-              '-PgPort', $env:PG_PORT, '-PgAdminUser', 'postgres', '-ConfirmDisposable', '-PgLoopbackNoTls', '-PsqlPath', (Join-Path $env:PG_BIN 'psql.exe'), '-OpenSslPath', $env:OPENSSL_EXE)
+            # Start-Process joins the array with spaces WITHOUT quoting: every value that may contain a space (Program Files paths) is wrapped in double quotes here
+            # (unquoted, 'C:\Program Files\...' split into extra positional arguments and was bound to -PgHost).
+            function Q([string]$v) { '"' + $v + '"' }
+            $setupArgs = @('-NoProfile', '-File', (Q (Join-Path $env:RUNNER_TEMP 'package\scripts\setup-test-environment.ps1')), '-PackageRoot', (Q $env:PKG_ROOT), '-WorkDir', (Q $work),
+              '-PgPort', $env:PG_PORT, '-PgAdminUser', 'hasm_createdb', '-PgRoleAdminUser', 'hasm_createrole', '-ConfirmDisposable', '-PgLoopbackNoTls', '-PsqlPath', (Q (Join-Path $env:PG_BIN 'psql.exe')), '-OpenSslPath', (Q $env:OPENSSL_EXE))
             $p = Start-Process -FilePath pwsh -ArgumentList $setupArgs -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
-            if (-not $p.WaitForExit(600000)) { $p.Kill(); throw 'setup script did not finish within 10 minutes' }
+            if (-not $p.WaitForExit(480000)) { $p.Kill(); throw 'setup script did not finish within 8 minutes (step limit is 10)' }
             $code = $p.ExitCode
             Get-Content $log | ForEach-Object { Write-Host $_ }
             if ($code -ne 0) { Get-Content $err | Select-Object -First 30 | ForEach-Object { Write-Host $_ }; throw "setup-test-environment.ps1 exit $code" }
@@ -164,7 +205,7 @@ jobs:
             Rec 'setup-test-environment.ps1 (full setup, API started, health = healthy)' 'PASS' 'Hasm.Admin sequence, test CA, HTTPS start'
           } catch {
             Rec 'setup-test-environment.ps1' 'FAIL' $_.Exception.Message
-            if (Test-Path $log) { Write-Host '--- last lines of the setup/API console (no secrets by design) ---'; Get-Content $log -Tail 40 | ForEach-Object { Write-Host $_ } }
+            foreach ($f in @($log, (Join-Path $work 'api.err.log'), (Join-Path $work 'api.out.log'))) { if (Test-Path $f) { Write-Host "--- last lines of $(Split-Path -Leaf $f) (no secrets by design) ---"; Get-Content $f -Tail 40 | ForEach-Object { Write-Host $_ } } }
             exit 1
           }
       - name: Independent health check over HTTPS with the test CA only
