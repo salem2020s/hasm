@@ -224,17 +224,17 @@ if (-not $StartBackendOnly) {
     Step 'importing the test CA into Cert:\CurrentUser\Root (confirm the Windows prompt)'
     Import-Certificate -FilePath $tls.Ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
   }
-  $runtimePassword = $runtimePw; $runtimePw = $null
+  $rtSecret = $runtimePw; $runtimePw = $null
 } else {
   Step 'start-only: reading the protected runtime credential'
   if (-not $isWindowsHost) { Fail '-StartBackendOnly needs Windows (DPAPI-protected credential).' }
   if (-not (Test-Path -LiteralPath $credFile)) { Fail "no stored credential at $credFile; run the full setup first." }
-  $runtimePassword = ConvertTo-PlainText (Get-Content -LiteralPath $credFile -Raw | ConvertTo-SecureString)
+  $rtSecret = ConvertTo-PlainText (Get-Content -LiteralPath $credFile -Raw | ConvertTo-SecureString)
   foreach ($f in @($tls.Cert, $tls.SrvKey, $tls.Ca)) { if (-not (Test-Path -LiteralPath $f)) { Fail "missing $f; the test certificate expires after 7 days: rerun the full setup in a fresh WorkDir." } }
 }
 
 # ---- 6. start the API with runtime variables only
-$apiEnv = Get-RuntimeEnv $runtimePassword
+$apiEnv = Get-RuntimeEnv $rtSecret
 $apiEnv['ASPNETCORE_ENVIRONMENT'] = 'Production'
 $apiEnv['Kestrel__Endpoints__Https__Url'] = $ApiUrl
 $apiEnv['Kestrel__Certificates__Default__Path'] = $tls.Cert
@@ -243,7 +243,7 @@ $apiEnv['Cors__AllowedOrigins__0'] = 'http://tauri.localhost'   # the desktop (T
 $apiFinal = New-CleanEnv $apiEnv
 $forbidden = @($apiFinal.Keys | Where-Object { Test-ForbiddenApiEnvName $_ })
 if ($forbidden.Count -gt 0) { Fail "internal check failed: the API environment would contain administrative variables: $($forbidden -join ', ')." }
-$runtimePassword = $null
+$rtSecret = $null
 
 Step "starting Hasm.Api on $ApiUrl (its own console window shows the API log)"
 $psi = New-StartInfo $apiExe @() $apiFinal (Split-Path -Parent $apiExe)
