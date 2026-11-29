@@ -41,9 +41,15 @@ if [[ "${1:-}" == "--_inner" ]]; then
   # shellcheck disable=SC1091
   . "${HASM_TEST_ROOT}/secrets/test-env.sh"
   echo "[e2e] disposable PostgreSQL cluster up inside a private network namespace (127.0.0.1:5433 there only)"
+  # The orchestrator runs in the background so that this shell can react to a signal at once (bash defers a trap while a foreground command runs): the signal is forwarded to
+  # the orchestrator, which stops the API, the static server, Playwright and the browser; then the EXIT trap destroys the cluster. fd 7 (the capacity token) is not inherited.
   set +e
-  node "${FRONTEND}/e2e-fullstack/harness/orchestrate.mjs" "$@"
-  rc=$?
+  node "${FRONTEND}/e2e-fullstack/harness/orchestrate.mjs" "$@" 7>&- &
+  NODEPID=$!
+  trap 'kill -TERM "${NODEPID}" 2>/dev/null || true' INT TERM HUP
+  wait "${NODEPID}"; rc=$?
+  while kill -0 "${NODEPID}" 2>/dev/null; do wait "${NODEPID}"; rc=$?; done     # an early return of wait means a trapped signal, not the end of the child
+  trap - INT TERM HUP
   set -e
   exit "${rc}"
 fi
@@ -110,19 +116,40 @@ cleanup() {
   exit "${rc}"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+# Every long step runs in the background through bgwait and a signal is forwarded to it (see the note in the inner part); fd 7 (the capacity token) is closed for the child so that a
+# process that outlives this script can never keep the token. On SIGINT/SIGTERM/SIGHUP: stop the child (which stops its own process tree), wait for it, then the EXIT trap removes the cluster
+# and the run directory and the token is released when this shell exits.
+CHILD=""
+bgwait() { "$@" 7>&- & CHILD=$!; wait "${CHILD}"; local r=$?; CHILD=""; return "${r}"; }
+on_signal() {
+  local code=$1
+  trap '' INT TERM HUP
+  if [[ -n "${CHILD}" ]]; then
+    kill -TERM "${CHILD}" 2>/dev/null || true
+    local i; for i in $(seq 1 150); do kill -0 "${CHILD}" 2>/dev/null || break; sleep 0.2; done
+    kill -KILL "${CHILD}" 2>/dev/null || true
+    wait "${CHILD}" 2>/dev/null || true
+  fi
+  echo "[e2e] interrupted (signal ${code}); cleaning up" >&2
+  exit "${code}"
+}
+trap 'on_signal 130' INT
+trap 'on_signal 143' TERM
+trap 'on_signal 129' HUP
 
 # ---- build once, outside the namespace (needs the package feeds): backend (Release) and the production bundle for THIS run's API address
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 API_PORT="${HASM_E2E_API_PORT:-18443}"; WEB_PORT="${HASM_E2E_WEB_PORT:-18444}"
 echo "[e2e] building backend (Release) ..."
-dotnet build "${WT}/src/backend/Hasm.Api/Hasm.Api.csproj" -c Release --nologo -v q -clp:NoSummary >"${W}/run/build-api.log" 2>&1 || { tail -30 "${W}/run/build-api.log" >&2; die "backend build failed"; }
-dotnet build "${WT}/src/backend/Hasm.Admin/Hasm.Admin.csproj" -c Release --nologo -v q -clp:NoSummary >"${W}/run/build-admin.log" 2>&1 || { tail -30 "${W}/run/build-admin.log" >&2; die "admin tool build failed"; }
+bgwait dotnet build "${WT}/src/backend/Hasm.Api/Hasm.Api.csproj" -c Release --nologo -v q -clp:NoSummary -nodeReuse:false -p:UseSharedCompilation=false >"${W}/run/build-api.log" 2>&1 || { tail -30 "${W}/run/build-api.log" >&2; die "backend build failed"; }
+bgwait dotnet build "${WT}/src/backend/Hasm.Admin/Hasm.Admin.csproj" -c Release --nologo -v q -clp:NoSummary -nodeReuse:false -p:UseSharedCompilation=false >"${W}/run/build-admin.log" 2>&1 || { tail -30 "${W}/run/build-admin.log" >&2; die "admin tool build failed"; }
 API_DLL="$(ls "${WT}"/src/backend/Hasm.Api/bin/Release/*/Hasm.Api.dll | head -1)"
 ADMIN_DLL="$(ls "${WT}"/src/backend/Hasm.Admin/bin/Release/*/Hasm.Admin.dll | head -1)"
 echo "[e2e] building the production bundle (VITE_API_BASE_URL=https://127.0.0.1:${API_PORT}) ..."
-( cd "${FRONTEND}/apps/web" && VITE_API_BASE_URL="https://127.0.0.1:${API_PORT}" npx vite build --outDir "${W}/web-dist" --emptyOutDir >"${W}/run/build-web.log" 2>&1 ) || { tail -30 "${W}/run/build-web.log" >&2; die "frontend build failed"; }
+pushd "${FRONTEND}/apps/web" >/dev/null
+export VITE_API_BASE_URL="https://127.0.0.1:${API_PORT}"
+bgwait npx vite build --outDir "${W}/web-dist" --emptyOutDir >"${W}/run/build-web.log" 2>&1 || { tail -30 "${W}/run/build-web.log" >&2; die "frontend build failed"; }
+unset VITE_API_BASE_URL; popd >/dev/null
 
 export HASM_E2E_RUN_DIR="${W}/run" HASM_E2E_W="${W}" HASM_E2E_API_DLL="${API_DLL}" HASM_E2E_ADMIN_DLL="${ADMIN_DLL}" HASM_E2E_WEB_DIST="${W}/web-dist"
 export HASM_E2E_API_PORT="${API_PORT}" HASM_E2E_WEB_PORT="${WEB_PORT}" HASM_E2E_REAL_HOME="${HOME}"
@@ -131,9 +158,9 @@ rm -rf -- "${HASM_E2E_ARTIFACT_DIR}"
 
 set +e
 if [[ "${external}" == yes ]]; then
-  node "${FRONTEND}/e2e-fullstack/harness/orchestrate.mjs" "$@"
+  bgwait node "${FRONTEND}/e2e-fullstack/harness/orchestrate.mjs" "$@"
 else
-  unshare --net -- "${SELF}" --_inner "$@"
+  bgwait unshare --net -- "${SELF}" --_inner "$@"
 fi
 rc=$?
 set -e

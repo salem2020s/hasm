@@ -65,11 +65,22 @@ async function stage(name, fn, logFile) {
   catch (e) { throw e instanceof StageError ? e : new StageError(name, e?.message ?? String(e), logFile); }
 }
 
+// ---------------------------------------------------------------- minimal environments (allow-list)
+// The API, the browser and the test runner receive ONLY these variables from the parent environment (never HASM_TEST_PG_*, PG*, proxies or anything else that may hold an
+// administrative credential). The administrative tool additionally receives its own explicit credentials (adminEnv below), and nothing else.
+const PASS = ["PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "CI", "GITHUB_ACTIONS", "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_CLI_TELEMETRY_OPTOUT", "DOTNET_NOLOGO",
+  "DISPLAY", "XDG_RUNTIME_DIR", "E2E_CHANNEL", "HASM_E2E_REAL_HOME", "PLAYWRIGHT_BROWSERS_PATH"];
+const baseEnv = () => Object.fromEntries(PASS.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
+// Names (case-insensitive) that must never appear in the environment of the API or of the browser/test runner.
+const FORBIDDEN_NAME = /^(HASM_TEST_PG_|PG[A-Z]*$|HASM_BOOTSTRAP_|HASM__DATABASE__(ADMIN|ROLEADMIN))|ADMINPASSWORD|ROLEADMINPASSWORD|PASSWORD$/i;
+const forbiddenIn = (env, values) => Object.entries(env).filter(([k, v]) => (FORBIDDEN_NAME.test(k) && !/^Hasm__Database__Password$/i.test(k)) || values.some((x) => x && String(v).includes(x))).map(([k]) => k);
+
 // ---------------------------------------------------------------- child processes
 const children = [];
+let pwChild = null;
 function run(cmd, args, { env, input, logName, cwd } = {}) {
   const logFile = join(LOGS, `${logName ?? "cmd"}.log`);
-  const r = spawnSync(cmd, args, { env: env ?? process.env, input, cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync(cmd, args, { env: env ?? baseEnv(), input, cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   writeFileSync(logFile, redact(`$ ${cmd} ${args.map((a) => (a.length > 40 ? "..." : a)).join(" ")}\n${r.stdout ?? ""}\n${r.stderr ?? ""}\n`), { flag: "a", mode: 0o600 });
   return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", logFile };
 }
@@ -81,6 +92,7 @@ function spawnLogged(cmd, args, { env, logName, cwd }) {
   return { child, logFile };
 }
 const stopChildren = async () => {
+  if (pwChild && pwChild.exitCode === null) { try { process.kill(-pwChild.pid, "SIGTERM"); } catch { /* already gone */ } children.push(pwChild); }
   for (const c of children) { try { if (c.exitCode === null) process.kill(-c.pid, "SIGTERM"); } catch { /* already gone */ } }
   const until = Date.now() + 10_000;
   while (children.some((c) => c.exitCode === null && c.signalCode === null) && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
@@ -118,6 +130,19 @@ function expectStatus(r, status, what) {
 
 // ================================================================ main
 let exitCode = 1;
+let webServerRef = null;
+// SIGINT/SIGTERM/SIGHUP (run.sh forwards them): stop the API, the static server, Playwright and the browser (each in its own process group), then exit; run.sh then releases
+// the capacity token and removes the cluster and the run directory. An interrupted run is never reported as passed.
+let interrupting = false;
+for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
+  process.on(sig, () => {
+    if (interrupting) return;
+    interrupting = true;
+    console.error(`[e2e] ${sig} received: stopping every child process`);
+    try { webServerRef?.close(); } catch { /* ignore */ }
+    stopChildren().finally(() => process.exit(code));
+  });
+}
 try {
   mkdirSync(LOGS, { recursive: true, mode: 0o700 });
   mkdirSync(ARTIFACTS, { recursive: true, mode: 0o700 });
@@ -171,7 +196,7 @@ try {
 
   // ---- 3. database (official administrative tool)
   const hasmEnv = (extra = {}) => ({
-    ...process.env,
+    ...baseEnv(),
     Hasm__Database__Host: pgAdmin.host, Hasm__Database__Port: pgAdmin.port, Hasm__Database__SystemDatabaseName: S.sysDb,
     Hasm__Database__Username: S.runtimeRole, Hasm__Database__Password: S.runtimePassword,
     Hasm__Database__SslMode: "Disable", Hasm__Database__AllowInsecureTransport: "true",       // disposable loopback server only (the test cluster has no TLS)
@@ -218,10 +243,13 @@ try {
   // ---- 4. api
   await stage("api", async () => {
     const env = hasmEnv({
+      HOME: join(RUN, "home"), DOTNET_CLI_HOME: join(RUN, "home"),
       ASPNETCORE_ENVIRONMENT: "Production", DOTNET_ENVIRONMENT: "Production",
       Kestrel__Endpoints__Https__Url: API_URL, Kestrel__Certificates__Default__Path: tls.cert, Kestrel__Certificates__Default__KeyPath: tls.key,
       Cors__AllowedOrigins__0: WEB_URL,
     });
+    const bad = forbiddenIn(env, [pgAdmin.password, pgRoleAdmin.password]);
+    if (bad.length) throw new StageError("api", `harness self-check: the API environment would contain administrative variables: ${bad.join(", ")}`);
     const { child, logFile } = spawnLogged("dotnet", [API_DLL], { env, logName: "api", cwd: dirname(API_DLL) });
     const until = Date.now() + 90_000;
     let last = "no answer yet";
@@ -229,9 +257,16 @@ try {
       if (child.exitCode !== null) throw new StageError("api", `the API process exited with code ${child.exitCode}`, logFile);
       try {
         const r = await http("GET", "/api/v1/health");
-        if (r.status === 200 && r.json?.status === "healthy") return;
+        if (r.status === 200 && r.json?.status === "healthy") {
+          // Self-check of the RUNNING process (Linux): its real environment holds no administrative credential and no variable of the admin tool.
+          const environ = readFileSync(`/proc/${child.pid}/environ`, "utf8").split("\0").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]);
+          const leaked = forbiddenIn(Object.fromEntries(environ), [pgAdmin.password, pgRoleAdmin.password]);
+          if (leaked.length) throw new StageError("api", `harness self-check failed: the running API process has administrative variables: ${leaked.join(", ")}`, logFile);
+          log(`self-check ok: the API process environment (${environ.length} variables) holds no administrative credential`);
+          return;
+        }
         last = `HTTP ${r.status}`;
-      } catch (e) { last = e.message; }
+      } catch (e) { if (e instanceof StageError) throw e; last = e.message; }
       await new Promise((r) => setTimeout(r, 500));
     }
     throw new StageError("api", `the API did not become healthy within 90 s (${last})`, logFile);
@@ -243,6 +278,7 @@ try {
     const server = await startStaticServer({ root: WEB_DIST, port: WEB_PORT, host: HOST, keyFile: tls.key, certFile: tls.cert });
     const r = await http("GET", "/", { base: WEB_URL, headers: { accept: "text/html" } });
     expectStatus(r, 200, "static bundle");
+    webServerRef = server;
     return server;
   });
 
@@ -282,11 +318,13 @@ try {
 
   // ---- 7. playwright
   exitCode = await stage("playwright", () => new Promise((ok, fail) => {
-    const env = { ...process.env, HOME: join(RUN, "home"), NODE_EXTRA_CA_CERTS: tls.ca, HASM_E2E_STATE_FILE: STATE_FILE, HASM_E2E_ARTIFACT_DIR: ARTIFACTS,
+    const env = { ...baseEnv(), HOME: join(RUN, "home"), NODE_EXTRA_CA_CERTS: tls.ca, HASM_E2E_STATE_FILE: STATE_FILE, HASM_E2E_ARTIFACT_DIR: ARTIFACTS,
       PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(process.env.HASM_E2E_REAL_HOME ?? process.env.HOME ?? "", ".cache", "ms-playwright"),
       NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
-    for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]) delete env[k];
-    const pw = spawn("npx", ["playwright", "test", "-c", "playwright.fullstack.config.ts", ...process.argv.slice(2)], { cwd: FRONTEND, env, stdio: ["ignore", "pipe", "pipe"] });
+    const bad = forbiddenIn(env, [pgAdmin.password, pgRoleAdmin.password]);
+    if (bad.length) throw new StageError("playwright", `harness self-check: the browser/test environment would contain administrative variables: ${bad.join(", ")}`);
+    const pw = spawn("npx", ["playwright", "test", "-c", "playwright.fullstack.config.ts", ...process.argv.slice(2)], { cwd: FRONTEND, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    pwChild = pw;
     pw.stdout.on("data", (d) => process.stdout.write(redact(d)));
     pw.stderr.on("data", (d) => process.stderr.write(redact(d)));
     pw.on("error", fail);

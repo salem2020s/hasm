@@ -16,6 +16,8 @@ test("E2E-001 the API is healthy over verified HTTPS and the bundle boots in Ara
   expect(unauth.status()).toBe(200);
   expect(await unauth.json()).toMatchObject({ authenticated: false });
   await api.dispose();
+  // harness self-check: the test runner (and so the browser it launches) holds no administrative database credential
+  expect(Object.keys(process.env).filter((k) => /^(HASM_TEST_PG_|PG[A-Z]*$|HASM_BOOTSTRAP_)|ADMINPASSWORD/i.test(k))).toEqual([]);
 
   const apiResponses: { url: string; status: number }[] = [];
   page.on("response", (r) => { if (r.url().startsWith(state.apiUrl)) apiResponses.push({ url: r.url(), status: r.status() }); });

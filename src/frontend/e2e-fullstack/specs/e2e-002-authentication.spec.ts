@@ -18,7 +18,7 @@ test("E2E-002a unauthenticated and wrong-credential access is rejected by the re
   expect(unknown.status()).toBe(401);
   expect(await unknown.json()).toEqual({ error: "invalid_credentials" });                    // identical answer: no account enumeration
   const noHeader = await pwRequest.newContext({ baseURL: state.apiUrl });
-  expect((await noHeader.post("/api/v1/auth/login", { data: { login: state.admin.login, password: state.admin.password, client: "web" } })).status(), "anti-CSRF header missing").toBeGreaterThanOrEqual(400);
+  expect((await noHeader.post("/api/v1/auth/login", { data: { login: state.admin.login, password: state.admin.password, client: "web" } })).status(), "anti-CSRF header missing").toBe(403);
   await noHeader.dispose(); await api.dispose();
 
   await page.goto("/");                                                                       // the same refusal through the UI
@@ -67,8 +67,9 @@ test("E2E-002c a signed-in user without any company access is refused company da
   expect((await companies.json()).companies).toEqual([]);
   for (const path of ["/api/v1/company/accounts", "/api/v1/company/profile"]) {
     const r = await api.get(path);
-    expect([401, 403, 409], `GET ${path} with no company selected (got ${r.status()})`).toContain(r.status());
+    expect(r.status(), `GET ${path} with no company selected`).toBe(409);
+    expect(await r.json()).toEqual({ error: "company_not_selected" });
   }
-  expect((await api.post("/api/v1/admin/users", { data: { login: "e2e.intruder", displayName: "x", password: "irrelevant-Passphrase-1", isIdentityAdministrator: false } })).status(), "identity administration needs the administrator flag").toBeGreaterThanOrEqual(401);
+  expect((await api.post("/api/v1/admin/users", { data: { login: "e2e.intruder", displayName: "x", password: "irrelevant-Passphrase-1", isIdentityAdministrator: false } })).status(), "identity administration needs the administrator flag").toBe(403);
   await api.dispose();
 });
