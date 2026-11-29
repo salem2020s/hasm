@@ -18,7 +18,9 @@ $sig = Get-AuthenticodeSignature $dest
 @{
   label       = 'UNSIGNED INTERNAL TEST BUILD - technical preview, not Phase 4.5, not for production'
   version     = $env:HASM_PREVIEW_VERSION
-  commit      = $env:GITHUB_SHA
+  commit      = $env:HASM_PREVIEW_COMMIT
+  builtFromSha = $env:HASM_PREVIEW_BUILT_SHA
+  eventName   = $env:GITHUB_EVENT_NAME
   run         = "$($env:GITHUB_RUN_ID)/$($env:GITHUB_RUN_NUMBER)"
   installer   = $name
   sha256      = $hash
