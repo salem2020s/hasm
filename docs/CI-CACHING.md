@@ -14,3 +14,5 @@ Package caches only (NuGet, npm, Playwright browsers). No build output (`bin`, `
 Invalidate: edit any listed project or lock file, or delete the cache in the repository Actions > Caches page.
 
 Build reuse between `backend-build-test` and `postgres-integration` is deliberately NOT done: sharing `bin`/`obj` needs either an artifact hand-off (a build-output cache this change forbids) or a `needs` edge that delays one required check and changes its skip semantics, for about 1 minute.
+
+Cache keys are created on the first run after a project or lock file changes; the second run on the same files restores them.
