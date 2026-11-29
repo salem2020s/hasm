@@ -26,6 +26,8 @@ function parseDictionary(file) {
 const EXISTING = new Map([...parseDictionary("CompanySchema.Commercial.cs"), ...parseDictionary("CompanySchema.CommercialApproval.cs"), ...parseDictionary("CompanySchema.DocumentLink.cs"), ...parseDictionary("CompanySchema.StockDocuments.cs"), ...parseDictionary("CompanySchema.Costing.cs")]);
 const ext = (key) => { const v = EXISTING.get(key); if (!v) throw new Error("unknown existing name " + key); return v; };
 
+// NOTE (review L5 of PR 258): the trigger functions of the template are NOT SECURITY DEFINER and set no search_path; their unqualified relation names are safe only because the runtime role holds no CREATE and no
+// TEMP privilege (CompanyRuntimePrivileges reports a violation otherwise), so nothing in pg_temp or public can shadow them. This comment is outside the SQL template: the generated SQL is unchanged.
 const TEMPLATE = `-- Migration ${MIGRATION}: physical events of commercial documents (Phase 3.13 slice S3b). Forward-only and ADDITIVE: TWO new append-only tables, ONE new guard on the commercial document table; no existing object is
 -- dropped or replaced (the 0028, 0029, 0030 and 0039 functions are untouched), no existing row is read or modified, nothing is seeded. Opaque physical names (D-029) generated deterministically by
 -- tools/schema/company-0044-physical-event.cjs (logical dictionary: CompanySchema.PhysicalEvent.cs). Do not edit by hand: re-run the generator.

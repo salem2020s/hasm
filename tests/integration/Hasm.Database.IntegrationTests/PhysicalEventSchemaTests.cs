@@ -43,24 +43,22 @@ public abstract class PhysicalEventTestBase : CommercialTestBase
     protected Task<Guid> StockDoc() => Sql<Guid>($"INSERT INTO {SD.Table} ({SD.DocType}, {SD.Status}, {SD.BranchId}, {SD.SourceWarehouseId}, {SD.DocumentDate}, {SD.CreatedBy}, {SD.CreatedAtUtc}, {SD.UpdatedAtUtc}) VALUES (2, 1, '{Branch}', '{Warehouse}', '2026-06-15', '{Admin.Id}', now(), now()) RETURNING {SD.Id}");
 
     /// <summary>A costing operation to reference. The engine refuses an operation without entries at commit (a deferred guard of company 0020); this fixture needs only the operation row, so the guard is switched off for the
-    /// insert and switched on again straight after (two statements on the disposable test database; the guard is restored to its enabled state before the test continues).</summary>
+    /// insert (TEST-ONLY, on the disposable test database). DISABLE TRIGGER, the insert and ENABLE TRIGGER run in ONE transaction: DDL is transactional in PostgreSQL, so a killed process rolls the whole transaction back and the
+    /// guard can never be left off; the guard is enabled again at the commit (review L1 of PR 258).</summary>
     protected async Task<Guid> CostOp()
     {
         await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
         await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
         string trigger;
-        await using (var q = new NpgsqlCommand($"SELECT t.tgname FROM pg_trigger t WHERE t.tgrelid = '{Cost.Table}'::regclass AND t.tgfoid = 'f_6df04d67'::regproc AND NOT t.tgisinternal", conn)) trigger = (string)(await q.ExecuteScalarAsync())!;
-        await using (var c = new NpgsqlCommand($"ALTER TABLE {Cost.Table} DISABLE TRIGGER {trigger}", conn)) await c.ExecuteNonQueryAsync();
-        try
-        {
-            await using var c = new NpgsqlCommand($"INSERT INTO {Cost.Table} ({Cost.Key}, {Cost.Kind}, {Cost.RequestHash}, {Cost.EffectiveDate}, {Cost.CreatedBy}, {Cost.CreatedAtUtc}) VALUES ('pe-op-{Guid.NewGuid():N}', 1, '{new string('a', 64)}', '2026-06-15', '{Admin.Id}', now()) RETURNING {Cost.Id}", conn);
-            return (Guid)(await c.ExecuteScalarAsync())!;
-        }
-        finally
-        {
-            await using var c = new NpgsqlCommand($"ALTER TABLE {Cost.Table} ENABLE TRIGGER {trigger}", conn);
-            await c.ExecuteNonQueryAsync();
-        }
+        await using (var q = new NpgsqlCommand($"SELECT t.tgname FROM pg_trigger t WHERE t.tgrelid = '{Cost.Table}'::regclass AND t.tgfoid = 'f_6df04d67'::regproc AND NOT t.tgisinternal", conn, tx)) trigger = (string)(await q.ExecuteScalarAsync())!;
+        await using (var c = new NpgsqlCommand($"ALTER TABLE {Cost.Table} DISABLE TRIGGER {trigger}", conn, tx)) await c.ExecuteNonQueryAsync();
+        Guid id;
+        await using (var c = new NpgsqlCommand($"INSERT INTO {Cost.Table} ({Cost.Key}, {Cost.Kind}, {Cost.RequestHash}, {Cost.EffectiveDate}, {Cost.CreatedBy}, {Cost.CreatedAtUtc}) VALUES ('pe-op-{Guid.NewGuid():N}', 1, '{new string('a', 64)}', '2026-06-15', '{Admin.Id}', now()) RETURNING {Cost.Id}", conn, tx))
+            id = (Guid)(await c.ExecuteScalarAsync())!;
+        await using (var c = new NpgsqlCommand($"ALTER TABLE {Cost.Table} ENABLE TRIGGER {trigger}", conn, tx)) await c.ExecuteNonQueryAsync();
+        await tx.CommitAsync();
+        return id;
     }
 
     protected static string Key(Guid doc, int ordinal) => $"commdoc:{doc:D}:physical:{ordinal}";
@@ -303,14 +301,13 @@ public class PhysicalEventSchemaTests : PhysicalEventTestBase
 /// The real per-company PostgreSQL role (role-capable disposable cluster only): the two physical event tables of company migration 0044 are usable through the RUNTIME ROLE itself: SELECT and INSERT, never UPDATE,
 /// DELETE or TRUNCATE (append-only), the document guard reads the event table without a missing grant, and no grant is missing for the reads and writes of the wiring slices.
 /// </summary>
-public class PhysicalEventRuntimeRoleTests : CompanyRuntimeTestBase
+public class PhysicalEventRuntimeRoleTests : PhysicalEventTestBase
 {
     protected override bool RolesRequired => true;
 
-    private CompanyRuntimeProvisioner Provisioner() => new(Configured(useRoleAdmin: true), Registry);
-
     private async Task<NpgsqlConnection> AsRuntime(CompanyRecord c)
     {
+        await new CompanyRuntimeProvisioner(Configured(useRoleAdmin: true), Registry).GrantAsync(c.Id);
         var credential = (await new FileCompanyCredentialStore(CredentialDirectory).GetAsync(c.Id))!;
         var cs = new NpgsqlConnectionStringBuilder(Configured().BuildCompanyRuntimeConnectionString(c.PhysicalDatabaseName, credential.Username, credential.Password)) { Pooling = false };
         var conn = new NpgsqlConnection(cs.ConnectionString);
@@ -327,13 +324,32 @@ public class PhysicalEventRuntimeRoleTests : CompanyRuntimeTestBase
     [PostgresRoleFact]
     public async Task The_runtime_role_can_read_and_insert_physical_events_but_never_update_delete_or_truncate_them()
     {
-        await StartCompanies();
-        var c = await ReadyCompany();
-        await Provisioner().GrantAsync(c.Id);
+        await Basics();                                                                  // a real company with approved documents (the owner path), then the real runtime role on it
+        var doc = await Approved("pe-rt-00001", 1);
+        var c = Company;
         await using var rt = await AsRuntime(c);
         var role = CompanyRuntimeRole.NameFor(c.PhysicalDatabaseName);
         Assert.Empty(await CompanyRuntimePrivileges.FindViolationsAsync(rt, role));
         Assert.True(await CompanyRuntimePrivileges.HasRequiredAccessAsync(rt, role));
+
+        // SUCCESS (review L2 of PR 258): the runtime role itself inserts an event and its line in one transaction (the guard's FOR SHARE on the document and the deferred completeness check on the lines need no more than the
+        // grants it holds), and reads both back. A return event (kind 3) needs no stock document or costing operation.
+        var eventId = Guid.NewGuid();
+        var lineId = await LineId(doc.Id, 1);
+        await using (var tx = await rt.BeginTransactionAsync())
+        {
+            foreach (var sql in new[] { Event(eventId, doc.Id, 1, 3, 1, null, null, 1), EventLine(eventId, 1, lineId, "2.5") })
+            { await using var cmd = new NpgsqlCommand(sql, rt, tx); await cmd.ExecuteNonQueryAsync(); }
+            await tx.CommitAsync();
+        }
+        await using (var read = new NpgsqlCommand($"SELECT count(*) FROM {PE.Table} e JOIN {PL.Table} l ON l.{PL.EventId} = e.{PE.Id} WHERE e.{PE.Id} = '{eventId}' AND e.{PE.DocumentId} = '{doc.Id}'", rt))
+            Assert.Equal(1L, (long)(await read.ExecuteScalarAsync())!);
+        Assert.Equal(1L, await Rows(PE.Table));
+        Assert.Equal(1L, await Rows(PL.Table));
+        // the document now has an event: its guard, through the same role, refuses to cancel it (the document table grants are unchanged; the refusal is the database's own rule, never 42501)
+        var cancel = await Try(rt, $"UPDATE {CD.Table} SET {CD.Status} = 5 WHERE {CD.Id} = '{doc.Id}'");
+        Assert.NotNull(cancel);
+        Assert.NotEqual("42501", cancel);
 
         // the reads of the later services: the events and lines of a document, the stock document and costing operation they name, and the existence check of the document guard: never 42501
         Assert.Null(await Try(rt, $"SELECT e.{PE.Id}, e.{PE.Ordinal}, e.{PE.Kind}, e.{PE.Mode}, e.{PE.EventKey}, e.{PE.StockDocumentId}, e.{PE.CostOperationId}, l.{PL.LineNo}, l.{PL.DocumentLineId}, l.{PL.Quantity} FROM {PE.Table} e JOIN {PL.Table} l ON l.{PL.EventId} = e.{PE.Id} WHERE e.{PE.DocumentId} = gen_random_uuid()"));
