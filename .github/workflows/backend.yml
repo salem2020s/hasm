@@ -175,7 +175,7 @@ jobs:
           --logger "trx;LogFileName=pg-integration.trx"
           --results-directory "$RUNNER_TEMP/trx"
 
-      - name: Verify all 1993 PostgreSQL tests executed and passed (none skipped)
+      - name: Verify all 1996 PostgreSQL tests executed and passed (none skipped)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -197,8 +197,8 @@ jobs:
                 "StockAuthorityCheckTests": 5, "CountingHookContractTests": 3,
                 # Phase 3.13 slice S3c direct mode outbound (no migration, no route; the effect is registered by the TEST composition only, production registers none): the effect, its atomic refusals, forced failures, the 12-way race, the period-close race and the lock order.
                 "CommercialDirectOutboundTests": 10, "CommercialDirectOutboundAtomicityTests": 15, "CommercialDirectOutboundConcurrencyTests": 3, "CommercialApprovalLockOrderTests": 5,
-                # Phase 3.13 slice S3d separate mode outbound (no migration, no route; the delivery effect is registered by the TEST composition only, production registers none): the delivery effect, its atomic refusals, the delivery-versus-invoice race and the lock order of the delivery path.
-                "CommercialSeparateOutboundTests": 7, "CommercialSeparateOutboundAtomicityTests": 12, "CommercialDeliveryInvoiceRaceTests": 4, "CommercialDeliveryLockOrderTests": 2,
+                # Phase 3.13 slice S3d separate mode outbound (no migration, no route; the delivery effect is registered by the TEST composition only, production registers none): the delivery effect, its atomic refusals, the link-time refusal of a double execution, concurrent delivery approvals (the pre-approval delivery-versus-invoice race is NOT built, D-272) and the lock order of the delivery path.
+                "CommercialSeparateOutboundTests": 10, "CommercialSeparateOutboundAtomicityTests": 12, "CommercialDeliveryConcurrencyTests": 4, "CommercialDeliveryLockOrderTests": 2,
                 "CommercialDocumentCloserPresetTests": 1, "CommercialDocumentCloserToolTests": 1, "CommercialDocumentCloserMigrationTests": 1,
                 "LoginTests": 7, "SessionTests": 11, "BruteForceProtectionTests": 11, "AuthApiTests": 27,
                 "AccessMigrationTests": 4, "MembershipTests": 8, "RoleTests": 5, "AssignmentAndScopeTests": 8,

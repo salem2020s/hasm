@@ -58,11 +58,15 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
 
     public string DocType { get; }
 
+    /// <summary>The answer for a document of the type but of the OTHER mode. S3c: no effect (a separate-mode invoice moves nothing). The delivery effect overrides it to refuse (S3d, D-272 (6)).</summary>
+    protected virtual PhysicalEffectResult OtherModeResult(CommercialDocumentView document) => PhysicalEffectResult.None;
+
     public async Task<PhysicalEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, Guid approver, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(work);
         ArgumentNullException.ThrowIfNull(document);
-        if (document.DocType != DocType || document.Mode != mode) return PhysicalEffectResult.None;   // a document of the other mode has no effect here: a separate-mode invoice moves nothing, its event belongs to the delivery (S3d)
+        if (document.DocType != DocType) return PhysicalEffectResult.None;
+        if (document.Mode != mode) return OtherModeResult(document);   // a document of the other mode has no effect here: a separate-mode invoice moves nothing, its event belongs to the delivery (S3d)
 
         var checkedAuthority = await authority.CheckAsync(work.CompanyId, document, approver, ct);
         if (!checkedAuthority.IsOk) return PhysicalEffectResult.Refused(checkedAuthority.Code!);

@@ -10,6 +10,8 @@ using NpgsqlTypes;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
 using DL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentLink;
+using PE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEvent;
+using PEL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEventLine;
 using SC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentShortClose;
 
 namespace Hasm.Infrastructure.Commercial;
@@ -106,6 +108,13 @@ public sealed partial class DocumentLinkService(CompanyDatabaseResolver resolver
                 if (!types.IsLinkAllowed(from.DocType, to.DocType, kind)) throw Invalid("kind", "link_not_allowed");
                 if (quantity > fromLine.Quantity || quantity > toLine.Quantity) throw Invalid("quantity", "exceeds_line_quantity");
                 if (await Scalar<bool>(work, $"SELECT EXISTS (SELECT 1 FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.ToLineId} = @b AND {DL.Kind} = @k)", ("a", fromLine.Id), ("b", toLine.Id), ("k", (short)kind))) throw new Abort(ConfigStatus.Conflict, "link_exists");
+                // 3.13-S3d (D-272 (4), review M1 of PR 271): fail closed on a DOUBLE EXECUTION. An invoicing link (kind 2) from a delivery line that already has an outbound physical event to an invoice line that ALSO has its own
+                // physical event would record the same goods as executed twice and, through the derived "invoiced" quantity, hide it. Both documents are approved and share-locked here and an event is written inside its document's approval
+                // transaction, so these reads see every committed event (READ COMMITTED, after the locks above; no new lock). With no physical events (production registers none) both reads find nothing and the link is unchanged.
+                if (kind == CommercialLinkKind.Invoices
+                    && await Scalar<bool>(work, $"SELECT EXISTS (SELECT 1 FROM {PEL.Table} l JOIN {PE.Table} e ON e.{PE.Id} = l.{PEL.EventId} WHERE l.{PEL.DocumentLineId} = @a AND e.{PE.Kind} = 1)", ("a", fromLine.Id))
+                    && await Scalar<bool>(work, $"SELECT EXISTS (SELECT 1 FROM {PEL.Table} l JOIN {PE.Table} e ON e.{PE.Id} = l.{PEL.EventId} WHERE l.{PEL.DocumentLineId} = @a AND e.{PE.Kind} = 1)", ("a", toLine.Id)))
+                    throw new Abort(ConfigStatus.Conflict, "quantity_already_executed");
                 if (kind != CommercialLinkKind.Amends)
                 {
                     var used = await Scalar<decimal>(work, $"SELECT COALESCE(sum({DL.Quantity}), 0) FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.Kind} = @k", ("a", fromLine.Id), ("k", (short)kind));

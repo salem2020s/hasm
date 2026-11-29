@@ -43,7 +43,7 @@ public class PhysicalTrackProductionGateTests(WebApplicationFactory<Program> fac
     {
         Assert.Empty(factory.Services.GetServices<ICommercialPhysicalEffect>());
         var descriptors = new ServiceCollection().AddHasmCommercial();
-        Assert.DoesNotContain(descriptors, d => d.ServiceType == typeof(ICommercialPhysicalEffect) || d.ServiceType == typeof(CommercialDirectOutboundEffect) || d.ImplementationType == typeof(CommercialDirectOutboundEffect));
+        Assert.DoesNotContain(descriptors, d => d.ServiceType == typeof(ICommercialPhysicalEffect) || d.ServiceType.IsAssignableTo(typeof(CommercialDirectOutboundEffect)) || (d.ImplementationType?.IsAssignableTo(typeof(CommercialDirectOutboundEffect)) ?? false));   // S3c AND S3d (the delivery effect is a subclass)
         // the approval service is composed WITH the (empty) production registry, so its single guarded hook can never find an effect
         Assert.Contains(descriptors, d => d.ServiceType == typeof(CommercialDocumentService));
         Assert.Empty(factory.Services.GetRequiredService<ICommercialPhysicalEffectRegistry>().PhysicalTypes);

@@ -147,15 +147,49 @@ public class CommercialSeparateOutboundTests : CommercialSeparateTestBase
     }
 
     [PostgresFact]
-    public async Task A_direct_mode_document_of_the_delivery_type_and_an_unflagged_composition_produce_no_event()
+    public async Task A_direct_mode_document_of_the_delivery_type_is_refused_and_an_unflagged_composition_produces_no_event()
     {
         await PrepareSeparate();
-        Ok(await Approve(await Submitted(CommercialTestType.Name, 1, null, (Item, Unit, 1m, W1))));                    // delivery type in DIRECT mode: not this effect's mode
-        Assert.Equal((0L, 0L, 0L), ((await Everything()).Events, (await Everything()).StockDocuments, (await Everything()).CostOperations));
-        ComposeDirect([]);                                                                                             // nothing flagged (the production composition)
+        var direct = await Submitted(CommercialTestType.Name, 1, null, (Item, Unit, 1m, W1));
+        var r = await Approve(direct);                                                                                 // M2 of the review: it would approve with no stock effect, so it is refused (fail closed)
+        Fails(r, ConfigStatus.Conflict, "delivery_requires_separate_mode");
+        Assert.Equal(Nothing, await Everything());
+        Assert.Equal(CommercialStatus.Submitted, (await Reload(direct.Id)).Status);
+        ComposeDirect([]);                                                                                             // nothing flagged (the production composition): approvals are unchanged
         Ok(await Approve(await Delivered()));
-        Assert.Equal((0L, 0L, 2L), ((await Everything()).Events, (await Everything()).StockDocuments, (await Everything()).ApprovedDocuments));
+        Assert.Equal((0L, 0L, 1L), ((await Everything()).Events, (await Everything()).StockDocuments, (await Everything()).ApprovedDocuments));
         Assert.Equal(10m, await OnHand());
+    }
+
+    [PostgresFact]
+    public async Task KNOWN_LIMITATION_a_direct_mode_invoice_and_a_separate_delivery_without_a_relation_each_execute_their_own_event_and_the_link_is_refused()
+    {
+        await PrepareSeparate(stocked: 10m);
+        var delivery = await Delivered(2m);
+        var invoice = await Submitted(CommercialTestType.Other, 1, null, (Item, Unit, 2m, W1));                         // a DIRECT-mode invoice of the same goods
+        Ok(await Approve(delivery));
+        Ok(await Approve(invoice));
+        var s = await Everything();
+        Assert.Equal((2L, 2L), (s.StockDocuments, s.Events));                                                          // documented double effect: no pre-approval relation exists to prevent it (D-272 (4); activation condition)
+        Assert.Equal(6m, await OnHand());
+        Fails(await Links.CreateAsync(Admin.Id, Company.Id, InvoicesLink(delivery.Id, invoice.Id, 2m, "double-1")), ConfigStatus.Conflict, "quantity_already_executed");   // M1: the relation is refused, never recorded
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {CompanySchema.DocumentLink.Table}"));
+        Assert.Equal(6m, await OnHand());
+    }
+
+    [PostgresFact]
+    public async Task Concurrent_attempts_to_link_a_double_executed_pair_are_all_refused_and_a_separate_invoice_still_links()
+    {
+        await PrepareSeparate(stocked: 10m);
+        var delivery = await Delivered(2m);
+        var direct = await Submitted(CommercialTestType.Other, 1, null, (Item, Unit, 2m, W1));
+        var separate = await SeparateInvoice(2m);
+        Ok(await Approve(delivery)); Ok(await Approve(direct)); Ok(await Approve(separate));
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(() => Links.CreateAsync(Admin.Id, Company.Id, InvoicesLink(delivery.Id, direct.Id, 1m, $"dbl-key-{i:000000}")))));
+        Assert.All(results, r => Fails(r, ConfigStatus.Conflict, "quantity_already_executed"));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {CompanySchema.DocumentLink.Table}"));
+        Ok(await Links.CreateAsync(Admin.Id, Company.Id, InvoicesLink(delivery.Id, separate.Id, 2m, "sep-ok-link-1")));            // the separate-mode invoice has no event of its own: the S3d relation
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {CompanySchema.DocumentLink.Table}"));
     }
 
     [PostgresFact]
@@ -215,10 +249,10 @@ public class CommercialSeparateOutboundAtomicityTests : CommercialSeparateTestBa
 
 /// <summary>
 /// Concurrency of the DELIVERY approval and the delivery-versus-invoice race (3.13-S3d). With the S2 rules as merged a link needs two APPROVED documents, so no relation between a delivery and an invoice exists at the moment either is approved;
-/// what is pinned here is the invariant that does hold: a delivery approval racing the approval of its separate-mode invoice yields exactly ONE stock effect and one event (the invoice has none), repeated; 12 concurrent approvals of one
+/// what is pinned here is the invariant that does hold (STRUCTURALLY trivial, review L1: a separate-mode invoice never has an effect; the real pre-approval race is NOT built, see D-272 and the follow-up slice 3.13-S3d2): a delivery approval racing the approval of its separate-mode invoice yields exactly ONE stock effect and one event (the invoice has none), repeated; 12 concurrent approvals of one
 /// delivery create exactly one effect. Disposable cluster only.
 /// </summary>
-public class CommercialDeliveryInvoiceRaceTests : CommercialSeparateTestBase
+public class CommercialDeliveryConcurrencyTests : CommercialSeparateTestBase
 {
     [PostgresFact]
     public async Task Twelve_concurrent_approvals_of_the_same_delivery_create_exactly_one_effect()
