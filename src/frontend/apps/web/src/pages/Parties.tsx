@@ -104,7 +104,7 @@ export function PartiesPage() {
           <Field id="pty-search" label={t("pty.search")} hint={t("pty.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}</Field>
         </div>
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table data-table--cards">
             <caption className="visually-hidden">{t("pty.list")}</caption>
             <thead><tr><th scope="col">{t("pty.code")}</th><th scope="col">{t("pty.display_name")}</th><th scope="col">{t("pty.legal_name")}</th><th scope="col">{t("pty.link_state")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
             <tbody>

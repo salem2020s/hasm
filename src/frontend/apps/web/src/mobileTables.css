@@ -1,0 +1,27 @@
+/* ---- Mobile web slice 4 (docs/MOBILE-WEB.md): table card fallback, priority columns, scroll hint, sticky actions ----
+   Layout rules sit inside the shell's 48rem media query; the only global rule is a focus ring, which does not change layout. Wide windows and Tauri keep their layout.
+   Attributes are written by the shared ResponsiveTables enhancer (packages/ui). Logical properties only. */
+
+.table-wrap:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 2px; }
+
+@media (max-width: 48rem) {
+  /* Scroll hint: a wrapper whose table is wider than the window shows a stronger inline-end edge (works in LTR and RTL). */
+  .table-wrap[data-scrollable="true"] { border-inline-end: 4px solid var(--color-border); }
+
+  /* Priority columns: opt-in per table. Low-priority columns are hidden on narrow windows; the card layout shows them. */
+  .data-table--priority:not(.data-table--cards) [data-priority="low"] { display: none; }
+
+  /* Card fallback: opt-in per table. Each row becomes a card; each cell prints its column header (data-label) before its value. */
+  .data-table--cards, .data-table--cards tbody, .data-table--cards tr, .data-table--cards td { display: block; width: 100%; box-sizing: border-box; }
+  .data-table--cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .data-table--cards tr { border: 1px solid var(--color-border); border-radius: 0.5rem; margin-block-end: var(--space-2); background: var(--color-card); }
+  .data-table--cards td { display: grid; grid-template-columns: minmax(6rem, 35%) minmax(0, 1fr); gap: var(--space-2); align-items: start; border-block-end: 1px solid var(--color-border); overflow-wrap: anywhere; }
+  .data-table--cards td:last-child { border-block-end: 0; }
+  .data-table--cards td[data-label]::before { content: attr(data-label); color: var(--color-text-muted); font-size: var(--text-xs); font-weight: var(--weight-bold); }
+  .data-table--cards td:not([data-label]) { display: block; }
+  .data-table--cards td:first-child { position: static; border-inline-end: 0; font-weight: var(--weight-bold); }
+  .data-table--cards tbody tr:hover td:first-child { background: var(--color-card); }
+
+  /* Sticky Save/Cancel: opt-in `.actions-sticky` stays at the bottom of the viewport while a long form scrolls, clear of the home indicator. */
+  .actions-sticky { position: sticky; inset-block-end: 0; z-index: 2; background: var(--color-card); border-block-start: 1px solid var(--color-border); padding-block: var(--space-2); padding-block-end: max(var(--space-2), env(safe-area-inset-bottom)); }
+}

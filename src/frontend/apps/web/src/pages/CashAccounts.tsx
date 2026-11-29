@@ -146,7 +146,7 @@ export function CashAccountsPage() {
           </Field>
         </div>
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table data-table--cards">
             <caption className="visually-hidden">{t("cash.list")}</caption>
             <thead>
               <tr>
@@ -427,7 +427,7 @@ function CashAccountForm({ editor, branches, branchLabel, canEdit, canReveal, on
         {bank
           ? <Tabs label={t("cash.tabs_label")} tabs={tabs} value={tab} onChange={setTab} testId="cash-tabs" />
           : detailsPanel}
-        <div className="actions">
+        <div className="actions actions-sticky">
           <button type="button" onClick={onClose}>{t("cash.close_form")}</button>
           {canEdit && <button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : t("cash.save")}</button>}
         </div>

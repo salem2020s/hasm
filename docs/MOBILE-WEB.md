@@ -72,6 +72,16 @@ Emulation proves layout and event behavior in a desktop Chromium engine; it does
 - Tests: vitest `apps/web/src/mobileFormsCss.test.ts` (6: stylesheet structure, nothing outside a media query, 16px/44px rules present, sticky logical column, safe-area padding, logical properties only); mocked `e2e/mobile-forms.spec.ts` (34: 360/412/820 px x English/Arabic x form with Tabs, radios, table, confirmation dialog, unsaved-changes dialog = 30; a short landscape phone with an emulated safe area in both languages = 2; desktop 1280 literals = 2). Against the `origin/main` stylesheet 25 of the 34 fail (16px/44px/sticky/safe-area assertions); the desktop literals pass on both. Inputs that are not served by the mock (textareas) are checked with an injected `.field > textarea` fixture in the shared markup.
 - Not covered / NOT VERIFIED: WebKit and iPhone/iPad Safari (focus zoom, safe areas, virtual keyboard, momentum scrolling, `:has`), real Android devices, long table fixtures per screen (the table test forces a 900px minimum width), a visible scroll hint, card layout for tables, sticky Save/Cancel bars on phones, and the other screens' own markup (screens with hand-built controls outside `.field`/`.data-table` get the generic input/button rules only). Screen-by-screen review is slice 4.
 
+## Slice 4 implementation (shared table and form-action mechanisms, first screens; partial)
+- Scope built (the part of slice 4 that the plan defines mechanically; the screen-by-screen review of the remaining screens is NOT done): one shared enhancer `ResponsiveTables` (`packages/ui`, mounted once in the signed-in shell, so identical on Web and Tauri) and `apps/web/src/mobileTables.css` (layout rules only inside `max-width: 48rem`, logical properties).
+  - Keyboard-focusable scroll wrappers: every `.table-wrap` gets `tabindex=0`, `role=region` and an accessible name from the table caption; a focus ring is the only rule outside the media query.
+  - Scroll hint: `data-scrollable` is set while the wrapper is wider than its box; narrow windows show a stronger inline-end edge (LTR and RTL).
+  - Card fallback: opt-in `.data-table--cards`; cells get `data-label` from their column header and print it before the value; the identifying column is not sticky in cards. Applied to Cash and bank accounts and Parties lists. Other tables keep the slice 3 horizontal scroll until reviewed.
+  - Priority columns: opt-in `.data-table--priority` with `data-priority="low"` on a header (propagated to cells); no table uses it yet.
+  - Sticky Save/Cancel: opt-in `.actions-sticky` (bottom of the viewport with the safe-area inset); applied to the Cash and bank form.
+- Tests run: vitest `packages/ui/src/ResponsiveTables.test.tsx` (5, English LTR and Arabic RTL, Tab order, idempotence, late rows, scroll flag) and `apps/web/src/mobileTablesCss.test.ts` (4). Full frontend suites 1253 + 98 + 59 passed, typecheck and production build passed.
+- NOT RUN / NOT VERIFIED: Chromium emulation specs for the card layout (no Playwright browser in this environment), WebKit, real devices, Tauri compile check, the other screens (dashboard, chart of accounts, inventory, approvals, reports), virtual keyboard.
+
 ## Screen status (everything is UNVERIFIED unless tested)
 | Screen / area | Status | Evidence |
 |---------------|--------|----------|

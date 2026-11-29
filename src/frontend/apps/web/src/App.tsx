@@ -1,5 +1,5 @@
 import { createApiClient, type ApiClient, type SessionGate } from "@hasm/api-client";
-import { AccountingIcon, AppShell, CascadingMenu, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, useI18n, type MenuItem } from "@hasm/ui";
+import { AccountingIcon, AppShell, CascadingMenu, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, ResponsiveTables, SalesIcon, SettingsIcon, WarehouseIcon, useI18n, type MenuItem } from "@hasm/ui";
 import "@hasm/ui/src/tokens.css";
 import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 // Official branding assets, used unmodified (see assets/branding/BRANDING.md).
@@ -56,6 +56,7 @@ import { CompanyDetailsPage, DETAILS_PATH, GENERAL_PATH } from "./pages/CompanyD
 import { navigate, useRoute } from "./router";
 import { UnsavedProvider, useUnsaved } from "./unsaved";
 import "./app.css";
+import "./mobileTables.css";
 import "./visual/visual.css";
 
 /** The Tauri window and the shared web app run THIS build; only the session transport differs (bearer in memory vs HttpOnly cookie). */
@@ -250,6 +251,7 @@ function Shell() {
         </div>
       }
     >
+      <ResponsiveTables />
       <main id="content" className="content" tabIndex={-1}>{content}</main>
     </AppShell>
   );
