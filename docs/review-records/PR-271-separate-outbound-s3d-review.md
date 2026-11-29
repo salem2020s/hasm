@@ -29,7 +29,7 @@
 ## Delta confirmation
 
 * **Pull request:** #271, delta confirmation of the fixes after the first review (cadb49ac..959845ff: 645713e4 fixes, 029b82e8 allow-list and owner invariant, 3e76bfa0 merge of `origin/main` 3e832fab (docs/frontend/roadmap only, PRs 269/270), 959845ff registry count).
-* **Head SHA reviewed (full 40 characters):** 959845ff579e66405931fe5397d70b210f9c5a8e
+* **Head SHA of the first delta confirmation (full 40 characters):** 959845ff579e66405931fe5397d70b210f9c5a8e (the second delta confirmation below is bound to the later head)
 * **Reviewer context:** the same separate agent as the first review (Claude Opus 5.5, `claude-opus-5-5`, Opus family), not the author's context. Prompt summary: independently verify (not trusting the coordinator's summary) that M1, M2 and M3 are closed, no new Critical/High/Medium, S3c unchanged, the new link-time reads respect the lock order and cannot deadlock, the M1/M2 refusals fail closed; special attention to the new `DocumentLinkService` exemption in `PhysicalEventSchemaDerivationTests` and to the registry/title 1995 consistency; do not fix, do not merge. Own detached worktree at the exact head.
 * **Scope read:** `git diff cadb49ac 959845ff` for `src`, `tests`, `.github/workflows/backend.yml`, `docs/DECISIONS.md`, `docs/PHASE-3.13.md` in full; merge base = `origin/main` 3e832fab (the other merged files are main's own content); `DocumentLinkService.CreateAsync` lock sequence; `PhysicalEventSchemaDerivationTests` in full.
 * **Checks run (commands and results):**
@@ -50,3 +50,24 @@
 * **Blocker or High findings open:** none (DC-M1 Medium open; DC-L1..L4 Low).
 * **NOT VERIFIED:** no PostgreSQL test executed by this reviewer (the new link-refusal and M2 tests read correct; hosted `postgres-integration` with "Verify all 1995" and `e2e-fullstack` on 959845ff were in progress and must be green on the merged head); `verify-head.js` not run; PR #273 and `docs/PHASE-3.13-D272-INVARIANT-DESIGN.md` not reviewed (out of scope).
 * **Verdict:** request changes
+
+## Second delta confirmation
+
+* **Pull request:** #271, second delta confirmation of the fixes of DC-M1 and DC-L1..L4 (26f5a5cb..26465a3a, one commit 26465a3a; no merge of `origin/main` in between).
+* **Head SHA reviewed (full 40 characters):** 26465a3abb5888e73d1849fd7065f3d15b62cdfa
+* **Reviewer context:** the same separate agent as both earlier reviews (Claude Opus 5.5, `claude-opus-5-5`, Opus family), not the author's context. Prompt summary: verify independently that DC-M1 is closed by repeating the mutation (a real INSERT into the event table in the new reader file AND in `DocumentLinkService` must now fail the guard), that the guard is stronger than before and no exemption is widened beyond the reader, that the Lows are closed, no new findings and no test count reduced; do not fix, do not merge. Own detached worktree at the exact head.
+* **Scope read:** `git diff 26f5a5cb 26465a3a` in full (6 files: `DocumentLinkService.cs`, new `PhysicalEventReader.cs`, `PhysicalEventSchemaDerivationTests.cs`, `docs/DECISIONS.md`, `docs/INTEGRATION-STATUS.md`, `docs/PHASE-3.13.md`).
+* **Checks run (commands and results):**
+  * Unit `PhysicalEventSchemaDerivationTests` at the head: 7 passed (6 + the new detector self-test).
+  * MUTATION A: a real `INSERT INTO {PE.Table} ...` command added to `PhysicalEventReader.cs`: guard **FAILED** (1 of 7). MUTATION B: the `PE` alias and a real `INSERT INTO {PE.Table}` added to `DocumentLinkService.cs`: guard **FAILED** (offender). MUTATION C: `FOR UPDATE` added to the reader's SELECT: guard **FAILED** (a locking read is also caught). All reverted; tree clean.
+  * Registry: `EXPECTED` sum 1995 = title 1995 (unchanged; the new test is a unit test). `ci-guard --base origin/main`: no weakening; `scan-secrets`: passed; `check-docs`: passed.
+* **Findings:**
+  * **DC-M1 - CLOSED.** The only new exemption is the exact path `Hasm.Infrastructure/Commercial/PhysicalEventReader.cs` (an `internal static` class with one parameterised `SELECT EXISTS`, no lock, inside the caller's transaction), asserted to contain no `INSERT|UPDATE|DELETE|MERGE|TRUNCATE` (word-bounded, case-insensitive; a false positive only fails closed) and backed by a detector self-test. `DocumentLinkService.cs` is no longer exempt and no longer names the event tables. Compared with main the guard keeps every earlier exemption unchanged (schema dictionary, grant list, the effect) and adds one read-only, write-asserted file; compared with the previous head it is strictly stronger (the whole-file exemption of the link service is gone). Not "strictly stronger than main" in the literal sense (one more file may READ the tables), which is the intended, enforced narrowing of the read-only claim. Behaviour of the link refusal is unchanged (the same SQL, the same order after the locks).
+  * **DC-L1 - CLOSED.** D-272 (2) now says a direct-mode delivery is refused `delivery_requires_separate_mode`; (4) says the code exists at LINK time only; the first "S3d as built" bullet is corrected.
+  * **DC-L2 - CLOSED.** `PHASE-3.13.md:212` names `CommercialDeliveryConcurrencyTests`; no occurrence of the old class name remains in the plan.
+  * **DC-L3 - CLOSED as wording.** The pointer now says the design file is defined in PR #273 and is on `main` after its merge; the file is still absent at this head (expected until #273 merges).
+  * **DC-L4 - CLOSED.** `docs/INTEGRATION-STATUS.md` has the register entry `OWNER-2026-11-29-D272-INVARIANT` with source (owner message relayed by the coordinator), exact wording and the affected phase kept inert.
+  * No new finding of any severity. No test count reduced; no protected file touched.
+* **Blocker or High findings open:** none (no Medium open; all Lows closed).
+* **NOT VERIFIED:** no PostgreSQL test executed by this reviewer; hosted CI on 26465a3a (checked by the coordinator, must be green on the merged head including "Verify all 1995"); `verify-head.js` not run; PR #273 not reviewed.
+* **Verdict:** approve
