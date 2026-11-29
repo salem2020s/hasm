@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useI18n } from "./i18n";
 
 interface Props {
   /** Brand block at the top of the sidebar. */
@@ -10,22 +11,111 @@ interface Props {
   children: ReactNode;
 }
 
+/** Same breakpoint as the narrow-window rules in app.css (48rem). Below it the sidebar becomes an off-canvas navigation drawer. */
+export const NARROW_QUERY = "(max-width: 48rem)";
+
+function useNarrow(): boolean {
+  const subscribe = useCallback((cb: () => void) => {
+    const mq = typeof window !== "undefined" && window.matchMedia ? window.matchMedia(NARROW_QUERY) : null;
+    mq?.addEventListener("change", cb);
+    return () => mq?.removeEventListener("change", cb);
+  }, []);
+  return useSyncExternalStore(subscribe, () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia(NARROW_QUERY).matches : false), () => false);
+}
+
+const FOCUSABLE = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex='-1'])";
+
 /**
  * Direction-aware application shell: a two-column grid whose first column is the sidebar. Because the grid follows the document
  * direction, the sidebar sits at the inline-start edge: RIGHT in Arabic (RTL), LEFT in English (LTR). No per-language markup or
  * absolute positioning, so switching language mirrors the whole shell instantly while React state (route, company, session) is untouched.
+ *
+ * Narrow windows (phones, small tablets in portrait): the sidebar is an off-canvas drawer opened by a menu button in the top bar. The drawer is a
+ * modal dialog while open (focus trapped, the page behind is inert, Escape / backdrop / close button / choosing a destination close it, focus returns to
+ * the menu button) and is inert, so unreachable by keyboard and screen readers, while closed. It slides from the inline-start edge (right in RTL).
+ * Above the breakpoint nothing below changes: no button, no backdrop, no extra attributes.
  */
 export function AppShell({ brand, nav, header, children }: Props) {
+  const { t } = useI18n();
+  const narrow = useNarrow();
+  const [open, setOpen] = useState(false);
+  const drawerId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const aside = useRef<HTMLElement>(null);
+  const modal = narrow && open;
+  const restoreFocus = useRef(false);
+
+  const close = useCallback((returnFocus: boolean) => {
+    setOpen(false);
+    // The page behind the drawer is inert until React re-renders, and an inert element cannot take focus: restore it after the commit (effect below).
+    if (returnFocus) restoreFocus.current = true;
+    else requestAnimationFrame(() => { // after a navigation the page moves focus to the content; only rescue focus that would be lost
+      const a = document.activeElement;
+      if (!a || a === document.body || aside.current?.contains(a)) toggle.current?.focus();
+    });
+  }, []);
+
+  useEffect(() => { if (!narrow) setOpen(false); }, [narrow]);
+  useEffect(() => { if (!open && restoreFocus.current) { restoreFocus.current = false; toggle.current?.focus(); } }, [open]);
+
+  useEffect(() => {
+    if (!modal) return;
+    aside.current?.querySelector<HTMLElement>(".drawer-close")?.focus();
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [modal]);
+
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (!modal) return;
+    if (e.key === "Escape") { e.preventDefault(); close(true); return; }
+    if (e.key !== "Tab") return;
+    const items = Array.from(aside.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((el) => el.getAttribute("aria-disabled") !== "true");
+    if (items.length === 0) return;
+    const first = items[0]!, last = items[items.length - 1]!;
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+
+  // Choosing a destination (a leaf menu item, not a submenu opener) closes the drawer.
+  const onClick = (e: React.MouseEvent<HTMLElement>) => {
+    if (!modal) return;
+    const item = (e.target as HTMLElement).closest<HTMLElement>("[role='menuitem']");
+    if (item && !item.hasAttribute("aria-haspopup") && item.getAttribute("aria-disabled") !== "true") close(false);
+  };
+
   return (
-    <div className="app-shell">
-      <aside className="app-sidebar" data-testid="sidebar">
-        <div className="sidebar-brand">{brand}</div>
+    <div className={narrow ? "app-shell app-shell-narrow" : "app-shell"}>
+      <aside
+        ref={aside}
+        id={drawerId}
+        className={modal ? "app-sidebar is-open" : "app-sidebar"}
+        data-testid="sidebar"
+        role={modal ? "dialog" : undefined}
+        aria-modal={modal || undefined}
+        aria-label={modal ? t("nav.menu") : undefined}
+        inert={narrow && !open}
+        onKeyDown={onKeyDown}
+        onClick={onClick}
+      >
+        <div className="sidebar-brand">
+          {brand}
+          {narrow && <button type="button" className="drawer-close" data-testid="drawer-close" aria-label={t("nav.close_menu")} onClick={() => close(true)}><span aria-hidden="true">×</span></button>}
+        </div>
         {nav}
       </aside>
-      <div className="app-main">
-        <header className="app-topbar">{header}</header>
+      <div className="app-main" inert={modal}>
+        <header className="app-topbar">
+          {narrow && (
+            <button ref={toggle} type="button" className="drawer-toggle" data-testid="drawer-toggle" aria-label={t("nav.menu")} aria-haspopup="dialog" aria-expanded={open} aria-controls={drawerId} onClick={() => setOpen(true)}>
+              <svg className="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+            </button>
+          )}
+          {header}
+        </header>
         {children}
       </div>
+      {modal && <div className="drawer-backdrop" data-testid="drawer-backdrop" aria-hidden="true" onClick={() => close(true)} />}
     </div>
   );
 }

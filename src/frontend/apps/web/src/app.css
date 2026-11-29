@@ -252,15 +252,40 @@ button.link:hover:not(:disabled) { background: none; }
 .cascading-menu-vertical .menu-list .menu-item[aria-current="page"] { background: var(--color-primary); color: #fff; }
 .cascading-menu-vertical .menu-list :focus-visible { outline-color: var(--color-primary); }
 
-/* Narrow windows: the sidebar becomes a stacked block above the content; flyouts open inline. */
+/* Narrow windows (<= 48rem, same query as NARROW_QUERY in packages/ui AppShell): the sidebar becomes an off-canvas drawer opened from the top bar
+   (mobile web slice 1, docs/MOBILE-WEB.md). It slides from the inline-start edge: from the left in LTR, from the right in RTL. Flyouts open inline. */
 @media (max-width: 48rem) {
   .app-shell { grid-template-columns: minmax(0, 1fr); }
-  .app-sidebar { position: static; height: auto; }
+  .app-sidebar { position: fixed; inset-block: 0; inset-inline-start: 0; width: min(20rem, 85vw); height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
+    padding-block-end: env(safe-area-inset-bottom); padding-inline-start: env(safe-area-inset-inline-start); z-index: 40; box-shadow: var(--shadow-md);
+    transform: translateX(-100%); visibility: hidden; transition: transform 0.2s ease, visibility 0s linear 0.2s; }
+  :root[dir="rtl"] .app-sidebar { transform: translateX(100%); }
+  .app-sidebar.is-open { transform: none; visibility: visible; transition: transform 0.2s ease; }
+  .drawer-backdrop { position: fixed; inset: 0; background: rgb(15 23 42 / 0.5); z-index: 35; }
+  .sidebar-brand { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block-start: max(var(--space-3), env(safe-area-inset-top)); }
+  .drawer-close, .drawer-toggle { display: inline-grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0; flex: none; }
+  .drawer-close { font-size: 1.5rem; line-height: 1; background: transparent; border-color: rgb(255 255 255 / 0.35); color: var(--color-sidebar-text); }
+  .drawer-close:hover:not(:disabled) { background: var(--color-sidebar-hover); border-color: rgb(255 255 255 / 0.6); }
+  .drawer-close:focus-visible { outline-color: var(--color-gold); }
+  .drawer-toggle .icon { width: 22px; height: 22px; }
   .cascading-menu-vertical .menu-bar > .menu-entry > .menu-list { position: static; box-shadow: none; margin-inline-start: var(--space-4); }
-  .app-topbar { padding-inline: var(--space-3); }
-  .app-main .content { padding: var(--space-3); }
+  .cascading-menu-vertical .menu-item { min-height: 2.75rem; }
+  .cascading-menu-vertical .menu-label { white-space: normal; overflow-wrap: anywhere; }
+  .app-topbar { padding-inline: max(var(--space-3), env(safe-area-inset-inline-start)) max(var(--space-3), env(safe-area-inset-inline-end)); padding-block-start: max(var(--space-2), env(safe-area-inset-top)); flex-wrap: nowrap; align-items: flex-start; }
+  .app-topbar .header-tools { flex: 1 1 0; min-width: 0; margin-inline-start: 0; }
+  .app-topbar button { min-height: 2.75rem; }
+  .company-name { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; border-inline-end: 0; padding-inline-end: 0; }
+  .user-name { min-width: 0; overflow-wrap: anywhere; }
+  .app-main .content { padding: var(--space-3); padding-inline: max(var(--space-3), env(safe-area-inset-inline-start)) max(var(--space-3), env(safe-area-inset-inline-end)); padding-block-end: max(var(--space-3), env(safe-area-inset-bottom)); }
   .card { padding: var(--space-3); }
 }
+@media (max-width: 48rem) and (prefers-reduced-motion: reduce) { .app-sidebar, .app-sidebar.is-open { transition: none; } }
+/* Touch screens at any width (tablet landscape with the sidebar): 44px targets in the shell. */
+@media (pointer: coarse) {
+  .app-topbar button, .cascading-menu-vertical .menu-item { min-height: 2.75rem; }
+}
+/* Notch / home-indicator safe areas (viewport-fit=cover): pre-sign-in pages keep their content clear of the cut-outs. */
+.auth-page { padding-inline: max(var(--space-4), env(safe-area-inset-inline-start)) max(var(--space-4), env(safe-area-inset-inline-end)); }
 
 /* Shared SearchPicker (packages/ui): search box above the list, logical properties only (RTL/LTR) */
 .search-picker { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
