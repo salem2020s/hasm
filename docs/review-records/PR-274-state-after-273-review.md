@@ -1,10 +1,32 @@
 # Independent review record
 
-* **Pull request:** #274 (docs-only Draft, branch `docs/state-after-273`), final round: end-of-session handover at main 2939371
-* **Head SHA reviewed (full 40 characters):** 039b2613a8b2ab6d58e8b1fa5ee7a5ee341bf6ab
-* **Reviewer context:** separate agent (Claude Opus, claude-opus-5-5; independent reviewer subagent with its own detached worktree; NOT the author's context). Prompt summary: full-diff review of the final handover against GitHub REST and git: main, first-parent chain, merged PRs, main CI, registry, migrations, decision ids, lock, routine, dry-run claims, PRIORITY 0, owner-approval claims, secrets, protected files, JSON vs markdown, plan dependency order.
-* **Scope read:** `git diff origin/main...039b261` in full (7 files: RESTART-HANDOFF.md, INTEGRATION-STATUS.md, AUTONOMOUS-PROGRESS.md, AUTONOMOUS-STATE.json, SESSION-ROTATION.md, SESSION-ROTATION-PROMPT.md, this record); RESTART-HANDOFF.md at the head in full.
+* **Pull request:** #274 (docs-only Draft, branch `docs/state-after-273`), final-round delta confirmation
+* **Head SHA reviewed (full 40 characters):** 38a26059d3acd74a1611e02c8c30bcf4f835a7ff
+* **Reviewer context:** same separate reviewer agent as the final round (Claude Opus, claude-opus-5-5; not the author's context). Prompt summary: verify the fixes in `git diff 60f303b 38a2605` for M-1, L-1, L-2, L-3 and L-5 against the markdown and GitHub REST; approve if no Critical/High/Medium.
+* **Scope read:** `git diff 60f303b 38a2605` (AUTONOMOUS-STATE.json, RESTART-HANDOFF.md); `git diff --name-only origin/main...38a2605` = docs only (no protected file); RESTART-HANDOFF.md lines 82 and 131 at the head.
 * **Checks run (commands and results):**
+  * JSON parses.
+  * `openPullRequests` = [#274] only, matching REST (open PRs: 274).
+  * `mergedRecently` has #271 (2939371 / f01788b) and #279 (ff4e59f / ac2c239), matching REST.
+  * `registry.mainPostgreSqlTests` 1995, matching the backend.yml step title.
+  * `main.latestVerifiedGreenBackend` b1647f91 (run 46298038156), matching REST.
+  * REST: 2939371 Backend still pending at 19:42Z.
+  * The lock on origin is still DRAINING, seq 1, as recorded.
+* **Findings:** M-1 is fixed. L-2, L-3 and L-5 are fixed (L-3 now records the denied `acquire` and the owner action). No Critical/High/Medium remains.
+  * **Low** L-1 is only partly fixed. Lines 97 and 99 were updated, but line 82 still says "Do not start while PR 271 holds the migration/CI slot" and line 131 still says D-272 is "NOT on main until 271 merges". Both contradict the State section (line 21), which governs. Follow-up.
+  * **Low** (new) the new `mergedRecently` entries for #271 and #279 have no `reviewRecords` field, unlike the other entries. Follow-up.
+  * L-4 and the public-repository Info stay as recorded in the final round.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** as in the final round (owner wording of PRIORITY 0, byte identity of the stored prompt, exact-head hosted checks of this PR, the 20:31Z firing and whether its `acquire` is permitted).
+* **Verdict:** approve
+
+## Final round (head 039b2613a8b2ab6d58e8b1fa5ee7a5ee341bf6ab, request changes)
+
+* Final round Pull request: #274 (docs-only Draft, branch `docs/state-after-273`), final round: end-of-session handover at main 2939371
+* Final round Head SHA reviewed (full 40 characters): 039b2613a8b2ab6d58e8b1fa5ee7a5ee341bf6ab
+* Final round Reviewer context: separate agent (Claude Opus, claude-opus-5-5; independent reviewer subagent with its own detached worktree; NOT the author's context). Prompt summary: full-diff review of the final handover against GitHub REST and git: main, first-parent chain, merged PRs, main CI, registry, migrations, decision ids, lock, routine, dry-run claims, PRIORITY 0, owner-approval claims, secrets, protected files, JSON vs markdown, plan dependency order.
+* Final round Scope read: `git diff origin/main...039b261` in full (7 files: RESTART-HANDOFF.md, INTEGRATION-STATUS.md, AUTONOMOUS-PROGRESS.md, AUTONOMOUS-STATE.json, SESSION-ROTATION.md, SESSION-ROTATION-PROMPT.md, this record); RESTART-HANDOFF.md at the head in full.
+* Final round Checks run (commands and results):
   * git: origin/main = 29393712 (merge of #271). First-parent chain 943c86d, af8df26, b3262ee, 7c65833, ae2c0a5, 3e832fa, 4cdde90, 2433ea4, bded4fc, c3dbf26, e3b1c60, b1647f9, ff4e59f, 2939371 matches the text.
   * REST pulls: 261, 267-273, 275-279 merged with the stated merge SHAs. 266 closed unmerged. Only #274 is open.
   * REST runs:
@@ -21,7 +43,7 @@
   * Protected files: `git diff --name-only origin/main...HEAD` = docs only.
   * Secrets: a grep for tokens and keys found nothing.
   * `AUTONOMOUS-STATE.json` parses.
-* **Findings:** 1 Medium, 5 Low, 1 Info (below)
+* Final round Findings: 1 Medium, 5 Low, 1 Info (below)
   * **Medium** M-1 docs/AUTONOMOUS-STATE.json disagrees with the markdown and with GitHub on key state:
     * `openPullRequests` still lists #271 (head 9e15487) and #279 (head a82913f) as open; both are merged.
     * `registry.mainPostgreSqlTests` is 1968 (main is 1995).
@@ -42,14 +64,14 @@
     * PRIORITY 0 is scoped as an internal test preview, not a release. It uses one implementer slot, places the protected 2c part under the owner merge instruction, keeps the VM test NOT VERIFIED, and bypasses no authentication, MFA or TLS.
     * The READY / WAITING / BLOCKED / OWNER plan is dependency-correct: S3g after D-272 on main, one migration PR at a time, protected PRs need the owner's merge instruction, accounting critical path first.
     * Nothing beyond D-273 is presented as an owner decision. D-272 to D-271 are labelled TEAM decisions.
-* **Blocker or High findings open:** none
-* **NOT VERIFIED:** five items:
+* Final round Blocker or High findings open: none
+* Final round NOT VERIFIED: five items:
   * That PRIORITY 0 matches the owner's own words (the owner message is not in the repository).
   * Dry run 3's internal events (only its run status was read).
   * Byte identity of the stored prompt.
   * Hosted checks of this PR at the exact head.
   * The 20:31Z firing.
-* **Verdict:** request changes
+* Final round Verdict: request changes
 
 ## Round 1 (head 327bfe37fc5fab2a5d81a896b2ffe620f7ccbc90, approve)
 
