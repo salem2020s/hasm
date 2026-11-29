@@ -1,1 +1,1 @@
-{"acquired_at": "2026-11-29T19:00:46Z", "handover": {"commit": "", "main_sha": "", "verified_remote": false}, "last_activity": "2026-11-29T19:00:51Z", "note": "draining", "owner": "session_EEE", "seq": 5, "state": "DRAINING"}
+{"acquired_at": "2026-11-29T19:00:46Z", "handover": {"commit": "2b89b877a8dbae615040372366c0648893d9d584", "main_sha": "2433ea4ed939ee967260e4eabc6f3c0913190366", "verified_remote": true}, "last_activity": "2026-11-29T19:00:56Z", "note": "handover verified on branch docs/state-after-273", "owner": "session_EEE", "seq": 5, "state": "HANDOVER_READY"}
