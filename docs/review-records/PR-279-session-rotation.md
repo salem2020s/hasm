@@ -1,15 +1,29 @@
 # Independent review record
 
-* **Pull request:** #279 (docs/session-rotation), round 3 delta confirmation
-* **Head SHA reviewed (full 40 characters):** 6e4b0f48e4ce55d7f59f84b0e0961ff1d1bb8ac6
-* **Reviewer context:** same separate reviewer agent as rounds 1-2 (Claude Opus, claude-opus-5-5; not the author's context). Prompt summary: verify `git diff 133377e 6e4b0f4 -- scripts docs/SESSION-ROTATION-PROMPT.md` (the rest is a clean merge of main), try to defeat the new checks in a local sandbox only, confirm no Critical/High/Medium.
-* **Scope read:** the delta above; `git diff --name-only origin/main...6e4b0f4` lists only the 4 PR files (no protected file).
-* **Checks run (commands and results):** local sandbox only (bare repo as `origin`; real lock and the test branch untouched). Evidence on a forged 3 h+ old ACTIVE lock: `bucket=SESSION_STATUS_BUCKET_WORKING`, duplicate `conn`, trailing `;`, empty bucket, extra key `x=1` all REFUSED; `conn=archived;bucket=SESSION_STATUS_BUCKET_IDLE;...` ACCEPTED (intended). `ready` with fresh main and a handoff mentioning it: HANDOVER_READY. `ready` with a CORRECT handover whose `--main-sha` is the current origin/main tip but was committed 8 h ago: REFUSED ("older than 6 hours").
-* **Findings:** round-2 Lows on SIGPIPE, duplicate keys, WORKING substring and the prompt-copy claim are resolved. One new Medium, introduced by this delta:
-  * **Medium** scripts/session/session-lock.sh:75 (6-hour freshness check on `--main-sha` commit time): this measures how old main's commit is, not whether `--main-sha` is the current main. If nothing merged into main in the 6 h before shutdown, a correct handover is refused (sandbox check). The normal flow makes it worse: once the handover docs PR is merged, the handoff can only name the pre-merge main SHA (a document cannot contain its own merge SHA), and that SHA is as old as the previous merge. `ready` then cannot succeed, the lock stays DRAINING, and the next session WAITs, so the rotation stalls. It fails safe but breaks the mechanism on quiet days. Fix: drop the age test and require `--main-sha` == current `origin/main`, or == the first parent of origin/main when the handover commit is that merge, or, on the branch path, == origin/main.
+* **Pull request:** #279 (docs/session-rotation), round 4 delta confirmation
+* **Head SHA reviewed (full 40 characters):** a5b6b6047b026684a6c20b206360473b79da504b
+* **Reviewer context:** same separate reviewer agent as rounds 1-3 (Claude Opus, claude-opus-5-5; not the author's context). Prompt summary: verify `git diff 4bd2db2 a5b6b60` (6 h age check replaced by a first-parent position check), try to defeat it in a local sandbox only, approve if no Critical/High/Medium.
+* **Scope read:** `git diff 4bd2db2 a5b6b60` (session-lock.sh `ready`, one line of docs/SESSION-ROTATION.md); `git diff --name-only origin/main...a5b6b60` = the 4 PR files, no protected file.
+* **Checks run (commands and results):** local sandbox (bare repo as `origin`, all commits dated 2020, so a quiet main; real lock and test branch untouched). `--main-sha` 6th first-parent commit: REFUSED. 5th: HANDOVER_READY on a docs/ handover branch. Merge flow (H = PR head naming the pre-merge tip, M = `--no-ff` merge on main, `--main-sha` = first parent of M): HANDOVER_READY. A merged handover naming the 7th first-parent SHA: REFUSED. A second-parent commit as `--main-sha`: REFUSED. Short SHA: ERROR exit 2. The previous night's handover commit plus its main SHA, one merge back: HANDOVER_READY (see Low).
+* **Findings:** round-3 Medium resolved; quiet days no longer stall the handover. No new Critical/High/Medium.
+  * **Low** script `ready`: staleness is bounded only by position, so a handover up to 5 first-parent merges old is still accepted (sandbox: the previous night's handover). Only the owner can run `ready`, and prompt step 4 re-checks against GitHub; accepted.
+  * **Low** `git rev-list -n 5 | grep -qx` under pipefail: in theory SIGPIPE could cause a false REFUSED, but 5 lines are written before grep exits, so practically nil; fails safe.
 * **Blocker or High findings open:** none
-* **NOT VERIFIED:** as in round 2 (real-remote recover after 3 h, first routine firing, cron DST, proxy claims, REST endpoints on a routine session).
-* **Verdict:** request changes
+* **NOT VERIFIED:** as in round 2 (recover on the real remote after 3 h, first routine firing, cron DST, proxy claims, REST endpoints on a routine session).
+* **Verdict:** approve
+
+## Round 3 (head 6e4b0f48e4ce55d7f59f84b0e0961ff1d1bb8ac6, request changes)
+
+* Round 3 Pull request: #279 (docs/session-rotation), round 3 delta confirmation
+* Round 3 Head SHA reviewed (full 40 characters): 6e4b0f48e4ce55d7f59f84b0e0961ff1d1bb8ac6
+* Round 3 Reviewer context: same separate reviewer agent as rounds 1-2 (Claude Opus, claude-opus-5-5; not the author's context). Prompt summary: verify `git diff 133377e 6e4b0f4 -- scripts docs/SESSION-ROTATION-PROMPT.md` (the rest is a clean merge of main), try to defeat the new checks in a local sandbox only, confirm no Critical/High/Medium.
+* Round 3 Scope read: the delta above; `git diff --name-only origin/main...6e4b0f4` lists only the 4 PR files (no protected file).
+* Round 3 Checks run (commands and results): local sandbox only (bare repo as `origin`; real lock and the test branch untouched). Evidence on a forged 3 h+ old ACTIVE lock: `bucket=SESSION_STATUS_BUCKET_WORKING`, duplicate `conn`, trailing `;`, empty bucket, extra key `x=1` all REFUSED; `conn=archived;bucket=SESSION_STATUS_BUCKET_IDLE;...` ACCEPTED (intended). `ready` with fresh main and a handoff mentioning it: HANDOVER_READY. `ready` with a CORRECT handover whose `--main-sha` is the current origin/main tip but was committed 8 h ago: REFUSED ("older than 6 hours").
+* Round 3 Findings: round-2 Lows on SIGPIPE, duplicate keys, WORKING substring and the prompt-copy claim are resolved. One new Medium, introduced by this delta:
+  * **Medium** scripts/session/session-lock.sh:75 (6-hour freshness check on `--main-sha` commit time): this measures how old main's commit is, not whether `--main-sha` is the current main. If nothing merged into main in the 6 h before shutdown, a correct handover is refused (sandbox check). The normal flow makes it worse: once the handover docs PR is merged, the handoff can only name the pre-merge main SHA (a document cannot contain its own merge SHA), and that SHA is as old as the previous merge. `ready` then cannot succeed, the lock stays DRAINING, and the next session WAITs, so the rotation stalls. It fails safe but breaks the mechanism on quiet days. Fix: drop the age test and require `--main-sha` == current `origin/main`, or == the first parent of origin/main when the handover commit is that merge, or, on the branch path, == origin/main.
+* Round 3 Blocker or High findings open: none
+* Round 3 NOT VERIFIED: as in round 2 (real-remote recover after 3 h, first routine firing, cron DST, proxy claims, REST endpoints on a routine session).
+* Round 3 Verdict: request changes
 
 ## Round 2 (head a82913fc8ad7a617e9ba327c1003d53bc264be4c, approve)
 
