@@ -43,8 +43,14 @@ jobs:
       - name: Prepare the result file
         env:
           PACKAGE_RUN_ID: ${{ github.event.inputs.package_run_id }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if (-not ($env:PACKAGE_RUN_ID -match '\A[0-9]{1,20}\z')) { throw 'package_run_id must be numeric' }
+          # Provenance: the run must belong to THIS repository, come from windows-test-package.yml and have concluded successfully.
+          $run = & gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:PACKAGE_RUN_ID" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $run) { throw 'could not read the package run' }
+          if ($run.path -notlike '.github/workflows/windows-test-package.yml*' -or $run.conclusion -ne 'success' -or $run.repository.full_name -ne $env:GITHUB_REPOSITORY) { throw "run $env:PACKAGE_RUN_ID is not a successful windows-test-package.yml run of this repository" }
+          $global:LASTEXITCODE = 0
           $out = Join-Path $env:RUNNER_TEMP 'smoke-out'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           "SMOKE_OUT=$out" | Add-Content -Encoding utf8 $env:GITHUB_ENV
@@ -54,9 +60,10 @@ jobs:
           '@
           Set-Content -LiteralPath (Join-Path $out 'SMOKE-RESULT.txt') -Encoding utf8 -Value @(
             'HASM Windows test smoke (INTERNAL, hosted windows-latest runner, NOT a clean Windows 11 VM, NOT a release)',
-            "workflow commit: $env:GITHUB_SHA  package run id: $env:PACKAGE_RUN_ID",
+            "workflow commit: $env:GITHUB_SHA  package run id: $env:PACKAGE_RUN_ID (package run commit: $($run.head_sha))",
             'No secrets are recorded in this file.', '')
       - name: Download the assembled package of the given run
+        id: dl
         uses: actions/download-artifact@v4
         with:
           pattern: HASM-WindowsTestPackage-UNSIGNED-INTERNAL_*
@@ -118,22 +125,25 @@ jobs:
         run: |
           . (Join-Path $env:SMOKE_OUT 'rec.ps1')
           try {
-            $pw = -join ((1..40) | ForEach-Object { 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'[(Get-Random -Maximum 56)] })
+            # 32 symbols divide 256 evenly: no modulo bias with a CSPRNG byte
+            $abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+            function New-Secret([int]$n) { $b = New-Object byte[] $n; [Security.Cryptography.RandomNumberGenerator]::Fill($b); -join ($b | ForEach-Object { $abc[$_ % 32] }) }
+            $pw = New-Secret 40
             Write-Host "::add-mask::$pw"
             "HASM_SETUP_PG_ADMIN_PASSWORD=$pw" | Add-Content -Encoding utf8 $env:GITHUB_ENV
-            $adminPw = 'Aa1-' + (-join ((1..24) | ForEach-Object { 'abcdefghijkmnopqrstuvwxyz23456789'[(Get-Random -Maximum 33)] }))
+            $adminPw = 'Aa1-' + (New-Secret 24)
             Write-Host "::add-mask::$adminPw"
             "HASM_SETUP_ADMIN_PASSWORD=$adminPw" | Add-Content -Encoding utf8 $env:GITHUB_ENV
             $data = Join-Path $env:RUNNER_TEMP 'pgdata'
             $pwfile = Join-Path $env:RUNNER_TEMP 'pg.pw'
             [IO.File]::WriteAllText($pwfile, $pw)
-            & (Join-Path $env:PG_BIN 'initdb.exe') -D $data -U postgres --auth=scram-sha-256 --encoding=UTF8 "--pwfile=$pwfile" *> $null
+            try { & (Join-Path $env:PG_BIN 'initdb.exe') -D $data -U postgres --auth=scram-sha-256 --encoding=UTF8 "--pwfile=$pwfile" *> $null } finally { Remove-Item $pwfile -Force -ErrorAction SilentlyContinue }
             if ($LASTEXITCODE -ne 0) { throw "initdb exit $LASTEXITCODE" }
-            Remove-Item $pwfile -Force
             "PG_DATA=$data" | Add-Content -Encoding utf8 $env:GITHUB_ENV
             & (Join-Path $env:PG_BIN 'pg_ctl.exe') start -D $data -w -t 60 -l (Join-Path $env:RUNNER_TEMP 'pg.log') -o "-p $env:PG_PORT -c listen_addresses=localhost" *> $null
             if ($LASTEXITCODE -ne 0) { throw "pg_ctl start exit $LASTEXITCODE" }
             Rec 'isolated PostgreSQL cluster' 'PASS' "port $env:PG_PORT, loopback only, no TLS, superuser serves as CREATEDB and CREATEROLE account"
+            $global:LASTEXITCODE = 0
           } catch { Rec 'isolated PostgreSQL cluster' 'FAIL' $_.Exception.Message; exit 1 }
       - name: Run setup-test-environment.ps1 non-interactively (starts the API, checks health against the test CA)
         run: |
@@ -169,8 +179,14 @@ jobs:
             Rec 'GET /api/v1/health over HTTPS (test CA)' 'PASS'
             # Negative control: the same request WITHOUT the test CA must be refused by certificate validation (proves TLS is validated, not bypassed).
             & curl.exe --silent --max-time 10 --ssl-no-revoke https://localhost:7241/api/v1/health *> $null
-            if ($LASTEXITCODE -eq 0) { throw 'request without the test CA unexpectedly succeeded' }
-            Rec 'TLS negative control (no test CA => certificate refused)' 'PASS' "curl exit $LASTEXITCODE"
+            $neg = $LASTEXITCODE
+            # 60 = peer certificate not trusted, 35 = TLS handshake failure (Schannel); 7 (refused) or 28 (timeout) would mean the API was not answering and is a FAIL.
+            if ($neg -ne 60 -and $neg -ne 35) { throw "negative control: curl exit $neg is not a certificate rejection (60/35)" }
+            Rec 'TLS negative control (no test CA => certificate refused)' 'PASS' "curl exit $neg"
+            & curl.exe --silent --show-error --fail --max-time 10 --ssl-no-revoke --cacert $ca https://localhost:7241/api/v1/health *> $null
+            if ($LASTEXITCODE -ne 0) { throw "API stopped answering after the negative control (curl exit $LASTEXITCODE)" }
+            $global:LASTEXITCODE = 0
+            exit 0
           } catch { Rec 'health / TLS check' 'FAIL' $_.Exception.Message; exit 1 }
       - name: Optional installer install/uninstall smoke test (smoke-test.ps1)
         if: ${{ github.event.inputs.run_installer_smoke == 'true' }}
@@ -179,6 +195,8 @@ jobs:
           try {
             & ./scripts/windows-preview/smoke-test.ps1 -OutputDir (Join-Path $env:RUNNER_TEMP 'package\desktop') -AliveSeconds 20
             Rec 'installer smoke-test.ps1' 'PASS' 'details in the step summary'
+            $global:LASTEXITCODE = 0
+            exit 0
           } catch { Rec 'installer smoke-test.ps1' 'FAIL' $_.Exception.Message; exit 1 }
       - name: Stop the API and the disposable cluster
         if: ${{ always() }}
@@ -187,17 +205,29 @@ jobs:
           if (Test-Path $pidFile) { Stop-Process -Id ([int](Get-Content $pidFile)) -Force -ErrorAction SilentlyContinue }
           if ($env:PG_DATA) { & (Join-Path $env:PG_BIN 'pg_ctl.exe') stop -D $env:PG_DATA -m immediate *> $null }
           Write-Host 'cleanup done'
+          $global:LASTEXITCODE = 0
+          exit 0
       - name: Finalize SMOKE-RESULT.txt
         if: ${{ always() }}
         env:
           INSTALLER_SMOKE: ${{ github.event.inputs.run_installer_smoke }}
+          DOWNLOAD_OUTCOME: ${{ steps.dl.outcome }}
         run: |
+          if (-not $env:SMOKE_OUT) { $env:SMOKE_OUT = Join-Path $env:RUNNER_TEMP 'smoke-out'; New-Item -ItemType Directory -Force -Path $env:SMOKE_OUT | Out-Null }
+          if (-not (Test-Path (Join-Path $env:SMOKE_OUT 'rec.ps1'))) {
+            Set-Content -LiteralPath (Join-Path $env:SMOKE_OUT 'rec.ps1') -Encoding utf8 -Value '$script:ResultFile = Join-Path $env:SMOKE_OUT ''SMOKE-RESULT.txt''; function Rec([string]$Step, [string]$Status, [string]$Detail = '''') { $l = "[$Status] $Step $Detail".TrimEnd(); Add-Content -LiteralPath $script:ResultFile -Encoding utf8 -Value $l; Write-Host $l }'
+            Set-Content -LiteralPath (Join-Path $env:SMOKE_OUT 'SMOKE-RESULT.txt') -Encoding utf8 -Value 'HASM Windows test smoke: the preparation step failed (no secrets recorded).'
+          }
           . (Join-Path $env:SMOKE_OUT 'rec.ps1')
+          if ($env:DOWNLOAD_OUTCOME -eq 'failure') { Rec 'download of the package artifact' 'FAIL' 'actions/download-artifact failed' }
+          elseif ($env:DOWNLOAD_OUTCOME -in 'skipped', 'cancelled') { Rec 'download of the package artifact' 'NOT RUN' 'an earlier step failed' }
           $done = Get-Content $script:ResultFile -Raw
           foreach ($s in 'sha256sums', 'test-setup-helpers', 'extract backend', 'isolated PostgreSQL', 'setup-test-environment.ps1', 'GET /api/v1/health', 'TLS negative control') {
             if ($done -notmatch [regex]::Escape($s)) { Rec $s 'NOT RUN' 'an earlier step failed' }
           }
-          if ($env:INSTALLER_SMOKE -ne 'true') { Rec 'installer smoke-test.ps1' 'NOT RUN' 'run_installer_smoke was false' }
+          if ((Get-Content $script:ResultFile -Raw) -notmatch 'installer smoke-test\.ps1') {
+            if ($env:INSTALLER_SMOKE -eq 'true') { Rec 'installer smoke-test.ps1' 'NOT RUN' 'requested, but an earlier step failed' } else { Rec 'installer smoke-test.ps1' 'NOT RUN' 'run_installer_smoke was false' }
+          }
           Get-Content $script:ResultFile | ForEach-Object { Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY -Value $_ }
       - name: Upload SMOKE-RESULT.txt (no secrets)
         if: ${{ always() }}
@@ -205,5 +235,5 @@ jobs:
         with:
           name: windows-test-smoke-result
           path: ${{ runner.temp }}\smoke-out\SMOKE-RESULT.txt
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
