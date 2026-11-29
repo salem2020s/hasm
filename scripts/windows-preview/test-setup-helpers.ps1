@@ -55,5 +55,11 @@ Expect 'null text' (Get-CompanyIdFromOutput $null) $null
 foreach ($v in @('HASM_BOOTSTRAP_ADMIN_PASSWORD', 'Hasm__Database__AdminUsername', 'Hasm__Database__AdminPassword', 'Hasm__Database__RoleAdminPassword', 'PGPASSWORD', 'PGUSER', 'HASM_SETUP_PG_ADMIN_PASSWORD')) { Expect "forbidden $v" (Test-ForbiddenApiEnvName $v) $true }
 foreach ($v in @('Hasm__Database__Password', 'Hasm__Database__Username', 'Hasm__Audit__KeyDirectory', 'PATH', 'Kestrel__Endpoints__Https__Url', 'Cors__AllowedOrigins__0')) { Expect "allowed $v" (Test-ForbiddenApiEnvName $v) $false }
 
+# QA-01: broad groups and service account names.
+foreach ($v in @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-32-546')) { Expect "broad sid $v" (Test-BroadSid $v) $true }
+foreach ($v in @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-21-1-2-3-1001', '', $null)) { Expect "not broad sid [$v]" (Test-BroadSid $v) $false }
+foreach ($v in @('svc-hasm', 'HASMHOST\svc.hasm', 'NT SERVICE$')) { Expect "account ok $v" (Test-AccountName $v) $true }
+foreach ($v in @('', 'a:(F)', 'a,b', '*S-1-1-0', 'a(b)', "a`n", $null)) { Expect "account bad [$v]" (Test-AccountName $v) $false }
+
 if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Host "[FAIL] $_" }; throw "setup helpers: $($bad.Count) wrong verdict(s)" }
 Write-Host '[PASS] setup helpers: all verdicts as expected'

@@ -390,4 +390,83 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         Assert.True(Convert.FromBase64String(newKey).Length >= 32);
         Assert.Equal(2, (await Tool(null, "audit-keygen", "../bad")).Exit);
     }
+
+    private Dictionary<string, string?> AdminEnv => new() { ["Hasm__Database__AdminUsername"] = Options.Username, ["Hasm__Database__AdminPassword"] = Options.Password };
+
+    // ---- QA-01 (owner's manual Windows test): fresh provisioning left events and no checkpoints, so the first audited save failed with audit_baseline_missing ----
+
+    [PostgresFact]
+    public async Task A_fresh_install_anchors_every_audited_operation_and_stays_ready_after_a_restart()
+    {
+        await StartAccess();
+        FileAuditKeyRing.Generate(KeyDir, "k1");                                                            // fresh install: a key, NO checkpoint directory yet
+        var company = await NewCompany();
+        var system = AuditStream.System;
+        var access = AuditStream.ForCompany(company);
+
+        var password = new Dictionary<string, string?>(AdminEnv) { ["HASM_BOOTSTRAP_ADMIN_PASSWORD"] = "Fresh-Install-Passphrase-1", ["Hasm__Encryption__KeyDirectory"] = Path.Combine(Root, "enc"), ["Hasm__Encryption__ActiveKeyId"] = "e1" };
+        Assert.Equal(0, (await Tool(password, "encryption-keygen", "e1")).Exit);
+        var boot = await Tool(password, "bootstrap-admin", "rootadmin", "Root Admin");                      // first audited operation of the system stream
+        Assert.True(boot.Exit == 0, boot.All);
+        Assert.True(File.Exists(CheckpointFile(system)), "the system stream must be anchored after bootstrap-admin");
+
+        var grant = await Tool(AdminEnv, "grant-company-admin", "rootadmin", company.ToString());          // first audited operation of the company stream (own process)
+        Assert.True(grant.Exit == 0, grant.All);
+        Assert.True(File.Exists(CheckpointFile(access)), "the first audited operation must anchor its stream");
+
+        // "Restart": a new process, later audited operations, still anchored and verified.
+        var later = await Tool(AdminEnv, "grant-fiscal-approver", "rootadmin", company.ToString());
+        Assert.True(later.Exit == 0, later.All);
+        var ready = await Tool(null, "audit-readiness");
+        Assert.True(ready.Exit == 0, ready.All);
+        Assert.Contains("Audit readiness: COMPLETE", ready.Out);
+        Assert.Contains("system: VERIFIED", ready.Out);
+        Assert.Contains($"{access.Key}: VERIFIED", ready.Out);
+        AssertVerified(await FileVerifier().VerifyAsync(access), await EventCount(access));
+        AssertVerified(await FileVerifier().VerifyAsync(system), await EventCount(system));
+    }
+
+    [PostgresFact]
+    public async Task A_checkpoint_directory_writable_by_others_stops_the_first_audited_operation_before_any_event_is_written()
+    {
+        if (OperatingSystem.IsWindows()) return;                                                            // the Windows ACL form of this check is covered by the windows-test-smoke workflow
+        await StartAccess();
+        FileAuditKeyRing.Generate(KeyDir, "k1");
+        var company = await NewCompany();
+        var user = await NewPerson("aclvictim");
+        var access = AuditStream.ForCompany(company);
+        Directory.CreateDirectory(CpDir);
+        File.SetUnixFileMode(CpDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupWrite | UnixFileMode.OtherWrite | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);   // an inherited broad grant (the Windows 'Authenticated Users: modify' of QA-01)
+
+        var refused = await Tool(AdminEnv, "grant-company-admin", user.Login, company.ToString());
+        Assert.NotEqual(0, refused.Exit);
+        Assert.Contains("audit_checkpoint_permissions", refused.Err);
+        Assert.Contains("Fix:", refused.Err);                                                               // actionable
+        Assert.Equal(0L, await EventCount(access));                                                         // nothing was written that could never be anchored
+        Assert.False(File.Exists(CheckpointFile(access)));
+        Assert.NotEqual(0, (await Tool(null, "audit-readiness")).Exit);                                     // the readiness gate catches it before anything is declared ready
+
+        File.SetUnixFileMode(CpDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var ok = await Tool(AdminEnv, "grant-company-admin", user.Login, company.ToString());
+        Assert.True(ok.Exit == 0, ok.All);
+        Assert.True(File.Exists(CheckpointFile(access)));
+        var after = await Tool(null, "audit-readiness");                                                    // (the harness' own system records use another key: only the company stream is asserted)
+        Assert.Contains($"{access.Key}: VERIFIED", after.Out);
+    }
+
+    [PostgresFact]
+    public async Task Readiness_never_baselines_a_stream_that_has_events_and_no_checkpoint()
+    {
+        var (company, admin, stream, service) = await Written();
+        await using var _s = service;
+        File.Delete(CheckpointFile(stream));                                                                // the checkpoint store was lost or replaced: D-261..D-263 recovery territory
+        var ready = await Tool(null, "audit-readiness");
+        Assert.NotEqual(0, ready.Exit);                                                                     // (the harness' own system records use another key, so the exit code is not asserted exactly)
+        Assert.Contains($"{stream.Key}: INCOMPLETE", ready.Out);
+        Assert.Contains("NOT READY", ready.Out);
+        Assert.False(File.Exists(CheckpointFile(stream)), "audit-readiness must never create a baseline");
+        var refused = await Tool(AdminEnv, "grant-fiscal-approver", admin.Login, company.ToString());
+        Assert.NotEqual(0, refused.Exit);                                                                   // the audited operation stays refused (audit_baseline_missing) until an explicit, reviewed baseline
+        Assert.False(File.Exists(CheckpointFile(stream)));
+    }
 }

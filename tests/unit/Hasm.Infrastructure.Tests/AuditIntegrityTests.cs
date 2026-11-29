@@ -305,6 +305,23 @@ public class FileCheckpointStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task EnsureWritable_creates_an_owner_only_directory_but_never_a_checkpoint_and_refuses_a_directory_open_to_others()
+    {
+        var store = new FileCheckpointStore(dir);
+        await store.EnsureWritableAsync();
+        Assert.True(Directory.Exists(dir));
+        Assert.Empty(Directory.GetFiles(dir));                                                              // a readiness probe never creates a baseline
+        Assert.Null(await store.ReadLastAsync(Stream));
+
+        if (OperatingSystem.IsWindows()) return;                                                            // the Windows ACL form is checked by the windows-test-smoke workflow
+        File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.OtherWrite);
+        var ex = await Assert.ThrowsAsync<AuditUnavailableException>(() => store.EnsureWritableAsync());
+        Assert.Equal("audit_checkpoint_permissions", ex.Code);
+        await new FileCheckpointStore(dir, enforcePermissions: false).EnsureWritableAsync();               // the documented development opt-out
+        Assert.Empty(Directory.GetFiles(dir));
+    }
+
+    [Fact]
     public async Task File_names_are_opaque_and_streams_are_isolated()
     {
         var store = new FileCheckpointStore(dir);

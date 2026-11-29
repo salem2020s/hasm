@@ -136,7 +136,11 @@ public sealed class AuditTrail
             if (state.Xid != current) { state.Streams.Clear(); state.Xid = current; }                // a recycled transaction object from an earlier transaction: forget its state
         }
         var firstTouch = state.Streams.Add(stream.Key);
-        if (firstTouch) await EnsureHeadIsSoundAndAnchoredAsync(svc, stream.Key, head, ct);     // committed state only
+        if (firstTouch)
+        {
+            await svc.Checkpoints.EnsureWritableAsync(ct);          // QA-01: never write an event whose head cannot be anchored (broad ACL, unwritable directory)
+            await EnsureHeadIsSoundAndAnchoredAsync(svc, stream.Key, head, ct);     // committed state only
+        }
 
         var detail = data.Detail is { Length: > AuditEventData.MaxDetailLength } d ? d[..(AuditEventData.MaxDetailLength - 3)] + "..." : data.Detail;
         var unsealed = new AuditRecord(stream.Key, (head?.Seq ?? 0) + 1, Guid.NewGuid(), AuditCanonical.ToMicros(occurredAt), data.EventType, stream.CompanyId,

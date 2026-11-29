@@ -34,6 +34,14 @@ public interface ICheckpointStore
 
     /// <summary>Every checkpoint of the stream, for verification.</summary>
     Task<CheckpointRead> ReadAllAsync(string streamKey, CancellationToken ct = default);
+
+    /// <summary>
+    /// Proves, WITHOUT writing any checkpoint, that a later <see cref="AppendAsync"/> can succeed (the directory exists or can be created and is not
+    /// writable by other accounts). Called before the first audited event of a stream is written in a transaction: an event whose head could never
+    /// be anchored must not be committed at all (QA-01), otherwise a fresh stream ends up with events and no protected checkpoint, which only an
+    /// explicit, reviewed baseline can repair. Throws <see cref="AuditUnavailableException"/>; never creates or changes a checkpoint.
+    /// </summary>
+    Task EnsureWritableAsync(CancellationToken ct = default) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -172,6 +180,17 @@ public sealed class FileCheckpointStore : ICheckpointStore
         finally { gate.Release(); }
     }
 
+    public async Task EnsureWritableAsync(CancellationToken ct = default)
+    {
+        await gate.WaitAsync(ct);
+        try { PrepareDirectory(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new AuditUnavailableException("audit_checkpoint_unavailable", "The audit checkpoint directory cannot be prepared.");
+        }
+        finally { gate.Release(); }
+    }
+
     private void PrepareDirectory()
     {
         if (!Directory.Exists(directory)) AuditFilePermissions.CreateOwnerOnlyDirectory(directory);
@@ -213,6 +232,9 @@ public sealed class InMemoryCheckpointStore : ICheckpointStore
         if (Fail) throw new AuditUnavailableException("audit_checkpoint_unavailable", "The audit checkpoint store cannot be read.");
         lock (data) return Task.FromResult(data.TryGetValue(streamKey, out var l) ? l[^1] : null);
     }
+
+    public Task EnsureWritableAsync(CancellationToken ct = default) =>
+        Fail ? throw new AuditUnavailableException("audit_checkpoint_unavailable", "The audit checkpoint store cannot be read.") : Task.CompletedTask;
 
     public Task<CheckpointRead> ReadAllAsync(string streamKey, CancellationToken ct = default)
     {

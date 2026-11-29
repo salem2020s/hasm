@@ -513,8 +513,9 @@ public class AuditFileEvidenceTests : FileEvidenceTestBase
         Assert.Contains("Hasm:Audit:KeyDirectory", ex.Message);
         Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Ro.Table} WHERE {Ro.Name} = 'Unprotected'"));
 
-        // Keys configured but the checkpoint directory is not usable (a file stands where the directory should be): the first mutation
-        // commits with its event but cannot be anchored, so the next one is refused.
+        // Keys configured but the checkpoint directory is not usable (a file stands where the directory should be). QA-01: the FIRST audited mutation is
+        // refused BEFORE any event is written (an event whose head can never be anchored would leave a fresh stream with events and no checkpoint, which
+        // only an explicit, reviewed baseline could repair). Nothing is committed and no baseline problem is created.
         Directory.CreateDirectory(Root);
         FileAuditKeyRing.Generate(KeyDir, "k1");
         var blocker = Path.Combine(Root, "blocked");
@@ -524,15 +525,13 @@ public class AuditFileEvidenceTests : FileEvidenceTestBase
         await using var _b = broken;
         var company2 = await NewCompany();
         var admin2 = await NewPerson("brokenadmin");
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await broken.BootstrapCompanyAdministratorAsync(admin2.Login, company2));
 
-        var failure = await Assert.ThrowsAsync<AuditIntegrityException>(() => broken.CreateRoleAsync(admin2.Id, company2, "Unanchorable", View));
+        var failure = await Assert.ThrowsAsync<AuditUnavailableException>(() => broken.BootstrapCompanyAdministratorAsync(admin2.Login, company2));
 
-        // Events exist but there is not a single protected checkpoint: the system will not anchor them on its own (that would define the
-        // trusted baseline); an administrator must run audit-anchor --establish-baseline once the storage works.
-        Assert.Equal("audit_baseline_missing", failure.Code);
+        Assert.Equal("audit_checkpoint_unavailable", failure.Code);
+        Assert.IsNotType<AuditIntegrityException>(failure);
+        Assert.Equal(0L, await EventCount(AuditStream.ForCompany(company2)));                               // nothing was written that could never be anchored
         Assert.DoesNotContain(blocker, failure.Message);
-        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Ro.Table} WHERE {Ro.Name} = 'Unanchorable'"));
     }
 }
 

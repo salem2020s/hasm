@@ -86,3 +86,15 @@ function Test-ForbiddenApiEnvName([string]$Name) {
   if ([string]::IsNullOrEmpty($Name)) { return $false }
   return [regex]::IsMatch($Name, '\A(HASM_BOOTSTRAP_|HASM_SETUP_|PG[A-Z]*\z|HASM__DATABASE__(ADMIN|ROLEADMIN))', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
 }
+
+# QA-01: SIDs of broad groups that must never appear in an allow rule of the audit key/checkpoint directories: Everyone, Authenticated Users, BUILTIN\Users, BUILTIN\Guests.
+function Test-BroadSid([string]$Sid) {
+  if ([string]::IsNullOrEmpty($Sid)) { return $false }
+  return @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-32-546') -contains $Sid.ToUpperInvariant()
+}
+
+# QA-01: plain Windows account name for -ServiceAccount (optional DOMAIN\ prefix; no icacls metacharacters such as : ( ) , or *).
+function Test-AccountName([string]$Name) {
+  if ([string]::IsNullOrEmpty($Name)) { return $false }
+  return [regex]::IsMatch($Name, '\A([A-Za-z0-9_.\-]{1,64}\\)?[A-Za-z0-9_.\- $]{1,64}\z')
+}
