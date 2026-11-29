@@ -62,3 +62,6 @@ superuser.txt
 
 # Load-test harness output (never committed: measurements are only evidence on the reference environment)
 loadtest-results/
+
+# Full-stack E2E failure artifacts (scripts/e2e-fullstack/run.sh)
+e2e-fullstack-results/
