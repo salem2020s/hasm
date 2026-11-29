@@ -73,7 +73,7 @@ public class CountingHookContractTests : CommercialTestBase
         Assert.Equal(system, after.Item2);                                                                       // the system database is untouched
         var changed = Differences(company, after.Item1);
         Assert.NotEmpty(changed);                                                                                // control: the probe's own audit event is seen by this comparison
-        Assert.All(changed, t => Assert.Contains("audit", t, StringComparison.OrdinalIgnoreCase));              // and nothing but the audit stream changed
+        Assert.Equal([Audit_.Table.Trim('"')], changed.Select(t => t.Split('.')[^1].Trim('"')));               // and nothing but the business audit stream changed
 
         // the arguments are validated (fail closed), still without any write
         await Tx.ExecuteAsync(Company.Id, async work =>

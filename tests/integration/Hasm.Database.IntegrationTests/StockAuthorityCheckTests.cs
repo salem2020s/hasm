@@ -40,11 +40,17 @@ public class StockAuthorityCheckTests : CommercialTestBase
     private static AssignmentView Assigned(AccessResult<AssignmentView> r) { Assert.True(r.IsOk, r.Code); return r.Value!; }
 
     /// <summary>A document with two lines, one per warehouse, created by the administrator, last edited by <c>editor</c> and submitted by <c>submitter</c>.</summary>
+    private (Guid Party, Guid Item, Guid Unit)? master;
+    private int documents;
+
     private async Task<CommercialDocumentView> Submitted(Guid w1, Guid w2, Guid editor, Guid submitter)
     {
-        var branch = (await Main()).Id; var party = await NewCustomerId("C1"); var (item, unit) = await NewItemAndUnit("SA1");
+        var branch = (await Main()).Id;
+        if (master is null) { var (i, u) = await NewItemAndUnit("SA1"); master = (await NewCustomerId("C1"), i, u); }
+        var (party, item, unit) = master.Value;
+        var n = Interlocked.Increment(ref documents);
         CommercialDocumentInput Input(string key) => new(CommercialTestType.Name, branch, party, "jod", Day, 1, null, key, [new CommercialLineInput(item, unit, 2m, w1), new CommercialLineInput(item, unit, 1m, w2)]);
-        var d = Ok(await Docs.CreateAsync(Admin.Id, Company.Id, Input("sac-key-00001")));
+        var d = Ok(await Docs.CreateAsync(Admin.Id, Company.Id, Input($"sac-key-{n:00000}")));
         var edited = Ok(await Docs.UpdateAsync(editor, Company.Id, d.Id, d.Revision, Input("sac-ignored-01")));
         return Ok(await Docs.SubmitAsync(submitter, Company.Id, edited.Id, edited.Revision));
     }
