@@ -131,7 +131,10 @@ jobs:
             function New-Secret([int]$n) { $b = New-Object byte[] $n; [Security.Cryptography.RandomNumberGenerator]::Fill($b); -join ($b | ForEach-Object { $abc[$_ % 32] }) }
             $pw = New-Secret 40
             Write-Host "::add-mask::$pw"
-            "HASM_SETUP_PG_ADMIN_PASSWORD=$pw" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            $pwDb = New-Secret 40; $pwRole = New-Secret 40
+            Write-Host "::add-mask::$pwDb"; Write-Host "::add-mask::$pwRole"
+            "HASM_SETUP_PG_ADMIN_PASSWORD=$pwDb" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            "HASM_SETUP_PG_ROLEADMIN_PASSWORD=$pwRole" | Add-Content -Encoding utf8 $env:GITHUB_ENV
             $adminPw = 'Aa1-' + (New-Secret 24)
             Write-Host "::add-mask::$adminPw"
             "HASM_SETUP_ADMIN_PASSWORD=$adminPw" | Add-Content -Encoding utf8 $env:GITHUB_ENV
@@ -150,7 +153,13 @@ jobs:
             if ($pc.ExitCode -ne 0) { throw "pg_ctl start exit $($pc.ExitCode)" }
             & (Join-Path $env:PG_BIN 'pg_isready.exe') -h localhost -p $env:PG_PORT *> $null
             if ($LASTEXITCODE -ne 0) { throw "pg_isready exit $LASTEXITCODE" }
-            Rec 'isolated PostgreSQL cluster' 'PASS' "port $env:PG_PORT, loopback only, no TLS, superuser serves as CREATEDB and CREATEROLE account"
+            # The migration guard refuses a superuser migration account: two dedicated non-superuser accounts (CREATEDB only / CREATEROLE only), passwords via stdin, never on a command line.
+            $env:PGPASSWORD = $pw
+            try {
+              "CREATE ROLE hasm_createdb LOGIN CREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '$pwDb';`nCREATE ROLE hasm_createrole LOGIN CREATEROLE NOSUPERUSER NOCREATEDB NOREPLICATION NOBYPASSRLS PASSWORD '$pwRole';`n" | & (Join-Path $env:PG_BIN 'psql.exe') -h localhost -p $env:PG_PORT -U postgres -d postgres -v ON_ERROR_STOP=1 -X -q *> $null
+              if ($LASTEXITCODE -ne 0) { throw "psql create admin roles exit $LASTEXITCODE" }
+            } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+            Rec 'isolated PostgreSQL cluster' 'PASS' "port $env:PG_PORT, loopback only, no TLS, non-superuser accounts hasm_createdb (CREATEDB) and hasm_createrole (CREATEROLE)"
             $global:LASTEXITCODE = 0
           } catch {
             Rec 'isolated PostgreSQL cluster' 'FAIL' $_.Exception.Message
@@ -175,7 +184,7 @@ jobs:
             # (unquoted, 'C:\Program Files\...' split into extra positional arguments and was bound to -PgHost).
             function Q([string]$v) { '"' + $v + '"' }
             $setupArgs = @('-NoProfile', '-File', (Q (Join-Path $env:RUNNER_TEMP 'package\scripts\setup-test-environment.ps1')), '-PackageRoot', (Q $env:PKG_ROOT), '-WorkDir', (Q $work),
-              '-PgPort', $env:PG_PORT, '-PgAdminUser', 'postgres', '-ConfirmDisposable', '-PgLoopbackNoTls', '-PsqlPath', (Q (Join-Path $env:PG_BIN 'psql.exe')), '-OpenSslPath', (Q $env:OPENSSL_EXE))
+              '-PgPort', $env:PG_PORT, '-PgAdminUser', 'hasm_createdb', '-PgRoleAdminUser', 'hasm_createrole', '-ConfirmDisposable', '-PgLoopbackNoTls', '-PsqlPath', (Q (Join-Path $env:PG_BIN 'psql.exe')), '-OpenSslPath', (Q $env:OPENSSL_EXE))
             $p = Start-Process -FilePath pwsh -ArgumentList $setupArgs -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
             if (-not $p.WaitForExit(600000)) { $p.Kill(); throw 'setup script did not finish within 10 minutes' }
             $code = $p.ExitCode
