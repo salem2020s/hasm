@@ -284,6 +284,10 @@ button.link:hover:not(:disabled) { background: none; }
    laptops and desktop/Tauri windows whose primary input is a mouse or trackpad (pointer: fine and/or hover: hover) keep the desktop density. */
 @media (pointer: coarse) and (hover: none) {
   .app-topbar button, .cascading-menu-vertical .menu-item { min-height: 2.75rem; }
+  /* Slice 2: the sign-in and company-selection card only. 16px text controls stop iOS Safari from zooming the page on focus; 44px targets. The general form
+     controls (.field input elsewhere) are slice 3. Same touch-only condition, so desktop/Tauri computed values are unchanged. */
+  .auth-card input, .auth-card select { font-size: 1rem; }
+  .auth-card input, .auth-card button, .auth-card select, .auth-lang button { min-height: 2.75rem; }
 }
 /* Notch / home-indicator safe areas (viewport-fit=cover): pre-sign-in pages keep their content clear of the cut-outs. env() only has top/right/bottom/left
    (there are NO inline-start/end insets). left/right are physical, which is correct for the notch in both LTR and RTL, and the base value is symmetric. With no

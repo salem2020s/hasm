@@ -44,6 +44,10 @@ export class MockApi {
   readonly cashReveals: string[] = [];
   private entries: { entry: Record<string, unknown>; lines: unknown[] }[] = [];
 
+  /** When set, a correct password is followed by the second factor: login answers mfa_required and POST /auth/mfa/verify accepts exactly this code (stand-in only; the real MFA rules are the backend's). */
+  mfaCode: string | null = null;
+  readonly mfaAttempts: string[] = [];
+
   constructor(readonly mode: Mode) {}
 
   /** Requests received and not yet answered. Zero means every request so far has completed: a deterministic "nothing is in flight" signal (no timer). */
@@ -55,6 +59,13 @@ export class MockApi {
   /** True while a session exists. The next authenticated call after expire() is answered 401, exactly like an expired or revoked session. */
   get signedIn(): boolean { return this.token !== null; }
   expire(): void { this.token = null; this.companyId = null; }
+
+  private startSession(route: Route) {
+    this.token = `tok-${Math.random().toString(36).slice(2)}`;
+    return this.mode === "web"
+      ? this.json(route, 200, { user: USER }, { "set-cookie": `hasm_session=${this.token}; Path=/; HttpOnly; SameSite=Lax` })
+      : this.json(route, 200, { user: USER, token: this.token });
+  }
 
   async install(page: Page): Promise<void> {
     if (this.mode === "desktop") await page.addInitScript(() => { (window as unknown as Record<string, unknown>)["__TAURI_INTERNALS__"] = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } }, invoke: async () => undefined, transformCallback: () => 0 }; });
@@ -86,10 +97,15 @@ export class MockApi {
       const body = JSON.parse(request.postData() ?? "{}") as { login?: string; password?: string; client?: string };
       if (body.client !== this.mode) return this.json(route, 400, { error: "invalid_request" });                 // the client announces its transport
       if (body.login !== USER.login || body.password !== PASSWORD) return this.json(route, 401, { error: "invalid_credentials" });
-      this.token = `tok-${Math.random().toString(36).slice(2)}`;
-      return this.mode === "web"
-        ? this.json(route, 200, { user: USER }, { "set-cookie": `hasm_session=${this.token}; Path=/; HttpOnly; SameSite=Lax` })
-        : this.json(route, 200, { user: USER, token: this.token });
+      if (this.mfaCode !== null) return this.json(route, 200, { status: "mfa_required", challenge: "challenge-1" });
+      return this.startSession(route);
+    }
+    if (path === "/api/v1/auth/mfa/verify" && method === "POST") {
+      if (headers["x-hasm-request"] !== "1") return this.json(route, 403, { error: "csrf" });
+      const body = JSON.parse(request.postData() ?? "{}") as { challenge?: string; code?: string; client?: string };
+      this.mfaAttempts.push(body.code ?? "");
+      if (this.mfaCode === null || body.challenge !== "challenge-1" || body.client !== this.mode || body.code !== this.mfaCode) return this.json(route, 401, { error: "invalid_code" });
+      return this.startSession(route);
     }
     const presented = this.mode === "web" ? cookieValue : bearerValue;
     const foreign = this.mode === "web" ? bearerValue : cookieValue;

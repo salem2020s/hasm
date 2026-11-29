@@ -5,9 +5,9 @@ import { createContext, useEffect, useRef, type ReactNode } from "react";
 export type BannerKind = "error" | "success" | "warning" | "info";
 
 /** Errors are announced (role=alert); other messages politely (role=status). */
-export function Banner({ kind, children, testId }: { kind: BannerKind; children: ReactNode; testId?: string }) {
+export function Banner({ kind, children, testId, id }: { kind: BannerKind; children: ReactNode; testId?: string; id?: string }) {
   return (
-    <div className={`banner banner-${kind}`} role={kind === "error" ? "alert" : "status"} data-testid={testId}>
+    <div id={id} className={`banner banner-${kind}`} role={kind === "error" ? "alert" : "status"} data-testid={testId}>
       {children}
     </div>
   );
@@ -49,12 +49,14 @@ interface FieldProps {
   error?: string;
   hint?: string;
   required?: boolean;
+  /** Id of a message about the whole form (a Banner) that applies to this control as well; appended to aria-describedby. */
+  describedBy?: string;
   children: (aria: { id: string; "aria-invalid": boolean; "aria-describedby"?: string; "aria-required": boolean }) => ReactNode;
 }
 
 /** A labelled control with an associated, announced error message (WCAG: label, programmatic error, not colour alone). */
-export function Field({ id, label, error, hint, required, children }: FieldProps) {
-  const described = [error ? `${id}-error` : null, hint ? `${id}-hint` : null].filter(Boolean).join(" ") || undefined;
+export function Field({ id, label, error, hint, required, describedBy, children }: FieldProps) {
+  const described = [error ? `${id}-error` : null, hint ? `${id}-hint` : null, describedBy ?? null].filter(Boolean).join(" ") || undefined;
   return (
     <div className={`field${error ? " field-invalid" : ""}`}>
       <label htmlFor={id}>{label}{required && <span aria-hidden="true" className="required"> *</span>}</label>
