@@ -29,7 +29,7 @@ concurrency:
 jobs:
   smoke:
     if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
-    timeout-minutes: 40
+    timeout-minutes: 30
     runs-on: windows-latest
     defaults:
       run:
@@ -122,6 +122,7 @@ jobs:
             Rec 'extract backend, locate tools' 'PASS' "$ver (the guide targets PostgreSQL 16; the runner image's version is recorded here, not chosen)"
           } catch { Rec 'extract backend, locate tools' 'FAIL' $_.Exception.Message; exit 1 }
       - name: Start an isolated disposable PostgreSQL cluster (loopback, non-5432)
+        timeout-minutes: 5
         run: |
           . (Join-Path $env:SMOKE_OUT 'rec.ps1')
           try {
@@ -140,18 +141,30 @@ jobs:
             try { & (Join-Path $env:PG_BIN 'initdb.exe') -D $data -U postgres --auth=scram-sha-256 --encoding=UTF8 "--pwfile=$pwfile" *> $null } finally { Remove-Item $pwfile -Force -ErrorAction SilentlyContinue }
             if ($LASTEXITCODE -ne 0) { throw "initdb exit $LASTEXITCODE" }
             "PG_DATA=$data" | Add-Content -Encoding utf8 $env:GITHUB_ENV
-            & (Join-Path $env:PG_BIN 'pg_ctl.exe') start -D $data -w -t 60 -l (Join-Path $env:RUNNER_TEMP 'pg.log') -o "-p $env:PG_PORT -c listen_addresses=localhost" *> $null
-            if ($LASTEXITCODE -ne 0) { throw "pg_ctl start exit $LASTEXITCODE" }
+            # pg_ctl (which drops administrative rights on Windows) starts the postmaster; run it through Start-Process with stdin/stdout/stderr on files so the postmaster
+            # inherits no pipe of this step (an inherited pipe keeps the step waiting forever). Only the short pg_ctl process is waited for.
+            $pgLog = Join-Path $env:RUNNER_TEMP 'pg.log'; $nul = Join-Path $env:RUNNER_TEMP 'empty.in'; Set-Content -LiteralPath $nul -Value ''
+            $pgArgs = @('start', '-D', $data, '-w', '-t', '60', '-l', $pgLog, '-o', "`"-p $env:PG_PORT -c listen_addresses=localhost`"")
+            $pc = Start-Process -FilePath (Join-Path $env:PG_BIN 'pg_ctl.exe') -ArgumentList $pgArgs -PassThru -NoNewWindow -RedirectStandardInput $nul -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'pg_ctl.out') -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'pg_ctl.err')
+            if (-not $pc.WaitForExit(90000)) { $pc.Kill(); throw 'pg_ctl start did not return within 90 s' }
+            if ($pc.ExitCode -ne 0) { throw "pg_ctl start exit $($pc.ExitCode)" }
+            & (Join-Path $env:PG_BIN 'pg_isready.exe') -h localhost -p $env:PG_PORT *> $null
+            if ($LASTEXITCODE -ne 0) { throw "pg_isready exit $LASTEXITCODE" }
             Rec 'isolated PostgreSQL cluster' 'PASS' "port $env:PG_PORT, loopback only, no TLS, superuser serves as CREATEDB and CREATEROLE account"
             $global:LASTEXITCODE = 0
-          } catch { Rec 'isolated PostgreSQL cluster' 'FAIL' $_.Exception.Message; exit 1 }
+          } catch {
+            Rec 'isolated PostgreSQL cluster' 'FAIL' $_.Exception.Message
+            foreach ($f in 'pg.log', 'pg_ctl.err') { $fp = Join-Path $env:RUNNER_TEMP $f; if (Test-Path $fp) { Write-Host "--- tail of $f (no secrets: server log only) ---"; Get-Content $fp -Tail 30 | ForEach-Object { Write-Host $_ } } }
+            exit 1
+          }
       - name: Run setup-test-environment.ps1 non-interactively (starts the API, checks health against the test CA)
+        timeout-minutes: 10
         run: |
           . (Join-Path $env:SMOKE_OUT 'rec.ps1')
           $work = Join-Path $env:RUNNER_TEMP 'HasmTest'
           $log = Join-Path $env:SMOKE_OUT 'setup.out.log'; $err = Join-Path $env:SMOKE_OUT 'setup.err.log'
           try {
-            # A child pwsh with output redirected to files: the started API inherits those files, not the runner's pipes (otherwise the step could hang).
+            # A child pwsh with output redirected to files (the script itself also sends the API's output to files in WorkDir), so no runner pipe is held by a long-running child.
             # The HASM_SETUP_* variables reach the script through the inherited environment and are never printed.
             $setupArgs = @('-NoProfile', '-File', (Join-Path $env:RUNNER_TEMP 'package\scripts\setup-test-environment.ps1'), '-PackageRoot', $env:PKG_ROOT, '-WorkDir', $work,
               '-PgPort', $env:PG_PORT, '-PgAdminUser', 'postgres', '-ConfirmDisposable', '-PgLoopbackNoTls', '-PsqlPath', (Join-Path $env:PG_BIN 'psql.exe'), '-OpenSslPath', $env:OPENSSL_EXE)
@@ -164,7 +177,7 @@ jobs:
             Rec 'setup-test-environment.ps1 (full setup, API started, health = healthy)' 'PASS' 'Hasm.Admin sequence, test CA, HTTPS start'
           } catch {
             Rec 'setup-test-environment.ps1' 'FAIL' $_.Exception.Message
-            if (Test-Path $log) { Write-Host '--- last lines of the setup/API console (no secrets by design) ---'; Get-Content $log -Tail 40 | ForEach-Object { Write-Host $_ } }
+            foreach ($f in @($log, (Join-Path $work 'api.err.log'), (Join-Path $work 'api.out.log'))) { if (Test-Path $f) { Write-Host "--- last lines of $(Split-Path -Leaf $f) (no secrets by design) ---"; Get-Content $f -Tail 40 | ForEach-Object { Write-Host $_ } } }
             exit 1
           }
       - name: Independent health check over HTTPS with the test CA only

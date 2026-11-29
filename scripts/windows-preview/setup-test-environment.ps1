@@ -254,12 +254,23 @@ $forbidden = @($apiFinal.Keys | Where-Object { Test-ForbiddenApiEnvName $_ })
 if ($forbidden.Count -gt 0) { Fail "internal check failed: the API environment would contain administrative variables: $($forbidden -join ', ')." }
 $rtSecret = $null
 
-Step "starting Hasm.Api on $ApiUrl (it shares this console: its log appears here and closing the window stops the API)"
-$psi = New-StartInfo $apiExe @() $apiFinal (Split-Path -Parent $apiExe)
-$psi.CreateNoWindow = $false   # no redirection: the API writes to this console
+$apiOutLog = Join-Path $WorkDir 'api.out.log'; $apiErrLog = Join-Path $WorkDir 'api.err.log'
+Step "starting Hasm.Api on $ApiUrl (output goes to $apiOutLog and $apiErrLog, never to this console, so the API cannot keep a calling shell or CI step attached)"
+# cmd.exe redirects the API's stdout/stderr/stdin to files/NUL: the API holds no pipe or console handle of this process (a held pipe makes CI steps and wrappers wait for the API forever).
+$psi = New-StartInfo $env:ComSpec @() $apiFinal (Split-Path -Parent $apiExe)
+$psi.Arguments = '/d /c ""' + $apiExe + '" 1>"' + $apiOutLog + '" 2>"' + $apiErrLog + '" <NUL"'
+$psi.CreateNoWindow = $true
 $api = [System.Diagnostics.Process]::Start($psi)
 $apiFinal = $null
-Set-Content -LiteralPath (Join-Path $WorkDir 'api.pid') -Value $api.Id -Encoding ASCII
+# the API is the child of cmd.exe: record ITS pid (stop it with Stop-Process -Id <pid>)
+$apiPid = $api.Id
+for ($i = 0; $i -lt 20; $i++) {
+  $child = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($api.Id)" -ErrorAction SilentlyContinue)[0]
+  if ($child) { $apiPid = $child.ProcessId; break }
+  if ($api.HasExited) { break }
+  Start-Sleep -Milliseconds 250
+}
+Set-Content -LiteralPath (Join-Path $WorkDir 'api.pid') -Value $apiPid -Encoding ASCII
 
 # ---- 7. health check, validating the certificate against the test CA only
 Step 'waiting for GET /api/v1/health (certificate validated against the test CA)'
@@ -268,14 +279,14 @@ if (-not $curl) { Fail 'curl.exe (ships with Windows 10/11) not found; check htt
 $healthUrl = "$ApiUrl/api/v1/health"
 $ok = $false; $deadline = (Get-Date).AddSeconds(90)
 while ((Get-Date) -lt $deadline) {
-  if ($api.HasExited) { Fail "the API process exited with code $($api.ExitCode); read the API console window." }
+  if ($api.HasExited) { Fail "the API process exited with code $($api.ExitCode); read $apiErrLog and $apiOutLog." }
   # --ssl-no-revoke only skips the revocation lookup (a throw-away test CA publishes no CRL); the chain, host name and validity are still verified against the test CA.
   $body = & $curl.Source --silent --show-error --fail --max-time 5 --ssl-no-revoke --cacert $tls.Ca $healthUrl 2>$null
   if ($LASTEXITCODE -eq 0 -and $body) { try { if ((ConvertFrom-Json ($body -join '')).status -eq 'healthy') { $ok = $true; break } } catch { } }
   Start-Sleep -Seconds 2
 }
-if (-not $ok) { Fail "no healthy answer from $healthUrl within 90 s (API PID $($api.Id) is still running; stop it with Stop-Process -Id $($api.Id))." }
-Step "OK: health = healthy (API PID $($api.Id), stop with: Stop-Process -Id $($api.Id))"
+if (-not $ok) { Fail "no healthy answer from $healthUrl within 90 s (API PID $apiPid is still running; stop it with Stop-Process -Id $apiPid; logs: $apiErrLog, $apiOutLog)." }
+Step "OK: health = healthy (API PID $apiPid, stop with: Stop-Process -Id $apiPid; logs in $WorkDir)"
 if (-not $StartBackendOnly) {
   Write-Host "[setup] Administrator login: $AdminLogin (password: the one you entered). Sign in, then enrol the authenticator (TOTP) when the app asks."
   Write-Host "[setup] Companies registered for this administrator: $($companyIds.Count) (company ids are shown in the app's company list)."
