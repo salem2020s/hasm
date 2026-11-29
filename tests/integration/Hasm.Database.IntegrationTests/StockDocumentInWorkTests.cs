@@ -424,6 +424,45 @@ public class StockDocumentInWorkLockFailureTests : StockDocumentInWorkBase
         Assert.Equal("SR-2026-000001", Ok(await Docs.ApproveAsync(approver.Id, Company.Id, s.Id, s.Revision)).Number);
     }
 
+    /// <summary>
+    /// M-1 of the delta confirmation of PR 256: the touched-mark read and the SAVEPOINT statement also run outside the savepoint. The probe aborts the ambient transaction with a real failing statement just before each one;
+    /// the caller catches the error and tries to commit: the work is poisoned, the commit refuses (no silent rollback of a "successful" commit), nothing is committed or anchored and the next mutation works.
+    /// </summary>
+    [PostgresFact]
+    public Task A_failed_touched_mark_statement_caught_by_the_caller_poisons_the_work_and_the_commit_refuses() => AssertEarlyStatementFailureCannotCommit("touched");
+
+    [PostgresFact]
+    public Task A_failed_savepoint_statement_caught_by_the_caller_poisons_the_work_and_the_commit_refuses() => AssertEarlyStatementFailureCannotCommit("savepoint");
+
+    private async Task AssertEarlyStatementFailureCannotCommit(string failAt)
+    {
+        await PreparePosting();
+        var before = await Sql<long>($"SELECT count(*) FROM {Audit_.Table}");
+        var everything = await Everything();
+        string? code = null;
+        var e = await Assert.ThrowsAsync<AuditIntegrityException>(() => Tx.ExecuteAsync(Company.Id, async work =>
+        {
+            await work.AppendAuditAsync(new AuditEventData(1999, ActorUserId: Admin.Id, Detail: "caller work before"));
+            work.CleanupProbe = async step =>
+            {
+                if (step != failAt) return;
+                await using var boom = new NpgsqlCommand("SELECT 1/0", work.Connection, work.Transaction);        // a real statement failure: the transaction is now aborted (25P02 for everything after)
+                await boom.ExecuteNonQueryAsync();
+            };
+            var inner = await Assert.ThrowsAsync<PostgresException>(() => Docs.CreateInWorkAsync(work, Admin.Id, Receipt(W1, "2026-03-10")));
+            Assert.Equal("22012", inner.SqlState);
+            code = work.PoisonCode;
+            work.CleanupProbe = null;
+            // the caller swallows the error and carries on
+        }));
+        Assert.Equal("audit_state_unknown", code);
+        Assert.NotNull(e.Message);
+        Assert.Equal(before, await Sql<long>($"SELECT count(*) FROM {Audit_.Table}"));                              // nothing committed, the caller's event included
+        Assert.Equal(everything, await Everything());
+        await AssertBusinessAuditSound();                                                                           // and the anchor is not ahead of the stream
+        Ok(await Docs.CreateAsync(Admin.Id, Company.Id, Receipt(W1, "2026-03-10")));                                // the next mutation is not blocked
+    }
+
     /// <summary>Control: <c>PostInWorkAsync</c> takes its locks INSIDE its savepoint, so the same failure is rolled back to the savepoint, the caller may carry on and commit its own work.</summary>
     [PostgresFact]
     public async Task Control_PostInWork_takes_its_lock_inside_the_savepoint_so_a_caught_lock_failure_leaves_the_caller_able_to_commit()

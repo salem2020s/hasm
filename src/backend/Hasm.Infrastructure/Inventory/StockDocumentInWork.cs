@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Audit;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 
@@ -44,8 +45,21 @@ public sealed partial class StockDocumentService
         }
         var savepoint = $"hasm_stockdoc_{tag}_inwork_" + Guid.NewGuid().ToString("N");  // unique, so nested or repeated calls in one transaction never clash
         var mark = work.ReceiptMark;
-        var touchedMark = await work.TouchedMarkAsync(ct);
-        await work.Transaction.SaveAsync(savepoint, ct);
+        AuditTouchedMark touchedMark;
+        try
+        {
+            // M-1 of the delta confirmation: these two statements also run outside the savepoint; a failure (cancellation, statement_timeout) aborts the ambient transaction with nothing to roll back to,
+            // so the work is poisoned exactly as for the lock above: the caller's commit refuses instead of "succeeding" on a transaction PostgreSQL rolled back
+            if (work.CleanupProbe is { } p1) await p1("touched");
+            touchedMark = await work.TouchedMarkAsync(ct);
+            if (work.CleanupProbe is { } p2) await p2("savepoint");
+            await work.Transaction.SaveAsync(savepoint, ct);
+        }
+        catch
+        {
+            work.Poison();
+            throw;
+        }
         try
         {
             var view = await body();
