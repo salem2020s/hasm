@@ -51,12 +51,12 @@ function PasswordForm() {
       {auth.notice === "session_expired" && <Banner kind="warning" testId="notice-expired">{t("login.session_expired")}</Banner>}
       {auth.notice === "resume_failed" && <Banner kind="error" testId="notice-resume-failed">{t("reauth.resume_failed")}</Banner>}
       {auth.notice === "logged_out" && <Banner kind="success" testId="notice-logged-out">{t("login.logged_out")}</Banner>}
-      {error && <Banner kind="error">{error}</Banner>}
+      {error && <Banner kind="error" id={`${ids}login-form-error`}>{error}</Banner>}
       <form onSubmit={submit} noValidate>
-        <Field id={`${ids}login`} label={t("login.user")} error={fieldError.login} required>
-          {(aria) => <input {...aria} name="login" autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} dir="ltr" />}
+        <Field id={`${ids}login`} label={t("login.user")} error={fieldError.login} required describedBy={error ? `${ids}login-form-error` : undefined}>
+          {(aria) => <input {...aria} name="login" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={login} onChange={(e) => setLogin(e.target.value)} dir="ltr" />}
         </Field>
-        <Field id={`${ids}password`} label={t("login.password")} error={fieldError.password} required>
+        <Field id={`${ids}password`} label={t("login.password")} error={fieldError.password} required describedBy={error ? `${ids}login-form-error` : undefined}>
           {(aria) => <input {...aria} name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} dir="ltr" />}
         </Field>
         <button type="submit" className="primary block" disabled={busy}>{busy ? t("loading") : t("login.submit")}</button>

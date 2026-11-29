@@ -57,9 +57,9 @@ function CodeStep() {
     <section aria-labelledby={`${ids}page-title`}>
       <h1 id={`${ids}page-title`} className="auth-title">{t("mfa.title")}</h1>
       <p className="page-description auth-sub">{t("mfa.intro")}</p>
-      {f.error && <Banner kind="error">{f.error}</Banner>}
+      {f.error && <Banner kind="error" id={`${ids}mfa-form-error`}>{f.error}</Banner>}
       <form onSubmit={f.submit} noValidate>
-        <Field id={`${ids}mfa-code`} label={t("mfa.code")} error={f.fieldError} required>
+        <Field id={`${ids}mfa-code`} label={t("mfa.code")} error={f.fieldError} required describedBy={f.error ? `${ids}mfa-form-error` : undefined}>
           {(aria) => <input {...aria} name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={f.value} onChange={(e) => f.setValue(e.target.value)} dir="ltr" />}
         </Field>
         <button type="submit" className="primary block" disabled={f.busy}>{f.busy ? t("loading") : t("mfa.verify")}</button>
@@ -82,9 +82,9 @@ function EnrolmentSteps() {
       {!secret ? (
         <>
           <p className="page-description auth-sub">{t("mfa.enrol.intro")}</p>
-          {begin.error && <Banner kind="error">{begin.error}</Banner>}
+          {begin.error && <Banner kind="error" id={`${ids}mfa-enrol-form-error`}>{begin.error}</Banner>}
           <form onSubmit={begin.submit} noValidate>
-            <Field id={`${ids}mfa-enrol-code`} label={t("mfa.enrol.code")} error={begin.fieldError} required>
+            <Field id={`${ids}mfa-enrol-code`} label={t("mfa.enrol.code")} error={begin.fieldError} required describedBy={begin.error ? `${ids}mfa-enrol-form-error` : undefined}>
               {(aria) => <input {...aria} name="enrolmentCode" autoComplete="off" autoCapitalize="characters" autoFocus value={begin.value} onChange={(e) => begin.setValue(e.target.value)} dir="ltr" />}
             </Field>
             <button type="submit" className="primary block" disabled={begin.busy}>{begin.busy ? t("loading") : t("mfa.enrol.start")}</button>
@@ -96,9 +96,9 @@ function EnrolmentSteps() {
           <p className="page-description auth-sub">{t("mfa.enrol.secret_intro")}</p>
           <EnrolmentSecretBlock secret={secret} />
           <p className="page-description">{t("mfa.enrol.confirm_intro")}</p>
-          {confirm.error && <Banner kind="error">{confirm.error}</Banner>}
+          {confirm.error && <Banner kind="error" id={`${ids}mfa-confirm-form-error`}>{confirm.error}</Banner>}
           <form onSubmit={confirm.submit} noValidate>
-            <Field id={`${ids}mfa-confirm-code`} label={t("mfa.code")} error={confirm.fieldError} required>
+            <Field id={`${ids}mfa-confirm-code`} label={t("mfa.code")} error={confirm.fieldError} required describedBy={confirm.error ? `${ids}mfa-confirm-form-error` : undefined}>
               {(aria) => <input {...aria} name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={confirm.value} onChange={(e) => confirm.setValue(e.target.value)} dir="ltr" />}
             </Field>
             <button type="submit" className="primary block" disabled={confirm.busy}>{confirm.busy ? t("loading") : t("mfa.enrol.confirm")}</button>
