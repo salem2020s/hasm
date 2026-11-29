@@ -5,7 +5,7 @@
     "verifiedHead": null,
     "head": "29393712a0e7ffd5a8a9a935cf1a2c45f1fc9af1",
     "note": "End-of-session final 2026-11-29T19:40Z: main = 2939371 (merge of #271, inert S3d); Backend push run 46301811384 pending, run for ff4e59f pending; b1647f9 run 46298038156 VERIFIED success. Registry 1995. D-272, D-273 on main; next free D-274. See docs/RESTART-HANDOFF.md (authoritative).",
-    "latestVerifiedGreenBackend": "c3dbf26f"
+    "latestVerifiedGreenBackend": "b1647f91 (run 46298038156)"
   },
   "baseline": {
     "roadmap": "docs/ROADMAP.md",
@@ -15,6 +15,18 @@
     "generator": "tools/roadmap (node tools/roadmap/generate.js --check)"
   },
   "mergedRecently": [
+    {
+      "pr": 279,
+      "phase": "daily session rotation (lock script, docs, routine prompt)",
+      "mergeCommit": "ff4e59f0b8900731dc6878d5a72933063247b5c8",
+      "headMerged": "ac2c2397524aa7451f3ee3da230c6c344985cadc"
+    },
+    {
+      "pr": 271,
+      "phase": "3.13-S3d separate-mode outbound (inert)",
+      "mergeCommit": "29393712a0e7ffd5a8a9a935cf1a2c45f1fc9af1",
+      "headMerged": "f01788b08b66c81270e1daa080b663f10442abc1"
+    },
     {
       "pr": 126,
       "phase": "S6 Links tab",
@@ -1040,20 +1052,6 @@
   },
   "openPullRequests": [
     {
-      "pr": 271,
-      "branch": "feature/3-13-s3d-separate-outbound",
-      "head": "9e15487b3c7a0d99879932c91fec4b2c87f942ef",
-      "state": "3.13-S3d separate-mode outbound, inert, D-272; Draft; independent review approve incl. merge-only confirmation at c6aa268; no open finding; guard-test exemption owner-approved (D-273); registry 1968 to 1995; Backend run 46296941216: postgres-integration IN PROGRESS (NOT VERIFIED green), other jobs success; main has diverged (#277)",
-      "nextAction": "wait for the run; then decide merge-main-then-recheck vs merge as is; ready_for_review via ccr route; merge with head sha; S3d must stay inactive"
-    },
-    {
-      "pr": 279,
-      "branch": "docs/session-rotation",
-      "head": "a82913fc8ad7a617e9ba327c1003d53bc264be4c",
-      "state": "daily session rotation (docs, lock script); Draft; review record at 62ffdf6 = request changes; fix commit a82913f; delta confirmation PENDING; Verification success",
-      "nextAction": "independent delta review of a82913f, record bound to head, merge by gate; routine trig_01JhJb6Y5eS9gGYAnagoZocs and lock branch NOT VERIFIED until first firing"
-    },
-    {
       "pr": 274,
       "branch": "docs/state-after-273",
       "head": "see PR (this refresh)",
@@ -1208,9 +1206,9 @@
     }
   },
   "registry": {
-    "mainPostgreSqlTests": 1968,
+    "mainPostgreSqlTests": 1995,
     "queued": {},
-    "note": "main step title 1968 at b1647f9 (read 2026-11-29); #271 would make it 1995; per-class sum NOT recomputed (NOT VERIFIED)"
+    "note": "main step title 1995 at 2939371 (after PR 271, read 2026-11-29); per-class sum recomputed by the reviewer of PR 271"
   },
   "inertNote": "No inert pull request: #48 is active and listed under openPullRequests (G approve of the final design revision at c73b643); #85 is under closedWithoutMerging.",
   "flaggedForOwnerNotBlocking": {
