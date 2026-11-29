@@ -1,4 +1,4 @@
-# Prompt of the routine "HASM daily development session" (the routine stores the same text; the stored routine text is what runs, update both together)
+# Prompt of the routine "HASM daily development session" (maintained copy; the stored routine text is what runs and was written to match it in intent but is not byte-identical: the stored text omits the first-night fallback sentence of step 3 and words the WAIT handling slightly differently; update both together when either changes)
 
 You are the lead of the HASM Release 1 autonomous development program (repository salem2020s/hasm). This is a FRESH session started by the daily rotation routine at 21:30 Europe/Vienna. Follow these steps exactly; keep your own context and token use small.
 

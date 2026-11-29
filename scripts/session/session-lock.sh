@@ -70,7 +70,9 @@ case "$cmd" in
     git fetch -q origin main 2>/dev/null || { out REFUSED "cannot fetch origin/main; handover cannot be verified"; exit 7; }
     git cat-file -e "$main_sha^{commit}" 2>/dev/null && git merge-base --is-ancestor "$main_sha" origin/main || { out REFUSED "--main-sha is not a commit on origin/main"; exit 7; }
     git cat-file -e "$handover:docs/RESTART-HANDOFF.md" 2>/dev/null || { out REFUSED "handover commit has no docs/RESTART-HANDOFF.md"; exit 7; }
-    git show "$handover:docs/RESTART-HANDOFF.md" | grep -q "${main_sha:0:7}" || { out REFUSED "docs/RESTART-HANDOFF.md at the handover commit does not mention main ${main_sha:0:7}"; exit 7; }
+    doc=$(git show "$handover:docs/RESTART-HANDOFF.md")
+    [[ "$doc" == *"${main_sha:0:7}"* ]] || { out REFUSED "docs/RESTART-HANDOFF.md at the handover commit does not mention main ${main_sha:0:7}"; exit 7; }
+    [ $(( $(date +%s) - $(git show -s --format=%ct "$main_sha") )) -lt 21600 ] || { out REFUSED "--main-sha is older than 6 hours: record the CURRENT origin/main in the handover"; exit 7; }
     where="origin/main"
     if ! git merge-base --is-ancestor "$handover" origin/main 2>/dev/null; then
       # not merged yet: accept only if the commit is the tip of a pushed docs/ handover branch (the next session merges it through its own PR)
@@ -95,11 +97,14 @@ PY
     case "$state" in ACTIVE|DRAINING|BLOCKED) ;; *) out REFUSED "recover applies only to ACTIVE, DRAINING or BLOCKED (state is $state)"; exit 7;; esac
     ok=$(python3 - "$evidence" "$(printf '%s' "$st" | field last_activity)" <<'PY'
 import sys,datetime,re
-ev=dict(p.split("=",1) for p in sys.argv[1].split(";") if "=" in p)
+pairs=[p.split("=",1) for p in sys.argv[1].split(";")]
+keys=[k for k,*_ in pairs]
+if len(pairs)!=5 or any(len(p)!=2 for p in pairs) or sorted(keys)!=sorted(["conn","bucket","last_event","triggers","children"]): print("no"); sys.exit(0)   # exactly the five keys, each once
+ev=dict(pairs)
 now=datetime.datetime.now(datetime.timezone.utc)
 def ts(x): return datetime.datetime.strptime(x,"%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
 try:
-    ok = ev.get("conn") in ("disconnected","archived") and ev.get("bucket","WORKING").upper() not in ("WORKING","") \
+    ok = ev.get("conn") in ("disconnected","archived") and "WORKING" not in ev.get("bucket","WORKING").upper() and ev.get("bucket","")!="" \
         and ev.get("triggers")=="none" and ev.get("children")=="none" \
         and (now-ts(ev["last_event"])).total_seconds()>1800 and (now-ts(sys.argv[2])).total_seconds()>10800
 except Exception: ok=False
