@@ -68,7 +68,12 @@ export function AppShell({ brand, nav, header, children }: Props) {
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (!modal) return;
-    if (e.key === "Escape") { e.preventDefault(); close(true); return; }
+    if (e.key === "Escape") {
+      // An open submenu is closed by the shared CascadingMenu's own handler (it runs first, bubbling from the item): Escape then closes only the submenu and a
+      // second Escape closes the drawer. The submenu's aria-expanded is still in the DOM here because React has not committed the menu's state yet.
+      if (aside.current?.querySelector("[role='menuitem'][aria-expanded='true']")) return;
+      e.preventDefault(); close(true); return;
+    }
     if (e.key !== "Tab") return;
     const items = Array.from(aside.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((el) => el.getAttribute("aria-disabled") !== "true");
     if (items.length === 0) return;

@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppShell, I18nProvider } from "./index";
+import { AppShell, CascadingMenu, I18nProvider } from "./index";
 
 const catalog = {
   ar: { "nav.menu": "القائمة", "nav.close_menu": "إغلاق القائمة" },
@@ -143,5 +143,53 @@ describe("AppShell narrow layout (navigation drawer)", () => {
     expect(screen.queryByTestId("drawer-toggle")).toBeNull();
     expect(screen.getByTestId("sidebar")).not.toHaveAttribute("inert");
     expect(document.body.style.overflow).toBe("");
+  });
+});
+
+describe("AppShell narrow layout with the REAL shared CascadingMenu", () => {
+  beforeEach(() => { narrow = true; });
+  const items = [{ id: "home", label: "Home" }, { id: "grp", label: "Group", children: [{ id: "a", label: "Leaf A" }, { id: "b", label: "Leaf B" }] }];
+  function RealShell({ onSelect = () => undefined }: { onSelect?: (id: string) => void }) {
+    return (
+      <AppShell brand={<span>Brand</span>} nav={<CascadingMenu items={items} label="Main navigation" orientation="vertical" onSelect={(i) => onSelect(i.id)} />} header={<div><button>Logout</button></div>}>
+        <main id="content" tabIndex={-1}><button>Page action</button></main>
+      </AppShell>
+    );
+  }
+  const renderReal = (onSelect?: (id: string) => void) => { localStorage.setItem("hasm.locale", "en"); return render(<I18nProvider catalog={catalog}><RealShell onSelect={onSelect} /></I18nProvider>); };
+
+  it("Escape closes an open submenu first; a second Escape closes the drawer and returns focus to the menu button", async () => {
+    const user = userEvent.setup();
+    renderReal();
+    const toggle = screen.getByRole("button", { name: "Menu" });
+    await user.click(toggle);
+    const group = screen.getByRole("menuitem", { name: "Group" });
+    await user.click(group);
+    expect(group).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menuitem", { name: "Leaf A" })).toBeVisible();
+    screen.getByRole("menuitem", { name: "Leaf A" }).focus();
+    await user.keyboard("{Escape}");
+    expect(group).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("dialog", { name: "Menu" })).toBeInTheDocument();           // the drawer is still open
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveFocus();
+  });
+
+  it("with no submenu open, a single Escape closes the drawer; choosing a leaf in a submenu closes it too", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    renderReal(onSelect);
+    const toggle = screen.getByRole("button", { name: "Menu" });
+    await user.click(toggle);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(toggle);
+    await user.click(screen.getByRole("menuitem", { name: "Group" }));
+    await user.click(screen.getByRole("menuitem", { name: "Leaf B" }));
+    expect(onSelect).toHaveBeenCalledWith("b");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

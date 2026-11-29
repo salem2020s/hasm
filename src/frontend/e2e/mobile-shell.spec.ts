@@ -104,3 +104,59 @@ test.describe("tablet widths (Chromium emulation, not iPad Safari)", () => {
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 });
+
+/**
+ * Computed side spacing (regression guard for review finding F1 of PR 263: `env(safe-area-inset-inline-*)` does not exist, so the whole declaration was
+ * invalid and every such padding computed to 0, including `.auth-page` on desktop). Values below are the pre-change `main` values (tokens: --space-3 12px,
+ * --space-4 16px) and are asserted as literals, so they also pin "desktop and Tauri unchanged".
+ */
+const sides = (page: Page, selector: string) =>
+  page.locator(selector).first().evaluate((el) => { const c = getComputedStyle(el); return { left: c.paddingLeft, right: c.paddingRight }; });
+
+for (const size of [{ width: 360, height: 740 }, { width: 412, height: 915 }]) {
+  test.describe(`computed side padding at ${size.width}px (mobile profile)`, () => {
+    test.use({ viewport: size });
+    test("sign-in page, top bar and content keep a non-zero side padding; no safe area means exactly the base value", async ({ page }) => {
+      await page.goto("/");
+      expect(await sides(page, ".auth-page")).toEqual({ left: "16px", right: "16px" });
+      await signedIn(page, "en", "Amal Co");
+      expect(await sides(page, ".app-topbar")).toEqual({ left: "12px", right: "12px" });
+      expect(await sides(page, ".app-main .content")).toEqual({ left: "12px", right: "12px" });
+      expect(await sides(page, ".app-sidebar")).toEqual({ left: "0px", right: "0px" });
+    });
+
+    test("an emulated notch (Chromium safe-area override) widens the side padding to the inset in LTR and RTL, and the drawer clears it at its own edge", async ({ page }) => {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, left: 40, right: 24 } });
+      await page.goto("/");
+      expect(await sides(page, ".auth-page")).toEqual({ left: "40px", right: "24px" });
+      await signedIn(page, "en", "Amal Co");
+      expect(await sides(page, ".app-topbar")).toEqual({ left: "40px", right: "24px" });
+      expect(await sides(page, ".app-main .content")).toEqual({ left: "40px", right: "24px" });
+      expect(await sides(page, ".app-sidebar")).toEqual({ left: "40px", right: "0px" });   // LTR drawer is at the left edge
+    });
+
+    test("Arabic RTL: the drawer sits at the right edge and clears the right inset", async ({ page }) => {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, left: 40, right: 24 } });
+      await page.goto("/");
+      await signedIn(page, "ar", "شركة الأمل");
+      expect(await sides(page, ".app-sidebar")).toEqual({ left: "0px", right: "24px" });
+      expect(await sides(page, ".app-main .content")).toEqual({ left: "40px", right: "24px" });
+    });
+  });
+}
+
+test.describe("computed side padding at desktop 1280px (equals main; touch-free profile)", () => {
+  test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+  test("sign-in page, top bar and content padding are the pre-change main values and the shell has no drawer or touch densification", async ({ page }) => {
+    await page.goto("/");
+    expect(await sides(page, ".auth-page")).toEqual({ left: "16px", right: "16px" });
+    await signedIn(page, "en", "Amal Co");
+    await expect(page.getByTestId("drawer-toggle")).toHaveCount(0);
+    expect(await sides(page, ".app-topbar")).toEqual({ left: "16px", right: "16px" });
+    expect(await sides(page, ".app-main .content")).toEqual({ left: "16px", right: "16px" });
+    const item = (await page.getByRole("menuitem", { name: E("nav.home") }).boundingBox())!;
+    expect(item.height).toBeLessThan(43.5);                                            // (pointer: coarse) and (hover: none) does not match a mouse desktop
+  });
+});
