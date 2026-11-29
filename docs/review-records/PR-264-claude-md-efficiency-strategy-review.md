@@ -9,7 +9,7 @@
   * `node tools/verify/check-docs.js`: passed. `node tools/verify/scan-secrets.js`: passed (1582 tracked files, 2 documented allowances). `node --test tools/verify/tests/*.test.js`: 34/34 pass.
   * CI guard as main's copy runs it: `node <main worktree>/tools/verify/ci-guard.js --base origin/main` (main's `tools/verify/ci-guard.js`, as `verification.yml` does with `git show ${BASE_REF}:tools/verify/ci-guard.js`): "no weakening of verification found against origin/main", exit 0.
   * Hosted checks on 2cd0af0 (GitHub REST via MCP): run 46269333480 ci-guard, guard-selftest, secret-scan, docs-traceability, dependency-scan all success; run 46269333395 (the other runner mode) the same five jobs skipped, which `verify-head.js` accepts only because a run of each name executed. PR state: open, Draft, mergeable_state clean.
-* **Findings:**
+* **Findings:** two Medium (M1, M2) and four Low (L1 to L4), all open, in the table below.
 
 | # | Sev | Location | Problem | Resolution |
 |---|-----|----------|---------|------------|
@@ -26,4 +26,5 @@
 
 * **Blocker or High findings open:** none. Mediums M1 and M2 open (the Per-task rule requires every Medium fixed before merge).
 * **NOT VERIFIED:** branch protection / ruleset settings (whether CODEOWNERS `/CLAUDE.md @salem2020s` makes an owner review mandatory for merge) were not read; `verify-head.js --pr 264` was not run (it must be run from `main`'s copy on the final head); the content of PR #265 and `docs/CI-BASELINE.md` were not read; the conversation of 2026-11-29 itself was not seen, only the PR body's quotation of it and the lead's summary; hosted checks on the new head (this record's commit) were not read.
-* **Verdict:** request changes (fix M1 and M2; Lows recommended; then a delta confirmation on the new head).
+* **Required before merge:** fix M1 and M2; Lows recommended; then a delta confirmation on the new head.
+* **Verdict:** request changes
