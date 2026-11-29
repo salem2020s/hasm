@@ -4,6 +4,7 @@
 //  * a workflow ADDS (occurrence counts, not presence) continue-on-error, a constant-false/never condition, an ignored failure (|| true, || exit 0) or a dotnet test --filter, narrows a paths filter,
 //    adds a job-level name (which renames its check), removes a required job, is deleted or is renamed away;
 //  * the number of test attributes/cases (PostgreSQL/xUnit, frontend, Playwright) decreases, or skipped/ignored/focused tests are added;
+//  * the ONE sanctioned selection form `--filter "$(node tools/verify/pg-shard.js filter --shard ${{ matrix.shard }} --of N)"` is exempt in backend.yml only (it needs tools/verify/pg-shard.js and a postgres-integration job that depends on pg-shard); every other --filter is a finding;
 //  * protected verification files (this guard, the check manifest, the secret allow list, the verification workflow, CODEOWNERS) change without the owner approval flag (env CI_CHANGE_APPROVED=1, set from an owner label).
 // Limits (documented, not hidden): without a GitHub ruleset that requires these checks nothing enforces them at merge time; label approval is not bound to a commit.
 // Usage: node tools/verify/ci-guard.js --base <git ref> [--root <dir>]   Exit 0 = clean, 1 = findings.
@@ -56,10 +57,92 @@ const WEAKENERS = [
   [new RegExp(String.raw`continue-on-error\s*:\s*(?:${bool}|\$\{\{\s*(?:true|1)\s*\}\})`, "gi"), "continue-on-error enabled"],
   [/^\s*(?:-\s*)?if\s*:\s*["']?\s*(?:false|0|never|1\s*==\s*2|\$\{\{\s*(?:false|0)\s*\}\})\s*["']?\s*$/gim, "a job or step disabled with a constant-false condition"],
   [/\|\|\s*(?:true|exit\s+0|:)(?=\s|$|;|\))/g, "a command that ignores failure"],
-  [/dotnet\s+test[\s\S]{0,400}?--filter/gi, "dotnet test with --filter"],
+  [/dotnet\s+test[\s\S]{0,1500}?--filter/gi, "dotnet test with --filter"],
+  [/TestCaseFilter/gi, "a test case filter property or runsettings key (VSTestTestCaseFilter, RunConfiguration.TestCaseFilter)"],
+  [/dotnet\s+test[\s\S]{0,1500}?(?:--settings|\.runsettings)/gi, "dotnet test with a settings file (it can carry a test case filter)"],
   [/--no-verify|--no-gpg-sign/g, "a bypass flag"],
   [/^[^#\n]*\bpull_request_target\b/gm,"pull_request_target (it would run pull-request code with repository secrets and, on the self-hosted runner, on the development machine)"],
 ];
+// The ONE sanctioned selection form (owner-authorized 2026-11-29, docs/CI-OPTIMIZATION-PROPOSAL.md section 4): the shard filter generated from the registry by tools/verify/pg-shard.js, only in backend.yml.
+// It must be preceded and followed by whitespace (no glued text, no `$EXTRA`, no `""&...`). Anything else (a plain --filter, another selection command, a changed argument list, a pipe) is NOT matched here and stays a finding.
+const SANCTIONED_SHARD_FILTER = /(?<=\s)--filter\s+"\$\(node tools\/verify\/pg-shard\.js filter --shard \$\{\{ matrix\.shard \}\} --of ([1-9][0-9]?)\)"(?=\s|$)/g;
+const BACKEND_WF = ".github/workflows/backend.yml";
+const stripSanctioned = (text, rel) => (rel === BACKEND_WF ? text.replace(SANCTIONED_SHARD_FILTER, "SANCTIONED_SHARD_FILTER") : text);
+const IF_SHARD = "${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}", IF_AGG = "${{ always() && vars.HASM_RUNNER_MODE != 'self-hosted' }}";
+/** The lines of job <id> (2-space indented key) up to the next job or top-level key; null when absent. Exact id match. */
+function jobBlock(lines, id) {
+  const at = lines.findIndex(l => l.trimEnd() === `  ${id}:`); if (at < 0) return null;
+  const rest = lines.slice(at + 1); const end = rest.findIndex(l => (l.trim() && /^\S/.test(l)) || /^  [A-Za-z0-9_-]+\s*:\s*$/.test(l));
+  return rest.slice(0, end < 0 ? rest.length : end);
+}
+
+// Canonical gate commands (the ENTIRE single-line `run:` of their own step). The gates are bound to the current run: run id, attempt and SHA come from the github context, never from variables or files.
+const PATHARG = String.raw`[A-Za-z0-9_./"$-]+`;
+const CTX = String.raw`--run-id \$\{\{ github\.run_id \}\} --attempt \$\{\{ github\.run_attempt \}\} --sha \$\{\{ github\.sha \}\}`;
+const canon = (cmd, n) => new RegExp("^" + {
+  "check-shard": String.raw`node tools/verify/pg-shard\.js check-shard --shard \$\{\{ matrix\.shard \}\} --of ${n} --trx ${PATHARG} --out ${PATHARG} ${CTX}`,
+  verify: String.raw`node tools/verify/pg-shard\.js verify --dir ${PATHARG} --of ${n} ${CTX}`,
+  discover: String.raw`node tools/verify/pg-shard\.js discover --list ${PATHARG}`,
+}[cmd] + "$");
+const CANON_RESULT = /^test "\$\{\{ needs\.pg-shard\.result \}\}" = "success"$/;
+/** Steps of a job block: arrays of lines, each starting at a `      - ` item. */
+function stepsOf(block) { const out = []; for (const l of block) { if (/^      - /.test(l)) out.push([l]); else if (out.length && /^ {8,}\S/.test(l)) out[out.length - 1].push(l); } return out; }
+/** Every gate (marker text) must be its OWN step whose `run:` is exactly the canonical single-line command; a step may carry only `name` and `run`. Anything that could stop a gate from really running or failing is refused in the whole job. */
+function gateSteps(block, jobName, want, N, F) {
+  const text = block.join("\n"); const steps = stepsOf(block);
+  for (const [re, what] of [[/^\s*(?:-\s+)?shell\s*:/m, "a shell: key"], [/^\s*(?:-\s+)?defaults\s*:/m, "defaults:"], [/GITHUB_ACTIONS/, "GITHUB_ACTIONS"], [/set\s+\+e/, "set +e"], [/--registry/, "--registry"], [/\bexit\s+0\b/, "exit 0"]])
+    if (re.test(text)) F(`job ${jobName}: ${what} is not allowed`);
+  const sanctionedStripped = s => s.replace(SANCTIONED_SHARD_FILTER, "");
+  const used = new Set();
+  for (const st of steps) {
+    const body = st.join("\n"); const keys = st.map(l => (l.match(/^(?:      - |        )([A-Za-z-]+)\s*:/) || [])[1]).filter(Boolean);
+    const marker = want.find(([m]) => body.includes(m));
+    if (!marker) { if (/tools\/verify|pg-shard/.test(sanctionedStripped(body))) F(`job ${jobName}: a step mentions tools/verify or pg-shard but is not a gate step`); continue; }
+    const run = (st.map(l => l.match(/^(?:      - |        )run\s*:\s*(.*)$/)).find(Boolean) || [])[1];
+    const [m, rx] = marker;
+    if (!run || !rx.test(run.trim())) F(`job ${jobName}: the step containing "${m}" must have exactly the canonical single-line run (got: ${String(run).slice(0, 80)})`);
+    if (keys.some(k => k !== "name" && k !== "run")) F(`job ${jobName}: the gate step "${m}" may only have name and run`);
+    if (used.has(m)) F(`job ${jobName}: gate "${m}" appears in more than one step`); used.add(m);
+  }
+  for (const [m] of want) if (!used.has(m)) F(`job ${jobName}: the gate step "${m}" is missing`);
+}
+/** Strict structure of the sharded suite whenever pg-shard.js is referenced by backend.yml. Findings only; every rule is additive (nothing here relaxes another guard rule). */
+function shardStructure(root, text) {
+  const t = norm(text); if (!/pg-shard\.js/.test(t) && !jobBlock(t.split("\n"), "pg-shard")) return [];
+  const out = []; const F = m => out.push(`${BACKEND_WF}: ${m}`); const lines = t.split("\n");
+  if (!fs.existsSync(path.join(root, "tools/verify/pg-shard.js"))) F("tools/verify/pg-shard.js does not exist");
+  if (lines.some(l => /pg-shard\.js/.test(l) && /--registry/.test(l))) F("pg-shard.js must not be given --registry in CI");
+  const forms = [...t.matchAll(SANCTIONED_SHARD_FILTER)];
+  if (forms.length !== 1) { F(`exactly one sanctioned shard filter is required, found ${forms.length}`); return out; }
+  const N = Number(forms[0][1]); const shard = jobBlock(lines, "pg-shard"), agg = jobBlock(lines, "postgres-integration");
+  if (!shard) { F("job pg-shard is missing"); return out; }
+  if (!shard.join("\n").match(SANCTIONED_SHARD_FILTER)) F("the sanctioned shard filter is allowed only inside job pg-shard");
+  // matrix: literally 1..N, nothing else (no include/exclude, no embedded options)
+  const mi = shard.findIndex(l => /^\s+matrix\s*:\s*$/.test(l));
+  if (mi < 0) F("job pg-shard has no literal matrix");
+  else {
+    const ind = shard[mi].search(/\S/); const body = []; for (const l of shard.slice(mi + 1)) { if (l.trim() && l.search(/\S/) <= ind) break; if (l.trim()) body.push(l.trim()); }
+    const m = body.length === 1 && body[0].match(/^shard\s*:\s*\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]$/);
+    const vals = m ? m[1].split(",").map(x => Number(x.trim())) : [];
+    if (!m || vals.length !== N || vals.some((v, i) => v !== i + 1)) F(`the pg-shard matrix must be exactly "shard: [1, ..., ${N}]" (the N of --of)`);
+  }
+  if (shard.some(l => /^\s+(include|exclude)\s*:/.test(l))) F("the pg-shard matrix must not use include or exclude");
+  const sj = shard.join("\n");
+  const gates = (b, name, want) => gateSteps(b, name, want, N, F);
+  gates(shard, "pg-shard", [["check-shard", canon("check-shard", N)]]);
+  const jobIf = (b, want, name) => { const ifs = b.filter(l => /^    if\s*:/.test(l)); if (name === "postgres-integration" ? ifs.length !== 1 || ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want : ifs.length > 1 || (ifs.length && ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want)) F(`job ${name}: its job-level if must be exactly ${want}`); if (b.some(l => /^\s{6,}(?:-\s+)?if\s*:/.test(l))) F(`job ${name}: step-level if conditions are not allowed`); };
+  jobIf(shard, IF_SHARD, "pg-shard");
+  if (!agg) { F("job postgres-integration is missing"); return out; }
+  jobIf(agg, IF_AGG, "postgres-integration");
+  const ni = agg.findIndex(l => /^    needs\s*:/.test(l)); let needs = [];
+  if (ni >= 0) { const inline = agg[ni].replace(/^    needs\s*:/, "").trim(); if (inline) needs = inline.replace(/^\[|\]$/g, "").split(",").map(x => x.trim().replace(/^["']|["']$/g, "")); else for (const l of agg.slice(ni + 1)) { const m = l.match(/^      -\s*(\S+)\s*$/); if (!m) break; needs.push(m[1].replace(/^["']|["']$/g, "")); } }
+  if (needs.length !== 1 || needs[0] !== "pg-shard") F("job postgres-integration must need exactly pg-shard");
+  const aj = agg.join("\n");
+  gates(agg, "postgres-integration", [["needs.pg-shard.result", CANON_RESULT], ["pg-shard.js verify", canon("verify", N)], ["pg-shard.js discover", canon("discover", N)]]);
+  if (/\|\|/.test(aj)) F("job postgres-integration must not use ||");
+  if (/continue-on-error/.test(aj + sj)) F("continue-on-error is not allowed in the shard jobs");
+  return out;
+}
 const SKIPS = [/\[(?:Fact|Theory|PostgresFact|PostgresTheory)\s*\(\s*Skip\s*=/g, /\bSkip\s*=\s*"/g, /\b(?:it|test|describe)\.(?:skip|todo|fixme|skipIf|runIf)\s*\(/g, /\b(?:xit|xdescribe)\s*\(/g, /\.only\s*\(/g,
   /\[Ignore\b/g, /\[Explicit\b/g, /Assert\.Skip/g, /\[SkippableFact/g];
 const PROTECTED = [".github/required-checks.json", ".github/secret-scan-allow.json", ".github/workflows/verification.yml", ".github/CODEOWNERS"];
@@ -112,7 +195,8 @@ function run(root, base, env = process.env) {
   for (const f of files) {
     const rel = `.github/workflows/${f}`; const text = fs.readFileSync(path.join(wfDir, f), "utf8");
     const old = showBase(root, base, rel) || "";
-    for (const [re, label] of WEAKENERS) if (occurrences(text, re) > occurrences(old, re)) findings.push(`${rel}: added ${label}`);
+    for (const [re, label] of WEAKENERS) if (occurrences(stripSanctioned(text, rel), re) > occurrences(stripSanctioned(old, rel), re)) findings.push(`${rel}: added ${label}`);
+    if (rel === BACKEND_WF) findings.push(...shardStructure(root, text));
     if (old) {
       jobNames(old).filter(j => !jobNames(text).includes(j) && required.includes(j)).forEach(j => findings.push(`${rel}: required job ${j} was removed`));
       const oldPaths = pathFilters(old), newPaths = pathFilters(text);
