@@ -108,7 +108,7 @@ try {
   if ($missing.Count -eq 0 -and $changed.Count -eq 0) { Record 'nothing-else-deleted' 'PASS' "all $($canaries.Count) canaries intact with unchanged content: $($canaries.Keys -join '; ')" }
   else { Record 'nothing-else-deleted' 'FAIL' "deleted: [$($missing -join '; ')] modified: [$($changed -join '; ')]" }
   Record 'app-data-after-uninstall' 'INFO' "WebView2 profile folder $(if (Test-Path (Join-Path $local 'EBWebView')) { 'kept' } else { 'not present' }) (silent uninstall keeps app data by default)"
-  Record 'database-untouched' 'NOT VERIFIED' 'no PostgreSQL exists on this runner; this smoke test cannot show the preservation of server data (WIN-008 remains NOT VERIFIED)'
+  Record 'database-untouched' 'NOT VERIFIED' 'this smoke test touches no database and cannot show the preservation of server data (WIN-008 remains NOT VERIFIED)'
 }
 catch { Record 'smoke-test-aborted' 'FAIL' $_.Exception.Message }
 finally {

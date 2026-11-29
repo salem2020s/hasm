@@ -80,3 +80,8 @@ Derived from merged phases (`docs/ROADMAP.md`, `docs/INTEGRATION-STATUS.md`), th
 | T-5 | Create a chart-of-accounts group, restart API and app, sign in, record is still there | NOT VERIFIED |
 | T-6 | Chart-of-accounts import to the submitted state | NOT VERIFIED |
 | T-7 | Uninstall leaves databases and `HasmTest` directory untouched | NOT VERIFIED |
+
+## 8. Automated hosted-runner smoke of the scripts (workflow `windows-test-smoke.yml`)
+
+Manual dispatch only (Actions tab > "Windows test smoke", or `gh workflow run windows-test-smoke.yml --ref <branch> -f package_run_id=<run id of a successful "Windows test package" run>`; optional `-f run_installer_smoke=true`). It downloads that run's assembled package, verifies `SHA256SUMS.txt`, runs `test-setup-helpers.ps1` (PowerShell 7 and 5.1), creates an isolated disposable PostgreSQL cluster on the runner (loopback, port 5433, `initdb` of the runner image's preinstalled PostgreSQL; its version is recorded and may not be 16), runs `setup-test-environment.ps1 -ConfirmDisposable -PgLoopbackNoTls` non-interactively (secrets only as masked environment variables), checks `/api/v1/health` over HTTPS against the test CA and that the same request without the test CA is refused, and uploads artifact `windows-test-smoke-result` (`SMOKE-RESULT.txt`: PASS/FAIL/NOT RUN per step, no secrets). Read-only permissions (contents, actions); not a required check.
+Status: **added, NOT RUN** (no result recorded) until dispatched. A hosted runner is not a clean Windows 11 VM; it does not replace section 7.
