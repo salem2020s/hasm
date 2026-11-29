@@ -13,7 +13,7 @@
 
 ## 2. Backend and disposable PostgreSQL for the preview (separate from the installer)
 
-The installer contains no backend. Use a disposable PostgreSQL 16 server (never a development or production cluster; not port 5432 of a machine that holds real data) and the existing administrative tool `Hasm.Admin`, exactly in the order used by the full-stack E2E harness (`scripts/e2e-fullstack/run.sh`, PR 259, reference only). Build both projects with `dotnet build -c Release` (`src/backend/Hasm.Api`, `src/backend/Hasm.Admin`).
+The installer contains no backend. Use a disposable PostgreSQL 16 server (never a development or production cluster; not port 5432 of a machine that holds real data) and the existing administrative tool `Hasm.Admin`, exactly in the order used by the full-stack E2E harness (`scripts/e2e-fullstack/run.sh`, PR 259, reference only). Build both projects with `dotnet build -c Release` (`src/backend/Hasm.Api`, `src/backend/Hasm.Admin`). A self-contained win-x64 publish of both (no SDK on the target) is described in `docs/WINDOWS-STANDALONE-PREVIEW.md` (slice P45-E1, internal preview).
 
 1. **Secrets stay out of files.** Read passwords with `Read-Host -AsSecureString` or a secrets manager and pass them as process environment variables for one command only. Never commit them or write them into scripts.
 2. **Runtime login.** With a CREATEROLE account create the least-privilege runtime login: `CREATE ROLE <runtime_role> LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '<generated>';`
