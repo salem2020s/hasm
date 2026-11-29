@@ -133,7 +133,9 @@ function Invoke-Tool([string]$Label, [string]$Exe, [string[]]$Arguments, [hashta
     if ($null -ne $StdIn) { $p.StandardInput.Write($StdIn); $p.StandardInput.Close() }
     $outTask = $p.StandardOutput.ReadToEndAsync(); $errTask = $p.StandardError.ReadToEndAsync()
     $p.WaitForExit()
-    $out = $outTask.Result; [void]$errTask.Result
+    $out = $outTask.Result; $errText = $errTask.Result
+    # Diagnostics for disposable CI runs only: HASM_SETUP_SHOW_TOOL_OUTPUT=1 prints the failing tool's output (it may carry connection details; never set it on a real machine).
+    if ($p.ExitCode -ne 0 -and $env:HASM_SETUP_SHOW_TOOL_OUTPUT -eq '1') { Write-Host "--- $Label stdout/stderr (diagnostic) ---"; Write-Host $out; Write-Host $errText }
     if ($p.ExitCode -ne 0) { Fail "$Label failed with exit code $($p.ExitCode) (output suppressed; rerun the command by hand on the test machine to see it)." }
     return $out
   } finally { $p.Dispose() }

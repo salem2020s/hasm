@@ -159,8 +159,13 @@ jobs:
           }
       - name: Run setup-test-environment.ps1 non-interactively (starts the API, checks health against the test CA)
         timeout-minutes: 10
+        env:
+          HASM_SETUP_SHOW_TOOL_OUTPUT: "1"   # disposable CI only: print the failing tool's output (the runner masks the generated secrets)
         run: |
           . (Join-Path $env:SMOKE_OUT 'rec.ps1')
+          # The package carries the scripts of ITS commit; overlay the scripts of THIS workflow's commit so fixes can be tested without rebuilding (recorded in the result).
+          foreach ($f in 'setup-test-environment.ps1', 'setup-helpers.ps1') { Copy-Item -LiteralPath (Join-Path 'scripts/windows-preview' $f) -Destination (Join-Path $env:RUNNER_TEMP 'package\scripts') -Force }
+          Rec 'note' 'INFO' "setup scripts overlaid from workflow commit $env:GITHUB_SHA (the package's own copies were replaced for this run)"
           $work = Join-Path $env:RUNNER_TEMP 'HasmTest'
           $log = Join-Path $env:SMOKE_OUT 'setup.out.log'; $err = Join-Path $env:SMOKE_OUT 'setup.err.log'
           try {
