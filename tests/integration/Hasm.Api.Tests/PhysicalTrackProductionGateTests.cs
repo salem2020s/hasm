@@ -37,4 +37,15 @@ public class PhysicalTrackProductionGateTests(WebApplicationFactory<Program> fac
         Assert.IsType<NoOpPostedBusinessTransactionCounter>(factory.Services.GetRequiredService<IPostedBusinessTransactionCounter>());
         Assert.Empty(typeof(NoOpPostedBusinessTransactionCounter).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic));   // no state, so no persistence of any kind
     }
+
+    [Fact]
+    public void No_physical_effect_implementation_is_registered_in_production_so_the_approval_hook_is_inert()
+    {
+        Assert.Empty(factory.Services.GetServices<ICommercialPhysicalEffect>());
+        var descriptors = new ServiceCollection().AddHasmCommercial();
+        Assert.DoesNotContain(descriptors, d => d.ServiceType == typeof(ICommercialPhysicalEffect) || d.ServiceType == typeof(CommercialDirectOutboundEffect) || d.ImplementationType == typeof(CommercialDirectOutboundEffect));
+        // the approval service is composed WITH the (empty) production registry, so its single guarded hook can never find an effect
+        Assert.Contains(descriptors, d => d.ServiceType == typeof(CommercialDocumentService));
+        Assert.Empty(factory.Services.GetRequiredService<ICommercialPhysicalEffectRegistry>().PhysicalTypes);
+    }
 }

@@ -110,14 +110,22 @@ public class PhysicalEventSchemaDerivationTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
         Assert.NotNull(dir);
-        var allowed = new[] { "CompanySchema.PhysicalEvent.cs", "CompanyRuntimePrivileges.cs" };   // the generated dictionary and the grant list
-        var offenders = Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src", "backend"), "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && !allowed.Contains(Path.GetFileName(f)))
+        // L4 of the independent review of PR 261: the exemptions match the FULL path relative to src/backend (never a bare file name), so a same-named file elsewhere is not exempt
+        var backend = Path.Combine(dir!.FullName, "src", "backend");
+        string Rel(string f) => Path.GetRelativePath(backend, f).Replace('\\', '/');
+        const string effect = "Hasm.Infrastructure/Commercial/CommercialDirectOutboundEffect.cs";
+        const string model = "Hasm.Infrastructure/Commercial/CommercialDocumentModel.cs";
+        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.PhysicalEvent.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", effect };   // the generated dictionary, the grant list and (3.13-S3c) the ONE writer: the direct-mode outbound effect, registered by a test composition only
+        var sources = Directory.EnumerateFiles(backend, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")).ToList();
+        Assert.Contains(sources, f => Rel(f) == effect);                                                              // the exemptions name files that exist
+        Assert.Contains(sources, f => Rel(f) == model);
+        Assert.All(allowed, a => Assert.Contains(sources, f => Rel(f) == a));
+        var offenders = sources.Where(f => !allowed.Contains(Rel(f)))
             .Where(f => File.ReadAllText(f).Contains("DocumentPhysicalEvent", StringComparison.Ordinal) || File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal))
-            .Select(f => Path.GetFileName(f)).Where(n => n != "CommercialDocumentModel.cs").ToList();
+            .Select(Rel).Where(n => n != model).ToList();
         Assert.Empty(offenders);
-        // the audit constant is declared but written by nobody
-        Assert.DoesNotContain(Directory.EnumerateFiles(Path.Combine(dir.FullName, "src", "backend"), "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.EndsWith("CommercialDocumentModel.cs", StringComparison.Ordinal)), f => File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal));
+        // the audit constant is declared and written only by the S3c effect (3.13-S3c; S3d and S3e will add their own writers here)
+        Assert.DoesNotContain(sources.Where(f => Rel(f) != model && Rel(f) != effect), f => File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal));
     }
 }
