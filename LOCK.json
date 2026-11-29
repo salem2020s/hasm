@@ -1,1 +1,1 @@
-{"acquired_at": "2026-11-29T18:57:49Z", "handover": {"commit": "", "main_sha": "", "verified_remote": false}, "last_activity": "2026-11-29T18:57:49Z", "note": "RECOVERY from BLOCKED of session_B; evidence: x", "owner": "session_E", "seq": 3, "state": "ACTIVE"}
+{"acquired_at": "2026-11-29T18:57:49Z", "handover": {"commit": "", "main_sha": "", "verified_remote": false}, "last_activity": "2026-11-29T18:57:51Z", "note": "draining", "owner": "session_E", "seq": 3, "state": "DRAINING"}
