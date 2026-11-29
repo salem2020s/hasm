@@ -1,0 +1,19 @@
+# Independent review record
+
+* **Pull request:** #278
+* **Head SHA reviewed (full 40 characters):** a28cd827b0673706f1ed6fa9c7c891eca02745f2
+* **Reviewer context:** separate agent (Claude Sonnet 5.5 family, claude-sonnet-5-5), fresh context, not the author. Prompt summary: independent full-diff review of a one-line timeout change; verify the 45-minute cancellation of run 46287992934 is a job timeout and not a test failure or concurrency cancel, check ci-guard, other timeouts, the self-hosted workflow and whether a larger timeout can hide failures.
+* **Scope read:** full diff of the PR branch against its merge-base with origin/main (.github/workflows/backend.yml, 2 insertions and 1 deletion: comment plus timeout-minutes 45 to 70 on postgres-integration); CLAUDE.md protected-file list; backend.yml concurrency block; backend-selfhosted.yml timeouts; .github/required-checks.json entry for postgres-integration.
+* **Checks run (commands and results):** see the items below, all executed by the reviewer.
+  * `git diff origin/main...origin/ci/postgres-timeout-70`: only the comment line and `timeout-minutes: 45` to `70`; no test, guard, registry or count change. backend.yml is not a protected file.
+  * GitHub REST, run 46287992934 (Backend, pull_request, PR 271 head 6ce0e40, attempt 1): conclusion cancelled; job postgres-integration started 17:09:38Z, completed 17:54:56Z (45 min 18 s); the only non-success/non-skipped step is "Run PostgreSQL integration tests" (17:11:45Z to 17:54:51Z, cancelled, about 43 min), i.e. cancelled by the job limit while tests ran; no step failed.
+  * Concurrency: group `backend-${{ github.ref }}` with cancel-in-progress on pull_request. The branch's run list shows no run created after 17:09:19Z on that ref, so no superseding push cancelled it (the earlier cancelled runs 26f5a5c and 26465a3 were superseded by later pushes, a different situation).
+  * Baseline: main 7c65833 Backend run 46278045982, postgres-integration success, 15:24:49Z to 16:09:20Z (44 min 31 s; tests about 42.5 min), 1968 tests. The job already sits within about 30 s of the 45 min limit on main and PR 271 (1995 tests) exceeded it; 70 min leaves about 55 percent headroom.
+  * `node tools/verify/ci-guard.js --base origin/main` in a detached worktree at the head reports frontend test cases 994 to 990 and browser smoke tests 31 to 26 decreases. This is an artifact of the branch being behind main (origin/main is now 2433ea4, merge-base d714f203; the PR touches no frontend file). With `--base d714f203` (merge-base) the guard is clean ("no weakening of verification found"). The hosted Verification check on the exact head is the authority.
+  * Other timeouts: backend-selfhosted.yml (postgres job 75, build 40) is a separate workflow, unchanged by the diff; backend-build-test (30) and other workflows unchanged; required-checks.json names the job, not its timeout.
+* **Findings:** no Critical, High or Medium; two Low, both accepted.
+  * Low, backend.yml postgres-integration: a hung test now burns up to 70 min before cancel instead of 45 (about 25 min extra runner time per hung run). Accepted: bounded, PR runs are cancelled on a new push, a timeout still fails the job (cancelled is not success), nothing is hidden, and the comment states sharding (B2) is the real fix and will lower the value again.
+  * Low, branch is behind main: merge-base ci-guard is clean, but exact-head checks on the final head must be verified with verify-head.js before any merge.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** hosted check results on the PR head a28cd82 (`gh pr checks` is GraphQL-backed and blocked here; not read through REST); whether 70 min suffices for future test growth (measured about 45 min for 1995 tests only); the test suite itself was not run.
+* **Verdict:** approve
