@@ -21,3 +21,11 @@ Registry roles + composition validation (F-5); `sources` in draft API with stabl
 
 ## Not decided here / owner items
 Owner package of D-272 (a)-(d) is answered via D-273 as recommended; any deviation (e.g. OQ-3 policy shape) stays an owner item. Activation of any type remains forbidden until S3g and S3h merge and AC-1..AC-3 of the design hold.
+
+## BLOCKER (2026-11-29): G7 / OQ-3 wording is not sufficient to write SQL; migration 0045 NOT started
+D-273 OQ-3 reads: "one mode per business flow by default, both modes only by an explicit audited company setting with every inventory-integrity safeguard enforced." The design (6.1 G7) describes an append-only versioned company mode policy per flow. These are not enough to write permanent (no DROP, names never reused) SQL without guessing. Open questions, one consolidated package, no migration written until answered:
+1. Which mode is the default per flow (sales outbound, purchase inbound): direct or separate? "One mode by default" does not name it. OQ-5 makes delivery/receipt documents always separate-mode, which suggests separate, but D-052/SRS 7.2/7.3 treat direct as the invoice mode. Needs the owner's answer (workflow decision, not routine).
+2. Is the default stored (a seeded policy row per flow) or implied by "no row"? A seeded row would conflict with "existing databases get no back-fill"; an implied default is not enforceable per company by a guard unless every flow has a policy row.
+3. "Audited company setting": which existing settings/audit mechanism carries it (no versioned company settings table is named in D-273 or the design), who may change it (permission), and whether a change is allowed once documents of the flow exist.
+4. Scope of G7 enforcement: at approval only (design) or also at create/submit; and treatment of documents approved before a policy change.
+Consequence: G7 is excluded and, because a merged migration is permanent and the owner asked not to guess, the whole of 0045 (G0-G6 included) was NOT written in this session. G0-G6 do not depend on OQ-3, so they may proceed as a separate migration if the lead prefers, with G7 as a later additive migration (design RR-8). Also still [UNVERIFIED] for G5/G6: the item-master stock-item column and the exact reversal table (`CompanySchema.StockPostingReversal`).
