@@ -9,6 +9,8 @@ export const baseAr: Record<string, string> = {
   skip_to_content: "انتقل إلى المحتوى",
 
   "nav.main": "التنقل الرئيسي",
+  "nav.menu": "القائمة",
+  "nav.close_menu": "إغلاق القائمة",
   "nav.home": "الرئيسية",
   "nav.company": "إدارة الشركة",
   "nav.accounting": "المحاسبة",
@@ -636,6 +638,8 @@ export const baseEn: Record<string, string> = {
   skip_to_content: "Skip to content",
 
   "nav.main": "Main navigation",
+  "nav.menu": "Menu",
+  "nav.close_menu": "Close menu",
   "nav.home": "Home",
   "nav.company": "Company Management",
   "nav.accounting": "Accounting",
