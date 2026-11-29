@@ -15,6 +15,9 @@ public static class CommercialSetup
     public static IServiceCollection AddHasmCommercial(this IServiceCollection services)
     {
         services.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([]));
+        // 3.13-S3a: the physical track is NOT wired. Production registers no physical effect (no type has one) and the counting hook is the no-op until Phase 4.2 (D-215); the test composition may replace either (the last registration wins).
+        services.AddSingleton<ICommercialPhysicalEffectRegistry>(new CommercialPhysicalEffectRegistry([]));
+        services.AddSingleton<IPostedBusinessTransactionCounter>(new NoOpPostedBusinessTransactionCounter());
         services.AddSingleton(sp => new CommercialDocumentService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ICommercialDocumentTypeRegistry>(), sp.GetRequiredService<PricingConfigService>(), sp.GetRequiredService<TaxConfigService>()));
         services.AddSingleton(sp => new CommercialDocumentManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<CommercialDocumentService>()));
         services.AddSingleton(sp => new DocumentLinkService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ICommercialDocumentTypeRegistry>()));
