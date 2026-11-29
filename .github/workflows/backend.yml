@@ -91,7 +91,8 @@ jobs:
     # Real PostgreSQL integration tests against an ephemeral service container (destroyed with the job).
     # Nothing here touches production or customer data; see docs/DEVELOPMENT.md.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # 70 min: the suite (1968 tests on main, 1995 with PR 271) measured about 45 min hosted and hit the previous 45 min limit on PR 271; PostgreSQL sharding (docs/CI-OPTIMIZATION-PROPOSAL.md, B2) is the real fix and will lower this again.
+    timeout-minutes: 70
     services:
       postgres:
         image: postgres:16
