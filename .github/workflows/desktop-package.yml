@@ -1,0 +1,119 @@
+name: Desktop preview package
+
+# INTERNAL, UNSIGNED Windows technical-preview package of the shared HASM desktop app (Tauri 2, NSIS). NOT Phase 4.5 and NOT a release: no signing, no update channel, no deployment model.
+# Not a required check (see docs/WINDOWS-PREVIEW.md). Runs on a GitHub-hosted windows runner only when HASM_RUNNER_MODE is not 'self-hosted'. No secret, key, certificate or production URL is used or embedded.
+# Manual run: workflow_dispatch (available once this file is on the default branch). Pull requests: any PR that touches the packaging files (path filter below) triggers it; other PRs do not.
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "Optional https:// origin of the TEST backend baked into this build (no credentials, no path). Empty = the app's built-in development default https://localhost:7241."
+        required: false
+        default: ""
+  pull_request:
+    paths: [".github/workflows/desktop-package.yml", "scripts/windows-preview/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-package-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  desktop-preview-package:
+    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
+    timeout-minutes: 60
+    # Runner image: windows-latest. The CI guard (tools/verify, protected) allows only the intended runner labels, so a pinned image such as windows-2022 needs an owner-approved change of that guard; the image version is recorded by the runner log (Runner Image) instead. Same action tag style as desktop.yml.
+    runs-on: windows-latest
+    outputs:
+      artifact: ${{ steps.prep.outputs.artifact }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Pinned toolchain (the repo has no rust-toolchain file or rust-version; this is at or above the MSRV of tauri 2.12.5 locked in Cargo.lock). Change deliberately.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.90.0
+      - name: Unit tests of the api_base_url validator
+        run: ./scripts/windows-preview/test-validators.ps1
+      - name: Derive the internal version and the build overrides
+        id: prep
+        env:
+          API_BASE_URL: ${{ github.event.inputs.api_base_url }}
+          # github.sha is the synthetic merge commit on pull_request events; the PR head commit identifies the change.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          MERGE_SHA: ${{ github.sha }}
+        run: ./scripts/windows-preview/prepare-build.ps1 -ApiBaseUrl $env:API_BASE_URL -RunNumber ${{ github.run_number }} -Sha $env:MERGE_SHA -HeadSha $env:HEAD_SHA
+      - run: npm ci
+        working-directory: src/frontend
+      - run: npm ci
+        working-directory: src/desktop
+      - name: Build the Tauri app with the NSIS bundle (unsigned)
+        working-directory: src/desktop
+        run: |
+          if ($env:HASM_PREVIEW_API_BASE_URL) { $env:VITE_API_BASE_URL = $env:HASM_PREVIEW_API_BASE_URL }
+          npx tauri build --bundles nsis --config "$env:RUNNER_TEMP/tauri-preview.json"
+          if ($LASTEXITCODE -ne 0) { throw "tauri build failed with exit code $LASTEXITCODE" }
+      - name: Collect the installer, checksum and manifest
+        run: ./scripts/windows-preview/collect-package.ps1 -OutputDir "$env:RUNNER_TEMP/preview-out"
+      - name: Installation smoke test (hosted runner, not a clean Windows 11 VM)
+        run: ./scripts/windows-preview/smoke-test.ps1 -OutputDir "$env:RUNNER_TEMP/preview-out" -AliveSeconds 20
+      # The installer artifact is uploaded only when the smoke test passed; on failure only the diagnostics (smoke-result.json, manifest.json) are uploaded, never the installer.
+      - name: Upload the installer, checksum and manifest (unsigned, internal, 7 days)
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.HASM_PREVIEW_ARTIFACT }}
+          path: ${{ runner.temp }}/preview-out/*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload failure diagnostics (no installer)
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.HASM_PREVIEW_ARTIFACT }}-FAILED-DIAGNOSTICS
+          path: |
+            ${{ runner.temp }}/preview-out/smoke-result.json
+            ${{ runner.temp }}/preview-out/manifest.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  # Downloads the uploaded artifact exactly as a tester would and re-verifies the installer SHA-256 against the checksum file and the manifest (WIN-001).
+  verify-artifact:
+    needs: desktop-preview-package
+    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
+    timeout-minutes: 15
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.desktop-preview-package.outputs.artifact }}
+          path: ${{ runner.temp }}/downloaded
+      - name: Recompute the installer SHA-256 and compare (fails on mismatch)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'downloaded'
+          $exe = @(Get-ChildItem $dir -Filter '*-setup.exe' -File)
+          if ($exe.Count -ne 1) { throw "expected exactly one installer in the downloaded artifact, found $($exe.Count)" }
+          $line = (Get-Content -Raw "$($exe[0].FullName).sha256").Trim()
+          if ($line -cnotmatch '\A(?<h>[0-9a-f]{64}) \*(?<n>.+)\z') { throw "unexpected checksum file content: $line" }
+          if ($Matches['n'] -ne $exe[0].Name) { throw "checksum file names '$($Matches['n'])', installer is '$($exe[0].Name)'" }
+          $expected = $Matches['h']
+          $actual = (Get-FileHash -Algorithm SHA256 $exe[0].FullName).Hash.ToLowerInvariant()
+          $manifest = Get-Content -Raw (Join-Path $dir 'manifest.json') | ConvertFrom-Json
+          if ($actual -ne $expected) { throw "[FAIL] SHA-256 mismatch: file $actual, checksum file $expected" }
+          if ($manifest.sha256 -ne $actual) { throw "[FAIL] manifest sha256 $($manifest.sha256) differs from file $actual" }
+          if ($manifest.authenticode -ne 'NotSigned') { throw "[FAIL] manifest authenticode is $($manifest.authenticode)" }
+          Write-Host "[PASS] downloaded artifact: installer $($exe[0].Name) sha256 $actual equals the .sha256 file and manifest.json; manifest commit $($manifest.commit) (built from $($manifest.builtFromSha))"
