@@ -1,16 +1,52 @@
 # Independent review record
 
-* **Pull request:** #279 (docs/session-rotation), round 4 delta confirmation
-* **Head SHA reviewed (full 40 characters):** a5b6b6047b026684a6c20b206360473b79da504b
-* **Reviewer context:** same separate reviewer agent as rounds 1-3 (Claude Opus, claude-opus-5-5; not the author's context). Prompt summary: verify `git diff 4bd2db2 a5b6b60` (6 h age check replaced by a first-parent position check), try to defeat it in a local sandbox only, approve if no Critical/High/Medium.
-* **Scope read:** `git diff 4bd2db2 a5b6b60` (session-lock.sh `ready`, one line of docs/SESSION-ROTATION.md); `git diff --name-only origin/main...a5b6b60` = the 4 PR files, no protected file.
-* **Checks run (commands and results):** local sandbox (bare repo as `origin`, all commits dated 2020, so a quiet main; real lock and test branch untouched). `--main-sha` 6th first-parent commit: REFUSED. 5th: HANDOVER_READY on a docs/ handover branch. Merge flow (H = PR head naming the pre-merge tip, M = `--no-ff` merge on main, `--main-sha` = first parent of M): HANDOVER_READY. A merged handover naming the 7th first-parent SHA: REFUSED. A second-parent commit as `--main-sha`: REFUSED. Short SHA: ERROR exit 2. The previous night's handover commit plus its main SHA, one merge back: HANDOVER_READY (see Low).
-* **Findings:** round-3 Medium resolved; quiet days no longer stall the handover. No new Critical/High/Medium.
+* **Pull request:** #279 (docs/session-rotation), round 5 delta confirmation (owner-requested changes)
+* **Head SHA reviewed (full 40 characters):** 68c21fbd10337208082ec966eaeb2d11ac22c709
+* **Reviewer context:** same separate reviewer agent as rounds 1-4 (Claude Opus, claude-opus-5-5; not the author's context). Prompt summary: verify `git diff 145df6a 68c21fb` (verify-owner --for assign|finish, DRAINING_NO_NEW_WORK, ready --attest and live-main check, atomic `previous`, retry template, repository bootstrap) in a local sandbox only; compare the stored routine prompt; approve if no Critical/High/Medium.
+* **Scope read:** the full script at 68c21fb; `git diff 145df6a 68c21fb` of SESSION-ROTATION.md and SESSION-ROTATION-PROMPT.md; `git diff --name-only origin/main...68c21fb` = the 4 PR files (no protected file); list_triggers.
+* **Checks run (commands and results):** local sandbox (bare repo as `origin`; the real lock and the test branch untouched):
+  * Concurrent acquire: one ACQUIRED, one LOST_RACE.
+  * Normal shutdown:
+    * `drain` succeeds.
+    * `verify-owner --for assign` gives DRAINING_NO_NEW_WORK (exit 8); `--for finish` gives OWNER.
+    * `heartbeat` in DRAINING without `--for` exits 8; with `--for finish` it works.
+    * `ready` refuses every malformed attest: empty, missing `ci`, empty `ci`, duplicate `ci`, `agents=1`, trailing `;`, extra token.
+    * `ready` with `agents=none;checkins=none;ci=none` (also `ci=123,456`) gives HANDOVER_READY.
+    * Afterwards `verify-owner --for finish` gives NOT_OWNER.
+  * Delayed handover: a new session gets WAIT while ACTIVE; after `ready` its retry gives ACQUIRED with `previous.handover` equal to the exact handover written by `ready`.
+  * `previous` is carried unchanged through heartbeat, drain and block, and through `ready` from an earlier state.
+  * Stale ownership: after the transfer the old owner gets NOT_OWNER on verify-owner (finish), heartbeat, drain and block.
+  * Recovery guards:
+    * Outsider `block` and `recover` on a fresh ACTIVE lock: NOT_OWNER and REFUSED.
+    * `recover` with valid evidence on a fresh BLOCKED lock: REFUSED (3 h floor).
+    * `acquire` on BLOCKED: exit 4.
+    * Invalid `--for`: exit 2.
+  * Live main: an `ls-remote` that differs from the fetched tip (git wrapper) is REFUSED.
+  * No regression: a `--main-sha` 6 first-parent commits back is REFUSED.
+  * Stored routine prompt (list_triggers):
+    * Exactly one "HASM daily development session" (`trig_01JhJb6Y5eS9gGYAnagoZocs`), `persist_session: false`, cron `CRON_TZ=Europe/Vienna 30 21 * * *`, next run 2026-11-29T20:31:25Z.
+    * Its steps 0-10 match the repository copy from "You are the lead". Spot-checked: 7 distinctive phrases all present and the same step list; not byte-diffed.
+* **Findings:** no Critical/High/Medium. Owner items (1)-(6) are implemented and behave as documented.
+  * **Low** `ready --attest` is a self-attestation: the script checks only its form, not that agents and check-ins are really stopped. Prompt step 8 (a)-(c) orders the real checks; accepted.
+  * **Low** `recover` carries the old `previous` forward and records the recovered state only in `note`; the history is still in the lock branch commits.
+  * **Info** list_triggers shows the daily task already fired once at 2026-11-29T19:09:35Z (run SUCCEEDED, session `cse_01JFrf3ZD1LYbPtYysN9KcDy`); SESSION-ROTATION.md 5a calls it a read-only dry run. That session's current state was not inspected. If it is still alive and retrying, the 20:31Z firing is a second waiting session; the lock makes this harmless.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** byte-identity of the stored prompt; recover on the real remote after 3 h; the 20:31Z firing; cron DST; proxy claims; REST endpoints on a routine session.
+* **Verdict:** approve
+
+## Round 4 (head a5b6b6047b026684a6c20b206360473b79da504b, approve)
+
+* Round 4 Pull request: #279 (docs/session-rotation), round 4 delta confirmation
+* Round 4 Head SHA reviewed (full 40 characters): a5b6b6047b026684a6c20b206360473b79da504b
+* Round 4 Reviewer context: same separate reviewer agent as rounds 1-3 (Claude Opus, claude-opus-5-5; not the author's context). Prompt summary: verify `git diff 4bd2db2 a5b6b60` (6 h age check replaced by a first-parent position check), try to defeat it in a local sandbox only, approve if no Critical/High/Medium.
+* Round 4 Scope read: `git diff 4bd2db2 a5b6b60` (session-lock.sh `ready`, one line of docs/SESSION-ROTATION.md); `git diff --name-only origin/main...a5b6b60` = the 4 PR files, no protected file.
+* Round 4 Checks run (commands and results): local sandbox (bare repo as `origin`, all commits dated 2020, so a quiet main; real lock and test branch untouched). `--main-sha` 6th first-parent commit: REFUSED. 5th: HANDOVER_READY on a docs/ handover branch. Merge flow (H = PR head naming the pre-merge tip, M = `--no-ff` merge on main, `--main-sha` = first parent of M): HANDOVER_READY. A merged handover naming the 7th first-parent SHA: REFUSED. A second-parent commit as `--main-sha`: REFUSED. Short SHA: ERROR exit 2. The previous night's handover commit plus its main SHA, one merge back: HANDOVER_READY (see Low).
+* Round 4 Findings: round-3 Medium resolved; quiet days no longer stall the handover. No new Critical/High/Medium.
   * **Low** script `ready`: staleness is bounded only by position, so a handover up to 5 first-parent merges old is still accepted (sandbox: the previous night's handover). Only the owner can run `ready`, and prompt step 4 re-checks against GitHub; accepted.
   * **Low** `git rev-list -n 5 | grep -qx` under pipefail: in theory SIGPIPE could cause a false REFUSED, but 5 lines are written before grep exits, so practically nil; fails safe.
-* **Blocker or High findings open:** none
-* **NOT VERIFIED:** as in round 2 (recover on the real remote after 3 h, first routine firing, cron DST, proxy claims, REST endpoints on a routine session).
-* **Verdict:** approve
+* Round 4 Blocker or High findings open: none
+* Round 4 NOT VERIFIED: as in round 2 (recover on the real remote after 3 h, first routine firing, cron DST, proxy claims, REST endpoints on a routine session).
+* Round 4 Verdict: approve
 
 ## Round 3 (head 6e4b0f48e4ce55d7f59f84b0e0961ff1d1bb8ac6, request changes)
 
