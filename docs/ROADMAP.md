@@ -464,6 +464,7 @@ Execution order is in `docs/RELEASE1-DEPENDENCIES.md`. Risk is the accounting an
 * **Database migration implications:** none
 * **Security and accounting risk:** High
 * **Definition of Done:** the common Definition of Done above, plus the acceptance criteria and tests of this phase
+* **Notes:** Execution-sequence note (2026-11-29, TEAM PROPOSAL, changes nothing above): only the independent, dependency-ready build slices (self-contained backend publish, Windows Service hosting, existing-PostgreSQL preflight) and the installer architecture decision may precede this phase, as an INTERNAL PREVIEW, per docs/PHASE-4.5-EARLY-PREVIEW-PLAN.md. The wizard, licensing/Trial, key custody, signed updates and upgrade/rollback stay at this position behind 4.1, 4.2 and 4.4.
 
 ### Phase 4.6 — Diagnostics, operations and audit retention
 * **Exact approved scope:** SRS 17.3, 17.6; D-041
