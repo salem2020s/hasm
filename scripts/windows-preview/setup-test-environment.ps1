@@ -50,6 +50,8 @@ param(
   [switch]$AllowPort5432,
   # Loopback test server without TLS: sets SslMode=Disable and AllowInsecureTransport=true (refused for non-loopback hosts).
   [switch]$PgLoopbackNoTls,
+  # Optional PEM root certificate that signed the PostgreSQL server certificate (psql then verifies the server with sslmode=verify-full; the default trust store is used when omitted).
+  [string]$PgRootCertPath = '',
   # Import the test CA into Cert:\CurrentUser\Root (Windows shows a confirmation).
   [switch]$TrustCa,
   # Skip database/key/certificate preparation; start the API again with the stored protected runtime credential.
@@ -174,8 +176,10 @@ if (-not $StartBackendOnly) {
 
   # ---- 3. runtime login role (least privilege). The password is random alphanumeric, so the SQL literal needs no escaping.
   Step "creating runtime login role '$RuntimeRole' (NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS)"
+  # psql never uses the opportunistic default (sslmode=prefer): verify-full, or disable only for a loopback test server with -PgLoopbackNoTls.
+  if ($PgLoopbackNoTls) { $pgSslEnv = @{ PGSSLMODE = 'disable' } } else { $pgSslEnv = @{ PGSSLMODE = 'verify-full' }; if ($PgRootCertPath) { $pgSslEnv['PGSSLROOTCERT'] = (Resolve-Path -LiteralPath $PgRootCertPath).Path } }
   $sql = "CREATE ROLE $RuntimeRole LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '$runtimePw';`n"
-  [void](Invoke-Tool 'psql CREATE ROLE' $PsqlPath @('-h', $PgHost, '-p', "$PgPort", '-U', $PgRoleAdminUser, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-X', '-q') (New-CleanEnv @{ PGPASSWORD = $pgRoleAdminPw }) $sql)
+  [void](Invoke-Tool 'psql CREATE ROLE' $PsqlPath @('-h', $PgHost, '-p', "$PgPort", '-U', $PgRoleAdminUser, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-X', '-q') (New-CleanEnv ($pgSslEnv + @{ PGPASSWORD = $pgRoleAdminPw })) $sql)
   $sql = $null
 
   # protect the runtime password for later restarts (DPAPI, current Windows user only)
@@ -213,12 +217,17 @@ if (-not $StartBackendOnly) {
   if ($apiUri.HostNameType -eq 'Dns' -and $apiUri.Host -ne 'localhost') { $san = "DNS:localhost,DNS:$($apiUri.Host),IP:127.0.0.1" }
   elseif ($apiUri.HostNameType -eq 'IPv4' -and $apiUri.Host -ne '127.0.0.1') { $san = "DNS:localhost,IP:127.0.0.1,IP:$($apiUri.Host)" }
   Set-Content -LiteralPath $ext -Encoding ASCII -Value "basicConstraints=critical,CA:FALSE`nkeyUsage=critical,digitalSignature`nextendedKeyUsage=serverAuth`nsubjectAltName=$san"
+  # The CA may only certify the test hosts (name constraints), so trusting it with -TrustCa cannot be used to mint certificates for other sites.
+  $nameConstraints = 'nameConstraints=critical,permitted;DNS:localhost,permitted;IP:127.0.0.1/255.255.255.255'
+  if ($apiUri.HostNameType -eq 'Dns' -and $apiUri.Host -ne 'localhost') { $nameConstraints += ",permitted;DNS:$($apiUri.Host)" }
+  elseif ($apiUri.HostNameType -eq 'IPv4' -and $apiUri.Host -ne '127.0.0.1') { $nameConstraints += ",permitted;IP:$($apiUri.Host)/255.255.255.255" }
   & $ssl @('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', $tls.CaKey)
-  & $ssl @('req', '-x509', '-new', '-key', $tls.CaKey, '-sha256', '-days', '7', '-subj', '/CN=HASM test CA', '-addext', 'basicConstraints=critical,CA:TRUE,pathlen:0', '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-out', $tls.Ca)
+  & $ssl @('req', '-x509', '-new', '-key', $tls.CaKey, '-sha256', '-days', '7', '-subj', '/CN=HASM test CA', '-addext', 'basicConstraints=critical,CA:TRUE,pathlen:0', '-addext', $nameConstraints, '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-out', $tls.Ca)
   & $ssl @('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', $tls.SrvKey)
   & $ssl @('req', '-new', '-key', $tls.SrvKey, '-subj', '/CN=localhost', '-out', $csr)
   & $ssl @('x509', '-req', '-in', $csr, '-CA', $tls.Ca, '-CAkey', $tls.CaKey, '-CAcreateserial', '-sha256', '-days', '7', '-extfile', $ext, '-out', $tls.Cert)
-  Remove-Item -LiteralPath $csr, $ext -Force -ErrorAction SilentlyContinue
+  # the CA private key and serial file are deleted right after signing: nothing can mint further certificates
+  Remove-Item -LiteralPath $csr, $ext, $tls.CaKey, (Join-Path $dirs.Tls 'ca.srl') -Force -ErrorAction SilentlyContinue
 
   if ($TrustCa) {
     Step 'importing the test CA into Cert:\CurrentUser\Root (confirm the Windows prompt)'
@@ -245,9 +254,9 @@ $forbidden = @($apiFinal.Keys | Where-Object { Test-ForbiddenApiEnvName $_ })
 if ($forbidden.Count -gt 0) { Fail "internal check failed: the API environment would contain administrative variables: $($forbidden -join ', ')." }
 $rtSecret = $null
 
-Step "starting Hasm.Api on $ApiUrl (its own console window shows the API log)"
+Step "starting Hasm.Api on $ApiUrl (it shares this console: its log appears here and closing the window stops the API)"
 $psi = New-StartInfo $apiExe @() $apiFinal (Split-Path -Parent $apiExe)
-$psi.CreateNoWindow = $false
+$psi.CreateNoWindow = $false   # no redirection: the API writes to this console
 $api = [System.Diagnostics.Process]::Start($psi)
 $apiFinal = $null
 Set-Content -LiteralPath (Join-Path $WorkDir 'api.pid') -Value $api.Id -Encoding ASCII
@@ -273,3 +282,7 @@ if (-not $StartBackendOnly) {
   if (-not $TrustCa) { Write-Host "[setup] The desktop app validates TLS through Windows: trust the test CA first: Import-Certificate -FilePath '$($tls.Ca)' -CertStoreLocation Cert:\CurrentUser\Root" }
   Write-Host "[setup] Remove the CA afterwards: Get-ChildItem Cert:\CurrentUser\Root | Where-Object Subject -eq 'CN=HASM test CA' | Remove-Item"
 }
+
+# clear the optional secret inputs from this process environment
+foreach ($n in 'HASM_SETUP_PG_ADMIN_PASSWORD', 'HASM_SETUP_PG_ROLEADMIN_PASSWORD', 'HASM_SETUP_ADMIN_PASSWORD') { [Environment]::SetEnvironmentVariable($n, $null) }
+Write-Host "[setup] Rerun: the full setup is not repeatable on the same databases (the role and system database already exist): drop them on the disposable server and delete $WorkDir first. Use -StartBackendOnly to only restart the API."
