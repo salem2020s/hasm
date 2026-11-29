@@ -1,16 +1,29 @@
 # Independent review record
 
-* **Pull request:** #279 (docs/session-rotation: daily development-session rotation), round 2 delta confirmation
-* **Head SHA reviewed (full 40 characters):** a82913fc8ad7a617e9ba327c1003d53bc264be4c
-* **Reviewer context:** same separate reviewer agent as round 1 (Claude Opus, claude-opus-5-5; not the author's context). Prompt summary (round 2): independently verify the lead's fixes in a82913f for every round-1 finding and try to defeat the new checks (ready with a main SHA not on main, docs/ branch tip trick, evidence tricks such as repeated keys or odd timestamps, outsider block on ACTIVE, the 3 h staleness floor on a fresh lock); approve only if no Critical/High/Medium remains.
-* **Scope read:** full diff `62ffdf6..a82913f` (session-lock.sh, SESSION-ROTATION.md, SESSION-ROTATION-PROMPT.md) and the resulting full script; stored routine prompt via get_trigger (updated 19:01:50Z).
-* **Checks run (commands and results):**
+* **Pull request:** #279 (docs/session-rotation), round 3 delta confirmation
+* **Head SHA reviewed (full 40 characters):** 6e4b0f48e4ce55d7f59f84b0e0961ff1d1bb8ac6
+* **Reviewer context:** same separate reviewer agent as rounds 1-2 (Claude Opus, claude-opus-5-5; not the author's context). Prompt summary: verify `git diff 133377e 6e4b0f4 -- scripts docs/SESSION-ROTATION-PROMPT.md` (the rest is a clean merge of main), try to defeat the new checks in a local sandbox only, confirm no Critical/High/Medium.
+* **Scope read:** the delta above; `git diff --name-only origin/main...6e4b0f4` lists only the 4 PR files (no protected file).
+* **Checks run (commands and results):** local sandbox only (bare repo as `origin`; real lock and the test branch untouched). Evidence on a forged 3 h+ old ACTIVE lock: `bucket=SESSION_STATUS_BUCKET_WORKING`, duplicate `conn`, trailing `;`, empty bucket, extra key `x=1` all REFUSED; `conn=archived;bucket=SESSION_STATUS_BUCKET_IDLE;...` ACCEPTED (intended). `ready` with fresh main and a handoff mentioning it: HANDOVER_READY. `ready` with a CORRECT handover whose `--main-sha` is the current origin/main tip but was committed 8 h ago: REFUSED ("older than 6 hours").
+* **Findings:** round-2 Lows on SIGPIPE, duplicate keys, WORKING substring and the prompt-copy claim are resolved. One new Medium, introduced by this delta:
+  * **Medium** scripts/session/session-lock.sh:75 (6-hour freshness check on `--main-sha` commit time): this measures how old main's commit is, not whether `--main-sha` is the current main. If nothing merged into main in the 6 h before shutdown, a correct handover is refused (sandbox check). The normal flow makes it worse: once the handover docs PR is merged, the handoff can only name the pre-merge main SHA (a document cannot contain its own merge SHA), and that SHA is as old as the previous merge. `ready` then cannot succeed, the lock stays DRAINING, and the next session WAITs, so the rotation stalls. It fails safe but breaks the mechanism on quiet days. Fix: drop the age test and require `--main-sha` == current `origin/main`, or == the first parent of origin/main when the handover commit is that merge, or, on the branch path, == origin/main.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** as in round 2 (real-remote recover after 3 h, first routine firing, cron DST, proxy claims, REST endpoints on a routine session).
+* **Verdict:** request changes
+
+## Round 2 (head a82913fc8ad7a617e9ba327c1003d53bc264be4c, approve)
+
+* Round 2 Pull request: #279 (docs/session-rotation: daily development-session rotation), round 2 delta confirmation
+* Round 2 Head SHA reviewed (full 40 characters): a82913fc8ad7a617e9ba327c1003d53bc264be4c
+* Round 2 Reviewer context: same separate reviewer agent as round 1 (Claude Opus, claude-opus-5-5; not the author's context). Prompt summary (round 2): independently verify the lead's fixes in a82913f for every round-1 finding and try to defeat the new checks (ready with a main SHA not on main, docs/ branch tip trick, evidence tricks such as repeated keys or odd timestamps, outsider block on ACTIVE, the 3 h staleness floor on a fresh lock); approve only if no Critical/High/Medium remains.
+* Round 2 Scope read: full diff `62ffdf6..a82913f` (session-lock.sh, SESSION-ROTATION.md, SESSION-ROTATION-PROMPT.md) and the resulting full script; stored routine prompt via get_trigger (updated 19:01:50Z).
+* Round 2 Checks run (commands and results):
   1. Real test branch `feature/session-rotation-review-test-r2931612124` (only test branch used; still on origin, BLOCKED): `recover` with well-formed evidence on the fresh BLOCKED lock: REFUSED exit 7 (3 h floor holds; last_activity cannot be forged through the script).
   2. Local sandbox (bare repo as `origin`, copy of main, lock branch name default; no network, real lock untouched): outsider `block` on ACTIVE: NOT_OWNER exit 6. Outsider `recover` on fresh ACTIVE: REFUSED. heartbeat/drain ok. `ready` with a 40-hex main SHA not on main: REFUSED. `ready` with current main as handover whose RESTART-HANDOFF.md does not mention it: REFUSED. Outsider `block` on HANDOVER_READY: handover fields preserved. Branch tip without LOCK.json: ERROR exit 9. Unreachable origin: ERROR exit 9 (not NONE).
   3. Sandbox with a hand-forged ACTIVE lock 19 h old (forgery possible only by bypassing the script): `bucket=SESSION_STATUS_BUCKET_WORKING` evidence ACCEPTED; repeated key `conn=connected;conn=disconnected` ACCEPTED (last wins); future `last_event`, `+00:00` timestamp, trailing junk with `triggers=pending` REFUSED.
   4. `ready` with an OLD main commit (312cd5a) and an older main SHA (31bad51) that its RESTART-HANDOFF.md mentions: ACCEPTED (both on main and as a docs/ branch tip pointing at that old commit).
   5. Stored routine prompt compared with the repository copy.
-* **Findings:** all round-1 Critical/High/Medium findings are resolved; 5 Low remain.
+* Round 2 Findings: all round-1 Critical/High/Medium findings are resolved; 5 Low remain.
   * Round-1 High (recovery by a live owner): resolved. recover now requires ACTIVE/DRAINING/BLOCKED, structured evidence incl. conn not connected, bucket not WORKING, no triggers, no children, last_event >30 min, AND lock last_activity >3 h; section 5 says idle != stopped; subagents must run verify-owner (prompt step 9, doc section 2).
   * Round-1 Medium `ready`: resolved (main_sha must be on origin/main; fetch failure refuses; handoff must mention main_sha; docs/ only, not the lock branch).
   * Round-1 Medium `block`: resolved (outsider only when NONE/HANDOVER_READY/BLOCKED; handover preserved).
@@ -21,9 +34,9 @@
   * **Low (new)** script lines 71-77: `ready` does not require freshness; an old main commit plus an older main SHA it mentions is accepted (check 4). Owner-only command and prompt step 4 re-verifies against GitHub; recommend main_sha == origin/main at ready time.
   * **Low (new)** script line 73: `git show | grep -q` under pipefail can yield a false REFUSED via SIGPIPE once RESTART-HANDOFF.md exceeds the pipe buffer (now 26.7 kB); fail-closed.
   * **Low (open)** docs/SESSION-ROTATION-PROMPT.md header says the routine stores the same text, but the stored prompt still differs (repo copy has `*-selftest` and the "If the script is missing on main" / first-night clauses in step 3; WAIT wording differs). Both versions are safe; the claim is inaccurate.
-* **Blocker or High findings open:** none
-* **NOT VERIFIED:** successful `recover` on the real remote (needs a 3 h old lock; tested only in the local sandbox); first routine firing; cron DST; proxy refusal claims of section 1; REST merge/ccr endpoints on a routine session.
-* **Verdict:** approve
+* Round 2 Blocker or High findings open: none
+* Round 2 NOT VERIFIED: successful `recover` on the real remote (needs a 3 h old lock; tested only in the local sandbox); first routine firing; cron DST; proxy refusal claims of section 1; REST merge/ccr endpoints on a routine session.
+* Round 2 Verdict: approve
 
 ## Round 1 (head 62ffdf63f9d41ab517ae94820c529a390d404ac0, request changes)
 
