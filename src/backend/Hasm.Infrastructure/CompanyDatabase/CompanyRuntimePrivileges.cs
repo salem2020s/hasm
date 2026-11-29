@@ -150,6 +150,8 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.DocumentShortClose.Table, ["SELECT", "INSERT"]),   // Phase 3.13 short close (D-201, company 0039): append-only, so never UPDATE, DELETE or TRUNCATE
         (CompanySchema.DocumentPhysicalEvent.Table, ["SELECT", "INSERT"]),       // Phase 3.13 S3b (company 0044): append-only physical events (no service writes them yet), so never UPDATE, DELETE or TRUNCATE
         (CompanySchema.DocumentPhysicalEventLine.Table, ["SELECT", "INSERT"]),   // the quantity lines of an event: append-only as well
+        (CompanySchema.CommercialTypeRole.Table, ["SELECT", "INSERT"]),   // Phase 3.13 S3g (company 0045): the physical role of a document type, append-only (the document insert guard records the first role of a type)
+        (CompanySchema.CommercialLineSource.Table, ["SELECT", "INSERT", "DELETE"]),   // Phase 3.13 S3g (company 0045): pre-approval relation; DELETE only as the draft-replacement exception (PostgreSQL trigger refuses it once the target is not a draft); never UPDATE or TRUNCATE
         // Phase R slice R1 (company migration 0031): never DELETE or TRUNCATE (append-only guards in PostgreSQL as well). The rules of a version are written once with it.
         (CompanySchema.RetentionPolicy.Table, ["SELECT", "INSERT", "UPDATE"]),   // draft -> approved -> revoked or superseded
         (CompanySchema.RetentionRule.Table, ["SELECT", "INSERT"]),
