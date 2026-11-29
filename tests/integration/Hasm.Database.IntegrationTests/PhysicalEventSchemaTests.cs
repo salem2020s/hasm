@@ -56,6 +56,8 @@ public abstract class PhysicalEventTestBase : CommercialTestBase
         Guid id;
         await using (var c = new NpgsqlCommand($"INSERT INTO {Cost.Table} ({Cost.Key}, {Cost.Kind}, {Cost.RequestHash}, {Cost.EffectiveDate}, {Cost.CreatedBy}, {Cost.CreatedAtUtc}) VALUES ('pe-op-{Guid.NewGuid():N}', 1, '{new string('a', 64)}', '2026-06-15', '{Admin.Id}', now()) RETURNING {Cost.Id}", conn, tx))
             id = (Guid)(await c.ExecuteScalarAsync())!;
+        // the other deferred triggers of the table queued their events at the insert; PostgreSQL refuses ALTER TABLE with pending events, so they run now (they accept the row; only the disabled guard is skipped)
+        await using (var c = new NpgsqlCommand("SET CONSTRAINTS ALL IMMEDIATE", conn, tx)) await c.ExecuteNonQueryAsync();
         await using (var c = new NpgsqlCommand($"ALTER TABLE {Cost.Table} ENABLE TRIGGER {trigger}", conn, tx)) await c.ExecuteNonQueryAsync();
         await tx.CommitAsync();
         return id;
