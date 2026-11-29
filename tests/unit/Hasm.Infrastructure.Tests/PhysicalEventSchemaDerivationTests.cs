@@ -114,12 +114,14 @@ public class PhysicalEventSchemaDerivationTests
         var backend = Path.Combine(dir!.FullName, "src", "backend");
         string Rel(string f) => Path.GetRelativePath(backend, f).Replace('\\', '/');
         const string effect = "Hasm.Infrastructure/Commercial/CommercialDirectOutboundEffect.cs";
+        const string reader = "Hasm.Infrastructure/Commercial/PhysicalEventReader.cs";
         const string model = "Hasm.Infrastructure/Commercial/CommercialDocumentModel.cs";
-        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.PhysicalEvent.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", effect, "Hasm.Infrastructure/Commercial/DocumentLinkService.cs" };   // (3.13-S3d, review M1 of PR 271: the link service READS the event tables, two EXISTS queries, to refuse a double execution; it never writes them)   // the generated dictionary, the grant list and (3.13-S3c) the ONE writer: the direct-mode outbound effect, registered by a test composition only
+        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.PhysicalEvent.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", effect, reader };   // the generated dictionary, the grant list, the ONE writer (3.13-S3c; S3d reuses it) and the READ-ONLY reader of the link service (3.13-S3d, review M1 of PR 271; asserted below to contain no write statement)
         var sources = Directory.EnumerateFiles(backend, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")).ToList();
         Assert.Contains(sources, f => Rel(f) == effect);                                                              // the exemptions name files that exist
         Assert.Contains(sources, f => Rel(f) == model);
+        Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == reader))));          // the reader exemption is read-only: no INSERT, UPDATE, DELETE, MERGE or TRUNCATE in the file
         Assert.All(allowed, a => Assert.Contains(sources, f => Rel(f) == a));
         var offenders = sources.Where(f => !allowed.Contains(Rel(f)))
             .Where(f => File.ReadAllText(f).Contains("DocumentPhysicalEvent", StringComparison.Ordinal) || File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal))
@@ -127,5 +129,18 @@ public class PhysicalEventSchemaDerivationTests
         Assert.Empty(offenders);
         // the audit constant is declared and written only by the S3c effect (3.13-S3c; S3d and S3e will add their own writers here)
         Assert.DoesNotContain(sources.Where(f => Rel(f) != model && Rel(f) != effect), f => File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal));
+    }
+
+    private static bool ContainsWriteStatement(string source) => System.Text.RegularExpressions.Regex.IsMatch(source, @"\b(INSERT|UPDATE|DELETE|MERGE|TRUNCATE)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    [Fact]
+    public void The_write_statement_detector_of_the_read_only_exemption_catches_every_write_form()
+    {
+        Assert.True(ContainsWriteStatement("INSERT INTO {PE.Table} (a) VALUES (1)"));
+        Assert.True(ContainsWriteStatement("update {PE.Table} set x = 1"));
+        Assert.True(ContainsWriteStatement("DELETE FROM {PEL.Table}"));
+        Assert.True(ContainsWriteStatement("MERGE INTO {PE.Table} t USING x ON true"));
+        Assert.True(ContainsWriteStatement("TRUNCATE {PE.Table}"));
+        Assert.False(ContainsWriteStatement("SELECT EXISTS (SELECT 1 FROM {PEL.Table} l JOIN {PE.Table} e ON e.id = l.event_id)"));
     }
 }
