@@ -301,6 +301,7 @@ public class IdentityAnchorTests : RestrictedRuntimeIdentityTestBase
             // the forged creation event for the minted administrator, appended after the verification, with an arbitrary chain
             var map = AuditTableMap.System;
             var last = await Scalar<long>($"SELECT max({Ev.Seq}) FROM {Ev.Table} WHERE {Ev.StreamKey} = 'system'");
+            var headHash = await Scalar<byte[]>($"SELECT {Ev.Hash} FROM {Ev.Table} WHERE {Ev.StreamKey} = 'system' AND {Ev.Seq} = {last}");   // the audit head link guard (system 0042) refuses an unlinked row: the forgery continues the real chain (its own hash and MAC stay arbitrary)
             await using var conn = new NpgsqlConnection(RuntimeConnection);
             await conn.OpenAsync();
             await using var cmd = new NpgsqlCommand(map.InsertSql, conn);
@@ -308,7 +309,7 @@ public class IdentityAnchorTests : RestrictedRuntimeIdentityTestBase
             cmd.Parameters.AddWithValue("t", DateTimeOffset.UtcNow); cmd.Parameters.AddWithValue("e", (short)AuditEventTypes.UserCreated);
             cmd.Parameters.AddWithValue("c", DBNull.Value); cmd.Parameters.AddWithValue("a", DBNull.Value); cmd.Parameters.AddWithValue("tu", minted); cmd.Parameters.AddWithValue("su", DBNull.Value);
             cmd.Parameters.AddWithValue("l", DBNull.Value); cmd.Parameters.AddWithValue("d", "administrator: yes"); cmd.Parameters.AddWithValue("v", (short)1); cmd.Parameters.AddWithValue("k", "k1");
-            cmd.Parameters.AddWithValue("p", new byte[32]); cmd.Parameters.AddWithValue("h", new byte[32]); cmd.Parameters.AddWithValue("m", new byte[32]);
+            cmd.Parameters.AddWithValue("p", headHash); cmd.Parameters.AddWithValue("h", new byte[32]); cmd.Parameters.AddWithValue("m", new byte[32]);
             await cmd.ExecuteNonQueryAsync();
         });
         Assert.False(report.Refused, report.Refusal);
