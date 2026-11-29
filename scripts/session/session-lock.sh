@@ -14,7 +14,7 @@ while [ $# -gt 0 ]; do case "$1" in
   --session) sid="${2:-}"; shift 2;; --evidence) evidence="${2:-}"; shift 2;;
   --handover-commit) handover="${2:-}"; shift 2;; --main-sha) main_sha="${2:-}"; shift 2;; --handover-branch) hbranch="${2:-}"; shift 2;; --attest) attest="${2:-}"; shift 2;; --for) forwhat="${2:-}"; shift 2;; --note) note="${2:-}"; shift 2;;
   *) echo "RESULT ERROR unknown option $1" >&2; exit 2;; esac; done
-need_sid() { [[ "$sid" =~ ^session_[A-Za-z0-9]+$ ]] || { echo "RESULT ERROR --session session_<id> required" >&2; exit 2; }; }
+need_sid() { [[ "$sid" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$ ]] || { echo "RESULT ERROR --session <unique session id, 8-64 chars [A-Za-z0-9_-]> required (session_... from get_session, or the session uuid when get_session does not exist)" >&2; exit 2; }; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 fetch() {  # prints the branch head ("" when the branch does not exist); a NETWORK/GIT error is fatal (exit 9), never read as "no branch"
   local ls; git update-ref -d "$REF" 2>/dev/null || true
@@ -139,5 +139,5 @@ PY
 )
     [ "$ok" = "yes" ] || { out REFUSED "evidence must be exactly conn=disconnected|archived;bucket=<not WORKING>;last_event=<UTC, >30min ago>;triggers=none;children=none and the lock's last_activity must be >3h old; otherwise BLOCK and report"; exit 7; }
     new=$(mk ACTIVE $((seq+1)) "$sid" "" "" false "" "RECOVERY from $state of $owner; evidence: $evidence"); push_state "$new" "$head" && out RECOVERED "owner=$sid seq=$((seq+1))" "$new" || { out LOST_RACE ""; exit 3; };;
-  *) echo "usage: session-lock.sh status|acquire|heartbeat|verify-owner|drain|ready|block|recover --session session_<id> [--handover-commit SHA --main-sha SHA [--handover-branch docs/NAME]] [--attest 'agents=none;checkins=none;ci=none|IDS'] [--for assign|finish] [--evidence TEXT] [--note TEXT]" >&2; exit 2;;
+  *) echo "usage: session-lock.sh status|acquire|heartbeat|verify-owner|drain|ready|block|recover --session <id> [--handover-commit SHA --main-sha SHA [--handover-branch docs/NAME]] [--attest 'agents=none;checkins=none;ci=none|IDS'] [--for assign|finish] [--evidence TEXT] [--note TEXT]" >&2; exit 2;;
 esac
