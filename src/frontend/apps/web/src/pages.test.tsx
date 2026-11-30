@@ -168,6 +168,7 @@ describe("company settings screen", () => {
       await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
       await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "تأكيد" }));
       await waitFor(() => expect(putSettings).toHaveBeenCalled());
+      expect(putSettings.mock.calls[0][0]).toMatchObject({ timeZone: "Asia/Damascus" });
     }
   });
 

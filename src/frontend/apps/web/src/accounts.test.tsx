@@ -221,7 +221,7 @@ describe("chart of accounts screen: create and edit", () => {
     const parent = screen.getByLabelText("الحساب الرئيسي");
     expect(parent).toHaveValue("11 — الأصول المتداولة");
     await userEvent.click(parent);
-    const parentList = screen.getByRole("listbox", { name: "" });
+    const parentList = screen.getByRole("listbox", { name: /الحساب الرئيسي/ });
     expect(within(parentList).getAllByRole("option").map((o) => o.textContent)).toEqual(["1الأصول", "11الأصول المتداولة"]);       // only active groups: a postable leaf or an inactive account cannot be a parent
     await userEvent.keyboard("{Escape}");
     await userEvent.type(screen.getByLabelText("الاسم بالإنجليزية"), "Receivables");

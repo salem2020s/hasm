@@ -3,6 +3,7 @@
  * - case folding and Latin accent removal (NFD, combining marks dropped);
  * - Arabic diacritics (tashkeel U+064B..U+065F, dagger alef U+0670) and tatweel U+0640 removed;
  * - alef forms (أ إ آ ٱ) -> ا, alef maqsura ى -> ي, ta marbuta ة -> ه, hamza-on-carrier ؤ -> و, ئ -> ي;
+ * - Persian yeh ی -> ي and keheh ک -> ك;
  * - Arabic-Indic (U+0660..0669) and Persian (U+06F0..06F9) digits -> 0..9;
  * - runs of whitespace collapsed, ends trimmed.
  */
@@ -15,7 +16,8 @@ export function normalizeSearch(text: string): string {
     if (c >= 0x06f0 && c <= 0x06f9) { out += String(c - 0x06f0); continue; }
     switch (ch) {
       case "أ": case "إ": case "آ": case "ٱ": out += "ا"; break;
-      case "ى": case "ئ": out += "ي"; break;
+      case "ى": case "ئ": case "ی": out += "ي"; break;
+      case "ک": out += "ك"; break;
       case "ة": out += "ه"; break;
       case "ؤ": out += "و"; break;
       default: out += ch.toLowerCase();

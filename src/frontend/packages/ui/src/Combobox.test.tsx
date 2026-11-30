@@ -204,6 +204,39 @@ describe("Combobox (Arabic, RTL)", () => {
   });
 });
 
+describe("Combobox accessibility and ranking details", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("names the listbox from the visible label, keeps 'no matches' outside the listbox, and does not open on Tab focus", async () => {
+    render(<Host />);
+    await userEvent.tab();
+    expect(input()).toHaveFocus();
+    expect(input()).toHaveAttribute("aria-expanded", "false");                 // focus alone does not open the list
+    await userEvent.keyboard("Jor");
+    expect(screen.getByRole("listbox", { name: "Country" })).toBeInTheDocument();
+    await userEvent.clear(input());
+    await userEvent.keyboard("zzzz");
+    const empty = document.querySelector(".combobox-empty") as HTMLElement;
+    expect(empty).toHaveTextContent("No matches.");
+    expect(screen.getByRole("listbox", { hidden: true })).not.toContainElement(empty);
+  });
+
+  it("ranks an exact code above other code-prefix matches", async () => {
+    const opts: ComboboxOption[] = [
+      { value: "a", code: "11", label: "Current assets" }, { value: "b", code: "1", label: "Assets" }, { value: "c", code: "110", label: "Cash" },
+    ];
+    render(<Host options={opts} />);
+    await userEvent.click(input());
+    await userEvent.keyboard("1");
+    expect(optionTexts()).toEqual(["1Assets", "11Current assets", "110Cash"]);
+  });
+
+  it("folds Persian yeh and keheh", () => {
+    expect(normalizeSearch("کتاب")).toBe(normalizeSearch("كتاب"));
+    expect(normalizeSearch("ایران")).toBe(normalizeSearch("ايران"));
+  });
+});
+
 describe("Combobox large lists", () => {
   beforeEach(() => localStorage.clear());
   const big = (n: number): ComboboxOption[] => Array.from({ length: n }, (_, i) => ({ value: `v${i}`, code: String(1000 + i), label: `Account ${i}` }));
@@ -223,6 +256,25 @@ describe("Combobox large lists", () => {
     expect(elapsed).toBeLessThan(5000);                                            // sanity bound only, not a benchmark
     await userEvent.keyboard("{Enter}");
     expect(onChange).toHaveBeenCalledWith("v4999");
+  });
+
+  it("Enter pressed before the debounce elapses picks from the fresh filter, never a stale row", async () => {
+    const onChange = vi.fn();
+    render(<Host options={big(2000)} onChange={onChange} />);
+    await userEvent.click(input());
+    await userEvent.keyboard("2999{Enter}");                                   // no waiting: the 80 ms filter has not run yet
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith("v1999");
+  });
+
+  it("ArrowDown before the debounce elapses flushes the filter and does not move over a stale list", async () => {
+    const onChange = vi.fn();
+    render(<Host options={big(2000)} onChange={onChange} />);
+    await userEvent.click(input());
+    await userEvent.keyboard("2999{ArrowDown}");
+    expect(optionTexts()).toEqual(["2999Account 1999"]);
+    await userEvent.keyboard("{Enter}");
+    expect(onChange).toHaveBeenCalledWith("v1999");
   });
 
   it("End jumps to the last row of a windowed list", async () => {

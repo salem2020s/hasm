@@ -362,7 +362,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
   const effectiveType: AccountType | "" = parent ? parent.type : f.type;
   const nature: AccountNature | "" = f.nature || (effectiveType ? defaultNature(effectiveType) : "");
   const statement = effectiveType ? (effectiveType === "asset" || effectiveType === "liability" || effectiveType === "equity" ? "balance_sheet" : "profit_and_loss") : null;
-  const parentOptions = accounts.filter((a) => a.isGroup && a.isActive);
+  const parentOptions = useMemo(() => accounts.filter((a) => a.isGroup && a.isActive).map((a) => ({ value: a.id, code: a.code, label: accountName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn })), [accounts, locale]);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
   function validate(): Record<string, string> {
@@ -475,7 +475,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
               <Field id="ac-parent" label={t("accounts.parent")} error={errors.parentId} hint={t("accounts.parent_hint")}>
                 {(aria) => (
                   <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={f.parentId} clearable disabled={!canEdit}
-                    options={parentOptions.map((a) => ({ value: a.id, code: a.code, label: accountName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn }))}
+                    options={parentOptions}
                     placeholder={t("accounts.parent_none")} onChange={(v) => set("parentId", v)} />
                 )}
               </Field>
@@ -581,7 +581,8 @@ function MoveDialog({ account, accounts, onCancel, onConfirm }: { account: Accou
     for (let grew = true; grew;) { grew = false; for (const a of accounts) if (a.parentId && out.has(a.parentId) && !out.has(a.id)) { out.add(a.id); grew = true; } }
     return out;
   }, [account.id, accounts]);
-  const options = accounts.filter((a) => a.isGroup && a.isActive && a.type === account.type && !descendants.has(a.id));
+  const options = useMemo(() => accounts.filter((a) => a.isGroup && a.isActive && a.type === account.type && !descendants.has(a.id))
+    .map((a) => ({ value: a.id, code: a.code, label: accountName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn })), [accounts, account.type, descendants, locale]);
   return (
     <div className="dialog-backdrop">
       <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" className="dialog" onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
@@ -590,7 +591,7 @@ function MoveDialog({ account, accounts, onCancel, onConfirm }: { account: Accou
         <Field id="mv-parent" label={t("accounts.parent")}>
           {(aria) => (
             <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={parentId} onChange={setParentId} clearable placeholder={t("accounts.parent_none")}
-              options={options.map((a) => ({ value: a.id, code: a.code, label: accountName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn }))} />
+              options={options} />
           )}
         </Field>
         <div className="actions">

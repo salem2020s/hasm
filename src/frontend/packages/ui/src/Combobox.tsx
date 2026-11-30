@@ -11,7 +11,7 @@ import { normalizeSearch } from "./searchNormalize";
  * or `searchText` of the option (see normalizeSearch: case, diacritics, alef/hamza forms, Arabic-Indic digits). Results are ranked:
  * code prefix, then label prefix, then the rest, each in the caller's order (stable).
  *
- * Keyboard (focus stays in the input, ARIA 1.2 combobox with aria-activedescendant): typing filters and opens; ArrowDown/ArrowUp
+ * Keyboard (focus stays in the input, ARIA 1.2 combobox with aria-activedescendant): typing and click open the list (Tab focus alone does not); ArrowDown/ArrowUp
  * open and move (disabled options are skipped); Home/End/PageUp/PageDown move while the list is open; Enter picks the active option
  * (and never submits the form while the list is open); Escape closes and restores the text (it stops there, so an enclosing dialog
  * stays open); Tab closes and restores the text WITHOUT choosing and moves on. IME composition is respected.
@@ -70,9 +70,19 @@ const displayOf = (o: ComboboxOption) => (o.code ? `${o.code} — ${o.label}` : 
 
 function rank(entry: Indexed, query: string, tokens: string[]): number | null {
   for (const t of tokens) if (!entry.hay.includes(t)) return null;
-  if (entry.code !== "" && entry.code.startsWith(query)) return 0;
-  if (normalizeSearch(entry.o.label).startsWith(query)) return 1;
-  return 2;
+  if (entry.code !== "" && entry.code === query) return 0;                       // exact code first ("1" before "11")
+  if (entry.code !== "" && entry.code.startsWith(query)) return 1;
+  if (normalizeSearch(entry.o.label).startsWith(query)) return 2;
+  return 3;
+}
+
+function filterIndexed(indexed: Indexed[], text: string | null): Indexed[] {
+  const q = normalizeSearch(text ?? "");
+  if (q === "") return indexed;
+  const tokens = q.split(" ");
+  const scored: { e: Indexed; r: number; k: number }[] = [];
+  for (const e of indexed) { const r = rank(e, q, tokens); if (r !== null) scored.push({ e, r, k: scored.length }); }
+  return scored.sort((a, b) => a.r - b.r || a.k - b.k).map((s) => s.e);
 }
 
 function coarseNow(): boolean {
@@ -88,6 +98,7 @@ export function Combobox({ id, label, options, value, onChange, clearable, disab
   const generated = useId();
   const base = id ?? generated;
   const listId = `${base}-listbox`;
+  const inputId = id ?? `${base}-input`;
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -112,14 +123,8 @@ export function Combobox({ id, label, options, value, onChange, clearable, disab
   }, [query, debounced]);
   const effective = debounced ? applied : query;
 
-  const results = useMemo<Indexed[]>(() => {
-    const q = normalizeSearch(effective ?? "");
-    if (q === "") return indexed;
-    const tokens = q.split(" ");
-    const scored: { e: Indexed; r: number; k: number }[] = [];
-    for (const e of indexed) { const r = rank(e, q, tokens); if (r !== null) scored.push({ e, r, k: scored.length }); }
-    return scored.sort((a, b) => a.r - b.r || a.k - b.k).map((s) => s.e);
-  }, [indexed, effective]);
+  const results = useMemo<Indexed[]>(() => filterIndexed(indexed, effective), [indexed, effective]);
+  const stale = debounced && applied !== query;                  // typed text the shown list does not reflect yet
 
   const selected = value === "" ? undefined : options.find((o) => o.value === value);
   const selectedText = value === "" ? "" : selected ? displayOf(selected) : selectedLabel ?? tr("combobox.unknown", "(selected record not shown)");
@@ -165,6 +170,17 @@ export function Combobox({ id, label, options, value, onChange, clearable, disab
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (composing.current || e.nativeEvent.isComposing) return;
+    // A debounced filter may not have caught up with the typed text: never act on the stale list. Enter picks from the fresh
+    // result; navigation keys flush it (the active row restarts at the first match) and wait for the next key.
+    if (stale && ["ArrowDown", "ArrowUp", "Home", "End", "PageDown", "PageUp", "Enter"].includes(e.key)) {
+      e.preventDefault();
+      if (e.key === "Enter") {
+        const fresh = filterIndexed(indexed, query);
+        const k = fresh.findIndex((r) => !r.o.disabled);
+        if (k >= 0) pick(fresh[k]);
+      } else { setApplied(query); setOpen(true); }
+      return;
+    }
     switch (e.key) {
       case "ArrowDown": e.preventDefault(); if (!open) openList(); else move(active < 0 ? 0 : active + 1, 1); break;
       case "ArrowUp": e.preventDefault(); if (!open) openList(); else move(active < 0 ? results.length - 1 : active - 1, -1); break;
@@ -191,12 +207,12 @@ export function Combobox({ id, label, options, value, onChange, clearable, disab
     <div className="combobox" data-testid={testId} data-open={open || undefined}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) reset(); }}>
       <div className="combobox-control">
-        <input ref={inputRef} id={id ?? `${base}-input`} type="text" role="combobox" dir="auto" autoComplete="off" spellCheck={false}
+        <input ref={inputRef} id={inputId} type="text" role="combobox" dir="auto" autoComplete="off" spellCheck={false}
           aria-label={label} aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId}
           aria-activedescendant={activeEntry ? optionId(activeEntry) : undefined} aria-invalid={invalid || undefined}
           aria-describedby={describedBy} aria-required={required || undefined}
           value={inputValue} placeholder={placeholder} disabled={disabled}
-          onFocus={(e) => { if (!disabled) { openList(); e.currentTarget.select(); } }}
+          onFocus={(e) => { if (!disabled) e.currentTarget.select(); }}
           onClick={() => { if (!disabled && !open) openList(); }}
           onChange={(e) => { setQuery(e.target.value); if (!open) setOpen(true); }}
           onCompositionStart={() => { composing.current = true; }}
@@ -209,10 +225,9 @@ export function Combobox({ id, label, options, value, onChange, clearable, disab
         <button type="button" className="combobox-toggle" tabIndex={-1} disabled={disabled} aria-label={tr("combobox.toggle", "Show options")}
           onMouseDown={(e) => e.preventDefault()} onClick={() => { if (open) reset(); else { inputRef.current?.focus(); openList(); } }}>▾</button>
       </div>
-      <div id={listId} ref={listRef} role="listbox" aria-label={label} className="combobox-list" hidden={!open}
+      <div id={listId} ref={listRef} role="listbox" aria-label={label} aria-labelledby={label ? undefined : inputId} className="combobox-list" hidden={!open || empty}
         style={windowed ? { maxHeight: VIEWPORT_PX } : undefined} onMouseDown={(e) => e.preventDefault()}
         onScroll={windowed ? (e) => setScrollTop(e.currentTarget.scrollTop) : undefined}>
-        {open && empty && <div className="combobox-empty">{emptyMessage}</div>}
         {open && !empty && (
           <div style={windowed ? { height: results.length * rowH, position: "relative" } : undefined}>
             {rows.map((e, k) => {
@@ -232,6 +247,7 @@ export function Combobox({ id, label, options, value, onChange, clearable, disab
           </div>
         )}
       </div>
+      {open && empty && <div className="combobox-empty">{emptyMessage}</div>}
       <p className="visually-hidden" role="status" aria-live="polite">{open ? (empty ? emptyMessage : tr("combobox.count", "{n} results", { n: results.length })) : ""}</p>
     </div>
   );

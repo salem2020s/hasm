@@ -1,6 +1,6 @@
 import { ApiError, type CurrenciesResponse, type CurrencyReference, type EntitlementsResponse } from "@hasm/api-client";
 import { Combobox, useI18n } from "@hasm/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
 import { currencyName } from "../countries";
@@ -36,6 +36,14 @@ export function CurrenciesPage() {
   }, [auth.api, auth.handleError, t]);
   useEffect(() => { void load(); }, [load]);
 
+  // QA-08: type a code ("USD") or a name in either language; the label shows the localized name, the code is searchable.
+  // Memoized so the Combobox does not re-index thousands of options on every keystroke elsewhere in the page.
+  const baseCode = data?.baseCurrency;
+  const enabledNow = useMemo(() => new Set((data?.currencies ?? []).filter((c) => c.enabled).map((c) => c.code)), [data]);
+  const toOptions = useCallback((list: CurrencyReference[]) => list.map((c) => ({ value: c.code, code: c.code, label: currencyName(c.code, c.nameEn, locale), labelAr: currencyName(c.code, c.nameEn, "ar"), labelEn: c.nameEn })), [locale]);
+  const baseOptions = useMemo(() => toOptions(reference.filter((c) => c.code !== baseCode)), [toOptions, reference, baseCode]);
+  const extraOptions = useMemo(() => toOptions(reference.filter((c) => !enabledNow.has(c.code))), [toOptions, reference, enabledNow]);
+
   if (loadError) return <Banner kind="error">{loadError}</Banner>;
   if (!data) return <Loading />;
 
@@ -69,10 +77,6 @@ export function CurrenciesPage() {
     else void apply(p);
   }
 
-  const enabledCodes = new Set(data.currencies.map((c) => c.code));
-  // QA-08: type a code ("USD") or a name in either language; the label shows the localized name, the code is searchable
-  const currencyOptions = (list: CurrencyReference[]) => list.map((c) => ({ value: c.code, code: c.code, label: currencyName(c.code, c.nameEn, locale), labelAr: currencyName(c.code, c.nameEn, "ar"), labelEn: c.nameEn }));
-  const candidates = reference.filter((c) => !enabledCodes.has(c.code) || !data.currencies.find((x) => x.code === c.code)?.enabled);
 
   return (
     <section aria-labelledby="page-title">
@@ -119,7 +123,7 @@ export function CurrenciesPage() {
               <Field id="c-base" label={data.baseCurrencySelected ? t("currencies.change_base_to") : t("currencies.choose_base")}>
                 {(aria) => (
                   <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={baseChoice} onChange={setBaseChoice} clearable
-                    options={currencyOptions(reference.filter((c) => c.code !== data.baseCurrency))}
+                    options={baseOptions}
                     placeholder={data.baseCurrencySelected ? t("currencies.change_placeholder") : t("form.select")} />
                 )}
               </Field>
@@ -161,7 +165,7 @@ export function CurrenciesPage() {
           <Field id="c-extra" label={t("currencies.add")}>
             {(aria) => (
               <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={extraChoice} onChange={setExtraChoice} clearable
-                options={currencyOptions(candidates)} placeholder={t("form.select")} />
+                options={extraOptions} placeholder={t("form.select")} />
             )}
           </Field>
           <button type="button" disabled={!extraChoice || busy} onClick={() => void apply({ code: extraChoice, enabled: true, isBase: false, revision: revisionOf(extraChoice), kind: "base" })}>{t("currencies.enable")}</button>
