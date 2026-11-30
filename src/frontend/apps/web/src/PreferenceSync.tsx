@@ -32,7 +32,11 @@ function deviceLocale(): Locale | undefined { try { return asLocale(localStorage
  * then the installer's initial default (the provider default). The device key `hasm.locale` is imported ONCE as the user's preference when the server has none
  * (and the key exists, i.e. the user ever chose a language on this device). Switching the language is immediate and local; it is saved in the background.
  */
-export function PreferenceSync() {
+let settleMs = 4000;
+/** How long the signed-in shell waits for the preferences at most before it is shown anyway (tests shorten it). */
+export const setPreferenceSettleTimeout = (ms: number) => { settleMs = ms; };
+
+export function PreferenceSync({ onSettled }: { /** Called with the user id when the preference load and the language rules are done (also when they failed or timed out), and with null when nobody is signed in. */ onSettled?: (userId: string | null) => void } = {}) {
   const store = usePreferenceStore();
   const sync = isPreferenceSync(store) ? store : undefined;
   const auth = useAuth();
@@ -46,6 +50,8 @@ export function PreferenceSync() {
   /** The language at the moment the load started: a different one when the load ends is the user's own switch while loading, which wins over the saved one. */
   const startLocale = useRef<Locale | undefined>(undefined);
   const locked = auth.locked;
+  const onSettledRef = useRef(onSettled);
+  onSettledRef.current = onSettled;
 
   // Load after sign-in / company selection (again after a company change or an enrolment when the first attempt was refused or failed).
   useEffect(() => {
@@ -65,23 +71,26 @@ export function PreferenceSync() {
         else {
           known.current = live.current.locale;                                                                         // installer default stays unless the company states one
           if (live.current.canSettings) {
+            const before = live.current.locale;
             try {
               const def = asLocale((await live.current.api.getSettings()).settings.defaultLanguage);
-              if (!cancelled && def) { known.current = def; if (def !== live.current.locale) live.current.setLocale(def, { remember: false }); }
+              // a language the user switched to while the company default was being read is their own choice (saved by the effect below) and is never overridden
+              if (!cancelled && def && live.current.locale === before) { known.current = def; if (def !== live.current.locale) live.current.setLocale(def, { remember: false }); }
             } catch { /* not readable: the installer default stays */ }
           }
         }
       }
       if (!cancelled) setLoadedFor(userId);
-    });
-    return () => { cancelled = true; };
+    }).finally(() => { if (!cancelled) onSettledRef.current?.(userId); });
+    const limit = setTimeout(() => onSettledRef.current?.(userId), settleMs);   // a slow server never keeps the shell away
+    return () => { cancelled = true; clearTimeout(limit); };
   }, [sync, userId, auth.companyId, locked]);
 
   // The session gate reopened (lock resumed, company switch done): changes that were refused meanwhile are sent now.
   useEffect(() => { if (sync && userId && !locked) void sync.flush(); }, [sync, userId, locked]);
 
   // Sign-out / session end: forget the user (server rows and the device language key are untouched; the cache itself is cleared by the session provider).
-  useEffect(() => { if (!userId) { known.current = undefined; startLocale.current = undefined; setLoadedFor(null); } }, [userId]);
+  useEffect(() => { if (!userId) { known.current = undefined; startLocale.current = undefined; setLoadedFor(null); onSettledRef.current?.(null); } }, [userId]);
 
   // A language chosen by the user is saved (debounced by the store); a language the rules applied is not.
   useEffect(() => {

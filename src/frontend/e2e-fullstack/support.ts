@@ -59,7 +59,10 @@ export async function signedInContext(context: BrowserContext, who: Who = "admin
 }
 
 export async function toEnglish(page: Page) {
-  await page.getByRole("button", { name: "English" }).click();            // the same switcher on the login page and in the signed-in header
+  // The same switcher on the login page and in the signed-in header. Since W1-S6 a signed-in user's SAVED language is applied before the shell (and its switcher) appears, so the page may already
+  // be English (the admin chose English in an earlier scenario): then there is nothing to click. The assertion that the user ends up seeing English is unchanged.
+  await page.getByRole("button", { name: /^(English|العربية)$/ }).first().waitFor();
+  if ((await page.locator("html").getAttribute("lang")) !== "en") await page.getByRole("button", { name: "English" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 }
 /** Opens the app and makes sure the English UI is shown, whether or not the language choice of an earlier visit of this page was remembered. */

@@ -1,9 +1,10 @@
 import { I18nProvider, PREFERENCE_KEYS, PreferenceStoreProvider, WorkspaceLayoutProvider, createLocalPreferenceStore, createServerPreferenceStore } from "@hasm/ui";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { catalog } from "./messages";
+import { setPreferenceSettleTimeout } from "./PreferenceSync";
 import { ALL_PERMISSIONS, apiError, signedIn } from "./test-utils";
 
 /** W1-S6: server per-user preferences in the real shell. The api is a mock of /api/v1/me/preferences with the revision rules. */
@@ -35,6 +36,7 @@ async function enter(over: Record<string, unknown>, opts: { perms?: string[]; de
 }
 const lang = () => document.documentElement.lang;
 
+afterEach(() => setPreferenceSettleTimeout(4000));
 beforeEach(() => { localStorage.clear(); local = createLocalPreferenceStore(); });
 
 describe("per-user language (plan 2.2a)", () => {
@@ -91,6 +93,75 @@ describe("per-user language (plan 2.2a)", () => {
     expect(api.rows.size).toBe(0);
   });
 
+  it("a language the user switches to while the company default is still being read wins over it and is saved (regression found by e2e-fullstack)", async () => {
+    setPreferenceSettleTimeout(30);   // the shell is shown after this time even while the company default is still being read
+    let release!: () => void;
+    const api = prefApi();
+    const settings = { settings: { defaultLanguage: "ar" } };
+    const held = new Promise((r) => { release = () => r(settings); });   // one promise for every reader of the settings
+    const getSettings = vi.fn(() => held);
+    await enter({ ...api, getSettings });
+    await waitFor(() => expect(getSettings.mock.calls.length).toBeGreaterThan(0));
+    await userEvent.click(await screen.findByRole("button", { name: "English" }));
+    await waitFor(() => expect(lang()).toBe("en"));
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(lang()).toBe("en");
+    await waitFor(() => expect(api.putPreference).toHaveBeenCalledWith("language", undefined, "en", 0));
+  });
+
+  it("the signed-in shell (and its language switcher) appears only after the saved language is applied, so the language never flips under the user's hands (regression found by e2e-fullstack)", async () => {
+    let release!: () => void;
+    const api = prefApi(new Map([["language|", { value: "en", revision: 1 }]]));
+    const real = api.listPreferences.getMockImplementation()!;
+    api.listPreferences.mockImplementation(async () => { await new Promise<void>((r) => { release = r; }); return real(); });
+    window.location.hash = "#/";
+    const store = createServerPreferenceStore(local, { debounceMs: 5 });
+    render(<I18nProvider catalog={catalog}><PreferenceStoreProvider store={store}><WorkspaceLayoutProvider preferences={store}><App client={signedIn({ selectCompany: vi.fn().mockResolvedValue({ companyId: "c1" }), ...api })} /></WorkspaceLayoutProvider></PreferenceStoreProvider></I18nProvider>);
+    await waitFor(() => expect(api.listPreferences).toHaveBeenCalled());
+    expect(screen.queryByTestId("view-menu-button")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^(English|العربية)$/ })).toBeNull();
+    release();
+    await screen.findByTestId("view-menu-button");
+    expect(lang()).toBe("en");                                              // already English when the switcher appears (its label offers Arabic)
+    expect(screen.getByRole("button", { name: "العربية" })).toBeInTheDocument();
+  });
+
+  it("the shell gate is bounded: a preference load that never answers does not hide the shell beyond the timeout, and a refused load does not delay it at all", async () => {
+    setPreferenceSettleTimeout(80);
+    const hung = prefApi();
+    hung.listPreferences.mockImplementation(() => new Promise(() => undefined));
+    await enter({ ...hung });                       // enter() waits for the View menu, i.e. for the shell
+    expect(screen.getByTestId("view-menu-button")).toBeInTheDocument();
+    cleanup();
+    setPreferenceSettleTimeout(60_000);             // refused (403): settled at once, the long bound is irrelevant
+    const refused = prefApi();
+    refused.listPreferences.mockRejectedValue(apiError(403, "mfa_enrolment_required"));
+    await enter({ ...refused });
+    expect(screen.getByTestId("view-menu-button")).toBeInTheDocument();
+  });
+
+  it("a device choice made before the first load wins over a company default of the other language and is saved; with no device choice the company default applies and is not saved", async () => {
+    localStorage.setItem("hasm.locale", "en");
+    const settings = { settings: { defaultLanguage: "ar" } };
+    const withKey = prefApi();
+    await enter({ ...withKey, getSettings: vi.fn().mockResolvedValue(settings) });
+    await waitFor(() => expect(withKey.putPreference).toHaveBeenCalledWith("language", undefined, "en", 0));
+    expect(lang()).toBe("en");
+    cleanup(); localStorage.clear(); local = createLocalPreferenceStore();
+    const bare = prefApi();
+    await enter({ ...bare, getSettings: vi.fn().mockResolvedValue({ settings: { defaultLanguage: "en" } }) });
+    await waitFor(() => expect(lang()).toBe("en"));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(bare.putPreference).not.toHaveBeenCalled();
+    cleanup(); localStorage.clear(); local = createLocalPreferenceStore();
+    const ar = prefApi();
+    await enter({ ...ar, getSettings: vi.fn().mockResolvedValue(settings) });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(lang()).toBe("ar");
+    expect(ar.putPreference).not.toHaveBeenCalled();
+  });
+
   it("the device key is imported at most once per device: a second user never inherits it as a saved language", async () => {
     localStorage.setItem("hasm.locale", "en");
     localStorage.setItem("hasm.locale.import.v1", "1");      // an earlier user already went through the first load on this device
@@ -124,6 +195,7 @@ describe("per-user language (plan 2.2a)", () => {
   });
 
   it("a language the user switches to while the preferences are still loading wins over the saved one", async () => {
+    setPreferenceSettleTimeout(30);
     let release!: () => void;
     const api = prefApi(new Map([["language|", { value: "ar", revision: 2 }]]));
     const real = api.listPreferences.getMockImplementation()!;
