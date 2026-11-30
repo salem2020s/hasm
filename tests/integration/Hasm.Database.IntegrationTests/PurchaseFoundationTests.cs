@@ -466,7 +466,7 @@ public class PurchaseFoundationExistingDataTests : PurchaseTestBase
     {
         await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(company.PhysicalDatabaseName));
         await conn.OpenAsync();
-        foreach (var table in new[] { PH.Table, PL.Table })
+        foreach (var table in new[] { PH.Table, PL.Table, CompanySchema.ItemMinStock.Table })   // the last belongs to migration 0047, which the migrator applies after 0046
         {
             await using var create = new NpgsqlCommand($"CREATE TABLE {table} (placeholder integer)", conn);
             await create.ExecuteNonQueryAsync();
@@ -483,11 +483,11 @@ public class PurchaseFoundationExistingDataTests : PurchaseTestBase
         Ok(await Docs.CancelAsync(Admin.Id, Company.Id, d2.Id, d2.Revision, "old"));
         var before = (await Sql<long>($"SELECT count(*) FROM {CD.Table}"), await Sql<long>($"SELECT count(*) FROM {CL.Table}"), await Sql<string>($"SELECT string_agg({CD.Status}::text || ':' || {CD.Revision}::text, ',' ORDER BY {CD.Id}) FROM {CD.Table}"));
 
-        Assert.Null(await InTx($"DROP TABLE {PH.Table}", $"DROP TABLE {PL.Table}"));
+        Assert.Null(await InTx($"DROP TABLE {PH.Table}", $"DROP TABLE {PL.Table}", $"DROP TABLE {CompanySchema.ItemMinStock.Table}"));
         var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Company.Id);
         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
-        Assert.Equal([46], outcome.Applied);
-        scripts!.Add(MigrationScript.LoadEmbeddedCompany().Single(s => s.Version == 46));   // the SAME list the resolver holds
+        Assert.Equal([46, 47], outcome.Applied);
+        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 46 or 47));   // the SAME list the resolver holds
 
         Assert.Equal(before, (await Sql<long>($"SELECT count(*) FROM {CD.Table}"), await Sql<long>($"SELECT count(*) FROM {CL.Table}"), await Sql<string>($"SELECT string_agg({CD.Status}::text || ':' || {CD.Revision}::text, ',' ORDER BY {CD.Id}) FROM {CD.Table}")));
         Assert.Equal((0L, 0L), (await Rows(PH.Table), await Rows(PL.Table)));
