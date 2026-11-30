@@ -1,0 +1,44 @@
+/**
+ * Preference store seam (Workspace plan W1-S2). Presentation preferences (layout flags only) are read and written through this interface, so the
+ * interim device-local adapter below can later be replaced by the server-backed per-user store (owner decision P1: system table `user_preference`,
+ * `/api/v1/me/preferences`) without touching any screen. Values are plain JSON; every consumer validates what it reads (a store is untrusted input).
+ * Preferences are presentation only: they never grant, reveal or hide a permission-controlled feature, and nothing here is accounting data.
+ */
+export interface PreferenceStore {
+  /** Returns the stored value, or `undefined` when absent or unreadable. Never throws. */
+  get(key: string): unknown;
+  /** Stores a JSON-serializable value. Best effort; never throws. */
+  set(key: string, value: unknown): void;
+  remove(key: string): void;
+}
+
+/** Known keys. A key belongs to exactly one consumer. */
+export const PREFERENCE_KEYS = {
+  workspaceLayout: "workspace.layout",
+  workspaceFocus: "workspace.focus",
+} as const;
+
+export function createMemoryPreferenceStore(initial: Record<string, unknown> = {}): PreferenceStore & { snapshot(): Record<string, unknown> } {
+  const m = new Map<string, unknown>(Object.entries(initial));
+  return { get: (k) => m.get(k), set: (k, v) => { m.set(k, v); }, remove: (k) => { m.delete(k); }, snapshot: () => Object.fromEntries(m) };
+}
+
+/**
+ * Interim adapter: `localStorage` of this device/browser profile. NOT per user (all users of the same profile share it) and not synchronized
+ * between devices; the server-backed store replaces it. Every access is guarded: storage can be unavailable (private window, blocked site data).
+ */
+export function createLocalPreferenceStore(prefix = "hasm.pref.v1."): PreferenceStore {
+  const storage = (): Storage | null => { try { return typeof window !== "undefined" ? window.localStorage : null; } catch { return null; } };
+  return {
+    get(key) {
+      try { const raw = storage()?.getItem(prefix + key); return raw == null ? undefined : JSON.parse(raw); } catch { return undefined; }
+    },
+    set(key, value) { try { storage()?.setItem(prefix + key, JSON.stringify(value)); } catch { /* best effort */ } },
+    remove(key) { try { storage()?.removeItem(prefix + key); } catch { /* best effort */ } },
+  };
+}
+
+/** Removes the interim workspace preference keys (layout flags, Focus Mode) from a store; used at sign-out so a shared device profile does not carry them to the next user. Other keys (UI language) are untouched. */
+export function clearWorkspacePreferences(store: PreferenceStore): void {
+  for (const k of Object.values(PREFERENCE_KEYS)) store.remove(k);
+}

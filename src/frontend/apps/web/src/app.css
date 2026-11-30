@@ -428,9 +428,19 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .workspace-bottom.is-drawer { inset-inline: 0; inset-block-end: 0; block-size: min(60vh, 28rem); max-block-size: none; border-block-start: 1px solid var(--color-border); }
 .workspace-backdrop { position: fixed; inset: 0; background: rgb(15 23 42 / 0.5); z-index: 42; }
 
+/* Focus Mode (W1-S2): the sidebar is hidden by CSS only (never unmounted); wide windows only, narrow windows keep their off-canvas drawer. */
+.app-shell.is-focus:not(.app-shell-narrow) { grid-template-columns: minmax(0, 1fr); }
+.app-shell.is-focus:not(.app-shell-narrow) .app-sidebar { display: none; }
+
+/* View menu (W1-S2) */
+.view-menu { position: relative; display: inline-block; }
+.view-menu-list { position: absolute; inset-block-start: 100%; inset-inline-end: 0; z-index: 50; min-inline-size: 14rem; padding: var(--space-1); background: var(--color-card); border: 1px solid var(--color-border); border-radius: var(--radius-md, 6px); box-shadow: var(--shadow-md); display: flex; flex-direction: column; }
+.view-menu-item { display: flex; align-items: center; gap: var(--space-2); inline-size: 100%; text-align: start; border-color: transparent; background: transparent; color: inherit; }
+.view-menu-item:hover, .view-menu-item:focus-visible { background: var(--color-mint); }
+.view-menu-check { inline-size: 1rem; flex: none; text-align: center; }
+.view-menu-sep { inline-size: 100%; margin: var(--space-1) 0; border: 0; border-block-start: 1px solid var(--color-border); }
+
 /* Learning panel (W3-S2) */
-.learning-toggle { display: inline-flex; align-items: center; gap: var(--space-1); }
-.learning-toggle[aria-pressed="true"] { background: var(--color-info-soft); }
 .learning-panel { overflow-wrap: anywhere; }
 .learning-section h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-ui); }
 .learning-section p, .learning-section ul, .learning-section ol, .learning-section dl { margin-block: 0 var(--space-2); }

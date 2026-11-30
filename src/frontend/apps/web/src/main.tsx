@@ -1,4 +1,4 @@
-import { I18nProvider, WorkspaceLayoutProvider, useWorkspace, useWorkspaceRegion } from "@hasm/ui";
+import { I18nProvider, WorkspaceLayoutProvider, createLocalPreferenceStore, useWorkspace, useWorkspaceRegion } from "@hasm/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
@@ -13,10 +13,13 @@ function E2EWorkspaceHook() {
   return null;
 }
 
+/** Interim device-local preference adapter (owner decision P1 will replace it with the server per-user store behind the same interface). */
+const preferences = createLocalPreferenceStore();
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <I18nProvider catalog={catalog} defaultLocale="ar">
-      <WorkspaceLayoutProvider>
+      <WorkspaceLayoutProvider preferences={preferences}>
         {import.meta.env.VITE_E2E_WORKSPACE === "1" && <E2EWorkspaceHook />}
         <App />
       </WorkspaceLayoutProvider>
