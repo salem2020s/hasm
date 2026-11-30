@@ -337,7 +337,7 @@ describe("fiscal calendar screen: creating a year", () => {
     await go("#/company/currencies");
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "البقاء في الصفحة" }));
-    expect(screen.getByLabelText(/اسم السنة/)).toHaveValue("FY 2026 draft");
+    expect(screen.getByLabelText(/اسم السنة/)).toHaveValue("سنة مالية 2026 draft");
   });
 });
 
