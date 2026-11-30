@@ -1,6 +1,6 @@
 # HASM Windows test upgrade: shortest safe procedure for the existing `vm-test` installation (2026-11-30)
 
-**Status: INTERNAL, UNSIGNED. MANUAL procedure.** It is the existing, reviewed procedure of `docs/WINDOWS-UPGRADE-PREVIEW.md` (sections 2 to 5) reduced to the commands your installation needs. It has **not** been executed by us on a real Windows 11 + PostgreSQL 18.6 installation. The guided PowerShell helper (`scripts/windows-preview/upgrade-hasm.ps1`, PR 329) is **not verified and must not be used for your data** until its hosted rehearsal has passed and you are told so.
+**Status: INTERNAL, UNSIGNED.** Two paths: the **guided helper** (section A, rehearsed on a hosted Windows runner, see below for exactly what that proves) and the **manual procedure** (sections 0 to 5 and Rollback), which is the reviewed procedure of `docs/WINDOWS-UPGRADE-PREVIEW.md` reduced to the commands your installation needs and remains the fallback. Neither has been executed by us on a real Windows 11 + PostgreSQL 18.6 installation.
 
 Nothing here regenerates keys, creates audit baselines, recreates users, creates a company, drops a database or touches the PostgreSQL instance on port 5432. Everything stays on the HASM instance on port **55432**.
 
@@ -18,6 +18,23 @@ If it throws, do not run any `Hasm.Admin` command: fix the environment (copy the
 Your environment (as you described it): Windows 11 `vm-test`, `C:\HASM-Preview`, PostgreSQL 18.6 HASM instance on 55432, API `https://localhost:7241`, company Al Noor Trading Company (base currency SYP).
 
 Placeholders you fill from your own installation (found as described): `<PGBIN>` PostgreSQL 18 `bin` folder; `<ADMIN_PG_USER>` the non-superuser CREATEDB account used at setup; `<BK>` a NEW backup folder on an NTFS drive other than the database drive; `<NEW>` the folder where you extract the new package; key/credential/checkpoint folders = the values of `Hasm__Audit__KeyDirectory`, `Hasm__Encryption__KeyDirectory`, the company credential folder, the checkpoint folder and the attachment folder in your launch script.
+
+## A. Guided helper (`upgrade-hasm.ps1`), the rehearsed path
+
+**What is proven (hosted rehearsal, workflow `windows-upgrade-rehearsal`, run 46497670314 on branch head 8ac693b7, all steps green):** on a hosted `windows-latest` runner with **PostgreSQL 17 on a throwaway port (not 18.6, not your VM, not your data)**, an installation created by an OLD package (commit 0e0943d9) with a company, base currency SYP, chart, fiscal year and one posted journal (seeded through the old API, administrator with TOTP) was upgraded to a newer package with `-Preflight`, `-Upgrade`, then rolled back with `-Rollback` (binaries only; correctly refuses to start the old API on migrated databases, exit 6) and `-Rollback -RestoreDatabases` (typed confirmation; a wrong confirmation is refused). Verified: same company/journal/accounts/fiscal years readable after upgrade AND after rollback, audit keys, encryption keys, company credentials and audit checkpoint files byte-identical, old-tool `audit-verify` exit 0, sign-in with password + the SAME TOTP secret works on the upgraded API, CORS single-value form converted to the list form (all origins kept), no secret in the transcript or console, port-5432 refusal and missing-administrator refusal exit 2.
+
+**What is NOT proven:** PostgreSQL 18.6, your VM, your real data; **an elevated shell without `-AllowElevatedApi`** (the rehearsal passes it; from your elevated shell the helper finishes files and databases, exits **5** with `api-start-deferred` and prints a `-StartApi` command to run from a NON-elevated shell: that deferred path and `-StartApi` were NOT run); interactive password prompts (the rehearsal supplied passwords through `HASM_UPGRADE_*` variables, `-NonInteractive`); Windows PowerShell 5.1 for the full flow (unit tests ran under 5.1 and 7, the rehearsal under PowerShell 7); the desktop installer over an old install on your VM.
+
+Steps (elevated PowerShell, from the extracted new package `<NEW>`; the same `<PGBIN>`, `<ADMIN_PG_USER>` as above; `<ROLE_PG_USER>` is the non-superuser CREATEROLE account of your setup; the helper reads port 55432 and every path from your launch script and never uses 5432):
+```
+cd <NEW>\scripts      # the helper is in the package: scripts\upgrade-hasm.ps1 and scripts\upgrade-helpers.ps1 (same folder)
+.\upgrade-hasm.ps1 -Preflight -PackageRoot <NEW> -InstallDir C:\HASM-Preview -PgBinDir "<PGBIN>" -PgAdminUser <ADMIN_PG_USER> -PgRoleAdminUser <ROLE_PG_USER>
+```
+It must exit **0** and change nothing (STOP RULE: any other exit code, stop and report the output; exit 2 means nothing was modified). Then, with the same arguments plus `-Upgrade` instead of `-Preflight`, it takes the backup (to `C:\HASM-Backup\upgrade-<stamp>`), proves the dumps restore on an isolated throwaway instance, migrates, switches the binaries, installs the desktop app and verifies. Exit **0** means done and verified. Exit **5** with the step `api-start-deferred` in `<backup>\upgrade-state.json` is the expected result from an elevated shell: run the printed `-StartApi` command from a NON-elevated PowerShell (not rehearsed), or start the API the manual way (section 5 step 1) and continue with section 5 steps 2 and 3. Passwords: supply them at the prompts (or `HASM_UPGRADE_PG_ADMIN_PASSWORD` / `HASM_UPGRADE_PG_ROLEADMIN_PASSWORD`); they are never arguments.
+
+Rollback: `.\upgrade-hasm.ps1 -Rollback -BackupDir C:\HASM-Backup\upgrade-<stamp> [-RestoreDatabases]` with the same `-PgBinDir/-PgAdminUser/-PgRoleAdminUser`. Without `-RestoreDatabases` only binaries and launch configuration are restored (exit 6: the old API is not started, because the databases are migrated). With `-RestoreDatabases` you must type the printed, sorted database names; the current databases are renamed `<name>_failed_<stamp>` (never dropped), the dumps and the checkpoint/key files are restored. If the helper stops with anything unexpected after `-Upgrade` started changing things, do not improvise: report the output and use Rollback (helper or manual).
+
+## Manual procedure (fallback)
 
 ## 0. Get and verify the new package
 
