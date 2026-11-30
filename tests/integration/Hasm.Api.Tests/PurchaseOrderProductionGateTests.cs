@@ -26,15 +26,17 @@ public class PurchaseOrderProductionGateTests(WebApplicationFactory<Program> fac
         var physical = factory.Services.GetRequiredService<ICommercialPhysicalEffectRegistry>();
         Assert.All(effective.Types, t => Assert.Null(physical.EffectOf(t)));                                  // an order has no stock effect (D-200)
         // 3.13-S3h (D-303): no production type declares a physical role (the activation condition of D-274 (7)); the composition is valid and the start-up check is registered
-        Assert.Empty(effective.Roles);
+        Assert.Equal([(PurchaseDocumentTypes.PurchaseOrder, PhysicalRole.None)], effective.Roles);
         Assert.All(effective.Types, t => Assert.Equal(PhysicalRole.None, effective.RoleOf(t)));
         Assert.Empty(CommercialComposition.Validate(effective, physical));
 
         var services = new ServiceCollection().AddHasmCommercial();
         var own = Assert.IsAssignableFrom<ICommercialDocumentTypeRegistry>(Assert.Single(services, d => d.ServiceType == typeof(ICommercialDocumentTypeRegistry)).ImplementationInstance);
         Assert.Equal(PurchaseDocumentTypes.PurchaseOrder, Assert.Single(own.Types));
-        Assert.Empty(own.Roles);
-        Assert.Contains(services, d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) && d.ImplementationFactory is not null);   // the F-5 start-up check
+        Assert.Equal([(PurchaseDocumentTypes.PurchaseOrder, PhysicalRole.None)], own.Roles);
+        var hosted = Assert.Single(services, d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) && d.ImplementationFactory is not null);   // the F-5 start-up check
+        using var provider = services.BuildServiceProvider();
+        Assert.IsType<CommercialCompositionCheck>(hosted.ImplementationFactory!(provider));
     }
 
     [Fact]
@@ -43,6 +45,8 @@ public class PurchaseOrderProductionGateTests(WebApplicationFactory<Program> fac
         var invoiceNoEffect = new CommercialDocumentTypeRegistry(["invoice"], null, null, [("invoice", PhysicalRole.ExecutesInDirectMode)]);
         var ex = await Assert.ThrowsAsync<CommercialCompositionException>(() => new CommercialCompositionCheck(invoiceNoEffect, new CommercialPhysicalEffectRegistry([])).StartAsync(CancellationToken.None));
         Assert.Equal(["executing_role_without_effect:invoice"], ex.Problems);
-        await new CommercialCompositionCheck(new CommercialDocumentTypeRegistry(["purchase_order"]), new CommercialPhysicalEffectRegistry([])).StartAsync(CancellationToken.None);
+        var undeclared = await Assert.ThrowsAsync<CommercialCompositionException>(() => new CommercialCompositionCheck(new CommercialDocumentTypeRegistry(["purchase_order"]), new CommercialPhysicalEffectRegistry([])).StartAsync(CancellationToken.None));
+        Assert.Equal(["role_not_declared:purchase_order"], undeclared.Problems);   // D-274 (7): omission is refused
+        await new CommercialCompositionCheck(new CommercialDocumentTypeRegistry(["purchase_order"], null, null, [("purchase_order", PhysicalRole.None)]), new CommercialPhysicalEffectRegistry([])).StartAsync(CancellationToken.None);
     }
 }

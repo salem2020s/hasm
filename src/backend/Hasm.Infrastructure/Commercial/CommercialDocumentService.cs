@@ -20,6 +20,7 @@ using PR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.PartyRole;
 using CC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency;
 using FP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalPeriod;
 using FY = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalYear;
+using LS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialLineSource;
 using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentApproval;
 using CDS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentSnapshot;
 using Role = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentRole;
@@ -69,6 +70,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation && ex.ConstraintName == CD.UqIdempotency) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "idempotency_race"); }   // a concurrent create with the same key won
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation && ex.ConstraintName is null && ex.MessageText.Contains("non-cancelled invoice with this document number", StringComparison.Ordinal)) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "duplicate_supplier_invoice_number"); }   // the purchase guard on a supplier change (migration 0046): a retry cannot succeed
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "concurrent_change"); }   // any other unique index (line number, event revision): a racing writer won, nothing was written
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation && ex.ConstraintName == LS.FkSourceLine) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "document_referenced_by_sources"); }   // race safety net of the pre-check (D-303, M-1)
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation) { return ConfigResult<T>.Invalid([FkField(ex.ConstraintName)]); }
         catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "concurrent_change"); }   // safety net: a lock cycle or serialization failure is a retryable conflict, never a 500
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "invariant_violation"); }   // a database guard refused a racing or inconsistent change: nothing was written
@@ -397,6 +399,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
                 }
                 if (await DocumentLinkService.HasLinksAsync(work.Connection, work.Transaction, cur.Id, ct)) throw new Abort(ConfigStatus.Conflict, "document_has_links");   // D-075: a linked document stays approved (a material edit would send it back to draft)
                 if (await DocumentLinkService.HasShortCloseAsync(work.Connection, work.Transaction, cur.Id, ct)) throw new Abort(ConfigStatus.Conflict, "document_short_closed");   // D-201: a document closed short stays approved as well
+                if (await IsReferencedBySourcesAsync(work.Connection, work.Transaction, cur.Id, ct)) throw new Abort(ConfigStatus.Conflict, "document_referenced_by_sources");   // D-303 (M-1): a draft names a line of this document as a source; the material edit would delete it
                 await ToDraftAsync(work, cur, CommercialEventKind.ReapprovalRequested, CommercialAuditEvents.ReapprovalRequested, actor, null, $"material edit of approved commercial document: re-approval required, number {cur.OfficialNumber} kept", ct);
                 working = cur with { Status = CommercialStatus.Draft, Revision = cur.Revision + 1 };
             }

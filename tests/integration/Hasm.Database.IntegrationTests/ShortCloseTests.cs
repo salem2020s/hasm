@@ -477,7 +477,7 @@ public class ShortCloseApiTests : ShortCloseTestBase
     {
         // the API with the test type registered as a document type but NOT as closable (the production composition registers no type at all, so nothing is closable there either)
         await StartApi(configure: b => b.ConfigureServices(s => s.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([CommercialTestType.Name],
-            [(CommercialTestType.Name, CommercialTestType.Name, CommercialLinkKind.Fulfils)]))));
+            [(CommercialTestType.Name, CommercialTestType.Name, CommercialLinkKind.Fulfils)], null, [(CommercialTestType.Name, PhysicalRole.None)]))));
         await ComposeAsync();
         await Fixtures();
         var (item, unit) = await NewItemAndUnit("SN1");

@@ -15,7 +15,7 @@ public static class CommercialSetup
     /// <summary>Production registers ONLY <c>purchase_order</c> (Phase 3.15 S2, D-287; it has no stock or ledger effect, no link pair and no short close, and every action needs the purchasing permissions that no preset holds). Every other type is registered only by the test composition, which replaces the registry (the last registration wins).</summary>
     public static IServiceCollection AddHasmCommercial(this IServiceCollection services)
     {
-        services.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder]));
+        services.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder], null, null, [(PurchaseDocumentTypes.PurchaseOrder, PhysicalRole.None)]));   // 3.13-S3h: role 0 declared explicitly (F-5); no production type may declare another role before D-274 (7) holds
         // 3.13-S3a: the physical track is NOT wired. Production registers no physical effect (no type has one) and the counting hook is the no-op until Phase 4.2 (D-215); the test composition may replace either (the last registration wins).
         services.AddSingleton<ICommercialPhysicalEffectRegistry>(new CommercialPhysicalEffectRegistry([]));
         services.AddSingleton<IPostedBusinessTransactionCounter>(new NoOpPostedBusinessTransactionCounter());

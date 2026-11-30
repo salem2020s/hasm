@@ -161,6 +161,14 @@ public sealed partial class CommercialDocumentService
         }
     }
 
+    /// <summary>True when a line of the document is named as a source by a stored draft source (D-303, review M-1): a material edit would delete the line, so it is refused with a stable code instead of the FK failing.</summary>
+    internal static async Task<bool> IsReferencedBySourcesAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid documentId, CancellationToken ct)
+    {
+        await using var q = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {LS.Table} s JOIN {CL.Table} sl ON sl.{CL.Id} = s.{LS.SourceLineId} WHERE sl.{CL.DocumentId} = @d)", conn, tx);
+        q.Parameters.AddWithValue("d", documentId);
+        return (bool)(await q.ExecuteScalarAsync(ct))!;
+    }
+
     /// <summary>Removes the stored sources of a draft (the replacement of its lines). The PostgreSQL guard allows it only while the target is a draft.</summary>
     private static async Task DeleteSourcesAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct)
     {

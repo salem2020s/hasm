@@ -239,4 +239,33 @@ public class ExecutionSourcesTests : ExecutionTestBase
         Assert.Equal(3m, changed.Lines[0].Sources![0].Quantity);
         Assert.Equal(1L, await SourceRows(approved.Id));
     }
+    [PostgresFact]
+    public async Task M3_a_source_of_another_branch_is_not_found_and_nothing_is_stored()
+    {
+        await Setup();
+        var order = await Approved(1, 0, (Item, Unit, 10m));
+        var branch2 = await NewBranchId("S3HB2");
+        var r = await Docs.CreateAsync(Admin.Id, Company.Id, Body(Delivery, 2, 4m, sources: Src(order, 1, 1m)) with { BranchId = branch2 });
+        Refused(r, "lines[0].sources[0].documentId", "source_not_found");   // another branch looks like not found: nothing is revealed
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {LS.Table}"));
+    }
+
+    [PostgresFact]
+    public async Task M1_a_material_edit_of_an_approved_document_that_a_draft_names_as_a_source_is_a_conflict_with_a_stable_code_and_changes_nothing()
+    {
+        await Setup();
+        var order = await Approved(1, 0, (Item, Unit, 10m));
+        var d = Ok(await Draft(Delivery, 2, 4m, sources: Src(order, 1, 2m)));
+        var edit = await Docs.UpdateAsync(Admin.Id, Company.Id, order.Id, order.Revision, Body(CommercialTestType.Name, 1, 9m));
+        Assert.Equal((ConfigStatus.Conflict, "document_referenced_by_sources"), (edit.Status, edit.Code));
+        var after = (await Docs.GetAsync(Company.Id, order.Id))!;
+        Assert.Equal((CommercialStatus.Approved, order.Revision, 10m), (after.Status, after.Revision, after.Lines[0].Quantity));
+        Assert.Equal(1L, await SourceRows(d.Id));
+        // a note-only edit is not material and stays allowed
+        Assert.Equal(CommercialStatus.Approved, Ok(await Docs.UpdateAsync(Admin.Id, Company.Id, order.Id, order.Revision, Body(CommercialTestType.Name, 1, 10m) with { Note = "n" })).Status);
+        // once the draft drops its source the material edit goes through
+        Ok(await Docs.UpdateAsync(Admin.Id, Company.Id, d.Id, d.Revision, Body(Delivery, 2, 4m)));
+        var cur = (await Docs.GetAsync(Company.Id, order.Id))!;
+        Assert.Equal(CommercialStatus.Draft, Ok(await Docs.UpdateAsync(Admin.Id, Company.Id, order.Id, cur.Revision, Body(CommercialTestType.Name, 1, 9m))).Status);
+    }
 }

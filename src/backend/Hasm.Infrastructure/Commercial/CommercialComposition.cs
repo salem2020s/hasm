@@ -3,11 +3,11 @@ namespace Hasm.Infrastructure.Commercial;
 /// <summary>
 /// Composition validation of the commercial registries (Phase 3.13 S3h, D-272 F-5, design 6.2). A type that should execute must be registered WITH its physical effect, and an effect must belong to a type that declares an executing role;
 /// otherwise a document approves silently with no movement (F-5) or a role-0 document moves stock (the role-0 event gap of D-274 (2), review L3). The application refuses to start on any problem (<see cref="Hasm.Infrastructure.Commercial.CommercialCompositionException"/>).
-/// Production registers one type, <c>purchase_order</c> (role 0), and no effect, so it is valid; no production type may declare a role other than 0 before the activation criteria (D-274 (7)) hold.
+/// Production registers one type, <c>purchase_order</c>, declared explicitly as role 0, and no effect, so it is valid; no production type may declare a role other than 0 before the activation criteria (D-274 (7)) hold.
 /// </summary>
 public static class CommercialComposition
 {
-    /// <summary>Stable problem codes, each followed by the offending type name: <c>role_out_of_range</c>, <c>role_for_unregistered_type</c>, <c>role_declared_twice</c>, <c>executing_role_without_effect</c> (roles 1 and 2), <c>return_role_without_effect</c> (role 3),
+    /// <summary>Stable problem codes, each followed by the offending type name: <c>role_not_declared</c> (a registered type with no declaration, even role 0), <c>role_out_of_range</c>, <c>role_for_unregistered_type</c>, <c>role_declared_twice</c>, <c>executing_role_without_effect</c> (roles 1 and 2), <c>return_role_without_effect</c> (role 3),
     /// <c>effect_for_unregistered_type</c>, <c>effect_for_role_0_type</c>, <c>effect_declared_twice</c>.</summary>
     public static IReadOnlyList<string> Validate(ICommercialDocumentTypeRegistry types, ICommercialPhysicalEffectRegistry effects)
     {
@@ -20,6 +20,7 @@ public static class CommercialComposition
         }
         foreach (var type in types.Types.Order(StringComparer.Ordinal))
         {
+            if (!types.Roles.Any(r => r.DocType == type)) problems.Add($"role_not_declared:{type}");   // D-274 (7): a registered type must declare its role (role 0 explicitly), never by omission
             var role = types.RoleOf(type);
             var hasEffect = effects.HasPhysicalEffect(type);
             if (role is PhysicalRole.ExecutesInDirectMode or PhysicalRole.ExecutesAlways && !hasEffect) problems.Add($"executing_role_without_effect:{type}");

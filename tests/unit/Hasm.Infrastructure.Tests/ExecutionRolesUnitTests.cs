@@ -13,7 +13,7 @@ public class ExecutionRolesUnitTests
     }
 
     private static CommercialDocumentTypeRegistry Reg(params (string, PhysicalRole)[] roles) =>
-        new(["quote", "invoice", "delivery", "return"], null, null, roles);
+        new(["quote", "invoice", "delivery", "return"], null, null, roles.Concat(new[] { "quote", "invoice", "delivery", "return" }.Where(t => roles.All(r => r.Item1 != t)).Select(t => (t, PhysicalRole.None))));   // every registered type declares its role (F-5, D-274 (7))
 
     private static CommercialPhysicalEffectRegistry Effects(params string[] types) => new(types.Select(t => (ICommercialPhysicalEffect)new Effect(t)));
 
@@ -26,6 +26,7 @@ public class ExecutionRolesUnitTests
         Assert.Equal(PhysicalRole.ExecutesInDirectMode, reg.RoleOf("invoice"));
         Assert.Equal(PhysicalRole.None, new CommercialDocumentTypeRegistry(["a"]).RoleOf("a"));   // the production registry shape: no role anywhere
         Assert.Empty(new CommercialDocumentTypeRegistry(["a"]).Roles);
+        Assert.Equal(["role_not_declared:a"], CommercialComposition.Validate(new CommercialDocumentTypeRegistry(["a"]), Effects()));   // ... but the composition refuses the omission
     }
 
     [Fact]
@@ -109,7 +110,7 @@ public class ExecutionRolesUnitTests
     [Fact]
     public void The_production_composition_is_valid_one_role_0_type_and_no_effect_and_every_problem_is_reported_at_once()
     {
-        Assert.Empty(CommercialComposition.Validate(new CommercialDocumentTypeRegistry(["purchase_order"]), new CommercialPhysicalEffectRegistry([])));
+        Assert.Empty(CommercialComposition.Validate(new CommercialDocumentTypeRegistry(["purchase_order"], null, null, [("purchase_order", PhysicalRole.None)]), new CommercialPhysicalEffectRegistry([])));
         var bad = Reg(("invoice", PhysicalRole.ExecutesInDirectMode), ("delivery", PhysicalRole.ExecutesAlways));
         Assert.Equal(2, CommercialComposition.Validate(bad, Effects()).Count);
     }

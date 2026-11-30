@@ -115,7 +115,7 @@ public class ExecutionIntegritySchemaDerivationTests
         Assert.NotNull(dir);
         // D-274: once a type has a role in CommercialTypeRole it keeps it for ever (append-only), so no production type with a physical role may be registered before S3h writes the roles at creation; the ONLY production type is the purchase order (3.15 S2, D-287), which has no physical effect and stays role 0 for ever
         var endpoints = File.ReadAllText(Path.Combine(dir!.FullName, "src", "backend", "Hasm.Api", "Company", "CommercialEndpoints.cs"));
-        Assert.Contains("new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder])", endpoints);
+        Assert.Contains("new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder], null, null, [(PurchaseDocumentTypes.PurchaseOrder, PhysicalRole.None)])", endpoints);   // D-303: role 0 declared explicitly, no other role
         // and the insert guard writes a type role only for a document with a role other than 0
         var body = Body(Sql(), CompanySchema.CommercialDocumentRole.FnTypeRole);
         Assert.Matches($@"IF NEW\.{CompanySchema.CommercialDocumentRole.PhysicalRole} <> 0 THEN\s+INSERT INTO {CompanySchema.CommercialTypeRole.Table}", body);
@@ -123,7 +123,7 @@ public class ExecutionIntegritySchemaDerivationTests
     }
 
     [Fact]
-    public void Only_the_named_wiring_files_read_or_write_the_execution_integrity_objects_and_production_registers_no_role_other_than_0()
+    public void Only_the_named_wiring_files_read_or_write_the_execution_integrity_objects()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
