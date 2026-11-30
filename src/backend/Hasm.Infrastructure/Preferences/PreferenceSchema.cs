@@ -12,17 +12,22 @@ public abstract record PrefSchema
     /// <summary>True when <paramref name="v"/> satisfies the schema. Invalid UTF-16 in a string or property name may throw (<see cref="InvalidOperationException"/>); the service maps that to invalid_value.</summary>
     public abstract bool IsValid(JsonElement v);
 
-    /// <summary>At most <paramref name="maxLen"/> characters, valid UTF-16 (no unpaired surrogate), no control, format (bidi override, zero-width), line or paragraph separator character. Arabic letters, digits and marks are kept.</summary>
+    /// <summary>
+    /// At most <paramref name="maxLen"/> characters (UTF-16 units), valid UTF-16 (no unpaired surrogate) and, judged per CODE POINT (so supplementary planes are covered too), none of: control, format (bidi override,
+    /// zero-width, tag characters), line or paragraph separator, private use, unassigned, noncharacter. Arabic letters, digits and marks and other letters and symbols (including an emoji pair) are kept.
+    /// </summary>
     internal static bool CleanText(string s, int maxLen)
     {
         if (s.Length > maxLen) return false;
-        for (var i = 0; i < s.Length; i++)
+        for (var i = 0; i < s.Length;)
         {
-            var ch = s[i];
-            if (char.IsHighSurrogate(ch)) { if (i + 1 >= s.Length || !char.IsLowSurrogate(s[i + 1])) return false; i++; continue; }
-            if (char.IsLowSurrogate(ch)) return false;
-            if (char.GetUnicodeCategory(ch) is System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format
-                or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator) return false;
+            if (!System.Text.Rune.TryGetRuneAt(s, i, out var r)) return false;                                        // unpaired surrogate
+            i += r.Utf16SequenceLength;
+            if (r.Value is >= 0xFDD0 and <= 0xFDEF || (r.Value & 0xFFFE) == 0xFFFE) return false;                    // noncharacters
+            if (System.Text.Rune.GetUnicodeCategory(r) is System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format
+                or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator
+                or System.Globalization.UnicodeCategory.PrivateUse or System.Globalization.UnicodeCategory.OtherNotAssigned
+                or System.Globalization.UnicodeCategory.Surrogate) return false;
         }
         return true;
     }
@@ -76,7 +81,7 @@ public sealed record PArray(PrefSchema Item, int MaxItems, bool Unique = false) 
         foreach (var e in v.EnumerateArray())
         {
             if (!Item.IsValid(e)) return false;
-            if (seen is not null && !seen.Add(e.GetRawText())) return false;
+            if (seen is not null && !seen.Add(e.ValueKind == JsonValueKind.String ? "s:" + e.GetString() : "r:" + e.GetRawText())) return false;   // strings by their DECODED value ("a" and "\u0061" are one item)
         }
         return true;
     }

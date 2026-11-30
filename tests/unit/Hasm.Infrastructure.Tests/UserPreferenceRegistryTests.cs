@@ -135,4 +135,33 @@ public class UserPreferenceRegistryTests
             Assert.False(ok, bad);
         }
     }
+
+    [Theory]
+    [InlineData("\\udb40\\udc01")] [InlineData("\\udb40\\udc20")] [InlineData("\\udb40\\udc7f")]      // U+E0001 and the tag characters
+    [InlineData("\\udb80\\udc00")] [InlineData("\\udbff\\udffd")]                                    // private use planes
+    [InlineData("\\ud83f\\udffe")] [InlineData("\\udbff\\udfff")] [InlineData("\\ufdd0")] [InlineData("\\uffff")]   // noncharacters
+    [InlineData("\\ud800\\udc00\\ud800")] [InlineData("\\ue000")] [InlineData("\\u0378")]            // trailing lone surrogate, BMP private use, unassigned
+    public void Supplementary_plane_format_private_use_unassigned_and_noncharacter_code_points_are_refused(string escape) =>
+        Assert.False(ValidOrThrows("filters", "{\"values\":{\"q\":\"ab" + escape + "cd\"}}"));
+
+    [Fact]
+    public void Letters_symbols_and_emoji_outside_the_bmp_are_kept()
+    {
+        Assert.True(Valid("filters", "{\"values\":{\"q\":\"\ud83d\ude00 \ud835\udc00 \ud800\udf30\"}}"));      // emoji, mathematical letter, Gothic letter
+        Assert.True(Valid("filters", "{\"values\":{\"q\":\"\u0645\u062d\u0645\u062f \u0661\u0662\"}}"));
+    }
+
+    [Fact]
+    public void Unique_arrays_compare_decoded_strings()
+    {
+        Assert.False(Valid("columns", "{\"visible\":[\"a\",\"\\u0061\"]}"));
+        Assert.False(Valid("columns", "{\"visible\":[\"ab\",\"a\\u0062\"]}"));
+        Assert.True(Valid("columns", "{\"visible\":[\"a\",\"b\\u0063\"]}"));
+    }
+
+    private static bool ValidOrThrows(string key, string json)
+    {
+        UserPreferenceRegistry.TryGet(key, out var d);
+        try { return d.Schema.IsValid(J(json)); } catch (InvalidOperationException) { return false; }
+    }
 }
