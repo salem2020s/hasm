@@ -26,6 +26,9 @@ interface Props {
 }
 
 const keyOf = (path: string[]) => path.join(">");
+const GRACE_MS = 400;
+/** Pointer devices that can hover (mouse, trackpad). Touch keeps tap-to-toggle. Without matchMedia (tests) hover is assumed. */
+const canHover = () => typeof window === "undefined" || typeof window.matchMedia !== "function" || window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
 /** Keys of the groups that contain the item `id` (its ancestors), so the group of the current route is open. */
 function ancestorKeys(list: MenuItem[], id: string | undefined, parent: string[] = []): string[] | null {
@@ -46,8 +49,9 @@ function ancestorKeys(list: MenuItem[], id: string | undefined, parent: string[]
  *
  * The vertical (sidebar) variant is an accordion (QA-10): groups expand INLINE and stay open until toggled (several can be open), so a long
  * menu can scroll inside its own container and nothing is clipped by it. The group that holds the current route is opened automatically.
- * The open state lives in component state only (kept while the menu stays mounted, i.e. for the session; never persisted). Hover does not
- * expand groups there. Up/Down walk every visible item; the arrow facing the content (mirrored in RTL) opens a group, the opposite one
+ * The open state lives in component state only (kept while the menu stays mounted, i.e. for the session; never persisted). Hover (D-027, on devices
+ * that can hover) expands a group inline after the hover-intent delay and never navigates; a hover-opened group closes when another group opens by hover,
+ * or after a short grace period once the pointer leaves the whole menu, never while it holds keyboard focus; a click on it keeps it open. Touch: tap toggles. Up/Down walk every visible item; the arrow facing the content (mirrored in RTL) opens a group, the opposite one
  * closes it; Escape inside a group closes it and returns to the group button.
  */
 export function CascadingMenu({ items, label, onSelect, currentId, hoverDelayMs = 150, orientation = "horizontal" }: Props) {
@@ -56,6 +60,11 @@ export function CascadingMenu({ items, label, onSelect, currentId, hoverDelayMs 
   const [openPath, setOpenPath] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(vertical ? ancestorKeys(items, currentId) ?? [] : []));
   const baseId = useId();
+  const hoverOpened = useRef(new Set<string>());   // groups opened by hover and not yet pinned by a click / the current route
+  const expandedRef = useRef(expanded);
+  expandedRef.current = expanded;
+  const grace = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearGrace = () => { if (grace.current) clearTimeout(grace.current); grace.current = null; };
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const root = useRef<HTMLUListElement>(null);
 
@@ -63,16 +72,35 @@ export function CascadingMenu({ items, label, onSelect, currentId, hoverDelayMs 
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
   };
-  useEffect(() => clearTimer, []);
+  useEffect(() => () => { clearTimer(); clearGrace(); }, []);
 
   // The group of the current route is always open (also after navigating by link, Back, or choosing from the page).
   useEffect(() => {
     if (!vertical) return;
     const keys = ancestorKeys(items, currentId);
-    if (keys?.length) setExpanded((cur) => (keys.every((k) => cur.has(k)) ? cur : new Set([...cur, ...keys])));
+    if (keys?.length) {
+      keys.forEach((k) => hoverOpened.current.delete(k));   // the current route's group stays open
+      setExpanded((cur) => (keys.every((k) => cur.has(k)) ? cur : new Set([...cur, ...keys])));
+    }
   }, [vertical, items, currentId]);
 
-  const toggle = (key: string, open: boolean) => setExpanded((cur) => { const next = new Set(cur); if (open) next.add(key); else next.delete(key); return next; });
+  const toggle = (key: string, open: boolean) => { hoverOpened.current.delete(key); setExpanded((cur) => { const next = new Set(cur); if (open) next.add(key); else next.delete(key); return next; }); };
+
+  const holdsFocus = (key: string) => !!document.getElementById(listId(key.split(">")))?.contains(document.activeElement);
+  /** Closes the hover-opened groups (except `keep` and any that hold keyboard focus). */
+  const closeHoverOpened = (keep: string[] = []) => {
+    const drop = [...hoverOpened.current].filter((k) => !keep.includes(k) && !holdsFocus(k));
+    if (drop.length === 0) return;
+    drop.forEach((k) => hoverOpened.current.delete(k));
+    setExpanded((cur) => { const next = new Set(cur); drop.forEach((k) => next.delete(k)); return next; });
+  };
+  const hoverOpen = (path: string[]) => {
+    const key = keyOf(path);
+    closeHoverOpened(path.map((_, i) => keyOf(path.slice(0, i + 1))));
+    if (expandedRef.current.has(key)) return;
+    hoverOpened.current.add(key);
+    setExpanded((cur) => new Set([...cur, key]));
+  };
 
   // Clicking or focusing elsewhere closes the flyout menu (the sidebar accordion stays as the user left it).
   useEffect(() => {
@@ -88,16 +116,19 @@ export function CascadingMenu({ items, label, onSelect, currentId, hoverDelayMs 
     };
   }, [vertical]);
 
+  const hoverOpenRef = useRef(hoverOpen);
+  hoverOpenRef.current = hoverOpen;
   const expandLater = useCallback((path: string[]) => {
     clearTimer();
-    timer.current = setTimeout(() => setOpenPath(path), hoverDelayMs);
-  }, [hoverDelayMs]);
+    timer.current = setTimeout(() => (vertical ? hoverOpenRef.current(path) : setOpenPath(path)), hoverDelayMs);
+  }, [hoverDelayMs, vertical]);
 
   const choose = (item: MenuItem, path: string[]) => {
     if (item.disabled) return;
     clearTimer();
     if (item.children?.length && vertical) {
-      toggle(keyOf(path), !expanded.has(keyOf(path)));
+      const key = keyOf(path);
+      toggle(key, hoverOpened.current.has(key) ? true : !expanded.has(key));   // a click on a hover-opened group keeps it open (pins it)
     } else if (item.children?.length) {
       setOpenPath((cur) => (cur.join("/") === path.join("/") ? path.slice(0, -1) : path)); // click toggles
     } else {
@@ -195,8 +226,8 @@ export function CascadingMenu({ items, label, onSelect, currentId, hoverDelayMs 
             key={item.id}
             role="none"
             className="menu-entry"
-            onMouseEnter={() => !vertical && hasChildren && !item.disabled && expandLater(path)}
-            onMouseLeave={() => { if (vertical) return; clearTimer(); if (open) expandLater(parent); }}
+            onMouseEnter={() => hasChildren && !item.disabled && (!vertical || canHover()) && expandLater(path)}
+            onMouseLeave={() => { clearTimer(); if (!vertical && open) expandLater(parent); }}
           >
             <button
               type="button"
@@ -224,5 +255,5 @@ export function CascadingMenu({ items, label, onSelect, currentId, hoverDelayMs 
     </ul>
   );
 
-  return <nav className={vertical ? "cascading-menu cascading-menu-vertical" : "cascading-menu"} onMouseLeave={clearTimer}>{renderList(items, [], true)}</nav>;
+  return <nav className={vertical ? "cascading-menu cascading-menu-vertical" : "cascading-menu"} onMouseEnter={() => clearGrace()} onMouseLeave={() => { clearTimer(); if (vertical) { clearGrace(); grace.current = setTimeout(() => closeHoverOpened(), GRACE_MS); } }}>{renderList(items, [], true)}</nav>;
 }

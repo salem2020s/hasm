@@ -122,11 +122,9 @@ describe("CascadingMenu vertical accordion (QA-10)", () => {
   beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); });   // requestAnimationFrame (focus after opening) is driven explicitly below
   afterEach(() => vi.useRealTimers());
 
-  it("hover never expands a group; a click toggles it and aria-expanded / aria-controls follow the state", () => {
+  it("a click toggles a group and aria-expanded / aria-controls follow the state", () => {
     mount();
     const company = screen.getByRole("menuitem", { name: "Company" });
-    fireEvent.mouseEnter(company.closest("li")!);
-    expect(screen.queryByRole("menuitem", { name: "Profile" })).toBeNull();
     expect(company).toHaveAttribute("aria-expanded", "false");
     expect(company).not.toHaveAttribute("aria-controls");
     fireEvent.click(company);
@@ -135,6 +133,74 @@ describe("CascadingMenu vertical accordion (QA-10)", () => {
     fireEvent.click(company);
     expect(screen.queryByRole("menuitem", { name: "Profile" })).toBeNull();
     expect(company).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("hover (D-027): after a short delay it expands the group INLINE, never navigates, and a click on the hovered group keeps it open", () => {
+    const { onSelect } = mount({ hoverDelayMs: 50 });
+    const company = screen.getByRole("menuitem", { name: "Company" });
+    fireEvent.mouseEnter(company.closest("li")!);
+    expect(screen.queryByRole("menuitem", { name: "Profile" })).toBeNull();      // hover-intent delay
+    act(() => { vi.advanceTimersByTime(60); });
+    expect(company).toHaveAttribute("aria-expanded", "true");
+    const profile = screen.getByRole("menuitem", { name: "Profile" });
+    fireEvent.mouseEnter(profile.closest("li")!); fireEvent.mouseOver(profile);
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(company);                                                    // pins the hover-opened group
+    expect(company).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(profile);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "/p" }));
+    expect(company).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("hover: passing over a group without resting on it opens nothing; opening another group closes the previous hover-opened one", () => {
+    mount({ hoverDelayMs: 50 });
+    const acc = screen.getByRole("menuitem", { name: "Accounting" });
+    const company = screen.getByRole("menuitem", { name: "Company" });
+    fireEvent.mouseEnter(acc.closest("li")!); fireEvent.mouseLeave(acc.closest("li")!);
+    act(() => { vi.advanceTimersByTime(80); });
+    expect(acc).toHaveAttribute("aria-expanded", "false");
+    fireEvent.mouseEnter(acc.closest("li")!); act(() => { vi.advanceTimersByTime(60); });
+    expect(acc).toHaveAttribute("aria-expanded", "true");
+    fireEvent.mouseLeave(acc.closest("li")!);
+    fireEvent.mouseEnter(company.closest("li")!); act(() => { vi.advanceTimersByTime(60); });
+    expect(company).toHaveAttribute("aria-expanded", "true");
+    expect(acc).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("hover: leaving the whole menu does not collapse at once, only after a grace period, and never a group holding keyboard focus or a clicked/current group", () => {
+    mount({ hoverDelayMs: 50, currentId: "/s" });                                // Company is the current-route group
+    const acc = screen.getByRole("menuitem", { name: "Accounting" });
+    const nav = screen.getByRole("navigation");
+    fireEvent.mouseEnter(acc.closest("li")!); act(() => { vi.advanceTimersByTime(60); });
+    expect(acc).toHaveAttribute("aria-expanded", "true");
+    fireEvent.mouseLeave(nav);
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(acc).toHaveAttribute("aria-expanded", "true");                        // still inside the grace period
+    fireEvent.mouseEnter(nav);                                                   // coming back cancels the collapse
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(acc).toHaveAttribute("aria-expanded", "true");
+    screen.getByRole("menuitem", { name: "Journal" }).focus();                   // keyboard focus inside the group
+    fireEvent.mouseLeave(nav);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(acc).toHaveAttribute("aria-expanded", "true");
+    screen.getByRole("menuitem", { name: "Home" }).focus();
+    fireEvent.mouseLeave(nav);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(acc).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("menuitem", { name: "Company" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("touch devices (no hover) keep tap-to-toggle: mouseenter expands nothing", () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false, onchange: null })) as typeof window.matchMedia;
+    try {
+      mount({ hoverDelayMs: 50 });
+      const company = screen.getByRole("menuitem", { name: "Company" });
+      fireEvent.mouseEnter(company.closest("li")!); act(() => { vi.advanceTimersByTime(100); });
+      expect(company).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(company);
+      expect(company).toHaveAttribute("aria-expanded", "true");
+    } finally { window.matchMedia = original; }
   });
 
   it("several groups stay open at once and choosing a leaf does not collapse anything", () => {

@@ -117,6 +117,22 @@ test.describe("sidebar menu (QA-10)", () => {
     expect(await menu.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   });
 
+  test("hover (D-027): hovering a group header expands it inline and never navigates; it collapses after a grace period once the pointer leaves the menu", async ({ page }) => {
+    await signedIn(page, "en");
+    const group = page.getByRole("menuitem", { name: E("nav.company") });
+    await group.hover();
+    await expect(group).toHaveAttribute("aria-expanded", "true");
+    expect(await page.evaluate(() => window.location.hash)).toBe("");
+    await page.mouse.move(700, 300);                                          // out of the menu
+    await expect(group).toHaveAttribute("aria-expanded", "false", { timeout: 3000 });
+    await group.hover();
+    await expect(group).toHaveAttribute("aria-expanded", "true");
+    await group.click();                                                      // a click on the hovered group keeps it open
+    await page.mouse.move(700, 300);
+    await page.waitForTimeout(800);
+    await expect(group).toHaveAttribute("aria-expanded", "true");
+  });
+
   test("keyboard: Enter opens the group, the focused group button has aria-expanded, Escape inside closes it and returns to the button", async ({ page }) => {
     await signedIn(page, "en");
     const group = page.getByRole("menuitem", { name: E("nav.company") });

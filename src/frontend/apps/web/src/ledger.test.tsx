@@ -641,7 +641,7 @@ describe("navigation to the ledger screens", () => {
   it("shows the accounting group with the journal and reports by permission, and keeps the placeholder otherwise", async () => {
     renderApp(signedIn({}, [...base, "company.journal.view", "company.ledgerreports.view"]));
     await screen.findByTestId("company-name");
-    await userEvent.click(screen.getByRole("menuitem", { name: new RegExp(A("nav.accounting")) }));
+    await userEvent.hover(screen.getByRole("menuitem", { name: new RegExp(A("nav.accounting")) }));
     expect(await screen.findByRole("menuitem", { name: A("nav.journal") })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: A("nav.gl_reports") })).toBeInTheDocument();
   });
@@ -656,7 +656,7 @@ describe("navigation to the ledger screens", () => {
   it("lists the company configuration screens by their own permissions", async () => {
     renderApp(signedIn({}, [...base, "company.numbering.view", "company.exchangerates.view", "company.costcenters.view", "company.approvalpolicies.view"]));
     await screen.findByTestId("company-name");
-    await userEvent.click(screen.getByRole("menuitem", { name: /إدارة الشركة/ }));
+    await userEvent.hover(screen.getByRole("menuitem", { name: /إدارة الشركة/ }));
     for (const k of ["nav.numbering", "nav.exchange_rates", "nav.cost_centers", "nav.approval_policies"]) expect(await screen.findByRole("menuitem", { name: A(k) })).toBeInTheDocument();
   });
 });
