@@ -401,11 +401,14 @@ describe("fiscal years and periods (QA-15): several years", () => {
     await go("#/company/fiscal-years");
     const legend = await screen.findByTestId("fiscal-legend");
     expect(legend).toHaveTextContent("إعادة الفتح الاستثنائية");
+    expect(legend).toHaveTextContent("ليس مقدّم الطلب ولا من أقفل");
     expect(legend).toHaveTextContent("لا يُرحّل إلى الفترة أي قيد");
     await userEvent.click(screen.getByRole("button", { name: /English/ }));
     await waitFor(() => expect(screen.getByTestId("fiscal-legend")).toHaveTextContent("Exceptional reopening"));
     expect(screen.getByTestId("fiscal-legend")).toHaveTextContent("Final close: nothing can be posted");
     expect(screen.getByTestId("fiscal-legend")).toHaveTextContent("Soft close: only users with a special permission");
+    expect(screen.getByTestId("fiscal-legend")).toHaveTextContent("neither the requester nor the user who closed it");
+    expect(screen.getByTestId("fiscal-legend")).toHaveTextContent("returns to Soft closed");
     expect(document.documentElement.dir).toBe("ltr");
     expect(screen.getByTestId("year-summary-FY2026")).toHaveTextContent("1 open, 1 soft closed, 1 final closed");
   });
@@ -416,8 +419,28 @@ describe("fiscal years and periods (QA-15): several years", () => {
     await screen.findByTestId("year-FY2026");
     await userEvent.click(screen.getByRole("button", { name: "سنة مالية جديدة" }));
     await userEvent.type(screen.getByLabelText(/اسم السنة/), " draft");
+    const input = screen.getByLabelText(/اسم السنة/);
     await userEvent.click(screen.getByRole("button", { name: /FY2026/, expanded: true }));
-    expect(screen.getByLabelText(/اسم السنة/)).toHaveValue("سنة مالية 2028 draft");
+    await userEvent.click(within(screen.getByTestId("fiscal-jump")).getByRole("button", { name: "طي الكل" }));
+    expect(screen.getByLabelText(/اسم السنة/)).toBe(input);   // the very same element: the form was not remounted
+    expect(input).toHaveValue("سنة مالية 2028 draft");
+  });
+
+  it("opening the close-year action keeps the year expanded; the jump list has one accessible label", async () => {
+    render(vi.fn().mockResolvedValue(response([year(), y2])), { closeFiscalYear: vi.fn().mockResolvedValue({}) });
+    await go("#/company/fiscal-years");
+    await screen.findByTestId("year-FY2026");
+    await userEvent.click(within(screen.getByTestId("year-FY2026")).getByRole("button", { name: "إقفال السنة" }));
+    expect(screen.getByTestId("year-body-FY2026")).toBeVisible();
+    expect(screen.queryByText("الانتقال إلى سنة مالية")).toBeNull();   // not repeated as visible text
+    expect(screen.getByRole("navigation", { name: "الانتقال إلى سنة مالية" })).toBeInTheDocument();
+  });
+
+  it("mirrors the collapsed arrow in right-to-left", async () => {
+    many();
+    await go("#/company/fiscal-years");
+    await screen.findByTestId("year-FY2026");
+    expect(document.querySelector(".fiscal-toggle .fiscal-arrow")).not.toBeNull();
   });
 
   it("a single year has no jump list", async () => {

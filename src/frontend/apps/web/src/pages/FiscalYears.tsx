@@ -150,8 +150,7 @@ export function FiscalYearsPage() {
       )}
       {data.years.length > 1 && (
         <nav aria-label={t("fiscal.jump_label")} className="fiscal-jump" data-testid="fiscal-jump">
-          <span className="hint">{t("fiscal.jump_label")}</span>
-          <ul>
+                    <ul>
             {data.years.map((y) => (
               <li key={y.id}>
                 <button type="button" onClick={() => jumpTo(y)}>
@@ -172,7 +171,7 @@ export function FiscalYearsPage() {
         <section key={y.id} data-testid={`year-${y.name}`} className="card fiscal-year" aria-labelledby={`fy-title-${y.id}`}>
           <h2 id={`fy-title-${y.id}`} className="card-title">
             <button type="button" id={`fy-toggle-${y.id}`} className="fiscal-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setExpandedOverride((o) => ({ ...o, [y.id]: !open }))}>
-              <span aria-hidden="true">{open ? "▾" : "▸"}</span> <bdi>{y.name}</bdi>
+              <span aria-hidden="true" className={`fiscal-arrow${open ? "" : " collapsed"}`}>{open ? "▾" : "▸"}</span> <bdi>{y.name}</bdi>
             </button>{" "}
             <span className={`chip ${y.closed ? "chip-off" : "chip-ok"}`} data-testid={`year-status-${y.name}`}>{y.closed ? t("fiscal.year_closed") : t("fiscal.year_open")}</span>
           </h2>
@@ -186,8 +185,8 @@ export function FiscalYearsPage() {
               <span className="hint"><bdi dir="ltr">{t("fiscal.time_zone", { zone: y.timeZone })}</bdi></span>
             </p>
             <div className="actions">
-              {can.closeYear && !y.closed && <button type="button" disabled={busy} onClick={() => setDialog({ kind: "year", year: y })}>{t("fiscal.close_year")}</button>}
-              {can.requestReopen && y.closed && <button type="button" disabled={busy} onClick={() => setDialog({ kind: "request-year", year: y })}>{t("fiscal.request_reopen")}</button>}
+              {can.closeYear && !y.closed && <button type="button" disabled={busy} onClick={() => { setExpandedOverride((o) => ({ ...o, [y.id]: true })); setDialog({ kind: "year", year: y }); }}>{t("fiscal.close_year")}</button>}
+              {can.requestReopen && y.closed && <button type="button" disabled={busy} onClick={() => { setExpandedOverride((o) => ({ ...o, [y.id]: true })); setDialog({ kind: "request-year", year: y }); }}>{t("fiscal.request_reopen")}</button>}
             </div>
             <div className="table-wrap">
               <table className="data-table fiscal-periods">
