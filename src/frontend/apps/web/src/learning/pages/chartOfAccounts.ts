@@ -23,12 +23,14 @@ export const chartOfAccountsAssistance: PageAssistance = {
   how: {
     ar: [
       "افتح الشجرة وابحث عن الحساب الأب المناسب.",
-      "أضف حساباً تحته وأدخل الاسم. الرمز: إن كان «تعيين الرمز تلقائياً» مفعّلاً في إعدادات الدليل يُولَّد من الحساب الرئيسي عند الحفظ، وإلا فأدخله يدوياً (لا يتكرر).",
+      "أضف حساباً تحته وأدخل الاسم.",
+      "الرمز: خيار «تعيين الرمز تلقائياً» في نموذج الإنشاء يُولِّده من الحساب الرئيسي عند الحفظ (وقيمته الافتراضية من إعدادات الدليل)، ويمكنك دائماً إدخال الرمز يدوياً (لا يتكرر).",
       "استخدم حساب «رئيسي (مجموعة)» لتنظيم الفروع، والحسابات «الفرعية (القابلة للترحيل)» النشطة لتسجيل القيود.",
     ],
     en: [
       "Open the tree and find the right parent account.",
-      "Add an account under it and enter the name. Code: if \"Assign the code automatically\" is on in the chart settings it is generated from the parent when you save; otherwise type it manually (codes cannot repeat).",
+      "Add an account under it and enter the name.",
+      "Code: the \"Assign the code automatically\" option on the create form generates it from the parent when you save (its default comes from the chart settings), and you can always type the code manually (codes cannot repeat).",
       "Use Group accounts to organize branches of the tree and active Postable accounts to record entries.",
     ],
   },

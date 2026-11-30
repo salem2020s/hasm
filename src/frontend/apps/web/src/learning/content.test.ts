@@ -162,15 +162,21 @@ describe("glossary", () => {
   });
 });
 
-/** Education-product vocabulary (D-285): plural and Arabic forms included. Legitimate accounting words (exam-free: "examine an entry", "course of business", "training" of nothing) are not matched. */
-export const EXCLUDED_TERMS = /\b(academy|academies|courses?|curricul\w*|exams?|examinations?|quizz?e?s?|certificat\w*|sandbox\w*|simulat\w*|students?|instructors?|lessons?|training|tutorials?)\b|أكاديمية|دورة تدريبية|دورات تدريبية|منهج دراسي|امتحان|اختبار(?:ات)? تعليمي\w*|طالب|طلاب|مدرب|شهادة تدريب\w*|بيئة تجريبية|محاكاة/i;
+/**
+ * Education-product vocabulary (D-285), matched as whole words or phrases only (English plurals included; Arabic with Unicode-aware
+ * boundaries and the common one-letter/"ال" prefixes, never as a substring of another word). Ordinary text such as "ordinary course of
+ * business", "training room" or "المطالبات" (claims) is NOT matched.
+ */
+const AR = String.raw`(?<![\p{L}\p{M}])(?:[وبفك]?(?:ال)?|لل|ل)(?:أكاديمية|امتحان(?:ات)?|طالب|طلاب|طلبة|مدرب(?:ون|ين)?|محاكاة|منهج دراسي|دورة تدريبية|دورات تدريبية|اختبارات تعليمية|شهادات التدريب|بيئة تجريبية|تتبع التقدم)(?![\p{L}\p{M}])`;
+export const EXCLUDED_TERMS = new RegExp(
+  String.raw`\b(?:academy|academies|curricul(?:um|a)|exams?|examinations?|quizz?(?:es)?|certifications?|students?|instructors?|courses|progress tracking|training (?:courses?|sandbox|simulations?)|learning management|simulation environment|sandbox)\b|` + AR, "iu");
 const MARKUP = /<\/?[a-z][^>]*>|&[a-z]+;|&#\d+;|javascript:/i;
 const OFFLINE_FORBIDDEN = /\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|dangerouslySetInnerHTML|localStorage|sessionStorage|indexedDB|https?:\/\/|\bimport\s*\(|\brequire\s*\(|\beval\s*\(|new Function/;
 
 describe("excluded-vocabulary and offline detectors", () => {
   it("catches plurals, Arabic forms and dynamic imports; ignores legitimate accounting text", () => {
-    for (const bad of ["exams", "training courses", "Academy", "quizzes", "student progress", "sandbox", "أكاديمية", "امتحان", "دورات تدريبية"]) expect(EXCLUDED_TERMS.test(bad), bad).toBe(true);
-    for (const good of ["Rent expenses", "Debit and credit", "of course the entry balances is not used", "Trial balance", "قيد مرحَّل", "مصروف الإيجار"]) expect(EXCLUDED_TERMS.test(good) && !/of course/.test(good), good).toBe(false);
+    for (const bad of ["exams", "training courses", "Academy", "quizzes", "student progress", "sandbox", "progress tracking", "أكاديمية", "امتحان", "دورات تدريبية", "الطلاب", "للطالب", "بيئة تجريبية"]) expect(EXCLUDED_TERMS.test(bad), bad).toBe(true);
+    for (const good of ["Rent expenses", "Debit and credit", "ordinary course of business", "training room", "claims", "Trial balance", "المطالبات", "قيد مرحَّل", "مصروف الإيجار", "تدريب الموظفين", "اختبار الرصيد"]) expect(EXCLUDED_TERMS.test(good), good).toBe(false);
     expect(OFFLINE_FORBIDDEN.test('const m = await import("./x")')).toBe(true);
     expect(OFFLINE_FORBIDDEN.test('import { a } from "./x";')).toBe(false);
     expect(MARKUP.test("<b>x</b>")).toBe(true);
