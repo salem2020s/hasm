@@ -39,7 +39,7 @@ describe("fiscal calendar screen: list and honesty about close checks", () => {
   it("lists years with their periods, states and the not-implemented close-check notice", async () => {
     render(vi.fn().mockResolvedValue(response([year()])));
     await go("#/company/fiscal-years");
-    expect(await screen.findByRole("heading", { name: "التقويم المالي", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "السنوات والفترات المالية", level: 1 })).toBeInTheDocument();
     const y = screen.getByTestId("year-FY2026");
     expect(within(y).getAllByText("مفتوحة", { selector: ".chip" })).toHaveLength(2);   // the year and its open period
     expect(within(y).getByText("فترات شهرية")).toBeInTheDocument();
@@ -348,12 +348,105 @@ describe("fiscal calendar screen: languages", () => {
     await screen.findByTestId("year-FY2026");
     expect(document.documentElement.dir).toBe("rtl");
     await userEvent.click(screen.getByRole("button", { name: /English/ }));
-    expect(await screen.findByRole("heading", { name: "Fiscal calendar", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Fiscal Years and Periods", level: 1 })).toBeInTheDocument();
     expect(document.documentElement.dir).toBe("ltr");
     expect(within(screen.getByTestId("period-FY2026-2")).getByText("Soft closed")).toBeInTheDocument();
     expect(within(screen.getByTestId("period-FY2026-3")).getByText("Final closed")).toBeInTheDocument();
     expect(screen.getByTestId("checks-not-available")).toHaveTextContent("not an accounting verification");
     await userEvent.click(screen.getByRole("button", { name: "New fiscal year" }));
     expect(screen.getByLabelText(/Year name/)).toBeInTheDocument();
+  });
+});
+
+describe("fiscal years and periods (QA-15): several years", () => {
+  const y2 = year({ id: "y2", name: "FY2027", startDate: "2027-01-01", endDate: "2027-12-31", periodType: "quarterly" }, [period(1, "open", { id: "q1", yearId: "y2", startDate: "2027-01-01", endDate: "2027-03-31" })]);
+  const y0 = year({ id: "y0", name: "FY2025", startDate: "2025-01-01", endDate: "2025-12-31", closed: true }, [period(1, "final_closed", { id: "o1", yearId: "y0", startDate: "2025-01-01", endDate: "2025-01-31" })]);
+  const many = () => render(vi.fn().mockResolvedValue(response([year(), y2, y0])));
+
+  it("shows year status, a period summary and the company date format; closed years start collapsed", async () => {
+    many();
+    await go("#/company/fiscal-years");
+    await screen.findByTestId("year-FY2026");
+    expect(screen.getByTestId("year-status-FY2026")).toHaveTextContent("مفتوحة");
+    expect(screen.getByTestId("year-status-FY2025")).toHaveTextContent("مقفلة");
+    expect(screen.getByTestId("year-summary-FY2026")).toHaveTextContent("1 مفتوحة، 1 مقفلة مؤقتاً، 1 مقفلة نهائياً");
+    expect(screen.getByTestId("year-summary-FY2026")).toHaveTextContent("2026-01-01");
+    expect(screen.getByRole("button", { name: /FY2025/, expanded: false })).toBeInTheDocument();
+    expect(screen.getByTestId("year-body-FY2025")).not.toBeVisible();
+    expect(screen.getByTestId("year-body-FY2027")).toBeVisible();
+  });
+
+  it("collapses and expands a year with the keyboard, and the jump list expands and focuses a year", async () => {
+    many();
+    await go("#/company/fiscal-years");
+    await screen.findByTestId("year-FY2026");
+    const toggle = screen.getByRole("button", { name: /FY2026/, expanded: true });
+    toggle.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByTestId("year-body-FY2026")).not.toBeVisible();
+    await userEvent.keyboard(" ");
+    expect(screen.getByTestId("year-body-FY2026")).toBeVisible();
+    const jump = within(screen.getByTestId("fiscal-jump"));
+    await userEvent.click(jump.getByRole("button", { name: /FY2025/ }));
+    await waitFor(() => expect(screen.getByTestId("year-body-FY2025")).toBeVisible());
+    await waitFor(() => expect(document.activeElement).toBe(document.getElementById("fy-toggle-y0")));
+    await userEvent.click(jump.getByRole("button", { name: "طي الكل" }));
+    expect(screen.getByTestId("year-body-FY2027")).not.toBeVisible();
+    await userEvent.click(jump.getByRole("button", { name: "توسيع الكل" }));
+    expect(screen.getByTestId("year-body-FY2027")).toBeVisible();
+  });
+
+  it("distinguishes soft close, final close and exceptional reopening in the legend, in Arabic and English", async () => {
+    many();
+    await go("#/company/fiscal-years");
+    const legend = await screen.findByTestId("fiscal-legend");
+    expect(legend).toHaveTextContent("إعادة الفتح الاستثنائية");
+    expect(legend).toHaveTextContent("ليس مقدّم الطلب ولا من أقفل");
+    expect(legend).toHaveTextContent("لا يُرحّل إلى الفترة أي قيد");
+    await userEvent.click(screen.getByRole("button", { name: /English/ }));
+    await waitFor(() => expect(screen.getByTestId("fiscal-legend")).toHaveTextContent("Exceptional reopening"));
+    expect(screen.getByTestId("fiscal-legend")).toHaveTextContent("Final close: nothing can be posted");
+    expect(screen.getByTestId("fiscal-legend")).toHaveTextContent("Soft close: only users with a special permission");
+    expect(screen.getByTestId("fiscal-legend")).toHaveTextContent("neither the requester nor the user who closed it");
+    expect(screen.getByTestId("fiscal-legend")).toHaveTextContent("returns to Soft closed");
+    expect(document.documentElement.dir).toBe("ltr");
+    expect(screen.getByTestId("year-summary-FY2026")).toHaveTextContent("1 open, 1 soft closed, 1 final closed");
+  });
+
+  it("collapsing a year keeps the new-year form input", async () => {
+    many();
+    await go("#/company/fiscal-years");
+    await screen.findByTestId("year-FY2026");
+    await userEvent.click(screen.getByRole("button", { name: "سنة مالية جديدة" }));
+    await userEvent.type(screen.getByLabelText(/اسم السنة/), " draft");
+    const input = screen.getByLabelText(/اسم السنة/);
+    await userEvent.click(screen.getByRole("button", { name: /FY2026/, expanded: true }));
+    await userEvent.click(within(screen.getByTestId("fiscal-jump")).getByRole("button", { name: "طي الكل" }));
+    expect(screen.getByLabelText(/اسم السنة/)).toBe(input);   // the very same element: the form was not remounted
+    expect(input).toHaveValue("سنة مالية 2028 draft");
+  });
+
+  it("opening the close-year action keeps the year expanded; the jump list has one accessible label", async () => {
+    render(vi.fn().mockResolvedValue(response([year(), y2])), { closeFiscalYear: vi.fn().mockResolvedValue({}) });
+    await go("#/company/fiscal-years");
+    await screen.findByTestId("year-FY2026");
+    await userEvent.click(within(screen.getByTestId("year-FY2026")).getByRole("button", { name: "إقفال السنة" }));
+    expect(screen.getByTestId("year-body-FY2026")).toBeVisible();
+    expect(screen.queryByText("الانتقال إلى سنة مالية")).toBeNull();   // not repeated as visible text
+    expect(screen.getByRole("navigation", { name: "الانتقال إلى سنة مالية" })).toBeInTheDocument();
+  });
+
+  it("mirrors the collapsed arrow in right-to-left", async () => {
+    many();
+    await go("#/company/fiscal-years");
+    await screen.findByTestId("year-FY2026");
+    expect(document.querySelector(".fiscal-toggle .fiscal-arrow")).not.toBeNull();
+  });
+
+  it("a single year has no jump list", async () => {
+    render(vi.fn().mockResolvedValue(response([year()])));
+    await go("#/company/fiscal-years");
+    await screen.findByTestId("year-FY2026");
+    expect(screen.queryByTestId("fiscal-jump")).not.toBeInTheDocument();
   });
 });
