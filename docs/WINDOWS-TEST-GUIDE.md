@@ -36,9 +36,9 @@ Without `-PgLoopbackNoTls` the script connects with `sslmode=verify-full` (optio
 
 ## 3a. Certificates, host names and CORS (QA-06, decision D-279)
 
-**Supported desktop origin.** The packaged Windows app is Tauri 2 (crate 2.12) with the window option `useHttpsScheme` NOT set (its default is `false`), so WebView2 serves the app from `http://tauri.localhost`. That is the only origin the setup script allows. `https://tauri.localhost` (what `useHttpsScheme: true` would give) is NOT allowed and is refused by the API; `http://localhost:5173` (Vite dev server) is allowed only through `appsettings.Development.json`, which is not shipped. If the desktop build ever sets `useHttpsScheme: true`, change the allowed origin in the same change (the backend test `CorsOriginTests` and the smoke step pin both directions).
+**Supported desktop origin.** The packaged Windows app is Tauri 2 (crate 2.12) with the window option `useHttpsScheme` NOT set (its default is `false`), so WebView2 serves the app from `http://tauri.localhost`. That is the only origin the setup script allows. `https://tauri.localhost` (what `useHttpsScheme: true` would give) is NOT allowed and is refused by the API; `http://localhost:5173` (Vite dev server) is allowed only through `appsettings.Development.json`, which is not shipped. If the desktop build ever sets `useHttpsScheme: true`, change the allowed origin in the same change (the backend test `CorsOriginTests` pins the API side; the smoke step is intended to pin both directions end to end, NOT VERIFIED until a manual dispatch run of the smoke workflow passes).
 
-**How the API enforces it.** `Cors:AllowedOrigins` (environment `Cors__AllowedOrigins__<n>`) is an exact-match list; credentials are allowed only for those origins. Empty list = no CORS headers at all. The API refuses to start if an entry is `*`, contains a wildcard or a path, is not http/https, or has a trailing slash. CORS is a browser rule, not authentication: sign-in, RBAC and the required client header still apply to every request.
+**How the API enforces it.** `Cors:AllowedOrigins` (environment `Cors__AllowedOrigins__<n>`) is an exact-match list; credentials are allowed only for those origins. Empty list = no CORS headers at all. The API refuses to start if an entry is not exactly `scheme://host[:port]` (http/https, lower case): wildcards, paths, query, userinfo, whitespace, a trailing dot, a trailing slash or an explicit default port (`:80`/`:443`) are all refused, and so is one comma-separated value; use one indexed variable per origin. CORS is a browser rule, not authentication: sign-in, RBAC and the required client header still apply to every request.
 
 **Test certificate.** The setup script makes a 7-day CA (`CN=HASM test CA`, `CA:TRUE,pathlen:0`, `nameConstraints` permitting only `localhost`, `127.0.0.1` and the `-ApiUrl` host) and a server certificate (SAN = the API host, `serverAuth`, 7 days, ECDSA P-256). The CA private key is deleted right after signing. Host names are validated by Windows (Schannel/WebView2) against the SAN, so the app must be built for the same host name (`api_base_url`).
 
@@ -46,7 +46,7 @@ Without `-PgLoopbackNoTls` the script connects with `sslmode=verify-full` (optio
 ```powershell
 $ca = "$env:LOCALAPPDATA\HasmTest\tls\ca.pem"      # adjust to your -WorkDir
 $thumb = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $ca).Thumbprint
-$thumb                                               # record it; Windows shows the same thumbprint in the confirmation
+$thumb                                               # must equal the `test CA thumbprint` line printed by the setup run on the API host; stop if it differs
 certutil -hashfile $ca SHA256                        # record it; recheck before importing on another machine
 certutil -addstore -user Root $ca                    # Windows asks to confirm
 Get-ChildItem Cert:\CurrentUser\Root | Where-Object Thumbprint -eq $thumb   # verify

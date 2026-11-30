@@ -12,15 +12,21 @@ var builder = WebApplication.CreateBuilder(args);
 var reverseProxy = ReverseProxyOptions.FromConfiguration(builder.Configuration);
 
 // Allowed browser/desktop origins come from configuration (Cors:AllowedOrigins); none are hardcoded.
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-// Fail closed: a wildcard or anything that is not an exact http(s) origin (scheme://host[:port], no path/query/userinfo) stops the process.
+var corsSection = builder.Configuration.GetSection("Cors:AllowedOrigins");
+// A single scalar value (e.g. "a,b" in Cors__AllowedOrigins) would bind to an empty list and silently disable CORS: refuse it loudly.
+if (corsSection.Value is not null)
+    throw new InvalidOperationException("Cors:AllowedOrigins must be a list (Cors__AllowedOrigins__0, Cors__AllowedOrigins__1, ...), not a single or comma-separated value.");
+var allowedOrigins = corsSection.Get<string[]>() ?? [];
+// Fail closed: every entry must equal its own canonical form scheme://host[:port] (http/https, lower case, no whitespace, path, query,
+// fragment, userinfo, wildcard, trailing dot or explicit default port), otherwise the process stops.
 foreach (var origin in allowedOrigins)
 {
-    if (!Uri.TryCreate(origin, UriKind.Absolute, out var u)
-        || (u.Scheme != Uri.UriSchemeHttp && u.Scheme != Uri.UriSchemeHttps)
-        || u.AbsolutePath != "/" || origin.EndsWith('/') || u.Query.Length > 0 || u.Fragment.Length > 0 || u.UserInfo.Length > 0
-        || origin.Contains('*'))
-        throw new InvalidOperationException("Cors:AllowedOrigins must contain only exact origins such as https://host:port; wildcards and paths are refused.");
+    var valid = Uri.TryCreate(origin, UriKind.Absolute, out var u)
+        && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps)
+        && !u.Host.EndsWith('.')
+        && origin == $"{u.Scheme}://{u.Host}{(u.IsDefaultPort ? "" : ":" + u.Port)}";
+    if (!valid)
+        throw new InvalidOperationException("Cors:AllowedOrigins must contain only exact origins such as https://host:port (lower case, no default port, trailing dot, path, wildcard or whitespace).");
 }
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>

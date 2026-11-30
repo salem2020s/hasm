@@ -253,6 +253,9 @@ if (-not $StartBackendOnly) {
   # the CA private key and serial file are deleted right after signing: nothing can mint further certificates
   Remove-Item -LiteralPath $csr, $ext, $tls.CaKey, (Join-Path $dirs.Tls 'ca.srl') -Force -ErrorAction SilentlyContinue
 
+  $caThumb = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $tls.Ca).Thumbprint
+  Step "test CA thumbprint (compare with the value shown on the machine that trusts it): $caThumb"
+
   if ($TrustCa) {
     Step 'importing the test CA into Cert:\CurrentUser\Root (confirm the Windows prompt)'
     Import-Certificate -FilePath $tls.Ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null

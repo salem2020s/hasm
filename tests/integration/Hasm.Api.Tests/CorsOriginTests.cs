@@ -5,15 +5,32 @@ using Microsoft.AspNetCore.Mvc.Testing;
 namespace Hasm.Api.Tests;
 
 // QA-06 (D-279): the CORS allow-list is exactly what is configured; the Windows desktop (Tauri 2, useHttpsScheme not set) origin is http://tauri.localhost.
-public class CorsOriginTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public class CorsOriginTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>, IDisposable
 {
     private const string Tauri = "http://tauri.localhost";
 
-    private HttpClient Client(params string[] origins) => factory.WithWebHostBuilder(b =>
+    private readonly List<IDisposable> _disposables = [];
+
+    public void Dispose() { foreach (var d in _disposables) d.Dispose(); }
+
+    private WebApplicationFactory<Program> Host(Action<IWebHostBuilder> configure)
     {
-        b.UseEnvironment("Production");   // the packaged API runs as Production: appsettings.Development.json (dev origins) must not leak into the list
-        for (var i = 0; i < origins.Length; i++) b.UseSetting($"Cors:AllowedOrigins:{i}", origins[i]);
-    }).CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var f = factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Production");   // the packaged API runs as Production: appsettings.Development.json (dev origins) must not leak into the list
+            configure(b);
+        });
+        _disposables.Add(f);
+        return f;
+    }
+
+    private HttpClient Client(params string[] origins)
+    {
+        var f = Host(b => { for (var i = 0; i < origins.Length; i++) b.UseSetting($"Cors:AllowedOrigins:{i}", origins[i]); });
+        var c = f.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        _disposables.Add(c);
+        return c;
+    }
 
     private static HttpRequestMessage Preflight(string origin)
     {
@@ -58,8 +75,34 @@ public class CorsOriginTests(WebApplicationFactory<Program> factory) : IClassFix
     [InlineData("http://tauri.localhost/path")]
     [InlineData("tauri.localhost")]
     [InlineData("ftp://tauri.localhost")]
+    [InlineData("http://user@tauri.localhost")]
+    [InlineData("http://tauri.localhost?x=1")]
+    [InlineData("http://tauri.localhost#f")]
+    [InlineData(" http://tauri.localhost")]
+    [InlineData("http://tauri.localhost ")]
+    [InlineData("http://tauri.localhost:80")]
+    [InlineData("https://tauri.localhost:443")]
+    [InlineData("http://tauri.localhost.")]
+    [InlineData("HTTP://Tauri.Localhost")]
     public void Wildcards_and_malformed_origins_stop_the_process_at_startup(string origin)
     {
-        Assert.ThrowsAny<Exception>(() => Client(origin));
+        var ex = Assert.Throws<InvalidOperationException>(() => Client(origin));
+        Assert.Contains("Cors:AllowedOrigins", ex.Message);
+    }
+
+    [Fact]
+    public void A_single_comma_separated_value_fails_loudly_instead_of_binding_empty()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            Host(b => b.UseSetting("Cors:AllowedOrigins", "http://tauri.localhost,https://app.example")).CreateClient());
+        Assert.Contains("comma-separated", ex.Message);
+    }
+
+    [Fact]
+    public async Task Exact_origins_with_non_default_ports_are_accepted()
+    {
+        var client = Client("http://localhost:5173", "https://app.example:8443");
+        var response = await client.SendAsync(Preflight("https://app.example:8443"));
+        Assert.Equal("https://app.example:8443", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
     }
 }
