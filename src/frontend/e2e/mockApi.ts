@@ -30,6 +30,8 @@ const COMPANIES = [
 export class MockApi {
   readonly requests: Recorded[] = [];
   readonly unhandled: string[] = [];
+  /** Answer of /health/ready (W2-S1 status bar): false means 503 database_unavailable. */
+  ready = true;
   readonly created: { accounts: unknown[]; journal: unknown[] } = { accounts: [], journal: [] };
   private token: string | null = null;
   private pending = 0;
@@ -91,6 +93,7 @@ export class MockApi {
     this.requests.push({ method, path, cookie: cookieValue !== null, bearer: bearerValue !== null, csrfHeader: headers["x-hasm-request"] === "1", credentialsPath: cookieValue !== null ? "cookie" : bearerValue !== null ? "bearer" : "none" });
 
     // ---- anonymous endpoints
+    if (path === "/api/v1/health/ready") return this.ready ? this.json(route, 200, { status: "ready", service: "hasm-api" }) : this.json(route, 503, { status: "database_unavailable", service: "hasm-api" });
     if (path === "/api/v1/health") return this.json(route, 200, { status: "healthy", service: "hasm-api", version: "e2e" });
     if (path === "/api/v1/auth/login" && method === "POST") {
       if (headers["x-hasm-request"] !== "1") return this.json(route, 403, { error: "csrf" });                    // the anti-CSRF header is required on login too
