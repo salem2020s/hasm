@@ -1,0 +1,26 @@
+/* Reports (QA-19): shared report components (reportComponents.tsx). Design-system tokens only; logical properties so Arabic RTL and English LTR share one stylesheet. */
+.report-identity { margin-block-end: var(--space-3); padding-block-end: var(--space-2); border-block-end: 2px solid var(--color-navy); }
+.report-title { margin: 0 0 var(--space-2); font-size: var(--text-xl); font-weight: var(--weight-bold); color: var(--color-navy); }
+.report-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); margin: 0; }
+.report-meta-item { display: flex; gap: var(--space-2); align-items: baseline; min-width: 0; }
+.report-meta dt { color: var(--color-text-muted); font-size: var(--text-sm); }
+.report-meta dt::after { content: ":"; }
+.report-meta dd { margin: 0; font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.report-filters { margin-block-end: var(--space-3); }
+.report-filters-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-block-end: var(--space-2); }
+.report-filters-title { color: var(--color-navy); }
+.report-filters-summary { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.report-filters-toggle { margin-inline-start: auto; min-height: 1.75rem; }
+.report-filters-body[hidden] { display: none; }
+.report-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
+.report-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-block-end: var(--space-2); }
+.report-table { font-variant-numeric: tabular-nums; }
+/* numeric columns: end-aligned, never wrapped, with a clear gap after the description */
+.report-table th.num, .report-table td.num { text-align: end; white-space: nowrap; padding-inline-start: var(--space-5); }
+.report-table td:not(.num) { padding-inline-end: var(--space-4); overflow-wrap: anywhere; }
+.report-table .report-row-section th { background: var(--color-mint); color: var(--color-navy); font-size: var(--text-ui); font-weight: var(--weight-bold); text-transform: none; letter-spacing: 0; text-align: start; border-block-start: 1px solid var(--color-border-strong); }
+.report-table .report-row-group td { font-weight: var(--weight-bold); background: var(--color-surface); }
+.report-table .report-row-subtotal td { font-weight: var(--weight-bold); border-block-start: 1px solid var(--color-border-strong); }
+.report-table .report-row-total td, .report-table .report-row-total th { font-weight: var(--weight-bold); background: var(--color-surface); border-block-start: 2px solid var(--color-navy); border-block-end: 3px double var(--color-navy); text-transform: none; font-size: var(--text-ui); color: var(--color-text); }
+.amount-negative { color: var(--color-danger); font-weight: var(--weight-medium); }
+.amount-zero { color: var(--color-text-muted); }
