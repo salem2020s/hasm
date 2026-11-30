@@ -895,7 +895,7 @@ function Start-HasmApi([string]$ApiExe) {
   $p = [System.Diagnostics.Process]::Start($psi)
   $apiPid = $p.Id
   for ($i = 0; $i -lt 20; $i++) {
-    $child = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'Hasm.Api.exe' })[0]
+    $child = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'Hasm.Api.exe' }) | Select-Object -First 1   # not @()[0]: indexing an empty array throws under strict mode
     if ($child) { $apiPid = $child.ProcessId; break }
     if ($p.HasExited) { break }
     Start-Sleep -Milliseconds 250
