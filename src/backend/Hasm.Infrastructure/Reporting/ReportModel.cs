@@ -40,7 +40,32 @@ public enum ReportRowKind { Detail = 1, GroupHeader = 2, Subtotal = 3, Total = 4
 public sealed record ReportRow(ReportRowKind Kind, int Level, IReadOnlyList<object?> Cells);
 
 /// <summary>A label/value pair shown above the table (period, filters, mapping version...). Values are data (dates, ids, numbers), never free user text beyond account names.</summary>
-public sealed record ReportHeaderLine(string LabelAr, string LabelEn, string Value);
+public sealed record ReportHeaderLine(string LabelAr, string LabelEn, string Value, string? ValueAr = null)
+{
+    public string ValueFor(bool ar) => ar && ValueAr is not null ? ValueAr : Value;
+}
+
+/// <summary>A fixed product text in a report cell (for example the TOTAL label) that every renderer prints in the report language. User-entered names are never wrapped in it (they are never translated).</summary>
+public sealed record LocalizedText(string Ar, string En)
+{
+    public string For(bool ar) => ar ? Ar : En;
+    public override string ToString() => En;
+}
+
+/// <summary>Date-range wording shared by the report headers (ISO dates, the bilingual connecting words, never a reversed or duplicated range).</summary>
+public static class ReportRangeText
+{
+    private static string D(DateOnly d) => d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    public static string En(DateOnly from, DateOnly to) => $"{D(from)} to {D(to)}";
+    public static string Ar(DateOnly from, DateOnly to) => $"من {D(from)} إلى {D(to)}";
+    public static ReportHeaderLine Line(string labelAr, string labelEn, DateOnly from, DateOnly to) => new(labelAr, labelEn, En(from, to), Ar(from, to));
+    /// <summary>A resolved period: its name (fiscal year or period, entered by the user) followed by the range; a custom range has no name of its own, so the range is printed once.</summary>
+    public static ReportHeaderLine Resolved(string labelAr, string labelEn, DateOnly from, DateOnly to, string? name)
+    {
+        var named = !string.IsNullOrWhiteSpace(name) && !name.Contains(" .. ", StringComparison.Ordinal);
+        return named ? new(labelAr, labelEn, $"{name} ({En(from, to)})", $"{name} ({Ar(from, to)})") : Line(labelAr, labelEn, from, to);
+    }
+}
 
 /// <summary>A notice printed with the report (for example an incomplete classification). Both texts are fixed product texts.</summary>
 public sealed record ReportNotice(string Code, string TextAr, string TextEn);
@@ -55,6 +80,8 @@ public sealed class ReportDocument : IAsyncDisposable
     public required string TitleAr { get; init; }
     public required string TitleEn { get; init; }
     public string? CompanyName { get; set; }
+    /// <summary>Minimum number of decimals PDF/XLSX display for amounts (the base currency's minor units). Display only: stored and calculated precision never change, and a value with more decimals is shown in full, never rounded.</summary>
+    public int AmountDecimals { get; set; } = 2;
     public string BaseCurrency { get; init; } = "";
     public IReadOnlyList<ReportHeaderLine> Header { get; init; } = [];
     public required IReadOnlyList<ReportColumn> Columns { get; init; }

@@ -291,11 +291,11 @@ describe("fiscal calendar screen: creating a year", () => {
     render(list, { createFiscalYear });
     await go("#/company/fiscal-years");
     await userEvent.click(await screen.findByRole("button", { name: "سنة مالية جديدة" }));
-    expect(screen.getByLabelText(/اسم السنة/)).toHaveValue("FY 2026");
+    expect(screen.getByLabelText(/اسم السنة/)).toHaveValue("سنة مالية 2026");
     await userEvent.selectOptions(screen.getByLabelText("تقسيم السنة"), "quarterly");
     await userEvent.selectOptions(screen.getByLabelText("شهر البداية"), "7");
     await userEvent.click(screen.getByRole("button", { name: "إنشاء السنة" }));
-    await waitFor(() => expect(createFiscalYear).toHaveBeenCalledWith({ name: "FY 2026", startDate: "2026-07-01", periodType: "quarterly" }));
+    await waitFor(() => expect(createFiscalYear).toHaveBeenCalledWith({ name: "سنة مالية 2026", startDate: "2026-07-01", periodType: "quarterly" }));
     expect(await screen.findByTestId("saved")).toHaveTextContent("تم إنشاء السنة المالية وفتراتها.");
     expect(await screen.findByTestId("year-FY 2026")).toBeInTheDocument();
   });
@@ -307,7 +307,7 @@ describe("fiscal calendar screen: creating a year", () => {
     expect(screen.getByLabelText(/سنة البداية/)).toHaveValue("2027");
     expect(screen.getByLabelText(/سنة البداية/)).toHaveAttribute("readonly");
     expect(screen.getByLabelText("شهر البداية")).toBeDisabled();
-    expect(screen.getByLabelText(/اسم السنة/)).toHaveValue("FY 2027");
+    expect(screen.getByLabelText(/اسم السنة/)).toHaveValue("سنة مالية 2027");
   });
 
   it("validates client-side and maps server refusals to the form without losing input", async () => {
@@ -337,7 +337,7 @@ describe("fiscal calendar screen: creating a year", () => {
     await go("#/company/currencies");
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "البقاء في الصفحة" }));
-    expect(screen.getByLabelText(/اسم السنة/)).toHaveValue("FY 2026 draft");
+    expect(screen.getByLabelText(/اسم السنة/)).toHaveValue("سنة مالية 2026 draft");
   });
 });
 
