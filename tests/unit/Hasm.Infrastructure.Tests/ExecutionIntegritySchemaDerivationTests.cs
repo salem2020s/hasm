@@ -123,14 +123,16 @@ public class ExecutionIntegritySchemaDerivationTests
     }
 
     [Fact]
-    public void No_application_code_reads_or_writes_the_execution_integrity_objects_production_is_inert_until_the_wiring_slice()
+    public void Only_the_named_wiring_files_read_or_write_the_execution_integrity_objects_and_production_registers_no_role_other_than_0()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
         Assert.NotNull(dir);
         var backend = Path.Combine(dir!.FullName, "src", "backend");
         string Rel(string f) => Path.GetRelativePath(backend, f).Replace('\\', '/');
-        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.ExecutionIntegrity.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", "Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs" };
+        // S3h sub-slice 1 (D-303): the document service writes the role and the line sources, and the sources partial reads the roles; every OTHER file stays out (an explicit, named list, never a pattern)
+        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.ExecutionIntegrity.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", "Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs",
+            "Hasm.Infrastructure/Commercial/CommercialDocumentService.cs", "Hasm.Infrastructure/Commercial/CommercialDocumentService.Sources.cs" };
         var sources = Directory.EnumerateFiles(backend, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")).ToList();
         Assert.All(allowed, a => Assert.Contains(sources, f => Rel(f) == a));
