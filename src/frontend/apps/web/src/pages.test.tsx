@@ -207,7 +207,9 @@ describe("currencies screen", () => {
     await userEvent.selectOptions(picker, "USD");
     await userEvent.click(screen.getByRole("button", { name: "تغيير العملة الأساسية" }));
     expect(setCurrency).not.toHaveBeenCalled();
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "تأكيد" }));
+    expect(within(await screen.findByRole("dialog")).getByText(/قيد يومية مُرحَّل أو معكوس/)).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("سيُمنع مستقبلاً");
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "تأكيد" }));
     await waitFor(() => expect(setCurrency).toHaveBeenCalledWith("USD", { enabled: true, isBase: true }, 0));
   });
 

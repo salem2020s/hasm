@@ -164,7 +164,7 @@ export const baseAr: Record<string, string> = {
   "currencies.enable": "تفعيل",
   "currencies.add": "إضافة عملة",
   "currencies.confirm_base_title": "تغيير العملة الأساسية",
-  "currencies.confirm_base_message": "ستصبح {code} العملة الأساسية للشركة. هذا إجراء حساس، وسيُمنع مستقبلاً بعد وجود حركات مالية (فحوص القفل غير مُنفَّذة بعد). هل تريد المتابعة؟",
+  "currencies.confirm_base_message": "ستصبح {code} العملة الأساسية للشركة. هذا إجراء حساس، ويُمنع التغيير إذا وُجد قيد يومية مُرحَّل أو معكوس (فحوصات تقييم المخزون والأرصدة الافتتاحية غير مُنفَّذة بعد). هل تريد المتابعة؟",
   "currencies.confirm_disable_title": "تعطيل عملة",
   "currencies.confirm_disable_message": "سيتم تعطيل العملة {code}. هل تريد المتابعة؟",
 
@@ -793,7 +793,7 @@ export const baseEn: Record<string, string> = {
   "currencies.enable": "Enable",
   "currencies.add": "Add a currency",
   "currencies.confirm_base_title": "Change base currency",
-  "currencies.confirm_base_message": "{code} will become the company's base currency. This is a sensitive action and will be blocked once financial history exists (the lock checks are not implemented yet). Continue?",
+  "currencies.confirm_base_message": "{code} will become the company's base currency. This is a sensitive action and is refused if a posted or reversed journal entry exists (the inventory-valuation and opening-balance checks are not implemented yet). Continue?",
   "currencies.confirm_disable_title": "Disable currency",
   "currencies.confirm_disable_message": "The currency {code} will be disabled. Continue?",
 
