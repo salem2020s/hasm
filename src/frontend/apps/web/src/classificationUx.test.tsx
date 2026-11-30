@@ -214,17 +214,18 @@ describe("classification versions (QA-23)", () => {
 });
 
 describe("view preferences: filters and columns (W1-S4, D-295)", () => {
-  it("hides only optional columns (type, effective, origin); code, name and the editable section stay; stored then cleared at sign-out", async () => {
+  it("hides only optional columns (type, origin); code, name, the editable section and the effective section stay; stored then cleared at sign-out", async () => {
     renderMap();
     await open();
-    await hideOptional("sm-columns", ["code", "name", "section"], ["type", "effective", "origin"]);
+    await hideOptional("sm-columns", ["code", "name", "section", "effective"], ["type", "origin"]);
     const table = screen.getByTestId("sm-table");
-    for (const k of ["sm.type", "sm.effective", "sm.origin"]) expect(within(table).queryByText(catalog.ar[k]!)).not.toBeInTheDocument();
+    for (const k of ["sm.type", "sm.origin"]) expect(within(table).queryByText(catalog.ar[k]!)).not.toBeInTheDocument();
     expect(within(table).getByText(catalog.ar["sm.section"]!)).toBeInTheDocument();
+    expect(within(table).getByText(catalog.ar["sm.effective"]!)).toBeInTheDocument();   // the effective section stays visible so an inherited account never hides its real section
     expect(within(screen.getByTestId("sm-row-1101")).getAllByRole("combobox")).toHaveLength(1);   // the section select remains editable
     expect(screen.getByTestId("sm-count-unclassified")).toHaveTextContent("1");                   // counts and banners are unaffected
     aligned(table);
-    expect(storedHidden(prefs, "classification")).toEqual(["type", "effective", "origin"]);
+    expect(storedHidden(prefs, "classification")).toEqual(["type", "origin"]);
     await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"] }));
     await waitFor(() => expect(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.view."))).toEqual([]));
   });

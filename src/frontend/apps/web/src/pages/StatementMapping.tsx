@@ -34,8 +34,8 @@ function mappingError(t: (k: string) => string, e: unknown): string {
   return errorText(t, e, "sm.error.");
 }
 
-/** Presentation-only column model (W1-S4, D-295): code, name and the editable section select are required (the mapping input and its identity); account type, effective section and origin are optional. */
-const SM_COLUMNS: ColumnDef[] = [{ key: "code", required: true }, { key: "name", required: true }, { key: "type" }, { key: "section", required: true }, { key: "effective" }, { key: "origin" }];
+/** Presentation-only column model (W1-S4, D-295): code, name, the editable section select (the mapping input) and the effective section (the section the account really lands in, which the select alone does not show for inherited accounts) are required; account type and origin are optional. */
+const SM_COLUMNS: ColumnDef[] = [{ key: "code", required: true }, { key: "name", required: true }, { key: "type" }, { key: "section", required: true }, { key: "effective", required: true }, { key: "origin" }];
 const SM_COLUMN_LABEL: Record<string, string> = { code: "cc.code", name: "cc.name", type: "sm.type", section: "sm.section", effective: "sm.effective", origin: "sm.origin" };
 
 export function StatementMappingPage() {

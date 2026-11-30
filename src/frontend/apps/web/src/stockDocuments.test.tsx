@@ -399,6 +399,15 @@ describe("view preferences: filters and columns (W1-S4, D-295)", () => {
     await waitFor(() => expect(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.view."))).toEqual([]));
   });
 
+  it("the empty-list row spans exactly the visible columns", async () => {
+    setup({}, caps(), []);
+    await go("#/inventory/stock-documents");
+    await screen.findByText(catalog.ar["stock.none"]!);
+    await hideOptional("stockdocs-columns", ["number"], ["warehouse", "reference", "lines"]);
+    const cell = screen.getByText(catalog.ar["stock.none"]!).closest("td")!;
+    expect(Number(cell.getAttribute("colspan"))).toBe(cell.closest("table")!.querySelectorAll("thead th").length);
+  });
+
   it("collapsed filters keep fields mounted and a changed filter still reaches the server", async () => {
     const client = setup();
     await go("#/inventory/stock-documents");

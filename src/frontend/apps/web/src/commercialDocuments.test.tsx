@@ -853,18 +853,18 @@ describe("short close of a commercial document (D-201) on the shared screen", ()
 });
 
 describe("view preferences: filters and columns (W1-S4, D-295)", () => {
-  it("hides only optional columns (date, branch, party); number, type, gross total, status and the open action stay; stored then cleared at sign-out", async () => {
+  it("hides only optional columns (branch, party); number, type, date, gross total, status and the open action stay; stored then cleared at sign-out", async () => {
     setup({}, PERMS, ["commercial_test"], [approved({ id: "d1" })]);
     await go("#/commercial/documents");
     const row = await screen.findByTestId("doc-d1");
-    await hideOptional("commdocs-columns", ["number", "type", "total", "status"], ["date", "branch", "party"]);
+    await hideOptional("commdocs-columns", ["number", "type", "date", "total", "status"], ["branch", "party"]);
     const table = row.closest("table")!;
-    for (const k of ["commdoc.date", "commdoc.branch", "commdoc.party"]) expect(within(table.querySelector("thead")! as HTMLElement).queryByText(catalog.ar[k]!)).not.toBeInTheDocument();
+    for (const k of ["commdoc.branch", "commdoc.party"]) expect(within(table.querySelector("thead")! as HTMLElement).queryByText(catalog.ar[k]!)).not.toBeInTheDocument();
     expect(within(row).getByText("2026-000001")).toBeInTheDocument();
     expect(within(row).getByText("معتمد")).toBeInTheDocument();
     expect(within(row).getByRole("button", { name: catalog.ar["commdoc.view"]! })).toBeInTheDocument();
     aligned(table);
-    expect(storedHidden(prefs, "commdocs")).toEqual(["date", "branch", "party"]);
+    expect(storedHidden(prefs, "commdocs")).toEqual(["branch", "party"]);
     await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"] }));
     await waitFor(() => expect(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.view."))).toEqual([]));
   });

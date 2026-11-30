@@ -41,8 +41,8 @@ function useCan() {
 
 const PURCHASE_TYPES = ["purchase_order", "goods_receipt", "supplier_invoice", "purchase_return"];
 
-/** Presentation-only column model (W1-S4, D-295): number, document type, gross total (read together with the type), status and the open action are required; date, branch and party are optional. */
-const CD_COLUMNS: ColumnDef[] = [{ key: "number", required: true }, { key: "type", required: true }, { key: "date" }, { key: "branch" }, { key: "party" }, { key: "total", required: true }, { key: "status", required: true }];
+/** Presentation-only column model (W1-S4, D-295): number, document type, date (tells apart unnumbered drafts), gross total (read together with the type), status and the open action are required; branch and party are optional. */
+const CD_COLUMNS: ColumnDef[] = [{ key: "number", required: true }, { key: "type", required: true }, { key: "date", required: true }, { key: "branch" }, { key: "party" }, { key: "total", required: true }, { key: "status", required: true }];
 const CD_COLUMN_LABEL: Record<string, string> = { number: "commdoc.number", type: "commdoc.type", date: "commdoc.date", branch: "commdoc.branch", party: "commdoc.party", total: "commdoc.total_gross", status: "commdoc.status" };
 
 export function CommercialDocumentsPage() {

@@ -256,3 +256,22 @@ test.describe("Compact filters and optional columns on the chart of accounts (W1
     expect(await page.evaluate(() => localStorage.getItem("hasm.pref.v1.view.columns.coa"))).toBeNull();
   });
 });
+
+test.describe("Chart of accounts at a narrow width, Arabic RTL (W1-S4)", () => {
+  test.use({ ...desktop, viewport: { width: 390, height: 800 } });
+
+  test("the column popover stays inside the viewport and the filter toggle works in RTL", async ({ page }) => {
+    await signedIn(page);
+    await go(page, "#/company/accounts");
+    await page.getByRole("button", { name: "العربية" }).click();
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(page.getByTestId("account-1101")).toBeVisible();
+    await page.getByTestId("report-filters-toggle").click();
+    await expect(page.getByTestId("report-filters-toggle")).toHaveAttribute("aria-expanded", "false");
+    await page.getByTestId("coa-columns-toggle").click();
+    const p = await page.getByTestId("coa-columns-panel").boundingBox();
+    expect(p!.x).toBeGreaterThanOrEqual(0);
+    expect(p!.x + p!.width).toBeLessThanOrEqual(390 + 1);
+    await expect(page.getByTestId("coa-columns-toggle")).toContainText(A("view.columns"));
+  });
+});
