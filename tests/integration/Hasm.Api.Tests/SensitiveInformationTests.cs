@@ -19,6 +19,7 @@ public class SensitiveInformationTests(WebApplicationFactory<Program> factory) :
 
     [Theory]
     [InlineData("/api/v1/health")]
+    [InlineData("/api/v1/health/ready")]
     [InlineData("/api/v1/does-not-exist")]
     [InlineData("/api/v1/companies")]   // no registry endpoint may exist before authentication/authorization
     public async Task Responses_do_not_expose_database_configuration(string path)

@@ -39,6 +39,7 @@ builder.Services.AddCors(options =>
     }));
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ReadinessService>(sp => new ReadinessService(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ILogger<ReadinessService>>(), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHasmAudit(builder.Configuration);
 builder.Services.AddHasmAuthentication(builder.Configuration);
 builder.Services.AddHasmAccess(builder.Configuration);
@@ -96,6 +97,15 @@ app.MapGet("/api/v1/health", () => Results.Ok(new
     service = "hasm-api",
     version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0",
 }));
+
+// Readiness (QA-05): unlike /health (liveness, unchanged) this says whether the system database can be reached, so a "healthy" process that cannot sign anyone in is visible. Anonymous, coarse, no internals.
+app.MapGet("/api/v1/health/ready", async (ReadinessService readiness, HttpContext http) =>
+{
+    var result = await readiness.CheckAsync();   // cached for 3 s and single-flight: an anonymous flood cannot open database connections
+    http.Response.Headers.CacheControl = "no-store";
+    if (!result.IsReady && result.Transient) http.Response.Headers.RetryAfter = "5";
+    return Results.Json(new { status = result.State, service = "hasm-api" }, statusCode: result.IsReady ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+});
 
 app.MapAuthEndpoints();
 app.MapAccessEndpoints();
