@@ -37,3 +37,8 @@ export function createLocalPreferenceStore(prefix = "hasm.pref.v1."): Preference
     remove(key) { try { storage()?.removeItem(prefix + key); } catch { /* best effort */ } },
   };
 }
+
+/** Removes the interim workspace preference keys (layout flags, Focus Mode) from a store; used at sign-out so a shared device profile does not carry them to the next user. Other keys (UI language) are untouched. */
+export function clearWorkspacePreferences(store: PreferenceStore): void {
+  for (const k of Object.values(PREFERENCE_KEYS)) store.remove(k);
+}

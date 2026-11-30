@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useI18n } from "./i18n";
-import { useWorkspaceInternal } from "./WorkspaceLayout";
+import { useWorkspaceInternal, type WorkspaceRegionName } from "./WorkspaceLayout";
 
 /** An extra View menu entry contributed by a feature that exists today (for example Learning Mode). Checkable entries expose `checked`. */
 export interface ViewMenuItem {
@@ -9,6 +9,8 @@ export interface ViewMenuItem {
   /** Present for on/off entries (menuitemcheckbox). */
   checked?: boolean;
   onSelect: () => void;
+  /** Set when the entry shows/hides a workspace region. While Focus Mode hides regions it reads as unchecked, and choosing it leaves Focus Mode so the screen matches the state. */
+  region?: WorkspaceRegionName;
 }
 
 /**
@@ -32,7 +34,7 @@ export function ViewMenu({ items = [] }: { items?: ViewMenuItem[] }) {
   }, [open]);
 
   if (!ws) return null;
-  const { actions, focusMode } = ws;
+  const { actions, focusMode, layout } = ws;
 
   const entries = (): HTMLElement[] => Array.from(root.current?.querySelectorAll<HTMLElement>("[role^='menuitem']") ?? []);
   const openMenu = (focus: "first" | "last") => {
@@ -41,6 +43,13 @@ export function ViewMenu({ items = [] }: { items?: ViewMenuItem[] }) {
   };
   const close = (returnFocus: boolean) => { setOpen(false); if (returnFocus) btn.current?.focus(); };
   const choose = (fn: () => void) => { close(true); fn(); };
+  const chooseItem = (it: ViewMenuItem) => {
+    if (it.region && focusMode) { // leave Focus Mode (the layout comes back as it was); a region already visible in that layout is then simply revealed
+      choose(() => { actions.setFocusMode(false); if (!layout[it.region!].visible) it.onSelect(); });
+      return;
+    }
+    choose(it.onSelect);
+  };
 
   const onButtonKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); close(true); return; }
@@ -67,8 +76,8 @@ export function ViewMenu({ items = [] }: { items?: ViewMenuItem[] }) {
       {open && (
         <div id={menuId} role="menu" className="view-menu-list" data-testid="view-menu" aria-label={t("view.menu")} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); } else onMenuKey(e); }}>
           {items.map((it) => (
-            <button key={it.id} type="button" role="menuitemcheckbox" aria-checked={it.checked === true} className="view-menu-item" data-testid={`view-menu-${it.id}`} tabIndex={-1} onClick={() => choose(it.onSelect)}>
-              <span className="view-menu-check" aria-hidden="true">{it.checked ? "✓" : ""}</span>{it.label}
+            <button key={it.id} type="button" role={it.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={it.checked === undefined ? undefined : (it.region && focusMode ? false : it.checked)} className="view-menu-item" data-testid={`view-menu-${it.id}`} tabIndex={-1} onClick={() => chooseItem(it)}>
+              <span className="view-menu-check" aria-hidden="true">{it.checked && !(it.region && focusMode) ? "✓" : ""}</span>{it.label}
             </button>
           ))}
           <button type="button" role="menuitemcheckbox" aria-checked={focusMode} className="view-menu-item" data-testid="view-menu-focus" tabIndex={-1} onClick={() => choose(actions.toggleFocusMode)}>

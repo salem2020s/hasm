@@ -89,4 +89,20 @@ test.describe("View menu and Focus Mode (real layout)", () => {
     await expect(page.getByTestId("sidebar")).toBeVisible();
     await expect(page.getByTestId("workspace-secondary")).toHaveCount(0);
   });
+
+  test("choosing Learning Mode while Focus Mode is on leaves Focus Mode and shows the panel", async ({ page }) => {
+    await signedIn(page);
+    await go(page, "#/accounting/journal");
+    await choose(page, "learning");
+    await choose(page, "focus");
+    await expect(page.getByTestId("workspace-secondary")).toHaveCount(0);
+    await page.getByTestId("view-menu-button").click();
+    await expect(page.getByTestId("view-menu-learning")).toHaveAttribute("aria-checked", "false");
+    await page.getByTestId("view-menu-learning").click();
+    await expect(page.getByTestId("workspace-secondary")).toBeVisible();
+    await expect(page.getByTestId("sidebar")).toBeVisible();
+    await page.getByTestId("view-menu-button").click();
+    await expect(page.getByTestId("view-menu-focus")).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByTestId("view-menu-learning")).toHaveAttribute("aria-checked", "true");
+  });
 });

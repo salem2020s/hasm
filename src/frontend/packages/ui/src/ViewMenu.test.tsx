@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  AppShell, I18nProvider, PREFERENCE_KEYS, ViewMenu, WorkspaceLayoutProvider, createLocalPreferenceStore, createMemoryPreferenceStore,
+  AppShell, I18nProvider, PREFERENCE_KEYS, clearWorkspacePreferences, ViewMenu, WorkspaceLayoutProvider, createLocalPreferenceStore, createMemoryPreferenceStore,
   useWorkspace, useWorkspaceRegion, type PreferenceStore, type WorkspaceApi,
 } from "./index";
 
@@ -29,7 +29,7 @@ function ui(prefs?: PreferenceStore, locale: "en" | "ar" = "en") {
     <I18nProvider catalog={catalog} defaultLocale={locale}>
       <WorkspaceLayoutProvider preferences={prefs}>
         <Probe /><Info />
-        <AppShell brand={<b>brand</b>} nav={<nav>nav</nav>} header={<ViewMenu items={[{ id: "info", label: "Info panel", checked: api?.layout.secondary.visible ?? false, onSelect: () => api.toggle("secondary") }]} />}>
+        <AppShell brand={<b>brand</b>} nav={<nav>nav</nav>} header={<ViewMenu items={[{ id: "info", label: "Info panel", checked: api?.layout.secondary.visible ?? false, region: "secondary", onSelect: () => api.toggle("secondary") }]} />}>
           <Page />
         </AppShell>
       </WorkspaceLayoutProvider>
@@ -144,6 +144,40 @@ describe("Focus Mode", () => {
     expect(JSON.stringify(api.layout)).toBe(before);
     expect(screen.getByLabelText("Memo")).toHaveValue("draft text");
     expect(screen.getByTestId("sidebar")).not.toHaveAttribute("inert");
+  });
+
+  it("choosing a region entry while Focus Mode is on leaves Focus Mode and shows the region (state matches the screen)", async () => {
+    render(ui());
+    act(() => { api.show("secondary"); api.setFocusMode(true); });
+    expect(screen.queryByTestId("workspace-secondary")).toBeNull();
+    await openMenu();
+    expect(screen.getByTestId("view-menu-info")).toHaveAttribute("aria-checked", "false"); // hidden by Focus Mode reads as off
+    await userEvent.click(screen.getByTestId("view-menu-info"));
+    expect(api.focusMode).toBe(false);
+    expect(api.layout.secondary.visible).toBe(true);
+    expect(screen.getByTestId("workspace-secondary")).toBeInTheDocument();
+    act(() => { api.hide("secondary"); api.setFocusMode(true); });
+    await openMenu();
+    await userEvent.click(screen.getByTestId("view-menu-info"));
+    expect(api.focusMode).toBe(false);
+    expect(screen.getByTestId("workspace-secondary")).toBeInTheDocument();
+  });
+
+  it("entries without a checked state are plain menuitems", async () => {
+    render(<I18nProvider catalog={catalog} defaultLocale="en"><WorkspaceLayoutProvider><ViewMenu items={[{ id: "act", label: "Act", onSelect: () => undefined }]} /></WorkspaceLayoutProvider></I18nProvider>);
+    await openMenu();
+    expect(screen.getByTestId("view-menu-act")).toHaveAttribute("role", "menuitem");
+    expect(screen.getByTestId("view-menu-act")).not.toHaveAttribute("aria-checked");
+  });
+
+  it("clearWorkspacePreferences removes only the workspace keys", () => {
+    const s = createLocalPreferenceStore();
+    localStorage.setItem("hasm.locale", "en");
+    s.set(PREFERENCE_KEYS.workspaceFocus, true); s.set(PREFERENCE_KEYS.workspaceLayout, {});
+    clearWorkspacePreferences(s);
+    expect(localStorage.getItem("hasm.pref.v1.workspace.focus")).toBeNull();
+    expect(localStorage.getItem("hasm.pref.v1.workspace.layout")).toBeNull();
+    expect(localStorage.getItem("hasm.locale")).toBe("en");
   });
 
   it("hides the status bar and bottom panel while on, without changing them", () => {

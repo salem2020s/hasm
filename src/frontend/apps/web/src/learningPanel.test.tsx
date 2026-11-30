@@ -1,4 +1,4 @@
-import { WorkspaceLayoutProvider, I18nProvider } from "@hasm/ui";
+import { WorkspaceLayoutProvider, I18nProvider, createLocalPreferenceStore } from "@hasm/ui";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,8 +6,10 @@ import { App } from "./App";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, signedIn } from "./test-utils";
 
+const prefs = createLocalPreferenceStore();
+let persist = false;
 const renderWs = (client: ReturnType<typeof signedIn>) =>
-  render(<I18nProvider catalog={catalog}><WorkspaceLayoutProvider><App client={client} /></WorkspaceLayoutProvider></I18nProvider>);
+  render(<I18nProvider catalog={catalog}><WorkspaceLayoutProvider preferences={persist ? prefs : undefined}><App client={client} /></WorkspaceLayoutProvider></I18nProvider>);
 const withPerms = (...p: string[]) => signedIn({ selectCompany: vi.fn().mockResolvedValue({ companyId: "c1" }) }, [...ALL_PERMISSIONS, ...p]);
 
 async function enter(hash: string, client = withPerms("company.journal.view", "company.accounts.view")) {
@@ -28,7 +30,7 @@ const learningOn = async () => {
   return on;
 };
 
-beforeEach(() => { localStorage.clear(); window.location.hash = ""; });
+beforeEach(() => { persist = false; localStorage.clear(); window.location.hash = ""; });
 
 describe("Learning panel (W3-S2)", () => {
   it("is hidden by default, opens from the toggle and shows the current page's content (Arabic RTL)", async () => {
@@ -127,5 +129,18 @@ describe("Learning panel (W3-S2)", () => {
     renderApp(withPerms("company.journal.view"));
     await screen.findByTestId("company-name");
     expect(screen.queryByTestId("view-menu-button")).toBeNull();
+  });
+
+  it("sign-out clears the workspace preference keys but keeps the UI language", async () => {
+    persist = true;
+    await enter("#/accounting/journal");
+    await toggle();
+    await screen.findByTestId("learning-panel");
+    localStorage.setItem("hasm.locale", "ar");
+    expect(localStorage.getItem("hasm.pref.v1.workspace.layout")).not.toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"]! }));
+    await waitFor(() => expect(localStorage.getItem("hasm.pref.v1.workspace.layout")).toBeNull());
+    expect(localStorage.getItem("hasm.pref.v1.workspace.focus")).toBeNull();
+    expect(localStorage.getItem("hasm.locale")).toBe("ar");
   });
 });

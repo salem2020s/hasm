@@ -10,4 +10,4 @@ Owner-approved direction of 2026-11-30 (register OWNER-2026-11-30-WORKSPACE-LEAR
 
 * **Rules:** values shown in panels and widgets come only from authorized services; presets are presentation only; Learning Mode is fully offline (no external AI or API); one shared frontend for Web and Tauri; the Definition of Done above applies to every slice.
 * **Excluded permanently (no phase, task, table or route):** HASM Academy, courses, curricula, exams/quizzes, progress tracking, student/instructor management, certifications, Training Sandbox, training companies, simulations, separate educational databases, learning-management functionality. There are no W5/W6 workstreams.
-* **Follow-up (D-286):** W3-S2 ships Learning Mode behind an interim header toggle; when W1-S2 creates the View menu, move the toggle into its "Learning Mode" entry and remove the header button.
+* **Follow-up (D-286), done by W1-S2 (D-288):** the interim Learning Mode header toggle was moved into the View menu entry "Learning Mode" and the header button removed.

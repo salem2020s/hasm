@@ -14,5 +14,5 @@ export function useLearningViewItem(): ViewMenuItem {
   const title = t("learning.title");
   const content = useMemo(() => <Suspense fallback={<p role="status">{t("learning.loading")}</p>}><LearningPanel /></Suspense>, [t]);
   useWorkspaceRegion("secondary", { title, content });
-  return { id: "learning", label: title, checked: ws.layout.secondary.visible, onSelect: () => ws.toggle("secondary") };
+  return { id: "learning", label: title, checked: ws.layout.secondary.visible, region: "secondary", onSelect: () => ws.toggle("secondary") };
 }
