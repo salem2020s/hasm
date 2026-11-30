@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
-import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
+import { ALL_PERMISSIONS, apiError, chooseOption, renderApp, signedIn } from "./test-utils";
 
 const A = (k: string) => catalog.ar[k]!;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -362,9 +362,9 @@ describe("journal screen", () => {
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
     const save = await screen.findByRole("button", { name: A("jrn.save_draft") });
     expect(save).toBeDisabled();
-    const accountSelects = screen.getAllByLabelText(A("jrn.account"));
-    await userEvent.selectOptions(accountSelects[0]!, "a1");
-    await userEvent.selectOptions(accountSelects[1]!, "a2");
+    const accountSelects = screen.getAllByRole("combobox", { name: A("jrn.account") });
+    await chooseOption(accountSelects[0]!, "1101");
+    await chooseOption(accountSelects[1]!, "4101");
     await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "١٢٥٫٥٠٠");
     await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "125.5");
     expect(screen.getByTestId("jrn-total-JOD")).toHaveTextContent("125.5000");
@@ -380,9 +380,9 @@ describe("journal screen", () => {
     await go("#/accounting/journal");
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
     const save = await screen.findByRole("button", { name: A("jrn.save_draft") });
-    const accountSelects = screen.getAllByLabelText(A("jrn.account"));
-    await userEvent.selectOptions(accountSelects[0]!, "a1");
-    await userEvent.selectOptions(accountSelects[1]!, "a2");
+    const accountSelects = screen.getAllByRole("combobox", { name: A("jrn.account") });
+    await chooseOption(accountSelects[0]!, "1101");
+    await chooseOption(accountSelects[1]!, "4101");
     await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "10,000,000");
     await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "10000000");
     expect(screen.getByTestId("jrn-total-JOD")).toHaveTextContent("10,000,000.0000");
@@ -399,9 +399,9 @@ describe("journal screen", () => {
     render(null);
     await go("#/accounting/journal");
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
-    const accountSelects = await screen.findAllByLabelText(A("jrn.account"));
-    await userEvent.selectOptions(accountSelects[0]!, "a1");
-    await userEvent.selectOptions(accountSelects[1]!, "a2");
+    const accountSelects = await screen.findAllByRole("combobox", { name: A("jrn.account") });
+    await chooseOption(accountSelects[0]!, "1101");
+    await chooseOption(accountSelects[1]!, "4101");
     await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "1,23");
     expect(screen.getByTestId("jrn-problems")).toHaveTextContent(A("amt.err.grouping"));
     expect(screen.getByRole("button", { name: A("jrn.save_draft") })).toBeDisabled();
@@ -411,9 +411,9 @@ describe("journal screen", () => {
     const client = render(null);
     await go("#/accounting/journal");
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
-    const accountSelects = await screen.findAllByLabelText(A("jrn.account"));
-    await userEvent.selectOptions(accountSelects[0]!, "a1");
-    await userEvent.selectOptions(accountSelects[1]!, "a2");
+    const accountSelects = await screen.findAllByRole("combobox", { name: A("jrn.account") });
+    await chooseOption(accountSelects[0]!, "1101");
+    await chooseOption(accountSelects[1]!, "4101");
     const debit = screen.getAllByLabelText(A("jrn.debit"))[0]!;
     await userEvent.click(debit);
     await userEvent.paste(" ١٢٣٬٤٥٦٫٧٥\u00a0");
@@ -431,9 +431,9 @@ describe("journal screen", () => {
     const client = render(null);
     await go("#/accounting/journal");
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
-    const accountSelects = await screen.findAllByLabelText(A("jrn.account"));
-    await userEvent.selectOptions(accountSelects[0]!, "a1");
-    await userEvent.selectOptions(accountSelects[1]!, "a2");
+    const accountSelects = await screen.findAllByRole("combobox", { name: A("jrn.account") });
+    await chooseOption(accountSelects[0]!, "1101");
+    await chooseOption(accountSelects[1]!, "4101");
     await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "100");
     await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "100");
     await userEvent.click(screen.getAllByRole("button", { name: A("jrn.add_allocation") })[0]!);
@@ -456,9 +456,9 @@ describe("journal screen", () => {
     render(null);
     await go("#/accounting/journal");
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
-    const accountSelects = await screen.findAllByLabelText(A("jrn.account"));
-    await userEvent.selectOptions(accountSelects[0]!, "a1");
-    await userEvent.selectOptions(accountSelects[1]!, "a2");
+    const accountSelects = await screen.findAllByRole("combobox", { name: A("jrn.account") });
+    await chooseOption(accountSelects[0]!, "1101");
+    await chooseOption(accountSelects[1]!, "4101");
     await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "1.23456");
     expect(screen.getByTestId("jrn-problems")).toHaveTextContent(A("amt.err.precision"));
     expect(screen.getByRole("button", { name: A("jrn.save_draft") })).toBeDisabled();
@@ -585,8 +585,8 @@ describe("ledger reports screen", () => {
     fireEvent.change(await screen.findByLabelText(lbl("rep.from")), { target: { value: "2026-01-01" } });
     fireEvent.change(screen.getByLabelText(lbl("rep.to")), { target: { value: "2026-12-31" } });
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
-    expect(await screen.findByTestId("rep-tb-1101")).toHaveTextContent("300.0000");
-    expect(screen.getByTestId("rep-tb-total")).toHaveTextContent("300.0000");
+    expect(await screen.findByTestId("rep-tb-1101")).toHaveTextContent("300.000");
+    expect(screen.getByTestId("rep-tb-total")).toHaveTextContent("300.000");
     expect(client.getTrialBalance).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-01-01", to: "2026-12-31" }));
     expect(screen.queryByTestId("rep-unbalanced")).not.toBeInTheDocument();
   });
@@ -601,7 +601,7 @@ describe("ledger reports screen", () => {
     const row = await screen.findByTestId("rep-gl-row-0");
     expect(row).toHaveTextContent("USD");
     expect(row).toHaveTextContent("0.7100000000");
-    expect(row).toHaveTextContent("71.0000");
+    expect(row).toHaveTextContent("71.000");
     expect(client.getGeneralLedger).toHaveBeenCalledWith("a1", expect.objectContaining({ from: expect.any(String) }), 0);
   });
 

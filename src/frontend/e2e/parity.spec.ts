@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
+import { pickOption } from "./combobox";
 import { MockApi, PASSWORD, type Mode } from "./mockApi";
 
 /**
@@ -190,9 +191,9 @@ for (const mode of MODES) {
       await enterCompany(page, "Amal Co");
       await go(page, "#/accounting/journal");
       await page.getByRole("button", { name: E("jrn.new") }).click();
-      const accounts = page.getByLabel(E("jrn.account"));
-      await accounts.nth(0).selectOption("a1");
-      await accounts.nth(1).selectOption("a2");
+      const accounts = page.getByRole("combobox", { name: E("jrn.account") });
+      await pickOption(accounts.nth(0), "1101");
+      await pickOption(accounts.nth(1), "4101");
       await page.getByLabel(E("jrn.debit")).nth(0).fill("125.5");
       await page.getByLabel(E("jrn.credit")).nth(1).fill("125.5");
       await page.getByRole("button", { name: E("jrn.save_draft") }).click();
@@ -219,9 +220,9 @@ for (const mode of MODES) {
       await enterCompany(page, "Amal Co");
       await go(page, "#/accounting/journal");
       await page.getByRole("button", { name: E("jrn.new") }).click();
-      const accounts = page.getByLabel(E("jrn.account"));
-      await accounts.nth(0).selectOption("a1");
-      await accounts.nth(1).selectOption("a2");
+      const accounts = page.getByRole("combobox", { name: E("jrn.account") });
+      await pickOption(accounts.nth(0), "1101");
+      await pickOption(accounts.nth(1), "4101");
       await page.getByLabel(E("jrn.debit")).nth(0).fill("125.5");
       await page.getByLabel(E("jrn.credit")).nth(1).fill("125.5");
       await page.getByRole("button", { name: E("jrn.save_draft") }).click();
@@ -247,9 +248,9 @@ for (const mode of MODES) {
       await enterCompany(page, "Amal Co");
       await go(page, "#/accounting/journal");
       await page.getByRole("button", { name: E("jrn.new") }).click();
-      const accounts = page.getByLabel(E("jrn.account"));
-      await accounts.nth(0).selectOption("a1");
-      await accounts.nth(1).selectOption("a2");
+      const accounts = page.getByRole("combobox", { name: E("jrn.account") });
+      await pickOption(accounts.nth(0), "1101");
+      await pickOption(accounts.nth(1), "4101");
       await page.getByLabel(E("jrn.debit")).nth(0).fill("777.25");
       await page.getByLabel(E("jrn.credit")).nth(1).fill("777.25");
       api.expire();                                                                                           // the session ends while the entry is unsaved
@@ -295,9 +296,9 @@ for (const mode of MODES) {
       await enterCompany(page, "Amal Co");
       await go(page, "#/accounting/journal");
       await page.getByRole("button", { name: E("jrn.new") }).click();
-      const accounts = page.getByLabel(E("jrn.account"));
-      await accounts.nth(0).selectOption("a1");
-      await accounts.nth(1).selectOption("a2");
+      const accounts = page.getByRole("combobox", { name: E("jrn.account") });
+      await pickOption(accounts.nth(0), "1101");
+      await pickOption(accounts.nth(1), "4101");
       await page.getByLabel(E("jrn.debit")).nth(0).fill("888.5");
       await page.getByLabel(E("jrn.credit")).nth(1).fill("888.5");
       api.expire();

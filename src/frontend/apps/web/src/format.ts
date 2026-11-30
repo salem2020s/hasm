@@ -61,3 +61,44 @@ export function formatNumber(value: number, f: Pick<DisplayFormat, "numeralSyste
 export function formatMoney(amount: number, currencyCode: string, f: Pick<DisplayFormat, "numeralSystem">, minorUnits = 2): string {
   return `${formatNumber(amount, f, minorUnits)} ${currencyCode}`;
 }
+
+/** The printed minus sign: a real U+2212 (the same as the PDF export), never a hyphen that looks like a dash or is lost in right-to-left text. */
+export const MINUS = "−";
+
+/** ISO 4217 currencies that do not use two minor-unit digits (the default is two). Display precision only; stored amounts are never rounded. */
+const THREE_DECIMALS = new Set(["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]);
+const NO_DECIMALS = new Set(["BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF"]);
+export function isoMinorUnits(currencyCode: string | null | undefined): number {
+  const c = (currencyCode ?? "").toUpperCase();
+  return THREE_DECIMALS.has(c) ? 3 : NO_DECIMALS.has(c) ? 0 : 2;
+}
+
+const AMOUNT = /^([+-])?(\d+)(?:\.(\d+))?$/;
+
+/** True for an absent or zero amount text ("", "0", "-0.0000"). */
+export function isZeroAmount(text: string | null | undefined): boolean {
+  const m = AMOUNT.exec((text ?? "").trim());
+  return !m ? (text ?? "").trim() === "" : /^0*$/.test(m[2]!) && /^0*$/.test(m[3] ?? "");
+}
+
+/**
+ * Display text of an exact decimal amount STRING (never converted to floating point): thousands separators, at least `minDecimals` decimals (the currency's minor units) but
+ * never fewer than the value needs (a non-zero digit is never dropped), a real minus for a negative amount (no sign for zero), then the company numeral preference.
+ * Text that is not a plain decimal is returned unchanged.
+ */
+export function formatAmountText(text: string, f: Pick<DisplayFormat, "numeralSystem">, minDecimals = 2): string {
+  const m = AMOUNT.exec(text.trim());
+  if (!m) return text;
+  const int = m[2]!.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  let frac = m[3] ?? "";
+  while (frac.length > minDecimals && frac.endsWith("0")) frac = frac.slice(0, -1);
+  frac = frac.padEnd(minDecimals, "0");
+  const body = frac ? `${int}.${frac}` : int;
+  return applyNumerals(m[1] === "-" && !isZeroAmount(text) ? MINUS + body : body, f);
+}
+
+/** Date-only text (yyyy-MM-dd) in the company date format. No time zone is applied: a calendar date never shifts. Other text is returned unchanged. */
+export function formatDateOnly(ymd: string, f: DisplayFormat): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd);
+  return m ? applyNumerals(datePart({ year: m[1]!, month: m[2]!, day: m[3]! }, f.dateFormat), f) : ymd;
+}

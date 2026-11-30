@@ -53,8 +53,8 @@ describe("financial statements screen", () => {
     await userEvent.selectOptions(screen.getByLabelText(lbl("rep.fiscal_year")), "y26");
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
     await waitFor(() => expect(client.getStatement).toHaveBeenCalledWith("profit-and-loss", expect.objectContaining({ fiscalYearId: "y26" })));
-    expect(await screen.findByTestId("st-line-4101")).toHaveTextContent("1500.0000");
-    expect(screen.getByTestId("st-line-net_result")).toHaveTextContent("630.0000");
+    expect(await screen.findByTestId("st-line-4101")).toHaveTextContent("1,500.000");
+    expect(screen.getByTestId("st-line-net_result")).toHaveTextContent("630.000");
     expect(screen.getByTestId("st-line-net_revenue")).toHaveTextContent(A("st.line.net_revenue"));
     expect(screen.getByTestId("st-line-total_operating_revenue")).toHaveTextContent(`${A("st.total")} ${A("st.line.operating_revenue")}`);   // a section total is titled from its section
     expect(screen.getByTestId("st-mapping")).toHaveTextContent("3");
@@ -98,8 +98,8 @@ describe("financial statements screen", () => {
     expect(screen.queryByLabelText(lbl("rep.from"))).not.toBeInTheDocument();                                         // a balance sheet has one date
     expect(screen.getByLabelText(new RegExp(A("st.as_of")))).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
-    expect(await screen.findByTestId("st-line-unclosed_result")).toHaveTextContent("630.0000");
-    expect(screen.getByTestId("st-line-total_assets")).toHaveTextContent("14580.0000");
+    expect(await screen.findByTestId("st-line-unclosed_result")).toHaveTextContent("630.000");
+    expect(screen.getByTestId("st-line-total_assets")).toHaveTextContent("14,580.000");
     expect(client.getStatement).toHaveBeenCalledWith("balance-sheet", expect.any(Object));
   });
 
@@ -110,7 +110,7 @@ describe("financial statements screen", () => {
     await go("#/accounting/statements");
     await userEvent.selectOptions(await screen.findByLabelText(lbl("rep.comparison")), "previous_year");
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
-    expect(await screen.findByTestId("st-line-4101")).toHaveTextContent("500.0000");
+    expect(await screen.findByTestId("st-line-4101")).toHaveTextContent("500.000");
     expect(screen.getByTestId("st-comparative-period")).toHaveTextContent("2025-01-01 .. 2025-12-31");
     expect(client.getStatement).toHaveBeenCalledWith("profit-and-loss", expect.objectContaining({ comparison: "previous_year" }));
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
