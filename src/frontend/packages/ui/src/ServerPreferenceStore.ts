@@ -111,7 +111,7 @@ export function isValidServerPreference(key: string, value: unknown): boolean {
 
 // ---------------------------------------------------------------- local key <-> server key mapping
 
-type Plan = "skip" | { action: "delete" } | { action: "put"; value: unknown };
+type Plan = "skip" | { action: "delete" } | { action: "put"; value: unknown; /** What was composed from the local value (the base of the next merge when the local value changes during the request). */ base?: unknown };
 interface Mapping {
   serverKey: string;
   screen?: string;
@@ -210,7 +210,8 @@ const MAP_FAVORITES: Mapping = {
     const recents = clearedHere ? [] : [...new Set([...lr, ...srv.recents])].slice(0, MAX_RECENT_ITEMS);
     const items = [...favorites.map((id) => ({ kind: "page", id })), ...recents.map((id) => ({ kind: "recent", id }))];
     if (items.length === 0) return hasRow ? { action: "delete" } : "skip";
-    return { action: "put", value: { items } };
+    const sent = [...lf.map((id) => ({ kind: "page", id })), ...lr.map((id) => ({ kind: "recent", id }))];
+    return { action: "put", value: { items }, base: { items: sent } };
   },
   extract(doc) {
     if (!isObj(doc) || !only(doc, ["items"])) return null;
@@ -237,6 +238,8 @@ interface Slot {
   mapping: Mapping;
   /** The last server state of the row (revision and document), absent when the row does not exist. */
   mirror?: { revision: number; doc: unknown };
+  /** The attach generation that created the slot: a slot of a previous user never sends anything for the next one. */
+  owner: number;
   /** The server document the local value was last in sync with (loaded into the cache or written): the base of the per-item merge of `mergeBack` mappings. */
   base?: unknown;
   dirty: boolean;
@@ -284,7 +287,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
   const slot = (m: Mapping): Slot => {
     const id = mappingSlot(m);
     let s = slots.get(id);
-    if (!s) { s = { mapping: m, dirty: false, retries: 0 }; slots.set(id, s); }
+    if (!s) { s = { mapping: m, dirty: false, retries: 0, owner: token }; slots.set(id, s); }
     return s;
   };
   const notify = () => { for (const l of [...listeners]) { try { l(); } catch { /* a listener never breaks the store */ } } };
@@ -297,7 +300,8 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
   }
 
   function run(s: Slot): Promise<void> {
-    if (s.running) return s.running.then(() => (s.dirty ? run(s) : undefined));
+    if (s.owner !== token) return Promise.resolve();
+    if (s.running) return s.running.then(() => (s.dirty && s.owner === token ? run(s) : undefined));
     s.running = send(s).finally(() => { s.running = undefined; });
     return s.running;
   }
@@ -318,14 +322,17 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
       try {
         if (plan.action === "put") {
           const r = await t.put(m.serverKey, m.screen, plan.value, s.mirror?.revision ?? 0);
+          if (mine !== token) return;   // the user changed while the request ran: nothing of it touches the cache or the slots of the next user
           s.mirror = { revision: r.revision, doc: plan.value };
-          if (!(m.mergeBack && s.dirty)) s.base = plan.value;   // changed during the request and not shown yet: the base stays, so items of other devices in the written document are never read as "removed here"
+          // Changed during the request (the merged result is not shown yet): the base is what was SENT from here, so a change made meanwhile (even an undone one) is a difference against it and items of other devices in the written document are never read as "removed here".
+          s.base = m.mergeBack && s.dirty && plan.base !== undefined ? plan.base : plan.value;
           if (m.mergeBack && !s.dirty) {                 // the written document may hold items of other devices: show them
             const x = m.extract(plan.value, local.get(m.localKey));
             if (x && "set" in x && !same(local.get(m.localKey), x.set)) { local.set(m.localKey, x.set); notify(); }
           }
         } else {
           await t.remove(m.serverKey, m.screen, s.mirror!.revision);
+          if (mine !== token) return;
           s.mirror = undefined; s.base = undefined;
         }
         if (mine !== token) return;
