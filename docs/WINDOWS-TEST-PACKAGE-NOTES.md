@@ -1,0 +1,18 @@
+# Windows internal test package: release notes (build of 2026-11-30)
+
+**INTERNAL TEST PREVIEW. UNSIGNED. NOT A RELEASE. NOT PHASE 4.5. NOT A COMPLETE DEPLOYMENT PACKAGE.** It is a desktop installer plus a self-contained backend and admin tool plus a manual setup helper. It does not install or manage PostgreSQL, does not run as a Windows service and has no guided wizard.
+
+## Revision and artifacts
+* Source revision (single Git commit for desktop, backend and admin): `0e0943d9de726130d473eb8a4207b4f0c34022af` (main).
+* Build: workflow "Windows test package", run 46360862654 (all jobs success). Artifacts of that run: assembled package `HASM-WindowsTestPackage-UNSIGNED-INTERNAL_0e0943d9de726130d473eb8a4207b4f0c34022af` (id 15350920761), desktop installer `wtp-desktop-0e0943d9…` (id 15350800896), backend and admin `wtp-backend-0e0943d9…` (id 15349759564). Download needs a GitHub login: https://github.com/salem2020s/hasm/actions/runs/46360862654
+* Integrity: the package carries `SHA256SUMS.txt` and `package-manifest.json` (commit recorded per component); verify as described in docs/WINDOWS-TEST-GUIDE.md.
+* Automated hosted-runner smoke test of this exact package: workflow "Windows test smoke", run 46361585764: success. PASS: SHA-256 check, packaged scripts used unmodified, setup helper tests (PowerShell 7 and 5.1), isolated PostgreSQL cluster (the runner's PostgreSQL 17.12, loopback, non-superuser migration accounts), full setup with the backend started, health over HTTPS against the test CA, TLS negative control, QA-01 checks (hostile ACL applied first, no broad allow rules afterwards, `audit-readiness` exit 0 with system, company and business streams VERIFIED, checkpoint files present), QA-06 CORS preflight (allowed `http://tauri.localhost`, foreign origins refused), installer install, launch, uninstall with canaries intact. NOT VERIFIED in that run: server data preservation (database untouched check), the launch-page check, sign-in with MFA (the sign-in smoke of PR 288 is not merged), anything on a real Windows 11 VM or on PostgreSQL 18.
+
+## What changed since the build the owner tested (all merged to main, each with an independent review and green exact-head CI)
+PR 291 audit checkpoint lifecycle (QA-01), PR 292 stock-posting hardening, PR 293 base-currency lock race and text (QA-02), PR 294 amount input `10,000,000` (QA-03), PR 296 PDF/Excel/CSV export quality (QA-04, QA-20), PR 297 stocktake explanation (QA-24), PR 298 localization (QA-12), PR 299 readiness endpoint (QA-05), PR 300 CORS validation and certificate guidance (QA-06), PR 295 searchable Combobox (QA-08, first screens). Details and open items: docs/MANUAL-QA-2026-11-29.md.
+
+## Known limitations
+No guided installer, no PostgreSQL install, no Windows service or startup ordering (Phase 4.5 E2/E3), no signing, no update channel. PostgreSQL 18.6 compatibility is manual evidence only (CI uses 16; the hosted smoke uses the runner's 17). Language switching is complete only on the screens listed in the QA report (about 100 screens still store translated messages). The Combobox is on country, time zone, currencies and the parent-account selector; other selection fields are not converted yet. Inert by design (do not test): commercial and inventory posting flows, short close, replay execution, the purchase foundation (not merged).
+
+## Upgrade of an existing preview installation
+See docs/WINDOWS-UPGRADE-PREVIEW.md: a manual, backup-first, data-preserving procedure derived from the code. It has NOT been run on a real existing installation. Do not run it against the only copy of your data without the backup and the restore test described there.
