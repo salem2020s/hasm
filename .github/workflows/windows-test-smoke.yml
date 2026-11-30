@@ -243,7 +243,7 @@ jobs:
               $path = if ($d -eq $work) { $d } else { Join-Path $work $d }
               foreach ($r in (Get-Acl -LiteralPath $path).Access) {
                 if ($r.AccessControlType -ne 'Allow') { continue }
-                try { $sid = $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { throw "unresolvable identity '$($r.IdentityReference)' on $d: cannot be proven safe" }
+                try { $sid = $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { throw "unresolvable identity '$($r.IdentityReference)' on ${d}: cannot be proven safe" }
                 if ($sid -in 'S-1-5-11', 'S-1-5-32-545', 'S-1-1-0') { $bad += "$d -> $sid" }
               }
             }
