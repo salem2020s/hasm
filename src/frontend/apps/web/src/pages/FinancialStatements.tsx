@@ -18,7 +18,7 @@ import { navigate } from "../router";
 type Mode = "custom" | "year" | "period";
 const KINDS: StatementKind[] = ["profit-and-loss", "balance-sheet", "trading-account"];
 /** Presentation-only column model (W1-S3): the item and amount columns are required; the comparative and change columns are optional and never affect totals or exports. */
-const COMPARATIVE_DEFS: ColumnDef[] = [{ key: "item", required: true }, { key: "amount", required: true }, { key: "comparative" }, { key: "change" }];
+const COMPARATIVE_DEFS: ColumnDef[] = [{ key: "item", required: true }, { key: "amount", required: true }, { key: "comparative" }, { key: "change", dependsOn: "comparative" }];
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 function saveBlob(blob: Blob, name: string) {

@@ -11,7 +11,7 @@ const catalog = {
   ar: { "view.columns": "الأعمدة", "view.columns_hidden": "{n} مخفية", "view.columns_required": "مطلوب دائماً", "view.columns_reset": "إظهار كل الأعمدة", "rd.filters": "المرشحات", "rd.filters_hide": "إخفاء المرشحات", "rd.filters_show": "إظهار المرشحات" },
   en: { "view.columns": "Columns", "view.columns_hidden": "{n} hidden", "view.columns_required": "always shown", "view.columns_reset": "Show all columns", "rd.filters": "Filters", "rd.filters_hide": "Hide filters", "rd.filters_show": "Show filters" },
 };
-const DEFS: ColumnDef[] = [{ key: "code", required: true }, { key: "memo" }, { key: "amount", required: true }, { key: "note" }];
+const DEFS: ColumnDef[] = [{ key: "code", required: true }, { key: "memo" }, { key: "amount", required: true }, { key: "note" }, { key: "note2", dependsOn: "note" }];
 afterEach(() => localStorage.clear());
 
 function Grid({ locale = "en" }: { locale?: "en" | "ar" }) {
@@ -36,7 +36,7 @@ describe("useColumnVisibility and ColumnChooser (W1-S3)", () => {
     expect(screen.getByTestId("cc-code")).toBeChecked();
     await userEvent.click(screen.getByTestId("cc-memo"));
     await userEvent.click(screen.getByTestId("cc-code"));          // disabled: no effect
-    expect(headers()).toEqual(["col-code", "col-amount", "col-note"]);
+    expect(headers()).toEqual(["col-code", "col-amount", "col-note", "col-note2"]);
     expect(screen.getByTestId("total")).toBeInTheDocument();
     expect(screen.getByTestId("cc-toggle")).toHaveTextContent("Columns (1 hidden)");
   });
@@ -44,7 +44,7 @@ describe("useColumnVisibility and ColumnChooser (W1-S3)", () => {
   it("is a keyboard-operable popover with aria-expanded/aria-controls; Escape closes and returns focus", async () => {
     render(<Grid />);
     const btn = screen.getByTestId("cc-toggle");
-    expect(btn).toHaveAttribute("aria-expanded", "false");
+    expect(btn).not.toHaveAttribute("aria-haspopup");
     btn.focus();
     await userEvent.keyboard("{Enter}");
     expect(btn).toHaveAttribute("aria-expanded", "true");
@@ -59,6 +59,32 @@ describe("useColumnVisibility and ColumnChooser (W1-S3)", () => {
     expect(screen.queryByTestId("cc-panel")).not.toBeInTheDocument();
     expect(btn).toHaveFocus();
     expect(btn).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("Escape closes from the trigger too; Tab out of the control closes it", async () => {
+    render(<><Grid /><button>after</button></>);
+    const btn = screen.getByTestId("cc-toggle");
+    await userEvent.click(btn);
+    btn.focus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("cc-panel")).not.toBeInTheDocument();
+    await userEvent.click(btn);
+    await userEvent.click(screen.getByRole("button", { name: "after" }));
+    expect(screen.queryByTestId("cc-panel")).not.toBeInTheDocument();
+  });
+
+  it("a dependent column is disabled with a reason while its parent is hidden, never offered when unavailable, and stored foreign keys are not written back", async () => {
+    const store = createMemoryPreferenceStore({ [viewColumnKey("ledger.tb")]: ["code", "zzz", "note2"] });
+    render(withStore(store, <Grid />));
+    expect(headers()).toEqual(["col-code", "col-memo", "col-amount", "col-note"]);          // note2 hidden by the stored choice
+    await userEvent.click(screen.getByTestId("cc-toggle"));
+    await userEvent.click(screen.getByTestId("cc-note2"));                                  // show it again
+    expect(store.snapshot()[viewColumnKey("ledger.tb")]).toBeUndefined();                  // "code" (required) and "zzz" (unknown) were dropped, not rewritten
+    await userEvent.click(screen.getByTestId("cc-note"));
+    expect(screen.getByTestId("cc-note2")).toBeDisabled();
+    expect(screen.getByTestId("cc-note2-why")).toBeInTheDocument();
+    expect(headers()).toEqual(["col-code", "col-memo", "col-amount"]);
+    expect(store.snapshot()[viewColumnKey("ledger.tb")]).toEqual(["note"]);
   });
 
   it("closes on a click outside", async () => {
@@ -79,22 +105,22 @@ describe("useColumnVisibility and ColumnChooser (W1-S3)", () => {
     expect(headers()).toEqual(["col-code", "col-memo", "col-amount"]);
     await userEvent.click(screen.getByTestId("cc-toggle"));
     await userEvent.click(screen.getByTestId("cc-reset"));
-    expect(headers()).toEqual(["col-code", "col-memo", "col-amount", "col-note"]);
+    expect(headers()).toEqual(["col-code", "col-memo", "col-amount", "col-note", "col-note2"]);
     expect(store.snapshot()[viewColumnKey("ledger.tb")]).toBeUndefined();
   });
 
   it("ignores a stored value that names a required or unknown column or is not a list", () => {
     render(withStore(createMemoryPreferenceStore({ [viewColumnKey("ledger.tb")]: ["code", "amount", "zzz", 7, "memo"] }), <Grid />));
-    expect(headers()).toEqual(["col-code", "col-amount", "col-note"]);        // memo hidden; code and amount cannot be
+    expect(headers()).toEqual(["col-code", "col-amount", "col-note", "col-note2"]);        // memo hidden; code and amount cannot be
     document.body.innerHTML = "";
     render(withStore(createMemoryPreferenceStore({ [viewColumnKey("ledger.tb")]: "garbage" }), <Grid />));
-    expect(headers()).toEqual(["col-code", "col-memo", "col-amount", "col-note"]);
+    expect(headers()).toEqual(["col-code", "col-memo", "col-amount", "col-note", "col-note2"]);
   });
 
   it("works without a store (memory only) and with an unreadable device store", async () => {
     localStorage.setItem(`hasm.pref.v1.${viewColumnKey("ledger.tb")}`, "{not json");
     render(withStore(createLocalPreferenceStore(), <Grid />));
-    expect(headers()).toHaveLength(4);
+    expect(headers()).toHaveLength(5);
   });
 
   it("renders for Arabic RTL and English LTR with the same structure and translated labels", () => {

@@ -279,4 +279,19 @@ describe("financial statements: optional columns (W1-S3)", () => {
     await screen.findByTestId("st-line-4101");
     expect(screen.queryByTestId("st-columns-toggle")).not.toBeInTheDocument();
   });
+
+  it("change needs the comparative column: hiding the comparative hides and disables change, with the reason shown", async () => {
+    render({ getStatement: vi.fn().mockResolvedValue(withCmp()) });
+    await go("#/accounting/statements");
+    await userEvent.click(await screen.findByRole("button", { name: A("rep.show") }));
+    await screen.findByTestId("st-line-4101");
+    await userEvent.click(screen.getByTestId("st-columns-toggle"));
+    await userEvent.click(screen.getByTestId("st-columns-comparative"));
+    const table = screen.getByTestId("st-table");
+    expect(within(table).queryByText(A("st.col.comparative"))).not.toBeInTheDocument();
+    expect(within(table).queryByText(A("st.col.change"))).not.toBeInTheDocument();
+    expect(screen.getByTestId("st-columns-change")).toBeDisabled();
+    expect(screen.getByTestId("st-columns-change-why")).toBeInTheDocument();
+    expect(screen.getByTestId("st-line-4101").querySelectorAll("td")).toHaveLength(2);
+  });
 });

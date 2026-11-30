@@ -32,11 +32,11 @@ const TB_CMP_COLUMNS = ["cmpClosing", "change"] as const;
 const GL_COLUMNS = ["date", "number", "description", "currency", "debit", "credit", "rate", "baseDebit", "baseCredit", "running"] as const;
 /**
  * Optional-column model (W1-S3, presentation only). Required columns (identity and the amounts a reader reconciles) cannot be hidden; hiding never changes the request,
- * the totals row or the exports (exports always carry every column).
+ * the totals row or any amount. Exports follow the visible-column choice (REPORTING-REQUIREMENTS item 11); required columns are always exported.
  */
-const TB_OPTIONAL = new Set<string>(["opening", "cmpClosing", "change"]);
-const GL_OPTIONAL = new Set<string>(["description", "currency", "rate", "baseDebit", "baseCredit"]);
-const defsOf = (keys: readonly string[], optional: Set<string>): ColumnDef[] => keys.map((key) => ({ key, required: !optional.has(key) }));
+const TB_OPTIONAL = new Set<string>(["cmpClosing", "change"]);   // opening stays so that closing remains derivable; change needs the comparative column
+const GL_OPTIONAL = new Set<string>(["description", "rate"]);     // currency and base amounts stay: foreign amounts need their currency and the running balance must reconcile
+const defsOf = (keys: readonly string[], optional: Set<string>, extra: (k: string) => Partial<ColumnDef> = () => ({})): ColumnDef[] => keys.map((key) => ({ key, required: !optional.has(key), ...extra(key) }));
 
 /** Screen column keys → the server's column keys (a screen column can map to several export columns). */
 const SERVER_KEYS: Record<string, string[]> = { code: ["code"], name: ["nameAr", "nameEn"], opening: ["opening"], debit: ["debit"], credit: ["credit"], closing: ["closing"], cmpClosing: ["cmpClosing"], change: ["change"],
@@ -117,8 +117,8 @@ function LedgerReportsScreen() {
     } else if (f.grouping !== "none") base.grouping = f.grouping;
     return base;
   };
-  /** Exports always carry every column of the report: the on-screen column choice is presentation only. */
-  const exportColumns = (keys: readonly string[]) => keys.flatMap((k) => SERVER_KEYS[k] ?? []);
+  /** Export columns: the on-screen choice of optional columns is kept in the export (required columns are always present). */
+  const exportColumns = (keys: readonly string[], vis: { isSelected(k: string): boolean }) => keys.filter((k) => vis.isSelected(k)).flatMap((k) => SERVER_KEYS[k] ?? []);
 
   const periodValid = f.mode === "custom" ? !!f.from && !!f.to && f.from <= f.to : f.mode === "year" ? !!f.fiscalYearId : !!f.fiscalPeriodId;
   const valid = periodValid && (tab === "tb" || !!f.accountId);
@@ -139,7 +139,7 @@ function LedgerReportsScreen() {
   async function download(format: ReportFormat) {
     await run(async () => {
       const keys = tab === "tb" ? [...TB_COLUMNS, ...(f.comparison !== "none" ? TB_CMP_COLUMNS : [])] : GL_COLUMNS;
-      const q = { ...query(true), columns: exportColumns(keys), lang: (locale === "ar" ? "ar" : "en") as "ar" | "en" };
+      const q = { ...query(true), columns: exportColumns(keys, tab === "tb" ? tbVis : glVis), lang: (locale === "ar" ? "ar" : "en") as "ar" | "en" };
       let blob: Blob;
       if (tab === "tb") blob = format === "csv" ? await auth.api.downloadTrialBalanceCsv({ ...q, includeZero: f.includeZero }) : await auth.api.exportTrialBalance({ ...q, includeZero: f.includeZero }, format);
       else blob = format === "csv" ? await auth.api.downloadGeneralLedgerCsv(f.accountId, q) : await auth.api.exportGeneralLedger(f.accountId, q, format);
@@ -152,7 +152,7 @@ function LedgerReportsScreen() {
   const openEntry = (entryId: string) => { try { sessionStorage.setItem(OPEN_JOURNAL_KEY, entryId); } catch { /* the journal simply opens its list */ } };
 
   const cmpOn = tb?.rows.some((r) => r.comparative) ?? false;
-  const tbDefs = useMemo(() => defsOf([...TB_COLUMNS, ...(cmpOn ? TB_CMP_COLUMNS : [])], TB_OPTIONAL), [cmpOn]);
+  const tbDefs = useMemo(() => defsOf([...TB_COLUMNS, ...TB_CMP_COLUMNS], TB_OPTIONAL, (k) => ({ ...(k === "change" ? { dependsOn: "cmpClosing" } : {}), unavailable: !cmpOn && (k === "cmpClosing" || k === "change") })), [cmpOn]);
   const glDefs = useMemo(() => defsOf(GL_COLUMNS, GL_OPTIONAL), []);
   const tbVis = useColumnVisibility("ledger.tb", tbDefs);
   const glVis = useColumnVisibility("ledger.gl", glDefs);

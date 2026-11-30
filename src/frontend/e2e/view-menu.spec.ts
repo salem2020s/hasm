@@ -173,4 +173,16 @@ test.describe("Compact filters at a narrow width (W1-S3)", () => {
     expect(p!.x + p!.width).toBeLessThanOrEqual(390 + 1);
     expect(await width()).toBeLessThanOrEqual(before);                    // the new controls add no horizontal page scroll (the shell's own width is not this slice's)
   });
+
+  test("Arabic RTL at a narrow width: the popover is flipped or clamped so it stays inside the viewport", async ({ page }) => {
+    await signedIn(page, true);
+    await go(page, "#/accounting/journal");
+    await page.getByRole("button", { name: "العربية" }).click();
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(page.getByTestId("jrn-table")).toBeVisible();
+    await page.getByTestId("jrn-columns-toggle").click();
+    const p = await page.getByTestId("jrn-columns-panel").boundingBox();
+    expect(p!.x).toBeGreaterThanOrEqual(0);
+    expect(p!.x + p!.width).toBeLessThanOrEqual(390 + 1);
+  });
 });

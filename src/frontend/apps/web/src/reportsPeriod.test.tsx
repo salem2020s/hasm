@@ -86,26 +86,26 @@ describe("ledger reports: period, comparison, columns, exports, reconciliation a
     await waitFor(() => expect(client.getTrialBalance).toHaveBeenCalledWith(expect.objectContaining({ maxLevel: 0, sort: "closing_desc" })));
   });
 
-  it("hides an optional column on screen only: required columns cannot be hidden and the export still carries every column (W1-S3)", async () => {
+  it("hides an optional column on screen and leaves it out of the export, using the server's column keys; required columns cannot be hidden (W1-S3)", async () => {
     const created = vi.fn().mockReturnValue("blob:x");
     URL.createObjectURL = created; URL.revokeObjectURL = vi.fn();
-    const client = render();
+    const client = render({ getTrialBalance: vi.fn().mockResolvedValue(tb(true)) });
     await go("#/accounting/reports");
+    await userEvent.selectOptions(await screen.findByLabelText(lbl("rep.comparison")), "previous_year");
     await userEvent.click(await screen.findByRole("button", { name: A("rep.show") }));
     await screen.findByTestId("rep-tb-1101");
     await userEvent.click(screen.getByTestId("rep-columns-toggle"));
     const panel = screen.getByTestId("rep-columns-panel");
-    expect(within(panel).getByLabelText(new RegExp(A("rep.col.credit")))).toBeDisabled();       // required: cannot be hidden
-    expect(within(panel).getByLabelText(new RegExp(A("rep.col.closing")))).toBeDisabled();
-    await userEvent.click(within(panel).getByLabelText(new RegExp(A("rep.col.opening"))));
-    expect(within(screen.getByTestId("rep-tb-table")).queryByText(A("rep.col.opening"))).not.toBeInTheDocument();
+    for (const k of ["code", "name", "opening", "debit", "credit", "closing"]) expect(within(panel).getByTestId(`rep-columns-${k}`)).toBeDisabled();   // required: cannot be hidden
+    await userEvent.click(within(panel).getByTestId("rep-columns-change"));
+    expect(within(screen.getByTestId("rep-tb-table")).queryByText(A("rep.col.change"))).not.toBeInTheDocument();
     expect(within(screen.getByTestId("rep-tb-table")).getByText(A("rep.col.credit"))).toBeInTheDocument();
     expect(screen.getByTestId("rep-tb-total")).toBeInTheDocument();                                // totals row stays
     await userEvent.click(screen.getByTestId("rep-download-xlsx"));
     await waitFor(() => expect(client.exportTrialBalance).toHaveBeenCalled());
     const [q, format] = (client.exportTrialBalance as unknown as { mock: { calls: [{ columns: string[] }, string][] } }).mock.calls[0]!;
     expect(format).toBe("xlsx");
-    expect(q.columns).toEqual(["code", "nameAr", "nameEn", "opening", "debit", "credit", "closing"]);   // hidden on screen, still exported
+    expect(q.columns).toEqual(["code", "nameAr", "nameEn", "opening", "debit", "credit", "closing", "cmpClosing"]);   // change left out of the export
     expect(created).toHaveBeenCalled();
   });
 
@@ -181,7 +181,7 @@ describe("ledger reports: period, comparison, columns, exports, reconciliation a
 });
 
 describe("compact filters and optional columns on the ledger reports (W1-S3)", () => {
-  it("general ledger: required columns are fixed, optional ones hide on screen only and the export keeps every column", async () => {
+  it("general ledger: required columns are fixed, optional ones hide on screen and are left out of the export", async () => {
     URL.createObjectURL = vi.fn().mockReturnValue("blob:x"); URL.revokeObjectURL = vi.fn();
     const client = render();
     await go("#/accounting/reports");
@@ -191,34 +191,39 @@ describe("compact filters and optional columns on the ledger reports (W1-S3)", (
     await screen.findByTestId("rep-gl-row-0");
     await userEvent.click(screen.getByTestId("rep-columns-toggle"));
     const panel = screen.getByTestId("rep-columns-panel");
-    for (const k of ["date", "number", "debit", "credit", "running"]) expect(within(panel).getByTestId(`rep-columns-${k}`)).toBeDisabled();
-    for (const k of ["description", "currency", "rate", "baseDebit", "baseCredit"]) expect(within(panel).getByTestId(`rep-columns-${k}`)).toBeEnabled();
+    for (const k of ["date", "number", "currency", "debit", "credit", "baseDebit", "baseCredit", "running"]) expect(within(panel).getByTestId(`rep-columns-${k}`)).toBeDisabled();   // foreign amounts keep their currency; the running balance stays reconcilable
+    for (const k of ["description", "rate"]) expect(within(panel).getByTestId(`rep-columns-${k}`)).toBeEnabled();
     await userEvent.click(within(panel).getByTestId("rep-columns-rate"));
-    await userEvent.click(within(panel).getByTestId("rep-columns-currency"));
+    await userEvent.click(within(panel).getByTestId("rep-columns-description"));
     const table = screen.getByTestId("rep-gl-table");
     expect(within(table).queryByText(A("rep.col.rate"))).not.toBeInTheDocument();
-    expect(within(table).queryByText(A("rep.col.currency"))).not.toBeInTheDocument();
+    expect(within(table).queryByText(A("rep.col.description"))).not.toBeInTheDocument();
+    expect(within(table).getByText(A("rep.col.currency"))).toBeInTheDocument();
     expect(within(table).getByText(A("rep.col.running"))).toBeInTheDocument();
     expect(screen.getByTestId("rep-columns-toggle")).toHaveTextContent("2");
     await userEvent.click(screen.getByTestId("rep-download-xlsx"));
     await waitFor(() => expect(client.exportGeneralLedger).toHaveBeenCalled());
     const [, q] = (client.exportGeneralLedger as unknown as { mock: { calls: [string, { columns: string[] }][] } }).mock.calls[0]!;
-    expect(q.columns).toEqual(["date", "number", "description", "lineDescription", "currency", "debit", "credit", "rate", "baseDebit", "baseCredit", "runningBalance"]);
+    expect(q.columns).toEqual(["date", "number", "currency", "debit", "credit", "baseDebit", "baseCredit", "runningBalance"]);
   });
 
-  it("trial balance: the totals row and figures are the same with columns hidden, and a hidden column returns with Reset", async () => {
-    render();
+  it("trial balance: hiding the comparative column also disables and hides change (the chooser says why); totals stay; Reset brings them back", async () => {
+    render({ getTrialBalance: vi.fn().mockResolvedValue(tb(true)) });
     await go("#/accounting/reports");
+    await userEvent.selectOptions(await screen.findByLabelText(lbl("rep.comparison")), "previous_year");
     await userEvent.click(await screen.findByRole("button", { name: A("rep.show") }));
     await screen.findByTestId("rep-tb-1101");
-    const before = screen.getByTestId("rep-tb-total").textContent;
     await userEvent.click(screen.getByTestId("rep-columns-toggle"));
-    await userEvent.click(screen.getByTestId("rep-columns-opening"));
-    expect(screen.getByTestId("rep-tb-total")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("rep-columns-cmpClosing"));
+    const table = screen.getByTestId("rep-tb-table");
+    expect(within(table).queryByText(A("rep.col.cmpClosing"))).not.toBeInTheDocument();
+    expect(within(table).queryByText(A("rep.col.change"))).not.toBeInTheDocument();
+    expect(screen.getByTestId("rep-columns-change")).toBeDisabled();
+    expect(screen.getByTestId("rep-columns-change-why")).toBeInTheDocument();
     expect(screen.getByTestId("rep-tb-total")).toHaveTextContent("300.000");
-    expect(screen.getByTestId("rep-tb-total").textContent).toBe(before!.replace(`${A("jrn.total")}0.000`, A("jrn.total")));   // only the opening cell went; label and the other totals are identical
+    expect(screen.getByTestId("rep-tb-1101").querySelectorAll("td")).toHaveLength(screen.getAllByRole("columnheader").length - 1);   // the label cell is a th-less td: header and cells stay aligned
     await userEvent.click(screen.getByTestId("rep-columns-reset"));
-    expect(within(screen.getByTestId("rep-tb-table")).getByText(A("rep.col.opening"))).toBeInTheDocument();
+    expect(within(table).getByText(A("rep.col.change"))).toBeInTheDocument();
   });
 
   it("collapsed filters still apply the typed values, the actions stay visible and the generated report is untouched", async () => {
@@ -237,14 +242,15 @@ describe("compact filters and optional columns on the ledger reports (W1-S3)", (
 
   it("remembers hidden columns and the collapsed flag across screens through the preference store, and sign-out clears them", async () => {
     const store = createLocalPreferenceStore();
-    render({}, perms, store);
+    render({ getTrialBalance: vi.fn().mockResolvedValue(tb(true)) }, perms, store);
     await go("#/accounting/reports");
+    await userEvent.selectOptions(await screen.findByLabelText(lbl("rep.comparison")), "previous_year");
     await userEvent.click(await screen.findByRole("button", { name: A("rep.show") }));
     await screen.findByTestId("rep-tb-1101");
     await userEvent.click(screen.getByTestId("rep-columns-toggle"));
-    await userEvent.click(screen.getByTestId("rep-columns-opening"));
+    await userEvent.click(screen.getByTestId("rep-columns-change"));
     await userEvent.click(screen.getByTestId("report-filters-toggle"));
-    expect(JSON.parse(localStorage.getItem("hasm.pref.v1.view.columns.ledger.tb")!)).toEqual(["opening"]);
+    expect(JSON.parse(localStorage.getItem("hasm.pref.v1.view.columns.ledger.tb")!)).toEqual(["change"]);
     expect(JSON.parse(localStorage.getItem("hasm.pref.v1.view.filters.ledger")!)).toBe(true);
     await userEvent.click(screen.getByRole("button", { name: A("nav.logout") }));
     await waitFor(() => expect(localStorage.getItem("hasm.pref.v1.view.columns.ledger.tb")).toBeNull());
@@ -252,12 +258,27 @@ describe("compact filters and optional columns on the ledger reports (W1-S3)", (
   });
 
   it("starts with the stored choice and ignores a stored value naming a required column", async () => {
-    render({}, perms, createMemoryPreferenceStore({ "view.columns.ledger.tb": ["credit", "opening"], "view.filters.ledger": true }));
+    render({ getTrialBalance: vi.fn().mockResolvedValue(tb(true)) }, perms, createMemoryPreferenceStore({ "view.columns.ledger.tb": ["credit", "opening", "change"], "view.filters.ledger": true }));
     await go("#/accounting/reports");
     expect(await screen.findByTestId("report-filters-toggle")).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
     const table = await screen.findByTestId("rep-tb-table");
-    expect(within(table).queryByText(A("rep.col.opening"))).not.toBeInTheDocument();
+    expect(within(table).getByText(A("rep.col.opening"))).toBeInTheDocument();
     expect(within(table).getByText(A("rep.col.credit"))).toBeInTheDocument();
+    expect(within(table).queryByText(A("rep.col.change"))).not.toBeInTheDocument();
+    expect(within(table).getByText(A("rep.col.cmpClosing"))).toBeInTheDocument();
+  });
+
+  it("collapsed filters keep their fields mounted (hidden, not removed) so typed values survive", async () => {
+    render();
+    await go("#/accounting/reports");
+    await userEvent.click(await screen.findByRole("button", { name: A("rep.show") }));
+    await screen.findByTestId("rep-tb-1101");
+    const level = screen.getByLabelText(lbl("rep.max_level")) as HTMLSelectElement;
+    await userEvent.selectOptions(level, "2");
+    await userEvent.click(screen.getByTestId("report-filters-toggle"));
+    expect(document.body.contains(level)).toBe(true);
+    expect(level).not.toBeVisible();
+    expect(level.value).toBe("2");
   });
 });
