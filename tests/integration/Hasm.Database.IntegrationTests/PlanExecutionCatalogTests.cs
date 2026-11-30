@@ -86,6 +86,7 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
             $"constraint {CompanySchema.DocumentPhysicalEvent.Table}.{CompanySchema.DocumentPhysicalEvent.CkValues}",   // company 0044 (3.13-S3b): BETWEEN ranges and a key built with casts, re-printed after a restore
         $"constraint {CompanySchema.DocumentPhysicalEventLine.Table}.{CompanySchema.DocumentPhysicalEventLine.CkValues}",
         $"constraint {CompanySchema.CommercialLineSource.Table}.{CompanySchema.CommercialLineSource.CkValues}",   // company 0045 (3.13-S3g): a BETWEEN range, re-printed after a restore
+        $"constraint {CompanySchema.PurchaseDocumentHeader.Table}.{CompanySchema.PurchaseDocumentHeader.CkValues}",   // company 0046 (3.15-S1): re-printed after a restore
         $"constraint {CompanySchema.PurchaseDocumentLine.Table}.{CompanySchema.PurchaseDocumentLine.CkValues}",   // company 0046 (3.15-S1): a BETWEEN range, re-printed after a restore
     ];
 
