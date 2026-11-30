@@ -6,12 +6,16 @@
   Automates docs/WINDOWS-UPGRADE-PREVIEW.md (the manual procedure stays the fallback). Windows only. Windows PowerShell 5.1 and PowerShell 7.
 
   Modes (exactly one; the default is -Preflight):
+    -StartApi   starts the API after -Upgrade/-Rollback deferred it (see below) and runs the post-upgrade verification; run it from a NON-elevated PowerShell of the same Windows user.
     -Preflight  STRICTLY read-only: validates the installation, the new package and the compatibility, prints the plan, changes nothing, writes nothing.
     -Upgrade    performs the plan: backup (locked-down NTFS folder, pg_dump -Fc, robocopy /COPY:DATS, SHA256 manifest), MANDATORY restore verification on an isolated throwaway PostgreSQL
                 instance, then migrations with the NEW Hasm.Admin, binary switch by rename (old folders kept), desktop installer, API restart with the existing configuration, verification.
     -Rollback   restores the old binaries (and the launch configuration) from -BackupDir. Databases are restored ONLY with -RestoreDatabases AND the typed confirmation of every database name.
 
   Never done by this tool: key generation, audit baseline/anchor, user/company/admin creation, --rotate-credential, dropping a database, regenerating certificates, any action on port 5432.
+  The API must not run with an Administrator token (the original setup started it unelevated). -Upgrade and -Rollback need an elevated shell for icacls/robocopy, so when the shell is
+  elevated they finish the files/databases, record the step 'api-start-deferred' and exit (5 for -Upgrade, 6 for -Rollback) printing the exact -StartApi command to run from a non-elevated shell.
+  -AllowElevatedApi is the explicit risk acceptance that starts it from the elevated shell (used by the hosted rehearsal only).
   STOP RULE: any failed mandatory check stops with a non-zero exit code BEFORE anything is modified.
 
   Secrets: the PostgreSQL administrator password and the runtime role password are read from environment variables (HASM_UPGRADE_PG_ADMIN_PASSWORD, HASM_UPGRADE_PG_ROLEADMIN_PASSWORD,
@@ -24,7 +28,7 @@
     2  Preflight / validation refused: a mandatory check failed or could not be run (NOTHING was modified)
     3  backup or restore verification failed (NOTHING in the live databases or binaries was modified)
     4  an upgrade step failed AFTER modification started (state file written; see -Rollback; databases may be partly migrated)
-    5  upgraded, but a post-upgrade verification failed (API/health/audit); investigate, or -Rollback
+    5  upgraded, but the API start was deferred (elevated shell: run -StartApi unelevated) or a post-upgrade verification failed; investigate, or -Rollback
     6  rollback failed or was refused
     7  the operator declined a confirmation
 
@@ -42,6 +46,8 @@ param(
   [switch]$Preflight,
   [switch]$Upgrade,
   [switch]$Rollback,
+  # Starts the API (from a NON-elevated shell, same Windows user) after -Upgrade/-Rollback deferred it, then runs the post-upgrade verification.
+  [switch]$StartApi,
   [string]$InstallDir = 'C:\HASM-Preview',
   # Assembled package folder of the NEW build (contains SHA256SUMS.txt, package-manifest.json, backend\, desktop\).
   [string]$PackageRoot = '',
@@ -70,7 +76,9 @@ param(
   [switch]$FixAcls,
   [switch]$Force,
   [switch]$NonInteractive,
-  [switch]$RestoreDatabases
+  [switch]$RestoreDatabases,
+  # Explicit risk acceptance: lets the helper start the API from an ELEVATED shell (the API then runs with an Administrator token). Used by the hosted rehearsal only.
+  [switch]$AllowElevatedApi
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -131,10 +139,10 @@ function Assert-ChecksOrStop {
 }
 
 # ---- mode ---------------------------------------------------------------------------------------------------------------------------------------------------------------
-$modeCount = @([bool]$Preflight, [bool]$Upgrade, [bool]$Rollback | Where-Object { $_ }).Count
-if ($modeCount -gt 1) { Write-Host 'upgrade-hasm: choose exactly one of -Preflight, -Upgrade, -Rollback.'; exit $EXIT_USAGE }
-$script:Modes = @{ Preflight = ($modeCount -eq 0 -or [bool]$Preflight); Upgrade = [bool]$Upgrade; Rollback = [bool]$Rollback }
-$modeName = 'Preflight'; if ($Upgrade) { $modeName = 'Upgrade' } elseif ($Rollback) { $modeName = 'Rollback' }
+$modeCount = @([bool]$Preflight, [bool]$Upgrade, [bool]$Rollback, [bool]$StartApi | Where-Object { $_ }).Count
+if ($modeCount -gt 1) { Write-Host 'upgrade-hasm: choose exactly one of -Preflight, -Upgrade, -Rollback, -StartApi.'; exit $EXIT_USAGE }
+$script:Modes = @{ Preflight = ($modeCount -eq 0 -or [bool]$Preflight); Upgrade = [bool]$Upgrade; Rollback = [bool]$Rollback; StartApi = [bool]$StartApi }
+$modeName = 'Preflight'; if ($Upgrade) { $modeName = 'Upgrade' } elseif ($Rollback) { $modeName = 'Rollback' } elseif ($StartApi) { $modeName = 'StartApi' }
 $isWindowsHost = ($env:OS -eq 'Windows_NT')
 $interactive = (-not $NonInteractive) -and [Environment]::UserInteractive
 $procEnv = @{}
@@ -143,9 +151,10 @@ $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
 
 Write-Log "HASM upgrade helper, mode $modeName (INTERNAL test tooling; NOT a release)."
 if (-not $isWindowsHost) { Add-Check 'platform' 'FAIL' 'Windows only (this host is not Windows). Nothing was modified.'; Stop-Run $EXIT_REFUSED 'Windows only.' }
-if ($Rollback -and -not $BackupDir) { Stop-Run $EXIT_USAGE '-Rollback needs -BackupDir <the backup folder of the upgrade to undo>.' }
-if (-not $Rollback -and -not $PackageRoot) { Stop-Run $EXIT_USAGE '-PackageRoot <assembled package folder> is required for -Preflight and -Upgrade.' }
+if (($Rollback -or $StartApi) -and -not $BackupDir) { Stop-Run $EXIT_USAGE '-Rollback / -StartApi need -BackupDir <the backup folder of the upgrade to undo>.' }
+if (-not $Rollback -and -not $StartApi -and -not $PackageRoot) { Stop-Run $EXIT_USAGE '-PackageRoot <assembled package folder> is required for -Preflight and -Upgrade.' }
 if ($RestoreDatabases -and -not $Rollback) { Stop-Run $EXIT_USAGE '-RestoreDatabases is valid with -Rollback only.' }
+if ($AllowElevatedApi -and -not ($Upgrade -or $Rollback -or $StartApi)) { Stop-Run $EXIT_USAGE '-AllowElevatedApi is valid with -Upgrade, -Rollback and -StartApi only.' }
 
 # ---- external processes (output captured, never echoed; masked on failure tails only) -----------------------------------------------------------------------------------
 function Invoke-External([string]$Exe, [string[]]$Arguments, [hashtable]$Env = $null, [string]$StdIn = $null, [int]$TimeoutSec = 900) {
@@ -190,19 +199,20 @@ $script:Layout = $null
 
 function Initialize-Configuration {
   $layoutDirs = @{ Credentials = 'credentials'; AuditKeys = 'audit-keys'; AuditCheckpoints = 'audit-checkpoints'; EncKeys = 'enc-keys'; Attachments = 'attachments'; Imports = 'imports'; Tls = 'tls'; Secrets = 'secrets' }
+  # the setup-test-environment.ps1 folder layout is used ONLY when -WorkDir is given explicitly (a stale layout must never fill values of the owner's real configuration)
   $work = $WorkDir
-  if (-not $work) { foreach ($c in @($InstallDir, (Join-Path $env:LOCALAPPDATA 'HasmTest'))) { if ($c -and (Test-Path -LiteralPath (Join-Path $c 'audit-checkpoints') -PathType Container)) { $work = $c; break } } }
   $map = @{}
+  $src = @{}
   if ($work -and (Test-Path -LiteralPath $work -PathType Container)) {
     $script:Layout = @{ Work = $work }
     foreach ($k in $layoutDirs.Keys) { $script:Layout[$k] = Join-Path $work $layoutDirs[$k] }
     $defaults = @{ Hasm__Database__CompanyCredentialDirectory = 'Credentials'; Hasm__Audit__KeyDirectory = 'AuditKeys'; Hasm__Audit__CheckpointDirectory = 'AuditCheckpoints'; Hasm__Encryption__KeyDirectory = 'EncKeys'; Hasm__Attachments__StorageDirectory = 'Attachments'; Hasm__Imports__StorageDirectory = 'Imports' }
-    foreach ($k in $defaults.Keys) { if (Test-Path -LiteralPath $script:Layout[$defaults[$k]] -PathType Container) { $map[$k] = $script:Layout[$defaults[$k]] } }
+    foreach ($k in $defaults.Keys) { if (Test-Path -LiteralPath $script:Layout[$defaults[$k]] -PathType Container) { $map[$k] = $script:Layout[$defaults[$k]]; $src[$k] = '-WorkDir layout' } }
     $tlsDir = $script:Layout['Tls']
-    if (Test-Path -LiteralPath (Join-Path $tlsDir 'server.pem')) { $map['Kestrel__Certificates__Default__Path'] = Join-Path $tlsDir 'server.pem' }
-    if (Test-Path -LiteralPath (Join-Path $tlsDir 'server.key')) { $map['Kestrel__Certificates__Default__KeyPath'] = Join-Path $tlsDir 'server.key' }
+    if (Test-Path -LiteralPath (Join-Path $tlsDir 'server.pem')) { $map['Kestrel__Certificates__Default__Path'] = Join-Path $tlsDir 'server.pem'; $src['Kestrel__Certificates__Default__Path'] = '-WorkDir layout' }
+    if (Test-Path -LiteralPath (Join-Path $tlsDir 'server.key')) { $map['Kestrel__Certificates__Default__KeyPath'] = Join-Path $tlsDir 'server.key'; $src['Kestrel__Certificates__Default__KeyPath'] = '-WorkDir layout' }
   }
-  foreach ($k in $procEnv.Keys) { if ($k -imatch '\A(Hasm__|Cors__|Kestrel__|ASPNETCORE_)' -and -not (Test-ForbiddenApiEnvName $k)) { $map[$k] = $procEnv[$k] } }
+  foreach ($k in $procEnv.Keys) { if ($k -imatch '\A(Hasm__|Cors__|Kestrel__|ASPNETCORE_)' -and -not (Test-ForbiddenApiEnvName $k)) { $map[$k] = $procEnv[$k]; $src[$k] = 'shell environment' } }
   $cfg = $ConfigFile
   if (-not $cfg) {
     $c = @(Find-ConfigFile $InstallDir)
@@ -218,8 +228,11 @@ function Initialize-Configuration {
       $ext = [System.IO.Path]::GetExtension($script:CfgFile).ToLowerInvariant()
       if ($ext -in '.cmd', '.bat') { $script:CfgSyntax = 'cmd' } elseif ($ext -eq '.env') { $script:CfgSyntax = 'env' } else { $script:CfgSyntax = 'ps' }
       $res = Get-ConfigMap $script:CfgEntries (Split-Path -Parent $script:CfgFile) $procEnv
-      foreach ($k in $res.Map.Keys) { $map[$k] = $res.Map[$k] }
-      foreach ($u in $res.Unresolved) { Write-Log "configuration value of $u needs an expansion that could not be resolved; it is ignored (set it in the shell or give a literal value)." 'WARN' }
+      foreach ($k in $res.Map.Keys) { $map[$k] = $res.Map[$k]; $src[$k] = 'launch script' }
+      foreach ($u in $res.Unresolved) {
+        if ($u -imatch '\ACors__') { Add-Check 'CORS configuration' 'FAIL' "the value of $u needs an expansion that could not be resolved; its origins would be lost by the list-form fix. Give a literal value or fix it by hand." }
+        else { Write-Log "configuration value of $u needs an expansion that could not be resolved; it is ignored (set it in the shell or give a literal value)." 'WARN' }
+      }
       Add-Check 'configuration source' 'PASS' "launch/environment script $($script:CfgFile) ($($script:CfgEntries.Count) relevant assignments)"
     }
   } elseif ($map.Count -gt 0) {
@@ -228,6 +241,7 @@ function Initialize-Configuration {
     Add-Check 'configuration source' 'FAIL' "no existing configuration found in $InstallDir (looked for a launch/environment script that sets Hasm__Database__*, and for the setup layout folders). Pass -ConfigFile and/or -WorkDir."
   }
   $script:Cfg = $map
+  foreach ($k in ($map.Keys | Sort-Object)) { if ($k -inotmatch 'password|secret|token') { Write-Log "config $k = $($map[$k])   [from $($src[$k])]" } }
   # mandatory keys
   $required = @('Hasm__Database__SystemDatabaseName', 'Hasm__Database__Username', 'Hasm__Database__CompanyCredentialDirectory', 'Hasm__Audit__KeyDirectory', 'Hasm__Audit__ActiveKeyId', 'Hasm__Audit__CheckpointDirectory', 'Hasm__Encryption__KeyDirectory', 'Hasm__Encryption__ActiveKeyId', 'Kestrel__Endpoints__Https__Url', 'Kestrel__Certificates__Default__Path', 'Kestrel__Certificates__Default__KeyPath')
   $missing = @($required | Where-Object { -not $map.ContainsKey($_) -or -not $map[$_] })
@@ -256,10 +270,10 @@ function Read-SecretValue([string]$EnvName, [string]$Prompt) {
   return $v
 }
 $script:PgAdminPw = $null; $script:PgRoleAdminPw = $null; $script:RuntimePw = $null
-function Get-AdminPassword { if ($null -eq $script:PgAdminPw) { $script:PgAdminPw = Read-SecretValue 'HASM_UPGRADE_PG_ADMIN_PASSWORD' "Password of PostgreSQL account '$($script:PgAdminUser)' (CREATEDB, not a superuser)" }; return $script:PgAdminPw }
+function Get-AdminPassword { if ($null -eq $script:PgAdminPw) { $script:PgAdminPw = Read-SecretValue 'HASM_UPGRADE_PG_ADMIN_PASSWORD' "Password of PostgreSQL account '$($script:LiveAdminUser)' (CREATEDB, not a superuser)" }; return $script:PgAdminPw }
 function Get-RoleAdminPassword {
-  if ($script:PgRoleAdminUser -ceq $script:PgAdminUser) { return (Get-AdminPassword) }
-  if ($null -eq $script:PgRoleAdminPw) { $script:PgRoleAdminPw = Read-SecretValue 'HASM_UPGRADE_PG_ROLEADMIN_PASSWORD' "Password of PostgreSQL account '$($script:PgRoleAdminUser)' (CREATEROLE)" }
+  if ($script:LiveRoleAdminUser -ceq $script:LiveAdminUser) { return (Get-AdminPassword) }
+  if ($null -eq $script:PgRoleAdminPw) { $script:PgRoleAdminPw = Read-SecretValue 'HASM_UPGRADE_PG_ROLEADMIN_PASSWORD' "Password of PostgreSQL account '$($script:LiveRoleAdminUser)' (CREATEROLE)" }
   return $script:PgRoleAdminPw
 }
 function Get-RuntimePassword {
@@ -279,7 +293,7 @@ function Get-RuntimePassword {
 }
 
 # ---- PostgreSQL ---------------------------------------------------------------------------------------------------------------------------------------------------------
-$script:PgHost = 'localhost'; $script:PgPort = 55432
+$script:LiveHost = 'localhost'; $script:LivePort = 55432
 $script:PgDir = $null
 $script:SslMode = 'verify-full'
 function Find-PgBin {
@@ -302,7 +316,7 @@ function Get-PgEnv([hashtable]$Extra = $null) {
   return $e
 }
 function Invoke-Psql([string]$Db, [string]$Sql) {
-  $a = @('-h', $script:PgHost, '-p', "$($script:PgPort)", '-U', $script:PgAdminUser, '-d', $Db, '-At', '-F', '|', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-c', $Sql)
+  $a = @('-h', $script:LiveHost, '-p', "$($script:LivePort)", '-U', $script:LiveAdminUser, '-d', $Db, '-At', '-F', '|', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-c', $Sql)
   $r = Invoke-External (Join-Path $script:PgDir 'psql.exe') $a (Get-PgEnv) $null 300
   if ($r.Exit -ne 0) { throw "psql failed (exit $($r.Exit)) on database '$Db': $(Get-Tail $r.Err)" }
   return @($r.Out -split "`r?`n" | Where-Object { $_ -ne '' })
@@ -316,12 +330,12 @@ function Get-LiveDatabases {
 function Get-AdminEnv {
   $e = @{}
   foreach ($k in $script:Cfg.Keys) { if ($k -imatch '\AHasm__' -and $k -inotmatch '\AHasm__Database__(Admin|RoleAdmin)') { $e[$k] = $script:Cfg[$k] } }
-  $e['Hasm__Database__Host'] = $script:PgHost; $e['Hasm__Database__Port'] = "$($script:PgPort)"
+  $e['Hasm__Database__Host'] = $script:LiveHost; $e['Hasm__Database__Port'] = "$($script:LivePort)"
   $rt = Get-RuntimePassword
   if ($rt) { $e['Hasm__Database__Password'] = $rt }
-  $e['Hasm__Database__AdminUsername'] = $script:PgAdminUser
+  $e['Hasm__Database__AdminUsername'] = $script:LiveAdminUser
   $ap = Get-AdminPassword; if ($ap) { $e['Hasm__Database__AdminPassword'] = $ap }
-  $e['Hasm__Database__RoleAdminUsername'] = $script:PgRoleAdminUser
+  $e['Hasm__Database__RoleAdminUsername'] = $script:LiveRoleAdminUser
   $rp = Get-RoleAdminPassword; if ($rp) { $e['Hasm__Database__RoleAdminPassword'] = $rp }
   return $e
 }
@@ -341,7 +355,19 @@ function Get-AclBroadFindings([string]$Path) {
   }
   return $bad
 }
-function Protect-Folder([string]$Path) {
+function Get-ProtectedFolders {
+  $l = @($InstallDir, $WorkDir, $env:SystemRoot)
+  foreach ($n in 'Hasm__Audit__KeyDirectory', 'Hasm__Audit__CheckpointDirectory', 'Hasm__Encryption__KeyDirectory', 'Hasm__Database__CompanyCredentialDirectory', 'Hasm__Attachments__StorageDirectory', 'Hasm__Imports__StorageDirectory') { $l += (Get-Cfg $n) }
+  if ($script:Layout) { $l += $script:Layout['Work'] }
+  return @($l | Where-Object { $_ })
+}
+# Re-permissions ONE folder. New backup/throwaway folders are checked against the protected folders (never a drive root, the install dir, the work dir, a key folder or a parent of one);
+# -AllowExisting is only for folders this tool must (re)protect by design (the restored checkpoint folder, the API log folder).
+function Protect-Folder([string]$Path, [switch]$AllowExisting) {
+  if (-not $AllowExisting) {
+    $problem = Test-SafeNewFolder $Path (Get-ProtectedFolders)
+    if ($problem) { throw "refusing to re-permission '$Path': $problem" }
+  }
   New-Item -ItemType Directory -Force -Path $Path | Out-Null
   $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
   $r = Invoke-External 'icacls.exe' @($Path, '/inheritance:r', '/remove:g', '*S-1-1-0', '*S-1-5-11', '*S-1-5-32-545', '*S-1-5-32-546', '/grant:r', "${me}:(OI)(CI)F", '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F') $null $null 120
@@ -371,7 +397,7 @@ function Get-FreeBytes([string]$Path) {
   $root = [System.IO.Path]::GetPathRoot((Resolve-Path -LiteralPath $Path).Path)
   return (New-Object System.IO.DriveInfo $root).AvailableFreeSpace
 }
-function Get-DirBytes([string]$Path) { if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return 0 }; $s = (Get-ChildItem -LiteralPath $Path -File -Recurse -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum; if ($null -eq $s) { return 0 }; return [int64]$s }
+function Get-DirBytes([string]$Path) { if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Container)) { return 0 }; $s = (Get-ChildItem -LiteralPath $Path -File -Recurse -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum; if ($null -eq $s) { return 0 }; return [int64]$s }
 
 # ---- package validation (read-only) -------------------------------------------------------------------------------------------------------------------------------------
 $script:Pkg = @{}
@@ -470,21 +496,21 @@ function Test-DatabaseSettings {
   if ($ports.Count -eq 0) { $ports += 55432 }
   foreach ($p in $ports) { if (-not (Test-UpgradePgPort $p)) { Add-Check 'PostgreSQL port' 'FAIL' "port $p is refused: the helper never touches port 5432 (valid range otherwise 1-65535)"; return } }
   if (@($ports | Select-Object -Unique).Count -gt 1) { Add-Check 'PostgreSQL port' 'FAIL' "-PgPort $PgPort contradicts the configured port $cfgPort"; return }
-  $script:PgPort = $ports[0]
-  if (-not (Test-ThrowawayPort $ThrowawayPort $script:PgPort)) { Add-Check 'throwaway port' 'FAIL' "throwaway port $ThrowawayPort is invalid (not 5432, not the live port $($script:PgPort))"; return }
+  $script:LivePort = $ports[0]
+  if (-not (Test-ThrowawayPort $ThrowawayPort $script:LivePort)) { Add-Check 'throwaway port' 'FAIL' "throwaway port $ThrowawayPort is invalid (not 5432, not the live port $($script:LivePort))"; return }
   $h = $PgHost; if (-not $h) { $h = Get-Cfg 'Hasm__Database__Host' 'localhost' }
   if (-not (Test-LoopbackHost $h)) { Add-Check 'PostgreSQL host' 'FAIL' "host '$h' is not loopback: only the local isolated instance is supported"; return }
-  $script:PgHost = $h
+  $script:LiveHost = $h
   $script:SslMode = ConvertTo-LibpqSslMode (Get-Cfg 'Hasm__Database__SslMode')
-  Add-Check 'PostgreSQL instance' 'PASS' "$($script:PgHost):$($script:PgPort) (port 5432 is never used), client sslmode $($script:SslMode), throwaway port $ThrowawayPort"
+  Add-Check 'PostgreSQL instance' 'PASS' "$($script:LiveHost):$($script:LivePort) (port 5432 is never used), client sslmode $($script:SslMode), throwaway port $ThrowawayPort"
   $au = $PgAdminUser; if (-not $au) { $au = Get-Cfg 'Hasm__Database__AdminUsername' }
   if (-not $au) { Add-Check 'PostgreSQL administrator account' 'FAIL' 'pass -PgAdminUser <the CREATEDB account used by Hasm.Admin>; it is not in the existing configuration.'; return }
   if (-not [regex]::IsMatch($au, '\A[A-Za-z_][A-Za-z0-9_]{0,62}\z')) { Add-Check 'PostgreSQL administrator account' 'FAIL' 'not a plain role name'; return }
-  $script:PgAdminUser = $au
+  $script:LiveAdminUser = $au
   $ra = $PgRoleAdminUser; if (-not $ra) { $ra = Get-Cfg 'Hasm__Database__RoleAdminUsername' }
   if (-not $ra) { $ra = $au }
   if (-not [regex]::IsMatch($ra, '\A[A-Za-z_][A-Za-z0-9_]{0,62}\z')) { Add-Check 'PostgreSQL role administrator account' 'FAIL' 'not a plain role name'; return }
-  $script:PgRoleAdminUser = $ra
+  $script:LiveRoleAdminUser = $ra
   $script:Cors = Resolve-CorsPlan $script:Cfg
 }
 
@@ -497,18 +523,19 @@ function Test-PgTools {
 }
 
 function Test-DatabaseState {
-  if (-not $script:PgDir -or -not $script:PgAdminUser) { Add-Check 'database checks' 'SKIP' 'PostgreSQL tools or account unknown'; return }
+  if (-not $script:PgDir -or -not $script:LiveAdminUser) { Add-Check 'database checks' 'SKIP' 'PostgreSQL tools or account unknown'; return }
   if (-not (Get-AdminPassword)) { Add-Check 'database checks' 'SKIP' 'no PostgreSQL administrator password available (set HASM_UPGRADE_PG_ADMIN_PASSWORD or run interactively); the database checks could not be run'; return }
   try {
     $vnum = [int](@(Invoke-Psql 'postgres' 'SHOW server_version_num')[0])
-    $client = (Invoke-External (Join-Path $script:PgDir 'psql.exe') @('--version')).Out
-    $cm = [regex]::Match($client, '(?<m>[0-9]+)(\.[0-9]+)*')
+    $cv = Invoke-External (Join-Path $script:PgDir 'psql.exe') @('--version')
+    $cm = [regex]::Match($cv.Out, '(?<m>[0-9]+)(\.[0-9]+)*')
+    if ($cv.Exit -ne 0 -or -not $cm.Success) { Add-Check 'PostgreSQL tool version' 'FAIL' "psql --version failed or is unreadable (exit $($cv.Exit))"; return }
     $serverMajor = [int][math]::Floor($vnum / 10000)
-    if ($cm.Success -and [int]$cm.Groups['m'].Value -lt $serverMajor) { Add-Check 'PostgreSQL tool version' 'FAIL' "client tools major $($cm.Groups['m'].Value) are older than the server major $serverMajor (pg_dump would refuse); pass -PgBinDir of the matching version"; return }
-    Add-Check 'PostgreSQL connectivity' 'PASS' "server version number $vnum on port $($script:PgPort), as '$($script:PgAdminUser)'"
+    if ([int]$cm.Groups['m'].Value -lt $serverMajor) { Add-Check 'PostgreSQL tool version' 'FAIL' "client tools major $($cm.Groups['m'].Value) are older than the server major $serverMajor (pg_dump would refuse); pass -PgBinDir of the matching version"; return }
+    Add-Check 'PostgreSQL connectivity' 'PASS' "server version number $vnum on port $($script:LivePort), as '$($script:LiveAdminUser)'"
     $su = @(Invoke-Psql 'postgres' 'SELECT rolsuper FROM pg_roles WHERE rolname = current_user')[0]
-    if ($su -ne 'f') { Add-Check 'no PostgreSQL superuser login' 'FAIL' "'$($script:PgAdminUser)' is a superuser: the migration tool refuses it. Use the CREATEDB account."; return }
-    Add-Check 'no PostgreSQL superuser login' 'PASS' "'$($script:PgAdminUser)' is not a superuser"
+    if ($su -ne 'f') { Add-Check 'no PostgreSQL superuser login' 'FAIL' "'$($script:LiveAdminUser)' is a superuser: the migration tool refuses it. Use the CREATEDB account."; return }
+    Add-Check 'no PostgreSQL superuser login' 'PASS' "'$($script:LiveAdminUser)' is not a superuser"
     $rt = Get-Cfg 'Hasm__Database__Username'
     if ($rt -and [regex]::IsMatch($rt, '\A[A-Za-z_][A-Za-z0-9_]{0,62}\z')) {
       $rsu = @(Invoke-Psql 'postgres' "SELECT rolsuper FROM pg_roles WHERE rolname = '$rt'")
@@ -517,7 +544,7 @@ function Test-DatabaseState {
     $script:Databases = @(Get-LiveDatabases)
     foreach ($d in $script:Databases) { if (-not (Test-PgDatabaseName $d)) { Add-Check 'database names' 'FAIL' "database '$d' has a name this tool does not handle"; return } }
     $sysDb = Get-Cfg 'Hasm__Database__SystemDatabaseName'
-    if ($script:Databases -cnotcontains $sysDb) { Add-Check 'HASM databases' 'FAIL' "system database '$sysDb' is not on port $($script:PgPort) (databases: $($script:Databases -join ', '))"; return }
+    if ($script:Databases -cnotcontains $sysDb) { Add-Check 'HASM databases' 'FAIL' "system database '$sysDb' is not on port $($script:LivePort) (databases: $($script:Databases -join ', '))"; return }
     Add-Check 'HASM databases' 'PASS' "$($script:Databases.Count) database(s): $($script:Databases -join ', ') (use -ExcludeDatabase for any foreign one)"
     $trigBad = @(); $jrnBad = @()
     foreach ($d in $script:Databases) {
@@ -550,7 +577,7 @@ function Test-DirectoriesAndAcls {
     if (-not $p -or -not (Test-Path -LiteralPath $p -PathType Container)) { Add-Check $k 'FAIL' "not found: '$p'"; continue }
     $bad = @(Get-AclBroadFindings $p)
     foreach ($f in @(Get-ChildItem -LiteralPath $p -File -ErrorAction SilentlyContinue)) { $bad += @(Get-AclBroadFindings $f.FullName | ForEach-Object { "$($f.Name): $_" }) }
-    if ($bad.Count -gt 0) { $aclStatus = 'FAIL'; if ($FixAcls -and $script:Modes.Upgrade) { $aclStatus = 'WARN' }; Add-Check "$k permissions" $aclStatus "broad groups hold access ($($bad -join '; ')). Fix: rerun -Upgrade with -FixAcls (documented icacls pattern, after the backup) or section 4 step 4 of docs/WINDOWS-UPGRADE-PREVIEW.md. Never re-baseline the audit to fix this."; $script:AclTargets += $p }
+    if ($bad.Count -gt 0) { $aclStatus = 'FAIL'; if ($FixAcls) { $aclStatus = 'WARN' }; Add-Check "$k permissions" $aclStatus "broad groups hold access ($($bad -join '; ')). Fix: rerun -Upgrade with -FixAcls (documented icacls pattern, after the backup) or section 4 step 4 of docs/WINDOWS-UPGRADE-PREVIEW.md. Never re-baseline the audit to fix this."; $script:AclTargets += $p }
     else { Add-Check "$k permissions" 'PASS' $p }
   }
   if ($att -and -not (Test-Path -LiteralPath $att -PathType Container)) { Add-Check 'attachment directory' 'WARN' "configured but not found: $att" }
@@ -566,6 +593,7 @@ function Test-CorsAndLaunch {
   if ($script:Cors.Errors.Count -gt 0) { Add-Check 'CORS configuration' 'FAIL' ($script:Cors.Errors -join '; ') }
   elseif ($script:Cors.NeedsChange) { Add-Check 'CORS configuration' 'WARN' "will be fixed in -Upgrade after the backup: $($script:Cors.Changes -join '; '). Resulting list: $($script:Cors.Origins -join ', ')" }
   else { Add-Check 'CORS configuration' 'PASS' "list form: $($script:Cors.Origins -join ', ')" }
+  if ($script:Cors.NeedsChange -and $script:CfgFile -and -not (Get-TextFileInfo ([System.IO.File]::ReadAllBytes($script:CfgFile))).SafeToRewrite) { Add-Check 'launch script encoding' 'FAIL' "the CORS fix must rewrite $($script:CfgFile), which is not ASCII and has no byte-order mark: its encoding cannot be preserved. Edit the CORS lines by hand (list form: $($script:Cors.Origins -join ', ')) and rerun." }
   $base = $ApiUrl; if (-not $base) { $base = Get-Cfg 'Kestrel__Endpoints__Https__Url' 'https://localhost:7241' }
   if (-not (Test-HttpsOrigin $base)) { Add-Check 'API address' 'FAIL' "'$base' is not an https://host[:port] origin" } else { $script:ApiBase = $base.TrimEnd('/'); Add-Check 'API address' 'PASS' $script:ApiBase }
   foreach ($k in $script:Cfg.Keys) { if (Test-ForbiddenApiEnvName $k) { Add-Check 'API environment' 'WARN' "the existing configuration sets $k, which must not reach the API; the helper removes it from the API environment" } }
@@ -589,6 +617,8 @@ function Test-AuditOldTool([string]$Why) {
 }
 
 function Test-DiskSpace {
+  $unsafe = Test-SafeNewFolder (Join-Path $BackupRoot 'upgrade-yyyymmdd-hhmmss') (Get-ProtectedFolders)
+  if ($unsafe) { Add-Check 'backup folder location' 'FAIL' "-BackupRoot '$BackupRoot': $unsafe"; return }
   $probe = $BackupRoot; while ($probe -and -not (Test-Path -LiteralPath $probe)) { $probe = Split-Path -Parent $probe }
   if (-not $probe) { Add-Check 'backup volume' 'FAIL' "no existing parent of $BackupRoot"; return }
   $need = 2 * ([int64]$(if ($script:Pkg.ContainsKey('DbBytes')) { $script:Pkg['DbBytes'] } else { 0 }) + (Get-DirBytes (Join-Path $InstallDir 'backend')) + (Get-DirBytes (Join-Path $InstallDir 'admin')) + (Get-DirBytes (Get-Cfg 'Hasm__Attachments__StorageDirectory')) + 104857600)
@@ -625,7 +655,7 @@ function Invoke-PreflightChecks([bool]$IncludeAudit) {
 function Show-Plan {
   $ctx = @{
     InstallDir = $InstallDir; PackageRoot = $(if ($script:Pkg.ContainsKey('Root')) { $script:Pkg['Root'] } else { $PackageRoot }); PackageCommit = $(if ($script:Pkg.ContainsKey('Commit')) { $script:Pkg['Commit'] } else { 'unknown' })
-    PgHost = $script:PgHost; PgPort = $script:PgPort; Databases = @($script:Databases); CompanyIds = @($script:CompanyIds)
+    PgHost = $script:LiveHost; PgPort = $script:LivePort; Databases = @($script:Databases); CompanyIds = @($script:CompanyIds)
     BackupDir = (Join-Path $BackupRoot "upgrade-<yyyyMMdd-HHmmss>"); ThrowawayPort = $ThrowawayPort
     Launch = $(if ($script:ServiceName) { "Windows service '$($script:ServiceName)'" } elseif ($script:CfgFile) { "same mechanism as the original setup (process started by this helper with the environment parsed from $($script:CfgFile))" } else { 'same mechanism as the original setup (process started by this helper from the setup layout)' })
     CorsSummary = $(if ($script:Cors) { ($script:Cors.Origins -join ', ') + $(if ($script:Cors.NeedsChange) { ' (change needed in -Upgrade)' } else { ' (already valid)' }) } else { 'unknown' })
@@ -650,8 +680,8 @@ function Stop-HasmProcesses {
   if ($script:ServiceName) { try { Stop-Service -Name $script:ServiceName -Force -ErrorAction Stop; Write-Log "stopped service $($script:ServiceName)" } catch { throw "could not stop service $($script:ServiceName): $($_.Exception.Message)" } }
   foreach ($p in @(Get-Process -Name 'Hasm.Api' -ErrorAction SilentlyContinue)) {
     $path = ''; try { $path = $p.Path } catch { }
-    if ($path -and $path -like "$InstallDir*") { Stop-Process -Id $p.Id -Force; [void]$p.WaitForExit(30000); Write-Log "stopped Hasm.Api (pid $($p.Id))" }
-    elseif (-not $path) { Stop-Process -Id $p.Id -Force; Write-Log "stopped Hasm.Api (pid $($p.Id), path unknown)" }
+    if ($path -and (Test-PathUnder $path $InstallDir)) { Stop-Process -Id $p.Id -Force; [void]$p.WaitForExit(30000); Write-Log "stopped Hasm.Api (pid $($p.Id))" }
+    elseif (-not $path) { throw "Hasm.Api (pid $($p.Id)) is running but its path cannot be read, so it cannot be shown to belong to this installation: stop it by hand and rerun." }
     else { Write-Log "Hasm.Api pid $($p.Id) runs from another folder ($path) and is left alone" 'WARN' }
   }
   foreach ($p in @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'hasm*' -and $_.ProcessName -notin 'Hasm.Api', 'Hasm.Admin' -and $_.MainWindowHandle -ne 0 })) {
@@ -659,7 +689,7 @@ function Stop-HasmProcesses {
     [void]$p.CloseMainWindow()
     if (-not $p.WaitForExit(20000)) { throw "the desktop app (pid $($p.Id)) did not close; close it by hand and rerun (it is not killed)." }
   }
-  if (@(Get-Process -Name 'Hasm.Api' -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -like "$InstallDir*" } catch { $true } }).Count -gt 0) { throw 'Hasm.Api is still running' }
+  if (@(Get-Process -Name 'Hasm.Api' -ErrorAction SilentlyContinue | Where-Object { try { Test-PathUnder $_.Path $InstallDir } catch { $true } }).Count -gt 0) { throw 'Hasm.Api is still running' }
 }
 
 function Invoke-Backup([string]$Bk) {
@@ -667,27 +697,34 @@ function Invoke-Backup([string]$Bk) {
   $manifest = @()
   foreach ($d in $script:Databases) {
     $f = Join-Path $dumpDir "$d.dump"
-    $r = Invoke-External (Join-Path $script:PgDir 'pg_dump.exe') @('-h', $script:PgHost, '-p', "$($script:PgPort)", '-U', $script:PgAdminUser, '-Fc', '-f', $f, $d) (Get-PgEnv) $null 7200
+    $r = Invoke-External (Join-Path $script:PgDir 'pg_dump.exe') @('-h', $script:LiveHost, '-p', "$($script:LivePort)", '-U', $script:LiveAdminUser, '-Fc', '-f', $f, $d) (Get-PgEnv) $null 7200
     if ($r.Exit -ne 0) { throw "pg_dump of '$d' failed (exit $($r.Exit)): $(Get-Tail $r.Err)" }
     $l = Invoke-External (Join-Path $script:PgDir 'pg_restore.exe') @('--list', '-f', (Join-Path $env:TEMP "hasm-list-$stamp.txt"), $f) (Get-PgEnv) $null 600
     Remove-Item -LiteralPath (Join-Path $env:TEMP "hasm-list-$stamp.txt") -Force -ErrorAction SilentlyContinue
     if ($l.Exit -ne 0) { throw "pg_restore --list of '$d.dump' failed (exit $($l.Exit))" }
     Write-Log "dump $d.dump ok ($([math]::Round((Get-Item -LiteralPath $f).Length / 1KB)) KB), pg_restore --list ok"
   }
-  $r = Invoke-External (Join-Path $script:PgDir 'pg_dumpall.exe') @('-h', $script:PgHost, '-p', "$($script:PgPort)", '-U', $script:PgAdminUser, '--globals-only', '--no-role-passwords', '-f', (Join-Path $Bk 'globals-no-passwords.sql')) (Get-PgEnv) $null 300
+  $r = Invoke-External (Join-Path $script:PgDir 'pg_dumpall.exe') @('-h', $script:LiveHost, '-p', "$($script:LivePort)", '-U', $script:LiveAdminUser, '--globals-only', '--no-role-passwords', '-f', (Join-Path $Bk 'globals-no-passwords.sql')) (Get-PgEnv) $null 300
   if ($r.Exit -ne 0) { Write-Log "pg_dumpall --globals-only --no-role-passwords failed (exit $($r.Exit)); the roles are NOT in the backup (non-fatal: roles are not recreated by this tool)." 'WARN' }
   $pairs = @(
     @((Get-Cfg 'Hasm__Audit__KeyDirectory'), 'files\audit-keys'), @((Get-Cfg 'Hasm__Encryption__KeyDirectory'), 'files\encryption-keys'),
     @((Get-Cfg 'Hasm__Database__CompanyCredentialDirectory'), 'files\company-credentials'), @((Get-Cfg 'Hasm__Audit__CheckpointDirectory'), 'files\audit-checkpoints'),
     @((Get-Cfg 'Hasm__Attachments__StorageDirectory'), 'files\attachments'), @((Get-Cfg 'Hasm__Imports__StorageDirectory'), 'files\imports'),
     @((Join-Path $InstallDir 'backend'), 'old-binaries\backend'), @((Join-Path $InstallDir 'admin'), 'old-binaries\admin'))
+  # TLS certificate/key and the DPAPI-protected runtime credential of the setup layout are never modified; they are copied too so the backup is a complete restore point
+  if ($script:Layout) { $pairs += @(, @($script:Layout['Tls'], 'files\tls')); $pairs += @(, @($script:Layout['Secrets'], 'files\secrets')) }
   foreach ($p in $pairs) { if ($p[0]) { [void](Copy-Tree $p[0] (Join-Path $Bk $p[1]) $p[1]) } }
   if ($script:CfgFile) { Copy-Item -LiteralPath $script:CfgFile -Destination (Join-Path $Bk 'config-original.txt') -Force; $script:State.values['configBackup'] = 'config-original.txt'; $script:State.values['configFile'] = $script:CfgFile; $script:State.values['configSyntax'] = $script:CfgSyntax }
   # ACL snapshots (undo data for -FixAcls)
+  $saveFailed = 0
   foreach ($p in @(@((Get-Cfg 'Hasm__Audit__CheckpointDirectory'), 'acl-checkpoints.txt'), @((Get-Cfg 'Hasm__Audit__KeyDirectory'), 'acl-audit-keys.txt'), @((Get-Cfg 'Hasm__Encryption__KeyDirectory'), 'acl-encryption-keys.txt'))) {
-    if ($p[0] -and (Test-Path -LiteralPath $p[0])) { [void](Invoke-External 'icacls.exe' @($p[0], '/save', (Join-Path $Bk $p[1]), '/T') $null $null 120) }
+    if ($p[0] -and (Test-Path -LiteralPath $p[0])) {
+      $sv = Invoke-External 'icacls.exe' @($p[0], '/save', (Join-Path $Bk $p[1]), '/T') $null $null 120
+      if ($sv.Exit -ne 0) { $saveFailed++; Write-Log "icacls /save of $($p[0]) failed (exit $($sv.Exit)): no ACL undo data for it" 'WARN' }
+    }
   }
-  $bad = @(Get-ChildItem -LiteralPath (Join-Path $Bk 'files') -Directory -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Get-AclBroadFindings $_.FullName } | Select-Object -First 3)
+  if ($saveFailed -gt 0 -and $script:AclTargets.Count -gt 0) { throw 'the ACL snapshot (undo data) could not be saved and an ACL correction is needed: stopping before any change' }
+  $bad = @(Get-ChildItem -LiteralPath (Join-Path $Bk 'files') -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Get-AclBroadFindings $_.FullName } | Select-Object -First 3)
   if ($bad.Count -gt 0) {
     Write-Log "the backup copy carries broad ACL entries copied from the source ($($bad -join ', ')); locking the backup copy down" 'WARN'
     $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
@@ -726,7 +763,7 @@ function Invoke-ThrowawayRestore([string]$Bk) {
   Add-Secret $tpw
   try {
     $q = Invoke-External 'powershell.exe' @('-NoProfile', '-Command', "try { `$l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $ThrowawayPort); `$l.Start(); `$l.Stop(); exit 0 } catch { exit 9 }") $null $null 30
-    if ($q.Exit -ne 0) { throw "throwaway port $ThrowawayPort is already in use; pass another -ThrowawayPort (never 5432 or $($script:PgPort))" }
+    if ($q.Exit -ne 0) { throw "throwaway port $ThrowawayPort is already in use; pass another -ThrowawayPort (never 5432 or $($script:LivePort))" }
     Protect-Folder $tdir
     $data = Join-Path $tdir 'data'; $pwfile = Join-Path $tdir 'pw.txt'
     [System.IO.File]::WriteAllText($pwfile, $tpw)
@@ -746,31 +783,39 @@ function Invoke-ThrowawayRestore([string]$Bk) {
     $one = @(& $tpsql 'postgres' 'SELECT 1')
     if ($one.Count -ne 1 -or $one[0] -ne '1') { throw 'the throwaway instance does not answer' }
     foreach ($d in $script:Databases) {
-      [void](& $tpsql 'postgres' "CREATE DATABASE `"$d`"")
+      $meta = @(Invoke-Psql 'postgres' "SELECT pg_encoding_to_char(encoding), datcollate, datctype FROM pg_database WHERE datname = '$d'")
+      $mp = ([string]$meta[0]) -split '\|'
+      if ($mp.Count -ne 3) { throw "could not read encoding and locale of '$d'" }
+      [void](& $tpsql 'postgres' (New-CreateDatabaseSql $d $mp[0] $mp[1] $mp[2]))
       $rr = Invoke-External (Join-Path $script:PgDir 'pg_restore.exe') @('--no-owner', '--no-privileges', '--exit-on-error', '-h', 'localhost', '-p', $tport, '-U', $tuser, '-d', $d, (Join-Path $Bk "$d.dump")) $te $null 7200
       if ($rr.Exit -ne 0) { throw "pg_restore of '$d' into the throwaway instance FAILED (exit $($rr.Exit)): $(Get-Tail $rr.Err)" }
       $jr = @(& $tpsql $d 'SELECT version, name FROM migration_journal ORDER BY version')
       $live = @($script:JournalBefore[$d].Rows)
       if (($jr -join "`n") -cne ($live -join "`n")) { throw "restored migration journal of '$d' differs from the live database" }
       $tc = Get-TableCounts $tport $tuser $tpw $d $true
-      $lc = Get-TableCounts "$($script:PgPort)" $script:PgAdminUser (Get-AdminPassword) $d $false
-      if ($null -eq $tc -or $null -eq $lc) { Write-Log "row counts of '$d' could not be compared (query not permitted); only the migration journal was compared." 'WARN' }
+      $lc = Get-TableCounts "$($script:LivePort)" $script:LiveAdminUser (Get-AdminPassword) $d $false
+      if ($null -eq $tc -or $null -eq $lc) { throw "the row counts of '$d' could not be read on the live or the restored database; the restore is NOT verified (mandatory)" }
       elseif (($tc -join "`n") -cne ($lc -join "`n")) { throw "restored table row counts of '$d' differ from the live database" }
       else { Write-Log "restore verification of '$d': journal ($($jr.Count) rows) and row counts of $($tc.Count) tables identical" }
     }
   } finally {
-    if ($started) { $s = Start-Process -FilePath (Join-Path $script:PgDir 'pg_ctl.exe') -ArgumentList @('stop', '-D', ('"' + (Join-Path $tdir 'data') + '"'), '-m', 'immediate') -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $env:TEMP "hasm-pgstop-$stamp.out") -RedirectStandardError (Join-Path $env:TEMP "hasm-pgstop-$stamp.err"); [void]$s.WaitForExit(60000); Remove-Item (Join-Path $env:TEMP "hasm-pgstop-$stamp.*") -Force -ErrorAction SilentlyContinue }
+    if ($started -or (Test-Path -LiteralPath (Join-Path $tdir 'data\postmaster.pid'))) { $s = Start-Process -FilePath (Join-Path $script:PgDir 'pg_ctl.exe') -ArgumentList @('stop', '-D', ('"' + (Join-Path $tdir 'data') + '"'), '-m', 'immediate') -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $env:TEMP "hasm-pgstop-$stamp.out") -RedirectStandardError (Join-Path $env:TEMP "hasm-pgstop-$stamp.err"); [void]$s.WaitForExit(60000); Remove-Item (Join-Path $env:TEMP "hasm-pgstop-$stamp.*") -Force -ErrorAction SilentlyContinue }
     $expectedPrefix = [System.IO.Path]::GetFullPath($BackupRoot).TrimEnd('\') + '\_throwaway-'
-    if ((Test-Path -LiteralPath $tdir) -and ([System.IO.Path]::GetFullPath($tdir)).StartsWith($expectedPrefix, [StringComparison]::OrdinalIgnoreCase)) { Remove-Item -LiteralPath $tdir -Recurse -Force -ErrorAction SilentlyContinue; Write-Log 'throwaway PostgreSQL instance stopped and removed' }
+    if ((Test-Path -LiteralPath $tdir) -and ([System.IO.Path]::GetFullPath($tdir)).StartsWith($expectedPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+      Remove-Item -LiteralPath $tdir -Recurse -Force -ErrorAction SilentlyContinue
+      if (Test-Path -LiteralPath $tdir) { Write-Log "the throwaway instance folder $tdir could NOT be removed (it holds a copy of all data): stop any postgres process on port $tport and delete the folder by hand." 'ERROR' } else { Write-Log 'throwaway PostgreSQL instance stopped and removed' }
+    }
   }
 }
 
 function Update-LaunchConfigCors([string]$Bk) {
   if (-not $script:Cors -or -not $script:Cors.NeedsChange) { return }
   if (-not $script:CfgFile) { Write-Log "CORS: no launch script; the helper-started API uses the corrected list ($($script:Cors.Origins -join ', ')) and nothing is persisted." 'WARN'; return }
+  $bytes = [System.IO.File]::ReadAllBytes($script:CfgFile)
+  $info = Get-TextFileInfo $bytes
+  if (-not $info.SafeToRewrite) { throw "refusing to rewrite $($script:CfgFile): it is not ASCII and has no byte-order mark, so its encoding cannot be preserved (Windows PowerShell 5.1 / cmd.exe would read it differently). Edit the CORS lines by hand: $($script:Cors.Origins -join ', ')" }
   $new = Update-ConfigLinesCors $script:CfgLines $script:CfgEntries $script:Cors.Origins $script:CfgSyntax
-  $enc = New-Object System.Text.UTF8Encoding($false)
-  [System.IO.File]::WriteAllText($script:CfgFile, (($new -join "`r`n") + "`r`n"), $enc)
+  [System.IO.File]::WriteAllText($script:CfgFile, ((@($new) -join $info.NewLine) + $info.NewLine), (Get-TextEncodingObject $info.Encoding))
   $script:State.values['configEdited'] = $true
   foreach ($c in $script:Cors.Changes) { Write-Log "CORS change in $($script:CfgFile): $c (the original is in the backup as config-original.txt)" }
 }
@@ -802,7 +847,10 @@ function Invoke-Migrations([string]$AdminExe) {
     if ($r.Exit -ne 0) { throw "Hasm.Admin $($s[0]) failed with exit $($r.Exit): $(Get-Tail $r.Err 4)" }
     if ($s[0] -eq 'migrate-companies') {
       if ($r.Out -match '(?m): (Failed|Busy)\b') { throw 'migrate-companies reported a Failed or Busy company' }
-      foreach ($id in (Get-CompanyIdsFromOutput $r.Out)) { if (-not $companyIds.Contains($id)) { $companyIds.Add($id) } }
+      # only companies that migrate-companies reports Migrated/UpToDate are granted; NotReady (pending) ones are never touched. With such lines present they replace the credential-file list.
+      $ready = @(Get-MigratedCompanyIds $r.Out)
+      if ($r.Out -match '(?im)^\s*Company\s') { $companyIds.Clear() }
+      foreach ($id in $ready) { if (-not $companyIds.Contains($id)) { $companyIds.Add($id) } }
     }
     Complete-Step "migrate:$($s[0])"
   }
@@ -826,13 +874,13 @@ function Start-HasmApi([string]$ApiExe) {
   foreach ($k in $script:Cfg.Keys) { if (-not (Test-ForbiddenApiEnvName $k)) { $e[$k] = $script:Cfg[$k] } }
   foreach ($k in @($e.Keys)) { if ($k -imatch '\ACors__AllowedOrigins') { [void]$e.Remove($k) } }
   for ($i = 0; $i -lt $script:Cors.Origins.Count; $i++) { $e["Cors__AllowedOrigins__$i"] = $script:Cors.Origins[$i] }
-  $e['Hasm__Database__Host'] = $script:PgHost; $e['Hasm__Database__Port'] = "$($script:PgPort)"
+  $e['Hasm__Database__Host'] = $script:LiveHost; $e['Hasm__Database__Port'] = "$($script:LivePort)"
   $rt = Get-RuntimePassword; if ($rt) { $e['Hasm__Database__Password'] = $rt }
   if (-not $e.ContainsKey('ASPNETCORE_ENVIRONMENT')) { $e['ASPNETCORE_ENVIRONMENT'] = 'Production' }
   $final = New-UpgradeCleanEnv $e $procEnv
   $forbidden = @($final.Keys | Where-Object { Test-ForbiddenApiEnvName $_ })
   if ($forbidden.Count -gt 0) { throw "internal check failed: the API environment would contain administrative variables: $($forbidden -join ', ')" }
-  $logDir = Join-Path $InstallDir 'logs'; New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+  $logDir = Join-Path $InstallDir 'logs'; Protect-Folder $logDir -AllowExisting
   $out = Join-Path $logDir "api-upgrade-$stamp.out.log"; $err = Join-Path $logDir "api-upgrade-$stamp.err.log"
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $env:ComSpec; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
@@ -871,7 +919,7 @@ function Wait-ApiHealthy([string]$Path, [int]$Seconds = 90) {
   throw "no healthy answer from $($script:ApiBase)$Path within $Seconds s ($last)"
 }
 
-function Test-PostUpgrade([string]$AdminExe, [hashtable]$KeyHashesBefore) {
+function Test-PostUpgrade([string]$AdminExe, [hashtable]$KeyHashesBefore, [bool]$SkipReadiness = $false) {
   $fails = @()
   try { $h = Wait-ApiHealthy '/api/v1/health'; Write-Log "GET /api/v1/health -> $h"; if ($h -notmatch 'healthy') { $fails += '/api/v1/health did not report healthy' } } catch { $fails += $_.Exception.Message }
   try { $h = Wait-ApiHealthy '/api/v1/health/ready' 60; Write-Log "GET /api/v1/health/ready -> $h"; if ($h -notmatch 'ready') { $fails += '/api/v1/health/ready did not report ready' } } catch { $fails += $_.Exception.Message }
@@ -883,13 +931,29 @@ function Test-PostUpgrade([string]$AdminExe, [hashtable]$KeyHashesBefore) {
     $r = Invoke-HasmAdmin $AdminExe @('audit-verify', $s) 600
     if ($r.Exit -ne 0) { $fails += "audit-verify $s exit $($r.Exit)" } else { Write-Log "audit-verify $s exit 0" }
   }
-  $ar = Invoke-HasmAdmin $AdminExe @('audit-readiness') 900
-  if (-not (Test-AuditReadinessComplete ($ar.Out + "`n" + $ar.Err) $ar.Exit)) { $fails += "audit-readiness exit $($ar.Exit)" }
+  if (-not $SkipReadiness) {
+    $ar = Invoke-HasmAdmin $AdminExe @('audit-readiness') 900
+    if (-not (Test-AuditReadinessComplete ($ar.Out + "`n" + $ar.Err) $ar.Exit)) { $fails += "audit-readiness exit $($ar.Exit)" }
+  }
   foreach ($pair in @(@('audit-keys', 'Hasm__Audit__KeyDirectory'), @('enc-keys', 'Hasm__Encryption__KeyDirectory'), @('credentials', 'Hasm__Database__CompanyCredentialDirectory'))) {
     $diff = @(Compare-TreeHashes $KeyHashesBefore[$pair[0]] (Get-TreeHashes (Get-Cfg $pair[1])))
     if ($diff.Count -gt 0) { $fails += "$($pair[0]) changed during the upgrade: $($diff -join ', ')" } else { Write-Log "$($pair[0]): every file hash unchanged" }
   }
   return $fails
+}
+
+function Test-MayStartApi { return ((-not (Test-Elevated)) -or [bool]$AllowElevatedApi) }
+function Get-StartApiInstruction([string]$Bk) {
+  $a = ".\upgrade-hasm.ps1 -StartApi -BackupDir '$Bk' -InstallDir '$InstallDir' -PgAdminUser '$($script:LiveAdminUser)'"
+  if ($WorkDir) { $a += " -WorkDir '$WorkDir'" }
+  if ($ConfigFile) { $a += " -ConfigFile '$ConfigFile'" }
+  return $a
+}
+function Read-KeyHashes([string]$Path) {
+  $o = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+  $r = @{}
+  foreach ($grp in $o.PSObject.Properties) { $h = @{}; if ($null -ne $grp.Value) { foreach ($f in $grp.Value.PSObject.Properties) { $h[$f.Name] = [string]$f.Value } }; $r[$grp.Name] = $h }
+  return $r
 }
 
 function Invoke-UpgradeMode {
@@ -907,16 +971,17 @@ function Invoke-UpgradeMode {
   Assert-ChecksOrStop
   if ($script:Cors.Errors.Count -gt 0) { Stop-Run $EXIT_REFUSED 'CORS origins need manual correction.' }
   $dbs = ($script:Databases -join ', ')
-  if (-not (Confirm-Action "About to upgrade $InstallDir against the databases [$dbs] on port $($script:PgPort) using package commit $($script:Pkg['Commit']).")) { Stop-Run $EXIT_DECLINED 'the operator declined.' }
+  if (-not (Confirm-Action "About to upgrade $InstallDir against the databases [$dbs] on port $($script:LivePort) using package commit $($script:Pkg['Commit']).")) { Stop-Run $EXIT_DECLINED 'the operator declined.' }
   if (-not $resume) { $bk = Join-Path $BackupRoot "upgrade-$stamp" }
-  Protect-Folder $BackupRoot
+  if (-not (Test-Path -LiteralPath $BackupRoot)) { New-Item -ItemType Directory -Force -Path $BackupRoot | Out-Null }   # the root itself is never re-permissioned; only the new run folder is locked down
   Protect-Folder $bk
   Open-LogFile (Join-Path $bk 'upgrade.log')
   if (-not $resume) { $script:State = New-UpgradeState $stamp $InstallDir $bk }
   $script:StateFile = Join-Path $bk 'upgrade-state.json'
-  $script:State.values['packageCommit'] = $script:Pkg['Commit']; $script:State.values['pgPort'] = $script:PgPort; $script:State.values['databases'] = ($script:Databases -join ','); $script:State.values['companyIds'] = ($script:CompanyIds -join ',')
+  $script:State.values['packageCommit'] = $script:Pkg['Commit']; $script:State.values['pgPort'] = $script:LivePort; $script:State.values['databases'] = ($script:Databases -join ','); $script:State.values['companyIds'] = ($script:CompanyIds -join ',')
   Complete-Step 'backup-folder-locked' $bk
   $keyHashes = @{ 'audit-keys' = (Get-TreeHashes (Get-Cfg 'Hasm__Audit__KeyDirectory')); 'enc-keys' = (Get-TreeHashes (Get-Cfg 'Hasm__Encryption__KeyDirectory')); 'credentials' = (Get-TreeHashes (Get-Cfg 'Hasm__Database__CompanyCredentialDirectory')) }
+  [System.IO.File]::WriteAllText((Join-Path $bk 'key-hashes.json'), (ConvertTo-Json -InputObject $keyHashes -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
   $ckBefore = Get-TreeHashes (Get-Cfg 'Hasm__Audit__CheckpointDirectory')
   $modified = $false
   try {
@@ -948,11 +1013,11 @@ function Invoke-UpgradeMode {
     Invoke-Migrations $newAdmin
     # switch binaries by rename
     $oldBackend = Join-Path $InstallDir "backend.old-$stamp"; $oldAdmin = Join-Path $InstallDir "admin.old-$stamp"
+    $script:State.values['oldBackend'] = $oldBackend; $script:State.values['oldAdmin'] = $oldAdmin; Save-State   # recorded BEFORE the first rename so a failure in between can be rolled back by name
     Rename-Item -LiteralPath (Join-Path $InstallDir 'backend') -NewName "backend.old-$stamp"
     try { Rename-Item -LiteralPath (Join-Path $InstallDir 'admin') -NewName "admin.old-$stamp" } catch { Rename-Item -LiteralPath $oldBackend -NewName 'backend'; throw }
     Move-Item -LiteralPath (Join-Path $stage 'backend') -Destination (Join-Path $InstallDir 'backend')
     Move-Item -LiteralPath (Join-Path $stage 'admin') -Destination (Join-Path $InstallDir 'admin')
-    $script:State.values['oldBackend'] = $oldBackend; $script:State.values['oldAdmin'] = $oldAdmin
     Complete-Step 'binaries-switched' "old folders kept: backend.old-$stamp, admin.old-$stamp"
     Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
   } catch { Stop-Run $EXIT_STEP "upgrade step failed: $(Hide-Secrets $_.Exception.Message $script:Secrets.ToArray()). Databases may be partly migrated. Backup: $bk. Roll back with: .\upgrade-hasm.ps1 -Rollback -BackupDir '$bk' [-RestoreDatabases]." }
@@ -965,6 +1030,10 @@ function Invoke-UpgradeMode {
         Complete-Step 'desktop-installed'
       } else { Write-Log 'desktop installation declined; skipped' 'WARN' }
     } catch { $desktopFailed = $true; Write-Log "desktop installation failed: $($_.Exception.Message) (the backend upgrade is unaffected; install the desktop app by hand)" 'ERROR' }
+  }
+  if (-not (Test-MayStartApi)) {
+    Complete-Step 'api-start-deferred' 'elevated shell'
+    Stop-Run $EXIT_VERIFY "Files and databases are upgraded, but the API was NOT started: this shell is elevated and the network-facing API must not run with an Administrator token. Open a NON-elevated PowerShell as the same Windows user and run: $(Get-StartApiInstruction $bk)"
   }
   try {
     Start-HasmApi (Join-Path $InstallDir 'backend\Hasm.Api.exe')
@@ -1007,9 +1076,13 @@ function Invoke-RollbackMode {
   $script:ApiBase = (Get-Cfg 'Kestrel__Endpoints__Https__Url' 'https://localhost:7241').TrimEnd('/')
   $script:Databases = @(([string]$vals['databases']) -split ',' | Where-Object { $_ })
   $script:CompanyIds = @(([string]$vals['companyIds']) -split ',' | Where-Object { $_ })
+  # the state file is not covered by the backup manifest: its values are re-validated before they reach SQL, a command line or a path
+  foreach ($d in $script:Databases) { if (-not (Test-PgDatabaseName $d)) { Stop-Run $EXIT_ROLLBACK "the state file lists an unsafe database name '$d'" } }
+  foreach ($c in $script:CompanyIds) { if (-not (Test-CompanyIdText $c)) { Stop-Run $EXIT_ROLLBACK "the state file lists an invalid company id '$c'" } }
   $failed = @($script:Checks | Where-Object { $_.Status -eq 'FAIL' })
   if ($failed.Count -gt 0) { Stop-Run $EXIT_ROLLBACK "configuration cannot be loaded: $(($failed | ForEach-Object { $_.Name }) -join '; ')" }
-  $migrated = Test-UpgradeStepDone $script:State 'migrate:init-system-db'
+  $migrated = ((Test-UpgradeStepDone $script:State 'migrate:init-system-db') -or (Test-UpgradeStepDone $script:State 'config-and-acl-prepared'))
+  if ($RestoreDatabases -and -not (Test-RestoreAllowed $script:State)) { Stop-Run $EXIT_ROLLBACK 'database restore refused: this run never passed the restore verification and started modifying, so the live databases are untouched and must not be replaced.' }
   if ($RestoreDatabases) {
     $typed = $env:HASM_UPGRADE_RESTORE_CONFIRM
     if (-not $typed) {
@@ -1023,8 +1096,11 @@ function Invoke-RollbackMode {
     Stop-HasmProcesses
     # binaries
     foreach ($n in @('backend', 'admin')) {
-      $cur = Join-Path $InstallDir $n; $old = [string]$vals["old$([char]::ToUpper($n[0]) + $n.Substring(1))"]
-      if ($old -and (Test-Path -LiteralPath $old)) {
+      $cur = Join-Path $InstallDir $n
+      $old = ''; $key = Get-OldBinaryStateKey $n
+      if ($vals.ContainsKey($key)) { $old = [string]$vals[$key] }
+      if (-not $old -or -not (Test-Path -LiteralPath $old)) { $old = Join-Path $InstallDir "$n.old-$($script:State.stamp)" }
+      if (Test-Path -LiteralPath $old) {
         if (Test-Path -LiteralPath $cur) { Rename-Item -LiteralPath $cur -NewName "$n.failed-$stamp" }
         Rename-Item -LiteralPath $old -NewName $n
       } elseif (-not (Test-Path -LiteralPath $cur)) { [void](Copy-Tree (Join-Path $bk "old-binaries\$n") $cur "old $n") }
@@ -1034,18 +1110,27 @@ function Invoke-RollbackMode {
     if ($RestoreDatabases) {
       $sysDb = Get-Cfg 'Hasm__Database__SystemDatabaseName'
       if (-not (Get-AdminPassword)) { throw 'no PostgreSQL administrator password available' }
+      # every database must be free BEFORE any is renamed (a non-superuser cannot end other roles' sessions), and the encoding/locale of each is read before the rename
+      $inUse = @(Invoke-Psql 'postgres' ("SELECT datname || ':' || count(*) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname = ANY(ARRAY[" + (($script:Databases | ForEach-Object { "'$_'" }) -join ',') + "]) GROUP BY datname"))
+      if ($inUse.Count -gt 0) { throw "connections are open on: $($inUse -join ', '); close them and rerun (nothing was renamed or restored)" }
+      $createSql = @{}
       foreach ($d in $script:Databases) {
-        [void](Invoke-Psql 'postgres' "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$d' AND pid <> pg_backend_pid()")
+        $meta = @(Invoke-Psql 'postgres' "SELECT pg_encoding_to_char(encoding), datcollate, datctype FROM pg_database WHERE datname = '$d'")
+        $mp = ([string]$meta[0]) -split '\|'
+        if ($mp.Count -ne 3) { throw "could not read encoding and locale of '$d'" }
+        $createSql[$d] = New-CreateDatabaseSql $d $mp[0] $mp[1] $mp[2]
+      }
+      foreach ($d in $script:Databases) {
         [void](Invoke-Psql 'postgres' "ALTER DATABASE `"$d`" RENAME TO `"${d}_failed_$stamp`"")
-        [void](Invoke-Psql 'postgres' "CREATE DATABASE `"$d`"")
-        $rr = Invoke-External (Join-Path $script:PgDir 'pg_restore.exe') @('--no-owner', '--no-privileges', '--exit-on-error', '--single-transaction', '-h', $script:PgHost, '-p', "$($script:PgPort)", '-U', $script:PgAdminUser, '-d', $d, (Join-Path $bk "$d.dump")) (Get-PgEnv) $null 7200
+        [void](Invoke-Psql 'postgres' $createSql[$d])
+        $rr = Invoke-External (Join-Path $script:PgDir 'pg_restore.exe') @('--no-owner', '--no-privileges', '--exit-on-error', '--single-transaction', '-h', $script:LiveHost, '-p', "$($script:LivePort)", '-U', $script:LiveAdminUser, '-d', $d, (Join-Path $bk "$d.dump")) (Get-PgEnv) $null 7200
         if ($rr.Exit -ne 0) { throw "pg_restore of '$d' failed (exit $($rr.Exit)): $(Get-Tail $rr.Err). The failed state is kept as ${d}_failed_$stamp." }
         Write-Log "database $d restored from the backup (previous state kept as ${d}_failed_$stamp)"
       }
       # checkpoints must match the database state: the current folder is renamed and the backup copy restored into a protected new folder
       $ck = Get-Cfg 'Hasm__Audit__CheckpointDirectory'
       if (Test-Path -LiteralPath $ck) { Rename-Item -LiteralPath $ck -NewName ((Split-Path -Leaf $ck) + ".failed-$stamp") }
-      Protect-Folder $ck
+      Protect-Folder $ck -AllowExisting
       [void](Copy-Tree (Join-Path $bk 'files\audit-checkpoints') $ck 'audit checkpoints')
       foreach ($pair in @(@('files\audit-keys', 'Hasm__Audit__KeyDirectory'), @('files\encryption-keys', 'Hasm__Encryption__KeyDirectory'), @('files\company-credentials', 'Hasm__Database__CompanyCredentialDirectory'), @('files\attachments', 'Hasm__Attachments__StorageDirectory'))) {
         $target = Get-Cfg $pair[1]; if ($target) { [void](Copy-Tree (Join-Path $bk $pair[0]) $target $pair[0]) }
@@ -1061,6 +1146,10 @@ function Invoke-RollbackMode {
       exit $EXIT_ROLLBACK
     }
     $script:Cors = Resolve-CorsPlan $script:Cfg
+    if (-not (Test-MayStartApi)) {
+      Complete-Step 'rollback:api-start-deferred' 'elevated shell'
+      Stop-Run $EXIT_ROLLBACK "Rollback applied, but the old API was NOT started: this shell is elevated and the API must not run with an Administrator token. Open a NON-elevated PowerShell as the same Windows user and run: $(Get-StartApiInstruction $bk)"
+    }
     Start-HasmApi (Join-Path $InstallDir 'backend\Hasm.Api.exe')
     [void](Wait-ApiHealthy '/api/v1/health')
     $bad = @()
@@ -1072,9 +1161,48 @@ function Invoke-RollbackMode {
   } catch { Stop-Run $EXIT_ROLLBACK "rollback failed: $(Hide-Secrets $_.Exception.Message $script:Secrets.ToArray()). The backup in $bk is untouched." }
 }
 
+# ---- StartApi (non-elevated) ----------------------------------------------------------------------------------------------------------------------------------------------
+function Invoke-StartApiMode {
+  $bk = $BackupDir
+  $sf = Join-Path $bk 'upgrade-state.json'
+  if (-not (Test-Path -LiteralPath $sf)) { Stop-Run $EXIT_USAGE "no upgrade-state.json in $bk" }
+  if (-not (Test-MayStartApi)) { Stop-Run $EXIT_USAGE 'this shell is elevated: start the API from a NON-elevated PowerShell of the same Windows user (the API must not run with an Administrator token).' }
+  $script:State = ConvertFrom-UpgradeStateJson (Get-Content -LiteralPath $sf -Raw)
+  $script:StateFile = $sf
+  Open-LogFile (Join-Path $bk "startapi-$stamp.log")
+  if ($script:State.installDir -ne $InstallDir) { Stop-Run $EXIT_USAGE "the state belongs to install dir '$($script:State.installDir)', not '$InstallDir'" }
+  if (-not ((Test-UpgradeStepDone $script:State 'api-start-deferred') -or (Test-UpgradeStepDone $script:State 'rollback:api-start-deferred'))) { Stop-Run $EXIT_USAGE 'this run did not defer the API start; nothing to do.' }
+  $vals = $script:State.values
+  if (-not $ConfigFile -and $vals.ContainsKey('configFile')) { $ConfigFile = [string]$vals['configFile'] }
+  Initialize-Configuration
+  Test-DatabaseSettings
+  Test-PgTools
+  Test-ProcessState
+  $script:Databases = @(([string]$vals['databases']) -split ',' | Where-Object { $_ })
+  $script:CompanyIds = @(([string]$vals['companyIds']) -split ',' | Where-Object { $_ })
+  foreach ($d in $script:Databases) { if (-not (Test-PgDatabaseName $d)) { Stop-Run $EXIT_USAGE "unsafe database name '$d' in the state file" } }
+  foreach ($c in $script:CompanyIds) { if (-not (Test-CompanyIdText $c)) { Stop-Run $EXIT_USAGE "invalid company id '$c' in the state file" } }
+  Test-CorsAndLaunch
+  $failed = @($script:Checks | Where-Object { $_.Status -eq 'FAIL' })
+  if ($failed.Count -gt 0) { Stop-Run $EXIT_REFUSED "configuration cannot be loaded: $(($failed | ForEach-Object { $_.Name }) -join '; ')" }
+  if (@(Get-Process -Name 'Hasm.Api' -ErrorAction SilentlyContinue).Count -gt 0) { Stop-Run $EXIT_USAGE 'a Hasm.Api process is already running; stop it first.' }
+  if (-not (Get-AdminPassword)) { Stop-Run $EXIT_REFUSED 'no PostgreSQL administrator password available (HASM_UPGRADE_PG_ADMIN_PASSWORD or an interactive prompt).' }
+  try {
+    Start-HasmApi (Join-Path $InstallDir 'backend\Hasm.Api.exe')
+    Complete-Step 'api-started' 'non-elevated'
+    $skipReadiness = ((Test-UpgradeStepDone $script:State 'rollback:api-start-deferred') -or (Test-UpgradeStepDone $script:State 'rollback:databases-restored'))
+    $fails = @(Test-PostUpgrade (Join-Path $InstallDir 'admin\Hasm.Admin.exe') (Read-KeyHashes (Join-Path $bk 'key-hashes.json')) $skipReadiness)
+    if ($fails.Count -gt 0) { Stop-Run $EXIT_VERIFY "verification failed: $($fails -join '; ')" }
+    Complete-Step 'verified' 'after non-elevated API start'
+    Write-Log 'API started non-elevated and verified.'
+    exit $EXIT_OK
+  } catch { Stop-Run $EXIT_VERIFY "could not start or verify the API: $(Hide-Secrets $_.Exception.Message $script:Secrets.ToArray())" }
+}
+
 # ---- main ----------------------------------------------------------------------------------------------------------------------------------------------------------------
 try {
   if ($Rollback) { Invoke-RollbackMode }
+  elseif ($StartApi) { Invoke-StartApiMode }
   elseif ($Upgrade) { Invoke-UpgradeMode }
   else {
     Invoke-PreflightChecks $true
@@ -1088,4 +1216,8 @@ try {
   Write-Log "unexpected error: $(Hide-Secrets $_.Exception.Message $script:Secrets.ToArray())" 'ERROR'
   if ($script:State) { Stop-Run $EXIT_USAGE "unexpected error: $($_.Exception.Message)" }
   exit $EXIT_USAGE
+}
+finally {
+  # the passwords handed over for this run must not stay in the operator's shell (setup-test-environment.ps1 clears its inputs the same way)
+  foreach ($n in @(Get-ChildItem Env: | Where-Object { $_.Name -like 'HASM_UPGRADE_*' } | ForEach-Object { $_.Name })) { Remove-Item -LiteralPath "Env:$n" -ErrorAction SilentlyContinue }
 }

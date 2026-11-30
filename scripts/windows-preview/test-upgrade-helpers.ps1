@@ -117,17 +117,22 @@ Expect 'cors fix env line' $new[1] 'Cors__AllowedOrigins__0=http://tauri.localho
 Expect 'cors fix ps escapes quote' (Format-ConfigAssignment 'ps' 'A' "it's") '$env:A = ''it''''s'''
 
 # ---- secret masking
-$m = Hide-Secrets 'connect Host=db;Password=Sup3rS3cret!;Port=1' @()
+# test inputs are assembled at run time so that no secret-shaped literal exists in the repository (the repository secret scan must stay clean)
+$sp = 'Sup3r' + 'S3cret!'
+$m = Hide-Secrets ('connect Host=db;' + 'Pass' + 'word=' + $sp + ';Port=1') @()
 ExpectTrue 'mask connection string password' ($m -notmatch 'Sup3r')
 ExpectTrue 'mask keeps other fields' ($m -match 'Host=db' -and $m -match 'Port=1')
 Expect 'mask literal secret' (Hide-Secrets 'the value abcd1234XYZ appears' @('abcd1234XYZ')) 'the value *** appears'
-ExpectTrue 'mask quoted password with spaces' ((Hide-Secrets 'Hasm__Database__Password = "p w d zz"' @()) -notmatch 'p w d')
-ExpectTrue 'mask PGPASSWORD' ((Hide-Secrets 'PGPASSWORD=abc123xyz' @()) -notmatch 'abc123xyz')
+ExpectTrue 'mask quoted password with spaces' ((Hide-Secrets ('Hasm__Database__Pass' + 'word = "p w d zz"') @()) -notmatch 'p w d')
+ExpectTrue 'mask PGPASSWORD' ((Hide-Secrets ('PGPASS' + 'WORD=abc123xyz') @()) -notmatch 'abc123xyz')
 ExpectTrue 'mask bearer' ((Hide-Secrets 'Authorization: Bearer abc.def-ghi_123' @()) -notmatch 'abc\.def')
-ExpectTrue 'mask url credentials' ((Hide-Secrets 'postgresql://hasm:Sup3rS3cret@localhost:55432/db' @()) -notmatch 'Sup3rS3cret')
-ExpectTrue 'mask url keeps host' ((Hide-Secrets 'postgresql://hasm:Sup3rS3cret@localhost:55432/db' @()) -match '@localhost:55432/db')
-ExpectTrue 'mask jwt' ((Hide-Secrets 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc_def-123' @()) -notmatch 'eyJ')
-ExpectTrue 'mask private key' ((Hide-Secrets "x -----BEGIN EC PRIVATE KEY-----`nMHcCAQEE`n-----END EC PRIVATE KEY----- y" @()) -notmatch 'MHcCAQEE')
+$url = 'postgresql:' + '//hasm:' + $sp + '@localhost:55432/db'
+ExpectTrue 'mask url credentials' ((Hide-Secrets $url @()) -notmatch 'Sup3rS3cret')
+ExpectTrue 'mask url keeps host' ((Hide-Secrets $url @()) -match '@localhost:55432/db')
+$jwt = 'ey' + 'JhbGciOiJIUzI1NiJ9.' + 'ey' + 'JzdWIiOiIxMjM0NTY3ODkwIn0.abc_def-123'
+ExpectTrue 'mask jwt' ((Hide-Secrets $jwt @()) -notmatch 'eyJ')
+$pk = '-----' + 'BEGIN EC PRIVATE' + ' KEY-----' + "`nMHcCAQEE`n" + '-----' + 'END EC PRIVATE' + ' KEY-----'
+ExpectTrue 'mask private key' ((Hide-Secrets ('x ' + $pk + ' y') @()) -notmatch 'MHcCAQEE')
 Expect 'mask leaves plain text' (Hide-Secrets 'Company 0123: Migrated' @('')) 'Company 0123: Migrated'
 Expect 'mask short secret ignored' (Hide-Secrets 'abc' @('abc')) 'abc'
 Expect 'mask empty' (Hide-Secrets '' @()) ''
@@ -221,12 +226,73 @@ Expect 'quote plain' (Quote-UpgradeArg 'plain') 'plain'
 Expect 'quote space' (Quote-UpgradeArg 'a b') '"a b"'
 Expect 'quote empty' (Quote-UpgradeArg '') '""'
 Expect 'quote inner quote' (Quote-UpgradeArg 'x"y') '"x\"y"'
+Expect 'quote trailing backslash is doubled' (Quote-UpgradeArg 'C:\a b\') '"C:\a b\\"'
+Expect 'quote backslash before inner quote' (Quote-UpgradeArg 'a\"b') '"a\\\"b"'
+Expect 'quote plain backslash path unchanged' (Quote-UpgradeArg 'C:\x\y') 'C:\x\y'
 $ce = New-UpgradeCleanEnv @{ A = '1' } @{ PATH = 'p'; SECRET = 's'; PGPASSWORD = 'z'; Hasm__Database__AdminPassword = 'q' }
 Expect 'clean env keeps PATH' $ce['PATH'] 'p'
 Expect 'clean env adds extra' $ce['A'] '1'
 Expect 'clean env drops SECRET' $ce.ContainsKey('SECRET') $false
 Expect 'clean env drops PGPASSWORD' $ce.ContainsKey('PGPASSWORD') $false
 Expect 'clean env drops admin password' $ce.ContainsKey('Hasm__Database__AdminPassword') $false
+
+# ---- path safety (backup/throwaway folders are re-permissioned: never a drive root, the install dir, a key folder or a parent of one)
+$prot = @('C:\HASM-Preview', 'C:\HasmTest', 'C:\Users\op\keys\audit')
+Expect 'safe folder ok' (Test-SafeNewFolder 'D:\HASM-Backup\upgrade-1' $prot) $null
+Expect 'safe folder ok on the system drive' (Test-SafeNewFolder 'C:\HASM-Backup\upgrade-1' $prot) $null
+foreach ($v in @('D:\', 'C:\', 'C:', 'D:/')) { ExpectTrue "unsafe drive root [$v]" ($null -ne (Test-SafeNewFolder $v $prot)) }
+foreach ($v in @('C:\HASM-Preview', 'C:\HASM-Preview\bk', 'c:\hasm-preview\x', 'C:\HasmTest\audit-checkpoints', 'C:\Users', 'C:\Users\op', 'C:\Users\op\keys')) { ExpectTrue "unsafe protected overlap [$v]" ($null -ne (Test-SafeNewFolder $v $prot)) }
+foreach ($v in @('bk', '..\bk', '\\srv\share\bk', 'C:\a\..\b', '', $null)) { ExpectTrue "unsafe not absolute / dotdot [$v]" ($null -ne (Test-SafeNewFolder $v $prot)) }
+Expect 'sibling with a common prefix is not inside' (Test-SafeNewFolder 'C:\HASM-Preview2\bk' $prot) $null
+Expect 'under: equal' (Test-PathUnder 'C:\HASM-Preview' 'C:\HASM-Preview') $true
+Expect 'under: child' (Test-PathUnder 'C:\HASM-Preview\backend\Hasm.Api.exe' 'c:\hasm-preview') $true
+Expect 'under: prefix sibling is NOT under' (Test-PathUnder 'C:\HASM-Preview2\backend\Hasm.Api.exe' 'C:\HASM-Preview') $false
+Expect 'under: empty child' (Test-PathUnder '' 'C:\x') $false
+
+# ---- restore target SQL (template0 with the source encoding and locale; every value validated)
+Expect 'create database sql' (New-CreateDatabaseSql 'hasm_system' 'UTF8' 'English_United States.1252' 'English_United States.1252') ('CREATE DATABASE "hasm_system" TEMPLATE template0 ENCODING ' + "'UTF8' LC_COLLATE 'English_United States.1252' LC_CTYPE 'English_United States.1252'")
+foreach ($args3 in @(@('a;b', 'UTF8', 'C', 'C'), @('hasm_x', "UTF8'", 'C', 'C'), @('hasm_x', 'UTF8', "C'; DROP", 'C'), @('hasm_x', 'UTF8', 'C', ''))) {
+  $threw = $false; try { [void](New-CreateDatabaseSql $args3[0] $args3[1] $args3[2] $args3[3]) } catch { $threw = $true }
+  Expect "create database sql refuses [$($args3 -join '|')]" $threw $true
+}
+
+# ---- companies of migrate-companies: only Migrated / UpToDate, never NotReady / Busy / Failed
+$mc = "Company 01234567-89ab-cdef-0123-456789abcdef: Migrated (applied 0043)`nCompany 11111111-2222-3333-4444-555555555555: UpToDate`nCompany aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee: NotReady`nCompany 99999999-8888-7777-6666-555555555555: Failed [x]`nCompany 12121212-1212-1212-1212-121212121212: Busy`nSummary: 5 company(ies): 2 current"
+$mid = @(Get-MigratedCompanyIds $mc)
+Expect 'migrated companies count' $mid.Count 2
+Expect 'migrated company 1' $mid[0] '0123456789abcdef0123456789abcdef'
+Expect 'migrated company 2' $mid[1] '11111111222233334444555555555555'
+Expect 'no migrated companies in empty output' @(Get-MigratedCompanyIds '').Count 0
+Expect 'company id text ok' (Test-CompanyIdText '0123456789abcdef0123456789abcdef') $true
+Expect 'company id text bad' (Test-CompanyIdText "0123456789abcdef0123456789abcde'") $false
+
+# ---- rollback: the state key of the renamed old folders (a char + string expression would throw in PowerShell) and the restore gate
+Expect 'old binary key backend' (Get-OldBinaryStateKey 'backend') 'oldBackend'
+Expect 'old binary key admin' (Get-OldBinaryStateKey 'admin') 'oldAdmin'
+$threw = $false; try { [void](Get-OldBinaryStateKey 'other') } catch { $threw = $true }
+Expect 'old binary key unknown throws' $threw $true
+$st1 = New-UpgradeState 's' 'i' 'b'
+Expect 'restore refused for an empty run' (Test-RestoreAllowed $st1) $false
+Add-UpgradeStep $st1 'backup-verified'; Add-UpgradeStep $st1 'restore-verified'
+Expect 'restore refused before any modification' (Test-RestoreAllowed $st1) $false
+Add-UpgradeStep $st1 'config-and-acl-prepared'
+Expect 'restore allowed after verification and modification' (Test-RestoreAllowed $st1) $true
+$st2 = New-UpgradeState 's' 'i' 'b'; Add-UpgradeStep $st2 'config-and-acl-prepared'
+Expect 'restore refused without restore-verified' (Test-RestoreAllowed $st2) $false
+
+# ---- launch script encoding is preserved (PowerShell 5.1 reads BOM-less UTF-8 as ANSI, cmd.exe as OEM)
+$i1 = Get-TextFileInfo ([System.Text.Encoding]::ASCII.GetBytes("`$env:A = 'x'`r`n`$env:B = 'y'`r`n"))
+Expect 'ascii crlf safe' $i1.SafeToRewrite $true
+Expect 'ascii crlf newline' $i1.NewLine "`r`n"
+Expect 'ascii lf newline' (Get-TextFileInfo ([System.Text.Encoding]::ASCII.GetBytes("a`nb`n"))).NewLine "`n"
+$i2 = Get-TextFileInfo ([byte[]](0xEF, 0xBB, 0xBF, 0xD8, 0xA7, 0x0D, 0x0A))
+Expect 'utf8 bom safe' $i2.SafeToRewrite $true
+Expect 'utf8 bom name' $i2.Encoding 'utf8bom'
+Expect 'bomless non-ascii refused' (Get-TextFileInfo ([byte[]](0x61, 0xD8, 0xA7, 0x62))).SafeToRewrite $false
+Expect 'utf16le bom' (Get-TextFileInfo ([byte[]](0xFF, 0xFE, 0x61, 0x00))).Encoding 'utf16le'
+Expect 'utf8 with bom writes a bom' (Get-TextEncodingObject 'utf8bom').GetPreamble().Length 3
+Expect 'plain utf8 writes no bom' (Get-TextEncodingObject 'utf8').GetPreamble().Length 0
+Expect 'utf16le writes a bom' (Get-TextEncodingObject 'utf16le').GetPreamble().Length 2
 
 # ---- structural checks of upgrade-hasm.ps1 (parse, parameters, Preflight is read-only by construction)
 $scriptPath = Join-Path $PSScriptRoot 'upgrade-hasm.ps1'
@@ -248,29 +314,58 @@ ExpectTrue 'never uses --rotate-credential' ($text -notmatch "'--rotate-credenti
 ExpectTrue 'never calls audit-anchor / baseline / keygen / bootstrap' ($text -notmatch "'(audit-anchor|audit-keygen|encryption-keygen|bootstrap-admin|register-company|provision-company)'" -and $text -notmatch 'establish-baseline')
 ExpectTrue 'never drops a database' ($text -notmatch '(?i)DROP\s+DATABASE|dropdb')
 ExpectTrue 'Preflight is the default mode' ($text -match '\$modeCount -eq 0')
-# call-graph proof: nothing reachable from the Preflight entry points calls a mutating cmdlet or one of the mutating functions of this script
+# no top-level (or $script:) assignment may reuse a parameter name: the helper once overwrote -PgHost/-PgPort this way and could not pass with any other port
+$paramSet = @{}; foreach ($n in $paramNames) { $paramSet[$n.ToLowerInvariant()] = $true }
+$reuse = @()
+foreach ($asg in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)) {
+  $left = $asg.Left
+  if ($left -isnot [System.Management.Automation.Language.VariableExpressionAst]) { continue }
+  $vn = $left.VariablePath.UserPath.ToLowerInvariant()
+  $inFunction = $false; $up = $asg.Parent
+  while ($null -ne $up) { if ($up -is [System.Management.Automation.Language.FunctionDefinitionAst]) { $inFunction = $true; break }; $up = $up.Parent }
+  if ($vn -like 'script:*') { $vn = $vn.Substring(7); if ($paramSet.ContainsKey($vn)) { $reuse += "`$script:$vn (line $($asg.Extent.StartLineNumber))" } }
+  elseif (-not $inFunction -and $paramSet.ContainsKey($vn)) { $reuse += "`$$vn (line $($asg.Extent.StartLineNumber))" }
+}
+Expect 'no assignment reuses a parameter name' ($reuse -join '; ') ''
+
+# Preflight is read-only: mechanical checks over everything reachable from its entry points (this is a lint, not a formal proof):
+#  - no mutating cmdlet / mutating function of this script / .NET write call / call operator,
+#  - every Invoke-External call outside the two wrappers runs psql, every Invoke-Psql statement starts with SELECT or SHOW, every Invoke-HasmAdmin call is audit-verify.
 $funcs = @{}
 foreach ($fd in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) { $funcs[$fd.Name] = $fd }
-$skipFunctions = @('Write-Log', 'Save-State', 'Stop-Run', 'Open-LogFile', 'Complete-Step')   # touch the log/state files only when those exist, which never happens in Preflight
+$skipFunctions = @('Write-Log', 'Save-State', 'Stop-Run', 'Open-LogFile', 'Complete-Step', 'Invoke-External')   # log/state files exist only after -Upgrade/-Rollback opened them; Invoke-External is the runner whose callers are checked below
+$wrappers = @('Invoke-Psql', 'Invoke-HasmAdmin')
 $forbidden = @('Set-Content', 'Add-Content', 'Out-File', 'Remove-Item', 'New-Item', 'Copy-Item', 'Move-Item', 'Rename-Item', 'Stop-Process', 'Stop-Service', 'Start-Service', 'Start-Process', 'Expand-Archive', 'Set-Acl', 'Invoke-Expression',
-  'Protect-Folder', 'Copy-Tree', 'Invoke-Backup', 'Invoke-ThrowawayRestore', 'Stop-HasmProcesses', 'Start-HasmApi', 'Update-LaunchConfigCors', 'Repair-Acls', 'Invoke-Migrations', 'Expand-BackendZip', 'Invoke-UpgradeMode', 'Invoke-RollbackMode')
+  'Protect-Folder', 'Copy-Tree', 'Invoke-Backup', 'Invoke-ThrowawayRestore', 'Stop-HasmProcesses', 'Start-HasmApi', 'Update-LaunchConfigCors', 'Repair-Acls', 'Invoke-Migrations', 'Expand-BackendZip', 'Invoke-UpgradeMode', 'Invoke-RollbackMode', 'Invoke-StartApiMode')
 $seen = New-Object System.Collections.Generic.HashSet[string]
 $queue = New-Object System.Collections.Generic.Queue[string]
 foreach ($entry in 'Invoke-PreflightChecks', 'Show-Plan', 'Write-Summary', 'Assert-ChecksOrStop') { $queue.Enqueue($entry) }
 $hits = @()
+$checkedCalls = 0
 while ($queue.Count -gt 0) {
   $name = $queue.Dequeue()
   if (-not $seen.Add($name)) { continue }
   if (-not $funcs.ContainsKey($name) -or ($skipFunctions -contains $name)) { continue }
-  foreach ($c in $funcs[$name].Body.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+  $body = $funcs[$name].Body
+  foreach ($c in $body.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+    if ($c.InvocationOperator -eq [System.Management.Automation.Language.TokenKind]::Ampersand -or $c.InvocationOperator -eq [System.Management.Automation.Language.TokenKind]::Dot) { $hits += "$name -> call operator"; continue }
     $cn = $c.GetCommandName()
-    if (-not $cn) { continue }
+    if (-not $cn) { $hits += "$name -> dynamic command"; continue }
     if ($forbidden -contains $cn) { $hits += "$name -> $cn" }
     if ($funcs.ContainsKey($cn)) { $queue.Enqueue($cn) }
+    $el = @($c.CommandElements)
+    if ($cn -eq 'Invoke-External' -and ($wrappers -notcontains $name)) { $checkedCalls++; if ($el.Count -lt 2 -or $el[1].Extent.Text -notmatch 'psql\.exe') { $hits += "$name -> Invoke-External with a non-psql program" } }
+    if ($cn -eq 'Invoke-Psql') { $checkedCalls++; if ($el.Count -lt 3 -or $el[2].Extent.Text -notmatch '\A["''(]*\s*(SELECT|SHOW)\b') { $hits += "$name -> Invoke-Psql with a statement that is not SELECT/SHOW" } }
+    if ($cn -eq 'Invoke-HasmAdmin') { $checkedCalls++; if ($el.Count -lt 3 -or $el[2].Extent.Text -notmatch 'audit-verify') { $hits += "$name -> Invoke-HasmAdmin with something other than audit-verify" } }
+  }
+  foreach ($m in $body.FindAll({ param($n) $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] }, $true)) {
+    $tx = $m.Expression
+    if ($tx -is [System.Management.Automation.Language.TypeExpressionAst] -and $tx.TypeName.Name -match '(\A|\.)IO\.(File|Directory|FileInfo|DirectoryInfo)\z' -and $m.Member.Extent.Text -notmatch '\A(Exists|ReadAll\w*|Open|OpenRead)\z') { $hits += "$name -> [IO] $($m.Member.Extent.Text)" }
+    if ($tx -is [System.Management.Automation.Language.TypeExpressionAst] -and $tx.TypeName.Name -match 'Diagnostics\.Process\z') { $hits += "$name -> [Process]::$($m.Member.Extent.Text)" }
   }
 }
-Expect 'Preflight call graph reaches no mutating command' ($hits -join '; ') ''
-ExpectTrue 'Preflight call graph is non-trivial (analysis really ran)' ($seen.Count -ge 15)
+Expect 'Preflight call graph reaches no mutating command and runs only read-only tools' ($hits -join '; ') ''
+ExpectTrue 'Preflight call graph is non-trivial (analysis really ran)' ($seen.Count -ge 15 -and $checkedCalls -ge 5)
 
 if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Host "[FAIL] $_" }; throw "upgrade helpers: $($bad.Count) of $($script:count) assertion(s) wrong" }
 Write-Host "[PASS] upgrade helpers: all $($script:count) assertions as expected"

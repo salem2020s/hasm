@@ -238,7 +238,7 @@ jobs:
           . (Join-Path $env:REH_OUT 'rec.ps1')
           $log = Join-Path $env:REH_OUT 'upgrade.out.log'; $err = Join-Path $env:REH_OUT 'upgrade.err.log'
           try {
-            $a = @('-NoProfile', '-File', (Q (Join-Path $PWD 'scripts\windows-preview\upgrade-hasm.ps1')), '-Upgrade', '-Force', '-NonInteractive', '-PackageRoot', (Q (Join-Path $env:RUNNER_TEMP 'new-package')), '-InstallDir', (Q $env:INSTALL_DIR), '-WorkDir', (Q $env:WORK_DIR),
+            $a = @('-NoProfile', '-File', (Q (Join-Path $PWD 'scripts\windows-preview\upgrade-hasm.ps1')), '-Upgrade', '-Force', '-NonInteractive', '-AllowElevatedApi', '-PackageRoot', (Q (Join-Path $env:RUNNER_TEMP 'new-package')), '-InstallDir', (Q $env:INSTALL_DIR), '-WorkDir', (Q $env:WORK_DIR),
               '-BackupRoot', (Q $env:BK_ROOT), '-PgBinDir', (Q $env:PG_BIN), '-PgAdminUser', 'hasm_createdb', '-PgRoleAdminUser', 'hasm_createrole', '-CaCertPath', (Q (Join-Path $env:WORK_DIR 'tls\ca.pem')))
             $p = Start-Process -FilePath pwsh -ArgumentList $a -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
             if (-not $p.WaitForExit(1380000)) { $p.Kill(); throw 'Upgrade did not finish within 23 minutes' }
@@ -295,7 +295,7 @@ jobs:
           . (Join-Path $env:REH_OUT 'rec.ps1')
           function Run-Helper([string]$Name, [string[]]$More, [int]$Seconds) {
             $log = Join-Path $env:REH_OUT "$Name.out.log"; $err = Join-Path $env:REH_OUT "$Name.err.log"
-            $a = @('-NoProfile', '-File', (Q (Join-Path $PWD 'scripts\windows-preview\upgrade-hasm.ps1')), '-Rollback', '-NonInteractive', '-BackupDir', (Q $env:REH_BK), '-InstallDir', (Q $env:INSTALL_DIR), '-WorkDir', (Q $env:WORK_DIR),
+            $a = @('-NoProfile', '-File', (Q (Join-Path $PWD 'scripts\windows-preview\upgrade-hasm.ps1')), '-Rollback', '-NonInteractive', '-AllowElevatedApi', '-BackupDir', (Q $env:REH_BK), '-InstallDir', (Q $env:INSTALL_DIR), '-WorkDir', (Q $env:WORK_DIR),
               '-PgBinDir', (Q $env:PG_BIN), '-PgAdminUser', 'hasm_createdb', '-PgRoleAdminUser', 'hasm_createrole', '-CaCertPath', (Q (Join-Path $env:WORK_DIR 'tls\ca.pem'))) + $More
             $p = Start-Process -FilePath pwsh -ArgumentList $a -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
             if (-not $p.WaitForExit($Seconds * 1000)) { $p.Kill(); throw "$Name did not finish within $Seconds s" }

@@ -374,7 +374,7 @@ function Format-UpgradePlan([hashtable]$Ctx) {
     'CORS list-form fix in the launch config (only after the backup; origins are never silently dropped)',
     'new Hasm.Admin: init-system-db, migrate-companies, grant-system-runtime, grant-company-runtime <id> (no --rotate-credential), audit-readiness must be COMPLETE (exit 0)',
     'switch binaries by rename (backend.old-<stamp>, admin.old-<stamp> are kept)', 'silent install of the desktop installer (confirmation unless -Force)',
-    'start the API with the existing secure configuration; /api/v1/health, /health/ready, database connectivity, audit-verify system/company/business exit 0')
+    'start the API with the existing secure configuration from a NON-elevated shell (an elevated shell defers this step to -StartApi); /api/v1/health, /health/ready, database connectivity, audit-verify system/company/business exit 0')
   for ($i = 0; $i -lt $steps.Count; $i++) { $l.Add(('  {0,2}. {1}' -f ($i + 1), $steps[$i])) }
   $l.Add('Never done by this tool: key generation, audit baseline, user/company/admin creation, --rotate-credential, dropping any database, touching port 5432.')
   return $l.ToArray()
@@ -383,8 +383,20 @@ function Format-UpgradePlan([hashtable]$Ctx) {
 # ---- process helpers (pure) ---------------------------------------------------------------------------------------------------------------------------------------------
 
 function Quote-UpgradeArg([string]$a) {
-  if ($a -match '[\s"]' -or $a -eq '') { return '"' + ($a -replace '"', '\"') + '"' }
-  return $a
+  if ($a -ne '' -and $a -notmatch '[\s"]') { return $a }
+  # CommandLineToArgvW rules: backslashes before a quote are doubled (and the quote escaped); backslashes before the closing quote are doubled.
+  $sb = New-Object System.Text.StringBuilder
+  [void]$sb.Append('"')
+  $bs = 0
+  foreach ($c in $a.ToCharArray()) {
+    if ($c -eq '\') { $bs++; continue }
+    if ($c -eq '"') { [void]$sb.Append([char]92, 2 * $bs + 1); [void]$sb.Append('"'); $bs = 0; continue }
+    if ($bs -gt 0) { [void]$sb.Append([char]92, $bs); $bs = 0 }
+    [void]$sb.Append($c)
+  }
+  if ($bs -gt 0) { [void]$sb.Append([char]92, 2 * $bs) }
+  [void]$sb.Append('"')
+  return $sb.ToString()
 }
 
 # Minimal inherited environment; callers add exactly what the process needs (same list as setup-test-environment.ps1).
@@ -404,5 +416,89 @@ function ConvertTo-LibpqSslMode([string]$Configured) {
     '\Arequire\z' { return 'require' }
     '\Averify-?ca\z' { return 'verify-ca' }
     default { return 'verify-full' }
+  }
+}
+
+
+# ---- additional pure helpers (path safety, SQL text, rollback keys, file encodings) ------------------------------------------------------------------------------------
+
+function ConvertTo-WinPathKey([string]$Path) { return (($Path -replace '/', '\').TrimEnd('\')).ToLowerInvariant() }
+
+# True when $Child equals $Parent or lies below it (a path separator is required: C:\HASM-Preview2 is NOT under C:\HASM-Preview). Absolute drive paths only.
+function Test-PathUnder([string]$Child, [string]$Parent) {
+  if ([string]::IsNullOrWhiteSpace($Child) -or [string]::IsNullOrWhiteSpace($Parent)) { return $false }
+  $c = ConvertTo-WinPathKey $Child; $p = ConvertTo-WinPathKey $Parent
+  return ($c -eq $p -or $c.StartsWith($p + '\'))
+}
+
+# A folder this tool may re-permission (backup folder, throwaway folder): an absolute drive path, not a drive root or UNC share root, and neither equal to, inside nor a parent of any protected folder
+# (install dir, work dir, key/credential/checkpoint/attachment folders, the Windows folder). Returns the problem text, or $null when the folder is acceptable.
+function Test-SafeNewFolder([string]$Path, [string[]]$Protected) {
+  if ([string]::IsNullOrWhiteSpace($Path) -or $Path -notmatch '\A[A-Za-z]:[\\/]') { return 'not an absolute drive path' }
+  $k = ConvertTo-WinPathKey $Path
+  if ($k -match '\A[a-z]:\z') { return 'a drive root' }
+  if ($k -match '(\A|\\)\.\.(\\|\z)') { return 'contains a .. segment' }
+  foreach ($q in $Protected) {
+    if ([string]::IsNullOrWhiteSpace($q)) { continue }
+    $pk = ConvertTo-WinPathKey $q
+    if ($k -eq $pk -or $k.StartsWith($pk + '\')) { return "equal to or inside the protected folder '$q'" }
+    if ($pk.StartsWith($k + '\')) { return "a parent of the protected folder '$q'" }
+  }
+  return $null
+}
+
+# CREATE DATABASE for a restore target: template0 with the source encoding and locale (like the code's own PgBackupTool), every value validated before it reaches SQL.
+function New-CreateDatabaseSql([string]$Name, [string]$Encoding, [string]$Collate, [string]$Ctype) {
+  if (-not (Test-PgDatabaseName $Name)) { throw "unsafe database name '$Name'" }
+  if ($Encoding -notmatch '\A[A-Z0-9_]{2,20}\z') { throw "unsafe encoding name '$Encoding'" }
+  foreach ($l in $Collate, $Ctype) { if ($l -notmatch '\A[A-Za-z0-9_.@ -]{1,64}\z') { throw "unsafe locale name '$l'" } }
+  return ('CREATE DATABASE "' + $Name + "`" TEMPLATE template0 ENCODING '" + $Encoding + "' LC_COLLATE '" + $Collate + "' LC_CTYPE '" + $Ctype + "'")
+}
+
+# Company ids of the lines "Company <guid>: Migrated|UpToDate ..." of migrate-companies (never NotReady, Busy or Failed), 32-hex "N" format.
+function Get-MigratedCompanyIds([string]$Text) {
+  $ids = New-Object System.Collections.Generic.List[string]
+  if ([string]::IsNullOrEmpty($Text)) { return $ids.ToArray() }
+  foreach ($m in [regex]::Matches($Text, '(?im)^\s*Company\s+(?<id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})\s*:\s*(Migrated|UpToDate)\b')) {
+    $n = ($m.Groups['id'].Value -replace '-', '').ToLowerInvariant()
+    if (-not $ids.Contains($n)) { $ids.Add($n) }
+  }
+  return $ids.ToArray()
+}
+function Test-CompanyIdText([string]$Id) { if ($null -eq $Id) { return $false }; return [regex]::IsMatch($Id, '\A[0-9a-f]{32}\z') }
+
+# The state-file key under which the renamed old binary folder is recorded ('backend' -> 'oldBackend', 'admin' -> 'oldAdmin').
+function Get-OldBinaryStateKey([string]$Name) {
+  $map = @{ backend = 'oldBackend'; admin = 'oldAdmin' }
+  if (-not $map.ContainsKey($Name)) { throw "unknown binary folder '$Name'" }
+  return $map[$Name]
+}
+
+# Database restore in -Rollback is allowed only for a run that passed the restore verification AND started modifying (otherwise the live databases are untouched and must not be replaced).
+function Test-RestoreAllowed([hashtable]$State) {
+  return ((Test-UpgradeStepDone $State 'restore-verified') -and (Test-UpgradeStepDone $State 'config-and-acl-prepared'))
+}
+
+# Text encoding of a launch script from its bytes: BOM aware; BOM-less content is "utf8" when pure ASCII or valid UTF-8, "unknown" otherwise. SafeToRewrite = has a BOM or is pure ASCII
+# (a BOM-less non-ASCII file would be re-read as ANSI/OEM by PowerShell 5.1 / cmd.exe, so it is never rewritten).
+function Get-TextFileInfo([byte[]]$Bytes) {
+  $nl = "`n"
+  $text = ''
+  $name = 'utf8'; $bom = $false
+  if ($Bytes.Length -ge 3 -and $Bytes[0] -eq 0xEF -and $Bytes[1] -eq 0xBB -and $Bytes[2] -eq 0xBF) { $name = 'utf8bom'; $bom = $true; $text = [System.Text.Encoding]::UTF8.GetString($Bytes, 3, $Bytes.Length - 3) }
+  elseif ($Bytes.Length -ge 2 -and $Bytes[0] -eq 0xFF -and $Bytes[1] -eq 0xFE) { $name = 'utf16le'; $bom = $true; $text = [System.Text.Encoding]::Unicode.GetString($Bytes, 2, $Bytes.Length - 2) }
+  elseif ($Bytes.Length -ge 2 -and $Bytes[0] -eq 0xFE -and $Bytes[1] -eq 0xFF) { $name = 'utf16be'; $bom = $true; $text = [System.Text.Encoding]::BigEndianUnicode.GetString($Bytes, 2, $Bytes.Length - 2) }
+  else { $text = [System.Text.Encoding]::ASCII.GetString($Bytes) }
+  $ascii = $true
+  if (-not $bom) { foreach ($b in $Bytes) { if ($b -ge 0x80) { $ascii = $false; break } } }
+  if ($text.Contains("`r`n")) { $nl = "`r`n" }
+  return @{ Encoding = $name; HasBom = $bom; Ascii = $ascii; NewLine = $nl; SafeToRewrite = ($bom -or $ascii) }
+}
+function Get-TextEncodingObject([string]$Name) {
+  switch ($Name) {
+    'utf8bom' { return (New-Object System.Text.UTF8Encoding($true)) }
+    'utf16le' { return (New-Object System.Text.UnicodeEncoding($false, $true)) }
+    'utf16be' { return (New-Object System.Text.UnicodeEncoding($true, $true)) }
+    default { return (New-Object System.Text.UTF8Encoding($false)) }
   }
 }

@@ -77,7 +77,10 @@ jobs:
         run: |
           ./scripts/windows-preview/test-validators.ps1
           ./scripts/windows-preview/test-setup-helpers.ps1
+      - name: Unit tests of the upgrade helpers (any failed assertion throws and fails the job)
+        run: |
           ./scripts/windows-preview/test-upgrade-helpers.ps1
+          if (-not $?) { exit 1 }
       - name: Derive the internal version and the build overrides
         id: prep
         env:
