@@ -69,9 +69,9 @@ export function AppShell({ brand, nav, header, children }: Props) {
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (!modal) return;
     if (e.key === "Escape") {
-      // An open submenu is closed by the shared CascadingMenu's own handler (it runs first, bubbling from the item): Escape then closes only the submenu and a
-      // second Escape closes the drawer. The submenu's aria-expanded is still in the DOM here because React has not committed the menu's state yet.
-      if (aside.current?.querySelector("[role='menuitem'][aria-expanded='true']")) return;
+      // Escape inside a group (focus on one of its items) is handled by the shared CascadingMenu (it runs first, bubbling from the item): it closes only that
+      // group and a second Escape, now on the group button, closes the drawer. Groups left open elsewhere (the accordion keeps them) do not hold the drawer.
+      if ((e.target as HTMLElement).closest("[role='menu']")) return;
       e.preventDefault(); close(true); return;
     }
     if (e.key !== "Tab") return;
