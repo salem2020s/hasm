@@ -35,8 +35,17 @@ public static class LedgerReportEndpoints
         var built = await build();
         if (!built.IsOk) return CompanyConfigurationEndpoints.Map(built, _ => new { });
         await using var doc = built.Value!;
+        var arabic = string.Equals(lang, "ar", StringComparison.OrdinalIgnoreCase);
+        // company identification and the base currency's decimals (display only); a failure to read them never blocks the export
+        try
+        {
+            var identity = await http.RequestServices.GetRequiredService<CompanyConfigurationService>().GetReportIdentityAsync(companyId, http.RequestAborted);
+            doc.CompanyName ??= identity.DisplayName(arabic);
+            if (identity.BaseMinorUnits is { } minor) doc.AmountDecimals = minor;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { }
         var cols = string.IsNullOrWhiteSpace(columns) ? null : columns.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var r = await exporter.ExportAsync(new ReportExportRequest(companyId, userId, doc, format, cols, stem, string.Equals(lang, "ar", StringComparison.OrdinalIgnoreCase) ? "ar" : "en"), http.RequestAborted);
+        var r = await exporter.ExportAsync(new ReportExportRequest(companyId, userId, doc, format, cols, stem, arabic ? "ar" : "en"), http.RequestAborted);
         if (!r.IsOk) return CompanyConfigurationEndpoints.Map(r, _ => new { });
         var file = r.Value!;
         http.Response.RegisterForDisposeAsync(file);

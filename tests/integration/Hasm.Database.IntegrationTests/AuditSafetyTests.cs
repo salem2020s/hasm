@@ -513,8 +513,9 @@ public class AuditFileEvidenceTests : FileEvidenceTestBase
         Assert.Contains("Hasm:Audit:KeyDirectory", ex.Message);
         Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Ro.Table} WHERE {Ro.Name} = 'Unprotected'"));
 
-        // Keys configured but the checkpoint directory is not usable (a file stands where the directory should be): the first mutation
-        // commits with its event but cannot be anchored, so the next one is refused.
+        // Keys configured but the checkpoint directory is not usable (a file stands where the directory should be). QA-01: the FIRST audited mutation is
+        // refused BEFORE any event is written (an event whose head can never be anchored would leave a fresh stream with events and no checkpoint, which
+        // only an explicit, reviewed baseline could repair). Nothing is committed and no baseline problem is created.
         Directory.CreateDirectory(Root);
         FileAuditKeyRing.Generate(KeyDir, "k1");
         var blocker = Path.Combine(Root, "blocked");
@@ -524,15 +525,14 @@ public class AuditFileEvidenceTests : FileEvidenceTestBase
         await using var _b = broken;
         var company2 = await NewCompany();
         var admin2 = await NewPerson("brokenadmin");
-        Assert.Equal(AccessService.BootstrapStatus.Granted, await broken.BootstrapCompanyAdministratorAsync(admin2.Login, company2));
 
-        var failure = await Assert.ThrowsAsync<AuditIntegrityException>(() => broken.CreateRoleAsync(admin2.Id, company2, "Unanchorable", View));
+        var failure = await Assert.ThrowsAsync<AuditUnavailableException>(() => broken.BootstrapCompanyAdministratorAsync(admin2.Login, company2));
 
-        // Events exist but there is not a single protected checkpoint: the system will not anchor them on its own (that would define the
-        // trusted baseline); an administrator must run audit-anchor --establish-baseline once the storage works.
-        Assert.Equal("audit_baseline_missing", failure.Code);
+        Assert.Equal("audit_checkpoint_unavailable", failure.Code);
+        Assert.IsNotType<AuditIntegrityException>(failure);
+        Assert.Equal(0L, await EventCount(AuditStream.ForCompany(company2)));                               // nothing was written that could never be anchored
+        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Mem.Table} WHERE {Mem.UserId} = @u", ("u", admin2.Id)));   // and the administrator grant itself was rolled back
         Assert.DoesNotContain(blocker, failure.Message);
-        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Ro.Table} WHERE {Ro.Name} = 'Unanchorable'"));
     }
 }
 
@@ -563,6 +563,28 @@ public class AuditRecoveryTests : AuditTestBase
 
         AssertVerified(await Verify(stream), 5);
         Assert.Equal(4L, (await Events(stream))[3].Seq);                                                    // the committed event and its evidence were preserved
+    }
+
+    [PostgresFact]
+    public async Task A_post_commit_anchor_failure_is_reported_by_the_command_line_watch_and_turns_success_into_exit_six()
+    {
+        var (company, admin, stream) = await Scenario(1);
+        var member = await NewPerson("watched");
+        var output = new StringWriter();
+        var watch = new AnchorFailureWatch(output);
+        AuditCheckpoints.FailAppend = true;
+        await using var service = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, TestCatalog,
+            new AuditTrail(new AuditServices(AuditKeys, AuditCheckpoints, 0), Clock, watch), keys: TestIdentityKeys.Instance);
+
+        Ok(await service.GrantMembershipAsync(admin.Id, company, member.Login));                            // committed; the anchor fails afterwards
+
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {Mem.Table} WHERE {Mem.UserId} = @u", ("u", member.Id)));
+        Assert.True(watch.Failed);
+        Assert.Contains("audit_checkpoint_unavailable", output.ToString());                                 // the code only
+        Assert.Contains("NOT anchored", output.ToString());
+        Assert.Equal(6, watch.ExitCodeFor(0));                                                              // what Hasm.Admin returns at process exit
+        Assert.Equal(7, watch.ExitCodeFor(7));                                                              // an existing failure code is kept
+        Assert.Equal(0, new AnchorFailureWatch(new StringWriter()).ExitCodeFor(0));
     }
 
     [PostgresFact]

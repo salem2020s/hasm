@@ -34,6 +34,16 @@ public interface ICheckpointStore
 
     /// <summary>Every checkpoint of the stream, for verification.</summary>
     Task<CheckpointRead> ReadAllAsync(string streamKey, CancellationToken ct = default);
+
+    /// <summary>
+    /// Best-effort pre-commit check that a later <see cref="AppendAsync"/> for <paramref name="streamKey"/> is expected to succeed: the directory exists or can be
+    /// created, is not writable by other accounts, THIS process can create, flush and delete a scratch file in it, and an existing checkpoint file of the stream can
+    /// be opened for writing. Called before the first audited event of a stream is written in a transaction (QA-01): an event whose head could never be anchored
+    /// should not be committed, otherwise a fresh stream ends up with events and no protected checkpoint, which only an explicit, reviewed baseline can repair.
+    /// It cannot prove the append: the state may change between the check and the post-commit append (accepted residual, D-275), and a full disk may only show up then.
+    /// Throws <see cref="AuditUnavailableException"/>; never creates or changes a checkpoint.
+    /// </summary>
+    Task EnsureWritableAsync(string streamKey, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -172,6 +182,49 @@ public sealed class FileCheckpointStore : ICheckpointStore
         finally { gate.Release(); }
     }
 
+    public async Task EnsureWritableAsync(string streamKey, CancellationToken ct = default)
+    {
+        await gate.WaitAsync(ct);
+        try
+        {
+            PrepareDirectory();
+            // This process must really be able to write here (foreign-owned or read-only directory, full volume): a uniquely named scratch file, flushed and deleted. It is never a checkpoint.
+            var probe = Path.Combine(directory, ".probe-" + Guid.NewGuid().ToString("N") + ".tmp");
+            var o = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, Options = FileOptions.WriteThrough | FileOptions.DeleteOnClose };
+            if (!OperatingSystem.IsWindows()) o.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            await using (var fs = new FileStream(probe, o)) { await fs.WriteAsync(new byte[] { 0 }, ct); await fs.FlushAsync(ct); fs.Flush(flushToDisk: true); }
+            // The stream's existing file (if any) must be writable by this process; a directory standing where the file should be can never be appended to. Opening changes nothing.
+            var path = PathFor(streamKey);
+            if (Directory.Exists(path)) throw new IOException("A directory occupies the checkpoint file name.");
+            if (File.Exists(path))
+            {
+                // Through the same retry as every other open: another process (API and Hasm.Admin, two API instances) may be appending to this very file right now.
+                try { await using (await OpenAsync(path, new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.Write, Share = FileShare.ReadWrite | FileShare.Delete }, ct)) { } }
+                catch (IOException) when (File.Exists(path))
+                {
+                    throw new AuditUnavailableException("audit_checkpoint_busy", "The audit checkpoint file is in use by another process.");   // accurate: not a permission or configuration fault
+                }
+            }
+            CleanStaleProbes();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new AuditUnavailableException("audit_checkpoint_unavailable", "The audit checkpoint directory cannot be prepared.");
+        }
+        finally { gate.Release(); }
+    }
+
+    /// <summary>Best effort: a crash between creating and deleting a scratch probe leaves a tiny file behind; probes older than an hour are removed.</summary>
+    private void CleanStaleProbes()
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(directory, ".probe-*.tmp"))
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > TimeSpan.FromHours(1)) File.Delete(f);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     private void PrepareDirectory()
     {
         if (!Directory.Exists(directory)) AuditFilePermissions.CreateOwnerOnlyDirectory(directory);
@@ -213,6 +266,9 @@ public sealed class InMemoryCheckpointStore : ICheckpointStore
         if (Fail) throw new AuditUnavailableException("audit_checkpoint_unavailable", "The audit checkpoint store cannot be read.");
         lock (data) return Task.FromResult(data.TryGetValue(streamKey, out var l) ? l[^1] : null);
     }
+
+    public Task EnsureWritableAsync(string streamKey, CancellationToken ct = default) =>
+        Fail ? throw new AuditUnavailableException("audit_checkpoint_unavailable", "The audit checkpoint store cannot be read.") : Task.CompletedTask;
 
     public Task<CheckpointRead> ReadAllAsync(string streamKey, CancellationToken ct = default)
     {

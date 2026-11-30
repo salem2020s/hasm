@@ -208,6 +208,19 @@ public sealed class CompanyConfigurationService(
         return ConfigResult<ProfileView>.Ok(new ProfileView(data, row.Revision, row.UpdatedAtUtc, await ProjectAsync(companyId, data, row.Revision, ct)));
     }
 
+    /// <summary>
+    /// The company identification printed on report exports: names from the profile and the base currency's minor units (display decimals). NO permission check of its own: the caller has already
+    /// authorized the export of a report of this company, and only these non-sensitive fields are returned. Missing values are null (the export then prints without them).
+    /// </summary>
+    public async Task<ReportCompanyIdentity> GetReportIdentityAsync(Guid companyId, CancellationToken ct = default)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        var row = await ReadSingletonAsync(ProfileTable, conn, null, forUpdate: false, ct);
+        var profile = row is null ? null : ToProfile(row.Values);
+        var minor = (await ReadCurrenciesAsync(conn, null, ct)).FirstOrDefault(c => c.IsBase)?.MinorUnits;
+        return new ReportCompanyIdentity(profile?.NameAr, profile?.NameEn, profile?.LegalName, minor);
+    }
+
     public async Task<ConfigResult<ProfileView>> PutProfileAsync(Guid userId, Guid companyId, long? expectedRevision, ProfileInput? input, CancellationToken ct = default)
     {
         if (!await AllowedAsync(userId, companyId, PermissionCatalog.Codes.ProfileUpdate, ct)) return Denied<ProfileView>();

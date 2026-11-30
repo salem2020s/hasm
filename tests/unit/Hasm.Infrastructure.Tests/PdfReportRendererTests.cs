@@ -108,8 +108,8 @@ public class PdfReportRendererTests
         var text = pdf.GetPage(1).Text;
         Assert.Contains("Trial balance", text);
         Assert.Contains("2026-01-01 .. 2026-12-31", text);
-        Assert.Contains("1.5000", text);
-        Assert.Contains("123,456.5000", text);                                                                                 // exact, grouped amounts
+        Assert.Contains("1.50", text);
+        Assert.Contains("123,456.50", text);                                                                                 // exact, grouped amounts
         Assert.Contains("Warning: incomplete", text);
         Assert.Contains("Page 1 of 1", text);
         Assert.Contains("1000", text);                                                                                         // codes keep their digits
@@ -139,8 +139,8 @@ public class PdfReportRendererTests
         using var en = PdfDocument.Open(Render(Doc(6), "en"));
         using var ar = PdfDocument.Open(Render(Doc(6), "ar"));
         // the account code is the first column, the amount the last: left to right in English, right to left in Arabic
-        var enCode = X(en.GetPage(1), "1002"); var enAmount = X(en.GetPage(1), "3.0000");
-        var arCode = X(ar.GetPage(1), "1002"); var arAmount = X(ar.GetPage(1), "3.0000");
+        var enCode = X(en.GetPage(1), "1002"); var enAmount = X(en.GetPage(1), "3.00");
+        var arCode = X(ar.GetPage(1), "1002"); var arAmount = X(ar.GetPage(1), "3.00");
         Assert.True(enCode < enAmount, $"en: code {enCode} amount {enAmount}");
         Assert.True(arCode > arAmount, $"ar: code {arCode} amount {arAmount}");
     }
@@ -179,8 +179,8 @@ public class PdfReportRendererTests
     [Fact]
     public void Number_and_value_formatting_is_exact_grouped_and_localised_only_for_booleans()
     {
-        Assert.Equal("1,234.5000", PdfReportRenderer.FormatValue(1234.5m, ReportColumnType.Money, false));
-        Assert.Equal("-12,345,678.1235", PdfReportRenderer.FormatValue(-12345678.1235m, ReportColumnType.Money, false));
+        Assert.Equal("1,234.50", PdfReportRenderer.FormatValue(1234.5m, ReportColumnType.Money, false));
+        Assert.Equal("\u221212,345,678.1235", PdfReportRenderer.FormatValue(-12345678.1235m, ReportColumnType.Money, false));
         Assert.Equal("0.7100000000", PdfReportRenderer.FormatValue(0.71m, ReportColumnType.Rate, false));
         Assert.Equal("2026-03-09", PdfReportRenderer.FormatValue(new DateOnly(2026, 3, 9), ReportColumnType.Date, true));
         Assert.Equal(("Yes", "نعم"), (PdfReportRenderer.FormatValue(true, ReportColumnType.Boolean, false), PdfReportRenderer.FormatValue(true, ReportColumnType.Boolean, true)));
