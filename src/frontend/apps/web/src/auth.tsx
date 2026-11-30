@@ -163,8 +163,8 @@ export function AuthProvider({ api, bridge, gate: givenGate, children }: { api: 
   /** Ends the session in the UI. The gate is closed and the lock released BEFORE the state that unmounts the shell is set; with the shell goes every preserved input. */
   const endSession = useCallback((why: Notice) => {
     gate.close();
-    prefSync?.detach();                                      // the server store forgets the user and pending work; server rows are never touched
-    clearWorkspacePreferences(createLocalPreferenceStore()); // the device-local cache of the user's preferences does not outlive the session (the device language key is kept)
+    if (prefSync) prefSync.detach();                         // the server store forgets the user and pending work and wipes its device cache, telling mounted consumers; server rows are never touched
+    else clearWorkspacePreferences(createLocalPreferenceStore()); // the device-local cache of the user's preferences does not outlive the session (the device language key is kept)
     lock.current = null;
     setLocked(false);
     setMfa(null);

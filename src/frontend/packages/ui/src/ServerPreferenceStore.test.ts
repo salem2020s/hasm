@@ -369,7 +369,7 @@ describe("server preference store: unacknowledged choices survive (PR 328 review
     store.set(FOCUS, true);
     await vi.advanceTimersByTimeAsync(5000);
     expect(srv.rows.has(k("focusMode"))).toBe(false);
-    store.detach();                                  // the app is reloaded: a new store over the same device cache
+    // the app is reloaded (no sign-out): a new store over the same device cache
     const again = createServerPreferenceStore(local);
     await again.attach(srv.t, "u1");
     await vi.advanceTimersByTimeAsync(1000);
@@ -496,5 +496,47 @@ describe("server preference store: review 3 fixes (PR 328)", () => {
     expect(await store.flush(PREFERENCE_KEYS.language)).toBe(true);
     expect(await store.flush()).toBe(false);
     expect(srv.rows.get(k("language"))!.value).toBe("en");
+  });
+});
+
+describe("server preference store: review 4 fixes (PR 328)", () => {
+  it("M-1: a sign-out wipes the cache and tells subscribers; the next user starts clean and nothing is imported into their account", async () => {
+    const srv = fakeServer([{ key: "focusMode", screen: null, value: true, revision: 1 }, { key: "statusBar", screen: null, value: { visible: true }, revision: 1 }]);
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local, { debounceMs: 5 });
+    await store.attach(srv.t, "A");
+    expect(store.get(FOCUS)).toBe(true);
+    const changed = vi.fn(); store.subscribe!(changed);
+    store.detach();
+    expect(changed).toHaveBeenCalled();                          // mounted consumers read again
+    expect(store.get(FOCUS)).toBeUndefined();
+    expect(store.get(LAYOUT)).toBeUndefined();
+    local.set(FOCUS, true);                                      // something written between the two sessions (e.g. a layout persisted by a mounted provider)
+    const srvB = fakeServer();
+    const b = createServerPreferenceStore(local, { debounceMs: 5 });
+    await b.attach(srvB.t, "B");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(b.get(FOCUS)).toBeUndefined();                        // never visible to B
+    expect(srvB.puts()).toHaveLength(0);                         // never imported into B's account
+    expect(srvB.rows.size).toBe(0);
+  });
+
+  it("L-2: a late acknowledgement of the previous user's write does not edit the next user's pending list", async () => {
+    const srvA = fakeServer();
+    let release!: () => void;
+    const slow: PreferenceTransport = { ...srvA.t, put: async (...a) => { await new Promise<void>((r) => { release = r; }); return srvA.t.put(...a); } };
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local, { debounceMs: 5 });
+    await store.attach(slow, "A");
+    store.set(FOCUS, true);
+    await vi.advanceTimersByTimeAsync(10);                       // A's put is in flight
+    store.detach();
+    const srvB = fakeServer();
+    await store.attach(srvB.t, "B");
+    store.set(FOCUS, true);                                      // B's own unsent choice
+    expect(local.get("__pending")).toEqual({ uid: "B", keys: [FOCUS] });
+    release();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(local.get("__pending")).toEqual({ uid: "B", keys: [FOCUS] });   // A's late ack did not clear it
   });
 });

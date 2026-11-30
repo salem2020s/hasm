@@ -384,7 +384,14 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
       loading = p;
       return p;
     },
-    detach() { token++; stop("idle"); slots.clear(); transport = null; userId = null; loading = null; },
+    detach() {
+      token++; stop("idle"); slots.clear(); transport = null; userId = null; loading = null;
+      // The session ended: the cache is wiped and mounted consumers read again (the next user never sees it). The owner marker stays as a non-user sentinel, so the next attach wipes again and never imports.
+      const had = wipeLocal();
+      local.set(PREFERENCE_OWNER_KEY, "");
+      canImport = false;
+      if (had) notify();
+    },
     async flush(key) {
       if (!active()) return false;
       for (let i = 0; i < 3; i++) {

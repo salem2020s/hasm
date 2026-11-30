@@ -49,6 +49,8 @@ export function PreferenceSync({ onSettled }: { /** Called with the user id when
   const userId = auth.phase === "ready" ? auth.user?.id ?? null : null;
   /** The language at the moment the load started: a different one when the load ends is the user's own switch while loading, which wins over the saved one. */
   const startLocale = useRef<Locale | undefined>(undefined);
+  /** The language before any rule of a user was applied (the device/installer language): restored at sign-out. */
+  const baseLocale = useRef<Locale | undefined>(undefined);
   const locked = auth.locked;
   const onSettledRef = useRef(onSettled);
   onSettledRef.current = onSettled;
@@ -57,7 +59,7 @@ export function PreferenceSync({ onSettled }: { /** Called with the user id when
   useEffect(() => {
     if (!sync || !userId || locked) return;
     let cancelled = false;
-    if (known.current === undefined) startLocale.current ??= live.current.locale;
+    if (known.current === undefined) { startLocale.current ??= live.current.locale; baseLocale.current ??= startLocale.current; }
     void sync.attach(preferenceTransport(live.current.api), userId).then(async () => {
       if (cancelled || sync.status !== "synced") return;
       if (known.current === undefined) {
@@ -90,7 +92,7 @@ export function PreferenceSync({ onSettled }: { /** Called with the user id when
   useEffect(() => { if (sync && userId && !locked) void sync.flush(); }, [sync, userId, locked]);
 
   // Sign-out / session end: forget the user (server rows and the device language key are untouched; the cache itself is cleared by the session provider).
-  useEffect(() => { if (!userId) { known.current = undefined; startLocale.current = undefined; setLoadedFor(null); onSettledRef.current?.(null); } }, [userId]);
+  useEffect(() => { if (!userId) { known.current = undefined; startLocale.current = undefined; if (sync) { const back = deviceLocale() ?? baseLocale.current; if (back && back !== live.current.locale) live.current.setLocale(back, { remember: false }); } /* the language a rule or the previous user applied does not carry over to the next user */ setLoadedFor(null); onSettledRef.current?.(null); } }, [userId]);
 
   // A language chosen by the user is saved (debounced by the store); a language the rules applied is not.
   useEffect(() => {

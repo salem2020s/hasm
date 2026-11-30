@@ -47,6 +47,16 @@ describe("per-user language (plan 2.2a)", () => {
     await waitFor(() => expect(lang()).toBe("en"));
     expect(document.documentElement.dir).toBe("ltr");
     expect(api.putPreference).not.toHaveBeenCalled();   // applying the saved language is not a new choice
+    expect(localStorage.getItem("hasm.locale")).toBe("ar");   // a saved language applied by the rule never overwrites the device key (L-3)
+  });
+
+  it("the saved language of a user does not stay applied after sign-out (L-1)", async () => {
+    const api = prefApi(new Map([["language|", { value: "en", revision: 3 }]]));
+    await enter({ ...api });
+    await waitFor(() => expect(lang()).toBe("en"));
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(lang()).toBe("ar"));
+    expect(localStorage.getItem("hasm.locale")).toBeNull();
   });
 
   it("imports the device key once when the server has none", async () => {
@@ -254,7 +264,9 @@ describe("workspace preferences on the server", () => {
     await waitFor(() => expect(api.putPreference).toHaveBeenCalledWith("statusBar", undefined, { visible: true }, 0));
     await waitFor(() => expect(store.status).toBe("idle"));
     expect(api.deletePreference).not.toHaveBeenCalled();
-    expect(local.get(PREFERENCE_KEYS.workspaceLayout)).toBeUndefined();
+    // the mounted layout provider re-reads the wiped cache and may store the DEFAULT layout again; user A's status bar must be gone from it
+    expect((local.get(PREFERENCE_KEYS.workspaceLayout) as { status?: { visible?: boolean } } | undefined)?.status?.visible ?? false).toBe(false);
+    expect(local.get(PREFERENCE_KEYS.workspaceFocus)).toBeUndefined();
     expect(api.rows.get("statusBar|")!.value).toEqual({ visible: true });
   });
 
