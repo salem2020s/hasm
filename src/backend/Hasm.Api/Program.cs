@@ -13,6 +13,15 @@ var reverseProxy = ReverseProxyOptions.FromConfiguration(builder.Configuration);
 
 // Allowed browser/desktop origins come from configuration (Cors:AllowedOrigins); none are hardcoded.
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+// Fail closed: a wildcard or anything that is not an exact http(s) origin (scheme://host[:port], no path/query/userinfo) stops the process.
+foreach (var origin in allowedOrigins)
+{
+    if (!Uri.TryCreate(origin, UriKind.Absolute, out var u)
+        || (u.Scheme != Uri.UriSchemeHttp && u.Scheme != Uri.UriSchemeHttps)
+        || u.AbsolutePath != "/" || origin.EndsWith('/') || u.Query.Length > 0 || u.Fragment.Length > 0 || u.UserInfo.Length > 0
+        || origin.Contains('*'))
+        throw new InvalidOperationException("Cors:AllowedOrigins must contain only exact origins such as https://host:port; wildcards and paths are refused.");
+}
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
     {
