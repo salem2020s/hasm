@@ -42,11 +42,11 @@ export const GLOSSARY: readonly GlossaryTerm[] = [
   { id: "accounting-equation", term: { ar: "المعادلة المحاسبية", en: "Accounting equation" },
     definition: { ar: "الأصول = الخصوم + حقوق الملكية.", en: "Assets = liabilities + equity." } },
   { id: "statement-classification", term: { ar: "تصنيف القوائم المالية", en: "Statement classification" },
-    definition: { ar: "تحديد القسم الذي يظهر فيه كل حساب في القوائم المالية؛ منفصل عن دليل الحسابات، وكل حفظ ينشئ إصداراً جديداً.", en: "The choice of the statement section in which each account appears; separate from the chart of accounts, and every save creates a new version." } },
+    definition: { ar: "تحديد القسم الذي يظهر فيه كل حساب في القوائم المالية؛ منفصل عن دليل الحسابات، وكل تغيير يُحفظ ينشئ إصداراً جديداً.", en: "The choice of the statement section in which each account appears; separate from the chart of accounts, and every saved change creates a new version." } },
   { id: "fiscal-year", term: { ar: "السنة المالية", en: "Fiscal year" },
     definition: { ar: "سنة محاسبية من اثني عشر شهراً تبدأ في أول شهر تختاره الشركة، وتنقسم إلى فترات شهرية أو ربع سنوية.", en: "An accounting year of twelve months that starts on the first of a month the company chooses, divided into monthly or quarterly periods." } },
   { id: "fiscal-period", term: { ar: "الفترة المالية", en: "Fiscal period" },
     definition: { ar: "جزء شهري أو ربع سنوي من السنة المالية؛ تاريخ القيد يحدد الفترة التي يُرحَّل إليها.", en: "A monthly or quarterly part of a fiscal year; an entry's date decides the period it is posted to." } },
   { id: "period-status", term: { ar: "حالة الفترة", en: "Period status" },
-    definition: { ar: "مفتوحة، أو مقفلة مؤقتاً (الترحيل فيها بصلاحية خاصة فقط)، أو مقفلة نهائياً (لا ترحيل إليها).", en: "Open, Soft Closed (posting only with a special permission) or Final Closed (no posting at all)." } },
+    definition: { ar: "مفتوحة، أو مقفلة مؤقتاً (الترحيل فيها بصلاحية خاصة فقط)، أو مقفلة نهائياً (لا ترحيل إليها).", en: "Open, Soft closed (posting only with a special permission) or Final closed (no posting at all)." } },
 ];

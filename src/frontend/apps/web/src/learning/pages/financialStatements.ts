@@ -77,12 +77,12 @@ export const financialStatementsAssistance: PageAssistance = {
   related: [{ pageId: "accounting.ledger-reports" }, { pageId: "company.chart-of-accounts" }, { pageId: "company.fiscal-calendar" }],
   details: {
     ar: [
-      "قائمة الأرباح والخسائر تعرض الإيرادات التشغيلية ومردودات المبيعات وتكلفة المبيعات والتكاليف المباشرة للخدمات والمصروفات التشغيلية والإيرادات الأخرى والمصروفات التمويلية، وينتهي بصافي الربح أو الخسارة؛ ويظهر مجمل الربح فقط عند تصنيف حسابات لهذه الأقسام.",
-      "الميزانية العمومية تعرض الأصول والخصوم المتداولة وغير المتداولة وحقوق الملكية كما في تاريخ محدد. بند «ربح أو خسارة لم تُقفل بعد» يُشتق من حسابات الإيرادات والمصروفات التي لم تُرحَّل إلى حقوق الملكية، وليس قيداً مرحَّلاً.",
+      "قائمة الأرباح والخسائر تعرض الإيرادات التشغيلية ومردودات وخصومات المبيعات وتكلفة المبيعات والتكاليف المباشرة للخدمات والمصروفات التشغيلية والإيرادات الأخرى ومصروفات تمويلية وأخرى، وتنتهي بصافي الربح أو الخسارة؛ ويظهر مجمل الربح فقط عندما توجد أرصدة مصنّفة ضمن تكلفة المبيعات أو التكاليف المباشرة للخدمات.",
+      "الميزانية العمومية تعرض الأصول والخصوم المتداولة وغير المتداولة وحقوق الملكية كما في تاريخ محدد. بند «ربح أو خسارة لم تُقفل بعد» يُشتق من حسابات الإيرادات والمصروفات التي لم تُقفل بعد إلى حقوق الملكية، وليس قيداً مرحَّلاً.",
       "فحوص المطابقة: اكتمال التصنيف، وتطابق النتيجة والمبيعات والميزانية مع ميزان المراجعة، والمعادلة المحاسبية (الأصول = الخصوم + حقوق الملكية). لا تنطبق بعض الفحوص على العرض المقيَّد بفرع أو مركز تكلفة.",
     ],
     en: [
-      "The profit and loss shows operating revenue, revenue reductions, cost of sales, direct service costs, operating expenses, other income and finance and other expenses, and ends in the profit or loss; gross profit appears only when accounts are classified into those sections.",
+      "The profit and loss shows operating revenue, revenue reductions (returns and discounts), cost of sales, direct service costs, operating expenses, other income and finance and other expenses, and ends in the profit or loss; gross profit appears only when cost of sales or direct service costs hold classified balances.",
       "The balance sheet shows current and non-current assets and liabilities and equity as of a date. The \"Profit or loss not yet closed to equity\" line is derived from revenue and expense accounts not yet closed to equity; it is not a posted entry.",
       "The reconciliation checks are: classification complete, result, sales and balance sheet agreeing with the trial balance, and the accounting equation (assets = liabilities + equity). Some checks do not apply to a view restricted to a branch or cost center.",
     ],

@@ -39,18 +39,19 @@ export const trialBalanceAssistance: PageAssistance = {
   example: {
     title: { ar: "الإيجار في ميزان المراجعة", en: "Rent in the trial balance" },
     story: {
-      ar: "مثال مبسّط: رأس مال 2,000,000 ل.س أُودع نقداً، ثم دُفع إيجار 500,000 ل.س نقداً. تظهر الأرصدة موزعة على الجانبين، ويتساوى إجمالي المدين مع إجمالي الدائن.",
-      en: "A simplified example: capital of 2,000,000 SYP is paid in cash, then rent of 500,000 SYP is paid in cash. The balances fall on the two sides and total debits equal total credits.",
+      ar: "مثال مبسّط لحركة فترة واحدة: رأس مال 2,000,000 ل.س أُودع نقداً، ثم دُفع إيجار 500,000 ل.س نقداً. يعرض الميزان لكل حساب الرصيد الافتتاحي ومدين الفترة ودائنها والرصيد الختامي.",
+      en: "A simplified example of one period's movements: capital of 2,000,000 SYP is contributed in cash, then rent of 500,000 SYP is paid in cash. For each account the report shows the opening balance, the period debit and credit, and the closing balance.",
     },
     currency: "SYP",
     lines: [
-      { account: { ar: "النقدية في الصندوق", en: "Cash on hand" }, debit: "1500000" },
-      { account: { ar: "مصروف الإيجار", en: "Rent expenses" }, debit: "500000" },
-      { account: { ar: "رأس المال", en: "Capital" }, credit: "2000000" },
+      { account: { ar: "النقدية في الصندوق (مدين الفترة)", en: "Cash on hand (period debit)" }, debit: "2000000" },
+      { account: { ar: "مصروف الإيجار (مدين الفترة)", en: "Rent expenses (period debit)" }, debit: "500000" },
+      { account: { ar: "النقدية في الصندوق (دائن الفترة)", en: "Cash on hand (period credit)" }, credit: "500000" },
+      { account: { ar: "رأس المال (دائن الفترة)", en: "Capital (period credit)" }, credit: "2000000" },
     ],
     effect: {
-      ar: "المدين 2,000,000 والدائن 2,000,000: الفرق صفر. الترتيب والعرض الفعلي في الشاشة يتبعان إعدادات التقرير.",
-      en: "Debits 2,000,000 and credits 2,000,000: the difference is zero. The exact layout on screen follows the report settings.",
+      ar: "إجمالي مدين الفترة 2,500,000 وإجمالي دائنها 2,500,000: الفرق صفر. يظهر لكل حساب رصيد ختامي واحد، ومجموع الأرصدة الختامية صفر.",
+      en: "Total period debits are 2,500,000 and total period credits are 2,500,000: the difference is zero. Each account shows a single closing balance, and the closing balances total zero.",
     },
   },
   mistakes: {
@@ -85,12 +86,14 @@ export const trialBalanceAssistance: PageAssistance = {
     ar: [
       "تُحسب الأرقام في طلب واحد من لقطة متسقة للبيانات: القيود المرحَّلة والمعكوسة فقط، ويلغي القيد العكسي أثر أصله دون حذفه. لا يوجد تقدير أو تخزين مؤقت للأرقام.",
       "المجموعات (الحسابات الرئيسية) تعرض مجموع حساباتها الفرعية دون عدّ مزدوج، ويمكن تحديد عمق المستويات وترتيب الصفوف.",
+      "قيود إقفال السنة تُحتسب افتراضياً في الميزان، ويمكن استبعادها بخيار «استبعاد قيود إقفال السنة» لإظهار نشاط السنة؛ أما قيود الأرصدة الافتتاحية فلا تُحتسب أبداً لأنها تعيد عرض أرصدة موجودة في السجل أصلاً.",
       "المقارنة بالفترة أو السنة السابقة تستخدم أرقاماً فعلية من المحرك نفسه؛ وإن لم يوجد ما يقابل الفترة تُعرض رسالة بالسبب ولا تُخترع أرقام.",
       "في العرض المقيَّد بفرع أو مركز تكلفة قد لا يتساوى المدين والدائن لأن القيد الواحد قد يمتد إلى جهات أخرى؛ لذلك لا ينطبق فحص التساوي على هذا العرض.",
     ],
     en: [
       "Figures are computed in one request from a consistent snapshot of the data: posted and reversed entries only, and a reversing entry cancels the effect of its original without deleting it. Nothing is estimated or cached.",
       "Groups (parent accounts) show the total of their child accounts without double counting; you can limit the depth of levels and choose the row order.",
+      "Year-end closing entries count in the trial balance by default; the \"Exclude year-end closing entries\" option removes them to show the year's activity. Opening-balance entries never count, because they only restate balances the ledger history already holds.",
       "A comparison with the previous period or year uses actual figures from the same engine; when no counterpart exists a message gives the reason and nothing is invented.",
       "In a view restricted to a branch or cost center, debits and credits may differ because one entry can extend to other branches or cost centers; the equality check does not apply to such a view.",
     ],

@@ -68,12 +68,12 @@ export const chartOfAccountsAssistance: PageAssistance = {
   details: {
     ar: [
       "الحساب «الفرعي (القابل للترحيل)» هو حساب نشط وليس مجموعة. حسابات «رئيسي (مجموعة)» تنظّم الشجرة وتجمع الحسابات الفرعية.",
-      "لكل حساب نوع (أصول أو خصوم أو حقوق ملكية أو إيرادات أو مصروفات) يرثه من الحساب الرئيسي ولا يتغير بعد الإنشاء، وطبيعة رصيد مدينة أو دائنة يمكن عكسها لحسابات التسوية مثل مجمع الإهلاك.",
+      "لكل حساب نوع (أصول أو خصوم أو حقوق ملكية أو إيرادات أو مصروفات) يرثه الحساب الفرعي من حسابه الرئيسي، ولا يتغير بعد الإنشاء، وطبيعة رصيد مدينة أو دائنة يمكن عكسها للحسابات المقابلة (المعاكسة) مثل مجمع الإهلاك.",
       "رمز الحساب غير ثابت: تغييره عملية مستقلة بصلاحية خاصة وتُدوَّن في السجل. بعد وجود قيود مرحَّلة على الحساب لا تتغير طبيعته ولا كونه مجموعة ولا سياسة عملته. يمكن إيقاف الحساب بدل حذفه، فتبقى حركاته محفوظة.",
     ],
     en: [
       "A Postable account is an active account that is not a group. Group accounts organize the tree and gather their child accounts.",
-      "Every account has a type (asset, liability, equity, revenue or expense) that it inherits from its parent and that cannot change after creation, and a debit or credit nature that can be reversed for contra accounts such as accumulated depreciation.",
+      "Every account has a type (asset, liability, equity, revenue or expense) that a child account inherits from its parent and that cannot change after creation, and a debit or credit nature that can be reversed for contra accounts such as accumulated depreciation.",
       "An account code is not fixed: changing it is a separate operation behind its own permission and is recorded in the history. Once posted entries exist on an account, its nature, its group flag and its currency policy no longer change. An account is deactivated rather than deleted, so its history stays.",
     ],
   },

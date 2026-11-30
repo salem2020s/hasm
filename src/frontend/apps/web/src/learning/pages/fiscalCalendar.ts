@@ -23,24 +23,26 @@ export const fiscalCalendarAssistance: PageAssistance = {
   how: {
     ar: [
       "حدد المنطقة الزمنية للشركة في بيانات الشركة أولاً؛ لا تُنشأ سنة مالية قبل ذلك.",
-      "أنشئ سنة مالية: الاسم وشهر البداية والتقسيم (شهري أو ربع سنوي). تبدأ السنة في أول الشهر وتمتد اثني عشر شهراً، وتتصل بآخر سنة قائمة دون فجوة أو تداخل.",
+      "أنشئ سنة مالية: الاسم وشهر البداية والتقسيم (شهري أو ربع سنوي). تبدأ السنة في أول الشهر وتمتد اثني عشر شهراً.",
+      "يجب أن تبدأ السنة مباشرة بعد آخر سنة قائمة أو تنتهي مباشرة قبل أول سنة قائمة، دون فجوة أو تداخل.",
       "تُولَّد الفترات مع السنة ولا تُعدَّل لاحقاً، وتبدأ كلها «مفتوحة».",
       "لكل فترة إجراءات تظهر حسب حالتها وصلاحياتك: إقفال مؤقت، إعادة فتح، إقفال نهائي.",
       "إقفال السنة متاح بعد الإقفال النهائي لكل فتراتها.",
     ],
     en: [
       "Set the company time zone in the company details first; no fiscal year can be created before that.",
-      "Create a fiscal year: name, start month and division (monthly or quarterly). A year starts on the first of a month and runs twelve months, connected to the latest existing year with no gap or overlap.",
+      "Create a fiscal year: name, start month and division (monthly or quarterly). A year starts on the first of a month and runs twelve months.",
+      "It must start directly after the latest existing year or end directly before the earliest one, with no gap or overlap.",
       "Periods are generated with the year and are not edited later; all start as Open.",
       "Each period shows actions according to its status and your permissions: Soft close, Reopen, Final close.",
-      "Closing the year becomes available once all its periods are Final Closed.",
+      "Closing the year becomes available once all its periods are Final closed.",
     ],
   },
   example: {
     title: { ar: "قيد إيجار في فترة مقفلة", en: "A rent entry in a closed period" },
     story: {
       ar: "سنة تبدأ في 1 كانون الثاني بفترات شهرية. قيد إيجار 500,000 ل.س بتاريخ 15 آذار يُرحَّل إلى الفترة 3. إن كانت مفتوحة قُبل الترحيل، وإن كانت مقفلة مؤقتاً فلا يرحّل فيها إلا من يملك الصلاحية الخاصة، وإن كانت مقفلة نهائياً رُفض.",
-      en: "A year starting on 1 January with monthly periods. A rent entry of 500,000 SYP dated 15 March is posted to period 3. If it is Open, posting is accepted; if Soft Closed, only a user with the special permission can post; if Final Closed, posting is refused.",
+      en: "A year starting on 1 January with monthly periods. A rent entry of 500,000 SYP dated 15 March is posted to period 3. If it is Open, posting is accepted; if Soft closed, only a user with the special permission can post; if Final closed, posting is refused.",
     },
     effect: {
       ar: "غيّر تاريخ القيد إلى فترة مفتوحة فقط إذا كان التاريخ الجديد صحيحاً فعلاً؛ لا يُغيَّر لمجرد الالتفاف على الإقفال.",
@@ -56,7 +58,7 @@ export const fiscalCalendarAssistance: PageAssistance = {
     en: [
       "Trying to create a year with a gap or an overlap with an existing year; the calendar is always contiguous.",
       "Final-closing a period before its entries are posted or its pending entries are resolved.",
-      "Assuming reopening a Final Closed period is a single step; it is a request that another authorized user must approve.",
+      "Assuming reopening a Final closed period is a single step; it is a request that another authorized user must approve.",
     ],
   },
   tips: {
@@ -66,7 +68,7 @@ export const fiscalCalendarAssistance: PageAssistance = {
       "الأزرار التي تراها تتبع صلاحياتك وحالة الفترة.",
     ],
     en: [
-      "A Soft close can be undone by reopening; in a Final Closed period no entry can be posted.",
+      "A Soft close can be undone by reopening; in a Final closed period no entry can be posted.",
       "Closing can be refused while items are pending, including draft, pending-approval or approved but unposted entries dated inside the period.",
       "The buttons you see depend on your permissions and on the period's status.",
     ],
@@ -80,9 +82,9 @@ export const fiscalCalendarAssistance: PageAssistance = {
       "إعادة فتح فترة مقفلة نهائياً أو سنة مقفلة إجراء استثنائي: طلب بسبب مدوّن (10 أحرف على الأقل) يوافق عليه مستخدم مخوَّل ليس مقدّم الطلب ولا من أقفل العنصر. عند الموافقة تعود الفترة مقفلة مؤقتاً، وتبقى فترات السنة المعاد فتحها مقفلة نهائياً.",
     ],
     en: [
-      "The statuses are Open, Soft Closed and Final Closed. A period moves between Open and Soft Closed and between Soft Closed and Final Closed; it never goes directly from Open to Final Closed.",
-      "Posting into a Soft Closed period needs a separate permission, and this is recorded on the entry. A Final Closed period never accepts posting, and neither does a date that no period covers.",
-      "Reopening a Final Closed period or a closed year is exceptional: a request with a written reason (at least 10 characters) that an authorized user approves, who is neither the requester nor the person who closed the item. On approval the period returns to Soft Closed, and the periods of a reopened year stay Final Closed.",
+      "The statuses are Open, Soft closed and Final closed. A period moves between Open and Soft closed and between Soft closed and Final closed; it never goes directly from Open to Final closed.",
+      "Posting into a Soft closed period needs a separate permission, and this is recorded on the entry. A Final closed period never accepts posting, and neither does a date that no period covers.",
+      "Reopening a Final closed period or a closed year is exceptional: a request with a written reason (at least 10 characters) that an authorized user approves, who is neither the requester nor the person who closed the item. On approval the period returns to Soft closed, and the periods of a reopened year stay Final closed.",
     ],
   },
 };
