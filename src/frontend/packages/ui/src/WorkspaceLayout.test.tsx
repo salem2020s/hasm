@@ -441,15 +441,18 @@ describe("workspace regions: registrant stack, persistence timing, drawer keys",
   it("the last registrant is shown and the previous one is restored when it unmounts; a content update keeps its position", () => {
     function Reg({ label }: { label: string }) { useWorkspaceRegion("secondary", { title: "B", content: <p>{label}</p> }); return null; }
     function Host() { const [on, setOn] = useState(true); const [label, setLabel] = useState("B1"); return (<><button onClick={() => setOn(false)}>drop-b</button><button onClick={() => setLabel("B2")}>edit-b</button>{on && <Reg label={label} />}</>); }
-    function A() { useWorkspaceRegion("secondary", { title: "A", content: <p>content-a</p> }); return null; }
+    function A() { const [v, setV] = useState("content-a"); useWorkspaceRegion("secondary", { title: "A", content: <p>{v}</p> }); return <button onClick={() => setV("content-a2")}>edit-a</button>; }
     setup("en", undefined, <><A /><Host /></>);
     act2(() => api.show("secondary"));
     expect(screen.getByText("B1")).toBeInTheDocument();
     expect(screen.queryByText("content-a")).toBeNull();
     fireEvent.click(screen.getByText("edit-b"));
     expect(screen.getByText("B2")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("edit-a")); // updating the registrant UNDER the top one must not bring it to the top
+    expect(screen.getByText("B2")).toBeInTheDocument();
+    expect(screen.queryByText("content-a2")).toBeNull();
     fireEvent.click(screen.getByText("drop-b"));
-    expect(screen.getByText("content-a")).toBeInTheDocument();
+    expect(screen.getByText("content-a2")).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "A" })).toBeInTheDocument();
   });
 
@@ -489,6 +492,26 @@ describe("workspace regions: registrant stack, persistence timing, drawer keys",
     expect(close).toHaveFocus(); // textarea was the last usable control
     await user.tab({ shift: true });
     expect(screen.getByLabelText("note")).toHaveFocus();
+  });
+
+  it("a splitter unmounted mid-drag (region hidden) releases the drag so persistence resumes", () => {
+    const base = createMemoryLayoutStorage();
+    setup("en", base);
+    act2(() => api.show("secondary"));
+    fireEvent.pointerDown(screen.getByTestId("workspace-splitter-secondary"), { button: 0, clientX: 800, pointerId: 1 });
+    act2(() => api.hide("secondary"));
+    expect(base.snapshot()?.secondary.visible).toBe(false);
+    act2(() => api.show("status"));
+    expect(base.snapshot()?.status.visible).toBe(true);
+  });
+
+  it("the measured footer height is published as --workspace-footer-height while the footer is shown and removed when it is hidden", () => {
+    setup();
+    expect(document.documentElement.style.getPropertyValue("--workspace-footer-height")).toBe("");
+    act2(() => api.show("status"));
+    expect(document.documentElement.style.getPropertyValue("--workspace-footer-height")).toMatch(/^\d+px$/);
+    act2(() => api.hide("status"));
+    expect(document.documentElement.style.getPropertyValue("--workspace-footer-height")).toBe("");
   });
 
   it("Escape handled by an inner widget (defaultPrevented) does not close the drawer; a bare Escape does", async () => {

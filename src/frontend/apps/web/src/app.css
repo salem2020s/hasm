@@ -420,6 +420,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .workspace-splitter-h { block-size: 0.375rem; cursor: row-resize; }
 .workspace-splitter:hover, .workspace-splitter.is-dragging { background: var(--color-primary); }
 .workspace-splitter:focus-visible { outline: 2px solid var(--color-focus, var(--color-primary)); outline-offset: -2px; }
+:root { scroll-padding-block-end: var(--workspace-footer-height, auto); } /* set by WorkspaceFrame while the sticky footer is shown: focus and scrollIntoView keep targets above it */
 .workspace-footer { position: sticky; inset-block-end: 0; z-index: 20; flex: none; background: var(--color-card); }
 .workspace-status { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; min-block-size: 1.75rem; padding-block: var(--space-1); padding-inline: var(--space-4); background: var(--color-card); border-block-start: 1px solid var(--color-border); font-size: var(--text-ui); }
 .workspace-region.is-drawer { position: fixed; z-index: 45; box-shadow: var(--shadow-md); }

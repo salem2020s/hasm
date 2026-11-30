@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useI18n } from "./i18n";
 import { REGION_LIMITS, clampRegionSize, useWorkspaceInternal, type WorkspaceRegionName } from "./WorkspaceLayout";
 
@@ -57,6 +57,10 @@ function Splitter({ name, value, label, controls, onChange, onDragStart, onDragE
     const grow = vertical ? (direction === "ltr" ? -delta : delta) : -delta;
     onChange(clampRegionSize(name, d.size + grow));
   };
+  const endRef = useRef(onDragEnd);
+  endRef.current = onDragEnd;
+  // A splitter unmounted mid-drag (region hidden or collapsed) must still release the drag so persistence resumes.
+  useEffect(() => () => { if (drag.current) { drag.current = null; endRef.current?.(); } }, []);
   const end = () => { if (!drag.current) return; drag.current = null; setDragging(false); onDragEnd?.(); };
 
   return (
@@ -121,6 +125,21 @@ export function WorkspaceFrame({ narrow, topbar, children }: FrameProps) {
       if (el && el.isConnected) requestAnimationFrame(() => el.focus());
     };
   }, [drawer]);
+
+  const hasFooter = (showBottom && !narrow) || showStatus;
+  const footerEl = useRef<HTMLDivElement>(null);
+  // Keep focus targets, validation messages and anchors above the sticky footer: the footer's measured height becomes the document's
+  // scroll-padding-block-end (CSS custom property on the root, see app.css) while it is shown and is removed when it is hidden.
+  useLayoutEffect(() => {
+    const el = footerEl.current;
+    if (!hasFooter || !el) return;
+    const root = document.documentElement;
+    const apply = () => root.style.setProperty("--workspace-footer-height", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    apply();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(apply) : null;
+    ro?.observe(el);
+    return () => { ro?.disconnect(); root.style.removeProperty("--workspace-footer-height"); };
+  }, [hasFooter]);
 
   if (!ws || !layout) {
     return (<>{topbar(false)}<div className="workspace" data-testid="workspace"><div className="workspace-row"><div className="workspace-main">{children}</div></div></div></>);
@@ -196,7 +215,7 @@ export function WorkspaceFrame({ narrow, topbar, children }: FrameProps) {
         </div>
         {((showBottom && !narrow) || showStatus) && (
           // One sticky container keeps the bottom panel and status bar at the viewport bottom on long pages while holding their own space in the flow.
-          <div className="workspace-footer" data-testid="workspace-footer" inert={modal}>
+          <div ref={footerEl} className="workspace-footer" data-testid="workspace-footer" inert={modal}>
             {showBottom && !narrow && region("bottom")}
             {showStatus && <footer className="workspace-status" data-testid="workspace-status" aria-label={specs.status?.title ?? t("workspace.status")}>{specs.status?.content}</footer>}
           </div>
