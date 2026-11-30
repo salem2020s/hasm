@@ -1,0 +1,361 @@
+name: Windows upgrade rehearsal
+
+# INTERNAL, manual-only (workflow_dispatch) REHEARSAL of scripts/windows-preview/upgrade-hasm.ps1 on a HOSTED windows-latest runner against a DISPOSABLE PostgreSQL cluster created here
+# (initdb in the runner temp directory, loopback only, port 5433, destroyed at the end). It is NOT the owner's VM: the runner's PostgreSQL version (see the result file) and port (5433, no TLS)
+# differ from the owner's 18.6 on 55432, the runner is not a clean Windows 11 VM, the install dir is under the runner temp directory, and the API is started by the helper from a
+# generated environment script. A green run proves ONLY the steps listed as PASS in UPGRADE-REHEARSAL-RESULT.txt. NOT a release, NOT Phase 4.5, not a required check, no deployment, no secrets.
+#
+# Flow: install the OLD package (a previous "Windows test package" run) with its own setup-test-environment.ps1, create representative data through the real API (company profile, base currency SYP,
+# chart of accounts, fiscal year, one posted journal), run upgrade-hasm.ps1 -Preflight (must change nothing) and -Upgrade non-interactively with the NEW package, verify that data, keys, credentials and
+# audit checkpoints are preserved and the API/audit are healthy, then -Rollback (binaries) and -Rollback -RestoreDatabases (typed confirmation) and verify the old state again.
+# The upgrade scripts exercised are those of the workflow commit (this checkout), not the ones inside either package; this is recorded in the result file.
+# Dispatch: gh workflow run windows-upgrade-rehearsal.yml --ref <branch> -f old_package_run_id=<older Windows test package run> -f new_package_run_id=<newer Windows test package run>
+
+on:
+  workflow_dispatch:
+    inputs:
+      old_package_run_id:
+        description: "Run id of a successful 'Windows test package' run: the OLD installation (required)."
+        required: true
+      new_package_run_id:
+        description: "Run id of a LATER successful 'Windows test package' run: the NEW package to upgrade to (required)."
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: windows-upgrade-rehearsal-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rehearsal:
+    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
+    timeout-minutes: 60
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PG_PORT: "5433"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate both runs and prepare the result file
+        env:
+          OLD_RUN_ID: ${{ github.event.inputs.old_package_run_id }}
+          NEW_RUN_ID: ${{ github.event.inputs.new_package_run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          foreach ($id in $env:OLD_RUN_ID, $env:NEW_RUN_ID) { if (-not ($id -match '\A[0-9]{1,20}\z')) { throw 'run ids must be numeric' } }
+          if ($env:OLD_RUN_ID -eq $env:NEW_RUN_ID) { throw 'old and new package run ids must differ' }
+          $info = @{}
+          foreach ($pair in @(@('OLD', $env:OLD_RUN_ID), @('NEW', $env:NEW_RUN_ID))) {
+            $run = & gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($pair[1])" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or -not $run) { throw "could not read the $($pair[0]) package run" }
+            if ($run.path -notlike '.github/workflows/windows-test-package.yml*' -or $run.conclusion -ne 'success' -or $run.repository.full_name -ne $env:GITHUB_REPOSITORY) { throw "run $($pair[1]) is not a successful windows-test-package.yml run of this repository" }
+            $info[$pair[0]] = $run.head_sha
+          }
+          $global:LASTEXITCODE = 0
+          $out = Join-Path $env:RUNNER_TEMP 'reh-out'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          "REH_OUT=$out" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+          Set-Content -LiteralPath (Join-Path $out 'rec.ps1') -Encoding utf8 -Value @'
+          $script:ResultFile = Join-Path $env:REH_OUT 'UPGRADE-REHEARSAL-RESULT.txt'
+          function Rec([string]$Step, [string]$Status, [string]$Detail = '') { $l = "[$Status] $Step $Detail".TrimEnd(); Add-Content -LiteralPath $script:ResultFile -Encoding utf8 -Value $l; Write-Host $l }
+          function Get-Snap([string]$Dir) { $h = @{}; if (Test-Path -LiteralPath $Dir) { foreach ($f in Get-ChildItem -LiteralPath $Dir -File -Recurse) { $h[$f.FullName.Substring($Dir.Length).TrimStart('\')] = (Get-FileHash -Algorithm SHA256 -LiteralPath $f.FullName).Hash }; }; return $h }
+          function Compare-Snap($A, $B) { $d = @(); foreach ($k in $A.Keys) { if (-not $B.ContainsKey($k)) { $d += "missing:$k" } elseif ($A[$k] -ne $B[$k]) { $d += "changed:$k" } }; return $d }
+          function Q([string]$v) { '"' + $v + '"' }
+          '@
+          Set-Content -LiteralPath (Join-Path $out 'UPGRADE-REHEARSAL-RESULT.txt') -Encoding utf8 -Value @(
+            'HASM Windows UPGRADE REHEARSAL (INTERNAL, HOSTED windows-latest runner, NOT the owner VM, NOT a release).',
+            'Differences from the owner environment: runner PostgreSQL version (below) instead of 18.6, port 5433 without TLS instead of 55432, install dir under the runner temp directory,',
+            'API started by the helper from a generated environment script, runner is not a clean Windows 11 VM. Only steps marked PASS ran and passed.',
+            "workflow commit (upgrade scripts exercised): $env:GITHUB_SHA",
+            "OLD package run $env:OLD_RUN_ID (commit $($info['OLD']))   NEW package run $env:NEW_RUN_ID (commit $($info['NEW']))",
+            'No secrets are recorded in this file.', '')
+      - name: Download the OLD package
+        id: dl_old
+        uses: actions/download-artifact@v4
+        with:
+          pattern: HASM-WindowsTestPackage-UNSIGNED-INTERNAL_*
+          merge-multiple: true
+          run-id: ${{ github.event.inputs.old_package_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}\old-package
+      - name: Download the NEW package
+        id: dl_new
+        uses: actions/download-artifact@v4
+        with:
+          pattern: HASM-WindowsTestPackage-UNSIGNED-INTERNAL_*
+          merge-multiple: true
+          run-id: ${{ github.event.inputs.new_package_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}\new-package
+      - name: Verify both packages (SHA256SUMS.txt) and run the unit tests (pwsh 7 and Windows PowerShell 5.1)
+        run: |
+          . (Join-Path $env:REH_OUT 'rec.ps1')
+          try {
+            foreach ($which in 'old', 'new') {
+              Push-Location (Join-Path $env:RUNNER_TEMP "$which-package")
+              $lines = @(Get-Content .\SHA256SUMS.txt | Where-Object { $_.Trim() })
+              if ($lines.Count -lt 5) { throw "$which SHA256SUMS.txt has only $($lines.Count) entries" }
+              foreach ($line in $lines) { $h, $f = $line -split '  ', 2; $f = $f -replace '^\./', ''; if ((Get-FileHash -Algorithm SHA256 -LiteralPath $f).Hash.ToLowerInvariant() -ne $h) { throw "$which package: hash mismatch $f" } }
+              $m = Get-Content .\package-manifest.json -Raw | ConvertFrom-Json
+              Rec "package SHA256SUMS ($which)" 'PASS' "$($lines.Count) files, commit $($m.commit)"
+              Pop-Location
+            }
+            & pwsh -NoProfile -File scripts/windows-preview/test-setup-helpers.ps1; if ($LASTEXITCODE -ne 0) { throw 'test-setup-helpers (pwsh) failed' }
+            & pwsh -NoProfile -File scripts/windows-preview/test-upgrade-helpers.ps1; if ($LASTEXITCODE -ne 0) { throw 'test-upgrade-helpers (pwsh 7) failed' }
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/windows-preview/test-upgrade-helpers.ps1; if ($LASTEXITCODE -ne 0) { throw 'test-upgrade-helpers (Windows PowerShell 5.1) failed' }
+            Rec 'unit tests of the upgrade helpers (pwsh 7 and powershell 5.1)' 'PASS'
+          } catch { Rec 'packages / unit tests' 'FAIL' $_.Exception.Message; exit 1 }
+      - name: Install the OLD backend, start an isolated disposable PostgreSQL cluster
+        timeout-minutes: 6
+        run: |
+          . (Join-Path $env:REH_OUT 'rec.ps1')
+          try {
+            $install = Join-Path $env:RUNNER_TEMP 'HASM-Preview'
+            Expand-Archive -LiteralPath (Join-Path $env:RUNNER_TEMP 'old-package\backend\HASM-Backend-win-x64.zip') -DestinationPath $install -Force
+            foreach ($p in 'backend\Hasm.Api.exe', 'admin\Hasm.Admin.exe') { if (-not (Test-Path (Join-Path $install $p))) { throw "missing $p in the OLD backend zip" } }
+            $pgbin = $env:PGBIN
+            if (-not $pgbin -or -not (Test-Path (Join-Path $pgbin 'initdb.exe'))) { $pgbin = (Get-ChildItem 'C:\Program Files\PostgreSQL\*\bin\initdb.exe' -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1).DirectoryName }
+            if (-not $pgbin) { throw 'no preinstalled PostgreSQL found on the runner' }
+            $ssl = 'C:\Program Files\Git\usr\bin\openssl.exe'
+            if (-not (Test-Path $ssl)) { throw 'Git for Windows openssl.exe not found' }
+            "INSTALL_DIR=$install" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            "WORK_DIR=$(Join-Path $env:RUNNER_TEMP 'HasmTest')" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            "BK_ROOT=$(Join-Path $env:RUNNER_TEMP 'HASM-Backup')" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            "PG_BIN=$pgbin" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            "OPENSSL_EXE=$ssl" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            $abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+            function New-Secret([int]$n) { $b = New-Object byte[] $n; [Security.Cryptography.RandomNumberGenerator]::Fill($b); -join ($b | ForEach-Object { $abc[$_ % 32] }) }
+            $pw = New-Secret 40; $pwDb = New-Secret 40; $pwRole = New-Secret 40; $adminPw = 'Aa1-' + (New-Secret 24)
+            foreach ($s in $pw, $pwDb, $pwRole, $adminPw) { Write-Host "::add-mask::$s" }
+            "HASM_SETUP_PG_ADMIN_PASSWORD=$pwDb" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            "HASM_SETUP_PG_ROLEADMIN_PASSWORD=$pwRole" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            "HASM_SETUP_ADMIN_PASSWORD=$adminPw" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            "HASM_UPGRADE_PG_ADMIN_PASSWORD=$pwDb" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            "HASM_UPGRADE_PG_ROLEADMIN_PASSWORD=$pwRole" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            "HASM_REHEARSAL_ADMIN_PASSWORD=$adminPw" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            $data = Join-Path $env:RUNNER_TEMP 'pgdata'; $pwfile = Join-Path $env:RUNNER_TEMP 'pg.pw'
+            [IO.File]::WriteAllText($pwfile, $pw)
+            try { & (Join-Path $pgbin 'initdb.exe') -D $data -U postgres --auth=scram-sha-256 --encoding=UTF8 "--pwfile=$pwfile" *> $null } finally { Remove-Item $pwfile -Force -ErrorAction SilentlyContinue }
+            if ($LASTEXITCODE -ne 0) { throw "initdb exit $LASTEXITCODE" }
+            "PG_DATA=$data" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            $pgLog = Join-Path $env:RUNNER_TEMP 'pg.log'; $nul = Join-Path $env:RUNNER_TEMP 'empty.in'; Set-Content -LiteralPath $nul -Value ''
+            $pgArgs = @('start', '-D', $data, '-w', '-t', '60', '-l', $pgLog, '-o', "`"-p $env:PG_PORT -c listen_addresses=localhost`"")
+            $pc = Start-Process -FilePath (Join-Path $pgbin 'pg_ctl.exe') -ArgumentList $pgArgs -PassThru -NoNewWindow -RedirectStandardInput $nul -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'pg_ctl.out') -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'pg_ctl.err')
+            if (-not $pc.WaitForExit(90000)) { $pc.Kill(); throw 'pg_ctl start did not return within 90 s' }
+            if ($pc.ExitCode -ne 0) { throw "pg_ctl start exit $($pc.ExitCode)" }
+            $env:PGPASSWORD = $pw
+            try {
+              "CREATE ROLE hasm_createdb LOGIN CREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '$pwDb';`nCREATE ROLE hasm_createrole LOGIN CREATEROLE NOSUPERUSER NOCREATEDB NOREPLICATION NOBYPASSRLS PASSWORD '$pwRole';`n" | & (Join-Path $pgbin 'psql.exe') -h localhost -p $env:PG_PORT -U postgres -d postgres -v ON_ERROR_STOP=1 -X -q *> $null
+              if ($LASTEXITCODE -ne 0) { throw "psql create admin roles exit $LASTEXITCODE" }
+            } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+            $ver = (& (Join-Path $pgbin 'postgres.exe') --version)
+            Rec 'OLD backend extracted, isolated PostgreSQL cluster' 'PASS' "$ver on port $env:PG_PORT (owner: 18.6 on 55432), non-superuser accounts hasm_createdb / hasm_createrole"
+            $global:LASTEXITCODE = 0
+          } catch { Rec 'OLD backend / PostgreSQL' 'FAIL' $_.Exception.Message; exit 1 }
+      - name: Install the OLD installation (its own setup-test-environment.ps1, starts the OLD API)
+        timeout-minutes: 10
+        env:
+          HASM_SETUP_SHOW_TOOL_OUTPUT: "1"
+        run: |
+          . (Join-Path $env:REH_OUT 'rec.ps1')
+          $log = Join-Path $env:REH_OUT 'setup-old.out.log'; $err = Join-Path $env:REH_OUT 'setup-old.err.log'
+          try {
+            $setupArgs = @('-NoProfile', '-File', (Q (Join-Path $env:RUNNER_TEMP 'old-package\scripts\setup-test-environment.ps1')), '-PackageRoot', (Q $env:INSTALL_DIR), '-WorkDir', (Q $env:WORK_DIR),
+              '-PgPort', $env:PG_PORT, '-PgAdminUser', 'hasm_createdb', '-PgRoleAdminUser', 'hasm_createrole', '-ConfirmDisposable', '-PgLoopbackNoTls', '-PsqlPath', (Q (Join-Path $env:PG_BIN 'psql.exe')), '-OpenSslPath', (Q $env:OPENSSL_EXE))
+            $p = Start-Process -FilePath pwsh -ArgumentList $setupArgs -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
+            if (-not $p.WaitForExit(480000)) { $p.Kill(); throw 'OLD setup did not finish within 8 minutes' }
+            Get-Content $log | ForEach-Object { Write-Host $_ }
+            if ($p.ExitCode -ne 0) { Get-Content $err | Select-Object -First 30 | ForEach-Object { Write-Host $_ }; throw "OLD setup-test-environment.ps1 exit $($p.ExitCode)" }
+            # The environment script of this installation (what the owner's manual setup keeps): NON-secret values only. The CORS value is written in the OLD single-value form on purpose, with one extra user origin,
+            # to rehearse the list-form fix. The runtime password is not in it: it stays in the DPAPI credential of the setup layout, like the original setup.
+            $w = $env:WORK_DIR
+            Set-Content -LiteralPath (Join-Path $env:INSTALL_DIR 'start-hasm-env.ps1') -Encoding utf8 -Value @(
+              "`$env:Hasm__Database__Host = 'localhost'", "`$env:Hasm__Database__Port = '$env:PG_PORT'", "`$env:Hasm__Database__SystemDatabaseName = 'hasm_test_system'", "`$env:Hasm__Database__Username = 'hasm_test_runtime'",
+              "`$env:Hasm__Database__SslMode = 'Disable'", "`$env:Hasm__Database__AllowInsecureTransport = 'true'", "`$env:Hasm__Database__CompanyCredentialDirectory = '$w\credentials'",
+              "`$env:Hasm__Audit__KeyDirectory = '$w\audit-keys'", "`$env:Hasm__Audit__ActiveKeyId = 'test-1'", "`$env:Hasm__Audit__CheckpointDirectory = '$w\audit-checkpoints'",
+              "`$env:Hasm__Encryption__KeyDirectory = '$w\enc-keys'", "`$env:Hasm__Encryption__ActiveKeyId = 'test-1'", "`$env:Hasm__Attachments__StorageDirectory = '$w\attachments'", "`$env:Hasm__Imports__StorageDirectory = '$w\imports'",
+              "`$env:ASPNETCORE_ENVIRONMENT = 'Production'", "`$env:Kestrel__Endpoints__Https__Url = 'https://localhost:7241'", "`$env:Kestrel__Certificates__Default__Path = '$w\tls\server.pem'", "`$env:Kestrel__Certificates__Default__KeyPath = '$w\tls\server.key'",
+              "`$env:Cors__AllowedOrigins = 'http://tauri.localhost,https://web.example.test'")
+            Rec 'OLD installation: setup-test-environment.ps1 of the OLD package (API started, health = healthy)' 'PASS' 'environment script start-hasm-env.ps1 written (non-secret values, old single-value CORS form)'
+          } catch {
+            Rec 'OLD installation' 'FAIL' $_.Exception.Message
+            foreach ($f in @($log, (Join-Path $env:WORK_DIR 'api.err.log'))) { if (Test-Path $f) { Write-Host "--- last lines of $(Split-Path -Leaf $f) ---"; Get-Content $f -Tail 40 | ForEach-Object { Write-Host $_ } } }
+            exit 1
+          }
+      - name: Create representative data through the API of the OLD installation
+        run: |
+          . (Join-Path $env:REH_OUT 'rec.ps1')
+          try {
+            $cred = @(Get-ChildItem (Join-Path $env:WORK_DIR 'credentials') -File | Where-Object { $_.Name -match '\A[0-9a-f]{32}\.' })
+            if ($cred.Count -ne 1) { throw "expected one company credential file, found $($cred.Count)" }
+            $company = $cred[0].Name.Substring(0, 32)
+            "REH_COMPANY=$company" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            $ca = Join-Path $env:WORK_DIR 'tls\ca.pem'
+            $state = Join-Path $env:REH_OUT 'seed-state.json'
+            & node scripts/windows-preview/upgrade-rehearsal-api.mjs seed --api https://localhost:7241 --ca $ca --company $company --login testadmin --state $state
+            if ($LASTEXITCODE -ne 0) { throw "seed exit $LASTEXITCODE" }
+            "REH_STATE=$state" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            # snapshots BEFORE the upgrade: keys, credentials, checkpoints, binaries
+            foreach ($n in 'audit-keys', 'enc-keys', 'credentials', 'audit-checkpoints') { (Get-Snap (Join-Path $env:WORK_DIR $n)) | ConvertTo-Json | Set-Content (Join-Path $env:REH_OUT "snap-$n.json") }
+            (Get-FileHash -Algorithm SHA256 (Join-Path $env:INSTALL_DIR 'backend\Hasm.Api.exe')).Hash | Set-Content (Join-Path $env:REH_OUT 'old-api.sha256')
+            Rec 'representative data created through the API (company, SYP, chart, fiscal year, posted journal)' 'PASS' (Get-Content -Raw $state | ConvertFrom-Json | ForEach-Object { "journal $($_.journalNumber)" })
+            $global:LASTEXITCODE = 0
+          } catch { Rec 'representative data' 'FAIL' $_.Exception.Message; exit 1 }
+      - name: upgrade-hasm.ps1 -Preflight (must change nothing)
+        timeout-minutes: 10
+        run: |
+          . (Join-Path $env:REH_OUT 'rec.ps1')
+          $log = Join-Path $env:REH_OUT 'preflight.out.log'; $err = Join-Path $env:REH_OUT 'preflight.err.log'
+          try {
+            $before = Get-Snap $env:INSTALL_DIR
+            $bkExistedBefore = Test-Path $env:BK_ROOT
+            $a = @('-NoProfile', '-File', (Q (Join-Path $PWD 'scripts\windows-preview\upgrade-hasm.ps1')), '-Preflight', '-PackageRoot', (Q (Join-Path $env:RUNNER_TEMP 'new-package')), '-InstallDir', (Q $env:INSTALL_DIR), '-WorkDir', (Q $env:WORK_DIR),
+              '-BackupRoot', (Q $env:BK_ROOT), '-PgBinDir', (Q $env:PG_BIN), '-PgAdminUser', 'hasm_createdb', '-PgRoleAdminUser', 'hasm_createrole', '-CaCertPath', (Q (Join-Path $env:WORK_DIR 'tls\ca.pem')), '-NonInteractive')
+            $p = Start-Process -FilePath pwsh -ArgumentList $a -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
+            if (-not $p.WaitForExit(540000)) { $p.Kill(); throw 'Preflight did not finish within 9 minutes' }
+            Get-Content $log | ForEach-Object { Write-Host $_ }
+            if ($p.ExitCode -ne 0) { Get-Content $err | Select-Object -First 20 | ForEach-Object { Write-Host $_ }; throw "Preflight exit $($p.ExitCode) (expected 0)" }
+            $after = Get-Snap $env:INSTALL_DIR
+            $d = @(Compare-Snap $before $after) + @(Compare-Snap $after $before)
+            if ($d.Count -gt 0) { throw "Preflight changed the installation: $($d -join ', ')" }
+            if ((-not $bkExistedBefore) -and (Test-Path $env:BK_ROOT)) { throw 'Preflight created the backup folder' }
+            Rec 'upgrade-hasm.ps1 -Preflight exit 0; installation file hashes identical before/after; no backup folder created' 'PASS'
+            $global:LASTEXITCODE = 0
+          } catch { Rec 'upgrade-hasm.ps1 -Preflight' 'FAIL' $_.Exception.Message; if (Test-Path $log) { Get-Content $log -Tail 40 | ForEach-Object { Write-Host $_ } }; exit 1 }
+      - name: upgrade-hasm.ps1 -Upgrade -Force (non-interactive, NEW package)
+        timeout-minutes: 25
+        run: |
+          . (Join-Path $env:REH_OUT 'rec.ps1')
+          $log = Join-Path $env:REH_OUT 'upgrade.out.log'; $err = Join-Path $env:REH_OUT 'upgrade.err.log'
+          try {
+            $a = @('-NoProfile', '-File', (Q (Join-Path $PWD 'scripts\windows-preview\upgrade-hasm.ps1')), '-Upgrade', '-Force', '-NonInteractive', '-PackageRoot', (Q (Join-Path $env:RUNNER_TEMP 'new-package')), '-InstallDir', (Q $env:INSTALL_DIR), '-WorkDir', (Q $env:WORK_DIR),
+              '-BackupRoot', (Q $env:BK_ROOT), '-PgBinDir', (Q $env:PG_BIN), '-PgAdminUser', 'hasm_createdb', '-PgRoleAdminUser', 'hasm_createrole', '-CaCertPath', (Q (Join-Path $env:WORK_DIR 'tls\ca.pem')))
+            $p = Start-Process -FilePath pwsh -ArgumentList $a -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
+            if (-not $p.WaitForExit(1380000)) { $p.Kill(); throw 'Upgrade did not finish within 23 minutes' }
+            Get-Content $log | ForEach-Object { Write-Host $_ }
+            if ($p.ExitCode -ne 0) { Get-Content $err | Select-Object -First 20 | ForEach-Object { Write-Host $_ }; throw "Upgrade exit $($p.ExitCode) (expected 0)" }
+            $bk = @(Get-ChildItem $env:BK_ROOT -Directory | Where-Object { $_.Name -like 'upgrade-*' } | Sort-Object Name)[-1].FullName
+            "REH_BK=$bk" | Add-Content -Encoding utf8 $env:GITHUB_ENV
+            Rec 'upgrade-hasm.ps1 -Upgrade exit 0 (backup, throwaway restore verification, migrations, binary switch, desktop installer, API restart, health and audit verification)' 'PASS' "backup folder $bk"
+            $global:LASTEXITCODE = 0
+          } catch { Rec 'upgrade-hasm.ps1 -Upgrade' 'FAIL' $_.Exception.Message; if (Test-Path $log) { Get-Content $log -Tail 60 | ForEach-Object { Write-Host $_ } }; exit 1 }
+      - name: Verify preservation after the upgrade
+        run: |
+          . (Join-Path $env:REH_OUT 'rec.ps1')
+          try {
+            $bk = $env:REH_BK
+            $steps = (Get-Content (Join-Path $bk 'upgrade-state.json') -Raw | ConvertFrom-Json).steps.name
+            foreach ($s in 'backup-verified', 'restore-verified', 'migrate:audit-readiness', 'binaries-switched', 'api-started', 'verified') { if ($steps -notcontains $s) { throw "state file lacks step '$s'" } }
+            Rec 'state file records every step (backup-verified, restore-verified, migrations, binaries-switched, api-started, verified)' 'PASS'
+            $log = Get-Content (Join-Path $bk 'upgrade.log') -Raw
+            $secrets = @($env:HASM_UPGRADE_PG_ADMIN_PASSWORD, $env:HASM_UPGRADE_PG_ROLEADMIN_PASSWORD, $env:HASM_REHEARSAL_ADMIN_PASSWORD) + @((ConvertTo-SecureString ((Get-Content (Join-Path $env:WORK_DIR 'secrets\runtime-db.cred') -Raw).Trim()) | ForEach-Object { [Net.NetworkCredential]::new('', $_).Password }))
+            foreach ($s in $secrets) { if ($s -and $log.Contains($s)) { throw 'a secret appears in the backup-folder transcript' } }
+            foreach ($f in 'upgrade.out.log', 'upgrade.err.log') { $t = Get-Content (Join-Path $env:REH_OUT $f) -Raw; foreach ($s in $secrets) { if ($s -and $t.Contains($s)) { throw "a secret appears in $f" } } }
+            Rec 'transcript upgrade.log and console output contain none of the four secrets (admin, role admin, runtime, app administrator)' 'PASS'
+            foreach ($n in 'audit-keys', 'enc-keys', 'credentials') {
+              $b = @{}; (Get-Content (Join-Path $env:REH_OUT "snap-$n.json") -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $b[$_.Name] = $_.Value }
+              $d = @(Compare-Snap $b (Get-Snap (Join-Path $env:WORK_DIR $n)))
+              if ($d.Count -gt 0) { throw "$n changed: $($d -join ', ')" }
+            }
+            Rec 'audit keys, encryption keys and company credentials: every file hash unchanged' 'PASS'
+            $b = @{}; (Get-Content (Join-Path $env:REH_OUT 'snap-audit-checkpoints.json') -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $b[$_.Name] = $_.Value }
+            $d = @(Compare-Snap $b (Get-Snap (Join-Path $env:WORK_DIR 'audit-checkpoints')))
+            if ($d | Where-Object { $_ -like 'missing:*' }) { throw "checkpoint files missing: $($d -join ', ')" }
+            if ($d.Count -eq 0) { Rec 'audit checkpoint files: every file hash unchanged' 'PASS' } else { Rec 'audit checkpoint files: none missing; CHANGED (a checkpoint grows with audit events written by the migrations)' 'INFO' ($d -join ', ') }
+            $old = Get-ChildItem $env:INSTALL_DIR -Directory | Where-Object { $_.Name -like 'backend.old-*' -or $_.Name -like 'admin.old-*' }
+            if (@($old).Count -ne 2) { throw 'the old backend and admin folders were not kept' }
+            if ((Get-FileHash -Algorithm SHA256 (Join-Path $env:INSTALL_DIR 'backend\Hasm.Api.exe')).Hash -eq (Get-Content (Join-Path $env:REH_OUT 'old-api.sha256'))) { Rec 'new backend binary differs from the old one' 'WARN' 'OLD and NEW packages carry an identical Hasm.Api.exe (same revision?): the binary switch was not distinguishable' } else { Rec 'old folders kept (backend.old-*, admin.old-*); new Hasm.Api.exe differs from the old one' 'PASS' }
+            $env1 = Get-Content (Join-Path $env:INSTALL_DIR 'start-hasm-env.ps1') -Raw
+            if ($env1 -match "Cors__AllowedOrigins\s*=" ) { throw 'the single-value CORS assignment is still in the environment script' }
+            foreach ($o in 'http://tauri.localhost', 'https://web.example.test') { if ($env1 -notmatch [regex]::Escape($o)) { throw "origin $o was dropped from the environment script" } }
+            if ((Get-Content (Join-Path $bk 'config-original.txt') -Raw) -notmatch "Cors__AllowedOrigins = 'http://tauri.localhost,https://web.example.test'") { throw 'the original environment script is not in the backup' }
+            Rec 'CORS converted to the list form in the environment script after the backup; both origins kept; original saved in the backup' 'PASS'
+            $ca = Join-Path $env:WORK_DIR 'tls\ca.pem'
+            $h = & curl.exe --silent --show-error --fail --max-time 10 --ssl-no-revoke --cacert $ca -i -X OPTIONS -H 'Origin: https://web.example.test' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-hasm-client' https://localhost:7241/api/v1/auth/login
+            if (($h -join "`n") -notmatch '(?im)^access-control-allow-origin:\s*https://web\.example\.test') { throw 'the user-added origin is not allowed by the upgraded API' }
+            Rec 'upgraded API answers the CORS preflight for the user-added origin' 'PASS'
+            & node scripts/windows-preview/upgrade-rehearsal-api.mjs verify --api https://localhost:7241 --ca $ca --company $env:REH_COMPANY --login testadmin --state $env:REH_STATE
+            if ($LASTEXITCODE -ne 0) { throw "verify exit $LASTEXITCODE" }
+            Rec 'same company, same posted journal readable, accounts and fiscal years unchanged, sign-in with the SAME TOTP secret works (API of the NEW package)' 'PASS'
+            $global:LASTEXITCODE = 0
+          } catch { Rec 'preservation after the upgrade' 'FAIL' $_.Exception.Message; exit 1 }
+      - name: upgrade-hasm.ps1 -Rollback (binaries only), then -Rollback -RestoreDatabases (typed confirmation)
+        timeout-minutes: 20
+        run: |
+          . (Join-Path $env:REH_OUT 'rec.ps1')
+          function Run-Helper([string]$Name, [string[]]$More, [int]$Seconds) {
+            $log = Join-Path $env:REH_OUT "$Name.out.log"; $err = Join-Path $env:REH_OUT "$Name.err.log"
+            $a = @('-NoProfile', '-File', (Q (Join-Path $PWD 'scripts\windows-preview\upgrade-hasm.ps1')), '-Rollback', '-NonInteractive', '-BackupDir', (Q $env:REH_BK), '-InstallDir', (Q $env:INSTALL_DIR), '-WorkDir', (Q $env:WORK_DIR),
+              '-PgBinDir', (Q $env:PG_BIN), '-PgAdminUser', 'hasm_createdb', '-PgRoleAdminUser', 'hasm_createrole', '-CaCertPath', (Q (Join-Path $env:WORK_DIR 'tls\ca.pem'))) + $More
+            $p = Start-Process -FilePath pwsh -ArgumentList $a -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
+            if (-not $p.WaitForExit($Seconds * 1000)) { $p.Kill(); throw "$Name did not finish within $Seconds s" }
+            Get-Content $log | ForEach-Object { Write-Host $_ }
+            return $p.ExitCode
+          }
+          try {
+            # 1. binaries only: the databases were migrated and are NOT restored, so the helper restores the old binaries and must NOT start the old API (exit 6 by design)
+            $code = Run-Helper 'rollback-binaries' @() 600
+            if ($code -ne 6) { throw "-Rollback (binaries) exit $code, expected 6 (databases not restored, old API not started)" }
+            $oldHash = Get-Content (Join-Path $env:REH_OUT 'old-api.sha256')
+            if ((Get-FileHash -Algorithm SHA256 (Join-Path $env:INSTALL_DIR 'backend\Hasm.Api.exe')).Hash -ne $oldHash) { throw 'the old Hasm.Api.exe was not restored' }
+            Rec '-Rollback restores the OLD binaries (Hasm.Api.exe hash equals the old one); refuses to start the old API on migrated databases (exit 6)' 'PASS'
+            # 2. databases: the typed confirmation is the sorted, comma-separated list of database names
+            $env:PGPASSWORD = $env:HASM_UPGRADE_PG_ADMIN_PASSWORD
+            try { $dbs = @(& (Join-Path $env:PG_BIN 'psql.exe') -h localhost -p $env:PG_PORT -U hasm_createdb -d postgres -At -c "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' AND datname NOT LIKE '%\_failed\_%' ORDER BY 1") } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+            $env:HASM_UPGRADE_RESTORE_CONFIRM = (($dbs | Sort-Object -CaseSensitive) -join ',')
+            $wrong = $env:HASM_UPGRADE_RESTORE_CONFIRM; $env:HASM_UPGRADE_RESTORE_CONFIRM = 'wrong-names'
+            $code = Run-Helper 'rollback-wrong-confirmation' @('-RestoreDatabases') 300
+            if ($code -ne 7) { throw "a wrong typed confirmation must exit 7, got $code" }
+            Rec '-Rollback -RestoreDatabases with a WRONG typed confirmation: refused (exit 7), nothing restored' 'PASS'
+            $env:HASM_UPGRADE_RESTORE_CONFIRM = $wrong
+            $code = Run-Helper 'rollback-databases' @('-RestoreDatabases') 1200
+            Remove-Item Env:HASM_UPGRADE_RESTORE_CONFIRM -ErrorAction SilentlyContinue
+            if ($code -ne 0) { throw "-Rollback -RestoreDatabases exit $code (expected 0)" }
+            Rec '-Rollback -RestoreDatabases (typed confirmation) exit 0: databases restored from the dumps, checkpoints restored, OLD API started, old-tool audit-verify exit 0' 'PASS'
+            & node scripts/windows-preview/upgrade-rehearsal-api.mjs verify --api https://localhost:7241 --ca (Join-Path $env:WORK_DIR 'tls\ca.pem') --company $env:REH_COMPANY --login testadmin --state $env:REH_STATE
+            if ($LASTEXITCODE -ne 0) { throw "verify after rollback exit $LASTEXITCODE" }
+            Rec 'after rollback the OLD API serves the same company and the same posted journal' 'PASS'
+            $global:LASTEXITCODE = 0
+          } catch { Rec 'rollback' 'FAIL' $_.Exception.Message; foreach ($f in 'rollback-binaries', 'rollback-wrong-confirmation', 'rollback-databases') { $p = Join-Path $env:REH_OUT "$f.out.log"; if (Test-Path $p) { Write-Host "--- $f ---"; Get-Content $p -Tail 40 | ForEach-Object { Write-Host $_ } } }; exit 1 }
+      - name: Stop the API and the disposable cluster
+        if: ${{ always() }}
+        run: |
+          foreach ($pidFile in (Join-Path $env:RUNNER_TEMP 'HasmTest\api.pid'), (Join-Path $env:RUNNER_TEMP 'HASM-Preview\logs\api.pid')) { if (Test-Path $pidFile) { Stop-Process -Id ([int](Get-Content $pidFile)) -Force -ErrorAction SilentlyContinue } }
+          Get-Process -Name 'Hasm.Api' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          if ($env:PG_DATA) { & (Join-Path $env:PG_BIN 'pg_ctl.exe') stop -D $env:PG_DATA -m immediate *> $null }
+          Write-Host 'cleanup done'
+          $global:LASTEXITCODE = 0
+          exit 0
+      - name: Finalize UPGRADE-REHEARSAL-RESULT.txt
+        if: ${{ always() }}
+        run: |
+          if (-not $env:REH_OUT) { $env:REH_OUT = Join-Path $env:RUNNER_TEMP 'reh-out'; New-Item -ItemType Directory -Force -Path $env:REH_OUT | Out-Null; Set-Content (Join-Path $env:REH_OUT 'UPGRADE-REHEARSAL-RESULT.txt') 'the preparation step failed (no secrets recorded).' }
+          if (-not (Test-Path (Join-Path $env:REH_OUT 'rec.ps1'))) { Set-Content (Join-Path $env:REH_OUT 'rec.ps1') '$script:ResultFile = Join-Path $env:REH_OUT ''UPGRADE-REHEARSAL-RESULT.txt''; function Rec([string]$Step, [string]$Status, [string]$Detail = '''') { $l = "[$Status] $Step $Detail".TrimEnd(); Add-Content -LiteralPath $script:ResultFile -Encoding utf8 -Value $l; Write-Host $l }' }
+          . (Join-Path $env:REH_OUT 'rec.ps1')
+          $done = Get-Content $script:ResultFile -Raw
+          foreach ($s in 'package SHA256SUMS (old)', 'package SHA256SUMS (new)', 'unit tests of the upgrade helpers', 'OLD backend extracted', 'OLD installation: setup-test-environment', 'representative data created', 'upgrade-hasm.ps1 -Preflight', 'upgrade-hasm.ps1 -Upgrade', 'state file records', 'transcript upgrade.log', 'audit keys, encryption keys', 'audit checkpoint files', 'old folders kept', 'CORS converted', 'upgraded API answers the CORS preflight', 'same company, same posted journal', '-Rollback restores the OLD binaries', 'WRONG typed confirmation', '-Rollback -RestoreDatabases (typed confirmation) exit 0', 'after rollback the OLD API') {
+            if ($done -notmatch [regex]::Escape($s)) { Rec $s 'NOT RUN' 'an earlier step failed' }
+          }
+          Get-Content $script:ResultFile | ForEach-Object { Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY -Value $_ }
+      - name: Upload the result and the helper's masked console output (no secrets; the setup logs are not uploaded)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-upgrade-rehearsal-result
+          path: |
+            ${{ runner.temp }}\reh-out\UPGRADE-REHEARSAL-RESULT.txt
+            ${{ runner.temp }}\reh-out\preflight.out.log
+            ${{ runner.temp }}\reh-out\upgrade.out.log
+            ${{ runner.temp }}\reh-out\rollback-*.out.log
+          if-no-files-found: warn
+          retention-days: 7
