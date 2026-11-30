@@ -141,6 +141,26 @@ public class MinStockTests : MinStockTestBase
     }
 
     [PostgresFact]
+    public async Task An_item_or_warehouse_deactivated_after_the_threshold_was_set_leaves_the_low_stock_list_and_its_total_but_stays_in_the_threshold_list()
+    {
+        await PrepareMinStock();
+        await SetMin(Fifo, W1, 5m); await SetMin(Avg, W1, 5m); await SetMin(Fifo, W2, 5m);
+        Assert.Equal(3L, (await Low()).Total);
+        Ok(await Inv.SetItemActiveAsync(Admin.Id, Company.Id, Avg.Id, Avg.Revision, false));
+        var afterItem = await Low();
+        Assert.Equal(2L, afterItem.Total);
+        Assert.DoesNotContain(afterItem.Items, r => r.ItemId == Avg.Id);
+        Ok(await WhDomain.DeactivateAsync(Admin.Id, Company.Id, W2.Id, W2.Revision));
+        var afterWarehouse = await Low();
+        Assert.Equal((1L, Fifo.Id, W1.Id), (afterWarehouse.Total, afterWarehouse.Items.Single().ItemId, afterWarehouse.Items.Single().WarehouseId));
+        Assert.Equal(0L, (await Low(W2.Id)).Total);
+        // the configuration itself is kept: the rows are still listed and a reactivation brings the alert back
+        Assert.Equal(3L, Ok(await MinMgmt.ListAsync(Admin.Id, Company.Id, null, null, 0, 50)).Total);
+        Ok(await Inv.SetItemActiveAsync(Admin.Id, Company.Id, Avg.Id, Avg.Revision + 1, true));
+        Assert.Equal(2L, (await Low()).Total);
+    }
+
+    [PostgresFact]
     public async Task Physical_on_hand_is_reported_and_available_quantity_is_explicitly_not_defined_because_no_reservation_rule_exists()
     {
         await PrepareMinStock();
@@ -336,5 +356,51 @@ public class MinStockApiTests : MinStockTestBase
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Delete, Path(Fifo, W1), null, cookie, ifMatch: "\"2\"")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Delete, Path(Fifo, W1), null, cookie, ifMatch: "\"2\"")).Status);
         Assert.Equal(0L, await Rows());
+    }
+}
+
+/// <summary>The on-hand quantity of the low-stock list is exactly the quantity of the stock balances report also after a reversal and for a negative moving-average position.</summary>
+public class MinStockReportParityTests : NegativeStockTestBase
+{
+    private MinStockService Min = null!;
+    private StockBalanceManagementService Report = null!;
+
+    private async Task PrepareParity()
+    {
+        await PrepareNegative();
+        Min = new MinStockService(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), Clock);
+        Report = new StockBalanceManagementService(Rbac, Docs, new StockBalanceService(Resolver));
+    }
+
+    private async Task<decimal> ReportQuantity(ItemView item, WarehouseView wh) =>
+        Ok(await Report.BalancesAsync(Admin.Id, Company.Id, new StockBalanceFilter(item.Id, null, wh.Id, null, null, true, [], 0, 10))).Items.Single().Quantity;
+
+    [PostgresFact]
+    public async Task A_reversed_document_nets_out_exactly_as_in_the_stock_balances_report()
+    {
+        await PrepareParity();
+        var doc = await Approved(Receipt(W1, "2026-03-10", L(Fifo, Pcs, 10)));
+        Ok(await Post(doc, Amounts(100m)));
+        Ok(await Posting.ReverseAsync(Admin.Id, Company.Id, doc.Id, new StockReverseInput("2026-03-20", "wrong supplier")));
+        await ReceiveDoc(Fifo, 4m, 40m, "2026-03-21");
+        Ok(await Min.SetAsync(Admin.Id, Company.Id, Fifo.Id, W1.Id, null, 5m));
+        var row = Assert.Single((await Min.LowStockAsync(Company.Id, [W1.Id], null, 0, 50)).Items);
+        Assert.Equal(await ReportQuantity(Fifo, W1), row.OnHandQuantity);
+        Assert.Equal((4m, 1m), (row.OnHandQuantity, row.Shortfall));   // the receipt of 10 and its reversal cancel; only the later 4 remain
+    }
+
+    [PostgresFact]
+    public async Task A_moving_average_issue_under_the_negative_stock_exception_leaves_on_hand_exactly_as_the_report_shows_it_and_is_low()
+    {
+        await PrepareParity();
+        await Emptied(Avg, 5m, 50m);
+        var issue = await Exceptional(Avg, 3m, "2026-03-12");
+        Ok(await Post(issue));
+        // the negative-stock exception never drives the ledger quantity below zero (the shortfall is a provisional obligation): the report and the list agree on whatever the ledger holds
+        Assert.Equal(0m, await ReportQuantity(Avg, W1));
+        Ok(await Min.SetAsync(Admin.Id, Company.Id, Avg.Id, W1.Id, null, 2m));
+        var row = Assert.Single((await Min.LowStockAsync(Company.Id, [W1.Id], null, 0, 50)).Items);
+        Assert.Equal((0m, 2m), (row.OnHandQuantity, row.Shortfall));   // shortfall = minimum - on-hand
+        Assert.Equal(await ReportQuantity(Avg, W1), row.OnHandQuantity);
     }
 }

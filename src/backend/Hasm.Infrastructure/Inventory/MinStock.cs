@@ -5,6 +5,7 @@ using Hasm.Infrastructure.CompanyDatabase;
 using Npgsql;
 using NpgsqlTypes;
 using CE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostEntry;
+using CP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostPosition;
 using I = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item;
 using M = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemMinStock;
 using U = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Unit;
@@ -180,7 +181,9 @@ public sealed class MinStockService(CompanyDatabaseResolver resolver, CompanyAud
         await using var conn = await resolver.OpenAsync(companyId, ct);
         var from =
             $"FROM {M.Table} m JOIN {I.Table} i ON i.{I.Id} = m.{M.ItemId} JOIN {W.Table} w ON w.{W.Id} = m.{M.WarehouseId} JOIN {U.Table} bu ON bu.{U.Id} = i.{I.BaseUnitId} " +
-            $"CROSS JOIN LATERAL (SELECT COALESCE(SUM(e.{CE.Direction} * e.{CE.Quantity}), 0) AS qty FROM {CE.Table} e WHERE e.{CE.ItemId} = m.{M.ItemId} AND e.{CE.WarehouseId} = m.{M.WarehouseId}) s " +
+            // the ledger is read through the unique position of the pair (item, warehouse) and the (position, seq) index of the cost entries, never by a scan of all entries; a pair without a position has on-hand 0
+            $"LEFT JOIN {CP.Table} p ON p.{CP.ItemId} = m.{M.ItemId} AND p.{CP.WarehouseId} = m.{M.WarehouseId} " +
+            $"CROSS JOIN LATERAL (SELECT COALESCE(SUM(e.{CE.Direction} * e.{CE.Quantity}), 0) AS qty FROM {CE.Table} e WHERE e.{CE.PositionId} = p.{CP.Id}) s " +
             $"WHERE m.{M.WarehouseId} = ANY(@vis) AND (@w::uuid IS NULL OR m.{M.WarehouseId} = @w) AND i.{I.IsActive} AND i.{I.ItemType} = 1 AND w.{W.IsActive} AND s.qty < m.{M.MinQuantity}";
         void Bind(NpgsqlCommand c) { c.Parameters.Add(Ids("vis", visibleWarehouses)); c.Parameters.Add(new NpgsqlParameter("w", NpgsqlDbType.Uuid) { Value = (object?)warehouseId ?? DBNull.Value }); }
         long total;
