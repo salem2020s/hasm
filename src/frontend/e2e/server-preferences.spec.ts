@@ -61,7 +61,11 @@ for (const mode of ["web", "desktop"] as Mode[]) {
       // sign out: the device cache goes, the server rows stay
       await page.getByRole("button", { name: E("nav.logout") }).click();
       await page.locator("input[name=login]").waitFor();
-      expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.")))).toEqual([]);
+      // only the non-user owner sentinel and the default layout (re-stored by the mounted provider) remain: none of the user's own choices
+      const left = await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.")).map((k) => [k, localStorage.getItem(k)])));
+      expect(Object.keys(left).sort()).toEqual(["hasm.pref.v1.__owner", "hasm.pref.v1.workspace.layout"]);
+      expect(left["hasm.pref.v1.__owner"]).toBe(JSON.stringify(""));
+      expect(left["hasm.pref.v1.workspace.layout"]).not.toContain("statusBar\":{\"visible\":true");
       expect(api.prefWrites.some((w) => w.method === "DELETE")).toBe(false);
       expect(row(api, "statusBar|")).toEqual({ visible: true });
 
