@@ -34,6 +34,7 @@ public static partial class CompanySchema
         public const string LineNo = "c_a198a0d5";
         public const string ItemId = "c_52a75d1b";
         public const string UnitId = "c_b3ec6baf";
+        public const string PartyId = "c_0163bd13";
         public const string Quantity = "c_c1dc66b7";
         public const string Currency = "c_f32a5bc4";
         public const string UnitPrice = "c_cedebf66";
@@ -84,6 +85,7 @@ public static partial class CompanySchema
         ["PurchaseDocumentLine.LineNo"] = PurchaseDocumentLine.LineNo,
         ["PurchaseDocumentLine.ItemId"] = PurchaseDocumentLine.ItemId,
         ["PurchaseDocumentLine.UnitId"] = PurchaseDocumentLine.UnitId,
+        ["PurchaseDocumentLine.PartyId"] = PurchaseDocumentLine.PartyId,
         ["PurchaseDocumentLine.Quantity"] = PurchaseDocumentLine.Quantity,
         ["PurchaseDocumentLine.Currency"] = PurchaseDocumentLine.Currency,
         ["PurchaseDocumentLine.UnitPrice"] = PurchaseDocumentLine.UnitPrice,

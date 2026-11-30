@@ -71,16 +71,16 @@ public class PurchaseFoundationUnitTests
     }
 
     [Fact]
-    public void The_duplicate_invoice_check_locks_the_document_first_then_checks_the_isolation_level_then_the_advisory_lock_then_reads()
+    public void The_duplicate_invoice_check_locks_the_document_first_then_checks_the_isolation_level_then_the_supplier_row_then_reads()
     {
         var sql = Sql();
         var body = Body(sql, CompanySchema.PurchaseDocumentHeader.FnGuard);
         Assert.NotEmpty(body);
         var share = body.IndexOf("FOR SHARE", StringComparison.Ordinal);
         var iso = body.IndexOf("transaction_isolation", StringComparison.Ordinal);
-        var advisory = body.IndexOf("FOR NO KEY UPDATE", StringComparison.Ordinal);
+        var rowLock = body.IndexOf("FOR NO KEY UPDATE", StringComparison.Ordinal);
         var exists = body.IndexOf("EXISTS", StringComparison.Ordinal);
-        Assert.True(share >= 0 && share < iso && iso < advisory && advisory < exists);
+        Assert.True(share >= 0 && share < iso && iso < rowLock && rowLock < exists);
         Assert.Contains("'supplier_invoice'", body);
         Assert.Contains("<> 5", body);   // cancelled invoices do not count (Q-P6)
         var doc = Body(sql, CompanySchema.PurchaseDuplicateGuard.FnDocGuard);
@@ -126,15 +126,15 @@ public class PurchaseFoundationUnitTests
     // ---------------------------------------------------------------------------------------------------- the snapshot
 
     private static readonly Guid Doc = Guid.Parse("00000000-0000-0000-0000-0000000000a1"), Item = Guid.Parse("00000000-0000-0000-0000-0000000000b1"),
-        Unit = Guid.Parse("00000000-0000-0000-0000-0000000000c1"), Actor = Guid.Parse("00000000-0000-0000-0000-0000000000d1");
-    private static readonly PurchasePricingSnapshots.Entry Entry = new(Doc, 1, Item, Unit, 2m, "JOD", new DateOnly(2026, 6, 15), 10.5m, 10m, null, "QUOTE-1", Actor);
-    private const string GoldenJson = "{\"Version\":\"purchase-pricing-snapshot-v1\",\"Source\":\"entered\",\"DocumentId\":\"00000000-0000-0000-0000-0000000000a1\",\"LineNo\":1,\"ItemId\":\"00000000-0000-0000-0000-0000000000b1\"," +
+        Unit = Guid.Parse("00000000-0000-0000-0000-0000000000c1"), Actor = Guid.Parse("00000000-0000-0000-0000-0000000000d1"), Supplier = Guid.Parse("00000000-0000-0000-0000-0000000000e1");
+    private static readonly PurchasePricingSnapshots.Entry Entry = new(Doc, 1, Supplier, Item, Unit, 2m, "JOD", new DateOnly(2026, 6, 15), 10.5m, 10m, null, "QUOTE-1", Actor);
+    private const string GoldenJson = "{\"Version\":\"purchase-pricing-snapshot-v1\",\"Source\":\"entered\",\"DocumentId\":\"00000000-0000-0000-0000-0000000000a1\",\"LineNo\":1,\"SupplierId\":\"00000000-0000-0000-0000-0000000000e1\",\"ItemId\":\"00000000-0000-0000-0000-0000000000b1\"," +
         "\"UnitId\":\"00000000-0000-0000-0000-0000000000c1\",\"Quantity\":\"2\",\"Currency\":\"JOD\",\"DocumentDate\":\"2026-06-15\",\"PriceDecimals\":3,\"MoneyDecimals\":3,\"UnitPrice\":\"10.5\",\"DiscountPercent\":\"10\"," +
         "\"NetUnitPrice\":\"9.45\",\"LineNet\":\"18.9\",\"ExpectedDate\":\"\",\"Evidence\":\"QUOTE-1\",\"Actor\":\"00000000-0000-0000-0000-0000000000d1\"}";
-    private const string GoldenHash = "43b710753f617f07857eadcec82811ec776280740716a254562971e0cb18380b";
+    private const string GoldenHash = "7925f58303c8106b09a8522767ee2eaa93d41cf00276c31dfaf35fe6ce56e78b";
 
     private static PurchasePricingSnapshots.Stored StoredOf(PurchasePricingSnapshots.Entry e, PurchasePricingSnapshots.Sealed s) =>
-        new(e.DocumentId, e.LineNo, e.ItemId, e.UnitId, e.Quantity, e.Currency, e.UnitPrice, e.DiscountPercent, e.ExpectedDate, s.NetUnitPrice, s.LineNet, PurchasePricingSnapshots.SourceEntered, e.Evidence, PurchasePricingSnapshots.Version, s.Json, s.Hash, e.Actor);
+        new(e.DocumentId, e.LineNo, e.SupplierId, e.ItemId, e.UnitId, e.Quantity, e.Currency, e.UnitPrice, e.DiscountPercent, e.ExpectedDate, s.NetUnitPrice, s.LineNet, PurchasePricingSnapshots.SourceEntered, e.Evidence, PurchasePricingSnapshots.Version, s.Json, s.Hash, e.Actor);
 
     [Fact]
     public void The_snapshot_is_deterministic_pinned_by_a_golden_hash_and_the_server_computes_the_net_and_the_line_net()
@@ -160,12 +160,24 @@ public class PurchaseFoundationUnitTests
         Assert.False(PurchasePricingSnapshots.Verify(ok with { UnitPrice = 10m }));
         Assert.False(PurchasePricingSnapshots.Verify(ok with { Quantity = 3m }));
         Assert.False(PurchasePricingSnapshots.Verify(ok with { SealedBy = Guid.NewGuid() }));
+        Assert.False(PurchasePricingSnapshots.Verify(ok with { SupplierId = Guid.NewGuid() }));
         Assert.False(PurchasePricingSnapshots.Verify(ok with { Evidence = "OTHER" }));
         Assert.False(PurchasePricingSnapshots.Verify(ok with { SnapshotHash = new string('0', 64) }));
         Assert.False(PurchasePricingSnapshots.Verify(ok with { Snapshot = ok.Snapshot.Replace("\"LineNet\":\"18.9\"", "\"LineNet\":\"19\"") }));
         Assert.False(PurchasePricingSnapshots.Verify(ok with { Snapshot = "not json", SnapshotHash = PurchasePricingSnapshots.HashOf("not json") }));
         Assert.False(PurchasePricingSnapshots.Verify(ok with { PriceSource = 2 }));
         Assert.False(PurchasePricingSnapshots.Verify(ok with { SnapshotVersion = "purchase-pricing-snapshot-v2" }));
+    }
+
+    [Fact]
+    public void The_canonical_encoding_does_not_depend_on_the_runtime_escaping_of_plus_markup_or_non_ascii_evidence()
+    {
+        var e = Entry with { Evidence = "Q+1 <a> \u0639\u0631\u0636 \"x\"" };
+        var s = PurchasePricingSnapshots.Seal(e, 3, 3);
+        Assert.Contains("Q+1 <a> \u0639\u0631\u0636 \\\"x\\\"", s.Json);   // only what JSON requires is escaped (the quote), nothing else
+        Assert.DoesNotContain("\\u002B", s.Json);
+        Assert.DoesNotContain("\\u003C", s.Json);
+        Assert.True(PurchasePricingSnapshots.Verify(StoredOf(e, s)));
     }
 
     [Fact]

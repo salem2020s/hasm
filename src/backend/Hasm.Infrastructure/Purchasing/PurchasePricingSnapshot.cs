@@ -22,12 +22,12 @@ public static class PurchasePricingSnapshots
     private const string RuleRef = "purchase-entered";
 
     /// <summary>What is sealed for a line: the values the server took from the document line (never from the client) and the values the actor entered.</summary>
-    public sealed record Entry(Guid DocumentId, int LineNo, Guid ItemId, Guid UnitId, decimal Quantity, string Currency, DateOnly DocumentDate, decimal UnitPrice, decimal DiscountPercent, DateOnly? ExpectedDate, string Evidence, Guid Actor);
+    public sealed record Entry(Guid DocumentId, int LineNo, Guid SupplierId, Guid ItemId, Guid UnitId, decimal Quantity, string Currency, DateOnly DocumentDate, decimal UnitPrice, decimal DiscountPercent, DateOnly? ExpectedDate, string Evidence, Guid Actor);
 
     public sealed record Sealed(string Json, string Hash, decimal NetUnitPrice, decimal LineNet);
 
     /// <summary>The columns of a stored line that the snapshot must agree with.</summary>
-    public sealed record Stored(Guid DocumentId, int LineNo, Guid ItemId, Guid UnitId, decimal Quantity, string Currency, decimal UnitPrice, decimal DiscountPercent, DateOnly? ExpectedDate, decimal NetUnitPrice, decimal LineNet,
+    public sealed record Stored(Guid DocumentId, int LineNo, Guid SupplierId, Guid ItemId, Guid UnitId, decimal Quantity, string Currency, decimal UnitPrice, decimal DiscountPercent, DateOnly? ExpectedDate, decimal NetUnitPrice, decimal LineNet,
         short PriceSource, string Evidence, string SnapshotVersion, string Snapshot, string SnapshotHash, Guid SealedBy);
 
     private sealed class CanonicalDecimal : JsonConverter<decimal>
@@ -36,7 +36,8 @@ public static class PurchasePricingSnapshots
         public override void Write(Utf8JsonWriter writer, decimal value, JsonSerializerOptions options) =>
             writer.WriteStringValue((value / 1.0000000000000000000000000000m).ToString(CultureInfo.InvariantCulture));
     }
-    private static readonly JsonSerializerOptions Canonical = new() { Converters = { new CanonicalDecimal() } };
+    // the encoder is pinned (only the characters JSON requires are escaped; no runtime-dependent escaping of '+', '<' or non-ASCII text), so a stored snapshot re-serializes identically on every runtime
+    private static readonly JsonSerializerOptions Canonical = new() { Converters = { new CanonicalDecimal() }, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static string Day(DateOnly? d) => d is { } v ? v.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
 
@@ -62,6 +63,7 @@ public static class PurchasePricingSnapshots
             Source = SourceName,
             e.DocumentId,
             e.LineNo,
+            e.SupplierId,
             e.ItemId,
             e.UnitId,
             e.Quantity,
@@ -95,17 +97,17 @@ public static class PurchasePricingSnapshots
             string Str(string n) => r.GetProperty(n).GetString()!;
             decimal Dec(string n) => decimal.Parse(Str(n), CultureInfo.InvariantCulture);
             if (Str("Version") != Version || Str("Source") != SourceName) return false;
-            var documentId = r.GetProperty("DocumentId").GetGuid(); var item = r.GetProperty("ItemId").GetGuid(); var unit = r.GetProperty("UnitId").GetGuid(); var actor = r.GetProperty("Actor").GetGuid();
+            var documentId = r.GetProperty("DocumentId").GetGuid(); var supplier = r.GetProperty("SupplierId").GetGuid(); var item = r.GetProperty("ItemId").GetGuid(); var unit = r.GetProperty("UnitId").GetGuid(); var actor = r.GetProperty("Actor").GetGuid();
             var lineNo = r.GetProperty("LineNo").GetInt32(); var pd = r.GetProperty("PriceDecimals").GetInt32(); var md = r.GetProperty("MoneyDecimals").GetInt32();
             var qty = Dec("Quantity"); var price = Dec("UnitPrice"); var disc = Dec("DiscountPercent"); var net = Dec("NetUnitPrice"); var lineNet = Dec("LineNet");
             var currency = Str("Currency"); var date = DateOnly.ParseExact(Str("DocumentDate"), "yyyy-MM-dd", CultureInfo.InvariantCulture);
             DateOnly? expected = Str("ExpectedDate") is { Length: > 0 } x ? DateOnly.ParseExact(x, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
             var evidence = Str("Evidence");
-            if (documentId != s.DocumentId || lineNo != s.LineNo || item != s.ItemId || unit != s.UnitId || qty != s.Quantity || currency != s.Currency.Trim().ToUpperInvariant() || price != s.UnitPrice || disc != s.DiscountPercent
+            if (documentId != s.DocumentId || lineNo != s.LineNo || supplier != s.SupplierId || item != s.ItemId || unit != s.UnitId || qty != s.Quantity || currency != s.Currency.Trim().ToUpperInvariant() || price != s.UnitPrice || disc != s.DiscountPercent
                 || expected != s.ExpectedDate || net != s.NetUnitPrice || lineNet != s.LineNet || evidence != s.Evidence || actor != s.SealedBy) return false;
             var again = Calculate(pd, md, currency, date, item, unit, qty, price, disc);
             if (again.NetUnitPrice != net || again.LineNet != lineNet) return false;
-            return string.Equals(Json(new Entry(documentId, lineNo, item, unit, qty, currency, date, price, disc, expected, evidence, actor), pd, md, again.NetUnitPrice, again.LineNet), s.Snapshot, StringComparison.Ordinal);
+            return string.Equals(Json(new Entry(documentId, lineNo, supplier, item, unit, qty, currency, date, price, disc, expected, evidence, actor), pd, md, again.NetUnitPrice, again.LineNet), s.Snapshot, StringComparison.Ordinal);
         }
         catch (Exception ex) when (ex is PricingException or JsonException or FormatException or KeyNotFoundException or InvalidOperationException or OverflowException) { return false; }
     }

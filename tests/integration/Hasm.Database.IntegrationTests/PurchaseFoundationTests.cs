@@ -138,6 +138,30 @@ public class PurchaseFoundationLifecycleTests : PurchaseTestBase
     }
 
     [PostgresFact]
+    public async Task A_price_is_stale_and_never_verified_evidence_once_the_draft_changes_its_currency_or_its_supplier_without_replacing_the_lines()
+    {
+        await PreparePurchase();
+        var other = await NewSupplierId("S2");
+        var doc = await NewPurchase();
+        await WithHeader(doc.Id);
+        var priced = Ok(await Purchases.SetPricesAsync(Admin.Id, Company.Id, doc.Id, 1, Prices((1, 5m, 0m))));
+        Assert.All(priced.Lines, l => { Assert.True(l.Verified); Assert.False(l.Stale); });
+        Assert.Equal(Supplier, Guid.Parse(await Sql<string>($"SELECT {PL.PartyId}::text FROM {PL.Table} WHERE {PL.DocumentId} = '{doc.Id}'")));
+        Assert.Contains($"\"SupplierId\":\"{Supplier}\"", await Sql<string>($"SELECT {PL.Snapshot} FROM {PL.Table} WHERE {PL.DocumentId} = '{doc.Id}'"));
+        // another supplier, same lines
+        var cur = (await PDocs.GetAsync(Company.Id, doc.Id))!;
+        var moved = Ok(await PDocs.UpdateAsync(Admin.Id, Company.Id, doc.Id, cur.Revision, new CommercialDocumentInput(PurchaseDocumentTypes.PurchaseOrder, Branch, other, "jod", Day, 1, null, null, [new(Item, Unit, 2m, null)])));
+        Assert.Equal(other, moved.PartyId);
+        Assert.All((await Purchases.GetAsync(Company.Id, doc.Id))!.Lines, l => Assert.True(l.Stale));
+        // re-pricing for the new supplier makes it current again; a currency change makes it stale again
+        var again = Ok(await Purchases.SetPricesAsync(Admin.Id, Company.Id, doc.Id, 2, Prices((1, 5m, 0m))));
+        Assert.All(again.Lines, l => { Assert.True(l.Verified); Assert.False(l.Stale); });
+        var usd = await PDocs.UpdateAsync(Admin.Id, Company.Id, doc.Id, moved.Revision, new CommercialDocumentInput(PurchaseDocumentTypes.PurchaseOrder, Branch, other, "usd", Day, 1, null, null, [new(Item, Unit, 2m, null)]));
+        if (usd.IsOk) Assert.All((await Purchases.GetAsync(Company.Id, doc.Id))!.Lines, l => Assert.True(l.Stale));   // the document currency changed under the price
+        else Assert.Fail($"the currency change must be possible for the test: {usd.Status} {usd.Code}");
+    }
+
+    [PostgresFact]
     public async Task Validation_and_gates_refuse_a_non_supplier_an_unregistered_type_a_missing_header_bad_prices_and_misplaced_dates()
     {
         await PreparePurchase();
@@ -213,9 +237,9 @@ public class PurchaseFoundationGuardTests : PurchaseTestBase
         $"INSERT INTO {PH.Table} ({PH.DocumentId}, {PH.SupplierDocumentNumber}, {PH.SupplierDocumentKey}, {PH.Revision}, {PH.CreatedBy}, {PH.CreatedAtUtc}, {PH.UpdatedBy}, {PH.UpdatedAtUtc}) " +
         $"VALUES ('{doc}', {(number is null ? "NULL" : $"'{number}'")}, {(number is null ? "NULL" : $"upper('{number}')")}, {revision}, '{Admin.Id}', now(), '{Admin.Id}', now())";
 
-    private string InsertLine(Guid doc, int line, Guid item, Guid unit, string qty, string currency = "JOD", string price = "1", string net = "1", string lineNet = "2", string hash = null!) =>
-        $"INSERT INTO {PL.Table} ({PL.DocumentId}, {PL.LineNo}, {PL.ItemId}, {PL.UnitId}, {PL.Quantity}, {PL.Currency}, {PL.UnitPrice}, {PL.DiscountPercent}, {PL.NetUnitPrice}, {PL.LineNet}, {PL.PriceSource}, {PL.EvidenceReference}, {PL.SnapshotVersion}, {PL.Snapshot}, {PL.SnapshotHash}, {PL.SealedBy}, {PL.SealedAtUtc}) " +
-        $"VALUES ('{doc}', {line}, '{item}', '{unit}', {qty}, '{currency}', {price}, 0, {net}, {lineNet}, 1, 'e', 'purchase-pricing-snapshot-v1', '{{}}', '{hash ?? new string('a', 64)}', '{Admin.Id}', now())";
+    private string InsertLine(Guid doc, int line, Guid item, Guid unit, string qty, string currency = "JOD", string price = "1", string net = "1", string lineNet = "2", string hash = null!, Guid? party = null) =>
+        $"INSERT INTO {PL.Table} ({PL.DocumentId}, {PL.LineNo}, {PL.ItemId}, {PL.UnitId}, {PL.PartyId}, {PL.Quantity}, {PL.Currency}, {PL.UnitPrice}, {PL.DiscountPercent}, {PL.NetUnitPrice}, {PL.LineNet}, {PL.PriceSource}, {PL.EvidenceReference}, {PL.SnapshotVersion}, {PL.Snapshot}, {PL.SnapshotHash}, {PL.SealedBy}, {PL.SealedAtUtc}) " +
+        $"VALUES ('{doc}', {line}, '{item}', '{unit}', '{party ?? Supplier}', {qty}, '{currency}', {price}, 0, {net}, {lineNet}, 1, 'e', 'purchase-pricing-snapshot-v1', '{{}}', '{hash ?? new string('a', 64)}', '{Admin.Id}', now())";
 
     [PostgresFact]
     public async Task A_header_is_written_only_for_a_draft_of_a_purchase_type_one_revision_step_at_a_time_and_never_removed()
@@ -257,6 +281,7 @@ public class PurchaseFoundationGuardTests : PurchaseTestBase
         Assert.Equal(Guard, await Fails(InsertLine(doc.Id, 1, Item, unit2, "2")));        // another unit
         Assert.Equal(Guard, await Fails(InsertLine(doc.Id, 1, Item, Unit, "3")));         // another quantity
         Assert.Equal(Guard, await Fails(InsertLine(doc.Id, 1, Item, Unit, "2", currency: "USD")));
+        Assert.Equal(Guard, await Fails(InsertLine(doc.Id, 1, Item, Unit, "2", party: await NewSupplierId("S9"))));   // priced for another supplier
         Assert.Equal(Check, await Fails(InsertLine(doc.Id, 1, Item, Unit, "2", price: "-1")));
         Assert.Equal(Check, await Fails(InsertLine(doc.Id, 1, Item, Unit, "2", price: "1", net: "2")));   // net above the price
         Assert.Equal(Check, await Fails(InsertLine(doc.Id, 1, Item, Unit, "2", hash: "XYZ")));
@@ -290,6 +315,9 @@ public class PurchaseFoundationGuardTests : PurchaseTestBase
         Ok(await PDocs.CancelAsync(Admin.Id, Company.Id, a.Id, a.Revision, "x"));
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {PH.Table} h JOIN {CD.Table} d ON d.{CD.Id} = h.{PH.DocumentId} WHERE d.{CD.Status} = 5"));
         Ok(await Purchases.SaveHeaderAsync(Admin.Id, Company.Id, b.Id, 1, new PurchaseHeaderInput("INV-1", null, null)));
+        // through the document service the refusal is the duplicate code, not a retryable concurrent change (review L2)
+        var bNow = (await PDocs.GetAsync(Company.Id, b.Id))!;
+        Refused(await PDocs.UpdateAsync(Admin.Id, Company.Id, b.Id, bNow.Revision, new CommercialDocumentInput(PurchaseDocumentTypes.SupplierInvoice, Branch, s2, "jod", Day, 1, null, null, [new(Item, Unit, 2m, null)])), ConfigStatus.Conflict, "duplicate_supplier_invoice_number");
         // direct SQL: the supplier of a draft invoice cannot move to a supplier that holds the same number on another live invoice
         Assert.Equal(Unique, await Fails($"UPDATE {CD.Table} SET {CD.PartyId} = '{s2}', {CD.Revision} = {CD.Revision} + 1 WHERE {CD.Id} = '{b.Id}'"));
     }

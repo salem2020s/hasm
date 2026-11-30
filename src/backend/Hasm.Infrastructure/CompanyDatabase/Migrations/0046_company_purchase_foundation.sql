@@ -10,7 +10,7 @@
 --     document leaves the draft status the header and its lines can no longer be changed or removed;
 --   * the supplier document number is stored with its comparison key (upper case); for a supplier_invoice the key is unique per supplier among the NON-CANCELLED invoices (Q-P6, the duplicate-invoice guard), serialized by a
 --     row lock on the supplier party (FOR NO KEY UPDATE; the service holds only KEY SHARE, so concurrent saves do not deadlock), and a change of the supplier of a draft invoice re-checks it; both checks read after a lock, so they refuse any isolation level other than READ COMMITTED (as 0039 and 0044);
---   * a line is written only for a line of the same document that exists with the same item, unit and quantity and in the document's currency; a line is never updated (the draft replaces the set: DELETE then INSERT, draft only);
+--   * a line is written only for a line of the same document that exists with the same item, unit and quantity, in the document's currency and priced for the document's supplier; a line is never updated (the draft replaces the set: DELETE then INSERT, draft only);
 --     the price, discount, net and hash have fixed ranges and the snapshot version and source are the only ones this slice defines;
 --   * no TRUNCATE on either table. The runtime role holds SELECT, INSERT and UPDATE on the header and SELECT, INSERT and DELETE on the lines (grants are outside the migration, see CompanyRuntimePrivileges), never TRUNCATE.
 
@@ -41,6 +41,7 @@ CREATE TABLE t_43a0bb9b (
     c_a198a0d5 integer NOT NULL,
     c_52a75d1b uuid NOT NULL,
     c_b3ec6baf uuid NOT NULL,
+    c_0163bd13 uuid NOT NULL,
     c_c1dc66b7 numeric(28,10) NOT NULL,
     c_f32a5bc4 char(3) NOT NULL,
     c_cedebf66 numeric(28,6) NOT NULL,
@@ -101,15 +102,15 @@ CREATE TRIGGER r_89c432f0 BEFORE INSERT OR UPDATE OR DELETE ON t_d4be0ffa FOR EA
 CREATE TRIGGER r_f6b42490 BEFORE TRUNCATE ON t_d4be0ffa FOR EACH STATEMENT EXECUTE FUNCTION f_2bac0501();
 REVOKE ALL ON TABLE t_d4be0ffa FROM PUBLIC;
 
--- the line rows: never updated; inserted or removed only while the document is a draft; an inserted row names a line of its own document that exists with the same item, unit and quantity, in the document's currency
+-- the line rows: never updated; inserted or removed only while the document is a draft; an inserted row names a line of its own document that exists with the same item, unit and quantity, in the document's currency and for the supplier of the document
 CREATE FUNCTION f_684d3a3a() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-    docid uuid; dstatus smallint; dcur varchar; litem uuid; lunit uuid; lqty numeric;
+    docid uuid; dstatus smallint; dcur varchar; dparty uuid; litem uuid; lunit uuid; lqty numeric;
 BEGIN
     IF TG_OP NOT IN ('INSERT', 'DELETE') THEN RAISE EXCEPTION 'purchase line records are replaced as a set while the document is a draft, never updated or truncated'; END IF;
     docid := CASE WHEN TG_OP = 'INSERT' THEN NEW.c_015544c7 ELSE OLD.c_015544c7 END;
     PERFORM 1 FROM t_04d17dc0 d WHERE d.c_cceb8d4c = docid FOR SHARE;
-    SELECT d.c_8cb62046, d.c_496bb3d6 INTO dstatus, dcur FROM t_04d17dc0 d WHERE d.c_cceb8d4c = docid;
+    SELECT d.c_8cb62046, d.c_496bb3d6, d.c_b2463fae INTO dstatus, dcur, dparty FROM t_04d17dc0 d WHERE d.c_cceb8d4c = docid;
     IF dstatus IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'purchase lines are written or removed only while their document is a draft'; END IF;
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     SELECT l.c_48ec30ff, l.c_fec3491f, l.c_30743cc1 INTO litem, lunit, lqty FROM t_33fca2e4 l
@@ -119,6 +120,7 @@ BEGIN
         RAISE EXCEPTION 'a purchase line carries the item, unit and quantity of its document line';
     END IF;
     IF btrim(dcur) IS DISTINCT FROM btrim(NEW.c_f32a5bc4) THEN RAISE EXCEPTION 'a purchase line is in the currency of its document'; END IF;
+    IF dparty IS DISTINCT FROM NEW.c_0163bd13 THEN RAISE EXCEPTION 'a purchase line is priced for the supplier of its document'; END IF;
     RETURN NEW;
 END;
 $$;
