@@ -90,7 +90,7 @@ export const stockDocumentsAssistance: PageAssistance = {
       "في الاستلام المبلغ هو تكلفة السطر بالعملة الأساسية، ويجوز صفر للبضاعة المجانية، ولا يمكن تغييره بعد الترحيل.",
       "تعرض الشاشة بعد الترحيل «الحالة المحاسبية» للمستند: بانتظار القيد، أو لا قيد مطلوب، أو القيد مرحَّل، أو تعذّر القيد (وهذا يمنع إقفال الفترة)، أو عُكس المستند. والقيد الذي يُنشأ مسودة يمرّ بالاعتماد والترحيل في شاشة القيود.",
       "عكس الترحيل يتطلب تاريخاً وسبباً: تُعاد الكميات بقيود تعويضية، ويُلغى القيد غير المرحَّل أو يُنشأ قيد عكسي مسودة للقيد المرحَّل. وقد لا يكون العكس ممكناً إذا استُهلكت البضاعة المستلمة أو وُجدت حركات لاحقة.",
-      "ترحيل المستند يحتاج حسابات المخزون والحساب المقابل لنوع المستند (الاستلام أو الإخراج) مضبوطة في «حسابات المخزون»؛ وإلا يُرفض الترحيل برسالة تنص على ذلك.",
+      "ترحيل استلام أو إخراج له قيمة يحتاج ضبط حسابات المخزون والحساب المقابل لذلك النوع في «حسابات المخزون»؛ وإلا يُرفض. أما التحويل والمستند الصفري القيمة فلا يحتاجان إلى ضبط.",
     ],
     en: [
       "The statuses are Draft, Awaiting approval, Approved, Rejected and Cancelled. A submitted document can be edited only by withdrawing it to draft.",
@@ -98,7 +98,7 @@ export const stockDocumentsAssistance: PageAssistance = {
       "On a receipt the amount is the line's cost in the base currency; zero is allowed for free goods, and it cannot be changed after posting.",
       "After posting the screen shows the document's accounting state: accounting pending, no journal entry required, journal entry posted, accounting failed (which blocks closing the period) or document reversed. The entry that is created is a draft, and it goes through approval and posting on the journal screen.",
       "Reversing a posting needs a date and a reason: quantities go back through compensating entries, and an unposted journal entry is cancelled while a posted one gets a draft reversal entry. A reversal may be impossible if the received goods were consumed or later movements exist.",
-      "Posting needs the inventory accounts and the counter account of the document type (receipt or issue) to be configured under \"Inventory accounts\"; otherwise posting is refused with a message saying so.",
+      "Posting a receipt or issue that has a value needs the inventory accounts and that type's counter account configured under \"Inventory accounts\"; otherwise it is refused. A transfer and a zero-value document need no configuration.",
     ],
   },
 };
