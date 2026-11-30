@@ -1,3 +1,15 @@
+import { cashAccountsAssistance } from "./pages/cashAccounts";
+import { cashTransfersAssistance } from "./pages/cashTransfers";
+import { cashVouchersAssistance } from "./pages/cashVouchers";
+import { costCentersAssistance } from "./pages/costCenters";
+import { currenciesAssistance } from "./pages/currencies";
+import { exchangeRatesAssistance } from "./pages/exchangeRates";
+import { inventoryGroupsAssistance } from "./pages/inventoryGroups";
+import { inventoryItemsAssistance } from "./pages/inventoryItems";
+import { inventoryUnitsAssistance } from "./pages/inventoryUnits";
+import { partiesAssistance } from "./pages/parties";
+import { statementMappingAssistance } from "./pages/statementMapping";
+import { stockDocumentsAssistance } from "./pages/stockDocuments";
 import { chartOfAccountsAssistance } from "./pages/chartOfAccounts";
 import { financialStatementsAssistance } from "./pages/financialStatements";
 import { fiscalCalendarAssistance } from "./pages/fiscalCalendar";
@@ -8,7 +20,8 @@ import { FEATURES, PAGES } from "./registry";
 import type { ContentLang, FeatureDef, GlossaryTerm, L, PageAssistance, PageDef, PageId } from "./types";
 
 /** All assistance entries bundled with the application (offline: static imports, no fetch). A new page is added here and nowhere else. */
-export const ASSISTANCE: readonly PageAssistance[] = [journalAssistance, chartOfAccountsAssistance, trialBalanceAssistance, financialStatementsAssistance, fiscalCalendarAssistance];
+export const ASSISTANCE: readonly PageAssistance[] = [journalAssistance, chartOfAccountsAssistance, trialBalanceAssistance, financialStatementsAssistance, fiscalCalendarAssistance,
+  cashAccountsAssistance, cashTransfersAssistance, cashVouchersAssistance, costCentersAssistance, currenciesAssistance, exchangeRatesAssistance, inventoryGroupsAssistance, inventoryItemsAssistance, inventoryUnitsAssistance, partiesAssistance, statementMappingAssistance, stockDocumentsAssistance];
 
 export { CONTENT_LANGS, LIMITS } from "./types";
 export type { ContentLang, PageAssistance, PageId } from "./types";
