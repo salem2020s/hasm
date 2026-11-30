@@ -52,3 +52,10 @@ public sealed record PurchaseDetailsView(Guid DocumentId, string DocType, Guid B
 
 /// <summary>What authorization needs to know before anything else about a purchase document: where it belongs. Null from the service when the document does not exist or is not of a purchase type.</summary>
 public sealed record PurchaseDocumentRef(Guid DocumentId, string DocType, Guid BranchId, CommercialStatus Status);
+
+/// <summary>The extra permission a purchase document needs when it is reached through the generic commercial services (Phase 3.15 S2): reading needs the purchasing view, every other action the privileged purchasing update.</summary>
+public static class PurchaseGate
+{
+    public static string RequiredCode(string commercialCode) =>
+        commercialCode == Access.PermissionCatalog.Codes.CommercialView ? Access.PermissionCatalog.Codes.PurchasingView : Access.PermissionCatalog.Codes.PurchasingUpdate;
+}
