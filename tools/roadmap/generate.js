@@ -96,6 +96,8 @@ emit("RELEASE1-TRACEABILITY.md", t);
 
 // ---------- ROADMAP.md ----------
 const appendix = fs.readFileSync(path.join(__dirname, "appendix-a.md"), "utf8").replace(/\r\n/g, "\n").trimEnd();
+// Owner-approved workstream outside the numbered phases (W1-W4, D-285); emitted before the ambiguities section.
+const workspace = fs.readFileSync(path.join(__dirname, "workspace.md"), "utf8").replace(/\r\n/g, "\n").trimEnd();
 const prc = phases.map(p => `| ${p.id} | ${esc(p.title)}${p.state ? " — **" + p.state + "**" : ""} | ${RISK[p.risk]} | ${p.pre.join(", ")} | ${esc(p.mig)} |`).join("\n");
 const exec = order.filter(id => phaseIds.has(id));
 const decisionTable = ["| ID | Status | Topic | Question | Basis in approved documents | Resolution / proposal and consequence | Blocks |", "|---|---|---|---|---|---|---|", ...decisions.map(x => `| ${x.id} | ${x.status} | ${esc(x.topic)} | ${esc(x.question)} | ${esc(x.basis)} | ${esc(x.resolution)} | ${esc(x.blocks)} |`)].join("\n");
@@ -163,6 +165,9 @@ for (const p of phases) {
 * **Definition of Done:** the common Definition of Done above, plus the acceptance criteria and tests of this phase${p.notes ? "\n* **Notes:** " + p.notes : ""}
 `;
 }
+r += `
+${workspace}
+`;
 r += `
 ## Roadmap ambiguities: resolutions and open decisions
 Every ambiguity found by the audit was checked against the approved SRS, DECISIONS, ARCHITECTURE, REPORTING-REQUIREMENTS and the merged phase documents. **APPROVED** = an approved document already answers it (nothing is reopened). **DEFAULT** = minor implementation ambiguity, documented default adopted. **OPEN** = material accounting, inventory, security or licensing question: a proposal and its consequences are recorded, the owner decides, and the blocked phases are named. **DECIDED** = a formerly OPEN item that the owner has decided: the decision record in \`docs/DECISIONS.md\` is cited and the owner's text is quoted. No requirement is changed by this section.
