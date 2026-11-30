@@ -55,19 +55,19 @@ export const statementMappingAssistance: PageAssistance = {
     ],
     en: [
       "Leaving postable accounts unclassified; they are counted and shown in a warning at the top of the screen.",
-      "Choosing a section that does not suit the account type; saving is refused with \"This section does not suit the account type\".",
+      "Choosing a section that does not suit the account type; saving is refused with \"This section does not fit the account type\".",
       "Saving the suggested classification without reviewing it.",
     ],
   },
   tips: {
     ar: [
       "كل حفظ يُنشئ إصداراً جديداً ثابتاً ومُدقَّقاً، ولا يُعدَّل أي إصدار سابق.",
-      "حساب رئيسي (مجموعة) بلا قسم أمر طبيعي؛ وحسابه الفرعي يرث قسمه إن لم يُصنَّف مباشرة.",
+      "حساب رئيسي (مجموعة) بلا قسم أمر طبيعي؛ والحساب غير المصنَّف مباشرة يأخذ قسم أقرب حساب أب مصنَّف، ويبقى «غير مصنّف» إن لم يوجد.",
       "إن تغيّر التصنيف من جهة أخرى أثناء عملك يُعاد تحميله فراجع تعديلاتك.",
     ],
     en: [
       "Every save creates a new immutable, audited version, and an earlier version is never changed.",
-      "A group account without a section is normal; its child accounts inherit its section if they are not classified directly.",
+      "A group account without a section is normal; an account not classified directly takes the section of its nearest classified parent, and stays Unclassified if none has one.",
       "If the classification is changed elsewhere while you work, it is reloaded, so review your edits.",
     ],
   },
@@ -81,7 +81,7 @@ export const statementMappingAssistance: PageAssistance = {
     ],
     en: [
       "The sections available by account type: assets (current, non-current), liabilities (current, non-current), equity (capital, retained earnings, other equity), revenue (operating revenue, revenue reductions, other income), expenses (cost of sales, direct service costs, operating expenses, finance and other expenses).",
-      "The \"Classification origin\" column shows whether a classification is Direct, Inherited from a parent or Unclassified. A version's source is recorded as Manual or From the template (when what was saved exactly matches the suggestion).",
+      "The \"Classification origin\" column shows whether a classification is Direct, Inherited from a parent or Unclassified. A version's source is recorded as Manual or From template (when what was saved exactly matches the suggestion).",
       "The suggestion covers only accounts that came from the starter templates; an account created by a user is never assumed to be classified, so you classify it yourself.",
     ],
   },

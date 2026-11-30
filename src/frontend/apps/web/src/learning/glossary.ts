@@ -62,7 +62,7 @@ export const GLOSSARY: readonly GlossaryTerm[] = [
   { id: "shared-identity", term: { ar: "الهوية المشتركة", en: "Shared identity" },
     definition: { ar: "البيانات التعريفية للطرف (الاسم القانوني والأرقام الرسمية) المعتمدة مركزياً؛ تغييرها اقتراح يُعتمد مركزياً ويظهر لكل شركة مرتبطة بها.", en: "A party's identifying data (legal name and official numbers) approved centrally; a change is a proposal approved centrally and seen by every company linked to it." } },
   { id: "item", term: { ar: "مادة", en: "Item" },
-    definition: { ar: "بطاقة بيانات أساسية لمادة مخزنية أو خدمة، لها وحدة أساسية ومجموعة وباركود وإعدادات تتبع.", en: "A master-data card for a stock item or a service, with a base unit, a group, barcodes and tracking settings." } },
+    definition: { ar: "بطاقة بيانات أساسية لمادة مخزنية أو خدمة، لها وحدة أساسية ومجموعة وباركود، وإعدادات تتبع للمواد المخزنية فقط.", en: "A master-data card for a stock item or a service, with a base unit, a group, barcodes and, for stock items only, tracking settings." } },
   { id: "unit-of-measure", term: { ar: "وحدة القياس", en: "Unit of measure" },
     definition: { ar: "الوحدة التي تُقاس بها المادة (قطعة، كيلوغرام، علبة)، بعدد خانات عشرية محدد لا يتغير بعد الإنشاء.", en: "The unit an item is measured in (piece, kilogram, box), with a number of decimal places that does not change after creation." } },
   { id: "barcode", term: { ar: "الباركود", en: "Barcode" },
@@ -74,5 +74,5 @@ export const GLOSSARY: readonly GlossaryTerm[] = [
   { id: "cashbox", term: { ar: "صندوق نقد وحساب بنكي", en: "Cashbox and bank account" },
     definition: { ar: "سجل لصندوق أو حساب بنكي تابع لفرع، مربوط بحساب أصل واحد في دليل الحسابات؛ الرصيد يُقرأ من دفتر الأستاذ.", en: "A record of a cashbox or bank account of a branch, bound to one asset account of the chart; the balance is read from the ledger." } },
   { id: "counter-account", term: { ar: "الحساب المقابل", en: "Counter account" },
-    definition: { ar: "في سند القبض أو الصرف: الحساب الذي يقابل الصندوق أو الحساب البنكي في كل سطر، ولا يكون صندوقاً ولا حساب مراقبة للعملاء أو الموردين.", en: "On a receipt or payment voucher: the account facing the cashbox or bank account on each line; it is neither a cashbox nor a customer or supplier control account." } },
+    definition: { ar: "في سند القبض أو الصرف: الحساب الذي يقابل الصندوق أو الحساب البنكي في كل سطر، ولا يكون صندوقاً ولا حساباً بنكياً ولا حساب مراقبة للعملاء أو الموردين.", en: "On a receipt or payment voucher: the account facing the cashbox or bank account on each line; it is neither a cashbox nor a bank account, nor a customer or supplier control account." } },
 ];

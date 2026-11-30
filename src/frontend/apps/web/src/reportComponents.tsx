@@ -1,5 +1,5 @@
 import { useI18n } from "@hasm/ui";
-import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
 import { DEFAULT_FORMAT, formatAmountText, isZeroAmount, type DisplayFormat } from "./format";
 import { useDisplayFormat } from "./useDisplayFormat";
 import "./reportDesign.css";
@@ -78,28 +78,7 @@ export function ReportShell({ children, testId, ...identity }: ReportIdentityPro
   );
 }
 
-/**
- * Report filters that can be collapsed after the report was generated. The fields stay MOUNTED (only hidden) so nothing typed is lost and the generated report is untouched;
- * the one-line summary and the actions (Show, export) stay visible while collapsed.
- */
-export function CollapsibleFilters({ summary, actions, children, defaultCollapsed = false, testId }: { summary?: ReactNode; actions?: ReactNode; children: ReactNode; defaultCollapsed?: boolean; testId?: string }) {
-  const { t } = useI18n();
-  const [collapsed, setCollapsed] = useState(defaultCollapsed);
-  const bodyId = useId();
-  return (
-    <div className={`report-filters${collapsed ? " is-collapsed" : ""}`} data-testid={testId}>
-      <div className="report-filters-bar">
-        <strong className="report-filters-title">{t("rd.filters")}</strong>
-        {collapsed && summary && <span className="hint report-filters-summary" data-testid="report-filters-summary">{summary}</span>}
-        <button type="button" className="report-filters-toggle" aria-expanded={!collapsed} aria-controls={bodyId} data-testid="report-filters-toggle" onClick={() => setCollapsed(!collapsed)}>
-          {collapsed ? t("rd.filters_show") : t("rd.filters_hide")}
-        </button>
-      </div>
-      <div id={bodyId} className="report-filters-body" hidden={collapsed}>{children}</div>
-      {actions && <div className="report-actions">{actions}</div>}
-    </div>
-  );
-}
+export { CollapsibleFilters } from "@hasm/ui"; // shared implementation (packages/ui, W1-S3)
 
 /** Optional, display-only hiding of zero rows. The default is off (everything is shown); the count of hidden rows is always stated, and totals are never affected. */
 export function HideEmptyToggle({ checked, onChange, hiddenCount }: { checked: boolean; onChange: (v: boolean) => void; hiddenCount: number }) {

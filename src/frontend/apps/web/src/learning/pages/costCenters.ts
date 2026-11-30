@@ -45,7 +45,7 @@ export const costCentersAssistance: PageAssistance = {
       en: "A parent center \"Sales\" (a group) with two leaf centers under it: \"Showroom\" and \"Warehouse\". An expense is allocated to \"Showroom\" or \"Warehouse\", never to \"Sales\" itself.",
     },
     effect: {
-      ar: "تعرض التقارير المجموع تحت «المبيعات» دون عدّ مزدوج لأن التوزيع يقع على الفروع فقط.",
+      ar: "تعرض التقارير المجموع تحت «المبيعات» دون عدّ مزدوج لأن التوزيع يقع على المراكز الفرعية فقط.",
       en: "Reports can show the total under \"Sales\" without double counting because allocation falls on the leaf centers only.",
     },
   },

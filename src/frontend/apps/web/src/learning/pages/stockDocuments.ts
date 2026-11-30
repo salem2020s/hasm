@@ -27,7 +27,7 @@ export const stockDocumentsAssistance: PageAssistance = {
       "احفظ المستند مسودة، ثم «إرسال للاعتماد»؛ ويمكن «سحب إلى مسودة» لتعديله.",
       "يعتمد المستند أو يرفضه شخص آخر غير من أرسله، وللرفض ملاحظة مطلوبة.",
       "في المستند المعتمد افتح تبويب «الترحيل» واضغط «ترحيل المستند» (لمن يملك الصلاحية). في الاستلام تُدخل «المبلغ» لكل سطر قبل الترحيل.",
-      "لإلغاء مستند غير مُرحَّل اضغط «إلغاء المستند» واكتب السبب؛ وللمُرحَّل استخدم «عكس الترحيل».",
+      "لإلغاء مستند مسودة أو بانتظار الاعتماد أو معتمد غير مُرحَّل اضغط «إلغاء المستند» واكتب السبب؛ وللمُرحَّل استخدم «عكس الترحيل».",
     ],
     en: [
       "Choose \"New stock receipt\", \"New stock issue\" or \"New transfer\" and set the warehouse (or \"From warehouse\" and \"To warehouse\" for a transfer).",
@@ -35,13 +35,13 @@ export const stockDocumentsAssistance: PageAssistance = {
       "Save the document as a draft, then \"Submit for approval\"; you can \"Withdraw to draft\" to edit it.",
       "Someone other than the person who submitted it approves or rejects the document; a rejection requires a note.",
       "On an approved document open the \"Posting\" tab and press \"Post document\" (for users who hold the permission). For a receipt you enter the \"Amount\" of each line before posting.",
-      "To cancel a document that is not posted press \"Cancel document\" and write the reason; for a posted one use \"Reverse posting\".",
+      "To cancel a draft, awaiting-approval or approved document that is not posted, press \"Cancel document\" and write the reason; for a posted one use \"Reverse posting\".",
     ],
   },
   example: {
     title: { ar: "استلام بضاعة", en: "Receiving goods" },
     story: {
-      ar: "يُنشأ سند استلام لـ 100 قطعة من مادة «قلم» في «المستودع الرئيسي»، ويُحفظ ويُرسل ويعتمده مستخدم آخر. عند الترحيل يُدخل المخزني تكلفة السطر، فتتحرك الكمية ويُنشأ قيد مسودة.",
+      ar: "يُنشأ سند استلام لـ 100 قطعة من مادة «قلم» في «المستودع الرئيسي»، ويُحفظ ويُرسل ويعتمده مستخدم آخر. عند الترحيل تُدخل تكلفة السطر، فتتحرك الكمية ويُنشأ قيد مسودة.",
       en: "A receipt for 100 pieces of the item \"Pen\" is created in the \"Main warehouse\", saved, submitted and approved by another user. At posting the line's cost is entered, the quantity moves and a draft journal entry is created.",
     },
     effect: {
@@ -90,7 +90,7 @@ export const stockDocumentsAssistance: PageAssistance = {
       "في الاستلام المبلغ هو تكلفة السطر بالعملة الأساسية، ويجوز صفر للبضاعة المجانية، ولا يمكن تغييره بعد الترحيل.",
       "تعرض الشاشة بعد الترحيل «الحالة المحاسبية» للمستند: بانتظار القيد، أو لا قيد مطلوب، أو القيد مرحَّل، أو تعذّر القيد (وهذا يمنع إقفال الفترة)، أو عُكس المستند. والقيد الذي يُنشأ مسودة يمرّ بالاعتماد والترحيل في شاشة القيود.",
       "عكس الترحيل يتطلب تاريخاً وسبباً: تُعاد الكميات بقيود تعويضية، ويُلغى القيد غير المرحَّل أو يُنشأ قيد عكسي مسودة للقيد المرحَّل. وقد لا يكون العكس ممكناً إذا استُهلكت البضاعة المستلمة أو وُجدت حركات لاحقة.",
-      "ترحيل المستند يحتاج حسابات المخزون والحسابات المقابلة للاستلام والإخراج مضبوطة في «حسابات المخزون»؛ وإلا يُرفض الترحيل برسالة تنص على ذلك.",
+      "ترحيل المستند يحتاج حسابات المخزون والحساب المقابل لنوع المستند (الاستلام أو الإخراج) مضبوطة في «حسابات المخزون»؛ وإلا يُرفض الترحيل برسالة تنص على ذلك.",
     ],
     en: [
       "The statuses are Draft, Awaiting approval, Approved, Rejected and Cancelled. A submitted document can be edited only by withdrawing it to draft.",
@@ -98,7 +98,7 @@ export const stockDocumentsAssistance: PageAssistance = {
       "On a receipt the amount is the line's cost in the base currency; zero is allowed for free goods, and it cannot be changed after posting.",
       "After posting the screen shows the document's accounting state: accounting pending, no journal entry required, journal entry posted, accounting failed (which blocks closing the period) or document reversed. The entry that is created is a draft, and it goes through approval and posting on the journal screen.",
       "Reversing a posting needs a date and a reason: quantities go back through compensating entries, and an unposted journal entry is cancelled while a posted one gets a draft reversal entry. A reversal may be impossible if the received goods were consumed or later movements exist.",
-      "Posting needs the inventory accounts and the receipt and issue counter accounts to be configured under \"Inventory accounts\"; otherwise posting is refused with a message saying so.",
+      "Posting needs the inventory accounts and the counter account of the document type (receipt or issue) to be configured under \"Inventory accounts\"; otherwise posting is refused with a message saying so.",
     ],
   },
 };
