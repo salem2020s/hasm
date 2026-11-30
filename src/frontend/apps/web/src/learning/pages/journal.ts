@@ -1,0 +1,89 @@
+import type { PageAssistance } from "../types";
+
+/** Journal entries (/accounting/journal). Facts are limited to the implemented behaviour (docs/PHASE-3.2B.md); reviewer checklist: docs/LEARNING-CONTENT-GUIDE.md. */
+export const journalAssistance: PageAssistance = {
+  pageId: "accounting.journal",
+  featureId: "journal-entries",
+  availability: "available",
+  contentVersion: 1,
+  appliesFrom: "1.0.0",
+  sources: ["SRS section 5", "docs/PHASE-3.2B.md", "D-285"],
+  what: {
+    ar: "شاشة قيود اليومية: تسجّل فيها العمليات المحاسبية كقيود مدينة ودائنة وتتابع حالتها حتى الترحيل.",
+    en: "The journal entries screen: you record accounting transactions as debit and credit lines and follow their status through to posting.",
+  },
+  why: {
+    ar: "تُسجَّل هنا القيود اليدوية بقيد مزدوج متوازن، وتُبنى دفاتر الأستاذ والتقارير من القيود المرحَّلة. بعض العمليات لها شاشاتها الخاصة، مثل سندات النقدية.",
+    en: "Manual entries are recorded here as balanced double entries, and the ledgers and reports are built from posted entries. Some transactions have their own screens, such as cash vouchers.",
+  },
+  when: {
+    ar: "عند تسجيل عملية ليس لها شاشة مخصصة، أو عند تصحيح قيد مرحَّل بقيد عكسي أو قيد تسوية.",
+    en: "When you record a transaction that has no dedicated screen, or when you correct a posted entry with a reversal or an adjusting entry.",
+  },
+  how: {
+    ar: [
+      "أنشئ قيداً جديداً وحدد التاريخ والفرع.",
+      "أضف بندين على الأقل، وفي كل بند اختر حساباً وأدخل مبلغاً مديناً أو دائناً (وليس الاثنين).",
+      "تأكد أن مجموع المدين يساوي مجموع الدائن ثم احفظ المسودة.",
+      "قدّم القيد؛ وإن كانت سياسة الاعتماد تتطلب موافقة يقرر المعتمدون، ثم يرحّله من يملك صلاحية الترحيل.",
+    ],
+    en: [
+      "Create a new entry and set the date and the branch.",
+      "Add at least two lines; on each line choose an account and enter a debit or a credit amount (not both).",
+      "Check that total debits equal total credits, then save the draft.",
+      "Submit the entry; where an approval policy applies the approvers decide, and a user with the post permission then posts it.",
+    ],
+  },
+  example: {
+    title: { ar: "دفع إيجار نقداً", en: "Paying rent in cash" },
+    story: {
+      ar: "دفعت الشركة إيجاراً قدره 500,000 ل.س نقداً.",
+      en: "The company pays rent of 500,000 SYP in cash.",
+    },
+    currency: "SYP",
+    lines: [
+      { account: { ar: "مصروف الإيجار", en: "Rent expenses" }, debit: "500000" },
+      { account: { ar: "النقدية في الصندوق", en: "Cash on hand" }, credit: "500000" },
+    ],
+    effect: {
+      ar: "الفرق صفر: القيد متوازن. تزيد المصروفات بمقدار 500,000 وتنقص النقدية بالمقدار نفسه.",
+      en: "The difference is zero, so the entry is balanced. Expenses increase by 500,000 and cash decreases by the same amount.",
+    },
+  },
+  mistakes: {
+    ar: [
+      "وضع مبلغ في المدين والدائن معاً في البند نفسه.",
+      "ترك القيد غير متوازن؛ لا يمكن ترحيله.",
+      "محاولة تعديل قيد مرحَّل بدلاً من عكسه أو تسويته.",
+    ],
+    en: [
+      "Entering both a debit and a credit amount on the same line.",
+      "Leaving the entry unbalanced; it cannot be posted.",
+      "Trying to edit a posted entry instead of reversing or adjusting it.",
+    ],
+  },
+  tips: {
+    ar: [
+      "راجع التاريخ والفرع قبل التقديم؛ الترحيل يتم في الفترة المالية المناسبة للتاريخ.",
+      "الأزرار التي تظهر لك تتبع صلاحياتك وحالة القيد.",
+    ],
+    en: [
+      "Check the date and the branch before submitting; posting happens in the fiscal period that matches the date.",
+      "The buttons you see depend on your permissions and on the status of the entry.",
+    ],
+  },
+  terms: ["double-entry", "debit", "credit", "balanced-entry", "journal-entry", "posting", "reversal", "adjusting-entry"],
+  related: [{ pageId: "company.chart-of-accounts" }],
+  details: {
+    ar: [
+      "حالات القيد: مسودة، بانتظار الاعتماد، معتمد، مرحَّل، معكوس، ملغى. تُلغى المسودة ولا تُحذف.",
+      "لا يُعدَّل القيد المرحَّل ولا بنوده ولا يُحذف، حفاظاً على سلامة السجل وإمكانية تتبعه. للتصحيح تُنشئ قيداً عكسياً يلغي الأثر، أو قيد تسوية، ويبقى الأصل محفوظاً ومرتبطاً بهما.",
+      "يُنشأ القيد العكسي مسودة تمر بدورة العمل نفسها قبل ترحيلها.",
+    ],
+    en: [
+      "Entry statuses: Draft, Pending approval, Approved, Posted, Reversed, Cancelled. A draft is cancelled, never deleted.",
+      "A posted entry and its lines cannot be edited or deleted, which keeps the record intact and traceable. To correct it you create a reversing entry that cancels its effect, or an adjusting entry; the original stays on record and linked to them.",
+      "A reversing entry is created as a draft and goes through the same workflow before it is posted.",
+    ],
+  },
+};

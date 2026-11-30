@@ -1,0 +1,28 @@
+import type { GlossaryTerm } from "./types";
+
+export const GLOSSARY: readonly GlossaryTerm[] = [
+  { id: "double-entry", term: { ar: "القيد المزدوج", en: "Double entry" },
+    definition: { ar: "كل عملية تُسجَّل بطرفين على الأقل: مبلغ مدين ومبلغ دائن متساويان في المجموع.", en: "Every transaction is recorded on at least two sides: a debit and a credit that are equal in total." } },
+  { id: "debit", term: { ar: "مدين", en: "Debit" },
+    definition: { ar: "طرف في القيد يزيد الأصول والمصروفات ويُنقص الالتزامات وحقوق الملكية والإيرادات.", en: "A side of an entry that increases assets and expenses and decreases liabilities, equity and revenue." } },
+  { id: "credit", term: { ar: "دائن", en: "Credit" },
+    definition: { ar: "طرف في القيد يزيد الالتزامات وحقوق الملكية والإيرادات ويُنقص الأصول والمصروفات.", en: "A side of an entry that increases liabilities, equity and revenue and decreases assets and expenses." } },
+  { id: "balanced-entry", term: { ar: "قيد متوازن", en: "Balanced entry" },
+    definition: { ar: "قيد مجموع مدينه يساوي مجموع دائنه تماماً؛ لا يُرحَّل قيد غير متوازن.", en: "An entry whose total debits equal its total credits exactly; an unbalanced entry cannot be posted." } },
+  { id: "journal-entry", term: { ar: "قيد يومية", en: "Journal entry" },
+    definition: { ar: "سجل محاسبي بتاريخ وبنود مدينة ودائنة يصف عملية واحدة.", en: "An accounting record with a date and debit and credit lines that describes one transaction." } },
+  { id: "posting", term: { ar: "الترحيل", en: "Posting" },
+    definition: { ar: "اعتماد القيد نهائياً في دفتر الأستاذ؛ بعده لا يُعدَّل القيد ولا يُحذف.", en: "Making the entry final in the ledger; after it the entry can no longer be edited or deleted." } },
+  { id: "reversal", term: { ar: "قيد عكسي", en: "Reversal" },
+    definition: { ar: "قيد جديد يعكس مدين ودائن قيد مرحَّل لإلغاء أثره مع بقاء الأصل في السجل.", en: "A new entry that swaps the debits and credits of a posted entry to cancel its effect while the original stays on record." } },
+  { id: "adjusting-entry", term: { ar: "قيد تسوية", en: "Adjusting entry" },
+    definition: { ar: "قيد جديد يصحح أو يعدّل أثر قيد مرحَّل دون تغيير الأصل.", en: "A new entry that corrects or adjusts the effect of a posted entry without changing the original." } },
+  { id: "account", term: { ar: "حساب", en: "Account" },
+    definition: { ar: "بند في دليل الحسابات تُسجَّل عليه الحركات، مثل النقدية في الصندوق أو مصروف الإيجار.", en: "An item of the chart of accounts that records movements, such as cash or rent expenses." } },
+  { id: "group-account", term: { ar: "حساب رئيسي (مجموعة)", en: "Group account" },
+    definition: { ar: "حساب «رئيسي (مجموعة)» يجمع حسابات فرعية لتنظيم الدليل ولا تُسجَّل عليه قيود مباشرة.", en: "An account that organizes child accounts in the tree; entries are not recorded on it directly." } },
+  { id: "postable-account", term: { ar: "حساب فرعي (قابل للترحيل)", en: "Postable account" },
+    definition: { ar: "حساب «فرعي (قابل للترحيل)» نشط وليس مجموعة، ويمكن استخدامه في بنود القيود.", en: "An active (Postable) account that is not a group and can be used on entry lines." } },
+  { id: "chart-of-accounts", term: { ar: "دليل الحسابات", en: "Chart of accounts" },
+    definition: { ar: "شجرة الحسابات المنظمة للشركة، ولكل حساب رمز واسم.", en: "The company's organized tree of accounts; every account has a code and a name." } },
+];
