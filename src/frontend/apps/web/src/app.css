@@ -344,6 +344,9 @@ button.link:hover:not(:disabled) { background: none; }
 .jrn-grid .jrn-remove { padding-inline: var(--space-2); }
 .jrn-grid .line-extra > div { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-end: var(--space-2); }
 .jrn-grid tfoot th, .jrn-grid tfoot td { font-weight: var(--weight-bold); border-block-start: 2px solid var(--color-border-strong); }
+.jrn-grid tbody th:first-child { background: var(--color-card); color: var(--color-text); font-weight: var(--weight-normal); font-size: var(--text-ui); text-transform: none; letter-spacing: normal; }
+.jrn-grid tbody tr:hover th:first-child { background: var(--color-surface); }
+.jrn-grid tfoot th:first-child { position: static; border-inline-end: 0; background: transparent; }
 .jrn-grid-wrap:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 2px; }
 
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----

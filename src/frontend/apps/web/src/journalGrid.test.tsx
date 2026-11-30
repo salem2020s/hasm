@@ -134,6 +134,10 @@ describe("journal entry grid (QA-17)", () => {
     expect(css).toMatch(/\.jrn-grid \.jrn-col-acct \{[^}]*min-width: 16rem/);
     expect(css).toMatch(/\.jrn-grid \.jrn-col-amt \{[^}]*min-width: 9rem/);
     expect(css).toMatch(/\.jrn-grid \.jrn-col-amt input \{[^}]*text-align: end/);
+    expect(css).toMatch(/\.jrn-grid tfoot th:first-child \{[^}]*position: static/);          // the wide totals label must not pin over the totals
+    expect(css).toMatch(/\.jrn-grid tbody th:first-child \{[^}]*font-weight: var\(--weight-normal\)[^}]*text-transform: none/);
+    expect(css).toMatch(/\.jrn-grid tbody tr:hover th:first-child \{/);
+    expect(css.indexOf(".jrn-grid tfoot th:first-child")).toBeLessThan(css.indexOf("/* ---- Mobile web slice 3"));
     expect(css).toMatch(/\.table-wrap \{[^}]*overflow-x: auto/);
     expect(css).toMatch(/\.data-table th:first-child[^{]*\{[^}]*position: sticky; inset-inline-start: 0/);
   });
@@ -155,6 +159,8 @@ describe("currency wording and Trial explanation (QA-13, QA-14)", () => {
     await screen.findByLabelText(A("currencies.add"));
     expect(screen.getByRole("button", { name: A("currencies.add_action") })).toBeInTheDocument();
     expect(A("currencies.add_action")).toBe("إضافة");
+    await chooseOption(screen.getByLabelText(A("currencies.add")), "USD");
+    expect(screen.queryByRole("option", { name: /USD/ })).toBeNull();                     // an existing inactive currency is reactivated per row, never via Add
     expect(screen.getAllByRole("button", { name: "تفعيل" })).toHaveLength(1);           // only the inactive USD row
     await userEvent.click(screen.getByRole("button", { name: "تفعيل" }));
     await waitFor(() => expect(setCurrency).toHaveBeenCalledWith("USD", { enabled: true, isBase: false }, 3));

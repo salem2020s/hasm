@@ -131,6 +131,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const status = entry?.entry.status;
   const editable = !entry ? can.create : status === "draft" && entry.entry.type !== "reversal" && can.create;
   const accountById = useMemo(() => new Map(lookups.accounts.map((a) => [a.id, a])), [lookups.accounts]);
+  const accountOptions = useMemo<ComboboxOption[]>(() => lookups.accounts.filter((a) => a.postable && a.isActive).map((a) => ({ value: a.id, code: a.code, label: localName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn })), [lookups.accounts, locale]);
   const problems = lines.map(lineProblem);
   const formOk = !!date && !!branchId && lines.length >= 2 && problems.every((p) => p === null);
   const sums = totals(lines, base);
@@ -167,7 +168,6 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const openStage = entry?.plan?.find((s) => s.approved < s.required);
   const touchedBranches = entry ? [entry.entry.branchId, ...entry.lines.map((l) => l.branchId)].filter((b): b is string => !!b) : [];
   const stageRoleMissing = !!openStage?.roleId && !(touchedBranches.every((b) => auth.hasRoleOnBranch(openStage.roleId!, b)) || auth.hasRoleOnCostCenter(openStage.roleId));
-  const accountOptions: ComboboxOption[] = lookups.accounts.filter((a) => a.postable && a.isActive).map((a) => ({ value: a.id, code: a.code, label: localName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn }));
   const lineView = (l: LineDraft, i: number) => {
     const acc = accountById.get(l.accountId);
     const foreign = l.currency && l.currency !== base;

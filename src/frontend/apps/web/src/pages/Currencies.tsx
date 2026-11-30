@@ -40,10 +40,10 @@ export function CurrenciesPage() {
   // QA-08: type a code ("USD") or a name in either language; the label shows the localized name, the code is searchable.
   // Memoized so the Combobox does not re-index thousands of options on every keystroke elsewhere in the page.
   const baseCode = data?.baseCurrency;
-  const enabledNow = useMemo(() => new Set((data?.currencies ?? []).filter((c) => c.enabled).map((c) => c.code)), [data]);
   const toOptions = useCallback((list: CurrencyReference[]) => list.map((c) => ({ value: c.code, code: c.code, label: currencyName(c.code, c.nameEn, locale), labelAr: currencyName(c.code, c.nameEn, "ar"), labelEn: c.nameEn })), [locale]);
   const baseOptions = useMemo(() => toOptions(reference.filter((c) => c.code !== baseCode)), [toOptions, reference, baseCode]);
-  const extraOptions = useMemo(() => toOptions(reference.filter((c) => !enabledNow.has(c.code))), [toOptions, reference, enabledNow]);
+  const listedCodes = useMemo(() => new Set((data?.currencies ?? []).map((c) => c.code)), [data]);
+  const extraOptions = useMemo(() => toOptions(reference.filter((c) => !listedCodes.has(c.code))), [toOptions, reference, listedCodes]);
 
   if (loadError) return <Banner kind="error">{loadError}</Banner>;
   if (!data) return <Loading />;
