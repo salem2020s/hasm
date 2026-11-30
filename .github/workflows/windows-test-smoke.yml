@@ -3,7 +3,7 @@ name: Windows test smoke
 # INTERNAL, manual-only (workflow_dispatch) execution of the Windows test package scripts on a hosted windows-latest runner against a DISPOSABLE PostgreSQL cluster created here
 # (initdb in the runner temp directory, loopback only, port 5433, destroyed at the end). NOT a release, NOT Phase 4.5, not a required check, no deployment.
 # It downloads the assembled package of an earlier "Windows test package" run, verifies SHA256SUMS.txt, runs test-setup-helpers.ps1 and setup-test-environment.ps1 non-interactively
-# (secrets only as masked environment variables, never printed), checks /api/v1/health over HTTPS against the test CA (no TLS, authentication or MFA bypass), and uploads SMOKE-RESULT.txt.
+# (secrets only as masked environment variables, never printed), checks /api/v1/health over HTTPS against the test CA, then signs in through the public API (wrong password refused, administrator login, TOTP enrolment, wrong TOTP refused, password + TOTP login, company selection and one authorized read; no TLS, authentication or MFA bypass), and uploads SMOKE-RESULT.txt.
 # A hosted runner is not a clean Windows 11 VM: a green run proves only the steps listed in SMOKE-RESULT.txt. See docs/WINDOWS-TEST-GUIDE.md.
 
 on:
@@ -298,6 +298,22 @@ jobs:
             $global:LASTEXITCODE = 0
             exit 0
           } catch { Rec 'health / TLS check' 'FAIL' $_.Exception.Message; exit 1 }
+      - name: Sign-in smoke against the packaged API (password, TOTP enrolment, TOTP login, company, authorized read, negative checks)
+        timeout-minutes: 5
+        run: |
+          . (Join-Path $env:SMOKE_OUT 'rec.ps1')
+          try {
+            # scripts/windows-preview/smoke-login.mjs uses only the public API contracts over HTTPS verified against the test CA; it prints no secret (password and TOTP seed stay in its memory).
+            $env:HASM_SMOKE_CA = Join-Path $env:HASM_WORKDIR 'tls\ca.pem'
+            $env:HASM_SMOKE_API = 'https://localhost:7241'
+            $env:HASM_SMOKE_LOGIN = 'testadmin'
+            $lines = @(& node scripts/windows-preview/smoke-login.mjs)
+            $code = $LASTEXITCODE
+            foreach ($l in $lines) { if ($l -match '^\[(PASS|FAIL|NOT RUN)\] (.+)$') { Rec $Matches[2] $Matches[1] } else { Write-Host $l } }
+            if ($code -ne 0) { throw "smoke-login.mjs exit $code" }
+            $global:LASTEXITCODE = 0
+            exit 0
+          } catch { Rec 'sign-in smoke' 'FAIL' $_.Exception.Message; exit 1 }
       - name: QA-06 CORS preflight from the desktop origin (test CA, no TLS bypass)
         run: |
           . (Join-Path $env:SMOKE_OUT 'rec.ps1')
@@ -356,7 +372,7 @@ jobs:
           if ($env:DOWNLOAD_OUTCOME -eq 'failure') { Rec 'download of the package artifact' 'FAIL' 'actions/download-artifact failed' }
           elseif ($env:DOWNLOAD_OUTCOME -in 'skipped', 'cancelled') { Rec 'download of the package artifact' 'NOT RUN' 'an earlier step failed' }
           $done = Get-Content $script:ResultFile -Raw
-          foreach ($s in 'sha256sums', 'test-setup-helpers', 'extract backend', 'isolated PostgreSQL', 'setup-test-environment.ps1', 'GET /api/v1/health', 'TLS negative control', 'QA-01 precondition', 'QA-01 no S-1-5-11', 'QA-01 Hasm.Admin audit-readiness', 'QA-06 CORS preflight allowed', 'QA-06 CORS preflight refused') {
+          foreach ($s in 'sha256sums', 'test-setup-helpers', 'extract backend', 'isolated PostgreSQL', 'setup-test-environment.ps1', 'GET /api/v1/health', 'TLS negative control', 'QA-01 precondition', 'QA-01 no S-1-5-11', 'QA-01 Hasm.Admin audit-readiness', 'login: wrong password', 'login: administrator password', 'MFA enrolment', 'login: wrong TOTP', 'login: password + TOTP', 'company selection', 'unauthenticated read', 'QA-06 CORS preflight allowed', 'QA-06 CORS preflight refused') {
             if ($done -notmatch [regex]::Escape($s)) { Rec $s 'NOT RUN' 'an earlier step failed' }
           }
           if ((Get-Content $script:ResultFile -Raw) -notmatch 'installer smoke-test\.ps1') {
