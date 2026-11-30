@@ -67,6 +67,21 @@ describe("commercial documents: types from the server registry and the list", ()
     expect(client.listCommercialDocumentTypes).toHaveBeenCalledTimes(1);
   });
 
+  it("offers the purchase order (Phase 3.15 S2) only to a holder of the purchasing update permission, the server enforcing it on every call", async () => {
+    const without = setup({}, PERMS.filter((p) => !p.startsWith("company.purchasing")), ["purchase_order"], []);
+    await go("#/commercial/documents");
+    expect(await screen.findByTestId("no-types")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "مستند جديد" })).toBeNull();
+    expect(without.listCommercialDocumentTypes).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the creation button for the purchase order when the caller holds the purchasing update permission", async () => {
+    setup({}, [...PERMS.filter((p) => !p.startsWith("company.purchasing")), "company.purchasing.view", "company.purchasing.update"], ["purchase_order"], []);
+    await go("#/commercial/documents");
+    expect(await screen.findByRole("button", { name: "مستند جديد" })).toBeInTheDocument();
+    expect(screen.queryByTestId("no-types")).toBeNull();
+  });
+
   it("lists number, type, party, branch and status and passes the filters to the server", async () => {
     const client = setup({}, PERMS, ["commercial_test"], [approved({ id: "d1" }), doc({ id: "d2", status: 2 })]);
     await go("#/commercial/documents");

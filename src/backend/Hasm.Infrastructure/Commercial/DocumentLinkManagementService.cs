@@ -1,5 +1,6 @@
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.CompanyConfiguration;
+using Hasm.Infrastructure.Purchasing;
 
 namespace Hasm.Infrastructure.Commercial;
 
@@ -27,7 +28,10 @@ public sealed class DocumentLinkManagementService(AccessService access, Document
         if (!HoldsAnywhere(await access.GetEffectivePermissionsAsync(user, company, ct), code)) return Denied<Guid>();
         var view = await documents.GetAsync(company, documentId, ct);
         if (view is null) return await access.IsAllowedAsync(user, company, code, ScopeTarget.Company, ct) ? ConfigResult<Guid>.Fail(ConfigStatus.NotFound, "commercial_document_not_found") : Denied<Guid>();
-        return await CoversAsync(user, company, code, view.BranchId, ct) ? ConfigResult<Guid>.Ok(view.BranchId) : Denied<Guid>();
+        if (!await CoversAsync(user, company, code, view.BranchId, ct)) return Denied<Guid>();
+        // Phase 3.15 S2: a purchase document additionally needs the purchasing permission of its branch (no link pair is registered for it yet, so this only protects reads and refusals)
+        if (PurchaseDocumentTypes.IsPurchaseType(view.DocType) && !await CoversAsync(user, company, PurchaseGate.RequiredCode(code), view.BranchId, ct)) return Denied<Guid>();
+        return ConfigResult<Guid>.Ok(view.BranchId);
     }
 
     public async Task<ConfigResult<DocumentLinkView>> CreateAsync(Guid user, Guid company, DocumentLinkInput? input, CancellationToken ct = default)

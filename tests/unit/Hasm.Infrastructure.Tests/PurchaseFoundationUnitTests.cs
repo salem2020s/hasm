@@ -110,14 +110,17 @@ public class PurchaseFoundationUnitTests
     }
 
     [Fact]
-    public void Production_is_inert_the_registry_registers_no_type_no_endpoint_or_composition_mentions_purchasing_and_the_audit_codes_are_in_the_allocated_block()
+    public void Production_is_inert_the_registry_registers_only_the_purchase_order_no_endpoint_or_composition_mentions_the_purchase_services_and_the_audit_codes_are_in_the_allocated_block()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
         Assert.NotNull(dir);
         var api = Path.Combine(dir!.FullName, "src", "backend", "Hasm.Api");
-        Assert.Contains("new CommercialDocumentTypeRegistry([])", File.ReadAllText(Path.Combine(api, "Company", "CommercialEndpoints.cs")));
-        Assert.DoesNotContain(Directory.EnumerateFiles(api, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")), f => File.ReadAllText(f).Contains("PurchaseDocument") || File.ReadAllText(f).Contains("Infrastructure.Purchasing"));
+        Assert.Contains("new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder])", File.ReadAllText(Path.Combine(api, "Company", "CommercialEndpoints.cs")));
+        Assert.DoesNotContain(Directory.EnumerateFiles(api, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && Path.GetFileName(f) != "CommercialEndpoints.cs"), f => File.ReadAllText(f).Contains("PurchaseDocument") || File.ReadAllText(f).Contains("Infrastructure.Purchasing"));
+        // the one file that may name the purchase namespace is the commercial composition, and only for the order type: no purchase service or management service is composed or mapped
+        var composition = File.ReadAllText(Path.Combine(api, "Company", "CommercialEndpoints.cs"));
+        Assert.DoesNotContain("PurchaseDocumentService", composition); Assert.DoesNotContain("PurchaseDocumentManagementService", composition); Assert.DoesNotContain("PurchasePricing", composition);
         Assert.InRange(PurchaseAuditEvents.HeaderSaved, (short)2200, (short)2299);
         Assert.InRange(PurchaseAuditEvents.PricesSet, (short)2200, (short)2299);
         Assert.NotEqual(PurchaseAuditEvents.HeaderSaved, PurchaseAuditEvents.PricesSet);
