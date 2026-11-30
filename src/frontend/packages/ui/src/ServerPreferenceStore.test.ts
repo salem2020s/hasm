@@ -551,7 +551,7 @@ describe("server preference store: favorites and recents (W2-S4)", () => {
     expect(store.get(FAV)).toEqual({ favorites: ["accounting:journal"], recents: ["home"] });
     store.set(FAV, { favorites: ["accounting:journal", "company:accounts"], recents: ["company:accounts"] });
     await vi.advanceTimersByTimeAsync(450);
-    expect(srv.rows.get(k("favorites"))!.value).toEqual({ items: [{ kind: "page", id: "accounting:journal" }, { kind: "page", id: "company:accounts" }, { kind: "recent", id: "company:accounts" }] });
+    expect(srv.rows.get(k("favorites"))!.value).toEqual({ items: [{ kind: "page", id: "accounting:journal" }, { kind: "page", id: "company:accounts" }, { kind: "recent", id: "company:accounts" }, { kind: "recent", id: "home" }] });   // the server's other recent page is kept (merge)
     expect(srv.puts().at(-1)!.revision).toBe(2);
     store.remove(FAV);
     await vi.advanceTimersByTimeAsync(450);
@@ -576,5 +576,50 @@ describe("server preference store: favorites and recents (W2-S4)", () => {
     expect(store.get(FAV)).toBeUndefined();
     await store.attach(fakeServer().t, "u2");
     expect(store.get(FAV)).toBeUndefined();
+  });
+
+  const saved = { items: [{ kind: "page", id: "a" }, { kind: "page", id: "b" }] };
+  const favs = (srv: ReturnType<typeof fakeServer>) => (srv.rows.get(k("favorites"))!.value as { items: { kind: string; id: string }[] }).items;
+  it("F1: a recent page recorded while the load is still running never replaces the saved favorites", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: saved, revision: 5 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    const loading = store.attach(srv.t, "u1");
+    store.set(FAV, { favorites: [], recents: ["home"] });          // recorded from the empty cache before the answer arrived
+    await loading;
+    await vi.advanceTimersByTimeAsync(450);
+    expect(favs(srv)).toEqual([{ kind: "page", id: "a" }, { kind: "page", id: "b" }, { kind: "recent", id: "home" }]);
+    expect(store.get(FAV)).toEqual({ favorites: ["a", "b"], recents: ["home"] });
+  });
+  it("F1: a recent page recorded while the store was device-local (failed load) never replaces the saved favorites after the next attach", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: saved, revision: 5 }]);
+    srv.fail.list = srv.err(500);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    expect(store.status).toBe("local");
+    store.set(FAV, { favorites: [], recents: ["home"] });
+    srv.fail.list = undefined;
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(450);
+    expect(favs(srv).filter((i) => i.kind === "page").map((i) => i.id)).toEqual(["a", "b"]);
+    expect(store.get(FAV)).toEqual({ favorites: ["a", "b"], recents: ["home"] });
+  });
+  it("F2: on a 412 a favorite added on another device is kept, a removal made here still wins, and clearing recents stays cleared", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: saved, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    srv.rows.set(k("favorites"), { value: { items: [...saved.items, { kind: "page", id: "c" }, { kind: "recent", id: "x" }] }, revision: 2 });   // another device
+    store.set(FAV, { favorites: ["b", "d"], recents: [] });        // here: removed a, added d, recents empty (was empty)
+    await vi.advanceTimersByTimeAsync(450);
+    expect(favs(srv).filter((i) => i.kind === "page").map((i) => i.id).sort()).toEqual(["b", "c", "d"]);
+    expect(store.get(FAV)).toMatchObject({ favorites: expect.arrayContaining(["b", "c", "d"]) });
+  });
+  it("caps what is written: at most 30 favorites and 8 recents", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    store.set(FAV, { favorites: Array.from({ length: 40 }, (_, i) => `f${i}`), recents: Array.from({ length: 20 }, (_, i) => `r${i}`) });
+    await vi.advanceTimersByTimeAsync(450);
+    expect(favs(srv).filter((i) => i.kind === "page")).toHaveLength(30);
+    expect(favs(srv).filter((i) => i.kind === "recent")).toHaveLength(8);
   });
 });

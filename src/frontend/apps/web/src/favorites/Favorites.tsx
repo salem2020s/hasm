@@ -56,7 +56,8 @@ export function FavoritesControl({ route, pages, onOpen }: { route: string; page
   const currentId = pageIdOf(route);
   const canStar = pages.has(route) && currentId !== null;
   const starred = canStar && state.favorites.includes(currentId!);
-  const full = !starred && state.favorites.length >= MAX_FAVORITES;
+  const canSee = (id: string) => pages.has(pathOf(id));
+  const full = !starred && state.favorites.length >= MAX_FAVORITES && state.favorites.every(canSee);
 
   const entries = (): HTMLElement[] => Array.from(root.current?.querySelectorAll<HTMLElement>("[role='menuitem']:not([aria-disabled='true'])") ?? []);
   const openMenu = (focus: "first" | "last") => { setOpen(true); requestAnimationFrame(() => { const e = entries(); (focus === "first" ? e[0] : e[e.length - 1])?.focus(); }); };
@@ -85,7 +86,7 @@ export function FavoritesControl({ route, pages, onOpen }: { route: string; page
   return (
     <span className="view-menu fav-control" ref={root}>
       <button type="button" className="ghost fav-star" data-testid="fav-toggle" aria-pressed={starred} disabled={!canStar || full} aria-label={starred ? t("fav.remove") : full ? t("fav.limit") : t("fav.add")} title={starred ? t("fav.remove") : full ? t("fav.limit") : t("fav.add")}
-        onClick={() => { if (currentId) commit(toggleFavorite(state, currentId)); }}><span aria-hidden="true">{starred ? "★" : "☆"}</span></button>
+        onClick={() => { if (currentId) commit(toggleFavorite(state, currentId, canSee)); }}><span aria-hidden="true">{starred ? "★" : "☆"}</span></button>
       <button ref={btn} type="button" className="ghost view-menu-button" data-testid="fav-button" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
         onClick={() => (open ? close(false) : openMenu("first"))} onKeyDown={onButtonKey}>{t("fav.menu")}<span aria-hidden="true"> ▾</span></button>
       {open && (

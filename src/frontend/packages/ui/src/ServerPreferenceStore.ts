@@ -117,7 +117,9 @@ interface Mapping {
   screen?: string;
   localKey: string;
   /** What the server row should be now, from the current server document (if any) and the current local value. */
-  compose(doc: unknown, hasRow: boolean, local: unknown, universe: readonly string[] | undefined): Plan;
+  compose(doc: unknown, hasRow: boolean, local: unknown, universe: readonly string[] | undefined, base?: unknown): Plan;
+  /** Set for a list the user edits item by item on several devices: after a successful write the merged result is shown locally. */
+  mergeBack?: boolean;
   /** The local value a server document stands for: `{ set }` a value, `{ remove }` the default, `null` malformed/unusable. */
   extract(doc: unknown, currentLocal: unknown): { set: unknown } | { remove: true } | null;
   /** Needs the hidden-columns universe before it can be written. */
@@ -185,15 +187,30 @@ const MAP_STATUS: Mapping = {
   },
 };
 
+const MAX_FAV_ITEMS = 30;
+const MAX_RECENT_ITEMS = 8;
+const idsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && PAGE_ID.test(x)) : []);
+/**
+ * Favorites are a list edited item by item, on several devices, and recents are recorded automatically: the document written is a per-item three-way merge of the server document
+ * (what other devices saved), the base (what this device last loaded or wrote) and the local value, so an automatic or stale write never drops a favorite saved elsewhere.
+ * Favorites: server items, minus those removed here, plus those added here. Recents: local (newest first) then the other server entries; cleared here = cleared.
+ */
 const MAP_FAVORITES: Mapping = {
-  serverKey: "favorites", localKey: PREFERENCE_KEYS.favorites,
-  compose(_d, hasRow, local) {
+  serverKey: "favorites", localKey: PREFERENCE_KEYS.favorites, mergeBack: true,
+  compose(doc, hasRow, local, _u, base) {
     const o = isObj(local) ? local : {};
-    const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && PAGE_ID.test(x)) : []);
-    const items = [...new Set(ids(o.favorites))].map((id) => ({ kind: "page", id }));
-    for (const id of new Set(ids(o.recents))) items.push({ kind: "recent", id });
+    const srv = (isObj(doc) ? favoriteItems(doc.items) : null) ?? { favorites: [], recents: [] };
+    const old = (isObj(base) ? favoriteItems(base.items) : null) ?? { favorites: [], recents: [] };
+    const lf = [...new Set(idsOf(o.favorites))];
+    const lr = [...new Set(idsOf(o.recents))];
+    const removed = new Set(old.favorites.filter((x) => !lf.includes(x)));
+    const added = lf.filter((x) => !old.favorites.includes(x));
+    const favorites = [...new Set([...srv.favorites.filter((x) => !removed.has(x)), ...added])].slice(0, MAX_FAV_ITEMS);
+    const clearedHere = lr.length === 0 && old.recents.length > 0;
+    const recents = clearedHere ? [] : [...new Set([...lr, ...srv.recents])].slice(0, MAX_RECENT_ITEMS);
+    const items = [...favorites.map((id) => ({ kind: "page", id })), ...recents.map((id) => ({ kind: "recent", id }))];
     if (items.length === 0) return hasRow ? { action: "delete" } : "skip";
-    return { action: "put", value: { items: items.slice(0, 100) } };
+    return { action: "put", value: { items } };
   },
   extract(doc) {
     if (!isObj(doc) || !only(doc, ["items"])) return null;
@@ -220,6 +237,8 @@ interface Slot {
   mapping: Mapping;
   /** The last server state of the row (revision and document), absent when the row does not exist. */
   mirror?: { revision: number; doc: unknown };
+  /** The server document the local value was last in sync with (loaded into the cache or written): the base of the per-item merge of `mergeBack` mappings. */
+  base?: unknown;
   dirty: boolean;
   timer?: ReturnType<typeof setTimeout>;
   running?: Promise<void>;
@@ -292,7 +311,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
     for (let attempt = 0; attempt < 4; attempt++) {
       if (mine !== token) return;
       s.dirty = false;
-      const plan = m.compose(s.mirror?.doc, !!s.mirror, local.get(m.localKey), hints.get(m.screen ?? ""));
+      const plan = m.compose(s.mirror?.doc, !!s.mirror, local.get(m.localKey), hints.get(m.screen ?? ""), s.base);
       if (plan === "skip") { if (!(m.needsUniverse && !hints.get(m.screen ?? ""))) ack(s); return; }   // nothing to send (or, for columns, the optional columns are not known yet: stays pending)
       if (plan.action === "put" && (!isValidServerPreference(m.serverKey, plan.value) || (s.mirror && same(plan.value, s.mirror.doc)))) { ack(s); return; }
       if (plan.action === "delete" && !s.mirror) { ack(s); return; }
@@ -300,9 +319,14 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
         if (plan.action === "put") {
           const r = await t.put(m.serverKey, m.screen, plan.value, s.mirror?.revision ?? 0);
           s.mirror = { revision: r.revision, doc: plan.value };
+          s.base = plan.value;
+          if (m.mergeBack && !s.dirty) {                 // the written document may hold items of other devices: show them
+            const x = m.extract(plan.value, local.get(m.localKey));
+            if (x && "set" in x && !same(local.get(m.localKey), x.set)) { local.set(m.localKey, x.set); notify(); }
+          }
         } else {
           await t.remove(m.serverKey, m.screen, s.mirror!.revision);
-          s.mirror = undefined;
+          s.mirror = undefined; s.base = undefined;
         }
         if (mine !== token) return;
         s.retries = 0;
@@ -372,6 +396,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
         const x = m.extract(row.value, local.get(m.localKey));
         if (!x) continue;
         const before = local.get(m.localKey);
+        s.base = row.value;
         if ("set" in x) { if (!same(before, x.set)) { local.set(m.localKey, x.set); changed = true; } }
         else if (before !== undefined) { local.remove(m.localKey); changed = true; }
       } else if (local.get(m.localKey) !== undefined && !s.dirty) {

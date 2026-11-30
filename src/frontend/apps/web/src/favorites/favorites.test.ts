@@ -27,4 +27,18 @@ describe("favorites helpers (W2-S4)", () => {
     expect(readFavorites({ favorites: ["a", "a", 5, "x y", "ok:1"], recents: "no" })).toEqual({ favorites: ["a", "ok:1"], recents: [] });
     expect(readFavorites(null)).toEqual(EMPTY_FAVORITES);
   });
+  it("reads at most 8 recents and 30 favorites", () => {
+    const many = Array.from({ length: 50 }, (_, i) => `p${i}`);
+    const r = readFavorites({ favorites: many, recents: many });
+    expect(r.favorites).toHaveLength(MAX_FAVORITES);
+    expect(r.recents).toHaveLength(MAX_RECENTS);
+  });
+  it("at the cap, invisible favorites are dropped to make room; with none invisible the cap holds", () => {
+    const full = { favorites: Array.from({ length: MAX_FAVORITES }, (_, i) => `p${i}`), recents: [] };
+    expect(toggleFavorite(full, "new")).toBe(full);
+    const next = toggleFavorite(full, "new", (id) => id !== "p3");
+    expect(next.favorites).toHaveLength(MAX_FAVORITES);
+    expect(next.favorites).not.toContain("p3");
+    expect(next.favorites.at(-1)).toBe("new");
+  });
 });

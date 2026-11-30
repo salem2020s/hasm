@@ -28,10 +28,16 @@ export function readFavorites(raw: unknown): FavoritesState {
 }
 export const isEmptyFavorites = (s: FavoritesState) => s.favorites.length === 0 && s.recents.length === 0;
 
-export function toggleFavorite(s: FavoritesState, id: string): FavoritesState {
+/** At the cap, favorites the user cannot see (`canSee` false: page not permitted here) are dropped oldest first to make room, so invisible entries never block adding; with nothing to drop the state is unchanged. */
+export function toggleFavorite(s: FavoritesState, id: string, canSee: (id: string) => boolean = () => true): FavoritesState {
   if (s.favorites.includes(id)) return { ...s, favorites: s.favorites.filter((x) => x !== id) };
-  if (s.favorites.length >= MAX_FAVORITES) return s;
-  return { ...s, favorites: [...s.favorites, id] };
+  let favorites = s.favorites;
+  if (favorites.length >= MAX_FAVORITES) {
+    const hidden = favorites.find((x) => !canSee(x));
+    if (hidden === undefined) return s;
+    favorites = favorites.filter((x) => x !== hidden);
+  }
+  return { ...s, favorites: [...favorites, id] };
 }
 /** Most recent first, no duplicates, at most MAX_RECENTS. Returns the same object when nothing changes (no needless write). */
 export function recordRecent(s: FavoritesState, id: string): FavoritesState {

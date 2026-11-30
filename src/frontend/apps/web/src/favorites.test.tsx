@@ -89,4 +89,24 @@ describe("Favorites and recents (W2-S4)", () => {
     subs.forEach((l) => l());
     await vi.waitFor(() => expect(screen.getByTestId("fav-toggle")).toHaveAttribute("aria-pressed", "false"));
   });
+
+  it("a page the user may not open is neither recorded as a recent page nor can it be starred", async () => {
+    await enter("en", ["company.currencies.view"], "#/accounting/journal");   // no journal permission: the forbidden page is shown
+    expect(screen.getByTestId("fav-toggle")).toBeDisabled();
+    expect(stored()?.recents ?? []).not.toContain("accounting:journal");
+    window.location.hash = "#/company/currencies";
+    await vi.waitFor(() => expect(stored()?.recents).toEqual(["company:currencies"]));
+    expect(screen.getByTestId("fav-toggle")).toBeEnabled();
+    window.location.hash = "#/accounting/journal";
+    await vi.waitFor(() => expect(screen.getByTestId("fav-toggle")).toBeDisabled());
+    expect(stored()?.recents).toEqual(["company:currencies"]);
+    expect(stored()?.favorites ?? []).toEqual([]);
+  });
+
+  it("shows at most 8 recent pages even when more are stored", async () => {
+    const ids = Array.from({ length: 20 }, () => "company:currencies");
+    prefs.set(PREFERENCE_KEYS.favorites, { favorites: [], recents: ["company:currencies", "home", ...ids.map((_, i) => `x${i}`)] });
+    await enter("en", ALL_PERMISSIONS, "#/");
+    expect(stored()!.recents.length).toBeLessThanOrEqual(8);
+  });
 });
