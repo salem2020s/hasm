@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 import { useI18n } from "./i18n";
 import { REGION_LIMITS, clampRegionSize, useWorkspaceInternal, type WorkspaceRegionName } from "./WorkspaceLayout";
 
-const FOCUSABLE = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
+const FOCUSABLE = "button, a[href], input:not([type='hidden']), select, textarea, summary, details > summary, [tabindex]:not([tabindex='-1']), [contenteditable='true']";
+const focusables = (root: HTMLElement | null) => Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])
+  .filter((el) => !el.closest("[inert], [hidden]") && !(el as HTMLButtonElement).disabled && el.getAttribute("aria-hidden") !== "true" && el.getAttribute("tabindex") !== "-1");
 
 interface SplitterProps {
   name: "secondary" | "bottom";
@@ -10,13 +12,15 @@ interface SplitterProps {
   label: string;
   controls: string;
   onChange: (size: number) => void;
+  onDragStart?: () => void;
+  onDragEnd?: () => void;
 }
 
 /**
  * Keyboard- and pointer-operable splitter (role=separator). The secondary region sits at the inline-end edge, so its splitter is on the region's inline-start
  * edge and the "grow" key is ArrowLeft in LTR and ArrowRight in RTL; the bottom panel grows with ArrowUp. Home / End jump to min / max, Shift = 4 x step.
  */
-function Splitter({ name, value, label, controls, onChange }: SplitterProps) {
+function Splitter({ name, value, label, controls, onChange, onDragStart, onDragEnd }: SplitterProps) {
   const { direction } = useI18n();
   const { min, max, step } = REGION_LIMITS[name];
   const vertical = name === "secondary"; // a vertical bar (resizes the width)
@@ -41,6 +45,7 @@ function Splitter({ name, value, label, controls, onChange }: SplitterProps) {
     if (e.button !== 0) return;
     drag.current = { from: coord(e), size: value };
     setDragging(true);
+    onDragStart?.();
     try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* capture is optional */ }
     e.preventDefault();
   };
@@ -52,7 +57,7 @@ function Splitter({ name, value, label, controls, onChange }: SplitterProps) {
     const grow = vertical ? (direction === "ltr" ? -delta : delta) : -delta;
     onChange(clampRegionSize(name, d.size + grow));
   };
-  const end = () => { drag.current = null; setDragging(false); };
+  const end = () => { if (!drag.current) return; drag.current = null; setDragging(false); onDragEnd?.(); };
 
   return (
     <div
@@ -125,9 +130,9 @@ export function WorkspaceFrame({ narrow, topbar, children }: FrameProps) {
 
   const onDrawerKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (!modal || !drawer) return;
-    if (e.key === "Escape") { e.preventDefault(); actions.hide(drawer); return; }
+    if (e.key === "Escape") { if (e.defaultPrevented) return; e.preventDefault(); actions.hide(drawer); return; }
     if (e.key !== "Tab") return;
-    const items = Array.from(drawerEl.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+    const items = focusables(drawerEl.current);
     if (items.length === 0) return;
     const first = items[0]!, last = items[items.length - 1]!;
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -161,7 +166,7 @@ export function WorkspaceFrame({ narrow, topbar, children }: FrameProps) {
     return (
       <>
         {!narrow && !collapsed && (
-          <Splitter name={name} value={st.size} label={t(`workspace.resize_${name}`)} controls={`workspace-${name}`} onChange={(s) => actions.setSize(name, s)} />
+          <Splitter name={name} value={st.size} label={t(`workspace.resize_${name}`)} controls={`workspace-${name}`} onChange={(s) => actions.setSize(name, s)} onDragStart={actions.beginResize} onDragEnd={actions.endResize} />
         )}
         <section
           ref={asDrawer ? drawerEl : undefined}
@@ -189,10 +194,14 @@ export function WorkspaceFrame({ narrow, topbar, children }: FrameProps) {
           <div className="workspace-main" inert={modal}>{children}</div>
           {showSecondary && region("secondary")}
         </div>
-        {showBottom && region("bottom")}
-        {showStatus && (
-          <footer className="workspace-status" data-testid="workspace-status" aria-label={specs.status?.title ?? t("workspace.status")} inert={modal}>{specs.status?.content}</footer>
+        {((showBottom && !narrow) || showStatus) && (
+          // One sticky container keeps the bottom panel and status bar at the viewport bottom on long pages while holding their own space in the flow.
+          <div className="workspace-footer" data-testid="workspace-footer" inert={modal}>
+            {showBottom && !narrow && region("bottom")}
+            {showStatus && <footer className="workspace-status" data-testid="workspace-status" aria-label={specs.status?.title ?? t("workspace.status")}>{specs.status?.content}</footer>}
+          </div>
         )}
+        {showBottom && narrow && region("bottom")}
       </div>
       {modal && drawer && <div className="workspace-backdrop" data-testid="workspace-backdrop" aria-hidden="true" onClick={() => actions.hide(drawer)} />}
     </>

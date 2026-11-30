@@ -403,3 +403,105 @@ describe("workspace regions: language switch and storage seam", () => {
     expect(api.layout.bottom).toEqual(defaultWorkspaceLayout().bottom);
   });
 });
+
+describe("workspace regions: footer on long pages (bottom panel + status bar)", () => {
+  it("the bottom panel and status bar share one sticky container that keeps its space in the flow and sits below drawers and dialogs", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const css = readFileSync(join(__dirname, "../../../apps/web/src/app.css"), "utf8");
+    const rule = /\.workspace-footer \{([^}]*)\}/.exec(css)![1]!;
+    expect(rule).toMatch(/position: sticky/);
+    expect(rule).toMatch(/inset-block-end: 0/);
+    const z = Number(/z-index: (\d+)/.exec(rule)![1]);
+    expect(z).toBeLessThan(Number(/\.workspace-backdrop \{[^}]*z-index: (\d+)/.exec(css)![1]));
+    expect(z).toBeLessThan(Number(/\.workspace-region\.is-drawer \{[^}]*z-index: (\d+)/.exec(css)![1]));
+    expect(rule).not.toMatch(/position: (fixed|absolute)/);
+  });
+
+  it("wide: both live in the footer container after the main row; narrow: the bottom drawer is outside it (so it is not capped by its stacking context)", () => {
+    setup();
+    act2(() => { api.show("bottom"); api.show("status"); });
+    const footer = screen.getByTestId("workspace-footer");
+    expect(footer).toContainElement(screen.getByTestId("workspace-bottom"));
+    expect(footer).toContainElement(screen.getByTestId("workspace-status"));
+    expect(footer.previousElementSibling).toBe(document.querySelector(".workspace-row"));
+    resize(true);
+    expect(screen.getByTestId("workspace-footer")).not.toContainElement(screen.getByTestId("workspace-bottom"));
+    expect(screen.getByTestId("workspace-footer")).toContainElement(screen.getByTestId("workspace-status"));
+  });
+
+  it("no footer container without a bottom panel or status bar", () => {
+    setup();
+    act2(() => api.show("secondary"));
+    expect(screen.queryByTestId("workspace-footer")).toBeNull();
+  });
+});
+
+describe("workspace regions: registrant stack, persistence timing, drawer keys", () => {
+  it("the last registrant is shown and the previous one is restored when it unmounts; a content update keeps its position", () => {
+    function Reg({ label }: { label: string }) { useWorkspaceRegion("secondary", { title: "B", content: <p>{label}</p> }); return null; }
+    function Host() { const [on, setOn] = useState(true); const [label, setLabel] = useState("B1"); return (<><button onClick={() => setOn(false)}>drop-b</button><button onClick={() => setLabel("B2")}>edit-b</button>{on && <Reg label={label} />}</>); }
+    function A() { useWorkspaceRegion("secondary", { title: "A", content: <p>content-a</p> }); return null; }
+    setup("en", undefined, <><A /><Host /></>);
+    act2(() => api.show("secondary"));
+    expect(screen.getByText("B1")).toBeInTheDocument();
+    expect(screen.queryByText("content-a")).toBeNull();
+    fireEvent.click(screen.getByText("edit-b"));
+    expect(screen.getByText("B2")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("drop-b"));
+    expect(screen.getByText("content-a")).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "A" })).toBeInTheDocument();
+  });
+
+  it("a drag saves once on release, not on every pointer move; keyboard steps save each time", async () => {
+    const saves: number[] = [];
+    const base = createMemoryLayoutStorage();
+    const storage: WorkspaceLayoutStorage = { load: () => base.load(), save: (s) => { saves.push(s.secondary.size); base.save(s); } };
+    setup("en", storage);
+    act2(() => api.show("secondary"));
+    const sep = screen.getByTestId("workspace-splitter-secondary");
+    const before = saves.length;
+    fireEvent.pointerDown(sep, { button: 0, clientX: 800, pointerId: 1 });
+    fireEvent.pointerMove(sep, { clientX: 780, pointerId: 1 });
+    fireEvent.pointerMove(sep, { clientX: 760, pointerId: 1 });
+    fireEvent.pointerMove(sep, { clientX: 740, pointerId: 1 });
+    expect(saves.length).toBe(before);
+    fireEvent.pointerUp(sep, { pointerId: 1 });
+    expect(saves.length).toBe(before + 1);
+    expect(saves[saves.length - 1]).toBe(REGION_LIMITS.secondary.initial + 60);
+    fireEvent.pointerUp(sep, { pointerId: 1 });
+    expect(saves.length).toBe(before + 1);
+    sep.focus();
+    await userEvent.setup().keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(saves.length).toBe(before + 3);
+  });
+
+  it("Tab trapping skips hidden, inert and disabled controls and includes summary elements", async () => {
+    const user = userEvent.setup();
+    narrow = true;
+    function Rich() { useWorkspaceRegion("secondary", { title: "Info", content: (<><details><summary>more</summary><p>x</p></details><button disabled>off</button><div hidden><button>gone</button></div><textarea aria-label="note" /></>) }); return null; }
+    setup("en", undefined, <Rich />);
+    act2(() => api.show("secondary"));
+    const close = screen.getByTestId("workspace-close-secondary");
+    expect(close).toHaveFocus();
+    screen.getByLabelText("note").focus();
+    await user.tab();
+    expect(close).toHaveFocus(); // textarea was the last usable control
+    await user.tab({ shift: true });
+    expect(screen.getByLabelText("note")).toHaveFocus();
+  });
+
+  it("Escape handled by an inner widget (defaultPrevented) does not close the drawer; a bare Escape does", async () => {
+    const user = userEvent.setup();
+    narrow = true;
+    function Widget() { useWorkspaceRegion("secondary", { title: "Info", content: <input aria-label="combo" onKeyDown={(e) => { if (e.key === "Escape") e.preventDefault(); }} /> }); return null; }
+    setup("en", undefined, <Widget />);
+    act2(() => api.show("secondary"));
+    screen.getByLabelText("combo").focus();
+    await user.keyboard("{Escape}");
+    expect(api.layout.secondary.visible).toBe(true);
+    screen.getByTestId("workspace-close-secondary").focus();
+    await user.keyboard("{Escape}");
+    expect(api.layout.secondary.visible).toBe(false);
+  });
+});

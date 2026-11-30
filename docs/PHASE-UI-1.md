@@ -92,6 +92,8 @@ Frontend: typecheck clean; 97 web, 10 API-client and 11 UI tests pass (RBAC, aut
 - Optional regions around the always-mounted main content: secondary sidebar at the inline-end edge (right in LTR, left in RTL), bottom panel, status bar. None is visible by default; the AppShell renders exactly as before until a feature shows one.
 - API: `WorkspaceLayoutProvider` (optional `storage` seam for the W1-S2 preference store), `useWorkspace()` (show/hide/toggle/collapse/expand/setSize/reset, layout state), `useWorkspaceRegion(name, {title, content})` to register content. In-memory only; no View menu yet (W1-S2).
 - Splitters are `role="separator"` (aria-valuenow/min/max): arrow keys (mirrored in RTL), Shift = 4 steps, Home/End = min/max, pointer drag; sizes are clamped. Below 48rem the secondary and bottom regions become a modal drawer (one at a time; focus trap, Escape, backdrop, focus restored); the status bar stays inline. Regions are siblings of the content, never overlays outside drawer mode.
+- Footer: the bottom panel and status bar share one sticky container (`inset-block-end: 0`, z-index below drawers and dialogs) that keeps its own space in the flow. Several registrants of one region form a stack (the latest is shown; the previous returns when it unmounts). A pointer drag persists once, on release.
+- Follow-ups (independent review of PR 311): (L1) `show()` of a drawer region while the navigation drawer is open must close the nav drawer or be ignored (W1-S2, with a test); (L3) layout state lives above the sign-in gate, so W1-S2/W1-S6 must reset or key it per user and on sign-out or company change.
 
 ## Known limitations
 - Narrow windows (<48rem) stack the sidebar above the content; Tauri minimum width is 960 px.

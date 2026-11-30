@@ -70,8 +70,14 @@ export interface WorkspaceActions {
   setSize(name: WorkspaceRegionName, size: number): void;
   /** Reset one region (or all) to the default: hidden, expanded, initial size. */
   reset(name?: WorkspaceRegionName): void;
-  /** Registers content for a region; returns the unregister function. Prefer `useWorkspaceRegion`. */
-  register(name: WorkspaceRegionName, spec: RegionSpec): () => void;
+  /**
+   * Registers content for a region. Registrants form a stack per region: the most recent one is shown and, when it is removed, the previous one is
+   * restored. `update` replaces this registrant's content in place (keeps its stack position). Prefer `useWorkspaceRegion`.
+   */
+  register(name: WorkspaceRegionName, spec: RegionSpec): { update(spec: RegionSpec): void; remove(): void };
+  /** Pointer resizing: layout changes are not persisted while a drag is in progress; `endResize` persists the final state once. */
+  beginResize(): void;
+  endResize(): void;
 }
 export interface WorkspaceApi extends WorkspaceActions { layout: WorkspaceLayoutState }
 
@@ -85,13 +91,22 @@ export function WorkspaceLayoutProvider({ storage, children }: { storage?: Works
   });
   /** Most recently shown first: on narrow screens only the latest of secondary/bottom is the open drawer. */
   const [order, setOrder] = useState<WorkspaceRegionName[]>([]);
-  const [specs, setSpecs] = useState<Specs>({});
+  const [stacks, setStacks] = useState<Partial<Record<WorkspaceRegionName, { id: number; spec: RegionSpec }[]>>>({});
+  const nextId = useRef(0);
+  const resizing = useRef(false);
+  const specs = useMemo<Specs>(() => {
+    const out: Specs = {};
+    for (const n of ["secondary", "bottom", "status"] as const) { const st = stacks[n]; if (st && st.length) out[n] = st[st.length - 1]!.spec; }
+    return out;
+  }, [stacks]);
   const storageRef = useRef(storage);
   storageRef.current = storage;
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
 
-  useEffect(() => { try { storageRef.current?.save(layout); } catch { /* persistence is best effort */ } }, [layout]);
+  const persist = useCallback((state: WorkspaceLayoutState) => { try { storageRef.current?.save(state); } catch { /* persistence is best effort */ } }, []);
+  // Saved after every committed change, but not on every pointer move of a drag (the adapter persists once, on release).
+  useEffect(() => { if (!resizing.current) persist(layout); }, [layout, persist]);
 
   const patch = useCallback((name: WorkspaceRegionName, p: Partial<RegionState>) =>
     setLayout((l) => ({ ...l, [name]: { ...l[name], ...p } })), []);
@@ -112,16 +127,17 @@ export function WorkspaceLayoutProvider({ storage, children }: { storage?: Works
         setOrder((o) => (n ? o.filter((x) => x !== n) : []));
       },
       register: (n, spec) => {
-        setSpecs((s) => ({ ...s, [n]: spec }));
-        return () => setSpecs((s) => {
-          if (s[n] !== spec) return s;
-          const rest = { ...s };
-          delete rest[n];
-          return rest;
-        });
+        const id = nextId.current++;
+        setStacks((s) => ({ ...s, [n]: [...(s[n] ?? []), { id, spec }] }));
+        return {
+          update: (next) => setStacks((s) => ({ ...s, [n]: (s[n] ?? []).map((e) => (e.id === id ? { id, spec: next } : e)) })),
+          remove: () => setStacks((s) => ({ ...s, [n]: (s[n] ?? []).filter((e) => e.id !== id) })),
+        };
       },
+      beginResize: () => { resizing.current = true; },
+      endResize: () => { if (resizing.current) { resizing.current = false; persist(layoutRef.current); } },
     };
-  }, [patch]);
+  }, [patch, persist]);
 
   const layoutValue = useMemo(() => ({ layout, order }), [layout, order]);
   return (
@@ -145,7 +161,15 @@ export function useWorkspaceRegion(name: WorkspaceRegionName, spec: RegionSpec):
   const a = useContext(ActionsCtx);
   if (!a) throw new Error("useWorkspaceRegion must be used inside WorkspaceLayoutProvider");
   const { title, content } = spec;
-  useLayoutEffect(() => a.register(name, { title, content }), [a, name, title, content]);
+  const handle = useRef<ReturnType<typeof a.register> | null>(null);
+  useLayoutEffect(() => { // one stack entry per mounted registrant
+    const h = a.register(name, { title, content });
+    handle.current = h;
+    return () => { handle.current = null; h.remove(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- content updates go through `update` below so the stack position is kept
+  }, [a, name]);
+  const first = useRef(true);
+  useLayoutEffect(() => { if (first.current) { first.current = false; return; } handle.current?.update({ title, content }); }, [title, content]);
 }
 
 /** Internal: used by AppShell. Null when no provider is present, so the shell works without a workspace layout. */
