@@ -250,6 +250,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         if (errors.Count > 0) return ConfigResult<CommercialDocumentView>.Invalid(errors);
         var hash = Canonical(input, docType, currency, note, lines);
         var id = Guid.NewGuid();
+        var role = types.RoleOf(docType);
         ConfigResult<Guid> r;
         try { r = await Mutate(companyId, async work =>
         {
@@ -257,10 +258,11 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             if (existing is { } e) throw ReplayOrRefuse(e, hash);
             await RequireBranchAndParty(work, input.BranchId!.Value, input.PartyId!.Value, ct);
             var now = Now;
-            await using (var ins = new NpgsqlCommand($"INSERT INTO {CD.Table} ({CD.Id}, {CD.DocType}, {CD.BranchId}, {CD.PartyId}, {CD.Currency}, {CD.DocumentDate}, {CD.Mode}, {CD.Status}, {CD.Note}, {CD.IdempotencyKey}, {CD.PayloadHash}, {CD.Revision}, {CD.CreatedBy}, {CD.CreatedAtUtc}, {CD.UpdatedAtUtc}, {CDA.LastEditedBy}, {Role.PhysicalRole}) " +
-                "VALUES (@id, @dt, @br, @p, @cur, @d, @m, 1, @note, @key, @h, 1, @by, @now, @now, @by, @role)", work.Connection, work.Transaction))
+            await using (var ins = new NpgsqlCommand($"INSERT INTO {CD.Table} ({CD.Id}, {CD.DocType}, {CD.BranchId}, {CD.PartyId}, {CD.Currency}, {CD.DocumentDate}, {CD.Mode}, {CD.Status}, {CD.Note}, {CD.IdempotencyKey}, {CD.PayloadHash}, {CD.Revision}, {CD.CreatedBy}, {CD.CreatedAtUtc}, {CD.UpdatedAtUtc}, {CDA.LastEditedBy}{(role == PhysicalRole.None ? "" : $", {Role.PhysicalRole}")}) " +
+                $"VALUES (@id, @dt, @br, @p, @cur, @d, @m, 1, @note, @key, @h, 1, @by, @now, @now, @by{(role == PhysicalRole.None ? "" : ", @role")})", work.Connection, work.Transaction))
             {
-                ins.Parameters.Add(new NpgsqlParameter("role", NpgsqlDbType.Smallint) { Value = (short)types.RoleOf(docType) });   // S3h: the role is written ONCE, at creation, from the registry (immutable afterwards, PostgreSQL trigger)
+                // S3h: the role is written ONCE, at creation, from the registry (immutable afterwards, PostgreSQL trigger). A role-0 document keeps the column at its default, so its statement is the one it always was
+                if (role != PhysicalRole.None) ins.Parameters.Add(new NpgsqlParameter("role", NpgsqlDbType.Smallint) { Value = (short)role });
                 ins.Parameters.AddWithValue("id", id); ins.Parameters.AddWithValue("dt", docType); ins.Parameters.AddWithValue("br", input.BranchId!.Value); ins.Parameters.AddWithValue("p", input.PartyId!.Value);
                 ins.Parameters.AddWithValue("cur", currency); ins.Parameters.Add(new NpgsqlParameter("d", NpgsqlDbType.Date) { Value = input.DocumentDate!.Value }); ins.Parameters.AddWithValue("m", (short)input.Mode!.Value);
                 ins.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Varchar) { Value = (object?)note ?? DBNull.Value }); ins.Parameters.AddWithValue("key", key); ins.Parameters.AddWithValue("h", hash);
