@@ -1,0 +1,115 @@
+using System.Text.Json;
+using Hasm.Infrastructure.Preferences;
+
+namespace Hasm.Infrastructure.Tests;
+
+/// <summary>The key registry and the closed mini-schema of the per-user preferences (P1 backend, D-297): pure, no database.</summary>
+public class UserPreferenceRegistryTests
+{
+    private static JsonElement J(string json) => JsonDocument.Parse(json).RootElement;
+    private static bool Valid(string key, string json) => UserPreferenceRegistry.TryGet(key, out var d) && d.Schema.IsValid(J(json));
+
+    [Fact]
+    public void The_registry_lists_exactly_the_approved_keys_with_their_scope_rules()
+    {
+        Assert.Equal(["columns", "favorites", "filters", "focusMode", "language", "statusBar", "widgets"], UserPreferenceRegistry.All.Select(d => d.Key).Order(StringComparer.Ordinal));
+        foreach (var d in UserPreferenceRegistry.All)
+        {
+            Assert.Matches("^[a-z][A-Za-z0-9]{0,63}$", d.Key);                       // the table's CHECK
+            Assert.InRange(d.MaxBytes, 1, 16384);                                    // never above the table's CHECK
+            Assert.False(d.RequiresCompany && !d.AllowsCompany);
+            Assert.False(d.RequiresScreen && !d.AllowsScreen);
+        }
+        Assert.False(UserPreferenceRegistry.TryGet("nope", out _));
+        Assert.False(UserPreferenceRegistry.TryGet(null, out _));
+        Assert.False(UserPreferenceRegistry.TryGet("Language", out _));
+    }
+
+    [Fact]
+    public void Scope_rules_are_enforced_per_key()
+    {
+        var company = Guid.NewGuid();
+        UserPreferenceRegistry.TryGet("language", out var language);
+        UserPreferenceRegistry.TryGet("columns", out var columns);
+        UserPreferenceRegistry.TryGet("favorites", out var favorites);
+        Assert.True(UserPreferenceRegistry.ScopeFits(language, null, ""));
+        Assert.False(UserPreferenceRegistry.ScopeFits(language, company, ""));
+        Assert.False(UserPreferenceRegistry.ScopeFits(language, null, "items.list"));
+        Assert.False(UserPreferenceRegistry.ScopeFits(columns, null, ""));
+        Assert.True(UserPreferenceRegistry.ScopeFits(columns, null, "items.list"));
+        Assert.True(UserPreferenceRegistry.ScopeFits(columns, company, "items.list"));
+        Assert.False(UserPreferenceRegistry.ScopeFits(columns, Guid.Empty, "items.list"));
+        Assert.False(UserPreferenceRegistry.ScopeFits(columns, null, "Items List"));
+        Assert.False(UserPreferenceRegistry.ScopeFits(columns, null, new string('a', 65)));
+        Assert.True(UserPreferenceRegistry.ScopeFits(favorites, null, ""));
+        Assert.True(UserPreferenceRegistry.ScopeFits(favorites, company, ""));
+        Assert.False(UserPreferenceRegistry.ScopeFits(favorites, company, "items.list"));
+    }
+
+    [Theory]
+    [InlineData("language", "\"ar\"", true)]
+    [InlineData("language", "\"en\"", true)]
+    [InlineData("language", "\"AR\"", false)]
+    [InlineData("language", "{}", false)]
+    [InlineData("focusMode", "false", true)]
+    [InlineData("focusMode", "0", false)]
+    [InlineData("statusBar", """{"visible":true}""", true)]
+    [InlineData("statusBar", """{"visible":"yes"}""", false)]
+    [InlineData("columns", "{}", true)]
+    [InlineData("columns", """{"visible":["code","name"],"order":["name","code"],"widths":{"code":120,"name":300}}""", true)]
+    [InlineData("columns", """{"visible":["code","code"]}""", false)]
+    [InlineData("columns", """{"widths":{"code":23}}""", false)]
+    [InlineData("columns", """{"widths":{"code":2001}}""", false)]
+    [InlineData("columns", """{"widths":{"code":"wide"}}""", false)]
+    [InlineData("columns", """{"visible":"code"}""", false)]
+    [InlineData("filters", """{"values":{"state":"active","n":3,"b":false,"z":null},"sortBy":"code","sortDir":"asc"}""", true)]
+    [InlineData("filters", """{"values":{"a":[1]}}""", false)]
+    [InlineData("filters", """{"sortDir":"up"}""", false)]
+    [InlineData("favorites", """{"items":[{"kind":"item","id":"42"},{"kind":"report","id":"trial-balance"}]}""", true)]
+    [InlineData("favorites", """{"items":[{"kind":"item"}]}""", false)]
+    [InlineData("favorites", """{"items":[{"kind":"item","id":"1","note":"secret"}]}""", false)]
+    [InlineData("favorites", """{}""", false)]
+    [InlineData("widgets", """{"items":[{"id":"cash","visible":true,"order":0}]}""", true)]
+    [InlineData("widgets", """{"items":[{"id":"cash","visible":true}]}""", false)]
+    public void Values_are_validated_against_the_closed_schema_of_their_key(string key, string json, bool valid) => Assert.Equal(valid, Valid(key, json));
+
+    [Fact]
+    public void Duplicate_property_names_control_characters_and_oversized_collections_are_refused()
+    {
+        Assert.False(Valid("statusBar", """{"visible":true,"visible":false}"""));
+        Assert.False(Valid("filters", "{\"values\":{\"q\":\"a\\u0000b\"}}"));
+        Assert.False(Valid("filters", "{\"values\":{\"q\":\"" + new string('x', 65) + "\"}}"));
+        Assert.True(Valid("filters", "{\"values\":{\"q\":\"" + new string('x', 64) + "\"}}"));
+        var many = string.Join(",", Enumerable.Range(0, 33).Select(i => $"\"k{i}\":1"));
+        Assert.False(Valid("filters", "{\"values\":{" + many + "}}"));
+        var cols = string.Join(",", Enumerable.Range(0, 101).Select(i => $"\"c{i}\""));
+        Assert.False(Valid("columns", "{\"visible\":[" + cols + "]}"));
+        var items = string.Join(",", Enumerable.Range(0, 101).Select(i => $"{{\"kind\":\"item\",\"id\":\"{i}\"}}"));
+        Assert.False(Valid("favorites", "{\"items\":[" + items + "]}"));
+    }
+
+    [Fact]
+    public void The_largest_valid_value_of_every_key_fits_its_byte_limit()
+    {
+        string Ids(int n, string prefix) => string.Join(",", Enumerable.Range(0, n).Select(i => "\"" + prefix + new string('a', 40) + i + "\""));
+        var widths = string.Join(",", Enumerable.Range(0, 100).Select(i => "\"" + new string('w', 40) + i + "\":2000"));
+        var filters = string.Join(",", Enumerable.Range(0, 32).Select(i => "\"" + new string('f', 40) + i + "\":\"" + new string('v', 64) + "\""));
+        var favorites = string.Join(",", Enumerable.Range(0, 100).Select(_ => "{\"kind\":\"" + new string('k', 32) + "\",\"id\":\"" + new string('i', 64) + "\"}"));
+        var widgets = string.Join(",", Enumerable.Range(0, 50).Select(_ => "{\"id\":\"" + new string('w', 64) + "\",\"visible\":true,\"order\":999}"));
+        var samples = new Dictionary<string, string>
+        {
+            ["columns"] = "{\"visible\":[" + Ids(100, "v") + "],\"order\":[" + Ids(100, "o") + "],\"widths\":{" + widths + "}}",
+            ["filters"] = "{\"values\":{" + filters + "},\"sortBy\":\"" + new string('s', 64) + "\",\"sortDir\":\"desc\"}",
+            ["favorites"] = "{\"items\":[" + favorites + "]}",
+            ["widgets"] = "{\"items\":[" + widgets + "]}",
+        };
+        foreach (var (key, json) in samples)
+        {
+            Assert.True(Valid(key, json), key);
+            UserPreferenceRegistry.TryGet(key, out var d);
+            var bytes = System.Text.Encoding.UTF8.GetByteCount(System.Text.Json.Nodes.JsonNode.Parse(json)!.ToJsonString());
+            Assert.True(bytes <= d.MaxBytes, $"{key}: {bytes} > {d.MaxBytes}");   // the byte limit never refuses a value the schema allows
+            Assert.InRange(d.MaxBytes, 1, 16384);
+        }
+    }
+}
