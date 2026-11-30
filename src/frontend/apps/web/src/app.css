@@ -349,6 +349,15 @@ button.link:hover:not(:disabled) { background: none; }
 .jrn-grid tfoot th:first-child { position: static; border-inline-end: 0; background: transparent; }
 .jrn-grid-wrap:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 2px; }
 
+/* ---- Fiscal years and periods (QA-15): collapsible year sections, jump list, compact period tables. ---- */
+.fiscal-toggle { background: none; border: 0; padding: 0; font: inherit; font-weight: var(--weight-bold); color: inherit; cursor: pointer; text-align: start; }
+.fiscal-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.fiscal-jump ul { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; padding: 0; margin-block: var(--space-2); }
+.fiscal-legend { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: 0; }
+.fiscal-legend dt { font-weight: var(--weight-bold); }
+.fiscal-legend dd { margin: 0; }
+.fiscal-periods th, .fiscal-periods td { padding-block: var(--space-1); }
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 
