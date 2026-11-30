@@ -5,6 +5,9 @@ import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
 import { addDecimal, isDecimal, localName, toLatinDigits, useRunner, OPEN_JOURNAL_KEY } from "../ledgerCommon";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
+import { formatDateTime } from "../format";
+import { journalEventDetail } from "../journalEventDetail";
+import { useDisplayFormat } from "../useDisplayFormat";
 
 /**
  * Journal entries (Phase 3.2B S5). The whole workflow lives on the server and in PostgreSQL: balance in base currency, approvals for exactly this revision, separation of duties,
@@ -84,8 +87,9 @@ function Prompt({ title, label, confirm, required, kind, onConfirm, onCancel }: 
 }
 
 function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: string | null; adjustsId: string | null; lookups: Lookups; can: JournalListResponse["can"]; onBack: () => void; onOpen: (id: string) => void }) {
-  const { t, locale } = useI18n();
+  const { t, tp, locale } = useI18n();
   const auth = useAuth();
+  const { format } = useDisplayFormat(); // business time zone and company date format (QA-12); display only
   const tRef = useRef(t);
   tRef.current = t;
   const base = lookups.baseCurrency;
@@ -278,12 +282,12 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
         onConfirm={(v) => { setPrompt(null); void step((e) => auth.api.decideJournalEntry(e.entry.id, false, v, e.entry.revision), t("jrn.decision_recorded")); }} />}
       {entry && entry.approvals.length > 0 && (
         <Card title={t("jrn.approvals")}>
-          <ul data-testid="jrn-approvals">{entry.approvals.map((a) => <li key={a.id}>{a.approved ? t("jrn.approved_by") : t("jrn.rejected_by")} <bdi>{a.approver.slice(0, 8)}</bdi> — r{a.documentRevision} — {new Date(a.decidedAtUtc).toLocaleString()}{a.comment ? ` — ${a.comment}` : ""}</li>)}</ul>
+          <ul data-testid="jrn-approvals">{entry.approvals.map((a) => <li key={a.id}>{a.approved ? t("jrn.approved_by") : t("jrn.rejected_by")} <bdi>{a.approver.slice(0, 8)}</bdi> — r{a.documentRevision} — <bdi dir="ltr">{formatDateTime(a.decidedAtUtc, format)}</bdi>{a.comment ? ` — ${a.comment}` : ""}</li>)}</ul>
         </Card>
       )}
       {entry && (
         <Card title={t("jrn.history")}>
-          <ul data-testid="jrn-events">{entry.events.map((ev) => <li key={ev.id}>{t(`jrn.event.${ev.kind}`)} — {new Date(ev.atUtc).toLocaleString()}{ev.detail ? ` — ${ev.detail}` : ""}</li>)}</ul>
+          <ul data-testid="jrn-events">{entry.events.map((ev) => <li key={ev.id}>{t(`jrn.event.${ev.kind}`)} — <bdi dir="ltr">{formatDateTime(ev.atUtc, format)}</bdi>{ev.detail ? ` — ${journalEventDetail(ev.kind, ev.detail, t, tp)}` : ""}</li>)}</ul>
         </Card>
       )}
     </>
