@@ -135,8 +135,12 @@ public sealed class AuditTrail
             var current = (string)(await xid.ExecuteScalarAsync(ct))!;
             if (state.Xid != current) { state.Streams.Clear(); state.Xid = current; }                // a recycled transaction object from an earlier transaction: forget its state
         }
-        var firstTouch = state.Streams.Add(stream.Key);
-        if (firstTouch) await EnsureHeadIsSoundAndAnchoredAsync(svc, stream.Key, head, ct);     // committed state only
+        if (!state.Streams.Contains(stream.Key))
+        {
+            await svc.Checkpoints.EnsureWritableAsync(stream.Key, ct);          // QA-01: do not write an event whose head is not expected to be anchorable (broad ACL, unwritable directory)
+            await EnsureHeadIsSoundAndAnchoredAsync(svc, stream.Key, head, ct);     // committed state only
+            state.Streams.Add(stream.Key);                                       // marked touched only after every first-touch check passed
+        }
 
         var detail = data.Detail is { Length: > AuditEventData.MaxDetailLength } d ? d[..(AuditEventData.MaxDetailLength - 3)] + "..." : data.Detail;
         var unsealed = new AuditRecord(stream.Key, (head?.Seq ?? 0) + 1, Guid.NewGuid(), AuditCanonical.ToMicros(occurredAt), data.EventType, stream.CompanyId,
@@ -172,6 +176,16 @@ public sealed class AuditTrail
     /// </summary>
     public async Task CommitAsync(NpgsqlTransaction tx, IEnumerable<AuditReceipt> receipts, CancellationToken ct = default)
     {
+        // L-3 of PR 256: COMMIT of an aborted transaction is a silent ROLLBACK in PostgreSQL; refuse it (and anchor nothing) instead of reporting success for events that were never stored
+        try
+        {
+            await using var probe = new NpgsqlCommand("SELECT 1", tx.Connection, tx);
+            await probe.ExecuteNonQueryAsync(ct);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InFailedSqlTransaction)
+        {
+            throw new AuditIntegrityException("audit_state_unknown", "The transaction was aborted before the commit, so it was rolled back; nothing was committed or anchored.");
+        }
         await tx.CommitAsync(ct);
         foreach (var latest in receipts.GroupBy(r => r.StreamKey).Select(g => g.MaxBy(r => r.Seq)!))
         {

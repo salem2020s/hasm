@@ -21,6 +21,7 @@ public class EndpointAuthorizationInventoryTests(WebApplicationFactory<Program> 
     private static readonly Dictionary<string, string> AnonymousAllowlist = new(StringComparer.OrdinalIgnoreCase)
     {
         ["GET /api/v1/health"] = "Program.cs: liveness probe returning only status, service name and version",
+        ["GET /api/v1/health/ready"] = "Program.cs: readiness probe (QA-05) returning only ready or database_unavailable, no connection detail",
         ["POST /api/v1/auth/login"] = "AuthEndpoints: credentials are the authentication; throttled and body-limited",
         ["POST /api/v1/auth/mfa/enrol/begin"] = "AuthEndpoints: the enrol challenge plus the one-time enrolment code (or a live session plus a password re-confirmation) are the credentials; throttled, budgeted and body-limited",
         ["POST /api/v1/auth/mfa/enrol/confirm"] = "AuthEndpoints: the enrol challenge (or a live session) plus the TOTP code of the pending secret; throttled, budgeted and body-limited",

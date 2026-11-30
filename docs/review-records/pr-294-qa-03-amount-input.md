@@ -1,0 +1,18 @@
+# Independent review record
+
+* **Pull request:** #294
+* **Head SHA reviewed (full 40 characters):** 64d36f9a0eb26e0a75028c68e03982c373e5c93c
+* **Reviewer context:** separate agent (subagent session, not the author's context); model family Claude Opus; prompt: adversarial accounting-data-entry correctness review of the FULL diff vs origin/main (amount parsing/formatting, totals, payload vs backend contract, negatives, AR/EN messages, a11y/RTL, D-276 ambiguity risk), then re-review of the fix commit(s) since 08929962df7fbbda10a02ff4e82bacc336a64274 plus the full diff again
+* **Scope read:** full diff `git diff origin/main...origin/feature/qa-03-amount-input` (6 files: docs/DECISIONS.md D-276, apps/web/src/amountInput.ts, amountInput.test.ts, ledger.test.tsx, messages.ledger.ts, pages/Journal.tsx) and the delta 08929962..64d36f9a; context: ledgerCommon.tsx addDecimal/compareDecimal; backend Ledger/JournalService.cs line validation (deb/cre < 0 refused, one side only, `deb + cre > 999_999_999_999_999m` out_of_range, scale <= currency minor units)
+* **Checks run (commands and results):** clean detached worktree at 64d36f9a, `npm ci` ok; `npm run typecheck` exit 0; `npm test` web 1323 passed (was 1314; +9 new cases), other workspaces 98 and 53 passed; `npm run build` exit 0; main's copy of `ci-guard.js --base origin/main` no weakening; `node --test tools/verify/tests/*.test.js` 60 pass 0 fail; `check-docs.js` passed; `scan-secrets.js` passed. Previous round (08929962): same checks green plus an ad-hoc parseAmount probe of 27 adversarial inputs.
+* **Findings:** 0 Critical, 0 High; round-1 Mediums M1, M2 fixed in 64d36f9a; Lows L1, L3 fixed, L2 and new L4 accepted with follow-up. Details:
+  * Medium M1 (round 1): any `\s` between digits was a grouping mark (`"12\t345"` -> 12345). FIXED in 64d36f9a: only U+0020, U+00A0, U+202F, U+2009 group or are stripped at the ends; tab, newline, U+2028, U+3000 refused as invalid inside and at the ends; tests added for each.
+  * Medium M2 (round 1): residual risk of `1,500` typed by a decimal-comma user read as 1500 not recorded. FIXED in 64d36f9a: D-276 now states the RESIDUAL RISK, mitigations (grouped display on blur, 4-decimal totals, server balance check) and the remedy (future company decimal-separator setting); `1,5` / `1,50` remain refused.
+  * Low L1: client allowed 16 integer digits. FIXED: default 15, matching the authoritative backend limit `999_999_999_999_999m` in JournalService (verified; the limit is the service validation, the canonical numeric(20,4) used elsewhere is wider so no DB truncation risk); AR/EN too_large messages now state the limit; tests for 15 accepted and 16 refused.
+  * Low L2 (accepted, follow-up): precision message says 4 while the server enforces the currency minor units (JOD 3, USD 2); server refuses, never rounds; pass minor units as maxFraction later.
+  * Low L3: FIXED: inputs with invalid text get `aria-describedby="jrn-problems"`.
+  * Low L4 (new, accepted, follow-up): `jrn-problems` shows only the FIRST line problem, so an invalid field on line 2 can be described by line 1's message; refusal and save blocking are unaffected.
+  * Regression check of the delta: ends trimming now strips only the four space kinds (bidi marks still removed first), so pasted values with surrounding tab/newline are refused rather than read (safe direction); no other behaviour changed; payload, totals (scaled BigInt) and negative refusal unchanged and still correct.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** Tauri compilation/build check and hosted GitHub Actions on 64d36f9a (not run by this reviewer); real-browser paste behaviour (jsdom only).
+* **Verdict:** approve

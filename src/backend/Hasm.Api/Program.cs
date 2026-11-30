@@ -12,7 +12,22 @@ var builder = WebApplication.CreateBuilder(args);
 var reverseProxy = ReverseProxyOptions.FromConfiguration(builder.Configuration);
 
 // Allowed browser/desktop origins come from configuration (Cors:AllowedOrigins); none are hardcoded.
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+var corsSection = builder.Configuration.GetSection("Cors:AllowedOrigins");
+// A single scalar value (e.g. "a,b" in Cors__AllowedOrigins) would bind to an empty list and silently disable CORS: refuse it loudly.
+if (!string.IsNullOrEmpty(corsSection.Value))   // an empty value is how an empty JSON array ([]) is represented
+    throw new InvalidOperationException("Cors:AllowedOrigins must be a list (Cors__AllowedOrigins__0, Cors__AllowedOrigins__1, ...), not a single or comma-separated value.");
+var allowedOrigins = corsSection.Get<string[]>() ?? [];
+// Fail closed: every entry must equal its own canonical form scheme://host[:port] (http/https, lower case, no whitespace, path, query,
+// fragment, userinfo, wildcard, trailing dot or explicit default port), otherwise the process stops.
+foreach (var origin in allowedOrigins)
+{
+    var valid = Uri.TryCreate(origin, UriKind.Absolute, out var u)
+        && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps)
+        && !u.Host.EndsWith('.')
+        && origin == $"{u.Scheme}://{u.Host}{(u.IsDefaultPort ? "" : ":" + u.Port)}";
+    if (!valid)
+        throw new InvalidOperationException("Cors:AllowedOrigins must contain only exact origins such as https://host:port (lower case, no default port, trailing dot, path, wildcard or whitespace).");
+}
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
     {
@@ -24,6 +39,7 @@ builder.Services.AddCors(options =>
     }));
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ReadinessService>(sp => new ReadinessService(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ILogger<ReadinessService>>(), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHasmAudit(builder.Configuration);
 builder.Services.AddHasmAuthentication(builder.Configuration);
 builder.Services.AddHasmAccess(builder.Configuration);
@@ -81,6 +97,15 @@ app.MapGet("/api/v1/health", () => Results.Ok(new
     service = "hasm-api",
     version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0",
 }));
+
+// Readiness (QA-05): unlike /health (liveness, unchanged) this says whether the system database can be reached, so a "healthy" process that cannot sign anyone in is visible. Anonymous, coarse, no internals.
+app.MapGet("/api/v1/health/ready", async (ReadinessService readiness, HttpContext http) =>
+{
+    var result = await readiness.CheckAsync();   // cached for 3 s and single-flight: an anonymous flood cannot open database connections
+    http.Response.Headers.CacheControl = "no-store";
+    if (!result.IsReady && result.Transient) http.Response.Headers.RetryAfter = "5";
+    return Results.Json(new { status = result.State, service = "hasm-api" }, statusCode: result.IsReady ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+});
 
 app.MapAuthEndpoints();
 app.MapAccessEndpoints();

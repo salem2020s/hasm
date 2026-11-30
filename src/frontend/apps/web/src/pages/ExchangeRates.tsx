@@ -5,6 +5,8 @@ import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
 import { isDecimal, localName, toLatinDigits, useRunner } from "../ledgerCommon";
 import { useReportUnsaved } from "../unsaved";
+import { formatDateTime } from "../format";
+import { useDisplayFormat } from "../useDisplayFormat";
 
 /**
  * Exchange rates (Phase 3.2B S2). A rate is the number of BASE-currency units for ONE unit of the foreign currency. Rates are entered manually, are append-only (a correction is
@@ -102,6 +104,7 @@ function RoundingSettings() {
 
 export function ExchangeRatesPage() {
   const { t } = useI18n();
+  const { format } = useDisplayFormat();
   const tRef = useRef(t);
   tRef.current = t;
   const auth = useAuth();
@@ -145,6 +148,7 @@ export function ExchangeRatesPage() {
       {data.can.create && data.currencies.length > 0 && <RateForm overview={data} onSaved={load} />}
       {auth.can("company.ledgersettings.view") && <RoundingSettings />}
       <Card title={t("fx.history")}>
+        <p className="hint" data-testid="time-zone-note">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
         <Field id="fx-filter" label={t("fx.filter_currency")}>
           {(a) => <select {...a} value={filter} onChange={(e) => setFilter(e.target.value)}><option value="">{t("common.all")}</option>{data.currencies.map((c) => <option key={c.currencyCode} value={c.currencyCode}>{c.currencyCode}</option>)}</select>}
         </Field>
@@ -154,7 +158,7 @@ export function ExchangeRatesPage() {
             {history.map((r) => (
               <tr key={r.id}>
                 <td><bdi dir="ltr">{r.currencyCode}</bdi></td><td><bdi dir="ltr">{r.rate}</bdi></td><td>{r.validFrom}</td>
-                <td>{new Date(r.enteredAtUtc).toLocaleString()}</td><td>{r.note ?? ""}</td>
+                <td><bdi dir="ltr">{formatDateTime(r.enteredAtUtc, format)}</bdi></td><td>{r.note ?? ""}</td>
               </tr>
             ))}
             {history.length === 0 && <tr><td colSpan={5}>{t("fx.history_empty")}</td></tr>}

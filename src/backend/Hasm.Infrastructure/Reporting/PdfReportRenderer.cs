@@ -31,13 +31,16 @@ public static class BidiRuns
         return T.Neutral;
     }
 
-    private static bool IsNumberSeparator(char c) => c is '.' or ',' or ':' or '/' or '-' or '+' or '%' or '٫' or '٬';
+    private static bool IsNumberSeparator(char c) => c is '.' or ',' or ':' or '/' or '-' or '\u2212' or '+' or '%' or '٫' or '٬';
 
     public static IReadOnlyList<TextRun> Split(string text, bool paragraphRtl)
     {
         if (text.Length == 0) return [];
         var types = new T[text.Length];
         for (var i = 0; i < text.Length; i++) types[i] = Classify(text[i]);
+        // a sign (hyphen-minus, U+2212, plus) directly before a digit belongs to the number, so a negative amount is never split from its sign
+        for (var i = 0; i < text.Length - 1; i++)
+            if (types[i] == T.Neutral && (text[i] is '-' or '\u2212' or '+') && types[i + 1] == T.EN && (i == 0 || types[i - 1] != T.EN)) types[i] = T.EN;
         // a separator between two digits of the same kind belongs to the number
         for (var i = 1; i < text.Length - 1; i++)
             if (types[i] == T.Neutral && IsNumberSeparator(text[i]) && types[i - 1] == types[i + 1] && types[i - 1] is T.EN or T.AN) types[i] = types[i - 1];
@@ -100,16 +103,30 @@ public sealed class PdfReportRenderer : IReportRenderer
     private const float Margin = 36, BodySize = 9, TitleSize = 14, MetaSize = 9.5f, FooterSize = 8, Pad = 3;
     private static readonly SKColor HeaderFill = new(0xD9, 0xE1, 0xF2), TotalFill = new(0xF2, 0xF2, 0xF2), Ink = SKColors.Black, Warning = new(0x9C, 0x1C, 0x1C);
 
-    public static string FormatValue(object? v, ReportColumnType type, bool ar) => v switch
+    /// <summary>The printed minus sign: a real U+2212 (present in the embedded Latin face), never the hyphen-minus that looks like a dash or is lost in right-to-left text.</summary>
+    public const char Minus = '\u2212';
+
+    private static string Signed(string invariant) => invariant.Length > 0 && invariant[0] == '-' ? Minus + invariant[1..] : invariant;
+
+    /// <summary>Groups thousands and shows at least <paramref name="minDecimals"/> decimals (the currency's minor units) but never fewer than the value needs: a stored amount is never rounded for display.</summary>
+    public static string FormatMoney(decimal d, int minDecimals)
+    {
+        var scale = (decimal.GetBits(XlsxReportRenderer.Canonical(d))[3] >> 16) & 0xFF;
+        var places = Math.Max(Math.Clamp(minDecimals, 0, 6), scale);
+        return Signed(d.ToString(places == 0 ? "#,##0" : "#,##0." + new string('0', places), CultureInfo.InvariantCulture));
+    }
+
+    public static string FormatValue(object? v, ReportColumnType type, bool ar, int minDecimals = 2) => v switch
     {
         null => "",
+        LocalizedText t => t.For(ar),
         decimal d => type switch
         {
-            ReportColumnType.Rate => d.ToString("0.0000000000", CultureInfo.InvariantCulture), ReportColumnType.Percent => d.ToString("0.00", CultureInfo.InvariantCulture),
-            ReportColumnType.Integer => d.ToString("0", CultureInfo.InvariantCulture), _ => XlsxReportRenderer.Canonical(d) is var c && c == Math.Truncate(c) ? c.ToString("#,##0.0000", CultureInfo.InvariantCulture) : d.ToString("#,##0.0000", CultureInfo.InvariantCulture),
+            ReportColumnType.Rate => Signed(d.ToString("0.0000000000", CultureInfo.InvariantCulture)), ReportColumnType.Percent => Signed(d.ToString("0.00", CultureInfo.InvariantCulture)),
+            ReportColumnType.Integer => Signed(d.ToString("0", CultureInfo.InvariantCulture)), _ => FormatMoney(d, minDecimals),
         },
-        long l => l.ToString(CultureInfo.InvariantCulture),
-        int i => i.ToString(CultureInfo.InvariantCulture),
+        long l => Signed(l.ToString(CultureInfo.InvariantCulture)),
+        int i => Signed(i.ToString(CultureInfo.InvariantCulture)),
         DateOnly d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         bool b => b ? (ar ? "نعم" : "Yes") : (ar ? "لا" : "No"),
         _ => (Convert.ToString(v, CultureInfo.InvariantCulture) ?? "").Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' '),
@@ -131,10 +148,13 @@ public sealed class PdfReportRenderer : IReportRenderer
 
         private static string ForShaping(TextRun r) => r.Kind == RunKind.ArabicDigits ? new string(r.Text.Reverse().ToArray()) : r.Text;      // digits read left to right: feed them reversed to the right-to-left shaper
 
-        public float Measure(string text, bool bold, float size)
+        /// <summary>Numbers are one left-to-right run (an isolate) whatever the paragraph direction, so their sign and separators never move.</summary>
+        private IReadOnlyList<TextRun> Runs(string text, bool numeric) => numeric ? (text.Length == 0 ? [] : [new TextRun(text, RunKind.Ltr)]) : BidiRuns.Split(text, rtl);
+
+        public float Measure(string text, bool bold, float size, bool numeric = false)
         {
             float total = 0;
-            foreach (var run in BidiRuns.Split(text, rtl))
+            foreach (var run in Runs(text, numeric))
             {
                 var font = Font(run.Kind, bold, size);
                 total += Shaper(font.Typeface!).Shape(ForShaping(run), font).Width;
@@ -143,10 +163,10 @@ public sealed class PdfReportRenderer : IReportRenderer
         }
 
         /// <summary>Draws a line starting at <paramref name="x"/> (its left edge) on the baseline <paramref name="y"/>.</summary>
-        public void Draw(SKCanvas canvas, string text, float x, float y, bool bold, float size, SKColor color)
+        public void Draw(SKCanvas canvas, string text, float x, float y, bool bold, float size, SKColor color, bool numeric = false)
         {
             using var paint = new SKPaint { Color = color, IsAntialias = true };
-            foreach (var run in BidiRuns.Split(text, rtl))
+            foreach (var run in Runs(text, numeric))
             {
                 var font = Font(run.Kind, bold, size);
                 var shaper = Shaper(font.Typeface!);
@@ -198,6 +218,19 @@ public sealed class PdfReportRenderer : IReportRenderer
         pdf.Close();
     }
 
+    private static readonly Lazy<SKBitmap?> BrandMark = new(() =>
+    {
+        try
+        {
+            var assembly = typeof(PdfReportRenderer).Assembly;
+            var name = assembly.GetManifestResourceNames().SingleOrDefault(n => n.EndsWith("hasm-mark.png", StringComparison.Ordinal));
+            if (name is null) return null;
+            using var s = assembly.GetManifestResourceStream(name)!;
+            return SKBitmap.Decode(s);
+        }
+        catch (Exception) { return null; }
+    });
+
     private sealed class PdfSink(SKDocument pdf) : IPageSink { public SKCanvas Begin(float w, float h) => pdf.BeginPage(w, h); public void End() => pdf.EndPage(); }
 
     /// <summary>The same layout drawn onto bitmaps (one per page), for tests and visual review.</summary>
@@ -244,6 +277,12 @@ public sealed class PdfReportRenderer : IReportRenderer
             var start = ar ? pageW - Margin - painter.Measure(title, false, FooterSize) : Margin;
             painter.Draw(canvas, title, start, pageH - Margin / 2, false, FooterSize, SKColors.Gray);
         }
+        void DrawBrand(SKCanvas c, float top)
+        {
+            var mark = BrandMark.Value; if (mark is null) return;
+            const float h = 34; var w = h * mark.Width / mark.Height;
+            using var img = SKImage.FromBitmap(mark); c.DrawImage(img, new SKRect(ar ? Margin : pageW - Margin - w, top, (ar ? Margin : pageW - Margin - w) + w, top + h), new SKSamplingOptions(SKCubicResampler.Mitchell), new SKPaint { IsAntialias = true });
+        }
         float StartX(float cellLeft, float cellW, float textW, bool numeric) => numeric ? cellLeft + cellW - Pad - textW : ar ? cellLeft + cellW - Pad - textW : cellLeft + Pad;
         void ColumnHeader()
         {
@@ -273,10 +312,13 @@ public sealed class PdfReportRenderer : IReportRenderer
         }
 
         Start();
-        if (doc.CompanyName is { } company) Paragraph(company, true, MetaSize, Ink, 0);
+        var headerTop = y;
+        if (doc.CompanyName is { } company) Paragraph(company, true, TitleSize - 1, Ink, 0);
         Paragraph(title, true, TitleSize, Ink, 2);
-        foreach (var h in doc.Header) Paragraph($"{(ar ? h.LabelAr : h.LabelEn)}: {h.Value}", false, MetaSize, Ink, 0);
+        foreach (var h in doc.Header) Paragraph($"{(ar ? h.LabelAr : h.LabelEn)}: {h.ValueFor(ar)}", false, MetaSize, Ink, 0);
+        if (canvas is not null) DrawBrand(canvas, headerTop);
         y += 6;
+        foreach (var n in doc.Notices.Where(n => n.Code.StartsWith("incomplete", StringComparison.Ordinal))) Paragraph(ar ? n.TextAr : n.TextEn, true, BodySize, Warning, 4);
         ColumnHeader();
 
         await foreach (var row in doc.Rows(ct).WithCancellation(ct))
@@ -286,7 +328,7 @@ public sealed class PdfReportRenderer : IReportRenderer
             for (var c = 0; c < cols.Count; c++)
             {
                 var type = cols[c].Type; var numeric = type is ReportColumnType.Money or ReportColumnType.Integer or ReportColumnType.Percent or ReportColumnType.Rate;
-                var text = FormatValue(row.Cells[columns[c]], type, ar);
+                var text = FormatValue(row.Cells[columns[c]], type, ar, doc.AmountDecimals);
                 var indent = c == 0 || type == ReportColumnType.Text ? Math.Min(row.Level, 4) * 8f : 0;
                 var lines = numeric ? [text] : painter.Wrap(text, Math.Max(10, widths[c] - 2 * Pad - indent), bold, BodySize);
                 cells.Add(lines); maxLines = Math.Max(maxLines, lines.Count);
@@ -310,11 +352,12 @@ public sealed class PdfReportRenderer : IReportRenderer
                     for (var k = 0; k < cells[c].Count; k++)
                     {
                         var t = cells[c][k]; if (t.Length == 0) continue;
-                        var w = painter.Measure(t, bold, BodySize);
+                        var w = painter.Measure(t, bold, BodySize, numeric);
                         var x = StartX(Left(c), widths[c], w, numeric) + (numeric ? 0 : ar ? -indent : indent);
-                        painter.Draw(canvas, t, x, y + lineH * (k + 1) - 1, bold, BodySize, Ink);
+                        painter.Draw(canvas, t, x, y + lineH * (k + 1) - 1, bold, BodySize, Ink, numeric);
                     }
                 }
+                using var hair = new SKPaint { Color = new SKColor(0xD0, 0xD0, 0xD0), StrokeWidth = 0.4f, Style = SKPaintStyle.Stroke }; canvas.DrawLine(Margin, y + rowH, pageW - Margin, y + rowH, hair);
             }
             y += rowH;
         }
