@@ -3,8 +3,8 @@
   "updatedAt": "2026-11-30",
   "main": {
     "verifiedHead": null,
-    "head": "120d5337dd97cdae115a5202fc80df3dd9ab3140",
-    "note": "End of session 2026-11-30 (19:50Z): main = 120d5337 (PR 288). See docs/RESTART-HANDOFF.md section END OF SESSION 2026-11-30 (authoritative). Migrations system 0043 / company 0047 (next free 0044 / 0048); D-303 used, next free D-304; registry title 2086.",
+    "head": "0a5ddfc739d5006fed81b95792113f605126787a",
+    "note": "End of session 2026-11-30 (19:50Z): main = 0a5ddfc7 (PR 333; final Windows package run 46500916061 delivered). See docs/RESTART-HANDOFF.md section END OF SESSION 2026-11-30 (authoritative). Migrations system 0043 / company 0047 (next free 0044 / 0048); D-303 used, next free D-304; registry title 2086.",
     "latestVerifiedGreenBackend": "31999168 (Backend success); a5c0204a Frontend/Desktop/Verification success, Backend in progress at writing"
   },
   "baseline": {
