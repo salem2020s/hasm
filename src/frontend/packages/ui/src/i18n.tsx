@@ -13,6 +13,8 @@ interface I18nValue {
   direction: Direction;
   setLocale: (locale: Locale) => void;
   t: (key: string, params?: Record<string, string | number>) => string;
+  /** Plural-aware message: picks `<key>.<category>` (zero, one, two, few, many, other by the CLDR rules of the current language), falling back to `<key>.other`; `{count}` is always available. */
+  tp: (key: string, count: number, params?: Record<string, string | number>) => string;
 }
 
 const I18nContext = createContext<I18nValue | null>(null);
@@ -52,7 +54,16 @@ export function I18nProvider({ catalog, defaultLocale = "ar", children }: {
   }, []);
 
   const value = useMemo<I18nValue>(
-    () => ({ locale, direction, setLocale, t: (key, params) => interpolate(catalog[locale][key] ?? catalog.en[key] ?? key, params) }),
+    () => {
+      const t: I18nValue["t"] = (key, params) => interpolate(catalog[locale][key] ?? catalog.en[key] ?? key, params);
+      const rules = new Intl.PluralRules(locale);
+      const tp: I18nValue["tp"] = (key, count, params) => {
+        const specific = `${key}.${rules.select(count)}`;
+        const found = catalog[locale][specific] !== undefined || catalog.en[specific] !== undefined;
+        return t(found ? specific : `${key}.other`, { count, ...params });
+      };
+      return { locale, direction, setLocale, t, tp };
+    },
     [locale, direction, setLocale, catalog],
   );
 

@@ -1,6 +1,6 @@
 import { ApiError } from "@hasm/api-client";
 import { useI18n } from "@hasm/ui";
-import { createContext, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 export type BannerKind = "error" | "success" | "warning" | "info";
 
@@ -140,4 +140,17 @@ export function fieldErrors(t: (k: string) => string, e: unknown, scope?: string
     out[f.field] = scoped && t(scoped) !== scoped ? t(scoped) : t(key) === key ? t("field.invalid") : t(key);
   }
   return out;
+}
+
+/**
+ * An error message that follows the interface language (QA-12). A failed call is kept as the failure itself (server code + key prefix) and translated when it is
+ * DISPLAYED, so switching the language re-renders a message that is already on screen; a plain string (a client-side message) is kept as given.
+ */
+export function useFailureText(): { text: string | null; fail: (e: unknown, keyPrefix?: string) => void; set: (text: string | null) => void } {
+  const { t } = useI18n();
+  const [state, setState] = useState<{ e: unknown; keyPrefix?: string } | string | null>(null);
+  const fail = useCallback((e: unknown, keyPrefix?: string) => setState({ e, keyPrefix }), []);
+  const set = useCallback((text: string | null) => setState(text), []);
+  const text = state === null ? null : typeof state === "string" ? state : errorText(t, state.e, state.keyPrefix);
+  return { text, fail, set };
 }
