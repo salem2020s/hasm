@@ -288,7 +288,7 @@ function Get-RuntimePassword {
   }
   if (-not $v -and $script:Layout) {
     $cred = Join-Path $script:Layout['Secrets'] 'runtime-db.cred'
-    if (Test-Path -LiteralPath $cred -PathType Leaf) { try { $v = ConvertTo-PlainText (Get-Content -LiteralPath $cred -Raw | ConvertTo-SecureString) } catch { Write-Log "the DPAPI runtime credential could not be read by this Windows account ($($_.Exception.GetType().Name): $($_.Exception.Message))." 'WARN' } }
+    if (Test-Path -LiteralPath $cred -PathType Leaf) { try { $v = ConvertTo-PlainText ((Get-Content -LiteralPath $cred -Raw).Trim() | ConvertTo-SecureString) } catch { Write-Log "the DPAPI runtime credential could not be read by this Windows account ($($_.Exception.GetType().Name))." 'WARN' } }
   }
   if (-not $v) { $v = Read-SecretValue 'HASM_UPGRADE_RUNTIME_PASSWORD' "Password of the runtime role '$(Get-Cfg 'Hasm__Database__Username')' (existing configuration; not changed)" }
   if ($v) { Add-Secret $v; $script:RuntimePw = $v }
