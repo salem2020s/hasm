@@ -33,7 +33,10 @@ async function enterCompany(page: Page, name: string) {
   await expect(page.getByTestId("company-name")).toContainText(name);
 }
 const go = (page: Page, hash: string) => page.evaluate((h) => { window.location.hash = h; }, hash);
-const wire = (api: MockApi) => api.requests.map((r) => `${r.method} ${r.path}`);
+/** W2-S4: the visited pages are saved as the user's recent pages by a debounced background PUT whose count depends on how fast the screens follow each other, so that one request is left out of the
+ * per-screen contracts and verified separately (its final content is asserted after the flow, identically on both transports). Every other request is compared exactly. */
+const RECENTS_WRITE = "PUT /api/v1/me/preferences/favorites";
+const wire = (api: MockApi) => api.requests.map((r) => `${r.method} ${r.path}`).filter((r) => r !== RECENTS_WRITE);
 /**
  * Readiness without a timer: a screen is ready when the requests it makes are EXACTLY its documented set, all of them answered (nothing in flight). The poll returns the moment that holds, however slow the machine
  * is, and fails with a readable diff if a request is missing or an unexpected one appears (an extra request that arrives late MAY land in the NEXT screen's window and fail there; after the LAST screen there is no next window, which the final check of the test covers). Sorted, because the reads a screen
@@ -272,7 +275,7 @@ for (const mode of MODES) {
       await expect(page.getByTestId("shell-root")).toBeHidden();
       await page.emulateMedia({ media: "screen" });
       // A wrong password keeps the dialog and the hidden input; then the same user signs in again.
-      const before = api.requests.length;
+      const before = wire(api).length;
       await signIn(page, "wrong-password");
       await expect(dialog).toContainText(E("error.invalid_credentials"));
       await expect(page.getByTestId("shell-root")).toBeHidden();
@@ -364,7 +367,7 @@ test("parity: the same scripted flow sends the same requests on both transports 
     await signIn(page);
     await enterCompany(page, "Amal Co");
     let mark = 0;
-    const take = () => { const part = wire(api).slice(mark).sort(); mark = api.requests.length; return part; };
+    const take = () => { const part = wire(api).slice(mark).sort(); mark = wire(api).length; return part; };
     await reads(api, mark, AFTER_SIGN_IN);
     stages[mode].push(take());
     await go(page, "#/company/accounts");
@@ -376,9 +379,10 @@ test("parity: the same scripted flow sends the same requests on both transports 
     await reads(api, mark, JOURNAL_SCREEN);
     stages[mode].push(take());
     // After the last screen is ready no further request may follow: the browser reports its network idle (an observable event, not a sleep), and the count and the in-flight number must not have moved.
-    const finished = api.requests.length;
+    const finished = wire(api).length;
     await page.waitForLoadState("networkidle");
-    expect(api.requests.length, `a request arrived after the last screen was ready (${mode})`).toBe(finished);
+    expect(wire(api).length, `a request arrived after the last screen was ready (${mode})`).toBe(finished);
+    await expect.poll(() => api.prefs.get("favorites|")?.value, { message: `recent pages saved (${mode})` }).toEqual({ items: [{ kind: "recent", id: "accounting:journal" }, { kind: "recent", id: "company:accounts" }, { kind: "recent", id: "home" }] });
     expect(api.inflight).toBe(0);
     sequential[mode] = wire(api).filter((r) => SEQUENTIAL.includes(r));
     await context.close();

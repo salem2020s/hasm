@@ -540,3 +540,277 @@ describe("server preference store: review 4 fixes (PR 328)", () => {
     expect(local.get("__pending")).toEqual({ uid: "B", keys: [FOCUS] });   // A's late ack did not clear it
   });
 });
+
+describe("server preference store: favorites and recents (W2-S4)", () => {
+  // FAV: module level
+  it("maps the local value to the global server key `favorites` as page/recent items, and back", async () => {
+    expect(serverPreferenceFor(FAV)).toEqual(["favorites", undefined]);
+    const srv = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "accounting:journal" }, { kind: "recent", id: "home" }] }, revision: 2 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    expect(store.get(FAV)).toEqual({ favorites: ["accounting:journal"], recents: ["home"] });
+    store.set(FAV, { favorites: ["accounting:journal", "company:accounts"], recents: ["company:accounts"] });
+    await vi.advanceTimersByTimeAsync(450);
+    expect(srv.rows.get(k("favorites"))!.value).toEqual({ items: [{ kind: "page", id: "accounting:journal" }, { kind: "page", id: "company:accounts" }, { kind: "recent", id: "company:accounts" }, { kind: "recent", id: "home" }] });   // the server's other recent page is kept (merge)
+    expect(srv.puts().at(-1)!.revision).toBe(2);
+    store.remove(FAV);
+    await vi.advanceTimersByTimeAsync(450);
+    expect(srv.rows.has(k("favorites"))).toBe(false);
+  });
+  it("ignores a malformed server document and refuses to send an invalid one", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "a/b" }] }, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    expect(store.get(FAV)).toBeUndefined();
+    expect(isValidServerPreference("favorites", { items: [{ kind: "page", id: "home" }] })).toBe(true);
+    for (const bad of [{ items: [{ kind: "page", id: "/x" }] }, { items: [{ kind: "other", id: "x" }] }, { items: [{ kind: "page", id: "x", name: "n" }] }, { items: "x" }, { items: Array.from({ length: 101 }, () => ({ kind: "page", id: "x" })) }, { items: [], extra: 1 }]) expect(isValidServerPreference("favorites", bad)).toBe(false);
+  });
+  it("is wiped for the next user at sign-out (never leaks to another user on the same device)", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    store.set(FAV, { favorites: ["home"], recents: [] });
+    await vi.advanceTimersByTimeAsync(450);
+    store.detach();
+    expect(store.get(FAV)).toBeUndefined();
+    await store.attach(fakeServer().t, "u2");
+    expect(store.get(FAV)).toBeUndefined();
+  });
+
+  const saved = { items: [{ kind: "page", id: "a" }, { kind: "page", id: "b" }] };
+  const favs = (srv: ReturnType<typeof fakeServer>) => (srv.rows.get(k("favorites"))!.value as { items: { kind: string; id: string }[] }).items;
+  it("F1: a recent page recorded while the load is still running never replaces the saved favorites", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: saved, revision: 5 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    const loading = store.attach(srv.t, "u1");
+    store.set(FAV, { favorites: [], recents: ["home"] });          // recorded from the empty cache before the answer arrived
+    await loading;
+    await vi.advanceTimersByTimeAsync(450);
+    expect(favs(srv)).toEqual([{ kind: "page", id: "a" }, { kind: "page", id: "b" }, { kind: "recent", id: "home" }]);
+    expect(store.get(FAV)).toEqual({ favorites: ["a", "b"], recents: ["home"] });
+  });
+  it("F1: a recent page recorded while the store was device-local (failed load) never replaces the saved favorites after the next attach", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: saved, revision: 5 }]);
+    srv.fail.list = srv.err(500);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    expect(store.status).toBe("local");
+    store.set(FAV, { favorites: [], recents: ["home"] });
+    srv.fail.list = undefined;
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(450);
+    expect(favs(srv).filter((i) => i.kind === "page").map((i) => i.id)).toEqual(["a", "b"]);
+    expect(store.get(FAV)).toEqual({ favorites: ["a", "b"], recents: ["home"] });
+  });
+  it("F2: on a 412 a favorite added on another device is kept, a removal made here still wins, and clearing recents stays cleared", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: saved, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    srv.rows.set(k("favorites"), { value: { items: [...saved.items, { kind: "page", id: "c" }, { kind: "recent", id: "x" }] }, revision: 2 });   // another device
+    store.set(FAV, { favorites: ["b", "d"], recents: [] });        // here: removed a, added d, recents empty (was empty)
+    await vi.advanceTimersByTimeAsync(450);
+    expect(favs(srv).filter((i) => i.kind === "page").map((i) => i.id).sort()).toEqual(["b", "c", "d"]);
+    expect(store.get(FAV)).toMatchObject({ favorites: expect.arrayContaining(["b", "c", "d"]) });
+  });
+  it("caps what is written: at most 30 favorites and 8 recents", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    store.set(FAV, { favorites: Array.from({ length: 40 }, (_, i) => `f${i}`), recents: Array.from({ length: 20 }, (_, i) => `r${i}`) });
+    await vi.advanceTimersByTimeAsync(450);
+    expect(favs(srv).filter((i) => i.kind === "page")).toHaveLength(30);
+    expect(favs(srv).filter((i) => i.kind === "recent")).toHaveLength(8);
+  });
+
+  it("H1: a recent page recorded while the first merged write is in flight never wipes the favorites of the server", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: saved, revision: 5 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    const loading = store.attach(srv.t, "u1");
+    store.set(FAV, { favorites: [], recents: ["home"] });
+    await loading;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const put = srv.t.put;
+    srv.t.put = async (...a) => { await gate; return put(...a); };
+    await vi.advanceTimersByTimeAsync(450);                        // the write is now in flight
+    store.set(FAV, { favorites: [], recents: ["accounts", "home"] });   // the user navigates again meanwhile
+    release();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(favs(srv).filter((i) => i.kind === "page").map((i) => i.id)).toEqual(["a", "b"]);
+    expect(store.get(FAV)).toEqual({ favorites: ["a", "b"], recents: ["accounts", "home"] });
+  });
+  it("over the cap of 30 the oldest favorite goes and the latest choice here is kept", async () => {
+    const full = { items: Array.from({ length: 30 }, (_, i) => ({ kind: "page", id: `f${i}` })) };
+    const srv = fakeServer([{ key: "favorites", screen: null, value: full, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    store.set(FAV, { favorites: [...Array.from({ length: 30 }, (_, i) => `f${i}`), "new"], recents: [] });
+    await vi.advanceTimersByTimeAsync(450);
+    const ids = favs(srv).map((i) => i.id);
+    expect(ids).toHaveLength(30);
+    expect(ids).toContain("new");
+    expect(ids).not.toContain("f0");
+  });
+});
+
+const FAV = PREFERENCE_KEYS.favorites;
+const pagesOf = (srv: ReturnType<typeof fakeServer>) => ((srv.rows.get(k("favorites"))?.value as any)?.items ?? []).filter((i: any) => i.kind === "page").map((i: any) => i.id);
+function gatedPut(srv: ReturnType<typeof fakeServer>) {
+  let release!: () => void; const gate = new Promise<void>((r) => { release = r; });
+  const put = srv.t.put; let n = 0;
+  srv.t.put = async (...a) => { if (n++ === 0) await gate; return put(...a); };
+  return () => release();
+}
+describe("server preference store: favorites races (PR 335 reviews)", () => {
+  it("A: other-device item in written doc + in-flight recent: other item survives", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "a" }] }, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    srv.rows.set(k("favorites"), { value: { items: [{ kind: "page", id: "a" }, { kind: "page", id: "o" }] }, revision: 2 });
+    const rel = gatedPut(srv);
+    store.set(FAV, { favorites: ["a", "n"], recents: [] });
+    await vi.advanceTimersByTimeAsync(450);
+    store.set(FAV, { favorites: ["a", "n"], recents: ["r"] });
+    rel(); await vi.advanceTimersByTimeAsync(2000);
+    expect(pagesOf(srv).sort()).toEqual(["a", "n", "o"]);
+    expect([...(store.get(FAV) as any).favorites].sort()).toEqual(["a", "n", "o"]);
+  });
+  it("B: un-star while the star write is in flight: removal wins", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "a" }] }, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    const rel = gatedPut(srv);
+    store.set(FAV, { favorites: ["a", "x"], recents: [] });
+    await vi.advanceTimersByTimeAsync(450);
+    store.set(FAV, { favorites: ["a"], recents: [] });
+    rel(); await vi.advanceTimersByTimeAsync(2000);
+    expect(pagesOf(srv)).toEqual(["a"]);
+    expect((store.get(FAV) as any).favorites).toEqual(["a"]);
+  });
+  it("C: re-star while the un-star write is in flight: re-add wins", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "a" }, { kind: "page", id: "x" }] }, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    const rel = gatedPut(srv);
+    store.set(FAV, { favorites: ["a"], recents: ["q"] });
+    await vi.advanceTimersByTimeAsync(450);
+    store.set(FAV, { favorites: ["a", "x"], recents: ["q"] });
+    rel(); await vi.advanceTimersByTimeAsync(2000);
+    expect(pagesOf(srv).sort()).toEqual(["a", "x"]);
+  });
+  it("D: 412 + local edit during the re-get: other device kept, local add kept", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "a" }] }, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    srv.rows.set(k("favorites"), { value: { items: [{ kind: "page", id: "a" }, { kind: "page", id: "o" }] }, revision: 2 });
+    const get = srv.t.get; srv.t.get = async (...a) => { store.set(FAV, { favorites: ["a", "n", "m"], recents: [] }); return get(...a); };
+    store.set(FAV, { favorites: ["a", "n"], recents: [] });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(pagesOf(srv).sort()).toEqual(["a", "m", "n", "o"]);
+  });
+  it("E: sign-out mid-save: no write leaks to next user, cache wiped", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "a" }] }, revision: 1 }]);
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    const rel = gatedPut(srv);
+    store.set(FAV, { favorites: ["a", "x"], recents: [] });
+    await vi.advanceTimersByTimeAsync(450);
+    store.detach();
+    const srv2 = fakeServer();
+    await store.attach(srv2.t, "u2");
+    rel(); await vi.advanceTimersByTimeAsync(2000);
+    expect(store.get(FAV)).toBeUndefined();                       // the previous user's favorites never reach the next user's cache
+    store.set(FAV, { ...(store.get(FAV) as any ?? { favorites: [] }), recents: ["z"] });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(srv2.rows.get(k("favorites"))?.value).toEqual({ items: [{ kind: "recent", id: "z" }] });   // only the next user's own recent page
+  });
+});
+
+describe("server preference store: stale requests of a previous user (PR 335 review 4)", () => {
+  const gate = () => { let r!: () => void; const p = new Promise<void>((x) => { r = x; }); return { p, r }; };
+  it("a failed re-get (401) of the previous user never makes the old slot write for the next user", async () => {
+    const srvA = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "a" }] }, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore(), { retryMs: 100 });
+    await store.attach(srvA.t, "uA");
+    srvA.rows.set(k("favorites"), { value: { items: [{ kind: "page", id: "a" }, { kind: "page", id: "o" }] }, revision: 2 });
+    const g = gate();
+    srvA.t.get = async () => { await g.p; throw srvA.err(401); };
+    store.set(FAV, { favorites: ["a", "x"], recents: [] });
+    await vi.advanceTimersByTimeAsync(450);
+    store.detach();
+    const srvB = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "b1" }, { kind: "page", id: "a" }] }, revision: 5 }]);
+    await store.attach(srvB.t, "uB");
+    g.r(); await vi.advanceTimersByTimeAsync(5000);
+    expect(store.status).toBe("synced");
+    expect(srvB.puts()).toEqual([]);
+    expect(srvB.rows.get(k("favorites"))?.value).toEqual({ items: [{ kind: "page", id: "b1" }, { kind: "page", id: "a" }] });
+  });
+  it("a failed re-get (403) of the previous user does not drop the next user to device-local", async () => {
+    const srvA = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "a" }] }, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore(), { retryMs: 100 });
+    await store.attach(srvA.t, "uA");
+    srvA.rows.set(k("favorites"), { value: { items: [] }, revision: 2 });
+    const g = gate();
+    srvA.t.get = async () => { await g.p; throw srvA.err(403); };
+    store.set(FAV, { favorites: ["a", "x"], recents: [] });
+    await vi.advanceTimersByTimeAsync(450);
+    store.detach();
+    const srvB = fakeServer();
+    await store.attach(srvB.t, "uB");
+    g.r(); await vi.advanceTimersByTimeAsync(5000);
+    expect(store.status).toBe("synced");
+  });
+  it("A, B, A again while the first put is in flight: the stale answer is not applied and does not delete the item", async () => {
+    const srvA = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "a" }] }, revision: 1 }]);
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local);
+    await store.attach(srvA.t, "uA");
+    const g = gate(); const put = srvA.t.put; let n = 0;
+    srvA.t.put = async (...a) => { if (n++ === 0) await g.p; return put(...a); };
+    store.set(FAV, { favorites: ["a", "x"], recents: [] });
+    await vi.advanceTimersByTimeAsync(450);
+    store.detach(); await store.attach(fakeServer().t, "uB"); store.detach();
+    await store.attach(srvA.t, "uA");
+    g.r(); await vi.advanceTimersByTimeAsync(3000);
+    // A's put was sent and server has x; A2's cache loaded before the put landed shows only a; no stale local mutation, and A2 must not then delete x via stale base
+    store.set(FAV, { ...(store.get(FAV) as any), recents: ["r"] });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(pagesOf(srvA).sort()).toEqual(["a", "x"]);
+  });
+  it("a user switch during the 412 retry put leaves the next user clean", async () => {
+    const srvA = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "a" }] }, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srvA.t, "uA");
+    srvA.rows.set(k("favorites"), { value: { items: [{ kind: "page", id: "a" }] }, revision: 2 });
+    const g = gate(); const put = srvA.t.put; let n = 0;
+    srvA.t.put = async (...a) => { if (n++ === 1) await g.p; return put(...a); };
+    store.set(FAV, { favorites: ["a", "x"], recents: [] });
+    await vi.advanceTimersByTimeAsync(450);
+    store.detach(); const srvB = fakeServer(); await store.attach(srvB.t, "uB");
+    g.r(); await vi.advanceTimersByTimeAsync(3000);
+    expect(store.get(FAV)).toBeUndefined(); expect(srvB.puts()).toEqual([]);
+  });
+  it("a 401 (closed session gate) during the save is retried and the change is written", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "a" }] }, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore(), { retryMs: 100 });
+    await store.attach(srv.t, "u1");
+    srv.fail.put!.push(srv.err(401));
+    store.set(FAV, { favorites: ["a", "x"], recents: [] });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(pagesOf(srv).sort()).toEqual(["a", "x"]);
+    expect(await store.flush()).toBe(true);
+  });
+  it("a remove in flight when the user switches never touches the next user", async () => {
+    const srvA = fakeServer([{ key: "focusMode", screen: null, value: true, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srvA.t, "uA");
+    const g = gate(); const rm = srvA.t.remove; srvA.t.remove = async (...a) => { await g.p; return rm(...a); };
+    store.remove(FOCUS);
+    await vi.advanceTimersByTimeAsync(450);
+    store.detach(); const srvB = fakeServer([{ key: "focusMode", screen: null, value: true, revision: 3 }]); await store.attach(srvB.t, "uB");
+    g.r(); await vi.advanceTimersByTimeAsync(3000);
+    expect(store.get(FOCUS)).toBe(true); expect(srvB.calls.filter((c) => c.op !== "list")).toEqual([]);
+  });
+});

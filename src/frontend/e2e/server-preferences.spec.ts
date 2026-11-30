@@ -89,6 +89,31 @@ for (const mode of ["web", "desktop"] as Mode[]) {
       await second.context().close();
     });
 
+    test("favorites and recents (W2-S4): saved as page ids on the server, cleared from the device at sign-out, restored at the next sign-in and on a second device", async ({ page, browser }) => {
+      const api = new MockApi(mode);
+      api.seedJournalEntry();
+      await open(page, api);
+      await page.locator(".auth-lang button").click();                       // English on the login screen (device key)
+      await signIn(page, "en");
+      await go(page, "#/accounting/journal");
+      await expect(page.getByTestId("jrn-table")).toBeVisible();
+      await page.getByTestId("fav-toggle").click();
+      await expect(page.getByTestId("fav-toggle")).toHaveAttribute("aria-pressed", "true");
+      await expect.poll(() => row(api, "favorites|")).toEqual({ items: expect.arrayContaining([{ kind: "page", id: "accounting:journal" }]) });
+      await page.getByRole("button", { name: E("nav.logout") }).click();
+      await page.locator("input[name=login]").waitFor();
+      expect(await page.evaluate(() => localStorage.getItem("hasm.pref.v1.workspace.favorites"))).toBeNull();
+      await signIn(page, "en");
+      await page.getByTestId("fav-button").click();
+      await expect(page.getByTestId("fav-page-accounting:journal")).toBeVisible();
+      const second = await newDevice(browser, api, "ar");
+      await signIn(second, "ar");
+      await second.getByTestId("fav-button").click();
+      await second.getByTestId("fav-page-accounting:journal").click();
+      await expect(second.getByTestId("jrn-table")).toBeVisible();
+      await second.context().close();
+    });
+
     test("language precedence: the saved preference wins over the device key; a switch is saved and reaches another device", async ({ page, browser }) => {
       const api = new MockApi(mode);
       api.prefs.set("language|", { value: "en", revision: 4 });

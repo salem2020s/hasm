@@ -52,12 +52,24 @@ const SCREEN = /^[a-z][a-z0-9._-]{0,63}$/;
 const NUMBER = /^-?(0|[1-9][0-9]{0,14})(\.[0-9]{1,6})?$/;
 /** Control, format (bidi, zero-width), line/paragraph separator, private use, unassigned (includes noncharacters) and lone surrogates: never stored. */
 const BAD_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}]/u;
-const MAX_BYTES: Record<string, number> = { language: 16, focusMode: 16, statusBar: 256, columns: 16384, filters: 8192 };
+const MAX_BYTES: Record<string, number> = { language: 16, focusMode: 16, statusBar: 256, columns: 16384, filters: 8192, favorites: 16384 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const cleanText = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max && !BAD_TEXT.test(v);
 const idList = (v: unknown, max: number): v is string[] => Array.isArray(v) && v.length <= max && v.every((x) => typeof x === "string" && ID.test(x)) && new Set(v).size === v.length;
 const only = (o: Record<string, unknown>, allowed: string[]) => Object.keys(o).every((k) => allowed.includes(k));
+
+const PAGE_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
+/** The `items` of a server `favorites` document (`kind` "page" = favorite, "recent" = recently visited; page ids only, never record ids), or `null` when malformed. */
+function favoriteItems(items: unknown): { favorites: string[]; recents: string[] } | null {
+  if (!Array.isArray(items) || items.length > 100) return null;
+  const out = { favorites: [] as string[], recents: [] as string[] };
+  for (const it of items) {
+    if (!isObj(it) || !only(it, ["kind", "id"]) || (it.kind !== "page" && it.kind !== "recent") || typeof it.id !== "string" || !PAGE_ID.test(it.id)) return null;
+    (it.kind === "page" ? out.favorites : out.recents).push(it.id);
+  }
+  return out;
+}
 
 /** True when `value` is acceptable for the registry key (same rules as the server: closed objects, bounded sizes, clean text; an invalid value would be refused with 400). */
 export function isValidServerPreference(key: string, value: unknown): boolean {
@@ -91,6 +103,7 @@ export function isValidServerPreference(key: string, value: unknown): boolean {
         }
         return true;
       }
+      case "favorites": return isObj(value) && only(value, ["items"]) && favoriteItems(value.items) !== null;
       default: return false;
     }
   } catch { return false; }
@@ -98,13 +111,15 @@ export function isValidServerPreference(key: string, value: unknown): boolean {
 
 // ---------------------------------------------------------------- local key <-> server key mapping
 
-type Plan = "skip" | { action: "delete" } | { action: "put"; value: unknown };
+type Plan = "skip" | { action: "delete" } | { action: "put"; value: unknown; /** What was composed from the local value (the base of the next merge when the local value changes during the request). */ base?: unknown };
 interface Mapping {
   serverKey: string;
   screen?: string;
   localKey: string;
   /** What the server row should be now, from the current server document (if any) and the current local value. */
-  compose(doc: unknown, hasRow: boolean, local: unknown, universe: readonly string[] | undefined): Plan;
+  compose(doc: unknown, hasRow: boolean, local: unknown, universe: readonly string[] | undefined, base?: unknown): Plan;
+  /** Set for a list the user edits item by item on several devices: after a successful write the merged result is shown locally. */
+  mergeBack?: boolean;
   /** The local value a server document stands for: `{ set }` a value, `{ remove }` the default, `null` malformed/unusable. */
   extract(doc: unknown, currentLocal: unknown): { set: unknown } | { remove: true } | null;
   /** Needs the hidden-columns universe before it can be written. */
@@ -172,7 +187,41 @@ const MAP_STATUS: Mapping = {
   },
 };
 
-const MAPPINGS: Mapping[] = [MAP_LANGUAGE, MAP_FOCUS, MAP_STATUS, ...VIEW_FILTER_IDS.map(filtersMapping), ...VIEW_COLUMN_IDS.map(columnsMapping)];
+const MAX_FAV_ITEMS = 30;
+const MAX_RECENT_ITEMS = 8;
+const idsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && PAGE_ID.test(x)) : []);
+/**
+ * Favorites are a list edited item by item, on several devices, and recents are recorded automatically: the document written is a per-item three-way merge of the server document
+ * (what other devices saved), the base (what this device last loaded or wrote) and the local value, so an automatic or stale write never drops a favorite saved elsewhere.
+ * Favorites: server items, minus those removed here, plus those added here. Recents: local (newest first) then the other server entries; cleared here = cleared.
+ */
+const MAP_FAVORITES: Mapping = {
+  serverKey: "favorites", localKey: PREFERENCE_KEYS.favorites, mergeBack: true,
+  compose(doc, hasRow, local, _u, base) {
+    const o = isObj(local) ? local : {};
+    const srv = (isObj(doc) ? favoriteItems(doc.items) : null) ?? { favorites: [], recents: [] };
+    const old = (isObj(base) ? favoriteItems(base.items) : null) ?? { favorites: [], recents: [] };
+    const lf = [...new Set(idsOf(o.favorites))];
+    const lr = [...new Set(idsOf(o.recents))];
+    const removed = new Set(old.favorites.filter((x) => !lf.includes(x)));
+    const added = lf.filter((x) => !old.favorites.includes(x));
+    const favorites = [...new Set([...srv.favorites.filter((x) => !removed.has(x)), ...added])].slice(-MAX_FAV_ITEMS);   // over the cap the OLDEST go, the latest choice here is kept
+    const clearedHere = lr.length === 0 && old.recents.length > 0;
+    const recents = clearedHere ? [] : [...new Set([...lr, ...srv.recents])].slice(0, MAX_RECENT_ITEMS);
+    const items = [...favorites.map((id) => ({ kind: "page", id })), ...recents.map((id) => ({ kind: "recent", id }))];
+    if (items.length === 0) return hasRow ? { action: "delete" } : "skip";
+    const sent = [...lf.map((id) => ({ kind: "page", id })), ...lr.map((id) => ({ kind: "recent", id }))];
+    return { action: "put", value: { items }, base: { items: sent } };
+  },
+  extract(doc) {
+    if (!isObj(doc) || !only(doc, ["items"])) return null;
+    const r = favoriteItems(doc.items);
+    if (!r) return null;
+    return r.favorites.length === 0 && r.recents.length === 0 ? { remove: true } : { set: r };
+  },
+};
+
+const MAPPINGS: Mapping[] = [MAP_LANGUAGE, MAP_FOCUS, MAP_STATUS, MAP_FAVORITES, ...VIEW_FILTER_IDS.map(filtersMapping), ...VIEW_COLUMN_IDS.map(columnsMapping)];
 const BY_LOCAL = new Map(MAPPINGS.map((m) => [m.localKey, m]));
 const slotOf = (serverKey: string, screen: string | undefined) => `${serverKey}|${screen ?? ""}`;
 const mappingSlot = (m: Mapping) => slotOf(m.serverKey, m.screen);
@@ -189,6 +238,10 @@ interface Slot {
   mapping: Mapping;
   /** The last server state of the row (revision and document), absent when the row does not exist. */
   mirror?: { revision: number; doc: unknown };
+  /** The attach generation that created the slot: a slot of a previous user never sends anything for the next one. */
+  owner: number;
+  /** The server document the local value was last in sync with (loaded into the cache or written): the base of the per-item merge of `mergeBack` mappings. */
+  base?: unknown;
   dirty: boolean;
   timer?: ReturnType<typeof setTimeout>;
   running?: Promise<void>;
@@ -234,7 +287,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
   const slot = (m: Mapping): Slot => {
     const id = mappingSlot(m);
     let s = slots.get(id);
-    if (!s) { s = { mapping: m, dirty: false, retries: 0 }; slots.set(id, s); }
+    if (!s) { s = { mapping: m, dirty: false, retries: 0, owner: token }; slots.set(id, s); }
     return s;
   };
   const notify = () => { for (const l of [...listeners]) { try { l(); } catch { /* a listener never breaks the store */ } } };
@@ -247,7 +300,8 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
   }
 
   function run(s: Slot): Promise<void> {
-    if (s.running) return s.running.then(() => (s.dirty ? run(s) : undefined));
+    if (s.owner !== token) return Promise.resolve();
+    if (s.running) return s.running.then(() => (s.dirty && s.owner === token ? run(s) : undefined));
     s.running = send(s).finally(() => { s.running = undefined; });
     return s.running;
   }
@@ -261,17 +315,25 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
     for (let attempt = 0; attempt < 4; attempt++) {
       if (mine !== token) return;
       s.dirty = false;
-      const plan = m.compose(s.mirror?.doc, !!s.mirror, local.get(m.localKey), hints.get(m.screen ?? ""));
+      const plan = m.compose(s.mirror?.doc, !!s.mirror, local.get(m.localKey), hints.get(m.screen ?? ""), s.base);
       if (plan === "skip") { if (!(m.needsUniverse && !hints.get(m.screen ?? ""))) ack(s); return; }   // nothing to send (or, for columns, the optional columns are not known yet: stays pending)
       if (plan.action === "put" && (!isValidServerPreference(m.serverKey, plan.value) || (s.mirror && same(plan.value, s.mirror.doc)))) { ack(s); return; }
       if (plan.action === "delete" && !s.mirror) { ack(s); return; }
       try {
         if (plan.action === "put") {
           const r = await t.put(m.serverKey, m.screen, plan.value, s.mirror?.revision ?? 0);
+          if (mine !== token) return;   // the user changed while the request ran: nothing of it touches the cache or the slots of the next user
           s.mirror = { revision: r.revision, doc: plan.value };
+          // Changed during the request (the merged result is not shown yet): the base is what was SENT from here, so a change made meanwhile (even an undone one) is a difference against it and items of other devices in the written document are never read as "removed here".
+          s.base = m.mergeBack && s.dirty && plan.base !== undefined ? plan.base : plan.value;
+          if (m.mergeBack && !s.dirty) {                 // the written document may hold items of other devices: show them
+            const x = m.extract(plan.value, local.get(m.localKey));
+            if (x && "set" in x && !same(local.get(m.localKey), x.set)) { local.set(m.localKey, x.set); notify(); }
+          }
         } else {
           await t.remove(m.serverKey, m.screen, s.mirror!.revision);
-          s.mirror = undefined;
+          if (mine !== token) return;
+          s.mirror = undefined; s.base = undefined;
         }
         if (mine !== token) return;
         s.retries = 0;
@@ -283,7 +345,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
         const st = statusOf(e);
         if (st === 412) {            // someone else changed the row: reload it and apply the current local choice on top (loop)
           try { const cur = await t.get(m.serverKey, m.screen); if (mine !== token) return; s.mirror = cur ? { revision: cur.revision, doc: cur.value } : undefined; s.dirty = true; continue; }
-          catch (e2) { failure(s, statusOf(e2)); return; }
+          catch (e2) { if (mine !== token) return; failure(s, statusOf(e2)); return; }
         }
         if (st === 404 && plan.action === "delete") { s.mirror = undefined; ack(s); return; }
         failure(s, st);
@@ -294,6 +356,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
   }
 
   function failure(s: Slot, st: number | undefined) {
+    if (s.owner !== token) return;                                  // a slot of a previous user never changes the store of the next one
     if (st === 403) { stop("local"); return; }                      // refused (second factor not enrolled): the device-local store keeps working
     // 401 is transient here: `session_locked` (the session gate is closed during a lock or a company switch) or an ended session (the session end detaches the store); the change stays pending
     if (st !== undefined && st >= 400 && st < 500 && st !== 401 && st !== 408 && st !== 429) { ack(s); return; } // 400 (invalid), 409 (row limit) ...: this change stays local for good, nothing to retry
@@ -341,6 +404,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
         const x = m.extract(row.value, local.get(m.localKey));
         if (!x) continue;
         const before = local.get(m.localKey);
+        s.base = row.value;
         if ("set" in x) { if (!same(before, x.set)) { local.set(m.localKey, x.set); changed = true; } }
         else if (before !== undefined) { local.remove(m.localKey); changed = true; }
       } else if (local.get(m.localKey) !== undefined && !s.dirty) {

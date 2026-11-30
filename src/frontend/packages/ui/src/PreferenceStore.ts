@@ -29,6 +29,8 @@ export const PREFERENCE_KEYS = {
   workspacePanels: "workspace.panels",
   /** The signed-in user's saved interface language (W1-S6): a local cache of the server preference `language`; the device key `hasm.locale` of the login screen is separate. */
   language: "user.language",
+  /** Favorite and recently visited page ids of the signed-in user (W2-S4): `{ favorites: string[], recents: string[] }`; a local cache of the server preference `favorites` (global scope). */
+  favorites: "workspace.favorites",
 } as const;
 
 /** Local marker: the user the cached values belong to (W1-S6). A different user signing in on the same device profile never inherits the cache. */
