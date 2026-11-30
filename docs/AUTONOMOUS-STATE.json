@@ -1,11 +1,11 @@
 {
   "schema": 2,
-  "updatedAt": "2026-11-29",
+  "updatedAt": "2026-11-30",
   "main": {
     "verifiedHead": null,
-    "head": "29393712a0e7ffd5a8a9a935cf1a2c45f1fc9af1",
-    "note": "End-of-session final 2026-11-29T19:40Z: main = 2939371 (merge of #271, inert S3d); Backend push run 46301811384 pending, run for ff4e59f pending; b1647f9 run 46298038156 VERIFIED success. Registry 1995. D-272, D-273 on main; next free D-274. See docs/RESTART-HANDOFF.md (authoritative).",
-    "latestVerifiedGreenBackend": "b1647f91 (run 46298038156)"
+    "head": "120d5337dd97cdae115a5202fc80df3dd9ab3140",
+    "note": "End of session 2026-11-30 (19:50Z): main = 120d5337 (PR 288). See docs/RESTART-HANDOFF.md section END OF SESSION 2026-11-30 (authoritative). Migrations system 0043 / company 0047 (next free 0044 / 0048); D-303 used, next free D-304; registry title 2086.",
+    "latestVerifiedGreenBackend": "31999168 (Backend success); a5c0204a Frontend/Desktop/Verification success, Backend in progress at writing"
   },
   "baseline": {
     "roadmap": "docs/ROADMAP.md",
@@ -1323,5 +1323,29 @@
   },
   "leadFinalize": [
     "filled in docs/RESTART-HANDOFF.md section \"Outgoing-lead final facts\" at 2026-11-29T19:40Z"
-  ]
+  ],
+  "session2026-11-30": {
+    "openPullRequests": [
+      324,
+      328,
+      332,
+      333
+    ],
+    "ownerItems": [
+      "label ci-change-approved on PR 324",
+      "answer docs/OWNER-DECISION-PACKAGE-PHASE-3.15.md",
+      "authorize fixing other leaking verify tests"
+    ],
+    "package": {
+      "run": 46480067246,
+      "commit": "a5c0204a1161c88e1c41e92c0bd48389aeb36558",
+      "smokeRun": 46481246388,
+      "rehearsalRunPassing": 46497670314
+    },
+    "nextFreeMigrations": {
+      "system": "0044",
+      "company": "0048"
+    },
+    "nextFreeDecision": "D-304"
+  }
 }
