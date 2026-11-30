@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_FAVORITES, MAX_FAVORITES, MAX_RECENTS, pageIdOf, pathOf, readFavorites, recordRecent, toggleFavorite } from "./favorites";
+import { EMPTY_FAVORITES, MAX_FAVORITES, MAX_RECENTS, pageIdOf, pathOf, readFavorites, recordRecent, toggleFavorite } from "./favoritesModel";
 
 describe("favorites helpers (W2-S4)", () => {
   it("converts route paths to server-safe page ids and back", () => {

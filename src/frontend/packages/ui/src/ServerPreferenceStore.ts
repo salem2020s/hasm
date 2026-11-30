@@ -205,7 +205,7 @@ const MAP_FAVORITES: Mapping = {
     const lr = [...new Set(idsOf(o.recents))];
     const removed = new Set(old.favorites.filter((x) => !lf.includes(x)));
     const added = lf.filter((x) => !old.favorites.includes(x));
-    const favorites = [...new Set([...srv.favorites.filter((x) => !removed.has(x)), ...added])].slice(0, MAX_FAV_ITEMS);
+    const favorites = [...new Set([...srv.favorites.filter((x) => !removed.has(x)), ...added])].slice(-MAX_FAV_ITEMS);   // over the cap the OLDEST go, the latest choice here is kept
     const clearedHere = lr.length === 0 && old.recents.length > 0;
     const recents = clearedHere ? [] : [...new Set([...lr, ...srv.recents])].slice(0, MAX_RECENT_ITEMS);
     const items = [...favorites.map((id) => ({ kind: "page", id })), ...recents.map((id) => ({ kind: "recent", id }))];
@@ -319,7 +319,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
         if (plan.action === "put") {
           const r = await t.put(m.serverKey, m.screen, plan.value, s.mirror?.revision ?? 0);
           s.mirror = { revision: r.revision, doc: plan.value };
-          s.base = plan.value;
+          if (!(m.mergeBack && s.dirty)) s.base = plan.value;   // changed during the request and not shown yet: the base stays, so items of other devices in the written document are never read as "removed here"
           if (m.mergeBack && !s.dirty) {                 // the written document may hold items of other devices: show them
             const x = m.extract(plan.value, local.get(m.localKey));
             if (x && "set" in x && !same(local.get(m.localKey), x.set)) { local.set(m.localKey, x.set); notify(); }

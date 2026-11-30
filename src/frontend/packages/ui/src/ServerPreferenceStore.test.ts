@@ -622,4 +622,34 @@ describe("server preference store: favorites and recents (W2-S4)", () => {
     expect(favs(srv).filter((i) => i.kind === "page")).toHaveLength(30);
     expect(favs(srv).filter((i) => i.kind === "recent")).toHaveLength(8);
   });
+
+  it("H1: a recent page recorded while the first merged write is in flight never wipes the favorites of the server", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: saved, revision: 5 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    const loading = store.attach(srv.t, "u1");
+    store.set(FAV, { favorites: [], recents: ["home"] });
+    await loading;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const put = srv.t.put;
+    srv.t.put = async (...a) => { await gate; return put(...a); };
+    await vi.advanceTimersByTimeAsync(450);                        // the write is now in flight
+    store.set(FAV, { favorites: [], recents: ["accounts", "home"] });   // the user navigates again meanwhile
+    release();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(favs(srv).filter((i) => i.kind === "page").map((i) => i.id)).toEqual(["a", "b"]);
+    expect(store.get(FAV)).toEqual({ favorites: ["a", "b"], recents: ["accounts", "home"] });
+  });
+  it("over the cap of 30 the oldest favorite goes and the latest choice here is kept", async () => {
+    const full = { items: Array.from({ length: 30 }, (_, i) => ({ kind: "page", id: `f${i}` })) };
+    const srv = fakeServer([{ key: "favorites", screen: null, value: full, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    store.set(FAV, { favorites: [...Array.from({ length: 30 }, (_, i) => `f${i}`), "new"], recents: [] });
+    await vi.advanceTimersByTimeAsync(450);
+    const ids = favs(srv).map((i) => i.id);
+    expect(ids).toHaveLength(30);
+    expect(ids).toContain("new");
+    expect(ids).not.toContain("f0");
+  });
 });

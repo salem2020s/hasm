@@ -1,6 +1,6 @@
 import { PREFERENCE_KEYS, useI18n, usePreferenceStore, usePreferenceVersion } from "@hasm/ui";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { EMPTY_FAVORITES, MAX_FAVORITES, clearRecents, isEmptyFavorites, pageIdOf, pathOf, readFavorites, recordRecent, toggleFavorite, type FavoritesState } from "./favorites";
+import { EMPTY_FAVORITES, MAX_FAVORITES, clearRecents, isEmptyFavorites, pageIdOf, pathOf, readFavorites, recordRecent, toggleFavorite, type FavoritesState } from "./favoritesModel";
 
 /** The pages a user may open now: route path -> label, taken from the permission-filtered navigation menu (so a stored id never reveals or opens a page the user cannot use). */
 export type PageLabels = ReadonlyMap<string, string>;
