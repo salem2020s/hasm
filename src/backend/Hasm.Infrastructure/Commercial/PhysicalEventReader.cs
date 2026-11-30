@@ -36,9 +36,19 @@ internal static class PhysicalEventReader
         return (bool)(await q.ExecuteScalarAsync(ct))!;
     }
 
+    /// <summary>Whether a column exists (the old-schema compatibility paths: a database below the migration that adds it).</summary>
+    internal static async Task<bool> ColumnExistsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string table, string column, CancellationToken ct)
+    {
+        await using var q = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = @t AND column_name = @c)", conn, tx);
+        q.Parameters.AddWithValue("t", table); q.Parameters.AddWithValue("c", column);
+        return (bool)(await q.ExecuteScalarAsync(ct))!;
+    }
+
     /// <summary>Whether the stock document is the stock document of a physical event of a commercial document (I8, F-1: such a stock document is reversed only through its commercial document, never by the generic stock reversal).</summary>
     internal static async Task<bool> OwnsStockDocumentAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid stockDocumentId, CancellationToken ct)
     {
+        // a company database below migration 0044 has no physical event table (the old-schema compatibility tests drive the stock services there): nothing can own the document
+        if (!await ColumnExistsAsync(conn, tx, PE.Table, PE.StockDocumentId, ct)) return false;
         await using var q = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {PE.Table} WHERE {PE.StockDocumentId} = @s)", conn, tx);
         q.Parameters.AddWithValue("s", stockDocumentId);
         return (bool)(await q.ExecuteScalarAsync(ct))!;

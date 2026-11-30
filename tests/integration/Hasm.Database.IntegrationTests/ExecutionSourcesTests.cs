@@ -223,22 +223,24 @@ public class ExecutionSourcesTests : ExecutionTestBase
     }
 
     [PostgresFact]
-    public async Task A_change_of_the_sources_of_an_approved_document_is_a_material_edit_while_the_same_sources_with_a_new_note_is_not()
+    public async Task Approving_a_document_with_sources_turns_them_into_links_so_a_new_note_still_edits_in_place_but_other_sources_are_refused_D_075()
     {
+        // S3h sub-slice 2 (D-304): the approval turns the stored sources into links; a linked document stays approved (D-075), so the material-edit path of a document WITH sources is closed
+        // (before this slice the sources of an approved document were only stored). The change of sources of a DRAFT is covered by the replacement tests above.
         await Setup();
         var order = await Approved(1, 0, (Item, Unit, 10m));
         var d = Ok(await Draft(CommercialTestType.Name, 1, 5m, sources: Src(order, 1, 2m)));
         var approved = Ok(await Approve(Ok(await Docs.SubmitAsync(Submitter.Id, Company.Id, d.Id, d.Revision))));
-        // the same lines and sources, another note: in place, stays approved
-        var noteOnly = Body(CommercialTestType.Name, 1, 5m, sources: Src(order, 1, 2m)) with { Note = "n" };
-        Assert.Equal(CommercialStatus.Approved, Ok(await Docs.UpdateAsync(Admin.Id, Company.Id, approved.Id, approved.Revision, noteOnly)).Status);
-        var again = (await Docs.GetAsync(Company.Id, approved.Id))!;
-        // other quantity of the same source: material, back to draft for re-approval, the stored sources replaced
-        var changed = Ok(await Docs.UpdateAsync(Admin.Id, Company.Id, approved.Id, again.Revision, Body(CommercialTestType.Name, 1, 5m, sources: Src(order, 1, 3m))));
-        Assert.Equal(CommercialStatus.Draft, changed.Status);
-        Assert.Equal(3m, changed.Lines[0].Sources![0].Quantity);
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {DL.Table} WHERE {DL.ToDocumentId} = '{approved.Id}'"));
+        var noteOnly = Ok(await Docs.UpdateAsync(Admin.Id, Company.Id, approved.Id, approved.Revision, Body(CommercialTestType.Name, 1, 5m, sources: Src(order, 1, 2m)) with { Note = "n" }));
+        Assert.Equal(CommercialStatus.Approved, noteOnly.Status);   // the note is not material: in place, as before
+        var changed = await Docs.UpdateAsync(Admin.Id, Company.Id, approved.Id, noteOnly.Revision, Body(CommercialTestType.Name, 1, 5m, sources: Src(order, 1, 3m)));
+        Assert.Equal((ConfigStatus.Conflict, "document_has_links"), (changed.Status, changed.Code));
+        var after = (await Docs.GetAsync(Company.Id, approved.Id))!;
+        Assert.Equal((CommercialStatus.Approved, noteOnly.Revision, 2m), (after.Status, after.Revision, after.Lines[0].Sources![0].Quantity));
         Assert.Equal(1L, await SourceRows(approved.Id));
     }
+
     [PostgresFact]
     public async Task M3_a_source_of_another_branch_is_not_found_and_nothing_is_stored()
     {

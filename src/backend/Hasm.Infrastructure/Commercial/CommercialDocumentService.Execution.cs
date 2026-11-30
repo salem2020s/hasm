@@ -20,7 +20,7 @@ public sealed partial class CommercialDocumentService
     private DocumentLinkService? linkService;
     private DocumentLinkService LinkService => linkService ??= new DocumentLinkService(resolver, transactions, clock, types);
 
-    private sealed record ExecutionFacts(string? DocType, short Role, bool HasSources);
+    private sealed record ApprovalFacts(string? DocType, short Role, bool HasSources);
 
     /// <summary>Step 1 of the lock order, for every approval: reads the type, the stored role and whether stored sources exist (no lock; a document's type and role never change, and sources are immutable once submitted), and takes the branch advisory lock when the document has an effect, a role or sources.</summary>
     private async Task LockBranchFirstAsync(CompanyAuditedWork work, Guid id, CancellationToken ct)
@@ -34,12 +34,19 @@ public sealed partial class CommercialDocumentService
         await lk.ExecuteNonQueryAsync(ct);
     }
 
-    private static async Task<ExecutionFacts> ReadFactsAsync(CompanyAuditedWork work, Guid id, CancellationToken ct)
+    private static async Task<ApprovalFacts> ReadFactsAsync(CompanyAuditedWork work, Guid id, CancellationToken ct)
     {
+        // a company database below migration 0045 has neither the role column nor the sources table (the old-schema compatibility tests approve there): such a document has role 0 and no sources
+        if (!await PhysicalEventReader.ColumnExistsAsync(work.Connection, work.Transaction, CD.Table, Role.PhysicalRole, ct))
+        {
+            await using var t = new NpgsqlCommand($"SELECT {CD.DocType} FROM {CD.Table} WHERE {CD.Id} = @id", work.Connection, work.Transaction);
+            t.Parameters.AddWithValue("id", id);
+            return new ApprovalFacts(await t.ExecuteScalarAsync(ct) as string, 0, false);
+        }
         await using var q = new NpgsqlCommand($"SELECT d.{CD.DocType}, d.{Role.PhysicalRole}, EXISTS (SELECT 1 FROM {LS.Table} s WHERE s.{LS.TargetDocumentId} = d.{CD.Id}) FROM {CD.Table} d WHERE d.{CD.Id} = @id", work.Connection, work.Transaction);
         q.Parameters.AddWithValue("id", id);
         await using var r = await q.ExecuteReaderAsync(ct);
-        return await r.ReadAsync(ct) ? new ExecutionFacts(r.GetString(0), r.GetInt16(1), r.GetBoolean(2)) : new ExecutionFacts(null, 0, false);
+        return await r.ReadAsync(ct) ? new ApprovalFacts(r.GetString(0), r.GetInt16(1), r.GetBoolean(2)) : new ApprovalFacts(null, 0, false);
     }
 
     /// <summary>
