@@ -123,9 +123,10 @@ public sealed class CsvReportRenderer : IReportRenderer
         v is null ? "" : v.Length > 0 && "=+-@\t\r".Contains(v[0]) ? "\"'" + v.Replace("\"", "\"\"") + "\"" : v.Contains(',') || v.Contains('"') || v.Contains('\n') || v.Contains('\r') ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
 
     /// <summary>The exact text of a value: decimals with four places, dates ISO, booleans yes/no, everything else as text.</summary>
-    public static string Text(object? v, ReportColumnType type) => v switch
+    public static string Text(object? v, ReportColumnType type, bool ar = false) => v switch
     {
         null => "",
+        LocalizedText t => t.For(ar),
         decimal d => type == ReportColumnType.Rate ? d.ToString("0.0000000000", CultureInfo.InvariantCulture) : type == ReportColumnType.Percent ? d.ToString("0.00", CultureInfo.InvariantCulture) : type == ReportColumnType.Money ? d.ToString("0.0000", CultureInfo.InvariantCulture) : d.ToString(CultureInfo.InvariantCulture),
         DateOnly d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         bool b => b ? "yes" : "no",
@@ -136,17 +137,20 @@ public sealed class CsvReportRenderer : IReportRenderer
     public async Task RenderAsync(ReportDocument document, IReadOnlyList<int> columns, Stream output, CancellationToken ct, string language = "en")
     {
         await using var w = new StreamWriter(output, new UTF8Encoding(true), 65536, leaveOpen: true) { NewLine = "\r\n" };
-        await w.WriteLineAsync(string.Join(',', columns.Select(i => Cell(document.Columns[i].TitleEn))));
+        var ar = string.Equals(language, "ar", StringComparison.OrdinalIgnoreCase);
+        await w.WriteLineAsync(string.Join(',', columns.Select(i => Cell(ar ? document.Columns[i].TitleAr : document.Columns[i].TitleEn))));
         await foreach (var row in document.Rows(ct).WithCancellation(ct))
         {
             var cells = columns.Select(i =>
             {
                 var type = document.Columns[i].Type;
-                var text = Text(row.Cells[i], type);
+                var text = Text(row.Cells[i], type, ar);
                 return type is ReportColumnType.Text or ReportColumnType.Code ? Cell(text) : text;
             });
             await w.WriteLineAsync(string.Join(',', cells));
         }
+        // an incomplete or failed-check statement is flagged here too (a CSV has no header block): one quoted cell per notice after the data
+        foreach (var n in document.Notices) await w.WriteLineAsync(Cell(ar ? n.TextAr : n.TextEn));
         await w.FlushAsync(ct);
     }
 }

@@ -46,6 +46,7 @@ export const stocktakeAr: Record<string, string> = {
   "stk.error.adjustment_counter_account_not_configured": "لم يُحدَّد الحساب المقابل لتسويات الجرد في حسابات المخزون.", "stk.error.adjustment_not_found": "التسوية غير موجودة.",
   "stk.error.adjustment_not_posted": "التسوية لم تُرحَّل بعد.", "stk.error.already_posted": "رُحّلت التسوية من قبل بمبالغ أخرى.",
   "stk.field.amount_required_for_every_surplus_line": "أدخل قيمة كل سطر زيادة.", "stk.field.amount_not_allowed_for_shortage": "العجز يُكلَّف من المخزون ولا يقبل قيمة.",
+  "stk.error.no_warehouse_access": "لا يتوفر لك أي مستودع للجرد. صلاحيات الجرد مرتبطة بالمستودع: إن لم يكن في الشركة مستودع بعد فأنشئ مستودعاً من «المستودعات»، وإلا فاطلب من مسؤول الشركة منحك صلاحية الجرد على مستودع (دور «مسؤول الشركة» يملكها على كل المستودعات). لا تُمنح أي صلاحية تلقائياً.",
 };
 export const stocktakeEn: Record<string, string> = {
   "nav.stocktakes": "Stocktake",
@@ -94,4 +95,5 @@ export const stocktakeEn: Record<string, string> = {
   "stk.error.adjustment_counter_account_not_configured": "The stock adjustment counter account is not configured in the inventory accounts.", "stk.error.adjustment_not_found": "The adjustment does not exist.",
   "stk.error.adjustment_not_posted": "The adjustment has not been posted yet.", "stk.error.already_posted": "The adjustment was already posted with other amounts.",
   "stk.field.amount_required_for_every_surplus_line": "Enter the value of every surplus line.", "stk.field.amount_not_allowed_for_shortage": "A shortage is costed from stock and takes no value.",
+  "stk.error.no_warehouse_access": "No warehouse is available to you for stocktaking. Stocktake permissions are per warehouse: if the company has no warehouse yet, create one under Warehouses; otherwise ask a company administrator to grant you a stocktake permission on a warehouse (the Company Administrator role holds it on every warehouse). No permission is granted automatically.",
 };

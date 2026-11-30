@@ -1,6 +1,7 @@
 import { ApiError, type SettingsFields, type SettingsResponse } from "@hasm/api-client";
 import { Combobox, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { invalidateDisplayFormat } from "../useDisplayFormat";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
 import { timeZoneOptions } from "../countries";
@@ -52,6 +53,7 @@ export function SettingsPage({ embedded = false, onDirty }: { embedded?: boolean
     setSaved(false);
     try {
       const r = await auth.api.putSettings(form, loaded.revision);
+      invalidateDisplayFormat();
       setLoaded(r);
       setForm(r.settings);
       setErrors({});

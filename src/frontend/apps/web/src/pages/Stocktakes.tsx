@@ -42,6 +42,8 @@ function useErrorText() {
     return t("error.network");
   }, [t]);
 }
+/** A 403 while LOADING the page means no stocktake warehouse is available to this user (permissions are warehouse-scoped; a company without warehouses has none): explain it instead of the generic denial. Nothing is granted by this. */
+const loadErrorText = (t: (k: string) => string, e: unknown, generic: (e: unknown) => string) => (e instanceof ApiError && e.status === 403 ? t("stk.error.no_warehouse_access") : generic(e));
 function fieldText(t: (k: string) => string, code: string) {
   for (const k of [`stk.field.${code}`, `stock.field.${code}`, `field.${code}`]) if (t(k) !== k) return t(k);
   return t("field.invalid");
@@ -72,16 +74,16 @@ export function StocktakesPage() {
     try {
       const [c, w] = await Promise.all([auth.api.getStocktakeCapabilities(), auth.api.listStocktakeWarehouses()]);
       setCaps(c); setWarehouses(w.warehouses);
-    } catch (e) { if (!auth.handleError(e)) setLoadError(errRef.current(e)); }
-  }, [auth.api, auth.handleError]);
+    } catch (e) { if (!auth.handleError(e)) setLoadError(loadErrorText(t, e, errRef.current)); }
+  }, [auth.api, auth.handleError, t]);
   useEffect(() => { void loadRefs(); }, [loadRefs]);
 
   const loadList = useCallback(async () => {
     try {
       const page = await auth.api.listStocktakes({ status: status ? (Number(status) as StocktakeStatus) : undefined, warehouseId: warehouse || undefined, from: from || undefined, to: to || undefined, search: search.trim() || undefined, offset, limit: PAGE });
       setRows(page.stocktakes); setTotal(page.total); setLoadError(null);
-    } catch (e) { if (!auth.handleError(e)) setLoadError(errRef.current(e)); }
-  }, [auth.api, auth.handleError, status, warehouse, from, to, search, offset]);
+    } catch (e) { if (!auth.handleError(e)) setLoadError(loadErrorText(t, e, errRef.current)); }
+  }, [auth.api, auth.handleError, t, status, warehouse, from, to, search, offset]);
   useEffect(() => { const h = setTimeout(() => void loadList(), 250); return () => clearTimeout(h); }, [loadList]);
 
   const whById = useMemo(() => new Map((warehouses ?? []).map((w) => [w.id, w])), [warehouses]);

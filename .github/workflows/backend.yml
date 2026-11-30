@@ -178,7 +178,7 @@ jobs:
           --logger "trx;LogFileName=pg-integration.trx"
           --results-directory "$RUNNER_TEMP/trx"
 
-      - name: Verify all 2017 PostgreSQL tests executed and passed (none skipped)
+      - name: Verify all 2030 PostgreSQL tests executed and passed (none skipped)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -203,7 +203,7 @@ jobs:
                 # Phase 3.13 slice S3d separate mode outbound (no migration, no route; the delivery effect is registered by the TEST composition only, production registers none): the delivery effect, its atomic refusals, the link-time refusal of a double execution, concurrent delivery approvals (the pre-approval delivery-versus-invoice race is NOT built, D-272) and the lock order of the delivery path.
                 "CommercialSeparateOutboundTests": 9, "CommercialSeparateOutboundAtomicityTests": 12, "CommercialDeliveryConcurrencyTests": 4, "CommercialDeliveryLockOrderTests": 2,
                 "CommercialDocumentCloserPresetTests": 1, "CommercialDocumentCloserToolTests": 1, "CommercialDocumentCloserMigrationTests": 1,
-                "LoginTests": 7, "SessionTests": 11, "BruteForceProtectionTests": 11, "AuthApiTests": 27,
+                "LoginTests": 7, "SessionTests": 11, "BruteForceProtectionTests": 11, "AuthApiTests": 28,
                 "AccessMigrationTests": 4, "MembershipTests": 8, "RoleTests": 5, "AssignmentAndScopeTests": 8,
                 "AccessRevocationTests": 5, "AccessAuditTests": 2, "OfflineAdministrationTests": 3,
                 "ConcurrentAccessChangeTests": 5, "AccessApiTests": 18,
@@ -212,7 +212,7 @@ jobs:
                 # Phase 2.3C-2 cryptographic audit integrity
                 "AuditMigrationTests": 4, "AuditChainTests": 6, "AuditTouchedScopeTests": 2, "MfaStoreTests": 14, "MfaChallengeStoreTests": 6, "MfaLoginTests": 9, "MfaEnrolmentTests": 9, "MfaApiTests": 3, "MfaStepUpTests": 7, "MfaStepUpApiTests": 4, "MfaRequirementTests": 6, "MfaPolicyTests": 12, "MfaPolicyApiTests": 10, "AuditTamperDetectionTests": 18, "AuditAtomicityTests": 9,
                 "AuditConcurrencyTests": 4, "AuditKeyRotationTests": 4, "AuditFileEvidenceTests": 8, "AuditApiTests": 3,
-                "AuditAdminToolTests": 9, "AuditRecoveryTests": 6,
+                "AuditAdminToolTests": 13, "AuditRecoveryTests": 7,
                 # Phase 3.1A-1 company runtime foundation. The two role suites (CompanyRuntimeIsolationTests, CompanyAdminToolRoleTests) use REAL distinct
                 # PostgreSQL principals and run only here, on the job-local service with the CREATEROLE test account; they are skipped on ordinary servers.
                 "CompanyRuntimeResolutionTests": 14, "CompanyMigrationTests": 11, "CompanyRuntimeGrantGuardTests": 3, "CompanyBusinessAuditTests": 15,
@@ -242,7 +242,7 @@ jobs:
                 "ApprovalPolicyTests": 4, "ApprovalDecisionTests": 5, "ApprovalDatabaseGuardTests": 3, "ApprovalAccessTests": 2,
                 # slice S5 journal and posting engine (company migration 0008, system migration 0011); slice S6 ledger reports.
                 "JournalLifecycleTests": 9, "JournalPeriodTests": 2, "JournalMultiCurrencyTests": 5, "JournalAllocationTests": 4, "JournalApprovalTests": 7,
-                "JournalReversalTests": 4, "JournalDatabaseInvariantTests": 5, "JournalProbeTests": 3, "JournalAccessTests": 9, "JournalAuditIntegrityTests": 1, "LedgerReportTests": 9,
+                "JournalReversalTests": 4, "JournalDatabaseInvariantTests": 5, "JournalProbeTests": 6, "JournalAccessTests": 9, "JournalAuditIntegrityTests": 1, "LedgerReportTests": 9,
                 # Phase 3.2C (company migration 0009, system migration 0012): slice S1 cost-center accounting policies and cost-center-scoped access.
                 "CostCenterPolicyTests": 8, "CostCenterScopeTests": 5,
                 # slice S2 risk-based and ordered approval policies; slice S3 fiscal-year closing and opening balances.
@@ -262,13 +262,13 @@ jobs:
                 # Phase 3.7A inventory accounting configuration (company migration 0015, system migration 0017).
                 "InventoryAccountingTests": 7, "InventoryAccountingApiTests": 1,
                 # Phase 3.7B atomic stock posting (company migration 0016, system migration 0018).
-                "StockPostingTests": 11, "StockPostingApiTests": 1, "StockPostingHardeningTests": 6, "StockPostingInWorkTests": 14, "StockDocumentInWorkTests": 8, "StockDocumentInWorkConcurrencyTests": 1, "StockInWorkLockOrderTests": 1, "StockDocumentInWorkLockFailureTests": 6,
+                "StockPostingTests": 11, "StockPostingApiTests": 1, "StockPostingHardeningTests": 6, "StockPostingInWorkTests": 17, "StockDocumentInWorkTests": 8, "StockDocumentInWorkConcurrencyTests": 1, "StockInWorkLockOrderTests": 1, "StockDocumentInWorkLockFailureTests": 6,
                 # Phase 3.7C reversal of executed stock documents, valuation close probe (company migration 0017, system migration 0019).
                 "StockReversalTests": 8, "StockReversalApiTests": 1, "StockReversalScenarioTests": 5,
                 # Phase 3.8A stock balances, item ledger and reconciliation (system migration 0020).
                 "StockBalanceTests": 4, "StockBalanceApiTests": 1,
                 # Phase 3.8B-1 stocktake and variance, no posting (company migration 0018, system migration 0021).
-                "StocktakeTests": 7, "StocktakeApiTests": 1,
+                "StocktakeTests": 8, "StocktakeApiTests": 1,
                 # Phase 3.8B-2 stock adjustments from an approved stocktake, posted and reversed (company migration 0019).
                 "StockAdjustmentTests": 12, "StockAdjustmentApiTests": 1,
                 # Phase 3.8B-3 negative-stock exception: obligations, settlements, reversals, close probe (company migration 0020, system migration 0022).

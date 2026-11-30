@@ -189,6 +189,22 @@ jobs:
             foreach ($f in 'pg.log', 'pg_ctl.err') { $fp = Join-Path $env:RUNNER_TEMP $f; if (Test-Path $fp) { Write-Host "--- tail of $f (no secrets: server log only) ---"; Get-Content $fp -Tail 30 | ForEach-Object { Write-Host $_ } } }
             exit 1
           }
+      - name: QA-01 hostile parent ACL (Authenticated Users modify on the work directory before setup)
+        run: |
+          . (Join-Path $env:SMOKE_OUT 'rec.ps1')
+          try {
+            # Reproduces the owner's defect: a work/checkpoint directory that carries a broad grant. The setup helper must remove it (icacls /inheritance:r and /remove:g).
+            $work = Join-Path $env:RUNNER_TEMP 'HasmTest'
+            foreach ($d in @($work, (Join-Path $work 'audit-checkpoints'), (Join-Path $work 'audit-keys'))) {
+              New-Item -ItemType Directory -Force -Path $d | Out-Null
+              & icacls.exe $d /grant '*S-1-5-11:(OI)(CI)M' | Out-Null
+              if ($LASTEXITCODE -ne 0) { throw "icacls grant exit $LASTEXITCODE" }
+            }
+            $broad = @((Get-Acl -LiteralPath (Join-Path $work 'audit-checkpoints')).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-11' })
+            if ($broad.Count -eq 0) { throw 'precondition failed: the hostile grant was not applied' }
+            Rec 'QA-01 precondition: Authenticated Users modify on the checkpoint directory' 'PASS' 'applied before setup'
+            $global:LASTEXITCODE = 0
+          } catch { Rec 'QA-01 precondition' 'FAIL' $_.Exception.Message; exit 1 }
       - name: Run setup-test-environment.ps1 non-interactively (starts the API, checks health against the test CA)
         timeout-minutes: 10
         env:
@@ -217,6 +233,50 @@ jobs:
             foreach ($f in @($log, (Join-Path $work 'api.err.log'), (Join-Path $work 'api.out.log'))) { if (Test-Path $f) { Write-Host "--- last lines of $(Split-Path -Leaf $f) (no secrets by design) ---"; Get-Content $f -Tail 40 | ForEach-Object { Write-Host $_ } } }
             exit 1
           }
+      - name: QA-01 directory ACLs and Hasm.Admin audit-readiness
+        run: |
+          . (Join-Path $env:SMOKE_OUT 'rec.ps1')
+          try {
+            $work = $env:HASM_WORKDIR
+            $bad = @()
+            foreach ($d in @($work, 'audit-checkpoints', 'audit-keys', 'enc-keys', 'credentials', 'secrets')) {
+              $path = if ($d -eq $work) { $d } else { Join-Path $work $d }
+              foreach ($r in (Get-Acl -LiteralPath $path).Access) {
+                if ($r.AccessControlType -ne 'Allow') { continue }
+                try { $sid = $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { throw "unresolvable identity '$($r.IdentityReference)' on ${d}: cannot be proven safe" }
+                if ($sid -in 'S-1-5-11', 'S-1-5-32-545', 'S-1-1-0') { $bad += "$d -> $sid" }
+              }
+            }
+            if ($bad.Count -gt 0) { throw "broad allow rules remain: $($bad -join '; ')" }
+            Rec 'QA-01 no S-1-5-11 / S-1-5-32-545 / S-1-1-0 allow rule on work, checkpoint, key, credential and secret directories' 'PASS'
+            # Run the packaged Hasm.Admin with the runtime environment (the DPAPI-protected runtime password, current user only; masked, never printed).
+            $rt = ConvertTo-SecureString ((Get-Content -LiteralPath (Join-Path $work 'secrets\runtime-db.cred') -Raw).Trim())
+            $pw = [Net.NetworkCredential]::new('', $rt).Password
+            Write-Host "::add-mask::$pw"
+            $e = @{
+              Hasm__Database__Host = 'localhost'; Hasm__Database__Port = $env:PG_PORT; Hasm__Database__SystemDatabaseName = 'hasm_test_system'
+              Hasm__Database__Username = 'hasm_test_runtime'; Hasm__Database__Password = $pw; Hasm__Database__SslMode = 'Disable'; Hasm__Database__AllowInsecureTransport = 'true'
+              Hasm__Database__CompanyCredentialDirectory = (Join-Path $work 'credentials')
+              Hasm__Audit__KeyDirectory = (Join-Path $work 'audit-keys'); Hasm__Audit__ActiveKeyId = 'test-1'; Hasm__Audit__CheckpointDirectory = (Join-Path $work 'audit-checkpoints')
+            }
+            foreach ($k in $e.Keys) { [Environment]::SetEnvironmentVariable($k, $e[$k]) }
+            $out = & (Join-Path $env:PKG_ROOT 'admin\Hasm.Admin.exe') audit-readiness 2>&1 | ForEach-Object { "$_" }
+            $code = $LASTEXITCODE
+            foreach ($k in $e.Keys) { [Environment]::SetEnvironmentVariable($k, $null) }
+            $out | ForEach-Object { Write-Host $_ }
+            if ($code -ne 0) { throw "audit-readiness exit $code" }
+            $text = $out -join "`n"
+            if ($text -notmatch 'Audit readiness: COMPLETE') { throw 'audit-readiness did not report COMPLETE' }
+            foreach ($stream in 'system: VERIFIED', 'company:[0-9a-f]{32}: VERIFIED') { if ($text -notmatch $stream) { throw "missing line: $stream" } }
+            Rec 'QA-01 Hasm.Admin audit-readiness exit 0, system and company streams VERIFIED' 'PASS'
+            if ($text -notmatch 'business:[0-9a-f]{32}: VERIFIED') { throw 'the business stream of the provisioned company is not VERIFIED (setup grants its runtime credential, so it is required)' }
+            if ($text -match 'NOT VERIFIED') { throw 'audit-readiness reported an unchecked stream' }
+            Rec 'QA-01 business stream VERIFIED' 'PASS'
+            $cp = @(Get-ChildItem -LiteralPath (Join-Path $work 'audit-checkpoints') -Filter *.hcp -File)
+            if ($cp.Count -lt 2) { throw "expected checkpoint files for at least the system and company streams, found $($cp.Count)" }
+            Rec 'QA-01 checkpoint files exist' 'PASS' "$($cp.Count) file(s)"
+            $global:LASTEXITCODE = 0
+          } catch { Rec 'QA-01 ACL / audit-readiness' 'FAIL' $_.Exception.Message; exit 1 }
       - name: Independent health check over HTTPS with the test CA only
         run: |
           . (Join-Path $env:SMOKE_OUT 'rec.ps1')
@@ -238,6 +298,30 @@ jobs:
             $global:LASTEXITCODE = 0
             exit 0
           } catch { Rec 'health / TLS check' 'FAIL' $_.Exception.Message; exit 1 }
+      - name: QA-06 CORS preflight from the desktop origin (test CA, no TLS bypass)
+        run: |
+          . (Join-Path $env:SMOKE_OUT 'rec.ps1')
+          try {
+            $ca = Join-Path $env:HASM_WORKDIR 'tls\ca.pem'
+            $url = 'https://localhost:7241/api/v1/auth/login'
+            # --ssl-no-revoke: curl diagnostics only (private test CA, no CRL); chain, host name and validity are still verified against the test CA.
+            function Preflight([string]$Origin) {
+              $h = & curl.exe --silent --show-error --max-time 10 --ssl-no-revoke --cacert $ca -i -X OPTIONS -H "Origin: $Origin" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-hasm-client' $url
+              if ($LASTEXITCODE -ne 0) { throw "curl exit $LASTEXITCODE for origin $Origin" }
+              return ($h -join "`n")
+            }
+            $pos = Preflight 'http://tauri.localhost'
+            if ($pos -notmatch '(?im)^access-control-allow-origin:\s*http://tauri\.localhost\s*$') { throw 'the desktop origin http://tauri.localhost got no exact Access-Control-Allow-Origin' }
+            if ($pos -notmatch '(?im)^access-control-allow-credentials:\s*true') { throw 'no Access-Control-Allow-Credentials for the desktop origin' }
+            Rec 'QA-06 CORS preflight allowed (http://tauri.localhost)' 'PASS'
+            foreach ($o in 'https://evil.example', 'https://tauri.localhost', 'http://tauri.localhost.evil.example') {
+              $neg = Preflight $o
+              if ($neg -match '(?im)^access-control-allow-(origin|credentials):') { throw "foreign origin $o received CORS allow headers" }
+            }
+            Rec 'QA-06 CORS preflight refused for foreign origins' 'PASS' '(evil.example, https://tauri.localhost, look-alike host)'
+            $global:LASTEXITCODE = 0
+            exit 0
+          } catch { Rec 'QA-06 CORS preflight' 'FAIL' $_.Exception.Message; exit 1 }
       - name: Optional installer install/uninstall smoke test (smoke-test.ps1)
         if: ${{ github.event.inputs.run_installer_smoke == 'true' }}
         run: |
@@ -272,7 +356,7 @@ jobs:
           if ($env:DOWNLOAD_OUTCOME -eq 'failure') { Rec 'download of the package artifact' 'FAIL' 'actions/download-artifact failed' }
           elseif ($env:DOWNLOAD_OUTCOME -in 'skipped', 'cancelled') { Rec 'download of the package artifact' 'NOT RUN' 'an earlier step failed' }
           $done = Get-Content $script:ResultFile -Raw
-          foreach ($s in 'sha256sums', 'test-setup-helpers', 'extract backend', 'isolated PostgreSQL', 'setup-test-environment.ps1', 'GET /api/v1/health', 'TLS negative control') {
+          foreach ($s in 'sha256sums', 'test-setup-helpers', 'extract backend', 'isolated PostgreSQL', 'setup-test-environment.ps1', 'GET /api/v1/health', 'TLS negative control', 'QA-01 precondition', 'QA-01 no S-1-5-11', 'QA-01 Hasm.Admin audit-readiness', 'QA-06 CORS preflight allowed', 'QA-06 CORS preflight refused') {
             if ($done -notmatch [regex]::Escape($s)) { Rec $s 'NOT RUN' 'an earlier step failed' }
           }
           if ((Get-Content $script:ResultFile -Raw) -notmatch 'installer smoke-test\.ps1') {

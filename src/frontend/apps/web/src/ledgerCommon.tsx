@@ -1,8 +1,8 @@
 import { ApiError } from "@hasm/api-client";
 import { useI18n } from "@hasm/ui";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "./auth";
-import { errorText, fieldErrors } from "./components";
+import { fieldErrors, useFailureText } from "./components";
 
 /**
  * Shared behaviour of the General Ledger screens (numbering, exchange rates, cost centers, approval policies, journal, reports). ONE implementation for the Web app and the
@@ -56,18 +56,18 @@ export function compareDecimal(a: string, b: string): number {
 export function useRunner(prefix: string, reload: () => Promise<void>, fieldScope?: string) {
   const { t } = useI18n();
   const auth = useAuth();
-  const tRef = useRef(t);
-  tRef.current = t;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // a failed call is kept as the failure and translated at display time, so a language switch updates the message already shown (QA-12)
+  const { text: error, fail, set: setError } = useFailureText();
   const [notice, setNotice] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
-  const [fields, setFields] = useState<Record<string, string>>({});
-  const clear = useCallback(() => { setError(null); setNotice(null); setConflict(false); setFields({}); }, []);
+  const [fieldFailure, setFieldFailure] = useState<unknown>(null);
+  const fields = useMemo(() => (fieldFailure === null ? {} : fieldErrors(t, fieldFailure, fieldScope)), [fieldFailure, fieldScope, t]);
+  const clear = useCallback(() => { setError(null); setNotice(null); setConflict(false); setFieldFailure(null); }, [setError]);
 
   const run = useCallback(async <T,>(action: () => Promise<T>, message: string): Promise<T | undefined> => {
     setBusy(true);
-    setError(null); setNotice(null); setConflict(false); setFields({});
+    setError(null); setNotice(null); setConflict(false); setFieldFailure(null);
     try {
       const result = await action();
       await reload();
@@ -77,14 +77,14 @@ export function useRunner(prefix: string, reload: () => Promise<void>, fieldScop
       if (auth.handleError(e)) return undefined;
       if (e instanceof ApiError && e.status === 412) { setConflict(true); await reload().catch(() => undefined); }
       else {
-        setError(errorText(tRef.current, e, prefix));
-        setFields(fieldErrors(tRef.current, e, fieldScope));
+        fail(e, prefix);
+        setFieldFailure(e);
       }
       return undefined;
     } finally {
       setBusy(false);
     }
-  }, [auth, prefix, reload, fieldScope]);
+  }, [auth, prefix, reload, fail, setError]);
 
   return { busy, error, notice, conflict, fields, run, clear, setError, setNotice };
 }

@@ -53,11 +53,19 @@ public sealed class XlsxReportRenderer : IReportRenderer
     private static uint StyleOf(Kind kind, ReportColumnType type, int indent) =>
         FirstDataStyle + (uint)(((int)kind * Types.Length + Array.IndexOf(Types, type)) * Indents + Math.Clamp(indent, 0, Indents - 1));
 
-    private static Stylesheet BuildStyles()
+    /// <summary>Display format of amounts: at least the currency's decimals, up to the four the system stores (the cell value itself is never rounded).</summary>
+    public static string MoneyFormat(int minDecimals)
+    {
+        var min = Math.Clamp(minDecimals, 0, 4);
+        var body = "#,##0" + (min == 0 ? "" : "." + new string('0', min)) + (min < 4 ? (min == 0 ? "." : "") + new string('#', 4 - min) : "");
+        return body + ";\\-" + body;
+    }
+
+    private static Stylesheet BuildStyles(int minDecimals)
     {
         var numFmts = new NumberingFormats(
             new NumberingFormat { NumberFormatId = DateFmt, FormatCode = "yyyy\\-mm\\-dd" },
-            new NumberingFormat { NumberFormatId = MoneyFmt, FormatCode = "#,##0.0000;\\-#,##0.0000" },
+            new NumberingFormat { NumberFormatId = MoneyFmt, FormatCode = MoneyFormat(minDecimals) },
             new NumberingFormat { NumberFormatId = RateFmt, FormatCode = "0.0000000000" },
             new NumberingFormat { NumberFormatId = PctFmt, FormatCode = "0.00" });
         var fonts = new Fonts(
@@ -149,12 +157,13 @@ public sealed class XlsxReportRenderer : IReportRenderer
         Part("xl/workbook.xml", Decl + "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"" + SecurityElement.Escape(ReportText.XmlSafe(sheetName)) + "\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
         Part("xl/_rels/workbook.xml.rels", Decl + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>" +
             "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>");
-        Part("xl/styles.xml", Decl + BuildStyles().OuterXml);
+        Part("xl/styles.xml", Decl + BuildStyles(document.AmountDecimals).OuterXml);
         var sheetStream = zip.CreateEntry("xl/worksheets/sheet1.xml", CompressionLevel.Fastest).Open();
         long row = 0; var textFallback = 0;
         using (var w = OpenXmlWriter.Create(sheetStream, new UTF8Encoding(false)))
         {
-            var headerRows = 1 + (document.CompanyName is null ? 0 : 1) + document.Header.Count + 1;           // title, company, header lines, blank
+            var incompleteNotices = document.Notices.Where(n => n.Code.StartsWith("incomplete", StringComparison.Ordinal)).ToList();
+            var headerRows = 1 + (document.CompanyName is null ? 0 : 1) + document.Header.Count + incompleteNotices.Count + 1;           // title, company, header lines, blank
             var headerRowIndex = headerRows + 1;
             w.WriteStartElement(new Worksheet());
             w.WriteElement(new SheetProperties(new PageSetupProperties { FitToPage = true }));
@@ -171,7 +180,8 @@ public sealed class XlsxReportRenderer : IReportRenderer
             void Row(Action body) { row++; w.WriteStartElement(new Row { RowIndex = (uint)row }); body(); w.WriteEndElement(); }
             Row(() => Text(w, 1, row, title, TitleStyle));
             if (document.CompanyName is { } company) Row(() => Text(w, 1, row, company, LabelStyle));
-            foreach (var h in document.Header) Row(() => { Text(w, 1, row, ar ? h.LabelAr : h.LabelEn, LabelStyle); Text(w, 2, row, h.Value, 0); });
+            foreach (var h in document.Header) Row(() => { Text(w, 1, row, ar ? h.LabelAr : h.LabelEn, LabelStyle); Text(w, 2, row, h.ValueFor(ar), 0); });
+            foreach (var n in incompleteNotices) Row(() => Text(w, 1, row, ar ? n.TextAr : n.TextEn, NoticeStyle));
             Row(() => { });
             Row(() => { for (var i = 0; i < columns.Count; i++) { var c = document.Columns[columns[i]]; Text(w, i + 1, row, ar ? c.TitleAr : c.TitleEn, HeaderStyle); } });
 
@@ -195,6 +205,7 @@ public sealed class XlsxReportRenderer : IReportRenderer
                             case decimal d: Text(w, i + 1, row, Canonical(d).ToString(CultureInfo.InvariantCulture), style); break;
                             case long or int or short: Number(w, i + 1, row, Convert.ToString(v, CultureInfo.InvariantCulture)!, style); break;
                             case DateOnly date: Number(w, i + 1, row, (date.DayNumber - new DateOnly(1899, 12, 30).DayNumber).ToString(CultureInfo.InvariantCulture), StyleOf(kind, ReportColumnType.Date, 0)); break;
+                            case LocalizedText lt: Text(w, i + 1, row, lt.For(ar), style); break;
                             case bool b: Text(w, i + 1, row, b ? L(ar, "Yes", "نعم") : L(ar, "No", "لا"), style); break;
                             default: Text(w, i + 1, row, Convert.ToString(v, CultureInfo.InvariantCulture), style); break;
                         }

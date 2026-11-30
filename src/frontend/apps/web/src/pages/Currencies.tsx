@@ -2,7 +2,7 @@ import { ApiError, type CurrenciesResponse, type CurrencyReference, type Entitle
 import { Combobox, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader, useFailureText } from "../components";
 import { currencyName } from "../countries";
 
 type Pending = { code: string; enabled: boolean; isBase: boolean; revision: number; kind: "base" | "disable" };
@@ -14,8 +14,9 @@ export function CurrenciesPage() {
   const [data, setData] = useState<CurrenciesResponse | null>(null);
   const [reference, setReference] = useState<CurrencyReference[]>([]);
   const [entitlements, setEntitlements] = useState<EntitlementsResponse | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // failures are kept as such and translated at display time, so a language switch updates a message already shown (QA-12)
+  const { text: loadError, fail: failLoad, set: setLoadText } = useFailureText();
+  const { text: error, fail: failAction, set: setError } = useFailureText();
   const [conflict, setConflict] = useState(false);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -28,12 +29,12 @@ export function CurrenciesPage() {
       const [c, r] = await Promise.all([auth.api.getCurrencies(), auth.api.getCurrencyReference()]);
       setData(c);
       setReference(r.currencies.filter((x) => x.active));
-      setLoadError(null);
+      setLoadText(null);
       try { setEntitlements(await auth.api.getEntitlements()); } catch { /* informational only (needs settings.view) */ }
     } catch (e) {
-      if (!auth.handleError(e)) setLoadError(errorText(t, e));
+      if (!auth.handleError(e)) failLoad(e);
     }
-  }, [auth.api, auth.handleError, t]);
+  }, [auth.api, auth.handleError, failLoad, setLoadText]);
   useEffect(() => { void load(); }, [load]);
 
   // QA-08: type a code ("USD") or a name in either language; the label shows the localized name, the code is searchable.
@@ -64,7 +65,7 @@ export function CurrenciesPage() {
     } catch (err) {
       if (auth.handleError(err)) return;
       if (err instanceof ApiError && err.status === 412) setConflict(true);
-      else setError(errorText(t, err));
+      else failAction(err);
     } finally {
       setBusy(false);
     }

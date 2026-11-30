@@ -375,6 +375,58 @@ describe("journal screen", () => {
     })));
   });
 
+  it("QA-03: typing 10,000,000 (grouped) is accepted and the totals and the balanced check follow", async () => {
+    const client = render(null);
+    await go("#/accounting/journal");
+    await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
+    const save = await screen.findByRole("button", { name: A("jrn.save_draft") });
+    const accountSelects = screen.getAllByLabelText(A("jrn.account"));
+    await userEvent.selectOptions(accountSelects[0]!, "a1");
+    await userEvent.selectOptions(accountSelects[1]!, "a2");
+    await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "10,000,000");
+    await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "10000000");
+    expect(screen.getByTestId("jrn-total-JOD")).toHaveTextContent("10,000,000.0000");
+    expect(screen.getByTestId("jrn-total-JOD")).not.toHaveTextContent("0.0000 0.0000");
+    expect(screen.queryByTestId("jrn-problems")).toBeNull();
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    await waitFor(() => expect(client.createJournalEntry).toHaveBeenCalledWith(expect.objectContaining({
+      lines: [expect.objectContaining({ debit: "10000000", credit: null }), expect.objectContaining({ debit: null, credit: "10000000" })],
+    })));
+  });
+
+  it("QA-03: an ambiguous or malformed amount is refused with a specific message instead of being counted as zero", async () => {
+    render(null);
+    await go("#/accounting/journal");
+    await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
+    const accountSelects = await screen.findAllByLabelText(A("jrn.account"));
+    await userEvent.selectOptions(accountSelects[0]!, "a1");
+    await userEvent.selectOptions(accountSelects[1]!, "a2");
+    await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "1,23");
+    expect(screen.getByTestId("jrn-problems")).toHaveTextContent(A("amt.err.grouping"));
+    expect(screen.getByRole("button", { name: A("jrn.save_draft") })).toBeDisabled();
+  });
+
+  it("QA-03: pasted Excel text (NBSP, Arabic digits) is read, the field is shown grouped on blur and the totals add up exactly", async () => {
+    const client = render(null);
+    await go("#/accounting/journal");
+    await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
+    const accountSelects = await screen.findAllByLabelText(A("jrn.account"));
+    await userEvent.selectOptions(accountSelects[0]!, "a1");
+    await userEvent.selectOptions(accountSelects[1]!, "a2");
+    const debit = screen.getAllByLabelText(A("jrn.debit"))[0]!;
+    await userEvent.click(debit);
+    await userEvent.paste(" ١٢٣٬٤٥٦٫٧٥\u00a0");
+    await userEvent.tab();
+    expect(debit).toHaveValue("123,456.75");
+    await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "123 456.75");
+    expect(screen.getByTestId("jrn-total-JOD")).toHaveTextContent("123,456.7500123,456.7500");
+    await userEvent.click(screen.getByRole("button", { name: A("jrn.save_draft") }));
+    await waitFor(() => expect(client.createJournalEntry).toHaveBeenCalledWith(expect.objectContaining({
+      lines: [expect.objectContaining({ debit: "123456.75" }), expect.objectContaining({ credit: "123456.75" })],
+    })));
+  });
+
   it("allocates a line by percentage, sending percentages (never guessed amounts) and offering only the cost centers the server allows", async () => {
     const client = render(null);
     await go("#/accounting/journal");
@@ -408,7 +460,7 @@ describe("journal screen", () => {
     await userEvent.selectOptions(accountSelects[0]!, "a1");
     await userEvent.selectOptions(accountSelects[1]!, "a2");
     await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "1.23456");
-    expect(screen.getByTestId("jrn-problems")).toHaveTextContent(A("jrn.problem_amount"));
+    expect(screen.getByTestId("jrn-problems")).toHaveTextContent(A("amt.err.precision"));
     expect(screen.getByRole("button", { name: A("jrn.save_draft") })).toBeDisabled();
   });
 
