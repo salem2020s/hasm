@@ -4,7 +4,7 @@
   "main": {
     "verifiedHead": null,
     "head": "0a5ddfc739d5006fed81b95792113f605126787a",
-    "note": "End of session 2026-11-30 (19:50Z): main = 0a5ddfc7 (PR 333; final Windows package run 46500916061 delivered). See docs/RESTART-HANDOFF.md section END OF SESSION 2026-11-30 (authoritative). Migrations system 0043 / company 0047 (next free 0044 / 0048); D-303 used, next free D-304; registry title 2086.",
+    "note": "End of session 2026-11-30 (written 19:50Z, updated about 22:30 Vienna): main = 0a5ddfc7 (PR 333; final Windows package run 46500916061 delivered). See docs/RESTART-HANDOFF.md section END OF SESSION 2026-11-30 (authoritative). Migrations system 0043 / company 0047 (next free 0044 / 0048); D-303 used, next free D-304; registry title 2086.",
     "latestVerifiedGreenBackend": "31999168 (Backend success); a5c0204a Frontend/Desktop/Verification success, Backend in progress at writing"
   },
   "baseline": {
@@ -1328,8 +1328,7 @@
     "openPullRequests": [
       324,
       328,
-      332,
-      333
+      332
     ],
     "ownerItems": [
       "label ci-change-approved on PR 324",
@@ -1340,7 +1339,16 @@
       "run": 46480067246,
       "commit": "a5c0204a1161c88e1c41e92c0bd48389aeb36558",
       "smokeRun": 46481246388,
-      "rehearsalRunPassing": 46497670314
+      "rehearsalRunPassing": 46497670314,
+      "final": {
+        "run": 46500916061,
+        "commit": "0a5ddfc739d5006fed81b95792113f605126787a",
+        "smokeRun": 46502139988,
+        "rehearsalRunPassing": 46503076327,
+        "rehearsalFailedOnce503": 46502144265,
+        "rehearsalRunnerCrash": 46502770317,
+        "scope": "hosted runner (PostgreSQL 17) only; NOT the owner VM / PostgreSQL 18.6"
+      }
     },
     "nextFreeMigrations": {
       "system": "0044",
