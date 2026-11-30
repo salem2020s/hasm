@@ -40,6 +40,7 @@ public sealed class ReadinessService(IConfiguration configuration, ILogger<Readi
 
     private async Task<ReadinessResult> RunAsync()
     {
+        await Task.Yield();   // a probe that fails synchronously must not complete before the caller has stored this task in inFlight (it would then never be cleared)
         ReadinessResult result;
         try { result = await (probe ?? ProbeDatabaseAsync)(CancellationToken.None); }   // never the caller's token: the result is shared
         catch (Exception ex)

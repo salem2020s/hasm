@@ -44,6 +44,20 @@ public class ReadinessServiceTests
     }
 
     [Fact]
+    public async Task A_synchronously_failing_probe_is_probed_again_after_the_ttl()
+    {
+        var clock = new Clock();
+        var calls = 0;
+        var service = Service(clock, _ => { calls++; throw new DatabaseConfigurationException("x"); });
+        await service.CheckAsync();
+        await service.CheckAsync();
+        Assert.Equal(1, calls);
+        clock.Now += ReadinessService.CacheTtl + TimeSpan.FromMilliseconds(1);
+        await service.CheckAsync();
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
     public async Task A_configuration_error_is_unavailable_and_not_transient()
     {
         var service = Service(new Clock(), _ => throw new DatabaseConfigurationException("secret detail"));
