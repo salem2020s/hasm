@@ -375,6 +375,17 @@ jobs:
             if ($done -notmatch [regex]::Escape($s)) { Rec $s 'NOT RUN' 'an earlier step failed' }
           }
           Get-Content $script:ResultFile | ForEach-Object { Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY -Value $_ }
+      - name: Remove the runner mask commands from the console logs before upload (they contain the generated rehearsal passwords in clear text)
+        if: ${{ always() }}
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'reh-out'
+          if (Test-Path -LiteralPath $dir) {
+            Get-ChildItem -LiteralPath $dir -Filter '*.out.log' -File | ForEach-Object {
+              $kept = @(Get-Content -LiteralPath $_.FullName | Where-Object { $_ -notmatch '^::add-mask::' })
+              Set-Content -LiteralPath $_.FullName -Value $kept -Encoding utf8
+            }
+          }
       - name: Upload the result and the helper's masked console output (no secrets; the setup logs are not uploaded)
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
