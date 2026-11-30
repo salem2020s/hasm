@@ -174,7 +174,7 @@ public class EndpointPermissionMatrixTests : JournalTestBase
     {
         s.AddSingleton<KekRing>(new InMemoryKekRing("k1", TestIdentityKeys.Master));
         s.AddSingleton(new EncryptionOptions { AllowInsecureFilePermissions = true });
-        s.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([CommercialTestType.Name]));   // the internal test document type (D-049), as in CommercialApiTests
+        s.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([CommercialTestType.Name], null, null, [(CommercialTestType.Name, PhysicalRole.None)]));   // the internal test document type (D-049), as in CommercialApiTests
     }
 
     /// <summary>

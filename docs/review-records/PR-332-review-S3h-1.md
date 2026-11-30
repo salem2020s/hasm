@@ -28,3 +28,11 @@
 * **Blocker or High findings open:** none. Medium open: M-1, M-2, M-3 (must be fixed before merge per the Per-task rule).
 * **NOT VERIFIED:** hosted CI on this SHA (not queried); ordering of `CommercialCompositionCheck` relative to Kestrel start under WebApplication (a throw fails host start either way); the 16-way race and property tests (out of scope for this sub-slice).
 * **Verdict:** request changes (3 Medium).
+
+## Resolution (author, after the review; fix commit on the same branch)
+* M-1 fixed: `UpdateAsync` refuses a material edit of an approved document whose lines a stored source names, `Conflict document_referenced_by_sources` (pre-check `IsReferencedBySourcesAsync`), and `Mutate` maps `LS.FkSourceLine` to the same code (race net). Test `M1_a_material_edit_...` (PostgreSQL). D-303 (6).
+* M-2 fixed: `CommercialComposition.Validate` reports `role_not_declared:<type>`; production declares `(purchase_order, None)`; gate and unit tests updated (production roles asserted equal to exactly that pair). D-303 (1) amended.
+* M-3 fixed: test `M3_a_source_of_another_branch_...`; registry `ExecutionSourcesTests` 10 -> 12 and the step title 2096 -> 2098.
+* L-4 fixed (test renamed to what it asserts). L-5 fixed (the gate test resolves the factory and asserts a `CommercialCompositionCheck`). L-6 fixed (D-303 (5) lists re-judging a changed item type and source re-validation at approval).
+* L-1, L-2, L-3 recorded as follow-ups for the approval sub-slice (D-303 (5)); production refuses every source (`link_not_allowed`) so all three are latent.
+* Tests run by the author are listed in the PR description; hosted CI and a delta confirmation of this fix are NOT VERIFIED by this record.

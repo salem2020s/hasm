@@ -20,8 +20,10 @@ using PR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.PartyRole;
 using CC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency;
 using FP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalPeriod;
 using FY = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalYear;
+using LS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialLineSource;
 using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentApproval;
 using CDS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentSnapshot;
+using Role = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentRole;
 
 namespace Hasm.Infrastructure.Commercial;
 
@@ -68,6 +70,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation && ex.ConstraintName == CD.UqIdempotency) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "idempotency_race"); }   // a concurrent create with the same key won
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation && ex.ConstraintName is null && ex.MessageText.Contains("non-cancelled invoice with this document number", StringComparison.Ordinal)) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "duplicate_supplier_invoice_number"); }   // the purchase guard on a supplier change (migration 0046): a retry cannot succeed
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "concurrent_change"); }   // any other unique index (line number, event revision): a racing writer won, nothing was written
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation && ex.ConstraintName == LS.FkSourceLine) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "document_referenced_by_sources"); }   // race safety net of the pre-check (D-303, M-1)
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation) { return ConfigResult<T>.Invalid([FkField(ex.ConstraintName)]); }
         catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "concurrent_change"); }   // safety net: a lock cycle or serialization failure is a retryable conflict, never a 500
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "invariant_violation"); }   // a database guard refused a racing or inconsistent change: nothing was written
@@ -99,6 +102,8 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             await using var r = await q.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) lines.Add(new CommercialLineView(r.GetInt32(0), r.GetGuid(1), r.GetGuid(2), r.GetDecimal(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.IsDBNull(5) ? null : r.GetDecimal(5), r.IsDBNull(6) ? null : r.GetString(6).Trim()));
         }
+        var sources = await LoadSourcesAsync(conn, tx, id, ct);
+        if (sources.Count > 0) lines = [.. lines.Select(l => sources.TryGetValue(l.LineNo, out var src) ? l with { Sources = src } : l)];
         var events = new List<CommercialEventView>();
         await using (var q = new NpgsqlCommand($"SELECT {CE.Kind}, {CE.FromStatus}, {CE.ToStatus}, {CE.Revision}, {CE.ActorUserId}, {CE.Reason}, {CE.AtUtc} FROM {CE.Table} WHERE {CE.DocumentId} = @id ORDER BY {CE.Revision}", conn, tx))
         {
@@ -158,6 +163,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         sb.Append(docType).Append('|').Append(i.BranchId).Append('|').Append(i.PartyId).Append('|').Append(currency).Append('|').Append(i.DocumentDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append('|').Append(i.Mode).Append('|').Append(note);
         for (var n = 0; n < lines.Count; n++)
             sb.Append('|').Append(n + 1).Append(':').Append(lines[n].ItemId).Append(':').Append(lines[n].UnitId).Append(':').Append(lines[n].Quantity?.ToString("0.##########", CultureInfo.InvariantCulture)).Append(':').Append(lines[n].WarehouseId);
+        if (lines.Any(l => l.Sources is { Count: > 0 })) sb.Append(SourcesCanonical(ToTargets(lines)));   // sources are part of the payload only when present (the hash of a document without sources is unchanged)
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()))).ToLowerInvariant();
     }
 
@@ -182,6 +188,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             if (l.Quantity is null) errors.Add(new FieldError($"lines[{n}].quantity", "required"));
             else if (l.Quantity <= 0 || l.Quantity >= 1_000_000_000m || decimal.Round(l.Quantity.Value, 10) != l.Quantity) errors.Add(new FieldError($"lines[{n}].quantity", "out_of_range"));
         }
+        CheckSourceShape(lines, errors);
         return errors;
     }
 
@@ -238,12 +245,14 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         var errors = CheckBody(input, out var currency, out var note, out var lines);
         var docType = input.DocType?.Trim() ?? "";
         if (!DocTypePattern().IsMatch(docType) || !types.IsRegistered(docType)) errors.Add(new FieldError("docType", "document_type_not_registered"));
+        else if (input.Mode is 1 or 2 && !types.IsModeAllowed(docType, (CommercialMode)input.Mode.Value)) errors.Add(new FieldError("mode", "mode_not_allowed_for_type"));   // M2: a delivery or receipt type is separate mode only
         if (input.BranchId is null) errors.Add(new FieldError("branchId", "required"));
         var key = input.IdempotencyKey?.Trim() ?? "";
         if (!KeyPattern().IsMatch(key)) errors.Add(new FieldError("idempotencyKey", "idempotency_key_invalid"));
         if (errors.Count > 0) return ConfigResult<CommercialDocumentView>.Invalid(errors);
         var hash = Canonical(input, docType, currency, note, lines);
         var id = Guid.NewGuid();
+        var role = types.RoleOf(docType);
         ConfigResult<Guid> r;
         try { r = await Mutate(companyId, async work =>
         {
@@ -251,9 +260,11 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             if (existing is { } e) throw ReplayOrRefuse(e, hash);
             await RequireBranchAndParty(work, input.BranchId!.Value, input.PartyId!.Value, ct);
             var now = Now;
-            await using (var ins = new NpgsqlCommand($"INSERT INTO {CD.Table} ({CD.Id}, {CD.DocType}, {CD.BranchId}, {CD.PartyId}, {CD.Currency}, {CD.DocumentDate}, {CD.Mode}, {CD.Status}, {CD.Note}, {CD.IdempotencyKey}, {CD.PayloadHash}, {CD.Revision}, {CD.CreatedBy}, {CD.CreatedAtUtc}, {CD.UpdatedAtUtc}, {CDA.LastEditedBy}) " +
-                "VALUES (@id, @dt, @br, @p, @cur, @d, @m, 1, @note, @key, @h, 1, @by, @now, @now, @by)", work.Connection, work.Transaction))
+            await using (var ins = new NpgsqlCommand($"INSERT INTO {CD.Table} ({CD.Id}, {CD.DocType}, {CD.BranchId}, {CD.PartyId}, {CD.Currency}, {CD.DocumentDate}, {CD.Mode}, {CD.Status}, {CD.Note}, {CD.IdempotencyKey}, {CD.PayloadHash}, {CD.Revision}, {CD.CreatedBy}, {CD.CreatedAtUtc}, {CD.UpdatedAtUtc}, {CDA.LastEditedBy}{(role == PhysicalRole.None ? "" : $", {Role.PhysicalRole}")}) " +
+                $"VALUES (@id, @dt, @br, @p, @cur, @d, @m, 1, @note, @key, @h, 1, @by, @now, @now, @by{(role == PhysicalRole.None ? "" : ", @role")})", work.Connection, work.Transaction))
             {
+                // S3h: the role is written ONCE, at creation, from the registry (immutable afterwards, PostgreSQL trigger). A role-0 document keeps the column at its default, so its statement is the one it always was
+                if (role != PhysicalRole.None) ins.Parameters.Add(new NpgsqlParameter("role", NpgsqlDbType.Smallint) { Value = (short)role });
                 ins.Parameters.AddWithValue("id", id); ins.Parameters.AddWithValue("dt", docType); ins.Parameters.AddWithValue("br", input.BranchId!.Value); ins.Parameters.AddWithValue("p", input.PartyId!.Value);
                 ins.Parameters.AddWithValue("cur", currency); ins.Parameters.Add(new NpgsqlParameter("d", NpgsqlDbType.Date) { Value = input.DocumentDate!.Value }); ins.Parameters.AddWithValue("m", (short)input.Mode!.Value);
                 ins.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Varchar) { Value = (object?)note ?? DBNull.Value }); ins.Parameters.AddWithValue("key", key); ins.Parameters.AddWithValue("h", hash);
@@ -261,6 +272,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
                 await ins.ExecuteNonQueryAsync(ct);
             }
             await InsertLinesAsync(work, id, lines, ct);
+            await StoreSourcesAsync(work, id, docType, input.BranchId!.Value, input.PartyId!.Value, currency, (CommercialMode)input.Mode!.Value, ToTargets(lines), actor, ct);
             await AppendEventAsync(work, id, CommercialEventKind.Created, null, CommercialStatus.Draft, 1, actor, null, CommercialAuditEvents.Created, $"commercial document created type={docType} lines={lines.Count}", ct);
             return id;
         }, ct); }
@@ -366,12 +378,13 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             if (input.DocType is { } t && !string.Equals(t.Trim(), cur.DocType, StringComparison.Ordinal)) throw Invalid("docType", "doc_type_immutable");
             if (input.BranchId is { } b && b != cur.BranchId) throw Invalid("branchId", "branch_immutable");
             if (cur.OfficialNumber is not null && (CommercialMode)input.Mode!.Value != cur.Mode) throw Invalid("mode", "mode_frozen");   // frozen at the first approval
+            if (!types.IsModeAllowed(cur.DocType, (CommercialMode)input.Mode!.Value)) throw Invalid("mode", "mode_not_allowed_for_type");
             await RequireBranchAndParty(work, cur.BranchId, input.PartyId!.Value, ct);
             if (!await DateInNumberYearAsync(work, cur.FiscalYearId, input.DocumentDate!.Value, ct)) throw Invalid("documentDate", "date_outside_number_year");   // D-068: a numbered document keeps its date inside the fiscal year of its number
             var working = cur;
             if (cur.Status == CommercialStatus.Approved)
             {
-                var material = input.PartyId != cur.PartyId || currency != cur.Currency || input.DocumentDate != cur.DocumentDate || !SameLines(cur.Lines, lines);
+                var material = input.PartyId != cur.PartyId || currency != cur.Currency || input.DocumentDate != cur.DocumentDate || !SameLines(cur.Lines, lines) || !SameSources(cur.Lines, lines);
                 if (!material)
                 {
                     // a non-material edit of an approved document: only the note, in place (the guard allows nothing else)
@@ -386,6 +399,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
                 }
                 if (await DocumentLinkService.HasLinksAsync(work.Connection, work.Transaction, cur.Id, ct)) throw new Abort(ConfigStatus.Conflict, "document_has_links");   // D-075: a linked document stays approved (a material edit would send it back to draft)
                 if (await DocumentLinkService.HasShortCloseAsync(work.Connection, work.Transaction, cur.Id, ct)) throw new Abort(ConfigStatus.Conflict, "document_short_closed");   // D-201: a document closed short stays approved as well
+                if (await IsReferencedBySourcesAsync(work.Connection, work.Transaction, cur.Id, ct)) throw new Abort(ConfigStatus.Conflict, "document_referenced_by_sources");   // D-303 (M-1): a draft names a line of this document as a source; the material edit would delete it
                 await ToDraftAsync(work, cur, CommercialEventKind.ReapprovalRequested, CommercialAuditEvents.ReapprovalRequested, actor, null, $"material edit of approved commercial document: re-approval required, number {cur.OfficialNumber} kept", ct);
                 working = cur with { Status = CommercialStatus.Draft, Revision = cur.Revision + 1 };
             }
@@ -402,7 +416,9 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
                 await upd.ExecuteNonQueryAsync(ct);
             }
             await using (var del = new NpgsqlCommand($"DELETE FROM {CL.Table} WHERE {CL.DocumentId} = @id", work.Connection, work.Transaction)) { del.Parameters.AddWithValue("id", cur.Id); await del.ExecuteNonQueryAsync(ct); }
+            await DeleteSourcesAsync(work, cur.Id, ct);   // the draft's lines and their sources are replaced as a whole (the guard allows it only while the document is a draft)
             await InsertLinesAsync(work, cur.Id, lines, ct);
+            await StoreSourcesAsync(work, cur.Id, cur.DocType, cur.BranchId, input.PartyId!.Value, currency, (CommercialMode)input.Mode!.Value, ToTargets(lines), actor, ct);
             await AppendEventAsync(work, cur.Id, CommercialEventKind.Updated, CommercialStatus.Draft, CommercialStatus.Draft, working.Revision + 1, actor, null, CommercialAuditEvents.Updated, $"commercial document updated r{working.Revision + 1} lines={lines.Count}", ct);
         }, ct);
     }
@@ -464,7 +480,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         TaxSnapshot taxSnapshot;
         try { taxSnapshot = TaxSnapshots.Create(policy, taxLines, ct); }
         catch (TaxException ex) { throw Invalid("lines", ex.Code); }
-        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("|", lines.Select(l => l.Item2)) + "|" + taxSnapshot.ContentHash + "|" + rate.ToString("0.############", CultureInfo.InvariantCulture) + "|" + doc.Currency))).ToLowerInvariant();
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("|", lines.Select(l => l.Item2)) + "|" + taxSnapshot.ContentHash + "|" + rate.ToString("0.############", CultureInfo.InvariantCulture) + "|" + doc.Currency + SourcesCanonical(ToTargets(doc.Lines))))).ToLowerInvariant();   // the sources are part of the fingerprint (empty text without sources: unchanged for every existing document)
         var total = taxSnapshot.Result;
         return new DocumentQuote(lines, System.Text.Json.JsonSerializer.Serialize(taxSnapshot), taxSnapshot.ContentHash, rate, rateRef, total.TotalNet, total.TotalTax, total.TotalGross, fingerprint);
     }
@@ -502,6 +518,8 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             if (cur.Status != CommercialStatus.Draft) throw new Abort(ConfigStatus.Conflict, "document_not_draft");
             if (cur.Lines.Count == 0) throw Invalid("lines", "lines_required");
             await RequireBranchAndParty(work, cur.BranchId, cur.PartyId, ct);
+            if (!types.IsModeAllowed(cur.DocType, cur.Mode)) throw Invalid("mode", "mode_not_allowed_for_type");
+            await ValidateSourcesAsync(work, cur.DocType, cur.BranchId, cur.PartyId, cur.Currency, cur.Mode, ToTargets(cur.Lines), ct);   // advisory re-check: a source may have been cancelled or consumed since the draft was saved
             var quote = await QuoteDocumentAsync(work, cur, ct);
             await WriteQuoteAsync(work, cur, quote, ct);   // while the document is still a draft (the lines are locked afterwards)
             await using (var upd = new NpgsqlCommand($"UPDATE {CD.Table} SET {CD.Status} = 2, {CD.SubmittedBy} = @by, {CDA.Fingerprint} = @fp, {CDA.TaxSnapshot} = @ts, {CDA.TaxHash} = @th, {CDA.ExchangeRate} = @rate, {CDA.ExchangeRateRef} = @rref, " +
@@ -535,6 +553,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         {
             if (cur.Status != CommercialStatus.Submitted) throw new Abort(ConfigStatus.Conflict, "document_not_submitted");
             if (actor == cur.SubmittedBy || actor == cur.CreatedBy || actor == cur.LastEditedBy) throw new Abort(ConfigStatus.Conflict, "approver_not_independent");
+            if (!types.IsModeAllowed(cur.DocType, cur.Mode)) throw new Abort(ConfigStatus.Conflict, "mode_not_allowed_for_type");   // M2 at approval as well
             await RequireBranchAndParty(work, cur.BranchId, cur.PartyId, ct);
             if (!await DateInNumberYearAsync(work, cur.FiscalYearId, cur.DocumentDate, ct)) throw new Abort(ConfigStatus.Conflict, "date_outside_number_year");
             var check = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction!, cur.DocumentDate, false, ct);   // locks the period row FOR SHARE until commit

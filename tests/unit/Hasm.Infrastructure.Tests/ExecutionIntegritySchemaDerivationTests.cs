@@ -115,7 +115,7 @@ public class ExecutionIntegritySchemaDerivationTests
         Assert.NotNull(dir);
         // D-274: once a type has a role in CommercialTypeRole it keeps it for ever (append-only), so no production type with a physical role may be registered before S3h writes the roles at creation; the ONLY production type is the purchase order (3.15 S2, D-287), which has no physical effect and stays role 0 for ever
         var endpoints = File.ReadAllText(Path.Combine(dir!.FullName, "src", "backend", "Hasm.Api", "Company", "CommercialEndpoints.cs"));
-        Assert.Contains("new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder])", endpoints);
+        Assert.Contains("new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder], null, null, [(PurchaseDocumentTypes.PurchaseOrder, PhysicalRole.None)])", endpoints);   // D-303: role 0 declared explicitly, no other role
         // and the insert guard writes a type role only for a document with a role other than 0
         var body = Body(Sql(), CompanySchema.CommercialDocumentRole.FnTypeRole);
         Assert.Matches($@"IF NEW\.{CompanySchema.CommercialDocumentRole.PhysicalRole} <> 0 THEN\s+INSERT INTO {CompanySchema.CommercialTypeRole.Table}", body);
@@ -123,14 +123,16 @@ public class ExecutionIntegritySchemaDerivationTests
     }
 
     [Fact]
-    public void No_application_code_reads_or_writes_the_execution_integrity_objects_production_is_inert_until_the_wiring_slice()
+    public void Only_the_named_wiring_files_read_or_write_the_execution_integrity_objects()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
         Assert.NotNull(dir);
         var backend = Path.Combine(dir!.FullName, "src", "backend");
         string Rel(string f) => Path.GetRelativePath(backend, f).Replace('\\', '/');
-        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.ExecutionIntegrity.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", "Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs" };
+        // S3h sub-slice 1 (D-303): the document service writes the role and the line sources, and the sources partial reads the roles; every OTHER file stays out (an explicit, named list, never a pattern)
+        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.ExecutionIntegrity.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", "Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs",
+            "Hasm.Infrastructure/Commercial/CommercialDocumentService.cs", "Hasm.Infrastructure/Commercial/CommercialDocumentService.Sources.cs" };
         var sources = Directory.EnumerateFiles(backend, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")).ToList();
         Assert.All(allowed, a => Assert.Contains(sources, f => Rel(f) == a));

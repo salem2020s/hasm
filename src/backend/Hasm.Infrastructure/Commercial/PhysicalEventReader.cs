@@ -18,4 +18,12 @@ internal static class PhysicalEventReader
         q.Parameters.AddWithValue("a", documentLineId);
         return (bool)(await q.ExecuteScalarAsync(ct))!;
     }
+
+    /// <summary>The executed quantity of a document line: the sum of its outbound and inbound (kinds 1 and 2) physical event lines (the quantity of rule G4 and of the derived delivered quantity; zero when none).</summary>
+    internal static async Task<decimal> ExecutedQuantityAsync(CompanyAuditedWork work, Guid documentLineId, CancellationToken ct)
+    {
+        await using var q = new NpgsqlCommand($"SELECT COALESCE(sum(l.{PEL.Quantity}), 0) FROM {PEL.Table} l JOIN {PE.Table} e ON e.{PE.Id} = l.{PEL.EventId} WHERE l.{PEL.DocumentLineId} = @a AND e.{PE.Kind} IN (1, 2)", work.Connection, work.Transaction);
+        q.Parameters.AddWithValue("a", documentLineId);
+        return (decimal)(await q.ExecuteScalarAsync(ct))!;
+    }
 }

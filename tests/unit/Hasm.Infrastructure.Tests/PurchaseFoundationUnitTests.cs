@@ -116,7 +116,7 @@ public class PurchaseFoundationUnitTests
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
         Assert.NotNull(dir);
         var api = Path.Combine(dir!.FullName, "src", "backend", "Hasm.Api");
-        Assert.Contains("new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder])", File.ReadAllText(Path.Combine(api, "Company", "CommercialEndpoints.cs")));
+        Assert.Contains("new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder], null, null, [(PurchaseDocumentTypes.PurchaseOrder, PhysicalRole.None)])", File.ReadAllText(Path.Combine(api, "Company", "CommercialEndpoints.cs")));
         Assert.DoesNotContain(Directory.EnumerateFiles(api, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && Path.GetFileName(f) != "CommercialEndpoints.cs"), f => File.ReadAllText(f).Contains("PurchaseDocument") || File.ReadAllText(f).Contains("Infrastructure.Purchasing"));
         // the one file that may name the purchase namespace is the commercial composition, and only for the order type: no purchase service or management service is composed or mapped
         var composition = File.ReadAllText(Path.Combine(api, "Company", "CommercialEndpoints.cs"));
