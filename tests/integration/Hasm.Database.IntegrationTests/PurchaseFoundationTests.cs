@@ -42,11 +42,11 @@ public abstract class PurchaseTestBase : CommercialTestBase
     }
 
     private int holders;
-    protected async Task<Hasm.Infrastructure.Identity.UserRecord> PHolder(string[] permissions, ScopeKind scope, Guid? scopeId)
+    protected async Task<Hasm.Infrastructure.Identity.UserRecord> PHolder(string[] permissions, ScopeKind scope, Guid? scopeId, Hasm.Infrastructure.Identity.UserRecord? existing = null)
     {
         var n = Interlocked.Increment(ref holders);
-        var user = await NewUser($"purchaseholder{n}");
-        Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, user.Login)).IsOk);
+        var user = existing ?? await NewUser($"purchaseholder{n}");
+        if (existing is null) Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, user.Login)).IsOk);
         var role = await Rbac.CreateRoleAsync(Admin.Id, Company.Id, $"purchaserole{n}", [PermissionCatalog.Codes.ConfigView]);
         Assert.True(role.IsOk, role.Code);
         await using var conn = new NpgsqlConnection(Options.BuildSystemConnectionString(admin: true));

@@ -241,10 +241,33 @@ public class PurchaseOrderApprovalGateTests : PurchaseOrderTestBase
         Assert.Equal(CommercialStatus.Draft, (await PDocs.GetAsync(Company.Id, draft.Id))!.Status);
         Assert.Equal(before, (await Effects(), await Sql<long>($"SELECT count(*) FROM {CD.Table}")));
 
-        // the purchasing update on ANOTHER branch does not help on this one, and the same holds the other way round
-        var wrongBranch = await PHolder([.. commercial, PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.PurchasingUpdate], ScopeKind.Branch, other);
-        Refused(await PoMgmt.CancelAsync(wrongBranch.Id, Company.Id, draft.Id, draft.Revision, "no"), ConfigStatus.Forbidden, "forbidden");
-        Refused(await PoMgmt.GetAsync(wrongBranch.Id, Company.Id, draft.Id), ConfigStatus.Forbidden, "forbidden");
+        // branch scoping of BOTH halves: commercial codes on the order's branch with the purchasing codes ONLY on another branch, and the mirror (purchasing on the order's branch, commercial codes only elsewhere)
+        string[] purchasing = [PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.PurchasingUpdate];
+        var purchasingElsewhere = await PHolder(commercial, ScopeKind.Branch, Branch);
+        await PHolder(purchasing, ScopeKind.Branch, other, purchasingElsewhere);
+        Refused(await PoMgmt.CancelAsync(purchasingElsewhere.Id, Company.Id, draft.Id, draft.Revision, "no"), ConfigStatus.Forbidden, "forbidden");
+        Refused(await PoMgmt.GetAsync(purchasingElsewhere.Id, Company.Id, draft.Id), ConfigStatus.Forbidden, "forbidden");
+        Refused(await PoMgmt.SubmitAsync(purchasingElsewhere.Id, Company.Id, draft.Id, draft.Revision), ConfigStatus.Forbidden, "forbidden");
+        var commercialElsewhere = await PHolder(purchasing, ScopeKind.Branch, Branch);
+        await PHolder(commercial, ScopeKind.Branch, other, commercialElsewhere);
+        Refused(await PoMgmt.CancelAsync(commercialElsewhere.Id, Company.Id, draft.Id, draft.Revision, "no"), ConfigStatus.Forbidden, "forbidden");
+        Refused(await PoMgmt.GetAsync(commercialElsewhere.Id, Company.Id, draft.Id), ConfigStatus.Forbidden, "forbidden");
+        // and a holder of both on the right branch is NOT refused (the gates are not simply closed)
+        var both = await PHolder([.. commercial, .. purchasing], ScopeKind.Branch, Branch);
+        Assert.Equal(draft.Id, Ok(await PoMgmt.GetAsync(both.Id, Company.Id, draft.Id)).Id);
+
+        // link creation: the source gate and the target gate are each decisive. The non-purchase document is a commercial_test draft of the same branch.
+        var customer = await NewCustomerId("PGC"); var (ci, cu) = await NewItemAndUnit("PGI");
+        var plainDoc = Ok(await Docs.CreateAsync(Admin.Id, Company.Id, Doc(Branch, customer, ci, cu, "po-gate-plain-01")));
+        var noPurchasing = await PHolder(commercial, ScopeKind.Branch, Branch);
+        var withPurchasing = await PHolder([.. commercial, .. purchasing], ScopeKind.Branch, Branch);
+        DocumentLinkInput L(Guid from, Guid to, string key) => new(from, 1, to, 1, 1, 1m, key);
+        // purchase SOURCE, non-purchase target: only the source gate can refuse
+        Refused(await linkMgmt.CreateAsync(noPurchasing.Id, Company.Id, L(approvedDoc.Id, plainDoc.Id, "po-gate-lk-0002")), ConfigStatus.Forbidden, "forbidden");
+        Assert.NotEqual(ConfigStatus.Forbidden, (await linkMgmt.CreateAsync(withPurchasing.Id, Company.Id, L(approvedDoc.Id, plainDoc.Id, "po-gate-lk-0003"))).Status);
+        // non-purchase SOURCE, purchase target: only the target gate can refuse
+        Refused(await linkMgmt.CreateAsync(noPurchasing.Id, Company.Id, L(plainDoc.Id, approvedDoc.Id, "po-gate-lk-0004")), ConfigStatus.Forbidden, "forbidden");
+        Assert.NotEqual(ConfigStatus.Forbidden, (await linkMgmt.CreateAsync(withPurchasing.Id, Company.Id, L(plainDoc.Id, approvedDoc.Id, "po-gate-lk-0005"))).Status);
         Assert.Equal(CommercialStatus.Draft, (await PDocs.GetAsync(Company.Id, draft.Id))!.Status);
     }
 }
