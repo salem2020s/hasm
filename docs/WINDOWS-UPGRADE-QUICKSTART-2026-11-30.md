@@ -4,7 +4,7 @@
 
 Nothing here regenerates keys, creates audit baselines, recreates users, creates a company, drops a database or touches the PostgreSQL instance on port 5432. Everything stays on the HASM instance on port **55432**.
 
-**STOP RULE.** Any non-zero exit code, any error line, or any result that differs from "expected" in sections 0 to 2 means: stop, change nothing more, and report the output. Sections 0 to 2 do not change your installation (they only create the backup and read). From section 3 on the installation IS changed: a failure there means Rollback.
+**STOP RULE.** Any non-zero exit code, any error line, or any result that differs from "expected" in sections 0 to 2 means: stop, change nothing more, and report the output. Sections 0 to 2 do not change your installation (they create the backup and read; the only exception is the ACL correction of step 2.2, which you apply only if it is reported as needed). From section 3 on the installation IS changed: a failure there means Rollback.
 
 **PORT SAFETY (read first).** PostgreSQL tools (`psql`, `pg_dump`, `pg_restore`, `createdb`, `pg_ctl`) default to port **5432**, the unrelated instance. Every command below therefore carries an explicit `-h localhost -p <port>`: **55432** for your live HASM instance, **55433** for the throwaway test instance. Before you start, run `Get-ChildItem Env:PG*` and remove `PGPORT`, `PGHOST`, `PGPASSWORD`, `PGSERVICE` from this shell if present (`Remove-Item Env:PGPORT`), and never type a command from this page without its `-p`. Never run anything against 5432.
 
@@ -54,7 +54,7 @@ Placeholders you fill from your own installation (found as described): `<PGBIN>`
 6. **Restore test on a THROWAWAY instance** (new data folder, port **55433**, loopback only; never your 55432 databases, never 5432). Use a new empty folder `<TEST>` outside `C:\HASM-Preview` and protect it like `<BK>`:
    ```
    New-Item -ItemType Directory -Force -Path "<TEST>" | Out-Null        # then protect it with the same icacls command as for <BK>
-   Set-Content -Path "<TEST>\pw.txt" -Value "<a throwaway password>" -Encoding ascii -NoNewline     # NOT "pw" > pw.txt (Windows PowerShell 5.1 would write UTF-16)
+   Set-Content -Path "<TEST>\pw.txt" -Value '<a throwaway ASCII password without $ or quotes>' -Encoding ascii -NoNewline     # NOT "pw" > pw.txt (Windows PowerShell 5.1 would write UTF-16)
    & "<PGBIN>\initdb.exe" -D "<TEST>\data" -U testadmin --auth=scram-sha-256 --pwfile="<TEST>\pw.txt"      # pw.txt: a throwaway password, delete it afterwards
    & "<PGBIN>\pg_ctl.exe" -D "<TEST>\data" -o "-p 55433 -c listen_addresses=localhost" -l "<TEST>\pg.log" -w start
    & "<PGBIN>\createdb.exe" -h localhost -p 55433 -U testadmin <db>                                          # once per dump
@@ -89,7 +89,7 @@ Placeholders you fill from your own installation (found as described): `<PGBIN>`
 
 ## 5. Start, install the desktop app, verify
 
-Run the PORT SAFETY guard in the shell that starts the API (a clean shell with the runtime-only environment: the guard's three variables plus your usual runtime settings).
+Run the PORT SAFETY guard in the shell that starts the API (if your launch script both sets the variables and starts the API, put the guard inside that script right before the start line) (a clean shell with the runtime-only environment: the guard's three variables plus your usual runtime settings).
 
 1. Start the new API from a clean shell as before. Check `Invoke-RestMethod https://localhost:7241/api/v1/health` and `.../health/ready` (`ready`).
 2. Uninstall the old "HASM Preview" from Apps (it keeps PostgreSQL, keys and checkpoints), run the new installer (SmartScreen warns: unsigned, test VM only), start the app, sign in with password and TOTP. Installing over an old version was **not** tested.
@@ -98,7 +98,7 @@ Run the PORT SAFETY guard in the shell that starts the API (a clean shell with t
 
 ## Rollback (operator-run, only if a step failed in section 3 or later)
 
-The new schema is not readable by the old API, so rolling back binaries alone does not work after section 4 step 1. If you stop before section 3 nothing was changed and no rollback is needed. Rollback restores the databases from `<BK>`; **every command carries `-h localhost -p 55432`; never 5432**. Replace `<db>` per database, `<DATE>` with today's date.
+The new schema is not readable by the old API, so rolling back binaries alone does not work after section 4 step 1. If you stop before section 3 nothing was changed and no rollback is needed. Rollback restores the databases from `<BK>`; **every command carries `-h localhost -p 55432`; never 5432**. Replace `<db>` per database and `<DATE>` with today's date written as `YYYYMMDD` (no hyphens: it becomes part of a database name).
 
 1. Stop the API and close the desktop app. Remove `PG*` variables from the shell. Run the PORT SAFETY guard.
 2. Keep the failed state (never drop), per database:
@@ -107,7 +107,7 @@ The new schema is not readable by the old API, so rolling back binaries alone do
    & "<PGBIN>\psql.exe" -h localhost -p 55432 -U <ADMIN_PG_USER> -d postgres -c 'ALTER DATABASE <db> RENAME TO <db>_failed_<DATE>'
    ```
    (Database names are expected to be plain lowercase letters, digits and underscores; if one is not, STOP and ask: quoting of identifiers through a native command line is unreliable in Windows PowerShell 5.1.)
-   If the rename fails because sessions remain (another account's sessions cannot be ended by a non-superuser), stop the PostgreSQL 55432 service briefly and restart it, then repeat; do not continue with a half-renamed set.
+   If the terminate or the rename fails because sessions remain (a non-superuser cannot end other accounts' sessions), restart only the 55432 instance (`& "<PGBIN>\pg_ctl.exe" -D "<your 55432 data folder>" -m fast -w restart`, or restart its Windows service if it runs as one) and repeat; do not continue with a half-renamed set.
 3. Restore as `<ADMIN_PG_USER>` (the migration/owner account, not a superuser, not the runtime role):
    ```
    & "<PGBIN>\createdb.exe" -h localhost -p 55432 -U <ADMIN_PG_USER> <db>
