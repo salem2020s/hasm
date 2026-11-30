@@ -59,7 +59,7 @@ test("E2E-006c commercial short close is inert: no document type is registered, 
   const api = context.request;
   const types = await api.get(apiUrl("/api/v1/company/commercial-documents/types"));
   expect(types.status()).toBe(200);
-  expect(await types.json()).toEqual({ types: ["purchase_order"], linkPairs: [], shortCloseTypes: [] });       // production registers only the purchase order (3.15 S2, D-286): no link pair, no short close; the screen offers it only to a purchasing holder
+  expect(await types.json()).toEqual({ types: ["purchase_order"], linkPairs: [], shortCloseTypes: [] });       // production registers only the purchase order (3.15 S2, D-287): no link pair, no short close; the screen offers it only to a purchasing holder
   const close = await api.post(apiUrl(`/api/v1/company/commercial-documents/${ID}/short-close`), { headers: { ...API_HEADERS, "if-match": '"1"' }, data: {} });
   expect(close.status()).toBe(403);                                                              // the administrator lacks company.commercialdocs.close (D-254)
   expect(await close.json()).toEqual({ error: "forbidden" });

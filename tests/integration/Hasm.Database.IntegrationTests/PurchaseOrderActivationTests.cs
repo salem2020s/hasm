@@ -6,13 +6,14 @@ using Hasm.Infrastructure.Ledger;
 using Hasm.Infrastructure.Pricing;
 using Hasm.Infrastructure.Purchasing;
 using Hasm.Infrastructure.Taxes;
+using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using LP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.LocalParty;
 using NI = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NumberIssue;
 
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// Phase 3.15 slice S2 (D-286): the purchase order is activated in the production composition (only that type) WITHOUT any stock or ledger effect. The tests use the production registry shape (purchase_order alone),
+/// Phase 3.15 slice S2 (D-287): the purchase order is activated in the production composition (only that type) WITHOUT any stock or ledger effect. The tests use the production registry shape (purchase_order alone),
 /// the real commercial service and PostgreSQL. Disposable cluster only.
 /// </summary>
 public abstract class PurchaseOrderTestBase : PurchaseTestBase
@@ -84,7 +85,7 @@ public class PurchaseOrderLifecycleTests : PurchaseOrderTestBase
     }
 
     [PostgresFact]
-    public async Task Submit_refuses_a_missing_invalid_or_stale_sealed_price_or_a_party_that_is_no_longer_a_supplier_and_the_sale_path_is_untouched()
+    public async Task Submit_refuses_a_missing_or_stale_sealed_price_or_a_party_that_is_no_longer_a_supplier()
     {
         await PreparePo();
         // no price at all, and a price for only one of two lines
@@ -106,18 +107,37 @@ public class PurchaseOrderLifecycleTests : PurchaseOrderTestBase
         await Sql($"UPDATE {LP.Table} SET {LP.IsActive} = false, {LP.Revision} = {LP.Revision} + 1 WHERE {LP.Id} = '{Supplier}'");
         Invalid(await PDocs.SubmitAsync(Admin.Id, Company.Id, gone.Id, gone.Revision), "partyId", "supplier_required");
         Assert.All(new[] { none.Id, stale.Id, dated.Id, gone.Id }, id => Assert.Equal(CommercialStatus.Draft, PDocs.GetAsync(Company.Id, id).Result!.Status));
-        // an order whose price was tampered with in PostgreSQL is refused as invalid evidence by the service (the database guards refuse the direct write first)
         Assert.Equal(0L, await Rows(CompanySchema.JournalEntry.Table));
     }
 
     [PostgresFact]
-    public async Task Without_a_saved_tax_policy_or_a_purchase_rule_the_behaviour_is_the_documented_fail_closed_one()
+    public async Task Without_a_purchase_tax_rule_the_order_carries_no_tax_and_a_missing_tax_policy_refuses_submit()
     {
         await PreparePo(purchaseTax: false);
         // a sale rule for the order type does NOT apply to the purchase operation: the tax resolves to nothing, the totals carry no tax (no rule is invented)
         var doc = await PricedDraft(2m);
         var s = Ok(await PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, doc.Revision));
         Assert.Equal((20m, 0m, 20m), (s.TotalNet!.Value, s.TotalTax!.Value, s.TotalGross!.Value));
+
+        // no saved tax policy at all: the tax resolver answers no_tax_policy and the submit is refused (nothing is invented)
+        await Sql($"ALTER TABLE {CompanySchema.TaxPolicyVersion.Table} DISABLE TRIGGER USER");   // the test cluster only: the guard is append-only, so a company without a policy is simulated by switching it off for one statement
+        await Sql($"DELETE FROM {CompanySchema.TaxPolicyVersion.Table}");
+        await Sql($"ALTER TABLE {CompanySchema.TaxPolicyVersion.Table} ENABLE TRIGGER USER");
+        var other = await PricedDraft(1m);
+        Invalid(await PDocs.SubmitAsync(Admin.Id, Company.Id, other.Id, other.Revision), "lines[0]", "no_tax_policy");
+        Assert.Equal(CommercialStatus.Draft, (await PDocs.GetAsync(Company.Id, other.Id))!.Status);
+    }
+
+    [PostgresFact]
+    public async Task A_sealed_price_that_no_longer_verifies_is_refused_as_invalid_evidence()
+    {
+        await PreparePo();
+        var doc = await PricedDraft(2m);
+        // the database guards refuse a direct edit of a sealed line, so the corruption is simulated by disabling user triggers for this one statement inside the test cluster
+        await Sql($"ALTER TABLE {CompanySchema.PurchaseDocumentLine.Table} DISABLE TRIGGER USER");
+        await Sql($"UPDATE {CompanySchema.PurchaseDocumentLine.Table} SET {CompanySchema.PurchaseDocumentLine.LineNet} = {CompanySchema.PurchaseDocumentLine.LineNet} + 1 WHERE {CompanySchema.PurchaseDocumentLine.DocumentId} = '{doc.Id}'");
+        await Sql($"ALTER TABLE {CompanySchema.PurchaseDocumentLine.Table} ENABLE TRIGGER USER");
+        Invalid(await PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, doc.Revision), "lines[0]", "purchase_price_invalid");
     }
 
     [PostgresFact]
@@ -186,6 +206,46 @@ public class PurchaseOrderAccessTests : PurchaseOrderTestBase
         var made = Ok(await mgmt.CreateAsync(plain.Id, Company.Id, Doc(branch, customer, item, unit, "sale-access-001")));
         Assert.Equal(made.Id, Ok(await mgmt.GetAsync(plain.Id, Company.Id, made.Id)).Id);
         Assert.Contains(made.Id, Ok(await mgmt.ListAsync(plain.Id, Company.Id, new CommercialDocumentFilter())).Select(d => d.Id));
+    }
+}
+
+public class PurchaseOrderApprovalGateTests : PurchaseOrderTestBase
+{
+    [PostgresFact]
+    public async Task Holding_the_commercial_approve_cancel_or_close_permission_without_the_purchasing_update_never_reaches_a_purchase_order_and_a_branch_grant_stops_at_its_branch()
+    {
+        await PreparePo();
+        var other = await NewBranchId("PB9");
+        var tx = new CompanyAuditedTransactions(Resolver, Audit, Clock);
+        var links = new DocumentLinkService(Resolver, tx, Clock, ProductionLike);
+        var linkMgmt = new DocumentLinkManagementService(Rbac, links, PDocs);
+        var approver = await NewApprover();
+        var d1 = await PricedDraft(1m);
+        var submitted = Ok(await PDocs.SubmitAsync(Admin.Id, Company.Id, d1.Id, d1.Revision));
+        var approvedDoc = Ok(await PDocs.ApproveAsync(approver, Company.Id, submitted.Id, submitted.Revision));
+        var d2 = await PricedDraft(1m);
+        var pending = Ok(await PDocs.SubmitAsync(Admin.Id, Company.Id, d2.Id, d2.Revision));
+        var draft = await PricedDraft(1m);
+        string[] commercial = [PermissionCatalog.Codes.CommercialView, PermissionCatalog.Codes.CommercialUpdate, PermissionCatalog.Codes.CommercialSubmit, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.CommercialCancel, PermissionCatalog.Codes.CommercialClose];
+        var holder = await PHolder([.. commercial, PermissionCatalog.Codes.PurchasingView], ScopeKind.Branch, Branch);   // purchasing VIEW only
+        var before = (await Effects(), await Sql<long>($"SELECT count(*) FROM {CD.Table}"));
+
+        Refused(await PoMgmt.ApproveAsync(holder.Id, Company.Id, pending.Id, pending.Revision), ConfigStatus.Forbidden, "forbidden");
+        Refused(await PoMgmt.RejectAsync(holder.Id, Company.Id, pending.Id, pending.Revision, "no"), ConfigStatus.Forbidden, "forbidden");
+        Refused(await PoMgmt.WithdrawAsync(holder.Id, Company.Id, pending.Id, pending.Revision), ConfigStatus.Forbidden, "forbidden");
+        Refused(await PoMgmt.CancelAsync(holder.Id, Company.Id, draft.Id, draft.Revision, "no"), ConfigStatus.Forbidden, "forbidden");
+        Refused(await PoMgmt.CancelAsync(holder.Id, Company.Id, approvedDoc.Id, approvedDoc.Revision, "no"), ConfigStatus.Forbidden, "forbidden");
+        Refused(await linkMgmt.ShortCloseAsync(holder.Id, Company.Id, approvedDoc.Id, approvedDoc.Revision, new ShortCloseInput("reason", null, "po-gate-sc-0001")), ConfigStatus.Forbidden, "forbidden");
+        Refused(await linkMgmt.CreateAsync(holder.Id, Company.Id, new DocumentLinkInput(approvedDoc.Id, 1, approvedDoc.Id, 1, 1, 1m, "po-gate-lk-0001")), ConfigStatus.Forbidden, "forbidden");
+        Assert.Equal(CommercialStatus.Submitted, (await PDocs.GetAsync(Company.Id, pending.Id))!.Status);
+        Assert.Equal(CommercialStatus.Draft, (await PDocs.GetAsync(Company.Id, draft.Id))!.Status);
+        Assert.Equal(before, (await Effects(), await Sql<long>($"SELECT count(*) FROM {CD.Table}")));
+
+        // the purchasing update on ANOTHER branch does not help on this one, and the same holds the other way round
+        var wrongBranch = await PHolder([.. commercial, PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.PurchasingUpdate], ScopeKind.Branch, other);
+        Refused(await PoMgmt.CancelAsync(wrongBranch.Id, Company.Id, draft.Id, draft.Revision, "no"), ConfigStatus.Forbidden, "forbidden");
+        Refused(await PoMgmt.GetAsync(wrongBranch.Id, Company.Id, draft.Id), ConfigStatus.Forbidden, "forbidden");
+        Assert.Equal(CommercialStatus.Draft, (await PDocs.GetAsync(Company.Id, draft.Id))!.Status);
     }
 }
 

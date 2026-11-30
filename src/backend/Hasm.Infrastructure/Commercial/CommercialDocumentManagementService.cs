@@ -99,7 +99,8 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
         else if (!HoldsAnywhere(await access.GetEffectivePermissionsAsync(user, company, ct), PermissionCatalog.Codes.CommercialCreate)) return Denied<CommercialDocumentView>();
         var created = await documents.CreateAsync(user, company, input, ct);   // a missing branch is then a validation error for a caller who may create somewhere
         // a REPLAY returns the current state of the document: a caller who may create but not view it receives ONLY the document id and the replayed flag (decided in S1b; nothing else of the document is disclosed)
-        if (created.IsOk && created.Value!.Replayed && !await CoversAsync(user, company, PermissionCatalog.Codes.CommercialView, created.Value.BranchId, ct))
+        if (created.IsOk && created.Value!.Replayed && (!await CoversAsync(user, company, PermissionCatalog.Codes.CommercialView, created.Value.BranchId, ct)
+            || (PurchaseDocumentTypes.IsPurchaseType(created.Value.DocType) && !await CoversAsync(user, company, PermissionCatalog.Codes.PurchasingView, created.Value.BranchId, ct))))
             return ConfigResult<CommercialDocumentView>.Ok(Redacted(created.Value));
         return created;
     }

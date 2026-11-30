@@ -44,6 +44,9 @@ public sealed class DocumentLinkManagementService(AccessService access, Document
         }
         var a = await Authorized(user, company, target, PermissionCatalog.Codes.CommercialUpdate, ct);
         if (!a.IsOk) return ConfigResult<DocumentLinkView>.Fail(a.Status, a.Code!);
+        // Phase 3.15 S2: the SOURCE document of a link is gated like the target (a purchase source needs the purchasing update on its own branch); an unknown source falls through to the service's own refusal
+        if (input.FromDocumentId is { } source && source != Guid.Empty && await documents.GetAsync(company, source, ct) is { } src && PurchaseDocumentTypes.IsPurchaseType(src.DocType)
+            && !await CoversAsync(user, company, PermissionCatalog.Codes.PurchasingUpdate, src.BranchId, ct)) return Denied<DocumentLinkView>();
         var created = await links.CreateAsync(user, company, input, ct);
         // a REPLAY reveals only what the caller may already see: the caller needs the view permission on that branch to receive the link back
         if (created.IsOk && created.Value!.Replayed && !await CoversAsync(user, company, PermissionCatalog.Codes.CommercialView, a.Value, ct))

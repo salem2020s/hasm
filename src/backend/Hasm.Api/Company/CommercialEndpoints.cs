@@ -12,7 +12,7 @@ namespace Hasm.Api.Company;
 
 public static class CommercialSetup
 {
-    /// <summary>Production registers ONLY <c>purchase_order</c> (Phase 3.15 S2, D-286; it has no stock or ledger effect, no link pair and no short close, and every action needs the purchasing permissions that no preset holds). Every other type is registered only by the test composition, which replaces the registry (the last registration wins).</summary>
+    /// <summary>Production registers ONLY <c>purchase_order</c> (Phase 3.15 S2, D-287; it has no stock or ledger effect, no link pair and no short close, and every action needs the purchasing permissions that no preset holds). Every other type is registered only by the test composition, which replaces the registry (the last registration wins).</summary>
     public static IServiceCollection AddHasmCommercial(this IServiceCollection services)
     {
         services.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder]));

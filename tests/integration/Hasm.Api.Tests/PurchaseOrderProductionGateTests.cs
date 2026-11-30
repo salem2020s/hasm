@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Hasm.Api.Tests;
 
 /// <summary>
-/// The activation gate of Phase 3.15 slice S2 (D-286): the PRODUCTION composition registers exactly the purchase order, with no link pair, no short-closable type and no physical effect, and the type has a numbering
+/// The activation gate of Phase 3.15 slice S2 (D-287): the PRODUCTION composition registers exactly the purchase order, with no link pair, no short-closable type and no physical effect, and the type has a numbering
 /// prefix. A change that registers any other type, a link pair or a short close in production fails here and must come with the slice that is allowed to do it (receipts and invoices need S3 and Block B, short close needs
 /// the owner's SHORT-CLOSE-READINGS answers).
 /// </summary>
