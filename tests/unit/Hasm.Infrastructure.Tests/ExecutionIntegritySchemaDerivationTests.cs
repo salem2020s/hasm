@@ -108,14 +108,14 @@ public class ExecutionIntegritySchemaDerivationTests
     }
 
     [Fact]
-    public void Activation_condition_the_production_registry_registers_no_commercial_type_until_the_wiring_slice_assigns_roles_and_a_role_0_document_writes_no_type_role()
+    public void Activation_condition_the_production_registry_registers_only_the_role_0_purchase_order_until_the_wiring_slice_assigns_roles_and_a_role_0_document_writes_no_type_role()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
         Assert.NotNull(dir);
-        // D-274: once a type has a role in CommercialTypeRole it keeps it for ever (append-only), so no production type may be registered before S3h writes the roles at creation
+        // D-274: once a type has a role in CommercialTypeRole it keeps it for ever (append-only), so no production type with a physical role may be registered before S3h writes the roles at creation; the ONLY production type is the purchase order (3.15 S2, D-287), which has no physical effect and stays role 0 for ever
         var endpoints = File.ReadAllText(Path.Combine(dir!.FullName, "src", "backend", "Hasm.Api", "Company", "CommercialEndpoints.cs"));
-        Assert.Contains("new CommercialDocumentTypeRegistry([])", endpoints);
+        Assert.Contains("new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder])", endpoints);
         // and the insert guard writes a type role only for a document with a role other than 0
         var body = Body(Sql(), CompanySchema.CommercialDocumentRole.FnTypeRole);
         Assert.Matches($@"IF NEW\.{CompanySchema.CommercialDocumentRole.PhysicalRole} <> 0 THEN\s+INSERT INTO {CompanySchema.CommercialTypeRole.Table}", body);

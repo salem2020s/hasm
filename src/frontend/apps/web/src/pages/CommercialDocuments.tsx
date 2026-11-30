@@ -39,6 +39,8 @@ function useCan() {
   return (p: string) => auth.can(p) || auth.canAny(p);
 }
 
+const PURCHASE_TYPES = ["purchase_order", "goods_receipt", "supplier_invoice", "purchase_return"];
+
 export function CommercialDocumentsPage() {
   const { t, locale } = useI18n();
   const tRef = useRef(t);
@@ -46,7 +48,9 @@ export function CommercialDocumentsPage() {
   const auth = useAuth();
   const can = useCan();
   const { guard } = useUnsaved();
-  const [types, setTypes] = useState<string[] | null>(null);
+  const [registeredTypes, setTypes] = useState<string[] | null>(null);
+  // Phase 3.15 S2: a purchase document type is offered here only to a holder of the privileged purchasing update (the server enforces it on every call; hiding the type is a convenience, never the control)
+  const types = registeredTypes && registeredTypes.filter((x) => !PURCHASE_TYPES.includes(x) || can("company.purchasing.update"));
   const [branches, setBranches] = useState<Branch[]>([]);
   const [docs, setDocs] = useState<CommercialDocument[] | null>(null);
   const [parties, setParties] = useState<Map<string, PartyRole>>(new Map());

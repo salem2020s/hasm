@@ -101,16 +101,16 @@ public class CommercialApiTests : CommercialTestBase
 
     /// <summary>S6: the registered types, names only. This test runs the PRODUCTION composition (no test type registered), so the answer is the empty list the screen turns into "no document types activated".</summary>
     [PostgresFact]
-    public async Task The_types_route_answers_the_empty_production_registry_to_a_caller_with_view_or_create_and_refuses_everyone_else()
+    public async Task The_types_route_answers_the_production_registry_purchase_order_only_to_a_caller_with_view_or_create_and_refuses_everyone_else()
     {
-        await StartApi();                                                                                                 // production composition: no document type is registered
+        await StartApi();                                                                                                 // production composition: only the purchase order is registered (3.15 S2)
         var path = $"{Base}/types";
         Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, path)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, path, cookie: "forged")).Status);
         Assert.Equal("company_not_selected", (await Send(HttpMethod.Get, path, cookie: await SignIn(Admin, selectCompany: false))).Error);
         var admin = await Send(HttpMethod.Get, path, cookie: await SignIn(Admin));
         Assert.Equal(HttpStatusCode.OK, admin.Status);
-        Assert.Equal(0, admin.Json.GetProperty("types").GetArrayLength());
+        Assert.Equal(["purchase_order"], admin.Json.GetProperty("types").EnumerateArray().Select(t => t.GetString()));
         Assert.Equal(0, admin.Json.GetProperty("linkPairs").GetArrayLength());                                           // no link pair is registered in production either
         var branch = await NewBranchId("BA");
         var (viewer, _) = await Member([PermissionCatalog.Codes.CommercialView], ScopeKind.Branch, branch);                // a branch grant is enough ("in any branch")

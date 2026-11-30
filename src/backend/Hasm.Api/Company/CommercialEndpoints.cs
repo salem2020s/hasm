@@ -4,6 +4,7 @@ using Hasm.Infrastructure.Commercial;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Pricing;
+using Hasm.Infrastructure.Purchasing;
 using Hasm.Infrastructure.Taxes;
 using Microsoft.AspNetCore.Http.Metadata;
 
@@ -11,10 +12,10 @@ namespace Hasm.Api.Company;
 
 public static class CommercialSetup
 {
-    /// <summary>Production registers NO document type in slice S1a (owner decision Q1 / D-049): the registry is empty here and the test composition replaces it (the last registration wins).</summary>
+    /// <summary>Production registers ONLY <c>purchase_order</c> (Phase 3.15 S2, D-287; it has no stock or ledger effect, no link pair and no short close, and every action needs the purchasing permissions that no preset holds). Every other type is registered only by the test composition, which replaces the registry (the last registration wins).</summary>
     public static IServiceCollection AddHasmCommercial(this IServiceCollection services)
     {
-        services.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([]));
+        services.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder]));
         // 3.13-S3a: the physical track is NOT wired. Production registers no physical effect (no type has one) and the counting hook is the no-op until Phase 4.2 (D-215); the test composition may replace either (the last registration wins).
         services.AddSingleton<ICommercialPhysicalEffectRegistry>(new CommercialPhysicalEffectRegistry([]));
         services.AddSingleton<IPostedBusinessTransactionCounter>(new NoOpPostedBusinessTransactionCounter());
