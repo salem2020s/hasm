@@ -531,6 +531,7 @@ public class AuditFileEvidenceTests : FileEvidenceTestBase
         Assert.Equal("audit_checkpoint_unavailable", failure.Code);
         Assert.IsNotType<AuditIntegrityException>(failure);
         Assert.Equal(0L, await EventCount(AuditStream.ForCompany(company2)));                               // nothing was written that could never be anchored
+        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Mem.Table} WHERE {Mem.UserId} = @u", ("u", admin2.Id)));   // and the administrator grant itself was rolled back
         Assert.DoesNotContain(blocker, failure.Message);
     }
 }
@@ -562,6 +563,28 @@ public class AuditRecoveryTests : AuditTestBase
 
         AssertVerified(await Verify(stream), 5);
         Assert.Equal(4L, (await Events(stream))[3].Seq);                                                    // the committed event and its evidence were preserved
+    }
+
+    [PostgresFact]
+    public async Task A_post_commit_anchor_failure_is_reported_by_the_command_line_watch_and_turns_success_into_exit_six()
+    {
+        var (company, admin, stream) = await Scenario(1);
+        var member = await NewPerson("watched");
+        var output = new StringWriter();
+        var watch = new AnchorFailureWatch(output);
+        AuditCheckpoints.FailAppend = true;
+        await using var service = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, TestCatalog,
+            new AuditTrail(new AuditServices(AuditKeys, AuditCheckpoints, 0), Clock, watch), keys: TestIdentityKeys.Instance);
+
+        Ok(await service.GrantMembershipAsync(admin.Id, company, member.Login));                            // committed; the anchor fails afterwards
+
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {Mem.Table} WHERE {Mem.UserId} = @u", ("u", member.Id)));
+        Assert.True(watch.Failed);
+        Assert.Contains("audit_checkpoint_unavailable", output.ToString());                                 // the code only
+        Assert.Contains("NOT anchored", output.ToString());
+        Assert.Equal(6, watch.ExitCodeFor(0));                                                              // what Hasm.Admin returns at process exit
+        Assert.Equal(7, watch.ExitCodeFor(7));                                                              // an existing failure code is kept
+        Assert.Equal(0, new AnchorFailureWatch(new StringWriter()).ExitCodeFor(0));
     }
 
     [PostgresFact]

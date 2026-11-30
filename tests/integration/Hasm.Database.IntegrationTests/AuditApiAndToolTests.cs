@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Ev = Hasm.Infrastructure.SystemDatabase.SystemSchema.AuditEvent;
 using Us = Hasm.Infrastructure.SystemDatabase.SystemSchema.User;
+using Mem = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserCompanyAccess;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -418,8 +419,12 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         var later = await Tool(AdminEnv, "grant-fiscal-approver", "rootadmin", company.ToString());
         Assert.True(later.Exit == 0, later.All);
         var ready = await Tool(null, "audit-readiness");
-        Assert.True(ready.Exit == 0, ready.All);
-        Assert.Contains("Audit readiness: COMPLETE", ready.Out);
+        // The company has no runtime credential in this harness, so its business stream cannot be checked: readiness must say so and NOT claim completeness (exit 7, never 0).
+        Assert.True(ready.Exit == 7, ready.All);
+        Assert.Contains("Audit readiness: INCOMPLETE", ready.Out);
+        Assert.Contains($"NOT VERIFIED: stream business:{company}", ready.Out);
+        Assert.DoesNotContain("Audit readiness: COMPLETE", ready.Out);
+        Assert.DoesNotContain("every expected stream verified", ready.Out);
         Assert.Contains("system: VERIFIED", ready.Out);
         Assert.Contains($"{access.Key}: VERIFIED", ready.Out);
         AssertVerified(await FileVerifier().VerifyAsync(access), await EventCount(access));
@@ -443,12 +448,15 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         Assert.Contains("audit_checkpoint_permissions", refused.Err);
         Assert.Contains("Fix:", refused.Err);                                                               // actionable
         Assert.Equal(0L, await EventCount(access));                                                         // nothing was written that could never be anchored
+        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Mem.Table} WHERE {Mem.UserId} = @u", ("u", user.Id)));   // and the business change (the administrator grant) was rolled back with it
         Assert.False(File.Exists(CheckpointFile(access)));
         Assert.NotEqual(0, (await Tool(null, "audit-readiness")).Exit);                                     // the readiness gate catches it before anything is declared ready
 
         File.SetUnixFileMode(CpDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var ok = await Tool(AdminEnv, "grant-company-admin", user.Login, company.ToString());
         Assert.True(ok.Exit == 0, ok.All);
+        Assert.Contains("were granted", ok.Out);                                                            // a real grant, not "already an administrator": the refused attempt left nothing behind
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {Mem.Table} WHERE {Mem.UserId} = @u", ("u", user.Id)));
         Assert.True(File.Exists(CheckpointFile(access)));
         var after = await Tool(null, "audit-readiness");                                                    // (the harness' own system records use another key: only the company stream is asserted)
         Assert.Contains($"{access.Key}: VERIFIED", after.Out);
@@ -468,5 +476,31 @@ public class AuditAdminToolTests : FileEvidenceTestBase
         var refused = await Tool(AdminEnv, "grant-fiscal-approver", admin.Login, company.ToString());
         Assert.NotEqual(0, refused.Exit);                                                                   // the audited operation stays refused (audit_baseline_missing) until an explicit, reviewed baseline
         Assert.False(File.Exists(CheckpointFile(stream)));
+    }
+
+    [PostgresFact]
+    public async Task A_checkpoint_file_this_process_cannot_append_to_is_refused_before_commit_and_leaves_no_business_change()
+    {
+        await StartAccess();
+        FileAuditKeyRing.Generate(KeyDir, "k1");
+        var company = await NewCompany();
+        var user = await NewPerson("blocked");
+        var access = AuditStream.ForCompany(company);
+        Directory.CreateDirectory(CpDir);
+        Directory.CreateDirectory(CheckpointFile(access));                                                  // a directory stands where the stream's checkpoint file must be: no process can append (works for root too)
+
+        var refused = await Tool(AdminEnv, "grant-company-admin", user.Login, company.ToString());
+        Assert.NotEqual(0, refused.Exit);
+        Assert.Contains("audit_checkpoint_unavailable", refused.Err);
+        Assert.Contains("Fix:", refused.Err);
+        Assert.Equal(0L, await EventCount(access));
+        Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {Mem.Table} WHERE {Mem.UserId} = @u", ("u", user.Id)));   // the grant was rolled back, not just unaudited
+        Assert.Empty(Directory.GetFiles(CpDir));                                                            // the write probe left no scratch file and created no checkpoint
+
+        Directory.Delete(CheckpointFile(access));
+        var ok = await Tool(AdminEnv, "grant-company-admin", user.Login, company.ToString());
+        Assert.True(ok.Exit == 0, ok.All);
+        Assert.Contains("were granted", ok.Out);
+        Assert.True(File.Exists(CheckpointFile(access)));
     }
 }

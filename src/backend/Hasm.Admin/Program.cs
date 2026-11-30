@@ -641,27 +641,29 @@ static async Task<int> AuditReadinessAsync(HasmDatabaseOptions options, AuditOpt
     var keys = new FileAuditKeyRing(audit);
     keys.GetActive();
     var writable = new FileCheckpointStore(audit.CheckpointDirectory!, !audit.AllowInsecureFilePermissions);
-    await writable.EnsureWritableAsync();                       // the directory (created owner-only when absent) and its permissions: the cause of QA-01
     var store = new FileCheckpointStore(audit.CheckpointDirectory!, enforcePermissions: false);
     var registry = new CompanyRegistry(options.BuildSystemConnectionString(admin: false));
+    var skipped = 0;
     var streams = new List<AuditStream> { AuditStream.System };
     foreach (var c in (await registry.ListAsync()).Where(c => c.State == ProvisioningState.Ready))
     {
         streams.Add(AuditStream.ForCompany(c.Id));
         var credential = options.CompanyCredentialDirectory is null ? null : await new FileCompanyCredentialStore(options.CompanyCredentialDirectory).GetAsync(c.Id);
         if (credential is not null) streams.Add(AuditStream.ForBusiness(c.Id));
-        else Console.WriteLine($"Note: stream business:{c.Id} not checked (no company runtime credential yet; nothing can have been written to it).");
+        else { skipped++; Console.WriteLine($"NOT VERIFIED: stream business:{c.Id} was not checked (no company runtime credential: run grant-company-runtime {c.Id}; if it was already granted the credential file is missing)."); }
     }
     var worst = Ok;
     foreach (var stream in streams)
     {
+        await writable.EnsureWritableAsync(stream.Key);          // the directory (created owner-only when absent), its permissions and a real scratch write: the cause of QA-01
         var report = await new AuditVerifier(await VerifierConnectionAsync(options, stream), keys, store).VerifyAsync(stream);
         Console.WriteLine($"{stream.Key}: {report.Verdict.ToString().ToUpperInvariant()} ({report.Events} record(s), {report.Checkpoints} checkpoint(s))");
         if (report.Verdict == AuditVerdict.Verified) continue;
         PrintReport(report);
         worst = report.Verdict == AuditVerdict.Failed ? AuditFailed : worst == AuditFailed ? worst : AuditIncomplete;
     }
-    Console.WriteLine(worst == Ok ? "Audit readiness: COMPLETE (checkpoint store writable, every stream verified)." : "Audit readiness: NOT READY. A stream with records and no checkpoint is never baselined automatically; see audit-anchor --establish-baseline (explicit, reviewed recovery).");
+    if (worst == Ok && skipped > 0) { Console.WriteLine($"Audit readiness: INCOMPLETE ({skipped} expected stream(s) were not checked, see the NOT VERIFIED lines)."); return AuditIncomplete; }
+    Console.WriteLine(worst == Ok ? "Audit readiness: COMPLETE (checkpoint store usable, every expected stream verified)." : "Audit readiness: NOT READY. A stream with records and no checkpoint is never baselined automatically; see audit-anchor --establish-baseline (explicit, reviewed recovery).");
     return worst;
 }
 
@@ -1297,28 +1299,15 @@ sealed record RestoreArgs(string? RecoveryKeyFile, string? TrustFile, string? Pu
 /// <summary>The options of backup-hold-place (slice 6).</summary>
 sealed record BackupHoldRequest(string? Run, Guid? Company, DateOnly? From, DateOnly? To, string? Reason);
 
-/// <summary>
-/// QA-01: the command line used to swallow a failed checkpoint anchor (the commit has already happened, so it cannot be undone). The watcher prints it and the process exit code
-/// is forced to a failure, so a setup script or an operator can never read "exit 0" while a head is unanchored.
-/// </summary>
-sealed class AnchorWatch : Microsoft.Extensions.Logging.ILogger
+/// <summary>QA-01: the process-wide anchor-failure watcher of this tool (see <see cref="AnchorFailureWatch"/>); the exit code is forced to 6 when the process ends after a failed anchor.</summary>
+static class AnchorWatch
 {
-    public static readonly AnchorWatch Instance = Create();
-    private static int failed;
+    public static readonly AnchorFailureWatch Instance = Create();
 
-    private static AnchorWatch Create()
+    private static AnchorFailureWatch Create()
     {
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => { if (Volatile.Read(ref failed) != 0 && Environment.ExitCode == 0) Environment.ExitCode = 6; };
-        return new AnchorWatch();
-    }
-
-    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-    public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => logLevel >= Microsoft.Extensions.Logging.LogLevel.Error;
-
-    public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-    {
-        if (logLevel < Microsoft.Extensions.Logging.LogLevel.Error) return;
-        Volatile.Write(ref failed, 1);
-        Console.Error.WriteLine($"WARNING: {formatter(state, exception)} - the change was committed but its audit head is NOT anchored in the checkpoint store; later audited changes will be refused until it is. Run audit-readiness.");
+        var watch = new AnchorFailureWatch(Console.Error);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Environment.ExitCode = watch.ExitCodeFor(Environment.ExitCode);
+        return watch;
     }
 }

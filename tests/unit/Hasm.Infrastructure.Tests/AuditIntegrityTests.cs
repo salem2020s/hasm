@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Hasm.Infrastructure.Audit;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace Hasm.Infrastructure.Tests;
 
@@ -308,17 +309,54 @@ public class FileCheckpointStoreTests : IDisposable
     public async Task EnsureWritable_creates_an_owner_only_directory_but_never_a_checkpoint_and_refuses_a_directory_open_to_others()
     {
         var store = new FileCheckpointStore(dir);
-        await store.EnsureWritableAsync();
+        await store.EnsureWritableAsync(Stream);
         Assert.True(Directory.Exists(dir));
         Assert.Empty(Directory.GetFiles(dir));                                                              // a readiness probe never creates a baseline
         Assert.Null(await store.ReadLastAsync(Stream));
 
         if (OperatingSystem.IsWindows()) return;                                                            // the Windows ACL form is checked by the windows-test-smoke workflow
         File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.OtherWrite);
-        var ex = await Assert.ThrowsAsync<AuditUnavailableException>(() => store.EnsureWritableAsync());
+        var ex = await Assert.ThrowsAsync<AuditUnavailableException>(() => store.EnsureWritableAsync(Stream));
         Assert.Equal("audit_checkpoint_permissions", ex.Code);
-        await new FileCheckpointStore(dir, enforcePermissions: false).EnsureWritableAsync();               // the documented development opt-out
+        await new FileCheckpointStore(dir, enforcePermissions: false).EnsureWritableAsync(Stream);               // the documented development opt-out
         Assert.Empty(Directory.GetFiles(dir));
+    }
+
+    [Fact]
+    public async Task EnsureWritable_proves_a_real_write_and_refuses_a_checkpoint_file_name_that_can_never_be_appended_to()
+    {
+        var store = new FileCheckpointStore(dir);
+        await store.AppendAsync(Stream, 1, H(1), 100, key);
+        var file = Path.Combine(dir, FileCheckpointStore.FileNameFor(Stream));
+        var before = await File.ReadAllBytesAsync(file);
+        await store.EnsureWritableAsync(Stream);                                                            // an existing, writable file passes and is not changed
+        Assert.Equal(before, await File.ReadAllBytesAsync(file));
+        Assert.Equal([file], Directory.GetFiles(dir));                                                      // the scratch probe file is gone
+
+        const string Other = "company:99999999888877776666555555555555";
+        var blocker = Path.Combine(dir, FileCheckpointStore.FileNameFor(Other));
+        Directory.CreateDirectory(blocker);                                                                 // a directory stands where the file must be (refused even for root)
+        var ex = await Assert.ThrowsAsync<AuditUnavailableException>(() => store.EnsureWritableAsync(Other));
+        Assert.Equal("audit_checkpoint_unavailable", ex.Code);
+        Assert.DoesNotContain(dir, ex.Message);
+        Assert.Null(await store.ReadLastAsync(Other));                                                      // nothing was created for the stream
+    }
+
+    [Fact]
+    public async Task The_anchor_failure_watch_prints_codes_only_and_forces_a_failing_exit_code_only_when_an_anchor_failed()
+    {
+        var output = new StringWriter();
+        var watch = new AnchorFailureWatch(output);
+        Assert.Equal(0, watch.ExitCodeFor(0));
+        watch.LogInformation("audit.noise code={Code}", "x");
+        Assert.False(watch.Failed);
+        watch.LogError("audit.anchor_failed code={Code} seq={Seq}", "audit_checkpoint_permissions", 3L);
+        Assert.True(watch.Failed);
+        Assert.Equal(6, watch.ExitCodeFor(0));
+        Assert.Equal(1, watch.ExitCodeFor(1));
+        Assert.Contains("audit_checkpoint_permissions", output.ToString());
+        Assert.Contains("NOT anchored", output.ToString());
+        await Task.CompletedTask;
     }
 
     [Fact]

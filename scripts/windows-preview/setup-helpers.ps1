@@ -93,8 +93,8 @@ function Test-BroadSid([string]$Sid) {
   return @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-32-546') -contains $Sid.ToUpperInvariant()
 }
 
-# QA-01: plain Windows account name for -ServiceAccount (optional DOMAIN\ prefix; no icacls metacharacters such as : ( ) , or *).
+# QA-01: plain Windows account name for -ServiceAccount (optional DOMAIN\ prefix, so NT SERVICE\<name> works; no icacls metacharacters such as : ( ) , or *). The value is passed to icacls as ONE array element, never through a shell.
 function Test-AccountName([string]$Name) {
   if ([string]::IsNullOrEmpty($Name)) { return $false }
-  return [regex]::IsMatch($Name, '\A([A-Za-z0-9_.\-]{1,64}\\)?[A-Za-z0-9_.\- $]{1,64}\z')
+  return [regex]::IsMatch($Name, '\A([A-Za-z0-9_.\- ]{1,64}\\)?[A-Za-z0-9_.\- $]{1,64}\z')
 }

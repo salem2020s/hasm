@@ -58,8 +58,8 @@ foreach ($v in @('Hasm__Database__Password', 'Hasm__Database__Username', 'Hasm__
 # QA-01: broad groups and service account names.
 foreach ($v in @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-32-546')) { Expect "broad sid $v" (Test-BroadSid $v) $true }
 foreach ($v in @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-21-1-2-3-1001', '', $null)) { Expect "not broad sid [$v]" (Test-BroadSid $v) $false }
-foreach ($v in @('svc-hasm', 'HASMHOST\svc.hasm', 'NT SERVICE$')) { Expect "account ok $v" (Test-AccountName $v) $true }
-foreach ($v in @('', 'a:(F)', 'a,b', '*S-1-1-0', 'a(b)', "a`n", $null)) { Expect "account bad [$v]" (Test-AccountName $v) $false }
+foreach ($v in @('svc-hasm', 'HASMHOST\svc.hasm', 'NT SERVICE$', 'NT SERVICE\HasmApi', 'NT SERVICE\hasm-api.1')) { Expect "account ok $v" (Test-AccountName $v) $true }
+foreach ($v in @('', 'a:(F)', 'a,b', '*S-1-1-0', 'a(b)', "a`n", 'NT SERVICE\a:(F)', 'NT SERVICE\a,b', 'A\B\C', $null)) { Expect "account bad [$v]" (Test-AccountName $v) $false }
 
 if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Host "[FAIL] $_" }; throw "setup helpers: $($bad.Count) wrong verdict(s)" }
 Write-Host '[PASS] setup helpers: all verdicts as expected'

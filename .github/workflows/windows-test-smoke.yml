@@ -243,7 +243,7 @@ jobs:
               $path = if ($d -eq $work) { $d } else { Join-Path $work $d }
               foreach ($r in (Get-Acl -LiteralPath $path).Access) {
                 if ($r.AccessControlType -ne 'Allow') { continue }
-                try { $sid = $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { $sid = [string]$r.IdentityReference }
+                try { $sid = $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { throw "unresolvable identity '$($r.IdentityReference)' on $d: cannot be proven safe" }
                 if ($sid -in 'S-1-5-11', 'S-1-5-32-545', 'S-1-1-0') { $bad += "$d -> $sid" }
               }
             }
@@ -269,7 +269,9 @@ jobs:
             if ($text -notmatch 'Audit readiness: COMPLETE') { throw 'audit-readiness did not report COMPLETE' }
             foreach ($stream in 'system: VERIFIED', 'company:[0-9a-f]{32}: VERIFIED') { if ($text -notmatch $stream) { throw "missing line: $stream" } }
             Rec 'QA-01 Hasm.Admin audit-readiness exit 0, system and company streams VERIFIED' 'PASS'
-            if ($text -match 'business:[0-9a-f]{32}: VERIFIED') { Rec 'QA-01 business stream VERIFIED' 'PASS' } else { Rec 'QA-01 business stream' 'NOT VERIFIED' 'no business stream line (no runtime credential or no stream listed)' }
+            if ($text -notmatch 'business:[0-9a-f]{32}: VERIFIED') { throw 'the business stream of the provisioned company is not VERIFIED (setup grants its runtime credential, so it is required)' }
+            if ($text -match 'NOT VERIFIED') { throw 'audit-readiness reported an unchecked stream' }
+            Rec 'QA-01 business stream VERIFIED' 'PASS'
             $cp = @(Get-ChildItem -LiteralPath (Join-Path $work 'audit-checkpoints') -Filter *.hcp -File)
             if ($cp.Count -lt 2) { throw "expected checkpoint files for at least the system and company streams, found $($cp.Count)" }
             Rec 'QA-01 checkpoint files exist' 'PASS' "$($cp.Count) file(s)"

@@ -117,7 +117,7 @@ function Protect-Directory([string]$Path) {
 function Assert-DirectoryHardened([string]$Path) {
   foreach ($rule in (Get-Acl -LiteralPath $Path).Access) {
     if ($rule.AccessControlType -ne 'Allow') { continue }
-    try { $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $sid = [string]$rule.IdentityReference }
+    try { $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { Fail "the directory $Path has an access rule whose identity cannot be resolved ($($rule.IdentityReference)); it cannot be proven safe: remove it (icacls <dir> /remove) and rerun." }
     if (Test-BroadSid $sid) { Fail "the directory $Path still grants access to a broad group ($($rule.IdentityReference)); fix its permissions (icacls <dir> /inheritance:r) and rerun. Audit checkpoints cannot be written while it does." }
   }
 }
