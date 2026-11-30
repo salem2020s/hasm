@@ -215,6 +215,8 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
   let transport: PreferenceTransport | null = null;
   let userId: string | null = null;
   let token = 0;
+  /** The cache had no owner marker when it was adopted (interim device-local values from before W1-S6): only then may it be imported. A cache that already belonged to this user is the server's mirror, never a source. */
+  let canImport = false;
 
   const slot = (m: Mapping): Slot => {
     const id = mappingSlot(m);
@@ -278,8 +280,9 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
   }
 
   function failure(s: Slot, st: number | undefined) {
-    if (st === 401 || st === 403) { stop("local"); return; }        // refused (second factor not enrolled, session ended): the device-local store keeps working
-    if (st !== undefined && st >= 400 && st < 500 && st !== 408 && st !== 429) return; // 400 (invalid), 409 (row limit) ...: this change stays local, nothing to retry
+    if (st === 403) { stop("local"); return; }                      // refused (second factor not enrolled): the device-local store keeps working
+    // 401 is transient here: `session_locked` (the session gate is closed during a lock or a company switch) or an ended session (the session end detaches the store); the change stays pending
+    if (st !== undefined && st >= 400 && st < 500 && st !== 401 && st !== 408 && st !== 429) return; // 400 (invalid), 409 (row limit) ...: this change stays local, nothing to retry
     s.dirty = true;                                                   // network error, 5xx, 408/429: tried again a few times, then at the next change
     if (s.retries < 3) { s.retries++; schedule(s, retryMs * s.retries); }
   }
@@ -289,19 +292,22 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
     for (const s of slots.values()) { if (s.timer) clearTimeout(s.timer); s.timer = undefined; }
   }
 
-  function wipeLocal() {
-    const owner = local.get(PREFERENCE_OWNER_KEY);
+  /** Removes another user's cached values; true when anything was there (mounted consumers must then read again). */
+  function wipeLocal(): boolean {
+    const keys = [...Object.values(PREFERENCE_KEYS), ...BY_LOCAL.keys()];
+    const had = keys.some((k) => local.get(k) !== undefined);
     clearWorkspacePreferences(local);
-    if (owner !== undefined) local.set(PREFERENCE_OWNER_KEY, owner);
+    return had;
   }
 
   function applyRows(rows: ServerPreference[], uid: string) {
     const owner = local.get(PREFERENCE_OWNER_KEY);
-    if (typeof owner === "string" && owner !== uid) wipeLocal();   // another user's cache on this device profile: never inherited, never imported
+    canImport = owner === undefined;                               // first adoption of interim device-local values
+    let changed = false;
+    if (typeof owner === "string" && owner !== uid) changed = wipeLocal();   // another user's cache on this device profile: never inherited, never imported
     local.set(PREFERENCE_OWNER_KEY, uid);
     const byId = new Map<string, ServerPreference>();
     for (const r of rows) if (!r.companyId) byId.set(slotOf(r.key, r.screen ?? undefined), r);   // company-scoped rows are not used by these keys
-    let changed = false;
     for (const m of MAPPINGS) {
       const s = slot(m);
       const row = byId.get(mappingSlot(m));
@@ -314,8 +320,12 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
         const before = local.get(m.localKey);
         if ("set" in x) { if (!same(before, x.set)) { local.set(m.localKey, x.set); changed = true; } }
         else if (before !== undefined) { local.remove(m.localKey); changed = true; }
-      } else if (!m.needsUniverse && local.get(m.localKey) !== undefined) {
-        s.dirty = true;                                              // one-time import of the device-local value (no server row yet)
+      } else if (local.get(m.localKey) !== undefined && !s.dirty) {
+        if (canImport) { if (!m.needsUniverse) s.dirty = true; }     // one-time import of the interim device-local value (no server row yet)
+        else if (m === MAP_STATUS) {                                 // only the status flag of the layout is a server value; the device-local regions stay
+          const cur = local.get(m.localKey);
+          if (isObj(cur) && isObj(cur.status) && cur.status.visible === true) { local.set(m.localKey, { ...cur, status: { ...cur.status, visible: false } }); changed = true; }
+        } else { local.remove(m.localKey); changed = true; }          // the row is gone (cleared on another device): the default applies, a stale cache never brings it back
       }
     }
     if (changed) notify();
@@ -332,7 +342,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
       const m = BY_LOCAL.get(viewColumnKey(screen as never));
       if (!m || !active()) return;
       const s = slot(m);
-      if (!s.mirror && !s.dirty && local.get(m.localKey) !== undefined) { s.dirty = true; schedule(s); }   // lazy one-time import of a device-local choice
+      if (canImport && !s.mirror && !s.dirty && local.get(m.localKey) !== undefined) { s.dirty = true; schedule(s); }   // lazy one-time import of a device-local choice
     },
     async attach(t, uid) {
       if ((status === "synced" || status === "loading") && userId === uid) return;

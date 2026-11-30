@@ -17,6 +17,10 @@ export function preferenceTransport(api: ApiClient): PreferenceTransport {
 }
 
 const DEVICE_LOCALE_KEY = "hasm.locale";
+/** Set at the first successful load on this device: the device key `hasm.locale` is imported as a user's preference at most ONCE per device (never a language the app itself applied, never for a second user). */
+const LOCALE_IMPORT_MARKER = "hasm.locale.import.v1";
+const importDone = (): boolean => { try { return localStorage.getItem(LOCALE_IMPORT_MARKER) !== null; } catch { return true; } };
+const markImportDone = () => { try { localStorage.setItem(LOCALE_IMPORT_MARKER, "1"); } catch { /* none */ } };
 const asLocale = (v: unknown): Locale | undefined => (v === "ar" || v === "en" ? v : undefined);
 function deviceLocale(): Locale | undefined { try { return asLocale(localStorage.getItem(DEVICE_LOCALE_KEY)); } catch { return undefined; } }
 
@@ -39,23 +43,31 @@ export function PreferenceSync() {
   /** The language the server (or the rules) already stand for; a different current language is a user choice to save. */
   const known = useRef<Locale | undefined>(undefined);
   const userId = auth.phase === "ready" ? auth.user?.id ?? null : null;
+  /** The language at the moment the load started: a different one when the load ends is the user's own switch while loading, which wins over the saved one. */
+  const startLocale = useRef<Locale | undefined>(undefined);
+  const locked = auth.locked;
 
   // Load after sign-in / company selection (again after a company change or an enrolment when the first attempt was refused or failed).
   useEffect(() => {
-    if (!sync || !userId) return;
+    if (!sync || !userId || locked) return;
     let cancelled = false;
+    if (known.current === undefined) startLocale.current ??= live.current.locale;
     void sync.attach(preferenceTransport(live.current.api), userId).then(async () => {
       if (cancelled || sync.status !== "synced") return;
       if (known.current === undefined) {
         const saved = asLocale(sync.get(PREFERENCE_KEYS.language));
-        if (saved) { known.current = saved; if (saved !== live.current.locale) live.current.setLocale(saved); }
-        else if (deviceLocale()) { known.current = deviceLocale(); sync.set(PREFERENCE_KEYS.language, known.current); }   // one-time import of the device key
+        const first = !importDone();
+        const importing = first && !saved && !!deviceLocale() && live.current.locale === startLocale.current;
+        if (!importing) markImportDone();   // an import is marked only once it was sent (a reload right after sign-in must not lose it)
+        if (startLocale.current !== undefined && live.current.locale !== startLocale.current) known.current = startLocale.current;   // switched by the user while loading: that choice is saved below
+        else if (saved) { known.current = saved; if (saved !== live.current.locale) live.current.setLocale(saved, { remember: false }); }
+        else if (first && deviceLocale()) { known.current = deviceLocale(); sync.set(PREFERENCE_KEYS.language, known.current); void sync.flush().then(markImportDone); }   // one-time import of the device key (first load on this device only)
         else {
           known.current = live.current.locale;                                                                         // installer default stays unless the company states one
           if (live.current.canSettings) {
             try {
               const def = asLocale((await live.current.api.getSettings()).settings.defaultLanguage);
-              if (!cancelled && def) { known.current = def; if (def !== live.current.locale) live.current.setLocale(def); }
+              if (!cancelled && def) { known.current = def; if (def !== live.current.locale) live.current.setLocale(def, { remember: false }); }
             } catch { /* not readable: the installer default stays */ }
           }
         }
@@ -63,10 +75,13 @@ export function PreferenceSync() {
       if (!cancelled) setLoadedFor(userId);
     });
     return () => { cancelled = true; };
-  }, [sync, userId, auth.companyId]);
+  }, [sync, userId, auth.companyId, locked]);
+
+  // The session gate reopened (lock resumed, company switch done): changes that were refused meanwhile are sent now.
+  useEffect(() => { if (sync && userId && !locked) void sync.flush(); }, [sync, userId, locked]);
 
   // Sign-out / session end: forget the user (server rows and the device language key are untouched; the cache itself is cleared by the session provider).
-  useEffect(() => { if (!userId) { known.current = undefined; setLoadedFor(null); } }, [userId]);
+  useEffect(() => { if (!userId) { known.current = undefined; startLocale.current = undefined; setLoadedFor(null); } }, [userId]);
 
   // A language chosen by the user is saved (debounced by the store); a language the rules applied is not.
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { I18nProvider, PREFERENCE_KEYS, PreferenceStoreProvider, WorkspaceLayoutProvider, createLocalPreferenceStore, createServerPreferenceStore } from "@hasm/ui";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -73,6 +73,46 @@ describe("per-user language (plan 2.2a)", () => {
     expect(lang()).toBe("ar");
     expect(getSettings).not.toHaveBeenCalled();
     expect(api.putPreference).not.toHaveBeenCalled();
+  });
+
+  it("a company default is applied but never becomes the user's saved language, not even at the next sign-in; the device key is not written by a rule", async () => {
+    const api = prefApi();
+    const settings = { settings: { defaultLanguage: "en" } };
+    await enter({ ...api, getSettings: vi.fn().mockResolvedValue(settings) });
+    await waitFor(() => expect(lang()).toBe("en"));
+    expect(localStorage.getItem("hasm.locale")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(document.querySelector("input[name=login]")).not.toBeNull());
+    cleanup();
+    document.documentElement.lang = "";
+    await enter({ ...api, getSettings: vi.fn().mockResolvedValue(settings) });   // second sign-in on the same device
+    await waitFor(() => expect(lang()).toBe("en"));
+    expect(api.putPreference).not.toHaveBeenCalled();
+    expect(api.rows.size).toBe(0);
+  });
+
+  it("the device key is imported at most once per device: a second user never inherits it as a saved language", async () => {
+    localStorage.setItem("hasm.locale", "en");
+    localStorage.setItem("hasm.locale.import.v1", "1");      // an earlier user already went through the first load on this device
+    const api = prefApi();
+    await enter({ ...api });
+    await waitFor(() => expect(api.listPreferences).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 30));
+    expect(api.putPreference).not.toHaveBeenCalledWith("language", expect.anything(), expect.anything(), expect.anything());
+    expect(api.rows.size).toBe(0);
+  });
+
+  it("a language the user switches to while the preferences are still loading wins over the saved one", async () => {
+    let release!: () => void;
+    const api = prefApi(new Map([["language|", { value: "ar", revision: 2 }]]));
+    const real = api.listPreferences.getMockImplementation()!;
+    api.listPreferences.mockImplementation(async () => { await new Promise<void>((r) => { release = r; }); return real(); });
+    await enter({ ...api });
+    await userEvent.click(await screen.findByRole("button", { name: "English" }));
+    await waitFor(() => expect(lang()).toBe("en"));
+    release();
+    await waitFor(() => expect(api.putPreference).toHaveBeenCalledWith("language", undefined, "en", 2));
+    expect(lang()).toBe("en");
   });
 
   it("a language the user switches to is saved for the user (and a later switch updates the same row)", async () => {

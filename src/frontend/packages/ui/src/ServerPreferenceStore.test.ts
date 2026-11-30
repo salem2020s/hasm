@@ -317,3 +317,44 @@ describe("server preference store: sign-out", () => {
     expect(srv2.puts()).toHaveLength(0);
   });
 });
+
+describe("server preference store: review fixes (PR 328)", () => {
+  it("a row that is absent on the server is NOT re-created from a cache that already belongs to this user; the cached value is dropped", async () => {
+    const srv = fakeServer();     // cleared on another device: no rows
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "u1", [FOCUS]: true, "view.filters.ledger": true, [LAYOUT]: layoutWithStatus(true) });
+    const store = createServerPreferenceStore(local);
+    const changed = vi.fn(); store.subscribe!(changed);
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(srv.puts()).toHaveLength(0);
+    expect(store.get(FOCUS)).toBeUndefined();
+    expect(store.get("view.filters.ledger")).toBeUndefined();
+    const layout = store.get(LAYOUT) as ReturnType<typeof layoutWithStatus>;
+    expect(layout.status.visible).toBe(false);
+    expect(layout.secondary.size).toBe(320);   // device-local regions are untouched
+    expect(changed).toHaveBeenCalled();
+  });
+
+  it("wiping another user's cache notifies mounted consumers", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "a", [FOCUS]: true });
+    const store = createServerPreferenceStore(local);
+    const changed = vi.fn(); store.subscribe!(changed);
+    await store.attach(srv.t, "b");
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(store.get(FOCUS)).toBeUndefined();
+  });
+
+  it("a refused request of a closed session gate (401 session_locked) is transient: the change stays pending and is sent later; the store stays synced", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore(), { retryMs: 1000 });
+    await store.attach(srv.t, "u1");
+    srv.fail.put!.push(Object.assign(new Error("locked"), { status: 401, code: "session_locked" }));
+    store.set(FOCUS, true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(store.status).toBe("synced");
+    expect(srv.rows.has(k("focusMode"))).toBe(false);
+    await store.flush();                       // the gate reopened
+    expect(srv.rows.get(k("focusMode"))!.value).toBe(true);
+  });
+});
