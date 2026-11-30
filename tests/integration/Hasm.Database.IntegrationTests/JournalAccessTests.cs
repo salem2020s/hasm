@@ -107,7 +107,7 @@ public class JournalProbeTests : JournalTestBase
         await Task.WhenAll(post, change);
         var posted = (await post).Status == ConfigStatus.Ok && (await post).Value?.Header.Status == JournalStatus.Posted;
         var changed = (await change).Status == ConfigStatus.Ok;
-        Assert.False(posted && changed);                                                        // exactly one of them wins
+        Assert.False(posted && changed);                                                        // never both succeed (one wins, or both are refused)
         Assert.Equal(posted ? 1L : 0L, await Sql<long>($"SELECT count(*) FROM {Je.Table} WHERE {Je.Status} IN (4, 5)"));
         Assert.Equal(posted ? "JOD" : (changed ? "EUR" : "JOD"), await Sql<string>($"SELECT {Cc.Code} FROM {Cc.Table} WHERE {Cc.IsBase}"));
     }

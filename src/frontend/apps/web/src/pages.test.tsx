@@ -181,7 +181,10 @@ describe("currencies screen", () => {
     await go("#/company/currencies");
     expect(await screen.findByTestId("no-base")).toBeInTheDocument();
     expect(screen.getByTestId("trial-note")).toBeInTheDocument();
+    expect(screen.getByTestId("lock-note")).toHaveTextContent("مُطبَّق جزئياً");
+    expect(screen.getByTestId("lock-note")).toHaveTextContent("قيد يومية مُرحَّل أو معكوس");
     expect(screen.getByTestId("lock-note")).toHaveTextContent("لم تُنفَّذ");
+    expect(screen.getByTestId("lock-note")).not.toHaveTextContent("غير موجودة");
     await userEvent.selectOptions(screen.getByLabelText("اختر العملة الأساسية"), "SAR");
     await userEvent.click(screen.getByRole("button", { name: "تعيين كعملة أساسية" }));
     await waitFor(() => expect(setCurrency).toHaveBeenCalledWith("SAR", { enabled: true, isBase: true }, 0));
