@@ -873,3 +873,44 @@ describe("session gate (D-236)", () => {
     expect(ended).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("per-user preferences (W1-S6)", () => {
+  const row = { key: "language", companyId: null, screen: null, value: "en", revision: 2, updatedAtUtc: "" };
+  it.each([["web", "include"], ["desktop", "omit"]] as const)("%s client: If-Match revisions, scope query, CSRF header, bearer only for desktop", async (kind, credentials) => {
+    const fetchMock = vi.fn().mockImplementation((url: string, init: RequestInit) => Promise.resolve(url.endsWith("/login") ? json({ user: { id: "u" }, token: "tok" }) : init.method === "DELETE" ? new Response(null, { status: 204 }) : json(url.endsWith("preferences") ? { preferences: [row] } : row)));
+    const client = createApiClient("https://x", fetchMock as unknown as typeof fetch, { client: kind });
+    await client.login("a", "b");
+    fetchMock.mockClear();
+    expect(await client.listPreferences()).toEqual([row]);
+    await client.getPreference("filters", "journal.list");
+    await client.putPreference("language", undefined, "en", 0);
+    await client.putPreference("columns", "coa", { visible: ["a"] }, 4);
+    await client.deletePreference("columns", "coa", 5);
+    const urls = fetchMock.mock.calls.map((c) => `${(c[1] as RequestInit).method} ${c[0]}`);
+    expect(urls).toEqual(["GET https://x/api/v1/me/preferences", "GET https://x/api/v1/me/preferences/filters?screen=journal.list", "PUT https://x/api/v1/me/preferences/language", "PUT https://x/api/v1/me/preferences/columns?screen=coa", "DELETE https://x/api/v1/me/preferences/columns?screen=coa"]);
+    const h = (n: number) => (call(fetchMock, n).init.headers as Record<string, string>);
+    expect(h(2)["If-Match"]).toBe('"0"');
+    expect(h(3)["If-Match"]).toBe('"4"');
+    expect(h(4)["If-Match"]).toBe('"5"');
+    expect(h(2)["X-Hasm-Request"]).toBe("1");
+    expect(h(0)["X-Hasm-Request"]).toBeUndefined();
+    expect(JSON.parse(call(fetchMock, 3).init.body as string)).toEqual({ value: { visible: ["a"] } });
+    expect(call(fetchMock, 0).init.credentials).toBe(credentials);
+    expect(h(0)["Authorization"]).toBe(kind === "desktop" ? "Bearer tok" : undefined);
+  });
+
+  it("is a background call: a 401, a step-up request and an enrolment refusal never end the session or open a prompt", async () => {
+    const onUnauthenticated = vi.fn(); const onEnrolmentRequired = vi.fn(); const stepUp = vi.fn().mockResolvedValue(true);
+    const answers = [json({ error: "unauthenticated" }, { status: 401 }), json({ error: "mfa_step_up_required" }, { status: 401 }), json({ error: "mfa_enrolment_required" }, { status: 403 }), json({ error: "revision_conflict", currentRevision: 9 }, { status: 412 })];
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(answers.shift()));
+    const client = createApiClient("https://x", fetchMock as unknown as typeof fetch, { onUnauthenticated, onEnrolmentRequired, stepUp });
+    await expect(client.listPreferences()).rejects.toMatchObject({ status: 401 });
+    await expect(client.listPreferences()).rejects.toMatchObject({ status: 401, code: "mfa_step_up_required" });
+    await expect(client.listPreferences()).rejects.toMatchObject({ status: 403, code: "mfa_enrolment_required" });
+    await expect(client.putPreference("language", undefined, "en", 1)).rejects.toMatchObject({ status: 412, details: { currentRevision: 9 } });
+    expect(onUnauthenticated).not.toHaveBeenCalled();
+    expect(onEnrolmentRequired).not.toHaveBeenCalled();
+    expect(stepUp).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+});

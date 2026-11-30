@@ -12,3 +12,4 @@ export * from "./WorkspaceLayout";
 export * from "./PreferenceStore";
 export * from "./ViewMenu";
 export * from "./ViewPreferences";
+export * from "./ServerPreferenceStore";

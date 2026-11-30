@@ -4,6 +4,9 @@ export interface HealthResponse {
   version: string;
 }
 
+/** One per-user preference row (`/api/v1/me/preferences`, D-297). `revision` is the strong ETag and is sent back as If-Match ("0" creates). */
+export interface UserPreference { key: string; companyId: string | null; screen: string | null; value: unknown; revision: number; updatedAtUtc: string }
+
 export interface ApiErrorDetails {
   fields?: { field: string; code: string }[];
   currentRevision?: number;
@@ -1090,6 +1093,16 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     putProfile: (profile: ProfileFields, revision: number) => request<ProfileResponse>("PUT", "/api/v1/company/profile", { body: profile, ifMatch: revision }),
     syncDisplayName: () => request<ProfileResponse>("POST", "/api/v1/company/profile/display-name-sync"),
 
+    /**
+     * Per-user preferences (W1-S6, D-297). Background calls: they never end the session (a 401 is left to the next real call), never raise the second-factor prompt
+     * (a step-up or enrolment refusal is simply an error and the caller stays device-local) and the user is always the session's, never a parameter.
+     */
+    listPreferences: async () => (await request<{ preferences: UserPreference[] }>("GET", "/api/v1/me/preferences", { anonymous: true, stepUpDone: true })).preferences,
+    getPreference: (key: string, screen?: string) => request<UserPreference>("GET", `/api/v1/me/preferences/${enc(key)}${screen ? `?screen=${enc(screen)}` : ""}`, { anonymous: true, stepUpDone: true }),
+    putPreference: (key: string, screen: string | undefined, value: unknown, revision: number) =>
+      request<UserPreference>("PUT", `/api/v1/me/preferences/${enc(key)}${screen ? `?screen=${enc(screen)}` : ""}`, { body: { value }, ifMatch: revision, anonymous: true, stepUpDone: true }),
+    deletePreference: (key: string, screen: string | undefined, revision: number) =>
+      request<void>("DELETE", `/api/v1/me/preferences/${enc(key)}${screen ? `?screen=${enc(screen)}` : ""}`, { ifMatch: revision, anonymous: true, stepUpDone: true }),
     getSettings: () => get<SettingsResponse>("/api/v1/company/settings"),
     putSettings: (settings: SettingsFields, revision: number) => request<SettingsResponse>("PUT", "/api/v1/company/settings", { body: settings, ifMatch: revision }),
 
