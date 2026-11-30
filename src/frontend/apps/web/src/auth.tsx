@@ -2,6 +2,7 @@ import { ApiError, createSessionGate, gateClient, type AccessMe, type ApiClient,
 import { clearWorkspacePreferences, createLocalPreferenceStore, useI18n } from "@hasm/ui";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { notifyNetworkError } from "./statusBar/networkSignal";
 
 /**
  * Session state lives ONLY in memory. The session itself is the HttpOnly Secure cookie (web) or an in-memory bearer token (desktop); the
@@ -225,6 +226,7 @@ export function AuthProvider({ api, bridge, gate: givenGate, children }: { api: 
   const handleError = useCallback((error: unknown) => {
     // A call refused by the closed gate was never sent: it says nothing about the session. It is reported as handled and changes NOTHING, whatever the state.
     if (error instanceof ApiError && error.code === "session_locked") return true;
+    if (error instanceof TypeError) notifyNetworkError();   // fetch() rejects with a TypeError when no answer came back: the status bar may re-check readiness (throttled there)
     if (isEnrolmentRequired(error)) { signalEnrolment((error as ApiError).details.scope); return true; }   // handled either way: a stale refusal is not shown as a page error
     // The server judged the company policy for one company and then found another selected on this session (409 company_selection_changed), or none (company_not_selected). The request was NOT served. This is not an error to show: the
     // session context is read again (below) and the screens follow it.

@@ -15,6 +15,7 @@ export const USER = { id: "u1", login: "amal", displayName: "Amal", isIdentityAd
 export function fakeClient(overrides: Partial<Record<keyof ApiClient, unknown>> = {}, permissions: string[] = ALL_PERMISSIONS): ApiClient {
   const base = {
     getHealth: vi.fn().mockResolvedValue({ status: "healthy", service: "hasm-api", version: "1" }),
+    getReadiness: vi.fn().mockResolvedValue("ready"),
     login: vi.fn().mockResolvedValue({ user: USER }),
     logout: vi.fn().mockResolvedValue(undefined),
     status: vi.fn().mockResolvedValue({ authenticated: false }),

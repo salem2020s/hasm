@@ -1036,6 +1036,14 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
 
   return {
     getHealth: () => get<HealthResponse>("/api/v1/health"),
+    /**
+     * Readiness probe (anonymous, coarse; the server caches it for 3 s): "ready", "database_unavailable" (503), "answered" (any other HTTP answer: the server is reachable but not "ready") or "unreachable" (no answer at all).
+     * Never throws and never ends the session (the call is anonymous).
+     */
+    async getReadiness(): Promise<"ready" | "database_unavailable" | "unreachable" | "answered"> {
+      try { await request<unknown>("GET", "/api/v1/health/ready", { anonymous: true }); return "ready"; }
+      catch (e) { return e instanceof ApiError ? (e.status === 503 ? "database_unavailable" : "answered") : "unreachable"; }
+    },
 
     async login(login: string, password: string): Promise<LoginResult> {
       const result = await request<LoginBody>("POST", "/api/v1/auth/login", {
