@@ -13,6 +13,9 @@ import { nextCode } from "../../src/frontend/e2e-fullstack/harness/totp.mjs";
 const args = Object.fromEntries(process.argv.slice(3).reduce((a, v, i, all) => (v.startsWith("--") ? [...a, [v.slice(2), all[i + 1]]] : a), []));
 const mode = process.argv[2];
 for (const k of ["api", "ca", "company", "login", "state"]) if (!args[k]) { console.error(`missing --${k}`); process.exit(2); }
+// The API reads a company id as a hyphenated GUID (System.Text.Json): the workflow passes the 32-hex form of the credential file name.
+const guid = (h) => { const x = String(h).replace(/-/g, "").toLowerCase(); if (!/^[0-9a-f]{32}$/.test(x)) { console.error("--company must be a 32-hex company id"); process.exit(2); } return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`; };
+args.company = guid(args.company);
 const password = process.env.HASM_REHEARSAL_ADMIN_PASSWORD;
 if (!password) { console.error("HASM_REHEARSAL_ADMIN_PASSWORD is not set"); process.exit(2); }
 const CA = readFileSync(args.ca, "utf8");
@@ -64,10 +67,11 @@ async function seed() {
   expect(await call("POST", "/api/v1/session/company", { companyId: args.company }), 200, "select company");
   state.companyName = "Al Noor Trading Company";
   expect(await call("PUT", "/api/v1/company/profile", { nameAr: "شركة النور للتجارة", nameEn: state.companyName, legalName: state.companyName, countryCode: "SY" }, 0), 200, "company profile");
+  expect(await call("PUT", "/api/v1/company/settings", { defaultLanguage: "en", dateFormat: "yyyy-MM-dd", numeralSystem: "latin", timeZone: "UTC" }, 0), 200, "company settings");
   expect(await call("PUT", "/api/v1/company/currencies/SYP", { enabled: true, isBase: true }, 0), 200, "base currency SYP");
   expect(await call("POST", "/api/v1/company/accounts/apply-template", { template: "generic" }), 201, "chart template");
   const accounts = expect(await call("GET", "/api/v1/company/accounts"), 200, "accounts").json.accounts;
-  const postable = accounts.filter((a) => a.postable && a.isActive !== false);
+  const postable = accounts.filter((a) => a.postable && a.isActive !== false && !a.isGroup && a.currencyPolicy !== "specific");
   if (postable.length < 2) throw new Error("fewer than two postable accounts after the template");
   state.accountCount = accounts.length;
   expect(await call("POST", "/api/v1/company/fiscal-years", { name: "FY2026", startDate: "2026-01-01", periodType: "monthly" }), 201, "fiscal year 2026");
