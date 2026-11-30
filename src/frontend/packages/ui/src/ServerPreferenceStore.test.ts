@@ -358,3 +358,87 @@ describe("server preference store: review fixes (PR 328)", () => {
     expect(srv.rows.get(k("focusMode"))!.value).toBe(true);
   });
 });
+
+describe("server preference store: unacknowledged choices survive (PR 328 review 2)", () => {
+  it("(a) a change whose retries were exhausted is sent at the next load, not dropped", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local, { retryMs: 100 });
+    await store.attach(srv.t, "u1");
+    srv.fail.put!.push(srv.err(503), srv.err(503), srv.err(503), srv.err(503));
+    store.set(FOCUS, true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(srv.rows.has(k("focusMode"))).toBe(false);
+    store.detach();                                  // the app is reloaded: a new store over the same device cache
+    const again = createServerPreferenceStore(local);
+    await again.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(again.get(FOCUS)).toBe(true);
+    expect(srv.rows.get(k("focusMode"))!.value).toBe(true);
+  });
+
+  it("(b) a change made while the load had failed is applied at the next successful load, over an existing row too", async () => {
+    const srv = fakeServer([{ key: "focusMode", screen: null, value: true, revision: 3 }, { key: "filters", screen: "ledger", value: { values: { collapsed: true } }, revision: 2 }]);
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "u1", [FOCUS]: true, "view.filters.ledger": true });
+    const store = createServerPreferenceStore(local);
+    srv.fail.list = Object.assign(new Error("offline"), { status: 503 });
+    await store.attach(srv.t, "u1");
+    expect(store.status).toBe("local");
+    store.remove(FOCUS);                              // chosen while offline
+    store.set("view.filters.ledger", false);
+    srv.fail.list = undefined;
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(store.get(FOCUS)).toBeUndefined();
+    expect(srv.rows.has(k("focusMode"))).toBe(false);  // deleted with the loaded revision
+    expect(srv.rows.get(k("filters", "ledger"))!.value).toEqual({ values: { collapsed: false } });
+  });
+
+  it("a key that is not pending still follows the server (a choice cleared elsewhere is not resurrected)", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "u1", [FOCUS]: true });
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(srv.puts()).toHaveLength(0);
+    expect(store.get(FOCUS)).toBeUndefined();
+  });
+
+  it("an acknowledged change is no longer pending", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    store.set(FOCUS, true);
+    expect(local.get("__pending")).toEqual([FOCUS]);
+    expect(await store.flush()).toBe(true);
+    expect(local.get("__pending")).toBeUndefined();
+  });
+
+  it("(c) flush reports failure when the write failed, was refused (403) or the store is device-local", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore(), { retryMs: 100 });
+    await store.attach(srv.t, "u1");
+    srv.fail.put!.push(srv.err(503), srv.err(503), srv.err(503), srv.err(503), srv.err(503), srv.err(503), srv.err(503), srv.err(503));
+    store.set(FOCUS, true);
+    expect(await store.flush()).toBe(false);
+    srv.fail.put!.length = 0;
+    srv.fail.put!.push(srv.err(403));
+    store.set("view.filters.ledger", true);
+    expect(await store.flush()).toBe(false);
+    expect(store.status).toBe("local");
+    expect(await store.flush()).toBe(false);
+  });
+
+  it("an attach during a load in progress waits for that load", async () => {
+    const srv = fakeServer([{ key: "focusMode", screen: null, value: true, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    const first = store.attach(srv.t, "u1");
+    const second = store.attach(srv.t, "u1");
+    await second;
+    expect(store.status).toBe("synced");
+    expect(store.get(FOCUS)).toBe(true);
+    await first;
+    expect(srv.calls.filter((c) => c.op === "list")).toHaveLength(1);
+  });
+});

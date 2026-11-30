@@ -58,10 +58,10 @@ export function PreferenceSync() {
         const saved = asLocale(sync.get(PREFERENCE_KEYS.language));
         const first = !importDone();
         const importing = first && !saved && !!deviceLocale() && live.current.locale === startLocale.current;
-        if (!importing) markImportDone();   // an import is marked only once it was sent (a reload right after sign-in must not lose it)
+        if (!importing) markImportDone();   // an import is marked only once the server ACKNOWLEDGED it (flush reports success); a failed, refused or locked import stays unmarked and is retried at the next load
         if (startLocale.current !== undefined && live.current.locale !== startLocale.current) known.current = startLocale.current;   // switched by the user while loading: that choice is saved below
         else if (saved) { known.current = saved; if (saved !== live.current.locale) live.current.setLocale(saved, { remember: false }); }
-        else if (first && deviceLocale()) { known.current = deviceLocale(); sync.set(PREFERENCE_KEYS.language, known.current); void sync.flush().then(markImportDone); }   // one-time import of the device key (first load on this device only)
+        else if (first && deviceLocale()) { known.current = deviceLocale(); sync.set(PREFERENCE_KEYS.language, known.current); void sync.flush().then((ok) => { if (ok) markImportDone(); }); }   // one-time import of the device key (first load on this device only)
         else {
           known.current = live.current.locale;                                                                         // installer default stays unless the company states one
           if (live.current.canSettings) {

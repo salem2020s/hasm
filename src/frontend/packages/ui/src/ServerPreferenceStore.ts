@@ -1,4 +1,4 @@
-import { PREFERENCE_KEYS, PREFERENCE_OWNER_KEY, clearWorkspacePreferences, type PreferenceStore } from "./PreferenceStore";
+import { PREFERENCE_KEYS, PREFERENCE_OWNER_KEY, PREFERENCE_PENDING_KEY, clearWorkspacePreferences, type PreferenceStore } from "./PreferenceStore";
 import { VIEW_COLUMN_IDS, VIEW_FILTER_IDS, viewColumnKey, viewFilterKey } from "./ViewPreferences";
 
 /**
@@ -38,7 +38,8 @@ export interface PreferenceSync {
   /** Forgets the user and pending work WITHOUT touching any server row or the cache (the caller clears the cache). */
   detach(): void;
   /** Sends every pending change now (sign-out, window close). Never throws. */
-  flush(): Promise<void>;
+  /** Sends every pending change now. Resolves `true` only when the server acknowledged everything (nothing is pending any more), `false` when something could not be sent (refused, offline, session gate closed). */
+  flush(): Promise<boolean>;
 }
 
 /** The store is a server-backed one (has the sync half). */
@@ -217,6 +218,13 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
   let token = 0;
   /** The cache had no owner marker when it was adopted (interim device-local values from before W1-S6): only then may it be imported. A cache that already belonged to this user is the server's mirror, never a source. */
   let canImport = false;
+  let loading: Promise<void> | null = null;
+
+  // Unacknowledged local choices (W1-S6 review 2): the cache keys the user changed whose server write has not been confirmed. Kept in the device cache, so a reload does not lose them.
+  const pendingKeys = (): Set<string> => { const raw = local.get(PREFERENCE_PENDING_KEY); return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && BY_LOCAL.has(x)) : []); };
+  const writePending = (p: Set<string>) => { if (p.size === 0) local.remove(PREFERENCE_PENDING_KEY); else local.set(PREFERENCE_PENDING_KEY, [...p]); };
+  const addPending = (k: string) => { const p = pendingKeys(); if (!p.has(k)) { p.add(k); writePending(p); } };
+  const ack = (s: Slot) => { if (s.dirty) return; const p = pendingKeys(); if (p.delete(s.mapping.localKey)) writePending(p); };
 
   const slot = (m: Mapping): Slot => {
     const id = mappingSlot(m);
@@ -249,9 +257,9 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
       if (mine !== token) return;
       s.dirty = false;
       const plan = m.compose(s.mirror?.doc, !!s.mirror, local.get(m.localKey), hints.get(m.screen ?? ""));
-      if (plan === "skip") return;
-      if (plan.action === "put" && (!isValidServerPreference(m.serverKey, plan.value) || (s.mirror && same(plan.value, s.mirror.doc)))) return;
-      if (plan.action === "delete" && !s.mirror) return;
+      if (plan === "skip") { if (!(m.needsUniverse && !hints.get(m.screen ?? ""))) ack(s); return; }   // nothing to send (or, for columns, the optional columns are not known yet: stays pending)
+      if (plan.action === "put" && (!isValidServerPreference(m.serverKey, plan.value) || (s.mirror && same(plan.value, s.mirror.doc)))) { ack(s); return; }
+      if (plan.action === "delete" && !s.mirror) { ack(s); return; }
       try {
         if (plan.action === "put") {
           const r = await t.put(m.serverKey, m.screen, plan.value, s.mirror?.revision ?? 0);
@@ -262,6 +270,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
         }
         if (mine !== token) return;
         s.retries = 0;
+        ack(s);
         if (s.dirty) schedule(s);   // changed again while the request was in flight
         return;
       } catch (e) {
@@ -271,7 +280,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
           try { const cur = await t.get(m.serverKey, m.screen); if (mine !== token) return; s.mirror = cur ? { revision: cur.revision, doc: cur.value } : undefined; s.dirty = true; continue; }
           catch (e2) { failure(s, statusOf(e2)); return; }
         }
-        if (st === 404 && plan.action === "delete") { s.mirror = undefined; return; }
+        if (st === 404 && plan.action === "delete") { s.mirror = undefined; ack(s); return; }
         failure(s, st);
         return;
       }
@@ -282,7 +291,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
   function failure(s: Slot, st: number | undefined) {
     if (st === 403) { stop("local"); return; }                      // refused (second factor not enrolled): the device-local store keeps working
     // 401 is transient here: `session_locked` (the session gate is closed during a lock or a company switch) or an ended session (the session end detaches the store); the change stays pending
-    if (st !== undefined && st >= 400 && st < 500 && st !== 401 && st !== 408 && st !== 429) return; // 400 (invalid), 409 (row limit) ...: this change stays local, nothing to retry
+    if (st !== undefined && st >= 400 && st < 500 && st !== 401 && st !== 408 && st !== 429) { ack(s); return; } // 400 (invalid), 409 (row limit) ...: this change stays local for good, nothing to retry
     s.dirty = true;                                                   // network error, 5xx, 408/429: tried again a few times, then at the next change
     if (s.retries < 3) { s.retries++; schedule(s, retryMs * s.retries); }
   }
@@ -302,6 +311,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
 
   function applyRows(rows: ServerPreference[], uid: string) {
     const owner = local.get(PREFERENCE_OWNER_KEY);
+    const unsent = pendingKeys();                                  // read before a wipe of another user's cache removes it
     canImport = owner === undefined;                               // first adoption of interim device-local values
     let changed = false;
     if (typeof owner === "string" && owner !== uid) changed = wipeLocal();   // another user's cache on this device profile: never inherited, never imported
@@ -314,6 +324,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
       s.mirror = row && typeof row.revision === "number" && row.revision > 0 ? { revision: row.revision, doc: row.value } : undefined;
       if (row && s.mirror) {
         if (s.dirty) continue;                                       // the user changed it while loading: keep the local choice, written next with the loaded revision
+        if (unsent.has(m.localKey) && owner === uid) { s.dirty = true; continue; }   // a choice that never reached the server: re-applied with the loaded revision
         if (!isValidServerPreference(m.serverKey, row.value)) continue;   // malformed: ignored (the next local change overwrites it)
         const x = m.extract(row.value, local.get(m.localKey));
         if (!x) continue;
@@ -321,7 +332,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
         if ("set" in x) { if (!same(before, x.set)) { local.set(m.localKey, x.set); changed = true; } }
         else if (before !== undefined) { local.remove(m.localKey); changed = true; }
       } else if (local.get(m.localKey) !== undefined && !s.dirty) {
-        if (canImport) { if (!m.needsUniverse) s.dirty = true; }     // one-time import of the interim device-local value (no server row yet)
+        if (canImport || (unsent.has(m.localKey) && owner === uid)) { if (!m.needsUniverse) s.dirty = true; }     // one-time import of the interim device-local value (no server row yet)
         else if (m === MAP_STATUS) {                                 // only the status flag of the layout is a server value; the device-local regions stay
           const cur = local.get(m.localKey);
           if (isObj(cur) && isObj(cur.status) && cur.status.visible === true) { local.set(m.localKey, { ...cur, status: { ...cur.status, visible: false } }); changed = true; }
@@ -342,13 +353,32 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
       const m = BY_LOCAL.get(viewColumnKey(screen as never));
       if (!m || !active()) return;
       const s = slot(m);
-      if (canImport && !s.mirror && !s.dirty && local.get(m.localKey) !== undefined) { s.dirty = true; schedule(s); }   // lazy one-time import of a device-local choice
+      if ((canImport || pendingKeys().has(m.localKey)) && !s.mirror && !s.dirty && local.get(m.localKey) !== undefined) { s.dirty = true; schedule(s); }   // lazy one-time import of a device-local choice
     },
-    async attach(t, uid) {
-      if ((status === "synced" || status === "loading") && userId === uid) return;
+    attach(t, uid) {
+      if (status === "loading" && userId === uid && loading) return loading;   // the load in progress: callers wait for it (and then run their own follow-up)
+      if (status === "synced" && userId === uid) return Promise.resolve();
       stop("loading"); token++; slots.clear();
       const mine = token;
       transport = t; userId = uid;
+      const p = load(t, uid, mine);
+      loading = p;
+      return p;
+    },
+    detach() { token++; stop("idle"); slots.clear(); transport = null; userId = null; loading = null; },
+    async flush() {
+      if (!active()) return false;
+      for (let i = 0; i < 3; i++) {
+        const pending = [...slots.values()].filter((s) => s.dirty || s.running || s.timer);
+        if (pending.length === 0) break;
+        await Promise.all(pending.map((s) => { if (s.timer) { clearTimeout(s.timer); s.timer = undefined; } return s.dirty || s.running ? run(s).catch(() => undefined) : undefined; }));
+      }
+      return active() && pendingKeys().size === 0;
+    },
+  };
+
+  async function load(t: PreferenceTransport, uid: string, mine: number): Promise<void> {
+    {
       try {
         const rows = await t.list();
         if (mine !== token) return;
@@ -358,23 +388,16 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
       } catch {
         if (mine === token) { stop("local"); }                        // refused, offline or failing: device-local behaviour, unchanged
       }
-    },
-    detach() { token++; stop("idle"); slots.clear(); transport = null; userId = null; },
-    async flush() {
-      if (!active()) return;
-      for (let i = 0; i < 3; i++) {
-        const pending = [...slots.values()].filter((s) => s.dirty || s.running || s.timer);
-        if (pending.length === 0) return;
-        await Promise.all(pending.map((s) => { if (s.timer) { clearTimeout(s.timer); s.timer = undefined; } return s.dirty || s.running ? run(s).catch(() => undefined) : undefined; }));
-      }
-    },
-  };
+    }
+  }
 
   /** A local change: while a user is attached the matching server row is brought up to date after the debounce time. */
   function touch(k: string) {
-    if (status !== "synced" && status !== "loading") return;
+    if (status === "idle") return;                                    // nobody signed in (for example the layout written at start-up): nothing to send, nothing pending
     const m = BY_LOCAL.get(k);
     if (!m) return;
+    addPending(k);                                                    // until the server acknowledges it (also while device-local: the next load re-applies it)
+    if (status === "local") return;
     const s = slot(m);
     s.dirty = true;
     if (status === "synced") schedule(s);

@@ -33,6 +33,8 @@ export const PREFERENCE_KEYS = {
 
 /** Local marker: the user the cached values belong to (W1-S6). A different user signing in on the same device profile never inherits the cache. */
 export const PREFERENCE_OWNER_KEY = "__owner";
+/** Local list of cache keys whose last change the server has not acknowledged yet (W1-S6): re-applied at the next load instead of being replaced by the server value. */
+export const PREFERENCE_PENDING_KEY = "__pending";
 
 export function createMemoryPreferenceStore(initial: Record<string, unknown> = {}): PreferenceStore & { snapshot(): Record<string, unknown> } {
   const m = new Map<string, unknown>(Object.entries(initial));
@@ -59,4 +61,5 @@ export function clearWorkspacePreferences(store: PreferenceStore): void {
   for (const k of Object.values(PREFERENCE_KEYS)) store.remove(k);
   for (const k of VIEW_PREFERENCE_KEYS) store.remove(k); // collapsed filters and hidden columns (W1-S3)
   store.remove(PREFERENCE_OWNER_KEY);
+  store.remove(PREFERENCE_PENDING_KEY);
 }

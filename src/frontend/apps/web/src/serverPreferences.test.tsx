@@ -102,6 +102,27 @@ describe("per-user language (plan 2.2a)", () => {
     expect(api.rows.size).toBe(0);
   });
 
+  it("a language import that was not acknowledged (offline, 403) leaves the marker unset and is retried at the next load", async () => {
+    localStorage.setItem("hasm.locale", "en");
+    const failing = prefApi();
+    failing.putPreference.mockRejectedValue(new TypeError("offline"));
+    await enter({ ...failing }, { debounceMs: 1 });
+    await waitFor(() => expect(failing.putPreference).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(localStorage.getItem("hasm.locale.import.v1")).toBeNull();
+    cleanup();
+    const refused = prefApi();
+    refused.listPreferences.mockRejectedValue(apiError(403, "mfa_enrolment_required"));
+    await enter({ ...refused });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(localStorage.getItem("hasm.locale.import.v1")).toBeNull();
+    cleanup();
+    const ok = prefApi();
+    await enter({ ...ok });                                   // the next load imports it, and only now the marker is written
+    await waitFor(() => expect(ok.putPreference).toHaveBeenCalledWith("language", undefined, "en", 0));
+    await waitFor(() => expect(localStorage.getItem("hasm.locale.import.v1")).toBe("1"));
+  });
+
   it("a language the user switches to while the preferences are still loading wins over the saved one", async () => {
     let release!: () => void;
     const api = prefApi(new Map([["language|", { value: "ar", revision: 2 }]]));
