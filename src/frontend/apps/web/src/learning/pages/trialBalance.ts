@@ -5,7 +5,7 @@ export const trialBalanceAssistance: PageAssistance = {
   pageId: "accounting.ledger-reports",
   featureId: "trial-balance",
   availability: "available",
-  contentVersion: 1,
+  contentVersion: 2,
   appliesFrom: "1.0.0",
   sources: ["SRS section 5", "docs/PHASE-3.2B.md (S6)", "docs/PHASE-3.3.md (S2)", "D-285"],
   what: {
@@ -26,6 +26,7 @@ export const trialBalanceAssistance: PageAssistance = {
       "اختر عند الحاجة الفرع أو مركز التكلفة، والمقارنة بالفترة أو السنة السابقة، ثم شغّل التقرير.",
       "قارن إجمالي المدين بإجمالي الدائن في صف الإجمالي؛ ويظهر تنبيه إن لم يتساويا.",
       "للتحقق من حساب افتح «كشف حساب الأستاذ» وراجع حركاته، أو استخدم «مطابقة الأستاذ مع الميزان».",
+      "في تبويب «كشف حساب الأستاذ» اختر «الحساب» (مطلوب) والفترة ثم «عرض»: تظهر حركات الحساب سطراً بسطر مع الرصيد الجاري.",
       "التصدير يظهر لمن يملك صلاحية التصدير، بالصيغ التي يعرضها الخادم.",
     ],
     en: [
@@ -33,6 +34,7 @@ export const trialBalanceAssistance: PageAssistance = {
       "If needed, choose the branch or cost center and a comparison with the previous period or year, then run the report.",
       "Compare total debits with total credits in the total row; a warning appears if they differ.",
       "To investigate an account, open the General ledger tab and review its movements, or use \"Reconcile ledger with trial balance\".",
+      "In the General ledger tab choose the \"Account\" (required) and the period, then \"Show\": the account's movements are listed line by line with a running balance.",
       "Export appears only for users who hold the export permission, in the formats the server offers.",
     ],
   },
@@ -80,7 +82,7 @@ export const trialBalanceAssistance: PageAssistance = {
       "The reconciliation check lists differences if any exist and never changes a figure.",
     ],
   },
-  terms: ["trial-balance", "opening-balance", "closing-balance", "base-currency", "posting", "reversal"],
+  terms: ["trial-balance", "general-ledger", "running-balance", "opening-balance", "closing-balance", "base-currency", "posting", "reversal"],
   related: [{ pageId: "accounting.journal" }, { pageId: "company.chart-of-accounts" }, { pageId: "accounting.financial-statements" }, { pageId: "company.fiscal-calendar" }],
   details: {
     ar: [
@@ -89,6 +91,7 @@ export const trialBalanceAssistance: PageAssistance = {
       "قيود إقفال السنة تُحتسب افتراضياً في الميزان، ويمكن استبعادها بخيار «استبعاد قيود إقفال السنة» لإظهار نشاط السنة؛ أما قيود الأرصدة الافتتاحية فلا تُحتسب أبداً لأنها تعيد عرض أرصدة موجودة في السجل أصلاً.",
       "المقارنة بالفترة أو السنة السابقة تستخدم أرقاماً فعلية من المحرك نفسه؛ وإن لم يوجد ما يقابل الفترة تُعرض رسالة بالسبب ولا تُخترع أرقام.",
       "في العرض المقيَّد بفرع أو مركز تكلفة قد لا يتساوى المدين والدائن لأن القيد الواحد قد يمتد إلى جهات أخرى؛ لذلك لا ينطبق فحص التساوي على هذا العرض.",
+      "كشف حساب الأستاذ يعرض الرصيد الافتتاحي ثم بنود الحساب المرحَّلة مرتبة بالتاريخ ثم رقم القيد، وفي كل سطر المدين والدائن بعملة السطر (عمود «العملة») وسعر الصرف والمدين والدائن الأساسيان والرصيد الجاري، ثم الرصيد الختامي. إن اخترت حساباً رئيسياً (مجموعة) شمل الكشف حساباته الفرعية. رقم القيد رابط يفتح القيد لمن يملك صلاحية القيود، وتُعرض الصفحات بمئتي سطر، ويمكن اختيار «مجاميع شهرية» وإظهار الأعمدة أو إخفاؤها.",
     ],
     en: [
       "Figures are computed in one request from a consistent snapshot of the data: posted and reversed entries only, and a reversing entry cancels the effect of its original without deleting it. Nothing is estimated or cached.",
@@ -96,6 +99,7 @@ export const trialBalanceAssistance: PageAssistance = {
       "Year-end closing entries count in the trial balance by default; the \"Exclude year-end closing entries\" option removes them to show the year's activity. Opening-balance entries never count, because they only restate balances the ledger history already holds.",
       "A comparison with the previous period or year uses actual figures from the same engine; when no counterpart exists a message gives the reason and nothing is invented.",
       "In a view restricted to a branch or cost center, debits and credits may differ because one entry can extend to other branches or cost centers; the equality check does not apply to such a view.",
+      "The general ledger shows the opening balance, then the account's posted lines ordered by date and then entry number; each line shows the debit and credit in the line's currency (Currency column), the exchange rate, the base debit and credit and the running balance, then the closing balance. If you pick a group (parent) account, the report includes its child accounts. The entry number is a link that opens the entry for users who hold the journal permission, pages hold 200 lines, and you can choose \"Monthly subtotals\" and show or hide columns.",
     ],
   },
 };
