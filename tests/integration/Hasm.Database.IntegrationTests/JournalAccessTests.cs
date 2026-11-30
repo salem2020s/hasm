@@ -1,4 +1,5 @@
 using System.Net;
+using Cc = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
@@ -58,6 +59,57 @@ public class JournalProbeTests : JournalTestBase
         var after = await svc.SetCurrencyAsync(Admin.Id, Company.Id, "EUR", 1, true, true);
         Assert.Equal((ConfigStatus.Conflict, "base_currency_locked"), (after.Status, after.Code));
         Assert.DoesNotContain("general_ledger", guard.UnimplementedDomains);
+    }
+
+    private static async Task<bool> Finishes(Task t, int ms) => await Task.WhenAny(t, Task.Delay(ms)) == t;
+
+    [PostgresFact]
+    public async Task A_posting_waits_for_a_base_currency_change_in_flight_and_is_then_refused_because_the_entry_base_is_stale()
+    {
+        await PrepareJournal();
+        var s = await Submitted();
+        await using var conn = await Resolver.OpenAsync(Company.Id);
+        await using var tx = await conn.BeginTransactionAsync();
+        await BaseCurrencyLock.AcquireExclusiveAsync(conn, tx, default);                      // a change in flight (it holds the exclusive lock)
+        var post = Journal.PostAsync(Checker3, Company.Id, s.Header.Id, s.Header.Revision, false);
+        Assert.False(await Finishes(post, 1500));                                              // the posting does not run past the change
+        await Sql($"UPDATE {Cc.Table} SET {Cc.IsBase} = false, {Cc.Revision} = {Cc.Revision} + 1 WHERE {Cc.Code} = 'JOD'");   // (committed outside: simulates the change having committed)
+        await Sql($"UPDATE {Cc.Table} SET {Cc.IsBase} = true, {Cc.Revision} = {Cc.Revision} + 1 WHERE {Cc.Code} = 'EUR'");
+        await tx.CommitAsync();
+        var result = await post;
+        Assert.NotEqual(JournalStatus.Posted, result.Value?.Header.Status);                     // refused: the entry is in the old base currency
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Je.Table} WHERE {Je.Status} IN (4, 5)"));
+    }
+
+    [PostgresFact]
+    public async Task A_base_currency_change_waits_for_a_posting_in_flight_and_is_then_refused()
+    {
+        await PrepareJournal();
+        var svc = MakeService(Company, new ThreeCurrencyTestPolicy(), new FinancialHistoryGuard([new JournalFinancialHistoryProbe()]));
+        await using var conn = await Resolver.OpenAsync(Company.Id);
+        await using var tx = await conn.BeginTransactionAsync();
+        await BaseCurrencyLock.AcquireSharedAsync(conn, tx, default);                         // a posting in flight (it holds the shared lock)
+        var change = svc.SetCurrencyAsync(Admin.Id, Company.Id, "EUR", 1, true, true);
+        Assert.False(await Finishes(change, 1500));                                            // the change does not evaluate before the posting commits
+        await tx.CommitAsync();
+        Assert.Equal(ConfigStatus.Ok, (await change).Status);                                   // no history yet: it proceeds
+        Assert.Equal("EUR", await Sql<string>($"SELECT {Cc.Code} FROM {Cc.Table} WHERE {Cc.IsBase}"));
+    }
+
+    [PostgresFact]
+    public async Task A_base_currency_change_racing_a_posting_never_leaves_posted_history_in_a_changed_base_currency()
+    {
+        await PrepareJournal();
+        var s = await Submitted();
+        var svc = MakeService(Company, new ThreeCurrencyTestPolicy(), new FinancialHistoryGuard([new JournalFinancialHistoryProbe()]));
+        var post = Task.Run(() => Journal.PostAsync(Checker3, Company.Id, s.Header.Id, s.Header.Revision, false));
+        var change = Task.Run(() => svc.SetCurrencyAsync(Admin.Id, Company.Id, "EUR", 1, true, true));
+        await Task.WhenAll(post, change);
+        var posted = (await post).Status == ConfigStatus.Ok && (await post).Value?.Header.Status == JournalStatus.Posted;
+        var changed = (await change).Status == ConfigStatus.Ok;
+        Assert.False(posted && changed);                                                        // exactly one of them wins
+        Assert.Equal(posted ? 1L : 0L, await Sql<long>($"SELECT count(*) FROM {Je.Table} WHERE {Je.Status} IN (4, 5)"));
+        Assert.Equal(posted ? "JOD" : (changed ? "EUR" : "JOD"), await Sql<string>($"SELECT {Cc.Code} FROM {Cc.Table} WHERE {Cc.IsBase}"));
     }
 }
 
