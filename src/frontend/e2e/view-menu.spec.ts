@@ -10,8 +10,9 @@ const { defaultBrowserType: _d, ...desktop } = devices["Desktop Chrome"]!;
 const E = (k: string) => catalog.en[k]!;
 const A = (k: string) => catalog.ar[k]!;
 
-async function signedIn(page: Page) {
+async function signedIn(page: Page, seed = false) {
   const api = new MockApi("web");
+  if (seed) api.seedJournalEntry();
   await api.install(page);
   await page.goto("/");
   await page.locator("input[name=login]").waitFor();
@@ -21,6 +22,7 @@ async function signedIn(page: Page) {
   await page.getByRole("button", { name: E("login.submit") }).click();
   await page.getByRole("button", { name: "Amal Co" }).click();
   await expect(page.getByTestId("company-name")).toBeVisible();
+  return api;
 }
 const go = (page: Page, hash: string) => page.evaluate((h) => { window.location.hash = h; }, hash);
 const choose = async (page: Page, id: string) => { await page.getByTestId("view-menu-button").click(); await page.getByTestId(`view-menu-${id}`).click(); };
@@ -104,5 +106,71 @@ test.describe("View menu and Focus Mode (real layout)", () => {
     await page.getByTestId("view-menu-button").click();
     await expect(page.getByTestId("view-menu-focus")).toHaveAttribute("aria-checked", "false");
     await expect(page.getByTestId("view-menu-learning")).toHaveAttribute("aria-checked", "true");
+  });
+});
+
+test.describe("Compact filters and optional columns (W1-S3, real CSS)", () => {
+  test.use({ ...desktop, viewport: { width: 1280, height: 800 } });
+
+  test("filters collapse to a summary keeping typed values; the popover chooses optional columns; required ones stay; choices stored device-locally", async ({ page }) => {
+    await signedIn(page, true);
+    await go(page, "#/accounting/journal");
+    await page.getByLabel(E("jrn.filter_text")).fill("Rent");
+    const toggle = page.getByTestId("report-filters-toggle");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByLabel(E("jrn.filter_text"))).toBeHidden();
+    await expect(page.getByRole("button", { name: E("jrn.apply_filters") })).toBeVisible();
+    await page.getByRole("button", { name: E("jrn.apply_filters") }).click();
+    await expect(page.getByTestId("report-filters-summary")).toContainText("Rent");
+    await expect(page.getByTestId("jrn-table")).toBeVisible();
+    await toggle.click();
+    await expect(page.getByLabel(E("jrn.filter_text"))).toHaveValue("Rent");
+
+    const chooser = page.getByTestId("jrn-columns-toggle");
+    await chooser.focus();
+    await page.keyboard.press("Enter");
+    await expect(chooser).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId("jrn-columns-number")).toBeDisabled();
+    await page.getByTestId("jrn-columns-description").uncheck();
+    await expect(page.getByTestId("jrn-table").getByText(E("jrn.description"), { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId("jrn-table").getByText(E("jrn.base_total"))).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("jrn-columns-panel")).toHaveCount(0);
+    await expect(chooser).toBeFocused();
+    const stored = await page.evaluate(() => [localStorage.getItem("hasm.pref.v1.view.columns.journal.list"), localStorage.getItem("hasm.pref.v1.view.filters.journal.list")]);
+    expect(JSON.parse(stored[0]!)).toEqual(["description"]);
+    expect(stored[1]).toBeNull();                        // expanded again = the default is not stored
+  });
+
+  test("Arabic RTL: the column popover opens inside the viewport at the inline-start edge of its button", async ({ page }) => {
+    await signedIn(page, true);
+    await go(page, "#/accounting/journal");
+    await page.getByRole("button", { name: "العربية" }).click();
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await page.getByTestId("jrn-columns-toggle").click();
+    const [b, p] = await Promise.all([page.getByTestId("jrn-columns-toggle").boundingBox(), page.getByTestId("jrn-columns-panel").boundingBox()]);
+    expect(p!.x + p!.width).toBeCloseTo(b!.x + b!.width, -1);           // RTL: panel aligned to the button's right (inline-start) edge
+    expect(p!.x).toBeGreaterThanOrEqual(0);
+    await expect(page.getByTestId("jrn-columns-toggle")).toContainText(A("view.columns"));
+  });
+});
+
+test.describe("Compact filters at a narrow width (W1-S3)", () => {
+  test.use({ ...desktop, viewport: { width: 390, height: 800 } });
+
+  test("the filter toggle and the column popover stay inside the viewport and add no sideways page scroll", async ({ page }) => {
+    await signedIn(page, true);
+    await go(page, "#/accounting/journal");
+    const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+    await expect(page.getByTestId("jrn-table")).toBeVisible();
+    const before = await width();
+    await page.getByTestId("report-filters-toggle").click();
+    await page.getByTestId("jrn-columns-toggle").click();
+    const p = await page.getByTestId("jrn-columns-panel").boundingBox();
+    expect(p!.x).toBeGreaterThanOrEqual(0);
+    expect(p!.x + p!.width).toBeLessThanOrEqual(390 + 1);
+    expect(await width()).toBeLessThanOrEqual(before);                    // the new controls add no horizontal page scroll (the shell's own width is not this slice's)
   });
 });
