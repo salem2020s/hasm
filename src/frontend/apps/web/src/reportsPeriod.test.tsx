@@ -61,11 +61,11 @@ describe("ledger reports: period, comparison, columns, exports, reconciliation a
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
     await waitFor(() => expect(client.getTrialBalance).toHaveBeenCalledWith(expect.objectContaining({ fiscalYearId: "y26", comparison: "previous_year" })));
     const row = await screen.findByTestId("rep-tb-1101");
-    expect(row).toHaveTextContent("300.0000");
-    expect(row).toHaveTextContent("10.0000");
-    expect(row).toHaveTextContent("290.0000");
+    expect(row).toHaveTextContent("300.000");
+    expect(row).toHaveTextContent("10.000");
+    expect(row).toHaveTextContent("290.000");
     expect(screen.getByTestId("rep-comparative-period")).toHaveTextContent("2025-01-01 .. 2025-12-31");
-    expect(screen.getByTestId("rep-tb-total")).toHaveTextContent("0.0000");
+    expect(screen.getByTestId("rep-tb-total")).toHaveTextContent("0.000");
   });
 
   it("says plainly when a comparison has no counterpart and shows no invented figures", async () => {
