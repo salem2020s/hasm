@@ -288,7 +288,7 @@ function Get-RuntimePassword {
   }
   if (-not $v -and $script:Layout) {
     $cred = Join-Path $script:Layout['Secrets'] 'runtime-db.cred'
-    if (Test-Path -LiteralPath $cred -PathType Leaf) { try { $v = ConvertTo-PlainText (Get-Content -LiteralPath $cred -Raw | ConvertTo-SecureString) } catch { Write-Log 'the DPAPI runtime credential could not be read by this Windows account.' 'WARN' } }
+    if (Test-Path -LiteralPath $cred -PathType Leaf) { try { $v = ConvertTo-PlainText (Get-Content -LiteralPath $cred -Raw | ConvertTo-SecureString) } catch { Write-Log "the DPAPI runtime credential could not be read by this Windows account ($($_.Exception.GetType().Name): $($_.Exception.Message))." 'WARN' } }
   }
   if (-not $v) { $v = Read-SecretValue 'HASM_UPGRADE_RUNTIME_PASSWORD' "Password of the runtime role '$(Get-Cfg 'Hasm__Database__Username')' (existing configuration; not changed)" }
   if ($v) { Add-Secret $v; $script:RuntimePw = $v }
@@ -401,7 +401,7 @@ function Get-FreeBytes([string]$Path) {
   $root = [System.IO.Path]::GetPathRoot((Resolve-Path -LiteralPath $Path).Path)
   return (New-Object System.IO.DriveInfo $root).AvailableFreeSpace
 }
-function Get-DirBytes([string]$Path) { if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Container)) { return 0 }; $s = (Get-ChildItem -LiteralPath $Path -File -Recurse -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum; if ($null -eq $s) { return 0 }; return [int64]$s }
+function Get-DirBytes([string]$Path) { if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Container)) { return 0 }; [int64]$s = 0; foreach ($f in @(Get-ChildItem -LiteralPath $Path -File -Recurse -ErrorAction SilentlyContinue)) { $s += $f.Length }; return $s }   # explicit sum: Measure-Object has no 'Sum' property on an empty set under strict mode
 
 # ---- package validation (read-only) -------------------------------------------------------------------------------------------------------------------------------------
 $script:Pkg = @{}
