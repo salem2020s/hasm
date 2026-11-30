@@ -95,7 +95,16 @@ export function ChartOfAccountsPage() {
   }, [accounts, byId, search, type, status]);
 
 
-  useEffect(() => { if (highlightId) highlightRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [highlightId, accounts]);
+  // The highlight and the scroll happen once for the new account; the highlight then fades after a few seconds (and on the next user action) so neither recurs on reloads.
+  const scrolledFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (highlightId && highlightRef.current && scrolledFor.current !== highlightId) { scrolledFor.current = highlightId; highlightRef.current.scrollIntoView?.({ block: "center", behavior: "smooth" }); }
+  }, [highlightId, accounts]);
+  useEffect(() => {
+    if (!highlightId) return;
+    const timer = setTimeout(() => setHighlightId(null), 6000);
+    return () => clearTimeout(timer);
+  }, [highlightId]);
 
   if (loadError) return <Banner kind="error">{loadError}</Banner>;
   if (!data) return <Loading />;

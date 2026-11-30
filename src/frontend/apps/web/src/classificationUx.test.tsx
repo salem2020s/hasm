@@ -172,17 +172,39 @@ describe("classification versions (QA-23)", () => {
     expect(within(r2).getByRole("button", { name: A("sm.view") })).toBeInTheDocument();
   });
 
-  it("records provenance: a saved, unedited template proposal is saved with source 'template'; any manual edit makes it 'manual'", async () => {
-    const client = renderMap();
+  const sourceOf = (client: { saveStatementMapping: unknown }, n: number) => (client.saveStatementMapping as { mock: { calls: unknown[][] } }).mock.calls[n]![3];
+
+  it("saves the pure, unedited template proposal as 'template'", async () => {
+    const client = renderMap({ getStatementMapping: vi.fn().mockResolvedValue({ ...data(), entries: [] }) });
     await open();
     await userEvent.click(screen.getByTestId("sm-template"));
     await userEvent.click(screen.getByTestId("sm-save"));
     await waitFor(() => expect(client.saveStatementMapping).toHaveBeenCalledTimes(1));
-    expect((client.saveStatementMapping as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]![3]).toBe("template");
-    await userEvent.click(await screen.findByTestId("sm-template"));
+    expect(sourceOf(client, 0)).toBe("template");
+  });
+
+  it("saves as 'manual' when an existing manual entry lies outside the suggestion", async () => {
+    const client = renderMap();   // the current version already has manual entries for 11 and 1201; the suggestion only covers 4101
+    await open();
+    await userEvent.click(screen.getByTestId("sm-template"));
+    await userEvent.click(screen.getByTestId("sm-save"));
+    await waitFor(() => expect(client.saveStatementMapping).toHaveBeenCalledTimes(1));
+    expect(sourceOf(client, 0)).toBe("manual");
+  });
+
+  it("saves as 'manual' after an edit made before loading, and after an edit following the load (even if reverted)", async () => {
+    const client = renderMap({ getStatementMapping: vi.fn().mockResolvedValue({ ...data(), entries: [] }) });
+    await open();
     await userEvent.selectOptions(screen.getByLabelText(`1101 — ${A("sm.section")}`), "non_current_assets");
+    await userEvent.click(screen.getByTestId("sm-template"));
+    await userEvent.click(screen.getByTestId("sm-save"));
+    await waitFor(() => expect(client.saveStatementMapping).toHaveBeenCalledTimes(1));
+    expect(sourceOf(client, 0)).toBe("manual");
+    await userEvent.click(await screen.findByTestId("sm-template"));
+    await userEvent.selectOptions(screen.getByLabelText(`1101 — ${A("sm.section")}`), "current_assets");
+    await userEvent.selectOptions(screen.getByLabelText(`1101 — ${A("sm.section")}`), "");
     await userEvent.click(screen.getByTestId("sm-save"));
     await waitFor(() => expect(client.saveStatementMapping).toHaveBeenCalledTimes(2));
-    expect((client.saveStatementMapping as unknown as { mock: { calls: unknown[][] } }).mock.calls[1]![3]).toBe("manual");
+    expect(sourceOf(client, 1)).toBe("template");   // reverted to exactly the suggestion: the rule is content equality
   });
 });

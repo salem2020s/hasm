@@ -98,7 +98,10 @@ describe("chart of accounts: creation", () => {
     expect(row).toHaveClass("row-new");
     expect(within(row).getByTestId("new-account-badge")).toHaveTextContent(A("accounts.new_badge"));
     await waitFor(() => expect(scroll).toHaveBeenCalled());
-  });
+    expect(scroll).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByTestId("account-1103")).not.toHaveAttribute("data-new"), { timeout: 9000 });   // the highlight fades; it does not recur
+    expect(within(screen.getByTestId("account-1103")).queryByTestId("new-account-badge")).not.toBeInTheDocument();
+  }, 15000);
 });
 
 describe("chart template then classification (QA-21)", () => {

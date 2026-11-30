@@ -4,7 +4,7 @@ import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
-import { formatDateTime } from "../format";
+import { formatDate, formatDateTime } from "../format";
 import { localName } from "../ledgerCommon";
 import { useDisplayFormat } from "../useDisplayFormat";
 
@@ -16,6 +16,14 @@ import { useDisplayFormat } from "../useDisplayFormat";
 
 const INHERIT = "";
 type Origin = "direct" | "inherited" | "unclassified" | "group_none";
+
+/** True only when the entries to save are exactly the loaded template proposal (same accounts, same sections). */
+export function isExactSuggestion(entries: Record<string, string>, suggestion: Record<string, string> | null): boolean {
+  if (!suggestion) return false;
+  const a = Object.entries(entries).filter(([, v]) => v);
+  const b = Object.entries(suggestion);
+  return a.length === b.length && a.every(([k, v]) => suggestion[k] === v);
+}
 
 function mappingError(t: (k: string) => string, e: unknown): string {
   if (e instanceof ApiError) {
@@ -46,15 +54,15 @@ export function StatementMappingPage() {
   const [search, setSearch] = useState("");
   const [onlyUnclassified, setOnlyUnclassified] = useState(false);
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
-  /** QA-23: true while the unsaved choices are exactly the loaded template proposal; any manual change makes the saved version "manual". */
-  const [fromTemplate, setFromTemplate] = useState(false);
+  /** QA-23: the loaded template proposal. A save is "template" only when the saved entries EXACTLY equal it (same accounts, same sections); anything else is "manual". */
+  const [suggestion, setSuggestion] = useState<Record<string, string> | null>(null);
 
   const load = useCallback(async (version?: number) => {
     try {
       const [m, v] = await Promise.all([auth.api.getStatementMapping(version), auth.api.listStatementMappingVersions()]);
       const map: Record<string, string> = {};
       for (const e of m.entries) map[e.accountId] = e.section;
-      setData(m); setVersions(v.versions); setOwn(map); setOriginal(map); setViewing(version ?? null); setFromTemplate(false); setLoadError(null);
+      setData(m); setVersions(v.versions); setOwn(map); setOriginal(map); setViewing(version ?? null); setSuggestion(null); setLoadError(null);
     } catch (e) { if (!auth.handleError(e)) setLoadError(mappingError(tRef.current, e)); }
   }, [auth.api, auth.handleError]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
@@ -118,12 +126,12 @@ export function StatementMappingPage() {
     const s = await auth.api.getStatementMappingSuggestion();
     const next = { ...own };
     for (const e of s.entries) next[e.accountId] = e.section;
-    setOwn(next); setFromTemplate(true);
+    setOwn(next); setSuggestion(Object.fromEntries(s.entries.map((e) => [e.accountId, e.section])));
     setNotice(t("sm.template_loaded", { n: String(s.entries.length) }));
   });
   const save = () => run(async () => {
     const entries = Object.entries(own).filter(([, s]) => s).map(([accountId, section]) => ({ accountId, section }));
-    const saved = await auth.api.saveStatementMapping(entries, expected, note.trim() || null, fromTemplate ? "template" : "manual");
+    const saved = await auth.api.saveStatementMapping(entries, expected, note.trim() || null, isExactSuggestion(own, suggestion) ? "template" : "manual");
     setNote("");
     await load();
     setNotice(t("sm.saved", { n: String(saved.version?.versionNo ?? 0) }));
@@ -153,7 +161,7 @@ export function StatementMappingPage() {
           <td>{t(`sm.type.${a.type}`)}</td>
           <td>
             <select aria-label={`${a.code} — ${t("sm.section")}`} disabled={!editable} value={own[a.id] ?? INHERIT}
-              onChange={(e) => { setFromTemplate(false); const v = e.target.value; setOwn((prev) => { const next = { ...prev }; if (v === INHERIT) delete next[a.id]; else next[a.id] = v; return next; }); }}>
+              onChange={(e) => { const v = e.target.value; setOwn((prev) => { const next = { ...prev }; if (v === INHERIT) delete next[a.id]; else next[a.id] = v; return next; }); }}>
               <option value={INHERIT}>{a.parentId ? t("sm.inherit") : t("sm.unclassified")}</option>
               {(allowed[a.type] ?? []).map((s) => <option key={s} value={s}>{t(`sm.section.${s}`)}</option>)}
             </select>
@@ -177,7 +185,7 @@ export function StatementMappingPage() {
       {!current && <Banner kind="info" testId="sm-old-version">{t("sm.old_version", { n: String(viewing) })}</Banner>}
       <Card title={t("sm.accounts_title")}>
         <div className="sticky-bar" data-testid="sm-sticky-bar">
-          <p className="hint" data-testid="sm-version">{data.version ? t("sm.current_version", { n: String(data.version.versionNo), date: formatDateTime(data.version.createdAtUtc, format).slice(0, 10) }) : t("sm.no_version")}</p>
+          <p className="hint" data-testid="sm-version">{data.version ? t("sm.current_version", { n: String(data.version.versionNo), date: formatDate(data.version.createdAtUtc, format) }) : t("sm.no_version")}</p>
           <ul className="count-chips" data-testid="sm-counts" aria-label={t("sm.counts")}>
             <li><span className="chip chip-ok">{t("sm.count_direct")}: <strong data-testid="sm-count-direct">{counts.direct}</strong></span></li>
             <li><span className="chip chip-off">{t("sm.count_inherited")}: <strong data-testid="sm-count-inherited">{counts.inherited}</strong></span></li>
