@@ -137,9 +137,9 @@ An order snapshot with an unallocated document-level discount or tax, another cu
 |---|---|---|---|
 | 1 purchase return only (S8) | return 2 bags: Dr GRNI 98,000 / Cr Inventory 98,000 (only if their cost is provable, D-203) | cannot be fixed | No new document type; value errors stay as a known limitation. |
 | **2 (recommended)** a "receipt correction" document: own number, own independent approval, linked to GR-2, never editing it | correction -2 bags: Dr GRNI 98,000 / Cr Inventory 98,000 | correction -40,000: Dr GRNI 40,000 / Cr Inventory 40,000 (if bags were already issued, refused until the revaluation mechanism exists, LQ-8) | Matches SRS 4.4 "independent adjustment document"; full audit trail. A new document type and workflow, so the owner's decision. |
-| 3 reverse GR-2's stock document (3.7C) without cancelling the commercial receipt | full reversal of 40 bags, then a new receipt of 38 | full reversal, then a new receipt at 48,000 | Uses an existing mechanism, but leaves an approved receipt whose stock movement is reversed: the relation must be defined. It also conflicts with the merged 3.13 guard G6, which refuses reversing a stock movement that belongs to a receipt or invoice; G6 is inert today and starts refusing once the 3.13 slice S3h assigns document roles (D-274). |
+| 3 reverse GR-2's stock document (3.7C) without cancelling the commercial receipt | full reversal of 40 bags, then a new receipt of 38 | full reversal, then a new receipt at 48,000 | Uses an existing mechanism, but leaves an approved receipt whose stock movement is reversed: the relation must be defined. It also conflicts with the merged 3.13 guard G6, which refuses reversing any stock movement that a physical event names; every approved receipt in this scenario has such an event, so the reversal would be refused (D-274 item 8: G6 is not tied to document roles). |
 
-**Recommendation: 2.** History is never edited, the correction carries its own approval, number, journal and audit, and it is the "independent adjustment document" of SRS 4.4. Option 3 conflicts with the merged guard G6 (D-274) as soon as it becomes active.
+**Recommendation: 2.** History is never edited, the correction carries its own approval, number, journal and audit, and it is the "independent adjustment document" of SRS 4.4. Option 3 would be refused by the merged guard G6 (D-274), because the receipt's stock movement is named by its physical event.
 
 **Implications.** Accounting: 2 posts only the difference; 1 cannot correct value. Inventory: a correction reduces moving-average cost on hand; where goods were already issued it waits for LQ-8. Security: correction approval is independent and privileged like the receipt valuation.
 **Fail-closed until answered:** option 1 only; value errors stay uncorrected and are reported as a known limitation.
@@ -165,13 +165,13 @@ An order snapshot with an unallocated document-level discount or tax, another cu
 
 | Option | Tax in the example | Effect |
 |---|---|---|
-| **b-A (recommended)** follow the company's configured tax rule (SRS 6.2 makes the calculation base and rounding configurable per document type and operation): if the rule says the discount reduces the base, tax is computed per line on the net after the allocated share | discount reduces the base: 10% of 290,000 = 29,000 | No tax rule is fixed in the program; the company's tax configuration decides, as for every other tax. |
-| b-B fixed rule: the discount always reduces the tax base | 29,000 | Simple, but a fixed tax rule that may be wrong for some taxes or countries. |
+| **b-A (recommended)** follow the company's configured tax rule (SRS 6.2 makes the calculation base and the rounding configurable per document type and operation): both whether the discount reduces the base and whether tax is rounded per line or on the document total come from that rule | discount reduces the base. Rounding on the document total: 10% of 290,000 = 29,000. Rounding per line (nets 96,666 / 96,667 / 96,667 after a-A): 9,667 + 9,667 + 9,667 = 29,001 | No tax rule is fixed in the program; the company's tax configuration decides, as for every other tax. |
+| b-B fixed rule: the discount always reduces the tax base | 29,000 (document-total rounding) or 29,001 (per-line rounding) | Simple, but a fixed tax rule that may be wrong for some taxes or countries. |
 | b-C fixed rule: the discount never reduces the tax base | 10% of 300,000 = 30,000 | Simple, same objection as b-B. |
 
 **(c) Rounding difference between the supplier's printed total and the computed total**
 
-| Option | Example: the supplier prints 318,999 against a computed 319,000 | Effect |
+| Option | Example (b-A with rounding on the document total: 290,000 + 29,000 = 319,000 computed): the supplier prints 318,999 | Effect |
 |---|---|---|
 | **c-A (recommended)** refuse; the invoice is re-entered or the supplier re-issues it | refused | No amount enters inventory cost or the ledger without a rule. |
 | c-B accept within a company-configured tolerance, the difference posted to an approved rounding account in the purchase mapping | accepted, 1 SYP to the rounding account | Practical for supplier systems that round differently; needs a tolerance and an account the company configures and approves. |
@@ -229,7 +229,7 @@ Early-payment discounts are out of scope (D-258 LQ-19: payables).
 
 Separately, the "no production type before S3h" sentence in D-274 (7) is a different gate (a type must have a declared physical role before registration); D-287 narrowed it only for `purchase_order`, which has no physical effect and is unaffected by the mode policy. A document type that moves stock (delivery, receipt, direct-mode invoice) needs both S3h roles and, under D-273, an approved mode policy for its flow before activation.
 
-**What remains for the owner: none.** The G7 mode policy needs only a team implementation decision (D-048), recorded in [DECISIONS.md](DECISIONS.md) with the additive migration that adds G7 (design RR-8), before any document type that moves stock is activated. The register wording "G7 stays an OPEN owner item" (D-274) is superseded by this reading once the lead records it. If the owner meant a fixed system default mode per flow (for example "separate for purchases") rather than a per-company choice at activation, that single point is the only thing to state; otherwise no answer is needed.
+**What remains for the owner: none, except the one conditional point below.** The G7 mode policy needs only a team implementation decision (D-048), recorded in [DECISIONS.md](DECISIONS.md) with the additive migration that adds G7 (design RR-8), before any document type that moves stock is activated. The register wording "G7 stays an OPEN owner item" (D-274) is superseded by this reading once the lead records it. If the owner meant a fixed system default mode per flow (for example "separate for purchases") rather than a per-company choice at activation, that single point is the only thing to state; otherwise no answer is needed.
 
 ## 4. Decision sheet
 
@@ -244,7 +244,7 @@ Separately, the "no production type before S3h" sentence in D-274 (7) is a diffe
 | P13 | Invoice-level discount, tax base, rounding | **a-A, b-A, c-A** approved landed-cost split; tax base per the company tax rule; rounding differences refused | one allocation rule for every purchase discount; unblocks full S7 |
 | SC-Q1 | Partial short close | **A** whole remainder only | strict D-201 reading; API restricted |
 | SC-Q2 | Closer independence | **A** closer differs from submitter and approver | closes the self-closing gap; then orders can be closable |
-| PW | Purchasing permission split | **A** clerk and approver presets (D-254 pattern); team proceeds unless the owner objects | purchase orders usable in production with separation of duties |
+| PW | Purchasing permission split | **A** clerk and approver presets (D-254 pattern); team proceeds unless the owner objects (within the D-254/D-287 conditions) | purchase orders usable in production with separation of duties |
 | OQ-3 / G7 | Mode policy | nothing to answer (D-273 settles it), with ONE conditional point: answer only if you meant a fixed system default mode per flow (for example "separate for purchases") rather than each company choosing one mode when it starts using the flow | team records the G7 implementation decision before any receipt, delivery or invoice type is activated |
 
 Dropped as already decided: Q-P5 (D-258 LQ-12), the GRNI-mapping part of Q-P1 (D-205, D-258 LQ-9).
