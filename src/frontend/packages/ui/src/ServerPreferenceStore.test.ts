@@ -540,3 +540,41 @@ describe("server preference store: review 4 fixes (PR 328)", () => {
     expect(local.get("__pending")).toEqual({ uid: "B", keys: [FOCUS] });   // A's late ack did not clear it
   });
 });
+
+describe("server preference store: favorites and recents (W2-S4)", () => {
+  const FAV = PREFERENCE_KEYS.favorites;
+  it("maps the local value to the global server key `favorites` as page/recent items, and back", async () => {
+    expect(serverPreferenceFor(FAV)).toEqual(["favorites", undefined]);
+    const srv = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "accounting:journal" }, { kind: "recent", id: "home" }] }, revision: 2 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    expect(store.get(FAV)).toEqual({ favorites: ["accounting:journal"], recents: ["home"] });
+    store.set(FAV, { favorites: ["accounting:journal", "company:accounts"], recents: ["company:accounts"] });
+    await vi.advanceTimersByTimeAsync(450);
+    expect(srv.rows.get(k("favorites"))!.value).toEqual({ items: [{ kind: "page", id: "accounting:journal" }, { kind: "page", id: "company:accounts" }, { kind: "recent", id: "company:accounts" }] });
+    expect(srv.puts().at(-1)!.revision).toBe(2);
+    store.remove(FAV);
+    await vi.advanceTimersByTimeAsync(450);
+    expect(srv.rows.has(k("favorites"))).toBe(false);
+  });
+  it("ignores a malformed server document and refuses to send an invalid one", async () => {
+    const srv = fakeServer([{ key: "favorites", screen: null, value: { items: [{ kind: "page", id: "a/b" }] }, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    expect(store.get(FAV)).toBeUndefined();
+    expect(isValidServerPreference("favorites", { items: [{ kind: "page", id: "home" }] })).toBe(true);
+    for (const bad of [{ items: [{ kind: "page", id: "/x" }] }, { items: [{ kind: "other", id: "x" }] }, { items: [{ kind: "page", id: "x", name: "n" }] }, { items: "x" }, { items: Array.from({ length: 101 }, () => ({ kind: "page", id: "x" })) }, { items: [], extra: 1 }]) expect(isValidServerPreference("favorites", bad)).toBe(false);
+  });
+  it("is wiped for the next user at sign-out (never leaks to another user on the same device)", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    store.set(FAV, { favorites: ["home"], recents: [] });
+    await vi.advanceTimersByTimeAsync(450);
+    store.detach();
+    expect(store.get(FAV)).toBeUndefined();
+    await store.attach(fakeServer().t, "u2");
+    expect(store.get(FAV)).toBeUndefined();
+  });
+});

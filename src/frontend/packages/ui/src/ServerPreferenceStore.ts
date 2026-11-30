@@ -52,12 +52,24 @@ const SCREEN = /^[a-z][a-z0-9._-]{0,63}$/;
 const NUMBER = /^-?(0|[1-9][0-9]{0,14})(\.[0-9]{1,6})?$/;
 /** Control, format (bidi, zero-width), line/paragraph separator, private use, unassigned (includes noncharacters) and lone surrogates: never stored. */
 const BAD_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}]/u;
-const MAX_BYTES: Record<string, number> = { language: 16, focusMode: 16, statusBar: 256, columns: 16384, filters: 8192 };
+const MAX_BYTES: Record<string, number> = { language: 16, focusMode: 16, statusBar: 256, columns: 16384, filters: 8192, favorites: 16384 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const cleanText = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max && !BAD_TEXT.test(v);
 const idList = (v: unknown, max: number): v is string[] => Array.isArray(v) && v.length <= max && v.every((x) => typeof x === "string" && ID.test(x)) && new Set(v).size === v.length;
 const only = (o: Record<string, unknown>, allowed: string[]) => Object.keys(o).every((k) => allowed.includes(k));
+
+const PAGE_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
+/** The `items` of a server `favorites` document (`kind` "page" = favorite, "recent" = recently visited; page ids only, never record ids), or `null` when malformed. */
+function favoriteItems(items: unknown): { favorites: string[]; recents: string[] } | null {
+  if (!Array.isArray(items) || items.length > 100) return null;
+  const out = { favorites: [] as string[], recents: [] as string[] };
+  for (const it of items) {
+    if (!isObj(it) || !only(it, ["kind", "id"]) || (it.kind !== "page" && it.kind !== "recent") || typeof it.id !== "string" || !PAGE_ID.test(it.id)) return null;
+    (it.kind === "page" ? out.favorites : out.recents).push(it.id);
+  }
+  return out;
+}
 
 /** True when `value` is acceptable for the registry key (same rules as the server: closed objects, bounded sizes, clean text; an invalid value would be refused with 400). */
 export function isValidServerPreference(key: string, value: unknown): boolean {
@@ -91,6 +103,7 @@ export function isValidServerPreference(key: string, value: unknown): boolean {
         }
         return true;
       }
+      case "favorites": return isObj(value) && only(value, ["items"]) && favoriteItems(value.items) !== null;
       default: return false;
     }
   } catch { return false; }
@@ -172,7 +185,25 @@ const MAP_STATUS: Mapping = {
   },
 };
 
-const MAPPINGS: Mapping[] = [MAP_LANGUAGE, MAP_FOCUS, MAP_STATUS, ...VIEW_FILTER_IDS.map(filtersMapping), ...VIEW_COLUMN_IDS.map(columnsMapping)];
+const MAP_FAVORITES: Mapping = {
+  serverKey: "favorites", localKey: PREFERENCE_KEYS.favorites,
+  compose(_d, hasRow, local) {
+    const o = isObj(local) ? local : {};
+    const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && PAGE_ID.test(x)) : []);
+    const items = [...new Set(ids(o.favorites))].map((id) => ({ kind: "page", id }));
+    for (const id of new Set(ids(o.recents))) items.push({ kind: "recent", id });
+    if (items.length === 0) return hasRow ? { action: "delete" } : "skip";
+    return { action: "put", value: { items: items.slice(0, 100) } };
+  },
+  extract(doc) {
+    if (!isObj(doc) || !only(doc, ["items"])) return null;
+    const r = favoriteItems(doc.items);
+    if (!r) return null;
+    return r.favorites.length === 0 && r.recents.length === 0 ? { remove: true } : { set: r };
+  },
+};
+
+const MAPPINGS: Mapping[] = [MAP_LANGUAGE, MAP_FOCUS, MAP_STATUS, MAP_FAVORITES, ...VIEW_FILTER_IDS.map(filtersMapping), ...VIEW_COLUMN_IDS.map(columnsMapping)];
 const BY_LOCAL = new Map(MAPPINGS.map((m) => [m.localKey, m]));
 const slotOf = (serverKey: string, screen: string | undefined) => `${serverKey}|${screen ?? ""}`;
 const mappingSlot = (m: Mapping) => slotOf(m.serverKey, m.screen);
