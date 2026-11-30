@@ -1,0 +1,28 @@
+# Independent review record
+
+* **Pull request:** #335
+* **Head SHA reviewed (full 40 characters):** 70e565a2aca76d9d069e63d5a92977cf79627c4f
+* **Reviewer context:** separate agent (independent adversarial reviewer subagent, own detached worktree, read-only, not the author's context); model family Claude Opus (claude-opus-5-5). Prompt: "Independent adversarial reviewer ... review the FULL diff `git diff origin/main...origin/feature/w2-s4-favorites-recents`; check permission filtering, per-user isolation on sign-out/user switch, 412 conflict behaviour, caps 30/8, debounce races, AR RTL/EN LTR and keyboard, validation of untrusted stored values; judge the changed existing tests; run mutation checks."
+* **Scope read:** full diff origin/main...70e565a2 (14 src files + docs/DECISIONS.md D-305): favorites/favorites.ts, favorites/Favorites.tsx, App.tsx, app.css, messages*.ts, ServerPreferenceStore.ts (+test), PreferenceStore.ts, favorites tests, serverPreferences.test.tsx, e2e/parity.spec.ts, e2e/server-preferences.spec.ts; context: PreferenceSync.tsx (settle timeout), backend UserPreferenceRegistry.cs (favorites schema).
+* **Checks run (commands and results):** `bash scripts/session/disk-guard.sh ensure 15` (47 GB free); `npm ci`; `npm run typecheck` exit 0; packages/ui `npx vitest run` 191/191 passed; apps/web `npx vitest run` 1567/1567 passed (76 files). Reproduction tests (temporary, reverted) in ServerPreferenceStore.test.ts proving F1/F2. Mutation checks on apps/web favorites tests: killed = permission filter in menu, favorites cap, version re-read, Escape focus return, empty->remove; SURVIVED = recent recorded for non-permitted route (`permitted &&` removed), star enabled on non-permitted route (`pages.has(route)` removed), recents read cap 8->999. ui mutations (kind whitelist, closed item object) killed.
+* **Findings:** 1 High (F1), 2 Medium (F2, F3), 2 Low (F4, F5), all open; details:
+  * **High F1** ServerPreferenceStore.ts applyRows (`if (s.dirty) continue`) + Favorites.tsx:28-31 (recent recorded on mount): a recent recorded while the preference list is still loading (Shell shown after the 4 s settle timeout, PreferenceSync.tsx:87) or while the store fell back to `local` (list failed, then re-attach) is written as the whole document from the wiped, empty cache. Reproduced: server `{items:[page a, page b]}` rev 5 becomes `{items:[{kind:"recent",id:"home"}]}` rev 6 in both paths: all saved favorites permanently lost. Recents are automatic, not a user choice, so "local dirty wins" is wrong for this key. Fix: merge favorites/recents with the server document at load/conflict (or do not record recents before status `synced`, and never let an automatic recents write replace server favorites). Resolution: open.
+  * **Medium F2** 412 path (ServerPreferenceStore.ts send, conflict loop): local document overwrites the reloaded row; device A's next navigation drops a favorite added on device B (reproduced: B's `c` lost). Amplified because every navigation PUTs. Fix with the F1 merge. Open.
+  * **Medium F3** favorites.test.tsx: no test that a non-permitted route is neither recorded as recent nor starrable (mutations survive); add tests. Open.
+  * **Low F4** Favorites.tsx:59 `full` counts hidden (non-permitted / other-company) favorites: cap can be hit with invisible, unremovable entries. Open.
+  * **Low F5** serverPreferences.test.tsx `otherPuts` and parity.spec.ts `wire` filter: narrowing is justified (other keys still asserted exactly; final recents content asserted per transport), but favorites PUT counts are no longer compared across transports and no spurious favorites write is caught there. Accept with note. Recents read cap not tested (mutation survived). 
+  * No issue: page-id validation mirrors backend registry; stored ids filtered against permission-filtered nav before display/open; detach wipes cache and owner sentinel prevents cross-user leak; AR/EN strings, keyboard menu pattern OK.
+* **Blocker or High findings open:** F1 (High), fixed: see Resolution
+* **NOT VERIFIED:** Playwright e2e (parity, server-preferences) and Tauri build not run locally; hosted CI status not checked.
+* **Verdict:** request changes
+
+## Resolution
+
+Fixed in the commit that follows 70e565a2aca76d9d069e63d5a92977cf79627c4f on `feature/w2-s4-favorites-recents` (the reviewed head stays the one named above).
+
+* **F1 (High) fixed.** The `favorites` mapping now writes a per-item three-way merge of the server document, the base (last loaded or written) and the local value, so a recent page recorded from an empty cache (load still running, or store device-local after a failed load) never replaces saved favorites. Regression tests: `ServerPreferenceStore.test.ts` (both paths).
+* **F2 (Medium) fixed.** Same merge on the 412 path; a favorite added on another device is kept, a removal made here still wins, the merged result is shown locally after the write. Test added. D-305 wording updated.
+* **F3 (Medium) fixed.** `favorites.test.tsx` test "a page the user may not open is neither recorded ... nor can it be starred"; mutation-checked: it fails when `permitted &&` or `pages.has(route)` is removed.
+* **F4 (Low) fixed.** At the cap, favorites the user cannot see are dropped oldest first to make room (`toggleFavorite` with `canSee`); test added; recorded in D-305.
+* **F5 (Low) fixed/accepted.** Tests for the read caps (8 recents, 30 favorites) and the written caps added. The parity filter stays (other requests still compared exactly; final recents content asserted per transport); the favorites write is additionally covered by the server-preferences e2e test.
+* Re-run: typecheck clean; vitest web 1571, ui 195, api-client 102 passed; build ok; mock Playwright e2e 134 passed.

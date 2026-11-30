@@ -37,6 +37,9 @@ async function enter(over: Record<string, unknown>, opts: { perms?: string[]; de
 const lang = () => document.documentElement.lang;
 
 afterEach(() => setPreferenceSettleTimeout(4000));
+/** Writes other than the favorites/recents cache (W2-S4 records the visited page after sign-in; these tests are about the other keys). */
+const otherPuts = (m: { mock: { calls: unknown[][] } }) => m.mock.calls.filter((c) => c[0] !== "favorites");
+
 beforeEach(() => { localStorage.clear(); local = createLocalPreferenceStore(); });
 
 describe("per-user language (plan 2.2a)", () => {
@@ -46,7 +49,7 @@ describe("per-user language (plan 2.2a)", () => {
     await enter({ ...api, getSettings: vi.fn().mockResolvedValue({ settings: { defaultLanguage: "ar" } }) });
     await waitFor(() => expect(lang()).toBe("en"));
     expect(document.documentElement.dir).toBe("ltr");
-    expect(api.putPreference).not.toHaveBeenCalled();   // applying the saved language is not a new choice
+    expect(otherPuts(api.putPreference)).toEqual([]);   // applying the saved language is not a new choice
     expect(localStorage.getItem("hasm.locale")).toBe("ar");   // a saved language applied by the rule never overwrites the device key (L-3)
   });
 
@@ -73,7 +76,7 @@ describe("per-user language (plan 2.2a)", () => {
     const settings = { settings: { defaultLanguage: "en", dateFormat: "yyyy-MM-dd", numeralSystem: "latin", timeZone: null }, revision: 0, exists: true, setupComplete: true, updatedAtUtc: null, options: { languages: ["ar", "en"], dateFormats: [], numeralSystems: [] } };
     await enter({ ...api, getSettings: vi.fn().mockResolvedValue(settings) });
     await waitFor(() => expect(lang()).toBe("en"));
-    expect(api.putPreference).not.toHaveBeenCalled();
+    expect(otherPuts(api.putPreference)).toEqual([]);
   });
 
   it("without the settings permission the installer default stays and nothing is requested or saved", async () => {
@@ -84,7 +87,7 @@ describe("per-user language (plan 2.2a)", () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(lang()).toBe("ar");
     expect(getSettings).not.toHaveBeenCalled();
-    expect(api.putPreference).not.toHaveBeenCalled();
+    expect(otherPuts(api.putPreference)).toEqual([]);
   });
 
   it("a company default is applied but never becomes the user's saved language, not even at the next sign-in; the device key is not written by a rule", async () => {
@@ -99,8 +102,8 @@ describe("per-user language (plan 2.2a)", () => {
     document.documentElement.lang = "";
     await enter({ ...api, getSettings: vi.fn().mockResolvedValue(settings) });   // second sign-in on the same device
     await waitFor(() => expect(lang()).toBe("en"));
-    expect(api.putPreference).not.toHaveBeenCalled();
-    expect(api.rows.size).toBe(0);
+    expect(otherPuts(api.putPreference)).toEqual([]);
+    expect([...api.rows.keys()].filter((k) => !k.startsWith("favorites"))).toEqual([]);
   });
 
   it("a language the user switches to while the company default is still being read wins over it and is saved (regression found by e2e-fullstack)", async () => {
@@ -163,13 +166,13 @@ describe("per-user language (plan 2.2a)", () => {
     await enter({ ...bare, getSettings: vi.fn().mockResolvedValue({ settings: { defaultLanguage: "en" } }) });
     await waitFor(() => expect(lang()).toBe("en"));
     await new Promise((r) => setTimeout(r, 30));
-    expect(bare.putPreference).not.toHaveBeenCalled();
+    expect(otherPuts(bare.putPreference)).toEqual([]);
     cleanup(); localStorage.clear(); local = createLocalPreferenceStore();
     const ar = prefApi();
     await enter({ ...ar, getSettings: vi.fn().mockResolvedValue(settings) });
     await new Promise((r) => setTimeout(r, 30));
     expect(lang()).toBe("ar");
-    expect(ar.putPreference).not.toHaveBeenCalled();
+    expect(otherPuts(ar.putPreference)).toEqual([]);
   });
 
   it("the device key is imported at most once per device: a second user never inherits it as a saved language", async () => {
@@ -180,7 +183,7 @@ describe("per-user language (plan 2.2a)", () => {
     await waitFor(() => expect(api.listPreferences).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 30));
     expect(api.putPreference).not.toHaveBeenCalledWith("language", expect.anything(), expect.anything(), expect.anything());
-    expect(api.rows.size).toBe(0);
+    expect([...api.rows.keys()].filter((k) => !k.startsWith("favorites"))).toEqual([]);
   });
 
   it("a language import that was not acknowledged (offline, 403) leaves the marker unset and is retried at the next load", async () => {
@@ -234,7 +237,7 @@ describe("per-user language (plan 2.2a)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "English" }));
     await waitFor(() => expect(lang()).toBe("en"));
     await new Promise((r) => setTimeout(r, 50));
-    expect(api.putPreference).not.toHaveBeenCalled();
+    expect(otherPuts(api.putPreference)).toEqual([]);
     expect(localStorage.getItem("hasm.locale")).toBe("en");
   });
 });
@@ -259,7 +262,7 @@ describe("workspace preferences on the server", () => {
     await waitFor(() => expect(store.status).toBe("synced"));
     await userEvent.click(screen.getByTestId("view-menu-button"));
     await userEvent.click(await screen.findByTestId("view-menu-status"));
-    expect(api.putPreference).not.toHaveBeenCalled();           // still debouncing
+    expect(otherPuts(api.putPreference)).toEqual([]);           // still debouncing
     await userEvent.click(screen.getByRole("button", { name: "تسجيل الخروج" }));
     await waitFor(() => expect(api.putPreference).toHaveBeenCalledWith("statusBar", undefined, { visible: true }, 0));
     await waitFor(() => expect(store.status).toBe("idle"));

@@ -55,6 +55,7 @@ import { HomePage } from "./pages/Home";
 import { LoginPage } from "./pages/Login";
 import { CompanyDetailsPage, DETAILS_PATH, GENERAL_PATH } from "./pages/CompanyDetails";
 import { AppViewMenu } from "./AppViewMenu";
+import { FavoritesControl, type PageLabels } from "./favorites/Favorites";
 import { navigate, useRoute } from "./router";
 import { UnsavedProvider, useUnsaved } from "./unsaved";
 import "./app.css";
@@ -215,6 +216,14 @@ function Shell() {
     ];
   }, [t, auth, locale]);
 
+  // The pages this user may open now (favorites and recents are shown only for these; W2-S4): the leaves of the permission-filtered menu.
+  const pages: PageLabels = useMemo(() => {
+    const m = new Map<string, string>();
+    const walk = (items: MenuItem[]) => { for (const i of items) { if (i.children) walk(i.children); else if (!i.disabled && i.id.startsWith("/")) m.set(i.id, i.label); } };
+    walk(menu);
+    return m;
+  }, [menu]);
+
   // Move focus to the new page content on navigation (keyboard and screen-reader users).
   // Exception: switching between the tabs of one screen (Company Details <-> General Settings) while a tab has focus keeps focus on that tab, so the
   // shared Tabs keyboard navigation (which focuses synchronously in the key event) is not pulled away by the route change.
@@ -247,6 +256,7 @@ function Shell() {
           <button type="button" className="ghost" onClick={() => guard(() => void auth.changeCompany())}>{t("nav.change_company")}</button>
           <span className="user-name">{auth.user?.displayName}</span>
           <button type="button" className="ghost" data-testid="nav-security" aria-current={route === "/account/security" ? "page" : undefined} onClick={() => navigate("/account/security")}>{t("nav.security")}</button>
+          <FavoritesControl route={route} pages={pages} onOpen={navigate} />
           <AppViewMenu />
           <LanguageSwitcher />
           <button type="button" className="ghost" onClick={() => guard(() => void auth.logout())}>{t("nav.logout")}</button>
