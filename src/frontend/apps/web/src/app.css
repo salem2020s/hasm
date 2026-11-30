@@ -468,6 +468,17 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .column-chooser-panel.is-flipped { inset-inline-start: auto; inset-inline-end: 0; }
 .column-chooser-item { display: flex; align-items: center; gap: var(--space-1); min-block-size: 1.75rem; }
 .table-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-block-end: var(--space-2); }
+/* Calculator (W2-S5): bottom workspace region. Logical properties only, so Arabic RTL mirrors without overrides; digits and operators stay LTR (dir="ltr"). */
+.calc { display: grid; gap: var(--space-2); max-inline-size: 20rem; }
+.calc-trace { min-block-size: 1.25rem; color: var(--color-text-muted, inherit); text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.calc-display { inline-size: 100%; box-sizing: border-box; text-align: end; font-size: 1.5rem; font-variant-numeric: tabular-nums; padding: var(--space-2); }
+.calc-message { min-block-size: 1.25rem; }
+.calc-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-1); }
+.calc-key { min-block-size: 2.5rem; font-size: 1.1rem; cursor: pointer; }
+.calc-key-equals { grid-column: span 2; }
+.calc-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.calc-precision { display: inline-flex; align-items: center; gap: var(--space-1); }
+.calc-note { margin: 0; font-size: var(--text-small, 0.85rem); color: var(--color-text-muted, inherit); }
 
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */

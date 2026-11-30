@@ -24,6 +24,7 @@ import { cashAr, cashEn } from "./messages.cash";
 import { cashdocsAr, cashdocsEn } from "./messages.cashdocs";
 import { learningAr, learningEn } from "./messages.learning";
 import { viewAr, viewEn } from "./messages.view";
+import { calcAr, calcEn } from "./messages.calculator";
 import { localizationAr, localizationEn } from "./messages.localization";
 
 export const catalog: Catalog = {
@@ -81,3 +82,5 @@ Object.assign(catalog.ar, learningAr);
 Object.assign(catalog.en, learningEn);
 Object.assign(catalog.ar, viewAr);
 Object.assign(catalog.en, viewEn);
+Object.assign(catalog.ar, calcAr);
+Object.assign(catalog.en, calcEn);

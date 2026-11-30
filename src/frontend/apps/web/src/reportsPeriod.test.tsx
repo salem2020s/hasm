@@ -207,6 +207,19 @@ describe("compact filters and optional columns on the ledger reports (W1-S3)", (
     expect(q.columns).toEqual(["date", "number", "currency", "debit", "credit", "baseDebit", "baseCredit", "runningBalance"]);
   });
 
+  it("with a comparison selected, Download without pressing Show still exports the comparative columns (selection, not on-screen availability)", async () => {
+    URL.createObjectURL = vi.fn().mockReturnValue("blob:x"); URL.revokeObjectURL = vi.fn();
+    const client = render();                                                                       // the shown report has no comparison
+    await go("#/accounting/reports");
+    await userEvent.click(await screen.findByRole("button", { name: A("rep.show") }));
+    await screen.findByTestId("rep-tb-1101");
+    await userEvent.selectOptions(screen.getByLabelText(lbl("rep.comparison")), "previous_year");
+    await userEvent.click(screen.getByTestId("rep-download-xlsx"));
+    await waitFor(() => expect(client.exportTrialBalance).toHaveBeenCalled());
+    const [q] = (client.exportTrialBalance as unknown as { mock: { calls: [{ columns: string[] }][] } }).mock.calls[0]!;
+    expect(q.columns).toEqual(["code", "nameAr", "nameEn", "opening", "debit", "credit", "closing", "cmpClosing", "change"]);
+  });
+
   it("trial balance: hiding the comparative column also disables and hides change (the chooser says why); totals stay; Reset brings them back", async () => {
     render({ getTrialBalance: vi.fn().mockResolvedValue(tb(true)) });
     await go("#/accounting/reports");

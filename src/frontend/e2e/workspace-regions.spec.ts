@@ -46,7 +46,8 @@ test.describe("workspace footer on long pages (real layout)", () => {
     await ws(page, "show", "bottom");
     const footer = page.getByTestId("workspace-footer");
     await expect(footer).toBeVisible();
-    await expect(footer.locator("[data-e2e=bottom]")).toHaveCount(1);
+    // The bottom region shows its most recent registrant: the test-build hook's marker, or the Calculator (W2-S5) which registers later in the real app.
+    await expect(footer.locator("[data-e2e=bottom], [data-testid=calculator]")).toHaveCount(1);
     await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--workspace-footer-height"))).toMatch(/^\d+px$/);
     const f = await box(page, '[data-testid="workspace-footer"]');
     expect(Math.round(f.bottom)).toBeLessThanOrEqual(600); // visible at the bottom while the content is scrolled to the top
