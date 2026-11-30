@@ -52,6 +52,8 @@ public sealed partial class StockPostingService
                     await lk.ExecuteNonQueryAsync(ct);
                 }
                 var doc = await StockDocumentService.Load(work.Connection, work.Transaction, documentId, true, ct) ?? throw new StockDocumentService.Abort(ConfigStatus.NotFound, "document_not_found");
+                // 3.13-S3h (I8, F-1, mirror of the 0045 guard G6): a stock document that a commercial document's physical event names is never reversed by the generic route (a return is a document of its own, S3f); refused before any write
+                if (await Hasm.Infrastructure.Commercial.PhysicalEventReader.OwnsStockDocumentAsync(work.Connection, work.Transaction, documentId, ct)) throw Conflict("stock_document_owned_by_commercial_document");
                 var posting = await LoadByDocumentAsync(work.Connection, work.Transaction, documentId, false, ct) ?? throw Conflict("document_not_executed");
                 if (posting.Reversal is { } done)
                 {
