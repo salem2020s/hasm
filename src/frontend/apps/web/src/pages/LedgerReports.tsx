@@ -4,7 +4,9 @@ import { useI18n } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { formatDateOnly, isoMinorUnits } from "../format";
 import { localName, OPEN_JOURNAL_KEY } from "../ledgerCommon";
+import { allZero, Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, ReportFormatProvider, ReportRow, ReportShell, ReportTable, useReportFormat } from "../reportComponents";
 
 /**
  * Ledger reports (Phase 3.2B S6, completed in 3.3 S2): the trial balance and the general ledger, computed by the server from POSTED entries only (reversals net the originals out; nothing is estimated or cached).
@@ -41,8 +43,17 @@ function reportError(t: (k: string) => string, e: unknown): string {
   return errorText(t, e, "rep.error.");
 }
 
+/** Numeric columns: end-aligned, formatted with thousands separators and the currency's minor units (QA-19). */
+const NUM_COLUMNS = new Set<string>(["opening", "debit", "credit", "closing", "cmpClosing", "change", "rate", "baseDebit", "baseCredit", "running"]);
+
 export function LedgerReportsPage() {
+  return <ReportFormatProvider><LedgerReportsScreen /></ReportFormatProvider>;
+}
+
+function LedgerReportsScreen() {
   const { t, locale } = useI18n();
+  const fmt = useReportFormat();
+  const [hideEmpty, setHideEmpty] = useState(false);
   const tRef = useRef(t);
   tRef.current = t;
   const auth = useAuth();
@@ -142,6 +153,16 @@ export function LedgerReportsPage() {
     </fieldset>
   );
 
+  const filterSummary = f.mode === "custom" ? <bdi dir="ltr">{formatDateOnly(f.from, fmt)} .. {formatDateOnly(f.to, fmt)}</bdi> : (selectedYear?.name ?? "");
+  const actions = (
+    <>
+      <button type="submit" className="primary" disabled={!valid}>{t("rep.show")}</button>
+      {canExport && formats.map((ext) => <button key={ext} type="button" disabled={!valid} data-testid={`rep-download-${ext}`} onClick={() => void download(ext)}>{t(`rep.download_${ext}`)}</button>)}
+      <button type="button" disabled={!periodValid} data-testid="rep-reconcile" onClick={() => void reconcile()}>{t("rep.reconcile")}</button>
+    </>
+  );
+  const range = (from: string, to: string) => `${formatDateOnly(from, fmt)} .. ${formatDateOnly(to, fmt)}`;
+
   if (!ready) return <Loading />;
   return (
     <>
@@ -153,6 +174,7 @@ export function LedgerReportsPage() {
       <Card>
         <form onSubmit={(e) => void show(e)} className="filters" data-testid="rep-form">
           <fieldset disabled={busy}>
+            <CollapsibleFilters summary={filterSummary} actions={actions}>
             {tab === "gl" && (
               <Field id="rep-account" label={t("rep.account")} required>
                 {(a) => <select {...a} value={f.accountId} onChange={(x) => setF({ ...f, accountId: x.target.value })}><option value="">{t("jrn.choose_account")}</option>{accounts.map((x) => <option key={x.id} value={x.id}>{x.code} — {localName(x, locale)}</option>)}</select>}
@@ -202,9 +224,7 @@ export function LedgerReportsPage() {
             <div className="field"><label><input type="checkbox" checked={f.excludeClosing} onChange={(x) => setF({ ...f, excludeClosing: x.target.checked })} /> {t("rep.exclude_closing")}</label></div>
             {tab === "tb" && <div className="field"><label><input type="checkbox" checked={f.includeZero} onChange={(x) => setF({ ...f, includeZero: x.target.checked })} /> {t("rep.include_zero")}</label></div>}
             {tab === "tb" ? chooser([...TB_COLUMNS, ...(f.comparison !== "none" ? TB_CMP_COLUMNS : [])]) : chooser(GL_COLUMNS)}
-            <button type="submit" className="primary" disabled={!valid}>{t("rep.show")}</button>
-            {canExport && formats.map((fmt) => <button key={fmt} type="button" disabled={!valid} data-testid={`rep-download-${fmt}`} onClick={() => void download(fmt)}>{t(`rep.download_${fmt}`)}</button>)}
-            <button type="button" disabled={!periodValid} data-testid="rep-reconcile" onClick={() => void reconcile()}>{t("rep.reconcile")}</button>
+            </CollapsibleFilters>
           </fieldset>
         </form>
       </Card>
@@ -222,61 +242,74 @@ export function LedgerReportsPage() {
           </ul>
         </Card>
       )}
-      {tab === "tb" && tb && (
-        <Card title={t("rep.trial_balance")}>
-          {!tb.balanced && <Banner kind="warning" testId="rep-unbalanced">{t("rep.unbalanced_note")}</Banner>}
-          <p className="hint">{t("rep.base_currency")}: <bdi dir="ltr">{tb.baseCurrency}</bdi> — {t("rep.posted_only")}</p>
-          {tb.period?.comparative && <p className="hint" data-testid="rep-comparative-period">{t("rep.comparative_period")}: <bdi dir="ltr">{tb.period.comparative.from} .. {tb.period.comparative.to}</bdi> ({tb.period.comparative.label})</p>}
-          {tb.period?.comparativeUnavailable && <Banner kind="info" testId="rep-comparative-unavailable">{t(`rep.unavailable.${tb.period.comparativeUnavailable}`)}</Banner>}
-          <div className="table-scroll">
-            <table className="table" data-testid="rep-tb-table">
-              <thead><tr>{tbCols.map((k) => <th key={k}>{t(`rep.col.${k}`)}</th>)}</tr></thead>
+      {tab === "tb" && tb && (() => {
+        const mu = isoMinorUnits(tb.baseCurrency);
+        const rows = hideEmpty ? tb.rows.filter((r) => !allZero(r.opening, r.debit, r.credit, r.closing, r.comparative?.opening, r.comparative?.debit, r.comparative?.credit, r.comparative?.closing, r.change)) : tb.rows;
+        const hidden = tb.rows.length - rows.length;
+        const cur = tb.period?.current;
+        const cmp = tb.period?.comparative;
+        return (
+          <ReportShell testId="rep-tb-report" title={t("rep.trial_balance")} company={auth.companyName} period={range(cur?.from ?? tb.from, cur?.to ?? tb.to)} currency={tb.baseCurrency}
+            facts={cmp ? [{ label: t("rep.comparative_period"), value: <><bdi dir="ltr">{range(cmp.from, cmp.to)}</bdi> ({cmp.label})</>, testId: "rep-comparative-period" }] : []}>
+            {!tb.balanced && <Banner kind="warning" testId="rep-unbalanced">{t("rep.unbalanced_note")}</Banner>}
+            <p className="hint">{t("rep.base_currency")}: <bdi dir="ltr">{tb.baseCurrency}</bdi> — {t("rep.posted_only")}</p>
+            {tb.period?.comparativeUnavailable && <Banner kind="info" testId="rep-comparative-unavailable">{t(`rep.unavailable.${tb.period.comparativeUnavailable}`)}</Banner>}
+            <HideEmptyToggle checked={hideEmpty} onChange={setHideEmpty} hiddenCount={hidden} />
+            <ReportTable testId="rep-tb-table">
+              <thead><tr>{tbCols.map((k) => <th key={k} className={NUM_COLUMNS.has(k) ? "num" : undefined}>{t(`rep.col.${k}`)}</th>)}</tr></thead>
               <tbody>
-                {tb.rows.map((r) => (
-                  <tr key={r.accountId} data-testid={`rep-tb-${r.code}`} className={r.isGroup ? "row-group" : undefined}>
+                {rows.map((r) => (
+                  <ReportRow key={r.accountId} testId={`rep-tb-${r.code}`} kind={r.isGroup ? "group" : "line"}>
                     {tbCols.map((k) => k === "code" ? <td key={k}><bdi dir="ltr" style={{ paddingInlineStart: `${r.level * 1.25}rem` }}>{r.code}</bdi></td>
                       : k === "name" ? <td key={k}>{localName(r, locale)}</td>
-                      : k === "cmpClosing" ? <td key={k}><bdi dir="ltr">{r.comparative?.closing ?? ""}</bdi></td>
-                      : k === "change" ? <td key={k}><bdi dir="ltr">{r.change ?? ""}</bdi></td>
-                      : <td key={k}><bdi dir="ltr">{r[k]}</bdi></td>)}
-                  </tr>
+                      : k === "cmpClosing" ? <AmountCell key={k} value={r.comparative?.closing} minDecimals={mu} />
+                      : k === "change" ? <AmountCell key={k} value={r.change} minDecimals={mu} />
+                      : <AmountCell key={k} value={r[k]} minDecimals={mu} />)}
+                  </ReportRow>
                 ))}
               </tbody>
-              <tfoot><tr data-testid="rep-tb-total">{tbCols.map((k) => k === "code" ? <th key={k} colSpan={tbCols.includes("name") ? 2 : 1}>{t("jrn.total")}</th>
+              <tfoot><ReportRow kind="total" testId="rep-tb-total">{tbCols.map((k) => k === "code" ? <th key={k} colSpan={tbCols.includes("name") ? 2 : 1}>{t("jrn.total")}</th>
                 : k === "name" ? null
-                : k === "cmpClosing" ? <td key={k}><bdi dir="ltr">{tb.comparativeTotals?.closing ?? ""}</bdi></td>
+                : k === "cmpClosing" ? <AmountCell key={k} value={tb.comparativeTotals?.closing} minDecimals={mu} />
                 : k === "change" ? <td key={k} />
-                : <td key={k}><bdi dir="ltr">{tb.totals[k]}</bdi></td>)}</tr></tfoot>
-            </table>
-          </div>
-          {tb.rows.length === 0 && <p data-testid="rep-empty">{t("rep.empty")}</p>}
-        </Card>
-      )}
-      {tab === "gl" && gl && (
-        <Card title={t("rep.general_ledger")}>
-          <p className="hint">{t("rep.opening")}: <bdi dir="ltr">{gl.opening}</bdi> — {t("rep.closing")}: <bdi dir="ltr">{gl.closing} {gl.baseCurrency}</bdi>{gl.includesDescendants ? ` — ${t("rep.includes_children")}` : ""} — {t("rep.total_lines", { n: String(gl.totalLines) })}</p>
-          <div className="table-scroll">
-            <table className="table" data-testid="rep-gl-table">
-              <thead><tr>{glCols.map((k) => <th key={k}>{t(`rep.col.${k}`)}</th>)}</tr></thead>
+                : <AmountCell key={k} value={tb.totals[k]} minDecimals={mu} />)}</ReportRow></tfoot>
+            </ReportTable>
+            {tb.rows.length === 0 && <p data-testid="rep-empty">{t("rep.empty")}</p>}
+          </ReportShell>
+        );
+      })()}
+      {tab === "gl" && gl && (() => {
+        const mu = isoMinorUnits(gl.baseCurrency);
+        return (
+          <ReportShell testId="rep-gl-report" title={t("rep.general_ledger")} company={auth.companyName} period={range(gl.from, gl.to)} currency={gl.baseCurrency}
+            facts={[
+              { label: t("rep.opening"), value: <Amount value={gl.opening} minDecimals={mu} /> },
+              { label: t("rep.closing"), value: <Amount value={gl.closing} minDecimals={mu} /> },
+            ]}>
+            <p className="hint">{gl.includesDescendants ? `${t("rep.includes_children")} — ` : ""}{t("rep.total_lines", { n: String(gl.totalLines) })} — {t("rep.posted_only")}</p>
+            <ReportTable testId="rep-gl-table">
+              <thead><tr>{glCols.map((k) => <th key={k} className={NUM_COLUMNS.has(k) ? "num" : undefined}>{t(`rep.col.${k}`)}</th>)}</tr></thead>
               <tbody>
                 {gl.lines.map((l, i) => (
-                  <tr key={`${l.entryId}-${i}`} data-testid={`rep-gl-row-${i}`}>
-                    {glCols.map((k) => k === "date" ? <td key={k}>{l.entryDate}</td>
+                  <ReportRow key={`${l.entryId}-${i}`} testId={`rep-gl-row-${i}`}>
+                    {glCols.map((k) => k === "date" ? <td key={k}><bdi dir="ltr">{formatDateOnly(l.entryDate, fmt)}</bdi></td>
                       : k === "number" ? <td key={k}>{canOpenEntry ? <a href="#/accounting/journal" data-testid={`rep-gl-open-${i}`} onClick={() => openEntry(l.entryId)}><bdi dir="ltr">{l.number}</bdi></a> : <bdi dir="ltr">{l.number}</bdi>}</td>
                       : k === "description" ? <td key={k}>{l.lineDescription ?? l.entryDescription ?? ""}</td>
                       : k === "currency" ? <td key={k}><bdi dir="ltr">{l.currency}</bdi></td>
-                      : k === "running" ? <td key={k}><bdi dir="ltr">{l.runningBalance}</bdi></td>
-                      : <td key={k}><bdi dir="ltr">{l[k]}</bdi></td>)}
-                  </tr>
+                      : k === "rate" ? <td key={k} className="num"><bdi dir="ltr">{l.rate}</bdi></td>
+                      : k === "running" ? <AmountCell key={k} value={l.runningBalance} minDecimals={mu} />
+                      : k === "debit" || k === "credit" ? <AmountCell key={k} value={l[k]} minDecimals={isoMinorUnits(l.currency)} />
+                      : <AmountCell key={k} value={l[k]} minDecimals={mu} />)}
+                  </ReportRow>
                 ))}
               </tbody>
-            </table>
-          </div>
-          {gl.lines.length === 0 && <p data-testid="rep-empty">{t("rep.empty")}</p>}
-          {gl.totalLines > gl.offset + gl.lines.length && <button type="button" onClick={() => void show(undefined, gl.offset + gl.lines.length)}>{t("rep.next_page")}</button>}
-          {gl.offset > 0 && <button type="button" onClick={() => void show(undefined, Math.max(0, gl.offset - 200))}>{t("rep.prev_page")}</button>}
-        </Card>
-      )}
+            </ReportTable>
+            {gl.lines.length === 0 && <p data-testid="rep-empty">{t("rep.empty")}</p>}
+            {gl.totalLines > gl.offset + gl.lines.length && <button type="button" onClick={() => void show(undefined, gl.offset + gl.lines.length)}>{t("rep.next_page")}</button>}
+            {gl.offset > 0 && <button type="button" onClick={() => void show(undefined, Math.max(0, gl.offset - 200))}>{t("rep.prev_page")}</button>}
+          </ReportShell>
+        );
+      })()}
     </>
   );
 }

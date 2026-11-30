@@ -585,8 +585,8 @@ describe("ledger reports screen", () => {
     fireEvent.change(await screen.findByLabelText(lbl("rep.from")), { target: { value: "2026-01-01" } });
     fireEvent.change(screen.getByLabelText(lbl("rep.to")), { target: { value: "2026-12-31" } });
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
-    expect(await screen.findByTestId("rep-tb-1101")).toHaveTextContent("300.0000");
-    expect(screen.getByTestId("rep-tb-total")).toHaveTextContent("300.0000");
+    expect(await screen.findByTestId("rep-tb-1101")).toHaveTextContent("300.000");
+    expect(screen.getByTestId("rep-tb-total")).toHaveTextContent("300.000");
     expect(client.getTrialBalance).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-01-01", to: "2026-12-31" }));
     expect(screen.queryByTestId("rep-unbalanced")).not.toBeInTheDocument();
   });
@@ -601,7 +601,7 @@ describe("ledger reports screen", () => {
     const row = await screen.findByTestId("rep-gl-row-0");
     expect(row).toHaveTextContent("USD");
     expect(row).toHaveTextContent("0.7100000000");
-    expect(row).toHaveTextContent("71.0000");
+    expect(row).toHaveTextContent("71.000");
     expect(client.getGeneralLedger).toHaveBeenCalledWith("a1", expect.objectContaining({ from: expect.any(String) }), 0);
   });
 
