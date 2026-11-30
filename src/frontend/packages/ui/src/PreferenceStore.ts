@@ -1,3 +1,5 @@
+import { VIEW_PREFERENCE_KEYS } from "./ViewPreferences";
+
 /**
  * Preference store seam (Workspace plan W1-S2). Presentation preferences (layout flags only) are read and written through this interface, so the
  * interim device-local adapter below can later be replaced by the server-backed per-user store (owner decision P1: system table `user_preference`,
@@ -41,4 +43,5 @@ export function createLocalPreferenceStore(prefix = "hasm.pref.v1."): Preference
 /** Removes the interim workspace preference keys (layout flags, Focus Mode) from a store; used at sign-out so a shared device profile does not carry them to the next user. Other keys (UI language) are untouched. */
 export function clearWorkspacePreferences(store: PreferenceStore): void {
   for (const k of Object.values(PREFERENCE_KEYS)) store.remove(k);
+  for (const k of VIEW_PREFERENCE_KEYS) store.remove(k); // collapsed filters and hidden columns (W1-S3)
 }

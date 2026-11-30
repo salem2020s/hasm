@@ -1,0 +1,147 @@
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useI18n } from "./i18n";
+import type { PreferenceStore } from "./PreferenceStore";
+
+/**
+ * Presentation preferences of data screens (Workspace plan W1-S3): collapsed filter bars and optional columns. ONE implementation for the Web and the
+ * Windows Desktop client. Everything here is display only: a hidden column or a collapsed filter bar never changes a request, an export, a print, a total
+ * or any authorization; required columns can never be hidden; values are read from the (untrusted) PreferenceStore and validated on every read.
+ */
+
+/** Screens that persist a collapsed-filters flag (`view.filters.<id>`). Registered so that sign-out can clear every key (the store has no key listing). */
+export const VIEW_FILTER_IDS = ["journal.list", "ledger", "statements"] as const;
+/** Screens that persist hidden optional columns (`view.columns.<id>`, an array of column keys). */
+export const VIEW_COLUMN_IDS = ["journal.list", "ledger.tb", "ledger.gl", "statements"] as const;
+export type ViewFilterId = (typeof VIEW_FILTER_IDS)[number];
+export type ViewColumnId = (typeof VIEW_COLUMN_IDS)[number];
+
+export const viewFilterKey = (id: ViewFilterId) => `view.filters.${id}`;
+export const viewColumnKey = (id: ViewColumnId) => `view.columns.${id}`;
+
+/** Every view-preference key (used by `clearWorkspacePreferences`). */
+export const VIEW_PREFERENCE_KEYS: readonly string[] = [...VIEW_FILTER_IDS.map(viewFilterKey), ...VIEW_COLUMN_IDS.map(viewColumnKey)];
+
+const PreferenceStoreContext = createContext<PreferenceStore | undefined>(undefined);
+/** Supplies the preference store to data screens. Without a provider the choices simply live in memory for the screen's lifetime. */
+export function PreferenceStoreProvider({ store, children }: { store: PreferenceStore; children: ReactNode }) {
+  return <PreferenceStoreContext.Provider value={store}>{children}</PreferenceStoreContext.Provider>;
+}
+export const usePreferenceStore = () => useContext(PreferenceStoreContext);
+
+export interface ColumnDef {
+  key: string;
+  /** Required columns (identity, amounts that must reconcile, row actions) can never be hidden, whatever the store holds. */
+  required?: boolean;
+}
+
+function readHidden(store: PreferenceStore | undefined, id: ViewColumnId): string[] {
+  const raw = store?.get(viewColumnKey(id));
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+}
+
+export interface ColumnVisibility {
+  isVisible(key: string): boolean;
+  /** The visible keys of `columns`, in order. */
+  visibleKeys: string[];
+  hiddenCount: number;
+  setVisible(key: string, visible: boolean): void;
+  reset(): void;
+  columns: readonly ColumnDef[];
+}
+
+/** Which optional columns of a table are hidden. Required columns are always visible; unknown stored keys are ignored; the choice is persisted when a store is available. */
+export function useColumnVisibility(id: ViewColumnId, columns: readonly ColumnDef[]): ColumnVisibility {
+  const store = usePreferenceStore();
+  const [hidden, setHidden] = useState<string[]>(() => readHidden(store, id));
+  const persist = useCallback((next: string[]) => {
+    setHidden(next);
+    try { if (next.length === 0) store?.remove(viewColumnKey(id)); else store?.set(viewColumnKey(id), next); } catch { /* best effort */ }
+  }, [store, id]);
+  return useMemo(() => {
+    const optional = new Set(columns.filter((c) => !c.required).map((c) => c.key));
+    const isVisible = (key: string) => !optional.has(key) || !hidden.includes(key);
+    return {
+      columns,
+      isVisible,
+      visibleKeys: columns.filter((c) => isVisible(c.key)).map((c) => c.key),
+      hiddenCount: columns.filter((c) => !isVisible(c.key)).length,
+      setVisible: (key, visible) => {
+        if (!optional.has(key)) return; // a required (or unknown) column cannot be hidden
+        persist(visible ? hidden.filter((k) => k !== key) : hidden.includes(key) ? hidden : [...hidden, key]);
+      },
+      reset: () => persist([]),
+    };
+  }, [columns, hidden, persist]);
+}
+
+/**
+ * Column chooser: a button that opens a popover holding a checkbox group. Required columns are shown checked and disabled. Opening, choosing and closing never touch
+ * data, filters or typed input; Escape or a click outside closes it and Escape returns focus to the button.
+ */
+export function ColumnChooser({ visibility, label, labelOf, testId = "column-chooser" }: { visibility: ColumnVisibility; label?: string; labelOf: (key: string) => string; testId?: string }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLSpanElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", down);
+    return () => document.removeEventListener("mousedown", down);
+  }, [open]);
+  const title = label ?? t("view.columns");
+  const hasOptional = visibility.columns.some((c) => !c.required);
+  if (!hasOptional) return null;
+  return (
+    <span className="column-chooser-pop" ref={root} data-testid={testId}>
+      <button ref={btn} type="button" aria-expanded={open} aria-controls={panelId} aria-haspopup="true" data-testid={`${testId}-toggle`} onClick={() => setOpen(!open)}>
+        {title}{visibility.hiddenCount > 0 ? ` (${t("view.columns_hidden", { n: String(visibility.hiddenCount) })})` : ""}
+      </button>
+      {open && (
+        <div id={panelId} role="group" aria-label={title} className="column-chooser-panel" data-testid={`${testId}-panel`}
+          onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); btn.current?.focus(); } }}>
+          {visibility.columns.map((c) => (
+            <label key={c.key} className="column-chooser-item">
+              <input type="checkbox" checked={visibility.isVisible(c.key)} disabled={!!c.required} data-testid={`${testId}-${c.key}`} onChange={(e) => visibility.setVisible(c.key, e.target.checked)} />
+              {" "}{labelOf(c.key)}{c.required && <span className="hint"> ({t("view.columns_required")})</span>}
+            </label>
+          ))}
+          <button type="button" className="ghost" data-testid={`${testId}-reset`} disabled={visibility.hiddenCount === 0} onClick={() => visibility.reset()}>{t("view.columns_reset")}</button>
+        </div>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Report/list filters that can be collapsed. The fields stay MOUNTED (only hidden) so nothing typed is lost and applying still uses the typed values; the one-line
+ * summary and the actions (Show/Apply, export) stay visible while collapsed. With `persistId` the collapsed flag is remembered through the preference store.
+ */
+export function CollapsibleFilters({ summary, actions, children, defaultCollapsed = false, testId, persistId }: { summary?: ReactNode; actions?: ReactNode; children: ReactNode; defaultCollapsed?: boolean; testId?: string; persistId?: ViewFilterId }) {
+  const { t } = useI18n();
+  const store = usePreferenceStore();
+  const [collapsed, setCollapsedState] = useState<boolean>(() => {
+    const raw = persistId ? store?.get(viewFilterKey(persistId)) : undefined;
+    return typeof raw === "boolean" ? raw : defaultCollapsed;
+  });
+  const bodyId = useId();
+  const setCollapsed = (v: boolean) => {
+    setCollapsedState(v);
+    if (!persistId) return;
+    try { if (v === defaultCollapsed) store?.remove(viewFilterKey(persistId)); else store?.set(viewFilterKey(persistId), v); } catch { /* best effort */ }
+  };
+  return (
+    <div className={`report-filters${collapsed ? " is-collapsed" : ""}`} data-testid={testId}>
+      <div className="report-filters-bar">
+        <strong className="report-filters-title">{t("rd.filters")}</strong>
+        {collapsed && summary && <span className="hint report-filters-summary" data-testid="report-filters-summary">{summary}</span>}
+        <button type="button" className="report-filters-toggle" aria-expanded={!collapsed} aria-controls={bodyId} data-testid="report-filters-toggle" onClick={() => setCollapsed(!collapsed)}>
+          {collapsed ? t("rd.filters_show") : t("rd.filters_hide")}
+        </button>
+      </div>
+      <div id={bodyId} className="report-filters-body" hidden={collapsed}>{children}</div>
+      {actions && <div className="report-actions">{actions}</div>}
+    </div>
+  );
+}
