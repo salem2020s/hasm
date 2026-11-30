@@ -1,5 +1,5 @@
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
@@ -167,34 +167,35 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const openStage = entry?.plan?.find((s) => s.approved < s.required);
   const touchedBranches = entry ? [entry.entry.branchId, ...entry.lines.map((l) => l.branchId)].filter((b): b is string => !!b) : [];
   const stageRoleMissing = !!openStage?.roleId && !(touchedBranches.every((b) => auth.hasRoleOnBranch(openStage.roleId!, b)) || auth.hasRoleOnCostCenter(openStage.roleId));
+  const accountOptions: ComboboxOption[] = lookups.accounts.filter((a) => a.postable && a.isActive).map((a) => ({ value: a.id, code: a.code, label: localName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn }));
   const lineView = (l: LineDraft, i: number) => {
     const acc = accountById.get(l.accountId);
     const foreign = l.currency && l.currency !== base;
     return (
       <tr key={l.key} data-testid={`jrn-line-${i}`}>
-        <td>
+        <th scope="row" className="jrn-col-no">
+          <span className="jrn-line-no" aria-hidden="true">{i + 1}</span>
+          {editable && <button type="button" className="ghost jrn-remove" aria-label={t("jrn.remove_line_n", { n: String(i + 1) })} title={t("jrn.remove_line")} disabled={lines.length <= 2} onClick={() => mark(() => setLines((ls) => ls.filter((x) => x.key !== l.key)))}>×</button>}
+        </th>
+        <td className="jrn-col-acct">
           {editable ? (
-            <select aria-label={t("jrn.account")} value={l.accountId} onChange={(e) => setLine(l.key, { accountId: e.target.value })}>
-              <option value="">{t("jrn.choose_account")}</option>
-              {lookups.accounts.filter((a) => a.postable).map((a) => <option key={a.id} value={a.id}>{a.code} — {localName(a, locale)}</option>)}
-            </select>
+            <Combobox label={t("jrn.account")} value={l.accountId} options={accountOptions} placeholder={t("jrn.choose_account")}
+              selectedLabel={acc ? `${acc.code} — ${localName(acc, locale)}` : undefined} testId={`jrn-account-${i}`}
+              onChange={(v) => setLine(l.key, { accountId: v })} />
           ) : <span>{acc ? `${acc.code} — ${localName(acc, locale)}` : l.accountId}</span>}
         </td>
-        <td>{editable ? <input aria-label={t("jrn.line_description")} maxLength={500} value={l.description} onChange={(e) => setLine(l.key, { description: e.target.value })} /> : l.description}</td>
+        <td className="jrn-col-desc">{editable ? <input aria-label={t("jrn.line_description")} maxLength={500} value={l.description} onChange={(e) => setLine(l.key, { description: e.target.value })} /> : l.description}</td>
         <td>
           {editable && lookups.currencies.length > 1 ? (
             <select aria-label={t("jrn.currency")} value={l.currency || base || ""} onChange={(e) => setLine(l.key, { currency: e.target.value })}>{lookups.currencies.map((c) => <option key={c} value={c}>{c}</option>)}</select>
           ) : <bdi dir="ltr">{l.currency || base}</bdi>}
         </td>
-        <td>{editable ? <input aria-label={t("jrn.debit")} inputMode="decimal" dir="ltr" value={l.debit} onBlur={() => blurAmount(l.key, "debit")} aria-invalid={amountInvalid(l.debit)} aria-describedby={amountInvalid(l.debit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{l.debit}</bdi>}</td>
-        <td>{editable ? <input aria-label={t("jrn.credit")} inputMode="decimal" dir="ltr" value={l.credit} onBlur={() => blurAmount(l.key, "credit")} aria-invalid={amountInvalid(l.credit)} aria-describedby={amountInvalid(l.credit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{l.credit}</bdi>}</td>
+        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.debit")} inputMode="decimal" dir="ltr" value={l.debit} onBlur={() => blurAmount(l.key, "debit")} aria-invalid={amountInvalid(l.debit)} aria-describedby={amountInvalid(l.debit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{l.debit}</bdi>}</td>
+        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.credit")} inputMode="decimal" dir="ltr" value={l.credit} onBlur={() => blurAmount(l.key, "credit")} aria-invalid={amountInvalid(l.credit)} aria-describedby={amountInvalid(l.credit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{l.credit}</bdi>}</td>
         <td>
           {editable && lookups.branches.length > 1 ? (
             <select aria-label={t("jrn.branch")} value={l.branchId || branchId} onChange={(e) => setLine(l.key, { branchId: e.target.value })}>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>
           ) : null}
-        </td>
-        <td>
-          {editable && <button type="button" className="ghost" disabled={lines.length <= 2} onClick={() => mark(() => setLines((ls) => ls.filter((x) => x.key !== l.key)))}>{t("jrn.remove_line")}</button>}
         </td>
         {(foreign && editable && can.rateOverride) || l.allocations.length > 0 || (editable && lookups.costCenters.length > 0) ? (
           <td className="line-extra">
@@ -258,13 +259,13 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
           </fieldset>
         </Card>
         <Card title={t("jrn.lines")}>
-          <div className="table-scroll">
-            <table className="table" data-testid="jrn-lines">
-              <thead><tr><th>{t("jrn.account")}</th><th>{t("jrn.line_description")}</th><th>{t("jrn.currency")}</th><th>{t("jrn.debit")}</th><th>{t("jrn.credit")}</th><th>{t("jrn.branch")}</th><th /><th>{t("jrn.extras")}</th></tr></thead>
+          <div className="table-wrap jrn-grid-wrap" tabIndex={0} role="group" aria-label={t("jrn.lines")}>
+            <table className="data-table jrn-grid" data-testid="jrn-lines">
+              <thead><tr><th scope="col" className="jrn-col-no">{t("jrn.line_no")}</th><th scope="col">{t("jrn.account")}</th><th scope="col">{t("jrn.line_description")}</th><th scope="col">{t("jrn.currency")}</th><th scope="col" className="num">{t("jrn.debit")}</th><th scope="col" className="num">{t("jrn.credit")}</th><th scope="col">{t("jrn.branch")}</th><th scope="col">{t("jrn.extras")}</th></tr></thead>
               <tbody>{lines.map(lineView)}</tbody>
               <tfoot>
                 {[...sums.entries()].map(([cur, s]) => (
-                  <tr key={cur} data-testid={`jrn-total-${cur}`}><th colSpan={3}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td><bdi dir="ltr">{formatAmount(s.debit, { minFraction: 4 })}</bdi></td><td><bdi dir="ltr">{formatAmount(s.credit, { minFraction: 4 })}</bdi></td><td colSpan={3} /></tr>
+                  <tr key={cur} data-testid={`jrn-total-${cur}`}><th scope="row" colSpan={4}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td className="num"><bdi dir="ltr">{formatAmount(s.debit, { minFraction: 4 })}</bdi></td><td className="num"><bdi dir="ltr">{formatAmount(s.credit, { minFraction: 4 })}</bdi></td><td colSpan={2} /></tr>
                 ))}
               </tfoot>
             </table>

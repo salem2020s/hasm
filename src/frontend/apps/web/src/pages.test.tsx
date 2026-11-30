@@ -237,7 +237,7 @@ describe("currencies screen", () => {
     renderApp(signedIn({ getCurrencies: vi.fn().mockResolvedValue(current), setCurrency }));
     await go("#/company/currencies");
     await chooseOption(await screen.findByLabelText("إضافة عملة"), "USD");
-    await userEvent.click(screen.getByRole("button", { name: "تفعيل" }));
+    await userEvent.click(screen.getByRole("button", { name: "إضافة" }));
     expect(await screen.findByText(/النسخة التجريبية تسمح بعملة أساسية واحدة فقط/)).toBeInTheDocument();
     expect(screen.getByTestId("base-currency")).toHaveTextContent("SAR"); // unchanged
   });

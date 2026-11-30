@@ -165,11 +165,12 @@ export function CurrenciesPage() {
         <div className="inline-form">
           <Field id="c-extra" label={t("currencies.add")}>
             {(aria) => (
-              <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={extraChoice} onChange={setExtraChoice} clearable
+              <Combobox id={aria.id} describedBy={trialSingle ? "c-extra-trial" : aria["aria-describedby"]} value={extraChoice} onChange={setExtraChoice} clearable
                 options={extraOptions} placeholder={t("form.select")} />
             )}
           </Field>
-          <button type="button" disabled={!extraChoice || busy} onClick={() => void apply({ code: extraChoice, enabled: true, isBase: false, revision: revisionOf(extraChoice), kind: "base" })}>{t("currencies.enable")}</button>
+          <button type="button" disabled={!extraChoice || busy} onClick={() => void apply({ code: extraChoice, enabled: true, isBase: false, revision: revisionOf(extraChoice), kind: "base" })}>{t("currencies.add_action")}</button>
+          {trialSingle && <p className="hint" id="c-extra-trial" data-testid="trial-add-note">{t("currencies.trial_add_note")}</p>}
         </div>
       )}
       </Card>
