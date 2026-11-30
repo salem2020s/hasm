@@ -6,6 +6,8 @@ namespace Hasm.Infrastructure.Ledger;
 /// <summary>Builds the neutral <see cref="ReportDocument"/> of the ledger reports from the existing ledger views (the query engine is not duplicated).</summary>
 public static class LedgerReportDocuments
 {
+    private static readonly LocalizedText Total = new("الإجمالي", "TOTAL"), OpeningBalance = new("الرصيد الافتتاحي", "Opening balance"), ClosingBalance = new("الرصيد الختامي", "Closing balance");
+
     private static string D(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     public static string Filters(ReportScope s, string? extra = null) =>
@@ -13,7 +15,7 @@ public static class LedgerReportDocuments
 
     private static IReadOnlyList<ReportHeaderLine> Header(ReportScope s, string baseCurrency) =>
     [
-        new("الفترة", "Period", $"{D(s.From)} .. {D(s.To)}"),
+        ReportRangeText.Line("الفترة", "Period", s.From, s.To),
         new("العملة الأساسية", "Base currency", baseCurrency),
     ];
 
@@ -23,7 +25,7 @@ public static class LedgerReportDocuments
         foreach (var r in v.Rows)
             rows.Add(new ReportRow(r.IsGroup ? ReportRowKind.GroupHeader : ReportRowKind.Detail, r.Level,
                 [r.Code, r.NameAr, r.NameEn, (long)r.Level, r.IsGroup, r.OpeningBalance, r.PeriodDebit, r.PeriodCredit, r.ClosingBalance]));
-        rows.Add(new ReportRow(ReportRowKind.Total, 0, ["TOTAL", null, null, null, null, v.TotalOpening, v.TotalDebit, v.TotalCredit, v.TotalClosing]));
+        rows.Add(new ReportRow(ReportRowKind.Total, 0, [Total, null, null, null, null, v.TotalOpening, v.TotalDebit, v.TotalCredit, v.TotalClosing]));
         return new ReportDocument
         {
             ReportId = ReportDefinitions.TrialBalance, TitleAr = "ميزان المراجعة", TitleEn = "Trial balance", BaseCurrency = v.BaseCurrency,
@@ -54,11 +56,11 @@ public static class LedgerReportDocuments
             rows.Add(new ReportRow(r.IsGroup ? ReportRowKind.GroupHeader : ReportRowKind.Detail, r.Level, cells));
         }
         var t = v.Current;
-        object?[] total = ["TOTAL", null, null, null, null, t.TotalOpening, t.TotalDebit, t.TotalCredit, t.TotalClosing];
+        object?[] total = [Total, null, null, null, null, t.TotalOpening, t.TotalDebit, t.TotalCredit, t.TotalClosing];
         if (hasCmp) total = [.. total, v.Comparative!.TotalOpening, v.Comparative.TotalDebit, v.Comparative.TotalCredit, v.Comparative.TotalClosing, t.TotalClosing - v.Comparative.TotalClosing];
         rows.Add(new ReportRow(ReportRowKind.Total, 0, total));
         var header = new List<ReportHeaderLine> { new("الفترة", "Period", v.Period.Current.Label + $" ({D(v.Period.Current.From)} .. {D(v.Period.Current.To)})"), new("العملة الأساسية", "Base currency", t.BaseCurrency) };
-        if (v.Period.Comparative is { } c) header.Add(new ReportHeaderLine("فترة المقارنة", "Comparative period", c.Label + $" ({D(c.From)} .. {D(c.To)})"));
+        if (v.Period.Comparative is { } c) header.Add(ReportRangeText.Resolved("فترة المقارنة", "Comparative period", c.From, c.To, c.Label));
         else if (v.Period.ComparativeUnavailable is { } why) header.Add(new ReportHeaderLine("فترة المقارنة", "Comparative period", "n/a: " + why));
         return new ReportDocument
         {
@@ -81,9 +83,9 @@ public static class LedgerReportDocuments
         var h = export.Header;
         async IAsyncEnumerable<ReportRow> Rows([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
         {
-            yield return new ReportRow(ReportRowKind.Subtotal, 0, [null, null, null, "Opening balance", null, null, null, null, null, null, null, h.OpeningBalance]);
+            yield return new ReportRow(ReportRowKind.Subtotal, 0, [null, null, null, OpeningBalance, null, null, null, null, null, null, null, h.OpeningBalance]);
             (int Year, int Month)? month = null; decimal md = 0, mc = 0, running = h.OpeningBalance;
-            ReportRow Sub() => new(ReportRowKind.Subtotal, 0, [null, null, null, $"Subtotal {month!.Value.Year:0000}-{month.Value.Month:00}", null, null, null, null, null, md, mc, running]);
+            ReportRow Sub() => new(ReportRowKind.Subtotal, 0, [null, null, null, new LocalizedText($"إجمالي فرعي {month!.Value.Year:0000}-{month.Value.Month:00}", $"Subtotal {month.Value.Year:0000}-{month.Value.Month:00}"), null, null, null, null, null, md, mc, running]);
             await foreach (var l in export.Lines(ct))
             {
                 if (groupByMonth)
@@ -96,7 +98,7 @@ public static class LedgerReportDocuments
                 yield return new ReportRow(ReportRowKind.Detail, 0, [l.EntryDate, l.Number, l.EntryType, l.EntryDescription, l.LineDescription, l.Currency, l.Debit, l.Credit, l.Rate, l.BaseDebit, l.BaseCredit, l.RunningBalance]);
             }
             if (groupByMonth && month is not null) yield return Sub();
-            yield return new ReportRow(ReportRowKind.Total, 0, [null, null, null, "Closing balance", null, null, null, null, null, h.TotalDebit, h.TotalCredit, h.ClosingBalance]);
+            yield return new ReportRow(ReportRowKind.Total, 0, [null, null, null, ClosingBalance, null, null, null, null, null, h.TotalDebit, h.TotalCredit, h.ClosingBalance]);
         }
         return new ReportDocument
         {
@@ -110,9 +112,9 @@ public static class LedgerReportDocuments
     /// <summary>A general-ledger document from an in-memory (paged) view: used where the lines are already loaded (tests, small previews). Exports use <see cref="FromGeneralLedger"/>, which streams.</summary>
     public static ReportDocument FromGeneralLedgerView(GeneralLedgerView v)
     {
-        var rows = new List<ReportRow> { new(ReportRowKind.Subtotal, 0, [null, null, null, "Opening balance", null, null, null, null, null, null, null, v.OpeningBalance]) };
+        var rows = new List<ReportRow> { new(ReportRowKind.Subtotal, 0, [null, null, null, OpeningBalance, null, null, null, null, null, null, null, v.OpeningBalance]) };
         foreach (var l in v.Lines) rows.Add(new ReportRow(ReportRowKind.Detail, 0, [l.EntryDate, l.Number, l.EntryType, l.EntryDescription, l.LineDescription, l.Currency, l.Debit, l.Credit, l.Rate, l.BaseDebit, l.BaseCredit, l.RunningBalance]));
-        rows.Add(new ReportRow(ReportRowKind.Total, 0, [null, null, null, "Closing balance", null, null, null, null, null, v.TotalDebit, v.TotalCredit, v.ClosingBalance]));
+        rows.Add(new ReportRow(ReportRowKind.Total, 0, [null, null, null, ClosingBalance, null, null, null, null, null, v.TotalDebit, v.TotalCredit, v.ClosingBalance]));
         return new ReportDocument
         {
             ReportId = ReportDefinitions.GeneralLedger, TitleAr = "دفتر الأستاذ", TitleEn = "General ledger", BaseCurrency = v.BaseCurrency, Columns = ReportDefinitions.GeneralLedgerColumns,

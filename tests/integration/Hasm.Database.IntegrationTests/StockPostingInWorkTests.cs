@@ -415,4 +415,62 @@ public class StockPostingInWorkTests : StockPostingTestBase
         Assert.Equal("audit_head_corrupt", ex.Code);
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {Audit_.Table} WHERE {Audit_.EventType} = 1999"));
     }
+
+    /// <summary>
+    /// Follow-up of PR 256 (M-1 sibling): the touched-mark read and the SAVEPOINT statement of <c>PostInWorkAsync</c> run outside its savepoint. A real failing statement injected just before each one aborts the ambient
+    /// transaction with nothing to roll back to; the caller catches and carries on: the work is poisoned and the commit refuses.
+    /// </summary>
+    [PostgresFact]
+    public Task A_failed_touched_mark_statement_caught_by_the_caller_poisons_the_work_and_the_commit_refuses() => AssertEarlyStatementFailureCannotCommit("touched");
+
+    [PostgresFact]
+    public Task A_failed_savepoint_statement_caught_by_the_caller_poisons_the_work_and_the_commit_refuses() => AssertEarlyStatementFailureCannotCommit("savepoint");
+
+    private async Task AssertEarlyStatementFailureCannotCommit(string failAt)
+    {
+        await PreparePosting();
+        var doc = await Approved(Receipt(W1, "2026-03-10", L(Fifo, Pcs, 10)));
+        var before = await Sql<long>($"SELECT count(*) FROM {Audit_.Table}");
+        var everything = await Everything();
+        string? code = null;
+        await Assert.ThrowsAsync<AuditIntegrityException>(() => Tx.ExecuteAsync(Company.Id, async work =>
+        {
+            await work.AppendAuditAsync(new AuditEventData(1999, ActorUserId: Admin.Id, Detail: "caller work before"));
+            work.CleanupProbe = async step =>
+            {
+                if (step != failAt) return;
+                await using var boom = new Npgsql.NpgsqlCommand("SELECT 1/0", work.Connection, work.Transaction);
+                await boom.ExecuteNonQueryAsync();
+            };
+            var inner = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => Posting.PostInWorkAsync(work, Admin.Id, doc.Id, doc.Revision, Amounts(100m)));
+            Assert.Equal("22012", inner.SqlState);
+            code = work.PoisonCode;
+            work.CleanupProbe = null;
+        }));
+        Assert.Equal("audit_state_unknown", code);
+        Assert.Equal(before, await Sql<long>($"SELECT count(*) FROM {Audit_.Table}"));
+        Assert.Equal(everything, await Everything());
+        await AssertBusinessAuditSound();
+    }
+
+    /// <summary>
+    /// L-3 of PR 256: the shared commit path used to "commit" an aborted transaction (PostgreSQL turns COMMIT into a silent ROLLBACK) and then anchor receipts of events that never existed. A caller that aborts the
+    /// transaction without poison (a raw failing statement) must now be refused, with nothing committed and nothing anchored.
+    /// </summary>
+    [PostgresFact]
+    public async Task The_commit_path_refuses_an_aborted_transaction_instead_of_silently_rolling_back()
+    {
+        await PreparePosting();
+        var before = await Sql<long>($"SELECT count(*) FROM {Audit_.Table}");
+        var e = await Assert.ThrowsAsync<AuditIntegrityException>(() => Tx.ExecuteAsync(Company.Id, async work =>
+        {
+            await work.AppendAuditAsync(new AuditEventData(1999, ActorUserId: Admin.Id, Detail: "caller work before"));
+            await using var boom = new Npgsql.NpgsqlCommand("SELECT 1/0", work.Connection, work.Transaction);
+            await Assert.ThrowsAsync<Npgsql.PostgresException>(() => boom.ExecuteNonQueryAsync());
+            Assert.Null(work.PoisonCode);
+        }));
+        Assert.Equal("audit_state_unknown", e.Code);
+        Assert.Equal(before, await Sql<long>($"SELECT count(*) FROM {Audit_.Table}"));
+        await AssertBusinessAuditSound();
+    }
 }

@@ -11,6 +11,7 @@
     <EmbeddedResource Include="CompanyDatabase\Migrations\*.sql" />
     <EmbeddedResource Include="Reporting\Fonts\*.ttf" />
     <EmbeddedResource Include="Reporting\Fonts\OFL.txt" />
+    <EmbeddedResource Include="Reporting\Branding\hasm-mark.png" />
     <InternalsVisibleTo Include="Hasm.Infrastructure.Tests" />
     <InternalsVisibleTo Include="Hasm.Database.IntegrationTests" />
   </ItemGroup>

@@ -178,11 +178,11 @@ public static class StatementDocuments
             notices.Add(new ReportNotice("check_failed_" + chk.Code, $"فشل فحص المطابقة: {chk.Code} (الفرق {chk.Difference.ToString("0.0000", CultureInfo.InvariantCulture)}).", $"Reconciliation check failed: {chk.Code} (difference {chk.Difference.ToString("0.0000", CultureInfo.InvariantCulture)})."));
         var header = new List<ReportHeaderLine>
         {
-            new(r.AsOfDate ? "كما في" : "الفترة", r.AsOfDate ? "As of" : "Period", r.AsOfDate ? D(r.Period.Current.To) : $"{D(r.Period.Current.From)} .. {D(r.Period.Current.To)}"),
+            r.AsOfDate ? new ReportHeaderLine("كما في", "As of", D(r.Period.Current.To)) : ReportRangeText.Line("الفترة", "Period", r.Period.Current.From, r.Period.Current.To),
             new("العملة الأساسية", "Base currency", r.BaseCurrency),
             new("إصدار التصنيف", "Classification version", r.Mapping is null ? "none" : $"v{r.Mapping.VersionNo}"),
         };
-        if (r.Period.Comparative is { } c) header.Add(new ReportHeaderLine("فترة المقارنة", "Comparative", r.AsOfDate ? D(c.To) : $"{D(c.From)} .. {D(c.To)}"));
+        if (r.Period.Comparative is { } c) header.Add(r.AsOfDate ? new ReportHeaderLine("فترة المقارنة", "Comparative", D(c.To)) : ReportRangeText.Line("فترة المقارنة", "Comparative", c.From, c.To));
         else if (r.Period.ComparativeUnavailable is { } why) header.Add(new ReportHeaderLine("فترة المقارنة", "Comparative", "n/a: " + why));
         async IAsyncEnumerable<ReportRow> Stream() { foreach (var row in rows) yield return row; await Task.CompletedTask; }
         return new ReportDocument
