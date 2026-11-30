@@ -1,6 +1,6 @@
 import { ApiError } from "@hasm/api-client";
 import type { StatementMappingAccount, StatementMappingResponse, StatementMappingVersionInfo } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
@@ -34,6 +34,10 @@ function mappingError(t: (k: string) => string, e: unknown): string {
   return errorText(t, e, "sm.error.");
 }
 
+/** Presentation-only column model (W1-S4, D-295): code, name, the editable section select (the mapping input) and the effective section (the section the account really lands in, which the select alone does not show for inherited accounts) are required; account type and origin are optional. */
+const SM_COLUMNS: ColumnDef[] = [{ key: "code", required: true }, { key: "name", required: true }, { key: "type" }, { key: "section", required: true }, { key: "effective", required: true }, { key: "origin" }];
+const SM_COLUMN_LABEL: Record<string, string> = { code: "cc.code", name: "cc.name", type: "sm.type", section: "sm.section", effective: "sm.effective", origin: "sm.origin" };
+
 export function StatementMappingPage() {
   const { t, locale } = useI18n();
   const tRef = useRef(t);
@@ -52,6 +56,7 @@ export function StatementMappingPage() {
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const cols = useColumnVisibility("classification", SM_COLUMNS);
   const [onlyUnclassified, setOnlyUnclassified] = useState(false);
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
   /** QA-23: the loaded template proposal. A save is "template" only when the saved entries EXACTLY equal it (same accounts, same sections); anything else is "manual". */
@@ -158,7 +163,7 @@ export function StatementMappingPage() {
             </span>
           </td>
           <td><bdi>{localName(a, locale)}</bdi></td>
-          <td>{t(`sm.type.${a.type}`)}</td>
+          {cols.isVisible("type") && <td>{t(`sm.type.${a.type}`)}</td>}
           <td>
             <select aria-label={`${a.code} — ${t("sm.section")}`} disabled={!editable} value={own[a.id] ?? INHERIT}
               onChange={(e) => { const v = e.target.value; setOwn((prev) => { const next = { ...prev }; if (v === INHERIT) delete next[a.id]; else next[a.id] = v; return next; }); }}>
@@ -166,14 +171,15 @@ export function StatementMappingPage() {
               {(allowed[a.type] ?? []).map((s) => <option key={s} value={s}>{t(`sm.section.${s}`)}</option>)}
             </select>
           </td>
-          <td>{eff ? t(`sm.section.${eff}`) : origin === "group_none" ? <span aria-label={t("sm.origin.group_none")}>—</span> : <strong>{t("sm.unclassified")}</strong>}</td>
-          <td><span className={`chip ${origin === "direct" ? "chip-ok" : origin === "unclassified" ? "chip-warn" : "chip-off"}`} data-testid={`sm-origin-${a.code}`}>{t(`sm.origin.${origin}`)}</span></td>
+          {cols.isVisible("effective") && <td>{eff ? t(`sm.section.${eff}`) : origin === "group_none" ? <span aria-label={t("sm.origin.group_none")}>—</span> : <strong>{t("sm.unclassified")}</strong>}</td>}
+          {cols.isVisible("origin") && <td><span className={`chip ${origin === "direct" ? "chip-ok" : origin === "unclassified" ? "chip-warn" : "chip-off"}`} data-testid={`sm-origin-${a.code}`}>{t(`sm.origin.${origin}`)}</span></td>}
         </tr>
       );
       return [row, ...(hasKids && isOpen ? rows(a.id, depth + 1) : [])];
     });
   }
   const tableRows = rows(null, 0);
+  const filterSummary = [search.trim(), onlyUnclassified ? t("sm.filter_unclassified") : ""].filter(Boolean).join(" · ") || t("common.all");
 
   return (
     <>
@@ -201,21 +207,23 @@ export function StatementMappingPage() {
             )}
           </div>
         </div>
+        <CollapsibleFilters persistId="classification" summary={filterSummary} actions={<>
+          <button type="button" onClick={() => setExpanded(new Set(allGroups))}>{t("sm.expand_all")}</button>
+          <button type="button" onClick={() => setExpanded(new Set())}>{t("sm.collapse_all")}</button>
+        </>}>
         <div className="toolbar">
           <Field id="sm-search" label={t("sm.search")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />}
           </Field>
           <label className="check"><input type="checkbox" data-testid="sm-only-unclassified" checked={onlyUnclassified} onChange={(e) => setOnlyUnclassified(e.target.checked)} /> {t("sm.filter_unclassified")}</label>
-          <div className="actions">
-            <button type="button" onClick={() => setExpanded(new Set(allGroups))}>{t("sm.expand_all")}</button>
-            <button type="button" onClick={() => setExpanded(new Set())}>{t("sm.collapse_all")}</button>
-          </div>
         </div>
+        </CollapsibleFilters>
+        <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(SM_COLUMN_LABEL[k] ?? k)} testId="sm-columns" /></div>
         <div className="table-wrap sticky-head" tabIndex={0} role="region" aria-label={t("sm.accounts_title")}>
           <table className="data-table" data-testid="sm-table">
-            <thead><tr><th scope="col">{t("cc.code")}</th><th scope="col">{t("cc.name")}</th><th scope="col">{t("sm.type")}</th><th scope="col">{t("sm.section")}</th><th scope="col">{t("sm.effective")}</th><th scope="col">{t("sm.origin")}</th></tr></thead>
+            <thead><tr><th scope="col">{t("cc.code")}</th><th scope="col">{t("cc.name")}</th>{cols.isVisible("type") && <th scope="col">{t("sm.type")}</th>}<th scope="col">{t("sm.section")}</th>{cols.isVisible("effective") && <th scope="col">{t("sm.effective")}</th>}{cols.isVisible("origin") && <th scope="col">{t("sm.origin")}</th>}</tr></thead>
             <tbody>
-              {tableRows.length === 0 && <tr><td colSpan={6}>{t("sm.none_filtered")}</td></tr>}
+              {tableRows.length === 0 && <tr><td colSpan={cols.visibleKeys.length}>{t("sm.none_filtered")}</td></tr>}
               {tableRows}
             </tbody>
           </table>

@@ -1,5 +1,5 @@
 import { type StockBalanceItem, type StockBalancePage, type StockLedgerPage, type StockReconciliation, type StockWarehouseRef } from "@hasm/api-client";
-import { Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
@@ -16,6 +16,10 @@ const todayIso = () => { const d = new Date(); const p = (n: number) => String(n
 const num = (n: number) => String(Number(n.toFixed(10)));
 const wh = (w: { warehouseCode: string; warehouseNameAr: string | null; warehouseNameEn: string | null }, locale: string) => `${w.warehouseCode} — ${(locale === "en" ? w.warehouseNameEn ?? w.warehouseNameAr : w.warehouseNameAr ?? w.warehouseNameEn) ?? ""}`;
 
+/** Presentation-only column model of the balances table (W1-S4, D-295): item, warehouse, quantity, value (the total row sums it) and the ledger action are required; average cost and valuation method are optional. The ledger and reconciliation tables carry opening/closing/reconciling figures and are not configurable. */
+const BAL_COLUMNS: ColumnDef[] = [{ key: "item", required: true }, { key: "warehouse", required: true }, { key: "quantity", required: true }, { key: "value", required: true }, { key: "avg_cost" }, { key: "method" }];
+const BAL_COLUMN_LABEL: Record<string, string> = { item: "stock.item", warehouse: "stock.warehouse", quantity: "stockbal.quantity", value: "stockbal.value", avg_cost: "stockbal.avg_cost", method: "stockbal.method" };
+
 export function StockBalancesPage() {
   const { t, locale } = useI18n();
   const tRef = useRef(t);
@@ -26,6 +30,7 @@ export function StockBalancesPage() {
   const [tab, setTab] = useState("balances");
   // balances tab
   const [search, setSearch] = useState("");
+  const cols = useColumnVisibility("stock.balances", BAL_COLUMNS);
   const [warehouse, setWarehouse] = useState("");
   const [asOf, setAsOf] = useState("");
   const [zero, setZero] = useState(false);
@@ -83,11 +88,13 @@ export function StockBalancesPage() {
   if (loadError) return <Banner kind="error">{loadError}</Banner>;
   if (!warehouses) return <Loading />;
 
+  const filterSummary = [search.trim(), warehouse ? (() => { const w = warehouses.find((x) => x.id === warehouse); return w ? `${w.code} — ${invName(w, locale)}` : ""; })() : "", asOf ? `${t("stockbal.as_of")} ${asOf}` : "", zero ? t("stockbal.include_zero") : ""].filter(Boolean).join(" · ") || t("inv.filter_all");
   const tabs: TabItem[] = [
     {
       id: "balances", label: t("stockbal.tab.balances"),
       content: (
         <div>
+          <CollapsibleFilters persistId="stock.balances" summary={filterSummary}>
           <div className="toolbar">
             <Field id="sb-search" label={t("stockbal.search")} hint={t("stockbal.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}</Field>
             <Field id="sb-wh" label={t("stock.warehouse")}>
@@ -96,28 +103,30 @@ export function StockBalancesPage() {
             <Field id="sb-asof" label={t("stockbal.as_of")} hint={t("stockbal.as_of_hint")}>{(aria) => <input {...aria} type="date" value={asOf} onChange={(e) => { setOffset(0); setAsOf(e.target.value); }} dir="ltr" />}</Field>
             <label className="check"><input type="checkbox" checked={zero} onChange={(e) => { setOffset(0); setZero(e.target.checked); }} /> {t("stockbal.include_zero")}</label>
           </div>
+          </CollapsibleFilters>
+          <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(BAL_COLUMN_LABEL[k] ?? k)} testId="balances-columns" /></div>
           {balError && <Banner kind="error">{balError}</Banner>}
           {!page ? <Loading /> : (
             <>
               <div className="table-wrap">
                 <table className="data-table">
                   <caption className="visually-hidden">{t("stockbal.tab.balances")}</caption>
-                  <thead><tr><th scope="col">{t("stock.item")}</th><th scope="col">{t("stock.warehouse")}</th><th scope="col">{t("stockbal.quantity")}</th><th scope="col">{t("stockbal.value")}</th><th scope="col">{t("stockbal.avg_cost")}</th><th scope="col">{t("stockbal.method")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
+                  <thead><tr><th scope="col">{t("stock.item")}</th><th scope="col">{t("stock.warehouse")}</th><th scope="col">{t("stockbal.quantity")}</th><th scope="col">{t("stockbal.value")}</th>{cols.isVisible("avg_cost") && <th scope="col">{t("stockbal.avg_cost")}</th>}{cols.isVisible("method") && <th scope="col">{t("stockbal.method")}</th>}<th scope="col">{t("inv.actions")}</th></tr></thead>
                   <tbody>
-                    {page.balances.length === 0 && <tr><td colSpan={7}>{t("stockbal.none")}</td></tr>}
+                    {page.balances.length === 0 && <tr><td colSpan={cols.visibleKeys.length + 1}>{t("stockbal.none")}</td></tr>}
                     {page.balances.map((r) => (
                       <tr key={`${r.itemId}-${r.warehouseId}`} data-testid={`bal-${r.itemCode}-${r.warehouseCode}`}>
                         <td><bdi dir="ltr">{r.itemCode}</bdi> — <bdi>{invName({ code: r.itemCode, nameAr: r.itemNameAr, nameEn: r.itemNameEn }, locale)}</bdi></td>
                         <td><bdi>{wh(r, locale)}</bdi></td>
                         <td className="num"><bdi dir="ltr">{num(r.quantity)} {r.baseUnitCode}</bdi></td>
                         <td className="num"><bdi dir="ltr">{num(r.value)}</bdi></td>
-                        <td className="num"><bdi dir="ltr">{num(r.averageUnitCost)}</bdi></td>
-                        <td>{t(`stockbal.method.${r.method}`)}</td>
+                        {cols.isVisible("avg_cost") && <td className="num"><bdi dir="ltr">{num(r.averageUnitCost)}</bdi></td>}
+                        {cols.isVisible("method") && <td>{t(`stockbal.method.${r.method}`)}</td>}
                         <td><button type="button" onClick={() => void openLedger(r.itemId, r.warehouseId, r.itemCode, r.itemNameAr, r.itemNameEn)}>{t("stockbal.open_ledger")}</button></td>
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot><tr><th scope="row" colSpan={3}>{t("stockbal.total_value")}</th><td className="num" data-testid="total-value"><bdi dir="ltr">{num(page.totalValue)}</bdi></td><td colSpan={3} /></tr></tfoot>
+                  <tfoot><tr><th scope="row" colSpan={3}>{t("stockbal.total_value")}</th><td className="num" data-testid="total-value"><bdi dir="ltr">{num(page.totalValue)}</bdi></td><td colSpan={cols.visibleKeys.length - 3} /></tr></tfoot>
                 </table>
               </div>
               <div className="toolbar" data-testid="paging">

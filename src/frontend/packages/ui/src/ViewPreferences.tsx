@@ -9,9 +9,9 @@ import type { PreferenceStore } from "./PreferenceStore";
  */
 
 /** Screens that persist a collapsed-filters flag (`view.filters.<id>`). Registered so that sign-out can clear every key (the store has no key listing). */
-export const VIEW_FILTER_IDS = ["journal.list", "ledger", "statements"] as const;
+export const VIEW_FILTER_IDS = ["journal.list", "ledger", "statements", "coa", "classification", "inventory.items", "stock.documents", "stock.balances", "commdocs"] as const;
 /** Screens that persist hidden optional columns (`view.columns.<id>`, an array of column keys). */
-export const VIEW_COLUMN_IDS = ["journal.list", "ledger.tb", "ledger.gl", "statements"] as const;
+export const VIEW_COLUMN_IDS = ["journal.list", "ledger.tb", "ledger.gl", "statements", "coa", "classification", "inventory.items", "stock.documents", "stock.balances", "commdocs"] as const;
 export type ViewFilterId = (typeof VIEW_FILTER_IDS)[number];
 export type ViewColumnId = (typeof VIEW_COLUMN_IDS)[number];
 
