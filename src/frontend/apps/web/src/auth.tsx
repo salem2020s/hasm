@@ -1,12 +1,12 @@
 import { ApiError, createSessionGate, gateClient, type AccessMe, type ApiClient, type CompanySummary, type EnrolmentSecret, type LoginStep, type SessionGate, type SessionUser } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { clearWorkspacePreferences, createLocalPreferenceStore, useI18n } from "@hasm/ui";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 /**
  * Session state lives ONLY in memory. The session itself is the HttpOnly Secure cookie (web) or an in-memory bearer token (desktop); the
  * server is the source of truth and is asked on every start (`/auth/status`). Nothing sensitive (token, password, permissions) is ever
- * written to localStorage/sessionStorage; the only stored value is the non-sensitive UI language.
+ * written to localStorage/sessionStorage; the only stored values are the non-sensitive UI language and the interim workspace layout flags (`hasm.pref.v1.workspace.*`: panel visibility/size, Focus Mode), which are cleared at sign-out.
  */
 export type Phase = "loading" | "unreachable" | "anonymous" | "mfa" | "needCompany" | "needEnrolment" | "ready";
 /** The server answers 403 with this code when the selected company's MFA policy applies to the user and the user has no authenticator (Phase 4.1 S3b-1b). It is not a permission refusal and never ends the session. */
@@ -160,6 +160,7 @@ export function AuthProvider({ api, bridge, gate: givenGate, children }: { api: 
   /** Ends the session in the UI. The gate is closed and the lock released BEFORE the state that unmounts the shell is set; with the shell goes every preserved input. */
   const endSession = useCallback((why: Notice) => {
     gate.close();
+    clearWorkspacePreferences(createLocalPreferenceStore()); // interim device-local workspace flags do not outlive the session (UI language is kept)
     lock.current = null;
     setLocked(false);
     setMfa(null);

@@ -4,7 +4,7 @@ import { MockApi, PASSWORD } from "./mockApi";
 
 /**
  * Learning panel (W3-S2) in the REAL production CSS and layout: open on a page with content, instant AR <-> EN switch (RTL/LTR) with unsaved typed input
- * preserved, route-follow, close. The toggle is a production control, so no test-only hook is needed (the suite still builds with VITE_E2E_WORKSPACE=1).
+ * preserved, route-follow, close. The panel is opened from the View menu entry "Learning Mode" (W1-S2, D-286 follow-up); the interim header button no longer exists.
  */
 const { defaultBrowserType: _d, ...desktop } = devices["Desktop Chrome"]!;
 const E = (k: string) => catalog.en[k]!;
@@ -22,6 +22,7 @@ async function signedIn(page: Page) {
   await page.getByRole("button", { name: "Amal Co" }).click();
   await expect(page.getByTestId("company-name")).toBeVisible();
 }
+const view = async (page: Page, id: string) => { await page.getByTestId("view-menu-button").click(); await page.getByTestId(`view-menu-${id}`).click(); };
 const go = (page: Page, hash: string) => page.evaluate((h) => { window.location.hash = h; }, hash);
 
 test.describe("Learning panel (real layout)", () => {
@@ -30,10 +31,9 @@ test.describe("Learning panel (real layout)", () => {
   test("opens on a page with content, switches AR/EN keeping typed input, follows the route and closes", async ({ page }) => {
     await signedIn(page);
     await go(page, "#/accounting/journal");
-    const toggle = page.getByTestId("learning-toggle");
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("learning-toggle")).toHaveCount(0);
     await expect(page.getByTestId("workspace-secondary")).toHaveCount(0);
-    await toggle.click();
+    await view(page, "learning");
     const panel = page.getByTestId("learning-panel");
     await expect(panel).toHaveAttribute("data-page-id", "accounting.journal");
     await expect(panel).toHaveAttribute("dir", "ltr");
@@ -48,7 +48,9 @@ test.describe("Learning panel (real layout)", () => {
     await expect(panel).toHaveAttribute("data-page-id", "company.chart-of-accounts");
     await go(page, "#/company/currencies");
     await expect(page.getByTestId("learning-empty")).toBeVisible();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("view-menu-button").click();
+    await expect(page.getByTestId("view-menu-learning")).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
 
     await go(page, "#/accounting/journal");
     await expect(panel).toHaveAttribute("data-page-id", "accounting.journal");
@@ -70,6 +72,7 @@ test.describe("Learning panel (real layout)", () => {
 
     await page.getByTestId("workspace-close-secondary").click();
     await expect(page.getByTestId("workspace-secondary")).toHaveCount(0);
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await page.getByTestId("view-menu-button").click();
+    await expect(page.getByTestId("view-menu-learning")).toHaveAttribute("aria-checked", "false");
   });
 });

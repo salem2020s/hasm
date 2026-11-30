@@ -538,7 +538,7 @@ Owner-approved direction of 2026-11-30 (register OWNER-2026-11-30-WORKSPACE-LEAR
 
 * **Rules:** values shown in panels and widgets come only from authorized services; presets are presentation only; Learning Mode is fully offline (no external AI or API); one shared frontend for Web and Tauri; the Definition of Done above applies to every slice.
 * **Excluded permanently (no phase, task, table or route):** HASM Academy, courses, curricula, exams/quizzes, progress tracking, student/instructor management, certifications, Training Sandbox, training companies, simulations, separate educational databases, learning-management functionality. There are no W5/W6 workstreams.
-* **Follow-up (D-286):** W3-S2 ships Learning Mode behind an interim header toggle; when W1-S2 creates the View menu, move the toggle into its "Learning Mode" entry and remove the header button.
+* **Follow-up (D-286), done by W1-S2 (D-288):** the interim Learning Mode header toggle was moved into the View menu entry "Learning Mode" and the header button removed.
 
 ## Roadmap ambiguities: resolutions and open decisions
 Every ambiguity found by the audit was checked against the approved SRS, DECISIONS, ARCHITECTURE, REPORTING-REQUIREMENTS and the merged phase documents. **APPROVED** = an approved document already answers it (nothing is reopened). **DEFAULT** = minor implementation ambiguity, documented default adopted. **OPEN** = material accounting, inventory, security or licensing question: a proposal and its consequences are recorded, the owner decides, and the blocked phases are named. **DECIDED** = a formerly OPEN item that the owner has decided: the decision record in `docs/DECISIONS.md` is cited and the owner's text is quoted. No requirement is changed by this section.

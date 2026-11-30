@@ -9,3 +9,5 @@ export * from "./SearchPicker";
 export * from "./Combobox";
 export * from "./searchNormalize";
 export * from "./WorkspaceLayout";
+export * from "./PreferenceStore";
+export * from "./ViewMenu";

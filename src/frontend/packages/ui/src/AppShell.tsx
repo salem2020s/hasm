@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { useI18n } from "./i18n";
 import { WorkspaceFrame } from "./WorkspaceFrame";
+import { useWorkspaceInternal } from "./WorkspaceLayout";
 
 interface Props {
   /** Brand block at the top of the sidebar. */
@@ -39,6 +40,8 @@ const FOCUSABLE = "button:not(:disabled), a[href], input:not(:disabled), select:
 export function AppShell({ brand, nav, header, children }: Props) {
   const { t } = useI18n();
   const narrow = useNarrow();
+  // Focus Mode hides the sidebar by CSS only (no unmount: menu state is kept). Narrow windows already keep it in an off-canvas drawer.
+  const focus = useWorkspaceInternal()?.focusMode === true && !narrow;
   const [open, setOpen] = useState(false);
   const drawerId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -91,7 +94,7 @@ export function AppShell({ brand, nav, header, children }: Props) {
   };
 
   return (
-    <div className={narrow ? "app-shell app-shell-narrow" : "app-shell"}>
+    <div className={`${narrow ? "app-shell app-shell-narrow" : "app-shell"}${focus ? " is-focus" : ""}`} data-focus-mode={focus || undefined}>
       <aside
         ref={aside}
         id={drawerId}
@@ -100,7 +103,7 @@ export function AppShell({ brand, nav, header, children }: Props) {
         role={modal ? "dialog" : undefined}
         aria-modal={modal || undefined}
         aria-label={modal ? t("nav.menu") : undefined}
-        inert={narrow && !open}
+        inert={(narrow && !open) || focus}
         onKeyDown={onKeyDown}
         onClick={onClick}
       >
