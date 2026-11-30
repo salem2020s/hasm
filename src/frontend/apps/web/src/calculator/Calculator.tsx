@@ -1,16 +1,24 @@
 import { useI18n, useWorkspace, useWorkspaceRegion, type ViewMenuItem } from "@hasm/ui";
 import { useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
+import { parseAmount } from "../amountInput";
 import { applyNumerals, type DisplayFormat } from "../format";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { MAX_ENTRY_DIGITS } from "./decimal";
 import { OP_SIGN, calcReducer, copyText, currentText, initialCalc, MAX_PRECISION, type CalcAction, type CalcState, type Op } from "./calcState";
 
 /** Latin text -> shown text (company numeral preference, real minus sign). The canonical text stays Latin. */
 const shown = (text: string, f: Pick<DisplayFormat, "numeralSystem">) => applyNumerals(text.replace(/^-/, "−"), f);
-/** Typed or pasted text -> canonical Latin text: Arabic-Indic digits, the Arabic decimal mark and a minus sign are read; grouping marks are ignored. */
-export function canonicalEntry(text: string): string {
-  return text
-    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) - 0x06f0))
-    .replace(/\u066b/g, ".").replace(/[\u2212\u2013]/g, "-").replace(/[\s,\u066c\u200e\u200f]/g, "");
+/**
+ * Pasted text -> canonical Latin text, with the SAME rules as every amount field (QA-03, amountInput.ts): "." is the decimal mark, "," and spaces are
+ * grouping marks that must be well formed ("1,000" is 1000, "1,23" is refused), Arabic-Indic digits and separators are read, ambiguous text is refused.
+ * One leading minus (hyphen or U+2212) is allowed. Returns null when the text cannot be read with certainty.
+ */
+export function parsePasted(text: string): { value: string } | { error: "invalid" | "too_large" } {
+  const m = /^[\s\u200e\u200f]*([-\u2212]?)(.*)$/s.exec(text)!;
+  const r = parseAmount(m[2]!, { maxFraction: MAX_ENTRY_DIGITS, maxIntegerDigits: MAX_ENTRY_DIGITS });
+  if (!r.ok) return { error: r.error === "too_large" || r.error === "too_precise" ? "too_large" : "invalid" };
+  if (r.value.replace(".", "").length > MAX_ENTRY_DIGITS) return { error: "too_large" };
+  return { value: m[1] ? `-${r.value}` : r.value };
 }
 
 const KEY_OPS: Record<string, Op> = { "+": "+", "-": "-", "*": "*", "/": "/", "\u00d7": "*", "\u00f7": "/", "\u2212": "-" };
@@ -29,7 +37,8 @@ const PAD: ({ k: "digit"; d: string } | { k: "point" } | { k: "op"; op: Op } | {
 export function CalculatorPanel({ state, dispatch }: { state: CalcState; dispatch: (a: CalcAction) => void }) {
   const { t } = useI18n();
   const { format } = useDisplayFormat();
-  const [copied, setCopied] = useState<"ok" | "fail" | null>(null);
+  const [copied, setCopied] = useState<"ok" | "fail" | "paste" | "paste_large" | null>(null);
+  const displayRef = useRef<HTMLInputElement>(null);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const text = currentText(state);
@@ -58,6 +67,7 @@ export function CalculatorPanel({ state, dispatch }: { state: CalcState; dispatc
   };
   const press = (p: (typeof PAD)[number][number]) => {
     setCopied(null);
+    displayRef.current?.focus(); // keys typed after a keypad click go to the display
     switch (p.k) {
       case "digit": return dispatch({ type: "digit", d: p.d });
       case "point": return dispatch({ type: "point" });
@@ -72,9 +82,9 @@ export function CalculatorPanel({ state, dispatch }: { state: CalcState; dispatc
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     const op = KEY_OPS[k];
-    const latin = canonicalEntry(k);
+    const latin = k.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) - 0x06f0));
     if (/^\d$/.test(latin)) { e.preventDefault(); setCopied(null); dispatch({ type: "digit", d: latin }); }
-    else if (k === "." || k === "," || k === "\u066b") { e.preventDefault(); setCopied(null); dispatch({ type: "point" }); }
+    else if (k === "." || k === "\u066b") { e.preventDefault(); setCopied(null); dispatch({ type: "point" }); }
     else if (k === "Backspace") { e.preventDefault(); setCopied(null); dispatch({ type: "backspace" }); }
     else if (op) {
       e.preventDefault(); setCopied(null);
@@ -96,14 +106,20 @@ export function CalculatorPanel({ state, dispatch }: { state: CalcState; dispatc
     <div className="calc" data-testid="calculator" role="group" aria-label={t("calc.title")}>
       <div className="calc-trace" data-testid="calc-trace" dir="ltr" aria-hidden={pending ? undefined : true}>{pending || " "}</div>
       <input
-        className="calc-display" data-testid="calc-display" dir="ltr" inputMode="decimal" autoComplete="off" spellCheck={false}
+        ref={displayRef} className="calc-display" data-testid="calc-display" dir="ltr" inputMode="decimal" autoComplete="off" spellCheck={false}
         aria-label={t("calc.display")} value={shown(text, format)}
         readOnly onKeyDown={onKey}
-        onPaste={(e) => { e.preventDefault(); setCopied(null); dispatch({ type: "set", text: canonicalEntry(e.clipboardData.getData("text")) }); }}
+        onPaste={(e) => {
+          e.preventDefault();
+          const r = parsePasted(e.clipboardData.getData("text"));
+          if ("error" in r) { setCopied(r.error === "too_large" ? "paste_large" : "paste"); return; } // refused: nothing changes
+          setCopied(null); dispatch({ type: "set", text: r.value });
+        }}
       />
       <div className="calc-message" role="status" aria-live="polite" data-testid="calc-message">
-        {state.error ? t(`calc.error.${state.error}`) : copied === "ok" ? t("calc.copied") : copied === "fail" ? t("calc.copy_failed") : ""}
+        {state.error ? t(`calc.error.${state.error}`) : copied === "ok" ? t("calc.copied") : copied === "fail" ? t("calc.copy_failed") : copied === "paste" ? t("calc.paste_invalid") : copied === "paste_large" ? t("calc.paste_large") : ""}
       </div>
+      <div className="visually-hidden" role="status" aria-live="polite" data-testid="calc-result-live">{state.fresh && !state.error ? shown(currentText(state), format) : ""}</div>
       <div className="calc-pad" dir="ltr">
         {PAD.flat().map((p, i) => (
           <button key={i} type="button" className={`calc-key calc-key-${p.k}`} data-testid={`calc-key-${p.k}${p.k === "digit" ? `-${p.d}` : p.k === "op" ? `-${p.op === "*" ? "mul" : p.op === "/" ? "div" : p.op === "+" ? "add" : "sub"}` : ""}`} aria-label={aria(p)} onClick={() => press(p)}>{label(p)}</button>

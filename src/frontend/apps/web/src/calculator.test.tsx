@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import { canonicalEntry } from "./calculator/Calculator";
+import { parsePasted } from "./calculator/Calculator";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, signedIn } from "./test-utils";
 
@@ -119,9 +119,63 @@ describe("Calculator (W2-S5)", () => {
     expect(display().value).toBe("1234.5");
   });
 
-  it("canonicalEntry reads Arabic-Indic digits, Arabic decimal mark, minus and ignores grouping", () => {
-    expect(canonicalEntry("١٢٣٫٤٥")).toBe("123.45");
-    expect(canonicalEntry("−٥")).toBe("-5");
-    expect(canonicalEntry("1,234.5")).toBe("1234.5");
+  it("typing and pasting agree: '1,000' is 1000 both ways; ',' is a grouping mark, never a decimal point", async () => {
+    await enter();
+    await choose("calculator");
+    display().focus();
+    await userEvent.keyboard("1,000");
+    expect(display().value).toBe("1000");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.paste("1,000");
+    expect(display().value).toBe("1000");
+  });
+
+  it("refuses ambiguous, malformed or oversized paste with a message and changes nothing", async () => {
+    await enter();
+    await choose("calculator");
+    display().focus();
+    await userEvent.keyboard("42");
+    for (const bad of ["1,23", ".", "-", "1e5", "5."]) {
+      await userEvent.paste(bad);
+      expect(display().value).toBe("42");
+      expect(screen.getByTestId("calc-message")).toHaveTextContent("not a clear number");
+    }
+    await userEvent.paste("1".repeat(31));
+    expect(display().value).toBe("42");
+    expect(screen.getByTestId("calc-message")).toHaveTextContent("30 digits");
+  });
+
+  it("focus returns to the display after a keypad click, so typed digits continue", async () => {
+    await enter();
+    await choose("calculator");
+    await userEvent.click(screen.getByTestId("calc-key-digit-4"));
+    expect(display()).toHaveFocus();
+    await userEvent.keyboard("2");
+    expect(display().value).toBe("42");
+  });
+
+  it("the polite live region announces only a finished result, not every keystroke", async () => {
+    await enter();
+    await choose("calculator");
+    display().focus();
+    await userEvent.keyboard("6*7");
+    expect(screen.getByTestId("calc-result-live")).toHaveTextContent("");
+    expect(screen.getByTestId("calc-result-live")).toHaveAttribute("aria-live", "polite");
+    expect(display()).not.toHaveAttribute("aria-live");
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByTestId("calc-result-live")).toHaveTextContent("42");
+  });
+
+  it("AR and EN notes state the same rounding rule", () => {
+    expect(catalog.en["calc.note"]).toContain("half away from zero");
+    expect(catalog.ar["calc.note"]).toContain("بعيدًا عن الصفر");
+  });
+
+  it("parsePasted follows the amount rules", () => {
+    expect(parsePasted("١٢٣٫٤٥")).toEqual({ value: "123.45" });
+    expect(parsePasted("\u2212٥")).toEqual({ value: "-5" });
+    expect(parsePasted("1,234.5")).toEqual({ value: "1234.5" });
+    expect(parsePasted("1.234,5")).toEqual({ error: "invalid" });
+    expect(parsePasted("")).toEqual({ error: "invalid" });
   });
 });

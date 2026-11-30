@@ -15,9 +15,11 @@ export const calcAr: Record<string, string> = {
   "calc.copy": "نسخ النتيجة",
   "calc.copied": "تم نسخ النتيجة",
   "calc.copy_failed": "تعذّر النسخ",
+  "calc.paste_invalid": "النص الملصوق ليس رقماً واضحاً (استخدم أرقاماً وفاصلة عشرية واحدة وفواصل آلاف صحيحة)؛ لم يتغير شيء.",
+  "calc.paste_large": "النص الملصوق أطول من الحد المسموح (30 رقماً)؛ لم يتغير شيء.",
   "calc.error.div0": "لا يمكن القسمة على صفر",
   "calc.error.overflow": "الرقم أكبر من الحد المسموح",
-  "calc.note": "للحساب فقط: لا تُنشئ الحاسبة أي قيد أو مستند ولا تقرأ بيانات الشركة. القسمة تُقرَّب بعيدًا عن الصفر عند المنتصف.",
+  "calc.note": "للحساب فقط: لا تُنشئ الحاسبة أي قيد أو مستند ولا تقرأ بيانات الشركة. تُقرَّب النتائج بعيدًا عن الصفر عند المنتصف.",
 };
 export const calcEn: Record<string, string> = {
   "calc.title": "Calculator",
@@ -35,7 +37,9 @@ export const calcEn: Record<string, string> = {
   "calc.copy": "Copy result",
   "calc.copied": "Result copied",
   "calc.copy_failed": "Copy failed",
+  "calc.paste_invalid": "The pasted text is not a clear number (use digits, one decimal point and well-formed thousands grouping); nothing was changed.",
+  "calc.paste_large": "The pasted text is longer than the allowed 30 digits; nothing was changed.",
   "calc.error.div0": "Cannot divide by zero",
   "calc.error.overflow": "Number exceeds the allowed size",
-  "calc.note": "For calculation only: the calculator creates no entry or document and reads no company data. Results round half away from zero.",
+  "calc.note": "For calculation only: the calculator creates no entry or document and reads no company data. Results are rounded half away from zero.",
 };
