@@ -10,6 +10,11 @@ const guard = require("../ci-guard.js");
 const head = require("../verify-head.js");
 const docs = require("../check-docs.js");
 
+// Every temporary directory this file creates is registered here and removed by after(), so cleanup also runs when an assertion throws.
+const madeDirs = [];
+const mkTmp = prefix => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); madeDirs.push(d); return d; };
+const cleanupTmp = () => { for (const d of madeDirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); };
+test.after(cleanupTmp);
 const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" });
 const write = (root, f, t) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), t); };
 
@@ -36,7 +41,7 @@ jobs:
           PY
 `;
 function repo(files) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-bypass-"));
+  const root = mkTmp("hasm-bypass-");
   git(root, "init", "-q", "-b", "main");
   write(root, ".github/workflows/backend.yml", BACKEND);
   write(root, ".github/workflows/desktop.yml", "name: Desktop\njobs:\n  desktop-build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo build\n");
@@ -78,7 +83,7 @@ test("weakeners: quoted/boolean variants, comments after a constant condition, i
 });
 test("weakeners: a second occurrence is caught even when the base already contained one", () => {
   const base = BACKEND.replace("      - run: dotnet test\n", "      - run: dotnet test || true\n");
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-bypass2-"));
+  const root = mkTmp("hasm-bypass2-");
   git(root, "init", "-q", "-b", "main");
   write(root, ".github/workflows/backend.yml", base); write(root, ".github/required-checks.json", JSON.stringify({ checks: [] })); write(root, "tools/verify/ci-guard.js", "//\n");
   git(root, "add", "-A"); git(root, "commit", "-q", "-m", "base"); git(root, "checkout", "-q", "-b", "pr");
@@ -123,11 +128,23 @@ test("head verification: a run created by another app does not satisfy a require
 
 test("documentation check: a manifest that drifts from the workflow path filters is refused", () => {
   const repoRoot = path.resolve(__dirname, "../../..");
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-docs2-"));
+  const tmp = mkTmp("hasm-docs2-");
   fs.cpSync(repoRoot, tmp, { recursive: true, filter: s => !/node_modules|[\\/]\.git([\\/]|$)|test-results/.test(s) });
   const mf = path.join(tmp, ".github/required-checks.json");
   const m = JSON.parse(fs.readFileSync(mf, "utf8"));
   m.checks.find(c => c.name === "backend-build-test").paths = ["src/backend/**"];
   fs.writeFileSync(mf, JSON.stringify(m));
   assert.ok(docs.check(tmp).some(x => /paths of backend-build-test differ/.test(x)), docs.check(tmp).join("\n"));
+});
+
+test("temp directories: the registry removes every directory it created, including after a failing assertion", () => {
+  const a = mkTmp("hasm-bypass-selftest-"), b = mkTmp("hasm-docs2-selftest-");
+  write(a, "x/y.txt", "1");
+  assert.throws(() => assert.ok(false)); // a failing assertion must not prevent the later cleanup
+  assert.ok(fs.existsSync(a) && fs.existsSync(b));
+  const before = madeDirs.length;
+  cleanupTmp();
+  assert.ok(!fs.existsSync(a) && !fs.existsSync(b));
+  assert.strictEqual(madeDirs.length, 0);
+  assert.ok(before >= 2);
 });
