@@ -9,6 +9,8 @@ import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { formatDateTime } from "../format";
 import { journalEventDetail } from "../journalEventDetail";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { useInfoPublisher } from "../infoPanel/infoStore";
+import { JOURNAL_PAGE, type JournalInfo } from "../infoPanel/providers";
 
 /**
  * Journal entries (Phase 3.2B S5). The whole workflow lives on the server and in PostgreSQL: balance in base currency, approvals for exactly this revision, separation of duties,
@@ -134,7 +136,10 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const accountOptions = useMemo<ComboboxOption[]>(() => lookups.accounts.filter((a) => a.postable && a.isActive).map((a) => ({ value: a.id, code: a.code, label: localName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn })), [lookups.accounts, locale]);
   const problems = lines.map(lineProblem);
   const formOk = !!date && !!branchId && lines.length >= 2 && problems.every((p) => p === null);
-  const sums = totals(lines, base);
+  const sums = useMemo(() => totals(lines, base), [lines, base]);
+  // Information panel (W2-S2): publishes the entry as the server returned it and the totals exactly as computed above; nothing is recomputed there.
+  const infoData = useMemo<JournalInfo>(() => ({ entry, baseCurrency: base, entryDate: date, draftTotals: [...sums.entries()].map(([currency, s]) => ({ currency, debit: s.debit, credit: s.credit })) }), [entry, base, date, sums]);
+  useInfoPublisher(JOURNAL_PAGE, infoData);
   const mark = (fn: () => void) => { fn(); setDirty(true); };
   const setLine = (key: string, patch: Partial<LineDraft>) => mark(() => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))));
 

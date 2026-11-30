@@ -1,0 +1,33 @@
+/** Information Panel strings (W2-S2, D-294). */
+export const infoAr: Record<string, string> = {
+  "info.title": "لوحة المعلومات",
+  "info.none": "لا توجد معلومات لهذه الشاشة.",
+  "info.tabs": "محتوى اللوحة الجانبية",
+  "info.journal.title": "القيد الحالي",
+  "info.journal.empty": "افتح قيداً أو أنشئ قيداً جديداً لعرض معلوماته.",
+  "info.journal.approvals_required": "الاعتمادات المطلوبة",
+  "info.journal.draft_totals": "إجماليات الأسطر المُدخلة (مسودة)",
+  "info.journal.draft_hint": "مجموع الأسطر كما أُدخلت على الشاشة، للعرض فقط وليس رصيداً مرحَّلاً.",
+  "info.journal.server_totals": "إجماليات الخادم (بالعملة الأساسية)",
+  "info.accounts.title": "الحساب المحدد",
+  "info.accounts.empty": "افتح حساباً من الشجرة لعرض معلوماته.",
+  "info.accounts.parent": "الحساب الأب",
+  "info.accounts.currency": "سياسة العملة",
+  "info.accounts.currency_base": "العملة الأساسية",
+};
+export const infoEn: Record<string, string> = {
+  "info.title": "Information panel",
+  "info.none": "There is no information for this screen.",
+  "info.tabs": "Side panel content",
+  "info.journal.title": "Current entry",
+  "info.journal.empty": "Open an entry or start a new one to see its information.",
+  "info.journal.approvals_required": "Approvals required",
+  "info.journal.draft_totals": "Totals of the typed lines (draft)",
+  "info.journal.draft_hint": "The sum of the lines as typed on the screen: display only, not a posted balance.",
+  "info.journal.server_totals": "Server totals (base currency)",
+  "info.accounts.title": "Selected account",
+  "info.accounts.empty": "Open an account from the tree to see its information.",
+  "info.accounts.parent": "Parent account",
+  "info.accounts.currency": "Currency policy",
+  "info.accounts.currency_base": "Base currency",
+};

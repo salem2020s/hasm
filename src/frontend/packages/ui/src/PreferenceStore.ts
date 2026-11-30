@@ -18,6 +18,8 @@ export interface PreferenceStore {
 export const PREFERENCE_KEYS = {
   workspaceLayout: "workspace.layout",
   workspaceFocus: "workspace.focus",
+  /** Which panels share the secondary region (Learning Mode, Information panel): `{ learning, info }` booleans (W2-S2). */
+  workspacePanels: "workspace.panels",
 } as const;
 
 export function createMemoryPreferenceStore(initial: Record<string, unknown> = {}): PreferenceStore & { snapshot(): Record<string, unknown> } {

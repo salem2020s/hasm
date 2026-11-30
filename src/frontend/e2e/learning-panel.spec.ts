@@ -75,4 +75,28 @@ test.describe("Learning panel (real layout)", () => {
     await page.getByTestId("view-menu-button").click();
     await expect(page.getByTestId("view-menu-learning")).toHaveAttribute("aria-checked", "false");
   });
+  test("Information panel shares the secondary region with Learning Mode through Tabs, shows the typed totals, keeps input, mirrors in RTL", async ({ page }) => {
+    await signedIn(page);
+    await go(page, "#/accounting/journal");
+    await page.getByRole("button", { name: E("jrn.new") }).click();
+    await view(page, "info");
+    await expect(page.getByRole("tablist")).toHaveCount(0); // one panel: no Tabs, no placeholder tab
+    await expect(page.getByTestId("info-panel")).toBeVisible();
+    const debit = page.getByLabel(E("jrn.debit")).first();
+    await debit.fill("125.5");
+    await expect(page.getByTestId("info-draft-totals")).toContainText("125.5000");
+    await view(page, "learning");
+    await expect(page.getByRole("tab")).toHaveCount(2);
+    await page.getByRole("tab", { name: E("learning.title") }).click();
+    await expect(page.getByTestId("learning-panel")).toBeVisible();
+    await page.getByRole("tab", { name: E("info.title") }).click();
+    await page.keyboard.press("ArrowLeft"); // LTR: previous tab
+    await expect(page.getByRole("tab", { name: E("learning.title") })).toHaveAttribute("aria-selected", "true");
+    await expect(debit).toHaveValue("125.5");
+    await page.getByRole("button", { name: "العربية" }).click();
+    await expect(page.getByRole("tab", { name: A("info.title") })).toBeVisible();
+    const [main, region] = await Promise.all([page.locator(".workspace-main").boundingBox(), page.getByTestId("workspace-secondary").boundingBox()]);
+    expect(region!.x).toBeLessThan(main!.x);
+    await expect(page.getByLabel(A("jrn.debit")).first()).toHaveValue("125.5");
+  });
 });
