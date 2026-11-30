@@ -345,7 +345,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
         const st = statusOf(e);
         if (st === 412) {            // someone else changed the row: reload it and apply the current local choice on top (loop)
           try { const cur = await t.get(m.serverKey, m.screen); if (mine !== token) return; s.mirror = cur ? { revision: cur.revision, doc: cur.value } : undefined; s.dirty = true; continue; }
-          catch (e2) { failure(s, statusOf(e2)); return; }
+          catch (e2) { if (mine !== token) return; failure(s, statusOf(e2)); return; }
         }
         if (st === 404 && plan.action === "delete") { s.mirror = undefined; ack(s); return; }
         failure(s, st);
@@ -356,6 +356,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
   }
 
   function failure(s: Slot, st: number | undefined) {
+    if (s.owner !== token) return;                                  // a slot of a previous user never changes the store of the next one
     if (st === 403) { stop("local"); return; }                      // refused (second factor not enrolled): the device-local store keeps working
     // 401 is transient here: `session_locked` (the session gate is closed during a lock or a company switch) or an ended session (the session end detaches the store); the change stays pending
     if (st !== undefined && st >= 400 && st < 500 && st !== 401 && st !== 408 && st !== 429) { ack(s); return; } // 400 (invalid), 409 (row limit) ...: this change stays local for good, nothing to retry
