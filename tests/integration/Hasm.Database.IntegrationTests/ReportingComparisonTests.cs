@@ -149,8 +149,8 @@ public class ReportingComparisonTests : LedgerReportTestBase
 
         await using var gl = Ok(await Mgmt.GeneralLedgerDocumentAsync(Admin.Id, Company.Id, Cash.Id, D("2026-01-01"), D("2026-12-31"), null, null, false, default, true));
         var rows = new List<ReportRow>(); await foreach (var r in gl.Rows(default)) rows.Add(r);
-        var subtotals = rows.Where(r => r.Kind == ReportRowKind.Subtotal && r.Cells[3] is string s && s.StartsWith("Subtotal")).ToList();
-        Assert.Equal(["Subtotal 2026-02", "Subtotal 2026-03"], subtotals.Select(r => (string)r.Cells[3]!));
+        var subtotals = rows.Where(r => r.Kind == ReportRowKind.Subtotal && r.Cells[3] is LocalizedText s && s.En.StartsWith("Subtotal")).ToList();
+        Assert.Equal(["Subtotal 2026-02", "Subtotal 2026-03"], subtotals.Select(r => ((LocalizedText)r.Cells[3]!).En));
         Assert.Equal((0m, 50m), ((decimal)subtotals[0].Cells[9]!, (decimal)subtotals[0].Cells[10]!));                    // February: Cr 50
         Assert.Equal((1000m, 0m), ((decimal)subtotals[1].Cells[9]!, (decimal)subtotals[1].Cells[10]!));
         Assert.Equal(1350m, (decimal)subtotals[1].Cells[11]!);                                                           // running balance at the end of March
