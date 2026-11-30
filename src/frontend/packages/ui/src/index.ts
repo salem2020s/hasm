@@ -8,3 +8,4 @@ export * from "./Tabs";
 export * from "./SearchPicker";
 export * from "./Combobox";
 export * from "./searchNormalize";
+export * from "./WorkspaceLayout";

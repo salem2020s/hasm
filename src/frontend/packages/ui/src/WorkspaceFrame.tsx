@@ -1,0 +1,200 @@
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useI18n } from "./i18n";
+import { REGION_LIMITS, clampRegionSize, useWorkspaceInternal, type WorkspaceRegionName } from "./WorkspaceLayout";
+
+const FOCUSABLE = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
+
+interface SplitterProps {
+  name: "secondary" | "bottom";
+  value: number;
+  label: string;
+  controls: string;
+  onChange: (size: number) => void;
+}
+
+/**
+ * Keyboard- and pointer-operable splitter (role=separator). The secondary region sits at the inline-end edge, so its splitter is on the region's inline-start
+ * edge and the "grow" key is ArrowLeft in LTR and ArrowRight in RTL; the bottom panel grows with ArrowUp. Home / End jump to min / max, Shift = 4 x step.
+ */
+function Splitter({ name, value, label, controls, onChange }: SplitterProps) {
+  const { direction } = useI18n();
+  const { min, max, step } = REGION_LIMITS[name];
+  const vertical = name === "secondary"; // a vertical bar (resizes the width)
+  const drag = useRef<{ from: number; size: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const k = e.key, st = e.shiftKey ? step * 4 : step;
+    let next: number | null = null;
+    if (k === "Home") next = min;
+    else if (k === "End") next = max;
+    else if (vertical && (k === "ArrowLeft" || k === "ArrowRight")) {
+      const grow = (k === "ArrowLeft") === (direction === "ltr");
+      next = value + (grow ? st : -st);
+    } else if (!vertical && (k === "ArrowUp" || k === "ArrowDown")) next = value + (k === "ArrowUp" ? st : -st);
+    if (next === null) return;
+    e.preventDefault();
+    onChange(clampRegionSize(name, next));
+  };
+  const coord = (e: PointerEvent) => (vertical ? e.clientX : e.clientY);
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    drag.current = { from: coord(e), size: value };
+    setDragging(true);
+    try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* capture is optional */ }
+    e.preventDefault();
+  };
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const delta = coord(e) - d.from;
+    // Region on the inline-end edge: moving toward inline-start grows it (leftwards in LTR, rightwards in RTL); bottom grows upwards.
+    const grow = vertical ? (direction === "ltr" ? -delta : delta) : -delta;
+    onChange(clampRegionSize(name, d.size + grow));
+  };
+  const end = () => { drag.current = null; setDragging(false); };
+
+  return (
+    <div
+      role="separator"
+      tabIndex={0}
+      aria-orientation={vertical ? "vertical" : "horizontal"}
+      aria-label={label}
+      aria-controls={controls}
+      aria-valuenow={value}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      className={`workspace-splitter workspace-splitter-${vertical ? "v" : "h"}${dragging ? " is-dragging" : ""}`}
+      data-testid={`workspace-splitter-${name}`}
+      onKeyDown={onKeyDown}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={end}
+      onPointerCancel={end}
+    />
+  );
+}
+
+interface FrameProps {
+  /** True below the narrow breakpoint: optional regions become drawers. */
+  narrow: boolean;
+  /** Renders the top bar; `inert` is true while a region drawer is open. */
+  topbar: (inert: boolean) => ReactNode;
+  children: ReactNode;
+}
+
+/**
+ * The workspace body below the top bar. The DOM structure is the same whatever is visible, so the main content is never remounted by a layout change.
+ * Without any visible optional region the wrappers use `display: contents`, so the page renders exactly as before the workspace layout existed.
+ * Regions are siblings of the main content (never overlays) except drawer mode, which is a modal dialog with focus trap, Escape and backdrop.
+ */
+export function WorkspaceFrame({ narrow, topbar, children }: FrameProps) {
+  const { t } = useI18n();
+  const ws = useWorkspaceInternal();
+  const drawerEl = useRef<HTMLElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+
+  const layout = ws?.layout;
+  const drawer: WorkspaceRegionName | undefined = narrow && layout
+    ? (ws!.order.find((n) => n !== "status" && layout[n].visible) ?? (["secondary", "bottom"] as const).find((n) => layout[n].visible))
+    : undefined;
+  const showSecondary = !!layout && layout.secondary.visible && (narrow ? drawer === "secondary" : true);
+  const showBottom = !!layout && layout.bottom.visible && (narrow ? drawer === "bottom" : true);
+  const showStatus = !!layout && layout.status.visible;
+  const active = showSecondary || showBottom || showStatus;
+
+  // Drawer focus management: move focus into the sheet when it opens, give it back to the previous element when it closes.
+  useEffect(() => {
+    if (!drawer) return;
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    drawerEl.current?.querySelector<HTMLElement>(".workspace-close")?.focus();
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+      const el = opener.current;
+      if (el && el.isConnected) requestAnimationFrame(() => el.focus());
+    };
+  }, [drawer]);
+
+  if (!ws || !layout) {
+    return (<>{topbar(false)}<div className="workspace" data-testid="workspace"><div className="workspace-row"><div className="workspace-main">{children}</div></div></div></>);
+  }
+  const { actions, specs } = ws;
+  const modal = drawer !== undefined;
+
+  const onDrawerKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (!modal || !drawer) return;
+    if (e.key === "Escape") { e.preventDefault(); actions.hide(drawer); return; }
+    if (e.key !== "Tab") return;
+    const items = Array.from(drawerEl.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+    if (items.length === 0) return;
+    const first = items[0]!, last = items[items.length - 1]!;
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+
+  const header = (name: "secondary" | "bottom") => {
+    const st = layout[name];
+    const title = specs[name]?.title ?? t(`workspace.${name}`);
+    return (
+      <div className="workspace-region-header">
+        {!(name === "secondary" && st.collapsed && !narrow) && <h2 className="workspace-region-title">{title}</h2>}
+        <span className="workspace-region-actions">
+          {!narrow && (
+            <button type="button" className="ghost workspace-collapse" data-testid={`workspace-collapse-${name}`} aria-expanded={!st.collapsed} aria-controls={`workspace-${name}-body`}
+              aria-label={st.collapsed ? t("workspace.expand") : t("workspace.collapse")} onClick={() => (st.collapsed ? actions.expand(name) : actions.collapse(name))}>
+              <span aria-hidden="true">{name === "bottom" ? (st.collapsed ? "▴" : "▾") : (st.collapsed ? "◂" : "▸")}</span>
+            </button>
+          )}
+          <button type="button" className="ghost workspace-close" data-testid={`workspace-close-${name}`} aria-label={t("workspace.hide")} onClick={() => actions.hide(name)}><span aria-hidden="true">×</span></button>
+        </span>
+      </div>
+    );
+  };
+
+  const region = (name: "secondary" | "bottom") => {
+    const st = layout[name];
+    const collapsed = st.collapsed && !narrow;
+    const title = specs[name]?.title ?? t(`workspace.${name}`);
+    const asDrawer = narrow;
+    return (
+      <>
+        {!narrow && !collapsed && (
+          <Splitter name={name} value={st.size} label={t(`workspace.resize_${name}`)} controls={`workspace-${name}`} onChange={(s) => actions.setSize(name, s)} />
+        )}
+        <section
+          ref={asDrawer ? drawerEl : undefined}
+          id={`workspace-${name}`}
+          className={`workspace-region workspace-${name}${collapsed ? " is-collapsed" : ""}${asDrawer ? " is-drawer" : ""}`}
+          data-testid={`workspace-${name}`}
+          style={asDrawer || collapsed ? undefined : { ["--region-size" as string]: `${st.size}px` }}
+          role={asDrawer ? "dialog" : name === "secondary" ? "complementary" : "region"}
+          aria-modal={asDrawer || undefined}
+          aria-label={title}
+          onKeyDown={asDrawer ? onDrawerKeyDown : undefined}
+        >
+          {header(name)}
+          <div id={`workspace-${name}-body`} className="workspace-region-body" hidden={collapsed}>{specs[name]?.content}</div>
+        </section>
+      </>
+    );
+  };
+
+  return (
+    <>
+      {topbar(modal)}
+      <div className={active ? "workspace has-regions" : "workspace"} data-testid="workspace">
+        <div className="workspace-row">
+          <div className="workspace-main" inert={modal}>{children}</div>
+          {showSecondary && region("secondary")}
+        </div>
+        {showBottom && region("bottom")}
+        {showStatus && (
+          <footer className="workspace-status" data-testid="workspace-status" aria-label={specs.status?.title ?? t("workspace.status")} inert={modal}>{specs.status?.content}</footer>
+        )}
+      </div>
+      {modal && drawer && <div className="workspace-backdrop" data-testid="workspace-backdrop" aria-hidden="true" onClick={() => actions.hide(drawer)} />}
+    </>
+  );
+}

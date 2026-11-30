@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { useI18n } from "./i18n";
+import { WorkspaceFrame } from "./WorkspaceFrame";
 
 interface Props {
   /** Brand block at the top of the sidebar. */
@@ -110,15 +111,18 @@ export function AppShell({ brand, nav, header, children }: Props) {
         {nav}
       </aside>
       <div className="app-main" inert={modal}>
-        <header className="app-topbar">
-          {narrow && (
-            <button ref={toggle} type="button" className="drawer-toggle" data-testid="drawer-toggle" aria-label={t("nav.menu")} aria-haspopup="dialog" aria-expanded={open} aria-controls={drawerId} onClick={() => setOpen(true)}>
-              <svg className="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-            </button>
-          )}
-          {header}
-        </header>
-        {children}
+        <WorkspaceFrame narrow={narrow} topbar={(inert) => (
+          <header className="app-topbar" inert={inert}>
+            {narrow && (
+              <button ref={toggle} type="button" className="drawer-toggle" data-testid="drawer-toggle" aria-label={t("nav.menu")} aria-haspopup="dialog" aria-expanded={open} aria-controls={drawerId} onClick={() => setOpen(true)}>
+                <svg className="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+              </button>
+            )}
+            {header}
+          </header>
+        )}>
+          {children}
+        </WorkspaceFrame>
       </div>
       {modal && <div className="drawer-backdrop" data-testid="drawer-backdrop" aria-hidden="true" onClick={() => close(true)} />}
     </div>

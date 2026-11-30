@@ -88,6 +88,11 @@ No fonts, no raster graphics beyond the existing logo, no animation, no blur fil
 ## Verification summary
 Frontend: typecheck clean; 97 web, 10 API-client and 11 UI tests pass (RBAC, authentication/session, navigation, unsaved-changes and window-close tests included). Web and Windows desktop were exercised against the real running API in Arabic and English (login, company entry, unified page, saves, unsaved dialogs, Windows X close, layouts at typical and minimum sizes). Tauri debug and release builds compile. PostgreSQL integration tests were **not** run against the permanent development server.
 
+## Workspace regions (W1-S1, `packages/ui` `WorkspaceLayout` / `WorkspaceFrame`)
+- Optional regions around the always-mounted main content: secondary sidebar at the inline-end edge (right in LTR, left in RTL), bottom panel, status bar. None is visible by default; the AppShell renders exactly as before until a feature shows one.
+- API: `WorkspaceLayoutProvider` (optional `storage` seam for the W1-S2 preference store), `useWorkspace()` (show/hide/toggle/collapse/expand/setSize/reset, layout state), `useWorkspaceRegion(name, {title, content})` to register content. In-memory only; no View menu yet (W1-S2).
+- Splitters are `role="separator"` (aria-valuenow/min/max): arrow keys (mirrored in RTL), Shift = 4 steps, Home/End = min/max, pointer drag; sizes are clamped. Below 48rem the secondary and bottom regions become a modal drawer (one at a time; focus trap, Escape, backdrop, focus restored); the status bar stays inline. Regions are siblings of the content, never overlays outside drawer mode.
+
 ## Known limitations
 - Narrow windows (<48rem) stack the sidebar above the content; Tauri minimum width is 960 px.
 - Header search/notifications are intentionally absent until those features exist.

@@ -398,6 +398,34 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .table-wrap.sticky-head thead th { position: sticky; top: 0; z-index: 2; }
 .code-mode { display: inline-flex; gap: var(--space-3); flex-wrap: wrap; }
 
+/* ---- Workspace regions (Workspace plan W1-S1): optional secondary sidebar (inline-end: right in LTR, left in RTL), bottom panel, status bar ----
+   With no visible region the wrappers are display: contents, so every existing screen lays out exactly as before. Logical properties only. */
+.workspace, .workspace-row, .workspace-main { display: contents; }
+.workspace.has-regions { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.workspace.has-regions .workspace-row { display: flex; flex: 1 1 auto; min-width: 0; align-items: stretch; }
+.workspace.has-regions .workspace-main { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+.workspace-region { box-sizing: border-box; background: var(--color-card); color: var(--color-text); display: flex; flex-direction: column; min-width: 0; }
+.workspace-secondary { flex: 0 0 auto; inline-size: var(--region-size, 20rem); max-inline-size: 50%; border-inline-start: 1px solid var(--color-border); position: sticky; inset-block-start: 0; align-self: flex-start; max-block-size: 100vh; overflow: auto; }
+.workspace-secondary.is-collapsed { inline-size: 2.75rem; }
+.workspace-bottom { block-size: var(--region-size, 12.5rem); max-block-size: 50vh; border-block-start: 1px solid var(--color-border); overflow: hidden; }
+.workspace-bottom.is-collapsed { block-size: auto; }
+.workspace-region-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding-block: var(--space-1); padding-inline: var(--space-3); border-block-end: 1px solid var(--color-border); flex: none; }
+.workspace-secondary.is-collapsed .workspace-region-header { flex-direction: column; padding-inline: 0; border-block-end: 0; }
+.workspace-region-title { margin: 0; font-size: var(--text-ui); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.workspace-region-actions { display: inline-flex; gap: var(--space-1); flex: none; }
+.workspace-region-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--space-3); }
+.workspace-region-body[hidden] { display: none; }
+.workspace-splitter { flex: none; background: var(--color-border); touch-action: none; }
+.workspace-splitter-v { inline-size: 0.375rem; cursor: col-resize; }
+.workspace-splitter-h { block-size: 0.375rem; cursor: row-resize; }
+.workspace-splitter:hover, .workspace-splitter.is-dragging { background: var(--color-primary); }
+.workspace-splitter:focus-visible { outline: 2px solid var(--color-focus, var(--color-primary)); outline-offset: -2px; }
+.workspace-status { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; min-block-size: 1.75rem; padding-block: var(--space-1); padding-inline: var(--space-4); background: var(--color-card); border-block-start: 1px solid var(--color-border); font-size: var(--text-ui); }
+.workspace-region.is-drawer { position: fixed; z-index: 45; box-shadow: var(--shadow-md); }
+.workspace-secondary.is-drawer { inset-block: 0; inset-inline-end: 0; inline-size: min(22rem, 90vw); max-inline-size: none; max-block-size: none; block-size: 100vh; block-size: 100dvh; border-inline-start: 0; }
+.workspace-bottom.is-drawer { inset-inline: 0; inset-block-end: 0; block-size: min(60vh, 28rem); max-block-size: none; border-block-start: 1px solid var(--color-border); }
+.workspace-backdrop { position: fixed; inset: 0; background: rgb(15 23 42 / 0.5); z-index: 42; }
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 
