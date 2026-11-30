@@ -164,6 +164,8 @@ Verified on `main` (`86c7316`) for this plan: the commercial module files and re
 
 ## Owner-review package (to be consolidated, not asked one by one)
 
+> **Superseded as the place to answer (2026-11-30):** the consolidated owner decision package [OWNER-DECISION-PACKAGE-PHASE-3.15.md](OWNER-DECISION-PACKAGE-PHASE-3.15.md) replaces this table for the owner's answers (options, examples, recommendations; Q-P5 dropped as answered by D-258 LQ-12; Q-P13 recommendation changed). The table below is kept unchanged for the record.
+
 | # | Question | Recommendation and rationale | Consequence of the alternatives | Production activation |
 |---|---|---|---|---|
 | Q-P1 | Do the versioned, company-specific, independently approved mappings and recognition policies of D-202 (stated for sales) also govern purchasing: GRNI, purchase return clearing, input tax, charge clearing; no seeded accounts; explicit accounting-pending state? | Confirm. It is the same pattern the owner approved for sales and for D-205's GRNI sentence; it keeps mappings a company decision. | Seeded defaults would invent accounts (contradicts D-202). A free-form posting rule per document would let two ledgers diverge. | Affected: no purchase posting can be enabled before the mapping exists and is approved. |

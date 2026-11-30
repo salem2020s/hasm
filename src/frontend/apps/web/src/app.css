@@ -446,6 +446,15 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .learning-section p, .learning-section ul, .learning-section ol, .learning-section dl { margin-block: 0 var(--space-2); }
 .learning-section ul, .learning-section ol { padding-inline-start: 1.25rem; }
 .learning-section dt { font-weight: 600; }
+/* Information panel (W2-S2): logical properties only, so Arabic RTL and English LTR mirror with no extra rules. */
+.info-panel { overflow-wrap: anywhere; }
+.info-heading, .info-section h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-ui); }
+.info-list { margin: 0 0 var(--space-2); }
+.info-row { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); padding-block: var(--space-1); border-block-end: 1px solid var(--color-border, rgba(0,0,0,.12)); }
+.info-row dt { font-weight: 600; min-inline-size: 7rem; }
+.info-row dd { margin: 0; }
+.info-plan { padding-inline-start: 1.25rem; margin-block: 0 var(--space-2); }
+.info-totals { inline-size: 100%; }
 .learning-section dd { margin-inline-start: 0; margin-block-end: var(--space-1); }
 .learning-example { inline-size: 100%; border-collapse: collapse; margin-block-end: var(--space-2); }
 .learning-example th, .learning-example td { border: 1px solid var(--color-border); padding: var(--space-1); text-align: start; }

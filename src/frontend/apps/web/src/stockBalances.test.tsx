@@ -3,12 +3,17 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_PERMISSIONS, renderApp, signedIn } from "./test-utils";
+import { createLocalPreferenceStore, type PreferenceStore } from "@hasm/ui";
+import { aligned, hideOptional, storedHidden } from "./viewTestKit";
+import { catalog } from "./messages";
 
 const go = async (hash: string) => {
   await screen.findByTestId("company-name");
   window.location.hash = hash;
   fireEvent(window, new HashChangeEvent("hashchange"));
 };
+let prefs: PreferenceStore;
+beforeEach(() => { prefs = createLocalPreferenceStore(); });
 beforeEach(() => { localStorage.clear(); window.location.hash = ""; });
 
 const PERMS = [...ALL_PERMISSIONS, "company.stockbalance.view"];
@@ -30,7 +35,7 @@ function setup(over: Record<string, unknown> = {}) {
     getStockReconciliation: vi.fn().mockResolvedValue(rec(0)),
     ...over,
   }, PERMS);
-  renderApp(client);
+  renderApp(client, prefs);
   return client;
 }
 
@@ -65,5 +70,36 @@ describe("stock balances", () => {
     await userEvent.click(screen.getByRole("button", { name: "تنفيذ المطابقة" }));
     await waitFor(() => expect(screen.getByTestId("rec-verdict")).toHaveTextContent("يوجد فرق"));
     expect(screen.getByTestId("rec-difference")).toHaveTextContent("5");
+  });
+});
+
+describe("view preferences: filters and columns (W1-S4, D-295)", () => {
+  it("hides only optional columns (average cost, method); item, warehouse, quantity, value and the ledger action stay; the total row stays aligned; stored then cleared at sign-out", async () => {
+    setup();
+    await go("#/inventory/stock-balances");
+    const r = await screen.findByTestId("bal-APPLE-W1");
+    await hideOptional("balances-columns", ["item", "warehouse", "quantity", "value"], ["avg_cost", "method"]);
+    const table = r.closest("table")!;
+    expect(within(table.querySelector("thead")! as HTMLElement).queryByText(catalog.ar["stockbal.avg_cost"]!)).not.toBeInTheDocument();
+    expect(within(table.querySelector("thead")! as HTMLElement).queryByText(catalog.ar["stockbal.method"]!)).not.toBeInTheDocument();
+    expect(screen.getByTestId("total-value")).toHaveTextContent("120");
+    const total = table.querySelector("tfoot tr")!;
+    const span = Array.from(total.children).reduce((n, c) => n + Number(c.getAttribute("colspan") ?? 1), 0);
+    expect(span).toBe(table.querySelectorAll("thead th").length);   // the total row spans exactly the visible columns
+    expect(within(r).getByRole("button", { name: catalog.ar["stockbal.open_ledger"]! })).toBeInTheDocument();
+    aligned(table);
+    expect(storedHidden(prefs, "stock.balances")).toEqual(["avg_cost", "method"]);
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"] }));
+    await waitFor(() => expect(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.view."))).toEqual([]));
+  });
+
+  it("collapsed filters keep the as-of date mounted and still reach the server; the summary shows the as-of date", async () => {
+    const client = setup();
+    await go("#/inventory/stock-balances");
+    await screen.findByTestId("bal-APPLE-W1");
+    await userEvent.click(screen.getByTestId("report-filters-toggle"));
+    fireEvent.change(screen.getAllByLabelText(catalog.ar["stockbal.as_of"]!)[0]!, { target: { value: "2026-03-31" } });
+    await waitFor(() => expect(client.listStockBalances).toHaveBeenLastCalledWith(expect.objectContaining({ asOf: "2026-03-31" })));
+    expect(screen.getByTestId("report-filters-summary")).toHaveTextContent("2026-03-31");
   });
 });
