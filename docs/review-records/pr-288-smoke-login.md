@@ -14,3 +14,7 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** a real Windows 11 VM, Tauri/WebView2 and the browser UI sign-in (out of scope, labelled NOT VERIFIED in the guide); this reviewer did not run verify-head for required checks on f951bdb.
 * **Verdict:** approve
+
+## Update 2026-11-30 (refresh after 150+ commits of main)
+
+The branch was refreshed by merging main (no rebase). The refreshed head was independently reviewed again (`docs/review-records/pr-288-smoke-login-review-2.md`, head ed7f08c0a249a86e6890769b0d63d68a7df81edc, verdict: code approved, M1 stale evidence and M2 branch behind main). Resolution: M2 by merging main again; M1 by the hosted run 46486307023 on head ed7f08c0 (package run 46480067246, commit a5c0204a, installer smoke on): every step PASS including MFA enrolment 200/200, company selection with authorized read, unauthenticated read refused 401, QA-01 and QA-06; guide line 'Sign-in result (current)' updated. Still not verified: the real Windows 11 VM, PostgreSQL 18.6, Tauri/WebView2 and the UI sign-in. L3 (old guide citation) is closed by the updated line; L4 (the Node test runs in no workflow) remains open.
