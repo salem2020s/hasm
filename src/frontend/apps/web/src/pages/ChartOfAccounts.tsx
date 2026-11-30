@@ -83,8 +83,8 @@ export function ChartOfAccountsPage() {
     return m;
   }, [accounts]);
 
-  // Information panel (W2-S2): the account the user opened and its parent, exactly as listed by the server (null when none is open).
-  const selected = editor?.mode === "edit" ? editor.account : null;
+  // Information panel (W2-S2): the account the user opened and its parent, as last listed by the server (null when none is open).
+  const selected = editor?.mode === "edit" ? byId.get(editor.account.id) ?? editor.account : null; // the freshest listed copy: a status change from the tree while the editor is open must show
   const infoData = useMemo<AccountInfo | null>(() => (selected ? { account: selected, parent: selected.parentId ? byId.get(selected.parentId) ?? null : null } : null), [selected, byId]);
   useInfoPublisher(ACCOUNTS_PAGE, infoData);
 

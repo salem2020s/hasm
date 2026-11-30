@@ -11,7 +11,7 @@ let snapshot: InfoSnapshot | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-export function publishInfo(pageId: string, data: unknown): void { snapshot = data == null ? null : { pageId, data }; emit(); }
+export function publishInfo(pageId: string, data: unknown): void { if (data == null) { clearInfo(pageId); return; } snapshot = { pageId, data }; emit(); }
 export function clearInfo(pageId: string): void { if (snapshot?.pageId === pageId) { snapshot = null; emit(); } }
 export function useInfoSnapshot(): InfoSnapshot | null {
   return useSyncExternalStore((cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; }, () => snapshot, () => null);

@@ -55,7 +55,7 @@ describe("Learning panel (W3-S2)", () => {
     await screen.findByTestId("learning-panel");
     window.location.hash = "#/company/accounts";
     await waitFor(() => expect(screen.getByTestId("learning-panel")).toHaveAttribute("data-page-id", "company.chart-of-accounts"));
-    window.location.hash = "#/company/currencies";
+    window.location.hash = "#/company/branches";
     await waitFor(() => expect(screen.getByTestId("learning-empty")).toBeInTheDocument());
     expect(await learningOn()).toBe(true);
   });

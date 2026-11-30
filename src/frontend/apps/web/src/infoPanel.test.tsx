@@ -1,10 +1,12 @@
 import { WorkspaceLayoutProvider, I18nProvider, PreferenceStoreProvider, PREFERENCE_KEYS, clearWorkspacePreferences, createMemoryPreferenceStore } from "@hasm/ui";
 import type { JournalEntry } from "@hasm/api-client";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { catalog } from "./messages";
+import { publishInfo } from "./infoPanel/infoStore";
+import { ACCOUNTS_PAGE, JOURNAL_PAGE } from "./infoPanel/providers";
 import { ALL_PERMISSIONS, signedIn } from "./test-utils";
 
 const base = "JOD";
@@ -65,7 +67,7 @@ describe("Information panel (W2-S2)", () => {
     expect((c.listFiscalYears as ReturnType<typeof vi.fn>).mock.calls.length).toBe(before.fy);
   });
 
-  it("renders nothing for a page whose permission the user lacks and for pages without a provider", async () => {
+  it("shows only the neutral line for a page that has no provider", async () => {
     const c = client(["company.accounts.view"]);
     await enter("#/company/currencies", c);
     await choose("info");
@@ -166,5 +168,71 @@ describe("Information panel (W2-S2)", () => {
     expect(within(panel).queryByTestId("info-server-totals")).toBeNull(); // nothing from the server for an unsaved entry
     expect(c.listFiscalYears).not.toHaveBeenCalled();
     expect(c.getJournalEntry).not.toHaveBeenCalled();
+  });
+  it("chart: a status change made from the tree while the editor is open updates the panel (freshest listed copy)", async () => {
+    const can = { create: false, update: true, activate: true, recode: false, restructure: false, configure: false };
+    const inactive = { ...accountsResp, can, accounts: [parent, account({ isActive: false, revision: 2 })] };
+    const listAccounts = vi.fn().mockResolvedValueOnce({ ...accountsResp, can }).mockResolvedValue(inactive);
+    const c = client(["company.accounts.view"], { listAccounts, deactivateAccount: vi.fn().mockResolvedValue(account({ isActive: false })), getCurrencies: vi.fn().mockResolvedValue({ currencies: [], baseCurrency: null, baseCurrencySelected: false, baseCurrencyLock: { locked: false, checksImplemented: false, unimplementedDomains: [] } }) });
+    await enter("#/company/accounts", c);
+    await screen.findByTestId("account-1100");
+    await choose("info");
+    const row = screen.getByTestId("account-1100");
+    await userEvent.click(within(row).getByRole("button", { name: "تعديل" }));
+    expect(await screen.findByTestId("info-status")).toHaveTextContent("نشط");
+    await userEvent.click(within(screen.getByTestId("account-1100")).getByRole("button", { name: "إيقاف" }));
+    await userEvent.click(await screen.findByRole("button", { name: "تأكيد" }));
+    await waitFor(() => expect(screen.getByTestId("info-status")).toHaveTextContent("موقوف"));
+  });
+
+  it("journal: leaving the entry back to the list clears the panel (no stale entry)", async () => {
+    const c = client(["company.journal.view"]);
+    await enter("#/accounting/journal", c);
+    await choose("info");
+    await userEvent.click(await screen.findByRole("button", { name: "فتح" }));
+    await screen.findByTestId("info-base-totals");
+    await userEvent.click(screen.getByRole("button", { name: "رجوع إلى القائمة" }));
+    expect(await screen.findByTestId("info-empty")).toBeInTheDocument();
+    expect(screen.queryByTestId("info-base-totals")).toBeNull();
+  });
+
+  it("permission gate: a published snapshot is never rendered for a page whose permission the user lacks", async () => {
+    const c = client([]); // no journal grant: the route itself is refused
+    await enter("#/accounting/journal", c);
+    await choose("info");
+    act(() => publishInfo(JOURNAL_PAGE, { entry: entry(), baseCurrency: base, entryDate: "2026-11-10", draftTotals: [{ currency: base, debit: "1.0000", credit: "1.0000" }] }));
+    expect(screen.getByTestId("info-none")).toBeInTheDocument();
+    expect(screen.queryByTestId("info-base-totals")).toBeNull();
+    expect(screen.queryByTestId("info-status")).toBeNull();
+    act(() => publishInfo(JOURNAL_PAGE, null));
+  });
+
+  it("branch-scoped journal grant (any-scope path): the panel works for a user with company.journal.view only in a branch", async () => {
+    const c = client([], { accessMe: vi.fn().mockResolvedValue({ companyId: "c1", grants: [{ roleId: "r", scope: "company", scopeId: null, permissions: ALL_PERMISSIONS }, { roleId: "r2", scope: "branch", scopeId: "b1", permissions: ["company.journal.view"] }] }) });
+    await enter("#/accounting/journal", c);
+    await choose("info");
+    await userEvent.click(await screen.findByRole("button", { name: "فتح" }));
+    expect(await screen.findByTestId("info-base-totals")).toHaveTextContent("123.4560 / 123.4560 JOD");
+    expect(c.listFiscalYears).not.toHaveBeenCalled(); // no fiscal permission in any scope: no read
+  });
+
+  it("a snapshot published for another page is never shown on this route", async () => {
+    const c = client(["company.journal.view", "company.accounts.view"]);
+    await enter("#/accounting/journal", c);
+    await choose("info");
+    act(() => publishInfo(ACCOUNTS_PAGE, { account: account(), parent: null }));
+    expect(screen.getByTestId("info-empty")).toBeInTheDocument();
+    expect(screen.queryByTestId("info-code")).toBeNull();
+    act(() => publishInfo(ACCOUNTS_PAGE, null));
+  });
+
+  it("upgrade path: a stored visible secondary region with no recorded panel choice shows Learning Mode (no Information panel, no tabs)", async () => {
+    prefs = createMemoryPreferenceStore({ "workspace.layout": { secondary: { visible: true, collapsed: false, size: 320 } } });
+    await enter("#/company/accounts", client(["company.accounts.view"]));
+    expect(await screen.findByTestId("learning-panel")).toBeInTheDocument();
+    expect(screen.queryByTestId("info-panel")).toBeNull();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(await checked("learning")).toBe(true);
+    expect(await checked("info")).toBe(false);
   });
 });

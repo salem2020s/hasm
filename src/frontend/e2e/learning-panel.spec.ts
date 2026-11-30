@@ -46,7 +46,7 @@ test.describe("Learning panel (real layout)", () => {
     // The panel follows the page automatically (done before typing: the app's unsaved-changes guard rightly blocks leaving a dirty editor).
     await go(page, "#/company/accounts");
     await expect(panel).toHaveAttribute("data-page-id", "company.chart-of-accounts");
-    await go(page, "#/company/currencies");
+    await go(page, "#/company/branches");
     await expect(page.getByTestId("learning-empty")).toBeVisible();
     await page.getByTestId("view-menu-button").click();
     await expect(page.getByTestId("view-menu-learning")).toHaveAttribute("aria-checked", "true");
