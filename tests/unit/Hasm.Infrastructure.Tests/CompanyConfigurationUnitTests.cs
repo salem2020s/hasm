@@ -253,6 +253,7 @@ public class ConfigurationSchemaContractTests
         CompanySchema.CashTransfer.Table, CompanySchema.CashTransferEvent.Table,
         CompanySchema.DocumentShortClose.Table,   // Phase 3.13 short close (D-201, migration 0039): an append-only record of a quantity that will not be fulfilled or invoiced; quantities only, no amount, no currency, no stock or ledger effect (like DocumentLink)
         CompanySchema.DocumentPhysicalEvent.Table, CompanySchema.DocumentPhysicalEventLine.Table,   // Phase 3.13 S3b (migration 0044): append-only physical events of commercial documents, quantities only: the ids of the stock document and of the costing operation are references, no cost, price or amount is stored here; no service writes them yet
+        CompanySchema.CommercialTypeRole.Table, CompanySchema.CommercialLineSource.Table,   // Phase 3.13 S3g (migration 0045): the physical role of a document type (append-only) and the pre-approval line sources (draft-only); quantities and ids only, no amount, no stock or ledger effect
     ];
 
     /// <summary>

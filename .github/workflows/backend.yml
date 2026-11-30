@@ -80,6 +80,8 @@ jobs:
         run: node tools/schema/company-0043-replay-epoch-commit.cjs --check
       - name: Physical event schema files (Phase 3.13 S3b, company migration 0044) match the deterministic generator
         run: node tools/schema/company-0044-physical-event.cjs --check
+      - name: Verify the company 0045 generated schema (execution integrity) is current
+        run: node tools/schema/company-0045-execution-integrity.cjs --check
       - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
         run: node --test tools/loadtest/tests/smoke.test.js
       - run: dotnet restore src/backend/Hasm.slnx
@@ -176,7 +178,7 @@ jobs:
           --logger "trx;LogFileName=pg-integration.trx"
           --results-directory "$RUNNER_TEMP/trx"
 
-      - name: Verify all 1995 PostgreSQL tests executed and passed (none skipped)
+      - name: Verify all 2020 PostgreSQL tests executed and passed (none skipped)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -372,6 +374,8 @@ jobs:
                 "ReplayEpochCommitTests": 9,
                 # Phase 3.13 slice S3b (company migration 0044): the append-only physical event tables and their guards by direct SQL (immutability, approved document of the matching mode, key, ordinal and kind rules, completeness at commit, a document with an event stays approved, nothing written by any service), and the real runtime role
                 "PhysicalEventSchemaTests": 5, "PhysicalEventRuntimeRoleTests": 1,
+                # Phase 3.13 slice S3g (company migration 0045): execution-integrity relations and guards G0-G6 (inert)
+                "ExecutionIntegritySchemaTests": 17, "ExecutionIntegrityConcurrencyTests": 3, "ExecutionIntegrityRuntimeRoleTests": 1, "ExecutionIntegrityExistingDataTests": 1,
                 # Phase 3.8D executor slice E1b: the derived epoch content against the real engine (8 scenarios), the T2 column-pin test 4c (one PostgreSQL test and one pure test)
                 "EpochContentEngineOracleTests": 8, "EpochTextColumnPinTests": 2,
             }
