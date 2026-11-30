@@ -12,7 +12,22 @@ var builder = WebApplication.CreateBuilder(args);
 var reverseProxy = ReverseProxyOptions.FromConfiguration(builder.Configuration);
 
 // Allowed browser/desktop origins come from configuration (Cors:AllowedOrigins); none are hardcoded.
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+var corsSection = builder.Configuration.GetSection("Cors:AllowedOrigins");
+// A single scalar value (e.g. "a,b" in Cors__AllowedOrigins) would bind to an empty list and silently disable CORS: refuse it loudly.
+if (!string.IsNullOrEmpty(corsSection.Value))   // an empty value is how an empty JSON array ([]) is represented
+    throw new InvalidOperationException("Cors:AllowedOrigins must be a list (Cors__AllowedOrigins__0, Cors__AllowedOrigins__1, ...), not a single or comma-separated value.");
+var allowedOrigins = corsSection.Get<string[]>() ?? [];
+// Fail closed: every entry must equal its own canonical form scheme://host[:port] (http/https, lower case, no whitespace, path, query,
+// fragment, userinfo, wildcard, trailing dot or explicit default port), otherwise the process stops.
+foreach (var origin in allowedOrigins)
+{
+    var valid = Uri.TryCreate(origin, UriKind.Absolute, out var u)
+        && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps)
+        && !u.Host.EndsWith('.')
+        && origin == $"{u.Scheme}://{u.Host}{(u.IsDefaultPort ? "" : ":" + u.Port)}";
+    if (!valid)
+        throw new InvalidOperationException("Cors:AllowedOrigins must contain only exact origins such as https://host:port (lower case, no default port, trailing dot, path, wildcard or whitespace).");
+}
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
     {
