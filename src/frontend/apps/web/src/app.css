@@ -368,6 +368,17 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .jrn-grid tfoot th:first-child { position: static; border-inline-end: 0; background: transparent; }
 .jrn-grid-wrap:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 2px; }
 
+/* ---- Fiscal years and periods (QA-15): collapsible year sections, jump list, compact period tables. ---- */
+.fiscal-toggle { background: none; border: 0; padding: 0; font: inherit; font-weight: var(--weight-bold); color: inherit; cursor: pointer; text-align: start; }
+.fiscal-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.fiscal-arrow.collapsed { display: inline-block; }
+:root[dir="rtl"] .fiscal-arrow.collapsed { transform: scaleX(-1); }
+.fiscal-jump ul { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; padding: 0; margin-block: var(--space-2); }
+.fiscal-legend { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: 0; }
+.fiscal-legend dt { font-weight: var(--weight-bold); }
+.fiscal-legend dd { margin: 0; }
+.fiscal-periods th, .fiscal-periods td { padding-block: var(--space-1); }
+
 /* ---- QA-16 / QA-22 / QA-23: account tree cells, status chips, sticky classification header and action bar (logical properties only: identical in RTL and LTR) ---- */
 .chip-warn { background: var(--color-warning-soft); color: var(--color-warning); border-color: var(--color-warning); }
 .tree-cell { display: inline-flex; align-items: center; gap: 0.25rem; }
