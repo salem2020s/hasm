@@ -7,11 +7,10 @@ import { formatDateOnly } from "../format";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { onNetworkError } from "./networkSignal";
 
-/** Minimum gap between readiness checks started by focus/visibility (plan section 2.3), and by a network error (shorter: the user just saw a failure). */
+/** Minimum gap between readiness checks, whatever the trigger (focus, visibility or network error; plan section 2.3). */
 export const READINESS_MIN_INTERVAL_MS = 60_000;
-export const READINESS_ERROR_MIN_INTERVAL_MS = 10_000;
 
-export type Readiness = "ready" | "database_unavailable" | "unreachable" | "checking";
+export type Readiness = "ready" | "database_unavailable" | "unreachable" | "answered" | "checking";
 
 /**
  * Connection readiness from `/api/v1/health/ready`: one check on mount, then only when the window gains focus or becomes visible, or after a network error
@@ -35,7 +34,7 @@ export function useReadiness(check: () => Promise<Exclude<Readiness, "checking">
     const onVisible = () => { if (document.visibilityState === "visible") run(READINESS_MIN_INTERVAL_MS); };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
-    const off = onNetworkError(() => run(READINESS_ERROR_MIN_INTERVAL_MS));
+    const off = onNetworkError(() => run(READINESS_MIN_INTERVAL_MS));
     return () => { live = false; window.removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onVisible); off(); };
   }, [enabled]);
   return state;
@@ -81,8 +80,9 @@ export function StatusBarContent() {
   const base = currencies?.baseCurrency ? currencyName(currencies.baseCurrency, currencies.currencies.find((c) => c.isBase)?.nameEn ?? currencies.baseCurrency, locale) : null;
   const editionKey = entitlements ? `dash.edition.${entitlements.edition}` : null;
   const edition = entitlements && editionKey ? (t(editionKey) === editionKey ? entitlements.edition : t(editionKey)) : null;
-  const item = (id: string, label: string, value: string) => (
-    <span className="status-item" data-testid={`status-${id}`}><span className="status-label">{label}</span> <bdi className="status-value">{value}</bdi></span>
+  /** Each value (user data, a date) is its own bidi-isolated run, so a Latin year name or number never reorders the rest of an Arabic line. */
+  const item = (id: string, label: string, ...values: string[]) => (
+    <span className="status-item" data-testid={`status-${id}`}><span className="status-label">{label}</span>{values.map((v, i) => <span key={i}> <bdi className="status-value">{v}</bdi></span>)}</span>
   );
 
   return (
@@ -93,7 +93,7 @@ export function StatusBarContent() {
       {auth.companyName && item("company", t("dash.company"), auth.companyName)}
       {base && item("currency", t("status.base_currency"), base)}
       {edition && item("edition", t("dash.edition"), edition)}
-      {fiscal && item("period", t("status.period"), `${fiscal.year.name} · ${t("status.period_n", { n: fiscal.period.number })} (${formatDateOnly(fiscal.period.startDate, format)} – ${formatDateOnly(fiscal.period.endDate, format)})`)}
+      {fiscal && item("period", t("status.period"), fiscal.year.name, t("status.period_n", { n: fiscal.period.number }), formatDateOnly(fiscal.period.startDate, format), formatDateOnly(fiscal.period.endDate, format))}
       {version && item("version", t("status.version"), version)}
     </div>
   );

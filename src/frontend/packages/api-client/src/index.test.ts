@@ -8,15 +8,16 @@ const json = (body: unknown, init: ResponseInit = {}) => new Response(JSON.strin
 const call = (fetchMock: ReturnType<typeof vi.fn>, n = 0) => ({ url: fetchMock.mock.calls[n][0] as string, init: fetchMock.mock.calls[n][1] as RequestInit });
 
 describe("api client", () => {
-  it("getReadiness maps the anonymous probe to ready / database_unavailable / unreachable and never ends a session", async () => {
+  it("getReadiness maps the anonymous probe to ready / database_unavailable / answered / unreachable and never ends a session", async () => {
     const onUnauthenticated = vi.fn();
     const answers = [json({ status: "ready" }), json({ status: "database_unavailable" }, { status: 503 }), json({ error: "unauthorized" }, { status: 401 })];
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(answers.shift()));
     const client = createApiClient("https://x", fetchMock as unknown as typeof fetch, { onUnauthenticated });
     expect(await client.getReadiness()).toBe("ready");
     expect(await client.getReadiness()).toBe("database_unavailable");
-    expect(await client.getReadiness()).toBe("unreachable");
+    expect(await client.getReadiness()).toBe("answered");
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect(await client.getReadiness()).toBe("unreachable");
     expect(await client.getReadiness()).toBe("unreachable");
     expect(call(fetchMock).url).toBe("https://x/api/v1/health/ready");
     expect(onUnauthenticated).not.toHaveBeenCalled();

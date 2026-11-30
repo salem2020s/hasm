@@ -76,12 +76,17 @@ test.describe("Status bar language, readiness and no polling (real layout)", () 
     await expect(page.getByTestId("workspace-status")).toHaveCSS("direction", "rtl");
     const readyCalls = () => api.requests.filter((r) => r.path === "/api/v1/health/ready").length;
     expect(readyCalls()).toBe(1);
-    await page.waitForTimeout(1500); // no timer-driven request
-    expect(readyCalls()).toBe(1);
     api.ready = false;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.waitForTimeout(300);
     expect(readyCalls()).toBe(1); // inside the 60 s minimum interval: throttled
+    await page.clock.install();
+    await page.clock.fastForward(5 * 60_000); // five minutes pass: a timer-driven poll would have fired
+    await page.waitForTimeout(300);
+    expect(readyCalls()).toBe(1);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus"))); // after the interval a focus re-checks once and shows the not-ready answer
+    await expect(page.getByTestId("status-connection")).toContainText(A("status.conn.database_unavailable"));
+    expect(readyCalls()).toBe(2);
     await expect(page.getByTestId("status-company")).toContainText(A("dash.company"));
     await page.getByRole("button", { name: /English|EN/ }).click();
     await expect(page.locator("html")).toHaveAttribute("dir", "ltr");

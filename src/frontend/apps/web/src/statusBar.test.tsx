@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { catalog } from "./messages";
-import { currentFiscalPeriod, READINESS_ERROR_MIN_INTERVAL_MS, READINESS_MIN_INTERVAL_MS } from "./statusBar/StatusBar";
+import { currentFiscalPeriod, READINESS_MIN_INTERVAL_MS } from "./statusBar/StatusBar";
 import { notifyNetworkError } from "./statusBar/networkSignal";
 import { ALL_PERMISSIONS, signedIn } from "./test-utils";
 
@@ -78,6 +78,12 @@ describe("Status bar (W2-S1)", () => {
     expect(currentFiscalPeriod([year as never], "2026-10-31")?.period.number).toBe(10);
   });
 
+  it("shows a neutral state when the server answers with something other than 503", async () => {
+    await enter(client({ getReadiness: vi.fn().mockResolvedValue("answered") }));
+    await choose("status");
+    await waitFor(() => expect(screen.getByTestId("status-connection")).toHaveTextContent("الخادم يردّ لكنه غير جاهز"));
+  });
+
   it("reports an unreachable server and a not-ready service", async () => {
     await enter(client({ getReadiness: vi.fn().mockResolvedValue("database_unavailable") }));
     await choose("status");
@@ -107,11 +113,14 @@ describe("Status bar (W2-S1)", () => {
 });
 
 describe("Status bar readiness: no continuous polling (A9)", () => {
-  it("checks on start, on focus/visibility after 60 s, after a network error after 10 s, never on a timer", async () => {
+  it("checks on start, on focus/visibility after 60 s, after a network error after 60 s, never on a timer", async () => {
+    // fake timers BEFORE the bar is shown: a timer-driven poll started at mount would be caught by getTimerCount and the elapsed-time check below
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    const intervalsBefore = vi.getTimerCount();
     const c = await enter();
     await choose("status");
     await waitFor(() => expect(c.getReadiness).toHaveBeenCalledTimes(1));
-    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "setInterval"] });
+    expect(vi.getTimerCount()).toBe(intervalsBefore); // the bar added no interval
     const calls = () => (c.getReadiness as ReturnType<typeof vi.fn>).mock.calls.length;
     // time passing alone never triggers a request
     await act(async () => { vi.setSystemTime(Date.now() + 10 * READINESS_MIN_INTERVAL_MS); await vi.advanceTimersByTimeAsync(10 * READINESS_MIN_INTERVAL_MS); });
@@ -121,8 +130,10 @@ describe("Status bar readiness: no continuous polling (A9)", () => {
     expect(calls()).toBe(2);
     await act(async () => { window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); });
     expect(calls()).toBe(2);
-    // network error: shorter floor
-    await act(async () => { vi.setSystemTime(Date.now() + READINESS_ERROR_MIN_INTERVAL_MS + 1); notifyNetworkError(); });
+    // network error: the same 60 s floor
+    await act(async () => { notifyNetworkError(); });
+    expect(calls()).toBe(2);
+    await act(async () => { vi.setSystemTime(Date.now() + READINESS_MIN_INTERVAL_MS + 1); notifyNetworkError(); });
     expect(calls()).toBe(3);
     await act(async () => { notifyNetworkError(); });
     expect(calls()).toBe(3);
