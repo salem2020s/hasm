@@ -410,7 +410,7 @@ describe("server preference store: unacknowledged choices survive (PR 328 review
     const store = createServerPreferenceStore(local);
     await store.attach(srv.t, "u1");
     store.set(FOCUS, true);
-    expect(local.get("__pending")).toEqual([FOCUS]);
+    expect(local.get("__pending")).toEqual({ uid: "u1", keys: [FOCUS] });
     expect(await store.flush()).toBe(true);
     expect(local.get("__pending")).toBeUndefined();
   });
@@ -440,5 +440,61 @@ describe("server preference store: unacknowledged choices survive (PR 328 review
     expect(store.get(FOCUS)).toBe(true);
     await first;
     expect(srv.calls.filter((c) => c.op === "list")).toHaveLength(1);
+  });
+});
+
+describe("server preference store: review 3 fixes (PR 328)", () => {
+  it("M-B: user B in device-local mode never writes into user A's account; A, B, A in sequence", async () => {
+    const srvA = fakeServer([{ key: "language", screen: null, value: "ar", revision: 1 }]);
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "A", [FOCUS]: true });   // A's cache, no sign-out (start-up without a session)
+    const b = createServerPreferenceStore(local);
+    srvA.fail.list = Object.assign(new Error("mfa"), { status: 403 });
+    await b.attach(srvA.t, "B");
+    expect(b.status).toBe("local");
+    expect(b.get(FOCUS)).toBeUndefined();            // B never sees A's cached values
+    b.set(FOCUS, true);                              // B's own choice, device-local
+    expect(local.get("__pending")).toEqual({ uid: "B", keys: [FOCUS] });
+    b.detach();
+    srvA.fail.list = undefined;
+    const a = createServerPreferenceStore(local);
+    await a.attach(srvA.t, "A");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(srvA.puts()).toHaveLength(0);             // nothing of B reaches A's account
+    expect(a.get(FOCUS)).toBeUndefined();
+  });
+
+  it("a pending list that belongs to another user is ignored", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "u1", [FOCUS]: true, __pending: { uid: "someone-else", keys: [FOCUS] } });
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(srv.puts()).toHaveLength(0);
+  });
+
+  it("M-C: a pending column choice is sent with the loaded revision when the screen announces its columns, even though a row exists; then it is not pending", async () => {
+    const srv = fakeServer([{ key: "columns", screen: "coa", value: { order: ["type", "kind"], visible: ["type", "kind"] }, revision: 6 }]);
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "u1", "view.columns.coa": ["kind"], __pending: { uid: "u1", keys: ["view.columns.coa"] } });
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(srv.puts()).toHaveLength(0);               // the optional columns are not known before the screen mounts
+    store.hintColumns!("coa", ["type", "kind"]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(srv.puts().map((p) => p.revision)).toEqual([6]);
+    expect(srv.rows.get(k("columns", "coa"))!.value).toEqual({ order: ["type", "kind"], visible: ["type"] });
+    expect(local.get("__pending")).toBeUndefined();
+    expect(await store.flush()).toBe(true);
+  });
+
+  it("L-D: flush(key) reports that one key; an unrelated pending key does not matter", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore(), { retryMs: 100 });
+    await store.attach(srv.t, "u1");
+    store.set("view.columns.coa", ["a"]);            // unrelated key that cannot be sent yet (its screen has not announced its columns)
+    store.set(PREFERENCE_KEYS.language, "en");
+    expect(await store.flush(PREFERENCE_KEYS.language)).toBe(true);
+    expect(await store.flush()).toBe(false);
+    expect(srv.rows.get(k("language"))!.value).toBe("en");
   });
 });

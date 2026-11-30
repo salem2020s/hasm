@@ -35,6 +35,8 @@ export const PREFERENCE_KEYS = {
 export const PREFERENCE_OWNER_KEY = "__owner";
 /** Local list of cache keys whose last change the server has not acknowledged yet (W1-S6): re-applied at the next load instead of being replaced by the server value. */
 export const PREFERENCE_PENDING_KEY = "__pending";
+/** Local marker: the interim device-local values still to be imported for this user (the id), cleared after a successful load. */
+export const PREFERENCE_IMPORT_KEY = "__import";
 
 export function createMemoryPreferenceStore(initial: Record<string, unknown> = {}): PreferenceStore & { snapshot(): Record<string, unknown> } {
   const m = new Map<string, unknown>(Object.entries(initial));
@@ -62,4 +64,5 @@ export function clearWorkspacePreferences(store: PreferenceStore): void {
   for (const k of VIEW_PREFERENCE_KEYS) store.remove(k); // collapsed filters and hidden columns (W1-S3)
   store.remove(PREFERENCE_OWNER_KEY);
   store.remove(PREFERENCE_PENDING_KEY);
+  store.remove(PREFERENCE_IMPORT_KEY);
 }

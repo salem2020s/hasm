@@ -1,4 +1,4 @@
-import { PREFERENCE_KEYS, PREFERENCE_OWNER_KEY, PREFERENCE_PENDING_KEY, clearWorkspacePreferences, type PreferenceStore } from "./PreferenceStore";
+import { PREFERENCE_KEYS, PREFERENCE_OWNER_KEY, PREFERENCE_PENDING_KEY, PREFERENCE_IMPORT_KEY, clearWorkspacePreferences, type PreferenceStore } from "./PreferenceStore";
 import { VIEW_COLUMN_IDS, VIEW_FILTER_IDS, viewColumnKey, viewFilterKey } from "./ViewPreferences";
 
 /**
@@ -38,8 +38,8 @@ export interface PreferenceSync {
   /** Forgets the user and pending work WITHOUT touching any server row or the cache (the caller clears the cache). */
   detach(): void;
   /** Sends every pending change now (sign-out, window close). Never throws. */
-  /** Sends every pending change now. Resolves `true` only when the server acknowledged everything (nothing is pending any more), `false` when something could not be sent (refused, offline, session gate closed). */
-  flush(): Promise<boolean>;
+  /** Sends every pending change now. Resolves `true` only when the server acknowledged everything (nothing is pending any more), or, with `localKey`, that one key, `false` when something could not be sent (refused, offline, session gate closed). */
+  flush(localKey?: string): Promise<boolean>;
 }
 
 /** The store is a server-backed one (has the sync half). */
@@ -221,8 +221,13 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
   let loading: Promise<void> | null = null;
 
   // Unacknowledged local choices (W1-S6 review 2): the cache keys the user changed whose server write has not been confirmed. Kept in the device cache, so a reload does not lose them.
-  const pendingKeys = (): Set<string> => { const raw = local.get(PREFERENCE_PENDING_KEY); return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && BY_LOCAL.has(x)) : []); };
-  const writePending = (p: Set<string>) => { if (p.size === 0) local.remove(PREFERENCE_PENDING_KEY); else local.set(PREFERENCE_PENDING_KEY, [...p]); };
+  // The list belongs to ONE user ({uid, keys}): a list of anybody else is ignored, and only the attached user's changes are ever recorded.
+  const pendingKeys = (): Set<string> => {
+    const raw = local.get(PREFERENCE_PENDING_KEY) as { uid?: unknown; keys?: unknown } | undefined;
+    if (!raw || typeof raw !== "object" || raw.uid !== userId || !Array.isArray(raw.keys)) return new Set();
+    return new Set(raw.keys.filter((x): x is string => typeof x === "string" && BY_LOCAL.has(x)));
+  };
+  const writePending = (p: Set<string>) => { if (p.size === 0 || userId === null) local.remove(PREFERENCE_PENDING_KEY); else local.set(PREFERENCE_PENDING_KEY, { uid: userId, keys: [...p] }); };
   const addPending = (k: string) => { const p = pendingKeys(); if (!p.has(k)) { p.add(k); writePending(p); } };
   const ack = (s: Slot) => { if (s.dirty) return; const p = pendingKeys(); if (p.delete(s.mapping.localKey)) writePending(p); };
 
@@ -309,13 +314,20 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
     return had;
   }
 
-  function applyRows(rows: ServerPreference[], uid: string) {
+  /** The cache belongs to the attached user from here on: another user's values are wiped now (never visible, never imported, never written to this user's account); an unowned cache is the interim device-local one, to be imported once. */
+  function adopt(uid: string) {
     const owner = local.get(PREFERENCE_OWNER_KEY);
-    const unsent = pendingKeys();                                  // read before a wipe of another user's cache removes it
-    canImport = owner === undefined;                               // first adoption of interim device-local values
-    let changed = false;
-    if (typeof owner === "string" && owner !== uid) changed = wipeLocal();   // another user's cache on this device profile: never inherited, never imported
+    let had = false;
+    if (typeof owner === "string" && owner !== uid) had = wipeLocal();
+    else if (owner === undefined) local.set(PREFERENCE_IMPORT_KEY, uid);
     local.set(PREFERENCE_OWNER_KEY, uid);
+    if (had) notify();
+  }
+
+  function applyRows(rows: ServerPreference[], uid: string) {
+    const unsent = pendingKeys();                                  // the cache was adopted for this user at attach (another user's was wiped there)
+    canImport = local.get(PREFERENCE_IMPORT_KEY) === uid;          // interim device-local values of this device that were never adopted
+    let changed = false;
     const byId = new Map<string, ServerPreference>();
     for (const r of rows) if (!r.companyId) byId.set(slotOf(r.key, r.screen ?? undefined), r);   // company-scoped rows are not used by these keys
     for (const m of MAPPINGS) {
@@ -324,7 +336,7 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
       s.mirror = row && typeof row.revision === "number" && row.revision > 0 ? { revision: row.revision, doc: row.value } : undefined;
       if (row && s.mirror) {
         if (s.dirty) continue;                                       // the user changed it while loading: keep the local choice, written next with the loaded revision
-        if (unsent.has(m.localKey) && owner === uid) { s.dirty = true; continue; }   // a choice that never reached the server: re-applied with the loaded revision
+        if (unsent.has(m.localKey)) { s.dirty = true; continue; }   // a choice that never reached the server: re-applied with the loaded revision
         if (!isValidServerPreference(m.serverKey, row.value)) continue;   // malformed: ignored (the next local change overwrites it)
         const x = m.extract(row.value, local.get(m.localKey));
         if (!x) continue;
@@ -332,13 +344,14 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
         if ("set" in x) { if (!same(before, x.set)) { local.set(m.localKey, x.set); changed = true; } }
         else if (before !== undefined) { local.remove(m.localKey); changed = true; }
       } else if (local.get(m.localKey) !== undefined && !s.dirty) {
-        if (canImport || (unsent.has(m.localKey) && owner === uid)) { if (!m.needsUniverse) s.dirty = true; }     // one-time import of the interim device-local value (no server row yet)
+        if (canImport || unsent.has(m.localKey)) { if (canImport) addPending(m.localKey); if (!m.needsUniverse) s.dirty = true; }     // one-time import of the interim device-local value (no server row yet)
         else if (m === MAP_STATUS) {                                 // only the status flag of the layout is a server value; the device-local regions stay
           const cur = local.get(m.localKey);
           if (isObj(cur) && isObj(cur.status) && cur.status.visible === true) { local.set(m.localKey, { ...cur, status: { ...cur.status, visible: false } }); changed = true; }
         } else { local.remove(m.localKey); changed = true; }          // the row is gone (cleared on another device): the default applies, a stale cache never brings it back
       }
     }
+    local.remove(PREFERENCE_IMPORT_KEY);
     if (changed) notify();
   }
 
@@ -353,7 +366,12 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
       const m = BY_LOCAL.get(viewColumnKey(screen as never));
       if (!m || !active()) return;
       const s = slot(m);
-      if ((canImport || pendingKeys().has(m.localKey)) && !s.mirror && !s.dirty && local.get(m.localKey) !== undefined) { s.dirty = true; schedule(s); }   // lazy one-time import of a device-local choice
+      const pending = pendingKeys().has(m.localKey);
+      if (s.timer || s.running) return;
+      if (pending || (canImport && !s.mirror && !s.dirty && local.get(m.localKey) !== undefined)) {   // a choice that never reached the server (row or not) and the lazy one-time import
+        if (canImport && !pending) addPending(m.localKey);
+        s.dirty = true; schedule(s);
+      }
     },
     attach(t, uid) {
       if (status === "loading" && userId === uid && loading) return loading;   // the load in progress: callers wait for it (and then run their own follow-up)
@@ -361,19 +379,20 @@ export function createServerPreferenceStore(local: PreferenceStore, options: Ser
       stop("loading"); token++; slots.clear();
       const mine = token;
       transport = t; userId = uid;
+      adopt(uid);
       const p = load(t, uid, mine);
       loading = p;
       return p;
     },
     detach() { token++; stop("idle"); slots.clear(); transport = null; userId = null; loading = null; },
-    async flush() {
+    async flush(key) {
       if (!active()) return false;
       for (let i = 0; i < 3; i++) {
         const pending = [...slots.values()].filter((s) => s.dirty || s.running || s.timer);
         if (pending.length === 0) break;
         await Promise.all(pending.map((s) => { if (s.timer) { clearTimeout(s.timer); s.timer = undefined; } return s.dirty || s.running ? run(s).catch(() => undefined) : undefined; }));
       }
-      return active() && pendingKeys().size === 0;
+      return active() && (key === undefined ? pendingKeys().size === 0 : !pendingKeys().has(key));
     },
   };
 
