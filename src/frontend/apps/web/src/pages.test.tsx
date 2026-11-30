@@ -181,7 +181,10 @@ describe("currencies screen", () => {
     await go("#/company/currencies");
     expect(await screen.findByTestId("no-base")).toBeInTheDocument();
     expect(screen.getByTestId("trial-note")).toBeInTheDocument();
+    expect(screen.getByTestId("lock-note")).toHaveTextContent("مُطبَّق جزئياً");
+    expect(screen.getByTestId("lock-note")).toHaveTextContent("قيد يومية مُرحَّل أو معكوس");
     expect(screen.getByTestId("lock-note")).toHaveTextContent("لم تُنفَّذ");
+    expect(screen.getByTestId("lock-note")).not.toHaveTextContent("غير موجودة");
     await userEvent.selectOptions(screen.getByLabelText("اختر العملة الأساسية"), "SAR");
     await userEvent.click(screen.getByRole("button", { name: "تعيين كعملة أساسية" }));
     await waitFor(() => expect(setCurrency).toHaveBeenCalledWith("SAR", { enabled: true, isBase: true }, 0));
@@ -204,7 +207,9 @@ describe("currencies screen", () => {
     await userEvent.selectOptions(picker, "USD");
     await userEvent.click(screen.getByRole("button", { name: "تغيير العملة الأساسية" }));
     expect(setCurrency).not.toHaveBeenCalled();
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "تأكيد" }));
+    expect(within(await screen.findByRole("dialog")).getByText(/قيد يومية مُرحَّل أو معكوس/)).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("سيُمنع مستقبلاً");
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "تأكيد" }));
     await waitFor(() => expect(setCurrency).toHaveBeenCalledWith("USD", { enabled: true, isBase: true }, 0));
   });
 
