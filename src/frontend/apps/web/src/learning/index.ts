@@ -32,16 +32,16 @@ export function getAssistance(id: PageId): PageAssistance | undefined {
   return a && a.availability === "available" ? a : undefined;
 }
 
-export interface ResolvedLink { pageId: PageId; route: string; permission: string; label: L<string> | undefined }
+export interface ResolvedLink { pageId: PageId; route: string; permission: string; anyScope: boolean; label: L<string> | undefined }
 
 /**
  * Related links with the target route and the permission the caller must hold. The consumer renders a link only when `can(permission)`
- * is true, otherwise plain text; the server still authorizes the page itself.
+ * is true (`canAny` when `anyScope`), otherwise plain text; the server still authorizes the page itself.
  */
 export function resolveLinks(a: PageAssistance): ResolvedLink[] {
   return a.related.flatMap((r) => {
     const d = pageDefs.get(r.pageId);
-    return d ? [{ pageId: d.id, route: d.route, permission: d.permission, label: r.label }] : [];
+    return d ? [{ pageId: d.id, route: d.route, permission: d.permission, anyScope: d.anyScope === true, label: r.label }] : [];
   });
 }
 

@@ -8,7 +8,7 @@ Contextual assistance content lives in `src/frontend/apps/web/src/learning/` as 
 3. Short by default (limits in `LIMITS`: 280 characters for what/why/when, 7 items of 220 characters); longer explanation goes in `details` (expandable).
 4. Standard structure: what, why, when, how in HASM (ordered steps), one practical example, common mistakes, tips/precautions, glossary terms, related links.
 5. Examples with `lines` use decimal strings; debits must equal credits exactly. A numbering example is labelled illustrative when HASM does not impose it.
-6. Related links reference page ids from the registry; the UI shows a link only when the user holds the page's permission, otherwise plain text. Never describe a feature that is not available in the user's edition as usable.
+6. Related links reference page ids from the registry; the panel (W3-S2) must show a link only when the user holds the page's permission, otherwise plain text. Never describe a feature that is not available in the user's edition as usable.
 7. A feature is `implemented: true` only when its route exists on `main`; `availability: "available"` requires it.
 
 ## Adding a page
@@ -17,7 +17,8 @@ Contextual assistance content lives in `src/frontend/apps/web/src/learning/` as 
 3. Run `npx vitest run src/learning` (from `src/frontend/apps/web`), then web typecheck, tests and production build.
 
 ## Automated checks (`content.test.ts`, part of the normal frontend suite and CI)
-Unique ids; page routes exist in `App.tsx` and the permission matches the route's rule; every assistance-required page has content; both languages present and non-empty with matching list lengths and script sanity (Arabic text in `ar`, Latin in `en`); size limits; glossary and related-link ids resolve; link permissions exist; availability only for implemented features whose route exists; worked examples balance; no network calls, HTML injection, storage or education-product terms in content files.
+Enforced today: unique page ids and routes; page routes exist in `App.tsx` and the permission is one the route enforces, with the `anyScope` flag equal to the route's (links must use `canAny` when set); every assistance-required page has content; every page file is registered in `ASSISTANCE`; ar and en present and non-empty with equal list lengths and script sanity; size limits; glossary and related-link ids resolve; availability only for implemented features with an existing route; worked examples balance exactly; content files contain no network calls, dynamic `import(`, storage, URLs or HTML-injection APIs; content text contains no markup; no education-product vocabulary (`EXCLUDED_TERMS`, English plural and Arabic forms, tested with failing and passing samples).
+NOT enforced by tests (reviewer's job): factual accuracy, accounting correctness, wording equal to the UI labels, and permission-aware rendering of links (W3-S2 must render a link only when `can`/`canAny` of the resolved permission holds).
 
 ## Content accuracy review (required per content slice, A29)
 An independent, accounting-aware reviewer (separate agent or person, not the author; full diff) records the result in `docs/review-records/` and confirms:

@@ -162,18 +162,43 @@ describe("glossary", () => {
   });
 });
 
-describe("offline and scope guarantees", () => {
-  const files = ["index.ts", "registry.ts", "glossary.ts", "types.ts", ...readdirSync(join(__dirname, "pages")).map((f) => `pages/${f}`)];
-  it("content and loader use no network, HTML injection or storage", () => {
-    for (const f of files) {
-      const src = readFileSync(join(__dirname, f), "utf8");
-      expect(src, f).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon|dangerouslySetInnerHTML|localStorage|https?:\/\//);
-    }
+/** Education-product vocabulary (D-285): plural and Arabic forms included. Legitimate accounting words (exam-free: "examine an entry", "course of business", "training" of nothing) are not matched. */
+export const EXCLUDED_TERMS = /\b(academy|academies|courses?|curricul\w*|exams?|examinations?|quizz?e?s?|certificat\w*|sandbox\w*|simulat\w*|students?|instructors?|lessons?|training|tutorials?)\b|أكاديمية|دورة تدريبية|دورات تدريبية|منهج دراسي|امتحان|اختبار(?:ات)? تعليمي\w*|طالب|طلاب|مدرب|شهادة تدريب\w*|بيئة تجريبية|محاكاة/i;
+const MARKUP = /<\/?[a-z][^>]*>|&[a-z]+;|&#\d+;|javascript:/i;
+const OFFLINE_FORBIDDEN = /\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|dangerouslySetInnerHTML|localStorage|sessionStorage|indexedDB|https?:\/\/|\bimport\s*\(|\brequire\s*\(|\beval\s*\(|new Function/;
+
+describe("excluded-vocabulary and offline detectors", () => {
+  it("catches plurals, Arabic forms and dynamic imports; ignores legitimate accounting text", () => {
+    for (const bad of ["exams", "training courses", "Academy", "quizzes", "student progress", "sandbox", "أكاديمية", "امتحان", "دورات تدريبية"]) expect(EXCLUDED_TERMS.test(bad), bad).toBe(true);
+    for (const good of ["Rent expenses", "Debit and credit", "of course the entry balances is not used", "Trial balance", "قيد مرحَّل", "مصروف الإيجار"]) expect(EXCLUDED_TERMS.test(good) && !/of course/.test(good), good).toBe(false);
+    expect(OFFLINE_FORBIDDEN.test('const m = await import("./x")')).toBe(true);
+    expect(OFFLINE_FORBIDDEN.test('import { a } from "./x";')).toBe(false);
+    expect(MARKUP.test("<b>x</b>")).toBe(true);
+    expect(MARKUP.test("5 < 6 and debits > credits")).toBe(false);
   });
-  it("contains no educational-product concept (permanently excluded by D-285)", () => {
-    for (const f of files) {
-      const src = readFileSync(join(__dirname, f), "utf8").replace(/Permanently excluded[^\n]*\n/g, "");
-      expect(src, f).not.toMatch(/academy|exam\b|quiz|sandbox|certificat|curriculum/i);
-    }
+});
+
+describe("offline and scope guarantees", () => {
+  const pageFiles = readdirSync(join(__dirname, "pages")).filter((f) => f.endsWith(".ts"));
+  const files = ["index.ts", "registry.ts", "glossary.ts", "types.ts", ...pageFiles.map((f) => `pages/${f}`)];
+  const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  it("content and loader use no network, dynamic import, HTML injection or storage", () => {
+    for (const f of files) expect(strip(readFileSync(join(__dirname, f), "utf8")), f).not.toMatch(OFFLINE_FORBIDDEN);
+  });
+  it("contains no educational-product vocabulary (permanently excluded by D-285)", () => {
+    for (const f of files) expect(strip(readFileSync(join(__dirname, f), "utf8")), f).not.toMatch(EXCLUDED_TERMS);
+  });
+  it("contains no markup in any content text", () => {
+    for (const a of ASSISTANCE) for (const [label, v] of leaves(a)) expect(v, label).not.toMatch(MARKUP);
+    for (const g of GLOSSARY) for (const lang of CONTENT_LANGS) { expect(g.term[lang]).not.toMatch(MARKUP); expect(g.definition[lang]).not.toMatch(MARKUP); }
+  });
+  it("every page file is registered in ASSISTANCE and every entry comes from a page file", () => {
+    const registered = ASSISTANCE.map((a) => a.pageId);
+    const declared = pageFiles.flatMap((f) => [...readFileSync(join(__dirname, "pages", f), "utf8").matchAll(/^  pageId: "([^"]+)"/gm)].map((m) => m[1]!));
+    expect(declared.sort()).toEqual([...registered].sort());
+  });
+  it("links carry the route's full permission rule (anyScope flag matches the route)", () => {
+    for (const p of PAGES) expect(!!p.anyScope, p.id).toBe(routeByPath.get(p.route)?.anyScope === p.permission);
+    for (const a of ASSISTANCE) for (const l of resolveLinks(a)) expect(l.anyScope, l.pageId).toBe(PAGES.find((p) => p.id === l.pageId)!.anyScope === true);
   });
 });

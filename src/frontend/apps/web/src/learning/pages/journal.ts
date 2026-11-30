@@ -13,8 +13,8 @@ export const journalAssistance: PageAssistance = {
     en: "The journal entries screen: you record accounting transactions as debit and credit lines and follow their status through to posting.",
   },
   why: {
-    ar: "كل أثر محاسبي يدوي يُسجَّل هنا بقيد مزدوج متوازن، ومنه تُبنى دفاتر الأستاذ والتقارير.",
-    en: "Every manual accounting effect is recorded here as a balanced double entry, and the ledgers and reports are built from posted entries.",
+    ar: "تُسجَّل هنا القيود اليدوية بقيد مزدوج متوازن، وتُبنى دفاتر الأستاذ والتقارير من القيود المرحَّلة. بعض العمليات لها شاشاتها الخاصة، مثل سندات النقدية.",
+    en: "Manual entries are recorded here as balanced double entries, and the ledgers and reports are built from posted entries. Some transactions have their own screens, such as cash vouchers.",
   },
   when: {
     ar: "عند تسجيل عملية ليس لها شاشة مخصصة، أو عند تصحيح قيد مرحَّل بقيد عكسي أو قيد تسوية.",

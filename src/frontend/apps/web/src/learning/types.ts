@@ -35,6 +35,8 @@ export interface PageDef {
   route: string;
   /** Must equal the route's own permission rule: `permission`, `anyScope` or one entry of `anyOf`. Link visibility = can() on this id. */
   permission: string;
+  /** True when the route admits ANY grant of the permission (even for a single branch): the link check must use canAny, not can. */
+  anyScope?: boolean;
   /** When true a route that exists must have assistance content (the check fails otherwise). */
   assistanceRequired: boolean;
 }

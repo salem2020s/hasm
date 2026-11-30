@@ -23,13 +23,13 @@ export const chartOfAccountsAssistance: PageAssistance = {
   how: {
     ar: [
       "افتح الشجرة وابحث عن الحساب الأب المناسب.",
-      "أضف حساباً فرعياً تحته وأدخل الرمز والاسم؛ الرمز لا يتكرر.",
-      "استخدم حساب المجموعة لتنظيم الفروع، والحسابات الفعّالة غير المجموعات لتسجيل القيود.",
+      "أضف حساباً تحته وأدخل الاسم. الرمز: إن كان «تعيين الرمز تلقائياً» مفعّلاً في إعدادات الدليل يُولَّد من الحساب الرئيسي عند الحفظ، وإلا فأدخله يدوياً (لا يتكرر).",
+      "استخدم حساب «رئيسي (مجموعة)» لتنظيم الفروع، والحسابات «الفرعية (القابلة للترحيل)» النشطة لتسجيل القيود.",
     ],
     en: [
       "Open the tree and find the right parent account.",
-      "Add a child account under it and enter the code and the name; codes cannot repeat.",
-      "Use group accounts to organize branches of the tree and active non-group accounts to record entries.",
+      "Add an account under it and enter the name. Code: if \"Assign the code automatically\" is on in the chart settings it is generated from the parent when you save; otherwise type it manually (codes cannot repeat).",
+      "Use Group accounts to organize branches of the tree and active Postable accounts to record entries.",
     ],
   },
   example: {
@@ -65,10 +65,10 @@ export const chartOfAccountsAssistance: PageAssistance = {
   related: [{ pageId: "accounting.journal" }],
   details: {
     ar: [
-      "الحساب القابل للترحيل هو حساب فعّال وليس مجموعة. حسابات المجموعة تنظّم الشجرة وتجمع الحسابات الفرعية.",
+      "الحساب «الفرعي (القابل للترحيل)» هو حساب نشط وليس مجموعة. حسابات «رئيسي (مجموعة)» تنظّم الشجرة وتجمع الحسابات الفرعية.",
     ],
     en: [
-      "A postable account is an active account that is not a group. Group accounts organize the tree and gather their child accounts.",
+      "A Postable account is an active account that is not a group. Group accounts organize the tree and gather their child accounts.",
     ],
   },
 };

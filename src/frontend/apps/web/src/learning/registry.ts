@@ -2,7 +2,7 @@ import type { FeatureDef, PageDef } from "./types";
 
 /** Stable page ids -> route and permission. Verified against the real route table (App.tsx) by content.test.ts. */
 export const PAGES: readonly PageDef[] = [
-  { id: "accounting.journal", route: "/accounting/journal", permission: "company.journal.view", assistanceRequired: true },
+  { id: "accounting.journal", route: "/accounting/journal", permission: "company.journal.view", anyScope: true, assistanceRequired: true },
   { id: "company.chart-of-accounts", route: "/company/accounts", permission: "company.accounts.view", assistanceRequired: true },
 ];
 
