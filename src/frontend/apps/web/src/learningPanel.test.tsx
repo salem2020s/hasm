@@ -13,18 +13,31 @@ const withPerms = (...p: string[]) => signedIn({ selectCompany: vi.fn().mockReso
 async function enter(hash: string, client = withPerms("company.journal.view", "company.accounts.view")) {
   window.location.hash = hash;
   renderWs(client);
-  return screen.findByTestId("learning-toggle");
+  await screen.findByTestId("view-menu-button");
+  return toggle;
 }
+/** The Learning Mode entry of the View menu (D-286 follow-up): opens the menu, chooses the entry. State is read from the entry's aria-checked. */
+const toggle = async () => {
+  await userEvent.click(screen.getByTestId("view-menu-button"));
+  await userEvent.click(await screen.findByTestId("view-menu-learning"));
+};
+const learningOn = async () => {
+  await userEvent.click(screen.getByTestId("view-menu-button"));
+  const on = screen.getByTestId("view-menu-learning").getAttribute("aria-checked") === "true";
+  await userEvent.keyboard("{Escape}");
+  return on;
+};
 
 beforeEach(() => { localStorage.clear(); window.location.hash = ""; });
 
 describe("Learning panel (W3-S2)", () => {
   it("is hidden by default, opens from the toggle and shows the current page's content (Arabic RTL)", async () => {
-    const toggle = await enter("#/accounting/journal");
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await enter("#/accounting/journal");
+    expect(await learningOn()).toBe(false);
     expect(screen.queryByTestId("learning-panel")).toBeNull();
-    await userEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("learning-toggle")).toBeNull(); // the interim header button is gone
+    await toggle();
+    expect(await learningOn()).toBe(true);
     const panel = await screen.findByTestId("learning-panel");
     expect(panel).toHaveAttribute("data-page-id", "accounting.journal");
     expect(panel).toHaveAttribute("dir", "rtl");
@@ -35,29 +48,32 @@ describe("Learning panel (W3-S2)", () => {
   });
 
   it("follows the route automatically without closing", async () => {
-    const toggle = await enter("#/accounting/journal");
-    await userEvent.click(toggle);
+    await enter("#/accounting/journal");
+    await toggle();
     await screen.findByTestId("learning-panel");
     window.location.hash = "#/company/accounts";
     await waitFor(() => expect(screen.getByTestId("learning-panel")).toHaveAttribute("data-page-id", "company.chart-of-accounts"));
     window.location.hash = "#/company/currencies";
     await waitFor(() => expect(screen.getByTestId("learning-empty")).toBeInTheDocument());
-    expect(screen.getByTestId("learning-toggle")).toHaveAttribute("aria-pressed", "true");
+    expect(await learningOn()).toBe(true);
   });
 
   it("switches content language instantly without reload", async () => {
-    await userEvent.click(await enter("#/accounting/journal"));
+    await enter("#/accounting/journal");
+    await toggle();
     await screen.findByTestId("learning-panel");
     await userEvent.click(screen.getByRole("button", { name: /English|EN/ }));
     const panel = await screen.findByTestId("learning-panel");
     await waitFor(() => expect(panel).toHaveAttribute("dir", "ltr"));
     expect(within(panel).getByTestId("learning-what")).toHaveTextContent("The journal entries screen");
-    expect(screen.getByTestId("learning-toggle")).toHaveTextContent("Learning Mode");
+    await userEvent.click(screen.getByTestId("view-menu-button"));
+    expect(screen.getByTestId("view-menu-learning")).toHaveTextContent("Learning Mode");
+    await userEvent.keyboard("{Escape}");
   });
 
   it("renders related links only when the user holds the target permission", async () => {
-    const t1 = await enter("#/accounting/journal", withPerms("company.journal.view", "company.accounts.view"));
-    await userEvent.click(t1);
+    await enter("#/accounting/journal", withPerms("company.journal.view", "company.accounts.view"));
+    await toggle();
     const panel = await screen.findByTestId("learning-panel");
     const link = within(panel).getByTestId("learning-link-company.chart-of-accounts");
     expect(link).toHaveAttribute("href", "#/company/accounts");
@@ -66,21 +82,23 @@ describe("Learning panel (W3-S2)", () => {
   });
 
   it("shows plain text instead of a link without the target permission", async () => {
-    await userEvent.click(await enter("#/accounting/journal", withPerms("company.journal.view")));
+    await enter("#/accounting/journal", withPerms("company.journal.view"));
+    await toggle();
     const panel = await screen.findByTestId("learning-panel");
     expect(within(panel).queryByTestId("learning-link-company.chart-of-accounts")).toBeNull();
     expect(within(panel).queryByTestId("learning-nolink-company.chart-of-accounts")).not.toBeNull();
   });
 
   it("can be collapsed and closed with the region controls", async () => {
-    await userEvent.click(await enter("#/accounting/journal"));
+    await enter("#/accounting/journal");
+    await toggle();
     await screen.findByTestId("learning-panel");
     await userEvent.click(screen.getByTestId("workspace-collapse-secondary"));
     expect(screen.getByTestId("workspace-secondary")).toHaveClass("is-collapsed");
     await userEvent.click(screen.getByTestId("workspace-collapse-secondary"));
     await userEvent.click(screen.getByTestId("workspace-close-secondary"));
     expect(screen.queryByTestId("workspace-secondary")).toBeNull();
-    expect(screen.getByTestId("learning-toggle")).toHaveAttribute("aria-pressed", "false");
+    expect(await learningOn()).toBe(false);
   });
 
   it("keeps typed input on a page with content while the panel opens, switches language and closes", async () => {
@@ -90,24 +108,24 @@ describe("Learning panel (W3-S2)", () => {
       listBranches: vi.fn().mockResolvedValue({ branches: [{ id: "b1", code: "MAIN", nameAr: "الرئيسي", nameEn: "Main", isActive: true, isMain: true }], limit: null, everCreated: null, can: { create: false, activate: false, designate: false, update: [] } }),
       listAllocatableCostCenters: vi.fn().mockResolvedValue({ costCenters: [] }),
     }, [...ALL_PERMISSIONS, "company.accounts.view", "company.journal.view", "company.costcenters.view"]);
-    const toggle = await enter("#/accounting/journal", client);
+    await enter("#/accounting/journal", client);
     await userEvent.click(await screen.findByRole("button", { name: catalog.ar["jrn.new"]! }));
     await screen.findByTestId("jrn-lines");
     const input = screen.getAllByLabelText(catalog.ar["jrn.debit"]!)[0] as HTMLInputElement;
     await userEvent.type(input, "125");
-    await userEvent.click(toggle);
+    await toggle();
     await screen.findByTestId("learning-what");
     await userEvent.click(screen.getByRole("button", { name: /English|EN/ }));
     await waitFor(() => expect(screen.getByTestId("learning-panel")).toHaveAttribute("dir", "ltr"));
-    await userEvent.click(toggle);
+    await toggle();
     expect(input).toHaveValue("125");
   });
 
-  it("without a workspace provider the app renders and has no Learning toggle", async () => {
+  it("without a workspace provider the app renders and has no View menu", async () => {
     const { renderApp } = await import("./test-utils");
     window.location.hash = "#/accounting/journal";
     renderApp(withPerms("company.journal.view"));
     await screen.findByTestId("company-name");
-    expect(screen.queryByTestId("learning-toggle")).toBeNull();
+    expect(screen.queryByTestId("view-menu-button")).toBeNull();
   });
 });

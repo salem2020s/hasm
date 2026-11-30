@@ -104,12 +104,13 @@ export function WorkspaceFrame({ narrow, topbar, children }: FrameProps) {
   const opener = useRef<HTMLElement | null>(null);
 
   const layout = ws?.layout;
-  const drawer: WorkspaceRegionName | undefined = narrow && layout
+  const focus = ws?.focusMode === true; // Focus Mode hides the optional regions without touching their state
+  const drawer: WorkspaceRegionName | undefined = narrow && layout && !focus
     ? (ws!.order.find((n) => n !== "status" && layout[n].visible) ?? (["secondary", "bottom"] as const).find((n) => layout[n].visible))
     : undefined;
-  const showSecondary = !!layout && layout.secondary.visible && (narrow ? drawer === "secondary" : true);
-  const showBottom = !!layout && layout.bottom.visible && (narrow ? drawer === "bottom" : true);
-  const showStatus = !!layout && layout.status.visible;
+  const showSecondary = !focus && !!layout && layout.secondary.visible && (narrow ? drawer === "secondary" : true);
+  const showBottom = !focus && !!layout && layout.bottom.visible && (narrow ? drawer === "bottom" : true);
+  const showStatus = !focus && !!layout && layout.status.visible;
   const active = showSecondary || showBottom || showStatus;
 
   // Drawer focus management: move focus into the sheet when it opens, give it back to the previous element when it closes.
@@ -208,7 +209,7 @@ export function WorkspaceFrame({ narrow, topbar, children }: FrameProps) {
   return (
     <>
       {topbar(modal)}
-      <div className={active ? "workspace has-regions" : "workspace"} data-testid="workspace">
+      <div className={active ? "workspace has-regions" : "workspace"} data-testid="workspace" data-focus-mode={focus || undefined}>
         <div className="workspace-row">
           <div className="workspace-main" inert={modal}>{children}</div>
           {showSecondary && region("secondary")}

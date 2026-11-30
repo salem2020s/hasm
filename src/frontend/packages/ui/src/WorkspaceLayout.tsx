@@ -1,3 +1,4 @@
+import { PREFERENCE_KEYS, type PreferenceStore } from "./PreferenceStore";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 /**
@@ -68,7 +69,14 @@ export interface WorkspaceActions {
   collapse(name: WorkspaceRegionName): void;
   expand(name: WorkspaceRegionName): void;
   setSize(name: WorkspaceRegionName, size: number): void;
-  /** Reset one region (or all) to the default: hidden, expanded, initial size. */
+  /**
+   * Focus Mode (W1-S2): temporarily hides the optional chrome (navigation sidebar, secondary and bottom regions, status bar) WITHOUT changing the
+   * layout state, so turning it off restores exactly the previous layout. The top bar (company, user, View menu), the page content and every
+   * validation message, total, approval state, security notice and Save/Cancel are never hidden by it.
+   */
+  setFocusMode(on: boolean): void;
+  toggleFocusMode(): void;
+  /** Reset one region (or all) to the default: hidden, expanded, initial size. Resetting all also turns Focus Mode off. */
   reset(name?: WorkspaceRegionName): void;
   /**
    * Registers content for a region. Registrants form a stack per region: the most recent one is shown and, when it is removed, the previous one is
@@ -79,16 +87,29 @@ export interface WorkspaceActions {
   beginResize(): void;
   endResize(): void;
 }
-export interface WorkspaceApi extends WorkspaceActions { layout: WorkspaceLayoutState }
+export interface WorkspaceApi extends WorkspaceActions { layout: WorkspaceLayoutState; focusMode: boolean }
 
 const ActionsCtx = createContext<WorkspaceActions | null>(null);
-const LayoutCtx = createContext<{ layout: WorkspaceLayoutState; order: WorkspaceRegionName[] } | null>(null);
+const LayoutCtx = createContext<{ layout: WorkspaceLayoutState; order: WorkspaceRegionName[]; focusMode: boolean } | null>(null);
 const SpecsCtx = createContext<Specs>({});
 
-export function WorkspaceLayoutProvider({ storage, children }: { storage?: WorkspaceLayoutStorage; children: ReactNode }) {
+/** Adapts a `PreferenceStore` to the layout persistence seam. The stored value is validated by `sanitize` on load (never trusted). */
+export function preferenceLayoutStorage(store: PreferenceStore): WorkspaceLayoutStorage {
+  return { load: () => store.get(PREFERENCE_KEYS.workspaceLayout) as ReturnType<WorkspaceLayoutStorage["load"]>, save: (s) => store.set(PREFERENCE_KEYS.workspaceLayout, s) };
+}
+
+/** `preferences` persists the layout flags and Focus Mode; `storage` (layout only) is the lower-level seam and wins for the layout when both are given. */
+export function WorkspaceLayoutProvider({ storage, preferences, children }: { storage?: WorkspaceLayoutStorage; preferences?: PreferenceStore; children: ReactNode }) {
+  const layoutStorage = storage ?? (preferences ? preferenceLayoutStorage(preferences) : undefined);
   const [layout, setLayout] = useState<WorkspaceLayoutState>(() => {
-    try { return sanitize(storage?.load()); } catch { return defaultWorkspaceLayout(); }
+    try { return sanitize(layoutStorage?.load()); } catch { return defaultWorkspaceLayout(); }
   });
+  const [focusMode, setFocus] = useState<boolean>(() => { try { return preferences?.get(PREFERENCE_KEYS.workspaceFocus) === true; } catch { return false; } });
+  const focusRef = useRef(focusMode);
+  focusRef.current = focusMode;
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
+  useEffect(() => { try { if (focusMode) preferencesRef.current?.set(PREFERENCE_KEYS.workspaceFocus, true); else preferencesRef.current?.remove(PREFERENCE_KEYS.workspaceFocus); } catch { /* best effort */ } }, [focusMode]);
   /** Most recently shown first: on narrow screens only the latest of secondary/bottom is the open drawer. */
   const [order, setOrder] = useState<WorkspaceRegionName[]>([]);
   const [stacks, setStacks] = useState<Partial<Record<WorkspaceRegionName, { id: number; spec: RegionSpec }[]>>>({});
@@ -99,8 +120,8 @@ export function WorkspaceLayoutProvider({ storage, children }: { storage?: Works
     for (const n of ["secondary", "bottom", "status"] as const) { const st = stacks[n]; if (st && st.length) out[n] = st[st.length - 1]!.spec; }
     return out;
   }, [stacks]);
-  const storageRef = useRef(storage);
-  storageRef.current = storage;
+  const storageRef = useRef(layoutStorage);
+  storageRef.current = layoutStorage;
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
 
@@ -121,7 +142,10 @@ export function WorkspaceLayoutProvider({ storage, children }: { storage?: Works
       collapse: (n) => { if (n !== "status") patch(n, { collapsed: true }); },
       expand: (n) => patch(n, { collapsed: false }),
       setSize: (n, size) => { if (n !== "status") patch(n, { size: clampRegionSize(n, size) }); },
+      setFocusMode: (on) => setFocus(on === true),
+      toggleFocusMode: () => setFocus(!focusRef.current),
       reset: (n) => {
+        if (!n) setFocus(false);
         const d = defaultWorkspaceLayout();
         setLayout((l) => (n ? { ...l, [n]: d[n] } : d));
         setOrder((o) => (n ? o.filter((x) => x !== n) : []));
@@ -139,7 +163,7 @@ export function WorkspaceLayoutProvider({ storage, children }: { storage?: Works
     };
   }, [patch, persist]);
 
-  const layoutValue = useMemo(() => ({ layout, order }), [layout, order]);
+  const layoutValue = useMemo(() => ({ layout, order, focusMode }), [layout, order, focusMode]);
   return (
     <ActionsCtx.Provider value={actions}>
       <LayoutCtx.Provider value={layoutValue}>
@@ -153,7 +177,7 @@ export function WorkspaceLayoutProvider({ storage, children }: { storage?: Works
 export function useWorkspace(): WorkspaceApi {
   const a = useContext(ActionsCtx), l = useContext(LayoutCtx);
   if (!a || !l) throw new Error("useWorkspace must be used inside WorkspaceLayoutProvider");
-  return useMemo(() => ({ ...a, layout: l.layout }), [a, l.layout]);
+  return useMemo(() => ({ ...a, layout: l.layout, focusMode: l.focusMode }), [a, l.layout, l.focusMode]);
 }
 
 /** Registers `content` for a region while the calling component is mounted. It does not show the region (use `useWorkspace().show`). */
@@ -175,5 +199,5 @@ export function useWorkspaceRegion(name: WorkspaceRegionName, spec: RegionSpec):
 /** Internal: used by AppShell. Null when no provider is present, so the shell works without a workspace layout. */
 export function useWorkspaceInternal() {
   const a = useContext(ActionsCtx), l = useContext(LayoutCtx), specs = useContext(SpecsCtx);
-  return a && l ? { actions: a, layout: l.layout, order: l.order, specs } : null;
+  return a && l ? { actions: a, layout: l.layout, order: l.order, focusMode: l.focusMode, specs } : null;
 }
