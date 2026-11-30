@@ -440,7 +440,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .learning-example { inline-size: 100%; border-collapse: collapse; margin-block-end: var(--space-2); }
 .learning-example th, .learning-example td { border: 1px solid var(--color-border); padding: var(--space-1); text-align: start; }
 .learning-details { margin-block-start: var(--space-3); }
-.learning-empty, .learning-note { color: inherit; }
+.learning-empty, .learning-note { color: var(--color-text-muted, inherit); }
 
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */

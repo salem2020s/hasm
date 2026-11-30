@@ -56,7 +56,6 @@ test.describe("Learning panel (real layout)", () => {
     const debit = page.getByLabel(E("jrn.debit")).first();
     await debit.fill("125.5");
 
-
     // Instant language switch: panel text and direction change, the typed input is untouched.
     await page.getByRole("button", { name: "العربية" }).click();
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
