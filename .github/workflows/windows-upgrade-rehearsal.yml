@@ -8,6 +8,9 @@ name: Windows upgrade rehearsal
 # Flow: install the OLD package (a previous "Windows test package" run) with its own setup-test-environment.ps1, create representative data through the real API (company profile, base currency SYP,
 # chart of accounts, fiscal year, one posted journal), run upgrade-hasm.ps1 -Preflight (must change nothing) and -Upgrade non-interactively with the NEW package, verify that data, keys, credentials and
 # audit checkpoints are preserved and the API/audit are healthy, then -Rollback (binaries) and -Rollback -RestoreDatabases (typed confirmation) and verify the old state again.
+# NOT COVERED by this rehearsal (stated again in the result file): the owner's real elevated flow. The hosted runner is an Administrator account and the helper's elevated -Upgrade/-Rollback
+# normally STOP with exit 5/6 'api-start-deferred' and expect -StartApi from a NON-elevated shell; this rehearsal passes -AllowElevatedApi so the elevated helper starts the API itself, hence the
+# deferred path, -StartApi (non-elevated token, key-hashes.json, post-rollback readiness skip) and the exit codes 5/6 of that path are NOT RUN here.
 # The upgrade scripts exercised are those of the workflow commit (this checkout), not the ones inside either package; this is recorded in the result file.
 # Dispatch: gh workflow run windows-upgrade-rehearsal.yml --ref <branch> -f old_package_run_id=<older Windows test package run> -f new_package_run_id=<newer Windows test package run>
 
@@ -76,6 +79,7 @@ jobs:
             'HASM Windows UPGRADE REHEARSAL (INTERNAL, HOSTED windows-latest runner, NOT the owner VM, NOT a release).',
             'Differences from the owner environment: runner PostgreSQL version (below) instead of 18.6, port 5433 without TLS instead of 55432, install dir under the runner temp directory,',
             'API started by the helper from a generated environment script, runner is not a clean Windows 11 VM. Only steps marked PASS ran and passed.',
+            'NOT COVERED: this run passes -AllowElevatedApi (the runner is an Administrator and the API is started by the elevated helper). The owner flow -Upgrade/-Rollback -> exit 5/6 api-start-deferred -> -StartApi from a NON-elevated shell is NOT RUN here.',
             "workflow commit (upgrade scripts exercised): $env:GITHUB_SHA",
             "OLD package run $env:OLD_RUN_ID (commit $($info['OLD']))   NEW package run $env:NEW_RUN_ID (commit $($info['NEW']))",
             'No secrets are recorded in this file.', '')
@@ -232,6 +236,29 @@ jobs:
             Rec 'upgrade-hasm.ps1 -Preflight exit 0; installation file hashes identical before/after; no backup folder created' 'PASS'
             $global:LASTEXITCODE = 0
           } catch { Rec 'upgrade-hasm.ps1 -Preflight' 'FAIL' $_.Exception.Message; if (Test-Path $log) { Get-Content $log -Tail 40 | ForEach-Object { Write-Host $_ } }; exit 1 }
+      - name: Negative Preflight cases (a refusal must exit 2 with its message, never crash with 1)
+        timeout-minutes: 10
+        run: |
+          . (Join-Path $env:REH_OUT 'rec.ps1')
+          function Run-Pre([string]$Name, [string[]]$More) {
+            $log = Join-Path $env:REH_OUT "$Name.out.log"; $err = Join-Path $env:REH_OUT "$Name.err.log"
+            $a = @('-NoProfile', '-File', (Q (Join-Path $PWD 'scripts\windows-preview\upgrade-hasm.ps1')), '-Preflight', '-NonInteractive', '-PackageRoot', (Q (Join-Path $env:RUNNER_TEMP 'new-package')), '-InstallDir', (Q $env:INSTALL_DIR), '-WorkDir', (Q $env:WORK_DIR),
+              '-BackupRoot', (Q $env:BK_ROOT), '-PgBinDir', (Q $env:PG_BIN)) + $More
+            $p = Start-Process -FilePath pwsh -ArgumentList $a -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
+            if (-not $p.WaitForExit(300000)) { $p.Kill(); throw "$Name did not finish within 5 minutes" }
+            return @{ Code = $p.ExitCode; Out = (Get-Content $log -Raw) }
+          }
+          try {
+            $r = Run-Pre 'neg-port-5432' @('-PgAdminUser', 'hasm_createdb', '-PgPort', '5432')
+            if ($r.Code -ne 2) { throw "-Preflight -PgPort 5432 exited $($r.Code), expected 2" }
+            if ($r.Out -notmatch 'port 5432 is refused') { throw 'the port-5432 refusal message is missing' }
+            Rec '-Preflight -PgPort 5432 is refused: exit 2 with the refusal message (no crash, nothing connected)' 'PASS'
+            $r = Run-Pre 'neg-no-admin-user' @()
+            if ($r.Code -ne 2) { throw "-Preflight without an administrator account exited $($r.Code), expected 2" }
+            if ($r.Out -notmatch 'PostgreSQL administrator account') { throw 'the missing-administrator message is missing' }
+            Rec '-Preflight without -PgAdminUser (none in the configuration) exits 2 with its message' 'PASS'
+            $global:LASTEXITCODE = 0
+          } catch { Rec 'negative Preflight cases' 'FAIL' $_.Exception.Message; exit 1 }
       - name: upgrade-hasm.ps1 -Upgrade -Force (non-interactive, NEW package)
         timeout-minutes: 25
         run: |
@@ -343,7 +370,8 @@ jobs:
           if (-not (Test-Path (Join-Path $env:REH_OUT 'rec.ps1'))) { Set-Content (Join-Path $env:REH_OUT 'rec.ps1') '$script:ResultFile = Join-Path $env:REH_OUT ''UPGRADE-REHEARSAL-RESULT.txt''; function Rec([string]$Step, [string]$Status, [string]$Detail = '''') { $l = "[$Status] $Step $Detail".TrimEnd(); Add-Content -LiteralPath $script:ResultFile -Encoding utf8 -Value $l; Write-Host $l }' }
           . (Join-Path $env:REH_OUT 'rec.ps1')
           $done = Get-Content $script:ResultFile -Raw
-          foreach ($s in 'package SHA256SUMS (old)', 'package SHA256SUMS (new)', 'unit tests of the upgrade helpers', 'OLD backend extracted', 'OLD installation: setup-test-environment', 'representative data created', 'upgrade-hasm.ps1 -Preflight', 'upgrade-hasm.ps1 -Upgrade', 'state file records', 'transcript upgrade.log', 'audit keys, encryption keys', 'audit checkpoint files', 'old folders kept', 'CORS converted', 'upgraded API answers the CORS preflight', 'same company, same posted journal', '-Rollback restores the OLD binaries', 'WRONG typed confirmation', '-Rollback -RestoreDatabases (typed confirmation) exit 0', 'after rollback the OLD API') {
+          Rec 'owner flow: elevated -Upgrade/-Rollback exit 5/6 api-start-deferred, then -StartApi from a NON-elevated shell' 'NOT RUN' 'this rehearsal passes -AllowElevatedApi; the deferred path and -StartApi are NOT COVERED'
+          foreach ($s in 'package SHA256SUMS (old)', 'package SHA256SUMS (new)', 'unit tests of the upgrade helpers', 'OLD backend extracted', 'OLD installation: setup-test-environment', 'representative data created', 'upgrade-hasm.ps1 -Preflight', '-Preflight -PgPort 5432 is refused', '-Preflight without -PgAdminUser', 'upgrade-hasm.ps1 -Upgrade', 'state file records', 'transcript upgrade.log', 'audit keys, encryption keys', 'audit checkpoint files', 'old folders kept', 'CORS converted', 'upgraded API answers the CORS preflight', 'same company, same posted journal', '-Rollback restores the OLD binaries', 'WRONG typed confirmation', '-Rollback -RestoreDatabases (typed confirmation) exit 0', 'after rollback the OLD API') {
             if ($done -notmatch [regex]::Escape($s)) { Rec $s 'NOT RUN' 'an earlier step failed' }
           }
           Get-Content $script:ResultFile | ForEach-Object { Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY -Value $_ }

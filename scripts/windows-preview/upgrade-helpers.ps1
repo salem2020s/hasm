@@ -502,3 +502,16 @@ function Get-TextEncodingObject([string]$Name) {
     default { return (New-Object System.Text.UTF8Encoding($false)) }
   }
 }
+
+
+# The -StartApi command printed after a deferred API start: every non-empty (and non-zero) non-secret value of the named parameters, single-quoted with embedded apostrophes doubled.
+function Format-StartApiCommand([string[]]$Names, [hashtable]$Values) {
+  $c = '.\upgrade-hasm.ps1 -StartApi'
+  foreach ($n in $Names) {
+    if (-not $Values.ContainsKey($n)) { continue }
+    $v = [string]$Values[$n]
+    if ([string]::IsNullOrEmpty($v) -or $v -eq '0') { continue }
+    $c += ' -' + $n + " '" + $v.Replace("'", "''") + "'"
+  }
+  return $c
+}

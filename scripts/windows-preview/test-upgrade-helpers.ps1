@@ -367,5 +367,38 @@ while ($queue.Count -gt 0) {
 Expect 'Preflight call graph reaches no mutating command and runs only read-only tools' ($hits -join '; ') ''
 ExpectTrue 'Preflight call graph is non-trivial (analysis really ran)' ($seen.Count -ge 15 -and $checkedCalls -ge 5)
 
+# ---- every $script: variable the script uses has a script-level initialisation (strict mode: reading an unset variable throws; a check that stops early must not crash the next one)
+$topInit = @{}
+$usedScript = @{}
+foreach ($v in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true)) {
+  $u = $v.VariablePath.UserPath
+  if ($u -notlike 'script:*') { continue }
+  $nm = $u.Substring(7).ToLowerInvariant()
+  $usedScript[$nm] = $true
+  $isTopAssignment = ($v.Parent -is [System.Management.Automation.Language.AssignmentStatementAst] -and $v.Parent.Left -eq $v)
+  if ($isTopAssignment) {
+    $inFn = $false; $up = $v.Parent
+    while ($null -ne $up) { if ($up -is [System.Management.Automation.Language.FunctionDefinitionAst]) { $inFn = $true; break }; $up = $up.Parent }
+    if (-not $inFn) { $topInit[$nm] = $true }
+  }
+}
+$uninit = @($usedScript.Keys | Where-Object { -not $topInit.ContainsKey($_) } | Sort-Object)
+Expect 'every $script: variable is initialised at script level' ($uninit -join ',') ''
+ExpectTrue 'the script-variable analysis really ran' ($usedScript.Count -ge 20 -and $topInit.ContainsKey('liveadminuser') -and $topInit.ContainsKey('liveroleadminuser'))
+
+# ---- the printed -StartApi command carries every parameter that mode needs
+$sa = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$script:StartApiParameterNames' }, $true)
+Expect 'StartApiParameterNames is defined once' (@($sa).Count) 1
+$saNames = @($sa[0].Right.FindAll({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true) | ForEach-Object { $_.Value })
+foreach ($req in 'BackupDir', 'InstallDir', 'PgAdminUser', 'PgRoleAdminUser', 'PgBinDir', 'CaCertPath', 'PgRootCertPath', 'ApiUrl', 'PgHost', 'PgPort', 'WorkDir', 'ConfigFile') { ExpectTrue "StartApi command parameter list names $req" ($saNames -contains $req) }
+foreach ($nm in $saNames) { ExpectTrue "StartApi command parameter -$nm is a real script parameter" ($paramNames -contains $nm) }
+$vals = @{}; foreach ($nm in $saNames) { $vals[$nm] = "v-$nm" }
+$cmd = Format-StartApiCommand $saNames $vals
+ExpectTrue 'StartApi command starts with the mode' ($cmd.StartsWith('.\upgrade-hasm.ps1 -StartApi'))
+foreach ($nm in $saNames) { ExpectTrue "StartApi command contains -$nm" ($cmd.Contains(" -$nm 'v-$nm'")) }
+Expect 'StartApi command skips empty and zero values' (Format-StartApiCommand @('A', 'B', 'C') @{ A = ''; B = 0; C = 'x' }) ".\upgrade-hasm.ps1 -StartApi -C 'x'"
+Expect 'StartApi command doubles apostrophes' (Format-StartApiCommand @('A') @{ A = "C:\o'k" }) ".\upgrade-hasm.ps1 -StartApi -A 'C:\o''k'"
+Expect 'StartApi command ignores a missing key' (Format-StartApiCommand @('A') @{}) '.\upgrade-hasm.ps1 -StartApi'
+
 if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Host "[FAIL] $_" }; throw "upgrade helpers: $($bad.Count) of $($script:count) assertion(s) wrong" }
 Write-Host "[PASS] upgrade helpers: all $($script:count) assertions as expected"

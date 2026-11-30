@@ -13,6 +13,8 @@
     -Rollback   restores the old binaries (and the launch configuration) from -BackupDir. Databases are restored ONLY with -RestoreDatabases AND the typed confirmation of every database name.
 
   Never done by this tool: key generation, audit baseline/anchor, user/company/admin creation, --rotate-credential, dropping a database, regenerating certificates, any action on port 5432.
+  EXIT 5 / 6 'DEFERRED' (the normal result from an elevated shell): when upgrade-state.json (in the backup folder) lists the step 'api-start-deferred' (or 'rollback:api-start-deferred'), the files and
+  databases are done and ONLY the API start is pending: run the printed -StartApi command from a NON-elevated shell. The same code without that step means a real failure of verification or rollback.
   The API must not run with an Administrator token (the original setup started it unelevated). -Upgrade and -Rollback need an elevated shell for icacls/robocopy, so when the shell is
   elevated they finish the files/databases, record the step 'api-start-deferred' and exit (5 for -Upgrade, 6 for -Rollback) printing the exact -StartApi command to run from a non-elevated shell.
   -AllowElevatedApi is the explicit risk acceptance that starts it from the elevated shell (used by the hosted rehearsal only).
@@ -98,6 +100,7 @@ $script:ServiceName = $null
 $script:ApiBase = $null
 $script:AclTargets = @()
 $script:Cors = $null
+$script:StartApiParameterNames = @('BackupDir', 'InstallDir', 'PgAdminUser', 'PgRoleAdminUser', 'PgBinDir', 'CaCertPath', 'PgRootCertPath', 'ApiUrl', 'PgHost', 'PgPort', 'WorkDir', 'ConfigFile')
 
 function Write-Log([string]$Message, [string]$Level = 'INFO') {
   $line = '[{0}] [{1}] {2}' -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'), $Level, (Hide-Secrets $Message $script:Secrets.ToArray())
@@ -294,6 +297,7 @@ function Get-RuntimePassword {
 
 # ---- PostgreSQL ---------------------------------------------------------------------------------------------------------------------------------------------------------
 $script:LiveHost = 'localhost'; $script:LivePort = 55432
+$script:LiveAdminUser = $null; $script:LiveRoleAdminUser = $null   # set by Test-DatabaseSettings; read by later checks even when it stopped early (strict mode)
 $script:PgDir = $null
 $script:SslMode = 'verify-full'
 function Find-PgBin {
@@ -745,11 +749,11 @@ function Invoke-Backup([string]$Bk) {
   Write-Log "backup manifest SHA256SUMS.txt written and re-verified ($($chk.Entries.Count) files)"
 }
 
-function Get-TableCounts([string]$Port, [string]$User, [string]$Pw, [string]$Db, [bool]$Throwaway) {
+function Get-TableCounts([string]$HostName, [string]$Port, [string]$User, [string]$Pw, [string]$Db, [bool]$Throwaway) {
   $sql = "SELECT table_schema || '.' || table_name || '=' || (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema') AND table_type = 'BASE TABLE' ORDER BY 1"
   $e = @{ PGSSLMODE = $(if ($Throwaway) { 'disable' } else { $script:SslMode }); PGPASSWORD = $Pw; PGCONNECT_TIMEOUT = '10' }
   if (-not $Throwaway -and $PgRootCertPath) { $e['PGSSLROOTCERT'] = $PgRootCertPath }
-  $r = Invoke-External (Join-Path $script:PgDir 'psql.exe') @('-h', 'localhost', '-p', $Port, '-U', $User, '-d', $Db, '-At', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-c', $sql) $e $null 600
+  $r = Invoke-External (Join-Path $script:PgDir 'psql.exe') @('-h', $HostName, '-p', $Port, '-U', $User, '-d', $Db, '-At', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-c', $sql) $e $null 600
   if ($r.Exit -ne 0) { return $null }
   return @($r.Out -split "`r?`n" | Where-Object { $_ -ne '' })
 }
@@ -792,8 +796,8 @@ function Invoke-ThrowawayRestore([string]$Bk) {
       $jr = @(& $tpsql $d 'SELECT version, name FROM migration_journal ORDER BY version')
       $live = @($script:JournalBefore[$d].Rows)
       if (($jr -join "`n") -cne ($live -join "`n")) { throw "restored migration journal of '$d' differs from the live database" }
-      $tc = Get-TableCounts $tport $tuser $tpw $d $true
-      $lc = Get-TableCounts "$($script:LivePort)" $script:LiveAdminUser (Get-AdminPassword) $d $false
+      $tc = Get-TableCounts 'localhost' $tport $tuser $tpw $d $true
+      $lc = Get-TableCounts $script:LiveHost "$($script:LivePort)" $script:LiveAdminUser (Get-AdminPassword) $d $false
       if ($null -eq $tc -or $null -eq $lc) { throw "the row counts of '$d' could not be read on the live or the restored database; the restore is NOT verified (mandatory)" }
       elseif (($tc -join "`n") -cne ($lc -join "`n")) { throw "restored table row counts of '$d' differ from the live database" }
       else { Write-Log "restore verification of '$d': journal ($($jr.Count) rows) and row counts of $($tc.Count) tables identical" }
@@ -944,10 +948,10 @@ function Test-PostUpgrade([string]$AdminExe, [hashtable]$KeyHashesBefore, [bool]
 
 function Test-MayStartApi { return ((-not (Test-Elevated)) -or [bool]$AllowElevatedApi) }
 function Get-StartApiInstruction([string]$Bk) {
-  $a = ".\upgrade-hasm.ps1 -StartApi -BackupDir '$Bk' -InstallDir '$InstallDir' -PgAdminUser '$($script:LiveAdminUser)'"
-  if ($WorkDir) { $a += " -WorkDir '$WorkDir'" }
-  if ($ConfigFile) { $a += " -ConfigFile '$ConfigFile'" }
-  return $a
+  # every non-secret parameter that -StartApi needs to rebuild the same configuration, health check and tool lookup (passwords are never printed: HASM_UPGRADE_* or a prompt)
+  $v = @{ BackupDir = $Bk; InstallDir = $InstallDir; PgAdminUser = $script:LiveAdminUser; PgRoleAdminUser = $script:LiveRoleAdminUser; PgBinDir = $PgBinDir; CaCertPath = $CaCertPath; PgRootCertPath = $PgRootCertPath
+    ApiUrl = $ApiUrl; PgHost = $PgHost; PgPort = $PgPort; WorkDir = $WorkDir; ConfigFile = $ConfigFile }
+  return (Format-StartApiCommand $script:StartApiParameterNames $v)
 }
 function Read-KeyHashes([string]$Path) {
   $o = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
@@ -1087,8 +1091,8 @@ function Invoke-RollbackMode {
     $typed = $env:HASM_UPGRADE_RESTORE_CONFIRM
     if (-not $typed) {
       if (-not $interactive) { Stop-Run $EXIT_DECLINED 'database restore needs the typed confirmation (HASM_UPGRADE_RESTORE_CONFIRM in non-interactive runs).' }
-      Write-Log "Restoring REPLACES these databases with the backup (the current ones are renamed to <name>_failed_$stamp, never dropped): $($script:Databases -join ',')"
-      $typed = Read-Host -Prompt 'Type the database names exactly as listed above (comma separated, sorted) to confirm'
+      Write-Log "Restoring REPLACES these databases with the backup (the current ones are renamed to <name>_failed_$stamp, never dropped). Type EXACTLY this text to confirm: $((($script:Databases | Sort-Object -CaseSensitive) -join ','))"
+      $typed = Read-Host -Prompt 'Type the sorted, comma separated database names exactly as printed above to confirm'
     }
     if (-not (Test-RestoreConfirmation $script:Databases $typed)) { Stop-Run $EXIT_DECLINED 'the typed confirmation does not match the database names; nothing was restored.' }
   }
