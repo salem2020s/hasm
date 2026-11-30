@@ -287,7 +287,7 @@ jobs:
             $log = Get-Content (Join-Path $bk 'upgrade.log') -Raw
             $secrets = @($env:HASM_UPGRADE_PG_ADMIN_PASSWORD, $env:HASM_UPGRADE_PG_ROLEADMIN_PASSWORD, $env:HASM_REHEARSAL_ADMIN_PASSWORD) + @((ConvertTo-SecureString ((Get-Content (Join-Path $env:WORK_DIR 'secrets\runtime-db.cred') -Raw).Trim()) | ForEach-Object { [Net.NetworkCredential]::new('', $_).Password }))
             foreach ($s in $secrets) { if ($s -and $log.Contains($s)) { throw 'a secret appears in the backup-folder transcript' } }
-            foreach ($f in 'upgrade.out.log', 'upgrade.err.log') { $t = Get-Content (Join-Path $env:REH_OUT $f) -Raw; foreach ($s in $secrets) { if ($s -and $t.Contains($s)) { throw "a secret appears in $f" } } }
+            foreach ($f in 'upgrade.out.log', 'upgrade.err.log') { $t = (@(Get-Content (Join-Path $env:REH_OUT $f) | Where-Object { $_ -notlike '::add-mask::*' }) -join "`n"); $k = 0; foreach ($s in $secrets) { $k++; if ($s -and $t.Contains($s)) { $ctx = @((Get-Content (Join-Path $env:REH_OUT $f)) | Where-Object { $_ -notlike '::add-mask::*' -and $_.Contains($s) } | ForEach-Object { $_.Replace($s, '<SECRET>') } | Select-Object -First 2); throw "a secret (number $k of $($secrets.Count), length $($s.Length)) appears in ${f}: $($ctx -join ' // ')" } } }
             Rec 'transcript upgrade.log and console output contain none of the four secrets (admin, role admin, runtime, app administrator)' 'PASS'
             foreach ($n in 'audit-keys', 'enc-keys', 'credentials') {
               $b = @{}; (Get-Content (Join-Path $env:REH_OUT "snap-$n.json") -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $b[$_.Name] = $_.Value }
@@ -375,6 +375,17 @@ jobs:
             if ($done -notmatch [regex]::Escape($s)) { Rec $s 'NOT RUN' 'an earlier step failed' }
           }
           Get-Content $script:ResultFile | ForEach-Object { Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY -Value $_ }
+      - name: Remove the runner mask commands from the console logs before upload (they contain the generated rehearsal passwords in clear text)
+        if: ${{ always() }}
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'reh-out'
+          if (Test-Path -LiteralPath $dir) {
+            Get-ChildItem -LiteralPath $dir -Filter '*.out.log' -File | ForEach-Object {
+              $kept = @(Get-Content -LiteralPath $_.FullName | Where-Object { $_ -notmatch '^::add-mask::' })
+              Set-Content -LiteralPath $_.FullName -Value $kept -Encoding utf8
+            }
+          }
       - name: Upload the result and the helper's masked console output (no secrets; the setup logs are not uploaded)
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
