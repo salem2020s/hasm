@@ -3,7 +3,8 @@ import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
-import { addDecimal, isDecimal, localName, toLatinDigits, useRunner, OPEN_JOURNAL_KEY } from "../ledgerCommon";
+import { amountErrorKey, formatAmount, isPositiveAmount, parseAmount } from "../amountInput";
+import { addDecimal, localName, toLatinDigits, useRunner, OPEN_JOURNAL_KEY } from "../ledgerCommon";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 
 /**
@@ -32,7 +33,7 @@ function toInput(date: string, description: string, branchId: string, lines: Lin
     entryDate: date, description: description.trim() || null, branchId, adjustsId: adjustsId ?? null,
     lines: lines.map((l) => ({
       accountId: l.accountId, description: l.description.trim() || null, currency: l.currency && l.currency !== base ? l.currency : null,
-      debit: l.debit.trim() ? toLatinDigits(l.debit.trim()) : null, credit: l.credit.trim() ? toLatinDigits(l.credit.trim()) : null,
+      debit: canonicalAmount(l.debit), credit: canonicalAmount(l.credit),
       branchId: l.branchId && l.branchId !== branchId ? l.branchId : null,
       rateOverride: l.rateOverride.trim() ? toLatinDigits(l.rateOverride.trim()) : null, rateOverrideReason: l.rateOverride.trim() ? l.rateReason.trim() : null,
       allocations: l.allocations.filter((a) => a.costCenterId).map((a) => (l.allocMode === "percent"
@@ -42,11 +43,20 @@ function toInput(date: string, description: string, branchId: string, lines: Lin
   };
 }
 
+/** The typed debit/credit text as the exact canonical decimal string the API expects ("10,000,000" -> "10000000"); null when blank. Unreadable text is passed on trimmed (the server refuses it; the screen blocks saving first). */
+function canonicalAmount(raw: string): string | null {
+  if (!raw.trim()) return null;
+  const r = parseAmount(raw);
+  return r.ok ? r.value : toLatinDigits(raw.trim());
+}
+
 function lineProblem(l: LineDraft): string | null {
-  const deb = toLatinDigits(l.debit.trim()), cre = toLatinDigits(l.credit.trim());
+  const deb = l.debit.trim(), cre = l.credit.trim();
   if (!l.accountId) return "jrn.problem_account";
   if ((deb !== "") === (cre !== "")) return "jrn.problem_side";
-  if (!isDecimal(deb || cre, 4) || Number(deb || cre) <= 0) return "jrn.problem_amount";
+  const r = parseAmount(deb || cre);
+  if (!r.ok) return amountErrorKey(r.error);
+  if (!isPositiveAmount(r.value)) return "jrn.problem_amount";
   return null;
 }
 
@@ -56,8 +66,9 @@ function totals(lines: LineDraft[], base: string | null) {
   for (const l of lines) {
     const c = l.currency || base || "";
     const cur = out.get(c) ?? { debit: "0.0000", credit: "0.0000" };
-    if (isDecimal(toLatinDigits(l.debit.trim()), 4)) cur.debit = addDecimal(cur.debit, toLatinDigits(l.debit.trim()));
-    if (isDecimal(toLatinDigits(l.credit.trim()), 4)) cur.credit = addDecimal(cur.credit, toLatinDigits(l.credit.trim()));
+    const d = parseAmount(l.debit), c2 = parseAmount(l.credit);
+    if (d.ok) cur.debit = addDecimal(cur.debit, d.value);
+    if (c2.ok) cur.credit = addDecimal(cur.credit, c2.value);
     out.set(c, cur);
   }
   return out;
@@ -122,6 +133,14 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const mark = (fn: () => void) => { fn(); setDirty(true); };
   const setLine = (key: string, patch: Partial<LineDraft>) => mark(() => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))));
 
+  const amountInvalid = (raw: string) => (raw.trim() !== "" && !parseAmount(raw).ok ? true : undefined);
+  /** On leaving a debit/credit field a readable amount is shown in the consistent grouped form (display only: the payload is rebuilt from the canonical value). Unreadable text is left as typed. */
+  const blurAmount = (key: string, side: "debit" | "credit") => {
+    const line = lines.find((x) => x.key === key);
+    const r = line && line[side].trim() ? parseAmount(line[side]) : null;
+    if (r?.ok && formatAmount(r.value, { minFraction: 0 }) !== line![side]) setLines((ls) => ls.map((x) => (x.key === key ? { ...x, [side]: formatAmount(r.value, { minFraction: 0 }) } : x)));
+  };
+
   async function save(e?: FormEvent) {
     e?.preventDefault();
     if (!formOk) return;
@@ -163,8 +182,8 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             <select aria-label={t("jrn.currency")} value={l.currency || base || ""} onChange={(e) => setLine(l.key, { currency: e.target.value })}>{lookups.currencies.map((c) => <option key={c} value={c}>{c}</option>)}</select>
           ) : <bdi dir="ltr">{l.currency || base}</bdi>}
         </td>
-        <td>{editable ? <input aria-label={t("jrn.debit")} inputMode="decimal" dir="ltr" value={l.debit} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{l.debit}</bdi>}</td>
-        <td>{editable ? <input aria-label={t("jrn.credit")} inputMode="decimal" dir="ltr" value={l.credit} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{l.credit}</bdi>}</td>
+        <td>{editable ? <input aria-label={t("jrn.debit")} inputMode="decimal" dir="ltr" value={l.debit} onBlur={() => blurAmount(l.key, "debit")} aria-invalid={amountInvalid(l.debit)} aria-describedby={amountInvalid(l.debit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{l.debit}</bdi>}</td>
+        <td>{editable ? <input aria-label={t("jrn.credit")} inputMode="decimal" dir="ltr" value={l.credit} onBlur={() => blurAmount(l.key, "credit")} aria-invalid={amountInvalid(l.credit)} aria-describedby={amountInvalid(l.credit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{l.credit}</bdi>}</td>
         <td>
           {editable && lookups.branches.length > 1 ? (
             <select aria-label={t("jrn.branch")} value={l.branchId || branchId} onChange={(e) => setLine(l.key, { branchId: e.target.value })}>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>
@@ -241,7 +260,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
               <tbody>{lines.map(lineView)}</tbody>
               <tfoot>
                 {[...sums.entries()].map(([cur, s]) => (
-                  <tr key={cur} data-testid={`jrn-total-${cur}`}><th colSpan={3}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td><bdi dir="ltr">{s.debit}</bdi></td><td><bdi dir="ltr">{s.credit}</bdi></td><td colSpan={3} /></tr>
+                  <tr key={cur} data-testid={`jrn-total-${cur}`}><th colSpan={3}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td><bdi dir="ltr">{formatAmount(s.debit, { minFraction: 4 })}</bdi></td><td><bdi dir="ltr">{formatAmount(s.credit, { minFraction: 4 })}</bdi></td><td colSpan={3} /></tr>
                 ))}
               </tfoot>
             </table>
@@ -253,7 +272,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
               {entry.balanced ? t("jrn.balanced") : t("jrn.unbalanced")} — {t("jrn.base_totals")}: <bdi dir="ltr">{entry.baseDebitTotal} / {entry.baseCreditTotal} {h?.baseCurrency}</bdi>
             </p>
           )}
-          {editable && problems.some(Boolean) && <p className="hint" data-testid="jrn-problems">{t(problems.find(Boolean)!)}</p>}
+          {editable && problems.some(Boolean) && <p className="hint" id="jrn-problems" data-testid="jrn-problems">{t(problems.find(Boolean)!)}</p>}
           {entry && h && status === "pending_approval" && can.approve && stageRoleMissing && <p className="hint" data-testid="jrn-stage-role-missing">{t("jrn.stage_role_missing")}</p>}
         </Card>
         {runner.error && <Banner kind="error" testId="jrn-error">{runner.error}</Banner>}
