@@ -52,6 +52,7 @@ export const baseAr: Record<string, string> = {
 
   "list.separator": "، ",
   "error.company_not_selected": "لم تُحدَّد شركة للجلسة. اختر شركة ثم أعد المحاولة.",
+  "error.invalid_scope": "نطاق التفضيل غير صالح.",
   "error.invalid_period_end": "تاريخ نهاية الفترة غير صالح؛ الصيغة المطلوبة سنة-شهر-يوم.",
   "error.not_posted": "لم يُرحَّل هذا المستند بعد.",
   "error.weak_password": "كلمة المرور لا تستوفي سياسة كلمات المرور.",
@@ -705,6 +706,7 @@ export const baseEn: Record<string, string> = {
 
   "list.separator": ", ",
   "error.company_not_selected": "No company is selected for this session. Select a company and try again.",
+  "error.invalid_scope": "The preference scope is not valid.",
   "error.invalid_period_end": "The period end date is not valid; the required format is year-month-day.",
   "error.not_posted": "This document has not been posted yet.",
   "error.weak_password": "The password does not meet the password policy.",
