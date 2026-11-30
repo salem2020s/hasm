@@ -82,6 +82,15 @@ app.MapGet("/api/v1/health", () => Results.Ok(new
     version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0",
 }));
 
+// Readiness (QA-05): unlike /health (liveness, unchanged) this says whether the system database can be reached, so a "healthy" process that cannot sign anyone in is visible. Anonymous, coarse, no internals.
+app.MapGet("/api/v1/health/ready", async (IConfiguration configuration, ILoggerFactory loggers, HttpContext http) =>
+{
+    var state = await ReadinessProbe.CheckAsync(configuration, loggers.CreateLogger("Hasm.Readiness"), http.RequestAborted);
+    http.Response.Headers.CacheControl = "no-store";
+    if (state != ReadinessProbe.Ready) http.Response.Headers.RetryAfter = "5";
+    return Results.Json(new { status = state, service = "hasm-api" }, statusCode: state == ReadinessProbe.Ready ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+});
+
 app.MapAuthEndpoints();
 app.MapAccessEndpoints();
 app.MapCompanyConfigurationEndpoints();

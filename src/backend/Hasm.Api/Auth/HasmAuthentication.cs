@@ -206,6 +206,7 @@ public static class AuthenticationSetup
         };
         context.Response.StatusCode = status;
         context.Response.Headers.CacheControl = "no-store";
+        if (code == "service_unavailable") context.Response.Headers.RetryAfter = "5";   // QA-05: a database that is still starting is retried shortly; the code carries no detail
         await context.Response.WriteAsJsonAsync(new { error = code });
     }));
 }

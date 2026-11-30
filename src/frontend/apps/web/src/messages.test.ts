@@ -35,7 +35,7 @@ describe("message catalog", () => {
   });
 
   it("has a translated message for each server error code the screens can meet", () => {
-    for (const code of ["invalid_credentials", "too_many_attempts", "entitlement_denied", "base_currency_locked", "setting_locked", "audit_unavailable", "company_unavailable", "forbidden"])
+    for (const code of ["invalid_credentials", "too_many_attempts", "entitlement_denied", "base_currency_locked", "setting_locked", "audit_unavailable", "company_unavailable", "service_unavailable", "forbidden"])
       expect(`error.${code}` in catalog.ar && `error.${code}` in catalog.en, code).toBe(true);
   });
 });

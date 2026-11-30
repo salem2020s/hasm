@@ -37,6 +37,7 @@ function PasswordForm() {
       if (err instanceof ApiError && err.status === 401) setError(t("error.invalid_credentials"));
       else if (err instanceof ApiError && err.status === 429)
         setError(err.details.retryAfterSeconds ? t("error.too_many_attempts_wait", { seconds: err.details.retryAfterSeconds }) : t("error.too_many_attempts"));
+      else if (err instanceof ApiError && err.status === 503) setError(t("error.service_unavailable"));   // QA-05: database down or still starting
       else if (err instanceof ApiError) setError(t("error.generic"));
       else setError(t("error.network"));
     } finally {
