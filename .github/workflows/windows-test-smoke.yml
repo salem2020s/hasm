@@ -250,7 +250,7 @@ jobs:
             if ($bad.Count -gt 0) { throw "broad allow rules remain: $($bad -join '; ')" }
             Rec 'QA-01 no S-1-5-11 / S-1-5-32-545 / S-1-1-0 allow rule on work, checkpoint, key, credential and secret directories' 'PASS'
             # Run the packaged Hasm.Admin with the runtime environment (the DPAPI-protected runtime password, current user only; masked, never printed).
-            $rt = ConvertTo-SecureString (Get-Content -LiteralPath (Join-Path $work 'secrets\runtime-db.cred') -Raw)
+            $rt = ConvertTo-SecureString ((Get-Content -LiteralPath (Join-Path $work 'secrets\runtime-db.cred') -Raw).Trim())
             $pw = [Net.NetworkCredential]::new('', $rt).Password
             Write-Host "::add-mask::$pw"
             $e = @{
