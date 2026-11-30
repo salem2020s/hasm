@@ -27,6 +27,13 @@ export function PreferenceStoreProvider({ store, children }: { store: Preference
   return <PreferenceStoreContext.Provider value={store}>{children}</PreferenceStoreContext.Provider>;
 }
 export const usePreferenceStore = () => useContext(PreferenceStoreContext);
+/** Changes whenever the store reports values that changed from outside (the server answer after sign-in, W1-S6): consumers that read once at mount read again. 0 until then. */
+export function usePreferenceVersion(): number {
+  const store = usePreferenceStore();
+  const [v, setV] = useState(0);
+  useEffect(() => store?.subscribe?.(() => setV((n) => n + 1)), [store]);
+  return v;
+}
 
 export interface ColumnDef {
   key: string;
@@ -61,6 +68,10 @@ export interface ColumnVisibility {
 export function useColumnVisibility(id: ViewColumnId, columns: readonly ColumnDef[]): ColumnVisibility {
   const store = usePreferenceStore();
   const [hidden, setHidden] = useState<string[]>(() => readHidden(store, id));
+  const version = usePreferenceVersion();
+  useEffect(() => { if (version > 0) setHidden(readHidden(store, id)); }, [version, store, id]);
+  const optionalKeys = columns.filter((c) => !c.required).map((c) => c.key).join("\u0000");
+  useEffect(() => { try { store?.hintColumns?.(id, optionalKeys ? optionalKeys.split("\u0000") : []); } catch { /* best effort */ } }, [store, id, optionalKeys]);
   const persist = useCallback((next: string[]) => {
     setHidden(next);
     try { if (next.length === 0) store?.remove(viewColumnKey(id)); else store?.set(viewColumnKey(id), next); } catch { /* best effort */ }
@@ -156,6 +167,12 @@ export function CollapsibleFilters({ summary, actions, children, defaultCollapse
     const raw = persistId ? store?.get(viewFilterKey(persistId)) : undefined;
     return typeof raw === "boolean" ? raw : defaultCollapsed;
   });
+  const version = usePreferenceVersion();
+  useEffect(() => {
+    if (version === 0 || !persistId) return;
+    const raw = store?.get(viewFilterKey(persistId));
+    setCollapsedState(typeof raw === "boolean" ? raw : defaultCollapsed);
+  }, [version, store, persistId, defaultCollapsed]);
   const bodyId = useId();
   const setCollapsed = (v: boolean) => {
     setCollapsedState(v);

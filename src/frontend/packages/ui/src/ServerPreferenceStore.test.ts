@@ -1,0 +1,542 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PREFERENCE_KEYS, PREFERENCE_OWNER_KEY, clearWorkspacePreferences, createMemoryPreferenceStore } from "./PreferenceStore";
+import { createServerPreferenceStore, isValidServerPreference, serverPreferenceFor, type PreferenceTransport, type ServerPreference } from "./ServerPreferenceStore";
+
+type Row = { value: unknown; revision: number };
+const k = (key: string, screen?: string) => `${key}|${screen ?? ""}`;
+
+/** An in-memory server with the revision rules of /me/preferences (If-Match "0" creates, stale -> 412). */
+function fakeServer(initial: ServerPreference[] = []) {
+  const rows = new Map<string, Row>(initial.map((r) => [k(r.key, r.screen ?? undefined), { value: r.value, revision: r.revision }]));
+  const calls: { op: string; key: string; screen?: string; value?: unknown; revision?: number }[] = [];
+  const fail: { list?: unknown; put?: unknown[] } = { put: [] };
+  const err = (status: number) => Object.assign(new Error(String(status)), { status });
+  const t: PreferenceTransport = {
+    async list() { calls.push({ op: "list", key: "" }); if (fail.list) throw fail.list; return [...rows].map(([id, r]) => { const [key, screen] = id.split("|"); return { key: key!, screen: screen || null, value: r.value, revision: r.revision, companyId: null }; }); },
+    async get(key, screen) { calls.push({ op: "get", key, screen }); const r = rows.get(k(key, screen)); return r ? { key, screen: screen ?? null, value: r.value, revision: r.revision } : null; },
+    async put(key, screen, value, revision) {
+      calls.push({ op: "put", key, screen, value, revision });
+      const f = fail.put!.shift(); if (f) throw f;
+      const cur = rows.get(k(key, screen));
+      if ((cur?.revision ?? 0) !== revision) throw err(412);
+      const next = { value, revision: revision + 1 }; rows.set(k(key, screen), next);
+      return { key, screen: screen ?? null, value, revision: next.revision };
+    },
+    async remove(key, screen, revision) {
+      calls.push({ op: "delete", key, screen, revision });
+      const cur = rows.get(k(key, screen)); if (!cur) throw err(404); if (cur.revision !== revision) throw err(412);
+      rows.delete(k(key, screen));
+    },
+  };
+  return { t, rows, calls, fail, err, puts: () => calls.filter((c) => c.op === "put"), deletes: () => calls.filter((c) => c.op === "delete") };
+}
+
+const FOCUS = PREFERENCE_KEYS.workspaceFocus;
+const LAYOUT = PREFERENCE_KEYS.workspaceLayout;
+const layoutWithStatus = (visible: boolean) => ({ secondary: { visible: false, collapsed: false, size: 320 }, bottom: { visible: false, collapsed: false, size: 200 }, status: { visible, collapsed: false, size: 0 } });
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+
+describe("server preference store: load", () => {
+  it("applies the server values to the local cache, tells subscribers, and marks the owner", async () => {
+    const srv = fakeServer([
+      { key: "focusMode", screen: null, value: true, revision: 3 },
+      { key: "statusBar", screen: null, value: { visible: true }, revision: 1 },
+      { key: "language", screen: null, value: "en", revision: 2 },
+      { key: "filters", screen: "journal.list", value: { values: { collapsed: true } }, revision: 1 },
+      { key: "columns", screen: "coa", value: { order: ["type", "kind"], visible: ["kind"] }, revision: 1 },
+    ]);
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local);
+    const changed = vi.fn(); store.subscribe!(changed);
+    await store.attach(srv.t, "u1");
+    expect(store.status).toBe("synced");
+    expect(store.get(FOCUS)).toBe(true);
+    expect((store.get(LAYOUT) as { status: { visible: boolean } }).status.visible).toBe(true);
+    expect(store.get(PREFERENCE_KEYS.language)).toBe("en");
+    expect(store.get("view.filters.journal.list")).toBe(true);
+    expect(store.get("view.columns.coa")).toEqual(["type"]);
+    expect(local.get(PREFERENCE_OWNER_KEY)).toBe("u1");
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(srv.puts()).toHaveLength(0);   // nothing to import: no local values
+  });
+
+  it("ignores malformed server values and keeps the local choice", async () => {
+    const srv = fakeServer([
+      { key: "focusMode", screen: null, value: "yes", revision: 1 },
+      { key: "language", screen: null, value: "fr", revision: 1 },
+      { key: "columns", screen: "coa", value: { order: ["a b"], visible: [] }, revision: 1 },
+      { key: "statusBar", screen: null, value: { visible: true, extra: 1 }, revision: 1 },
+    ]);
+    const local = createMemoryPreferenceStore({ [FOCUS]: true, "view.columns.coa": ["type"] });
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    expect(store.get(FOCUS)).toBe(true);
+    expect(store.get(PREFERENCE_KEYS.language)).toBeUndefined();
+    expect(store.get("view.columns.coa")).toEqual(["type"]);
+    expect(store.get(LAYOUT)).toBeUndefined();
+  });
+
+  it("a different user's cached values are wiped, not inherited or imported", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "other", [FOCUS]: true, "view.filters.ledger": true });
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u2");
+    expect(store.get(FOCUS)).toBeUndefined();
+    expect(store.get("view.filters.ledger")).toBeUndefined();
+    expect(srv.puts()).toHaveLength(0);
+  });
+
+  it("imports device-local values once when the server has none (revision 0), keeps the cache, and does not import again", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore({ [FOCUS]: true, [LAYOUT]: layoutWithStatus(true), "view.filters.ledger": true });
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(srv.puts().map((p) => [p.key, p.screen, p.revision])).toEqual(expect.arrayContaining([["focusMode", undefined, 0], ["statusBar", undefined, 0], ["filters", "ledger", 0]]));
+    expect(srv.rows.get(k("filters", "ledger"))!.value).toEqual({ values: { collapsed: true } });
+    expect(store.get(FOCUS)).toBe(true);
+    const before = srv.puts().length;
+    store.detach();
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(srv.puts().length).toBe(before);   // the server has them now: nothing to import
+  });
+
+  it("imports a device-local hidden-columns choice when the screen announces its optional columns", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore({ "view.columns.coa": ["kind"] });
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(srv.puts()).toHaveLength(0);       // the optional columns are not known yet
+    store.hintColumns!("coa", ["type", "kind"]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(srv.rows.get(k("columns", "coa"))!.value).toEqual({ order: ["type", "kind"], visible: ["type"] });
+  });
+
+  it("keeps a choice made while the load was still running and writes it with the loaded revision", async () => {
+    const srv = fakeServer([{ key: "focusMode", screen: null, value: true, revision: 4 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    const loading = store.attach(srv.t, "u1");
+    store.remove(FOCUS);                      // the user turned Focus Mode off right after sign-in
+    await loading;
+    await vi.advanceTimersByTimeAsync(10);
+    expect(store.get(FOCUS)).toBeUndefined();
+    expect(srv.deletes()).toEqual([{ op: "delete", key: "focusMode", screen: undefined, revision: 4 }]);
+    expect(srv.rows.has(k("focusMode"))).toBe(false);
+  });
+});
+
+describe("server preference store: writes", () => {
+  it("debounces per key: many changes, one request with the latest value", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    store.set("view.filters.ledger", true);
+    store.set("view.filters.ledger", false);
+    store.set("view.filters.ledger", true);
+    store.set(FOCUS, true);
+    await vi.advanceTimersByTimeAsync(399);
+    expect(srv.puts()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(srv.puts().map((p) => p.key).sort()).toEqual(["filters", "focusMode"]);
+    expect(srv.rows.get(k("filters", "ledger"))!.value).toEqual({ values: { collapsed: true } });
+  });
+
+  it("sends nothing before a user is attached, and nothing for device-local keys", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    store.set(FOCUS, true);
+    await vi.advanceTimersByTimeAsync(1000);
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(1000);
+    store.set(PREFERENCE_KEYS.workspacePanels, { learning: true, info: false });
+    store.set(LAYOUT, { ...layoutWithStatus(false), secondary: { visible: true, collapsed: false, size: 400 } });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(srv.calls.filter((c) => c.op !== "list" && !(c.key === "focusMode"))).toEqual([]);   // only the import of the earlier local Focus Mode; panels and non-status layout stay device-local
+    expect(serverPreferenceFor(PREFERENCE_KEYS.workspacePanels)).toBeUndefined();
+    expect(serverPreferenceFor("view.columns.coa")).toEqual(["columns", "coa"]);
+  });
+
+  it("on a 412 reloads the row and re-applies the CURRENT local choice (never loses it)", async () => {
+    const srv = fakeServer([{ key: "filters", screen: "ledger", value: { values: { collapsed: false }, sortBy: "code" }, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    srv.rows.set(k("filters", "ledger"), { value: { values: { collapsed: false, other: "x" }, sortBy: "name" }, revision: 7 });   // another device changed it
+    store.set("view.filters.ledger", true);
+    await vi.advanceTimersByTimeAsync(500);
+    const puts = srv.puts();
+    expect(puts.map((p) => p.revision)).toEqual([1, 7]);
+    expect(srv.rows.get(k("filters", "ledger"))).toEqual({ value: { values: { collapsed: true, other: "x" }, sortBy: "name" }, revision: 8 });   // merged onto the other device's document
+    expect(store.get("view.filters.ledger")).toBe(true);
+  });
+
+  it("clearing the default deletes the row; a missing row (404) is fine", async () => {
+    const srv = fakeServer([{ key: "focusMode", screen: null, value: true, revision: 2 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    store.remove(FOCUS);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(srv.deletes()).toHaveLength(1);
+    store.set(FOCUS, true); await vi.advanceTimersByTimeAsync(500);
+    srv.rows.delete(k("focusMode"));          // deleted elsewhere
+    store.remove(FOCUS);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(store.status).toBe("synced");
+  });
+
+  it("does not send values the server would refuse (client-side validation)", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    store.hintColumns!("coa", ["ok", "bad id with spaces"]);
+    store.set("view.columns.coa", ["ok"]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(srv.puts()).toHaveLength(0);
+    expect(store.get("view.columns.coa")).toEqual(["ok"]);   // still applied locally
+    expect(isValidServerPreference("filters", { values: { a: "x‮y" } })).toBe(false);
+    expect(isValidServerPreference("filters", { values: { a: 1e21 } })).toBe(false);
+    expect(isValidServerPreference("filters", { values: { collapsed: true } })).toBe(true);
+    expect(isValidServerPreference("columns", { visible: ["a", "a"] })).toBe(false);
+    expect(isValidServerPreference("statusBar", { visible: true, x: 1 })).toBe(false);
+    expect(isValidServerPreference("notAKey", true)).toBe(false);
+    expect(isValidServerPreference("filters", { values: { a: "x".repeat(65) } })).toBe(false);
+  });
+
+  it("flush sends pending changes at once", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    store.set(FOCUS, true);
+    await store.flush();
+    expect(srv.rows.get(k("focusMode"))!.value).toBe(true);
+  });
+});
+
+describe("server preference store: fallback", () => {
+  it.each([403, 401, 500, 0])("a refused or failed load (%s) leaves the store device-local, behaving as before", async (status) => {
+    const srv = fakeServer();
+    srv.fail.list = status === 0 ? new TypeError("network") : Object.assign(new Error("x"), { status });
+    const local = createMemoryPreferenceStore({ [FOCUS]: true });
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    expect(store.status).toBe("local");
+    expect(store.get(FOCUS)).toBe(true);
+    store.set("view.filters.ledger", true);
+    store.remove(FOCUS);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(store.get("view.filters.ledger")).toBe(true);
+    expect(store.get(FOCUS)).toBeUndefined();
+    expect(srv.calls.filter((c) => c.op !== "list")).toEqual([]);
+  });
+
+  it("tries to load again on the next attach (for example after the second factor was enrolled)", async () => {
+    const srv = fakeServer([{ key: "focusMode", screen: null, value: true, revision: 1 }]);
+    srv.fail.list = Object.assign(new Error("mfa"), { status: 403 });
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    expect(store.status).toBe("local");
+    srv.fail.list = undefined;
+    await store.attach(srv.t, "u1");
+    expect(store.status).toBe("synced");
+    expect(store.get(FOCUS)).toBe(true);
+  });
+
+  it("a 403 on a write stops syncing for the session without losing the local value", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    srv.fail.put!.push(srv.err(403));
+    store.set(FOCUS, true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(store.status).toBe("local");
+    store.set("view.filters.ledger", true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(srv.puts()).toHaveLength(1);
+    expect(store.get(FOCUS)).toBe(true);
+  });
+
+  it("a 5xx or network error on a write is retried a few times with the latest local value", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore(), { retryMs: 1000 });
+    await store.attach(srv.t, "u1");
+    srv.fail.put!.push(srv.err(503), new TypeError("network"));
+    store.set(FOCUS, true);
+    await vi.advanceTimersByTimeAsync(500);
+    store.set("view.filters.ledger", true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(srv.rows.get(k("focusMode"))!.value).toBe(true);
+    expect(store.status).toBe("synced");
+  });
+
+  it("a 409 row-limit or 400 refusal keeps the choice local and does not retry", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    srv.fail.put!.push(srv.err(409));
+    store.set(FOCUS, true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(srv.puts()).toHaveLength(1);
+    expect(store.get(FOCUS)).toBe(true);
+    expect(store.status).toBe("synced");
+  });
+});
+
+describe("server preference store: sign-out", () => {
+  it("detach drops pending work and sends nothing afterwards; clearing the local cache never deletes server rows", async () => {
+    const srv = fakeServer([{ key: "focusMode", screen: null, value: true, revision: 1 }]);
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    store.set("view.filters.ledger", true);          // pending
+    store.detach();
+    clearWorkspacePreferences(local);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(srv.calls.filter((c) => c.op === "put" || c.op === "delete")).toEqual([]);
+    expect(srv.rows.get(k("focusMode"))!.value).toBe(true);
+    expect(local.snapshot()).toEqual({});
+    store.set(FOCUS, true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(srv.puts()).toHaveLength(0);
+    expect(store.status).toBe("idle");
+  });
+
+  it("a request of the previous user is never repeated under the next one", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    srv.fail.put!.push(srv.err(412));
+    store.set(FOCUS, true);
+    await vi.advanceTimersByTimeAsync(500);          // 412 -> reload -> second put already done or in flight
+    store.detach();
+    const srv2 = fakeServer();
+    await store.attach(srv2.t, "u2");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(srv2.puts()).toHaveLength(0);
+  });
+});
+
+describe("server preference store: review fixes (PR 328)", () => {
+  it("a row that is absent on the server is NOT re-created from a cache that already belongs to this user; the cached value is dropped", async () => {
+    const srv = fakeServer();     // cleared on another device: no rows
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "u1", [FOCUS]: true, "view.filters.ledger": true, [LAYOUT]: layoutWithStatus(true) });
+    const store = createServerPreferenceStore(local);
+    const changed = vi.fn(); store.subscribe!(changed);
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(srv.puts()).toHaveLength(0);
+    expect(store.get(FOCUS)).toBeUndefined();
+    expect(store.get("view.filters.ledger")).toBeUndefined();
+    const layout = store.get(LAYOUT) as ReturnType<typeof layoutWithStatus>;
+    expect(layout.status.visible).toBe(false);
+    expect(layout.secondary.size).toBe(320);   // device-local regions are untouched
+    expect(changed).toHaveBeenCalled();
+  });
+
+  it("wiping another user's cache notifies mounted consumers", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "a", [FOCUS]: true });
+    const store = createServerPreferenceStore(local);
+    const changed = vi.fn(); store.subscribe!(changed);
+    await store.attach(srv.t, "b");
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(store.get(FOCUS)).toBeUndefined();
+  });
+
+  it("a refused request of a closed session gate (401 session_locked) is transient: the change stays pending and is sent later; the store stays synced", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore(), { retryMs: 1000 });
+    await store.attach(srv.t, "u1");
+    srv.fail.put!.push(Object.assign(new Error("locked"), { status: 401, code: "session_locked" }));
+    store.set(FOCUS, true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(store.status).toBe("synced");
+    expect(srv.rows.has(k("focusMode"))).toBe(false);
+    await store.flush();                       // the gate reopened
+    expect(srv.rows.get(k("focusMode"))!.value).toBe(true);
+  });
+});
+
+describe("server preference store: unacknowledged choices survive (PR 328 review 2)", () => {
+  it("(a) a change whose retries were exhausted is sent at the next load, not dropped", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local, { retryMs: 100 });
+    await store.attach(srv.t, "u1");
+    srv.fail.put!.push(srv.err(503), srv.err(503), srv.err(503), srv.err(503));
+    store.set(FOCUS, true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(srv.rows.has(k("focusMode"))).toBe(false);
+    // the app is reloaded (no sign-out): a new store over the same device cache
+    const again = createServerPreferenceStore(local);
+    await again.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(again.get(FOCUS)).toBe(true);
+    expect(srv.rows.get(k("focusMode"))!.value).toBe(true);
+  });
+
+  it("(b) a change made while the load had failed is applied at the next successful load, over an existing row too", async () => {
+    const srv = fakeServer([{ key: "focusMode", screen: null, value: true, revision: 3 }, { key: "filters", screen: "ledger", value: { values: { collapsed: true } }, revision: 2 }]);
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "u1", [FOCUS]: true, "view.filters.ledger": true });
+    const store = createServerPreferenceStore(local);
+    srv.fail.list = Object.assign(new Error("offline"), { status: 503 });
+    await store.attach(srv.t, "u1");
+    expect(store.status).toBe("local");
+    store.remove(FOCUS);                              // chosen while offline
+    store.set("view.filters.ledger", false);
+    srv.fail.list = undefined;
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(store.get(FOCUS)).toBeUndefined();
+    expect(srv.rows.has(k("focusMode"))).toBe(false);  // deleted with the loaded revision
+    expect(srv.rows.get(k("filters", "ledger"))!.value).toEqual({ values: { collapsed: false } });
+  });
+
+  it("a key that is not pending still follows the server (a choice cleared elsewhere is not resurrected)", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "u1", [FOCUS]: true });
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(srv.puts()).toHaveLength(0);
+    expect(store.get(FOCUS)).toBeUndefined();
+  });
+
+  it("an acknowledged change is no longer pending", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    store.set(FOCUS, true);
+    expect(local.get("__pending")).toEqual({ uid: "u1", keys: [FOCUS] });
+    expect(await store.flush()).toBe(true);
+    expect(local.get("__pending")).toBeUndefined();
+  });
+
+  it("(c) flush reports failure when the write failed, was refused (403) or the store is device-local", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore(), { retryMs: 100 });
+    await store.attach(srv.t, "u1");
+    srv.fail.put!.push(srv.err(503), srv.err(503), srv.err(503), srv.err(503), srv.err(503), srv.err(503), srv.err(503), srv.err(503));
+    store.set(FOCUS, true);
+    expect(await store.flush()).toBe(false);
+    srv.fail.put!.length = 0;
+    srv.fail.put!.push(srv.err(403));
+    store.set("view.filters.ledger", true);
+    expect(await store.flush()).toBe(false);
+    expect(store.status).toBe("local");
+    expect(await store.flush()).toBe(false);
+  });
+
+  it("an attach during a load in progress waits for that load", async () => {
+    const srv = fakeServer([{ key: "focusMode", screen: null, value: true, revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    const first = store.attach(srv.t, "u1");
+    const second = store.attach(srv.t, "u1");
+    await second;
+    expect(store.status).toBe("synced");
+    expect(store.get(FOCUS)).toBe(true);
+    await first;
+    expect(srv.calls.filter((c) => c.op === "list")).toHaveLength(1);
+  });
+});
+
+describe("server preference store: review 3 fixes (PR 328)", () => {
+  it("M-B: user B in device-local mode never writes into user A's account; A, B, A in sequence", async () => {
+    const srvA = fakeServer([{ key: "language", screen: null, value: "ar", revision: 1 }]);
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "A", [FOCUS]: true });   // A's cache, no sign-out (start-up without a session)
+    const b = createServerPreferenceStore(local);
+    srvA.fail.list = Object.assign(new Error("mfa"), { status: 403 });
+    await b.attach(srvA.t, "B");
+    expect(b.status).toBe("local");
+    expect(b.get(FOCUS)).toBeUndefined();            // B never sees A's cached values
+    b.set(FOCUS, true);                              // B's own choice, device-local
+    expect(local.get("__pending")).toEqual({ uid: "B", keys: [FOCUS] });
+    b.detach();
+    srvA.fail.list = undefined;
+    const a = createServerPreferenceStore(local);
+    await a.attach(srvA.t, "A");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(srvA.puts()).toHaveLength(0);             // nothing of B reaches A's account
+    expect(a.get(FOCUS)).toBeUndefined();
+  });
+
+  it("a pending list that belongs to another user is ignored", async () => {
+    const srv = fakeServer();
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "u1", [FOCUS]: true, __pending: { uid: "someone-else", keys: [FOCUS] } });
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(srv.puts()).toHaveLength(0);
+  });
+
+  it("M-C: a pending column choice is sent with the loaded revision when the screen announces its columns, even though a row exists; then it is not pending", async () => {
+    const srv = fakeServer([{ key: "columns", screen: "coa", value: { order: ["type", "kind"], visible: ["type", "kind"] }, revision: 6 }]);
+    const local = createMemoryPreferenceStore({ [PREFERENCE_OWNER_KEY]: "u1", "view.columns.coa": ["kind"], __pending: { uid: "u1", keys: ["view.columns.coa"] } });
+    const store = createServerPreferenceStore(local);
+    await store.attach(srv.t, "u1");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(srv.puts()).toHaveLength(0);               // the optional columns are not known before the screen mounts
+    store.hintColumns!("coa", ["type", "kind"]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(srv.puts().map((p) => p.revision)).toEqual([6]);
+    expect(srv.rows.get(k("columns", "coa"))!.value).toEqual({ order: ["type", "kind"], visible: ["type"] });
+    expect(local.get("__pending")).toBeUndefined();
+    expect(await store.flush()).toBe(true);
+  });
+
+  it("L-D: flush(key) reports that one key; an unrelated pending key does not matter", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore(), { retryMs: 100 });
+    await store.attach(srv.t, "u1");
+    store.set("view.columns.coa", ["a"]);            // unrelated key that cannot be sent yet (its screen has not announced its columns)
+    store.set(PREFERENCE_KEYS.language, "en");
+    expect(await store.flush(PREFERENCE_KEYS.language)).toBe(true);
+    expect(await store.flush()).toBe(false);
+    expect(srv.rows.get(k("language"))!.value).toBe("en");
+  });
+});
+
+describe("server preference store: review 4 fixes (PR 328)", () => {
+  it("M-1: a sign-out wipes the cache and tells subscribers; the next user starts clean and nothing is imported into their account", async () => {
+    const srv = fakeServer([{ key: "focusMode", screen: null, value: true, revision: 1 }, { key: "statusBar", screen: null, value: { visible: true }, revision: 1 }]);
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local, { debounceMs: 5 });
+    await store.attach(srv.t, "A");
+    expect(store.get(FOCUS)).toBe(true);
+    const changed = vi.fn(); store.subscribe!(changed);
+    store.detach();
+    expect(changed).toHaveBeenCalled();                          // mounted consumers read again
+    expect(store.get(FOCUS)).toBeUndefined();
+    expect(store.get(LAYOUT)).toBeUndefined();
+    local.set(FOCUS, true);                                      // something written between the two sessions (e.g. a layout persisted by a mounted provider)
+    const srvB = fakeServer();
+    const b = createServerPreferenceStore(local, { debounceMs: 5 });
+    await b.attach(srvB.t, "B");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(b.get(FOCUS)).toBeUndefined();                        // never visible to B
+    expect(srvB.puts()).toHaveLength(0);                         // never imported into B's account
+    expect(srvB.rows.size).toBe(0);
+  });
+
+  it("L-2: a late acknowledgement of the previous user's write does not edit the next user's pending list", async () => {
+    const srvA = fakeServer();
+    let release!: () => void;
+    const slow: PreferenceTransport = { ...srvA.t, put: async (...a) => { await new Promise<void>((r) => { release = r; }); return srvA.t.put(...a); } };
+    const local = createMemoryPreferenceStore();
+    const store = createServerPreferenceStore(local, { debounceMs: 5 });
+    await store.attach(slow, "A");
+    store.set(FOCUS, true);
+    await vi.advanceTimersByTimeAsync(10);                       // A's put is in flight
+    store.detach();
+    const srvB = fakeServer();
+    await store.attach(srvB.t, "B");
+    store.set(FOCUS, true);                                      // B's own unsent choice
+    expect(local.get("__pending")).toEqual({ uid: "B", keys: [FOCUS] });
+    release();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(local.get("__pending")).toEqual({ uid: "B", keys: [FOCUS] });   // A's late ack did not clear it
+  });
+});

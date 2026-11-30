@@ -1,13 +1,14 @@
 import { createApiClient, type ApiClient, type SessionGate } from "@hasm/api-client";
-import { AccountingIcon, AppShell, CascadingMenu, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, useI18n, type MenuItem } from "@hasm/ui";
+import { AccountingIcon, AppShell, CascadingMenu, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, isPreferenceSync, useI18n, usePreferenceStore, type MenuItem } from "@hasm/ui";
 import "@hasm/ui/src/tokens.css";
-import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // Official branding assets, used unmodified (see assets/branding/BRANDING.md).
 import markUrl from "../../../../../assets/branding/hasm-mark.png";
 import { AuthProvider, createSessionBridge, useAuth, type SessionBridge } from "./auth";
 import { Banner, Loading } from "./components";
 import { apiBaseUrl } from "./config";
 import { isTauri } from "./platform";
+import { PreferenceSync } from "./PreferenceSync";
 import { ReauthDialog } from "./reauth";
 import { StepUpHost, createStepUpBridge, type StepUpBridge } from "./stepUp";
 import { SecurityPage } from "./pages/Security";
@@ -299,9 +300,13 @@ function AuthLayout({ children, language = true }: { children: ReactNode; langua
   );
 }
 
-function Gate() {
+function Gate({ settledFor }: { settledFor: string | null }) {
   const { t } = useI18n();
   const auth = useAuth();
+  const prefs = usePreferenceStore();
+  // The signed-in shell is shown once the user's preferences (language, layout) are applied, so nothing changes under the user's hands right after sign-in. Bounded (PreferenceSync).
+  const waitingForPreferences = isPreferenceSync(prefs) && auth.phase === "ready" && !auth.locked && !!auth.user && settledFor !== auth.user.id;
+  if (waitingForPreferences) return <AuthLayout language={false}><Loading /></AuthLayout>;
   if (auth.phase === "loading") return <AuthLayout language={false}><Loading /></AuthLayout>;
   if (auth.phase === "unreachable") {
     return (
@@ -334,6 +339,7 @@ function SkipLink() {
 }
 
 export function App({ client, bridge, stepUpBridge, gate }: { client?: ApiClient; bridge?: SessionBridge; stepUpBridge?: StepUpBridge; /** Tests only: observe the session gate. */ gate?: SessionGate }) {
+  const [settledFor, setSettledFor] = useState<string | null>(null);
   const own = useMemo(() => {
     const step = stepUpBridge ?? createStepUpBridge();
     if (client) return { api: client, bridge, step };
@@ -343,7 +349,8 @@ export function App({ client, bridge, stepUpBridge, gate }: { client?: ApiClient
   return (
     <AuthProvider api={own.api} bridge={own.bridge} gate={gate}>
       <SkipLink />
-      <UnsavedProvider><Gate /></UnsavedProvider>
+      <PreferenceSync onSettled={setSettledFor} />
+      <UnsavedProvider><Gate settledFor={settledFor} /></UnsavedProvider>
       <StepUpHost bridge={own.step} />
     </AuthProvider>
   );
