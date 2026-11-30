@@ -5,9 +5,9 @@ export const journalAssistance: PageAssistance = {
   pageId: "accounting.journal",
   featureId: "journal-entries",
   availability: "available",
-  contentVersion: 1,
+  contentVersion: 2,
   appliesFrom: "1.0.0",
-  sources: ["SRS section 5", "docs/PHASE-3.2B.md", "D-285"],
+  sources: ["SRS section 5", "docs/PHASE-3.2B.md (items 5, 6 and S5)", "docs/PHASE-3.1D.md", "D-285"],
   what: {
     ar: "شاشة قيود اليومية: تسجّل فيها العمليات المحاسبية كقيود مدينة ودائنة وتتابع حالتها حتى الترحيل.",
     en: "The journal entries screen: you record accounting transactions as debit and credit lines and follow their status through to posting.",
@@ -24,13 +24,13 @@ export const journalAssistance: PageAssistance = {
     ar: [
       "أنشئ قيداً جديداً وحدد التاريخ والفرع.",
       "أضف بندين على الأقل، وفي كل بند اختر حساباً وأدخل مبلغاً مديناً أو دائناً (وليس الاثنين).",
-      "تأكد أن مجموع المدين يساوي مجموع الدائن ثم احفظ المسودة.",
+      "احفظ المسودة؛ يمكن حفظها غير متوازنة، لكن لا يُقدَّم القيد قبل أن يتساوى مجموع المدين مع مجموع الدائن.",
       "قدّم القيد؛ وإن كانت سياسة الاعتماد تتطلب موافقة يقرر المعتمدون، ثم يرحّله من يملك صلاحية الترحيل.",
     ],
     en: [
       "Create a new entry and set the date and the branch.",
       "Add at least two lines; on each line choose an account and enter a debit or a credit amount (not both).",
-      "Check that total debits equal total credits, then save the draft.",
+      "Save the draft; it can be saved unbalanced, but the entry cannot be submitted until total debits equal total credits.",
       "Submit the entry; where an approval policy applies the approvers decide, and a user with the post permission then posts it.",
     ],
   },
@@ -53,12 +53,12 @@ export const journalAssistance: PageAssistance = {
   mistakes: {
     ar: [
       "وضع مبلغ في المدين والدائن معاً في البند نفسه.",
-      "ترك القيد غير متوازن؛ لا يمكن ترحيله.",
+      "ترك القيد غير متوازن؛ لا يمكن تقديمه ولا ترحيله.",
       "محاولة تعديل قيد مرحَّل بدلاً من عكسه أو تسويته.",
     ],
     en: [
       "Entering both a debit and a credit amount on the same line.",
-      "Leaving the entry unbalanced; it cannot be posted.",
+      "Leaving the entry unbalanced; it cannot be submitted or posted.",
       "Trying to edit a posted entry instead of reversing or adjusting it.",
     ],
   },
@@ -73,17 +73,19 @@ export const journalAssistance: PageAssistance = {
     ],
   },
   terms: ["double-entry", "debit", "credit", "balanced-entry", "journal-entry", "posting", "reversal", "adjusting-entry"],
-  related: [{ pageId: "company.chart-of-accounts" }],
+  related: [{ pageId: "company.chart-of-accounts" }, { pageId: "accounting.ledger-reports" }, { pageId: "company.fiscal-calendar" }],
   details: {
     ar: [
       "حالات القيد: مسودة، بانتظار الاعتماد، معتمد، مرحَّل، معكوس، ملغى. تُلغى المسودة ولا تُحذف.",
       "لا يُعدَّل القيد المرحَّل ولا بنوده ولا يُحذف، حفاظاً على سلامة السجل وإمكانية تتبعه. للتصحيح تُنشئ قيداً عكسياً يلغي الأثر، أو قيد تسوية، ويبقى الأصل محفوظاً ومرتبطاً بهما.",
       "يُنشأ القيد العكسي مسودة تمر بدورة العمل نفسها قبل ترحيلها.",
+      "التاريخ يحدد الفترة المالية: الفترة المقفلة نهائياً لا تقبل الترحيل، والمقفلة مؤقتاً لا يرحّل فيها إلا من يملك صلاحية خاصة، والتاريخ خارج كل الفترات مرفوض. قد تُرفض أيضاً القيود المتعددة العملات إن تغيّر سعر الصرف الساري بعد حفظ المسودة.",
     ],
     en: [
       "Entry statuses: Draft, Pending approval, Approved, Posted, Reversed, Cancelled. A draft is cancelled, never deleted.",
       "A posted entry and its lines cannot be edited or deleted, which keeps the record intact and traceable. To correct it you create a reversing entry that cancels its effect, or an adjusting entry; the original stays on record and linked to them.",
       "A reversing entry is created as a draft and goes through the same workflow before it is posted.",
+      "The date decides the fiscal period: a Final closed period never accepts posting, a Soft closed one only for a user with a special permission, and a date outside every period is refused. A multi-currency entry can also be refused if the effective exchange rate changed after the draft was saved.",
     ],
   },
 };
