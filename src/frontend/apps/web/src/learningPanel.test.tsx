@@ -83,14 +83,24 @@ describe("Learning panel (W3-S2)", () => {
     expect(screen.getByTestId("learning-toggle")).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("keeps user input while the panel opens, follows the page and closes", async () => {
-    const toggle = await enter("#/company/details");
-    const input = (await screen.findAllByRole("textbox"))[0]!;
-    await userEvent.type(input, "keep-me");
+  it("keeps typed input on a page with content while the panel opens, switches language and closes", async () => {
+    const client = signedIn({
+      listJournal: vi.fn().mockResolvedValue({ entries: [], can: { create: true, approve: true, post: true, reverse: true, rateOverride: false, postInSoftClosed: false } }),
+      listAccounts: vi.fn().mockResolvedValue({ accounts: [], settings: null, templates: [], usageChecksImplemented: true, can: {} }),
+      listBranches: vi.fn().mockResolvedValue({ branches: [{ id: "b1", code: "MAIN", nameAr: "الرئيسي", nameEn: "Main", isActive: true, isMain: true }], limit: null, everCreated: null, can: { create: false, activate: false, designate: false, update: [] } }),
+      listAllocatableCostCenters: vi.fn().mockResolvedValue({ costCenters: [] }),
+    }, [...ALL_PERMISSIONS, "company.accounts.view", "company.journal.view", "company.costcenters.view"]);
+    const toggle = await enter("#/accounting/journal", client);
+    await userEvent.click(await screen.findByRole("button", { name: catalog.ar["jrn.new"]! }));
+    await screen.findByTestId("jrn-lines");
+    const input = screen.getAllByLabelText(catalog.ar["jrn.debit"]!)[0] as HTMLInputElement;
+    await userEvent.type(input, "125");
     await userEvent.click(toggle);
-    await screen.findByTestId("learning-empty");
+    await screen.findByTestId("learning-what");
+    await userEvent.click(screen.getByRole("button", { name: /English|EN/ }));
+    await waitFor(() => expect(screen.getByTestId("learning-panel")).toHaveAttribute("dir", "ltr"));
     await userEvent.click(toggle);
-    expect(input).toHaveValue("keep-me");
+    expect(input).toHaveValue("125");
   });
 
   it("without a workspace provider the app renders and has no Learning toggle", async () => {

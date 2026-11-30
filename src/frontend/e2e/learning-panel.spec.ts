@@ -1,0 +1,76 @@
+import { devices, expect, test, type Page } from "@playwright/test";
+import { catalog } from "../apps/web/src/messages";
+import { MockApi, PASSWORD } from "./mockApi";
+
+/**
+ * Learning panel (W3-S2) in the REAL production CSS and layout: open on a page with content, instant AR <-> EN switch (RTL/LTR) with unsaved typed input
+ * preserved, route-follow, close. The toggle is a production control, so no test-only hook is needed (the suite still builds with VITE_E2E_WORKSPACE=1).
+ */
+const { defaultBrowserType: _d, ...desktop } = devices["Desktop Chrome"]!;
+const E = (k: string) => catalog.en[k]!;
+const A = (k: string) => catalog.ar[k]!;
+
+async function signedIn(page: Page) {
+  const api = new MockApi("web");
+  await api.install(page);
+  await page.goto("/");
+  await page.locator("input[name=login]").waitFor();
+  await page.locator(".auth-lang button").click();
+  await page.getByLabel(E("login.user")).fill("amal");
+  await page.getByLabel(E("login.password")).fill(PASSWORD);
+  await page.getByRole("button", { name: E("login.submit") }).click();
+  await page.getByRole("button", { name: "Amal Co" }).click();
+  await expect(page.getByTestId("company-name")).toBeVisible();
+}
+const go = (page: Page, hash: string) => page.evaluate((h) => { window.location.hash = h; }, hash);
+
+test.describe("Learning panel (real layout)", () => {
+  test.use({ ...desktop, viewport: { width: 1280, height: 800 } });
+
+  test("opens on a page with content, switches AR/EN keeping typed input, follows the route and closes", async ({ page }) => {
+    await signedIn(page);
+    await go(page, "#/accounting/journal");
+    const toggle = page.getByTestId("learning-toggle");
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("workspace-secondary")).toHaveCount(0);
+    await toggle.click();
+    const panel = page.getByTestId("learning-panel");
+    await expect(panel).toHaveAttribute("data-page-id", "accounting.journal");
+    await expect(panel).toHaveAttribute("dir", "ltr");
+    await expect(page.getByTestId("learning-what")).toContainText("The journal entries screen");
+    await expect(page.getByRole("tablist")).toHaveCount(0);
+    // the region sits at the inline-end edge: right of the content in LTR
+    const [main, region] = await Promise.all([page.locator(".workspace-main").boundingBox(), page.getByTestId("workspace-secondary").boundingBox()]);
+    expect(region!.x).toBeGreaterThan(main!.x);
+
+    // The panel follows the page automatically (done before typing: the app's unsaved-changes guard rightly blocks leaving a dirty editor).
+    await go(page, "#/company/accounts");
+    await expect(panel).toHaveAttribute("data-page-id", "company.chart-of-accounts");
+    await go(page, "#/company/currencies");
+    await expect(page.getByTestId("learning-empty")).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+    await go(page, "#/accounting/journal");
+    await expect(panel).toHaveAttribute("data-page-id", "accounting.journal");
+    await page.getByRole("button", { name: E("jrn.new") }).click();
+    const debit = page.getByLabel(E("jrn.debit")).first();
+    await debit.fill("125.5");
+
+
+    // Instant language switch: panel text and direction change, the typed input is untouched.
+    await page.getByRole("button", { name: "العربية" }).click();
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(panel).toHaveAttribute("dir", "rtl");
+    await expect(page.getByTestId("learning-what")).toContainText("شاشة قيود اليومية");
+    await expect(page.getByLabel(A("jrn.debit")).first()).toHaveValue("125.5");
+    const [main2, region2] = await Promise.all([page.locator(".workspace-main").boundingBox(), page.getByTestId("workspace-secondary").boundingBox()]);
+    expect(region2!.x).toBeLessThan(main2!.x); // mirrored in RTL
+    await page.getByRole("button", { name: "English" }).click();
+    await expect(panel).toHaveAttribute("dir", "ltr");
+    await expect(page.getByLabel(E("jrn.debit")).first()).toHaveValue("125.5");
+
+    await page.getByTestId("workspace-close-secondary").click();
+    await expect(page.getByTestId("workspace-secondary")).toHaveCount(0);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  });
+});

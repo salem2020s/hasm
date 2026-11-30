@@ -2,13 +2,13 @@ import { useEffect, useRef } from "react";
 import { useI18n } from "@hasm/ui";
 import { useAuth } from "../auth";
 import { navigate, useRoute } from "../router";
-import { getAssistance, pageDef, pageIdForRoute, resolveLinks, resolveTerms, text, type ContentLang, type PageAssistance } from "./index";
+import { ASSISTANCE, getAssistance, pageIdForRoute, resolveLinks, resolveTerms, text, type ContentLang, type PageAssistance } from "./index";
 
 /**
  * Learning Mode panel (W3-S2). Lazy-loaded (see LearningMode.tsx), offline, read-only: it only renders the bundled content of the current page.
  * Single view, so no Tabs (Tabs arrive with the second tab of the secondary region). Content is plain text: no HTML injection.
  */
-const group = (s: string) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const group = (s: string) => { const [i = "", f] = s.split("."); const g = i.replace(/\B(?=(\d{3})+(?!\d))/g, ","); return f === undefined ? g : `${g}.${f}`; };
 
 function List({ items }: { items: readonly string[] }) {
   return <ul>{items.map((s, i) => <li key={i}>{s}</li>)}</ul>;
@@ -77,7 +77,8 @@ export default function LearningPanel() {
   const route = useRoute();
   const lang: ContentLang = locale === "en" ? "en" : "ar";
   const pageId = pageIdForRoute(route);
-  const def = pageId ? pageDef(pageId) : undefined;
+  // A registered entry that is not available is "unavailable"; a page without any entry has "no content yet".
+  const unavailable = !!pageId && ASSISTANCE.some((x) => x.pageId === pageId);
   const a = pageId ? getAssistance(pageId) : undefined;
   const root = useRef<HTMLDivElement>(null);
   // Following the page starts at the top of the new content (the region body scrolls independently of the page).
@@ -85,7 +86,7 @@ export default function LearningPanel() {
   return (
     <div ref={root} className="learning-panel" data-testid="learning-panel" data-page-id={pageId ?? ""} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
       {a ? <Entry a={a} lang={lang} />
-        : <p className="learning-empty" data-testid="learning-empty">{def ? t("learning.unavailable") : t("learning.none")}</p>}
+        : <p className="learning-empty" data-testid="learning-empty">{unavailable ? t("learning.unavailable") : t("learning.none")}</p>}
     </div>
   );
 }

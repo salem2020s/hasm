@@ -430,7 +430,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 
 /* Learning panel (W3-S2) */
 .learning-toggle { display: inline-flex; align-items: center; gap: var(--space-1); }
-.learning-toggle[aria-pressed="true"] { background: var(--color-surface-alt, var(--color-border)); }
+.learning-toggle[aria-pressed="true"] { background: var(--color-info-soft); }
 .learning-panel { overflow-wrap: anywhere; }
 .learning-section h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-ui); }
 .learning-section p, .learning-section ul, .learning-section ol, .learning-section dl { margin-block: 0 var(--space-2); }
@@ -440,7 +440,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .learning-example { inline-size: 100%; border-collapse: collapse; margin-block-end: var(--space-2); }
 .learning-example th, .learning-example td { border: 1px solid var(--color-border); padding: var(--space-1); text-align: start; }
 .learning-details { margin-block-start: var(--space-3); }
-.learning-empty, .learning-note { color: var(--color-text-muted, inherit); }
+.learning-empty, .learning-note { color: inherit; }
 
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
@@ -477,4 +477,3 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
   .dialog { box-sizing: border-box; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   .dialog .actions > button { flex: 1 1 8rem; }
 }
-

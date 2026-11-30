@@ -20,7 +20,7 @@ function Inner() {
   useWorkspaceRegion("secondary", { title, content });
   const on = ws.layout.secondary.visible;
   return (
-    <button type="button" className="ghost learning-toggle" data-testid="learning-toggle" aria-pressed={on} aria-controls="workspace-secondary" title={title} onClick={() => ws.toggle("secondary")}>
+    <button type="button" className="ghost learning-toggle" data-testid="learning-toggle" aria-pressed={on} aria-controls={on ? "workspace-secondary" : undefined} title={title} onClick={() => ws.toggle("secondary")}>
       <CapIcon /><span>{title}</span>
     </button>
   );
