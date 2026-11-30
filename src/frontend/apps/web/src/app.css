@@ -56,11 +56,28 @@ button.link:hover:not(:disabled) { background: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 
+/* ---- Forms (QA-11) ----
+   fieldset/legend: browsers draw a 2px inset border, a margin and a content-based min-width (that min-width is what pushed forms wider than their card and
+   produced the small scrollbars). A fieldset used only to disable a block of fields (no legend) is invisible; one with a legend is a quiet titled group. */
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+fieldset:has(> legend) { margin-block-end: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+legend { padding-inline: var(--space-1); font-size: var(--text-label); font-weight: var(--weight-bold); color: var(--color-navy); }
+fieldset:disabled legend { color: var(--color-text-muted); }
+/* Checkbox / radio: one size, the label text directly beside the control (never stretched across the row), control aligned to the first text line. */
+input[type="checkbox"], input[type="radio"] { width: var(--check-size); height: var(--check-size); margin: 0; flex: none; accent-color: var(--color-primary); }
+label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-label); cursor: pointer; }
+label.check, label.checkbox { display: inline-flex; align-items: center; gap: var(--space-2); }
+input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; }
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: 0.55; }
+label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowed; }
+.field:has(> input[type="checkbox"]), .field:has(> input[type="radio"]) { flex-direction: row; align-items: center; flex-wrap: wrap; column-gap: var(--space-2); }
+.field:has(> input[type="checkbox"]) > :is(.hint, .field-error), .field:has(> input[type="radio"]) > :is(.hint, .field-error) { flex: 1 0 100%; }
+
 /* ---- Fields ---- */
 .field { display: flex; flex-direction: column; gap: var(--space-1); margin-block-end: var(--space-3); min-width: 0; }
-.field label { font-weight: var(--weight-medium); font-size: var(--text-ui); color: var(--color-text); }
+.field label { font-weight: var(--weight-medium); font-size: var(--text-label); color: var(--color-text); }
 .required { color: var(--color-danger); }
-.field input, .field select {
+.field input:where(:not([type="checkbox"]):not([type="radio"])), .field select { /* :where keeps the specificity of the old `.field input`, so .auth-card input and other overrides still win */
   min-height: var(--control-height);
   padding: 0 var(--space-3);
   font-size: var(--text-ui);
@@ -74,17 +91,18 @@ button.link:hover:not(:disabled) { background: none; }
 }
 .field input:hover:not([readonly]), .field select:hover:not(:disabled) { border-color: var(--color-primary); }
 .field input:focus, .field select:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgb(15 118 110 / 0.2); outline: none; }
-.field input[readonly], .field select:disabled { background: var(--color-surface); color: var(--color-text-muted); }
+.field input[readonly], .field input:disabled, .field select:disabled { background: var(--color-surface); color: var(--color-text-muted); }
+.field input[type="checkbox"]:disabled, .field input[type="radio"]:disabled { background: transparent; }
 .field-invalid input, .field-invalid select { border-color: var(--color-danger); border-width: 2px; background: var(--color-danger-soft); }
-.field-error { color: var(--color-danger); margin: 0; font-size: var(--text-sm); }
+.field-error { color: var(--color-danger); margin: 0; font-size: var(--text-help); line-height: var(--leading-tight); }
 .field-error::before { content: "⚠ "; }
-.hint { color: var(--color-text-muted); font-size: var(--text-sm); margin: 0; }
+.hint { color: var(--color-text-muted); font-size: var(--text-help); margin: 0; }
 
 /* Fields flow into columns that collapse by themselves in narrow windows (no media query needed). */
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 var(--space-4); }
 .fields .field { margin-block-end: var(--space-2); }
 .form-grid { display: grid; gap: var(--space-3); }
-.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-start: var(--space-2); }
 .form-grid > .actions { margin: 0; padding-block-start: var(--space-3); border-block-start: 1px solid var(--color-border); }
 .inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); margin-block: var(--space-3) 0; }
 .inline-form .field { margin-block-end: 0; flex: 1 1 16rem; max-width: 26rem; }
@@ -106,8 +124,11 @@ button.link:hover:not(:disabled) { background: none; }
 .banner-warning { background: var(--color-warning-soft); border-color: var(--color-warning); color: #78350f; }
 .banner-info { background: var(--color-info-soft); border-color: var(--color-info); color: #1e3a8a; }
 /* Tabs (shared Tabs component). Brand tokens only: flat colours and a 3px underline, no images, gradients or shadows, so the strip costs nothing to paint; only colour changes animate. */
-.tabs { display: flex; gap: var(--space-1); border-block-end: 1px solid var(--color-border); margin-block-end: var(--space-3); overflow-x: auto; scrollbar-width: thin; } /* narrow windows: scroll the strip, never wrap or widen the page */
-.tab { flex: none; white-space: nowrap; min-height: 2.5rem; padding-inline: var(--space-4); margin-block-end: -1px; border: 0; border-block-end: 3px solid transparent; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: transparent; color: var(--color-text-muted); font-weight: var(--weight-medium); transition: background-color var(--transition), color var(--transition), border-color var(--transition); }
+.tabs { display: flex; gap: var(--space-1); box-shadow: inset 0 -1px 0 var(--color-border); margin-block-end: var(--space-3); overflow-x: auto; scrollbar-width: thin; }
+/* QA-11 small scrollbars: the strip scrolls sideways, which makes its vertical overflow scroll too (overflow-x:auto computes overflow-y:auto). The tabs used to hang 1px
+   below the strip (margin-block-end:-1px over a real 1px border) so every tab strip had 1px of vertical overflow and a tiny scrollbar. The baseline is now an inset shadow
+   (paints, adds no scrollable overflow) that the 3px tab underline covers, and nothing extends past the strip. */ /* narrow windows: scroll the strip, never wrap or widen the page */
+.tab { flex: none; white-space: nowrap; min-height: 2.5rem; padding-inline: var(--space-4); border: 0; border-block-end: 3px solid transparent; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: transparent; color: var(--color-text-muted); font-weight: var(--weight-medium); transition: background-color var(--transition), color var(--transition), border-color var(--transition); }
 .tab:hover:not(:disabled) { background: var(--color-mint); color: var(--color-primary-strong); border-block-end-color: var(--color-secondary); }
 .tab.is-active { background: var(--color-mint); color: var(--color-primary-strong); border-block-end-color: var(--color-primary); font-weight: var(--weight-bold); }
 .tab:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
@@ -228,7 +249,8 @@ button.link:hover:not(:disabled) { background: none; }
 .app-topbar button { min-height: var(--touch-target); }
 .app-main .content { width: 100%; box-sizing: border-box; max-width: var(--content-max); margin-inline: 0; padding: var(--space-4); }
 
-.cascading-menu-vertical { padding: var(--space-2) 0.375rem; flex: 1 1 auto; }
+/* QA-10: the sidebar menu scrolls inside itself (brand and the page header stay put); min-height:0 lets the flex child shrink below its content. */
+.cascading-menu-vertical { padding: var(--space-2) 0.375rem; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--color-sidebar-muted) transparent; }
 .cascading-menu-vertical .menu-bar { flex-direction: column; flex-wrap: nowrap; gap: var(--space-1); }
 .cascading-menu-vertical .menu-item { min-height: var(--touch-target); padding: 0 0.625rem; color: var(--color-sidebar-text); border: 0; border-radius: var(--radius-md); gap: var(--space-2); transition: background var(--transition); font-size: var(--text-md); font-weight: var(--weight-regular); }
 .menu-icon .icon { width: 18px; height: 18px; }
@@ -243,14 +265,12 @@ button.link:hover:not(:disabled) { background: none; }
 .menu-caret .icon { width: 16px; height: 16px; }
 :root[dir="rtl"] .menu-caret .icon { transform: scaleX(-1); } /* chevron always points toward the content area */
 .menu-badge { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-/* Flyout opens at the sidebar edge facing the content (inline-end), never over the sidebar itself. No gap, so the pointer can cross safely. */
+/* Groups expand inline (accordion, QA-10): indented under their button, in sidebar colours, so the scrolling menu never clips a flyout. */
 .cascading-menu-vertical .menu-entry { position: relative; }
-.cascading-menu-vertical .menu-bar > .menu-entry > .menu-list { top: 0; inset-inline-start: 100%; min-width: 14rem; }
-.cascading-menu-vertical .menu-list { background: var(--color-card); border-radius: var(--radius-md); box-shadow: var(--shadow-md); padding: var(--space-1); }
-.cascading-menu-vertical .menu-list .menu-item { color: var(--color-text); }
-.cascading-menu-vertical .menu-list .menu-item:hover, .cascading-menu-vertical .menu-list .menu-item[aria-expanded="true"] { background: var(--color-mint); }
-.cascading-menu-vertical .menu-list .menu-item[aria-current="page"] { background: var(--color-primary); color: #fff; }
-.cascading-menu-vertical .menu-list :focus-visible { outline-color: var(--color-primary); }
+.cascading-menu-vertical .menu-list { position: static; min-width: 0; background: transparent; border: 0; box-shadow: none; padding: var(--space-1) 0 var(--space-1); margin-inline-start: var(--space-4); border-inline-start: 1px solid rgb(255 255 255 / 0.15); }
+.cascading-menu-vertical .menu-list .menu-item { padding-inline-start: var(--space-3); font-size: var(--text-ui); }
+.cascading-menu-vertical .menu-caret .icon { transition: transform var(--transition); }
+.cascading-menu-vertical .menu-item[aria-expanded="true"] .menu-caret .icon { transform: rotate(90deg); } /* closed: toward the content; open: down */
 
 /* Narrow windows (<= 48rem, same query as NARROW_QUERY in packages/ui AppShell): the sidebar becomes an off-canvas drawer opened from the top bar
    (mobile web slice 1, docs/MOBILE-WEB.md). It slides from the inline-start edge: from the left in LTR, from the right in RTL. Flyouts open inline. */
@@ -268,7 +288,6 @@ button.link:hover:not(:disabled) { background: none; }
   .drawer-close:hover:not(:disabled) { background: var(--color-sidebar-hover); border-color: rgb(255 255 255 / 0.6); }
   .drawer-close:focus-visible { outline-color: var(--color-gold); }
   .drawer-toggle .icon { width: 22px; height: 22px; }
-  .cascading-menu-vertical .menu-bar > .menu-entry > .menu-list { position: static; box-shadow: none; margin-inline-start: var(--space-4); }
   .cascading-menu-vertical .menu-item { min-height: 2.75rem; }
   .cascading-menu-vertical .menu-label { white-space: normal; overflow-wrap: anywhere; }
   .app-topbar { padding-left: max(var(--space-3), env(safe-area-inset-left)); padding-right: max(var(--space-3), env(safe-area-inset-right)); padding-block-start: max(var(--space-2), env(safe-area-inset-top)); flex-wrap: nowrap; align-items: flex-start; }
@@ -320,7 +339,7 @@ button.link:hover:not(:disabled) { background: none; }
   .combobox-clear, .combobox-toggle { min-width: 2.75rem; }
   .combobox-option { font-size: 1rem; }
 }
-.field .field-label { font-weight: var(--weight-medium); font-size: var(--text-ui); color: var(--color-text); }
+.field .field-label { font-weight: var(--weight-medium); font-size: var(--text-label); color: var(--color-text); }
 
 /* D-236: the application shell while its user must sign in again. `display: contents` keeps the wrapper out of the layout; once it is `hidden` it is not rendered at
    all, on screen or on paper (the rule is !important so that no layout rule can show it again), and the sign-in-again dialog is the only content. */
