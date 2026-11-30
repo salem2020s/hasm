@@ -44,6 +44,9 @@ describe("page registry", () => {
     expect(pageIdForRoute("/accounting/journal")).toBe("accounting.journal");
     expect(pageIdForRoute("/company/accounts/?x=1")).toBe("company.chart-of-accounts");
     expect(pageIdForRoute("/unknown")).toBeUndefined();
+    expect(pageIdForRoute("/accounting/reports")).toBe("accounting.ledger-reports");
+    expect(pageIdForRoute("/accounting/statements")).toBe("accounting.financial-statements");
+    expect(pageIdForRoute("/company/fiscal-years")).toBe("company.fiscal-calendar");
   });
   it("every page flagged as assistance-required has available content", () => {
     for (const p of PAGES.filter((x) => x.assistanceRequired)) expect(getAssistance(p.id), p.id).toBeDefined();
