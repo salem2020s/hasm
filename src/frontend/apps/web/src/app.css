@@ -428,6 +428,20 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .workspace-bottom.is-drawer { inset-inline: 0; inset-block-end: 0; block-size: min(60vh, 28rem); max-block-size: none; border-block-start: 1px solid var(--color-border); }
 .workspace-backdrop { position: fixed; inset: 0; background: rgb(15 23 42 / 0.5); z-index: 42; }
 
+/* Learning panel (W3-S2) */
+.learning-toggle { display: inline-flex; align-items: center; gap: var(--space-1); }
+.learning-toggle[aria-pressed="true"] { background: var(--color-info-soft); }
+.learning-panel { overflow-wrap: anywhere; }
+.learning-section h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-ui); }
+.learning-section p, .learning-section ul, .learning-section ol, .learning-section dl { margin-block: 0 var(--space-2); }
+.learning-section ul, .learning-section ol { padding-inline-start: 1.25rem; }
+.learning-section dt { font-weight: 600; }
+.learning-section dd { margin-inline-start: 0; margin-block-end: var(--space-1); }
+.learning-example { inline-size: 100%; border-collapse: collapse; margin-block-end: var(--space-2); }
+.learning-example th, .learning-example td { border: 1px solid var(--color-border); padding: var(--space-1); text-align: start; }
+.learning-details { margin-block-start: var(--space-3); }
+.learning-empty, .learning-note { color: var(--color-text-muted, inherit); }
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 

@@ -23,7 +23,13 @@ function RuleForm({ rule, canConfigure, onSaved }: { rule: NumberingRule; canCon
   const runner = useRunner("numbering.error.", onSaved);
   const initial = { prefix: rule.prefix, separator: rule.separator, width: String(rule.width), perBranch: rule.perBranch, perFiscalYear: rule.perFiscalYear };
   const [f, setF] = useState(initial);
-  useEffect(() => setF(initial), [rule.revision]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Re-sync only when the saved revision CHANGES. Running this on mount would overwrite an edit typed before the mount effect flushed (a real race).
+  const syncedRevision = useRef(rule.revision);
+  useEffect(() => {
+    if (syncedRevision.current === rule.revision) return;
+    syncedRevision.current = rule.revision;
+    setF(initial);
+  }, [rule.revision]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = JSON.stringify(f) !== JSON.stringify(initial);
   useReportUnsaved(`numbering-${rule.docType}`, dirty, t("numbering.title"));
   const width = Number(toLatinDigits(f.width));
