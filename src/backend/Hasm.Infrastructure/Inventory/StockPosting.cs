@@ -167,8 +167,21 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     {
         var savepoint = "hasm_post_inwork_" + Guid.NewGuid().ToString("N");            // unique, so nested or repeated calls in one transaction never clash
         var mark = work.ReceiptMark;
-        var touchedMark = await work.TouchedMarkAsync(ct);
-        await work.Transaction.SaveAsync(savepoint, ct);
+        AuditTouchedMark touchedMark;
+        try
+        {
+            // these two statements run outside the savepoint; a failure (cancellation, statement_timeout) aborts the ambient transaction with nothing to roll back to, so the work is poisoned
+            // (the guard of StockDocumentService.InWorkAsync): the caller's commit refuses instead of "succeeding" on a transaction PostgreSQL rolled back
+            if (work.CleanupProbe is { } p1) await p1("touched");
+            touchedMark = await work.TouchedMarkAsync(ct);
+            if (work.CleanupProbe is { } p2) await p2("savepoint");
+            await work.Transaction.SaveAsync(savepoint, ct);
+        }
+        catch
+        {
+            work.Poison();
+            throw;
+        }
         try
         {
             var view = await PostCoreAsync(work, actor, documentId, expectedRevision, input, ct);
