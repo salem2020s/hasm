@@ -343,6 +343,44 @@ public class FileCheckpointStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task EnsureWritable_waits_for_a_concurrent_appender_and_reports_a_persistently_locked_file_accurately()
+    {
+        var store = new FileCheckpointStore(dir);
+        await store.AppendAsync(Stream, 1, H(1), 100, key);
+        var file = Path.Combine(dir, FileCheckpointStore.FileNameFor(Stream));
+
+        // another process appending: it holds the file exclusively for a moment (the same sharing mode AppendAsync uses)
+        var holder = new FileStream(file, new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.ReadWrite, Share = FileShare.None });
+        var release = Task.Run(async () => { await Task.Delay(400); holder.Dispose(); });
+        await store.EnsureWritableAsync(Stream);                                                            // succeeds after the retry: a legitimate change is not refused
+        await release;
+
+        holder = new FileStream(file, new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.ReadWrite, Share = FileShare.None });
+        try
+        {
+            var ex = await Assert.ThrowsAsync<AuditUnavailableException>(() => store.EnsureWritableAsync(Stream));
+            Assert.Equal("audit_checkpoint_busy", ex.Code);                                                 // accurate: not a permission or configuration fault
+            Assert.DoesNotContain(dir, ex.Message);
+        }
+        finally { holder.Dispose(); }
+        await store.EnsureWritableAsync(Stream);
+    }
+
+    [Fact]
+    public async Task EnsureWritable_removes_only_stale_probe_files()
+    {
+        var store = new FileCheckpointStore(dir);
+        await store.EnsureWritableAsync(Stream);
+        var stale = Path.Combine(dir, ".probe-" + new string('a', 32) + ".tmp"); var fresh = Path.Combine(dir, ".probe-" + new string('b', 32) + ".tmp"); var other = Path.Combine(dir, "keep.txt");
+        foreach (var f in new[] { stale, fresh, other }) await File.WriteAllTextAsync(f, "x");
+        File.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddHours(-3));
+        await store.EnsureWritableAsync(Stream);
+        Assert.False(File.Exists(stale));
+        Assert.True(File.Exists(fresh));
+        Assert.True(File.Exists(other));
+    }
+
+    [Fact]
     public async Task The_anchor_failure_watch_prints_codes_only_and_forces_a_failing_exit_code_only_when_an_anchor_failed()
     {
         var output = new StringWriter();

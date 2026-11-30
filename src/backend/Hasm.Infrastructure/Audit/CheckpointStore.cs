@@ -196,13 +196,33 @@ public sealed class FileCheckpointStore : ICheckpointStore
             // The stream's existing file (if any) must be writable by this process; a directory standing where the file should be can never be appended to. Opening changes nothing.
             var path = PathFor(streamKey);
             if (Directory.Exists(path)) throw new IOException("A directory occupies the checkpoint file name.");
-            if (File.Exists(path)) await using (new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) { }
+            if (File.Exists(path))
+            {
+                // Through the same retry as every other open: another process (API and Hasm.Admin, two API instances) may be appending to this very file right now.
+                try { await using (await OpenAsync(path, new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.Write, Share = FileShare.ReadWrite | FileShare.Delete }, ct)) { } }
+                catch (IOException) when (File.Exists(path))
+                {
+                    throw new AuditUnavailableException("audit_checkpoint_busy", "The audit checkpoint file is in use by another process.");   // accurate: not a permission or configuration fault
+                }
+            }
+            CleanStaleProbes();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new AuditUnavailableException("audit_checkpoint_unavailable", "The audit checkpoint directory cannot be prepared.");
         }
         finally { gate.Release(); }
+    }
+
+    /// <summary>Best effort: a crash between creating and deleting a scratch probe leaves a tiny file behind; probes older than an hour are removed.</summary>
+    private void CleanStaleProbes()
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(directory, ".probe-*.tmp"))
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > TimeSpan.FromHours(1)) File.Delete(f);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private void PrepareDirectory()

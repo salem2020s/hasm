@@ -628,6 +628,7 @@ static string? AuditHint(string code) => code switch
 {
     "audit_checkpoint_permissions" => "Fix: the checkpoint directory (Hasm__Audit__CheckpointDirectory) must be writable only by the service account, SYSTEM and Administrators; remove inherited write access for broad groups (Windows: Authenticated Users/Users), then retry. No audit event was written.",
     "audit_key_permissions" => "Fix: the audit key directory (Hasm__Audit__KeyDirectory) must be readable only by the service account, SYSTEM and Administrators; remove inherited broad access, then retry.",
+    "audit_checkpoint_busy" => "Another process is writing this stream's checkpoint file right now; no audit event was written. Retry in a moment.",
     "audit_checkpoint_unavailable" => "Fix: make the checkpoint directory (Hasm__Audit__CheckpointDirectory) existing, writable by the service account and not full, then retry.",
     "audit_baseline_missing" => "Events exist but no protected checkpoint does. This is never repaired automatically: review the stream with audit-verify, then, only if you trust its current content, record the baseline explicitly with audit-anchor <stream> --establish-baseline (an audited, deliberate recovery).",
     _ => null,
