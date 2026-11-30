@@ -233,11 +233,14 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         catch (Exception ex) when (ex is not OperationCanceledException and not ReadCommandBudgetException) { return false; }
     }
 
+    /// <summary>The ONE definition of "active member": membership not revoked, the company Ready and the user active. A SQL boolean expression for the given user and company expressions (column references or parameters).</summary>
+    internal static string ActiveMemberExistsSql(string userExpr, string companyExpr) =>
+        $"EXISTS (SELECT 1 FROM {M.Table} m JOIN {C.Table} c ON c.{C.Id} = m.{M.CompanyId} JOIN {U.Table} u ON u.{U.Id} = m.{M.UserId} " +
+        $"WHERE m.{M.UserId} = {userExpr} AND m.{M.CompanyId} = {companyExpr} AND m.{M.RevokedAtUtc} IS NULL AND c.{C.ProvisioningState} = {(short)ProvisioningState.Ready} AND u.{U.State} = 0)";
+
     internal static async Task<bool> IsActiveMemberAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid userId, Guid companyId, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand(
-            $"SELECT 1 FROM {M.Table} m JOIN {C.Table} c ON c.{C.Id} = m.{M.CompanyId} JOIN {U.Table} u ON u.{U.Id} = m.{M.UserId} " +
-            $"WHERE m.{M.UserId} = @u AND m.{M.CompanyId} = @c AND m.{M.RevokedAtUtc} IS NULL AND c.{C.ProvisioningState} = {(short)ProvisioningState.Ready} AND u.{U.State} = 0", conn, tx);
+        await using var cmd = new NpgsqlCommand($"SELECT 1 WHERE {ActiveMemberExistsSql("@u", "@c")}", conn, tx);
         cmd.Parameters.AddWithValue("u", userId);
         cmd.Parameters.AddWithValue("c", companyId);
         return await cmd.ExecuteScalarAsync(ct) is not null;
