@@ -15,12 +15,15 @@ public static class DocumentTypes
     /// <summary>Stock adjustments generated from an approved stocktake (Phase 3.8B-2): numbered when they are generated (they are born approved).</summary>
     public const string StockAdjustment = "stock_adjustment";
 
-    public static IReadOnlyList<string> All { get; } = [JournalEntry, StockReceipt, StockIssue, StockTransfer, Stocktake, StockAdjustment];
+    /// <summary>Purchase orders (Phase 3.15 S2): numbered at approval by the commercial document service; an order has no stock or ledger effect.</summary>
+    public const string PurchaseOrder = "purchase_order";
+
+    public static IReadOnlyList<string> All { get; } = [JournalEntry, StockReceipt, StockIssue, StockTransfer, Stocktake, StockAdjustment, PurchaseOrder];
 
     /// <summary>Only journal entries run through the ordered approval-policy engine; stock documents use the independent-approver rule of their own service.</summary>
     public static bool UsesApprovalPolicies(string? docType) => docType == JournalEntry;
 
-    public static string DefaultPrefix(string docType) => docType switch { JournalEntry => "JV", StockReceipt => "SR", StockIssue => "SI", StockTransfer => "ST", Stocktake => "STK", StockAdjustment => "SA", _ => "" };
+    public static string DefaultPrefix(string docType) => docType switch { JournalEntry => "JV", StockReceipt => "SR", StockIssue => "SI", StockTransfer => "ST", Stocktake => "STK", StockAdjustment => "SA", PurchaseOrder => "PO", _ => "" };
 
     public static bool IsKnown(string? docType) => docType is not null && All.Contains(docType, StringComparer.Ordinal);
 }
