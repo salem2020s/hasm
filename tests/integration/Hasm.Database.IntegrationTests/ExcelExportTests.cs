@@ -140,11 +140,11 @@ public class ExcelExportTests : LedgerReportTestBase
             var text = pdf.GetPage(1).Text;
             Assert.Contains("Trial balance", text);
             Assert.Contains("1101", text);
-            Assert.Contains("1,234.5000", text);
+            Assert.Contains("1,234.50", text);
         }
         var ar = await Fetch($"{Base}/trial-balance?fiscalYearId={Year.Id}&format=pdf&lang=ar", cookie);
         Assert.Equal(HttpStatusCode.OK, ar.Status);
-        using (var pdf = PdfDocument.Open(ar.Body)) Assert.Contains("1,234.5000", pdf.GetPage(1).Text);
+        using (var pdf = PdfDocument.Open(ar.Body)) { Assert.Contains("1,234.50", pdf.GetPage(1).Text); Assert.DoesNotContain("TOTAL", pdf.GetPage(1).Text); }
         Assert.Equal(events + 2, await Events(ReportAuditEvents.Exported));
         // a PDF has its own, separate limit: a general ledger with more rows than the configured 40 is refused for PDF but exported as XLSX
         await SeedCashLines(1, 60, "2026-04-01");

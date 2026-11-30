@@ -55,11 +55,15 @@ param(
   # Import the test CA into Cert:\CurrentUser\Root (Windows shows a confirmation).
   [switch]$TrustCa,
   # Skip database/key/certificate preparation; start the API again with the stored protected runtime credential.
-  [switch]$StartBackendOnly
+  [switch]$StartBackendOnly,
+  # Optional Windows account the API service runs as when it is not the account running this script (DOMAIN\name or name). It receives Modify on the audit/key/attachment directories; nothing else but the current user, SYSTEM and Administrators ever has access.
+  [string]$ServiceAccount = ''
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'setup-helpers.ps1')
+
+if ($ServiceAccount -and -not (Test-AccountName $ServiceAccount)) { throw "setup-test-environment: -ServiceAccount must be a plain Windows account name (letters, digits, . _ - and an optional DOMAIN\ prefix)." }
 
 function Fail([string]$Message) { throw "setup-test-environment: $Message" }
 function Step([string]$Message) { Write-Host "[setup] $Message" }
@@ -100,8 +104,21 @@ function Protect-Directory([string]$Path) {
   New-Item -ItemType Directory -Force -Path $Path | Out-Null
   if ($isWindowsHost) {
     $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-    & icacls.exe $Path /inheritance:r /grant:r "${me}:(OI)(CI)F" | Out-Null
+    # QA-01: only the current user, SYSTEM (S-1-5-18) and Administrators (S-1-5-32-544), plus the optional service account. Inherited grants (e.g. Authenticated Users: modify from the parent) are removed.
+    $grants = @("${me}:(OI)(CI)F", '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F')
+    if ($ServiceAccount) { $grants += "${ServiceAccount}:(OI)(CI)M" }
+    # explicit (non-inherited) grants to broad groups survive /inheritance:r, so they are removed by SID as well
+    & icacls.exe $Path /inheritance:r /remove:g '*S-1-1-0' '*S-1-5-11' '*S-1-5-32-545' '*S-1-5-32-546' /grant:r @grants | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail "could not restrict access to $Path (icacls exit $LASTEXITCODE)." }
+    Assert-DirectoryHardened $Path
+  }
+}
+# QA-01: re-reads the ACL and refuses to continue while any broad group (Everyone, Authenticated Users, Users, Guests) holds an allow rule. The checkpoint and key directories must never be writable (or readable) by them: the API refuses to anchor audit heads otherwise.
+function Assert-DirectoryHardened([string]$Path) {
+  foreach ($rule in (Get-Acl -LiteralPath $Path).Access) {
+    if ($rule.AccessControlType -ne 'Allow') { continue }
+    try { $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { Fail "the directory $Path has an access rule whose identity cannot be resolved ($($rule.IdentityReference)); it cannot be proven safe: remove it (icacls <dir> /remove) and rerun." }
+    if (Test-BroadSid $sid) { Fail "the directory $Path still grants access to a broad group ($($rule.IdentityReference)); fix its permissions (icacls <dir> /inheritance:r) and rerun. Audit checkpoints cannot be written while it does." }
   }
 }
 function Quote-Arg([string]$a) { if ($a -match '[\s"]') { return '"' + ($a -replace '"', '\"') + '"' } return $a }
@@ -200,6 +217,7 @@ if (-not $StartBackendOnly) {
   Step 'grant-system-runtime';   [void](& $tool 'grant-system-runtime' @('grant-system-runtime'))
   Step "bootstrap-admin '$AdminLogin'"
   [void](& $tool 'bootstrap-admin' @('bootstrap-admin', $AdminLogin, 'Test Administrator') @{ HASM_BOOTSTRAP_ADMIN_PASSWORD = $adminPw })
+  Step 'audit-readiness (system stream anchored and VERIFIED)'; [void](& $tool 'audit-readiness' @('audit-readiness'))
   $companyIds = @()
   for ($i = 1; $i -le $CompanyCount; $i++) {
     Step "register, provision and grant company $i of $CompanyCount"
@@ -210,6 +228,8 @@ if (-not $StartBackendOnly) {
     [void](& $tool 'grant-company-admin' @('grant-company-admin', $AdminLogin, $id))
     $companyIds += $id
   }
+  # QA-01 readiness gate: success is declared only when the checkpoint store is usable and every stream (system, company access, company business) verifies COMPLETE. Nothing here creates a baseline.
+  Step 'audit-readiness (every stream VERIFIED)'; [void](& $tool 'audit-readiness' @('audit-readiness'))
   # drop every secret from memory references of this script
   $pgAdminPw = $null; $pgRoleAdminPw = $null; $adminPw = $null; $adminEnv = $null
 
