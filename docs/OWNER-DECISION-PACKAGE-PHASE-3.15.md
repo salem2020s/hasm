@@ -4,6 +4,15 @@ Status: **TEAM PROPOSAL for the owner. Nothing here is decided.** Written 2026-1
 
 **How to answer:** reply with the question id and a letter, for example "P1-A, P3-A, P4-A, ...". The decision sheet at the end lists every question on one page.
 
+**Words used in this package (short glossary).**
+* *Separate mode*: goods are received on a goods receipt, and the supplier invoice follows as a separate document. *Direct mode*: one supplier invoice both receives the goods and records the debt.
+* *GRNI* (goods received, not invoiced): a temporary liability account that holds the value of goods received but not yet invoiced; the supplier invoice empties it.
+* *Mapping*: the company's own choice of which ledger account each kind of amount goes to, approved by two different people and kept as numbered versions.
+* *Fail-closed*: while a question is open, the affected action is refused rather than guessed; nothing else is blocked.
+* *Preset*: a ready-made role (a set of permissions) that an administrator can give to a user.
+* *Slices* (the build steps of Phase 3.15): S4a purchase mapping; S5 goods receipt posting; S6 supplier invoice in separate mode; S7 supplier invoice in direct mode; S8 purchase returns; S11 purchasing screens.
+* *Guard*: a database rule that refuses an action that would break an inventory or accounting invariant.
+
 **Common example used throughout** (base currency SYP; the examples assume 0 decimal places for SYP, the real minor unit comes from the company's currency setting): supplier "Al-Nour Trading"; item "Rice 25 kg bag" valued by moving weighted average; purchase order **PO-100**: 100 bags at 50,000 SYP less 2% line discount = **4,900,000 SYP** net (49,000 SYP per bag); purchase tax 10%, declared fully recoverable by the company. Users: Ahmad (purchasing clerk), Sami (approver), Rana (storekeeper).
 
 ## 1. Already decided: dropped from the package
@@ -48,8 +57,8 @@ Q-P2, Q-P6, Q-P9 and Q-P10 were team choices and are not owner questions. Confli
 | Option | Posting of the 60,000 difference | Effect |
 |---|---|---|
 | **A (recommended)** Refuse (`invoice_value_differs_from_receipt`, team name) | none; the invoice cannot be approved | The supplier re-issues the invoice at 2,940,000, or the receipt is corrected by the path chosen in P11, then the invoice is approved. Same for returns: 10 bags returned at a carrying cost of 490,000 with a supplier credit of 500,000 is refused (`purchase_return_credit_differs_from_cost`). |
-| B Price-variance account | Dr GRNI 2,940,000; Dr Purchase price variance 60,000 / Cr Supplier 3,000,000 | Works immediately, but the 40 bags still on hand stay at 49,000 although they cost 50,000: inventory cost understated by 40,000 and the profit of the 20 sold bags overstated by 20,000. A new accounting rule. |
-| C Revalue inventory | Dr GRNI 2,940,000; Dr Inventory 40,000 (on-hand part); Dr Cost of goods sold or variance 20,000 (sold part) / Cr Supplier 3,000,000 | Most accurate, but needs the late-capitalization / revaluation mechanism that D-258 LQ-8 says "may not be enabled early". |
+| B Price-variance account | Dr GRNI 2,940,000; Dr Purchase price variance 60,000 / Cr Supplier 3,000,000 | Works immediately, but the whole 60,000 is expensed now. The 40 bags still on hand stay at 49,000 although they cost 50,000, so inventory is understated by 40,000. This period's expense is 980,000 (cost of the 20 sold bags) + 60,000 (variance) = 1,040,000 instead of the correct 20 x 50,000 = 1,000,000: profit is UNDERSTATED by 40,000 now, and OVERSTATED by 40,000 later when the 40 remaining bags are sold at a cost of 1,960,000 instead of 2,000,000. Only the gross margin shown before the variance line is overstated (by 20,000). A new accounting rule. |
+| C Revalue inventory | Dr GRNI 2,940,000; Dr Inventory 40,000 (on-hand part); Dr Cost of goods sold or variance 20,000 (sold part) / Cr Supplier 3,000,000 | Correct: this period's expense is 980,000 + 20,000 = 1,000,000 and the 40 bags on hand carry 2,000,000. But it needs the late-capitalization / revaluation mechanism that D-258 LQ-8 says "may not be enabled early". |
 
 **Recommendation: A** for the first release; B or C later as an explicit owner-defined policy (C after LQ-8 is built). A is the only option that invents no accounting rule and never misstates cost.
 
@@ -87,12 +96,12 @@ An order snapshot with an unallocated document-level discount or tax, another cu
 
 **Question.** SRS 7.1 lists cash, credit and mixed. May 3.15 treat every supplier invoice as a credit purchase (posted to the supplier control account only, no payment effect), leaving payment, allocation and cash purchases to Phase 3.17? References: SRS 7.1, 10.1 and 10.2, D-214 (cash and bank posting stays closed until independently reviewed).
 
-**Example.** Ahmad buys 10 bags for 500,000 SYP and pays the driver in cash.
+**Example.** Ahmad buys 10 bags at 50,000 = 500,000 SYP plus 10% tax 50,000 = 550,000 SYP and pays the driver in cash.
 
 | Option | Recording | Effect |
 |---|---|---|
-| **A (recommended)** every invoice is credit in 3.15 | SI-80: Dr Inventory 500,000 / Cr Supplier 500,000; in 3.17 a payment voucher: Dr Supplier 500,000 / Cr Cash 500,000 | Two documents, but no cash posting before the D-214 review; the supplier statement shows the purchase and the payment. |
-| B cash and mixed invoices in 3.15 | SI-80: Dr Inventory 500,000 / Cr Cash 500,000 (mixed: part cash, part supplier) | One step for the user, but it posts to cash before the D-214 review and is a new business workflow inside 3.15. |
+| **A (recommended)** every invoice is credit in 3.15 | SI-80: Dr Inventory 500,000; Dr Input tax 50,000 / Cr Supplier 550,000; in 3.17 a payment voucher: Dr Supplier 550,000 / Cr Cash 550,000 | Two documents, but no cash posting before the D-214 review; the supplier statement shows the purchase and the payment. |
+| B cash and mixed invoices in 3.15 | SI-80: Dr Inventory 500,000; Dr Input tax 50,000 / Cr Cash 550,000 (mixed: part to cash, part to the supplier) | One step for the user, but it posts to cash before the D-214 review and is a new business workflow inside 3.15. |
 
 **Recommendation: A**, the smallest supported case; cash and mixed purchases are delivered as a workflow of 3.17 on top of the payment voucher.
 
@@ -128,9 +137,9 @@ An order snapshot with an unallocated document-level discount or tax, another cu
 |---|---|---|---|
 | 1 purchase return only (S8) | return 2 bags: Dr GRNI 98,000 / Cr Inventory 98,000 (only if their cost is provable, D-203) | cannot be fixed | No new document type; value errors stay as a known limitation. |
 | **2 (recommended)** a "receipt correction" document: own number, own independent approval, linked to GR-2, never editing it | correction -2 bags: Dr GRNI 98,000 / Cr Inventory 98,000 | correction -40,000: Dr GRNI 40,000 / Cr Inventory 40,000 (if bags were already issued, refused until the revaluation mechanism exists, LQ-8) | Matches SRS 4.4 "independent adjustment document"; full audit trail. A new document type and workflow, so the owner's decision. |
-| 3 reverse GR-2's stock document (3.7C) without cancelling the commercial receipt | full reversal of 40 bags, then a new receipt of 38 | full reversal, then a new receipt at 48,000 | Uses an existing mechanism, but leaves a sealed receipt whose stock document is reversed: the relation must be defined, and the 3.13 guard G6 refuses reversing a stock document that carries a physical event today. |
+| 3 reverse GR-2's stock document (3.7C) without cancelling the commercial receipt | full reversal of 40 bags, then a new receipt of 38 | full reversal, then a new receipt at 48,000 | Uses an existing mechanism, but leaves an approved receipt whose stock movement is reversed: the relation must be defined. It also conflicts with the merged 3.13 guard G6, which refuses reversing a stock movement that belongs to a receipt or invoice; G6 is inert today and starts refusing once the 3.13 slice S3h assigns document roles (D-274). |
 
-**Recommendation: 2.** History is never edited, the correction carries its own approval, number, journal and audit, and it is the "independent adjustment document" of SRS 4.4. Option 3 conflicts with the merged guard G6 (D-274).
+**Recommendation: 2.** History is never edited, the correction carries its own approval, number, journal and audit, and it is the "independent adjustment document" of SRS 4.4. Option 3 conflicts with the merged guard G6 (D-274) as soon as it becomes active.
 
 **Implications.** Accounting: 2 posts only the difference; 1 cannot correct value. Inventory: a correction reduces moving-average cost on hand; where goods were already issued it waits for LQ-8. Security: correction approval is independent and privileged like the receipt valuation.
 **Fail-closed until answered:** option 1 only; value errors stay uncorrected and are reported as a known limitation.
@@ -138,21 +147,40 @@ An order snapshot with an unallocated document-level discount or tax, another cu
 
 ### P13 (Q-P13). Invoice-level discounts and rounding on a direct-mode invoice
 
-**Question.** How is a discount stated at invoice level (not per line) on the supplier's own invoice allocated to lines for the receipt valuation of a direct-mode invoice (S7) and for tax; and how is a small rounding difference between the supplier's total and the sum of lines treated? References: D-218, D-258 LQ-1 to LQ-3 and LQ-19, D-204, SRS 6.2, 6.3 and 8.4.
+**Question.** A supplier invoice in direct mode sometimes shows a discount for the whole invoice, not per line, or a total that differs by a few SYP from the sum of its lines. Three points: (a) how is an invoice-level discount split over the lines (this sets each item's cost); (b) does the discount reduce the tax base; (c) what happens to a small rounding difference between the supplier's printed total and the computed total? References: D-218, D-258 LQ-1 to LQ-3 and LQ-19, section 6 of [PHASE-3.15-LANDED-COST-CONTRACT.md](PHASE-3.15-LANDED-COST-CONTRACT.md), D-204, SRS 6.2, 6.3 and 8.4.
 
-**Example.** Direct invoice SI-90: three lines of 100,000 each (300,000), invoice discount 10,000. Exact share 3,333.33 per line.
+**Example.** Direct invoice SI-90: three lines of 100,000 each (300,000), invoice discount 10,000, tax 10%. Exact discount share 3,333.33 per line.
+
+**(a) Splitting the discount over the lines**
 
 | Option | Line shares | Effect |
 |---|---|---|
-| **A (recommended)** reuse the approved landed-cost rule (D-258 LQ-3: by value, floor, remaining units to the largest fraction, lower line number first on a tie) | 3,334 / 3,333 / 3,333 | ONE allocation rule for every purchase discount in the company; already owner-approved for landed costs. |
-| B residual to the last line (D-204 pattern) | 3,333 / 3,333 / 3,334 | Also deterministic, but a second rule that gives different item costs than A for the same discount. |
-| C refuse invoice-level discounts in the first release | invoice refused | The supplier must state discounts per line; no allocation rule needed. |
+| **a-A (recommended)** reuse the landed-cost allocation the owner approved for purchase discounts (D-218; D-258 LQ-3 "by value", with the procedure of section 6 of the landed-cost contract: each line gets the whole-unit part of its share, the remaining units go to the lines with the largest fraction, the lower line number first on a tie; a discount may never reduce a line below zero, otherwise the invoice is refused, `reduction_exceeds_line_amount`) | 3,334 / 3,333 / 3,333 | ONE allocation rule for every purchase discount in the company, already approved for landed costs. |
+| a-B remainder to the last line (the D-204 pattern) | 3,333 / 3,333 / 3,334 | Also exact and repeatable, but a second rule that gives different item costs than a-A for the same discount. |
+| a-C refuse invoice-level discounts in the first release | invoice refused | The supplier must state discounts per line; no allocation rule needed. |
 
-Tax under A or B: tax is computed per line on the net after the allocated share, with the company's configured tax rounding method (SRS 6.2; the D-204 wording). Rounding differences between the supplier's printed total and the computed total are **refused** in every option (the invoice is re-entered or re-issued), because absorbing them into cost would be an invented rule. Early-payment discounts are out of scope (D-258 LQ-19, payables).
+**Change from the earlier package:** the old Q-P13 recommendation was a-B (remainder to the last line). The team now recommends a-A, because after that package the owner approved the landed-cost contract (D-258), which already fixes an allocation for purchase discounts; a-B would give the company two different rules for the same kind of amount.
 
-**Recommendation: A**, because the owner already approved this exact allocation for discounts and rebates (D-218, D-258); B would create two different rules for the same kind of amount.
+**(b) Tax base**
 
-**Implications.** Accounting: the tax base per line follows the allocation. Inventory: the allocation fixes each item's cost (one SYP differences between A and B). Security: none.
+| Option | Tax in the example | Effect |
+|---|---|---|
+| **b-A (recommended)** follow the company's configured tax rule (SRS 6.2 makes the calculation base and rounding configurable per document type and operation): if the rule says the discount reduces the base, tax is computed per line on the net after the allocated share | discount reduces the base: 10% of 290,000 = 29,000 | No tax rule is fixed in the program; the company's tax configuration decides, as for every other tax. |
+| b-B fixed rule: the discount always reduces the tax base | 29,000 | Simple, but a fixed tax rule that may be wrong for some taxes or countries. |
+| b-C fixed rule: the discount never reduces the tax base | 10% of 300,000 = 30,000 | Simple, same objection as b-B. |
+
+**(c) Rounding difference between the supplier's printed total and the computed total**
+
+| Option | Example: the supplier prints 318,999 against a computed 319,000 | Effect |
+|---|---|---|
+| **c-A (recommended)** refuse; the invoice is re-entered or the supplier re-issues it | refused | No amount enters inventory cost or the ledger without a rule. |
+| c-B accept within a company-configured tolerance, the difference posted to an approved rounding account in the purchase mapping | accepted, 1 SYP to the rounding account | Practical for supplier systems that round differently; needs a tolerance and an account the company configures and approves. |
+
+Early-payment discounts are out of scope (D-258 LQ-19: payables).
+
+**Recommendation: a-A, b-A, c-A.** a-A reuses an approved rule; b-A leaves tax to the company's tax configuration; c-A invents no amount (c-B can be added later as a company setting).
+
+**Implications.** Accounting: the tax base per line follows the allocation under b-A when the tax rule reduces the base. Inventory: the allocation fixes each item's cost (one SYP differences between a-A and a-B). Security: none.
 **Fail-closed until answered:** an invoice with an invoice-level discount or rounding adjustment is refused (`invoice_level_adjustment_not_supported`); invoices with line-level amounts work.
 **Unblocks:** the full S7 (direct-mode invoice) scope.
 
@@ -183,9 +211,11 @@ Tax under A or B: tax is computed per line on the net after the allocated share,
 * B keep the single privileged update code (every purchasing user is privileged; least practical).
 * C add the approve code to Company Administrator (widens a privileged preset; contradicts the "not widened" readings of D-254).
 
-**Recommendation: A**; the team proceeds with A in the slice that first needs a working approver (S3 or S11) unless the owner objects. Accounting and inventory: none. **Fail-closed meanwhile:** no purchase order can be created in production.
+**Recommendation: A.** Conditions that stay in force whatever the answer (D-287, D-254, D-096): the new purchasing presets are added only by the D-254 preset-migration pattern, with that migration's own independent review; no existing user is granted them automatically (D-254: "Do not automatically grant privileged roles to existing users"); Company Administrator is not widened; and the owner is asked again if the split would change separation of duties already decided (D-096, D-254). The team prepares A in the slice that first needs a working approver (S3 or S11); the owner's silence is not taken as approval of anything beyond these conditions. Accounting and inventory: none. **Fail-closed meanwhile:** no purchase order can be created in production.
 
 ## 3. G7 / OQ-3 reconciliation
+
+**In short:** your decision of 2026-11-29 (D-273) already answers this. Each company uses one way of working per flow (either "invoice receives the goods" or "separate receipt, then invoice"), and both ways only through an explicit, audited company setting. The remaining work is a technical design the team records itself. You need to answer only if you wanted the program to impose a fixed way per flow for every company.
 
 **What the terms mean.** OQ-3 is question 3 of the D-272 invariant design ([PHASE-3.13-D272-INVARIANT-DESIGN.md](PHASE-3.13-D272-INVARIANT-DESIGN.md) section 7): may one company use both direct-mode invoices and separate-mode deliveries or receipts for the same flow. G7 is the optional guard of that design (section 6.1): an append-only, versioned company mode policy per flow (sales outbound, purchase inbound) checked at approval. It exists to contain residual risk RR-1 (a direct-mode invoice and an unrelated delivery for the same goods, which no link can detect).
 
@@ -194,12 +224,12 @@ Tax under A or B: tax is computed per line on the net after the allocated share,
 **How G7 relates.** D-274 (team, 2026-11-29) excluded G7 from migration 0045 and called it "an OPEN owner question", following the BLOCKER section of [PHASE-3.13-S3G-IMPLEMENTATION-PLAN.md](PHASE-3.13-S3G-IMPLEMENTATION-PLAN.md), which listed four points. Read against the approved text:
 1. *Which mode is the default per flow?* Answered by D-273: there is no system-wide default mode; the company chooses ONE mode when it activates the flow ("one mode by default" = a single mode unless the audited "both" setting is chosen).
 2. *Seeded or implied default?* Follows from 1: no seeded row; a flow without an approved policy row is not activated (fail closed), so existing databases need no back-fill. Implementation detail.
-3. *Which audited setting mechanism, which permission, change rule?* Routine design under D-048: an append-only, versioned policy table with independent approval and audit (the same pattern as the approved mappings), a privileged permission in no preset until reviewed (D-254), and a fail-closed change rule (no change to a flow's mode while executing documents of that flow are open). None of this changes an accounting rule or a business workflow.
+3. *Which audited setting mechanism, which permission, change rule?* Routine design under D-048: an append-only, versioned policy table with independent approval and audit (the same pattern as the approved mappings), a privileged permission in no preset until reviewed (D-254), and a fail-closed change rule (no change to a flow's mode while receipts, deliveries or invoices of that flow that move stock are still open). None of this changes an accounting rule or a business workflow.
 4. *Enforcement at approval only, and documents approved earlier?* Routine: enforced at approval by the guard (submit may check early for the user), and documents approved before a change stay as they are (history is never edited).
 
-Separately, the "no production type before S3h" sentence in D-274 (7) is a different gate (a type must have a declared physical role before registration); D-287 narrowed it only for `purchase_order`, which has no physical effect and is unaffected by the mode policy. An executing type (delivery, receipt, invoice) needs both S3h roles and, under D-273, an approved mode policy for its flow before activation.
+Separately, the "no production type before S3h" sentence in D-274 (7) is a different gate (a type must have a declared physical role before registration); D-287 narrowed it only for `purchase_order`, which has no physical effect and is unaffected by the mode policy. A document type that moves stock (delivery, receipt, direct-mode invoice) needs both S3h roles and, under D-273, an approved mode policy for its flow before activation.
 
-**What remains for the owner: none.** The G7 mode policy needs only a team implementation decision (D-048), recorded in [DECISIONS.md](DECISIONS.md) with the additive migration that adds G7 (design RR-8), before any executing commercial type is activated. The register wording "G7 stays an OPEN owner item" (D-274) is superseded by this reading once the lead records it. If the owner meant a fixed system default mode per flow (for example "separate for purchases") rather than a per-company choice at activation, that single point is the only thing to state; otherwise no answer is needed.
+**What remains for the owner: none.** The G7 mode policy needs only a team implementation decision (D-048), recorded in [DECISIONS.md](DECISIONS.md) with the additive migration that adds G7 (design RR-8), before any document type that moves stock is activated. The register wording "G7 stays an OPEN owner item" (D-274) is superseded by this reading once the lead records it. If the owner meant a fixed system default mode per flow (for example "separate for purchases") rather than a per-company choice at activation, that single point is the only thing to state; otherwise no answer is needed.
 
 ## 4. Decision sheet
 
@@ -211,10 +241,10 @@ Separately, the "no production type before S3h" sentence in D-274 (7) is a diffe
 | P7 | Cash, credit, mixed purchases | **A** all invoices credit in 3.15; cash and mixed in 3.17 | no cash posting before the D-214 review |
 | P8 | Receipt without a PO | **B** allowed in separate mode with verified information (A refuse is acceptable) | unplanned deliveries can be received under control |
 | P11 | Correcting a wrong approved receipt | **2** separately approved, numbered receipt-correction document | quantity and value errors correctable without editing history |
-| P13 | Invoice-level discount and rounding | **A** D-258 value-based rule; rounding differences refused | one allocation rule for every purchase discount; unblocks full S7 |
+| P13 | Invoice-level discount, tax base, rounding | **a-A, b-A, c-A** approved landed-cost split; tax base per the company tax rule; rounding differences refused | one allocation rule for every purchase discount; unblocks full S7 |
 | SC-Q1 | Partial short close | **A** whole remainder only | strict D-201 reading; API restricted |
 | SC-Q2 | Closer independence | **A** closer differs from submitter and approver | closes the self-closing gap; then orders can be closable |
 | PW | Purchasing permission split | **A** clerk and approver presets (D-254 pattern); team proceeds unless the owner objects | purchase orders usable in production with separation of duties |
-| OQ-3 / G7 | Mode policy | nothing to answer (D-273 settles it) | team records the G7 implementation decision before any executing type is activated |
+| OQ-3 / G7 | Mode policy | nothing to answer (D-273 settles it), with ONE conditional point: answer only if you meant a fixed system default mode per flow (for example "separate for purchases") rather than each company choosing one mode when it starts using the flow | team records the G7 implementation decision before any receipt, delivery or invoice type is activated |
 
 Dropped as already decided: Q-P5 (D-258 LQ-12), the GRNI-mapping part of Q-P1 (D-205, D-258 LQ-9).
