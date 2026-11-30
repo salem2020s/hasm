@@ -105,4 +105,36 @@ test.describe("View menu and Focus Mode (real layout)", () => {
     await expect(page.getByTestId("view-menu-focus")).toHaveAttribute("aria-checked", "false");
     await expect(page.getByTestId("view-menu-learning")).toHaveAttribute("aria-checked", "true");
   });
+
+  test("Calculator: View entry opens it in the bottom region; keyboard 0.1 + 0.2 = 0.3; typed input survives Focus Mode; copy; Arabic RTL keeps digits left-to-right", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await signedIn(page);
+    await go(page, "#/accounting/journal");
+    await expect(page.getByTestId("calculator")).toHaveCount(0);
+    await choose(page, "calculator");
+    await expect(page.getByTestId("workspace-bottom")).toBeVisible();
+    const display = page.getByTestId("calc-display");
+    await display.focus();
+    await page.keyboard.type("0.1+0.2");
+    await expect(page.getByTestId("calc-trace")).toContainText("0.1 +");
+    await choose(page, "focus");
+    await expect(page.getByTestId("calculator")).toHaveCount(0);
+    await choose(page, "focus");
+    await expect(page.getByTestId("calculator")).toBeVisible();
+    await page.getByTestId("calc-display").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("calc-display")).toHaveValue("0.3");
+    await page.getByTestId("calc-copy").click();
+    await expect(page.getByTestId("calc-message")).toHaveText(E("calc.copied"));
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("0.3");
+    await page.getByTestId("calc-display").focus();
+    await page.keyboard.type("/0");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("calc-message")).toHaveText(E("calc.error.div0"));
+    await page.getByRole("button", { name: "العربية" }).click();
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(page.getByTestId("calculator")).toHaveAttribute("aria-label", A("calc.title"));
+    await expect(page.getByTestId("calc-display")).toHaveCSS("direction", "ltr");
+    await expect(page.getByTestId("calc-key-equals")).toHaveAttribute("aria-label", A("calc.equals"));
+  });
 });
