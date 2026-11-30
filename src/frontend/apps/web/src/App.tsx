@@ -53,6 +53,7 @@ import { HistoryPage } from "./pages/History";
 import { HomePage } from "./pages/Home";
 import { LoginPage } from "./pages/Login";
 import { CompanyDetailsPage, DETAILS_PATH, GENERAL_PATH } from "./pages/CompanyDetails";
+import { LearningMode } from "./learning/LearningMode";
 import { navigate, useRoute } from "./router";
 import { UnsavedProvider, useUnsaved } from "./unsaved";
 import "./app.css";
@@ -245,6 +246,7 @@ function Shell() {
           <button type="button" className="ghost" onClick={() => guard(() => void auth.changeCompany())}>{t("nav.change_company")}</button>
           <span className="user-name">{auth.user?.displayName}</span>
           <button type="button" className="ghost" data-testid="nav-security" aria-current={route === "/account/security" ? "page" : undefined} onClick={() => navigate("/account/security")}>{t("nav.security")}</button>
+          <LearningMode />
           <LanguageSwitcher />
           <button type="button" className="ghost" onClick={() => guard(() => void auth.logout())}>{t("nav.logout")}</button>
         </div>
