@@ -74,7 +74,7 @@ public class XlsxReportRendererTests
         var code = Cell(sheet, $"A{First}"); var name = Cell(sheet, $"B{First}"); var amount = Cell(sheet, $"C{First}"); var date = Cell(sheet, $"D{First}"); var count = Cell(sheet, $"E{First}"); var ok = Cell(sheet, $"F{First}"); var rate = Cell(sheet, $"G{First}");
         Assert.Equal(("inlineStr", "0101", "builtin:49"), ((string?)code.Attribute("t"), Inline(code), NumFmtOf(styles, code)));      // text format: leading zero kept
         Assert.Equal("الصندوق", Inline(name));
-        Assert.Null(amount.Attribute("t")); Assert.Equal("1234.5", amount.Element(Ns + "v")!.Value); Assert.Contains("0.0000", NumFmtOf(styles, amount));
+        Assert.Null(amount.Attribute("t")); Assert.Equal("1234.5", amount.Element(Ns + "v")!.Value); Assert.Contains("#,##0.00", NumFmtOf(styles, amount));
         Assert.Null(date.Attribute("t")); Assert.Equal("46090", date.Element(Ns + "v")!.Value); Assert.Contains("yyyy", NumFmtOf(styles, date));       // 2026-03-09
         Assert.Equal("7", count.Element(Ns + "v")!.Value);
         Assert.Equal("Yes", Inline(ok));
