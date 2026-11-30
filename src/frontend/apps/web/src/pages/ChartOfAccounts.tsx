@@ -5,6 +5,8 @@ import { useAuth } from "../auth";
 import { navigate } from "../router";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
+import { useInfoPublisher } from "../infoPanel/infoStore";
+import { ACCOUNTS_PAGE, type AccountInfo } from "../infoPanel/providers";
 
 /**
  * Chart of Accounts (Phase 3.2A). ONE implementation for the Web app and the Windows Desktop app. The tree, the uniqueness of codes, the group/leaf
@@ -80,6 +82,11 @@ export function ChartOfAccountsPage() {
     for (const list of m.values()) list.sort((x, y) => x.code.localeCompare(y.code, "en", { numeric: true }));
     return m;
   }, [accounts]);
+
+  // Information panel (W2-S2): the account the user opened and its parent, exactly as listed by the server (null when none is open).
+  const selected = editor?.mode === "edit" ? editor.account : null;
+  const infoData = useMemo<AccountInfo | null>(() => (selected ? { account: selected, parent: selected.parentId ? byId.get(selected.parentId) ?? null : null } : null), [selected, byId]);
+  useInfoPublisher(ACCOUNTS_PAGE, infoData);
 
   // First view: everything expanded; afterwards the user.s choice stays.
   const allGroups = useMemo(() => new Set(accounts.filter((a) => a.hasChildren).map((a) => a.id)), [accounts]);
