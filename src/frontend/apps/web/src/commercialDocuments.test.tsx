@@ -3,12 +3,17 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
+import { createLocalPreferenceStore, type PreferenceStore } from "@hasm/ui";
+import { aligned, hideOptional, storedHidden } from "./viewTestKit";
+import { catalog } from "./messages";
 
 const go = async (hash: string) => {
   await screen.findByTestId("company-name");
   window.location.hash = hash;
   fireEvent(window, new HashChangeEvent("hashchange"));
 };
+let prefs: PreferenceStore;
+beforeEach(() => { prefs = createLocalPreferenceStore(); });
 beforeEach(() => { localStorage.clear(); window.location.hash = ""; });
 
 const STAMP = "2026-03-01T10:00:00Z";
@@ -51,7 +56,7 @@ function setup(over: Record<string, unknown> = {}, perms = PERMS, types = ["comm
     createCommercialDocument: vi.fn(), updateCommercialDocument: vi.fn(),
     ...over,
   }, perms);
-  renderApp(client);
+  renderApp(client, prefs);
   return client;
 }
 const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(`^${name}`) });
@@ -65,6 +70,21 @@ describe("commercial documents: types from the server registry and the list", ()
     expect(screen.queryByRole("button", { name: "مستند جديد" })).toBeNull();
     expect(screen.getByText("لا توجد مستندات بعد.")).toBeInTheDocument();
     expect(client.listCommercialDocumentTypes).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the purchase order (Phase 3.15 S2) only to a holder of the purchasing update permission, the server enforcing it on every call", async () => {
+    const without = setup({}, PERMS.filter((p) => !p.startsWith("company.purchasing")), ["purchase_order"], []);
+    await go("#/commercial/documents");
+    expect(await screen.findByTestId("no-types")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "مستند جديد" })).toBeNull();
+    expect(without.listCommercialDocumentTypes).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the creation button for the purchase order when the caller holds the purchasing update permission", async () => {
+    setup({}, [...PERMS.filter((p) => !p.startsWith("company.purchasing")), "company.purchasing.view", "company.purchasing.update"], ["purchase_order"], []);
+    await go("#/commercial/documents");
+    expect(await screen.findByRole("button", { name: "مستند جديد" })).toBeInTheDocument();
+    expect(screen.queryByTestId("no-types")).toBeNull();
   });
 
   it("lists number, type, party, branch and status and passes the filters to the server", async () => {
@@ -829,5 +849,33 @@ describe("short close of a commercial document (D-201) on the shared screen", ()
       expect(close).toHaveBeenCalledWith("d1", expect.objectContaining({ reason: "no longer needed" }), 5);
       expect(document.documentElement.dir).toBe("ltr");
     } finally { delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__; }
+  });
+});
+
+describe("view preferences: filters and columns (W1-S4, D-295)", () => {
+  it("hides only optional columns (branch, party); number, type, date, gross total, status and the open action stay; stored then cleared at sign-out", async () => {
+    setup({}, PERMS, ["commercial_test"], [approved({ id: "d1" })]);
+    await go("#/commercial/documents");
+    const row = await screen.findByTestId("doc-d1");
+    await hideOptional("commdocs-columns", ["number", "type", "date", "total", "status"], ["branch", "party"]);
+    const table = row.closest("table")!;
+    for (const k of ["commdoc.branch", "commdoc.party"]) expect(within(table.querySelector("thead")! as HTMLElement).queryByText(catalog.ar[k]!)).not.toBeInTheDocument();
+    expect(within(row).getByText("2026-000001")).toBeInTheDocument();
+    expect(within(row).getByText("معتمد")).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: catalog.ar["commdoc.view"]! })).toBeInTheDocument();
+    aligned(table);
+    expect(storedHidden(prefs, "commdocs")).toEqual(["branch", "party"]);
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"] }));
+    await waitFor(() => expect(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.view."))).toEqual([]));
+  });
+
+  it("collapsed filters keep fields mounted and a changed filter still reaches the server", async () => {
+    const client = setup();
+    await go("#/commercial/documents");
+    await screen.findByTestId("doc-d1");
+    await userEvent.click(screen.getByTestId("report-filters-toggle"));
+    fireEvent.change(screen.getByLabelText(catalog.ar["commdoc.status"]!), { target: { value: "2" } });
+    await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2 })));
+    expect(screen.getByTestId("report-filters-summary")).toBeInTheDocument();
   });
 });

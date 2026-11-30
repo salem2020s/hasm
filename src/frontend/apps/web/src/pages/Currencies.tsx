@@ -1,8 +1,8 @@
 import { ApiError, type CurrenciesResponse, type CurrencyReference, type EntitlementsResponse } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
-import { useCallback, useEffect, useState } from "react";
+import { Combobox, useI18n } from "@hasm/ui";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader, useFailureText } from "../components";
 import { currencyName } from "../countries";
 
 type Pending = { code: string; enabled: boolean; isBase: boolean; revision: number; kind: "base" | "disable" };
@@ -14,8 +14,9 @@ export function CurrenciesPage() {
   const [data, setData] = useState<CurrenciesResponse | null>(null);
   const [reference, setReference] = useState<CurrencyReference[]>([]);
   const [entitlements, setEntitlements] = useState<EntitlementsResponse | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // failures are kept as such and translated at display time, so a language switch updates a message already shown (QA-12)
+  const { text: loadError, fail: failLoad, set: setLoadText } = useFailureText();
+  const { text: error, fail: failAction, set: setError } = useFailureText();
   const [conflict, setConflict] = useState(false);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -28,13 +29,21 @@ export function CurrenciesPage() {
       const [c, r] = await Promise.all([auth.api.getCurrencies(), auth.api.getCurrencyReference()]);
       setData(c);
       setReference(r.currencies.filter((x) => x.active));
-      setLoadError(null);
+      setLoadText(null);
       try { setEntitlements(await auth.api.getEntitlements()); } catch { /* informational only (needs settings.view) */ }
     } catch (e) {
-      if (!auth.handleError(e)) setLoadError(errorText(t, e));
+      if (!auth.handleError(e)) failLoad(e);
     }
-  }, [auth.api, auth.handleError, t]);
+  }, [auth.api, auth.handleError, failLoad, setLoadText]);
   useEffect(() => { void load(); }, [load]);
+
+  // QA-08: type a code ("USD") or a name in either language; the label shows the localized name, the code is searchable.
+  // Memoized so the Combobox does not re-index thousands of options on every keystroke elsewhere in the page.
+  const baseCode = data?.baseCurrency;
+  const toOptions = useCallback((list: CurrencyReference[]) => list.map((c) => ({ value: c.code, code: c.code, label: currencyName(c.code, c.nameEn, locale), labelAr: currencyName(c.code, c.nameEn, "ar"), labelEn: c.nameEn })), [locale]);
+  const baseOptions = useMemo(() => toOptions(reference.filter((c) => c.code !== baseCode)), [toOptions, reference, baseCode]);
+  const listedCodes = useMemo(() => new Set((data?.currencies ?? []).map((c) => c.code)), [data]);
+  const extraOptions = useMemo(() => toOptions(reference.filter((c) => !listedCodes.has(c.code))), [toOptions, reference, listedCodes]);
 
   if (loadError) return <Banner kind="error">{loadError}</Banner>;
   if (!data) return <Loading />;
@@ -56,7 +65,7 @@ export function CurrenciesPage() {
     } catch (err) {
       if (auth.handleError(err)) return;
       if (err instanceof ApiError && err.status === 412) setConflict(true);
-      else setError(errorText(t, err));
+      else failAction(err);
     } finally {
       setBusy(false);
     }
@@ -69,8 +78,6 @@ export function CurrenciesPage() {
     else void apply(p);
   }
 
-  const enabledCodes = new Set(data.currencies.map((c) => c.code));
-  const candidates = reference.filter((c) => !enabledCodes.has(c.code) || !data.currencies.find((x) => x.code === c.code)?.enabled);
 
   return (
     <section aria-labelledby="page-title">
@@ -116,10 +123,9 @@ export function CurrenciesPage() {
             <div className="inline-form">
               <Field id="c-base" label={data.baseCurrencySelected ? t("currencies.change_base_to") : t("currencies.choose_base")}>
                 {(aria) => (
-                  <select {...aria} value={baseChoice} onChange={(e) => setBaseChoice(e.target.value)}>
-                    <option value="">{data.baseCurrencySelected ? t("currencies.change_placeholder") : t("form.select")}</option>
-                    {reference.filter((c) => c.code !== data.baseCurrency).map((c) => <option key={c.code} value={c.code}>{nameOf(c.code, c.nameEn)}</option>)}
-                  </select>
+                  <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={baseChoice} onChange={setBaseChoice} clearable
+                    options={baseOptions}
+                    placeholder={data.baseCurrencySelected ? t("currencies.change_placeholder") : t("form.select")} />
                 )}
               </Field>
               <button type="button" className={data.baseCurrencySelected ? "" : "primary"} disabled={!baseChoice || busy} onClick={requestBase}>
@@ -159,13 +165,12 @@ export function CurrenciesPage() {
         <div className="inline-form">
           <Field id="c-extra" label={t("currencies.add")}>
             {(aria) => (
-              <select {...aria} value={extraChoice} onChange={(e) => setExtraChoice(e.target.value)}>
-                <option value="">{t("form.select")}</option>
-                {candidates.map((c) => <option key={c.code} value={c.code}>{nameOf(c.code, c.nameEn)}</option>)}
-              </select>
+              <Combobox id={aria.id} describedBy={trialSingle ? "c-extra-trial" : aria["aria-describedby"]} value={extraChoice} onChange={setExtraChoice} clearable
+                options={extraOptions} placeholder={t("form.select")} />
             )}
           </Field>
-          <button type="button" disabled={!extraChoice || busy} onClick={() => void apply({ code: extraChoice, enabled: true, isBase: false, revision: revisionOf(extraChoice), kind: "base" })}>{t("currencies.enable")}</button>
+          <button type="button" disabled={!extraChoice || busy} onClick={() => void apply({ code: extraChoice, enabled: true, isBase: false, revision: revisionOf(extraChoice), kind: "base" })}>{t("currencies.add_action")}</button>
+          {trialSingle && <p className="hint" id="c-extra-trial" data-testid="trial-add-note">{t("currencies.trial_add_note")}</p>}
         </div>
       )}
       </Card>

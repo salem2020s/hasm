@@ -1,10 +1,12 @@
 import { ApiError } from "@hasm/api-client";
 import type { Branch, CostCenter, FiscalYear, ReportComparison, ReportDefinitionInfo, ReportFormat, StatementKind, StatementMappingVersionInfo, StatementQuery, StatementResponse } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ColumnChooser, useColumnVisibility, useI18n, type ColumnDef } from "@hasm/ui";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { formatAmountText, formatDateOnly, isoMinorUnits, isZeroAmount } from "../format";
 import { localName } from "../ledgerCommon";
+import { Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, ReportFormatProvider, ReportRow, ReportSectionRow, ReportShell, ReportTable, useReportFormat, visibleStatementLines } from "../reportComponents";
 import { navigate } from "../router";
 
 /**
@@ -15,6 +17,8 @@ import { navigate } from "../router";
 
 type Mode = "custom" | "year" | "period";
 const KINDS: StatementKind[] = ["profit-and-loss", "balance-sheet", "trading-account"];
+/** Presentation-only column model (W1-S3): the item and amount columns are required; the comparative and change columns are optional and never affect totals or exports. */
+const COMPARATIVE_DEFS: ColumnDef[] = [{ key: "item", required: true }, { key: "amount", required: true }, { key: "comparative" }, { key: "change", dependsOn: "comparative" }];
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 function saveBlob(blob: Blob, name: string) {
@@ -36,7 +40,13 @@ function statementError(t: (k: string) => string, e: unknown): string {
 }
 
 export function FinancialStatementsPage() {
+  return <ReportFormatProvider><FinancialStatementsScreen /></ReportFormatProvider>;
+}
+
+function FinancialStatementsScreen() {
   const { t, locale } = useI18n();
+  const fmt = useReportFormat();
+  const [hideEmpty, setHideEmpty] = useState(false);
   const tRef = useRef(t);
   tRef.current = t;
   const auth = useAuth();
@@ -52,6 +62,8 @@ export function FinancialStatementsPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const colDefs = useMemo(() => COMPARATIVE_DEFS, []);
+  const cols = useColumnVisibility("statements", colDefs);
   const canExport = auth.canAny("company.financialstatements.export");
   const canMap = auth.can("company.statementmapping.view");
 
@@ -96,6 +108,15 @@ export function FinancialStatementsPage() {
   const statusText = (s: string) => t(`st.status.${s}`);
   const mappingLabel = data?.mapping ? t("st.mapping_version_n", { n: String(data.mapping.versionNo) }) : t("st.mapping_none");
 
+  const range = (from: string, to: string) => `${formatDateOnly(from, fmt)} .. ${formatDateOnly(to, fmt)}`;
+  const filterSummary = f.mode === "custom" ? <bdi dir="ltr">{asOf ? formatDateOnly(f.to, fmt) : range(f.from, f.to)}</bdi> : (selectedYear?.name ?? "");
+  const actions = (
+    <>
+      <button type="submit" className="primary" disabled={!periodValid}>{t("rep.show")}</button>
+      {canExport && formats.map((ext) => <button key={ext} type="button" disabled={!periodValid} data-testid={`st-download-${ext}`} onClick={() => void download(ext)}>{t(`rep.download_${ext}`)}</button>)}
+    </>
+  );
+
   if (!ready) return <Loading />;
   return (
     <>
@@ -106,6 +127,7 @@ export function FinancialStatementsPage() {
       <Card>
         <form onSubmit={(e) => void show(e)} className="filters" data-testid="st-form">
           <fieldset disabled={busy}>
+            <CollapsibleFilters summary={filterSummary} actions={actions} persistId="statements">
             {years.length > 0 && (
               <Field id="st-mode" label={t("rep.period_mode")}>
                 {(a) => <select {...a} value={f.mode} onChange={(x) => setF({ ...f, mode: x.target.value as Mode })}><option value="custom">{t("rep.period_custom")}</option><option value="year">{t("rep.period_year")}</option><option value="period">{t("rep.period_period")}</option></select>}
@@ -137,58 +159,67 @@ export function FinancialStatementsPage() {
                 {(a) => <select {...a} value={f.mappingVersion} onChange={(x) => setF({ ...f, mappingVersion: x.target.value })}><option value="">{t("st.mapping_current")}</option>{versions.map((v) => <option key={v.id} value={v.versionNo}>{t("st.mapping_version_n", { n: String(v.versionNo) })} — {v.createdAtUtc.slice(0, 10)}</option>)}</select>}
               </Field>
             )}
-            <button type="submit" className="primary" disabled={!periodValid}>{t("rep.show")}</button>
-            {canExport && formats.map((fmt) => <button key={fmt} type="button" disabled={!periodValid} data-testid={`st-download-${fmt}`} onClick={() => void download(fmt)}>{t(`rep.download_${fmt}`)}</button>)}
+            </CollapsibleFilters>
           </fieldset>
         </form>
       </Card>
       {error && <Banner kind="error" testId="st-error">{error}</Banner>}
-      {data && (
-        <Card title={t(`st.tab.${data.kind}`)}>
-          <p className="hint" data-testid="st-meta">
-            {data.asOf ? t("st.as_of") : t("st.period")}: <bdi dir="ltr">{data.asOf ? data.period.current.to : `${data.period.current.from} .. ${data.period.current.to}`}</bdi> — {t("rep.base_currency")}: <bdi dir="ltr">{data.baseCurrency}</bdi> — {t("st.mapping_version")}: <span data-testid="st-mapping">{mappingLabel}</span>
-          </p>
-          {data.period.comparative && <p className="hint" data-testid="st-comparative-period">{t("rep.comparative_period")}: <bdi dir="ltr">{data.asOf ? data.period.comparative.to : `${data.period.comparative.from} .. ${data.period.comparative.to}`}</bdi> ({data.period.comparative.label})</p>}
-          {data.period.comparativeUnavailable && <Banner kind="info" testId="st-comparative-unavailable">{t(`rep.unavailable.${data.period.comparativeUnavailable}`)}</Banner>}
-          {!data.applicable && <Banner kind="info" testId="st-not-applicable">{t(`st.not_applicable.${data.notApplicableReason ?? "unknown"}`)}</Banner>}
-          {data.applicable && !data.complete && (
-            <Banner kind="warning" testId="st-incomplete">
-              {data.issues.some((i) => i.code === "no_mapping") ? t("st.no_mapping_banner") : t("st.incomplete_banner")}
-              {" "}{canMap && <button type="button" data-testid="st-open-mapping" onClick={() => navigate("/accounting/statement-mapping")}>{t("st.open_mapping")}</button>}
-            </Banner>
-          )}
-          {data.applicable && (
-            <>
-              <div className="table-scroll">
-                <table className="table" data-testid="st-table">
-                  <thead><tr><th>{t("st.col.item")}</th><th>{t("st.col.amount")}</th>{data.hasComparative && <><th>{t("st.col.comparative")}</th><th>{t("st.col.change")}</th></>}</tr></thead>
+      {data && (() => {
+        const mu = isoMinorUnits(data.baseCurrency);
+        const shown = visibleStatementLines(data.lines, hideEmpty);
+        const showCmp = data.hasComparative && cols.isVisible("comparative");
+        const showChange = data.hasComparative && cols.isVisible("change");
+        const colSpan = 2 + (showCmp ? 1 : 0) + (showChange ? 1 : 0);
+        const cmp = data.period.comparative;
+        return (
+          <ReportShell testId="st-report" title={t(`st.tab.${data.kind}`)} company={auth.companyName} periodLabel={data.asOf ? t("st.as_of") : t("st.period")}
+            period={data.asOf ? formatDateOnly(data.period.current.to, fmt) : range(data.period.current.from, data.period.current.to)} currency={data.baseCurrency}
+            facts={[
+              { label: t("st.mapping_version"), value: <span data-testid="st-mapping">{mappingLabel}</span>, testId: "st-meta" },
+              ...(cmp ? [{ label: t("rep.comparative_period"), value: <><bdi dir="ltr">{data.asOf ? formatDateOnly(cmp.to, fmt) : range(cmp.from, cmp.to)}</bdi> ({cmp.label})</>, testId: "st-comparative-period" }] : []),
+            ]}>
+            {data.period.comparativeUnavailable && <Banner kind="info" testId="st-comparative-unavailable">{t(`rep.unavailable.${data.period.comparativeUnavailable}`)}</Banner>}
+            {!data.applicable && <Banner kind="info" testId="st-not-applicable">{t(`st.not_applicable.${data.notApplicableReason ?? "unknown"}`)}</Banner>}
+            {data.applicable && !data.complete && (
+              <Banner kind="warning" testId="st-incomplete">
+                {data.issues.some((i) => i.code === "no_mapping") ? t("st.no_mapping_banner") : t("st.incomplete_banner")}
+                {" "}{canMap && <button type="button" data-testid="st-open-mapping" onClick={() => navigate("/accounting/statement-mapping")}>{t("st.open_mapping")}</button>}
+              </Banner>
+            )}
+            {data.applicable && (
+              <>
+                <div className="table-toolbar"><HideEmptyToggle checked={hideEmpty} onChange={setHideEmpty} hiddenCount={shown.hidden} />{data.hasComparative && <ColumnChooser visibility={cols} labelOf={(k) => t(`st.col.${k}`)} testId="st-columns" />}</div>
+                <ReportTable testId="st-table">
+                  <thead><tr><th>{t("st.col.item")}</th><th className="num">{t("st.col.amount")}</th>{showCmp && <th className="num">{t("st.col.comparative")}</th>}{showChange && <th className="num">{t("st.col.change")}</th>}</tr></thead>
                   <tbody>
-                    {data.lines.map((l, i) => {
-                      const cls = l.kind === "header" ? "row-group" : l.kind === "total" ? "row-total" : l.kind === "subtotal" ? "row-subtotal" : undefined;
+                    {shown.lines.map((l, i) => {
                       const label = l.accountId || l.key === "unclosed_result" ? localName({ nameAr: l.nameAr, nameEn: l.nameEn, code: l.code ?? "" }, locale) : lineTitle(l.key);
+                      const id = `st-line-${l.accountId ? l.code : l.key}`;
+                      if (l.kind === "header") return <ReportSectionRow key={`${l.key}-${i}`} colSpan={colSpan} testId={id}>{label}</ReportSectionRow>;
+                      const kind = l.kind === "total" ? "total" : l.kind === "subtotal" ? "subtotal" : "line";
                       return (
-                        <tr key={`${l.key}-${l.accountId ?? i}-${i}`} className={cls} data-testid={`st-line-${l.accountId ? l.code : l.key}`}>
+                        <ReportRow key={`${l.key}-${l.accountId ?? i}-${i}`} kind={kind} testId={id}>
                           <td>{l.accountId ? <><bdi dir="ltr">{l.code}</bdi> {label}</> : label}</td>
-                          <td>{l.kind === "header" ? "" : <bdi dir="ltr">{l.current}</bdi>}</td>
-                          {data.hasComparative && <><td>{l.kind === "header" ? "" : <bdi dir="ltr">{l.comparative ?? ""}</bdi>}</td><td>{l.kind === "header" ? "" : <bdi dir="ltr">{l.change ?? ""}</bdi>}</td></>}
-                        </tr>
+                          <AmountCell value={l.current} minDecimals={mu} />
+                          {showCmp && <AmountCell value={l.comparative} minDecimals={mu} />}{showChange && <AmountCell value={l.change} minDecimals={mu} />}
+                        </ReportRow>
                       );
                     })}
                   </tbody>
-                </table>
-              </div>
-              {data.lines.length === 0 && <p data-testid="st-empty">{t("rep.empty")}</p>}
-              {data.issues.filter((i) => i.code === "unclassified_accounts").map((i) => <p key={i.code} className="hint" data-testid="st-issue">{t("st.issue.unclassified_accounts", { n: String(i.count), amount: i.amount })}</p>)}
-            </>
-          )}
-          {data.checks.length > 0 && (
-            <>
-              <h3>{t("st.checks_title")}</h3>
-              <ul data-testid="st-checks">{data.checks.map((c) => <li key={c.code} data-testid={`st-check-${c.code}`}>{t(`st.check.${c.code}`)}: <strong>{statusText(c.status)}</strong>{c.status === "failed" && c.difference !== "0.0000" ? <> (<bdi dir="ltr">{c.difference}</bdi>)</> : null}</li>)}</ul>
-            </>
-          )}
-        </Card>
-      )}
+                </ReportTable>
+                {data.lines.length === 0 && <p data-testid="st-empty">{t("rep.empty")}</p>}
+                {data.issues.filter((i) => i.code === "unclassified_accounts").map((i) => <p key={i.code} className="hint" data-testid="st-issue">{t("st.issue.unclassified_accounts", { n: String(i.count), amount: formatAmountText(i.amount, fmt, mu) })}</p>)}
+              </>
+            )}
+            {data.checks.length > 0 && (
+              <>
+                <h3>{t("st.checks_title")}</h3>
+                <ul data-testid="st-checks">{data.checks.map((c) => <li key={c.code} data-testid={`st-check-${c.code}`}>{t(`st.check.${c.code}`)}: <strong>{statusText(c.status)}</strong>{c.status === "failed" && !isZeroAmount(c.difference) ? <> (<Amount value={c.difference} minDecimals={mu} />)</> : null}</li>)}</ul>
+              </>
+            )}
+          </ReportShell>
+        );
+      })()}
     </>
   );
 }

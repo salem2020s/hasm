@@ -18,6 +18,8 @@ public static class PrivilegedAccess
         "company.attachmentretention",
         // Phase 3.14 S1: the full bank account number (a payment-redirection and fraud vector) is sensitive data: the resource is privileged (D-155, the attachments-sensitive precedent)
         "company.cashaccountssensitive",
+        // Phase 3.15 S1: entering or overriding a purchase price decides what a purchase is valued at (plan section 6: privileged)
+        "company.purchasing.pricing",
         // Phase 3.8D step 5: creating, approving and executing a compensation plan rewrites the cost history of a back-dated event (D-096: when in doubt, privileged)
         "company.compensationplans",
         // review L2 of PR #172 (when in doubt, privileged): the ledger settings and the cost-center policies configure which controls apply to postings (the journal controls and the cost-center requirement), so changing them changes what the ledger lets through
@@ -33,6 +35,8 @@ public static class PrivilegedAccess
         "company.cashvouchers.update",
         // Phase 3.14 S3a: the same fail-closed reading for the update of a draft transfer (D-269).
         "company.cashtransfers.update",
+        // Phase 3.15 S1: the same fail-closed reading for editing the purchase details of a draft (docs/PHASE-3.15.md section 6: update is privileged; view is ordinary).
+        "company.purchasing.update",
     };
 
     /// <summary>Resources classified as ordinary at resource level (their privileged ACTIONS, see <see cref="PrivilegedActions"/>, still count). Listing a resource here is a deliberate review decision.</summary>
@@ -49,6 +53,8 @@ public static class PrivilegedAccess
         "company.cashvouchers",
         // Phase 3.14 S3a: view, create, submit and cancel of cash transfers are ordinary (docs/PHASE-3.14.md section 6); update is listed in PrivilegedPermissions. Approve is privileged by action when S3b adds it.
         "company.cashtransfers",
+        // Phase 3.15 S1: view of the purchase details is ordinary; update is in PrivilegedPermissions; company.purchasing.pricing is a privileged resource (PrivilegedResources).
+        "company.purchasing",
     };
 
     /// <summary>Actions that are privileged on every resource: approving (an approver is a sensitive grant), overriding a control, reopening and final-closing a period, approving the negative-stock exception.</summary>

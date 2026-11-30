@@ -1,6 +1,8 @@
 import { ApiError, type FiscalPeriod, type FiscalReopenRequest, type FiscalYear, type FiscalYearsResponse } from "@hasm/api-client";
 import { parseWholeNumber } from "../numberInput";
 import { useI18n } from "@hasm/ui";
+import { formatDateOnly, formatDateTime } from "../format";
+import { useDisplayFormat } from "../useDisplayFormat";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
@@ -42,6 +44,10 @@ export function FiscalYearsPage() {
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Expanded/collapsed years: an explicit choice wins, otherwise open years start expanded and closed years collapsed when several years exist. Display state only: it never touches data or the unsaved-changes guard.
+  const [expandedOverride, setExpandedOverride] = useState<Record<string, boolean>>({});
+  const { format } = useDisplayFormat();
+  const day = (iso: string) => formatDateOnly(iso, format);
 
   const load = useCallback(async () => {
     try {
@@ -59,6 +65,17 @@ export function FiscalYearsPage() {
   if (!data) return <Loading />;
 
   const can = data.can;
+  const isExpanded = (y: FiscalYear) => expandedOverride[y.id] ?? (!y.closed || data!.years.length === 1);
+  const setAll = (open: boolean) => setExpandedOverride(Object.fromEntries(data.years.map((y) => [y.id, open])));
+  const jumpTo = (y: FiscalYear) => {
+    setExpandedOverride((o) => ({ ...o, [y.id]: true }));
+    // After the section is expanded, move focus to the year's toggle so keyboard and screen-reader users land on it.
+    setTimeout(() => {
+      const el = document.getElementById(`fy-toggle-${y.id}`);
+      el?.scrollIntoView?.({ block: "start" });
+      el?.focus();
+    }, 0);
+  };
   const anyAction = can.create || can.closeYear || can.softClose || can.reopen || can.finalClose || can.requestReopen || can.approveReopen;
 
   async function run(action: () => Promise<unknown>, message = t("fiscal.changed")) {
@@ -122,21 +139,57 @@ export function FiscalYearsPage() {
       )}
 
       {data.years.length === 0 && <Card title={t("fiscal.title")}><p>{t("fiscal.none")}</p></Card>}
-      {data.years.map((y) => (
-        <Card key={y.id} title={y.name}>
-          <div data-testid={`year-${y.name}`}>
+      {data.years.length > 0 && (
+        <Card title={t("fiscal.legend_title")}>
+          <dl className="fiscal-legend" data-testid="fiscal-legend">
+            <dt>{t("fiscal.status.soft_closed")}</dt><dd>{t("fiscal.legend_soft")}</dd>
+            <dt>{t("fiscal.status.final_closed")}</dt><dd>{t("fiscal.legend_final")}</dd>
+            <dt>{t("fiscal.legend_reopen_term")}</dt><dd>{t("fiscal.legend_reopen")}</dd>
+          </dl>
+        </Card>
+      )}
+      {data.years.length > 1 && (
+        <nav aria-label={t("fiscal.jump_label")} className="fiscal-jump" data-testid="fiscal-jump">
+                    <ul>
+            {data.years.map((y) => (
+              <li key={y.id}>
+                <button type="button" onClick={() => jumpTo(y)}>
+                  <bdi>{y.name}</bdi> <span className={`chip ${y.closed ? "chip-off" : "chip-ok"}`}>{y.closed ? t("fiscal.year_closed") : t("fiscal.year_open")}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" onClick={() => setAll(true)}>{t("fiscal.expand_all")}</button>{" "}
+          <button type="button" onClick={() => setAll(false)}>{t("fiscal.collapse_all")}</button>
+        </nav>
+      )}
+      {data.years.map((y) => {
+        const open = isExpanded(y);
+        const count = (st: string) => y.periods.filter((p) => p.status === st).length;
+        const bodyId = `fy-body-${y.id}`;
+        return (
+        <section key={y.id} data-testid={`year-${y.name}`} className="card fiscal-year" aria-labelledby={`fy-title-${y.id}`}>
+          <h2 id={`fy-title-${y.id}`} className="card-title">
+            <button type="button" id={`fy-toggle-${y.id}`} className="fiscal-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setExpandedOverride((o) => ({ ...o, [y.id]: !open }))}>
+              <span aria-hidden="true" className={`fiscal-arrow${open ? "" : " collapsed"}`}>{open ? "▾" : "▸"}</span> <bdi>{y.name}</bdi>
+            </button>{" "}
+            <span className={`chip ${y.closed ? "chip-off" : "chip-ok"}`} data-testid={`year-status-${y.name}`}>{y.closed ? t("fiscal.year_closed") : t("fiscal.year_open")}</span>
+          </h2>
+          <p className="hint" data-testid={`year-summary-${y.name}`}>
+            <bdi dir="ltr">{t("fiscal.year_range", { from: day(y.startDate), to: day(y.endDate) })}</bdi>{" · "}
+            {t("fiscal.summary", { open: String(count("open")), soft: String(count("soft_closed")), final: String(count("final_closed")) })}
+          </p>
+          <div id={bodyId} hidden={!open} data-testid={`year-body-${y.name}`}>
             <p>
-              <bdi dir="ltr">{t("fiscal.year_range", { from: y.startDate, to: y.endDate })}</bdi>{" "}
-              <span className={`chip ${y.closed ? "chip-off" : "chip-ok"}`}>{y.closed ? t("fiscal.year_closed") : t("fiscal.year_open")}</span>{" "}
               <span className="chip chip-base">{y.periodType === "monthly" ? t("fiscal.period_monthly") : t("fiscal.period_quarterly")}</span>{" "}
               <span className="hint"><bdi dir="ltr">{t("fiscal.time_zone", { zone: y.timeZone })}</bdi></span>
             </p>
             <div className="actions">
-              {can.closeYear && !y.closed && <button type="button" disabled={busy} onClick={() => setDialog({ kind: "year", year: y })}>{t("fiscal.close_year")}</button>}
-              {can.requestReopen && y.closed && <button type="button" disabled={busy} onClick={() => setDialog({ kind: "request-year", year: y })}>{t("fiscal.request_reopen")}</button>}
+              {can.closeYear && !y.closed && <button type="button" disabled={busy} onClick={() => { setExpandedOverride((o) => ({ ...o, [y.id]: true })); setDialog({ kind: "year", year: y }); }}>{t("fiscal.close_year")}</button>}
+              {can.requestReopen && y.closed && <button type="button" disabled={busy} onClick={() => { setExpandedOverride((o) => ({ ...o, [y.id]: true })); setDialog({ kind: "request-year", year: y }); }}>{t("fiscal.request_reopen")}</button>}
             </div>
             <div className="table-wrap">
-              <table className="data-table">
+              <table className="data-table fiscal-periods">
                 <caption className="visually-hidden">{t("fiscal.periods_of", { name: y.name })}</caption>
                 <thead>
                   <tr>
@@ -148,7 +201,7 @@ export function FiscalYearsPage() {
                   {y.periods.map((p) => (
                     <tr key={p.id} data-testid={`period-${y.name}-${p.number}`}>
                       <td><bdi dir="ltr">{p.number}</bdi></td>
-                      <td><bdi dir="ltr">{p.startDate} → {p.endDate}</bdi></td>
+                      <td><bdi dir="ltr">{day(p.startDate)} → {day(p.endDate)}</bdi></td>
                       <td><span className={`chip ${p.status === "open" ? "chip-ok" : p.status === "soft_closed" ? "chip-base" : "chip-off"}`}>{t(`fiscal.status.${p.status}`)}</span></td>
                       <td>
                         {/* A closed year freezes its periods: no period action is offered until the year is reopened. */}
@@ -163,8 +216,9 @@ export function FiscalYearsPage() {
               </table>
             </div>
           </div>
-        </Card>
-      ))}
+        </section>
+        );
+      })}
 
       {requests.length > 0 || can.viewRequests ? (
         <RequestsCard requests={requests} busy={busy} onAction={setDialog} />
@@ -238,8 +292,10 @@ function YearForm({ years, today, onClose, onSaved }: { years: FiscalYear[]; tod
   const next = years.length > 0 ? addDay(years.reduce((m, y) => (y.endDate > m ? y.endDate : m), years[0].endDate)) : null;
   const baseYear = next ? Number(next.slice(0, 4)) : Number((today ?? new Date().toISOString()).slice(0, 4));
   const baseMonth = next ? Number(next.slice(5, 7)) : 1;
-  const suggest = (y: number, m: number) => (m === 1 ? `FY ${y}` : `FY ${y}/${y + 1}`);
-  const [name, setName] = useState(suggest(baseYear, baseMonth));
+  // The suggested name is application-generated, so it follows the interface language until the user types; a name the user typed is user data and is never translated or changed (D-278).
+  const suggest = (y: number, m: number) => (m === 1 ? t("fiscal.name_default_calendar", { year: y }) : t("fiscal.name_default_split", { year: y, next: y + 1 }));
+  const [typedName, setName] = useState<string | null>(null);
+  const name = typedName ?? suggest(baseYear, baseMonth);
   const [month, setMonth] = useState(baseMonth);
   const [year, setYear] = useState(String(baseYear));
   const [periodType, setPeriodType] = useState<"monthly" | "quarterly">("monthly");
@@ -247,7 +303,7 @@ function YearForm({ years, today, onClose, onSaved }: { years: FiscalYear[]; tod
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const dirty = name !== suggest(baseYear, baseMonth) || periodType !== "monthly" || (!next && (month !== baseMonth || year !== String(baseYear)));
+  const dirty = (typedName !== null && typedName !== suggest(baseYear, baseMonth)) || periodType !== "monthly" || (!next && (month !== baseMonth || year !== String(baseYear)));
   useReportUnsaved("fiscal-form", dirty, t("fiscal.form_section"));
   const monthName = (m: number) => new Intl.DateTimeFormat(locale === "en" ? "en" : "ar", { month: "long" }).format(new Date(2026, m - 1, 1));
 
@@ -312,10 +368,12 @@ function YearForm({ years, today, onClose, onSaved }: { years: FiscalYear[]; tod
 
 /** Pending and decided reopening requests. What each viewer may do comes from the server (canApprove / canCancel); approving one's own request is never offered. */
 function RequestsCard({ requests, busy, onAction }: { requests: FiscalReopenRequest[]; busy: boolean; onAction: (d: Dialog) => void }) {
-  const { t, locale } = useI18n();
-  const when = (iso: string) => new Intl.DateTimeFormat(locale === "en" ? "en" : "ar", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  const { t } = useI18n();
+  const { format } = useDisplayFormat();
+  const when = (iso: string) => formatDateTime(iso, format);
   return (
     <Card title={t("fiscal.requests_title")} hint={t("fiscal.requests_hint")}>
+      <p className="hint" data-testid="time-zone-note">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
       <div className="table-wrap" data-testid="reopen-requests">
         <table className="data-table">
           <caption className="visually-hidden">{t("fiscal.requests_title")}</caption>

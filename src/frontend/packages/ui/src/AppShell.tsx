@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { useI18n } from "./i18n";
+import { WorkspaceFrame } from "./WorkspaceFrame";
+import { useWorkspaceInternal } from "./WorkspaceLayout";
 
 interface Props {
   /** Brand block at the top of the sidebar. */
@@ -38,6 +40,8 @@ const FOCUSABLE = "button:not(:disabled), a[href], input:not(:disabled), select:
 export function AppShell({ brand, nav, header, children }: Props) {
   const { t } = useI18n();
   const narrow = useNarrow();
+  // Focus Mode hides the sidebar by CSS only (no unmount: menu state is kept). Narrow windows already keep it in an off-canvas drawer.
+  const focus = useWorkspaceInternal()?.focusMode === true && !narrow;
   const [open, setOpen] = useState(false);
   const drawerId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -69,9 +73,9 @@ export function AppShell({ brand, nav, header, children }: Props) {
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (!modal) return;
     if (e.key === "Escape") {
-      // An open submenu is closed by the shared CascadingMenu's own handler (it runs first, bubbling from the item): Escape then closes only the submenu and a
-      // second Escape closes the drawer. The submenu's aria-expanded is still in the DOM here because React has not committed the menu's state yet.
-      if (aside.current?.querySelector("[role='menuitem'][aria-expanded='true']")) return;
+      // Escape inside a group (focus on one of its items) is handled by the shared CascadingMenu (it runs first, bubbling from the item): it closes only that
+      // group and a second Escape, now on the group button, closes the drawer. Groups left open elsewhere (the accordion keeps them) do not hold the drawer.
+      if ((e.target as HTMLElement).closest("[role='menu']")) return;
       e.preventDefault(); close(true); return;
     }
     if (e.key !== "Tab") return;
@@ -90,7 +94,7 @@ export function AppShell({ brand, nav, header, children }: Props) {
   };
 
   return (
-    <div className={narrow ? "app-shell app-shell-narrow" : "app-shell"}>
+    <div className={`${narrow ? "app-shell app-shell-narrow" : "app-shell"}${focus ? " is-focus" : ""}`} data-focus-mode={focus || undefined}>
       <aside
         ref={aside}
         id={drawerId}
@@ -99,7 +103,7 @@ export function AppShell({ brand, nav, header, children }: Props) {
         role={modal ? "dialog" : undefined}
         aria-modal={modal || undefined}
         aria-label={modal ? t("nav.menu") : undefined}
-        inert={narrow && !open}
+        inert={(narrow && !open) || focus}
         onKeyDown={onKeyDown}
         onClick={onClick}
       >
@@ -110,15 +114,18 @@ export function AppShell({ brand, nav, header, children }: Props) {
         {nav}
       </aside>
       <div className="app-main" inert={modal}>
-        <header className="app-topbar">
-          {narrow && (
-            <button ref={toggle} type="button" className="drawer-toggle" data-testid="drawer-toggle" aria-label={t("nav.menu")} aria-haspopup="dialog" aria-expanded={open} aria-controls={drawerId} onClick={() => setOpen(true)}>
-              <svg className="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-            </button>
-          )}
-          {header}
-        </header>
-        {children}
+        <WorkspaceFrame narrow={narrow} topbar={(inert) => (
+          <header className="app-topbar" inert={inert}>
+            {narrow && (
+              <button ref={toggle} type="button" className="drawer-toggle" data-testid="drawer-toggle" aria-label={t("nav.menu")} aria-haspopup="dialog" aria-expanded={open} aria-controls={drawerId} onClick={() => setOpen(true)}>
+                <svg className="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+              </button>
+            )}
+            {header}
+          </header>
+        )}>
+          {children}
+        </WorkspaceFrame>
       </div>
       {modal && <div className="drawer-backdrop" data-testid="drawer-backdrop" aria-hidden="true" onClick={() => close(true)} />}
     </div>

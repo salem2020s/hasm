@@ -139,6 +139,20 @@ public class AuthApiTests : IdentityTestBase
     // ---- status / login / logout ----
 
     [PostgresFact]
+    public async Task Readiness_is_ready_with_a_reachable_database_and_liveness_is_unchanged()
+    {
+        await StartApi();
+        var ready = await Send(HttpMethod.Get, "/api/v1/health/ready");
+        Assert.Equal(HttpStatusCode.OK, ready.Status);
+        Assert.Equal("ready", ready.Json.GetProperty("status").GetString());
+        Assert.Equal(["service", "status"], ready.Json.EnumerateObject().Select(p => p.Name).Order().ToArray());
+        Assert.False(ready.Headers.Contains("Retry-After"));
+        Assert.DoesNotContain(Options.Password!, ready.Body);
+        var health = await Send(HttpMethod.Get, "/api/v1/health");
+        Assert.Equal("healthy", health.Json.GetProperty("status").GetString());
+    }
+
+    [PostgresFact]
     public async Task Anonymous_status_reports_unauthenticated_and_is_never_cached()
     {
         await StartApi();

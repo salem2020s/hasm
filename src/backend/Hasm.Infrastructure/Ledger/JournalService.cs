@@ -383,6 +383,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         if (expectedRevision is null) return ConfigResult<JournalEntryView>.Fail(ConfigStatus.PreconditionRequired, "precondition_required");
         return await MutateAsync(companyId, async work =>
         {
+            await BaseCurrencyLock.AcquireSharedAsync(work.Connection, work.Transaction, ct);   // orders this posting against a base-currency change (the history lock)
             var cur = await RequireAsync(work, id, expectedRevision.Value, ct);
             if (cur.Status is JournalStatus.Posted or JournalStatus.Reversed) throw new Abort(ConfigStatus.Ok, "unchanged");   // idempotent retry
             if (cur.Status != JournalStatus.Approved) throw new Abort(ConfigStatus.Conflict, cur.Status == JournalStatus.Cancelled ? "entry_cancelled" : "entry_not_approved");

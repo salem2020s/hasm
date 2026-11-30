@@ -2,7 +2,7 @@ import {
   ApiError, type StockDocType, type StockDocument, type StockPosting, type StockDocumentCapabilities, type StockDocumentInput, type StockDocumentSummary, type StockItemRef, type StockWarehouseRef,
 } from "@hasm/api-client";
 import { parsePositiveDecimal } from "../numberInput";
-import { Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
@@ -33,6 +33,10 @@ type Editor = { mode: "new"; docType: StockDocType } | { mode: "edit"; id: strin
 
 export const whName = (w: Pick<StockWarehouseRef, "code" | "nameAr" | "nameEn"> | undefined, locale: string) => (w ? `${w.code} — ${invName(w, locale)}` : "—");
 
+/** Presentation-only column model (W1-S4, D-295): number, type, date, status and the actions are required (what the document is, when, and its state); warehouse, reference and line count are optional. */
+const DOC_COLUMNS: ColumnDef[] = [{ key: "number", required: true }, { key: "type", required: true }, { key: "date", required: true }, { key: "warehouse" }, { key: "reference" }, { key: "lines" }, { key: "status", required: true }];
+const DOC_COLUMN_LABEL: Record<string, string> = { number: "stock.number", type: "stock.type", date: "stock.date", warehouse: "stock.warehouse", reference: "stock.reference", lines: "stock.lines_count", status: "stock.status" };
+
 export function StockDocumentsPage() {
   const { t, locale } = useI18n();
   const tRef = useRef(t);
@@ -50,6 +54,7 @@ export function StockDocumentsPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
+  const cols = useColumnVisibility("stock.documents", DOC_COLUMNS);
   const [offset, setOffset] = useState(0);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -86,6 +91,7 @@ export function StockDocumentsPage() {
   const canCreate = caps.create.length > 0;
   const where = (d: StockDocumentSummary) => d.docType === 3 ? `${whName(whById.get(d.sourceWarehouseId!), locale)} ← ${whName(whById.get(d.targetWarehouseId!), locale)}` : whName(whById.get((d.sourceWarehouseId ?? d.targetWarehouseId)!), locale);
 
+  const filterSummary = [search.trim(), type ? t(`stock.type.${type}`) : "", status ? t(`stock.status.${status}`) : "", warehouse ? whName(warehouses.find((w) => w.id === warehouse), locale) : "", from || to ? `${from || "…"} .. ${to || "…"}` : ""].filter(Boolean).join(" · ") || t("inv.filter_all");
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={t("stock.title")} description={t("stock.subtitle")}
@@ -94,6 +100,7 @@ export function StockDocumentsPage() {
       {!canCreate && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("stock.list")}>
+        <CollapsibleFilters persistId="stock.documents" summary={filterSummary}>
         <div className="toolbar">
           <Field id="sd-search" label={t("stock.search")} hint={t("stock.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}</Field>
           <Field id="sd-type" label={t("stock.type")}>
@@ -108,16 +115,18 @@ export function StockDocumentsPage() {
           <Field id="sd-from" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => { setOffset(0); setFrom(e.target.value); }} dir="ltr" />}</Field>
           <Field id="sd-to" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => { setOffset(0); setTo(e.target.value); }} dir="ltr" />}</Field>
         </div>
+        </CollapsibleFilters>
+        <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(DOC_COLUMN_LABEL[k] ?? k)} testId="stockdocs-columns" /></div>
         <div className="table-wrap">
           <table className="data-table">
             <caption className="visually-hidden">{t("stock.list")}</caption>
-            <thead><tr><th scope="col">{t("stock.number")}</th><th scope="col">{t("stock.type")}</th><th scope="col">{t("stock.date")}</th><th scope="col">{t("stock.warehouse")}</th><th scope="col">{t("stock.reference")}</th><th scope="col">{t("stock.lines_count")}</th><th scope="col">{t("stock.status")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
+            <thead><tr><th scope="col">{t("stock.number")}</th><th scope="col">{t("stock.type")}</th><th scope="col">{t("stock.date")}</th>{cols.isVisible("warehouse") && <th scope="col">{t("stock.warehouse")}</th>}{cols.isVisible("reference") && <th scope="col">{t("stock.reference")}</th>}{cols.isVisible("lines") && <th scope="col">{t("stock.lines_count")}</th>}<th scope="col">{t("stock.status")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
             <tbody>
-              {docs.length === 0 && <tr><td colSpan={8}>{total === 0 && !search && !type && !status && !warehouse && !from && !to ? t("stock.none") : t("stock.none_filtered")}</td></tr>}
+              {docs.length === 0 && <tr><td colSpan={cols.visibleKeys.length + 1}>{total === 0 && !search && !type && !status && !warehouse && !from && !to ? t("stock.none") : t("stock.none_filtered")}</td></tr>}
               {docs.map((d) => (
                 <tr key={d.id} data-testid={`doc-${d.id}`}>
-                  <td><bdi dir="ltr">{d.number ?? t("stock.unnumbered")}</bdi></td><td>{t(`stock.type.${d.docType}`)}</td><td><bdi dir="ltr">{d.documentDate}</bdi></td><td><bdi>{where(d)}</bdi></td>
-                  <td><bdi>{d.reference ?? ""}</bdi></td><td className="num">{d.lineCount}</td>
+                  <td><bdi dir="ltr">{d.number ?? t("stock.unnumbered")}</bdi></td><td>{t(`stock.type.${d.docType}`)}</td><td><bdi dir="ltr">{d.documentDate}</bdi></td>{cols.isVisible("warehouse") && <td><bdi>{where(d)}</bdi></td>}
+                  {cols.isVisible("reference") && <td><bdi>{d.reference ?? ""}</bdi></td>}{cols.isVisible("lines") && <td className="num">{d.lineCount}</td>}
                   <td><span className={`chip ${d.status === 3 ? "chip-ok" : d.status >= 4 ? "chip-off" : ""}`}>{t(`stock.status.${d.status}`)}</span></td>
                   <td><button type="button" onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("inv.view")}</button></td>
                 </tr>

@@ -368,8 +368,8 @@ public class FinancialStatementTests : FiscalClosingTestBase
             var bytes = new MemoryStream(); await file.Content.CopyToAsync(bytes);
             using var pdf = PdfDocument.Open(bytes.ToArray());
             var text = string.Join(" ", Enumerable.Range(1, pdf.NumberOfPages).Select(p => pdf.GetPage(p).Text));
-            Assert.Contains("630.0000", text);                                                                                 // the result, exact
-            Assert.Contains("1,500.0000", text);
+            Assert.Contains("630.00", text);                                                                                 // the result, exact
+            Assert.Contains("1,500.00", text);
             Assert.Contains("v1", text);                                                                                       // the classification version used
             Assert.Contains("4101", text);
         }

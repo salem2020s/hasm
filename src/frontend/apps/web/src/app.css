@@ -56,11 +56,28 @@ button.link:hover:not(:disabled) { background: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 
+/* ---- Forms (QA-11) ----
+   fieldset/legend: browsers draw a 2px inset border, a margin and a content-based min-width (that min-width is what pushed forms wider than their card and
+   produced the small scrollbars). A fieldset used only to disable a block of fields (no legend) is invisible; one with a legend is a quiet titled group. */
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+fieldset:has(> legend) { margin-block-end: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+legend { padding-inline: var(--space-1); font-size: var(--text-label); font-weight: var(--weight-bold); color: var(--color-navy); }
+fieldset:disabled legend { color: var(--color-text-muted); }
+/* Checkbox / radio: one size, the label text directly beside the control (never stretched across the row), control aligned to the first text line. */
+input[type="checkbox"], input[type="radio"] { width: var(--check-size); height: var(--check-size); margin: 0; flex: none; accent-color: var(--color-primary); }
+label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-label); cursor: pointer; }
+label.check, label.checkbox { display: inline-flex; align-items: center; gap: var(--space-2); }
+input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; }
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: 0.55; }
+label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowed; }
+.field:has(> input[type="checkbox"]), .field:has(> input[type="radio"]) { flex-direction: row; align-items: center; flex-wrap: wrap; column-gap: var(--space-2); }
+.field:has(> input[type="checkbox"]) > :is(.hint, .field-error), .field:has(> input[type="radio"]) > :is(.hint, .field-error) { flex: 1 0 100%; }
+
 /* ---- Fields ---- */
 .field { display: flex; flex-direction: column; gap: var(--space-1); margin-block-end: var(--space-3); min-width: 0; }
-.field label { font-weight: var(--weight-medium); font-size: var(--text-ui); color: var(--color-text); }
+.field label { font-weight: var(--weight-medium); font-size: var(--text-label); color: var(--color-text); }
 .required { color: var(--color-danger); }
-.field input, .field select {
+.field input:where(:not([type="checkbox"]):not([type="radio"])), .field select { /* :where keeps the specificity of the old `.field input`, so .auth-card input and other overrides still win */
   min-height: var(--control-height);
   padding: 0 var(--space-3);
   font-size: var(--text-ui);
@@ -74,17 +91,18 @@ button.link:hover:not(:disabled) { background: none; }
 }
 .field input:hover:not([readonly]), .field select:hover:not(:disabled) { border-color: var(--color-primary); }
 .field input:focus, .field select:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgb(15 118 110 / 0.2); outline: none; }
-.field input[readonly], .field select:disabled { background: var(--color-surface); color: var(--color-text-muted); }
+.field input[readonly], .field input:disabled, .field select:disabled { background: var(--color-surface); color: var(--color-text-muted); }
+.field input[type="checkbox"]:disabled, .field input[type="radio"]:disabled { background: transparent; }
 .field-invalid input, .field-invalid select { border-color: var(--color-danger); border-width: 2px; background: var(--color-danger-soft); }
-.field-error { color: var(--color-danger); margin: 0; font-size: var(--text-sm); }
+.field-error { color: var(--color-danger); margin: 0; font-size: var(--text-help); line-height: var(--leading-tight); }
 .field-error::before { content: "⚠ "; }
-.hint { color: var(--color-text-muted); font-size: var(--text-sm); margin: 0; }
+.hint { color: var(--color-text-muted); font-size: var(--text-help); margin: 0; }
 
 /* Fields flow into columns that collapse by themselves in narrow windows (no media query needed). */
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 var(--space-4); }
 .fields .field { margin-block-end: var(--space-2); }
 .form-grid { display: grid; gap: var(--space-3); }
-.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-start: var(--space-2); }
 .form-grid > .actions { margin: 0; padding-block-start: var(--space-3); border-block-start: 1px solid var(--color-border); }
 .inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); margin-block: var(--space-3) 0; }
 .inline-form .field { margin-block-end: 0; flex: 1 1 16rem; max-width: 26rem; }
@@ -106,8 +124,11 @@ button.link:hover:not(:disabled) { background: none; }
 .banner-warning { background: var(--color-warning-soft); border-color: var(--color-warning); color: #78350f; }
 .banner-info { background: var(--color-info-soft); border-color: var(--color-info); color: #1e3a8a; }
 /* Tabs (shared Tabs component). Brand tokens only: flat colours and a 3px underline, no images, gradients or shadows, so the strip costs nothing to paint; only colour changes animate. */
-.tabs { display: flex; gap: var(--space-1); border-block-end: 1px solid var(--color-border); margin-block-end: var(--space-3); overflow-x: auto; scrollbar-width: thin; } /* narrow windows: scroll the strip, never wrap or widen the page */
-.tab { flex: none; white-space: nowrap; min-height: 2.5rem; padding-inline: var(--space-4); margin-block-end: -1px; border: 0; border-block-end: 3px solid transparent; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: transparent; color: var(--color-text-muted); font-weight: var(--weight-medium); transition: background-color var(--transition), color var(--transition), border-color var(--transition); }
+.tabs { display: flex; gap: var(--space-1); box-shadow: inset 0 -1px 0 var(--color-border); margin-block-end: var(--space-3); overflow-x: auto; scrollbar-width: thin; }
+/* QA-11 small scrollbars: the strip scrolls sideways, which makes its vertical overflow scroll too (overflow-x:auto computes overflow-y:auto). The tabs used to hang 1px
+   below the strip (margin-block-end:-1px over a real 1px border) so every tab strip had 1px of vertical overflow and a tiny scrollbar. The baseline is now an inset shadow
+   (paints, adds no scrollable overflow) that the 3px tab underline covers, and nothing extends past the strip. */ /* narrow windows: scroll the strip, never wrap or widen the page */
+.tab { flex: none; white-space: nowrap; min-height: 2.5rem; padding-inline: var(--space-4); border: 0; border-block-end: 3px solid transparent; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: transparent; color: var(--color-text-muted); font-weight: var(--weight-medium); transition: background-color var(--transition), color var(--transition), border-color var(--transition); }
 .tab:hover:not(:disabled) { background: var(--color-mint); color: var(--color-primary-strong); border-block-end-color: var(--color-secondary); }
 .tab.is-active { background: var(--color-mint); color: var(--color-primary-strong); border-block-end-color: var(--color-primary); font-weight: var(--weight-bold); }
 .tab:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
@@ -228,7 +249,8 @@ button.link:hover:not(:disabled) { background: none; }
 .app-topbar button { min-height: var(--touch-target); }
 .app-main .content { width: 100%; box-sizing: border-box; max-width: var(--content-max); margin-inline: 0; padding: var(--space-4); }
 
-.cascading-menu-vertical { padding: var(--space-2) 0.375rem; flex: 1 1 auto; }
+/* QA-10: the sidebar menu scrolls inside itself (brand and the page header stay put); min-height:0 lets the flex child shrink below its content. */
+.cascading-menu-vertical { padding: var(--space-2) 0.375rem; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--color-sidebar-muted) transparent; }
 .cascading-menu-vertical .menu-bar { flex-direction: column; flex-wrap: nowrap; gap: var(--space-1); }
 .cascading-menu-vertical .menu-item { min-height: var(--touch-target); padding: 0 0.625rem; color: var(--color-sidebar-text); border: 0; border-radius: var(--radius-md); gap: var(--space-2); transition: background var(--transition); font-size: var(--text-md); font-weight: var(--weight-regular); }
 .menu-icon .icon { width: 18px; height: 18px; }
@@ -243,14 +265,12 @@ button.link:hover:not(:disabled) { background: none; }
 .menu-caret .icon { width: 16px; height: 16px; }
 :root[dir="rtl"] .menu-caret .icon { transform: scaleX(-1); } /* chevron always points toward the content area */
 .menu-badge { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-/* Flyout opens at the sidebar edge facing the content (inline-end), never over the sidebar itself. No gap, so the pointer can cross safely. */
+/* Groups expand inline (accordion, QA-10): indented under their button, in sidebar colours, so the scrolling menu never clips a flyout. */
 .cascading-menu-vertical .menu-entry { position: relative; }
-.cascading-menu-vertical .menu-bar > .menu-entry > .menu-list { top: 0; inset-inline-start: 100%; min-width: 14rem; }
-.cascading-menu-vertical .menu-list { background: var(--color-card); border-radius: var(--radius-md); box-shadow: var(--shadow-md); padding: var(--space-1); }
-.cascading-menu-vertical .menu-list .menu-item { color: var(--color-text); }
-.cascading-menu-vertical .menu-list .menu-item:hover, .cascading-menu-vertical .menu-list .menu-item[aria-expanded="true"] { background: var(--color-mint); }
-.cascading-menu-vertical .menu-list .menu-item[aria-current="page"] { background: var(--color-primary); color: #fff; }
-.cascading-menu-vertical .menu-list :focus-visible { outline-color: var(--color-primary); }
+.cascading-menu-vertical .menu-list { position: static; min-width: 0; background: transparent; border: 0; box-shadow: none; padding: var(--space-1) 0 var(--space-1); margin-inline-start: var(--space-4); border-inline-start: 1px solid rgb(255 255 255 / 0.15); }
+.cascading-menu-vertical .menu-list .menu-item { padding-inline-start: var(--space-3); font-size: var(--text-ui); }
+.cascading-menu-vertical .menu-caret .icon { transition: transform var(--transition); }
+.cascading-menu-vertical .menu-item[aria-expanded="true"] .menu-caret .icon { transform: rotate(90deg); } /* closed: toward the content; open: down */
 
 /* Narrow windows (<= 48rem, same query as NARROW_QUERY in packages/ui AppShell): the sidebar becomes an off-canvas drawer opened from the top bar
    (mobile web slice 1, docs/MOBILE-WEB.md). It slides from the inline-start edge: from the left in LTR, from the right in RTL. Flyouts open inline. */
@@ -268,7 +288,6 @@ button.link:hover:not(:disabled) { background: none; }
   .drawer-close:hover:not(:disabled) { background: var(--color-sidebar-hover); border-color: rgb(255 255 255 / 0.6); }
   .drawer-close:focus-visible { outline-color: var(--color-gold); }
   .drawer-toggle .icon { width: 22px; height: 22px; }
-  .cascading-menu-vertical .menu-bar > .menu-entry > .menu-list { position: static; box-shadow: none; margin-inline-start: var(--space-4); }
   .cascading-menu-vertical .menu-item { min-height: 2.75rem; }
   .cascading-menu-vertical .menu-label { white-space: normal; overflow-wrap: anywhere; }
   .app-topbar { padding-left: max(var(--space-3), env(safe-area-inset-left)); padding-right: max(var(--space-3), env(safe-area-inset-right)); padding-block-start: max(var(--space-2), env(safe-area-inset-top)); flex-wrap: nowrap; align-items: flex-start; }
@@ -297,7 +316,30 @@ button.link:hover:not(:disabled) { background: none; }
 /* Shared SearchPicker (packages/ui): search box above the list, logical properties only (RTL/LTR) */
 .search-picker { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .search-picker input, .search-picker select { min-width: 0; max-width: 100%; }
-.field .field-label { font-weight: var(--weight-medium); font-size: var(--text-ui); color: var(--color-text); }
+/* Shared Combobox (packages/ui, QA-08): logical properties only (RTL/LTR); tokens only; list is an overlay under the input */
+.combobox { position: relative; min-width: 0; }
+.combobox-control { position: relative; display: flex; align-items: center; }
+.field .combobox-control input, .combobox-control input { padding-inline-end: calc(var(--control-height) * 1.6); text-overflow: ellipsis; }
+.combobox-control input:disabled { background: var(--color-surface); color: var(--color-text-muted); }
+.combobox-clear, .combobox-toggle { position: absolute; inset-block: 0; display: inline-flex; align-items: center; justify-content: center; min-width: var(--control-height); padding: 0; border: 0; background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: var(--text-ui); }
+.combobox-toggle { inset-inline-end: 0; }
+.combobox-clear { inset-inline-end: var(--control-height); }
+.combobox-clear:hover, .combobox-toggle:hover:not(:disabled) { color: var(--color-primary); }
+.combobox-list { position: absolute; inset-inline: 0; z-index: 30; margin-block-start: var(--space-1); max-height: 17.5rem; overflow-y: auto; background: var(--color-card); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
+.combobox-list[hidden] { display: none; }
+.combobox-option { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; padding-inline: var(--space-3); font-size: var(--text-ui); color: var(--color-text); cursor: pointer; overflow: hidden; white-space: nowrap; }
+.combobox-option .combobox-label { overflow: hidden; text-overflow: ellipsis; }
+.combobox-code { flex: none; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.combobox-option.is-active { background: var(--color-mint); outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.combobox-option.is-selected { font-weight: var(--weight-medium); }
+.combobox-option[aria-disabled="true"] { color: var(--color-text-muted); cursor: not-allowed; }
+.combobox-empty { position: absolute; inset-inline: 0; z-index: 30; margin-block-start: var(--space-1); background: var(--color-card); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-md); padding: var(--space-3); color: var(--color-text-muted); font-size: var(--text-ui); }
+@media (pointer: coarse) and (hover: none) {
+  .field .combobox-control input { min-height: 2.75rem; font-size: 1rem; }
+  .combobox-clear, .combobox-toggle { min-width: 2.75rem; }
+  .combobox-option { font-size: 1rem; }
+}
+.field .field-label { font-weight: var(--weight-medium); font-size: var(--text-label); color: var(--color-text); }
 
 /* D-236: the application shell while its user must sign in again. `display: contents` keeps the wrapper out of the layout; once it is `hidden` it is not rendered at
    all, on screen or on paper (the rule is !important so that no layout rule can show it again), and the sign-in-again dialog is the only content. */
@@ -307,6 +349,145 @@ button.link:hover:not(:disabled) { background: none; }
 .reauth { position: fixed; inset: 0; z-index: 60; overflow: auto; background: var(--color-bg, #fff); }
 .reauth ~ .dialog-backdrop { z-index: 70; }   /* the window-close question asked while locked sits above the sign-in-again dialog */
 .reauth-discard { margin-block-start: var(--space-4); text-align: center; }
+
+/* ---- Journal entry grid (QA-17): explicit column sizing so debit/credit are never squeezed; scrolls inside .table-wrap only when the window is genuinely narrow. ---- */
+.jrn-grid { min-width: 64rem; }
+.jrn-grid th, .jrn-grid td { vertical-align: top; }
+.jrn-grid .jrn-col-no { width: 4.5rem; white-space: nowrap; }
+.jrn-grid .jrn-col-no .jrn-line-no { display: inline-block; min-width: 1.25rem; font-weight: var(--weight-bold); }
+.jrn-grid .jrn-col-acct { min-width: 16rem; width: 26%; }
+.jrn-grid .jrn-col-desc { min-width: 12rem; width: 22%; }
+.jrn-grid .jrn-col-amt { min-width: 9rem; width: 11rem; }
+.jrn-grid input, .jrn-grid select { width: 100%; box-sizing: border-box; min-width: 0; }
+.jrn-grid .jrn-col-amt input { text-align: end; font-variant-numeric: tabular-nums; }
+.jrn-grid .jrn-remove { padding-inline: var(--space-2); }
+.jrn-grid .line-extra > div { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-end: var(--space-2); }
+.jrn-grid tfoot th, .jrn-grid tfoot td { font-weight: var(--weight-bold); border-block-start: 2px solid var(--color-border-strong); }
+.jrn-grid tbody th:first-child { background: var(--color-card); color: var(--color-text); font-weight: var(--weight-normal); font-size: var(--text-ui); text-transform: none; letter-spacing: normal; }
+.jrn-grid tbody tr:hover th:first-child { background: var(--color-surface); }
+.jrn-grid tfoot th:first-child { position: static; border-inline-end: 0; background: transparent; }
+.jrn-grid-wrap:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 2px; }
+
+/* ---- Fiscal years and periods (QA-15): collapsible year sections, jump list, compact period tables. ---- */
+.fiscal-toggle { background: none; border: 0; padding: 0; font: inherit; font-weight: var(--weight-bold); color: inherit; cursor: pointer; text-align: start; }
+.fiscal-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.fiscal-arrow.collapsed { display: inline-block; }
+:root[dir="rtl"] .fiscal-arrow.collapsed { transform: scaleX(-1); }
+.fiscal-jump ul { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; padding: 0; margin-block: var(--space-2); }
+.fiscal-legend { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: 0; }
+.fiscal-legend dt { font-weight: var(--weight-bold); }
+.fiscal-legend dd { margin: 0; }
+.fiscal-periods th, .fiscal-periods td { padding-block: var(--space-1); }
+
+/* ---- QA-16 / QA-22 / QA-23: account tree cells, status chips, sticky classification header and action bar (logical properties only: identical in RTL and LTR) ---- */
+.chip-warn { background: var(--color-warning-soft); color: var(--color-warning); border-color: var(--color-warning); }
+.tree-cell { display: inline-flex; align-items: center; gap: 0.25rem; }
+.tree-spacer { display: inline-block; width: 1.5rem; flex: none; }
+.icon-button { min-width: 1.5rem; min-height: 1.5rem; padding: 0 0.25rem; line-height: 1; flex: none; }
+.icon-button:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 2px; }
+.row-group > td { background: var(--color-surface); font-weight: var(--weight-bold); }
+.row-warning > td { background: var(--color-warning-soft); }
+.row-new > td { background: var(--color-success-soft); }
+.row-new > td:first-child { border-inline-start: 4px solid var(--color-success); }
+.level-tag { font-size: var(--text-xs); color: var(--color-text-muted); margin-inline-start: 0.25rem; }
+.row-actions { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; }
+.count-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; padding: 0; margin: 0; }
+.sticky-bar { position: sticky; top: 0; z-index: 3; background: var(--color-card); padding-block: var(--space-2); border-block-end: 1px solid var(--color-border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-block-end: var(--space-2); }
+.sticky-bar .hint { margin: 0; }
+.table-wrap.sticky-head { max-height: 65vh; overflow: auto; }
+.table-wrap.sticky-head thead th { position: sticky; top: 0; z-index: 2; }
+.code-mode { display: inline-flex; gap: var(--space-3); flex-wrap: wrap; }
+
+/* ---- Workspace regions (Workspace plan W1-S1): optional secondary sidebar (inline-end: right in LTR, left in RTL), bottom panel, status bar ----
+   With no visible region the wrappers are display: contents, so every existing screen lays out exactly as before. Logical properties only. */
+.workspace, .workspace-row, .workspace-main { display: contents; }
+.workspace.has-regions { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.workspace.has-regions .workspace-row { display: flex; flex: 1 1 auto; min-width: 0; align-items: stretch; }
+.workspace.has-regions .workspace-main { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+.workspace-region { box-sizing: border-box; background: var(--color-card); color: var(--color-text); display: flex; flex-direction: column; min-width: 0; }
+.workspace-secondary { flex: 0 0 auto; inline-size: var(--region-size, 20rem); max-inline-size: 50%; border-inline-start: 1px solid var(--color-border); position: sticky; inset-block-start: 0; align-self: flex-start; max-block-size: 100vh; overflow: auto; }
+.workspace-secondary.is-collapsed { inline-size: 2.75rem; }
+.workspace-bottom { block-size: var(--region-size, 12.5rem); max-block-size: 50vh; border-block-start: 1px solid var(--color-border); overflow: hidden; }
+.workspace-bottom.is-collapsed { block-size: auto; }
+.workspace-region-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding-block: var(--space-1); padding-inline: var(--space-3); border-block-end: 1px solid var(--color-border); flex: none; }
+.workspace-secondary.is-collapsed .workspace-region-header { flex-direction: column; padding-inline: 0; border-block-end: 0; }
+.workspace-region-title { margin: 0; font-size: var(--text-ui); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.workspace-region-actions { display: inline-flex; gap: var(--space-1); flex: none; }
+.workspace-region-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--space-3); }
+.workspace-region-body[hidden] { display: none; }
+.workspace-splitter { flex: none; background: var(--color-border); touch-action: none; }
+.workspace-splitter-v { inline-size: 0.375rem; cursor: col-resize; }
+.workspace-splitter-h { block-size: 0.375rem; cursor: row-resize; }
+.workspace-splitter:hover, .workspace-splitter.is-dragging { background: var(--color-primary); }
+.workspace-splitter:focus-visible { outline: 2px solid var(--color-focus, var(--color-primary)); outline-offset: -2px; }
+:root { scroll-padding-block-end: var(--workspace-footer-height, auto); } /* set by WorkspaceFrame while the sticky footer is shown: focus and scrollIntoView keep targets above it */
+.workspace-footer { position: sticky; inset-block-end: 0; z-index: 20; flex: none; background: var(--color-card); }
+.workspace-status { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; min-block-size: 1.75rem; padding-block: var(--space-1); padding-inline: var(--space-4); background: var(--color-card); border-block-start: 1px solid var(--color-border); font-size: var(--text-ui); }
+.workspace-region.is-drawer { position: fixed; z-index: 45; box-shadow: var(--shadow-md); }
+.workspace-secondary.is-drawer { inset-block: 0; inset-inline-end: 0; inline-size: min(22rem, 90vw); max-inline-size: none; max-block-size: none; block-size: 100vh; block-size: 100dvh; border-inline-start: 0; }
+.workspace-bottom.is-drawer { inset-inline: 0; inset-block-end: 0; block-size: min(60vh, 28rem); max-block-size: none; border-block-start: 1px solid var(--color-border); }
+.workspace-backdrop { position: fixed; inset: 0; background: rgb(15 23 42 / 0.5); z-index: 42; }
+
+/* Focus Mode (W1-S2): the sidebar is hidden by CSS only (never unmounted); wide windows only, narrow windows keep their off-canvas drawer. */
+.app-shell.is-focus:not(.app-shell-narrow) { grid-template-columns: minmax(0, 1fr); }
+.app-shell.is-focus:not(.app-shell-narrow) .app-sidebar { display: none; }
+
+/* View menu (W1-S2) */
+.view-menu { position: relative; display: inline-block; }
+.view-menu-list { position: absolute; inset-block-start: 100%; inset-inline-end: 0; z-index: 50; min-inline-size: 14rem; padding: var(--space-1); background: var(--color-card); border: 1px solid var(--color-border); border-radius: var(--radius-md, 6px); box-shadow: var(--shadow-md); display: flex; flex-direction: column; }
+.view-menu-item { display: flex; align-items: center; gap: var(--space-2); inline-size: 100%; text-align: start; border-color: transparent; background: transparent; color: inherit; }
+.view-menu-item:hover, .view-menu-item:focus-visible { background: var(--color-mint); }
+.view-menu-check { inline-size: 1rem; flex: none; text-align: center; }
+.view-menu-sep { inline-size: 100%; margin: var(--space-1) 0; border: 0; border-block-start: 1px solid var(--color-border); }
+
+/* Learning panel (W3-S2) */
+.learning-panel { overflow-wrap: anywhere; }
+.learning-section h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-ui); }
+.learning-section p, .learning-section ul, .learning-section ol, .learning-section dl { margin-block: 0 var(--space-2); }
+.learning-section ul, .learning-section ol { padding-inline-start: 1.25rem; }
+.learning-section dt { font-weight: 600; }
+/* Information panel (W2-S2): logical properties only, so Arabic RTL and English LTR mirror with no extra rules. */
+.info-panel { overflow-wrap: anywhere; }
+.info-heading, .info-section h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-ui); }
+.info-list { margin: 0 0 var(--space-2); }
+.info-row { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); padding-block: var(--space-1); border-block-end: 1px solid var(--color-border, rgba(0,0,0,.12)); }
+.info-row dt { font-weight: 600; min-inline-size: 7rem; }
+.info-row dd { margin: 0; }
+.info-plan { padding-inline-start: 1.25rem; margin-block: 0 var(--space-2); }
+.info-totals { inline-size: 100%; }
+.learning-section dd { margin-inline-start: 0; margin-block-end: var(--space-1); }
+.learning-example { inline-size: 100%; border-collapse: collapse; margin-block-end: var(--space-2); }
+.learning-example th, .learning-example td { border: 1px solid var(--color-border); padding: var(--space-1); text-align: start; }
+.learning-details { margin-block-start: var(--space-3); }
+.learning-empty, .learning-note { color: var(--color-text-muted, inherit); }
+
+/* Status bar (W2-S1): one compact line; values are bidi-isolated (<bdi>), spacing is logical so AR RTL / EN LTR mirror. */
+.status-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-4); inline-size: 100%; color: var(--color-text-muted, inherit); }
+.status-item { display: inline-flex; align-items: baseline; gap: var(--space-1); white-space: nowrap; }
+.status-label { opacity: 0.75; }
+.status-label::after { content: ":"; }
+.status-connection .status-dot { display: inline-block; inline-size: 0.5rem; block-size: 0.5rem; border-radius: 50%; margin-inline-end: var(--space-1); background: var(--color-border); align-self: center; }
+.status-connection.is-ready .status-dot { background: var(--color-success, #15803d); }
+.status-connection.is-database_unavailable .status-dot, .status-connection.is-unreachable .status-dot { background: var(--color-danger, #b91c1c); }
+@media (max-width: 48rem) { .status-bar { gap: var(--space-1) var(--space-3); } .status-item { white-space: normal; } }
+
+/* Column chooser popover and compact filters (W1-S3). Logical properties only (RTL/LTR). */
+.column-chooser-pop { position: relative; display: inline-block; }
+.column-chooser-panel { position: absolute; inset-block-start: 100%; inset-inline-start: 0; z-index: 40; min-inline-size: 13rem; max-inline-size: min(22rem, calc(100vw - 2rem)); padding: var(--space-2); background: var(--color-card); border: 1px solid var(--color-border); border-radius: var(--radius-md, 6px); box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: var(--space-1); }
+.column-chooser-panel.is-flipped { inset-inline-start: auto; inset-inline-end: 0; }
+.column-chooser-item { display: flex; align-items: center; gap: var(--space-1); min-block-size: 1.75rem; }
+.table-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-block-end: var(--space-2); }
+/* Calculator (W2-S5): bottom workspace region. Logical properties only, so Arabic RTL mirrors without overrides; digits and operators stay LTR (dir="ltr"). */
+.calc { display: grid; gap: var(--space-2); max-inline-size: 20rem; }
+.calc-trace { min-block-size: 1.25rem; color: var(--color-text-muted, inherit); text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.calc-display { inline-size: 100%; box-sizing: border-box; text-align: end; font-size: 1.5rem; font-variant-numeric: tabular-nums; padding: var(--space-2); }
+.calc-message { min-block-size: 1.25rem; }
+.calc-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-1); }
+.calc-key { min-block-size: 2.5rem; font-size: 1.1rem; cursor: pointer; }
+.calc-key-equals { grid-column: span 2; }
+.calc-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.calc-precision { display: inline-flex; align-items: center; gap: var(--space-1); }
+.calc-note { margin: 0; font-size: var(--text-small, 0.85rem); color: var(--color-text-muted, inherit); }
 
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */

@@ -1,10 +1,16 @@
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
-import { addDecimal, isDecimal, localName, toLatinDigits, useRunner, OPEN_JOURNAL_KEY } from "../ledgerCommon";
+import { amountErrorKey, formatAmount, isPositiveAmount, parseAmount } from "../amountInput";
+import { addDecimal, localName, toLatinDigits, useRunner, OPEN_JOURNAL_KEY } from "../ledgerCommon";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
+import { formatDateTime } from "../format";
+import { journalEventDetail } from "../journalEventDetail";
+import { useDisplayFormat } from "../useDisplayFormat";
+import { useInfoPublisher } from "../infoPanel/infoStore";
+import { JOURNAL_PAGE, type JournalInfo } from "../infoPanel/providers";
 
 /**
  * Journal entries (Phase 3.2B S5). The whole workflow lives on the server and in PostgreSQL: balance in base currency, approvals for exactly this revision, separation of duties,
@@ -32,7 +38,7 @@ function toInput(date: string, description: string, branchId: string, lines: Lin
     entryDate: date, description: description.trim() || null, branchId, adjustsId: adjustsId ?? null,
     lines: lines.map((l) => ({
       accountId: l.accountId, description: l.description.trim() || null, currency: l.currency && l.currency !== base ? l.currency : null,
-      debit: l.debit.trim() ? toLatinDigits(l.debit.trim()) : null, credit: l.credit.trim() ? toLatinDigits(l.credit.trim()) : null,
+      debit: canonicalAmount(l.debit), credit: canonicalAmount(l.credit),
       branchId: l.branchId && l.branchId !== branchId ? l.branchId : null,
       rateOverride: l.rateOverride.trim() ? toLatinDigits(l.rateOverride.trim()) : null, rateOverrideReason: l.rateOverride.trim() ? l.rateReason.trim() : null,
       allocations: l.allocations.filter((a) => a.costCenterId).map((a) => (l.allocMode === "percent"
@@ -42,11 +48,20 @@ function toInput(date: string, description: string, branchId: string, lines: Lin
   };
 }
 
+/** The typed debit/credit text as the exact canonical decimal string the API expects ("10,000,000" -> "10000000"); null when blank. Unreadable text is passed on trimmed (the server refuses it; the screen blocks saving first). */
+function canonicalAmount(raw: string): string | null {
+  if (!raw.trim()) return null;
+  const r = parseAmount(raw);
+  return r.ok ? r.value : toLatinDigits(raw.trim());
+}
+
 function lineProblem(l: LineDraft): string | null {
-  const deb = toLatinDigits(l.debit.trim()), cre = toLatinDigits(l.credit.trim());
+  const deb = l.debit.trim(), cre = l.credit.trim();
   if (!l.accountId) return "jrn.problem_account";
   if ((deb !== "") === (cre !== "")) return "jrn.problem_side";
-  if (!isDecimal(deb || cre, 4) || Number(deb || cre) <= 0) return "jrn.problem_amount";
+  const r = parseAmount(deb || cre);
+  if (!r.ok) return amountErrorKey(r.error);
+  if (!isPositiveAmount(r.value)) return "jrn.problem_amount";
   return null;
 }
 
@@ -56,8 +71,9 @@ function totals(lines: LineDraft[], base: string | null) {
   for (const l of lines) {
     const c = l.currency || base || "";
     const cur = out.get(c) ?? { debit: "0.0000", credit: "0.0000" };
-    if (isDecimal(toLatinDigits(l.debit.trim()), 4)) cur.debit = addDecimal(cur.debit, toLatinDigits(l.debit.trim()));
-    if (isDecimal(toLatinDigits(l.credit.trim()), 4)) cur.credit = addDecimal(cur.credit, toLatinDigits(l.credit.trim()));
+    const d = parseAmount(l.debit), c2 = parseAmount(l.credit);
+    if (d.ok) cur.debit = addDecimal(cur.debit, d.value);
+    if (c2.ok) cur.credit = addDecimal(cur.credit, c2.value);
     out.set(c, cur);
   }
   return out;
@@ -84,8 +100,9 @@ function Prompt({ title, label, confirm, required, kind, onConfirm, onCancel }: 
 }
 
 function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: string | null; adjustsId: string | null; lookups: Lookups; can: JournalListResponse["can"]; onBack: () => void; onOpen: (id: string) => void }) {
-  const { t, locale } = useI18n();
+  const { t, tp, locale } = useI18n();
   const auth = useAuth();
+  const { format } = useDisplayFormat(); // business time zone and company date format (QA-12); display only
   const tRef = useRef(t);
   tRef.current = t;
   const base = lookups.baseCurrency;
@@ -116,11 +133,23 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const status = entry?.entry.status;
   const editable = !entry ? can.create : status === "draft" && entry.entry.type !== "reversal" && can.create;
   const accountById = useMemo(() => new Map(lookups.accounts.map((a) => [a.id, a])), [lookups.accounts]);
+  const accountOptions = useMemo<ComboboxOption[]>(() => lookups.accounts.filter((a) => a.postable && a.isActive).map((a) => ({ value: a.id, code: a.code, label: localName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn })), [lookups.accounts, locale]);
   const problems = lines.map(lineProblem);
   const formOk = !!date && !!branchId && lines.length >= 2 && problems.every((p) => p === null);
-  const sums = totals(lines, base);
+  const sums = useMemo(() => totals(lines, base), [lines, base]);
+  // Information panel (W2-S2): publishes the entry as the server returned it and the totals exactly as computed above; nothing is recomputed there.
+  const infoData = useMemo<JournalInfo>(() => ({ entry, baseCurrency: base, entryDate: date, draftTotals: [...sums.entries()].map(([currency, s]) => ({ currency, debit: s.debit, credit: s.credit })) }), [entry, base, date, sums]);
+  useInfoPublisher(JOURNAL_PAGE, infoData);
   const mark = (fn: () => void) => { fn(); setDirty(true); };
   const setLine = (key: string, patch: Partial<LineDraft>) => mark(() => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))));
+
+  const amountInvalid = (raw: string) => (raw.trim() !== "" && !parseAmount(raw).ok ? true : undefined);
+  /** On leaving a debit/credit field a readable amount is shown in the consistent grouped form (display only: the payload is rebuilt from the canonical value). Unreadable text is left as typed. */
+  const blurAmount = (key: string, side: "debit" | "credit") => {
+    const line = lines.find((x) => x.key === key);
+    const r = line && line[side].trim() ? parseAmount(line[side]) : null;
+    if (r?.ok && formatAmount(r.value, { minFraction: 0 }) !== line![side]) setLines((ls) => ls.map((x) => (x.key === key ? { ...x, [side]: formatAmount(r.value, { minFraction: 0 }) } : x)));
+  };
 
   async function save(e?: FormEvent) {
     e?.preventDefault();
@@ -149,29 +178,29 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
     const foreign = l.currency && l.currency !== base;
     return (
       <tr key={l.key} data-testid={`jrn-line-${i}`}>
-        <td>
+        <th scope="row" className="jrn-col-no">
+          <span className="jrn-line-no" aria-hidden="true">{i + 1}</span>
+          {editable && <button type="button" className="ghost jrn-remove" aria-label={t("jrn.remove_line_n", { n: String(i + 1) })} title={t("jrn.remove_line")} disabled={lines.length <= 2} onClick={() => mark(() => setLines((ls) => ls.filter((x) => x.key !== l.key)))}>×</button>}
+        </th>
+        <td className="jrn-col-acct">
           {editable ? (
-            <select aria-label={t("jrn.account")} value={l.accountId} onChange={(e) => setLine(l.key, { accountId: e.target.value })}>
-              <option value="">{t("jrn.choose_account")}</option>
-              {lookups.accounts.filter((a) => a.postable).map((a) => <option key={a.id} value={a.id}>{a.code} — {localName(a, locale)}</option>)}
-            </select>
+            <Combobox label={t("jrn.account")} value={l.accountId} options={accountOptions} placeholder={t("jrn.choose_account")}
+              selectedLabel={acc ? `${acc.code} — ${localName(acc, locale)}` : undefined} testId={`jrn-account-${i}`}
+              onChange={(v) => setLine(l.key, { accountId: v })} />
           ) : <span>{acc ? `${acc.code} — ${localName(acc, locale)}` : l.accountId}</span>}
         </td>
-        <td>{editable ? <input aria-label={t("jrn.line_description")} maxLength={500} value={l.description} onChange={(e) => setLine(l.key, { description: e.target.value })} /> : l.description}</td>
+        <td className="jrn-col-desc">{editable ? <input aria-label={t("jrn.line_description")} maxLength={500} value={l.description} onChange={(e) => setLine(l.key, { description: e.target.value })} /> : l.description}</td>
         <td>
           {editable && lookups.currencies.length > 1 ? (
             <select aria-label={t("jrn.currency")} value={l.currency || base || ""} onChange={(e) => setLine(l.key, { currency: e.target.value })}>{lookups.currencies.map((c) => <option key={c} value={c}>{c}</option>)}</select>
           ) : <bdi dir="ltr">{l.currency || base}</bdi>}
         </td>
-        <td>{editable ? <input aria-label={t("jrn.debit")} inputMode="decimal" dir="ltr" value={l.debit} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{l.debit}</bdi>}</td>
-        <td>{editable ? <input aria-label={t("jrn.credit")} inputMode="decimal" dir="ltr" value={l.credit} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{l.credit}</bdi>}</td>
+        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.debit")} inputMode="decimal" dir="ltr" value={l.debit} onBlur={() => blurAmount(l.key, "debit")} aria-invalid={amountInvalid(l.debit)} aria-describedby={amountInvalid(l.debit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{l.debit}</bdi>}</td>
+        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.credit")} inputMode="decimal" dir="ltr" value={l.credit} onBlur={() => blurAmount(l.key, "credit")} aria-invalid={amountInvalid(l.credit)} aria-describedby={amountInvalid(l.credit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{l.credit}</bdi>}</td>
         <td>
           {editable && lookups.branches.length > 1 ? (
             <select aria-label={t("jrn.branch")} value={l.branchId || branchId} onChange={(e) => setLine(l.key, { branchId: e.target.value })}>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>
           ) : null}
-        </td>
-        <td>
-          {editable && <button type="button" className="ghost" disabled={lines.length <= 2} onClick={() => mark(() => setLines((ls) => ls.filter((x) => x.key !== l.key)))}>{t("jrn.remove_line")}</button>}
         </td>
         {(foreign && editable && can.rateOverride) || l.allocations.length > 0 || (editable && lookups.costCenters.length > 0) ? (
           <td className="line-extra">
@@ -235,13 +264,13 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
           </fieldset>
         </Card>
         <Card title={t("jrn.lines")}>
-          <div className="table-scroll">
-            <table className="table" data-testid="jrn-lines">
-              <thead><tr><th>{t("jrn.account")}</th><th>{t("jrn.line_description")}</th><th>{t("jrn.currency")}</th><th>{t("jrn.debit")}</th><th>{t("jrn.credit")}</th><th>{t("jrn.branch")}</th><th /><th>{t("jrn.extras")}</th></tr></thead>
+          <div className="table-wrap jrn-grid-wrap" tabIndex={0} role="group" aria-label={t("jrn.lines")}>
+            <table className="data-table jrn-grid" data-testid="jrn-lines">
+              <thead><tr><th scope="col" className="jrn-col-no">{t("jrn.line_no")}</th><th scope="col">{t("jrn.account")}</th><th scope="col">{t("jrn.line_description")}</th><th scope="col">{t("jrn.currency")}</th><th scope="col" className="num">{t("jrn.debit")}</th><th scope="col" className="num">{t("jrn.credit")}</th><th scope="col">{t("jrn.branch")}</th><th scope="col">{t("jrn.extras")}</th></tr></thead>
               <tbody>{lines.map(lineView)}</tbody>
               <tfoot>
                 {[...sums.entries()].map(([cur, s]) => (
-                  <tr key={cur} data-testid={`jrn-total-${cur}`}><th colSpan={3}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td><bdi dir="ltr">{s.debit}</bdi></td><td><bdi dir="ltr">{s.credit}</bdi></td><td colSpan={3} /></tr>
+                  <tr key={cur} data-testid={`jrn-total-${cur}`}><th scope="row" colSpan={4}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td className="num"><bdi dir="ltr">{formatAmount(s.debit, { minFraction: 4 })}</bdi></td><td className="num"><bdi dir="ltr">{formatAmount(s.credit, { minFraction: 4 })}</bdi></td><td colSpan={2} /></tr>
                 ))}
               </tfoot>
             </table>
@@ -253,7 +282,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
               {entry.balanced ? t("jrn.balanced") : t("jrn.unbalanced")} — {t("jrn.base_totals")}: <bdi dir="ltr">{entry.baseDebitTotal} / {entry.baseCreditTotal} {h?.baseCurrency}</bdi>
             </p>
           )}
-          {editable && problems.some(Boolean) && <p className="hint" data-testid="jrn-problems">{t(problems.find(Boolean)!)}</p>}
+          {editable && problems.some(Boolean) && <p className="hint" id="jrn-problems" data-testid="jrn-problems">{t(problems.find(Boolean)!)}</p>}
           {entry && h && status === "pending_approval" && can.approve && stageRoleMissing && <p className="hint" data-testid="jrn-stage-role-missing">{t("jrn.stage_role_missing")}</p>}
         </Card>
         {runner.error && <Banner kind="error" testId="jrn-error">{runner.error}</Banner>}
@@ -278,17 +307,23 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
         onConfirm={(v) => { setPrompt(null); void step((e) => auth.api.decideJournalEntry(e.entry.id, false, v, e.entry.revision), t("jrn.decision_recorded")); }} />}
       {entry && entry.approvals.length > 0 && (
         <Card title={t("jrn.approvals")}>
-          <ul data-testid="jrn-approvals">{entry.approvals.map((a) => <li key={a.id}>{a.approved ? t("jrn.approved_by") : t("jrn.rejected_by")} <bdi>{a.approver.slice(0, 8)}</bdi> — r{a.documentRevision} — {new Date(a.decidedAtUtc).toLocaleString()}{a.comment ? ` — ${a.comment}` : ""}</li>)}</ul>
+          <p className="hint">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
+          <ul data-testid="jrn-approvals">{entry.approvals.map((a) => <li key={a.id}>{a.approved ? t("jrn.approved_by") : t("jrn.rejected_by")} <bdi>{a.approver.slice(0, 8)}</bdi> — r{a.documentRevision} — <bdi dir="ltr">{formatDateTime(a.decidedAtUtc, format)}</bdi>{a.comment ? ` — ${a.comment}` : ""}</li>)}</ul>
         </Card>
       )}
       {entry && (
         <Card title={t("jrn.history")}>
-          <ul data-testid="jrn-events">{entry.events.map((ev) => <li key={ev.id}>{t(`jrn.event.${ev.kind}`)} — {new Date(ev.atUtc).toLocaleString()}{ev.detail ? ` — ${ev.detail}` : ""}</li>)}</ul>
+          <p className="hint" data-testid="time-zone-note">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
+          <ul data-testid="jrn-events">{entry.events.map((ev) => <li key={ev.id}>{t(`jrn.event.${ev.kind}`)} — <bdi dir="ltr">{formatDateTime(ev.atUtc, format)}</bdi>{ev.detail ? ` — ${journalEventDetail(ev.kind, ev.detail, t, tp)}` : ""}</li>)}</ul>
         </Card>
       )}
     </>
   );
 }
+
+/** Presentation-only column model of the journal list (W1-S3): number, status, base total and the open action are required; date, description and type are optional. */
+const LIST_COLUMNS: ColumnDef[] = [{ key: "number", required: true }, { key: "date" }, { key: "description" }, { key: "type" }, { key: "status", required: true }, { key: "base_total", required: true }];
+const LIST_COLUMN_LABEL: Record<string, string> = { number: "jrn.number", date: "jrn.date", description: "jrn.description", type: "jrn.type", status: "common.status", base_total: "jrn.base_total" };
 
 export function JournalPage() {
   const { t } = useI18n();
@@ -301,6 +336,7 @@ export function JournalPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filters, setFilters] = useState<{ status: "" | JournalStatus; from: string; to: string; text: string }>({ status: "", from: "", to: "", text: "" });
   const [applied, setApplied] = useState(filters);
+  const cols = useColumnVisibility("journal.list", LIST_COLUMNS);
   const [screen, setScreen] = useState<{ kind: "list" } | { kind: "entry"; id: string | null; adjustsId: string | null }>(() => {
     // a drill-down from a report opens its entry straight away (the server still decides whether the caller may see it)
     try { const id = sessionStorage.getItem(OPEN_JOURNAL_KEY); if (id) { sessionStorage.removeItem(OPEN_JOURNAL_KEY); return { kind: "entry", id, adjustsId: null }; } } catch { /* list */ }
@@ -334,28 +370,32 @@ export function JournalPage() {
       onOpen={(id) => { void load(); setScreen(id.startsWith("adjust:") ? { kind: "entry", id: null, adjustsId: id.slice(7) } : { kind: "entry", id, adjustsId: null }); }} />;
   }
   const nameOf = (h: JournalHeader) => h.description ?? "";
+  const summary = [applied.status ? t(`jrn.status.${applied.status}`) : "", applied.from || applied.to ? `${applied.from || "…"} .. ${applied.to || "…"}` : "", applied.text].filter(Boolean).join(" · ") || t("common.all");
   return (
     <>
       <PageHeader title={t("jrn.title")} description={t("jrn.subtitle")} actions={list.can.create ? <button type="button" className="primary" onClick={() => setScreen({ kind: "entry", id: null, adjustsId: null })}>{t("jrn.new")}</button> : undefined} />
       <Card>
-        <form className="filters" onSubmit={(e) => { e.preventDefault(); setApplied(filters); }}>
+        <form className="filters" onSubmit={(e) => { e.preventDefault(); setApplied(filters); }} data-testid="jrn-filter-form">
+          <CollapsibleFilters persistId="journal.list" summary={summary} actions={<button type="submit">{t("jrn.apply_filters")}</button>}>
           <Field id="jf-status" label={t("jrn.filter_status")}>
             {(a) => <select {...a} value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as "" | JournalStatus })}><option value="">{t("common.all")}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(`jrn.status.${s}`)}</option>)}</select>}
           </Field>
           <Field id="jf-from" label={t("jrn.filter_from")}>{(a) => <input {...a} type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} />}</Field>
           <Field id="jf-to" label={t("jrn.filter_to")}>{(a) => <input {...a} type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} />}</Field>
           <Field id="jf-text" label={t("jrn.filter_text")}>{(a) => <input {...a} value={filters.text} onChange={(e) => setFilters({ ...filters, text: e.target.value })} />}</Field>
-          <button type="submit">{t("jrn.apply_filters")}</button>
+          </CollapsibleFilters>
         </form>
       </Card>
       <Card>
         {list.entries.length === 0 ? <p data-testid="jrn-empty">{t("jrn.empty")}</p> : (
+          <>
+          <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(LIST_COLUMN_LABEL[k] ?? k)} testId="jrn-columns" /></div>
           <table className="table" data-testid="jrn-table">
-            <thead><tr><th>{t("jrn.number")}</th><th>{t("jrn.date")}</th><th>{t("jrn.description")}</th><th>{t("jrn.type")}</th><th>{t("common.status")}</th><th>{t("jrn.base_total")}</th><th /></tr></thead>
+            <thead><tr>{cols.isVisible("number") && <th>{t("jrn.number")}</th>}{cols.isVisible("date") && <th>{t("jrn.date")}</th>}{cols.isVisible("description") && <th>{t("jrn.description")}</th>}{cols.isVisible("type") && <th>{t("jrn.type")}</th>}<th>{t("common.status")}</th><th>{t("jrn.base_total")}</th><th /></tr></thead>
             <tbody>
               {list.entries.map((h) => (
                 <tr key={h.id} data-testid={`jrn-row-${h.id}`}>
-                  <td><bdi dir="ltr">{h.number ?? "—"}</bdi></td><td>{h.entryDate}</td><td>{nameOf(h)}</td><td>{t(`jrn.type_${h.type}`)}</td>
+                  <td><bdi dir="ltr">{h.number ?? "—"}</bdi></td>{cols.isVisible("date") && <td>{h.entryDate}</td>}{cols.isVisible("description") && <td>{nameOf(h)}</td>}{cols.isVisible("type") && <td>{t(`jrn.type_${h.type}`)}</td>}
                   <td><span className={`badge badge-${h.status}`}>{t(`jrn.status.${h.status}`)}</span></td>
                   <td><bdi dir="ltr">{h.baseTotal} {h.baseCurrency}</bdi></td>
                   <td><button type="button" className="ghost" onClick={() => setScreen({ kind: "entry", id: h.id, adjustsId: null })}>{t("jrn.open")}</button></td>
@@ -363,6 +403,7 @@ export function JournalPage() {
               ))}
             </tbody>
           </table>
+          </>
         )}
       </Card>
     </>

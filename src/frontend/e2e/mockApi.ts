@@ -30,6 +30,8 @@ const COMPANIES = [
 export class MockApi {
   readonly requests: Recorded[] = [];
   readonly unhandled: string[] = [];
+  /** Answer of /health/ready (W2-S1 status bar): false means 503 database_unavailable. */
+  ready = true;
   readonly created: { accounts: unknown[]; journal: unknown[] } = { accounts: [], journal: [] };
   private token: string | null = null;
   private pending = 0;
@@ -43,6 +45,13 @@ export class MockApi {
   readonly cashCreated: Record<string, unknown>[] = [];
   readonly cashReveals: string[] = [];
   private entries: { entry: Record<string, unknown>; lines: unknown[] }[] = [];
+
+  /** Test seam (W1-S3): puts one listed journal entry (description "Rent March") into the stateful list so list screens have a row. */
+  seedJournalEntry(): void {
+    const id = `j${this.entries.length + 1}`;
+    const entry = { id, number: null, status: "draft", type: "normal", source: "manual", sourceKey: null, entryDate: "2026-03-10", description: "Rent March", branchId: "b1", baseCurrency: "JOD", baseTotal: "125.5000", revision: 1, createdBy: "u1", createdAtUtc: "2026-03-10T00:00:00Z", updatedAtUtc: "2026-03-10T00:00:00Z", submittedBy: null, submittedAtUtc: null, postedBy: null, postedAtUtc: null, periodId: null, postedInSoftClosedPeriod: false, reversesId: null, adjustsId: null };
+    this.entries.push({ entry, lines: [] });
+  }
 
   /** When set, a correct password is followed by the second factor: login answers mfa_required and POST /auth/mfa/verify accepts exactly this code (stand-in only; the real MFA rules are the backend's). */
   mfaCode: string | null = null;
@@ -91,6 +100,7 @@ export class MockApi {
     this.requests.push({ method, path, cookie: cookieValue !== null, bearer: bearerValue !== null, csrfHeader: headers["x-hasm-request"] === "1", credentialsPath: cookieValue !== null ? "cookie" : bearerValue !== null ? "bearer" : "none" });
 
     // ---- anonymous endpoints
+    if (path === "/api/v1/health/ready") return this.ready ? this.json(route, 200, { status: "ready", service: "hasm-api" }) : this.json(route, 503, { status: "database_unavailable", service: "hasm-api" });
     if (path === "/api/v1/health") return this.json(route, 200, { status: "healthy", service: "hasm-api", version: "e2e" });
     if (path === "/api/v1/auth/login" && method === "POST") {
       if (headers["x-hasm-request"] !== "1") return this.json(route, 403, { error: "csrf" });                    // the anti-CSRF header is required on login too

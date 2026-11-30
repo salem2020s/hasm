@@ -1,9 +1,9 @@
 import { ApiError, type ProfileFields, type ProfileResponse } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Combobox, useI18n } from "@hasm/ui";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
-import { COUNTRY_CODES, countryName } from "../countries";
+import { countryOptions } from "../countries";
 
 type Form = Record<keyof ProfileFields, string>;
 const KEYS: (keyof ProfileFields)[] = ["nameAr", "nameEn", "legalName", "commercialRegistrationNo", "taxRegistrationNo", "countryCode",
@@ -45,6 +45,7 @@ export function ProfilePage({ embedded = false, onDirty }: { embedded?: boolean;
   const dirty = !!loaded && KEYS.some((k) => form[k] !== toForm(loaded.profile)[k]);
   useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
 
+  const countries = useMemo(() => countryOptions(locale), [locale]);
   if (loadError) return <Banner kind="error">{loadError}</Banner>;
   if (!loaded) return <Loading />;
 
@@ -133,10 +134,9 @@ export function ProfilePage({ embedded = false, onDirty }: { embedded?: boolean;
          <div className="fields">
           <Field id="p-countryCode" label={t("profile.country")} error={errors.countryCode} required>
             {(aria) => (
-              <select {...aria} name="countryCode" value={form.countryCode} onChange={set("countryCode")} disabled={!canEdit}>
-                <option value="">{t("form.select")}</option>
-                {COUNTRY_CODES.map((c) => <option key={c} value={c}>{countryName(c, locale)} ({c})</option>)}
-              </select>
+              <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} required={aria["aria-required"]} value={form.countryCode}
+                options={countries} placeholder={t("form.select")} disabled={!canEdit}
+                onChange={(v) => setForm((f) => ({ ...f, countryCode: v }))} />
             )}
           </Field>
           {text("addressLine1", t("profile.address1"), { autoComplete: "address-line1" })}

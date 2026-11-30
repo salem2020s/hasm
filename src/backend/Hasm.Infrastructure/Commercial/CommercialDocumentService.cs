@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.Purchasing;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -65,6 +66,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         try { return ConfigResult<T>.Ok(await transactions.ExecuteAsync(companyId, work, ct)); }
         catch (Abort a) { return a.To<T>(); }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation && ex.ConstraintName == CD.UqIdempotency) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "idempotency_race"); }   // a concurrent create with the same key won
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation && ex.ConstraintName is null && ex.MessageText.Contains("non-cancelled invoice with this document number", StringComparison.Ordinal)) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "duplicate_supplier_invoice_number"); }   // the purchase guard on a supplier change (migration 0046): a retry cannot succeed
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "concurrent_change"); }   // any other unique index (line number, event revision): a racing writer won, nothing was written
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation) { return ConfigResult<T>.Invalid([FkField(ex.ConstraintName)]); }
         catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "concurrent_change"); }   // safety net: a lock cycle or serialization failure is a retryable conflict, never a 500
@@ -131,6 +133,13 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         if (!string.IsNullOrWhiteSpace(filter.Currency)) { where.Add($"{CD.Currency} = @cu"); q.Parameters.AddWithValue("cu", filter.Currency.Trim().ToUpperInvariant()); }
         if (ListPaging.TryCleanSearch(filter.Search, out var cleaned) && cleaned is not null) { where.Add(ListPaging.LikeClause("like", CDA.OfficialNumber)); q.Parameters.AddWithValue("like", ListPaging.LikePattern(cleaned)); }
         if (filter.AllowedBranches is { } allowed) { where.Add($"{CD.BranchId} = ANY(@ab)"); q.Parameters.Add(new NpgsqlParameter("ab", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = allowed.ToArray() }); }
+        // Phase 3.15 S2: purchase documents are listed only for the branches where the caller holds the purchasing view permission (null = no restriction)
+        if (filter.AllowedPurchaseBranches is { } purchaseBranches)
+        {
+            where.Add($"({CD.DocType} <> ALL(@pt) OR {CD.BranchId} = ANY(@pb))");
+            q.Parameters.Add(new NpgsqlParameter("pt", NpgsqlDbType.Array | NpgsqlDbType.Varchar) { Value = PurchaseDocumentTypes.All.ToArray() });
+            q.Parameters.Add(new NpgsqlParameter("pb", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = purchaseBranches.ToArray() });
+        }
         var fromWhere = $"FROM {CD.Table}{(where.Count == 0 ? "" : " WHERE " + string.Join(" AND ", where))}";
         var off = Math.Max(0, filter.Offset);
         q.CommandText = $"SELECT {DocCols}, count(*) OVER () {fromWhere} ORDER BY {CD.CreatedAtUtc} DESC, {CD.Id} LIMIT @lim OFFSET @off";
@@ -422,9 +431,26 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         var lines = new List<(string, string, decimal)>();
         var taxLines = new List<TaxLineInput>();
         TaxPolicy? policy = null;
+        // Phase 3.15 S2: a purchase type is priced from its sealed ENTERED prices (never the customer price list) and taxed with the purchase operation key; every other type takes the unchanged sale path below.
+        IReadOnlyList<PurchaseSealedLine>? purchase = null;
+        if (PurchaseDocumentTypes.IsPurchaseType(doc.DocType))
+        {
+            try { purchase = await PurchaseSealedPrices.ReadAsync(work.Connection, work.Transaction!, doc, ct); }
+            catch (PurchasePriceRefusal ex) { throw Invalid(ex.Line < 0 ? "partyId" : $"lines[{ex.Line}]", ex.Code); }
+        }
         for (var n = 0; n < doc.Lines.Count; n++)
         {
             var line = doc.Lines[n];
+            if (purchase is not null)
+            {
+                var pl = purchase[n];
+                var ptax = await taxes.ResolveInWorkAsync(work.Connection, work.Transaction!, doc.DocType, CommercialDefaults.PurchaseTaxOperation, line.ItemId, doc.PartyId, doc.DocumentDate, ct);
+                if (!ptax.IsOk) throw Invalid($"lines[{n}]", ptax.Code ?? "tax_failed");
+                policy ??= ptax.Value!.Policy;
+                lines.Add((pl.Json, pl.Hash, pl.LineNet));
+                taxLines.Add(new TaxLineInput(n + 1, line.Quantity, pl.NetUnitPrice, 0m, false, ptax.Value!.Components));
+                continue;
+            }
             var q = await pricing.QuoteInWorkAsync(work.Connection, work.Transaction!, new PricingRequest(doc.DocumentDate, doc.Currency, line.ItemId, null, line.UnitId, line.Quantity, doc.PartyId), null, ct);
             if (!q.IsOk) throw Invalid($"lines[{n}]", q.Fields?.FirstOrDefault()?.Code ?? q.Code ?? "pricing_failed");
             var snapshot = q.Value!;

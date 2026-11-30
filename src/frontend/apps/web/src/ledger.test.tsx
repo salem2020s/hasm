@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
-import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
+import { ALL_PERMISSIONS, apiError, chooseOption, renderApp, signedIn } from "./test-utils";
 
 const A = (k: string) => catalog.ar[k]!;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -356,15 +356,48 @@ describe("journal screen", () => {
     await waitFor(() => expect(client.listJournal).toHaveBeenLastCalledWith(expect.objectContaining({ status: "posted" })));
   });
 
+  it("collapses the filter bar to a summary: typed values survive, Apply stays available and still applies them (W1-S3)", async () => {
+    const client = render(entry("draft"));
+    await go("#/accounting/journal");
+    await userEvent.selectOptions(await screen.findByLabelText(lbl("jrn.filter_status")), "posted");
+    await userEvent.type(screen.getByLabelText(lbl("jrn.filter_text")), "rent");
+    await userEvent.click(screen.getByTestId("report-filters-toggle"));
+    expect(screen.getByTestId("report-filters-toggle")).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(screen.getByRole("button", { name: A("jrn.apply_filters") }));
+    await waitFor(() => expect(client.listJournal).toHaveBeenLastCalledWith(expect.objectContaining({ status: "posted", text: "rent" })));
+    expect(screen.getByTestId("report-filters-summary")).toHaveTextContent("rent");
+    await userEvent.click(screen.getByTestId("report-filters-toggle"));
+    expect(screen.getByLabelText(lbl("jrn.filter_text"))).toHaveValue("rent");
+  });
+
+  it("hides optional list columns only on screen; number, status, base total and the open action cannot be hidden (W1-S3)", async () => {
+    render(entry("posted", { number: "JV-2026-000001" }));
+    await go("#/accounting/journal");
+    await screen.findByTestId("jrn-row-j1");
+    await userEvent.click(screen.getByTestId("jrn-columns-toggle"));
+    const panel = screen.getByTestId("jrn-columns-panel");
+    for (const k of ["number", "status", "base_total"]) expect(within(panel).getByTestId(`jrn-columns-${k}`)).toBeDisabled();
+    await userEvent.click(within(panel).getByTestId("jrn-columns-description"));
+    await userEvent.click(within(panel).getByTestId("jrn-columns-type"));
+    const table = screen.getByTestId("jrn-table");
+    expect(within(table).queryByText(A("jrn.description"))).not.toBeInTheDocument();
+    expect(within(table).queryByText(A("jrn.type"))).not.toBeInTheDocument();
+    expect(within(table).getByText(A("jrn.number"))).toBeInTheDocument();
+    const row = screen.getByTestId("jrn-row-j1");
+    expect(row).toHaveTextContent("JV-2026-000001");
+    expect(within(row).getByRole("button", { name: A("jrn.open") })).toBeInTheDocument();
+    expect(row.querySelectorAll("td")).toHaveLength(table.querySelectorAll("thead th").length);   // header and cells stay aligned
+  });
+
   it("creates a new draft sending exact decimal text, blocks saving until every line is valid and shows typed totals", async () => {
     const client = render(null);
     await go("#/accounting/journal");
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
     const save = await screen.findByRole("button", { name: A("jrn.save_draft") });
     expect(save).toBeDisabled();
-    const accountSelects = screen.getAllByLabelText(A("jrn.account"));
-    await userEvent.selectOptions(accountSelects[0]!, "a1");
-    await userEvent.selectOptions(accountSelects[1]!, "a2");
+    const accountSelects = screen.getAllByRole("combobox", { name: A("jrn.account") });
+    await chooseOption(accountSelects[0]!, "1101");
+    await chooseOption(accountSelects[1]!, "4101");
     await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "١٢٥٫٥٠٠");
     await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "125.5");
     expect(screen.getByTestId("jrn-total-JOD")).toHaveTextContent("125.5000");
@@ -375,13 +408,65 @@ describe("journal screen", () => {
     })));
   });
 
+  it("QA-03: typing 10,000,000 (grouped) is accepted and the totals and the balanced check follow", async () => {
+    const client = render(null);
+    await go("#/accounting/journal");
+    await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
+    const save = await screen.findByRole("button", { name: A("jrn.save_draft") });
+    const accountSelects = screen.getAllByRole("combobox", { name: A("jrn.account") });
+    await chooseOption(accountSelects[0]!, "1101");
+    await chooseOption(accountSelects[1]!, "4101");
+    await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "10,000,000");
+    await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "10000000");
+    expect(screen.getByTestId("jrn-total-JOD")).toHaveTextContent("10,000,000.0000");
+    expect(screen.getByTestId("jrn-total-JOD")).not.toHaveTextContent("0.0000 0.0000");
+    expect(screen.queryByTestId("jrn-problems")).toBeNull();
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    await waitFor(() => expect(client.createJournalEntry).toHaveBeenCalledWith(expect.objectContaining({
+      lines: [expect.objectContaining({ debit: "10000000", credit: null }), expect.objectContaining({ debit: null, credit: "10000000" })],
+    })));
+  });
+
+  it("QA-03: an ambiguous or malformed amount is refused with a specific message instead of being counted as zero", async () => {
+    render(null);
+    await go("#/accounting/journal");
+    await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
+    const accountSelects = await screen.findAllByRole("combobox", { name: A("jrn.account") });
+    await chooseOption(accountSelects[0]!, "1101");
+    await chooseOption(accountSelects[1]!, "4101");
+    await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "1,23");
+    expect(screen.getByTestId("jrn-problems")).toHaveTextContent(A("amt.err.grouping"));
+    expect(screen.getByRole("button", { name: A("jrn.save_draft") })).toBeDisabled();
+  });
+
+  it("QA-03: pasted Excel text (NBSP, Arabic digits) is read, the field is shown grouped on blur and the totals add up exactly", async () => {
+    const client = render(null);
+    await go("#/accounting/journal");
+    await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
+    const accountSelects = await screen.findAllByRole("combobox", { name: A("jrn.account") });
+    await chooseOption(accountSelects[0]!, "1101");
+    await chooseOption(accountSelects[1]!, "4101");
+    const debit = screen.getAllByLabelText(A("jrn.debit"))[0]!;
+    await userEvent.click(debit);
+    await userEvent.paste(" ١٢٣٬٤٥٦٫٧٥\u00a0");
+    await userEvent.tab();
+    expect(debit).toHaveValue("123,456.75");
+    await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "123 456.75");
+    expect(screen.getByTestId("jrn-total-JOD")).toHaveTextContent("123,456.7500123,456.7500");
+    await userEvent.click(screen.getByRole("button", { name: A("jrn.save_draft") }));
+    await waitFor(() => expect(client.createJournalEntry).toHaveBeenCalledWith(expect.objectContaining({
+      lines: [expect.objectContaining({ debit: "123456.75" }), expect.objectContaining({ credit: "123456.75" })],
+    })));
+  });
+
   it("allocates a line by percentage, sending percentages (never guessed amounts) and offering only the cost centers the server allows", async () => {
     const client = render(null);
     await go("#/accounting/journal");
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
-    const accountSelects = await screen.findAllByLabelText(A("jrn.account"));
-    await userEvent.selectOptions(accountSelects[0]!, "a1");
-    await userEvent.selectOptions(accountSelects[1]!, "a2");
+    const accountSelects = await screen.findAllByRole("combobox", { name: A("jrn.account") });
+    await chooseOption(accountSelects[0]!, "1101");
+    await chooseOption(accountSelects[1]!, "4101");
     await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "100");
     await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "100");
     await userEvent.click(screen.getAllByRole("button", { name: A("jrn.add_allocation") })[0]!);
@@ -404,11 +489,11 @@ describe("journal screen", () => {
     render(null);
     await go("#/accounting/journal");
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
-    const accountSelects = await screen.findAllByLabelText(A("jrn.account"));
-    await userEvent.selectOptions(accountSelects[0]!, "a1");
-    await userEvent.selectOptions(accountSelects[1]!, "a2");
+    const accountSelects = await screen.findAllByRole("combobox", { name: A("jrn.account") });
+    await chooseOption(accountSelects[0]!, "1101");
+    await chooseOption(accountSelects[1]!, "4101");
     await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "1.23456");
-    expect(screen.getByTestId("jrn-problems")).toHaveTextContent(A("jrn.problem_amount"));
+    expect(screen.getByTestId("jrn-problems")).toHaveTextContent(A("amt.err.precision"));
     expect(screen.getByRole("button", { name: A("jrn.save_draft") })).toBeDisabled();
   });
 
@@ -533,8 +618,8 @@ describe("ledger reports screen", () => {
     fireEvent.change(await screen.findByLabelText(lbl("rep.from")), { target: { value: "2026-01-01" } });
     fireEvent.change(screen.getByLabelText(lbl("rep.to")), { target: { value: "2026-12-31" } });
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
-    expect(await screen.findByTestId("rep-tb-1101")).toHaveTextContent("300.0000");
-    expect(screen.getByTestId("rep-tb-total")).toHaveTextContent("300.0000");
+    expect(await screen.findByTestId("rep-tb-1101")).toHaveTextContent("300.000");
+    expect(screen.getByTestId("rep-tb-total")).toHaveTextContent("300.000");
     expect(client.getTrialBalance).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-01-01", to: "2026-12-31" }));
     expect(screen.queryByTestId("rep-unbalanced")).not.toBeInTheDocument();
   });
@@ -549,7 +634,7 @@ describe("ledger reports screen", () => {
     const row = await screen.findByTestId("rep-gl-row-0");
     expect(row).toHaveTextContent("USD");
     expect(row).toHaveTextContent("0.7100000000");
-    expect(row).toHaveTextContent("71.0000");
+    expect(row).toHaveTextContent("71.000");
     expect(client.getGeneralLedger).toHaveBeenCalledWith("a1", expect.objectContaining({ from: expect.any(String) }), 0);
   });
 

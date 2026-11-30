@@ -3,6 +3,7 @@ import { baseAr, baseEn } from "./messages.base";
 import { ledgerAr, ledgerEn } from "./messages.ledger";
 import { importsAr, importsEn } from "./messages.imports";
 import { statementsAr, statementsEn } from "./messages.statements";
+import { reportDesignAr, reportDesignEn } from "./messages.reportdesign";
 import { inventoryAr, inventoryEn } from "./messages.inventory";
 import { stockAr, stockEn } from "./messages.stock";
 import { commercialAr, commercialEn } from "./messages.commercial";
@@ -21,6 +22,11 @@ import { partyAr, partyEn } from "./messages.party";
 import { mfaAr, mfaEn } from "./messages.mfa";
 import { cashAr, cashEn } from "./messages.cash";
 import { cashdocsAr, cashdocsEn } from "./messages.cashdocs";
+import { learningAr, learningEn } from "./messages.learning";
+import { viewAr, viewEn } from "./messages.view";
+import { calcAr, calcEn } from "./messages.calculator";
+import { infoAr, infoEn } from "./messages.info";
+import { localizationAr, localizationEn } from "./messages.localization";
 
 export const catalog: Catalog = {
   ar: { ...baseAr, ...mfaAr },
@@ -34,6 +40,8 @@ Object.assign(catalog.ar, importsAr);
 Object.assign(catalog.en, importsEn);
 Object.assign(catalog.ar, statementsAr);
 Object.assign(catalog.en, statementsEn);
+Object.assign(catalog.ar, reportDesignAr);
+Object.assign(catalog.en, reportDesignEn);
 Object.assign(catalog.ar, inventoryAr);
 Object.assign(catalog.en, inventoryEn);
 Object.assign(catalog.ar, stockAr);
@@ -68,3 +76,14 @@ Object.assign(catalog.ar, cashAr);
 Object.assign(catalog.en, cashEn);
 Object.assign(catalog.ar, cashdocsAr);
 Object.assign(catalog.en, cashdocsEn);
+Object.assign(catalog.ar, localizationAr);
+Object.assign(catalog.en, localizationEn);
+
+Object.assign(catalog.ar, learningAr);
+Object.assign(catalog.en, learningEn);
+Object.assign(catalog.ar, viewAr);
+Object.assign(catalog.en, viewEn);
+Object.assign(catalog.ar, calcAr);
+Object.assign(catalog.en, calcEn);
+Object.assign(catalog.ar, infoAr);
+Object.assign(catalog.en, infoEn);

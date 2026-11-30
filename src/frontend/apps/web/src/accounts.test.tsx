@@ -3,6 +3,9 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
+import { createLocalPreferenceStore, type PreferenceStore } from "@hasm/ui";
+import { aligned, hideOptional, storedHidden } from "./viewTestKit";
+import { catalog } from "./messages";
 
 const go = async (hash: string) => {
   await screen.findByTestId("company-name");
@@ -33,10 +36,12 @@ const response = (accounts: Account[], over: Partial<AccountsResponse> = {}, can
 
 const render = (listAccounts: unknown, extra: Record<string, unknown> = {}, permissions = PERMS) => {
   const client = signedIn({ listAccounts, getCurrencies: vi.fn().mockResolvedValue({ currencies: [{ code: "SAR", nameEn: "Riyal", minorUnits: 2, isBase: true, enabled: true, revision: 1 }, { code: "USD", nameEn: "Dollar", minorUnits: 2, isBase: false, enabled: true, revision: 1 }], baseCurrency: "SAR", baseCurrencySelected: true, baseCurrencyLock: { locked: false, checksImplemented: false, unimplementedDomains: [] } }), ...extra }, permissions);
-  renderApp(client);
+  renderApp(client, prefs);
   return client;
 };
 
+let prefs: PreferenceStore;
+beforeEach(() => { prefs = createLocalPreferenceStore(); });
 beforeEach(() => { localStorage.clear(); window.location.hash = ""; });
 
 describe("chart of accounts screen: tree, search and filters", () => {
@@ -47,7 +52,8 @@ describe("chart of accounts screen: tree, search and filters", () => {
     expect(screen.getByTestId("account-1")).toBeInTheDocument();
     expect(within(screen.getByTestId("account-1101")).getByText("فرعي (قابل للترحيل)")).toBeInTheDocument();
     expect(within(screen.getByTestId("account-1")).getByText("رئيسي (مجموعة)")).toBeInTheDocument();
-    expect(within(screen.getByTestId("account-1102")).getByText("فرعي موقوف")).toBeInTheDocument();
+    expect(within(screen.getByTestId("account-1102")).getByText("فرعي (قابل للترحيل)")).toBeInTheDocument();   // QA-16: the kind column never mixes in the status
+    expect(within(screen.getByTestId("account-1102")).getByText("موقوف")).toBeInTheDocument();                // the status column says it is inactive
     expect(within(screen.getByTestId("account-1102")).getByText("Old bank")).toBeInTheDocument();                              // falls back to the other language
     expect(within(screen.getByTestId("account-4")).getByText(/إيرادات · دائن/)).toBeInTheDocument();
     expect(screen.getByTestId("outstanding")).toHaveTextContent("Excel");
@@ -219,8 +225,11 @@ describe("chart of accounts screen: create and edit", () => {
     expect(screen.getByLabelText("طبيعة الرصيد")).toHaveValue("debit");
     expect(screen.getByLabelText("القائمة المالية")).toHaveValue("الميزانية العمومية");
     const parent = screen.getByLabelText("الحساب الرئيسي");
-    expect(parent).toHaveValue("a2");
-    expect(within(parent).queryByRole("option", { name: /1101/ })).not.toBeInTheDocument();                                       // a postable leaf cannot be a parent
+    expect(parent).toHaveValue("11 — الأصول المتداولة");
+    await userEvent.click(parent);
+    const parentList = screen.getByRole("listbox", { name: /الحساب الرئيسي/ });
+    expect(within(parentList).getAllByRole("option").map((o) => o.textContent)).toEqual(["1الأصول", "11الأصول المتداولة"]);       // only active groups: a postable leaf or an inactive account cannot be a parent
+    await userEvent.keyboard("{Escape}");
     await userEvent.type(screen.getByLabelText("الاسم بالإنجليزية"), "Receivables");
     await userEvent.click(screen.getByRole("button", { name: "حفظ الحساب" }));
     await waitFor(() => expect(createAccount).toHaveBeenCalled());
@@ -350,10 +359,9 @@ describe("chart of accounts screen: controlled code and tree changes", () => {
     await userEvent.click(screen.getByRole("button", { name: "نقل" }));
     const dialog = screen.getByRole("dialog");
     const select = within(dialog).getByLabelText("الحساب الرئيسي");
-    expect(within(select).queryByRole("option", { name: /^2 —/ })).not.toBeInTheDocument();                                     // another type
-    expect(within(select).queryByRole("option", { name: /^11 —/ })).not.toBeInTheDocument();                                    // itself
-    expect(within(select).queryByRole("option", { name: /^1101 —/ })).not.toBeInTheDocument();                                  // a non-group
-    await userEvent.selectOptions(select, "");                                                                                  // to the top level
+    await userEvent.click(select);
+    expect(within(dialog).getAllByRole("option").map((o) => o.textContent)).toEqual(["1الأصول"]);                               // not another type (2), not itself (11), not a non-group (1101)
+    await userEvent.click(within(dialog).getByRole("button", { name: "مسح الاختيار" }));                                         // to the top level
     await userEvent.click(within(dialog).getByRole("button", { name: "نقل الحساب" }));
     await waitFor(() => expect(moveAccount).toHaveBeenCalledWith("a2", null, 1));
   });
@@ -413,5 +421,37 @@ describe("chart of accounts screen: unsaved changes and languages", () => {
     await userEvent.click(screen.getByRole("button", { name: "New account" }));
     expect(screen.getByLabelText("Name (English)")).toHaveAttribute("dir", "ltr");
     expect(screen.getByLabelText("Name (Arabic)")).toHaveAttribute("dir", "rtl");
+  });
+});
+
+describe("view preferences: filters and columns (W1-S4, D-295)", () => {
+  it("hides only optional columns (type, kind); code, name, status and actions stay; header and cells stay aligned; choice is stored and cleared at sign-out", async () => {
+    render(vi.fn().mockResolvedValue(response([root, current, cash, sales, closed])));
+    await go("#/company/accounts");
+    await screen.findByTestId("account-1");
+    await hideOptional("coa-columns", ["code", "name", "status"], ["type", "kind"]);
+    const table = screen.getByTestId("account-1").closest("table")!;
+    expect(within(table).queryByText(catalog.ar["accounts.col_type"]!)).not.toBeInTheDocument();
+    expect(within(table).queryByText(catalog.ar["accounts.col_kind"]!)).not.toBeInTheDocument();
+    for (const k of ["accounts.col_code", "accounts.col_name", "accounts.col_status", "accounts.col_actions"]) expect(within(table).getByText(catalog.ar[k]!)).toBeInTheDocument();
+    expect(within(screen.getByTestId("account-1102")).getByText("موقوف")).toBeInTheDocument();   // the inactive state is never hideable
+    aligned(table);
+    expect(storedHidden(prefs, "coa")).toEqual(["type", "kind"]);
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"] }));
+    await waitFor(() => expect(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.view."))).toEqual([]));
+  });
+
+  it("collapsed filters keep their fields mounted and the filter still applies", async () => {
+    render(vi.fn().mockResolvedValue(response([root, current, cash, sales, closed])));
+    await go("#/company/accounts");
+    await screen.findByTestId("account-1");
+    await userEvent.click(screen.getByTestId("report-filters-toggle"));
+    expect(screen.getByTestId("report-filters-toggle")).toHaveAttribute("aria-expanded", "false");
+    const search = screen.getByLabelText(catalog.ar["accounts.search"]!);   // still mounted, only hidden
+    fireEvent.change(search, { target: { value: "1101" } });
+    await waitFor(() => expect(screen.queryByTestId("account-4")).not.toBeInTheDocument());
+    expect(screen.getByTestId("account-1101")).toBeInTheDocument();
+    expect(screen.getByTestId("report-filters-summary")).toHaveTextContent("1101");
+    expect(screen.getByRole("button", { name: catalog.ar["accounts.expand_all"]! })).toBeInTheDocument();   // actions stay visible while collapsed
   });
 });

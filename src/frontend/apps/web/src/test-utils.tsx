@@ -1,5 +1,5 @@
 import { ApiError, type ApiClient } from "@hasm/api-client";
-import { I18nProvider } from "@hasm/ui";
+import { I18nProvider, PreferenceStoreProvider, type PreferenceStore } from "@hasm/ui";
 import { render } from "@testing-library/react";
 import { vi } from "vitest";
 import { App } from "./App";
@@ -15,6 +15,7 @@ export const USER = { id: "u1", login: "amal", displayName: "Amal", isIdentityAd
 export function fakeClient(overrides: Partial<Record<keyof ApiClient, unknown>> = {}, permissions: string[] = ALL_PERMISSIONS): ApiClient {
   const base = {
     getHealth: vi.fn().mockResolvedValue({ status: "healthy", service: "hasm-api", version: "1" }),
+    getReadiness: vi.fn().mockResolvedValue("ready"),
     login: vi.fn().mockResolvedValue({ user: USER }),
     logout: vi.fn().mockResolvedValue(undefined),
     status: vi.fn().mockResolvedValue({ authenticated: false }),
@@ -91,7 +92,17 @@ export function fakeClient(overrides: Partial<Record<keyof ApiClient, unknown>> 
 export const signedIn = (overrides: Partial<Record<keyof ApiClient, unknown>> = {}, permissions?: string[]) =>
   fakeClient({ status: vi.fn().mockResolvedValue({ authenticated: true, user: USER }), ...overrides }, permissions);
 
-export const renderApp = (client: ApiClient) =>
-  render(<I18nProvider catalog={catalog}><App client={client} /></I18nProvider>);
+export const renderApp = (client: ApiClient, preferences?: PreferenceStore) => {
+  const app = <I18nProvider catalog={catalog}><App client={client} /></I18nProvider>;
+  return render(preferences ? <PreferenceStoreProvider store={preferences}>{app}</PreferenceStoreProvider> : app);
+};
 
 export const apiError = (status: number, code: string, details: ConstructorParameters<typeof ApiError>[2] = {}) => new ApiError(status, code, details);
+
+/** Picks an option of a shared Combobox (QA-08) the way a user does: focus, type letters or a code, Enter. */
+export async function chooseOption(box: HTMLElement, text: string): Promise<void> {
+  const { default: userEvent } = await import("@testing-library/user-event");
+  await userEvent.click(box);
+  await userEvent.clear(box);
+  await userEvent.type(box, `${text}{Enter}`);
+}

@@ -1,9 +1,12 @@
 import { ApiError, type Account, type AccountCurrencyPolicy, type AccountNature, type AccountsResponse, type AccountType } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { useAuth } from "../auth";
+import { navigate } from "../router";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
+import { useInfoPublisher } from "../infoPanel/infoStore";
+import { ACCOUNTS_PAGE, type AccountInfo } from "../infoPanel/providers";
 
 /**
  * Chart of Accounts (Phase 3.2A). ONE implementation for the Web app and the Windows Desktop app. The tree, the uniqueness of codes, the group/leaf
@@ -32,6 +35,10 @@ type Dialog =
   | { kind: "recode" | "move"; account: Account }
   | { kind: "template" };
 
+/** Presentation-only column model (W1-S4, D-295): code and name identify the account and the status (active/inactive) must stay visible while the status filter can list inactive accounts, so they and the actions are required; type/nature and kind are optional. */
+const COA_COLUMNS: ColumnDef[] = [{ key: "code", required: true }, { key: "name", required: true }, { key: "type" }, { key: "kind" }, { key: "status", required: true }];
+const COA_COLUMN_LABEL: Record<string, string> = { code: "accounts.col_code", name: "accounts.col_name", type: "accounts.col_type", kind: "accounts.col_kind", status: "accounts.col_status" };
+
 export function ChartOfAccountsPage() {
   const { t, locale } = useI18n();
   const tRef = useRef(t);
@@ -42,6 +49,7 @@ export function ChartOfAccountsPage() {
   const [currencies, setCurrencies] = useState<string[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const cols = useColumnVisibility("coa", COA_COLUMNS);
   const [templateKey, setTemplateKey] = useState("generic");
   const [type, setType] = useState<"all" | AccountType>("all");
   const [status, setStatus] = useState<"all" | "active" | "inactive">("all");
@@ -52,6 +60,10 @@ export function ChartOfAccountsPage() {
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** QA-16: the account just created (highlighted and scrolled into view) and the QA-21 offer to review the classification after a template. */
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [offerClassification, setOfferClassification] = useState(false);
+  const highlightRef = useRef<HTMLTableRowElement | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -76,6 +88,11 @@ export function ChartOfAccountsPage() {
     return m;
   }, [accounts]);
 
+  // Information panel (W2-S2): the account the user opened and its parent, as last listed by the server (null when none is open).
+  const selected = editor?.mode === "edit" ? byId.get(editor.account.id) ?? editor.account : null; // the freshest listed copy: a status change from the tree while the editor is open must show
+  const infoData = useMemo<AccountInfo | null>(() => (selected ? { account: selected, parent: selected.parentId ? byId.get(selected.parentId) ?? null : null } : null), [selected, byId]);
+  useInfoPublisher(ACCOUNTS_PAGE, infoData);
+
   // First view: everything expanded; afterwards the user.s choice stays.
   const allGroups = useMemo(() => new Set(accounts.filter((a) => a.hasChildren).map((a) => a.id)), [accounts]);
   const filtering = search.trim() !== "" || type !== "all" || status !== "all";
@@ -90,12 +107,24 @@ export function ChartOfAccountsPage() {
   }, [accounts, byId, search, type, status]);
 
 
+  // The highlight and the scroll happen once for the new account; the highlight then fades after a few seconds (and on the next user action) so neither recurs on reloads.
+  const scrolledFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (highlightId && highlightRef.current && scrolledFor.current !== highlightId) { scrolledFor.current = highlightId; highlightRef.current.scrollIntoView?.({ block: "center", behavior: "smooth" }); }
+  }, [highlightId, accounts]);
+  useEffect(() => {
+    if (!highlightId) return;
+    const timer = setTimeout(() => setHighlightId(null), 6000);
+    return () => clearTimeout(timer);
+  }, [highlightId]);
+
   if (loadError) return <Banner kind="error">{loadError}</Banner>;
   if (!data) return <Loading />;
 
   const can = data.can;
   const anyAction = can.create || can.update || can.activate || can.recode || can.restructure || can.configure;
   const open = expanded ?? allGroups;
+  const canReviewClassification = auth.can("company.statementmapping.view");
 
   function openEditor(next: Editor) { guard(() => { setNotice(null); setError(null); setConflict(false); setEditor(next); }); }
   function closeEditor() { guard(() => setEditor(null)); }
@@ -126,26 +155,31 @@ export function ChartOfAccountsPage() {
     return (children.get(parentId) ?? []).filter((a) => visibleIds.has(a.id) || !filtering).flatMap((a) => {
       const isOpen = filtering || open.has(a.id);
       const canUpdate = can.update;
-      const kind = a.isGroup ? t("accounts.kind_group") : a.isActive ? t("accounts.kind_postable") : t("accounts.kind_inactive");
+      const kind = a.isGroup ? t("accounts.kind_group") : t("accounts.kind_postable");
+      const isNew = a.id === highlightId;
       const row = (
-        <tr key={a.id} data-testid={`account-${a.code}`}>
+        <tr key={a.id} ref={isNew ? highlightRef : undefined} data-testid={`account-${a.code}`} data-level={depth + 1} data-new={isNew ? "true" : undefined} className={isNew ? "row-new" : a.isGroup ? "row-group" : undefined}>
           <td>
-            <span style={{ paddingInlineStart: `${depth * 1.25}rem`, display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
+            <span className="tree-cell" style={{ paddingInlineStart: `${depth * 1.5}rem` }}>
               {a.hasChildren
                 ? <button type="button" className="icon-button" aria-expanded={isOpen} aria-label={`${isOpen ? t("accounts.collapse") : t("accounts.expand")} ${a.code}`} onClick={() => toggle(a.id)}>{isOpen ? "▾" : "▸"}</button>
-                : <span aria-hidden="true" style={{ display: "inline-block", width: "1.5rem" }} />}
+                : <span aria-hidden="true" className="tree-spacer" />}
               <bdi dir="ltr">{a.code}</bdi>
+              <span className="level-tag" title={t("accounts.level", { n: String(depth + 1) })}>{t("accounts.level_short", { n: String(depth + 1) })}</span>
+              {isNew && <span className="chip chip-ok" data-testid="new-account-badge">{t("accounts.new_badge")}</span>}
             </span>
           </td>
           <td><bdi>{accountName(a, locale)}</bdi></td>
-          <td>{t(`accounts.type.${a.type}`)} · {t(`accounts.nature.${a.nature}`)}</td>
-          <td><span className={`chip ${a.isGroup ? "chip-base" : a.isActive ? "chip-ok" : "chip-off"}`}>{kind}</span></td>
+          {cols.isVisible("type") && <td>{t(`accounts.type.${a.type}`)} · {t(`accounts.nature.${a.nature}`)}</td>}
+          {cols.isVisible("kind") && <td><span className={`chip ${a.isGroup ? "chip-base" : a.isActive ? "chip-ok" : "chip-off"}`}>{kind}</span></td>}
           <td><span className={`chip ${a.isActive ? "chip-ok" : "chip-off"}`}>{a.isActive ? t("accounts.active") : t("accounts.inactive")}</span></td>
           <td>
-            <button type="button" disabled={busy} onClick={() => openEditor({ mode: "edit", account: a })}>{canUpdate ? t("accounts.edit") : t("accounts.view")}</button>{" "}
-            {can.create && a.isGroup && a.isActive && <button type="button" disabled={busy} onClick={() => openEditor({ mode: "new", parentId: a.id })}>{t("accounts.add_child")}</button>}{" "}
-            {can.activate && a.isActive && <button type="button" disabled={busy} onClick={() => setDialog({ kind: "deactivate", account: a })}>{t("accounts.deactivate")}</button>}
-            {can.activate && !a.isActive && <button type="button" disabled={busy} onClick={() => setDialog({ kind: "activate", account: a })}>{t("accounts.activate")}</button>}
+            <span className="row-actions">
+              <button type="button" disabled={busy} onClick={() => openEditor({ mode: "edit", account: a })}>{canUpdate ? t("accounts.edit") : t("accounts.view")}</button>
+              {can.create && a.isGroup && a.isActive && <button type="button" disabled={busy} onClick={() => openEditor({ mode: "new", parentId: a.id })}>{t("accounts.add_child")}</button>}
+              {can.activate && a.isActive && <button type="button" disabled={busy} onClick={() => setDialog({ kind: "deactivate", account: a })}>{t("accounts.deactivate")}</button>}
+              {can.activate && !a.isActive && <button type="button" disabled={busy} onClick={() => setDialog({ kind: "activate", account: a })}>{t("accounts.activate")}</button>}
+            </span>
           </td>
         </tr>
       );
@@ -154,6 +188,7 @@ export function ChartOfAccountsPage() {
   }
 
   const tableRows = rows(null, 0);
+  const filterSummary = [search.trim(), type !== "all" ? t(`accounts.type.${type}`) : "", status !== "all" ? t(status === "active" ? "accounts.filter_active" : "accounts.filter_inactive") : ""].filter(Boolean).join(" · ") || t("accounts.filter_all");
   const template = data.templates.find((x) => x.key === templateKey) ?? data.templates[0];
 
   return (
@@ -175,8 +210,18 @@ export function ChartOfAccountsPage() {
       )}
       {error && <Banner kind="error">{error}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
+      {offerClassification && canReviewClassification && (
+        <Banner kind="info" testId="offer-classification">
+          {t("accounts.offer_classification")}{" "}
+          <button type="button" data-testid="offer-classification-open" onClick={() => navigate("/accounting/statement-mapping")}>{t("accounts.offer_classification_open")}</button>
+        </Banner>
+      )}
 
       <Card title={t("accounts.tree")}>
+        <CollapsibleFilters persistId="coa" summary={filterSummary} actions={<>
+          <button type="button" onClick={() => setExpanded(new Set(accounts.filter((a) => a.hasChildren).map((a) => a.id)))}>{t("accounts.expand_all")}</button>
+          <button type="button" onClick={() => setExpanded(new Set())}>{t("accounts.collapse_all")}</button>
+        </>}>
         <div className="toolbar">
           <Field id="a-search" label={t("accounts.search")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />}
@@ -198,22 +243,20 @@ export function ChartOfAccountsPage() {
               </select>
             )}
           </Field>
-          <div className="actions">
-            <button type="button" onClick={() => setExpanded(new Set(accounts.filter((a) => a.hasChildren).map((a) => a.id)))}>{t("accounts.expand_all")}</button>
-            <button type="button" onClick={() => setExpanded(new Set())}>{t("accounts.collapse_all")}</button>
-          </div>
         </div>
+        </CollapsibleFilters>
+        <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(COA_COLUMN_LABEL[k] ?? k)} testId="coa-columns" /></div>
         <div className="table-wrap">
           <table className="data-table">
             <caption className="visually-hidden">{t("accounts.tree")}</caption>
             <thead>
               <tr>
-                <th scope="col">{t("accounts.col_code")}</th><th scope="col">{t("accounts.col_name")}</th><th scope="col">{t("accounts.col_type")}</th>
-                <th scope="col">{t("accounts.col_kind")}</th><th scope="col">{t("accounts.col_status")}</th><th scope="col">{t("accounts.col_actions")}</th>
+                <th scope="col">{t("accounts.col_code")}</th><th scope="col">{t("accounts.col_name")}</th>{cols.isVisible("type") && <th scope="col">{t("accounts.col_type")}</th>}
+                {cols.isVisible("kind") && <th scope="col">{t("accounts.col_kind")}</th>}<th scope="col">{t("accounts.col_status")}</th><th scope="col">{t("accounts.col_actions")}</th>
               </tr>
             </thead>
             <tbody>
-              {tableRows.length === 0 && <tr><td colSpan={6}>{accounts.length === 0 ? t("accounts.none") : t("accounts.none_filtered")}</td></tr>}
+              {tableRows.length === 0 && <tr><td colSpan={cols.visibleKeys.length + 1}>{accounts.length === 0 ? t("accounts.none") : t("accounts.none_filtered")}</td></tr>}
               {tableRows}
             </tbody>
           </table>
@@ -237,7 +280,11 @@ export function ChartOfAccountsPage() {
           autoCodes={data.settings?.autoCodes ?? true}
           can={can}
           onClose={closeEditor}
-          onSaved={(message) => { setEditor(null); setNotice(message); void load(); }}
+          onSaved={(message, createdId) => {
+            setEditor(null); setNotice(message); setHighlightId(createdId ?? null); void load();
+            const parentId = editor.mode === "new" ? editor.parentId : null;   // the created account is not in the list until the reload finishes: open its parent chain
+            if (createdId && parentId) setExpanded((prev) => { const n = new Set(prev ?? allGroups); for (let cur: Account | undefined = byId.get(parentId), g = 0; cur && g < 50; cur = cur.parentId ? byId.get(cur.parentId) : undefined, g++) n.add(cur.id); return n; });
+          }}
           onDialog={setDialog}
         />
       )}
@@ -276,7 +323,7 @@ export function ChartOfAccountsPage() {
           message={t("accounts.template_message", { name: locale === "en" ? template.nameEn : template.nameAr, count: String(template.accounts) })}
           confirmLabel={t("form.confirm")}
           onCancel={() => setDialog(null)}
-          onConfirm={() => { setDialog(null); void run(() => auth.api.applyChartTemplate(template.key), t("accounts.template_applied")); }}
+          onConfirm={() => { setDialog(null); void run(() => auth.api.applyChartTemplate(template.key), t("accounts.template_applied")).then((ok) => { if (ok) setOfferClassification(true); }); }}
         >
           {data.templates.length > 1 && (
             <Field id="template-choice" label={t("accounts.template_choose")}>
@@ -336,7 +383,7 @@ function SettingsCard({ settings, canConfigure, onSaved }: { settings: NonNullab
 
 function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, onSaved, onDialog }: {
   editor: Editor; accounts: Account[]; currencies: string[]; autoCodes: boolean; can: AccountsResponse["can"];
-  onClose: () => void; onSaved: (message: string) => void; onDialog: (d: Dialog) => void;
+  onClose: () => void; onSaved: (message: string, createdId?: string) => void; onDialog: (d: Dialog) => void;
 }) {
   const { t, locale } = useI18n();
   const auth = useAuth();
@@ -362,7 +409,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
   const effectiveType: AccountType | "" = parent ? parent.type : f.type;
   const nature: AccountNature | "" = f.nature || (effectiveType ? defaultNature(effectiveType) : "");
   const statement = effectiveType ? (effectiveType === "asset" || effectiveType === "liability" || effectiveType === "equity" ? "balance_sheet" : "profit_and_loss") : null;
-  const parentOptions = accounts.filter((a) => a.isGroup && a.isActive);
+  const parentOptions = useMemo(() => accounts.filter((a) => a.isGroup && a.isActive).map((a) => ({ value: a.id, code: a.code, label: accountName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn })), [accounts, locale]);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
   function validate(): Record<string, string> {
@@ -403,8 +450,8 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
         currencyPolicy: f.policy, currencyCode: f.policy === "specific" ? f.currency : null,
       };
       if (isNew) {
-        await auth.api.createAccount({ ...shared, code: f.auto ? null : normalizeCode(f.code), parentId: f.parentId || null, type: parent ? null : (f.type as AccountType) });
-        onSaved(t("accounts.created"));
+        const created = await auth.api.createAccount({ ...shared, code: f.auto ? null : normalizeCode(f.code), parentId: f.parentId || null, type: parent ? null : (f.type as AccountType) });
+        onSaved(created?.code ? `${t("accounts.created")} ${created.code}` : t("accounts.created"), created?.id);
       } else {
         await auth.api.updateAccount(existing!.id, shared, revision);
         onSaved(t("accounts.updated"));
@@ -451,8 +498,9 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
             {isNew ? (
               <>
                 <label className="check"><input type="checkbox" checked={f.auto} disabled={!canEdit || !autoCodes} onChange={(e) => set("auto", e.target.checked)} /> {t("accounts.code_auto")}</label>
+                <p className="hint"><span className={`chip ${f.auto ? "chip-ok" : "chip-off"}`} data-testid="code-mode" role="status">{f.auto ? t("accounts.code_mode_auto") : t("accounts.code_mode_manual")}</span></p>
                 <Field id="ac-code" label={t("accounts.code")} error={errors.code} required={!f.auto} hint={f.auto ? t("accounts.code_auto_hint") : t("accounts.code_hint")}>
-                  {(aria) => <input {...aria} name="code" value={f.code} onChange={(e) => set("code", e.target.value)} readOnly={!canEdit} disabled={f.auto} dir="ltr" autoComplete="off" />}
+                  {(aria) => <input {...aria} name="code" value={f.code} onChange={(e) => set("code", e.target.value)} readOnly={!canEdit} disabled={f.auto} dir="ltr" autoComplete="off" placeholder={f.auto ? t("accounts.code_auto_placeholder") : undefined} />}
                 </Field>
               </>
             ) : (
@@ -474,10 +522,9 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
             {isNew ? (
               <Field id="ac-parent" label={t("accounts.parent")} error={errors.parentId} hint={t("accounts.parent_hint")}>
                 {(aria) => (
-                  <select {...aria} name="parentId" value={f.parentId} onChange={(e) => set("parentId", e.target.value)} disabled={!canEdit}>
-                    <option value="">{t("accounts.parent_none")}</option>
-                    {parentOptions.map((a) => <option key={a.id} value={a.id}>{parentLabel(a)}</option>)}
-                  </select>
+                  <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={f.parentId} clearable disabled={!canEdit}
+                    options={parentOptions}
+                    placeholder={t("accounts.parent_none")} onChange={(v) => set("parentId", v)} />
                 )}
               </Field>
             ) : (
@@ -582,7 +629,8 @@ function MoveDialog({ account, accounts, onCancel, onConfirm }: { account: Accou
     for (let grew = true; grew;) { grew = false; for (const a of accounts) if (a.parentId && out.has(a.parentId) && !out.has(a.id)) { out.add(a.id); grew = true; } }
     return out;
   }, [account.id, accounts]);
-  const options = accounts.filter((a) => a.isGroup && a.isActive && a.type === account.type && !descendants.has(a.id));
+  const options = useMemo(() => accounts.filter((a) => a.isGroup && a.isActive && a.type === account.type && !descendants.has(a.id))
+    .map((a) => ({ value: a.id, code: a.code, label: accountName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn })), [accounts, account.type, descendants, locale]);
   return (
     <div className="dialog-backdrop">
       <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" className="dialog" onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
@@ -590,10 +638,8 @@ function MoveDialog({ account, accounts, onCancel, onConfirm }: { account: Accou
         <p id="confirm-message">{t("accounts.move_message")}</p>
         <Field id="mv-parent" label={t("accounts.parent")}>
           {(aria) => (
-            <select {...aria} value={parentId} onChange={(e) => setParentId(e.target.value)}>
-              <option value="">{t("accounts.parent_none")}</option>
-              {options.map((a) => <option key={a.id} value={a.id}>{a.code} — {accountName(a, locale)}</option>)}
-            </select>
+            <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={parentId} onChange={setParentId} clearable placeholder={t("accounts.parent_none")}
+              options={options} />
           )}
         </Field>
         <div className="actions">

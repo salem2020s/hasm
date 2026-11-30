@@ -1,12 +1,13 @@
 import { ApiError, createSessionGate, gateClient, type AccessMe, type ApiClient, type CompanySummary, type EnrolmentSecret, type LoginStep, type SessionGate, type SessionUser } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { clearWorkspacePreferences, createLocalPreferenceStore, useI18n } from "@hasm/ui";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { notifyNetworkError } from "./statusBar/networkSignal";
 
 /**
  * Session state lives ONLY in memory. The session itself is the HttpOnly Secure cookie (web) or an in-memory bearer token (desktop); the
  * server is the source of truth and is asked on every start (`/auth/status`). Nothing sensitive (token, password, permissions) is ever
- * written to localStorage/sessionStorage; the only stored value is the non-sensitive UI language.
+ * written to localStorage/sessionStorage; the only stored values are the non-sensitive UI language and the interim workspace layout flags (`hasm.pref.v1.workspace.*`: panel visibility/size, Focus Mode), which are cleared at sign-out.
  */
 export type Phase = "loading" | "unreachable" | "anonymous" | "mfa" | "needCompany" | "needEnrolment" | "ready";
 /** The server answers 403 with this code when the selected company's MFA policy applies to the user and the user has no authenticator (Phase 4.1 S3b-1b). It is not a permission refusal and never ends the session. */
@@ -160,6 +161,7 @@ export function AuthProvider({ api, bridge, gate: givenGate, children }: { api: 
   /** Ends the session in the UI. The gate is closed and the lock released BEFORE the state that unmounts the shell is set; with the shell goes every preserved input. */
   const endSession = useCallback((why: Notice) => {
     gate.close();
+    clearWorkspacePreferences(createLocalPreferenceStore()); // interim device-local workspace flags do not outlive the session (UI language is kept)
     lock.current = null;
     setLocked(false);
     setMfa(null);
@@ -224,6 +226,7 @@ export function AuthProvider({ api, bridge, gate: givenGate, children }: { api: 
   const handleError = useCallback((error: unknown) => {
     // A call refused by the closed gate was never sent: it says nothing about the session. It is reported as handled and changes NOTHING, whatever the state.
     if (error instanceof ApiError && error.code === "session_locked") return true;
+    if (error instanceof TypeError) notifyNetworkError();   // fetch() rejects with a TypeError when no answer came back: the status bar may re-check readiness (throttled there)
     if (isEnrolmentRequired(error)) { signalEnrolment((error as ApiError).details.scope); return true; }   // handled either way: a stale refusal is not shown as a page error
     // The server judged the company policy for one company and then found another selected on this session (409 company_selection_changed), or none (company_not_selected). The request was NOT served. This is not an error to show: the
     // session context is read again (below) and the screens follow it.

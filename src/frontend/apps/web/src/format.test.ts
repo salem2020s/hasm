@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_FORMAT, formatDate, formatDateTime, formatMoney, formatNumber } from "./format";
+import { DEFAULT_FORMAT, formatAmountText, formatDate, formatDateOnly, formatDateTime, formatMoney, formatNumber, isoMinorUnits, isZeroAmount } from "./format";
 
 const iso = "2026-03-09T21:05:00Z";
 
@@ -39,5 +39,52 @@ describe("formatDate / formatNumber / formatMoney", () => {
   it("shows money with minor-unit precision and the ISO code", () => {
     expect(formatMoney(12450, "SYP", DEFAULT_FORMAT)).toBe("12,450.00 SYP");
     expect(formatMoney(12450, "JPY", DEFAULT_FORMAT, 0)).toBe("12,450 JPY");
+  });
+});
+
+describe("report amount and date-only formatting (QA-19)", () => {
+  const latin = { numeralSystem: "latin" };
+  it("groups thousands and pads to the minor units without dropping a non-zero digit", () => {
+    expect(formatAmountText("1234567.5000", latin)).toBe("1,234,567.50");
+    expect(formatAmountText("0.0000", latin)).toBe("0.00");
+    expect(formatAmountText("300", latin)).toBe("300.00");
+    expect(formatAmountText("12.3456", latin)).toBe("12.3456");
+    expect(formatAmountText("12.3400", latin)).toBe("12.34");
+    expect(formatAmountText("0.0001", latin)).toBe("0.0001");
+    expect(formatAmountText("100.1250", latin, 3)).toBe("100.125");
+    expect(formatAmountText("100.5000", latin, 3)).toBe("100.500");
+    expect(formatAmountText("1500.0000", latin, 0)).toBe("1,500");
+    expect(formatAmountText("1500.2500", latin, 0)).toBe("1,500.25");
+    expect(formatAmountText("1234567890123456.7890", latin)).toBe("1,234,567,890,123,456.789");
+  });
+  it("shows a negative amount with a real minus and never a sign for zero", () => {
+    expect(formatAmountText("-150.0000", latin)).toBe("−150.00");
+    expect(formatAmountText("-1234.5", latin)).toBe("−1,234.50");
+    expect(formatAmountText("-0.0000", latin)).toBe("0.00");
+    expect(formatAmountText("+5.0000", latin)).toBe("5.00");
+  });
+  it("applies the company numerals and leaves non-decimal text alone", () => {
+    expect(formatAmountText("1234.5", { numeralSystem: "arabic-indic" })).toBe("١,٢٣٤.٥٠");
+    expect(formatAmountText("abc", latin)).toBe("abc");
+    expect(formatAmountText("", latin)).toBe("");
+  });
+  it("detects zero amounts", () => {
+    expect(isZeroAmount("0.0000")).toBe(true);
+    expect(isZeroAmount("-0")).toBe(true);
+    expect(isZeroAmount("")).toBe(true);
+    expect(isZeroAmount(null)).toBe(true);
+    expect(isZeroAmount("0.0001")).toBe(false);
+    expect(isZeroAmount("-5")).toBe(false);
+  });
+  it("uses ISO minor units for the display precision", () => {
+    expect(isoMinorUnits("JOD")).toBe(3);
+    expect(isoMinorUnits("jpy")).toBe(0);
+    expect(isoMinorUnits("SYP")).toBe(2);
+    expect(isoMinorUnits(null)).toBe(2);
+  });
+  it("formats a calendar date in the company format without any time-zone shift", () => {
+    expect(formatDateOnly("2026-03-09", { ...DEFAULT_FORMAT, dateFormat: "dd/MM/yyyy", timeZone: "America/Los_Angeles" })).toBe("09/03/2026");
+    expect(formatDateOnly("2026-03-09", { ...DEFAULT_FORMAT, numeralSystem: "arabic-indic" })).toBe("٢٠٢٦-٠٣-٠٩");
+    expect(formatDateOnly("n/a", DEFAULT_FORMAT)).toBe("n/a");
   });
 });

@@ -1,0 +1,167 @@
+import { I18nProvider } from "@hasm/ui";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { beforeEach, describe, expect, it } from "vitest";
+import { DEFAULT_FORMAT } from "./format";
+import { catalog } from "./messages";
+import { Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, ReportFormatContext, ReportHeader, ReportRow, ReportSectionRow, ReportShell, ReportTable, visibleStatementLines } from "./reportComponents";
+
+const A = (k: string) => catalog.ar[k]!;
+const E = (k: string) => catalog.en[k]!;
+const setup = (locale: "ar" | "en", ui: React.ReactNode, format = DEFAULT_FORMAT) => {
+  localStorage.setItem("hasm.locale", locale);
+  return render(<I18nProvider catalog={catalog}><ReportFormatContext.Provider value={format}>{ui}</ReportFormatContext.Provider></I18nProvider>);
+};
+beforeEach(() => { localStorage.clear(); });
+
+describe("Amount / AmountCell (QA-19)", () => {
+  it("shows thousands separators and the minor units, with left-to-right numerals in both languages", () => {
+    for (const locale of ["ar", "en"] as const) {
+      const { unmount } = setup(locale, <table><tbody><tr><AmountCell value="1234567.5000" testId="c" /></tr></tbody></table>);
+      const cell = screen.getByTestId("c");
+      expect(cell).toHaveTextContent("1,234,567.50");
+      expect(cell).toHaveClass("num");                                     // end-aligned numeric column
+      expect(cell.querySelector("bdi")).toHaveAttribute("dir", "ltr");
+      unmount();
+    }
+  });
+  it("never drops a non-zero digit and honours the currency precision", () => {
+    setup("en", <><Amount value="12.3456" /><Amount value="100.1250" minDecimals={3} /><Amount value="7" minDecimals={0} /></>);
+    expect(screen.getByText("12.3456")).toBeInTheDocument();
+    expect(screen.getByText("100.125")).toBeInTheDocument();
+    expect(screen.getByText("7")).toBeInTheDocument();
+  });
+  it("renders a negative amount with a real minus and the negative marker, never like a positive", () => {
+    setup("ar", <><Amount value="-150.0000" /><Amount value="150.0000" /></>);
+    const neg = screen.getByText("−150.00");
+    expect(neg).toHaveAttribute("data-negative", "true");
+    expect(neg).toHaveClass("amount-negative");
+    const pos = screen.getByText("150.00");
+    expect(pos).not.toHaveAttribute("data-negative");
+    expect(pos).not.toHaveClass("amount-negative");
+  });
+  it("shows zero without a sign, muted but present, and nothing for an absent value", () => {
+    const { container } = setup("en", <><Amount value="-0.0000" /><Amount value={null} /></>);
+    expect(screen.getByText("0.00")).toHaveClass("amount-zero");
+    expect(container.querySelectorAll("bdi")).toHaveLength(1);
+  });
+  it("uses the company numerals", () => {
+    setup("ar", <Amount value="1234.5" />, { ...DEFAULT_FORMAT, numeralSystem: "arabic-indic" });
+    expect(screen.getByText("١,٢٣٤.٥٠")).toBeInTheDocument();
+  });
+});
+
+describe("ReportHeader / ReportShell (QA-19)", () => {
+  it("states the report title, company, period and currency in Arabic and in English", () => {
+    for (const [locale, lbl] of [["ar", A], ["en", E]] as const) {
+      const { unmount } = setup(locale, <ReportShell title="TB" company="Amal Co" period="2026-01-01 .. 2026-12-31" currency="JOD" facts={[{ label: "x", value: "y" }]}>body</ReportShell>);
+      expect(screen.getByRole("heading", { level: 2, name: "TB" })).toBeInTheDocument();
+      expect(screen.getByTestId("report-company")).toHaveTextContent("Amal Co");
+      expect(screen.getByTestId("report-period")).toHaveTextContent("2026-01-01 .. 2026-12-31");
+      expect(screen.getByTestId("report-currency")).toHaveTextContent("JOD");
+      expect(screen.getByText(lbl("rd.company"))).toBeInTheDocument();
+      expect(screen.getByText(lbl("rd.period"))).toBeInTheDocument();
+      expect(screen.getByText(lbl("rd.currency"))).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "TB" })).toHaveTextContent("body");
+      unmount();
+    }
+  });
+  it("omits the facts that are not known", () => {
+    setup("en", <ReportHeader title="T" />);
+    expect(screen.queryByTestId("report-company")).not.toBeInTheDocument();
+  });
+});
+
+describe("CollapsibleFilters (QA-19)", () => {
+  function Harness() {
+    const [report, setReport] = useState<string | null>(null);
+    const [name, setName] = useState("");
+    return (
+      <>
+        <CollapsibleFilters summary="2026" actions={<button type="button" onClick={() => setReport("generated")}>show</button>}>
+          <input aria-label="name" value={name} onChange={(e) => setName(e.target.value)} />
+        </CollapsibleFilters>
+        {report && <p data-testid="report">{report}</p>}
+      </>
+    );
+  }
+  it("collapses after generating without losing the report, the typed input or the actions, and expands again", async () => {
+    setup("en", <Harness />);
+    await userEvent.type(screen.getByLabelText("name"), "abc");
+    await userEvent.click(screen.getByText("show"));
+    const toggle = screen.getByTestId("report-filters-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveTextContent(E("rd.filters_hide"));
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveTextContent(E("rd.filters_show"));
+    expect(screen.getByLabelText("name").closest("[hidden]")).not.toBeNull();   // hidden, still mounted
+    expect(screen.getByTestId("report-filters-summary")).toHaveTextContent("2026");
+    expect(screen.getByTestId("report")).toHaveTextContent("generated");
+    expect(screen.getByText("show")).toBeVisible();                                                // the action stays reachable
+    await userEvent.click(toggle);
+    expect(screen.getByLabelText("name")).toHaveValue("abc");
+    expect(screen.queryByTestId("report-filters-summary")).not.toBeInTheDocument();
+  });
+  it("labels the toggle in Arabic and is keyboard operable", async () => {
+    setup("ar", <Harness />);
+    const toggle = screen.getByTestId("report-filters-toggle");
+    expect(toggle).toHaveTextContent(A("rd.filters_hide"));
+    toggle.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(toggle).toHaveTextContent(A("rd.filters_show"));
+    expect(toggle).toHaveAttribute("aria-controls");
+  });
+});
+
+describe("ReportTable rows and hide-empty (QA-19)", () => {
+  it("renders section, line, subtotal and total rows with distinct kinds", () => {
+    setup("en", (
+      <ReportTable testId="t">
+        <tbody>
+          <ReportSectionRow colSpan={2} testId="s">Revenue</ReportSectionRow>
+          <ReportRow testId="l"><td>Sales</td><AmountCell value="1000" /></ReportRow>
+          <ReportRow kind="subtotal" testId="st"><td>Total revenue</td><AmountCell value="1000" /></ReportRow>
+          <ReportRow kind="total" testId="tt"><td>Net</td><AmountCell value="-40" /></ReportRow>
+        </tbody>
+      </ReportTable>
+    ));
+    expect(screen.getByTestId("s")).toHaveClass("report-row-section");
+    expect(within(screen.getByTestId("s")).getByRole("columnheader")).toHaveAttribute("colspan", "2");
+    expect(screen.getByTestId("l")).toHaveClass("report-row-line");
+    expect(screen.getByTestId("st")).toHaveClass("report-row-subtotal");
+    expect(screen.getByTestId("tt")).toHaveClass("report-row-total");
+    expect(screen.getByTestId("tt")).toHaveTextContent("−40.00");
+  });
+
+  const L = (kind: string, key: string, current = "0.0000", comparative: string | null = null) => ({ kind, key, current, comparative, change: null as string | null });
+  const lines = [
+    L("header", "assets"), L("account", "assets", "0.0000"), L("account", "assets", "-5.0000"), L("subtotal", "total_assets", "-5.0000"),
+    L("header", "liabilities"), L("account", "liabilities", "0.0000"), L("subtotal", "total_liabilities", "0.0000"),
+    L("header", "equity"), L("account", "equity", "0.0000", "3.0000"), L("subtotal", "total_equity", "0.0000", "3.0000"),
+    L("total", "net_result", "0.0000"),
+  ];
+  it("shows everything by default", () => {
+    expect(visibleStatementLines(lines, false)).toEqual({ lines, hidden: 0 });
+  });
+  it("hides only all-zero accounts and the fully empty section, never a non-zero balance, a comparative figure or a total", () => {
+    const { lines: v, hidden } = visibleStatementLines(lines, true);
+    expect(hidden).toBe(4);                                                  // zero asset account, empty liabilities header + account + subtotal
+    expect(v.map((l) => `${l.kind}:${l.key}:${l.current}`)).toEqual([
+      "header:assets:0.0000", "account:assets:-5.0000", "subtotal:total_assets:-5.0000",
+      "header:equity:0.0000", "account:equity:0.0000", "subtotal:total_equity:0.0000", "total:net_result:0.0000",
+    ]);
+  });
+  it("keeps a section whose subtotal is not zero even when every account line is zero", () => {
+    const sec = [L("header", "x"), L("account", "x", "0.0000"), L("subtotal", "total_x", "9.0000")];
+    expect(visibleStatementLines(sec, true).lines.map((l) => l.kind)).toEqual(["header", "subtotal"]);
+  });
+  it("states how many rows are hidden", async () => {
+    function H() { const [on, setOn] = useState(false); return <HideEmptyToggle checked={on} onChange={setOn} hiddenCount={3} />; }
+    setup("en", <H />);
+    expect(screen.queryByTestId("report-hidden-count")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("report-hide-empty"));
+    expect(screen.getByTestId("report-hidden-count")).toHaveTextContent("3");
+  });
+});

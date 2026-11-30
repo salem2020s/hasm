@@ -71,6 +71,31 @@ public sealed class UnimplementedFinancialHistoryProbe(string domain) : IFinanci
 }
 
 /// <summary>
+/// The business lock that orders a base-currency change against the posting of journal entries (the financial history it checks). The change takes it EXCLUSIVE before it
+/// evaluates the probes; every posting takes it SHARED before it writes. A posting in flight therefore commits (and is seen by the probe) before the change evaluates, and a
+/// change in flight commits before a posting proceeds (the entry's own base-currency trigger then refuses a stale entry). Always taken before the audit stream lock.
+/// </summary>
+public static class BaseCurrencyLock
+{
+    private const int Namespace = 0x48434647;   // "HCFG": the advisory-lock namespace of configuration, distinct from the audit stream locks
+    private const int Key = 1;
+
+    public static async Task AcquireExclusiveAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", connection, transaction);
+        cmd.Parameters.AddWithValue("a", Namespace); cmd.Parameters.AddWithValue("b", Key);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public static async Task AcquireSharedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock_shared(@a, @b)", connection, transaction);
+        cmd.Parameters.AddWithValue("a", Namespace); cmd.Parameters.AddWithValue("b", Key);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+}
+
+/// <summary>
 /// Evaluates every REQUIRED domain. A registered real probe replaces the placeholder for its domain; a locked field is refused if ANY probe
 /// reports history. Unimplemented domains are surfaced (<c>ChecksImplemented=false</c>) so callers and the UI never present "unlocked" as "safe".
 /// A guard test fails when the company schema gains tables this registry does not know, so new financial modules cannot ship without probes.

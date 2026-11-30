@@ -53,8 +53,8 @@ describe("financial statements screen", () => {
     await userEvent.selectOptions(screen.getByLabelText(lbl("rep.fiscal_year")), "y26");
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
     await waitFor(() => expect(client.getStatement).toHaveBeenCalledWith("profit-and-loss", expect.objectContaining({ fiscalYearId: "y26" })));
-    expect(await screen.findByTestId("st-line-4101")).toHaveTextContent("1500.0000");
-    expect(screen.getByTestId("st-line-net_result")).toHaveTextContent("630.0000");
+    expect(await screen.findByTestId("st-line-4101")).toHaveTextContent("1,500.000");
+    expect(screen.getByTestId("st-line-net_result")).toHaveTextContent("630.000");
     expect(screen.getByTestId("st-line-net_revenue")).toHaveTextContent(A("st.line.net_revenue"));
     expect(screen.getByTestId("st-line-total_operating_revenue")).toHaveTextContent(`${A("st.total")} ${A("st.line.operating_revenue")}`);   // a section total is titled from its section
     expect(screen.getByTestId("st-mapping")).toHaveTextContent("3");
@@ -98,8 +98,8 @@ describe("financial statements screen", () => {
     expect(screen.queryByLabelText(lbl("rep.from"))).not.toBeInTheDocument();                                         // a balance sheet has one date
     expect(screen.getByLabelText(new RegExp(A("st.as_of")))).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
-    expect(await screen.findByTestId("st-line-unclosed_result")).toHaveTextContent("630.0000");
-    expect(screen.getByTestId("st-line-total_assets")).toHaveTextContent("14580.0000");
+    expect(await screen.findByTestId("st-line-unclosed_result")).toHaveTextContent("630.000");
+    expect(screen.getByTestId("st-line-total_assets")).toHaveTextContent("14,580.000");
     expect(client.getStatement).toHaveBeenCalledWith("balance-sheet", expect.any(Object));
   });
 
@@ -110,7 +110,7 @@ describe("financial statements screen", () => {
     await go("#/accounting/statements");
     await userEvent.selectOptions(await screen.findByLabelText(lbl("rep.comparison")), "previous_year");
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
-    expect(await screen.findByTestId("st-line-4101")).toHaveTextContent("500.0000");
+    expect(await screen.findByTestId("st-line-4101")).toHaveTextContent("500.000");
     expect(screen.getByTestId("st-comparative-period")).toHaveTextContent("2025-01-01 .. 2025-12-31");
     expect(client.getStatement).toHaveBeenCalledWith("profit-and-loss", expect.objectContaining({ comparison: "previous_year" }));
     await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
@@ -236,5 +236,62 @@ describe("statement classification screen", () => {
     renderMap(map(), {}, [...ALL_PERMISSIONS, "company.financialstatements.view"]);
     await go("#/accounting/statement-mapping");
     expect(screen.queryByRole("heading", { name: A("sm.title"), level: 1 })).not.toBeInTheDocument();
+  });
+});
+
+describe("financial statements: optional columns (W1-S3)", () => {
+  const withCmp = () => pl({ hasComparative: true, period: { ...period, comparative: { from: "2025-01-01", to: "2025-12-31", fiscalYearId: "y25", fiscalPeriodId: null, label: "FY2025" } },
+    lines: [L({ kind: "header", key: "operating_revenue" }), L({ kind: "account", key: "operating_revenue", accountId: "a1", code: "4101", nameAr: "ا", nameEn: "Sales", current: "1500.0000", comparative: "1000.0000", change: "500.0000" }), L({ kind: "total", key: "net_result", current: "630.0000", comparative: "400.0000", change: "230.0000" })] });
+
+  it("item and amount are required; comparative and change hide on screen only, totals and checks stay, and the export is requested unchanged", async () => {
+    URL.createObjectURL = vi.fn().mockReturnValue("blob:x"); URL.revokeObjectURL = vi.fn();
+    const client = render({ getStatement: vi.fn().mockResolvedValue(withCmp()) });
+    await go("#/accounting/statements");
+    await userEvent.selectOptions(await screen.findByLabelText(lbl("rep.comparison")), "previous_year");
+    await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
+    await screen.findByTestId("st-line-4101");
+    await userEvent.click(screen.getByTestId("st-columns-toggle"));
+    const panel = screen.getByTestId("st-columns-panel");
+    expect(within(panel).getByTestId("st-columns-item")).toBeDisabled();
+    expect(within(panel).getByTestId("st-columns-amount")).toBeDisabled();
+    await userEvent.click(within(panel).getByTestId("st-columns-change"));
+    const table = screen.getByTestId("st-table");
+    expect(within(table).queryByText(A("st.col.change"))).not.toBeInTheDocument();
+    expect(within(table).getByText(A("st.col.comparative"))).toBeInTheDocument();
+    expect(screen.getByTestId("st-line-4101")).toHaveTextContent("1,000.000");
+    expect(screen.getByTestId("st-line-4101").querySelectorAll("td")).toHaveLength(3);          // item, amount, comparative
+    expect(screen.getByTestId("st-line-net_result")).toHaveTextContent("630.000");          // total row stays
+    expect(screen.getByTestId("st-line-operating_revenue").querySelector("[colspan]")?.getAttribute("colspan")).toBe("3");
+    expect(screen.getByTestId("st-check-result_matches_trial_balance")).toBeInTheDocument();  // reconciliation lines stay
+    await userEvent.click(within(panel).getByTestId("st-columns-comparative"));
+    expect(screen.getByTestId("st-line-net_result").querySelectorAll("td")).toHaveLength(2);
+    await userEvent.click(screen.getByTestId("st-download-xlsx"));
+    await waitFor(() => expect(client.exportStatement).toHaveBeenCalledWith("profit-and-loss", expect.not.objectContaining({ columns: expect.anything() }), "xlsx"));
+  });
+
+  it("offers no column chooser when the statement has no comparative columns, and the collapsed filters still apply their values", async () => {
+    const client = render();
+    await go("#/accounting/statements");
+    await userEvent.selectOptions(await screen.findByLabelText(lbl("rep.comparison")), "previous_year");
+    await userEvent.click(screen.getByTestId("report-filters-toggle"));
+    await userEvent.click(screen.getByRole("button", { name: A("rep.show") }));
+    await waitFor(() => expect(client.getStatement).toHaveBeenCalledWith("profit-and-loss", expect.objectContaining({ comparison: "previous_year" })));
+    await screen.findByTestId("st-line-4101");
+    expect(screen.queryByTestId("st-columns-toggle")).not.toBeInTheDocument();
+  });
+
+  it("change needs the comparative column: hiding the comparative hides and disables change, with the reason shown", async () => {
+    render({ getStatement: vi.fn().mockResolvedValue(withCmp()) });
+    await go("#/accounting/statements");
+    await userEvent.click(await screen.findByRole("button", { name: A("rep.show") }));
+    await screen.findByTestId("st-line-4101");
+    await userEvent.click(screen.getByTestId("st-columns-toggle"));
+    await userEvent.click(screen.getByTestId("st-columns-comparative"));
+    const table = screen.getByTestId("st-table");
+    expect(within(table).queryByText(A("st.col.comparative"))).not.toBeInTheDocument();
+    expect(within(table).queryByText(A("st.col.change"))).not.toBeInTheDocument();
+    expect(screen.getByTestId("st-columns-change")).toBeDisabled();
+    expect(screen.getByTestId("st-columns-change-why")).toBeInTheDocument();
+    expect(screen.getByTestId("st-line-4101").querySelectorAll("td")).toHaveLength(2);
   });
 });
