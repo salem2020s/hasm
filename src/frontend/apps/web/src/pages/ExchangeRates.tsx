@@ -148,6 +148,7 @@ export function ExchangeRatesPage() {
       {data.can.create && data.currencies.length > 0 && <RateForm overview={data} onSaved={load} />}
       {auth.can("company.ledgersettings.view") && <RoundingSettings />}
       <Card title={t("fx.history")}>
+        <p className="hint" data-testid="time-zone-note">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
         <Field id="fx-filter" label={t("fx.filter_currency")}>
           {(a) => <select {...a} value={filter} onChange={(e) => setFilter(e.target.value)}><option value="">{t("common.all")}</option>{data.currencies.map((c) => <option key={c.currencyCode} value={c.currencyCode}>{c.currencyCode}</option>)}</select>}
         </Field>

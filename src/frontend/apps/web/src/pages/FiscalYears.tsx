@@ -321,6 +321,7 @@ function RequestsCard({ requests, busy, onAction }: { requests: FiscalReopenRequ
   const when = (iso: string) => formatDateTime(iso, format);
   return (
     <Card title={t("fiscal.requests_title")} hint={t("fiscal.requests_hint")}>
+      <p className="hint" data-testid="time-zone-note">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
       <div className="table-wrap" data-testid="reopen-requests">
         <table className="data-table">
           <caption className="visually-hidden">{t("fiscal.requests_title")}</caption>

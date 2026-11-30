@@ -40,7 +40,7 @@ const entry = (status: JournalHeader["status"]): JournalEntry => ({
   lines: [ln("l1", 1, "a1", "100.0000", "0.0000"), ln("l2", 2, "a2", "0.0000", "100.0000")], approvals: [], events,
 } as unknown as JournalEntry);
 
-const renderJournal = (current: JournalEntry, extra: Record<string, unknown> = {}) => {
+const renderJournal = (current: JournalEntry, extra: Record<string, unknown> = {}, perms: string[] = ALL_PERMISSIONS) => {
   const client = signedIn({
     listJournal: vi.fn().mockResolvedValue({ entries: [current.entry], can: { create: true, approve: true, post: true, reverse: true, rateOverride: false, postInSoftClosed: false } }),
     getJournalEntry: vi.fn().mockResolvedValue(current),
@@ -53,7 +53,7 @@ const renderJournal = (current: JournalEntry, extra: Record<string, unknown> = {
       options: { languages: ["ar", "en"], dateFormats: ["yyyy-MM-dd"], numeralSystems: ["latin"] },
     }),
     ...extra,
-  }, [...ALL_PERMISSIONS, "company.accounts.view", "company.journal.view", "company.currencies.view", "company.costcenters.view"]);
+  }, [...perms, "company.accounts.view", "company.journal.view", "company.currencies.view", "company.costcenters.view"]);
   renderApp(client);
   return client;
 };
@@ -182,5 +182,28 @@ describe("switching the language keeps unsaved form data (QA-12)", () => {
     expect(await screen.findByLabelText(/اسم السنة/)).toHaveValue("السنة المالية 2026");
     toEnglish();
     expect(await screen.findByLabelText(/Fiscal year name|Year name|Name/i)).toHaveValue("السنة المالية 2026");   // user data: kept as typed
+  });
+});
+
+describe("display format source (review of PR 298)", () => {
+  it("fetches the settings once per company session, not again when the entry screen is reopened", async () => {
+    const client = renderJournal(entry("draft"));
+    await openEntry();
+    await screen.findByTestId("jrn-events");
+    await go("#/company/currencies");
+    await go("#/accounting/journal");
+    await openEntry();
+    await screen.findByTestId("jrn-events");
+    expect(client.getSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("without company.settings.view the times carry an explicit zone label (UTC) instead of looking like business time", async () => {
+    const perms = ALL_PERMISSIONS.filter((p) => p !== "company.settings.view");
+    const client = renderJournal(entry("draft"), {}, perms);
+    await openEntry();
+    const list = await screen.findByTestId("jrn-events");
+    expect(client.getSettings).not.toHaveBeenCalled();
+    expect(list).toHaveTextContent("2026-03-10 20:30");
+    expect(screen.getByTestId("time-zone-note")).toHaveTextContent("UTC");
   });
 });
