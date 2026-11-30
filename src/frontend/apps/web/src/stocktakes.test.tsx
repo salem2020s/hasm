@@ -47,6 +47,13 @@ const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(`^${nam
 const open = async () => { await go("#/inventory/stocktakes"); await userEvent.click(await screen.findByRole("button", { name: "عرض" })); await screen.findByTestId("stk-editor"); };
 
 describe("stocktake", () => {
+  it("QA-24: a 403 while loading explains that no stocktake warehouse is available (per-warehouse permission or no warehouse) instead of a bare denial", async () => {
+    setup({ getStocktakeCapabilities: vi.fn().mockRejectedValue(apiError(403, "forbidden")) });
+    await go("#/inventory/stocktakes");
+    expect(await screen.findByText(/لا يتوفر لك أي مستودع للجرد/)).toBeInTheDocument();
+    expect(screen.getByText(/لا تُمنح أي صلاحية تلقائياً/)).toBeInTheDocument();
+  });
+
   it("lists counts with their progress, states that nothing is posted and passes the filters to the server", async () => {
     const client = setup();
     await go("#/inventory/stocktakes");

@@ -98,7 +98,7 @@ describe("server refusals while a screen loads (both languages)", () => {
       // Positive assertion on a stable loaded state: the screen shows the translated refusal (the shared one or its own wording of it).
       // Home states its own "activity unavailable" wording; the report screens run only on demand and make no call when they open,
       // so their stable loaded state is their own heading.
-      const own: Record<string, string> = { "/": "dash.activity_unavailable", "/accounting/reports": "rep.title", "/accounting/statements": "st.title", "/account/security": "sec.mfa.unknown_note" };   // the only call it makes on open is /auth/status (an access-bootstrap call that is not refused here): its stable state is the "no state reported" note
+      const own: Record<string, string> = { "/": "dash.activity_unavailable", "/accounting/reports": "rep.title", "/accounting/statements": "st.title", "/account/security": "sec.mfa.unknown_note", "/inventory/stocktakes": "stk.error.no_warehouse_access" };   // the only call it makes on open is /auth/status (an access-bootstrap call that is not refused here): its stable state is the "no state reported" note
       const refusals = (own[path] ? [own[path]] : ["error.forbidden", "rep.error.forbidden", "sm.error.forbidden"]).map((k) => catalog[lang][k]!);
       await waitFor(() => expect(refusals.some((r) => content.textContent!.includes(r)), `${path}: ${content.textContent?.slice(0, 120)}`).toBe(true), { timeout: 3000 });
       expect(document.querySelector("[aria-busy='true']")).toBeNull();

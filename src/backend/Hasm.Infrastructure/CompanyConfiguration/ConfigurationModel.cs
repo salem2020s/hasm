@@ -63,6 +63,13 @@ public sealed record ProfileData(
     string? NameAr, string? NameEn, string? LegalName, string? CommercialRegistrationNo, string? TaxRegistrationNo, string CountryCode,
     string? AddressLine1, string? AddressLine2, string? City, string? Region, string? PostalCode, string? Phone, string? Email, string? Website);
 
+/// <summary>What a report export prints about the company (see <c>CompanyConfigurationService.GetReportIdentityAsync</c>).</summary>
+public sealed record ReportCompanyIdentity(string? NameAr, string? NameEn, string? LegalName, short? BaseMinorUnits)
+{
+    /// <summary>The name in the report language, falling back to the other language and then the legal name.</summary>
+    public string? DisplayName(bool ar) => (ar ? NameAr : NameEn) is { Length: > 0 } n ? n : (ar ? NameEn : NameAr) is { Length: > 0 } o ? o : LegalName;
+}
+
 public sealed record ProfileView(ProfileData? Data, long Revision, DateTimeOffset? UpdatedAtUtc, string Projection);
 
 /// <summary>Raw client input; every field is validated and normalised before it is stored.</summary>

@@ -28,6 +28,7 @@ using Npgsql;
 //   Hasm.Admin audit-keygen <key-id>          (creates a new random audit key file with owner-only permissions; never overwrites)
 //   Hasm.Admin encryption-keygen <key-id>     (creates a new random master key file for the import/attachment file encryption with owner-only permissions; never overwrites; back it up SEPARATELY from the data)
 //   Hasm.Admin audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>]   (READ-ONLY integrity verification; exit 0 verified, 6 failed, 7 incomplete)
+//   Hasm.Admin audit-readiness  (QA-01 setup-readiness gate: key + checkpoint directory usable and not writable by others, then verifies the system stream and every Ready company's access and business streams; exit 0 only when every stream is VERIFIED, 6 failed, 7 incomplete; creates NO checkpoint and NO baseline)
 //   Hasm.Admin audit-anchor <system|company-id> [--establish-baseline]  (records the head of a sound stream in the checkpoint store; never changes the database)
 //   Hasm.Admin backup-company <company-id> <destination-dir>  (Phase 4.3: database + attachment folder of ONE Ready company into a verified set; exit 8 when key ids are missing)
 //   Hasm.Admin trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]]
@@ -109,6 +110,7 @@ var validUsage = command switch
     "encryption-keygen" => args.Length == 2 && KekRing.IsValidKeyId(args[1]),
     "audit-verify" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream)
         && (args.Length == 2 || (args.Length == 4 && args[2] == "--checkpoint-dir" && !string.IsNullOrWhiteSpace(checkpointDirOverride = args[3]))),
+    "audit-readiness" => args.Length == 1,
     "audit-anchor" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream) && (args.Length == 2 || (args.Length == 3 && args[2] == "--establish-baseline")),
     "backup-company" => args.Length == 3 && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty && Path.IsPathFullyQualified(args[2]),
     "trial-restore-company" => args.Length >= 4 && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty && Path.IsPathFullyQualified(args[1]) && Path.IsPathFullyQualified(args[3])
@@ -135,7 +137,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin init-system-db | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file>] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin init-system-db | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file>] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 
@@ -308,7 +310,7 @@ try
     options = HasmDatabaseOptions.FromConfiguration(configuration);
     if (allowSuperuserForDevelopment) options.AllowSuperuserMigrationAccountForDevelopment();
     // Verification and anchoring are read-only with respect to the database and use the least-privilege runtime account.
-    options.EnsureValid(requireAdmin: command is not ("audit-verify" or "audit-anchor" or "identity-audit-report"));
+    options.EnsureValid(requireAdmin: command is not ("audit-verify" or "audit-anchor" or "identity-audit-report" or "audit-readiness"));
 }
 catch (DatabaseConfigurationException ex)
 {
@@ -360,7 +362,7 @@ try
             catch (AuthConfigurationException ex) { Console.Error.WriteLine(ex.Message); return BadConfig; }
 
             // Administrative tool: the privileged account is acceptable here (never in the API runtime).
-            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System);
+            var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
             await using var store = new IdentityStore(options.BuildSystemConnectionString(admin: true), TimeProvider.System, trail, new IdentityKeys(new FileKekRing(EncryptionOptions.FromConfiguration(configuration))));   // the first administrator is created TAGGED: no key ring, no administrator (fails closed)
             var auth = new AuthService(store, new PasswordService(authOptions.Pbkdf2Iterations), authOptions);
             CreateUserResult? result;
@@ -387,7 +389,7 @@ try
         case "grant-company-admin":
         {
             // Offline initial/recovery administration: no HTTP endpoint exists for this. Audited without an actor user.
-            await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, AuditTrail.FromOptions(auditOptions, TimeProvider.System));
+            await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance));
             var status = await access.BootstrapCompanyAdministratorAsync(args[1], companyId);
             switch (status)
             {
@@ -420,7 +422,7 @@ try
         {
             // Offline delegation of the Fiscal Approver role (approval of exceptional fiscal reopenings). No HTTP endpoint exists for this: a company administrator
             // cannot grant a permission they do not hold, so this is the supported way to create the first approver and the recovery path. Audited without an actor user.
-            await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, AuditTrail.FromOptions(auditOptions, TimeProvider.System));
+            await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance));
             var importRole = command.EndsWith("import-approver", StringComparison.Ordinal);
             var journalRole = command.EndsWith("journal-approver", StringComparison.Ordinal);
             var cashManager = command.EndsWith("cash-account-manager", StringComparison.Ordinal);
@@ -471,6 +473,8 @@ try
             PrintReport(report);
             return report.Verdict switch { AuditVerdict.Verified => Ok, AuditVerdict.Failed => AuditFailed, _ => AuditIncomplete };
         }
+        case "audit-readiness":
+            return await AuditReadinessAsync(options, auditOptions);
         case "identity-audit-report":
         {
             // READ-ONLY (identity integrity S-2c, owner decision OD-3): the user rows reconciled against the net state of the verified system audit stream. Prints codes, counts and ids and the report hash; writes only the optional --out file.
@@ -597,7 +601,8 @@ catch (AuditConfigurationException ex)
 catch (AuditUnavailableException ex)
 {
     Console.Error.WriteLine($"{command} stopped: audit protection is unavailable or the stream is inconsistent ({ex.Code}); nothing was changed.");
-    return command is "audit-anchor" ? AuditFailed : Failed;
+    if (AuditHint(ex.Code) is { } hint) Console.Error.WriteLine(hint);
+    return command is "audit-anchor" or "audit-readiness" ? AuditFailed : Failed;
 }
 catch (CompanyNotFoundException)
 {
@@ -618,12 +623,57 @@ catch (Exception ex)
     return Failed;
 }
 
+// Actionable text for the audit codes an operator meets during setup (codes only; never paths, keys or event content). The recovery steps stay explicit and manual (D-261..D-263).
+static string? AuditHint(string code) => code switch
+{
+    "audit_checkpoint_permissions" => "Fix: the checkpoint directory (Hasm__Audit__CheckpointDirectory) must be writable only by the service account, SYSTEM and Administrators; remove inherited write access for broad groups (Windows: Authenticated Users/Users), then retry. No audit event was written.",
+    "audit_key_permissions" => "Fix: the audit key directory (Hasm__Audit__KeyDirectory) must be readable only by the service account, SYSTEM and Administrators; remove inherited broad access, then retry.",
+    "audit_checkpoint_busy" => "Another process is writing this stream's checkpoint file right now; no audit event was written. Retry in a moment.",
+    "audit_checkpoint_unavailable" => "Fix: make the checkpoint directory (Hasm__Audit__CheckpointDirectory) existing, writable by the service account and not full, then retry.",
+    "audit_baseline_missing" => "Events exist but no protected checkpoint does. This is never repaired automatically: review the stream with audit-verify, then, only if you trust its current content, record the baseline explicitly with audit-anchor <stream> --establish-baseline (an audited, deliberate recovery).",
+    _ => null,
+};
+
+// QA-01: setup-readiness gate. Proves that audited operations can anchor their heads and that every existing stream verifies COMPLETE. Writes nothing to the database and creates no checkpoint.
+static async Task<int> AuditReadinessAsync(HasmDatabaseOptions options, AuditOptions audit)
+{
+    const int Ok = 0, AuditFailed = 6, AuditIncomplete = 7;
+    audit.EnsureValid(requireActiveKey: true, requireCheckpoints: true);
+    var keys = new FileAuditKeyRing(audit);
+    keys.GetActive();
+    var writable = new FileCheckpointStore(audit.CheckpointDirectory!, !audit.AllowInsecureFilePermissions);
+    var store = new FileCheckpointStore(audit.CheckpointDirectory!, enforcePermissions: false);
+    var registry = new CompanyRegistry(options.BuildSystemConnectionString(admin: false));
+    var skipped = 0;
+    var streams = new List<AuditStream> { AuditStream.System };
+    foreach (var c in (await registry.ListAsync()).Where(c => c.State == ProvisioningState.Ready))
+    {
+        streams.Add(AuditStream.ForCompany(c.Id));
+        var credential = options.CompanyCredentialDirectory is null ? null : await new FileCompanyCredentialStore(options.CompanyCredentialDirectory).GetAsync(c.Id);
+        if (credential is not null) streams.Add(AuditStream.ForBusiness(c.Id));
+        else { skipped++; Console.WriteLine($"NOT VERIFIED: stream business:{c.Id} was not checked (no company runtime credential: run grant-company-runtime {c.Id}; if it was already granted the credential file is missing)."); }
+    }
+    var worst = Ok;
+    foreach (var stream in streams)
+    {
+        await writable.EnsureWritableAsync(stream.Key);          // the directory (created owner-only when absent), its permissions and a real scratch write: the cause of QA-01
+        var report = await new AuditVerifier(await VerifierConnectionAsync(options, stream), keys, store).VerifyAsync(stream);
+        Console.WriteLine($"{stream.Key}: {report.Verdict.ToString().ToUpperInvariant()} ({report.Events} record(s), {report.Checkpoints} checkpoint(s))");
+        if (report.Verdict == AuditVerdict.Verified) continue;
+        PrintReport(report);
+        worst = report.Verdict == AuditVerdict.Failed ? AuditFailed : worst == AuditFailed ? worst : AuditIncomplete;
+    }
+    if (worst == Ok && skipped > 0) { Console.WriteLine($"Audit readiness: INCOMPLETE ({skipped} expected stream(s) were not checked, see the NOT VERIFIED lines)."); return AuditIncomplete; }
+    Console.WriteLine(worst == Ok ? "Audit readiness: COMPLETE (checkpoint store usable, every expected stream verified)." : "Audit readiness: NOT READY. A stream with records and no checkpoint is never baselined automatically; see audit-anchor --establish-baseline (explicit, reviewed recovery).");
+    return worst;
+}
+
 // Phase 4.3 backup commands (D-058): stable codes, counts, the company id and operator file paths only; never a physical database name, a password or tool output.
 static async Task<int> BackupCommandAsync(string command, string[] args, Guid companyId, bool keep, HasmDatabaseOptions options, IConfiguration configuration, RestoreArgs restore, ReplicateArgs replicate)
 {
     const int Ok = 0, Failed = 1, BadConfig = 3, InProgress = 4, Warnings = 8;
     var backupOptions = BackupOptions.FromConfiguration(configuration);
-    var trail = AuditTrail.FromOptions(AuditOptions.FromConfiguration(configuration), TimeProvider.System);
+    var trail = AuditTrail.FromOptions(AuditOptions.FromConfiguration(configuration), TimeProvider.System, AnchorWatch.Instance);
     var systemConnection = options.BuildSystemConnectionString(admin: true);
     // review M4 of #116: the audit and backup signing key directories are protected like the attachment and encryption ones
     IReadOnlyList<string?> protectedDirs = [AuditOptions.FromConfiguration(configuration).KeyDirectory, backupOptions.SigningKeyDirectory];
@@ -860,7 +910,7 @@ static async Task<int> BackupKeyCommandAsync(string command, string[] args, Hasm
     var backupOptions = BackupOptions.FromConfiguration(configuration);
     var encryption = EncryptionOptions.FromConfiguration(configuration);
     var attachments = AttachmentOptions.FromConfiguration(configuration);
-    var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System);
+    var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
     var system = options.BuildSystemConnectionString(admin: true);
     try
     {
@@ -1037,7 +1087,7 @@ static async Task<int> RetentionCommandAsync(string command, string[] args, Hasm
     const int Ok = 0, Failed = 1, BadConfig = 3, InProgress = 4;
     var backupOptions = BackupOptions.FromConfiguration(configuration);
     var retention = RetentionOptions.FromConfiguration(configuration);
-    var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System);
+    var trail = AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance);
     var systemConnection = options.BuildSystemConnectionString(admin: true);
     var service = new RetentionService(options, retention);
     try
@@ -1249,3 +1299,16 @@ sealed record RestoreArgs(string? RecoveryKeyFile, string? TrustFile, string? Pu
 
 /// <summary>The options of backup-hold-place (slice 6).</summary>
 sealed record BackupHoldRequest(string? Run, Guid? Company, DateOnly? From, DateOnly? To, string? Reason);
+
+/// <summary>QA-01: the process-wide anchor-failure watcher of this tool (see <see cref="AnchorFailureWatch"/>); the exit code is forced to 6 when the process ends after a failed anchor.</summary>
+static class AnchorWatch
+{
+    public static readonly AnchorFailureWatch Instance = Create();
+
+    private static AnchorFailureWatch Create()
+    {
+        var watch = new AnchorFailureWatch(Console.Error);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Environment.ExitCode = watch.ExitCodeFor(Environment.ExitCode);
+        return watch;
+    }
+}

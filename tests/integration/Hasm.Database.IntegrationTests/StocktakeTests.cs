@@ -53,6 +53,32 @@ public abstract class StocktakeTestBase : CostingTestBase
 
 public class StocktakeTests : StocktakeTestBase
 {
+    /// <summary>
+    /// QA-24: the Company Administrator preset, provisioned exactly like Hasm.Admin grant-company-admin (BootstrapCompanyAdministratorAsync), holds every company.stocktake.* code company-wide, yet the capability
+    /// lists are per existing warehouse. In a company that has NO warehouse yet every list is empty and the list/warehouses/items calls answer forbidden although the permission is held (no grant is missing).
+    /// </summary>
+    [PostgresFact]
+    public async Task QA24_a_provisioned_company_administrator_holds_the_stocktake_permissions_but_a_company_without_warehouses_answers_forbidden()
+    {
+        await PrepareStocktake();
+        var empty = await ReadyCompany();
+        Credentials.Set(empty.Id, new CompanyCredential(CompanyRuntimeRole.NameFor(empty.PhysicalDatabaseName), "unused-in-single-principal-tests"));
+        var user = await NewUser("qa24admin");
+        Assert.Equal(AccessService.BootstrapStatus.Granted, await Access.BootstrapCompanyAdministratorAsync(user.Login, empty.Id));
+        var eff = await Rbac.GetEffectivePermissionsAsync(user.Id, empty.Id);
+        foreach (var code in new[] { PermissionCatalog.Codes.StocktakeView, PermissionCatalog.Codes.StocktakeCreate, PermissionCatalog.Codes.StocktakeUpdate, PermissionCatalog.Codes.StocktakeSubmit, PermissionCatalog.Codes.StocktakeApprove, PermissionCatalog.Codes.StocktakeCancel })
+            Assert.True(eff.HasCompanyWide(code), code);
+        var caps = await TakeMgmt.CapabilitiesAsync(user.Id, empty.Id);
+        Assert.Empty(caps.View);
+        Fails(await TakeMgmt.ListAsync(user.Id, empty.Id, new StocktakeFilter(null, null, null, null, null, null, 0, 20)), ConfigStatus.Forbidden, "forbidden");
+        Fails(await TakeMgmt.WarehousesAsync(user.Id, empty.Id), ConfigStatus.Forbidden, "forbidden");
+        // control: the same preset in a company that has warehouses sees them all
+        var ok = await TakeMgmt.CapabilitiesAsync(Admin.Id, Company.Id);
+        Assert.Contains(W1.Id, ok.View);
+        Assert.Contains(W1.Id, ok.Approve);
+        Assert.True((await TakeMgmt.ListAsync(Admin.Id, Company.Id, new StocktakeFilter(null, null, null, null, null, null, 0, 20))).IsOk);
+    }
+
     [PostgresFact]
     public async Task The_sheet_takes_the_book_quantity_of_the_warehouse_as_of_the_count_date_and_the_variance_is_exact_in_the_base_unit()
     {
