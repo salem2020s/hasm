@@ -1,5 +1,5 @@
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
-import { SearchPicker, Tabs, useI18n, type PickerPage, type TabItem } from "@hasm/ui";
+import { CollapsibleFilters, ColumnChooser, SearchPicker, Tabs, useColumnVisibility, useI18n, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
@@ -41,6 +41,10 @@ function useCan() {
 
 const PURCHASE_TYPES = ["purchase_order", "goods_receipt", "supplier_invoice", "purchase_return"];
 
+/** Presentation-only column model (W1-S4, D-295): number, document type, gross total (read together with the type), status and the open action are required; date, branch and party are optional. */
+const CD_COLUMNS: ColumnDef[] = [{ key: "number", required: true }, { key: "type", required: true }, { key: "date" }, { key: "branch" }, { key: "party" }, { key: "total", required: true }, { key: "status", required: true }];
+const CD_COLUMN_LABEL: Record<string, string> = { number: "commdoc.number", type: "commdoc.type", date: "commdoc.date", branch: "commdoc.branch", party: "commdoc.party", total: "commdoc.total_gross", status: "commdoc.status" };
+
 export function CommercialDocumentsPage() {
   const { t, locale } = useI18n();
   const tRef = useRef(t);
@@ -59,6 +63,7 @@ export function CommercialDocumentsPage() {
   const [status, setStatus] = useState("");
   const [branch, setBranch] = useState("");
   const [offset, setOffset] = useState(0);
+  const cols = useColumnVisibility("commdocs", CD_COLUMNS);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -94,6 +99,7 @@ export function CommercialDocumentsPage() {
   const canCreate = types.length > 0 && can("company.commercialdocs.create");
   const partyName = (id: string) => parties.get(id)?.partyName ?? shortId(id);
 
+  const filterSummary = [type, status ? t(`commdoc.status.${status}`) : "", branch ? branchLabel(branchById.get(branch), branch, locale) : ""].filter(Boolean).join(" · ") || t("commdoc.filter_all");
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={t("commdoc.title")} description={t("commdoc.subtitle")}
@@ -103,6 +109,7 @@ export function CommercialDocumentsPage() {
       <Banner kind="info" testId="no-effect-note">{t("commdoc.no_effect_note")}</Banner>
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("commdoc.list")}>
+        <CollapsibleFilters persistId="commdocs" summary={filterSummary}>
         <div className="toolbar">
           <Field id="cd-type" label={t("commdoc.type")}>
             {(aria) => <select {...aria} value={type} onChange={(e) => { setOffset(0); setType(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{[...new Set([...types, ...docs.map((d) => d.docType)])].map((x) => <option key={x} value={x}>{x}</option>)}</select>}
@@ -114,16 +121,18 @@ export function CommercialDocumentsPage() {
             {(aria) => <select {...aria} value={branch} onChange={(e) => { setOffset(0); setBranch(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b, b.id, locale)}</option>)}</select>}
           </Field>
         </div>
+        </CollapsibleFilters>
+        <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(CD_COLUMN_LABEL[k] ?? k)} testId="commdocs-columns" /></div>
         <div className="table-wrap">
           <table className="data-table">
             <caption className="visually-hidden">{t("commdoc.list")}</caption>
-            <thead><tr><th scope="col">{t("commdoc.number")}</th><th scope="col">{t("commdoc.type")}</th><th scope="col">{t("commdoc.date")}</th><th scope="col">{t("commdoc.branch")}</th><th scope="col">{t("commdoc.party")}</th><th scope="col">{t("commdoc.total_gross")}</th><th scope="col">{t("commdoc.status")}</th><th scope="col" /></tr></thead>
+            <thead><tr><th scope="col">{t("commdoc.number")}</th><th scope="col">{t("commdoc.type")}</th>{cols.isVisible("date") && <th scope="col">{t("commdoc.date")}</th>}{cols.isVisible("branch") && <th scope="col">{t("commdoc.branch")}</th>}{cols.isVisible("party") && <th scope="col">{t("commdoc.party")}</th>}<th scope="col">{t("commdoc.total_gross")}</th><th scope="col">{t("commdoc.status")}</th><th scope="col" /></tr></thead>
             <tbody>
-              {docs.length === 0 && <tr><td colSpan={8}>{!type && !status && !branch ? t("commdoc.none") : t("commdoc.none_filtered")}</td></tr>}
+              {docs.length === 0 && <tr><td colSpan={cols.visibleKeys.length + 1}>{!type && !status && !branch ? t("commdoc.none") : t("commdoc.none_filtered")}</td></tr>}
               {docs.map((d) => (
                 <tr key={d.id} data-testid={`doc-${d.id}`}>
-                  <td><bdi dir="ltr">{d.officialNumber ?? t("commdoc.unnumbered")}</bdi></td><td><bdi dir="ltr">{d.docType}</bdi></td><td><bdi dir="ltr">{d.documentDate}</bdi></td>
-                  <td><bdi>{branchLabel(branchById.get(d.branchId), d.branchId, locale)}</bdi></td><td><bdi>{partyName(d.partyId)}</bdi></td><td className="num"><bdi dir="ltr">{money(d.totalGross)}</bdi></td>
+                  <td><bdi dir="ltr">{d.officialNumber ?? t("commdoc.unnumbered")}</bdi></td><td><bdi dir="ltr">{d.docType}</bdi></td>{cols.isVisible("date") && <td><bdi dir="ltr">{d.documentDate}</bdi></td>}
+                  {cols.isVisible("branch") && <td><bdi>{branchLabel(branchById.get(d.branchId), d.branchId, locale)}</bdi></td>}{cols.isVisible("party") && <td><bdi>{partyName(d.partyId)}</bdi></td>}<td className="num"><bdi dir="ltr">{money(d.totalGross)}</bdi></td>
                   <td><span className={statusChip(d.status)}>{t(`commdoc.status.${d.status}`)}</span></td>
                   <td><button type="button" onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("commdoc.view")}</button></td>
                 </tr>

@@ -2,7 +2,7 @@ import {
   ApiError, type InventoryBarcode, type InventoryCapabilities, type InventoryGroup, type InventoryItem, type InventoryItemInput, type InventoryUnit, type ItemTypeCode, type ValuationMethodCode,
 } from "@hasm/api-client";
 import { parsePositiveDecimal } from "../numberInput";
-import { Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
@@ -38,6 +38,10 @@ type Editor = { mode: "new" } | { mode: "edit"; item: InventoryItem };
 const TAB_OF_FIELD = (field: string): "general" | "units" | "tracking" =>
   /^(baseUnitId|purchaseUnitId|salesUnitId|alternateUnits)/.test(field) ? "units" : /^(isLot|isSerial|hasExpiry)$/.test(field) ? "tracking" : "general";
 
+/** Presentation-only column model (W1-S4, D-295): code, name, status and the actions are required (identity, the active/inactive state the status filter lists, row actions); item group, type and valuation method are optional. */
+const ITEM_COLUMNS: ColumnDef[] = [{ key: "code", required: true }, { key: "name", required: true }, { key: "group" }, { key: "type" }, { key: "valuation" }, { key: "status", required: true }];
+const ITEM_COLUMN_LABEL: Record<string, string> = { code: "inv.code", name: "inv.name", group: "inv.items.group", type: "inv.items.type", valuation: "inv.groups.valuation", status: "inv.status" };
+
 export function InventoryItemsPage() {
   const { t, locale } = useI18n();
   const tRef = useRef(t);
@@ -51,6 +55,7 @@ export function InventoryItemsPage() {
   const [total, setTotal] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const cols = useColumnVisibility("inventory.items", ITEM_COLUMNS);
   const [groupId, setGroupId] = useState("");
   const [status, setStatus] = useState<"all" | "active" | "inactive">("all");
   const [type, setType] = useState<"" | "1" | "2">("");
@@ -105,6 +110,7 @@ export function InventoryItemsPage() {
     );
   }
 
+  const filterSummary = [search.trim(), groupId ? (() => { const g = groupOf.get(groupId); return g ? invName(g, locale) : ""; })() : "", status !== "all" ? t(status === "active" ? "inv.active" : "inv.inactive") : "", type ? t(type === "1" ? "inv.items.goods" : "inv.items.service") : ""].filter(Boolean).join(" · ") || t("inv.filter_all");
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={t("inv.items.title")} description={t("inv.items.subtitle")}
@@ -115,6 +121,7 @@ export function InventoryItemsPage() {
       {error && <Banner kind="error">{error}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("inv.items.list")}>
+        <CollapsibleFilters persistId="inventory.items" summary={filterSummary}>
         <div className="toolbar">
           <Field id="i-search" label={t("inv.items.search")} hint={t("inv.items.search_hint")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}
@@ -142,18 +149,20 @@ export function InventoryItemsPage() {
             )}
           </Field>
         </div>
+        </CollapsibleFilters>
+        <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(ITEM_COLUMN_LABEL[k] ?? k)} testId="items-columns" /></div>
         <div className="table-wrap">
           <table className="data-table">
             <caption className="visually-hidden">{t("inv.items.list")}</caption>
-            <thead><tr><th scope="col">{t("inv.code")}</th><th scope="col">{t("inv.name")}</th><th scope="col">{t("inv.items.group")}</th><th scope="col">{t("inv.items.type")}</th><th scope="col">{t("inv.groups.valuation")}</th><th scope="col">{t("inv.status")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
+            <thead><tr><th scope="col">{t("inv.code")}</th><th scope="col">{t("inv.name")}</th>{cols.isVisible("group") && <th scope="col">{t("inv.items.group")}</th>}{cols.isVisible("type") && <th scope="col">{t("inv.items.type")}</th>}{cols.isVisible("valuation") && <th scope="col">{t("inv.groups.valuation")}</th>}<th scope="col">{t("inv.status")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
             <tbody>
-              {items.length === 0 && <tr><td colSpan={7}>{total === 0 && !search && !groupId && status === "all" && !type ? t("inv.items.none") : t("inv.items.none_filtered")}</td></tr>}
+              {items.length === 0 && <tr><td colSpan={cols.visibleKeys.length + 1}>{total === 0 && !search && !groupId && status === "all" && !type ? t("inv.items.none") : t("inv.items.none_filtered")}</td></tr>}
               {items.map((i) => {
                 const g = groupOf.get(i.groupId);
                 return (
                   <tr key={i.id} data-testid={`item-${i.code}`}>
-                    <td><bdi dir="ltr">{i.code}</bdi></td><td><bdi>{invName(i, locale)}</bdi></td><td><bdi>{g ? invName(g, locale) : "—"}</bdi></td>
-                    <td>{i.itemType === 1 ? t("inv.items.goods") : t("inv.items.service")}</td><td>{method(i.effectiveValuation)}</td>
+                    <td><bdi dir="ltr">{i.code}</bdi></td><td><bdi>{invName(i, locale)}</bdi></td>{cols.isVisible("group") && <td><bdi>{g ? invName(g, locale) : "—"}</bdi></td>}
+                    {cols.isVisible("type") && <td>{i.itemType === 1 ? t("inv.items.goods") : t("inv.items.service")}</td>}{cols.isVisible("valuation") && <td>{method(i.effectiveValuation)}</td>}
                     <td><span className={`chip ${i.isActive ? "chip-ok" : "chip-off"}`}>{i.isActive ? t("inv.active") : t("inv.inactive")}</span></td>
                     <td>
                       <button type="button" disabled={busy} onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", item: i }); })}>{caps.itemsUpdate ? t("inv.edit") : t("inv.view")}</button>{" "}

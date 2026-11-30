@@ -3,12 +3,17 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
+import { createLocalPreferenceStore, type PreferenceStore } from "@hasm/ui";
+import { aligned, hideOptional, storedHidden } from "./viewTestKit";
+import { catalog } from "./messages";
 
 const go = async (hash: string) => {
   await screen.findByTestId("company-name");
   window.location.hash = hash;
   fireEvent(window, new HashChangeEvent("hashchange"));
 };
+let prefs: PreferenceStore;
+beforeEach(() => { prefs = createLocalPreferenceStore(); });
 beforeEach(() => { localStorage.clear(); window.location.hash = ""; });
 
 const PERMS = [...ALL_PERMISSIONS, "company.stockdocs.view", "company.stockdocs.create"];
@@ -40,7 +45,7 @@ function setup(over: Record<string, unknown> = {}, c = caps(), docs: StockDocume
     createStockDocument: vi.fn(), updateStockDocument: vi.fn(),
     ...over,
   }, PERMS);
-  renderApp(client);
+  renderApp(client, prefs);
   return client;
 }
 const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(`^${name}`) });
@@ -374,5 +379,33 @@ describe("stock document posting (Phase 3.7D)", () => {
       expect(screen.getByTestId("posting-journal")).toHaveTextContent("Posted");
       expect(document.documentElement.dir).toBe("ltr");
     } finally { delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__; }
+  });
+});
+
+describe("view preferences: filters and columns (W1-S4, D-295)", () => {
+  it("hides only optional columns (warehouse, reference, line count); number, type, date, status and actions stay; stored then cleared at sign-out", async () => {
+    setup({}, caps(), [summary({ id: "d1", number: "SR-2026-000001", status: 3 })]);
+    await go("#/inventory/stock-documents");
+    const row = await screen.findByTestId("doc-d1");
+    await hideOptional("stockdocs-columns", ["number", "type", "date", "status"], ["warehouse", "reference", "lines"]);
+    const table = row.closest("table")!;
+    for (const k of ["stock.warehouse", "stock.reference", "stock.lines_count"]) expect(within(table.querySelector("thead")! as HTMLElement).queryByText(catalog.ar[k]!)).not.toBeInTheDocument();
+    expect(within(row).getByText("SR-2026-000001")).toBeInTheDocument();
+    expect(within(row).getByText("استلام")).toBeInTheDocument();
+    expect(within(row).getByText("معتمد")).toBeInTheDocument();
+    aligned(table);
+    expect(storedHidden(prefs, "stock.documents")).toEqual(["warehouse", "reference", "lines"]);
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"] }));
+    await waitFor(() => expect(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.view."))).toEqual([]));
+  });
+
+  it("collapsed filters keep fields mounted and a changed filter still reaches the server", async () => {
+    const client = setup();
+    await go("#/inventory/stock-documents");
+    await screen.findByTestId("doc-d1");
+    await userEvent.click(screen.getByTestId("report-filters-toggle"));
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.status"]!), { target: { value: "2" } });
+    await waitFor(() => expect(client.listStockDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2 })));
+    expect(screen.getByTestId("report-filters-summary")).toBeInTheDocument();
   });
 });

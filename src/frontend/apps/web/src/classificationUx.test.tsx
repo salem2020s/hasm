@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, renderApp, signedIn } from "./test-utils";
+import { createLocalPreferenceStore, type PreferenceStore } from "@hasm/ui";
+import { aligned, hideOptional, storedHidden } from "./viewTestKit";
 
 /** QA-22 / QA-23: classification screen usability (search, filters, tree, direct vs inherited, counts, sticky regions) and the version history table. Shared by Web and Tauri. */
 const A = (k: string) => catalog.ar[k]!;
@@ -13,6 +15,8 @@ const go = async (hash: string) => {
   window.location.hash = hash;
   fireEvent(window, new HashChangeEvent("hashchange"));
 };
+let prefs: PreferenceStore;
+beforeEach(() => { prefs = createLocalPreferenceStore(); });
 beforeEach(() => { localStorage.clear(); window.location.hash = ""; });
 
 const v = (over: Partial<StatementMappingVersionInfo>): StatementMappingVersionInfo =>
@@ -40,7 +44,7 @@ const renderMap = (extra: Record<string, unknown> = {}, permissions = perms) => 
     getStatementMappingSuggestion: vi.fn().mockResolvedValue({ entries: [{ accountId: "c4101", section: "operating_revenue" }] }),
     saveStatementMapping: vi.fn().mockResolvedValue({ version: { ...current, versionNo: 4 }, entries: [] }), ...extra,
   }, permissions);
-  renderApp(client);
+  renderApp(client, prefs);
   return client;
 };
 const open = async () => { await go("#/accounting/statement-mapping"); await screen.findByTestId("sm-table"); };
@@ -206,5 +210,32 @@ describe("classification versions (QA-23)", () => {
     await userEvent.click(screen.getByTestId("sm-save"));
     await waitFor(() => expect(client.saveStatementMapping).toHaveBeenCalledTimes(2));
     expect(sourceOf(client, 1)).toBe("template");   // reverted to exactly the suggestion: the rule is content equality
+  });
+});
+
+describe("view preferences: filters and columns (W1-S4, D-295)", () => {
+  it("hides only optional columns (type, effective, origin); code, name and the editable section stay; stored then cleared at sign-out", async () => {
+    renderMap();
+    await open();
+    await hideOptional("sm-columns", ["code", "name", "section"], ["type", "effective", "origin"]);
+    const table = screen.getByTestId("sm-table");
+    for (const k of ["sm.type", "sm.effective", "sm.origin"]) expect(within(table).queryByText(catalog.ar[k]!)).not.toBeInTheDocument();
+    expect(within(table).getByText(catalog.ar["sm.section"]!)).toBeInTheDocument();
+    expect(within(screen.getByTestId("sm-row-1101")).getAllByRole("combobox")).toHaveLength(1);   // the section select remains editable
+    expect(screen.getByTestId("sm-count-unclassified")).toHaveTextContent("1");                   // counts and banners are unaffected
+    aligned(table);
+    expect(storedHidden(prefs, "classification")).toEqual(["type", "effective", "origin"]);
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"] }));
+    await waitFor(() => expect(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.view."))).toEqual([]));
+  });
+
+  it("collapsed filters keep fields mounted and the unclassified filter still applies", async () => {
+    renderMap();
+    await open();
+    await userEvent.click(screen.getByTestId("report-filters-toggle"));
+    fireEvent.click(screen.getByTestId("sm-only-unclassified"));
+    await waitFor(() => expect(screen.queryByTestId("sm-row-1101")).not.toBeInTheDocument());
+    expect(screen.getByTestId("sm-row-4101")).toBeInTheDocument();
+    expect(screen.getByTestId("report-filters-summary")).toBeInTheDocument();
   });
 });
