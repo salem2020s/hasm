@@ -349,6 +349,26 @@ button.link:hover:not(:disabled) { background: none; }
 .jrn-grid tfoot th:first-child { position: static; border-inline-end: 0; background: transparent; }
 .jrn-grid-wrap:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 2px; }
 
+/* ---- QA-16 / QA-22 / QA-23: account tree cells, status chips, sticky classification header and action bar (logical properties only: identical in RTL and LTR) ---- */
+.chip-warn { background: var(--color-warning-soft); color: var(--color-warning); border-color: var(--color-warning); }
+.tree-cell { display: inline-flex; align-items: center; gap: 0.25rem; }
+.tree-spacer { display: inline-block; width: 1.5rem; flex: none; }
+.icon-button { min-width: 1.5rem; min-height: 1.5rem; padding: 0 0.25rem; line-height: 1; flex: none; }
+.icon-button:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 2px; }
+.row-group > td { background: var(--color-surface); font-weight: var(--weight-bold); }
+.row-warning > td { background: var(--color-warning-soft); }
+.row-new > td { background: var(--color-success-soft); box-shadow: inset 3px 0 0 var(--color-success); }
+.row-new > td:first-child { box-shadow: inset 4px 0 0 var(--color-success); }
+[dir="rtl"] .row-new > td:first-child { box-shadow: inset -4px 0 0 var(--color-success); }
+.level-tag { font-size: var(--text-xs); color: var(--color-text-muted); margin-inline-start: 0.25rem; }
+.row-actions { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; }
+.count-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; padding: 0; margin: 0; }
+.sticky-bar { position: sticky; top: 0; z-index: 3; background: var(--color-card); padding-block: var(--space-2); border-block-end: 1px solid var(--color-border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-block-end: var(--space-2); }
+.sticky-bar .hint { margin: 0; }
+.table-wrap.sticky-head { max-height: 65vh; overflow: auto; }
+.table-wrap.sticky-head thead th { position: sticky; top: 0; z-index: 2; }
+.code-mode { display: inline-flex; gap: var(--space-3); flex-wrap: wrap; }
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 
@@ -384,24 +404,3 @@ button.link:hover:not(:disabled) { background: none; }
   .dialog { box-sizing: border-box; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   .dialog .actions > button { flex: 1 1 8rem; }
 }
-
-/* ---- QA-16 / QA-22 / QA-23: account tree cells, status chips, sticky classification header and action bar (logical properties only: identical in RTL and LTR) ---- */
-.chip-warn { background: var(--color-warning-soft); color: var(--color-warning); border-color: var(--color-warning); }
-.tree-cell { display: inline-flex; align-items: center; gap: 0.25rem; }
-.tree-spacer { display: inline-block; width: 1.5rem; flex: none; }
-.icon-button { min-width: 1.5rem; min-height: 1.5rem; padding: 0 0.25rem; line-height: 1; flex: none; }
-.icon-button:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 2px; }
-.row-group > td { background: var(--color-surface); font-weight: var(--weight-bold); }
-.row-warning > td { background: var(--color-warning-soft); }
-.row-new > td { background: var(--color-success-soft); box-shadow: inset 3px 0 0 var(--color-success); }
-.row-new > td:first-child { box-shadow: inset 4px 0 0 var(--color-success); }
-[dir="rtl"] .row-new > td:first-child { box-shadow: inset -4px 0 0 var(--color-success); }
-.level-tag { font-size: var(--text-xs); color: var(--color-text-muted); margin-inline-start: 0.25rem; }
-.row-actions { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; }
-.row-actions button { padding-block: 0.1rem; min-height: 1.5rem; font-size: var(--text-xs); }
-.count-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; padding: 0; margin: 0; }
-.sticky-bar { position: sticky; top: 0; z-index: 3; background: var(--color-card); padding-block: var(--space-2); border-block-end: 1px solid var(--color-border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-block-end: var(--space-2); }
-.sticky-bar .hint { margin: 0; }
-.table-wrap.sticky-head { max-height: 65vh; overflow: auto; }
-.table-wrap.sticky-head thead th { position: sticky; top: 0; z-index: 2; }
-.code-mode { display: inline-flex; gap: var(--space-3); flex-wrap: wrap; }
