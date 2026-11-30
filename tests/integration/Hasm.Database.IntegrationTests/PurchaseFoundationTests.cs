@@ -16,7 +16,7 @@ using PL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.PurchaseDocumentLin
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// Fixtures of the Phase 3.15 S1 classes (company migration 0046, purchase foundation, D-279). The purchase types are registered ONLY in this test composition (production registers none). A supplier is a local party
+/// Fixtures of the Phase 3.15 S1 classes (company migration 0046, purchase foundation, D-280). The purchase types are registered ONLY in this test composition (production registers none). A supplier is a local party
 /// holding an active Supplier role. Disposable cluster only.
 /// </summary>
 public abstract class PurchaseTestBase : CommercialTestBase

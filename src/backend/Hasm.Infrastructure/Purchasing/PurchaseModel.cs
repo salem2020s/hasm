@@ -2,11 +2,11 @@ using Hasm.Infrastructure.Commercial;
 
 namespace Hasm.Infrastructure.Purchasing;
 
-// Phase 3.15 slice S1 (docs/PHASE-3.15.md section 4 and slice S1; team decision D-279): the PURCHASE-SPECIFIC data of a purchase commercial document (the supplier's document number, date and reference; the ENTERED price of
+// Phase 3.15 slice S1 (docs/PHASE-3.15.md section 4 and slice S1; team decision D-280): the PURCHASE-SPECIFIC data of a purchase commercial document (the supplier's document number, date and reference; the ENTERED price of
 // each line and its sealed snapshot). It is INERT and FAIL-CLOSED: no purchase document type is registered in production, nobody can obtain the permission codes (no preset), and nothing here posts a journal entry, moves stock,
 // creates a GRNI, a payable or a cash effect, or reads or writes a cost. The per-type quote strategy of the commercial service is NOT part of this slice (a purchase price source does not exist; none is invented).
 
-/// <summary>Business audit events of the purchase foundation (company stream, block 2200-2299 allocated to Phase 3.15 by D-279). Persisted codes: never renumber.</summary>
+/// <summary>Business audit events of the purchase foundation (company stream, block 2200-2299 allocated to Phase 3.15 by D-280). Persisted codes: never renumber.</summary>
 public static class PurchaseAuditEvents
 {
     /// <summary>The purchase header of a draft document was created or changed (the detail names the document, the revision and whether the supplier document number is set, never the texts).</summary>

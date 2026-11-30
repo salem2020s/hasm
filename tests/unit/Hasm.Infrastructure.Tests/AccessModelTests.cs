@@ -50,7 +50,7 @@ public class AccessModelTests
         // The cash transfer codes (Phase 3.14 S3a) are likewise in the catalog and in NO preset role (fail-closed, D-254).
         string[] noPresetTransfers = [PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersCreate, PermissionCatalog.Codes.CashTransfersUpdate, PermissionCatalog.Codes.CashTransfersSubmit, PermissionCatalog.Codes.CashTransfersCancel];
         Assert.All(noPresetTransfers, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
-        // The purchasing codes (Phase 3.15 S1) are likewise in the catalog and in NO preset role (fail-closed, D-254, D-279).
+        // The purchasing codes (Phase 3.15 S1) are likewise in the catalog and in NO preset role (fail-closed, D-254, D-280).
         string[] noPresetPurchasing = [PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.PurchasingUpdate, PermissionCatalog.Codes.PurchasingPricingUpdate];
         Assert.All(noPresetPurchasing, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.Equal(PresetRoles.CommercialDocumentCloserId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.CommercialClose)).Key);

@@ -1,10 +1,10 @@
 import { ApiError, type SettingsFields, type SettingsResponse } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Combobox, useI18n } from "@hasm/ui";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { invalidateDisplayFormat } from "../useDisplayFormat";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
-import { timeZones } from "../countries";
+import { timeZoneOptions } from "../countries";
 
 /** `embedded`: rendered as a section of the unified Company Details & Settings page (no page header; reports unsaved edits to the parent). */
 export function SettingsPage({ embedded = false, onDirty }: { embedded?: boolean; onDirty?: (dirty: boolean) => void } = {}) {
@@ -39,6 +39,7 @@ export function SettingsPage({ embedded = false, onDirty }: { embedded?: boolean
   const dirty = !!loaded && !!form && JSON.stringify(form) !== JSON.stringify(loaded.settings);
   useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
 
+  const zones = useMemo(() => timeZoneOptions(), []);
   if (loadError) return <Banner kind="error">{loadError}</Banner>;
   if (!loaded || !form) return <Loading />;
 
@@ -75,7 +76,6 @@ export function SettingsPage({ embedded = false, onDirty }: { embedded?: boolean
     else void save();
   }
 
-  const zones = timeZones();
   const optionLabel = (group: string, v: string) => t(`settings.${group}.${v}`);
 
   const Root = embedded ? "div" : "section";
@@ -118,10 +118,8 @@ export function SettingsPage({ embedded = false, onDirty }: { embedded?: boolean
         </Field>
         <Field id="s-tz" label={t("settings.time_zone")} hint={t("settings.time_zone_hint")} error={errors.timeZone}>
           {(aria) => (
-            <select {...aria} value={form.timeZone ?? ""} disabled={!canEdit} onChange={(e) => setForm({ ...form, timeZone: e.target.value || null })}>
-              <option value="">{t("settings.time_zone_unset")}</option>
-              {zones.map((z) => <option key={z} value={z}>{z}</option>)}
-            </select>
+            <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={form.timeZone ?? ""} options={zones} clearable
+              placeholder={t("settings.time_zone_unset")} disabled={!canEdit} onChange={(v) => setForm({ ...form, timeZone: v || null })} />
           )}
         </Field>
         </div>

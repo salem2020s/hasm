@@ -10,7 +10,7 @@ using Hasm.Infrastructure.SystemDatabase;
 namespace Hasm.Infrastructure.Tests;
 
 /// <summary>
-/// Phase 3.15 slice S1 (purchase foundation, company migration 0046, D-279): the opaque names are DERIVED (prefix + the first 8 hex digits of SHA-256("hasm.company.purchase-foundation.v1:" + token), as
+/// Phase 3.15 slice S1 (purchase foundation, company migration 0046, D-280): the opaque names are DERIVED (prefix + the first 8 hex digits of SHA-256("hasm.company.purchase-foundation.v1:" + token), as
 /// <c>tools/schema/company-0046-purchase-foundation.cjs</c> generates them), the migration is additive, the snapshot is deterministic and verified by recomputation, the permissions are fail-closed and the feature is inert.
 /// </summary>
 public class PurchaseFoundationUnitTests

@@ -298,6 +298,30 @@ jobs:
             $global:LASTEXITCODE = 0
             exit 0
           } catch { Rec 'health / TLS check' 'FAIL' $_.Exception.Message; exit 1 }
+      - name: QA-06 CORS preflight from the desktop origin (test CA, no TLS bypass)
+        run: |
+          . (Join-Path $env:SMOKE_OUT 'rec.ps1')
+          try {
+            $ca = Join-Path $env:HASM_WORKDIR 'tls\ca.pem'
+            $url = 'https://localhost:7241/api/v1/auth/login'
+            # --ssl-no-revoke: curl diagnostics only (private test CA, no CRL); chain, host name and validity are still verified against the test CA.
+            function Preflight([string]$Origin) {
+              $h = & curl.exe --silent --show-error --max-time 10 --ssl-no-revoke --cacert $ca -i -X OPTIONS -H "Origin: $Origin" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-hasm-client' $url
+              if ($LASTEXITCODE -ne 0) { throw "curl exit $LASTEXITCODE for origin $Origin" }
+              return ($h -join "`n")
+            }
+            $pos = Preflight 'http://tauri.localhost'
+            if ($pos -notmatch '(?im)^access-control-allow-origin:\s*http://tauri\.localhost\s*$') { throw 'the desktop origin http://tauri.localhost got no exact Access-Control-Allow-Origin' }
+            if ($pos -notmatch '(?im)^access-control-allow-credentials:\s*true') { throw 'no Access-Control-Allow-Credentials for the desktop origin' }
+            Rec 'QA-06 CORS preflight allowed (http://tauri.localhost)' 'PASS'
+            foreach ($o in 'https://evil.example', 'https://tauri.localhost', 'http://tauri.localhost.evil.example') {
+              $neg = Preflight $o
+              if ($neg -match '(?im)^access-control-allow-(origin|credentials):') { throw "foreign origin $o received CORS allow headers" }
+            }
+            Rec 'QA-06 CORS preflight refused for foreign origins' 'PASS' '(evil.example, https://tauri.localhost, look-alike host)'
+            $global:LASTEXITCODE = 0
+            exit 0
+          } catch { Rec 'QA-06 CORS preflight' 'FAIL' $_.Exception.Message; exit 1 }
       - name: Optional installer install/uninstall smoke test (smoke-test.ps1)
         if: ${{ github.event.inputs.run_installer_smoke == 'true' }}
         run: |
@@ -332,7 +356,7 @@ jobs:
           if ($env:DOWNLOAD_OUTCOME -eq 'failure') { Rec 'download of the package artifact' 'FAIL' 'actions/download-artifact failed' }
           elseif ($env:DOWNLOAD_OUTCOME -in 'skipped', 'cancelled') { Rec 'download of the package artifact' 'NOT RUN' 'an earlier step failed' }
           $done = Get-Content $script:ResultFile -Raw
-          foreach ($s in 'sha256sums', 'test-setup-helpers', 'extract backend', 'isolated PostgreSQL', 'setup-test-environment.ps1', 'GET /api/v1/health', 'TLS negative control', 'QA-01 precondition', 'QA-01 no S-1-5-11', 'QA-01 Hasm.Admin audit-readiness') {
+          foreach ($s in 'sha256sums', 'test-setup-helpers', 'extract backend', 'isolated PostgreSQL', 'setup-test-environment.ps1', 'GET /api/v1/health', 'TLS negative control', 'QA-01 precondition', 'QA-01 no S-1-5-11', 'QA-01 Hasm.Admin audit-readiness', 'QA-06 CORS preflight allowed', 'QA-06 CORS preflight refused') {
             if ($done -notmatch [regex]::Escape($s)) { Rec $s 'NOT RUN' 'an earlier step failed' }
           }
           if ((Get-Content $script:ResultFile -Raw) -notmatch 'installer smoke-test\.ps1') {

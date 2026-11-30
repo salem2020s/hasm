@@ -95,3 +95,11 @@ export const renderApp = (client: ApiClient) =>
   render(<I18nProvider catalog={catalog}><App client={client} /></I18nProvider>);
 
 export const apiError = (status: number, code: string, details: ConstructorParameters<typeof ApiError>[2] = {}) => new ApiError(status, code, details);
+
+/** Picks an option of a shared Combobox (QA-08) the way a user does: focus, type letters or a code, Enter. */
+export async function chooseOption(box: HTMLElement, text: string): Promise<void> {
+  const { default: userEvent } = await import("@testing-library/user-event");
+  await userEvent.click(box);
+  await userEvent.clear(box);
+  await userEvent.type(box, `${text}{Enter}`);
+}

@@ -33,3 +33,13 @@ export function timeZones(): string[] {
   }
   return ["UTC"];
 }
+
+/** Combobox options (QA-08): the ISO code is the code, the localized name the label; both languages are searchable. */
+export function countryOptions(locale: string): { value: string; code: string; label: string; labelAr: string; labelEn: string }[] {
+  return COUNTRY_CODES.map((c) => ({ value: c, code: c, label: countryName(c, locale), labelAr: countryName(c, "ar"), labelEn: countryName(c, "en") }));
+}
+
+/** Combobox options for IANA time zones; searchable by region or city with spaces or underscores ("new york"). */
+export function timeZoneOptions(): { value: string; label: string; searchText: string }[] {
+  return timeZones().map((z) => ({ value: z, label: z, searchText: z.replace(/[_/]/g, " ") }));
+}

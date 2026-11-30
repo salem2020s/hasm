@@ -177,7 +177,7 @@ public sealed partial class PermissionCatalog
         // Cash transfers (Phase 3.14 slice S3a, docs/PHASE-3.14.md sections 5b and 6, D-211 Q7, D-269): BRANCH-scoped (a transfer belongs to the one branch of its two accounts). Only the actions that have a route: view, create, update,
         // submit and cancel; approve and reverse arrive with the slice that implements them (S3b, behind the D-214 review gate). In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A).
         new("company.cashtransfers", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Cancel]),
-        // Purchasing (Phase 3.15 slice S1, docs/PHASE-3.15.md section 6, D-279): BRANCH-scoped (a purchase document belongs to its branch). Only the actions that have a service in S1: view the purchase details of a document and update them
+        // Purchasing (Phase 3.15 slice S1, docs/PHASE-3.15.md section 6, D-280): BRANCH-scoped (a purchase document belongs to its branch). Only the actions that have a service in S1: view the purchase details of a document and update them
         // (header and entered prices); create, submit, approve, cancel and close arrive with the slices that implement them (a code without a route is not created early). Entering or overriding a price is its OWN privileged
         // resource (company.purchasing.pricing). In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A): the plan's inert condition, nobody can obtain these codes today.
         new("company.purchasing", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Update]),

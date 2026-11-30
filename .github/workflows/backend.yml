@@ -180,7 +180,7 @@ jobs:
           --logger "trx;LogFileName=pg-integration.trx"
           --results-directory "$RUNNER_TEMP/trx"
 
-      - name: Verify all 2038 PostgreSQL tests executed and passed (none skipped)
+      - name: Verify all 2042 PostgreSQL tests executed and passed (none skipped)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -205,7 +205,7 @@ jobs:
                 # Phase 3.13 slice S3d separate mode outbound (no migration, no route; the delivery effect is registered by the TEST composition only, production registers none): the delivery effect, its atomic refusals, the link-time refusal of a double execution, concurrent delivery approvals (the pre-approval delivery-versus-invoice race is NOT built, D-272) and the lock order of the delivery path.
                 "CommercialSeparateOutboundTests": 9, "CommercialSeparateOutboundAtomicityTests": 12, "CommercialDeliveryConcurrencyTests": 4, "CommercialDeliveryLockOrderTests": 2,
                 "CommercialDocumentCloserPresetTests": 1, "CommercialDocumentCloserToolTests": 1, "CommercialDocumentCloserMigrationTests": 1,
-                "LoginTests": 7, "SessionTests": 11, "BruteForceProtectionTests": 11, "AuthApiTests": 27,
+                "LoginTests": 7, "SessionTests": 11, "BruteForceProtectionTests": 11, "AuthApiTests": 28,
                 "AccessMigrationTests": 4, "MembershipTests": 8, "RoleTests": 5, "AssignmentAndScopeTests": 8,
                 "AccessRevocationTests": 5, "AccessAuditTests": 2, "OfflineAdministrationTests": 3,
                 "ConcurrentAccessChangeTests": 5, "AccessApiTests": 18,
@@ -244,7 +244,7 @@ jobs:
                 "ApprovalPolicyTests": 4, "ApprovalDecisionTests": 5, "ApprovalDatabaseGuardTests": 3, "ApprovalAccessTests": 2,
                 # slice S5 journal and posting engine (company migration 0008, system migration 0011); slice S6 ledger reports.
                 "JournalLifecycleTests": 9, "JournalPeriodTests": 2, "JournalMultiCurrencyTests": 5, "JournalAllocationTests": 4, "JournalApprovalTests": 7,
-                "JournalReversalTests": 4, "JournalDatabaseInvariantTests": 5, "JournalProbeTests": 3, "JournalAccessTests": 9, "JournalAuditIntegrityTests": 1, "LedgerReportTests": 9,
+                "JournalReversalTests": 4, "JournalDatabaseInvariantTests": 5, "JournalProbeTests": 6, "JournalAccessTests": 9, "JournalAuditIntegrityTests": 1, "LedgerReportTests": 9,
                 # Phase 3.2C (company migration 0009, system migration 0012): slice S1 cost-center accounting policies and cost-center-scoped access.
                 "CostCenterPolicyTests": 8, "CostCenterScopeTests": 5,
                 # slice S2 risk-based and ordered approval policies; slice S3 fiscal-year closing and opening balances.
