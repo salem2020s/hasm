@@ -5,7 +5,7 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { execFileSync } = require("child_process");
+const { execFileSync, spawnSync } = require("child_process");
 const guard = require("../ci-guard.js");
 const head = require("../verify-head.js");
 const docs = require("../check-docs.js");
@@ -13,7 +13,11 @@ const docs = require("../check-docs.js");
 // Every temporary directory this file creates is registered here and removed by after(), so cleanup also runs when an assertion throws.
 const madeDirs = [];
 const mkTmp = prefix => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); madeDirs.push(d); return d; };
-const cleanupTmp = () => { for (const d of madeDirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); };
+const cleanupTmp = () => {
+  const errors = [];
+  for (const d of madeDirs.splice(0)) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { errors.push(`${d}: ${e.message}`); } }
+  if (errors.length) throw new Error(`temp directory cleanup failed: ${errors.join("; ")}`);
+};
 test.after(cleanupTmp);
 const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" });
 const write = (root, f, t) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), t); };
@@ -137,14 +141,26 @@ test("documentation check: a manifest that drifts from the workflow path filters
   assert.ok(docs.check(tmp).some(x => /paths of backend-build-test differ/.test(x)), docs.check(tmp).join("\n"));
 });
 
-test("temp directories: the registry removes every directory it created, including after a failing assertion", () => {
-  const a = mkTmp("hasm-bypass-selftest-"), b = mkTmp("hasm-docs2-selftest-");
-  write(a, "x/y.txt", "1");
-  assert.throws(() => assert.ok(false)); // a failing assertion must not prevent the later cleanup
-  assert.ok(fs.existsSync(a) && fs.existsSync(b));
-  const before = madeDirs.length;
-  cleanupTmp();
-  assert.ok(!fs.existsSync(a) && !fs.existsSync(b));
-  assert.strictEqual(madeDirs.length, 0);
-  assert.ok(before >= 2);
+// Probe: only active inside the child process started by the regression test below. It creates a directory and then fails.
+test("tmp-probe: creates a directory and fails", { skip: process.env.HASM_TMP_PROBE !== "fail" }, () => {
+  mkTmp("hasm-docs2-probe-");
+  assert.fail("forced failure (child process only)");
+});
+test("temp directories: the test.after hook removes every directory on a passing and on a failing run", { skip: !!process.env.HASM_TMP_PROBE || !!process.env.HASM_TMP_CHILD }, () => {
+  const run = (pattern, probe) => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-tmpchild-"));
+    try {
+      const env = { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp, HASM_TMP_CHILD: "1" };
+      delete env.NODE_TEST_CONTEXT; // otherwise the child behaves as a reporter-less subprocess and always exits 0
+      if (probe) env.HASM_TMP_PROBE = probe; else delete env.HASM_TMP_PROBE;
+      const r = spawnSync(process.execPath, ["--test", "--test-name-pattern", pattern, __filename], { env, encoding: "utf8" });
+      return { status: r.status, left: fs.readdirSync(tmp), out: r.stdout + r.stderr };
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  };
+  const ok = run("weakeners: a second occurrence", null);   // a real test that creates a directory, passing
+  assert.strictEqual(ok.status, 0, ok.out);
+  assert.deepStrictEqual(ok.left, [], "passing run left directories behind");
+  const bad = run("tmp-probe", "fail");                      // a test that creates a directory, then fails
+  assert.notStrictEqual(bad.status, 0, "the forced failure must fail the child");
+  assert.deepStrictEqual(bad.left, [], "failing run left directories behind");
 });
