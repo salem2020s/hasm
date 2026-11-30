@@ -107,7 +107,8 @@ function Protect-Directory([string]$Path) {
     # QA-01: only the current user, SYSTEM (S-1-5-18) and Administrators (S-1-5-32-544), plus the optional service account. Inherited grants (e.g. Authenticated Users: modify from the parent) are removed.
     $grants = @("${me}:(OI)(CI)F", '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F')
     if ($ServiceAccount) { $grants += "${ServiceAccount}:(OI)(CI)M" }
-    & icacls.exe $Path /inheritance:r /grant:r @grants | Out-Null
+    # explicit (non-inherited) grants to broad groups survive /inheritance:r, so they are removed by SID as well
+    & icacls.exe $Path /inheritance:r /remove:g '*S-1-1-0' '*S-1-5-11' '*S-1-5-32-545' '*S-1-5-32-546' /grant:r @grants | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail "could not restrict access to $Path (icacls exit $LASTEXITCODE)." }
     Assert-DirectoryHardened $Path
   }
