@@ -1,0 +1,89 @@
+import { ApiError, type ApiClient } from "@hasm/api-client";
+import { PREFERENCE_KEYS, isPreferenceSync, useI18n, usePreferenceStore, type Locale, type PreferenceTransport } from "@hasm/ui";
+import { useEffect, useRef, useState } from "react";
+import { useAuth } from "./auth";
+
+/** The shared api client as the preference store's transport (Web: cookie + CSRF header, Desktop: bearer token; both through the one api client). 404 on a single read is "no row". */
+export function preferenceTransport(api: ApiClient): PreferenceTransport {
+  return {
+    list: () => api.listPreferences(),
+    get: async (key, screen) => {
+      try { return await api.getPreference(key, screen); }
+      catch (e) { if (e instanceof ApiError && e.status === 404) return null; throw e; }
+    },
+    put: (key, screen, value, revision) => api.putPreference(key, screen, value, revision),
+    remove: (key, screen, revision) => api.deletePreference(key, screen, revision),
+  };
+}
+
+const DEVICE_LOCALE_KEY = "hasm.locale";
+const asLocale = (v: unknown): Locale | undefined => (v === "ar" || v === "en" ? v : undefined);
+function deviceLocale(): Locale | undefined { try { return asLocale(localStorage.getItem(DEVICE_LOCALE_KEY)); } catch { return undefined; } }
+
+/**
+ * W1-S6: connects the signed-in user to the server-backed preference store and applies the language rules of plan 2.2a.
+ * Renders nothing. Without a server-backed store (tests, a local-only store) it does nothing at all.
+ *
+ * Language precedence: the user's saved preference (server), then the company default language (existing company setting; only read with `company.settings.view`),
+ * then the installer's initial default (the provider default). The device key `hasm.locale` is imported ONCE as the user's preference when the server has none
+ * (and the key exists, i.e. the user ever chose a language on this device). Switching the language is immediate and local; it is saved in the background.
+ */
+export function PreferenceSync() {
+  const store = usePreferenceStore();
+  const sync = isPreferenceSync(store) ? store : undefined;
+  const auth = useAuth();
+  const { locale, setLocale } = useI18n();
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const live = useRef({ locale, setLocale, api: auth.api, canSettings: auth.can("company.settings.view") });
+  live.current = { locale, setLocale, api: auth.api, canSettings: auth.can("company.settings.view") };
+  /** The language the server (or the rules) already stand for; a different current language is a user choice to save. */
+  const known = useRef<Locale | undefined>(undefined);
+  const userId = auth.phase === "ready" ? auth.user?.id ?? null : null;
+
+  // Load after sign-in / company selection (again after a company change or an enrolment when the first attempt was refused or failed).
+  useEffect(() => {
+    if (!sync || !userId) return;
+    let cancelled = false;
+    void sync.attach(preferenceTransport(live.current.api), userId).then(async () => {
+      if (cancelled || sync.status !== "synced") return;
+      if (known.current === undefined) {
+        const saved = asLocale(sync.get(PREFERENCE_KEYS.language));
+        if (saved) { known.current = saved; if (saved !== live.current.locale) live.current.setLocale(saved); }
+        else if (deviceLocale()) { known.current = deviceLocale(); sync.set(PREFERENCE_KEYS.language, known.current); }   // one-time import of the device key
+        else {
+          known.current = live.current.locale;                                                                         // installer default stays unless the company states one
+          if (live.current.canSettings) {
+            try {
+              const def = asLocale((await live.current.api.getSettings()).settings.defaultLanguage);
+              if (!cancelled && def) { known.current = def; if (def !== live.current.locale) live.current.setLocale(def); }
+            } catch { /* not readable: the installer default stays */ }
+          }
+        }
+      }
+      if (!cancelled) setLoadedFor(userId);
+    });
+    return () => { cancelled = true; };
+  }, [sync, userId, auth.companyId]);
+
+  // Sign-out / session end: forget the user (server rows and the device language key are untouched; the cache itself is cleared by the session provider).
+  useEffect(() => { if (!userId) { known.current = undefined; setLoadedFor(null); } }, [userId]);
+
+  // A language chosen by the user is saved (debounced by the store); a language the rules applied is not.
+  useEffect(() => {
+    if (!sync || !userId || loadedFor !== userId || known.current === undefined || known.current === locale) return;
+    known.current = locale;
+    sync.set(PREFERENCE_KEYS.language, locale);
+  }, [sync, userId, loadedFor, locale]);
+
+  // Closing the window or hiding the page sends what is pending (best effort).
+  useEffect(() => {
+    if (!sync) return;
+    const flush = () => { void sync.flush(); };
+    const hidden = () => { if (document.visibilityState === "hidden") flush(); };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", hidden);
+    return () => { window.removeEventListener("pagehide", flush); document.removeEventListener("visibilitychange", hidden); };
+  }, [sync]);
+
+  return null;
+}

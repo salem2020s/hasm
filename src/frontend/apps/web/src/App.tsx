@@ -8,6 +8,7 @@ import { AuthProvider, createSessionBridge, useAuth, type SessionBridge } from "
 import { Banner, Loading } from "./components";
 import { apiBaseUrl } from "./config";
 import { isTauri } from "./platform";
+import { PreferenceSync } from "./PreferenceSync";
 import { ReauthDialog } from "./reauth";
 import { StepUpHost, createStepUpBridge, type StepUpBridge } from "./stepUp";
 import { SecurityPage } from "./pages/Security";
@@ -343,6 +344,7 @@ export function App({ client, bridge, stepUpBridge, gate }: { client?: ApiClient
   return (
     <AuthProvider api={own.api} bridge={own.bridge} gate={gate}>
       <SkipLink />
+      <PreferenceSync />
       <UnsavedProvider><Gate /></UnsavedProvider>
       <StepUpHost bridge={own.step} />
     </AuthProvider>

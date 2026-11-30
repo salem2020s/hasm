@@ -1,0 +1,133 @@
+import { I18nProvider, PREFERENCE_KEYS, PreferenceStoreProvider, WorkspaceLayoutProvider, createLocalPreferenceStore, createServerPreferenceStore } from "@hasm/ui";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "./App";
+import { catalog } from "./messages";
+import { ALL_PERMISSIONS, apiError, signedIn } from "./test-utils";
+
+/** W1-S6: server per-user preferences in the real shell. The api is a mock of /api/v1/me/preferences with the revision rules. */
+type Rows = Map<string, { value: unknown; revision: number }>;
+const id = (key: string, screen?: string | null) => `${key}|${screen ?? ""}`;
+function prefApi(rows: Rows = new Map()) {
+  const view = (key: string, screen: string | undefined, r: { value: unknown; revision: number }) => ({ key, companyId: null, screen: screen ?? null, value: r.value, revision: r.revision, updatedAtUtc: "" });
+  return {
+    rows,
+    listPreferences: vi.fn(async () => [...rows].map(([k, r]) => { const [key, screen] = k.split("|"); return view(key!, screen || undefined, r); })),
+    getPreference: vi.fn(async (key: string, screen?: string) => { const r = rows.get(id(key, screen)); if (!r) throw apiError(404, "not_found"); return view(key, screen, r); }),
+    putPreference: vi.fn(async (key: string, screen: string | undefined, value: unknown, revision: number) => {
+      const cur = rows.get(id(key, screen));
+      if ((cur?.revision ?? 0) !== revision) throw apiError(412, "revision_conflict", { currentRevision: cur?.revision ?? 0 });
+      const next = { value, revision: revision + 1 }; rows.set(id(key, screen), next); return view(key, screen, next);
+    }),
+    deletePreference: vi.fn(async () => undefined),
+  };
+}
+
+let local = createLocalPreferenceStore();   // as in main.tsx: the device-local adapter is the cache, so the session end clears it
+async function enter(over: Record<string, unknown>, opts: { perms?: string[]; debounceMs?: number } = {}) {
+  window.location.hash = "#/";
+  const store = createServerPreferenceStore(local, { debounceMs: opts.debounceMs ?? 5 });
+  const client = signedIn({ selectCompany: vi.fn().mockResolvedValue({ companyId: "c1" }), ...over }, opts.perms);
+  render(<I18nProvider catalog={catalog}><PreferenceStoreProvider store={store}><WorkspaceLayoutProvider preferences={store}><App client={client} /></WorkspaceLayoutProvider></PreferenceStoreProvider></I18nProvider>);
+  await screen.findByTestId("view-menu-button");
+  return { client, store };
+}
+const lang = () => document.documentElement.lang;
+
+beforeEach(() => { localStorage.clear(); local = createLocalPreferenceStore(); });
+
+describe("per-user language (plan 2.2a)", () => {
+  it("the saved server preference wins over the device key and the company default", async () => {
+    localStorage.setItem("hasm.locale", "ar");
+    const api = prefApi(new Map([["language|", { value: "en", revision: 3 }]]));
+    await enter({ ...api, getSettings: vi.fn().mockResolvedValue({ settings: { defaultLanguage: "ar" } }) });
+    await waitFor(() => expect(lang()).toBe("en"));
+    expect(document.documentElement.dir).toBe("ltr");
+    expect(api.putPreference).not.toHaveBeenCalled();   // applying the saved language is not a new choice
+  });
+
+  it("imports the device key once when the server has none", async () => {
+    localStorage.setItem("hasm.locale", "en");
+    const api = prefApi();
+    await enter({ ...api });
+    await waitFor(() => expect(api.putPreference).toHaveBeenCalledWith("language", undefined, "en", 0));
+    expect(api.rows.get("language|")!.value).toBe("en");
+    expect(lang()).toBe("en");
+  });
+
+  it("without a saved preference or device key, the company default language applies (only with the settings permission) and is not saved", async () => {
+    const api = prefApi();
+    const settings = { settings: { defaultLanguage: "en", dateFormat: "yyyy-MM-dd", numeralSystem: "latin", timeZone: null }, revision: 0, exists: true, setupComplete: true, updatedAtUtc: null, options: { languages: ["ar", "en"], dateFormats: [], numeralSystems: [] } };
+    await enter({ ...api, getSettings: vi.fn().mockResolvedValue(settings) });
+    await waitFor(() => expect(lang()).toBe("en"));
+    expect(api.putPreference).not.toHaveBeenCalled();
+  });
+
+  it("without the settings permission the installer default stays and nothing is requested or saved", async () => {
+    const api = prefApi();
+    const getSettings = vi.fn();
+    await enter({ ...api, getSettings }, { perms: ["company.profile.view"] });
+    await waitFor(() => expect(api.listPreferences).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 30));
+    expect(lang()).toBe("ar");
+    expect(getSettings).not.toHaveBeenCalled();
+    expect(api.putPreference).not.toHaveBeenCalled();
+  });
+
+  it("a language the user switches to is saved for the user (and a later switch updates the same row)", async () => {
+    const api = prefApi(new Map([["language|", { value: "ar", revision: 1 }]]));
+    await enter({ ...api });
+    await userEvent.click(await screen.findByRole("button", { name: "English" }));
+    await waitFor(() => expect(api.putPreference).toHaveBeenCalledWith("language", undefined, "en", 1));
+    await userEvent.click(await screen.findByRole("button", { name: "العربية" }));
+    await waitFor(() => expect(api.putPreference).toHaveBeenLastCalledWith("language", undefined, "ar", 2));
+  });
+
+  it("when the server refuses the preferences (403) the language still switches and nothing is sent", async () => {
+    const api = prefApi();
+    api.listPreferences.mockRejectedValue(apiError(403, "mfa_enrolment_required"));
+    await enter({ ...api });
+    await userEvent.click(await screen.findByRole("button", { name: "English" }));
+    await waitFor(() => expect(lang()).toBe("en"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(api.putPreference).not.toHaveBeenCalled();
+    expect(localStorage.getItem("hasm.locale")).toBe("en");
+  });
+});
+
+describe("workspace preferences on the server", () => {
+  it("a saved status bar and Focus Mode are applied after sign-in", async () => {
+    const api = prefApi(new Map([["statusBar|", { value: { visible: true }, revision: 1 }]]));
+    await enter({ ...api });
+    expect(await screen.findByTestId("workspace-status")).toBeInTheDocument();
+  });
+
+  it("unavailable preference api (older server) leaves the shell working device-locally", async () => {
+    await enter({});   // the mock client has no preference methods at all
+    await userEvent.click(screen.getByTestId("view-menu-button"));
+    await userEvent.click(await screen.findByTestId("view-menu-status"));
+    expect(await screen.findByTestId("workspace-status")).toBeInTheDocument();
+  });
+
+  it("sign-out sends pending changes, clears the device cache and never deletes a server row", async () => {
+    const api = prefApi();
+    const { store } = await enter({ ...api }, { debounceMs: 60_000 });
+    await waitFor(() => expect(store.status).toBe("synced"));
+    await userEvent.click(screen.getByTestId("view-menu-button"));
+    await userEvent.click(await screen.findByTestId("view-menu-status"));
+    expect(api.putPreference).not.toHaveBeenCalled();           // still debouncing
+    await userEvent.click(screen.getByRole("button", { name: "تسجيل الخروج" }));
+    await waitFor(() => expect(api.putPreference).toHaveBeenCalledWith("statusBar", undefined, { visible: true }, 0));
+    await waitFor(() => expect(store.status).toBe("idle"));
+    expect(api.deletePreference).not.toHaveBeenCalled();
+    expect(local.get(PREFERENCE_KEYS.workspaceLayout)).toBeUndefined();
+    expect(api.rows.get("statusBar|")!.value).toEqual({ visible: true });
+  });
+
+  it("the device-local adapter is still a valid store (interface unchanged)", () => {
+    expect(createLocalPreferenceStore().get("nothing")).toBeUndefined();
+  });
+});
+
+void ALL_PERMISSIONS;

@@ -12,6 +12,13 @@ export interface PreferenceStore {
   /** Stores a JSON-serializable value. Best effort; never throws. */
   set(key: string, value: unknown): void;
   remove(key: string): void;
+  /**
+   * Optional (server-backed store, W1-S6): `listener` is called after VALUES CHANGED FROM OUTSIDE this component (the server answer after sign-in replaced local ones), so a mounted
+   * consumer can read again. Not called for the consumer's own `set`/`remove`. Returns the unsubscribe function.
+   */
+  subscribe?(listener: () => void): () => void;
+  /** Optional (server-backed store): the optional (hideable) column keys of a screen, so a hidden-columns choice can be stored as the visible set the server schema expects. */
+  hintColumns?(screen: string, optional: readonly string[]): void;
 }
 
 /** Known keys. A key belongs to exactly one consumer. */
@@ -20,7 +27,12 @@ export const PREFERENCE_KEYS = {
   workspaceFocus: "workspace.focus",
   /** Which panels share the secondary region (Learning Mode, Information panel): `{ learning, info }` booleans (W2-S2). */
   workspacePanels: "workspace.panels",
+  /** The signed-in user's saved interface language (W1-S6): a local cache of the server preference `language`; the device key `hasm.locale` of the login screen is separate. */
+  language: "user.language",
 } as const;
+
+/** Local marker: the user the cached values belong to (W1-S6). A different user signing in on the same device profile never inherits the cache. */
+export const PREFERENCE_OWNER_KEY = "__owner";
 
 export function createMemoryPreferenceStore(initial: Record<string, unknown> = {}): PreferenceStore & { snapshot(): Record<string, unknown> } {
   const m = new Map<string, unknown>(Object.entries(initial));
@@ -42,8 +54,9 @@ export function createLocalPreferenceStore(prefix = "hasm.pref.v1."): Preference
   };
 }
 
-/** Removes the interim workspace preference keys (layout flags, Focus Mode) from a store; used at sign-out so a shared device profile does not carry them to the next user. Other keys (UI language) are untouched. */
+/** Removes the cached workspace preference keys (layout flags, Focus Mode, view choices, cached language) from a DEVICE-LOCAL store only (never from the server store: that would delete the user's server rows); used at sign-out so a shared device profile does not carry them to the next user. Other keys (UI language) are untouched. */
 export function clearWorkspacePreferences(store: PreferenceStore): void {
   for (const k of Object.values(PREFERENCE_KEYS)) store.remove(k);
   for (const k of VIEW_PREFERENCE_KEYS) store.remove(k); // collapsed filters and hidden columns (W1-S3)
+  store.remove(PREFERENCE_OWNER_KEY);
 }

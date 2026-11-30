@@ -105,6 +105,13 @@ export function WorkspaceLayoutProvider({ storage, preferences, children }: { st
     try { return sanitize(layoutStorage?.load()); } catch { return defaultWorkspaceLayout(); }
   });
   const [focusMode, setFocus] = useState<boolean>(() => { try { return preferences?.get(PREFERENCE_KEYS.workspaceFocus) === true; } catch { return false; } });
+  // Values that changed from outside (the server answer after sign-in, W1-S6) are read again; a drag in progress is never interrupted.
+  useEffect(() => preferences?.subscribe?.(() => {
+    try {
+      if (!resizing.current) { const next = sanitize(storageRef.current?.load()); setLayout((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next)); }
+      setFocus(preferences.get(PREFERENCE_KEYS.workspaceFocus) === true);
+    } catch { /* best effort */ }
+  }), [preferences]);
   const focusRef = useRef(focusMode);
   focusRef.current = focusMode;
   const preferencesRef = useRef(preferences);
