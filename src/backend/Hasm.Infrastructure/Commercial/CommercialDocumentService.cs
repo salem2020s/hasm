@@ -560,6 +560,8 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             if (!check.Allowed) throw new Abort(ConfigStatus.Conflict, check.Reason!);
             var quote = await QuoteDocumentAsync(work, cur, ct);
             if (quote.Fingerprint != cur.Fingerprint) throw new Abort(ConfigStatus.Conflict, "pricing_changed");   // the server prices the document again: any difference since the submit is refused
+            // 3.13-S3h (D-304): a document with a physical role or stored sources takes the rest of the approval lock order here (source documents, every line involved, the effect's pre-lock phase) and re-validates its sources under those locks
+            var hasSources = await LockExecutionAsync(work, cur, ct);
             // approval POLICY (S5a, D-140/D-141): when a policy governs the sealed total the plan has ordered stages and this call is ONE decision for the first open stage; the document becomes approved only when the
             // plan of this revision is satisfied. With no matching policy the plan is empty and the single independent approval above stays as it was (S1b).
             var plan = await PlanAsync(work.Connection, work.Transaction, cur.Id, cur.DocType, cur.Revision, ct);
@@ -594,6 +596,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
                 await upd.ExecuteNonQueryAsync(ct);
             }
             await AppendEventAsync(work, cur.Id, CommercialEventKind.Approved, CommercialStatus.Submitted, CommercialStatus.Approved, cur.Revision + 1, actor, null, CommercialAuditEvents.Approved, $"commercial document approved r{cur.Revision + 1} number={number}", ct);
+            if (hasSources) await CreateLinksFromSourcesAsync(work, cur, actor, ct);   // 3.13-S3h: the sources become links, in this transaction, after the status update and before the effect (the 0045 guards judge them at insert)
             // 3.13-S3c, the ONE call site of the physical track: only a type registered WITH a physical effect (production registers none, so this line is never reached there). The effect runs in THIS transaction
             // after the document is approved (the S3b guard needs the approved status), and a refusal or an exception aborts the whole approval: no approval, number, stock, cost or event survives.
             if (physical?.EffectOf(cur.DocType) is { } effect)
@@ -601,26 +604,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
                 var applied = await effect.ApplyAsync(work, cur, actor, ct);
                 if (!applied.IsOk) throw new Abort(applied.Code == "stock_authority_missing" ? ConfigStatus.Forbidden : ConfigStatus.Conflict, applied.Code ?? "physical_effect_refused");
             }
-        }, ct, physical is { PhysicalTypes.Count: > 0 } ? work => LockBranchFirstForPhysicalTypeAsync(work, id, ct) : null);
-
-    /// <summary>
-    /// Lock order of a document type WITH a physical effect (docs/PHASE-3.13.md "Lock order"): the company's branch advisory lock FIRST (the lock every stock posting and branch change takes first), THEN the commercial row lock,
-    /// then the stock document and position rows, the audit stream last. The type is read WITHOUT a lock (a document's type never changes). A type without a physical effect takes no advisory lock here and keeps its order.
-    /// </summary>
-    private async Task LockBranchFirstForPhysicalTypeAsync(CompanyAuditedWork work, Guid id, CancellationToken ct)
-    {
-        string? type;
-        await using (var q = new NpgsqlCommand($"SELECT {CD.DocType} FROM {CD.Table} WHERE {CD.Id} = @id", work.Connection, work.Transaction))
-        {
-            q.Parameters.AddWithValue("id", id);
-            type = await q.ExecuteScalarAsync(ct) as string;
-        }
-        if (type is null || !physical!.HasPhysicalEffect(type)) return;
-        await using var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", work.Connection, work.Transaction);
-        lk.Parameters.AddWithValue("a", CompanyBranchService.LockKey1);
-        lk.Parameters.AddWithValue("b", CompanyBranchService.LockKey2);
-        await lk.ExecuteNonQueryAsync(ct);
-    }
+        }, ct, work => LockBranchFirstAsync(work, id, ct));
 
     /// <summary>
     /// Submitted to rejected with a mandatory reason; the submitter's independence rule is the same as for approval. When a policy governs the revision, the rejection is a decision on the FIRST OPEN stage: a stage
@@ -664,5 +648,5 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
     }
 
     /// <summary>Whether a physical (stock) or accounting effect exists for the document. Slice S1b has none; the physical and accounting tracks (S3, S4) replace this with their facts, so a cancel can never undo an effect.</summary>
-    private static Task<bool> HasEffectsAsync(CompanyAuditedWork work, CommercialDocumentView cur, CancellationToken ct) => Task.FromResult(false);
+    private static Task<bool> HasEffectsAsync(CompanyAuditedWork work, CommercialDocumentView cur, CancellationToken ct) => PhysicalEventReader.HasEventAsync(work, cur.Id, ct);   // S3h: true when a physical event exists (service mirror of the 0044 guard)
 }
