@@ -1,5 +1,5 @@
 import { ApiError, type Account, type AccountCurrencyPolicy, type AccountNature, type AccountsResponse, type AccountType } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { Combobox, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
@@ -474,10 +474,9 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
             {isNew ? (
               <Field id="ac-parent" label={t("accounts.parent")} error={errors.parentId} hint={t("accounts.parent_hint")}>
                 {(aria) => (
-                  <select {...aria} name="parentId" value={f.parentId} onChange={(e) => set("parentId", e.target.value)} disabled={!canEdit}>
-                    <option value="">{t("accounts.parent_none")}</option>
-                    {parentOptions.map((a) => <option key={a.id} value={a.id}>{parentLabel(a)}</option>)}
-                  </select>
+                  <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={f.parentId} clearable disabled={!canEdit}
+                    options={parentOptions.map((a) => ({ value: a.id, code: a.code, label: accountName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn }))}
+                    placeholder={t("accounts.parent_none")} onChange={(v) => set("parentId", v)} />
                 )}
               </Field>
             ) : (
@@ -590,10 +589,8 @@ function MoveDialog({ account, accounts, onCancel, onConfirm }: { account: Accou
         <p id="confirm-message">{t("accounts.move_message")}</p>
         <Field id="mv-parent" label={t("accounts.parent")}>
           {(aria) => (
-            <select {...aria} value={parentId} onChange={(e) => setParentId(e.target.value)}>
-              <option value="">{t("accounts.parent_none")}</option>
-              {options.map((a) => <option key={a.id} value={a.id}>{a.code} — {accountName(a, locale)}</option>)}
-            </select>
+            <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={parentId} onChange={setParentId} clearable placeholder={t("accounts.parent_none")}
+              options={options.map((a) => ({ value: a.id, code: a.code, label: accountName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn }))} />
           )}
         </Field>
         <div className="actions">

@@ -1,5 +1,5 @@
 import { ApiError, type CurrenciesResponse, type CurrencyReference, type EntitlementsResponse } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { Combobox, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
@@ -70,6 +70,8 @@ export function CurrenciesPage() {
   }
 
   const enabledCodes = new Set(data.currencies.map((c) => c.code));
+  // QA-08: type a code ("USD") or a name in either language; the label shows the localized name, the code is searchable
+  const currencyOptions = (list: CurrencyReference[]) => list.map((c) => ({ value: c.code, code: c.code, label: currencyName(c.code, c.nameEn, locale), labelAr: currencyName(c.code, c.nameEn, "ar"), labelEn: c.nameEn }));
   const candidates = reference.filter((c) => !enabledCodes.has(c.code) || !data.currencies.find((x) => x.code === c.code)?.enabled);
 
   return (
@@ -116,10 +118,9 @@ export function CurrenciesPage() {
             <div className="inline-form">
               <Field id="c-base" label={data.baseCurrencySelected ? t("currencies.change_base_to") : t("currencies.choose_base")}>
                 {(aria) => (
-                  <select {...aria} value={baseChoice} onChange={(e) => setBaseChoice(e.target.value)}>
-                    <option value="">{data.baseCurrencySelected ? t("currencies.change_placeholder") : t("form.select")}</option>
-                    {reference.filter((c) => c.code !== data.baseCurrency).map((c) => <option key={c.code} value={c.code}>{nameOf(c.code, c.nameEn)}</option>)}
-                  </select>
+                  <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={baseChoice} onChange={setBaseChoice} clearable
+                    options={currencyOptions(reference.filter((c) => c.code !== data.baseCurrency))}
+                    placeholder={data.baseCurrencySelected ? t("currencies.change_placeholder") : t("form.select")} />
                 )}
               </Field>
               <button type="button" className={data.baseCurrencySelected ? "" : "primary"} disabled={!baseChoice || busy} onClick={requestBase}>
@@ -159,10 +160,8 @@ export function CurrenciesPage() {
         <div className="inline-form">
           <Field id="c-extra" label={t("currencies.add")}>
             {(aria) => (
-              <select {...aria} value={extraChoice} onChange={(e) => setExtraChoice(e.target.value)}>
-                <option value="">{t("form.select")}</option>
-                {candidates.map((c) => <option key={c.code} value={c.code}>{nameOf(c.code, c.nameEn)}</option>)}
-              </select>
+              <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={extraChoice} onChange={setExtraChoice} clearable
+                options={currencyOptions(candidates)} placeholder={t("form.select")} />
             )}
           </Field>
           <button type="button" disabled={!extraChoice || busy} onClick={() => void apply({ code: extraChoice, enabled: true, isBase: false, revision: revisionOf(extraChoice), kind: "base" })}>{t("currencies.enable")}</button>

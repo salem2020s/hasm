@@ -219,8 +219,11 @@ describe("chart of accounts screen: create and edit", () => {
     expect(screen.getByLabelText("طبيعة الرصيد")).toHaveValue("debit");
     expect(screen.getByLabelText("القائمة المالية")).toHaveValue("الميزانية العمومية");
     const parent = screen.getByLabelText("الحساب الرئيسي");
-    expect(parent).toHaveValue("a2");
-    expect(within(parent).queryByRole("option", { name: /1101/ })).not.toBeInTheDocument();                                       // a postable leaf cannot be a parent
+    expect(parent).toHaveValue("11 — الأصول المتداولة");
+    await userEvent.click(parent);
+    const parentList = screen.getByRole("listbox", { name: "" });
+    expect(within(parentList).getAllByRole("option").map((o) => o.textContent)).toEqual(["1الأصول", "11الأصول المتداولة"]);       // only active groups: a postable leaf or an inactive account cannot be a parent
+    await userEvent.keyboard("{Escape}");
     await userEvent.type(screen.getByLabelText("الاسم بالإنجليزية"), "Receivables");
     await userEvent.click(screen.getByRole("button", { name: "حفظ الحساب" }));
     await waitFor(() => expect(createAccount).toHaveBeenCalled());
@@ -350,10 +353,9 @@ describe("chart of accounts screen: controlled code and tree changes", () => {
     await userEvent.click(screen.getByRole("button", { name: "نقل" }));
     const dialog = screen.getByRole("dialog");
     const select = within(dialog).getByLabelText("الحساب الرئيسي");
-    expect(within(select).queryByRole("option", { name: /^2 —/ })).not.toBeInTheDocument();                                     // another type
-    expect(within(select).queryByRole("option", { name: /^11 —/ })).not.toBeInTheDocument();                                    // itself
-    expect(within(select).queryByRole("option", { name: /^1101 —/ })).not.toBeInTheDocument();                                  // a non-group
-    await userEvent.selectOptions(select, "");                                                                                  // to the top level
+    await userEvent.click(select);
+    expect(within(dialog).getAllByRole("option").map((o) => o.textContent)).toEqual(["1الأصول"]);                               // not another type (2), not itself (11), not a non-group (1101)
+    await userEvent.click(within(dialog).getByRole("button", { name: "مسح الاختيار" }));                                         // to the top level
     await userEvent.click(within(dialog).getByRole("button", { name: "نقل الحساب" }));
     await waitFor(() => expect(moveAccount).toHaveBeenCalledWith("a2", null, 1));
   });

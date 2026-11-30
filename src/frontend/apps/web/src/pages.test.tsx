@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { apiError, renderApp, signedIn } from "./test-utils";
+import { apiError, chooseOption, renderApp, signedIn } from "./test-utils";
 
 const go = async (hash: string) => {
   await screen.findByTestId("company-name");
@@ -34,7 +34,7 @@ describe("company profile screen", () => {
     renderApp(client);
     await go("#/company/profile");
     await userEvent.type(await screen.findByLabelText("الاسم بالعربية"), "شركة الأمل");
-    await userEvent.selectOptions(screen.getByLabelText(/الدولة/), "SA");
+    await chooseOption(screen.getByLabelText(/الدولة/), "SA");
     await userEvent.type(screen.getByLabelText("رقم السجل التجاري"), "CR-1/2");
     await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
     await waitFor(() => expect(putProfile).toHaveBeenCalled());
@@ -42,6 +42,20 @@ describe("company profile screen", () => {
     expect(revision).toBe(0);
     expect(body).toMatchObject({ nameAr: "شركة الأمل", nameEn: null, countryCode: "SA", commercialRegistrationNo: "CR-1/2" });
     expect(await screen.findByTestId("saved")).toBeInTheDocument();
+  });
+
+  it("finds a country by Arabic name or code and never keeps typed text that is not a country (QA-08)", async () => {
+    renderApp(signedIn({ putProfile: vi.fn() }));
+    await go("#/company/profile");
+    const country = await screen.findByLabelText(/الدولة/);
+    await chooseOption(country, "السعودية");
+    expect(country).toHaveValue("SA — المملكة العربية السعودية");
+    await userEvent.click(country);
+    await userEvent.keyboard("Atlantis");
+    await userEvent.tab();
+    expect(country).toHaveValue("SA — المملكة العربية السعودية");               // free text was discarded, the last valid choice stays
+    await chooseOption(country, "EG");
+    expect(country).toHaveValue("EG — مصر");
   });
 
   it("warns when the display-name projection is pending and offers a retry", async () => {
@@ -53,7 +67,7 @@ describe("company profile screen", () => {
     renderApp(client);
     await go("#/company/profile");
     await userEvent.type(await screen.findByLabelText("الاسم بالعربية"), "x");
-    await userEvent.selectOptions(screen.getByLabelText(/الدولة/), "SA");
+    await chooseOption(screen.getByLabelText(/الدولة/), "SA");
     await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
     expect(await screen.findByTestId("projection-pending")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "إعادة مزامنة الاسم" }));
@@ -143,9 +157,9 @@ describe("company settings screen", () => {
     renderApp(signedIn({ getSettings: vi.fn().mockResolvedValue(settings), putSettings }));
     await go("#/company/settings");
     const tz = await screen.findByLabelText("المنطقة الزمنية للأعمال");
-    const other = Array.from((tz as HTMLSelectElement).options).find((o) => o.value && o.value !== "UTC");
-    if (other) {
-      await userEvent.selectOptions(tz, other.value);
+    {
+      await chooseOption(tz, "damascus");                      // type part of the zone name; Enter picks the match
+      expect(tz).toHaveValue("Asia/Damascus");
       await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
       const dialog = await screen.findByRole("dialog");
       expect(putSettings).not.toHaveBeenCalled();
@@ -182,7 +196,7 @@ describe("currencies screen", () => {
     expect(await screen.findByTestId("no-base")).toBeInTheDocument();
     expect(screen.getByTestId("trial-note")).toBeInTheDocument();
     expect(screen.getByTestId("lock-note")).toHaveTextContent("لم تُنفَّذ");
-    await userEvent.selectOptions(screen.getByLabelText("اختر العملة الأساسية"), "SAR");
+    await chooseOption(screen.getByLabelText("اختر العملة الأساسية"), "SAR");
     await userEvent.click(screen.getByRole("button", { name: "تعيين كعملة أساسية" }));
     await waitFor(() => expect(setCurrency).toHaveBeenCalledWith("SAR", { enabled: true, isBase: true }, 0));
     expect(await screen.findByTestId("base-currency")).toHaveTextContent("SAR");
@@ -201,7 +215,7 @@ describe("currencies screen", () => {
     const picker = await screen.findByLabelText("العملة الأساسية الجديدة");
     expect(picker).toHaveValue("");
     expect(screen.getByRole("button", { name: "تغيير العملة الأساسية" })).toBeDisabled();
-    await userEvent.selectOptions(picker, "USD");
+    await chooseOption(picker, "USD");
     await userEvent.click(screen.getByRole("button", { name: "تغيير العملة الأساسية" }));
     expect(setCurrency).not.toHaveBeenCalled();
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "تأكيد" }));
@@ -216,7 +230,7 @@ describe("currencies screen", () => {
     const setCurrency = vi.fn().mockRejectedValue(apiError(403, "entitlement_denied"));
     renderApp(signedIn({ getCurrencies: vi.fn().mockResolvedValue(current), setCurrency }));
     await go("#/company/currencies");
-    await userEvent.selectOptions(await screen.findByLabelText("إضافة عملة"), "USD");
+    await chooseOption(await screen.findByLabelText("إضافة عملة"), "USD");
     await userEvent.click(screen.getByRole("button", { name: "تفعيل" }));
     expect(await screen.findByText(/النسخة التجريبية تسمح بعملة أساسية واحدة فقط/)).toBeInTheDocument();
     expect(screen.getByTestId("base-currency")).toHaveTextContent("SAR"); // unchanged
