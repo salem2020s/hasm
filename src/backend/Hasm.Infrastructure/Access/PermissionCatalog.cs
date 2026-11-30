@@ -177,6 +177,11 @@ public sealed partial class PermissionCatalog
         // Cash transfers (Phase 3.14 slice S3a, docs/PHASE-3.14.md sections 5b and 6, D-211 Q7, D-269): BRANCH-scoped (a transfer belongs to the one branch of its two accounts). Only the actions that have a route: view, create, update,
         // submit and cancel; approve and reverse arrive with the slice that implements them (S3b, behind the D-214 review gate). In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A).
         new("company.cashtransfers", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Cancel]),
+        // Purchasing (Phase 3.15 slice S1, docs/PHASE-3.15.md section 6, D-279): BRANCH-scoped (a purchase document belongs to its branch). Only the actions that have a service in S1: view the purchase details of a document and update them
+        // (header and entered prices); create, submit, approve, cancel and close arrive with the slices that implement them (a code without a route is not created early). Entering or overriding a price is its OWN privileged
+        // resource (company.purchasing.pricing). In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A): the plan's inert condition, nobody can obtain these codes today.
+        new("company.purchasing", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Update]),
+        new("company.purchasing.pricing", ScopeKind.Branch, [PermissionAction.Update]),
     ]);
 
     public static class Codes
@@ -334,6 +339,9 @@ public sealed partial class PermissionCatalog
         public const string CashTransfersUpdate = "company.cashtransfers.update";
         public const string CashTransfersSubmit = "company.cashtransfers.submit";
         public const string CashTransfersCancel = "company.cashtransfers.cancel";
+        public const string PurchasingView = "company.purchasing.view";
+        public const string PurchasingUpdate = "company.purchasing.update";
+        public const string PurchasingPricingUpdate = "company.purchasing.pricing.update";
         public const string RetentionView = "company.attachmentretention.view";
         public const string RetentionConfigure = "company.attachmentretention.configure";
         public const string RetentionHold = "company.attachmentretention.hold";
@@ -399,11 +407,15 @@ public static class PresetRoles
     private static readonly string[] CashTransferCodes =
         [PermissionCatalog.Codes.CashTransfersView, PermissionCatalog.Codes.CashTransfersCreate, PermissionCatalog.Codes.CashTransfersUpdate, PermissionCatalog.Codes.CashTransfersSubmit, PermissionCatalog.Codes.CashTransfersCancel];
 
+    /// <summary>The purchasing permissions (Phase 3.15 slice S1): in the catalog and in NO preset role, like <see cref="CashVoucherCodes"/> (fail-closed: nobody can obtain them today; a purchasing preset needs the paired-trigger pattern and its own review, D-254).</summary>
+    private static readonly string[] PurchasingCodes =
+        [PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.PurchasingUpdate, PermissionCatalog.Codes.PurchasingPricingUpdate];
+
     public static IReadOnlyDictionary<Guid, (string Key, IReadOnlySet<string> Permissions)> Definitions { get; } =
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
         {
             // The approval of exceptional reopenings is deliberately outside this preset (segregation of duties); it belongs to Fiscal Approver.
-            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
+            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
             [AccessManagerId] = ("access-manager", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.MembersCreate, PermissionCatalog.Codes.MembersDelete,
