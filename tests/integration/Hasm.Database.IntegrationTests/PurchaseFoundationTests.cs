@@ -213,7 +213,7 @@ public class PurchaseFoundationGuardTests : PurchaseTestBase
         $"INSERT INTO {PH.Table} ({PH.DocumentId}, {PH.SupplierDocumentNumber}, {PH.SupplierDocumentKey}, {PH.Revision}, {PH.CreatedBy}, {PH.CreatedAtUtc}, {PH.UpdatedBy}, {PH.UpdatedAtUtc}) " +
         $"VALUES ('{doc}', {(number is null ? "NULL" : $"'{number}'")}, {(number is null ? "NULL" : $"upper('{number}')")}, {revision}, '{Admin.Id}', now(), '{Admin.Id}', now())";
 
-    private string InsertLine(Guid doc, int line, Guid item, Guid unit, string qty, string currency = "jod", string price = "1", string net = "1", string lineNet = "2", string hash = null!) =>
+    private string InsertLine(Guid doc, int line, Guid item, Guid unit, string qty, string currency = "JOD", string price = "1", string net = "1", string lineNet = "2", string hash = null!) =>
         $"INSERT INTO {PL.Table} ({PL.DocumentId}, {PL.LineNo}, {PL.ItemId}, {PL.UnitId}, {PL.Quantity}, {PL.Currency}, {PL.UnitPrice}, {PL.DiscountPercent}, {PL.NetUnitPrice}, {PL.LineNet}, {PL.PriceSource}, {PL.EvidenceReference}, {PL.SnapshotVersion}, {PL.Snapshot}, {PL.SnapshotHash}, {PL.SealedBy}, {PL.SealedAtUtc}) " +
         $"VALUES ('{doc}', {line}, '{item}', '{unit}', {qty}, '{currency}', {price}, 0, {net}, {lineNet}, 1, 'e', 'purchase-pricing-snapshot-v1', '{{}}', '{hash ?? new string('a', 64)}', '{Admin.Id}', now())";
 
@@ -225,7 +225,7 @@ public class PurchaseFoundationGuardTests : PurchaseTestBase
         var plain = await NewDraft(Branch, Supplier, Item, Unit, "plain-key-0001");
         Assert.Equal(Guard, await Fails(InsertHeader(plain.Id)));                      // not a purchase type
         Assert.Equal(Guard, await Fails(InsertHeader(doc.Id, revision: 2)));           // starts at revision 1
-        Assert.Equal(Check, await Fails(InsertHeader(doc.Id, revision: 0)));
+        Assert.Equal(Guard, await Fails(InsertHeader(doc.Id, revision: 0)));
         Assert.Equal((null, 1L), (await InTx(InsertHeader(doc.Id)), await Rows(PH.Table)));
         Assert.Equal(Unique, await Fails(InsertHeader(doc.Id)));
         Assert.Equal(Guard, await Fails($"UPDATE {PH.Table} SET {PH.Reference} = 'x' WHERE {PH.DocumentId} = '{doc.Id}'"));                                      // no revision step
@@ -256,7 +256,7 @@ public class PurchaseFoundationGuardTests : PurchaseTestBase
         Assert.Equal(Guard, await Fails(InsertLine(doc.Id, 1, item2, Unit, "2")));        // another item
         Assert.Equal(Guard, await Fails(InsertLine(doc.Id, 1, Item, unit2, "2")));        // another unit
         Assert.Equal(Guard, await Fails(InsertLine(doc.Id, 1, Item, Unit, "3")));         // another quantity
-        Assert.Equal(Guard, await Fails(InsertLine(doc.Id, 1, Item, Unit, "2", currency: "usd")));
+        Assert.Equal(Guard, await Fails(InsertLine(doc.Id, 1, Item, Unit, "2", currency: "USD")));
         Assert.Equal(Check, await Fails(InsertLine(doc.Id, 1, Item, Unit, "2", price: "-1")));
         Assert.Equal(Check, await Fails(InsertLine(doc.Id, 1, Item, Unit, "2", price: "1", net: "2")));   // net above the price
         Assert.Equal(Check, await Fails(InsertLine(doc.Id, 1, Item, Unit, "2", hash: "XYZ")));
