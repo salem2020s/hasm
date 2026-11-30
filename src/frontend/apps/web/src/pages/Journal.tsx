@@ -1,5 +1,5 @@
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
-import { Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
+import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
@@ -316,6 +316,10 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   );
 }
 
+/** Presentation-only column model of the journal list (W1-S3): number, status, base total and the open action are required; date, description and type are optional. */
+const LIST_COLUMNS: ColumnDef[] = [{ key: "number", required: true }, { key: "date" }, { key: "description" }, { key: "type" }, { key: "status", required: true }, { key: "base_total", required: true }];
+const LIST_COLUMN_LABEL: Record<string, string> = { number: "jrn.number", date: "jrn.date", description: "jrn.description", type: "jrn.type", status: "common.status", base_total: "jrn.base_total" };
+
 export function JournalPage() {
   const { t } = useI18n();
   const tRef = useRef(t);
@@ -327,6 +331,7 @@ export function JournalPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filters, setFilters] = useState<{ status: "" | JournalStatus; from: string; to: string; text: string }>({ status: "", from: "", to: "", text: "" });
   const [applied, setApplied] = useState(filters);
+  const cols = useColumnVisibility("journal.list", LIST_COLUMNS);
   const [screen, setScreen] = useState<{ kind: "list" } | { kind: "entry"; id: string | null; adjustsId: string | null }>(() => {
     // a drill-down from a report opens its entry straight away (the server still decides whether the caller may see it)
     try { const id = sessionStorage.getItem(OPEN_JOURNAL_KEY); if (id) { sessionStorage.removeItem(OPEN_JOURNAL_KEY); return { kind: "entry", id, adjustsId: null }; } } catch { /* list */ }
@@ -360,28 +365,32 @@ export function JournalPage() {
       onOpen={(id) => { void load(); setScreen(id.startsWith("adjust:") ? { kind: "entry", id: null, adjustsId: id.slice(7) } : { kind: "entry", id, adjustsId: null }); }} />;
   }
   const nameOf = (h: JournalHeader) => h.description ?? "";
+  const summary = [applied.status ? t(`jrn.status.${applied.status}`) : "", applied.from || applied.to ? `${applied.from || "…"} .. ${applied.to || "…"}` : "", applied.text].filter(Boolean).join(" · ") || t("common.all");
   return (
     <>
       <PageHeader title={t("jrn.title")} description={t("jrn.subtitle")} actions={list.can.create ? <button type="button" className="primary" onClick={() => setScreen({ kind: "entry", id: null, adjustsId: null })}>{t("jrn.new")}</button> : undefined} />
       <Card>
-        <form className="filters" onSubmit={(e) => { e.preventDefault(); setApplied(filters); }}>
+        <form className="filters" onSubmit={(e) => { e.preventDefault(); setApplied(filters); }} data-testid="jrn-filter-form">
+          <CollapsibleFilters persistId="journal.list" summary={summary} actions={<button type="submit">{t("jrn.apply_filters")}</button>}>
           <Field id="jf-status" label={t("jrn.filter_status")}>
             {(a) => <select {...a} value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as "" | JournalStatus })}><option value="">{t("common.all")}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(`jrn.status.${s}`)}</option>)}</select>}
           </Field>
           <Field id="jf-from" label={t("jrn.filter_from")}>{(a) => <input {...a} type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} />}</Field>
           <Field id="jf-to" label={t("jrn.filter_to")}>{(a) => <input {...a} type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} />}</Field>
           <Field id="jf-text" label={t("jrn.filter_text")}>{(a) => <input {...a} value={filters.text} onChange={(e) => setFilters({ ...filters, text: e.target.value })} />}</Field>
-          <button type="submit">{t("jrn.apply_filters")}</button>
+          </CollapsibleFilters>
         </form>
       </Card>
       <Card>
         {list.entries.length === 0 ? <p data-testid="jrn-empty">{t("jrn.empty")}</p> : (
+          <>
+          <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(LIST_COLUMN_LABEL[k] ?? k)} testId="jrn-columns" /></div>
           <table className="table" data-testid="jrn-table">
-            <thead><tr><th>{t("jrn.number")}</th><th>{t("jrn.date")}</th><th>{t("jrn.description")}</th><th>{t("jrn.type")}</th><th>{t("common.status")}</th><th>{t("jrn.base_total")}</th><th /></tr></thead>
+            <thead><tr>{cols.isVisible("number") && <th>{t("jrn.number")}</th>}{cols.isVisible("date") && <th>{t("jrn.date")}</th>}{cols.isVisible("description") && <th>{t("jrn.description")}</th>}{cols.isVisible("type") && <th>{t("jrn.type")}</th>}<th>{t("common.status")}</th><th>{t("jrn.base_total")}</th><th /></tr></thead>
             <tbody>
               {list.entries.map((h) => (
                 <tr key={h.id} data-testid={`jrn-row-${h.id}`}>
-                  <td><bdi dir="ltr">{h.number ?? "—"}</bdi></td><td>{h.entryDate}</td><td>{nameOf(h)}</td><td>{t(`jrn.type_${h.type}`)}</td>
+                  <td><bdi dir="ltr">{h.number ?? "—"}</bdi></td>{cols.isVisible("date") && <td>{h.entryDate}</td>}{cols.isVisible("description") && <td>{nameOf(h)}</td>}{cols.isVisible("type") && <td>{t(`jrn.type_${h.type}`)}</td>}
                   <td><span className={`badge badge-${h.status}`}>{t(`jrn.status.${h.status}`)}</span></td>
                   <td><bdi dir="ltr">{h.baseTotal} {h.baseCurrency}</bdi></td>
                   <td><button type="button" className="ghost" onClick={() => setScreen({ kind: "entry", id: h.id, adjustsId: null })}>{t("jrn.open")}</button></td>
@@ -389,6 +398,7 @@ export function JournalPage() {
               ))}
             </tbody>
           </table>
+          </>
         )}
       </Card>
     </>

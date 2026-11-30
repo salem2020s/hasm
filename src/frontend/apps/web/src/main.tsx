@@ -1,4 +1,4 @@
-import { I18nProvider, WorkspaceLayoutProvider, createLocalPreferenceStore, useWorkspace, useWorkspaceRegion } from "@hasm/ui";
+import { I18nProvider, WorkspaceLayoutProvider, PreferenceStoreProvider, createLocalPreferenceStore, useWorkspace, useWorkspaceRegion } from "@hasm/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
@@ -19,10 +19,12 @@ const preferences = createLocalPreferenceStore();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <I18nProvider catalog={catalog} defaultLocale="ar">
-      <WorkspaceLayoutProvider preferences={preferences}>
-        {import.meta.env.VITE_E2E_WORKSPACE === "1" && <E2EWorkspaceHook />}
-        <App />
-      </WorkspaceLayoutProvider>
+      <PreferenceStoreProvider store={preferences}>
+        <WorkspaceLayoutProvider preferences={preferences}>
+          {import.meta.env.VITE_E2E_WORKSPACE === "1" && <E2EWorkspaceHook />}
+          <App />
+        </WorkspaceLayoutProvider>
+      </PreferenceStoreProvider>
     </I18nProvider>
   </StrictMode>,
 );

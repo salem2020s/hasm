@@ -46,6 +46,13 @@ export class MockApi {
   readonly cashReveals: string[] = [];
   private entries: { entry: Record<string, unknown>; lines: unknown[] }[] = [];
 
+  /** Test seam (W1-S3): puts one listed journal entry (description "Rent March") into the stateful list so list screens have a row. */
+  seedJournalEntry(): void {
+    const id = `j${this.entries.length + 1}`;
+    const entry = { id, number: null, status: "draft", type: "normal", source: "manual", sourceKey: null, entryDate: "2026-03-10", description: "Rent March", branchId: "b1", baseCurrency: "JOD", baseTotal: "125.5000", revision: 1, createdBy: "u1", createdAtUtc: "2026-03-10T00:00:00Z", updatedAtUtc: "2026-03-10T00:00:00Z", submittedBy: null, submittedAtUtc: null, postedBy: null, postedAtUtc: null, periodId: null, postedInSoftClosedPeriod: false, reversesId: null, adjustsId: null };
+    this.entries.push({ entry, lines: [] });
+  }
+
   /** When set, a correct password is followed by the second factor: login answers mfa_required and POST /auth/mfa/verify accepts exactly this code (stand-in only; the real MFA rules are the backend's). */
   mfaCode: string | null = null;
   readonly mfaAttempts: string[] = [];

@@ -356,6 +356,39 @@ describe("journal screen", () => {
     await waitFor(() => expect(client.listJournal).toHaveBeenLastCalledWith(expect.objectContaining({ status: "posted" })));
   });
 
+  it("collapses the filter bar to a summary: typed values survive, Apply stays available and still applies them (W1-S3)", async () => {
+    const client = render(entry("draft"));
+    await go("#/accounting/journal");
+    await userEvent.selectOptions(await screen.findByLabelText(lbl("jrn.filter_status")), "posted");
+    await userEvent.type(screen.getByLabelText(lbl("jrn.filter_text")), "rent");
+    await userEvent.click(screen.getByTestId("report-filters-toggle"));
+    expect(screen.getByTestId("report-filters-toggle")).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(screen.getByRole("button", { name: A("jrn.apply_filters") }));
+    await waitFor(() => expect(client.listJournal).toHaveBeenLastCalledWith(expect.objectContaining({ status: "posted", text: "rent" })));
+    expect(screen.getByTestId("report-filters-summary")).toHaveTextContent("rent");
+    await userEvent.click(screen.getByTestId("report-filters-toggle"));
+    expect(screen.getByLabelText(lbl("jrn.filter_text"))).toHaveValue("rent");
+  });
+
+  it("hides optional list columns only on screen; number, status, base total and the open action cannot be hidden (W1-S3)", async () => {
+    render(entry("posted", { number: "JV-2026-000001" }));
+    await go("#/accounting/journal");
+    await screen.findByTestId("jrn-row-j1");
+    await userEvent.click(screen.getByTestId("jrn-columns-toggle"));
+    const panel = screen.getByTestId("jrn-columns-panel");
+    for (const k of ["number", "status", "base_total"]) expect(within(panel).getByTestId(`jrn-columns-${k}`)).toBeDisabled();
+    await userEvent.click(within(panel).getByTestId("jrn-columns-description"));
+    await userEvent.click(within(panel).getByTestId("jrn-columns-type"));
+    const table = screen.getByTestId("jrn-table");
+    expect(within(table).queryByText(A("jrn.description"))).not.toBeInTheDocument();
+    expect(within(table).queryByText(A("jrn.type"))).not.toBeInTheDocument();
+    expect(within(table).getByText(A("jrn.number"))).toBeInTheDocument();
+    const row = screen.getByTestId("jrn-row-j1");
+    expect(row).toHaveTextContent("JV-2026-000001");
+    expect(within(row).getByRole("button", { name: A("jrn.open") })).toBeInTheDocument();
+    expect(row.querySelectorAll("td")).toHaveLength(table.querySelectorAll("thead th").length);   // header and cells stay aligned
+  });
+
   it("creates a new draft sending exact decimal text, blocks saving until every line is valid and shows typed totals", async () => {
     const client = render(null);
     await go("#/accounting/journal");

@@ -1,7 +1,7 @@
 import { ApiError } from "@hasm/api-client";
 import type { Branch, CostCenter, FiscalYear, ReportComparison, ReportDefinitionInfo, ReportFormat, StatementKind, StatementMappingVersionInfo, StatementQuery, StatementResponse } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ColumnChooser, useColumnVisibility, useI18n, type ColumnDef } from "@hasm/ui";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
 import { formatAmountText, formatDateOnly, isoMinorUnits, isZeroAmount } from "../format";
@@ -17,6 +17,8 @@ import { navigate } from "../router";
 
 type Mode = "custom" | "year" | "period";
 const KINDS: StatementKind[] = ["profit-and-loss", "balance-sheet", "trading-account"];
+/** Presentation-only column model (W1-S3): the item and amount columns are required; the comparative and change columns are optional and never affect totals or exports. */
+const COMPARATIVE_DEFS: ColumnDef[] = [{ key: "item", required: true }, { key: "amount", required: true }, { key: "comparative" }, { key: "change", dependsOn: "comparative" }];
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 function saveBlob(blob: Blob, name: string) {
@@ -60,6 +62,8 @@ function FinancialStatementsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const colDefs = useMemo(() => COMPARATIVE_DEFS, []);
+  const cols = useColumnVisibility("statements", colDefs);
   const canExport = auth.canAny("company.financialstatements.export");
   const canMap = auth.can("company.statementmapping.view");
 
@@ -123,7 +127,7 @@ function FinancialStatementsScreen() {
       <Card>
         <form onSubmit={(e) => void show(e)} className="filters" data-testid="st-form">
           <fieldset disabled={busy}>
-            <CollapsibleFilters summary={filterSummary} actions={actions}>
+            <CollapsibleFilters summary={filterSummary} actions={actions} persistId="statements">
             {years.length > 0 && (
               <Field id="st-mode" label={t("rep.period_mode")}>
                 {(a) => <select {...a} value={f.mode} onChange={(x) => setF({ ...f, mode: x.target.value as Mode })}><option value="custom">{t("rep.period_custom")}</option><option value="year">{t("rep.period_year")}</option><option value="period">{t("rep.period_period")}</option></select>}
@@ -163,7 +167,9 @@ function FinancialStatementsScreen() {
       {data && (() => {
         const mu = isoMinorUnits(data.baseCurrency);
         const shown = visibleStatementLines(data.lines, hideEmpty);
-        const cols = data.hasComparative ? 4 : 2;
+        const showCmp = data.hasComparative && cols.isVisible("comparative");
+        const showChange = data.hasComparative && cols.isVisible("change");
+        const colSpan = 2 + (showCmp ? 1 : 0) + (showChange ? 1 : 0);
         const cmp = data.period.comparative;
         return (
           <ReportShell testId="st-report" title={t(`st.tab.${data.kind}`)} company={auth.companyName} periodLabel={data.asOf ? t("st.as_of") : t("st.period")}
@@ -182,20 +188,20 @@ function FinancialStatementsScreen() {
             )}
             {data.applicable && (
               <>
-                <HideEmptyToggle checked={hideEmpty} onChange={setHideEmpty} hiddenCount={shown.hidden} />
+                <div className="table-toolbar"><HideEmptyToggle checked={hideEmpty} onChange={setHideEmpty} hiddenCount={shown.hidden} />{data.hasComparative && <ColumnChooser visibility={cols} labelOf={(k) => t(`st.col.${k}`)} testId="st-columns" />}</div>
                 <ReportTable testId="st-table">
-                  <thead><tr><th>{t("st.col.item")}</th><th className="num">{t("st.col.amount")}</th>{data.hasComparative && <><th className="num">{t("st.col.comparative")}</th><th className="num">{t("st.col.change")}</th></>}</tr></thead>
+                  <thead><tr><th>{t("st.col.item")}</th><th className="num">{t("st.col.amount")}</th>{showCmp && <th className="num">{t("st.col.comparative")}</th>}{showChange && <th className="num">{t("st.col.change")}</th>}</tr></thead>
                   <tbody>
                     {shown.lines.map((l, i) => {
                       const label = l.accountId || l.key === "unclosed_result" ? localName({ nameAr: l.nameAr, nameEn: l.nameEn, code: l.code ?? "" }, locale) : lineTitle(l.key);
                       const id = `st-line-${l.accountId ? l.code : l.key}`;
-                      if (l.kind === "header") return <ReportSectionRow key={`${l.key}-${i}`} colSpan={cols} testId={id}>{label}</ReportSectionRow>;
+                      if (l.kind === "header") return <ReportSectionRow key={`${l.key}-${i}`} colSpan={colSpan} testId={id}>{label}</ReportSectionRow>;
                       const kind = l.kind === "total" ? "total" : l.kind === "subtotal" ? "subtotal" : "line";
                       return (
                         <ReportRow key={`${l.key}-${l.accountId ?? i}-${i}`} kind={kind} testId={id}>
                           <td>{l.accountId ? <><bdi dir="ltr">{l.code}</bdi> {label}</> : label}</td>
                           <AmountCell value={l.current} minDecimals={mu} />
-                          {data.hasComparative && <><AmountCell value={l.comparative} minDecimals={mu} /><AmountCell value={l.change} minDecimals={mu} /></>}
+                          {showCmp && <AmountCell value={l.comparative} minDecimals={mu} />}{showChange && <AmountCell value={l.change} minDecimals={mu} />}
                         </ReportRow>
                       );
                     })}
