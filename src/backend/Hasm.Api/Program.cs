@@ -14,7 +14,7 @@ var reverseProxy = ReverseProxyOptions.FromConfiguration(builder.Configuration);
 // Allowed browser/desktop origins come from configuration (Cors:AllowedOrigins); none are hardcoded.
 var corsSection = builder.Configuration.GetSection("Cors:AllowedOrigins");
 // A single scalar value (e.g. "a,b" in Cors__AllowedOrigins) would bind to an empty list and silently disable CORS: refuse it loudly.
-if (corsSection.Value is not null)
+if (!string.IsNullOrEmpty(corsSection.Value))   // an empty value is how an empty JSON array ([]) is represented
     throw new InvalidOperationException("Cors:AllowedOrigins must be a list (Cors__AllowedOrigins__0, Cors__AllowedOrigins__1, ...), not a single or comma-separated value.");
 var allowedOrigins = corsSection.Get<string[]>() ?? [];
 // Fail closed: every entry must equal its own canonical form scheme://host[:port] (http/https, lower case, no whitespace, path, query,
