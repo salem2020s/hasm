@@ -260,7 +260,7 @@ describe("application shell", () => {
     // The sidebar is the first grid child; with dir=rtl it is laid out on the RIGHT, with dir=ltr on the LEFT (CSS grid follows the document direction).
     expect(shell.firstElementChild).toBe(screen.getByTestId("sidebar"));
     expect(document.documentElement.dir).toBe("rtl");
-    await userEvent.hover(screen.getByRole("menuitem", { name: /إدارة الشركة/ }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /إدارة الشركة/ }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "بيانات وإعدادات الشركة" }));
     await waitFor(() => expect(window.location.hash).toBe("#/company/details"));
     fireEvent.click(screen.getByRole("button", { name: "English" }));
@@ -285,11 +285,11 @@ describe("application shell", () => {
     }
   });
 
-  it("navigates only by click: hovering a menu expands it without changing the page", async () => {
+  it("navigates only by click: opening a menu group (and hovering its entries) never changes the page", async () => {
     renderApp(signedIn());
     await screen.findByTestId("company-name");
     const company = screen.getByRole("menuitem", { name: /الشركة/ });
-    await userEvent.hover(company);
+    await userEvent.click(company);
     const profile = await screen.findByRole("menuitem", { name: "بيانات وإعدادات الشركة" });
     expect(window.location.hash).toBe("");
     await userEvent.hover(profile);

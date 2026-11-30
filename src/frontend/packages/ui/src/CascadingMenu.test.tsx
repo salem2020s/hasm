@@ -103,3 +103,106 @@ describe("CascadingMenu", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 });
+
+
+describe("CascadingMenu vertical accordion (QA-10)", () => {
+  const long: MenuItem[] = [
+    { id: "/", label: "Home" },
+    { id: "acc", label: "Accounting", children: [{ id: "/j", label: "Journal" }, { id: "/r", label: "Reports" }] },
+    { id: "company", label: "Company", children: [{ id: "/p", label: "Profile" }, { id: "/s", label: "Settings" }] },
+    { id: "soon", label: "Sales", disabled: true, badge: "Soon" },
+  ];
+  const catalog2 = { ar: {}, en: {} };
+  const mount = (props: Partial<React.ComponentProps<typeof CascadingMenu>> = {}, locale: "ar" | "en" = "en") => {
+    localStorage.setItem("hasm.locale", locale);
+    const onSelect = vi.fn();
+    const view = render(<I18nProvider catalog={catalog2}><CascadingMenu orientation="vertical" items={long} label="Main" onSelect={onSelect} {...props} /></I18nProvider>);
+    return { onSelect, ...view };
+  };
+  beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); });   // requestAnimationFrame (focus after opening) is driven explicitly below
+  afterEach(() => vi.useRealTimers());
+
+  it("hover never expands a group; a click toggles it and aria-expanded / aria-controls follow the state", () => {
+    mount();
+    const company = screen.getByRole("menuitem", { name: "Company" });
+    fireEvent.mouseEnter(company.closest("li")!);
+    expect(screen.queryByRole("menuitem", { name: "Profile" })).toBeNull();
+    expect(company).toHaveAttribute("aria-expanded", "false");
+    expect(company).not.toHaveAttribute("aria-controls");
+    fireEvent.click(company);
+    expect(company).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(company.getAttribute("aria-controls")!)).toContainElement(screen.getByRole("menuitem", { name: "Profile" }));
+    fireEvent.click(company);
+    expect(screen.queryByRole("menuitem", { name: "Profile" })).toBeNull();
+    expect(company).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("several groups stay open at once and choosing a leaf does not collapse anything", () => {
+    const { onSelect } = mount();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Accounting" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Company" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Profile" }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "/p" }));
+    expect(screen.getByRole("menuitem", { name: "Journal" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toBeInTheDocument();
+  });
+
+  it("the group of the current route is open from the start and opens when the route changes; the other groups keep their state", () => {
+    const { rerender, onSelect } = mount({ currentId: "/s" });
+    expect(screen.getByRole("menuitem", { name: "Company" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("menuitem", { name: "Accounting" })).toHaveAttribute("aria-expanded", "false");
+    rerender(<I18nProvider catalog={catalog2}><CascadingMenu orientation="vertical" items={long} label="Main" onSelect={onSelect} currentId="/j" /></I18nProvider>);
+    expect(screen.getByRole("menuitem", { name: "Accounting" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menuitem", { name: "Company" })).toHaveAttribute("aria-expanded", "true");   // the user's open group is not collapsed
+  });
+
+  it("every entry stays, in order, and a disabled entry never selects", () => {
+    const { onSelect } = mount({ currentId: "/s" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Accounting" }));
+    const names = screen.getAllByRole("menuitem").map((b) => b.textContent ?? "");
+    expect(names.map((n) => n.replace("Soon", "").trim())).toEqual(["Home", "Accounting", "Journal", "Reports", "Company", "Profile", "Settings", "Sales"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sales Soon" }));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  for (const [locale, forward, backward] of [["en", "ArrowRight", "ArrowLeft"], ["ar", "ArrowLeft", "ArrowRight"]] as const) {
+    it(`keyboard (${locale}): the arrow facing the content opens a group and enters it, the opposite arrow closes it, Up/Down walk every visible item`, () => {
+      mount({}, locale);
+      const acc = screen.getByRole("menuitem", { name: "Accounting" });
+      acc.focus();
+      fireEvent.keyDown(acc, { key: forward });
+      expect(acc).toHaveAttribute("aria-expanded", "true");
+      act(() => { vi.advanceTimersByTime(50); });
+      expect(screen.getByRole("menuitem", { name: "Journal" })).toHaveFocus();
+      const reports = screen.getByRole("menuitem", { name: "Reports" });
+      fireEvent.keyDown(screen.getByRole("menuitem", { name: "Journal" }), { key: "ArrowDown" });
+      expect(reports).toHaveFocus();
+      fireEvent.keyDown(reports, { key: "ArrowDown" });                      // leaves the group and continues with the next group button
+      expect(screen.getByRole("menuitem", { name: "Company" })).toHaveFocus();
+      fireEvent.keyDown(screen.getByRole("menuitem", { name: "Company" }), { key: "ArrowUp" });
+      expect(reports).toHaveFocus();
+      fireEvent.keyDown(reports, { key: backward });                          // inside a group: close it, focus its button
+      expect(acc).toHaveAttribute("aria-expanded", "false");
+      expect(acc).toHaveFocus();
+    });
+  }
+
+  it("Escape inside a group closes it and focuses its button; at the top level it is left to the host and closes nothing", () => {
+    mount({ currentId: "/p" });
+    const profile = screen.getByRole("menuitem", { name: "Profile" });
+    profile.focus();
+    expect(fireEvent.keyDown(profile, { key: "Escape" })).toBe(false);        // handled (default prevented)
+    expect(screen.getByRole("menuitem", { name: "Company" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("menuitem", { name: "Company" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Accounting" }));
+    expect(fireEvent.keyDown(screen.getByRole("menuitem", { name: "Home" }), { key: "Escape" })).toBe(true);
+    expect(screen.getByRole("menuitem", { name: "Accounting" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("clicking elsewhere leaves the open groups as they are", () => {
+    mount({ currentId: "/p" });
+    fireEvent.pointerDown(document.body);
+    expect(screen.getByRole("menuitem", { name: "Profile" })).toBeInTheDocument();
+  });
+});

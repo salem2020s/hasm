@@ -202,9 +202,9 @@ test.describe("desktop 1280 px is unchanged", () => {
     await signedIn(page, "en");
     await go(page, "#/company/mfa-policy");
     await expect(page.getByRole("heading", { name: E("mfapolicy.title"), level: 1 })).toBeVisible();
-    const radio = (await all(page, ".app-main input[type=radio]"))[0]!;   // pre-change quirk kept on desktop: `.field input` stretches the radio to the field (38px high, full width)
-    expect(radio.height).toBe(38);
-    expect(radio.width).toBeGreaterThan(100);
+    const radio = (await all(page, ".app-main input[type=radio]"))[0]!;   // QA-11: radios are the shared 18px box (the old `.field input` rule stretched them to 38px high and the full field width)
+    expect(radio.height).toBe(18);
+    expect(radio.width).toBe(18);
     await allRadio(page).check();
     await page.getByTestId("mfapolicy-save").click();
     await expect(page.getByRole("dialog")).toBeVisible();

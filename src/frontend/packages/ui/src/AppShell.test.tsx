@@ -149,9 +149,9 @@ describe("AppShell narrow layout (navigation drawer)", () => {
 describe("AppShell narrow layout with the REAL shared CascadingMenu", () => {
   beforeEach(() => { narrow = true; });
   const items = [{ id: "home", label: "Home" }, { id: "grp", label: "Group", children: [{ id: "a", label: "Leaf A" }, { id: "b", label: "Leaf B" }] }];
-  function RealShell({ onSelect = () => undefined }: { onSelect?: (id: string) => void }) {
+  function RealShell({ onSelect = () => undefined, currentId }: { onSelect?: (id: string) => void; currentId?: string }) {
     return (
-      <AppShell brand={<span>Brand</span>} nav={<CascadingMenu items={items} label="Main navigation" orientation="vertical" onSelect={(i) => onSelect(i.id)} />} header={<div><button>Logout</button></div>}>
+      <AppShell brand={<span>Brand</span>} nav={<CascadingMenu items={items} label="Main navigation" orientation="vertical" currentId={currentId} onSelect={(i) => onSelect(i.id)} />} header={<div><button>Logout</button></div>}>
         <main id="content" tabIndex={-1}><button>Page action</button></main>
       </AppShell>
     );
@@ -191,5 +191,18 @@ describe("AppShell narrow layout with the REAL shared CascadingMenu", () => {
     await user.click(screen.getByRole("menuitem", { name: "Leaf B" }));
     expect(onSelect).toHaveBeenCalledWith("b");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a group that stays open for the current route (accordion) does not hold the drawer: Escape on a top-level item closes it", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("hasm.locale", "en");
+    render(<I18nProvider catalog={catalog}><RealShell currentId="a" /></I18nProvider>);
+    const toggle = screen.getByRole("button", { name: "Menu" });
+    await user.click(toggle);
+    expect(screen.getByRole("menuitem", { name: "Group" })).toHaveAttribute("aria-expanded", "true");
+    screen.getByRole("menuitem", { name: "Home" }).focus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(toggle).toHaveFocus();
   });
 });
