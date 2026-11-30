@@ -128,6 +128,15 @@ describe("useColumnVisibility and ColumnChooser (W1-S3)", () => {
     expect(screen.getByTestId("cc-toggle")).toHaveTextContent("الأعمدة");
   });
 
+  it("registers every W1-S4 screen so that sign-out clears its keys", () => {
+    const ids = ["coa", "classification", "inventory.items", "stock.documents", "stock.balances", "commdocs"];
+    for (const id of ids) { expect(VIEW_COLUMN_IDS).toContain(id); expect(VIEW_FILTER_IDS).toContain(id); }
+    const s = createMemoryPreferenceStore({});
+    for (const id of ids) { s.set(`view.columns.${id}`, ["x"]); s.set(`view.filters.${id}`, true); }
+    clearWorkspacePreferences(s);
+    expect(s.snapshot()).toEqual({});
+  });
+
   it("clearWorkspacePreferences removes every registered view preference key", () => {
     const s = createMemoryPreferenceStore({ "hasm.other": 1 });
     for (const id of VIEW_COLUMN_IDS) s.set(viewColumnKey(id), ["x"]);

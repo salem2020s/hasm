@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
+import { createLocalPreferenceStore, type PreferenceStore } from "@hasm/ui";
+import { aligned, hideOptional, storedHidden } from "./viewTestKit";
 
 const go = async (hash: string) => {
   await screen.findByTestId("company-name");
@@ -40,7 +42,7 @@ const setup = (extra: Record<string, unknown> = {}, caps = allCaps, items: Inven
     createInventoryItem: vi.fn(), updateInventoryItem: vi.fn(),
     ...extra,
   }, perms);
-  renderApp(client);
+  renderApp(client, prefs);
   return client;
 };
 
@@ -51,6 +53,8 @@ const openNew = async () => {
   await screen.findByTestId("item-editor");
 };
 
+let prefs: PreferenceStore;
+beforeEach(() => { prefs = createLocalPreferenceStore(); });
 beforeEach(() => { localStorage.clear(); window.location.hash = ""; });
 
 describe("items list", () => {
@@ -495,5 +499,32 @@ describe("unit decimals are never defaulted", () => {
     await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
     expect(client.createInventoryUnit).not.toHaveBeenCalled();
     expect(screen.getByLabelText(/^الخانات العشرية/)).toHaveAttribute("aria-invalid", "true");
+  });
+});
+
+describe("view preferences: filters and columns (W1-S4, D-295)", () => {
+  it("items: hides only optional columns (group, type, valuation); code, name, status and actions stay; stored then cleared at sign-out", async () => {
+    setup();
+    await go("#/inventory/items");
+    const row = await screen.findByTestId("item-ITM-000001");
+    await hideOptional("items-columns", ["code", "name", "status"], ["group", "type", "valuation"]);
+    const table = row.closest("table")!;
+    for (const k of ["inv.items.group", "inv.items.type", "inv.groups.valuation"]) expect(within(table).queryByText(catalog.ar[k]!)).not.toBeInTheDocument();
+    expect(within(row).getByText("تفاح")).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: catalog.ar["inv.edit"]! })).toBeInTheDocument();
+    aligned(table);
+    expect(storedHidden(prefs, "inventory.items")).toEqual(["group", "type", "valuation"]);
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"] }));
+    await waitFor(() => expect(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.view."))).toEqual([]));
+  });
+
+  it("items: collapsed filters keep fields mounted and a changed filter still reaches the server", async () => {
+    const client = setup();
+    await go("#/inventory/items");
+    await screen.findByTestId("item-ITM-000001");
+    await userEvent.click(screen.getByTestId("report-filters-toggle"));
+    fireEvent.change(screen.getByLabelText(catalog.ar["inv.items.type"]!), { target: { value: "2" } });
+    await waitFor(() => expect(client.listInventoryItems).toHaveBeenLastCalledWith(expect.objectContaining({ type: 2 })));
+    expect(screen.getByTestId("report-filters-summary")).toHaveTextContent(catalog.ar["inv.items.service"]!);
   });
 });

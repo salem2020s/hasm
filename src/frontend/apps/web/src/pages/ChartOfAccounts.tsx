@@ -1,5 +1,5 @@
 import { ApiError, type Account, type AccountCurrencyPolicy, type AccountNature, type AccountsResponse, type AccountType } from "@hasm/api-client";
-import { Combobox, useI18n } from "@hasm/ui";
+import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { useAuth } from "../auth";
 import { navigate } from "../router";
@@ -35,6 +35,10 @@ type Dialog =
   | { kind: "recode" | "move"; account: Account }
   | { kind: "template" };
 
+/** Presentation-only column model (W1-S4, D-295): code and name identify the account and the status (active/inactive) must stay visible while the status filter can list inactive accounts, so they and the actions are required; type/nature and kind are optional. */
+const COA_COLUMNS: ColumnDef[] = [{ key: "code", required: true }, { key: "name", required: true }, { key: "type" }, { key: "kind" }, { key: "status", required: true }];
+const COA_COLUMN_LABEL: Record<string, string> = { code: "accounts.col_code", name: "accounts.col_name", type: "accounts.col_type", kind: "accounts.col_kind", status: "accounts.col_status" };
+
 export function ChartOfAccountsPage() {
   const { t, locale } = useI18n();
   const tRef = useRef(t);
@@ -45,6 +49,7 @@ export function ChartOfAccountsPage() {
   const [currencies, setCurrencies] = useState<string[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const cols = useColumnVisibility("coa", COA_COLUMNS);
   const [templateKey, setTemplateKey] = useState("generic");
   const [type, setType] = useState<"all" | AccountType>("all");
   const [status, setStatus] = useState<"all" | "active" | "inactive">("all");
@@ -165,8 +170,8 @@ export function ChartOfAccountsPage() {
             </span>
           </td>
           <td><bdi>{accountName(a, locale)}</bdi></td>
-          <td>{t(`accounts.type.${a.type}`)} · {t(`accounts.nature.${a.nature}`)}</td>
-          <td><span className={`chip ${a.isGroup ? "chip-base" : a.isActive ? "chip-ok" : "chip-off"}`}>{kind}</span></td>
+          {cols.isVisible("type") && <td>{t(`accounts.type.${a.type}`)} · {t(`accounts.nature.${a.nature}`)}</td>}
+          {cols.isVisible("kind") && <td><span className={`chip ${a.isGroup ? "chip-base" : a.isActive ? "chip-ok" : "chip-off"}`}>{kind}</span></td>}
           <td><span className={`chip ${a.isActive ? "chip-ok" : "chip-off"}`}>{a.isActive ? t("accounts.active") : t("accounts.inactive")}</span></td>
           <td>
             <span className="row-actions">
@@ -183,6 +188,7 @@ export function ChartOfAccountsPage() {
   }
 
   const tableRows = rows(null, 0);
+  const filterSummary = [search.trim(), type !== "all" ? t(`accounts.type.${type}`) : "", status !== "all" ? t(status === "active" ? "accounts.filter_active" : "accounts.filter_inactive") : ""].filter(Boolean).join(" · ") || t("accounts.filter_all");
   const template = data.templates.find((x) => x.key === templateKey) ?? data.templates[0];
 
   return (
@@ -212,6 +218,10 @@ export function ChartOfAccountsPage() {
       )}
 
       <Card title={t("accounts.tree")}>
+        <CollapsibleFilters persistId="coa" summary={filterSummary} actions={<>
+          <button type="button" onClick={() => setExpanded(new Set(accounts.filter((a) => a.hasChildren).map((a) => a.id)))}>{t("accounts.expand_all")}</button>
+          <button type="button" onClick={() => setExpanded(new Set())}>{t("accounts.collapse_all")}</button>
+        </>}>
         <div className="toolbar">
           <Field id="a-search" label={t("accounts.search")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />}
@@ -233,22 +243,20 @@ export function ChartOfAccountsPage() {
               </select>
             )}
           </Field>
-          <div className="actions">
-            <button type="button" onClick={() => setExpanded(new Set(accounts.filter((a) => a.hasChildren).map((a) => a.id)))}>{t("accounts.expand_all")}</button>
-            <button type="button" onClick={() => setExpanded(new Set())}>{t("accounts.collapse_all")}</button>
-          </div>
         </div>
+        </CollapsibleFilters>
+        <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(COA_COLUMN_LABEL[k] ?? k)} testId="coa-columns" /></div>
         <div className="table-wrap">
           <table className="data-table">
             <caption className="visually-hidden">{t("accounts.tree")}</caption>
             <thead>
               <tr>
-                <th scope="col">{t("accounts.col_code")}</th><th scope="col">{t("accounts.col_name")}</th><th scope="col">{t("accounts.col_type")}</th>
-                <th scope="col">{t("accounts.col_kind")}</th><th scope="col">{t("accounts.col_status")}</th><th scope="col">{t("accounts.col_actions")}</th>
+                <th scope="col">{t("accounts.col_code")}</th><th scope="col">{t("accounts.col_name")}</th>{cols.isVisible("type") && <th scope="col">{t("accounts.col_type")}</th>}
+                {cols.isVisible("kind") && <th scope="col">{t("accounts.col_kind")}</th>}<th scope="col">{t("accounts.col_status")}</th><th scope="col">{t("accounts.col_actions")}</th>
               </tr>
             </thead>
             <tbody>
-              {tableRows.length === 0 && <tr><td colSpan={6}>{accounts.length === 0 ? t("accounts.none") : t("accounts.none_filtered")}</td></tr>}
+              {tableRows.length === 0 && <tr><td colSpan={cols.visibleKeys.length + 1}>{accounts.length === 0 ? t("accounts.none") : t("accounts.none_filtered")}</td></tr>}
               {tableRows}
             </tbody>
           </table>

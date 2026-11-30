@@ -218,3 +218,60 @@ test.describe("Compact filters at a narrow width (W1-S3)", () => {
     expect(p!.x + p!.width).toBeLessThanOrEqual(390 + 1);
   });
 });
+
+test.describe("Compact filters and optional columns on the chart of accounts (W1-S4, real CSS)", () => {
+  test.use({ ...desktop, viewport: { width: 1280, height: 800 } });
+
+  test("filters collapse keeping the typed search applied; optional columns hide, required stay; choices stored device-locally and cleared at sign-out", async ({ page }) => {
+    await signedIn(page);
+    await go(page, "#/company/accounts");
+    await expect(page.getByTestId("account-1101")).toBeVisible();
+    await page.getByLabel(E("accounts.search")).fill("4101");
+    await expect(page.getByTestId("account-1101")).toHaveCount(0);
+    const toggle = page.getByTestId("report-filters-toggle");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByLabel(E("accounts.search"))).toBeHidden();
+    await expect(page.getByTestId("report-filters-summary")).toContainText("4101");
+    await expect(page.getByTestId("account-4101")).toBeVisible();   // the filter still applies while collapsed
+    await toggle.click();
+    await expect(page.getByLabel(E("accounts.search"))).toHaveValue("4101");
+
+    const chooser = page.getByTestId("coa-columns-toggle");
+    await chooser.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("coa-columns-code")).toBeDisabled();
+    await expect(page.getByTestId("coa-columns-status")).toBeDisabled();
+    await page.getByTestId("coa-columns-type").uncheck();
+    await page.getByTestId("coa-columns-kind").uncheck();
+    const table = page.locator("table.data-table");
+    await expect(table.getByText(E("accounts.col_type"), { exact: true })).toHaveCount(0);
+    await expect(table.getByText(E("accounts.col_status"), { exact: true })).toBeVisible();
+    await expect(table.getByText(E("accounts.col_code"), { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    const stored = await page.evaluate(() => localStorage.getItem("hasm.pref.v1.view.columns.coa"));
+    expect(JSON.parse(stored!)).toEqual(["type", "kind"]);
+    await page.getByRole("button", { name: E("nav.logout") }).click();
+    await expect(page.locator("input[name=login]")).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("hasm.pref.v1.view.columns.coa"))).toBeNull();
+  });
+});
+
+test.describe("Chart of accounts at a narrow width, Arabic RTL (W1-S4)", () => {
+  test.use({ ...desktop, viewport: { width: 390, height: 800 } });
+
+  test("the column popover stays inside the viewport and the filter toggle works in RTL", async ({ page }) => {
+    await signedIn(page);
+    await go(page, "#/company/accounts");
+    await page.getByRole("button", { name: "العربية" }).click();
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(page.getByTestId("account-1101")).toBeVisible();
+    await page.getByTestId("report-filters-toggle").click();
+    await expect(page.getByTestId("report-filters-toggle")).toHaveAttribute("aria-expanded", "false");
+    await page.getByTestId("coa-columns-toggle").click();
+    const p = await page.getByTestId("coa-columns-panel").boundingBox();
+    expect(p!.x).toBeGreaterThanOrEqual(0);
+    expect(p!.x + p!.width).toBeLessThanOrEqual(390 + 1);
+    await expect(page.getByTestId("coa-columns-toggle")).toContainText(A("view.columns"));
+  });
+});
