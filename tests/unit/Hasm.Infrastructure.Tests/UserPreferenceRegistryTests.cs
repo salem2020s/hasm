@@ -112,4 +112,27 @@ public class UserPreferenceRegistryTests
             Assert.InRange(d.MaxBytes, 1, 16384);
         }
     }
+
+    [Theory]
+    [InlineData("1e999999", false)] [InlineData("1e-999999", false)] [InlineData("1E5", false)] [InlineData("5e-324", false)] [InlineData("1.7976931348623157e308", false)]
+    [InlineData("-0", true)] [InlineData("0", true)] [InlineData("-0.0", true)] [InlineData("0.000001", true)] [InlineData("0.0000001", false)]
+    [InlineData("999999999999999", true)] [InlineData("1000000000000000", false)] [InlineData("-123.456", true)] [InlineData("1.5", true)]
+    public void Filter_numbers_are_plain_bounded_decimals(string number, bool valid) => Assert.Equal(valid, Valid("filters", "{\"values\":{\"n\":" + number + "}}"));
+
+    [Theory]
+    [InlineData("\\u202e")] [InlineData("\\u200b")] [InlineData("\\u200c")] [InlineData("\\u2066")] [InlineData("\\ufeff")] [InlineData("\\u2028")] [InlineData("\\u2029")] [InlineData("\\u0007")] [InlineData("\\u007f")]
+    public void Format_separator_and_control_characters_are_refused_in_filter_text(string escape) => Assert.False(Valid("filters", "{\"values\":{\"q\":\"ab" + escape + "cd\"}}"));
+
+    [Fact]
+    public void Arabic_text_and_digits_are_kept_and_unpaired_surrogates_never_validate()
+    {
+        Assert.True(Valid("filters", "{\"values\":{\"name\":\"\u0645\u062d\u0645\u062f \u0627\u0644\u0639\u0644\u064a \u0661\u0662\u0663 \ud83d\ude00\"}}"));   // Arabic, Arabic-Indic digits, a valid surrogate pair
+        foreach (var bad in new[] { "{\"values\":{\"q\":\"\\ud800\"}}", "{\"values\":{\"q\":\"\\udc00\"}}", "{\"values\":{\"\\ud800\":1}}", "{\"sortBy\":\"\\ud800\"}" })
+        {
+            UserPreferenceRegistry.TryGet("filters", out var d);
+            var ok = false;
+            try { ok = d.Schema.IsValid(J(bad)); } catch (InvalidOperationException) { }                                  // the service maps this exception to invalid_value
+            Assert.False(ok, bad);
+        }
+    }
 }

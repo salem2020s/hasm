@@ -9,10 +9,23 @@ namespace Hasm.Infrastructure.Preferences;
 /// </summary>
 public abstract record PrefSchema
 {
-    /// <summary>True when <paramref name="v"/> satisfies the schema. Never throws for any JSON input.</summary>
+    /// <summary>True when <paramref name="v"/> satisfies the schema. Invalid UTF-16 in a string or property name may throw (<see cref="InvalidOperationException"/>); the service maps that to invalid_value.</summary>
     public abstract bool IsValid(JsonElement v);
 
-    internal static bool CleanText(string s, int maxLen) => s.Length <= maxLen && !s.Any(char.IsControl);
+    /// <summary>At most <paramref name="maxLen"/> characters, valid UTF-16 (no unpaired surrogate), no control, format (bidi override, zero-width), line or paragraph separator character. Arabic letters, digits and marks are kept.</summary>
+    internal static bool CleanText(string s, int maxLen)
+    {
+        if (s.Length > maxLen) return false;
+        for (var i = 0; i < s.Length; i++)
+        {
+            var ch = s[i];
+            if (char.IsHighSurrogate(ch)) { if (i + 1 >= s.Length || !char.IsLowSurrogate(s[i + 1])) return false; i++; continue; }
+            if (char.IsLowSurrogate(ch)) return false;
+            if (char.GetUnicodeCategory(ch) is System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format
+                or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator) return false;
+        }
+        return true;
+    }
 }
 
 /// <summary>JSON true or false.</summary>
@@ -40,13 +53,14 @@ public sealed record PInt(long Min, long Max) : PrefSchema
     public override bool IsValid(JsonElement v) => v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) && n >= Min && n <= Max;
 }
 
-/// <summary>A filter value: null, boolean, a finite number of at most 15 significant characters, or a short clean string.</summary>
+/// <summary>A filter value: null, boolean, a plain decimal number (optional minus sign, at most 15 integer digits and 6 decimals, NO exponent, so no overflow, underflow or subnormal form exists), or a short clean string.</summary>
 public sealed record PScalar(int MaxStringLength) : PrefSchema
 {
+    private static readonly Regex PlainNumber = new(@"^-?(0|[1-9][0-9]{0,14})(\.[0-9]{1,6})?$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     public override bool IsValid(JsonElement v) => v.ValueKind switch
     {
         JsonValueKind.Null or JsonValueKind.True or JsonValueKind.False => true,
-        JsonValueKind.Number => v.GetRawText().Length <= 20,
+        JsonValueKind.Number => PlainNumber.IsMatch(v.GetRawText()),
         JsonValueKind.String => CleanText(v.GetString()!, MaxStringLength),
         _ => false,
     };

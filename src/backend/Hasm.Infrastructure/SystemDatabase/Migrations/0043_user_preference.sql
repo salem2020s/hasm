@@ -3,7 +3,7 @@
 --
 -- WHAT THIS IS: presentation state of ONE user (language, Focus Mode, status bar, table columns, filters, favorites, widget layout), kept on the server so it survives sign-out, other devices and restarts.
 -- It has NO effect on authorization, accounting or inventory and holds no secret. The user id is always the authenticated user's (the API never takes it from a request); the key, scope and value are validated by
--- the API against a code registry (key whitelist, per-key schema, size limit, scope rules). The database enforces only the shape: key and screen patterns, a value that is a JSON object or array or scalar of at most 16 KiB,
+-- the API against a code registry (key whitelist, per-key schema, size limit, scope rules). The database enforces only the shape: key and screen patterns, a value whose jsonb text is at most 32 KiB (the registry limits each value to at most 16 KiB of compact JSON; jsonb text adds at most one space per ":" and ",", so the registry limit always implies this CHECK),
 -- the revision (1 on the first write, +1 on every change: optimistic concurrency per row), and one row per (user, key, company, screen).
 -- company_id NULL = global (not tied to a company); screen '' = not tied to a screen. A company-scoped row is only readable while the user is an active member of that company (checked by the API).
 
@@ -23,7 +23,7 @@ CREATE TABLE t_aadc9936 (
     CONSTRAINT k_5a661aef CHECK (c_02ae7e28 ~ '^[a-z][A-Za-z0-9]{0,63}$'),
     CONSTRAINT k_23b7c17f CHECK (c_acb1a52e = '' OR c_acb1a52e ~ '^[a-z][a-z0-9._-]{0,63}$'),
     CONSTRAINT k_fc81e30b CHECK (c_a6d7f348 >= 1),
-    CONSTRAINT k_37a5ca4e CHECK (octet_length(c_98bacdb9::text) <= 16384)
+    CONSTRAINT k_37a5ca4e CHECK (octet_length(c_98bacdb9::text) <= 32768)
 );
 CREATE UNIQUE INDEX k_d472342e ON t_aadc9936 (c_4b79801e, c_02ae7e28, c_acb1a52e) WHERE c_d9fc5de4 IS NULL;
 CREATE UNIQUE INDEX k_d576309b ON t_aadc9936 (c_4b79801e, c_02ae7e28, c_d9fc5de4, c_acb1a52e) WHERE c_d9fc5de4 IS NOT NULL;

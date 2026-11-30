@@ -2,6 +2,8 @@ using System.Text.Json;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Preferences;
 using Npgsql;
+using Co = Hasm.Infrastructure.SystemDatabase.SystemSchema.Company;
+using Hasm.Infrastructure.Companies;
 using M = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserCompanyAccess;
 using P = Hasm.Infrastructure.SystemDatabase.SystemSchema.UserPreference;
 
@@ -238,13 +240,101 @@ public class UserPreferenceTests : AccessTestBase
         await Refused(Insert("Bad-Key", "", "1", 1), P.CkKey);
         await Refused(Insert("x", "Bad Screen", "1", 1), P.CkScreen);
         await Refused(Insert("x", "", "1", 0), P.CkRevision);
-        await Refused(Insert("x", "", "\"" + new string('a', 16400) + "\"", 1), P.CkValue);
+        await Refused(Insert("x", "", "\"" + new string('a', 32800) + "\"", 1), P.CkValue);
         await Refused(Insert("x", "", "1", 1, user: Guid.NewGuid()), P.FkUser);
         await Refused(Insert("x", "", "1", 1, company: $"'{Guid.NewGuid()}'"), P.FkCompany);
         var company = await NewCompany();
         await Exec(Insert("x", "", "1", 1, company: $"'{company}'"));
         await Refused(Insert("x", "", "2", 1, company: $"'{company}'"), P.UqCompany);
         await Exec(Insert("x", "", "1", 1, company: $"'{await NewCompany()}'"));                                       // another company: another row
+    }
+
+    [PostgresFact]
+    public async Task The_largest_registry_valid_value_of_every_key_is_accepted_and_always_fits_the_table_check()
+    {
+        await StartPrefs();
+        var u = await NewPerson();
+        string Ids(int n, string prefix) => string.Join(",", Enumerable.Range(0, n).Select(i => "\"" + prefix + new string('a', 40) + i + "\""));
+        var widths = string.Join(",", Enumerable.Range(0, 100).Select(i => "\"" + new string('w', 40) + i + "\":2000"));
+        var filters = string.Join(",", Enumerable.Range(0, 32).Select(i => "\"" + new string('f', 40) + i + "\":\"" + new string('\u0627', 64) + "\""));   // Arabic text: measured as UTF-8, not as \\u escapes
+        var favorites = string.Join(",", Enumerable.Range(0, 100).Select(_ => "{\"kind\":\"" + new string('k', 32) + "\",\"id\":\"" + new string('i', 64) + "\"}"));
+        var widgets = string.Join(",", Enumerable.Range(0, 50).Select(_ => "{\"id\":\"" + new string('w', 64) + "\",\"visible\":true,\"order\":999}"));
+        var samples = new (string Key, string? Screen, string Json)[]
+        {
+            ("columns", "a.list", "{\"visible\":[" + Ids(100, "v") + "],\"order\":[" + Ids(100, "o") + "],\"widths\":{" + widths + "}}"),
+            ("filters", "a.list", "{\"values\":{" + filters + "},\"sortBy\":\"" + new string('s', 64) + "\",\"sortDir\":\"desc\"}"),
+            ("favorites", null, "{\"items\":[" + favorites + "]}"),
+            ("widgets", null, "{\"items\":[" + widgets + "]}"),
+        };
+        foreach (var (key, screen, json) in samples)
+        {
+            UserPreferenceRegistry.TryGet(key, out var def);
+            Assert.True(System.Text.Encoding.UTF8.GetByteCount(System.Text.Json.Nodes.JsonNode.Parse(json)!.ToJsonString(new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })) <= def.MaxBytes, key);
+            Ok(await Svc.PutAsync(u.Id, key, null, screen, 0, J(json)));                                               // accepted by the service ...
+            var stored = await Scalar<int>($"SELECT octet_length({P.Value}::text) FROM {P.Table} WHERE {P.UserId} = @u AND {P.PrefKey} = @k", ("u", u.Id), ("k", key));
+            Assert.InRange(stored, 1, 32768);                                                                          // ... and by the table
+            Assert.True(stored <= 24576 + 64, key);                                                                    // jsonb text is at most 1.5 times the 16 KiB compact limit
+        }
+        // the table check sits at exactly 32768 octets of jsonb text, above every registry limit
+        string Raw(int total) => $"INSERT INTO {P.Table} ({P.Id},{P.UserId},{P.PrefKey},{P.Screen},{P.Value},{P.Revision},{P.CreatedAtUtc},{P.UpdatedAtUtc}) VALUES (gen_random_uuid(),'{u.Id}','zz{total}','',to_jsonb(repeat('a', {total - 2})),1,now(),now())";
+        await Exec(Raw(32768));
+        await Assert.ThrowsAsync<PostgresException>(() => Exec(Raw(32769)));
+        foreach (var d in UserPreferenceRegistry.All) Assert.InRange(d.MaxBytes * 3 / 2, 1, 32768);
+        // service limit at its exact boundary: language allows 16 bytes of compact JSON
+        Assert.Equal("invalid_value", (await Svc.PutAsync(u.Id, "language", null, null, 0, J("\"" + new string('a', 14) + "\""))).Code);
+        Assert.Equal("value_too_large", (await Svc.PutAsync(u.Id, "language", null, null, 0, J("\"" + new string('a', 15) + "\""))).Code);
+    }
+
+    [PostgresFact]
+    public async Task Hostile_text_and_numbers_are_invalid_value_never_a_server_error()
+    {
+        await StartPrefs();
+        var u = await NewPerson();
+        var n = 0;
+        async Task<string?> Code(string json, string key = "filters") => (await Svc.PutAsync(u.Id, key, null, $"s{n++}.list", 0, J(json))).Code;   // a fresh screen each time: always the creating revision 0
+        // unpaired surrogates in a value or a map key, in the three places a string is checked
+        Assert.Equal("invalid_value", await Code("{\"values\":{\"q\":\"\\ud800\"}}"));
+        Assert.Equal("invalid_value", await Code("{\"values\":{\"q\":\"a\\udc00b\"}}"));
+        Assert.Equal("invalid_value", await Code("{\"values\":{\"\\ud800\":1}}"));
+        Assert.Equal("invalid_value", await Code("{\"sortBy\":\"\\ud800\"}"));
+        Assert.Equal("invalid_value", await Code("{\"visible\":[\"\\ud800\"]}", "columns"));
+        Assert.Equal("invalid_value", (await Svc.PutAsync(u.Id, "language", null, null, 0, J("\"\\ud800\""))).Code);
+        // numbers: no exponent, no overflow, no subnormal, bounded digits
+        foreach (var bad in new[] { "1e999999", "1e-999999", "1E5", "1e2", "5e-324", "4.9e-324", "1.7976931348623157e308", "1234567890123456", "0.1234567" })
+            Assert.Equal("invalid_value", await Code("{\"values\":{\"n\":" + bad + "}}"));
+        foreach (var good in new[] { "0", "-0", "-0.0", "0.000001", "123456789012345", "-123456789012345.123456", "10.50" })
+            Assert.Null(await Code("{\"values\":{\"n\":" + good + "}}"));                                       // stored by PostgreSQL as well
+        // format characters (bidi override, zero width, line separator) are refused; ordinary Arabic text, digits and spaces are kept
+        foreach (var bad in new[] { "\\u202e", "\\u200b", "\\u200d", "\\u2066", "\\ufeff", "\\u2028", "\\u0001" })
+            Assert.Equal("invalid_value", await Code("{\"values\":{\"q\":\"ab" + bad + "cd\"}}"));
+        var arabic = (await Svc.PutAsync(u.Id, "filters", null, "b.list", 0, J("{\"values\":{\"name\":\"\u0645\u062d\u0645\u062f \u0627\u0644\u0639\u0644\u064a \u0661\u0662\u0663\"}}")));
+        Assert.True(arabic.IsOk);
+        Assert.Equal("\u0645\u062d\u0645\u062f \u0627\u0644\u0639\u0644\u064a \u0661\u0662\u0663", Ok(await Svc.GetAsync(u.Id, "filters", null, "b.list")).Value.GetProperty("values").GetProperty("name").GetString());
+    }
+
+    [PostgresFact]
+    public async Task One_definition_of_active_member_hides_rows_and_a_reset_never_deletes_hidden_rows()
+    {
+        await StartPrefs();
+        var company = await NewCompany();
+        var admin = await NewAdmin(company);
+        var member = await NewMember(company, admin);
+        Ok(await Svc.PutAsync(member.Id, "columns", company, "a.list", 0, J("{}")));
+        Ok(await Svc.PutAsync(member.Id, "columns", null, "a.list", 0, J("{}")));
+        Assert.Equal(2, Ok(await Svc.ListAsync(member.Id, new PreferenceFilter(null, "a.list", false))).Count);
+        // a company that is no longer Ready hides its rows exactly as a revoked membership does, in the list and in single-key access
+        await Exec($"UPDATE {Co.Table} SET {Co.ProvisioningState} = {(short)ProvisioningState.Pending} WHERE {Co.Id} = @c", ("c", company));
+        Assert.Single(Ok(await Svc.ListAsync(member.Id, new PreferenceFilter(null, "a.list", false))));
+        Fails(await Svc.GetAsync(member.Id, "columns", company, "a.list"), AccessStatus.Forbidden);
+        // a reset by screen deletes only the visible rows: the hidden company row stays
+        Assert.Equal(1, Ok(await Svc.ResetAsync(member.Id, new PreferenceFilter(null, "a.list", false))));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {P.Table} WHERE {P.CompanyId} = @c", ("c", company)));
+        await Exec($"UPDATE {Co.Table} SET {Co.ProvisioningState} = {(short)ProvisioningState.Ready} WHERE {Co.Id} = @c", ("c", company));
+        Assert.Single(Ok(await Svc.ListAsync(member.Id, new PreferenceFilter(null, "a.list", false))));                // it is back, untouched
+        // the same for a user who is no longer active
+        await Exec($"UPDATE {M.Table} SET {M.RevokedAtUtc} = now() WHERE {M.UserId} = @u AND {M.CompanyId} = @c", ("u", member.Id), ("c", company));
+        Assert.Equal(0, Ok(await Svc.ResetAsync(member.Id, new PreferenceFilter(null, "a.list", false))));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {P.Table} WHERE {P.CompanyId} = @c", ("c", company)));
     }
 
     private static long Stale<T>(AccessResult<T> r)

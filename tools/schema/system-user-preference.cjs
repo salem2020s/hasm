@@ -32,7 +32,7 @@ const TEMPLATE = `-- Migration (system): per-user preferences (P1 backend slice;
 --
 -- WHAT THIS IS: presentation state of ONE user (language, Focus Mode, status bar, table columns, filters, favorites, widget layout), kept on the server so it survives sign-out, other devices and restarts.
 -- It has NO effect on authorization, accounting or inventory and holds no secret. The user id is always the authenticated user's (the API never takes it from a request); the key, scope and value are validated by
--- the API against a code registry (key whitelist, per-key schema, size limit, scope rules). The database enforces only the shape: key and screen patterns, a value that is a JSON object or array or scalar of at most 16 KiB,
+-- the API against a code registry (key whitelist, per-key schema, size limit, scope rules). The database enforces only the shape: key and screen patterns, a value whose jsonb text is at most 32 KiB (the registry limits each value to at most 16 KiB of compact JSON; jsonb text adds at most one space per ":" and ",", so the registry limit always implies this CHECK),
 -- the revision (1 on the first write, +1 on every change: optimistic concurrency per row), and one row per (user, key, company, screen).
 -- company_id NULL = global (not tied to a company); screen '' = not tied to a screen. A company-scoped row is only readable while the user is an active member of that company (checked by the API).
 
@@ -52,7 +52,7 @@ CREATE TABLE {{UserPreference}} (
     CONSTRAINT {{UserPreference.CkKey}} CHECK ({{UserPreference.PrefKey}} ~ '^[a-z][A-Za-z0-9]{0,63}$'),
     CONSTRAINT {{UserPreference.CkScreen}} CHECK ({{UserPreference.Screen}} = '' OR {{UserPreference.Screen}} ~ '^[a-z][a-z0-9._-]{0,63}$'),
     CONSTRAINT {{UserPreference.CkRevision}} CHECK ({{UserPreference.Revision}} >= 1),
-    CONSTRAINT {{UserPreference.CkValue}} CHECK (octet_length({{UserPreference.Value}}::text) <= 16384)
+    CONSTRAINT {{UserPreference.CkValue}} CHECK (octet_length({{UserPreference.Value}}::text) <= 32768)
 );
 CREATE UNIQUE INDEX {{UserPreference.UqGlobal}} ON {{UserPreference}} ({{UserPreference.UserId}}, {{UserPreference.PrefKey}}, {{UserPreference.Screen}}) WHERE {{UserPreference.CompanyId}} IS NULL;
 CREATE UNIQUE INDEX {{UserPreference.UqCompany}} ON {{UserPreference}} ({{UserPreference.UserId}}, {{UserPreference.PrefKey}}, {{UserPreference.CompanyId}}, {{UserPreference.Screen}}) WHERE {{UserPreference.CompanyId}} IS NOT NULL;

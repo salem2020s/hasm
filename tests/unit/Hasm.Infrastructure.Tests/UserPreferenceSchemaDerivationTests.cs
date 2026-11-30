@@ -45,7 +45,7 @@ public class UserPreferenceSchemaDerivationTests
         Assert.Empty(Regex.Matches(sql, @"\bpg_\w+"));
         Assert.Contains($"REVOKE ALL ON TABLE {SystemSchema.UserPreference.Table} FROM PUBLIC", sql);
         Assert.Contains($"REFERENCES {SystemSchema.User.Table} ({SystemSchema.User.Id})", sql);
-        Assert.Contains($"octet_length({SystemSchema.UserPreference.Value}::text) <= 16384", sql);
+        Assert.Contains($"octet_length({SystemSchema.UserPreference.Value}::text) <= 32768", sql);
         MigrationGuard.EnsureAcceptable(script.Name, script.Sql);
     }
 

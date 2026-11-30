@@ -29,6 +29,7 @@ public sealed class UserPreferenceService(Func<string> connectionStringFactory, 
     private readonly Lazy<NpgsqlDataSource> dataSource = new(() => NpgsqlDataSource.Create(connectionStringFactory()));
     public ValueTask DisposeAsync() => dataSource.IsValueCreated ? dataSource.Value.DisposeAsync() : ValueTask.CompletedTask;
 
+    private static readonly JsonSerializerOptions Compact = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private static readonly string Columns = $"{P.PrefKey}, {P.CompanyId}, {P.Screen}, {P.Value}::text, {P.Revision}, {P.UpdatedAtUtc}";
 
     private static PreferenceView Read(NpgsqlDataReader r)
@@ -36,6 +37,10 @@ public sealed class UserPreferenceService(Func<string> connectionStringFactory, 
         using var doc = JsonDocument.Parse(r.GetString(3));
         return new PreferenceView(r.GetString(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.GetString(2), doc.RootElement.Clone(), r.GetInt64(4), r.GetFieldValue<DateTimeOffset>(5));
     }
+
+    /// <summary>A row is VISIBLE when it is global or its company is one the user is an active member of (the same definition as every single-key operation).</summary>
+    private static string VisibleSql(string alias) =>
+        $"({alias}.{P.CompanyId} IS NULL OR {AccessService.ActiveMemberExistsSql($"{alias}.{P.UserId}", $"{alias}.{P.CompanyId}")})";
 
     private static AccessResult<T> Bad<T>(string code) => AccessResult<T>.Fail(AccessStatus.Invalid, code);
 
@@ -63,7 +68,7 @@ public sealed class UserPreferenceService(Func<string> connectionStringFactory, 
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         if (!await MemberAsync(conn, null, userId, filter.CompanyId, ct)) return AccessResult<IReadOnlyList<PreferenceView>>.Fail(AccessStatus.Forbidden, "forbidden");
         var sql = new StringBuilder($"SELECT {Columns} FROM {P.Table} p WHERE p.{P.UserId} = @u");
-        sql.Append($" AND (p.{P.CompanyId} IS NULL OR EXISTS (SELECT 1 FROM {M.Table} m WHERE m.{M.UserId} = p.{P.UserId} AND m.{M.CompanyId} = p.{P.CompanyId} AND m.{M.RevokedAtUtc} IS NULL))");
+        sql.Append($" AND {VisibleSql("p")}");
         await using var cmd = new NpgsqlCommand { Connection = conn };
         cmd.Parameters.AddWithValue("u", userId);
         if (filter.GlobalOnly) sql.Append($" AND p.{P.CompanyId} IS NULL AND p.{P.Screen} = ''");
@@ -110,9 +115,14 @@ public sealed class UserPreferenceService(Func<string> connectionStringFactory, 
         if (CheckKeyAndScope(key, companyId, screen, out var def) is { } bad) return Bad<PreferenceView>(bad);
         if (expectedRevision is null) return AccessResult<PreferenceView>.Fail(AccessStatus.PreconditionRequired, "precondition_required");
         string json;
-        try { json = JsonNode.Parse(value.GetRawText())?.ToJsonString() ?? "null"; } catch (JsonException) { return Bad<PreferenceView>("invalid_value"); }
-        if (Encoding.UTF8.GetByteCount(json) > def.MaxBytes) return Bad<PreferenceView>("value_too_large");
-        if (!def.Schema.IsValid(value)) return Bad<PreferenceView>("invalid_value");
+        try
+        {
+            // compact, UTF-8 (not \u-escaped) form: what is measured is what PostgreSQL stores (jsonb text adds at most one space per ':' and ','; the table CHECK leaves room for it)
+            json = JsonNode.Parse(value.GetRawText())?.ToJsonString(Compact) ?? "null";
+            if (Encoding.UTF8.GetByteCount(json) > def.MaxBytes) return Bad<PreferenceView>("value_too_large");
+            if (!def.Schema.IsValid(value)) return Bad<PreferenceView>("invalid_value");
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException or FormatException) { return Bad<PreferenceView>("invalid_value"); }   // e.g. an unpaired surrogate: the caller's data, never a 500
 
         var scopeScreen = screen ?? "";
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
@@ -197,12 +207,12 @@ public sealed class UserPreferenceService(Func<string> connectionStringFactory, 
         await using var tx = await conn.BeginTransactionAsync(ct);
         if (!await MemberAsync(conn, tx, userId, filter.CompanyId, ct)) return AccessResult<int>.Fail(AccessStatus.Forbidden, "forbidden");
         await LockUserAsync(conn, tx, userId, ct);
-        var sql = new StringBuilder($"DELETE FROM {P.Table} WHERE {P.UserId} = @u");
+        var sql = new StringBuilder($"DELETE FROM {P.Table} p WHERE p.{P.UserId} = @u AND {VisibleSql("p")}");   // rows of a company the caller has left are hidden and are never deleted by a reset of another scope
         await using var cmd = new NpgsqlCommand { Connection = conn, Transaction = tx };
         cmd.Parameters.AddWithValue("u", userId);
-        if (filter.GlobalOnly) sql.Append($" AND {P.CompanyId} IS NULL AND {P.Screen} = ''");
-        if (filter.CompanyId is { } c) { sql.Append($" AND {P.CompanyId} = @c"); cmd.Parameters.AddWithValue("c", c); }
-        if (filter.Screen is { } sc) { sql.Append($" AND {P.Screen} = @s"); cmd.Parameters.AddWithValue("s", sc); }
+        if (filter.GlobalOnly) sql.Append($" AND p.{P.CompanyId} IS NULL AND p.{P.Screen} = ''");
+        if (filter.CompanyId is { } c) { sql.Append($" AND p.{P.CompanyId} = @c"); cmd.Parameters.AddWithValue("c", c); }
+        if (filter.Screen is { } sc) { sql.Append($" AND p.{P.Screen} = @s"); cmd.Parameters.AddWithValue("s", sc); }
         cmd.CommandText = sql.ToString();
         var n = await cmd.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);
