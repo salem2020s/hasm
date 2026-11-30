@@ -134,7 +134,7 @@ describe("an error already on screen follows the language switch (QA-12 defect 1
     renderApp(signedIn({ getCurrencies: vi.fn().mockResolvedValue(current), setCurrency: vi.fn().mockRejectedValue(apiError(403, "entitlement_denied")) }));
     await go("#/company/currencies");
     await chooseOption(await screen.findByLabelText("إضافة عملة"), "USD");
-    await userEvent.click(screen.getByRole("button", { name: "تفعيل" }));
+    await userEvent.click(screen.getByRole("button", { name: "إضافة" }));
     const ar = catalog.ar["error.entitlement_denied"]!, en = catalog.en["error.entitlement_denied"]!;
     expect(await screen.findByText(ar)).toBeInTheDocument();
     toEnglish();

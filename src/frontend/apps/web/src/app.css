@@ -331,6 +331,24 @@ button.link:hover:not(:disabled) { background: none; }
 .reauth ~ .dialog-backdrop { z-index: 70; }   /* the window-close question asked while locked sits above the sign-in-again dialog */
 .reauth-discard { margin-block-start: var(--space-4); text-align: center; }
 
+/* ---- Journal entry grid (QA-17): explicit column sizing so debit/credit are never squeezed; scrolls inside .table-wrap only when the window is genuinely narrow. ---- */
+.jrn-grid { min-width: 64rem; }
+.jrn-grid th, .jrn-grid td { vertical-align: top; }
+.jrn-grid .jrn-col-no { width: 4.5rem; white-space: nowrap; }
+.jrn-grid .jrn-col-no .jrn-line-no { display: inline-block; min-width: 1.25rem; font-weight: var(--weight-bold); }
+.jrn-grid .jrn-col-acct { min-width: 16rem; width: 26%; }
+.jrn-grid .jrn-col-desc { min-width: 12rem; width: 22%; }
+.jrn-grid .jrn-col-amt { min-width: 9rem; width: 11rem; }
+.jrn-grid input, .jrn-grid select { width: 100%; box-sizing: border-box; min-width: 0; }
+.jrn-grid .jrn-col-amt input { text-align: end; font-variant-numeric: tabular-nums; }
+.jrn-grid .jrn-remove { padding-inline: var(--space-2); }
+.jrn-grid .line-extra > div { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-end: var(--space-2); }
+.jrn-grid tfoot th, .jrn-grid tfoot td { font-weight: var(--weight-bold); border-block-start: 2px solid var(--color-border-strong); }
+.jrn-grid tbody th:first-child { background: var(--color-card); color: var(--color-text); font-weight: var(--weight-normal); font-size: var(--text-ui); text-transform: none; letter-spacing: normal; }
+.jrn-grid tbody tr:hover th:first-child { background: var(--color-surface); }
+.jrn-grid tfoot th:first-child { position: static; border-inline-end: 0; background: transparent; }
+.jrn-grid-wrap:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 2px; }
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 
