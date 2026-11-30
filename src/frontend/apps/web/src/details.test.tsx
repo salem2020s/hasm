@@ -3,6 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiError, renderApp, signedIn } from "./test-utils";
 
+/** The sidebar groups are an accordion (QA-10): the group of the current route is already open, so a click would close it. Open it only when it is closed. */
+async function openGroup(name: RegExp) {
+  const group = screen.getByRole("menuitem", { name });
+  if (group.getAttribute("aria-expanded") !== "true") await userEvent.click(group);
+}
+
 const go = async (hash: string) => {
   await screen.findByTestId("company-name");
   window.location.hash = hash;
@@ -34,7 +40,7 @@ describe("unsaved-changes safeguard", () => {
     await screen.findByLabelText("المدينة");
     await userEvent.click(screen.getByRole("tab", { name: "الإعدادات العامة" })); // tab switching is never "leaving"
     expect(screen.queryByRole("dialog")).toBeNull();
-    await userEvent.click(screen.getByRole("menuitem", { name: /إدارة الشركة/ }));
+    await openGroup(/إدارة الشركة/);
     await userEvent.click(await screen.findByRole("menuitem", { name: "العملات" }));
     await waitFor(() => expect(window.location.hash).toBe("#/company/currencies"));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -46,7 +52,7 @@ describe("unsaved-changes safeguard", () => {
     renderApp(dirtyClient());
     await go("#/company/details");
     await editCity();
-    await userEvent.click(screen.getByRole("menuitem", { name: /إدارة الشركة/ }));
+    await openGroup(/إدارة الشركة/);
     await userEvent.click(await screen.findByRole("menuitem", { name: "العملات" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("بيانات الشركة"); // names the section
@@ -55,7 +61,7 @@ describe("unsaved-changes safeguard", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "البقاء في الصفحة" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByLabelText("المدينة")).toHaveValue("Secret City");
-    await userEvent.click(screen.getByRole("menuitem", { name: /إدارة الشركة/ }));
+    await openGroup(/إدارة الشركة/);
     await userEvent.click(await screen.findByRole("menuitem", { name: "العملات" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "تجاهل التغييرات" }));
     await waitFor(() => expect(window.location.hash).toBe("#/company/currencies"));
@@ -178,7 +184,7 @@ describe("unified Company Details & Settings page", () => {
   it("keeps the sidebar entry single, and the menu item opens the unified page", async () => {
     renderApp(signedIn());
     await screen.findByTestId("company-name");
-    await userEvent.click(screen.getByRole("menuitem", { name: /إدارة الشركة/ }));
+    await openGroup(/إدارة الشركة/);
     expect(screen.queryByRole("menuitem", { name: "إعدادات الشركة" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "ملف الشركة" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "العملات" })).toBeInTheDocument(); // Currencies and History stay separate

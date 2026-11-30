@@ -46,6 +46,9 @@
   --text-lg: 1.0625rem;
   --text-xl: 1.25rem; /* KPI values, auth titles */
   --text-2xl: 1.5rem; /* page headings */
+  /* Form text roles (QA-09): field labels / legends, help text and validation messages share one size each. */
+  --text-label: var(--text-ui);
+  --text-help: var(--text-sm);
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-bold: 700;
@@ -71,6 +74,7 @@
   --focus-ring: 0 0 0 3px #ffffff, 0 0 0 5px var(--color-primary);
   --touch-target: 2.25rem; /* compact interactive row (sidebar items, small buttons) */
   --control-height: 2.375rem; /* inputs and buttons: 38px */
+  --check-size: 1.125rem; /* checkbox and radio box */
   --control-height-lg: 2.5rem; /* login and company selection: kept comfortable */
   --transition: 120ms ease-out;
 
