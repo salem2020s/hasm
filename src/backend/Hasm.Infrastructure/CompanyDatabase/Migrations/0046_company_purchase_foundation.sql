@@ -8,8 +8,8 @@
 -- Invariants enforced by PostgreSQL:
 --   * a header is written only for a DRAFT document of a purchase type (purchase_order, goods_receipt, supplier_invoice, purchase_return); it is never removed; its revision rises by exactly one per change; after the
 --     document leaves the draft status the header and its lines can no longer be changed or removed;
---   * the supplier document number is stored with its comparison key (upper case); for a supplier_invoice the key is unique per supplier among the NON-CANCELLED invoices (Q-P6, the duplicate-invoice guard), serialized by an
---     advisory lock on (supplier, key), and a change of the supplier of a draft invoice re-checks it; both checks read after a lock, so they refuse any isolation level other than READ COMMITTED (as 0039 and 0044);
+--   * the supplier document number is stored with its comparison key (upper case); for a supplier_invoice the key is unique per supplier among the NON-CANCELLED invoices (Q-P6, the duplicate-invoice guard), serialized by a
+--     row lock on the supplier party (FOR NO KEY UPDATE; the service holds only KEY SHARE, so concurrent saves do not deadlock), and a change of the supplier of a draft invoice re-checks it; both checks read after a lock, so they refuse any isolation level other than READ COMMITTED (as 0039 and 0044);
 --   * a line is written only for a line of the same document that exists with the same item, unit and quantity and in the document's currency; a line is never updated (the draft replaces the set: DELETE then INSERT, draft only);
 --     the price, discount, net and hash have fixed ranges and the snapshot version and source are the only ones this slice defines;
 --   * no TRUNCATE on either table. The runtime role holds SELECT, INSERT and UPDATE on the header and SELECT, INSERT and DELETE on the lines (grants are outside the migration, see CompanyRuntimePrivileges), never TRUNCATE.
@@ -87,7 +87,7 @@ BEGIN
     END IF;
     IF NEW.c_4bbfa095 IS NOT NULL AND dtype = 'supplier_invoice' THEN
         IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'a supplier document number is written at READ COMMITTED only'; END IF;
-        PERFORM pg_advisory_xact_lock(hashtextextended(dparty::text || ':' || NEW.c_4bbfa095, 3015));
+        PERFORM 1 FROM t_8edce6b0 p WHERE p.c_3f494703 = dparty FOR NO KEY UPDATE;
         IF EXISTS (SELECT 1 FROM t_d4be0ffa h JOIN t_04d17dc0 d ON d.c_cceb8d4c = h.c_eca6bff5
                    WHERE d.c_b2463fae = dparty AND d.c_56e38e95 = 'supplier_invoice' AND d.c_8cb62046 <> 5
                      AND h.c_4bbfa095 = NEW.c_4bbfa095 AND h.c_eca6bff5 <> NEW.c_eca6bff5) THEN
@@ -135,7 +135,7 @@ BEGIN
         SELECT h.c_4bbfa095 INTO hkey FROM t_d4be0ffa h WHERE h.c_eca6bff5 = NEW.c_cceb8d4c;
         IF hkey IS NOT NULL THEN
             IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'a supplier document number is written at READ COMMITTED only'; END IF;
-            PERFORM pg_advisory_xact_lock(hashtextextended(NEW.c_b2463fae::text || ':' || hkey, 3015));
+            PERFORM 1 FROM t_8edce6b0 p WHERE p.c_3f494703 = NEW.c_b2463fae FOR NO KEY UPDATE;
             IF EXISTS (SELECT 1 FROM t_d4be0ffa h JOIN t_04d17dc0 d ON d.c_cceb8d4c = h.c_eca6bff5
                        WHERE d.c_b2463fae = NEW.c_b2463fae AND d.c_56e38e95 = 'supplier_invoice' AND d.c_8cb62046 <> 5
                          AND h.c_4bbfa095 = hkey AND h.c_eca6bff5 <> NEW.c_cceb8d4c) THEN

@@ -23,7 +23,7 @@ function parseDictionary(file) {
     for (const c of m[2].matchAll(/public const string (\w+) = "([tcfkr]_[0-9a-f]{8})";/g)) map.set(`${m[1]}.${c[1]}`, c[2]);
   return map;
 }
-const EXISTING = new Map([...parseDictionary("CompanySchema.Commercial.cs")]);
+const EXISTING = new Map([...parseDictionary("CompanySchema.Commercial.cs"), ...parseDictionary("CompanySchema.Parties.cs")]);
 const ext = (key) => { const v = EXISTING.get(key); if (!v) throw new Error("unknown existing name " + key); return v; };
 
 // NOTE: like the 0044 and 0045 functions, the trigger functions of the template are NOT SECURITY DEFINER and set no search_path; their unqualified relation names are safe only because the runtime role holds
@@ -38,8 +38,8 @@ const TEMPLATE = `-- Migration ${MIGRATION}: purchase foundation (Phase 3.15 sli
 -- Invariants enforced by PostgreSQL:
 --   * a header is written only for a DRAFT document of a purchase type (purchase_order, goods_receipt, supplier_invoice, purchase_return); it is never removed; its revision rises by exactly one per change; after the
 --     document leaves the draft status the header and its lines can no longer be changed or removed;
---   * the supplier document number is stored with its comparison key (upper case); for a supplier_invoice the key is unique per supplier among the NON-CANCELLED invoices (Q-P6, the duplicate-invoice guard), serialized by an
---     advisory lock on (supplier, key), and a change of the supplier of a draft invoice re-checks it; both checks read after a lock, so they refuse any isolation level other than READ COMMITTED (as 0039 and 0044);
+--   * the supplier document number is stored with its comparison key (upper case); for a supplier_invoice the key is unique per supplier among the NON-CANCELLED invoices (Q-P6, the duplicate-invoice guard), serialized by a
+--     row lock on the supplier party (FOR NO KEY UPDATE; the service holds only KEY SHARE, so concurrent saves do not deadlock), and a change of the supplier of a draft invoice re-checks it; both checks read after a lock, so they refuse any isolation level other than READ COMMITTED (as 0039 and 0044);
 --   * a line is written only for a line of the same document that exists with the same item, unit and quantity and in the document's currency; a line is never updated (the draft replaces the set: DELETE then INSERT, draft only);
 --     the price, discount, net and hash have fixed ranges and the snapshot version and source are the only ones this slice defines;
 --   * no TRUNCATE on either table. The runtime role holds SELECT, INSERT and UPDATE on the header and SELECT, INSERT and DELETE on the lines (grants are outside the migration, see CompanyRuntimePrivileges), never TRUNCATE.
@@ -117,7 +117,7 @@ BEGIN
     END IF;
     IF NEW.{{PurchaseDocumentHeader.SupplierDocumentKey}} IS NOT NULL AND dtype = 'supplier_invoice' THEN
         IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'a supplier document number is written at READ COMMITTED only'; END IF;
-        PERFORM pg_advisory_xact_lock(hashtextextended(dparty::text || ':' || NEW.{{PurchaseDocumentHeader.SupplierDocumentKey}}, 3015));
+        PERFORM 1 FROM [[LocalParty.Table]] p WHERE p.[[LocalParty.Id]] = dparty FOR NO KEY UPDATE;
         IF EXISTS (SELECT 1 FROM {{PurchaseDocumentHeader}} h JOIN [[CommercialDocument.Table]] d ON d.[[CommercialDocument.Id]] = h.{{PurchaseDocumentHeader.DocumentId}}
                    WHERE d.[[CommercialDocument.PartyId]] = dparty AND d.[[CommercialDocument.DocType]] = 'supplier_invoice' AND d.[[CommercialDocument.Status]] <> 5
                      AND h.{{PurchaseDocumentHeader.SupplierDocumentKey}} = NEW.{{PurchaseDocumentHeader.SupplierDocumentKey}} AND h.{{PurchaseDocumentHeader.DocumentId}} <> NEW.{{PurchaseDocumentHeader.DocumentId}}) THEN
@@ -165,7 +165,7 @@ BEGIN
         SELECT h.{{PurchaseDocumentHeader.SupplierDocumentKey}} INTO hkey FROM {{PurchaseDocumentHeader}} h WHERE h.{{PurchaseDocumentHeader.DocumentId}} = NEW.[[CommercialDocument.Id]];
         IF hkey IS NOT NULL THEN
             IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'a supplier document number is written at READ COMMITTED only'; END IF;
-            PERFORM pg_advisory_xact_lock(hashtextextended(NEW.[[CommercialDocument.PartyId]]::text || ':' || hkey, 3015));
+            PERFORM 1 FROM [[LocalParty.Table]] p WHERE p.[[LocalParty.Id]] = NEW.[[CommercialDocument.PartyId]] FOR NO KEY UPDATE;
             IF EXISTS (SELECT 1 FROM {{PurchaseDocumentHeader}} h JOIN [[CommercialDocument.Table]] d ON d.[[CommercialDocument.Id]] = h.{{PurchaseDocumentHeader.DocumentId}}
                        WHERE d.[[CommercialDocument.PartyId]] = NEW.[[CommercialDocument.PartyId]] AND d.[[CommercialDocument.DocType]] = 'supplier_invoice' AND d.[[CommercialDocument.Status]] <> 5
                          AND h.{{PurchaseDocumentHeader.SupplierDocumentKey}} = hkey AND h.{{PurchaseDocumentHeader.DocumentId}} <> NEW.[[CommercialDocument.Id]]) THEN

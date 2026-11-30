@@ -78,13 +78,13 @@ public class PurchaseFoundationUnitTests
         Assert.NotEmpty(body);
         var share = body.IndexOf("FOR SHARE", StringComparison.Ordinal);
         var iso = body.IndexOf("transaction_isolation", StringComparison.Ordinal);
-        var advisory = body.IndexOf("pg_advisory_xact_lock", StringComparison.Ordinal);
+        var advisory = body.IndexOf("FOR NO KEY UPDATE", StringComparison.Ordinal);
         var exists = body.IndexOf("EXISTS", StringComparison.Ordinal);
         Assert.True(share >= 0 && share < iso && iso < advisory && advisory < exists);
         Assert.Contains("'supplier_invoice'", body);
         Assert.Contains("<> 5", body);   // cancelled invoices do not count (Q-P6)
         var doc = Body(sql, CompanySchema.PurchaseDuplicateGuard.FnDocGuard);
-        Assert.True(doc.IndexOf("transaction_isolation", StringComparison.Ordinal) is var i and >= 0 && i < doc.IndexOf("pg_advisory_xact_lock", StringComparison.Ordinal));
+        Assert.True(doc.IndexOf("transaction_isolation", StringComparison.Ordinal) is var i and >= 0 && i < doc.IndexOf("FOR NO KEY UPDATE", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -125,7 +125,7 @@ public sealed partial class PurchaseDocumentService(CompanyDatabaseResolver reso
         if (!types.IsRegistered(doc.DocType)) throw new Abort(ConfigStatus.Conflict, "purchase_type_not_registered");   // fail closed: production registers no purchase type
         if (doc.Status != CommercialStatus.Draft) throw new Abort(ConfigStatus.Conflict, "document_not_draft");
         await using (var q = new NpgsqlCommand(
-            $"SELECT 1 FROM {LP.Table} p JOIN {PR.Table} r ON r.{PR.PartyId} = p.{LP.Id} WHERE p.{LP.Id} = @p AND p.{LP.IsActive} AND r.{PR.Role} = 2 AND r.{PR.IsActive} FOR SHARE OF p, r", work.Connection, work.Transaction))
+            $"SELECT 1 FROM {LP.Table} p JOIN {PR.Table} r ON r.{PR.PartyId} = p.{LP.Id} WHERE p.{LP.Id} = @p AND p.{LP.IsActive} AND r.{PR.Role} = 2 AND r.{PR.IsActive} FOR KEY SHARE OF p, r", work.Connection, work.Transaction))
         {
             q.Parameters.AddWithValue("p", doc.PartyId);
             if (await q.ExecuteScalarAsync(ct) is null) throw new Abort(ConfigStatus.Conflict, "supplier_required");   // an active party holding an active Supplier role
