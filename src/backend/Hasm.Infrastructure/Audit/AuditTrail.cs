@@ -176,6 +176,16 @@ public sealed class AuditTrail
     /// </summary>
     public async Task CommitAsync(NpgsqlTransaction tx, IEnumerable<AuditReceipt> receipts, CancellationToken ct = default)
     {
+        // L-3 of PR 256: COMMIT of an aborted transaction is a silent ROLLBACK in PostgreSQL; refuse it (and anchor nothing) instead of reporting success for events that were never stored
+        try
+        {
+            await using var probe = new NpgsqlCommand("SELECT 1", tx.Connection, tx);
+            await probe.ExecuteNonQueryAsync(ct);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InFailedSqlTransaction)
+        {
+            throw new AuditIntegrityException("audit_state_unknown", "The transaction was aborted before the commit, so it was rolled back; nothing was committed or anchored.");
+        }
         await tx.CommitAsync(ct);
         foreach (var latest in receipts.GroupBy(r => r.StreamKey).Select(g => g.MaxBy(r => r.Seq)!))
         {
