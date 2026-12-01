@@ -86,6 +86,7 @@ const canon = (cmd, n) => new RegExp("^" + {
 }[cmd] + "$");
 const CANON_RESULT = /^test "\$\{\{ needs\.pg-shard\.result \}\}" = "success"$/;
 // Record-only reuse (A1, D-315; tools/verify/record-reuse.js): the ONLY step-level condition allowed in the shard jobs, and the canonical form of the reuse step (there is no attestation artifact).
+const TOKEN_LINE = "GITHUB_TOKEN: ${{ github.token }}";
 const REUSE_IF = "${{ steps.reuse.outputs.reuse != 'true' }}";
 const CANON_REUSE = /^node tools\/verify\/record-reuse\.js check --job postgres-integration$/;
 const stepVal = (st, key) => { const r = st.map(l => l.match(new RegExp("^(?:      - |        )" + key + "\\s*:\\s*(.*)$"))).find(Boolean); return r ? r[1].trim() : undefined; };
@@ -105,7 +106,7 @@ function gateSteps(block, jobName, want, N, F) {
     const run = (st.map(l => l.match(/^(?:      - |        )run\s*:\s*(.*)$/)).find(Boolean) || [])[1];
     const [m, rx] = marker;
     if (!run || !rx.test(run.trim())) F(`job ${jobName}: the step containing "${m}" must have exactly the canonical single-line run (got: ${String(run).slice(0, 80)})`);
-    if (keys.some(k => !["name", "run", "if", "id"].includes(k))) F(`job ${jobName}: the gate step "${m}" may only have name and run (and the canonical reuse condition)`);
+    if (keys.some(k => !(m === "record-reuse.js" ? ["name", "run", "if", "id", "env"] : ["name", "run", "if", "id"]).includes(k))) F(`job ${jobName}: the gate step "${m}" may only have name and run (and the canonical reuse condition)`);
     if (stepVal(st, "if") !== undefined && stepVal(st, "if") !== REUSE_IF) F(`job ${jobName}: the gate step "${m}" has a condition other than the canonical reuse condition`);
     if (stepVal(st, "id") !== undefined && stepVal(st, "id") !== "reuse") F(`job ${jobName}: the gate step "${m}" has an unexpected id`);
     if (used.has(m)) F(`job ${jobName}: gate "${m}" appears in more than one step`); used.add(m);
@@ -119,11 +120,18 @@ function reuseRules(block, name, isAgg, F) {
   if (idx < 0) return F(`job ${name}: steps.reuse is referenced but the reuse step is missing`);
   const rs = steps[idx]; const keys = rs.map(l => (l.match(/^(?:      - |        )([A-Za-z-]+)\s*:/) || [])[1]).filter(Boolean);
   if ((text.match(/record-reuse\.js/g) || []).length !== 1) F(`job ${name}: the reuse tool must appear exactly once`);
-  if (!CANON_REUSE.test(stepVal(rs, "run") || "") || stepVal(rs, "id") !== "reuse" || keys.some(k => !["name", "id", "run"].includes(k))) F(`job ${name}: the reuse step must be exactly: id reuse, run node tools/verify/record-reuse.js check --job postgres-integration`);
+  if (!CANON_REUSE.test(stepVal(rs, "run") || "") || stepVal(rs, "id") !== "reuse" || keys.some(k => !["name", "id", "run", "env"].includes(k)) || rs.some(l => /^ {10,}\S/.test(l) && l.trim() !== TOKEN_LINE)) F(`job ${name}: the reuse step must be exactly: id reuse, run node tools/verify/record-reuse.js check --job postgres-integration`);
   if ((text.match(/^\s*(?:-\s+)?id\s*:\s*reuse\s*$/gm) || []).length !== 1) F(`job ${name}: exactly one step may have id reuse`);
   if (/GITHUB_OUTPUT/.test(text)) F(`job ${name}: no step may write GITHUB_OUTPUT (only the reuse tool sets steps.reuse)`);
   if (/tested-/.test(text)) F(`job ${name}: no attestation artifact is allowed (the reuse evidence is recomputed from git objects)`);
-  if (!block.some(l => /^      GITHUB_TOKEN\s*:\s*\$\{\{ github\.token \}\}\s*$/.test(l)) || !block.some(l => /^    env\s*:\s*$/.test(l))) F(`job ${name}: the job env must pass GITHUB_TOKEN: \${{ github.token }} to the reuse step`);
+  // the token is passed exactly once: in the job env (as before) or, narrower, in the env of the reuse step only
+  const tokenLines = block.filter(l => /GITHUB_TOKEN/.test(l));
+  if (tokenLines.length !== 1 || tokenLines[0].trim() !== TOKEN_LINE) F(`job ${name}: GITHUB_TOKEN: \${{ github.token }} must appear exactly once (job env or the env of the reuse step)`);
+  // the result gate of the aggregator is unconditional and runs BEFORE the reuse step (a later or conditional gate could be skipped by a wrong reuse decision)
+  if (isAgg) {
+    const gi = steps.findIndex(st => CANON_RESULT.test(stepVal(st, "run") || ""));
+    if (gi < 0 || gi > idx || stepVal(steps[gi], "if") !== undefined) F(`job ${name}: the result gate must be an unconditional step before the reuse step`);
+  }
   const pi = block.findIndex(l => /^    permissions\s*:\s*$/.test(l)); const perm = pi < 0 ? [] : block.slice(pi + 1).filter((l, k, a) => a.slice(0, k).every(x => /^      \S/.test(x)) && /^      \S/.test(l)).map(l => l.trim());
   if (!perm.includes("actions: read") || !perm.includes("contents: read") || perm.length !== 2) F(`job ${name}: job permissions must be exactly contents: read and actions: read`);
   steps.slice(0, idx).forEach(st => {

@@ -121,3 +121,25 @@ test("the checkout before the reuse step must be plain (no ref, repository, path
   for (const w of ["ref: ${{ github.head_ref }}", "repository: evil/fork", "path: other", "token: ${{ secrets.X }}"])
     assert.ok(find(mut("      - uses: actions/checkout@v4\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup", `      - uses: actions/checkout@v4\n        with:\n          ${w}\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup`)).some(x => /only a plain checkout/.test(x)), w);
 });
+
+// ---- follow-ups of the PR 347 review (Low 1: the result gate; Low 2: the token) ----
+const GATE = '      - run: test "${{ needs.pg-shard.result }}" = "success"\n';
+const REUSE_STEP = "      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n";
+test("the aggregator result gate must be unconditional and BEFORE the reuse step (the exact throwaway mutation of the review)", () => {
+  // moved after the reuse step with the canonical condition: used to pass the guard
+  const moved = GOOD.replace(GATE, "").replace(REUSE_STEP + "      - name: v\n", REUSE_STEP + `      - ${IF}\n        run: test "\${{ needs.pg-shard.result }}" = "success"\n      - name: v\n`);
+  assert.notStrictEqual(moved, GOOD); assert.ok(find(moved).some(x => /result gate must be an unconditional step before the reuse step/.test(x)));
+  assert.ok(find(mut(GATE, `      - ${IF}\n        run: test "\${{ needs.pg-shard.result }}" = "success"\n`)).some(x => /result gate must be an unconditional step before|a step before the reuse step has a condition/.test(x)));
+  assert.ok(find(mut(GATE, "")).some(x => /result gate/.test(x)));
+});
+test("GITHUB_TOKEN is passed exactly once: in the job env or in the env of the reuse step only; anything else is a finding", () => {
+  const TOK = "      GITHUB_TOKEN: ${{ github.token }}\n";
+  const stepEnv = REUSE_STEP + "        env:\n          GITHUB_TOKEN: ${{ github.token }}\n";
+  // narrower form: the token only in the env of the reuse step of each job (job env removed)
+  const narrow = GOOD.split(`    env:\n${TOK}`).join("").split(REUSE_STEP).join(stepEnv);
+  assert.deepStrictEqual(find(narrow), []);
+  assert.ok(find(GOOD.replace(REUSE_STEP, stepEnv)).some(x => /must appear exactly once/.test(x)), "twice");
+  assert.ok(find(mut(TOK, "      GITHUB_TOKEN: ${{ secrets.OTHER }}\n")).some(x => /must appear exactly once/.test(x)), "another value");
+  assert.ok(find(GOOD.split(`    env:\n${TOK}`).join("")).some(x => /must appear exactly once/.test(x)), "missing");
+  assert.ok(find(narrow.replace("          GITHUB_TOKEN: ${{ github.token }}\n", "          GITHUB_TOKEN: ${{ github.token }}\n          EXTRA: x\n")).some(x => /reuse step must be exactly/.test(x)), "extra env key on the reuse step");
+});
