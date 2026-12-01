@@ -126,7 +126,12 @@ function githubApi(repo, token) {
   };
 }
 
-module.exports = { identityTree, decide, RECORD, JOBS };
+/** Variables that can change what this process or its git children do. Defense in depth only: code injected through NODE_OPTIONS runs BEFORE this check, so the real control is the ci-guard allowlist of the job env (PR 351 review 1). */
+const SUSPICIOUS_ENV = ["NODE_OPTIONS", "NODE_PATH", "NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED", "LD_PRELOAD", "LD_LIBRARY_PATH", "BASH_ENV", "ENV",
+  "GIT_DIR", "GIT_WORK_TREE", "GIT_EXEC_PATH", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_COUNT"];
+const suspiciousEnv = env => SUSPICIOUS_ENV.filter(k => env[k] !== undefined && env[k] !== "");
+
+module.exports = { identityTree, decide, suspiciousEnv, RECORD, JOBS };
 
 if (require.main === module) {
   (async () => {
@@ -137,6 +142,8 @@ if (require.main === module) {
     };
     if (cmd !== "check" || flag !== "--job" || !job || process.argv.length !== 5) { out(false, "usage: record-reuse.js check --job <job id>"); return; }
     try {
+      const bad = suspiciousEnv(process.env);
+      if (bad.length) { out(false, `full run: the environment sets ${bad.join(", ")}`); return; }
       const { GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_NAME, GITHUB_EVENT_PATH } = process.env;
       if (!GITHUB_TOKEN || !GITHUB_REPOSITORY || GITHUB_EVENT_NAME !== "pull_request" || !GITHUB_EVENT_PATH) { out(false, "not a pull_request run with a token"); return; }
       const pr = JSON.parse(fs.readFileSync(GITHUB_EVENT_PATH, "utf8")).pull_request;

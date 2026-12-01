@@ -113,6 +113,9 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         P("/api/v1/company/imports/{id:guid}/withdraw"), P("/api/v1/company/imports/{id:guid}/approve"), P("/api/v1/company/imports/{id:guid}/reject"), P("/api/v1/company/imports/{id:guid}/apply"),
         // minimum stock level (owner decision D-296 P3, company 0047): needs company.items.update AND company.stockbalance.view on the warehouse
         U("/api/v1/company/min-stock/thresholds/{itemId:guid}/{warehouseId:guid}"), D("/api/v1/company/min-stock/thresholds/{itemId:guid}/{warehouseId:guid}"),
+        // company mode policy per business flow (Phase 3.13 G7, company 0048): configure (create, edit, submit, cancel) and approve (approve, reject) are company-scoped codes held by no preset role
+        P("/api/v1/company/flow-mode/drafts"), U("/api/v1/company/flow-mode/drafts/{id:guid}"), P("/api/v1/company/flow-mode/drafts/{id:guid}/submit"), P("/api/v1/company/flow-mode/drafts/{id:guid}/approve"),
+        P("/api/v1/company/flow-mode/drafts/{id:guid}/reject"), P("/api/v1/company/flow-mode/drafts/{id:guid}/cancel"),
         // inventory: accounting, settings, units, groups, items, barcodes
         U("/api/v1/company/inventory/accounting/"), U("/api/v1/company/inventory/settings"),
         P("/api/v1/company/inventory/units"), U("/api/v1/company/inventory/units/{id:guid}"), P("/api/v1/company/inventory/units/{id:guid}/deactivate"), P("/api/v1/company/inventory/units/{id:guid}/activate"),

@@ -109,22 +109,23 @@ test("guard: the change that introduces the guard is not judged by the protected
   assert.deepStrictEqual(guard.run(root, "main", {}), []);
 });
 
-const manifest = { checks: [{ name: "backend-build-test", count: 1, paths: ["src/backend/**", "tests/**"] }, { name: "ci-guard", count: 1, paths: ["**"] }, { name: "frontend-build-test", count: 1, paths: ["src/frontend/**"] }] };
-const run = (name, headSha = "a".repeat(40), status = "completed", conclusion = "success") => ({ name, status, conclusion, headSha });
+const WF = { "backend-build-test": ".github/workflows/backend.yml", "ci-guard": ".github/workflows/verification.yml", "frontend-build-test": ".github/workflows/frontend.yml" };
+const manifest = { checks: [{ name: "backend-build-test", count: 1, paths: ["src/backend/**", "tests/**"], workflows: [WF["backend-build-test"]] }, { name: "ci-guard", count: 1, paths: ["**"], workflows: [WF["ci-guard"]] }, { name: "frontend-build-test", count: 1, paths: ["src/frontend/**"], workflows: [WF["frontend-build-test"]] }] };
+const run = (name, headSha = "a".repeat(40), status = "completed", conclusion = "success") => ({ name, status, conclusion, headSha, workflowPath: WF[name], appId: head.GITHUB_ACTIONS_APP_ID, runRepo: "o/r", runHeadSha: headSha, runEvent: "pull_request", jobOk: true });
 test("head verification: all required checks green on the head passes; unrelated checks are not required", () => {
-  assert.deepStrictEqual(head.evaluate({ headSha: "a".repeat(40), files: ["src/backend/x.cs"], manifest, checkRuns: [run("backend-build-test"), run("ci-guard")] }), []);
+  assert.deepStrictEqual(head.evaluate({ repo: "o/r", headSha: "a".repeat(40), files: ["src/backend/x.cs"], manifest, checkRuns: [run("backend-build-test"), run("ci-guard")] }), []);
 });
 test("head verification: missing, pending, failed, skipped and older-SHA checks are refused", () => {
   const base = { headSha: "a".repeat(40), files: ["src/backend/x.cs"], manifest };
-  assert.ok(head.evaluate({ ...base, checkRuns: [run("ci-guard")] }).some(x => /backend-build-test: expected 1 run/.test(x)));
-  assert.ok(head.evaluate({ ...base, checkRuns: [run("backend-build-test", undefined, "in_progress", null), run("ci-guard")] }).some(x => /still in_progress/.test(x)));
-  assert.ok(head.evaluate({ ...base, checkRuns: [run("backend-build-test", undefined, "completed", "failure"), run("ci-guard")] }).some(x => /conclusion failure/.test(x)));
-  assert.ok(head.evaluate({ ...base, checkRuns: [run("backend-build-test", undefined, "completed", "skipped"), run("ci-guard")] }).some(x => /conclusion skipped/.test(x)));
-  const old = head.evaluate({ ...base, checkRuns: [run("backend-build-test", "b".repeat(40)), run("ci-guard")] });
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [run("ci-guard")] }).some(x => /backend-build-test: expected 1 run/.test(x)));
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [run("backend-build-test", undefined, "in_progress", null), run("ci-guard")] }).some(x => /still in_progress/.test(x)));
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [run("backend-build-test", undefined, "completed", "failure"), run("ci-guard")] }).some(x => /conclusion failure/.test(x)));
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [run("backend-build-test", undefined, "completed", "skipped"), run("ci-guard")] }).some(x => /conclusion skipped/.test(x)));
+  const old = head.evaluate({ repo: "o/r", ...base, checkRuns: [run("backend-build-test", "b".repeat(40)), run("ci-guard")] });
   assert.ok(old.some(x => /older SHA/.test(x)), old.join("\n"));
 });
 test("head verification: a different head than the expected SHA is refused", () => {
-  assert.ok(head.evaluate({ headSha: "a".repeat(40), expectSha: "c".repeat(7), files: ["x"], manifest, checkRuns: [run("ci-guard")] }).some(x => /differs from the expected/.test(x)));
+  assert.ok(head.evaluate({ repo: "o/r", headSha: "a".repeat(40), expectSha: "c".repeat(7), files: ["x"], manifest, checkRuns: [run("ci-guard")] }).some(x => /differs from the expected/.test(x)));
 });
 
 test("secret scan: planted fake secrets are found without printing values, allowances need a reason, stale allowances are reported", () => {
@@ -159,9 +160,114 @@ test("documentation check: the repository passes and a tree missing required fil
 test("head verification: the job of the other runner mode is skipped and does not count; a check skipped everywhere is refused", () => {
   const base = { headSha: "a".repeat(40), files: ["src/backend/x.cs"], manifest };
   const skipped = run("backend-build-test", undefined, "completed", "skipped");
-  assert.deepStrictEqual(head.evaluate({ ...base, checkRuns: [skipped, run("backend-build-test"), run("ci-guard")] }), []);
-  assert.ok(head.evaluate({ ...base, checkRuns: [skipped, run("backend-build-test", undefined, "completed", "failure"), run("ci-guard")] }).some(x => /conclusion failure/.test(x)));
-  assert.ok(head.evaluate({ ...base, checkRuns: [skipped, run("backend-build-test", undefined, "in_progress", null), run("ci-guard")] }).some(x => /still in_progress/.test(x)));
-  assert.ok(head.evaluate({ ...base, checkRuns: [skipped, skipped, run("ci-guard")] }).some(x => /conclusion skipped/.test(x)));
-  assert.ok(head.evaluate({ ...base, checkRuns: [skipped, run("ci-guard")] }).some(x => /conclusion skipped/.test(x)));
+  assert.deepStrictEqual(head.evaluate({ repo: "o/r", ...base, checkRuns: [skipped, run("backend-build-test"), run("ci-guard")] }), []);
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [skipped, run("backend-build-test", undefined, "completed", "failure"), run("ci-guard")] }).some(x => /conclusion failure/.test(x)));
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [skipped, run("backend-build-test", undefined, "in_progress", null), run("ci-guard")] }).some(x => /still in_progress/.test(x)));
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [skipped, skipped, run("ci-guard")] }).some(x => /conclusion skipped/.test(x)));
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [skipped, run("ci-guard")] }).some(x => /conclusion skipped/.test(x)));
+});
+
+test("head verification (PR 351 review 4): each required check is bound to the workflow file the manifest names for it", () => {
+  const base = { headSha: "a".repeat(40), files: ["src/backend/x.cs"], manifest };
+  const ok = [run("backend-build-test"), run("ci-guard")];
+  assert.deepStrictEqual(head.evaluate({ repo: "o/r", ...base, checkRuns: ok }), []);
+  // the same check name produced by another workflow (an echo job in a new file, or a rejected backend.yml replaced elsewhere) never counts
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [{ ...run("backend-build-test"), workflowPath: ".github/workflows/evil.yml" }, run("ci-guard")] }).some(x => /backend-build-test: expected 1 run/.test(x)));
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [run("backend-build-test"), { ...run("ci-guard"), workflowPath: ".github/workflows/backend.yml" }] }).some(x => /ci-guard: expected 1 run/.test(x)));
+  // matrix-like duplicate names: only the run of the bound workflow counts, the foreign one is ignored (not an extra pass)
+  // ... and an Actions run of the required name that is NOT proven is itself a problem (never silently ignored)
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [...ok, { ...run("backend-build-test", undefined, "completed", "failure"), workflowPath: ".github/workflows/evil.yml" }] }).some(x => /backend-build-test: a GitHub Actions check run \(completed\/failure\) could not be proven/.test(x)));
+  // an unknown workflow path (not readable) or a missing one is refused
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [{ ...run("backend-build-test"), workflowPath: undefined }, run("ci-guard")] }).some(x => /expected 1 run/.test(x)));
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [{ ...run("backend-build-test"), workflowPath: "" }, run("ci-guard")] }).some(x => /expected 1 run/.test(x)));
+  // the ref suffix some API versions append to the path is ignored, a look-alike path is not
+  assert.deepStrictEqual(head.evaluate({ repo: "o/r", ...base, checkRuns: [{ ...run("backend-build-test"), workflowPath: ".github/workflows/backend.yml@refs/pull/1/merge" }, run("ci-guard")] }), []);
+  assert.ok(head.evaluate({ repo: "o/r", ...base, checkRuns: [{ ...run("backend-build-test"), workflowPath: ".github/workflows/backend.yml.evil" }, run("ci-guard")] }).some(x => /expected 1 run/.test(x)));
+  // a manifest without or with an empty binding fails closed
+  for (const w of [undefined, [], [""], [7], "x"]) {
+    const m = { checks: [{ name: "ci-guard", count: 1, paths: ["**"], workflows: w }] };
+    assert.ok(head.evaluate({ repo: "o/r", headSha: "a".repeat(40), files: ["x"], manifest: m, checkRuns: [run("ci-guard")] }).some(x => /names no workflow file/.test(x)), JSON.stringify(w));
+  }
+  // the twin file of the other runner mode is a legitimate producer when the manifest lists it
+  const twin = { checks: [{ name: "ci-guard", count: 1, paths: ["**"], workflows: [WF["ci-guard"], ".github/workflows/verification-selfhosted.yml"] }] };
+  assert.deepStrictEqual(head.evaluate({ repo: "o/r", headSha: "a".repeat(40), files: ["x"], manifest: twin, checkRuns: [{ ...run("ci-guard"), workflowPath: ".github/workflows/verification-selfhosted.yml" }] }), []);
+});
+test("the committed manifest binds every check to the workflow files that define it (check-docs verifies the binding)", () => {
+  const m = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../.github/required-checks.json"), "utf8"));
+  for (const c of m.checks) assert.ok(Array.isArray(c.workflows) && c.workflows.length && c.workflows.every(w => /^\.github\/workflows\/[a-z-]+\.yml$/.test(w)), c.name);
+});
+
+// ---- PR 351 review 5: a check run is evidence only when it is proven to be a job of a real run of this repository for this head ----
+test("head verification (provenance): the run behind a check run must be of this repository and head, pull_request or push, and contain the job; Actions app only", () => {
+  const base = { repo: "o/r", headSha: "a".repeat(40), files: ["src/backend/x.cs"], manifest };
+  const ok = [run("backend-build-test"), run("ci-guard")];
+  assert.deepStrictEqual(head.evaluate({ ...base, checkRuns: ok }), []);
+  const refuse = (mut, name) => assert.ok(head.evaluate({ ...base, checkRuns: [{ ...run("backend-build-test"), ...mut }, run("ci-guard")] }).some(x => /backend-build-test: expected 1 run/.test(x)), name);
+  refuse({ runRepo: "evil/fork" }, "other repository"); refuse({ runRepo: undefined }, "no repository");
+  refuse({ runHeadSha: "b".repeat(40) }, "the run is of another head (an old successful run)"); refuse({ runHeadSha: undefined }, "no run head");
+  refuse({ runEvent: "workflow_dispatch" }, "other event"); refuse({ runEvent: "schedule" }, "schedule"); refuse({ runEvent: undefined }, "no event");
+  refuse({ jobOk: false }, "no matching job in the run"); refuse({ jobOk: undefined }, "job not checked"); refuse({ jobOk: "yes" }, "job flag not exactly true");
+  refuse({ appId: undefined }, "a missing app id never counts (also via --input)"); refuse({ appId: 99999 }, "another app");
+  assert.ok(head.evaluate({ ...base, repo: undefined, checkRuns: ok }).some(x => /expected 1 run/.test(x)), "no expected repository means nothing counts");
+  assert.deepStrictEqual(head.evaluate({ ...base, checkRuns: [{ ...run("backend-build-test"), runEvent: "push" }, run("ci-guard")] }), []);
+});
+test("head verification (provenance via bindRuns, real API shapes): faked check runs are refused, honest ones pass", () => {
+  const SHA = "31dd03bc077a7d563b5403fc37865fdd36471850", OLD = "1".repeat(40), RUN = 46654234505, TWIN = 46654234589, OLDRUN = 4000;
+  const runs = {
+    [RUN]: { id: RUN, path: ".github/workflows/backend.yml", event: "pull_request", head_sha: SHA, repository: { full_name: "o/r" } },
+    [TWIN]: { id: TWIN, path: ".github/workflows/backend-selfhosted.yml", event: "pull_request", head_sha: SHA, repository: { full_name: "o/r" } },
+    [OLDRUN]: { id: OLDRUN, path: ".github/workflows/backend.yml", event: "pull_request", head_sha: OLD, repository: { full_name: "o/r" } },
+  };
+  const J = (id, run_id, name, head_sha, conclusion) => ({ id, run_id, name, head_sha, status: "completed", conclusion, check_run_url: `https://api.github.com/repos/o/r/check-runs/${id}` });
+  const jobs = { [RUN]: [J(142676357755, RUN, "postgres-integration", SHA, "success")], [TWIN]: [J(142666323411, TWIN, "postgres-integration", SHA, "skipped")], [OLDRUN]: [J(555, OLDRUN, "postgres-integration", OLD, "success")] };
+  const api = e => { const m = /actions\/runs\/(\d+)$/.exec(e); if (m && runs[m[1]]) return runs[m[1]]; throw new Error("HTTP 404 " + e); };
+  const pages = (e, pick) => { const m = /actions\/runs\/(\d+)\/jobs/.exec(e); if (m && jobs[m[1]]) return pick({ jobs: jobs[m[1]] }); throw new Error("HTTP 404 " + e); };
+  const cr = (id, name, runId, extra = {}) => ({ id, name, head_sha: SHA, status: "completed", conclusion: "success", app: { id: 15368 }, details_url: `https://github.com/o/r/actions/runs/${runId}/job/${id}`, ...extra });
+  const bind = list => head.bindRuns(list, { repo: "o/r", api, pages });
+  const m = { checks: [{ name: "postgres-integration", count: 1, paths: ["**"], workflows: [".github/workflows/backend.yml"] }] };
+  const verdict = list => head.evaluate({ repo: "o/r", headSha: SHA, files: ["x"], manifest: m, checkRuns: bind(list) });
+  assert.deepStrictEqual(verdict([cr(142676357755, "postgres-integration", RUN)]), [], "the honest run passes");
+  // a fake check run (right name, right app) whose details_url points at an old successful run of ANOTHER commit
+  assert.ok(verdict([cr(999, "postgres-integration", OLDRUN)]).some(x => /expected 1 run/.test(x)), "details_url to an old run");
+  assert.ok(verdict([cr(999, "postgres-integration", RUN)]).some(x => /expected 1 run/.test(x)), "details_url to the real run but a check run id that is not one of its jobs");
+  // a fake success whose details_url points at the skipped twin run on the SAME head (its path is a twin, the job exists but is another check run id and was skipped)
+  const twinManifest = { checks: [{ ...m.checks[0], workflows: [".github/workflows/backend.yml", ".github/workflows/backend-selfhosted.yml"] }] };
+  const fake = head.evaluate({ repo: "o/r", headSha: SHA, files: ["x"], manifest: twinManifest, checkRuns: bind([cr(1234, "postgres-integration", TWIN)]) });
+  assert.ok(fake.some(x => /expected 1 run/.test(x)), "details_url to the skipped twin run");
+  // the real skipped twin job, reported honestly, is skipped (not a pass)
+  assert.ok(head.evaluate({ repo: "o/r", headSha: SHA, files: ["x"], manifest: twinManifest, checkRuns: bind([cr(142666323411, "postgres-integration", TWIN, { conclusion: "skipped" })]) }).some(x => /conclusion skipped/.test(x)));
+  // the job exists but the check run claims another conclusion, name or head
+  assert.ok(verdict([cr(142676357755, "postgres-integration", RUN, { conclusion: "neutral" })]).length);
+  assert.ok(verdict([cr(142676357755, "other-name", RUN)]).length);
+  assert.ok(verdict([cr(142676357755, "postgres-integration", RUN, { head_sha: OLD })]).length);
+  // api failures, no run id in the url, another app (never fetched)
+  assert.ok(verdict([cr(1, "postgres-integration", 777)]).some(x => /expected 1 run/.test(x)), "unreadable run");
+  assert.ok(verdict([cr(1, "postgres-integration", RUN, { details_url: "https://example.com/x" })]).some(x => /expected 1 run/.test(x)), "no run id");
+  assert.ok(verdict([cr(142676357755, "postgres-integration", RUN, { app: { id: 1 } })]).some(x => /expected 1 run/.test(x)), "another app");
+  assert.ok(verdict([cr(142676357755, "postgres-integration", RUN, { app: null })]).some(x => /expected 1 run/.test(x)), "no app");
+});
+
+test("head verification (review 6): an unproven GitHub Actions run of a required name on the head is a problem, even next to a proven success", () => {
+  const base = { repo: "o/r", headSha: "a".repeat(40), files: ["x"], manifest };
+  const good = run("ci-guard");
+  assert.deepStrictEqual(head.evaluate({ ...base, checkRuns: [good] }), []);
+  // a failing run whose proof failed (jobOk false) next to a proven success: refused
+  assert.ok(head.evaluate({ ...base, checkRuns: [good, { ...run("ci-guard", undefined, "completed", "failure"), jobOk: false }] }).some(x => /ci-guard: a GitHub Actions check run \(completed\/failure\) could not be proven/.test(x)));
+  // an in-progress run whose workflow run could not be read (no path, no run fields) next to a proven success: refused
+  assert.ok(head.evaluate({ ...base, checkRuns: [good, { name: "ci-guard", status: "in_progress", conclusion: null, headSha: "a".repeat(40), appId: head.GITHUB_ACTIONS_APP_ID }] }).some(x => /ci-guard: a GitHub Actions check run \(in_progress\) could not be proven/.test(x)));
+  // another app's run of the same name stays ignored (it never counts and cannot hide anything), and an unproven run of an OLDER sha is not about this head
+  assert.deepStrictEqual(head.evaluate({ ...base, checkRuns: [good, { ...run("ci-guard", undefined, "completed", "failure"), appId: 99999 }, { ...run("ci-guard", "b".repeat(40), "completed", "failure"), jobOk: false }] }), []);
+});
+test("head verification (review 6, provenance mutations): every missing proof in bindRuns kills the run", () => {
+  const SHA = "c".repeat(40), RUN = 77;
+  const good = { id: 5, run_id: RUN, name: "ci-guard", head_sha: SHA, status: "completed", conclusion: "success" };
+  const mk = (jobMut, runMut = {}) => head.bindRuns([{ id: 5, name: "ci-guard", head_sha: SHA, status: "completed", conclusion: "success", app: { id: 15368 }, details_url: `https://github.com/o/r/actions/runs/${RUN}/job/5` }], {
+    repo: "o/r", api: () => ({ path: ".github/workflows/verification.yml", event: "pull_request", head_sha: SHA, repository: { full_name: "o/r" }, ...runMut }), pages: (e, pick) => pick({ jobs: [{ ...good, ...jobMut }] }) })[0];
+  const verdict = r => head.evaluate({ repo: "o/r", headSha: SHA, files: ["x"], manifest: { checks: [{ name: "ci-guard", count: 1, paths: ["**"], workflows: [".github/workflows/verification.yml"] }] }, checkRuns: [r] });
+  assert.deepStrictEqual(verdict(mk({})), []);
+  for (const [k, v] of Object.entries({ id: 6, run_id: 78, name: "other", head_sha: "d".repeat(40), status: "in_progress", conclusion: "failure" })) assert.ok(verdict(mk({ [k]: v })).length, "job " + k);
+  assert.ok(verdict(mk({}, { repository: { full_name: "evil/fork" } })).length, "run repository");
+  assert.ok(verdict(mk({}, { head_sha: "d".repeat(40) })).length, "run head");
+  assert.ok(verdict(mk({}, { event: "workflow_dispatch" })).length, "run event");
+  assert.ok(verdict(mk({}, { path: ".github/workflows/evil.yml" })).length, "run path");
 });
