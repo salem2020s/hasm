@@ -85,7 +85,7 @@ const canon = (cmd, n) => new RegExp("^" + {
   discover: String.raw`node tools/verify/pg-shard\.js discover --list ${PATHARG}`,
 }[cmd] + "$");
 const CANON_RESULT = /^test "\$\{\{ needs\.pg-shard\.result \}\}" = "success"$/;
-// Record-only reuse (A1, D-315; tools/verify/record-reuse.js): the ONLY step-level condition allowed in the shard jobs, and the canonical forms of the reuse step and of the attestation upload.
+// Record-only reuse (A1, D-315; tools/verify/record-reuse.js): the ONLY step-level condition allowed in the shard jobs, and and the canonical form of the reuse step (there is no attestation artifact).
 const REUSE_IF = "${{ steps.reuse.outputs.reuse != 'true' }}";
 const CANON_REUSE = /^node tools\/verify\/record-reuse\.js check --job postgres-integration$/;
 const stepVal = (st, key) => { const r = st.map(l => l.match(new RegExp("^(?:      - |        )" + key + "\\s*:\\s*(.*)$"))).find(Boolean); return r ? r[1].trim() : undefined; };

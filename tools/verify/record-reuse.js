@@ -5,11 +5,13 @@
 // decides whether the heavy work can be skipped. NO artifact or name written by an earlier run is trusted: the evidence is the CONTENT the earlier run really tested, recomputed here
 // from git objects. Reuse requires ALL of:
 //   1. the event is a pull_request of this repository (never a push, never a fork);
-//   2. an earlier Backend workflow run of this pull request's branch (same repository, workflow file backend.yml, event pull_request, conclusion success) whose job `postgres-integration`
-//      concluded success according to the API, and whose head commit E satisfies: identity(E) == identity(current head), where identity(X) is the tree of commit X with every regular
-//      `docs/review-records/<name>.md` file removed. Nothing else is excluded, so code, dependencies, configuration, workflows and tools of E are those of the current head. A run that
-//      used a doctored workflow therefore ran the very workflow text the current head carries (and ci-guard judges that text), it cannot vouch for different content;
-//   3. the base branch did not move since that run: its tip commit is older than the run's creation time by at least 5 minutes (the merge ref the run tested already contained it).
+//   2. an earlier Backend workflow run (same repository, workflow file backend.yml, event pull_request, conclusion success) that belongs to THIS pull request (its `pull_requests` list
+//      names this PR number with the same base branch), whose job `postgres-integration` concluded success according to the API, and whose head commit E satisfies
+//      identity(E) == identity(current head), where identity(X) is the tree of commit X with every regular `docs/review-records/<name>.md` file removed. Nothing else is excluded, so code,
+//      dependencies, configuration, workflows and tools of E are those of the current head. A run that used a doctored workflow therefore ran the very workflow text the current head
+//      carries (and ci-guard judges that text), it cannot vouch for different content;
+//   3. the pull request was never retargeted (no `base_ref_changed` timeline event), and the CURRENT tip of the base branch is an ancestor of BOTH the current head and E (server-side
+//      git comparison): the tested head had already merged everything now on the base, so the run tested the same merge result. A moved base means: merge it into the PR and run in full.
 // Any error, missing or expired evidence or doubt means reuse=false, i.e. the full run (fail closed). The tool never fails the job by itself.
 // Accepted limits (not part of the identity): repository variables, the runner image and service-container tags, external services.
 //   node tools/verify/record-reuse.js check --job <job id>     env: GITHUB_TOKEN (actions: read), GITHUB_REPOSITORY, GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_OUTPUT, GITHUB_WORKSPACE
@@ -27,7 +29,6 @@ const JOBS = new Set(["postgres-integration"]);
 
 const git = (cwd, args, env, input) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", maxBuffer: 1 << 28, env: { ...process.env, ...env }, input, stdio: ["pipe", "pipe", "pipe"] });
 
-const MARGIN_MS = 5 * 60 * 1000;
 const MAX_RUNS = 20;
 
 /** Tree of <rev> with every regular review-record .md file removed (symlinks, other extensions, nested directories and look-alike directories stay in the tree). */
@@ -52,17 +53,19 @@ function identityTree(cwd, rev = "HEAD") {
 }
 
 /**
- * Decision. in: { job, event, headSha (current PR head), baseRef, branch (PR head branch), identity(sha) -> identity tree of a commit (fetches it), api }.
- * api = { repoId, baseTipDate(ref) -> ISO date of the base branch tip commit, listRuns(branch) -> workflow runs of backend.yml, listJobs(runId) -> jobs }.
+ * Decision. in: { job, event, prNumber, headSha (current PR head), baseRef, branch, identity(sha) -> identity tree of a commit (fetches it), api }.
+ * api = { repoId, baseTip(ref) -> sha, retargeted(prNumber) -> boolean, isAncestor(ancestorSha, descendantSha) -> boolean, listRuns(branch) -> workflow runs of backend.yml, listJobs(runId) -> jobs }.
  * Returns {reuse, why}. Every doubt is reuse=false; api errors propagate (the CLI turns them into a full run).
  */
-async function decide({ job, event, headSha, baseRef, branch, identity, api }) {
+async function decide({ job, event, prNumber, headSha, baseRef, branch, identity, api }) {
   if (!JOBS.has(job)) return { reuse: false, why: `job ${job} is not eligible` };
   if (event !== "pull_request") return { reuse: false, why: `event ${event} always runs in full` };
-  if (!/^[0-9a-f]{40}$/.test(String(headSha)) || !baseRef || !branch) return { reuse: false, why: "incomplete pull request context" };
+  if (!/^[0-9a-f]{40}$/.test(String(headSha)) || !baseRef || !branch || !Number.isInteger(prNumber)) return { reuse: false, why: "incomplete pull request context" };
+  if (await api.retargeted(prNumber)) return { reuse: false, why: "the pull request was retargeted" };
+  const baseSha = await api.baseTip(baseRef);
+  if (!/^[0-9a-f]{40}$/.test(String(baseSha))) return { reuse: false, why: "base tip unknown" };
+  if (!(await api.isAncestor(baseSha, headSha))) return { reuse: false, why: "the current head does not contain the base tip (merge the base into the pull request)" };
   const want = identity(headSha);
-  const tip = Date.parse(await api.baseTipDate(baseRef));
-  if (!Number.isFinite(tip)) return { reuse: false, why: "base tip date unknown" };
   const runs = (await api.listRuns(branch)) || [];
   let n = 0;
   for (const r of runs) {
@@ -71,14 +74,15 @@ async function decide({ job, event, headSha, baseRef, branch, identity, api }) {
     if (!/^[0-9a-f]{40}$/.test(String(r.head_sha))) continue;
     if (!r.repository || !r.head_repository || String(r.repository.id) !== String(api.repoId) || String(r.head_repository.id) !== String(api.repoId)) continue;
     if (r.path !== WORKFLOW_PATH && !String(r.path || "").startsWith(WORKFLOW_PATH + "@")) continue;
-    const created = Date.parse(r.created_at);
-    if (!Number.isFinite(created) || tip > created - MARGIN_MS) continue;       // the base moved since (or too close to) that run: its merge result is not the current one
+    // the run must belong to THIS pull request and its base branch (a second PR from the same branch against another base, or a retargeted PR, is a different test)
+    if (!(r.pull_requests || []).some(p => p && p.number === prNumber && p.base && p.base.ref === baseRef && p.base.repo && String(p.base.repo.id) === String(api.repoId))) continue;
     const jobs = await api.listJobs(r.id);
     if (!(jobs || []).some(j => j.name === job && j.status === "completed" && j.conclusion === "success")) continue;
+    if (!(await api.isAncestor(baseSha, r.head_sha))) continue;                 // that run's head had not merged the current base: it tested a different merge result
     let theirs; try { theirs = identity(r.head_sha); } catch { continue; }
-    if (theirs === want) return { reuse: true, why: `job ${job} succeeded in run ${r.id} on head ${r.head_sha} whose identity tree equals the current head's (${want})` };
+    if (theirs === want) return { reuse: true, why: `job ${job} succeeded in run ${r.id} on head ${r.head_sha} whose identity tree equals the current head's (${want}); base tip ${baseSha} is contained in both` };
   }
-  return { reuse: false, why: "no successful earlier run with an identical identity tree and an unmoved base was found" };
+  return { reuse: false, why: "no successful earlier run of this pull request with an identical identity tree and the current base merged was found" };
 }
 
 function githubApi(repo, token) {
@@ -91,7 +95,16 @@ function githubApi(repo, token) {
   return {
     repoId: null,
     async init() { this.repoId = (await get(`/repos/${repo}`)).id; return this; },
-    baseTipDate: async ref => (await get(`/repos/${repo}/commits/${encodeURIComponent(ref)}`)).commit.committer.date,
+    baseTip: async ref => (await get(`/repos/${repo}/commits/${encodeURIComponent(ref)}`)).sha,
+    async retargeted(n) {
+      for (let page = 1; page <= 10; page++) {
+        const ev = await get(`/repos/${repo}/issues/${n}/timeline?per_page=100&page=${page}`);
+        if (ev.some(e => e.event === "base_ref_changed")) return true;
+        if (ev.length < 100) return false;
+      }
+      return true;        // too long to read: doubt means full run
+    },
+    async isAncestor(a, d) { const c = await get(`/repos/${repo}/compare/${a}...${d}`); return c.status === "ahead" || c.status === "identical"; },
     listRuns: async branch => (await get(`/repos/${repo}/actions/workflows/backend.yml/runs?event=pull_request&status=success&per_page=30&branch=${encodeURIComponent(branch)}`)).workflow_runs,
     listJobs: async id => (await get(`/repos/${repo}/actions/runs/${id}/jobs?filter=latest&per_page=100`)).jobs,
   };
@@ -119,7 +132,7 @@ if (require.main === module) {
         return identityTree(cwd, sha);
       };
       const api = await githubApi(GITHUB_REPOSITORY, GITHUB_TOKEN).init();
-      const d = await decide({ job, event: GITHUB_EVENT_NAME, headSha: pr.head.sha, baseRef: pr.base.ref, branch: pr.head.ref, identity, api });
+      const d = await decide({ job, event: GITHUB_EVENT_NAME, headSha: pr.head.sha, prNumber: pr.number, baseRef: pr.base.ref, branch: pr.head.ref, identity, api });
       out(d.reuse, d.why);
     } catch (e) { out(false, `error, full run: ${e.message}`); }
   })();
