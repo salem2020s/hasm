@@ -86,7 +86,9 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
         await Run($"SELECT 1 FROM {INVS.Table} FOR SHARE");
         await Run($"SELECT 1 FROM {WH.Table} WHERE {WH.Id} = ANY(@ids) ORDER BY {WH.Id} FOR SHARE", ("ids", warehouseIds));
         await Run($"SELECT 1 FROM {BR.Table} WHERE {BR.Id} IN (SELECT {WH.BranchId} FROM {WH.Table} WHERE {WH.Id} = ANY(@ids)) ORDER BY {BR.Id} FOR SHARE", ("ids", warehouseIds));
-        await Run($"SELECT 1 FROM {PO.Table} WHERE {PO.WarehouseId} = ANY(@w) AND {PO.ItemId} = ANY(@i) ORDER BY {PO.WarehouseId}, {PO.ItemId} FOR UPDATE", ("w", warehouseIds), ("i", itemIds));
+        // the document's own (warehouse, item) pairs, not the cross product (PR 336 review L-4)
+        var pairs = document.Lines.Where(l => l.WarehouseId is not null).Select(l => (W: l.WarehouseId!.Value, I: l.ItemId)).Distinct().OrderBy(p => p.W).ThenBy(p => p.I).ToArray();
+        await Run($"SELECT 1 FROM {PO.Table} WHERE ({PO.WarehouseId}, {PO.ItemId}) IN (SELECT * FROM unnest(@w::uuid[], @i::uuid[])) ORDER BY {PO.WarehouseId}, {PO.ItemId} FOR UPDATE", ("w", pairs.Select(p => p.W).ToArray()), ("i", pairs.Select(p => p.I).ToArray()));
     }
 
     public async Task<PhysicalEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, Guid approver, CancellationToken ct = default)

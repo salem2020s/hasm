@@ -26,7 +26,8 @@ internal sealed class LinkRefusedException(ConfigStatus status, string code, IRe
 public sealed partial class DocumentLinkService
 {
     /// <summary>Deterministic idempotency key of the link a document's approval writes for source <paramref name="ordinal"/> (an approval happens once per document: a linked document never returns to draft, D-075).</summary>
-    internal static string ApprovalKey(Guid documentId, int ordinal) => $"appr:{documentId:N}:{ordinal}";
+    internal const string ApprovalKeyPrefix = "appr:";
+    internal static string ApprovalKey(Guid documentId, int ordinal) => $"{ApprovalKeyPrefix}{documentId:N}:{ordinal}";
 
     /// <summary>
     /// Writes one link from line <paramref name="fromLineNo"/> of an approved source document to line <paramref name="toLineNo"/> of the document being approved, in the caller's transaction. Refusals are thrown as <see cref="LinkRefusedException"/>

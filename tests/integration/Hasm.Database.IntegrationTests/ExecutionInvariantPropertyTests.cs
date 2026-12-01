@@ -87,24 +87,46 @@ public class ExecutionInvariantPropertyTests : ExecutionApprovalBase
                     Assert.True(r.IsOk == !o.Linked, $"{where}: cancel of an order (linked: {o.Linked}) gave {r.Status} {r.Code}");
                     if (r.IsOk) o.Cancelled = true; else Assert.Equal("document_has_links", r.Code);
                 }
-                else if (pick < 92 && execs.Count > 0)   // cancel an executed document
+                else if (pick < 90 && execs.Count > 0)   // cancel an executed document
                 {
                     var e = execs[rnd.Next(execs.Count)];
                     var r = await Docs.CancelAsync(Admin.Id, Company.Id, e.Doc.Id, e.Doc.Revision, "model");
                     Assert.Equal((ConfigStatus.Conflict, "document_has_effects"), (r.Status, r.Code));
                 }
-                else if (pick < 96 && execs.Count > 0)   // generic stock reversal of an owned stock document
+                else if (pick < 93 && execs.Count > 0)   // generic stock reversal of an owned stock document
                 {
                     var e = execs[rnd.Next(execs.Count)];
                     var stockDoc = await Sql<Guid>($"SELECT {PE.StockDocumentId} FROM {PE.Table} WHERE {PE.DocumentId} = '{e.Doc.Id}'");
                     var r = await Posting.ReverseAsync(Admin.Id, Company.Id, stockDoc, new StockReverseInput("2026-06-15", "model"));
                     Assert.Equal((ConfigStatus.Conflict, "stock_document_owned_by_commercial_document"), (r.Status, r.Code));
                 }
-                else if (execs.Count > 0)   // a second approval of an executed document changes nothing
+                else if (pick < 96 && execs.Count > 0)   // a second approval of an executed document changes nothing and is refused with exactly this code (PR 336 review L-1)
                 {
                     var e = execs[rnd.Next(execs.Count)];
-                    var r = await Docs.ApproveAsync(Approver.Id, Company.Id, e.Doc.Id, e.Doc.Revision);
-                    Assert.False(r.IsOk, where);
+                    var r = await Docs.ApproveAsync(Approver.Id, Company.Id, e.Doc.Id, (await Reload(e.Doc.Id)).Revision);   // the CURRENT revision, so the status rule decides, not the revision check
+                    Assert.Equal((ConfigStatus.Conflict, "document_not_submitted"), (r.Status, r.Code));
+                }
+                else   // TWO competing drafts of one order line are written BEFORE either is approved, so the approval-time re-validation under the locks (not the draft-time check) decides the second one (PR 336 review L-1)
+                {
+                    var o = live[rnd.Next(live.Count)]; var left = o.Qty - o.Executed;
+                    if (left < 1) continue;
+                    var q1 = rnd.Next(1, (int)left + 1); var q2 = rnd.Next(1, (int)left + 1);
+                    var delivery1 = rnd.Next(2) == 0; var delivery2 = rnd.Next(2) == 0;
+                    var d1 = await Draft(delivery1 ? DeliveryType : InvoiceType, delivery1 ? 2 : 1, q1, From(o.Doc, q1));
+                    var d2 = await Draft(delivery2 ? DeliveryType : InvoiceType, delivery2 ? 2 : 1, q2, From(o.Doc, q2));
+                    Assert.True(d1.IsOk && d2.IsOk, $"{where}: both drafts are valid when written (a draft reserves nothing): {d1.Code} {d2.Code}");
+                    var a1 = await Approve(d1.Value!);
+                    Assert.True(a1.IsOk, $"{where}: the first approval of {q1} with {left} left must commit: {a1.Code}");
+                    o.Executed += q1; o.Linked = true; execs.Add(new Exec(a1.Value!, q1) { IsDelivery = delivery1 }); executedTotal += q1; await AssertExecuted(a1.Value!, q1, where);
+                    var a2 = await Approve(d2.Value!);
+                    Assert.True(a2.IsOk == (q2 <= left - q1), $"{where}: the second approval of {q2} with {left - q1} left gave {a2.Status} {a2.Code}");
+                    if (a2.IsOk) { o.Executed += q2; execs.Add(new Exec(a2.Value!, q2) { IsDelivery = delivery2 }); executedTotal += q2; await AssertExecuted(a2.Value!, q2, where); }
+                    else
+                    {
+                        Assert.Equal(ConfigStatus.Invalid, a2.Status);   // the exact refusal of the re-validation under the locks
+                        Assert.Contains(a2.Fields!, f => f.Field == "lines[0].sources[0].quantity" && f.Code == "quantity_already_executed");
+                        Assert.Equal(CommercialStatus.Submitted, (await Reload(d2.Value!.Id)).Status);
+                    }
                 }
                 committedSteps++;
                 Assert.True(initialMinus(executedTotal) == await OnHand(), $"{where}: stock does not match the model");
@@ -121,10 +143,10 @@ public class ExecutionInvariantPropertyTests : ExecutionApprovalBase
     /// <summary>I1: one whole-line outbound event for the executed document, its quantity the line quantity.</summary>
     private async Task AssertExecuted(CommercialDocumentView doc, decimal qty, string where)
     {
-        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {PE.Table} WHERE {PE.DocumentId} = '{doc.Id}'"));
+        var context = where;
+        Assert.True(1L == await Sql<long>($"SELECT count(*) FROM {PE.Table} WHERE {PE.DocumentId} = '{doc.Id}'"), context);
         Assert.Equal(qty, await Sql<decimal>($"SELECT COALESCE(sum(l.{PEL.Quantity}), 0) FROM {PEL.Table} l JOIN {PE.Table} e ON e.{PE.Id} = l.{PEL.EventId} WHERE e.{PE.DocumentId} = '{doc.Id}'"));
         Assert.Equal(qty, (await Links.DeliveredQuantitiesAsync(Company.Id, doc.Id)).Single().Delivered);
-        Assert.True(true, where);
     }
 
     /// <summary>The database-wide invariants, evaluated by plain SQL independent of the services (the model checker).</summary>

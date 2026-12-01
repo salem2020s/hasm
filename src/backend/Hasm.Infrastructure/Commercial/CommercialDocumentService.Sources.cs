@@ -20,6 +20,8 @@ namespace Hasm.Infrastructure.Commercial;
 public sealed partial class CommercialDocumentService
 {
     private const int MaxSourcesPerLine = 100;
+    /// <summary>Document-level cap (PR 332 review L-3, D-308 configurable default): 100 per line times 5000 lines would be 500000 sources, each with up to five sum queries in one transaction.</summary>
+    internal const int MaxSourcesPerDocument = 1000;
 
     private sealed record SourceDoc(Guid Id, string DocType, CommercialStatus Status, Guid PartyId, string Currency, Guid BranchId, PhysicalRole Role, CommercialMode Mode);
     private sealed record SourceLine(Guid Id, Guid DocumentId, int LineNo, Guid ItemId, Guid UnitId, decimal Quantity);
@@ -32,10 +34,13 @@ public sealed partial class CommercialDocumentService
     /// <summary>Shape checks of every line's sources (no database): required fields, ranges, at most 100 per line, no duplicate (document, line, kind) within a line.</summary>
     private static void CheckSourceShape(IReadOnlyList<CommercialLineInput> lines, List<FieldError> errors)
     {
+        var total = 0;
         for (var n = 0; n < Math.Min(lines.Count, MaxLines); n++)
         {
             var sources = lines[n].Sources;
             if (sources is null || sources.Count == 0) continue;
+            total += sources.Count;
+            if (total > MaxSourcesPerDocument) { errors.Add(new FieldError($"lines[{n}].sources", "too_many_sources")); break; }
             if (sources.Count > MaxSourcesPerLine) { errors.Add(new FieldError($"lines[{n}].sources", "too_many_sources")); continue; }
             var seen = new HashSet<(Guid, int, int)>();
             for (var m = 0; m < sources.Count; m++)
@@ -65,7 +70,7 @@ public sealed partial class CommercialDocumentService
     /// (M1), <c>invoice_source_must_be_executing</c> (M-2), <c>return_source_not_executing</c> (H-2), and the advisory sums <c>quantity_already_executed</c> (G3 for an order line, G4 for an executing line, including the other sources of this
     /// same draft). All reads are plain (no lock, no reservation).
     /// </summary>
-    private async Task<List<(int TargetLine, Guid SourceLineId, short Kind, decimal Quantity)>> ValidateSourcesAsync(CompanyAuditedWork work, string docType, Guid branchId, Guid partyId, string currency, CommercialMode mode,
+    private async Task<List<(int TargetLine, Guid SourceLineId, short Kind, decimal Quantity)>> ValidateSourcesAsync(CompanyAuditedWork work, string docType, PhysicalRole targetRole, Guid branchId, Guid partyId, string currency, CommercialMode mode,
         IReadOnlyList<SourceTargetLine> targets, CancellationToken ct)
     {
         var rows = new List<(int, Guid, short, decimal)>();
@@ -86,7 +91,6 @@ public sealed partial class CommercialDocumentService
             while (await r.ReadAsync(ct)) lines[(r.GetGuid(1), r.GetInt32(2))] = new SourceLine(r.GetGuid(0), r.GetGuid(1), r.GetInt32(2), r.GetGuid(3), r.GetGuid(4), r.GetDecimal(5));
         }
         var errors = new List<FieldError>();
-        var targetRole = types.RoleOf(docType);
         var targetExecuting = PhysicalRoles.IsExecuting(targetRole, mode);
         var executionTaken = new Dictionary<Guid, decimal>();   // kinds 1 and 2 of THIS draft per source line (G3)
         var invoicedTaken = new Dictionary<Guid, decimal>();    // kind 2 of THIS draft per executing source line (G4)
@@ -141,6 +145,15 @@ public sealed partial class CommercialDocumentService
         return rows;
     }
 
+    /// <summary>The role STORED on an existing document (the 0045 trigger fixes it at creation and refuses any change): the judge of every later rule, so a registry change never re-judges an old document (L-2). A database below 0045 has none: role 0.</summary>
+    internal static async Task<PhysicalRole> StoredRoleAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct)
+    {
+        if (!await PhysicalEventReader.ColumnExistsAsync(work.Connection, work.Transaction, CD.Table, Role.PhysicalRole, ct)) return PhysicalRole.None;
+        await using var q = new NpgsqlCommand($"SELECT {Role.PhysicalRole} FROM {CD.Table} WHERE {CD.Id} = @d", work.Connection, work.Transaction);
+        q.Parameters.AddWithValue("d", documentId);
+        return await q.ExecuteScalarAsync(ct) is short r ? (PhysicalRole)r : PhysicalRole.None;
+    }
+
     private static async Task<T> ScalarAsync<T>(CompanyAuditedWork work, string sql, (string Name, object Value) p, CancellationToken ct)
     {
         await using var q = new NpgsqlCommand(sql, work.Connection, work.Transaction);
@@ -149,15 +162,17 @@ public sealed partial class CommercialDocumentService
     }
 
     /// <summary>Validates and stores the sources of a draft (the caller has just written the lines). A draft without sources writes nothing and reads only the line list.</summary>
-    private async Task StoreSourcesAsync(CompanyAuditedWork work, Guid documentId, string docType, Guid branchId, Guid partyId, string currency, CommercialMode mode, IReadOnlyList<SourceTargetLine> targets, Guid actor, CancellationToken ct)
+    private async Task StoreSourcesAsync(CompanyAuditedWork work, Guid documentId, string docType, PhysicalRole targetRole, Guid branchId, Guid partyId, string currency, CommercialMode mode, IReadOnlyList<SourceTargetLine> targets, Guid actor, CancellationToken ct)
     {
-        var rows = await ValidateSourcesAsync(work, docType, branchId, partyId, currency, mode, targets, ct);
+        var rows = await ValidateSourcesAsync(work, docType, targetRole, branchId, partyId, currency, mode, targets, ct);
         foreach (var (line, sourceLine, kind, quantity) in rows)
         {
             await using var ins = new NpgsqlCommand($"INSERT INTO {LS.Table} ({LS.Id}, {LS.TargetDocumentId}, {LS.TargetLineNo}, {LS.SourceLineId}, {LS.Kind}, {LS.Quantity}, {LS.CreatedBy}, {LS.CreatedAtUtc}) VALUES (@id, @d, @n, @s, @k, @q, @by, @now)", work.Connection, work.Transaction);
             ins.Parameters.AddWithValue("id", Guid.NewGuid()); ins.Parameters.AddWithValue("d", documentId); ins.Parameters.AddWithValue("n", line); ins.Parameters.AddWithValue("s", sourceLine);
             ins.Parameters.AddWithValue("k", kind); ins.Parameters.Add(new NpgsqlParameter("q", NpgsqlDbType.Numeric) { Value = quantity }); ins.Parameters.AddWithValue("by", actor); ins.Parameters.AddWithValue("now", Now);
-            await ins.ExecuteNonQueryAsync(ct);
+            try { await ins.ExecuteNonQueryAsync(ct); }
+            // L-B (PR 332 review): the source line vanished between the advisory read and this insert (a material edit of the source document committed): a code about THIS draft's source, not about another document
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation && ex.ConstraintName == LS.FkSourceLine) { throw new Abort(ConfigStatus.Conflict, "source_changed_concurrently"); }
         }
     }
 
