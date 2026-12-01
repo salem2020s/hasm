@@ -1,0 +1,73 @@
+import { PREFERENCE_KEYS, usePreferenceStore, usePreferenceVersion } from "@hasm/ui";
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useAuth } from "../auth";
+import { pageIdForRoute } from "../learning";
+import { TOURS as BUNDLED, type Tour } from "../learning/tours";
+import { useRoute } from "../router";
+
+const TourOverlay = lazy(() => import("./TourOverlay"));
+
+/** Where a tour step points: the element carrying `data-tour="<id>"`. */
+export const findTarget = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-tour="${CSS.escape(id)}"]`);
+
+interface TourApi {
+  /** Tours of the current page the user may take (a tour with no showable step is not listed). */
+  available: readonly Tour[];
+  /** Starts (or restarts) a tour from its first showable step. `returnFocus` is where focus goes when it ends. */
+  start(id: string, returnFocus?: HTMLElement | null): void;
+  isDismissed(id: string): boolean;
+  dismiss(id: string): void;
+  active: string | null;
+}
+const Ctx = createContext<TourApi | null>(null);
+export const useTours = (): TourApi | null => useContext(Ctx);
+
+/** Reads the stored dismissed ids: the store is untrusted input, only short strings in an array count. */
+function readDismissed(v: unknown): string[] {
+  const d = v && typeof v === "object" ? (v as { dismissed?: unknown }).dismissed : undefined;
+  return Array.isArray(d) ? [...new Set(d.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 64))].slice(0, 50) : [];
+}
+
+/**
+ * Walkthrough engine state (W4-S1), shared by Web and Tauri. The active tour lives in memory only and ends on a route change, a company switch or sign-out (the shell remounts).
+ * The only thing stored is the list of dismissed tour ids (so a tour is not offered again); there is no progress, completion or usage record. The engine imports no API client.
+ */
+export function TourProvider({ children, tours = BUNDLED }: { children: ReactNode; tours?: readonly Tour[] }) {
+  const auth = useAuth();
+  const route = useRoute();
+  const store = usePreferenceStore();
+  const version = usePreferenceVersion();
+  const pageId = pageIdForRoute(route);
+  const [active, setActive] = useState<string | null>(null);
+  const launcher = useRef<HTMLElement | null>(null);
+  const read = useCallback((): string[] => { try { return readDismissed(store?.get(PREFERENCE_KEYS.tours)); } catch { return []; } }, [store]);
+  const [dismissed, setDismissed] = useState<string[]>(read);
+  useEffect(() => { if (version > 0) setDismissed(read()); }, [version, read]);
+
+  const showable = useCallback((t: Tour) => t.steps.some((s) => !s.requiresPermission || auth.can(s.requiresPermission)), [auth]);
+  const available = useMemo(() => tours.filter((t) => t.pageId === pageId && showable(t)), [tours, pageId, showable]);
+
+  useEffect(() => { setActive(null); }, [route]);                                                // a tour ends when the page changes
+  const dismiss = useCallback((id: string) => {
+    setDismissed((cur) => {
+      if (cur.includes(id)) return cur;
+      const next = [...cur, id];
+      try { store?.set(PREFERENCE_KEYS.tours, { dismissed: next }); } catch { /* best effort */ }
+      return next;
+    });
+  }, [store]);
+  const start = useCallback((id: string, returnFocus?: HTMLElement | null) => {
+    if (!available.some((t) => t.id === id)) return;
+    launcher.current = returnFocus ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setActive(id);
+  }, [available]);
+
+  const api = useMemo<TourApi>(() => ({ available, start, isDismissed: (id) => dismissed.includes(id), dismiss, active }), [available, start, dismissed, dismiss, active]);
+  const tour = active ? available.find((t) => t.id === active) : undefined;
+  return (
+    <Ctx.Provider value={api}>
+      {children}
+      {tour && <Suspense fallback={null}><TourOverlay tour={tour} onEnd={() => { setActive(null); dismiss(tour.id); const el = launcher.current; launcher.current = null; requestAnimationFrame(() => el?.isConnected && el.focus()); }} /></Suspense>}
+    </Ctx.Provider>
+  );
+}

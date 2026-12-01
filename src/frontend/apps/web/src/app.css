@@ -513,6 +513,23 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .field textarea:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgb(15 118 110 / 0.2); outline: none; }
 @media (max-width: 48rem) { .notes-layout { grid-template-columns: minmax(0, 1fr); } .notes-list { max-block-size: 30vh; } }
 
+/* Walkthroughs (W4-S1): a non-modal step popover, a static highlight ring that never takes pointer events, the Help menu and the optional offer. Logical properties only (mirrors in RTL); nothing animates. */
+.tour-ring { position: fixed; z-index: 60; pointer-events: none; box-sizing: border-box; border: 3px solid var(--color-focus); border-radius: var(--radius-1, 6px); outline: 2px solid var(--color-card); }
+.tour-popover { position: fixed; z-index: 61; inset-block-end: var(--space-4); inset-inline-end: var(--space-4); box-sizing: border-box; inline-size: min(24rem, calc(100vw - 2 * var(--space-4))); max-block-size: 60dvh; overflow-y: auto; padding: var(--space-3); background: var(--color-card); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius-2, 8px); box-shadow: 0 4px 16px rgb(0 0 0 / 0.25); }
+.tour-popover:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.tour-popover h2 { margin: 0 0 var(--space-2); font-size: var(--text-md, 1rem); }
+.tour-popover p { margin: 0 0 var(--space-2); }
+.tour-counter { color: var(--color-text-muted); font-size: var(--text-xs); }
+.tour-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+@media (forced-colors: active) { .tour-ring { border-color: Highlight; outline-color: Canvas; } .tour-popover { border-color: CanvasText; } }
+@media (max-width: 48rem) { .tour-popover { inset-inline: var(--space-2); inset-block-end: var(--space-2); inline-size: auto; } }
+.tour-offer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); margin-block-end: var(--space-3); background: var(--color-info-soft); border: 1px solid var(--color-border); border-radius: var(--radius-2, 8px); }
+.tour-offer > span { flex: 1 1 16rem; }
+.help-menu { position: relative; display: inline-block; }
+.help-menu-list { position: absolute; inset-block-start: 100%; inset-inline-end: 0; z-index: 50; display: flex; flex-direction: column; min-inline-size: 14rem; padding: var(--space-1); background: var(--color-card); border: 1px solid var(--color-border-strong); border-radius: var(--radius-2, 8px); box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); }
+.help-menu-list [role="menuitem"] { text-align: start; border-color: transparent; background: transparent; color: inherit; }
+.help-menu-list [role="menuitem"]:hover, .help-menu-list [role="menuitem"]:focus-visible { background: var(--color-mint); }
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 
@@ -548,4 +565,5 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
   .dialog { box-sizing: border-box; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   .dialog .actions > button { flex: 1 1 8rem; }
 }
+
 
