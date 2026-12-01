@@ -12,6 +12,7 @@
 //      carries (and ci-guard judges that text), it cannot vouch for different content;
 //   3. the pull request was never retargeted (no `base_ref_changed` timeline event), and the CURRENT tip of the base branch is an ancestor of BOTH the current head and E (server-side
 //      git comparison): the tested head had already merged everything now on the base, so the run tested the same merge result. A moved base means: merge it into the PR and run in full.
+// Accepted limit: "the base tip is an ancestor of both heads" proves the same tested merge result only while the base branch never moves backwards (it is protected against force-push).
 // Any error, missing or expired evidence or doubt means reuse=false, i.e. the full run (fail closed). The tool never fails the job by itself.
 // Accepted limits (not part of the identity): repository variables, the runner image and service-container tags, external services.
 //   node tools/verify/record-reuse.js check --job <job id>     env: GITHUB_TOKEN (actions: read), GITHUB_REPOSITORY, GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_OUTPUT, GITHUB_WORKSPACE
@@ -54,7 +55,7 @@ function identityTree(cwd, rev = "HEAD") {
 
 /**
  * Decision. in: { job, event, prNumber, headSha (current PR head), baseRef, branch, identity(sha) -> identity tree of a commit (fetches it), api }.
- * api = { repoId, baseTip(ref) -> sha, retargeted(prNumber) -> boolean, isAncestor(ancestorSha, descendantSha) -> boolean, listRuns(branch) -> workflow runs of backend.yml, listJobs(runId) -> jobs }.
+ * api = { repoId, baseTip(ref) -> sha, retargeted(prNumber) -> boolean, branchPulls(branch) -> every pull request (open or closed) ever opened from this branch, or null when truncated, isAncestor(ancestorSha, descendantSha) -> boolean, listRuns(branch) -> workflow runs of backend.yml, listJobs(runId) -> jobs }.
  * Returns {reuse, why}. Every doubt is reuse=false; api errors propagate (the CLI turns them into a full run).
  */
 async function decide({ job, event, prNumber, headSha, baseRef, branch, identity, api }) {
@@ -62,6 +63,10 @@ async function decide({ job, event, prNumber, headSha, baseRef, branch, identity
   if (event !== "pull_request") return { reuse: false, why: `event ${event} always runs in full` };
   if (!/^[0-9a-f]{40}$/.test(String(headSha)) || !baseRef || !branch || !Number.isInteger(prNumber)) return { reuse: false, why: "incomplete pull request context" };
   if (await api.retargeted(prNumber)) return { reuse: false, why: "the pull request was retargeted" };
+  // GitHub fills a run's `pull_requests` at READ time (open PRs whose head matches), not with the PRs that triggered it, so a run of a second PR from the same branch against another base
+  // would look like ours: the branch must have had exactly ONE pull request ever, this one (open or closed); truncated or unreadable means a full run.
+  const pulls = await api.branchPulls(branch);
+  if (!Array.isArray(pulls) || pulls.length !== 1 || pulls[0].number !== prNumber) return { reuse: false, why: "the branch has had more than one pull request (or the list is incomplete)" };
   const baseSha = await api.baseTip(baseRef);
   if (!/^[0-9a-f]{40}$/.test(String(baseSha))) return { reuse: false, why: "base tip unknown" };
   if (!(await api.isAncestor(baseSha, headSha))) return { reuse: false, why: "the current head does not contain the base tip (merge the base into the pull request)" };
@@ -103,6 +108,15 @@ function githubApi(repo, token) {
         if (ev.length < 100) return false;
       }
       return true;        // too long to read: doubt means full run
+    },
+    async branchPulls(branch) {
+      const owner = repo.split("/")[0]; const all = [];
+      for (let page = 1; page <= 3; page++) {
+        const ps = await get(`/repos/${repo}/pulls?state=all&per_page=100&page=${page}&head=${encodeURIComponent(owner + ":" + branch)}`);
+        all.push(...ps.map(p => ({ number: p.number })));
+        if (ps.length < 100) return all;
+      }
+      return null;        // more than 200: doubt means full run
     },
     async isAncestor(a, d) { const c = await get(`/repos/${repo}/compare/${a}...${d}`); return c.status === "ahead" || c.status === "identical"; },
     listRuns: async branch => (await get(`/repos/${repo}/actions/workflows/backend.yml/runs?event=pull_request&status=success&per_page=30&branch=${encodeURIComponent(branch)}`)).workflow_runs,
