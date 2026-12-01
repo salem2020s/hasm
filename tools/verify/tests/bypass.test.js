@@ -5,11 +5,20 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { execFileSync } = require("child_process");
+const { execFileSync, spawnSync } = require("child_process");
 const guard = require("../ci-guard.js");
 const head = require("../verify-head.js");
 const docs = require("../check-docs.js");
 
+// Every temporary directory this file creates is registered here and removed by after(), so cleanup also runs when an assertion throws.
+const madeDirs = [];
+const mkTmp = prefix => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); madeDirs.push(d); return d; };
+const cleanupTmp = () => {
+  const errors = [];
+  for (const d of madeDirs.splice(0)) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { errors.push(`${d}: ${e.message}`); } }
+  if (errors.length) throw new Error(`temp directory cleanup failed: ${errors.join("; ")}`);
+};
+test.after(cleanupTmp);
 const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" });
 const write = (root, f, t) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), t); };
 
@@ -36,7 +45,7 @@ jobs:
           PY
 `;
 function repo(files) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-bypass-"));
+  const root = mkTmp("hasm-bypass-");
   git(root, "init", "-q", "-b", "main");
   write(root, ".github/workflows/backend.yml", BACKEND);
   write(root, ".github/workflows/desktop.yml", "name: Desktop\njobs:\n  desktop-build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo build\n");
@@ -78,7 +87,7 @@ test("weakeners: quoted/boolean variants, comments after a constant condition, i
 });
 test("weakeners: a second occurrence is caught even when the base already contained one", () => {
   const base = BACKEND.replace("      - run: dotnet test\n", "      - run: dotnet test || true\n");
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-bypass2-"));
+  const root = mkTmp("hasm-bypass2-");
   git(root, "init", "-q", "-b", "main");
   write(root, ".github/workflows/backend.yml", base); write(root, ".github/required-checks.json", JSON.stringify({ checks: [] })); write(root, "tools/verify/ci-guard.js", "//\n");
   git(root, "add", "-A"); git(root, "commit", "-q", "-m", "base"); git(root, "checkout", "-q", "-b", "pr");
@@ -123,11 +132,35 @@ test("head verification: a run created by another app does not satisfy a require
 
 test("documentation check: a manifest that drifts from the workflow path filters is refused", () => {
   const repoRoot = path.resolve(__dirname, "../../..");
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-docs2-"));
+  const tmp = mkTmp("hasm-docs2-");
   fs.cpSync(repoRoot, tmp, { recursive: true, filter: s => !/node_modules|[\\/]\.git([\\/]|$)|test-results/.test(s) });
   const mf = path.join(tmp, ".github/required-checks.json");
   const m = JSON.parse(fs.readFileSync(mf, "utf8"));
   m.checks.find(c => c.name === "backend-build-test").paths = ["src/backend/**"];
   fs.writeFileSync(mf, JSON.stringify(m));
   assert.ok(docs.check(tmp).some(x => /paths of backend-build-test differ/.test(x)), docs.check(tmp).join("\n"));
+});
+
+// Probe: only active inside the child process started by the regression test below. It creates a directory and then fails.
+test("tmp-probe: creates a directory and fails", { skip: process.env.HASM_TMP_PROBE !== "fail" }, () => {
+  mkTmp("hasm-docs2-probe-");
+  assert.fail("forced failure (child process only)");
+});
+test("temp directories: the test.after hook removes every directory on a passing and on a failing run", { skip: !!process.env.HASM_TMP_PROBE || !!process.env.HASM_TMP_CHILD }, () => {
+  const run = (pattern, probe) => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-tmpchild-"));
+    try {
+      const env = { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp, HASM_TMP_CHILD: "1" };
+      delete env.NODE_TEST_CONTEXT; // otherwise the child behaves as a reporter-less subprocess and always exits 0
+      if (probe) env.HASM_TMP_PROBE = probe; else delete env.HASM_TMP_PROBE;
+      const r = spawnSync(process.execPath, ["--test", "--test-name-pattern", pattern, __filename], { env, encoding: "utf8" });
+      return { status: r.status, left: fs.readdirSync(tmp), out: r.stdout + r.stderr };
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  };
+  const ok = run("weakeners: a second occurrence", null);   // a real test that creates a directory, passing
+  assert.strictEqual(ok.status, 0, ok.out);
+  assert.deepStrictEqual(ok.left, [], "passing run left directories behind");
+  const bad = run("tmp-probe", "fail");                      // a test that creates a directory, then fails
+  assert.notStrictEqual(bad.status, 0, "the forced failure must fail the child");
+  assert.deepStrictEqual(bad.left, [], "failing run left directories behind");
 });
