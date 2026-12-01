@@ -12,6 +12,15 @@ const scan = require("../scan-secrets.js");
 const review = require("../check-review-record.js");
 const docs = require("../check-docs.js");
 
+// Every temporary directory this file creates is registered here and removed by after(), so cleanup also runs when an assertion throws.
+const madeDirs = [];
+const mkTmp = prefix => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); madeDirs.push(d); return d; };
+test.after(() => {
+  const errors = [];
+  for (const d of madeDirs.splice(0)) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { errors.push(`${d}: ${e.message}`); } }
+  if (errors.length) throw new Error(`temp directory cleanup failed: ${errors.join("; ")}`);
+});
+
 const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" });
 const write = (root, f, t) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), t); };
 
@@ -34,7 +43,7 @@ jobs:
           PY
 `;
 function repo(files, extra = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-guard-"));
+  const root = mkTmp("hasm-guard-");
   git(root, "init", "-q", "-b", "main");
   write(root, ".github/workflows/backend.yml", BACKEND);
   write(root, ".github/required-checks.json", JSON.stringify({ checks: [{ name: "backend-build-test", paths: ["**"] }, { name: "postgres-integration", paths: ["**"] }] }));
@@ -94,7 +103,7 @@ test("guard: protected verification files need the approval flag once the guard 
   assert.deepStrictEqual(guard.run(r, "main", { CI_CHANGE_APPROVED: "1" }), []);
 });
 test("guard: the change that introduces the guard is not judged by the protected-file rule", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-guard-boot-"));
+  const root = mkTmp("hasm-guard-boot-");
   git(root, "init", "-q", "-b", "main"); write(root, "README.md", "x\n"); git(root, "add", "-A"); git(root, "commit", "-q", "-m", "base");
   git(root, "checkout", "-q", "-b", "pr"); write(root, "tools/verify/ci-guard.js", "//\n"); write(root, ".github/required-checks.json", "{\"checks\":[]}"); git(root, "add", "-A"); git(root, "commit", "-q", "-m", "intro");
   assert.deepStrictEqual(guard.run(root, "main", {}), []);
@@ -119,7 +128,7 @@ test("head verification: a different head than the expected SHA is refused", () 
 });
 
 test("secret scan: planted fake secrets are found without printing values, allowances need a reason, stale allowances are reported", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-scan-"));
+  const root = mkTmp("hasm-scan-");
   const fakeKey = "-----BEGIN " + "RSA PRIVATE KEY-----";
   const fakeToken = "gh" + "p_" + "A".repeat(36);
   write(root, "a.txt", fakeKey + "\n"); write(root, "b.md", "token " + fakeToken + "\n"); write(root, "c.yml", "x: Host=h;Password=" + "hunter2hunter2" + ";\n"); write(root, "d.yml", "x: Password=${SECRET};\n"); write(root, "e.cs", "var c = \"Password=" + "hunter2hunter2" + "\";\n");
@@ -143,7 +152,7 @@ test("review record: complete record bound to the head passes; wrong SHA, placeh
 test("documentation check: the repository passes and a tree missing required files fails", () => {
   const repoRoot = path.resolve(__dirname, "../../..");
   assert.deepStrictEqual(docs.check(repoRoot), []);
-  const empty = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-docs-"));
+  const empty = mkTmp("hasm-docs-");
   assert.ok(docs.check(empty).some(x => /missing required file/.test(x)));
 });
 
