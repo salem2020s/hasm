@@ -10,7 +10,7 @@ export interface GlossaryTerm {
   id: string;
   ar: string;
   en: string;
-  /** A catalog key whose Arabic and English values are exactly `ar` and `en` (verified by the test); the wording is then approved by being shipped. */
+  /** A catalog key whose Arabic and English values are exactly `ar` and `en` (verified by the test); the wording is the CURRENT SHIPPED wording (written by agents), awaiting owner confirmation; it is not owner-approved terminology, and auditors may report terminology problems against it. */
   catalogKey?: string;
   /** Where the wording comes from: catalog file/key, SRS section, learning glossary id. */
   source: string;
@@ -63,7 +63,8 @@ export const GLOSSARY: readonly GlossaryTerm[] = [
 export const OPEN_TERMS: readonly { id: string; question: string }[] = [
   { id: "group-vs-parent-account", question: "Arabic for 'group account' / 'parent account': the catalog says «حساب رئيسي (مجموعة)»; confirm the single approved label for lists, filters and reports." },
   { id: "postable-account", question: "Arabic for 'postable (leaf) account': the catalog says «حساب فرعي (قابل للترحيل)»; confirm." },
-  { id: "company-settings-label", question: "The sidebar shows «الإعدادات»/Settings (seen in the QA screenshots) while the catalog key nav.settings is «إعدادات الشركة»/Company settings: confirm which label is approved for the sidebar entry." },
+  { id: "company-settings-label", question: "Catalog key nav.settings («إعدادات الشركة»/Company settings) is not used by any screen (the sidebar «الإعدادات»/Settings is nav.system_settings, a placeholder entry, and company settings appear as «بيانات وإعدادات الشركة»/Company Details & Settings): is nav.settings obsolete, and what is the approved label for the sidebar settings entry and for the company settings screen?" },
+  { id: "warehouse-wording", question: "The SRS uses both «مخازن» and «المستودعات» for warehouses (the catalog says «المستودعات»): confirm the single approved Arabic wording." },
   { id: "average-cost", question: "Arabic for 'moving average cost' (SRS says «المتوسط المتحرك»): confirm the exact valuation-method label." },
   { id: "landed-cost", question: "Arabic and English for landed cost (Phase 3.15): no approved wording found in the SRS." },
   { id: "stock-movement", question: "'Stock movement' / «حركة المخزون» versus 'Stock documents' / «مستندات حركة المخزون»: confirm whether both are distinct approved terms." },

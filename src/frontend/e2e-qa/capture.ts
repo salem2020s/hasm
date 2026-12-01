@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { MockApi } from "../e2e/mockApi";
 
 export const OUT = resolve(__dirname, "../qa-artifacts");
@@ -34,8 +34,16 @@ export async function settle(page: Page, api: MockApi): Promise<void> {
 }
 
 export function recorder(page: Page, api: MockApi, locale: Locale, vp: Viewport) {
-  /** `busy: true` is for the loading state only: a request is in flight by design, so the in-flight wait is skipped (fonts and two frames are still awaited). */
-  return async function shot(screen: string, state: string, opts: { busy?: boolean } = {}): Promise<void> {
+  /**
+   * `busy: true` is for the loading state only: a request is in flight by design, so the in-flight wait is skipped (fonts and two frames are still awaited).
+   * `evidence`: the element(s) that PROVE the state the capture is named after. It is asserted visible and, in a viewport capture, scrolled into view and asserted inside the viewport (a viewport
+   * shot that shows only filler would mislead the auditor). `fullPage: true` captures the whole scrollable document, used for long lists and forms whose evidence sits below the fold.
+   */
+  return async function shot(screen: string, state: string, opts: { busy?: boolean; fullPage?: boolean; evidence?: Locator[] } = {}): Promise<void> {
+    for (const ev of opts.evidence ?? []) {
+      await expect(ev, `evidence of ${screen}--${state} must be visible`).toBeVisible();
+      if (!opts.fullPage) { await ev.scrollIntoViewIfNeeded(); await expect(ev, `evidence of ${screen}--${state} must be inside the viewport`).toBeInViewport(); }
+    }
     if (opts.busy) { await page.evaluate(() => document.fonts.ready.then(() => true)); await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))); }
     else await settle(page, api);
     // Focus rings come and go with load timing (autofocus races), which made ~7% of images differ by a few anti-aliased pixels between runs: the focus is cleared so a run is reproducible.
@@ -44,7 +52,7 @@ export function recorder(page: Page, api: MockApi, locale: Locale, vp: Viewport)
     const rel = join(locale, vp.name, `${screen}--${state}.png`);
     const file = join(OUT, rel);
     mkdirSync(dirname(file), { recursive: true });
-    await page.screenshot({ path: file, animations: "disabled", caret: "hide", fullPage: false });
+    await page.screenshot({ path: file, animations: "disabled", caret: "hide", fullPage: opts.fullPage === true });
     const entry: ManifestEntry = { screen, state, locale, viewport: vp.name, route: await page.evaluate(() => window.location.hash || "/"), permissions: api.grantedPermissions, file: rel.split("\\").join("/") };
     mkdirSync(FRAGMENTS, { recursive: true });
     writeFileSync(join(FRAGMENTS, `${locale}-${vp.name}-${screen}--${state}.json`), JSON.stringify(entry));

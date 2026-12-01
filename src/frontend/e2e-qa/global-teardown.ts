@@ -12,7 +12,7 @@ export default function globalTeardown(): void {
   const entries = files.map((f) => JSON.parse(readFileSync(join(FRAGMENTS, f), "utf8")) as ManifestEntry)
     .sort((a, b) => (a.locale + a.viewport + a.screen + a.state).localeCompare(b.locale + b.viewport + b.screen + b.state));
   const sha = git("rev-parse", "HEAD");
-  const dirty = git("status", "--porcelain", "--", ".", ":!qa-artifacts").length > 0;
+  const dirty = git("status", "--porcelain").length > 0;
   const manifest = { schema: 1, commit: sha, workingTreeDirty: dirty, generatedBy: "npm run qa:screens", mock: "e2e/mockApi.ts (synthetic data)", fixedClock: "2026-03-31T09:00:00Z", timezone: "UTC", count: entries.length, screenshots: entries.map((e) => ({ ...e, commit: sha })) };
   writeFileSync(join(OUT, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   rmSync(FRAGMENTS, { recursive: true, force: true });

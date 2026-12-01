@@ -1,6 +1,6 @@
 # Arabic-English glossary (seed)
 
-Source of truth for wording used by Language QA (docs/VISUAL-LOCALIZATION-QA.md section 3). Machine-readable twin: `src/frontend/apps/web/src/qa/glossary.ts`, checked by `glossary.test.ts` (no duplicates; every catalog key quoted here has exactly this Arabic and English wording; no forbidden variant occurs in any catalog string).
+Seed of the current SHIPPED wording used by Language QA (pending owner confirmation: shipped catalog wording was written by agents and is NOT owner-approved terminology; auditors may and should report terminology problems against it, they are not excluded by being listed here) (docs/VISUAL-LOCALIZATION-QA.md section 3). Machine-readable twin: `src/frontend/apps/web/src/qa/glossary.ts`, checked by `glossary.test.ts` (no duplicates; every catalog key quoted here has exactly this Arabic and English wording; no forbidden variant occurs in any catalog string).
 
 Rules of this seed:
 * Only terms that already exist in the shipped message catalogs (`messages*.ts`), the approved SRS (`docs/SRS.md`) or the learning glossary (`learning/glossary.ts`) are listed. Nothing is invented.
@@ -8,7 +8,7 @@ Rules of this seed:
 * "Forbidden variants" are enforced against every catalog string. Only product-name variants (owner directive) and plain Arabic orthography (hamza) are listed; candidate synonym bans are accounting-terminology decisions and wait for the owner (see Open terms).
 * Add a term only with its source. A concept without a clearly defined wording goes to "Open terms for the owner".
 
-| Id | Arabic | English | Forbidden variants (AR) | Forbidden variants (EN) | Source |
+| Id | Arabic (shipped wording, awaiting owner confirmation) | English (shipped wording, awaiting owner confirmation) | Forbidden variants (AR) | Forbidden variants (EN) | Source |
 |---|---|---|---|---|---|
 | product-name | حسم | HASM | `هسم`, `هاسم` | `Hasm`, `hasm`, `H.A.S.M` | owner directive 2026-12-01 (docs/VISUAL-LOCALIZATION-QA.md); messages.base.ts (appName) |
 | debit | مدين | Debit | none approved | none approved | messages.ledger.ts jrn.debit; learning glossary 'debit' |
@@ -48,7 +48,8 @@ Not enforced and not decided here. Each needs an owner answer (recorded once in 
 
 * **group-vs-parent-account**: Arabic for 'group account' / 'parent account': the catalog says «حساب رئيسي (مجموعة)»; confirm the single approved label for lists, filters and reports.
 * **postable-account**: Arabic for 'postable (leaf) account': the catalog says «حساب فرعي (قابل للترحيل)»; confirm.
-* **company-settings-label**: The sidebar shows «الإعدادات»/Settings (seen in the QA screenshots) while the catalog key nav.settings is «إعدادات الشركة»/Company settings: confirm which label is approved for the sidebar entry.
+* **company-settings-label**: Catalog key nav.settings («إعدادات الشركة»/Company settings) is not used by any screen. The sidebar «الإعدادات»/Settings is nav.system_settings, a placeholder (coming-soon) entry, and company settings appear as «بيانات وإعدادات الشركة»/Company Details & Settings. Is nav.settings obsolete, and what is the approved label for the sidebar settings entry and the company settings screen?
+* **warehouse-wording**: The SRS uses both «مخازن» and «المستودعات» for warehouses (the catalog says «المستودعات»): confirm the single approved Arabic wording.
 * **average-cost**: Arabic for 'moving average cost' (SRS says «المتوسط المتحرك»): confirm the exact valuation-method label.
 * **landed-cost**: Arabic and English for landed cost (Phase 3.15): no approved wording found in the SRS.
 * **stock-movement**: 'Stock movement' / «حركة المخزون» versus 'Stock documents' / «مستندات حركة المخزون»: confirm whether both are distinct approved terms.

@@ -80,7 +80,8 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       api.seedManyAccounts(60);
       await go(page, "#/company/branches"); await go(page, "#/company/accounts");
       await expect(page.getByText("7059").first()).toBeVisible();
-      await shot("chart-of-accounts", "long-text-many-rows");
+      await expect.poll(() => page.locator("table tbody tr").count()).toBeGreaterThanOrEqual(40);
+      await shot("chart-of-accounts", "long-text-many-rows", { fullPage: true, evidence: [page.getByText("7059").first()] });
       api.replaceAccounts([]);
       await go(page, "#/company/branches"); await go(page, "#/company/accounts");
       await expect(page.getByText("7059")).toHaveCount(0);
@@ -94,17 +95,19 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await expect(page.getByRole("button", { name: t("jrn.new") })).toBeVisible();
       await shot("journal", "empty");
       api.seedJournalEntry();
-      api.seedManyJournalEntries(45, (i) => (i % 4 === 0 ? "Quarterly rent, utilities, cleaning, maintenance and insurance of all branches, warehouses and administrative offices (synthetic long description)" : `Demonstration entry ${i + 1}`));
+      api.seedManyJournalEntries(45, (i) => (i % 4 === 0 ? (locale === "ar" ? "إيجار ومرافق ونظافة وصيانة وتأمين جميع الفروع والمستودعات والمكاتب الإدارية للربع الأول (وصف طويل تجريبي) (synthetic long description)" : "Quarterly rent, utilities, cleaning, maintenance and insurance of all branches, warehouses and administrative offices (synthetic long description)") : `Demonstration entry ${i + 1}`));
       await go(page, "#/company/branches"); await go(page, "#/accounting/journal");
       await expect(page.getByText("Rent March").first()).toBeVisible();
-      await shot("journal", "long-text-many-rows");
+      await expect.poll(() => page.locator("table tbody tr").count()).toBeGreaterThanOrEqual(40);
+      await shot("journal", "long-text-many-rows", { fullPage: true, evidence: [page.getByText("Rent March").first(), page.getByText("(synthetic long description)").first()] });
       await page.getByRole("button", { name: t("jrn.new") }).click();
       await expect(page.getByTestId("jrn-form")).toBeVisible();
       await shot("journal-new-entry", "dialog");
-      await page.getByLabel(t("jrn.debit")).nth(0).fill("125.5");        // one-sided entry: the form shows the imbalance and keeps Save disabled
+      await page.getByLabel(t("jrn.debit")).nth(0).fill("125.5");        // amounts entered but NO account chosen: the form lists the problem and keeps Save disabled (a draft itself may be saved unbalanced)
       await page.getByLabel(t("jrn.credit")).nth(1).fill("100");
-      await expect(page.getByRole("button", { name: t("jrn.save_draft") })).toBeDisabled();
-      await shot("journal-new-entry", "validation");
+      const save = page.getByRole("button", { name: t("jrn.save_draft") });
+      await expect(save).toBeDisabled();
+      await shot("journal-new-entry", "validation", { fullPage: true, evidence: [page.getByText(t("jrn.problem_account")), save] });
     });
 
     test("trial balance report", async ({ page }) => {
