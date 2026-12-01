@@ -63,9 +63,33 @@
 * **NOT VERIFIED:** CI status of the head; whether separate-mode delivery documents carry their own priced tax snapshot (now stated as NOT VERIFIED in the document itself).
 * **Verdict:** H1 and M1-M4, L1-L4 resolved. No Critical/High. One new Medium (M5) to be fixed per the per-task rule (or recorded with a follow-up per the merge policy) and three Lows (L5-L7). Approve once M5 is addressed.
 
+## Final confirmation of dca63ce3
+
+* **Pull request:** #364 (docs only; branch docs/phase-3-13-s4d0-tax-rule-matrix)
+* **Head SHA reviewed (full 40 characters):** dca63ce3a91f41229808234096711f1cd7f0087d
+* **Reviewer context:** separate agent (Claude Code subagent, model family Claude Opus), independent of the author's context. Prompt summary: "Independent final confirmation of PR 364 at dca63ce3; FULL diff `git diff origin/main...origin/docs/phase-3-13-s4d0-tax-rule-matrix`; verify M5, L5-L7 fixed; confirm the reconciliation rule is only an owner proposal; scan the whole document for new issues; classify Critical/High/Medium/Low; read-only."
+* **Scope read:** full diff origin/main...dca63ce3 (2 files, +139: the matrix document, 68 lines, and `docs/review-records/PR-364-review-1.md`, 71 lines). Reference on origin/main: `docs/DECISIONS.md` D-203, D-204; `docs/PHASE-3.13-S4-ACCOUNTING-DESIGN.md` (table rows 9-11, S4a note, S4d row, Q-S4-1).
+* **Checks run:** `git fetch` (head confirmed dca63ce3...); `git diff --stat`; `git show` of both files; targeted grep of the design doc and DECISIONS.md. No CI or tests run (docs-only review).
+
+### Verification of earlier findings
+* **M5 - FIXED (as a proposal).** R3 carries an explicit reconciliation rule labelled "RECONCILIATION (PROPOSAL, part of OQ-6, M5)"; OQ-6's recommended answer includes it; the default if not approved is "any mismatch is refused"; delivery-based tax stays not activated until OQ-6 is answered; C4a adds the tests. Not presented as decided.
+* **L5 - FIXED.** C4 names the totals (sum of sealed invoice snapshots, or of sealed delivery snapshots after OQ-6).
+* **L6 - FIXED.** Returns row states the return's tax is the D-203 allocation of the original approved snapshot; elements still judged, only the trigger not re-judged.
+* **L7 - FIXED.** OQ-5 precedes OQ-6.
+* **Proposal status:** status line "PROPOSAL"; B3 "This document adds no decision row: the team decides nothing here"; the diff touches neither `docs/DECISIONS.md` nor `docs/INTEGRATION-STATUS.md`; S4a guard and `tax_scenario_unsupported` stay in force. No accounting rule is activated.
+
+### New findings
+* **M6 (Medium) - The proposed reconciliation journal (R3 / OQ-6 recommendation) is internally inconsistent and silent on the receivable side.** It says "the amount ALREADY RECOGNISED at delivery wins and is never reposted" and in the same rule that a difference is "posted as one atomic adjustment of the tax account TO THE INVOICE AMOUNT" (so the invoice amount finally governs the tax account). The counter line goes to a rounding account, but under delivery-based revenue the invoice also reclassifies the unbilled receivable (accrued revenue) to the receivable: the receivable carries the invoice's own tax while the unbilled balance carries what was recognised at delivery, so the tax difference also appears in that reclass. As worded, the rule either leaves a residual in unbilled receivable or, if the reclass is balanced through the tax account, the rounding-account line double-counts. "Tax recognised for the quantities it covers" is also undefined when an invoice covers part of a delivery (a further pro-rata with its own rounding). Not High: it is only an owner proposal, delivery-based tax stays refused, and refusal is the stated default. But it is the RECOMMENDED answer the owner may approve verbatim, so the proposal should state precisely which amount governs, the full journal (tax, receivable / unbilled reclass, rounding account if any) with a balanced example, and how covered-quantity tax is computed for partial coverage; or recommend the simpler fail-closed "any mismatch refused" (consistent with the purchase precedent D-313 P13, `invoice_level_adjustment_not_supported`) and offer the adjustment as the alternative.
+* **L8 (Low) - Tolerance "one minor unit per line" can refuse legitimate cases.** An invoice covering several deliveries of one line accumulates one rounding per delivery, so the honest difference can exceed one unit; this fails closed (safe) but should be stated, or the tolerance expressed per covered delivery event.
+* **L9 (Low) - The proposal does not mention the purchase-side precedent** (D-313 P13 refuses rounding differences) for the owner's comparison.
+* **Critical or High findings open:** none at dca63ce3a91f41229808234096711f1cd7f0087d.
+* **NOT VERIFIED:** CI status of the head; whether separate-mode delivery documents carry their own priced tax snapshot (stated as NOT VERIFIED in the document).
+* **Verdict:** M5, L5-L7 confirmed fixed; no Critical/High; nothing decided or activated. One new Medium (M6, precision of the proposed reconciliation journal) to fix per the per-task rule before merge, plus Lows L8-L9.
+
 ## Author response
 
-* H1: fixed (R3 aligned with D-204; delivery allocation escalated as OQ-6; B3 text corrected). M1: fixed (OQ-4 affirmative per trigger). M2: fixed (JudgeMapping / JudgeDocument split, per-document code definition). M3: fixed (tax-exclusive scope note). M4: fixed (hand-written expectations). L1 to L4: fixed.
-* M5: fixed as a PROPOSAL for the owner inside OQ-6 and R3 (recognised amount wins; difference of at most one minor unit per line posted as one atomic adjustment to a mapped rounding account; larger or unmapped difference refused with `tax_reconciliation_mismatch`; default if not approved: refuse any mismatch); test item 4a added.
-* L5: fixed (C4 names the totals: sum of sealed invoice or delivery snapshots). L6: fixed (return tax is the D-203 allocation). L7: fixed (OQ-5 before OQ-6).
-* Not changed: CI status and separate-mode delivery snapshot remain NOT VERIFIED (stated in the document).
+* H1, M1 to M4, L1 to L4: fixed in c38eee00 (R3 aligned with D-204, OQ-6 added, OQ-4 affirmative, JudgeMapping/JudgeDocument split, tax-exclusive scope note, hand-written test expectations, minor corrections).
+* M5, L5, L6, L7: fixed in dca63ce3 (reconciliation proposal, C4 totals named, D-203 return allocation, OQ order).
+* M6: fixed. The recommended answer in OQ-6/R3 is now to REFUSE ANY mismatch between delivery-based and invoice tax (`tax_reconciliation_mismatch`, nothing posted), as D-313 P13 does for purchases (L9). The one-minor-unit tolerance adjustment is only an explicitly labelled ALTERNATIVE, not recommended, needing a balanced journal including the receivable side designed first. Test 4a rewritten.
+* L8: the document states that even a tolerance can refuse legitimate invoices that span several deliveries (fails safe).
+* Not changed: CI status and the separate-mode delivery snapshot remain NOT VERIFIED.
