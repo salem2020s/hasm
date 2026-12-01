@@ -32,7 +32,6 @@
           --health-timeout 5s
           --health-retries 10
     env:
-      GITHUB_TOKEN: ${{ github.token }}
       HASM_REQUIRE_PG_TESTS: "1"                                      # a closed gate FAILS, never skips
       HASM_REQUIRE_PG_ROLE_TESTS: "1"                                 # same for the tests that need real distinct PostgreSQL login roles
       HASM_TEST_PG_DISPOSABLE: yes-this-server-is-disposable           # explicit disposable-server acknowledgement
@@ -40,6 +39,8 @@
       - uses: actions/checkout@v4
       - id: reuse
         run: node tools/verify/record-reuse.js check --job postgres-integration
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
         uses: actions/setup-dotnet@v4
         with:
@@ -138,8 +139,6 @@
     permissions:
       contents: read
       actions: read
-    env:
-      GITHUB_TOKEN: ${{ github.token }}
     timeout-minutes: 20
     steps:
       - run: test "${{ needs.pg-shard.result }}" = "success"
@@ -147,6 +146,8 @@
       - uses: actions/checkout@v4
       - id: reuse
         run: node tools/verify/record-reuse.js check --job postgres-integration
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
         uses: actions/setup-dotnet@v4
         with:

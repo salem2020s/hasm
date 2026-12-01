@@ -196,7 +196,7 @@ test("golden: valid-YAML placements of NODE_OPTIONS that defeated the positional
   const cases = {
     "(a) job env after the steps list, pg-shard": GOOD.replace("  postgres-integration:\n", `    env:\n      ${evil}\n  postgres-integration:\n`),
     "(a) job env after the steps list, aggregator": GOOD.trimEnd() + `\n    env:\n      ${evil}\n`,
-    "(b) job env entry indented 5": GOOD.replace("    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    strategy:", `    env:\n      GITHUB_TOKEN: \${{ github.token }}\n     ${evil}\n    strategy:`),
+    "(b) job env entry indented 5": GOOD.replace("    strategy:", `    env:\n     ${evil}\n    strategy:`),
     "(c) reuse step env indented 9": GOOD.replace("run: node tools/verify/record-reuse.js check --job postgres-integration\n", `run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n         ${evil}\n`),
     "(d) explicit key on a step": GOOD.replace("      - uses: actions/setup-dotnet@v4\n", `      - ? env\n        : { ${evil} }\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup-dotnet@v4\n`),
     "(d) explicit key on the job": GOOD.replace("    strategy:", `    ? env\n    : { ${evil} }\n    strategy:`),
