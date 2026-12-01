@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useI18n } from "./i18n";
+import { TEXT_SIZES, DENSITIES, type DisplayControls } from "./DisplayPreferences";
 import { useWorkspaceInternal, type WorkspaceRegionName } from "./WorkspaceLayout";
 
 /** An extra View menu entry contributed by a feature that exists today (for example Learning Mode). Checkable entries expose `checked`. */
@@ -18,7 +19,7 @@ export interface ViewMenuItem {
  * features that exist: the entries supplied by features (`items`), Focus Mode and Reset Workspace Layout. Renders nothing without a workspace
  * provider. Opening, choosing or closing the menu never changes page content or typed input; choosing an entry returns focus to the button.
  */
-export function ViewMenu({ items = [] }: { items?: ViewMenuItem[] }) {
+export function ViewMenu({ items = [], display }: { items?: ViewMenuItem[]; display?: DisplayControls }) {
   const { t } = useI18n();
   const ws = useWorkspaceInternal();
   const [open, setOpen] = useState(false);
@@ -36,7 +37,7 @@ export function ViewMenu({ items = [] }: { items?: ViewMenuItem[] }) {
   if (!ws) return null;
   const { actions, focusMode, layout } = ws;
 
-  const entries = (): HTMLElement[] => Array.from(root.current?.querySelectorAll<HTMLElement>("[role^='menuitem']") ?? []);
+  const entries = (): HTMLElement[] => Array.from(root.current?.querySelectorAll<HTMLElement>("[role^='menuitem']:not([disabled])") ?? []);
   const openMenu = (focus: "first" | "last") => {
     setOpen(true);
     requestAnimationFrame(() => { const e = entries(); (focus === "first" ? e[0] : e[e.length - 1])?.focus(); });
@@ -83,6 +84,27 @@ export function ViewMenu({ items = [] }: { items?: ViewMenuItem[] }) {
           <button type="button" role="menuitemcheckbox" aria-checked={focusMode} className="view-menu-item" data-testid="view-menu-focus" tabIndex={-1} onClick={() => choose(actions.toggleFocusMode)}>
             <span className="view-menu-check" aria-hidden="true">{focusMode ? "✓" : ""}</span>{t("view.focus")}
           </button>
+          {display && (
+            <>
+              <hr className="view-menu-sep" role="separator" />
+              <div role="group" aria-label={t("display.text_size")} data-testid="view-menu-text-size">
+                <div className="view-menu-group-label" aria-hidden="true">{t("display.text_size")}</div>
+                {TEXT_SIZES.map((v) => (
+                  <button key={v} type="button" role="menuitemradio" aria-checked={display.choice.textSize === v} className="view-menu-item" data-testid={`view-menu-text-${v}`} tabIndex={-1} onClick={() => display.setTextSize(v)}>
+                    <span className="view-menu-check" aria-hidden="true">{display.choice.textSize === v ? "●" : ""}</span>{t(`display.text.${v}`)}
+                  </button>
+                ))}
+              </div>
+              <div role="group" aria-label={t("display.density")} data-testid="view-menu-density">
+                <div className="view-menu-group-label" aria-hidden="true">{t("display.density")}</div>
+                {DENSITIES.map((v) => (
+                  <button key={v} type="button" role="menuitemradio" aria-checked={display.choice.density === v} className="view-menu-item" data-testid={`view-menu-density-${v}`} tabIndex={-1} onClick={() => display.setDensity(v)}>
+                    <span className="view-menu-check" aria-hidden="true">{display.choice.density === v ? "●" : ""}</span>{t(`display.density.${v}`)}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <hr className="view-menu-sep" role="separator" />
           <button type="button" role="menuitem" className="view-menu-item" data-testid="view-menu-reset" tabIndex={-1} onClick={() => choose(() => actions.reset())}>
             <span className="view-menu-check" aria-hidden="true" />{t("view.reset")}

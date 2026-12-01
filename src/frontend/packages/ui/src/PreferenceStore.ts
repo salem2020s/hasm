@@ -35,6 +35,8 @@ export const PREFERENCE_KEYS = {
   workspaceBottom: "workspace.bottom",
   /** The widgets the user chose and their order (W2-S6): `{ ids: string[] }`; absent = the default (every available widget). Device-local cache: no server registry key. */
   workspaceWidgets: "workspace.widgets",
+  /** Text size and density `{ textSize, density }` (W1-S5, D-309). Device-local cache: no server registry key yet (follow-up: registry entry `display`). */
+  workspaceDisplay: "workspace.display",
 } as const;
 
 /** Local marker: the user the cached values belong to (W1-S6). A different user signing in on the same device profile never inherits the cache. */
