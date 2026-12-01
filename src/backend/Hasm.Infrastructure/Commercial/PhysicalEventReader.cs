@@ -41,7 +41,7 @@ internal static class PhysicalEventReader
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> KnownColumns = new();
 
     /// <summary>
-    /// Whether a column exists (the old-schema compatibility paths: a database below the migration that adds it). Only a POSITIVE answer is remembered, per server, database, schema, table and column (a column is never dropped by a migration, the loader
+    /// Whether a column exists (the old-schema compatibility paths: a database below the migration that adds it). Only a POSITIVE answer is remembered, per host, port, database, table and column of the connection (the schema is the connection's current schema; a column is never dropped by a migration, the loader
     /// refuses DROP), so the hot paths (every approval, every generic stock reversal, every link) pay the catalog query once per database; a negative answer is asked again, so a database migrated later is seen at once (PR 336 review L-3).
     /// </summary>
     internal static async Task<bool> ColumnExistsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string table, string column, CancellationToken ct)
