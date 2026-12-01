@@ -182,6 +182,9 @@ public sealed partial class PermissionCatalog
         // resource (company.purchasing.pricing). In no preset role (the Company Administrator is not widened, X4-PRESET-ROLE Option A): the plan's inert condition, nobody can obtain these codes today.
         new("company.purchasing", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Update]),
         new("company.purchasing.pricing", ScopeKind.Branch, [PermissionAction.Update]),
+        // Commercial reconciliation report (Phase 3.13 slice S4-R1, D-318): COMPANY-wide (the report spans every branch; a branch-scoped grant is never enough). View only (the report is read-only). In no preset role (the Company
+        // Administrator is not widened): nobody can obtain it today; a preset is its own reviewed change (D-254). Not classified as ordinary in PrivilegedAccess, so it fails closed as privileged.
+        new("company.reconciliation", ScopeKind.Company, [PermissionAction.View]),
     ]);
 
     public static class Codes
@@ -342,6 +345,7 @@ public sealed partial class PermissionCatalog
         public const string PurchasingView = "company.purchasing.view";
         public const string PurchasingUpdate = "company.purchasing.update";
         public const string PurchasingPricingUpdate = "company.purchasing.pricing.update";
+        public const string ReconciliationView = "company.reconciliation.view";
         public const string RetentionView = "company.attachmentretention.view";
         public const string RetentionConfigure = "company.attachmentretention.configure";
         public const string RetentionHold = "company.attachmentretention.hold";
@@ -411,11 +415,14 @@ public static class PresetRoles
     private static readonly string[] PurchasingCodes =
         [PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.PurchasingUpdate, PermissionCatalog.Codes.PurchasingPricingUpdate];
 
+    /// <summary>The reconciliation report permission (Phase 3.13 slice S4-R1, D-318): in the catalog and in NO preset role (fail-closed).</summary>
+    private static readonly string[] ReconciliationCodes = [PermissionCatalog.Codes.ReconciliationView];
+
     public static IReadOnlyDictionary<Guid, (string Key, IReadOnlySet<string> Permissions)> Definitions { get; } =
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
         {
             // The approval of exceptional reopenings is deliberately outside this preset (segregation of duties); it belongs to Fiscal Approver.
-            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
+            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. ReconciliationCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
             [AccessManagerId] = ("access-manager", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.MembersCreate, PermissionCatalog.Codes.MembersDelete,

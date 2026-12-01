@@ -20,6 +20,8 @@ public static class PrivilegedAccess
         "company.cashaccountssensitive",
         // Phase 3.15 S1: entering or overriding a purchase price decides what a purchase is valued at (plan section 6: privileged)
         "company.purchasing.pricing",
+        // Phase 3.13 S4-R1 (D-318): the company-wide reconciliation report reads every branch's stock, ledger and commercial state (when in doubt, privileged)
+        "company.reconciliation",
         // Phase 3.8D step 5: creating, approving and executing a compensation plan rewrites the cost history of a back-dated event (D-096: when in doubt, privileged)
         "company.compensationplans",
         // review L2 of PR #172 (when in doubt, privileged): the ledger settings and the cost-center policies configure which controls apply to postings (the journal controls and the cost-center requirement), so changing them changes what the ledger lets through
