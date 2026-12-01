@@ -1,0 +1,123 @@
+"use strict";
+// ci-guard rules for the record-only reuse inside the sharded PostgreSQL jobs (A1, D-315): the canonical forms pass, every deviation is a finding.
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { execFileSync } = require("child_process");
+const guard = require("../ci-guard.js");
+
+const madeDirs = [];
+const mkTmp = prefix => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); madeDirs.push(d); return d; };
+test.after(() => { for (const d of madeDirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
+const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" });
+const write = (root, f, t) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), t); };
+
+const IF = "if: ${{ steps.reuse.outputs.reuse != 'true' }}";
+const TEST = '--filter "$(node tools/verify/pg-shard.js filter --shard ${{ matrix.shard }} --of 4)"';
+const CTX = "--run-id ${{ github.run_id }} --attempt ${{ github.run_attempt }} --sha ${{ github.sha }}";
+const GOOD = `name: Backend
+jobs:
+  pg-shard:
+    if: \${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GITHUB_TOKEN: \${{ github.token }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - id: reuse
+        run: node tools/verify/record-reuse.js check --job postgres-integration
+      - uses: actions/setup-dotnet@v4
+        ${IF}
+      - name: t
+        ${IF}
+        run: >
+          dotnet test tests/x
+          --no-build
+          ${TEST}
+      - name: c
+        ${IF}
+        run: node tools/verify/pg-shard.js check-shard --shard \${{ matrix.shard }} --of 4 --trx "$RUNNER_TEMP/t.trx" --out "$RUNNER_TEMP/s.json" ${CTX}
+  postgres-integration:
+    needs: pg-shard
+    if: \${{ always() && vars.HASM_RUNNER_MODE != 'self-hosted' }}
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GITHUB_TOKEN: \${{ github.token }}
+    steps:
+      - run: test "\${{ needs.pg-shard.result }}" = "success"
+      - uses: actions/checkout@v4
+      - id: reuse
+        run: node tools/verify/record-reuse.js check --job postgres-integration
+      - name: v
+        ${IF}
+        run: node tools/verify/pg-shard.js verify --dir "$RUNNER_TEMP/d" --of 4 ${CTX}
+      - name: d
+        ${IF}
+        run: node tools/verify/pg-shard.js discover --list "$RUNNER_TEMP/l"
+      - name: reg
+        ${IF}
+        env:
+          R: |
+            EXPECTED = {
+                "AlphaTests": 10,
+            }
+        run: echo carrier
+`;
+const OLD = "name: Backend\njobs:\n  postgres-integration:\n    steps:\n      - run: |\n          EXPECTED = {\n              \"AlphaTests\": 10,\n          }\n";
+function repo(text) {
+  const root = mkTmp("hasm-rg-"); git(root, "init", "-q", "-b", "main");
+  write(root, ".github/workflows/backend.yml", OLD); write(root, ".github/required-checks.json", JSON.stringify({ checks: [{ name: "postgres-integration", paths: ["**"] }] })); write(root, "tools/verify/ci-guard.js", "//\n");
+  git(root, "add", "-A"); git(root, "commit", "-q", "-m", "base"); git(root, "checkout", "-q", "-b", "pr");
+  write(root, ".github/workflows/backend.yml", text); write(root, "tools/verify/pg-shard.js", "//\n"); write(root, "tools/verify/record-reuse.js", "//\n");
+  git(root, "add", "-A"); git(root, "commit", "-q", "-m", "change"); return root;
+}
+const find = text => guard.run(repo(text), "main", { CI_CHANGE_APPROVED: "1" }).filter(x => /backend\.yml/.test(x));
+const mut = (from, to, all = false) => { assert.ok(GOOD.includes(from), from); return all ? GOOD.split(from).join(to) : GOOD.replace(from, to); };
+
+test("the canonical reuse structure passes", () => assert.deepStrictEqual(find(GOOD), []));
+test("a job without the reuse step is unaffected (full run, B2 rules apply)", () => {
+  const plain = GOOD.replace(/      - id: reuse\n        run: node tools\/verify\/record-reuse.js check --job postgres-integration\n/g, "").split(`        ${IF}\n`).join("").replace(/    env:\n      GITHUB_TOKEN: \$\{\{ github.token \}\}\n/g, "");
+  assert.deepStrictEqual(find(plain), []);
+});
+test("a step after the reuse step without the canonical condition, or with another one, is a finding", () => {
+  assert.ok(find(mut(`      - name: d\n        ${IF}\n`, "      - name: d\n")).some(x => /every step after the reuse step/.test(x)));
+  assert.ok(find(mut(`      - name: v\n        ${IF}\n`, "      - name: v\n        if: always()\n")).some(x => /every step after|condition other|step-level if/.test(x)));
+  assert.ok(find(mut(`      - name: v\n        ${IF}\n`, "      - name: v\n        if: ${{ steps.reuse.outputs.reuse == 'true' }}\n")).some(x => /every step after|condition other|step-level if/.test(x)));
+  assert.ok(find(mut("      - uses: actions/setup-dotnet@v4\n        " + IF, "      - uses: actions/setup-dotnet@v4\n        if: ${{ true }}")).length);
+});
+test("a condition on the result gate or any step before the reuse step is a finding", () => {
+  assert.ok(find(mut('      - run: test "${{ needs.pg-shard.result }}" = "success"\n', `      - ${IF}\n        run: test "\${{ needs.pg-shard.result }}" = "success"\n`)).length);
+  assert.ok(find(mut("      - uses: actions/checkout@v4\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup", `      - uses: actions/checkout@v4\n        ${IF}\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup`)).some(x => /before the reuse step/.test(x)));
+});
+test("a modified, duplicated, mis-ided or foreign reuse step is a finding", () => {
+  const R = "node tools/verify/record-reuse.js check --job postgres-integration";
+  for (const to of [R + " || true", R.replace("postgres-integration", "other"), R + " --force", `echo "${R}"`, R + " && echo reuse=true"])
+    assert.ok(find(mut(`run: ${R}\n      - uses: actions/setup`, `run: ${to}\n      - uses: actions/setup`)).some(x => /reuse step must be exactly/.test(x)), to);
+  assert.ok(find(mut("      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup", "      - id: other\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup")).some(x => /reuse step must be exactly|exactly one step may have id reuse/.test(x)));
+  assert.ok(find(mut("      - name: d\n", "      - id: reuse\n        run: echo x\n      - name: d\n")).some(x => /exactly one step may have id reuse/.test(x)));
+  assert.ok(find(mut("      - name: d\n", '      - run: echo "reuse=true" >> $GITHUB_OUTPUT\n        ' + IF + "\n      - name: d\n")).some(x => /GITHUB_OUTPUT/.test(x)));
+});
+test("only checkout and the result gate may precede the reuse step; the token must be passed", () => {
+  assert.ok(find(mut("      - uses: actions/checkout@v4\n      - id: reuse", "      - uses: actions/checkout@v4\n      - run: echo hi\n      - id: reuse")).some(x => /only a plain checkout/.test(x)));
+  assert.ok(find(mut("    env:\n      GITHUB_TOKEN: ${{ github.token }}\n", "", true)).some(x => /GITHUB_TOKEN/.test(x)));
+});
+test("no attestation artifact may exist in these jobs, and the job permissions are exactly contents and actions read", () => {
+  assert.ok(find(mut("      - name: reg\n", `      - uses: actions/upload-artifact@v4\n        ${IF}\n        with:\n          name: tested-postgres-integration-x\n          path: y\n      - name: reg\n`)).some(x => /no attestation artifact/.test(x)));
+  assert.ok(find(mut("    permissions:\n      contents: read\n      actions: read\n", "    permissions:\n      contents: read\n", false)).some(x => /job permissions must be exactly/.test(x)));
+  assert.ok(find(mut("    permissions:\n      contents: read\n      actions: read\n", "    permissions:\n      contents: write\n      actions: read\n", false)).some(x => /job permissions must be exactly/.test(x)));
+  assert.ok(find(mut("    permissions:\n      contents: read\n      actions: read\n", "    permissions:\n      contents: read\n      actions: read\n      pull-requests: write\n", false)).some(x => /job permissions must be exactly/.test(x)));
+});
+test("the checkout before the reuse step must be plain (no ref, repository, path or token)", () => {
+  for (const w of ["ref: ${{ github.head_ref }}", "repository: evil/fork", "path: other", "token: ${{ secrets.X }}"])
+    assert.ok(find(mut("      - uses: actions/checkout@v4\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup", `      - uses: actions/checkout@v4\n        with:\n          ${w}\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup`)).some(x => /only a plain checkout/.test(x)), w);
+});

@@ -9,6 +9,15 @@ const { execFileSync } = require("child_process");
 const sh = require("../pg-shard.js");
 const guard = require("../ci-guard.js");
 
+// Every temporary directory this file creates is registered here and removed by after(), so cleanup also runs when an assertion throws.
+const madeDirs = [];
+const mkTmp = prefix => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); madeDirs.push(d); return d; };
+test.after(() => {
+  const errors = [];
+  for (const d of madeDirs.splice(0)) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { errors.push(`${d}: ${e.message}`); } }
+  if (errors.length) throw new Error(`temp directory cleanup failed: ${errors.join("; ")}`);
+});
+
 const real = sh.loadRegistry(path.join(__dirname, "../../../.github/workflows/backend.yml"));
 const P = sh.PREFIX;
 const small = { AlphaTests: 10, BetaTests: 5, CashAccountTests: 3, CashAccountAccessTests: 2, GammaTests: 1 };
@@ -53,7 +62,7 @@ test("check-shard: exact counts pass; a missing, extra, foreign, outside, skippe
 });
 
 function dirOf(reg, n, { runId = "7", sha = "a".repeat(40), mutate = () => {} } = {}) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-shard-"));
+  const d = mkTmp("hasm-shard-");
   for (let i = 1; i <= n; i++) { const t = shardTrx(reg, i, n); fs.writeFileSync(path.join(d, `shard-${i}.trx`), t); fs.writeFileSync(path.join(d, `shard-${i}.json`), JSON.stringify(sh.summarise(t, i, n, runId, sha, "1"))); }
   mutate(d); return d;
 }
@@ -94,14 +103,14 @@ test("discovery: passes only when the class set equals the registry plus SafetyG
   assert.ok(sh.discover("", small).length && sh.discover("garbage\n", small).length);
 });
 test("registry loading fails closed on a duplicate key, an unparseable entry, a missing block and a registered SafetyGateTests", () => {
-  const w = t => { const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hasm-reg-")), "b.yml"); fs.writeFileSync(f, t); return f; };
+  const w = t => { const f = path.join(mkTmp("hasm-reg-"), "b.yml"); fs.writeFileSync(f, t); return f; };
   assert.throws(() => sh.loadRegistry(w("nothing\n")), /could not be found/);
   assert.throws(() => sh.loadRegistry(w(smallYaml.replace('"GammaTests": 1', '"GammaTests": 1, "AlphaTests": 2'))), /duplicate/);
   assert.throws(() => sh.loadRegistry(w(smallYaml.replace('"GammaTests": 1', '"GammaTests": one'))), /unparseable/);
   assert.throws(() => sh.loadRegistry(w(smallYaml.replace('"GammaTests": 1', '"SafetyGateTests": 1'))), /SafetyGateTests/);
 });
 test("CLI: filter prints the same text as the library; a bad argument exits 1", () => {
-  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hasm-cli-")), "b.yml"); fs.writeFileSync(f, smallYaml);
+  const f = path.join(mkTmp("hasm-cli-"), "b.yml"); fs.writeFileSync(f, smallYaml);
   // --registry is refused when GITHUB_ACTIONS=true (that is the rule under test elsewhere), so the child process must not inherit it from the hosted runner.
   const env = { ...process.env }; delete env.GITHUB_ACTIONS;
   assert.strictEqual(execFileSync("node", [path.join(__dirname, "../pg-shard.js"), "filter", "--shard", "1", "--of", "2", "--registry", f], { encoding: "utf8", env }), (() => { sh.setWeights(sh.loadWeights(sh.WEIGHTS_FILE)); try { return sh.filterFor(small, 1, 2); } finally { sh.setWeights({}); } })());   // the CLI always applies the committed weights
@@ -169,7 +178,7 @@ jobs:
         run: "true"
 `;
 function wfRepo(text, { tool = true, baseText = OLD } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-sg-"));
+  const root = mkTmp("hasm-sg-");
   git(root, "init", "-q", "-b", "main");
   write(root, ".github/workflows/backend.yml", baseText); write(root, ".github/required-checks.json", JSON.stringify({ checks: [{ name: "postgres-integration", paths: ["**"] }] })); write(root, "tools/verify/ci-guard.js", "//\n");
   git(root, "add", "-A"); git(root, "commit", "-q", "-m", "base"); git(root, "checkout", "-q", "-b", "pr");
