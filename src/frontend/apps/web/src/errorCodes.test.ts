@@ -1,6 +1,6 @@
 import { ApiError } from "@hasm/api-client";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { errorText } from "./components";
 import { catalog } from "./messages";
@@ -19,6 +19,62 @@ const sources = (d: string): string[] => readdirSync(d).flatMap((f) => {
   return f.endsWith(".cs") ? [p] : [];
 });
 
+/**
+ * Codes the regexes below cannot see because the service returns the bare literal from a helper (`return "unknown_key";`). Each entry pins the exact
+ * source text, so the entry becomes stale (and the test fails) if the code is removed or renamed.
+ */
+const COUNTER_ANCHOR = 'e.Replace("inventory_account", "counter_account")';        // InventoryAccounting.ValidateForPostingAsync derives the counter-account codes from the inventory-account codes
+const NON_LITERAL_CODES: Record<string, string> = {
+  unknown_key: 'return "unknown_key";',
+  counter_account_not_found: COUNTER_ANCHOR, counter_account_not_postable: COUNTER_ANCHOR, counter_account_inactive: COUNTER_ANCHOR, counter_account_currency_not_base: COUNTER_ANCHOR,
+};
+
+const infraDir = join(__dirname, "../../../../backend/Hasm.Infrastructure");
+const serviceCodeFiles = (): Map<string, string[]> => {
+  const found = new Map<string, string[]>();
+  for (const f of sources(infraDir)) {
+    const text = readFileSync(f, "utf8");
+    const add = (c: string | undefined) => found.set(c!, [...(found.get(c!) ?? []), relative(infraDir, f).replaceAll("\\", "/")]);
+    for (const [code, anchor] of Object.entries(NON_LITERAL_CODES)) if (text.includes(anchor)) add(code);
+    // Result/abort factories carrying a status enum then the code: Fail(AccessStatus.Conflict, "x"), Fail<T>(ConfigStatus.NotFound, "x"), new Abort(ConfigStatus.Conflict, "x")
+    for (const m of text.matchAll(/\b(?:Fail|Abort)(?:<[^>()]*>)?\(\s*(?:new\s+\w+\s*\(\s*)?[A-Za-z]+Status\.[A-Za-z]+\s*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    for (const m of text.matchAll(/\bnew\s+Abort\(\s*[A-Za-z]+Status\.[A-Za-z]+\s*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    // Abort with a leading argument: new Abort(null, ConfigStatus.Conflict, "x")
+    for (const m of text.matchAll(/\bnew\s+Abort\(\s*[^,()]+,\s*[A-Za-z]+Status\.[A-Za-z]+\s*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    // per-field refusals: new FieldError(field, "x")
+    for (const m of text.matchAll(/\bnew\s+FieldError\(\s*[^,()]+(?:\([^()]*\))?[^,()]*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    // exceptions whose first argument is the client code and which services relay to endpoints
+    for (const m of text.matchAll(/\bnew\s+(?:Costing|Pricing|ChartOperation|InventoryOperation|ImportApply|ImportRejected)Exception\(\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    // database-message mapping (JournalService): `_ when message.Contains("x") => "x"`, and error-string returns: `return "x";`
+    for (const m of text.matchAll(/\bwhen\s+\w+\.Contains\([^)]*\)\s*=>\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    for (const m of text.matchAll(/\breturn\s+"([a-z]+(?:_[a-z0-9]+)+)";/g)) add(m[1]);
+    // purchase price refusals relayed by the commercial document service: new PurchasePriceRefusal(-1, "x")
+    for (const m of text.matchAll(/\bnew\s+PurchasePriceRefusal\(\s*-?\w+\s*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    // Refuse("x")
+    for (const m of text.matchAll(/\bRefuse\(\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    // Service exception helpers: Conflict("x"), Refused("x"), Forbidden("x"), NotFound("x"), Invalid("field", "x")
+    for (const m of text.matchAll(/\b(?:Conflict|Refused|Forbidden|NotFound|Bad|Denied)(?:<[^>()]*>)?\(\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    for (const m of text.matchAll(/\bInvalid\(\s*"[A-Za-z]+"\s*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+  }
+  return found;
+};
+
+const SKIP_DIRS = /^(Backup|CompanyDatabase|SystemDatabase|Migrations|Audit|Encryption|Security|Runtime|Identity)\//;
+const SKIP_LINE = /(\b(SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|CREATE|ALTER|GRANT|JOIN|ORDER BY|RETURNING|COMMENT|VALUES|ON CONFLICT)\b|\$@?"|@"|Log[A-Z]\w*\(|\.Parameters|AddWithValue|GetOrdinal|nameof|AuditEvent|\bconst string\b|^\s*\/\/)/;
+const supersetLiterals = (): Map<string, string[]> => {
+  const found = new Map<string, string[]>();
+  for (const f of sources(infraDir)) {
+    const rel = relative(infraDir, f).replaceAll("\\", "/");
+    if (SKIP_DIRS.test(rel)) continue;
+    for (const raw of readFileSync(f, "utf8").split("\n")) {
+      if (SKIP_LINE.test(raw)) continue;
+      const line = raw.replace(/\/\/.*$/, "");
+      for (const m of line.matchAll(/(?<![\\$@])"([a-z][a-z0-9]*(?:_[a-z0-9]+)+)"/g)) found.set(m[1]!, [...(found.get(m[1]!) ?? []), rel]);
+    }
+  }
+  return found;
+};
+
 const serverCodes = (): string[] => {
   const found = new Set<string>();
   for (const f of sources(apiDir)) {
@@ -28,6 +84,89 @@ const serverCodes = (): string[] => {
   }
   return [...found].sort();
 };
+
+/**
+ * Service codes deliberately WITHOUT client text. Closed list, each with its reason. Every code here must (a) be declared only in the listed internal
+ * areas of Hasm.Infrastructure and (b) those areas must not be referenced from Hasm.Api (the tripwire below). Wiring one of them to an endpoint
+ * therefore fails the test and forces a translation instead of a silent generic fallback.
+ */
+const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\/PurchaseDocument(Management)?Service\.cs$/, /^Backup\//];
+const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService)\b/;
+const INTERNAL_SERVICE_CODES: Record<string, string> = {
+  ...Object.fromEntries([
+    "document_already_posted", "document_plan_mismatch", "invalid_plan_input", "plan_closure_invalid", "plan_line_period_missing", "plan_not_found",
+    "plan_on_epoch_position", "plan_payload_invalid", "revision_mismatch",
+  ].map((c) => [c, "compensation-plan engine (Costing/): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "impact_history_inconsistent", "impact_history_too_large", "impact_history_unsupported", "invalid_classification_request", "invalid_impact_roots",
+    "invalid_impact_source", "invalid_replay_input", "source_branch_changed",
+  ].map((c) => [c, "cost-flow/replay engine (Costing/): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "classification_ambiguous", "classification_unavailable", "classification_unexpected_line", "closure_hash_mismatch", "compensation_inconsistent",
+    "compensation_obligation_unsupported", "compensation_reversal_unsupported", "epoch_layer_consumed", "epoch_not_a_suffix", "epoch_order_inconsistent",
+    "epoch_partial_transfer_unsupported", "epoch_reversal_in_history", "epoch_schedule_inconsistent", "epoch_storno_negative", "invalid_compensation_input",
+    "invalid_impact_snapshot", "plan_not_stored", "replay_total_out_of_range", "source_fiscal_year_changed", "unposted_effect",
+  ].map((c) => [c, "compensation/epoch/replay engine (Costing/, not InventoryCostingService or CostingMath): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "backup_root_not_a_directory", "backup_root_not_absolute", "backup_root_symbolic_link",
+  ].map((c) => [c, "encryption-key retirement tool (Backup/): operator tooling, not referenced by Hasm.Api"])),
+  ...Object.fromEntries([
+    "lines_mismatch", "purchase_document_not_found", "purchase_header_required", "purchase_type_not_registered"
+  ].map((c) => [c, "purchase-document services (Purchasing/PurchaseDocument*Service): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
+  unchanged: "not a refusal: the Ok-status 'nothing changed' signal, answered as 200 by the endpoints (ConfigStatus.Ok)",
+};
+
+
+/**
+ * SUPERSET SCAN (review 2). The pattern scan above is the discovery check; it kept missing literal forms, so this one is deliberately broader: EVERY
+ * snake_case string literal in Hasm.Infrastructure (outside SKIP_DIRS and lines of SQL, interpolation, logging, parameters and constants) must have
+ * (a) AR and EN text under `error.*`/`field.*`, or (b) a label text in both languages under some key ending in `.<code>` (a code that a screen renders as
+ * a data label, for example a report line or a closing check), or (c) an entry below with the reason it is never shown as a refusal. Nothing is skipped
+ * silently: a new literal fails until one of the three holds. SKIP_DIRS hold schema, audit, encryption-at-rest, identity/MFA and backup internals whose
+ * failures are operator-side.
+ */
+const NOT_A_CLIENT_CODE: Record<string, string> = {
+  ...Object.fromEntries([
+    "alternate_units", "base_unit_code", "group_code", "has_expiry", "is_lot", "is_serial", "parent_code", "purchase_unit_code", "sales_unit_code",
+    "will_be_created", "will_create", "exists_identical",
+  ].map((c) => [c, "import adapter column / dry-run preview identifier (data of the preview, not a refusal)"])),
+  ...Object.fromEntries([
+    "company_total_equals_entries", "entry_equals_consumptions", "fifo_layers_equal_position", "last_average_equals_last_stocked_entry",
+    "layer_consumption_equals_outflow", "no_negative_balances", "position_equals_entries", "position_equals_last_entry", "transfer_value_conserved",
+  ].map((c) => [c, "cost-position invariant names of the costing self-check (diagnostics, never returned by an endpoint)"])),
+  ...Object.fromEntries([
+    "inventory_valuation", "multi_currency", "opening_balances", "posted_business_transactions", "inventory_valuation_differences", "pending_accounting_postings",
+    "pending_adjustments", "year_end_closing", "general_ledger_postings",
+  ].map((c) => [c, "policy-lock / probe domain identifiers (internal evaluation, shown through their own domain labels)"])),
+  ...Object.fromEntries([
+    "stock_adjustment_reversal", "stock_document", "stock_document_reversal", "counter_account", "inventory_account",
+  ].map((c) => [c, "source-type / account-role identifiers used inside codes and audit details, not codes"])),
+  ...Object.fromEntries([
+    "total_unclassified_assets", "total_unclassified_equity", "total_unclassified_expenses", "total_unclassified_liabilities", "total_unclassified_revenue",
+    "incomplete_classification", "missing_in_trial_balance",
+  ].map((c) => [c, "financial-statement notice / reconciliation identifiers (the notice text is built by the report itself)"])),
+  ...Object.fromEntries([
+    "decryption_failed", "file_missing", "hash_mismatch", "row_changed", "authentication_failed",
+  ].map((c) => [c, "audit-only failure reasons (attachment integrity / re-wrap / cash-number decryption); the client receives integrity_failure or a generic refusal"])),
+  ...Object.fromEntries([
+    "cash_account_binding_frozen", "cash_account_gl_currency", "cash_account_gl_not_asset", "cash_account_gl_not_found", "cash_account_gl_not_postable",
+    "cash_base_currency_not_selected",
+  ].map((c) => [c, "database trigger message texts, mapped by CashAccountService to other codes before leaving the service"])),
+  ...Object.fromEntries(["before_registry", "after_registry"].map((c) => [c, "failure-injection points of the cross-database protocol tests"])),
+  ...Object.fromEntries([
+    "already_carried_forward_reverse_first", "already_closed_reverse_first", "create_the_next_fiscal_year_first", "final_closed_reopen_through_approval",
+    "first_period_final_closed", "no_balance_sheet_balances", "no_profit_and_loss_activity", "post_the_year_end_closing_first", "profit_loss_account_not_configured",
+  ].map((c) => [c, "fiscal-closing check detail: the screen prints the detail as returned (FOLLOW-UP: translate details on FiscalClosing.tsx)"])),
+  supplier_document_date_invalid: "purchase-document service (Purchasing/PurchaseDocumentService): no Hasm.Api endpoint exists yet; the tripwire enforces it",
+  supplier_document_number_invalid: "purchase-document service (Purchasing/PurchaseDocumentService): no Hasm.Api endpoint exists yet; the tripwire enforces it",
+  no_applicable_rule: "pricing trace entry (explanation data, not a refusal)",
+  ...Object.fromEntries([
+    "approval_fingerprint_mismatch", "approval_not_found", "plan_exists_for_document", "plan_not_open", "plan_not_proposed", "classification_history_too_large",
+    "classification_inconsistent", "classification_query_budget_unavailable", "open_decision", "impact_query_budget_unavailable",
+  ].map((c) => [c, "compensation/classification/cost-flow engine (Costing/): not referenced by Hasm.Api; the infrastructure tripwire enforces it"])),
+};
+
+const NOT_CLIENT_FUNCTION_HASH = /^f_[0-9a-f]{8}$/;      // approved database-function replacement ids (migration safety), not codes
 
 /** Accepted generic fallbacks, with the reason. Nothing here is hidden: each is reported in the PR description. */
 const GENERIC_FALLBACK: Record<string, string> = {
@@ -78,5 +217,79 @@ describe("server error codes are translated in Arabic and English", () => {
     expect(text).not.toContain("made_up_rule");
     expect(text).not.toContain("error.password");
     expect(errorText(t, new ApiError(400, "weak_password", {}))).toBe(catalog[lang]["error.weak_password"]);
+  });
+});
+
+describe("service-thrown client-visible codes are translated in Arabic and English (D-310)", () => {
+  const byCode = serviceCodeFiles();
+  const codes = [...byCode.keys()].sort();
+  const covered = (c: string) => translated(c, "ar") && translated(c, "en");
+
+  it("discovers the service codes (guards against the scan silently matching nothing)", () => {
+    expect(codes.length).toBeGreaterThan(200);
+    expect(codes).toEqual(expect.arrayContaining(["preference_limit", "role_name_taken", "min_stock_exists", "unknown_key", "value_too_large", "insufficient_stock"]));
+    // one code per scan pattern: if a pattern stops matching, its code disappears and this fails (the texts exist, so the coverage test alone would not notice)
+    expect(codes).toEqual(expect.arrayContaining(["warehouse_has_open_documents", "user_not_member", "inventory_account_not_postable", "policy_mismatch", "valuation_method_mismatch", "no_price", "invalid_tax", "account_automatic_only", "group_missing", "source_not_found", "book_changed", "purchase_price_stale"]));
+  });
+
+  it("has text for every code, or lists it as internal with a reason", () => {
+    expect(codes.filter((c) => !covered(c) && !(c in INTERNAL_SERVICE_CODES))).toEqual([]);
+  });
+
+  it("has no code translated in one language only", () => {
+    expect(codes.filter((c) => translated(c, "ar") !== translated(c, "en"))).toEqual([]);
+  });
+
+  it("keeps the internal list free of stale entries (still present, still untranslated, still only in internal areas)", () => {
+    const stale = Object.keys(INTERNAL_SERVICE_CODES).filter((c) => c !== "unchanged" && (!byCode.has(c) || covered(c) || !byCode.get(c)!.every((f) => INTERNAL_AREAS.some((r) => r.test(f)))));
+    expect(stale).toEqual([]);
+    expect(byCode.has("unchanged") && !covered("unchanged")).toBe(true);
+  });
+
+  it("keeps the internal areas unreferenced by Hasm.Api (wiring one of them requires translating its codes)", () => {
+    expect(sources(apiDir).filter((f) => INTERNAL_API_TRIPWIRE.test(readFileSync(f, "utf8")))).toEqual([]);
+  });
+
+  it("has an anchor for every non-literal code", () => {
+    for (const code of Object.keys(NON_LITERAL_CODES)) expect(byCode.get(code), code).toBeDefined();
+  });
+
+  it.each(["ar", "en"] as const)("shows the shared text on a screen with its own key prefix, and the screen's own key wins (%s)", (lang) => {
+    const t = (k: string) => catalog[lang][k] ?? k;
+    const err = new ApiError(409, "min_stock_exists", {});
+    expect(errorText(t, err, "stock.error.")).toBe(catalog[lang]["error.min_stock_exists"]);
+    const own = (k: string) => (k === "stock.error.min_stock_exists" ? "own" : t(k));
+    expect(errorText(own, err, "stock.error.")).toBe("own");
+    expect(errorText(t, new ApiError(404, "not_found", {}), "stock.error.")).toBe(catalog[lang]["error.generic"]);
+  });
+
+  it.each(["ar", "en"] as const)("does not borrow older screen-specific generic texts for another screen (%s)", (lang) => {
+    const t = (k: string) => catalog[lang][k] ?? k;
+    for (const code of ["entitlement_denied", "invalid_scope", "not_found"]) {
+      expect(errorText(t, new ApiError(409, code, {}), "stock.error."), code).toBe(catalog[lang]["error.generic"]);
+    }
+  });
+
+  const label = (c: string, l: "ar" | "en") => Object.keys(catalog[l]).some((k) => k.endsWith(`.${c}`));
+
+  it("superset: every snake_case literal of the services has text, a label, or a reviewed reason", () => {
+    const sup = supersetLiterals();
+    expect(sup.size).toBeGreaterThan(700);
+    const open = [...sup.keys()].filter((c) => !NOT_CLIENT_FUNCTION_HASH.test(c) && !covered(c) && !(label(c, "ar") && label(c, "en")) && !(c in INTERNAL_SERVICE_CODES) && !(c in NOT_A_CLIENT_CODE));
+    expect(open.sort()).toEqual([]);
+  });
+
+  it("superset: the reviewed reasons are not stale (the literal still exists and still has no error/field text)", () => {
+    const sup = supersetLiterals();
+    expect(Object.keys(NOT_A_CLIENT_CODE).filter((c) => !sup.has(c) && !byCode.has(c) || covered(c))).toEqual([]);
+  });
+
+
+  it("keeps the internal areas unreferenced from the rest of Hasm.Infrastructure (a service Hasm.Api reaches must not borrow an untranslated engine)", () => {
+    const users = sources(infraDir).filter((f) => {
+      const rel = relative(infraDir, f).replaceAll("\\", "/");
+      return !SKIP_DIRS.test(rel) && rel !== "Access/PermissionCatalog.cs" && !INTERNAL_AREAS.some((r) => r.test(rel)) && !/^Costing\/(Cost(Flow|History|Replay|Impact)|Compensation|Epoch|Classification|Replay)/.test(rel) && INTERNAL_API_TRIPWIRE.test(readFileSync(f, "utf8"));
+    });
+    expect(users.map((f) => relative(infraDir, f))).toEqual([]);
   });
 });
