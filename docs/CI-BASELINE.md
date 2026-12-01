@@ -148,6 +148,23 @@ Required check names (`postgres-integration`, `backend-build-test`) and `require
 
 See `docs/DECISIONS.md` D-315 and the branch `fix/verify-tests-tmp-leaks`.
 
-### 12.5 A1 (record-only reuse): NOT MEASURED, measurement plan
+### 12.5 A1 (record-only reuse): MEASURED on a throwaway pull request (2026-12-01)
 
-A1b is wired in PR 347; until a record-only head has really reused a result, the A1 effect on elapsed time and runner minutes is NOT MEASURED (the estimate of about 2 runner minutes against about 57 is a design figure only). Plan: on a test pull request that is up to date with `main`, let a full Backend run finish green, then push a commit that touches only `docs/review-records/<name>.md`. Read the job log of `pg-shard (1..4)` and `postgres-integration` for the line `record-reuse: reuse=true (...)` (or `reuse=false` with the reason), the job durations from `gh api repos/salem2020s/hasm/actions/runs/<id>/jobs` and the sum of all job durations of the run. Repeat for at least five record-only heads and report medians; record the share that really reused (a moved base or a second pull request from the branch forces a full run).
+Method: draft PR 352 (`measure/a1-record-only`, never merged, closed after the measurement) with one trivial file under `tests/` so that Backend runs, up to date with `main` `ec3841fb`, one pull request ever on the branch. A full run first, then three commits that touch only `docs/review-records/PR-352-measure-N.md`. Values from `gh api repos/salem2020s/hasm/actions/runs/<id>/jobs` (job durations, step conclusions). The `record-reuse: reuse=...` log lines could not be read from the agent environment (log download is blocked); the evidence is the step conclusions: on the full run all 17 steps of every shard and 15 of the aggregator succeeded, on each record-only head 9 of 17 shard steps and 8 of 15 aggregator steps are `skipped` (the steps after the reuse step), i.e. `reuse=true`.
+
+| Head | Run | Backend wall-clock | Shard jobs (s) | Aggregator (s) | `backend-build-test` (s) | Runner seconds, all jobs |
+|---|---|---|---|---|---|---|
+| full run (`31dd03bc`, reuse not possible) | 46654234505 | 18.0 min | 858, 561, 563, 951 | 101 | 174 | 3208 (53.5 min) |
+| record-only 1 (`23dacc48`) | 46657502375 | 2.65 min | 36, 31, 27, 33 | 10 | 154 | 291 (4.9 min) |
+| record-only 2 (`7b350af0`) | 46658038265 | 3.0 min | 24, 27, 34, 26 | 7 | 176 | 294 (4.9 min) |
+| record-only 3 (`257ae689`) | 46658632077 | 2.8 min | 33, 34, 26, 31 | 11 | 164 | 299 (5.0 min) |
+
+Owner-facing before/after (Backend workflow, one pull request head):
+
+| | Before sharding (baseline, 1968 tests, single sample) | After B2 (full run, 2159 tests) | After B2 + A1, record-only head |
+|---|---|---|---|
+| Elapsed (push to Backend done) | about 28 min | 18.0 min | about 2.8 min (median of 3) |
+| Runner minutes | about 29.5 | 53.5 | about 4.9 (median of 3) |
+| Shard times | one job, 27 min | 9.4 to 15.9 min (spread 1.7x) | 24 to 36 s |
+
+Reading: B2 cut the elapsed time of a full run by about 36% and costs about 1.8x the runner minutes; A1 makes a record-only head about 6 times faster than a full run and about 11 times cheaper in runner minutes (4.9 against 53.5). Since about 37% of Backend PR heads were record-only commits (section 5), the expected saving is large, but this is a 3-head sample on one throwaway PR: the share of heads that really reuse in daily work (a moved base, a second pull request from the branch, or a head that does not contain the base tip forces a full run) is NOT MEASURED. What remains on a record-only head is `backend-build-test` (about 2.7 min, not covered by A1) and the always-on Verification jobs. Not yet covered by A1: Frontend, Desktop, E2E and Picomatch re-runs of a record-only head.
