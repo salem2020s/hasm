@@ -951,3 +951,34 @@ describe("personal notes (W2-S8)", () => {
     expect(onUnauthenticated).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("flow mode policy (G7, D-321)", () => {
+  it.each([["web", "include"], ["desktop", "omit"]] as const)("%s client: paths, bodies and If-Match revisions", async (kind, credentials) => {
+    const draft = { id: "d1", revision: 3 };
+    const fetchMock = vi.fn().mockImplementation((url: string, init: RequestInit) => Promise.resolve(url.endsWith("/login") ? json({ user: { id: "u" }, token: "tok" }) : json(url.includes("/policies") ? { policies: [] } : url.endsWith("/drafts") && init.method === "GET" ? { drafts: [] } : draft)));
+    const client = createApiClient("https://x", fetchMock as unknown as typeof fetch, { client: kind });
+    await client.login("a", "b");
+    fetchMock.mockClear();
+    expect(await client.listFlowModePolicies()).toEqual([]);
+    await client.listFlowModePolicies("sales_outbound");
+    expect(await client.listFlowModeDrafts()).toEqual([]);
+    await client.getFlowModeDraft("d 1");
+    const input = { flow: "sales_outbound", allowDirect: true, allowSeparate: false, reason: "r", acknowledgementText: null };
+    await client.createFlowModeDraft(input);
+    await client.updateFlowModeDraft("d1", input, 4);
+    await client.submitFlowModeDraft("d1", 5);
+    await client.approveFlowModeDraft("d1", 6);
+    await client.rejectFlowModeDraft("d1", 7, "no");
+    await client.cancelFlowModeDraft("d1", 8);
+    const calls = fetchMock.mock.calls.map((c) => c as [string, RequestInit]);
+    expect(calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
+      "GET https://x/api/v1/company/flow-mode/policies", "GET https://x/api/v1/company/flow-mode/policies?flow=sales_outbound", "GET https://x/api/v1/company/flow-mode/drafts", "GET https://x/api/v1/company/flow-mode/drafts/d%201",
+      "POST https://x/api/v1/company/flow-mode/drafts", "PUT https://x/api/v1/company/flow-mode/drafts/d1", "POST https://x/api/v1/company/flow-mode/drafts/d1/submit", "POST https://x/api/v1/company/flow-mode/drafts/d1/approve",
+      "POST https://x/api/v1/company/flow-mode/drafts/d1/reject", "POST https://x/api/v1/company/flow-mode/drafts/d1/cancel"]);
+    const ifMatch = calls.map((c) => (c[1].headers as Record<string, string>)["If-Match"]);
+    expect(ifMatch).toEqual([undefined, undefined, undefined, undefined, undefined, '"4"', '"5"', '"6"', '"7"', '"8"']);
+    expect(JSON.parse(calls[5]![1].body as string)).toEqual(input);
+    expect(JSON.parse(calls[8]![1].body as string)).toEqual({ reason: "no" });
+    for (const c of calls) expect(c[1].credentials).toBe(credentials);
+  });
+});
