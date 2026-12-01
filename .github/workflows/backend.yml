@@ -183,6 +183,9 @@ jobs:
       - run: dotnet restore src/backend/Hasm.slnx
       - run: dotnet build src/backend/Hasm.slnx --no-restore --configuration Release
 
+      - name: The shard filter must be generated (an empty filter would run the whole suite)
+        run: node tools/verify/pg-shard.js filter --shard ${{ matrix.shard }} --of 4 > /dev/null
+
       - name: Run this shard's PostgreSQL integration tests
         run: >
           dotnet test tests/integration/Hasm.Database.IntegrationTests

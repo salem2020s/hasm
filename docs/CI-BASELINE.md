@@ -126,15 +126,27 @@ Metrics use the definitions of section 1: (1) elapsed time, PR push to the last 
 | Runner minutes of Backend per head (`backend-build-test` 2.2 + `postgres-integration` 27.0) | about 29.5 |
 | Record-only head (37 of 100 Backend PR runs) | the full Backend run again, about 29.5 runner minutes and about 28 min before the exact-head gate can pass |
 
-### 12.2 After (design estimate, NOT MEASURED)
+### 12.2 After: measured first hosted run and the rebalancing (honest figures)
 
-B2 with N=4: wall-clock about 10 to 12 min (setup 1.7 + test about 6.3 x 1.15 + aggregator about 2.5 including the discovery build); runner minutes about 34 to 36 (each shard repeats the setup, the aggregator builds the test project once). A1 on a record-only head: the heavy Backend jobs end after about 1 min each (identity tree plus API lookup), about 2 runner minutes instead of 29.5. These are estimates. They become measurements only from at least 10 consecutive PR runs and 10 `main` push runs on the merged workflow, recorded here with medians, p90 and per-shard durations. Until then the value of every cell below is NOT MEASURED.
+First hosted run of the sharded workflow (PR 345, head `f811961b`, run 46622093624, count-based split 595/539/539/538 tests; every shard's tests PASSED, then each shard failed at the `check-shard` step because the summary directory did not exist (fixed, D-315)):
 
-| Metric | After B2 | After A1 (record-only head) |
+| Job | Test step | Job duration |
 |---|---|---|
-| Backend wall-clock median | NOT MEASURED | NOT MEASURED |
-| Backend runner minutes median | NOT MEASURED | NOT MEASURED |
-| Per-shard durations (tune the greedy weights, N) | NOT MEASURED | n/a |
+| `pg-shard (1)` | 9 m 12 s | 11.1 min |
+| `pg-shard (2)` | 6 m 33 s | 8.5 min |
+| `pg-shard (3)` | 16 m 19 s | 18.8 min |
+| `pg-shard (4)` | 13 m 24 s | 15.7 min |
+| `backend-build-test` | n/a | 3.2 min |
+
+Measured: wall-clock about 19.0 min (first job start to the aggregator end), runner minutes of the four shards about 54.1 (plus 3.2 for `backend-build-test`, about 57 for the Backend workflow against about 29.5 before). The count-based split is 2.5x imbalanced (slowest 16.3 min of tests against 6.6): the time per test differs by more than an order of magnitude between classes. So B2 on a count split trades about 1.9x more runner minutes for a wall-clock of about 19 min instead of about 28 (the 28 min baseline is a single sample at 1968 tests; the registry is now 2155 tests, so the true "before" today is higher, NOT MEASURED).
+
+Rebalancing (D-315): the partition now uses measured per-class durations (`tools/verify/pg-shard-weights.json`, seconds per class from the TRX of one full local run on 2026-12-01; 2155 tests passed there, `SafetyGateTests` excluded). On those weights the previous count-based partition would have had shard sums 1389/1526/2151/1871 s (1.55x), the weighted partition 1734/1735/1734/1734 s. The local sums do not reproduce the 2.5x of the hosted run, so the real gain is NOT MEASURED until the next hosted runs; the table below is to be filled from `gh api repos/salem2020s/hasm/actions/runs/<id>/jobs`.
+
+| Metric | Before (single sample, 1968 tests) | B2 count-based (measured, red at check-shard) | B2 weighted | A1 record-only head |
+|---|---|---|---|---|
+| Backend wall-clock | 28.0 min median | about 19.0 min | NOT MEASURED | NOT MEASURED |
+| Backend runner minutes | about 29.5 | about 57 | NOT MEASURED | NOT MEASURED |
+| Shard test-step spread (slowest / fastest) | n/a | 2.5x | NOT MEASURED | n/a |
 
 ### 12.3 Unchanged controls
 
