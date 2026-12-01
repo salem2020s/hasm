@@ -4,6 +4,7 @@ using Hasm.Infrastructure.Commercial;
 using Hasm.Infrastructure.CommercialAccounting;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
+using Hasm.Infrastructure.Inventory;
 using Hasm.Infrastructure.Ledger;
 using Hasm.Infrastructure.SystemDatabase;
 using Npgsql;
@@ -44,9 +45,9 @@ public abstract class CommercialAccountingTestBase : ExecutionTestBase
     protected static void Refused<T>(ConfigResult<T> r, ConfigStatus status, string code) => Assert.Equal((status, code), (r.Status, r.Code));
     protected static string[] FieldCodes<T>(ConfigResult<T> r) { Assert.Equal(ConfigStatus.Invalid, r.Status); return [.. r.Fields!.Select(f => $"{f.Field}:{f.Code}")]; }
 
-    /// <summary>An invoice-based, net, taxed line (no unbilled account, no discount account) for the test type; every argument overrides one field.</summary>
-    protected MappingLineInput Line(string? docType = T, int revenueTrigger = 1, int taxTrigger = 1, int discount = 2, Guid? revenue = null, Guid? receivable = null, Guid? unbilled = null, Guid? discountAccount = null, Guid? tax = null, Guid? cogs = null, bool noTax = false) =>
-        new(docType, revenueTrigger, noTax ? 0 : taxTrigger, discount, revenue ?? Revenue, receivable ?? Receivable, unbilled, discountAccount, noTax ? null : tax ?? TaxOut, cogs);
+    /// <summary>An invoice-based, net line WITHOUT tax recognition (the only tax policy S4a accepts); every argument overrides one field. A tax trigger above 0 comes with the output tax account unless one is given.</summary>
+    protected MappingLineInput Line(string? docType = T, int revenueTrigger = 1, int taxTrigger = 0, int discount = 2, Guid? revenue = null, Guid? receivable = null, Guid? unbilled = null, Guid? discountAccount = null, Guid? tax = null, Guid? cogs = null) =>
+        new(docType, revenueTrigger, taxTrigger, discount, revenue ?? Revenue, receivable ?? Receivable, unbilled, discountAccount, tax ?? (taxTrigger > 0 ? TaxOut : null), cogs);
 
     protected static MappingDraftInput Input(params MappingLineInput[] lines) => new("note", lines);
 
@@ -68,7 +69,7 @@ public class CommercialAccountingServiceTests : CommercialAccountingTestBase
         foreach (var t in new[] { Draft.Table, DraftLine.Table, Ver.Table, VerLine.Table }) Assert.Equal(0L, await Count(t));   // no seed, no default
         Refused(await Mgmt.EffectiveAsync(Admin.Id, Company.Id), ConfigStatus.Forbidden, "forbidden");
         var journals = await Count(JE.Table);
-        var line = Line(revenueTrigger: 2, taxTrigger: 1, discount: 1, unbilled: Unbilled, discountAccount: Discount, cogs: Cogs);
+        var line = Line(revenueTrigger: 2, discount: 1, unbilled: Unbilled, discountAccount: Discount, cogs: Cogs);
         var d = V(await Svc.CreateDraftAsync(Admin.Id, Company.Id, Input(line)));
         Assert.Equal((MappingDraftStatus.Draft, 1L, 1), (d.Status, d.Revision, d.Lines.Count));
         var e = V(await Svc.UpdateDraftAsync(Admin.Id, Company.Id, d.Id, 1, new MappingDraftInput("  edited ", [line])));
@@ -94,6 +95,8 @@ public class CommercialAccountingServiceTests : CommercialAccountingTestBase
         var edited = V(await Svc.UpdateDraftAsync(Approver.Id, Company.Id, d.Id, d.Revision, Input(Line())));                               // the approver edits: now he is the last editor
         var sub = V(await Svc.SubmitAsync(Admin.Id, Company.Id, d.Id, edited.Revision));
         Refused(await Svc.ApproveAsync(Approver.Id, Company.Id, d.Id, sub.Revision), ConfigStatus.Conflict, "approver_not_independent");
+        var s2 = V(await Svc.SubmitAsync(Submitter.Id, Company.Id, (await Draft_()).Id, 1));                                                // created by the administrator, submitted by somebody else
+        Refused(await Svc.ApproveAsync(Submitter.Id, Company.Id, s2.Id, s2.Revision), ConfigStatus.Conflict, "approver_not_independent");   // the submitter never approves (service rule, backed by the database)
         var ok = V(await Svc.ApproveAsync(Submitter.Id, Company.Id, d.Id, sub.Revision));                                                  // a third person may
         Assert.Equal(1, ok.Version);
         Assert.Equal((1L, 1L), (await Count(Ver.Table), await Count(VerLine.Table)));                                                        // one line, one version
@@ -113,11 +116,12 @@ public class CommercialAccountingServiceTests : CommercialAccountingTestBase
         Assert.Equal(["lines[0].unbilledReceivableAccountId:unbilled_account_not_allowed"], await Codes(Line(unbilled: Unbilled)));
         Assert.Equal(["lines[0].discountAccountId:discount_account_required"], await Codes(Line(discount: 1)));
         Assert.Equal(["lines[0].discountAccountId:discount_account_not_allowed"], await Codes(Line(discountAccount: Discount)));
-        Assert.Equal(["lines[0].taxOutputAccountId:tax_account_required"], await Codes(new MappingLineInput(T, 1, 1, 2, Revenue, Receivable, null, null, null, null)));
+        Assert.Equal(["lines[0].taxTrigger:tax_scenario_unsupported", "lines[0].taxOutputAccountId:tax_account_required"], await Codes(new MappingLineInput(T, 1, 1, 2, Revenue, Receivable, null, null, null, null)));
         Assert.Equal(["lines[0].taxOutputAccountId:tax_account_not_allowed"], await Codes(new MappingLineInput(T, 1, 0, 2, Revenue, Receivable, null, null, TaxOut, null)));
-        Assert.Equal(["lines[0].taxTrigger:tax_recognition_scenario_not_supported"], await Codes(Line(taxTrigger: 2)));                       // delivery-based tax: fail closed until the reviewed tax-rule matrix exists
+        Assert.Equal(["lines[0].taxTrigger:tax_scenario_unsupported"], await Codes(Line(taxTrigger: 2)));                       // delivery-based tax: fail closed until the reviewed tax-rule matrix exists
+        Assert.Equal(["lines[0].taxTrigger:tax_scenario_unsupported"], await Codes(Line(taxTrigger: 1)));                       // and so is invoice-based tax: S4a refuses EVERY declared tax recognition policy (D-322)
         Assert.Equal(["lines[0].revenueAccountId:accounts_must_differ"], await Codes(Line(receivable: Revenue)));
-        Assert.Equal(["lines[0].revenueAccountId:required"], await Codes(new MappingLineInput(T, 1, 1, 2, null, Receivable, null, null, TaxOut, null)));
+        Assert.Equal(["lines[0].revenueAccountId:required"], await Codes(new MappingLineInput(T, 1, 0, 2, null, Receivable, null, null, null, null)));
         Assert.Equal(["lines:lines_required"], FieldCodes(await Svc.CreateDraftAsync(Admin.Id, Company.Id, new MappingDraftInput(null, []))));
         Assert.Equal(["lines[1].docType:duplicate_document_type"], FieldCodes(await Svc.CreateDraftAsync(Admin.Id, Company.Id, Input(Line(), Line()))));
         Assert.Equal(["note:invalid_text"], FieldCodes(await Svc.CreateDraftAsync(Admin.Id, Company.Id, new MappingDraftInput("bad\u0001note", [Line()]))));
@@ -138,7 +142,7 @@ public class CommercialAccountingServiceTests : CommercialAccountingTestBase
         async Task<string[]> Codes(MappingLineInput l) => FieldCodes(await Svc.CreateDraftAsync(Admin.Id, Company.Id, Input(l)));
         Assert.Equal(["lines[0].revenueAccountId:account_class_mismatch"], await Codes(Line(revenue: Asset2)));                               // revenue must be a revenue account
         Assert.Equal(["lines[0].receivableAccountId:account_class_mismatch"], await Codes(Line(receivable: Discount)));                        // a receivable is an asset
-        Assert.Equal(["lines[0].taxOutputAccountId:account_class_mismatch"], await Codes(Line(tax: Asset2)));                              // output tax is a liability
+        // (the output tax account is never reached: every tax policy is refused first in S4a, so its class is judged only once S4d0 allows a policy)
         Assert.Equal(["lines[0].discountAccountId:account_class_mismatch"], await Codes(Line(discount: 1, discountAccount: Asset2)));
         Assert.Equal(["lines[0].revenueAccountId:account_not_postable"], await Codes(Line(revenue: group)));
         Assert.Equal(["lines[0].revenueAccountId:account_inactive"], await Codes(Line(revenue: inactive)));
@@ -212,6 +216,38 @@ public class CommercialAccountingServiceTests : CommercialAccountingTestBase
     }
 
     [PostgresFact]
+    public async Task S4a_accepts_only_no_tax_recognition_and_judges_stored_policies_again_at_submit_and_approval()
+    {
+        await PrepareCa();
+        var none = Line();
+        Assert.Equal(0, (await Approved(none)).Lines[0].TaxTrigger);                                           // 'no tax recognition declared' is the only accepted tax policy
+        Assert.Equal(ConfigStatus.Invalid, (await Svc.CreateDraftAsync(Admin.Id, Company.Id, Input(Line(taxTrigger: 1)))).Status);
+        var d = await Draft_();
+        Assert.Equal(["lines[0].taxTrigger:tax_scenario_unsupported"], FieldCodes(await Svc.UpdateDraftAsync(Admin.Id, Company.Id, d.Id, d.Revision, Input(Line(taxTrigger: 1)))));   // edit refused
+        // a stored policy (written by owner SQL: the service cannot create one) is refused again at submit and at approval, and the database guard refuses the version line itself
+        var raw = Guid.NewGuid();
+        var lineSql = $"INSERT INTO {DraftLine.Table} ({DraftLine.DraftId}, {DraftLine.DocType}, {DraftLine.RevenueTrigger}, {DraftLine.TaxTrigger}, {DraftLine.DiscountPresentation}, {DraftLine.RevenueAccountId}, {DraftLine.ReceivableAccountId}, {DraftLine.TaxOutputAccountId}) VALUES ('{raw}', '{T}', 1, 1, 2, '{Revenue}', '{Receivable}', '{TaxOut}')";
+        Assert.Null((await Tx($"INSERT INTO {Draft.Table} ({Draft.Id}, {Draft.Status}, {Draft.Revision}, {Draft.CreatedBy}, {Draft.CreatedAtUtc}, {Draft.LastEditedBy}, {Draft.UpdatedAtUtc}) VALUES ('{raw}', 1, 1, '{Admin.Id}', now(), '{Admin.Id}', now())", lineSql)).State);
+        Assert.Equal(["lines[0].taxTrigger:tax_scenario_unsupported"], FieldCodes(await Svc.SubmitAsync(Admin.Id, Company.Id, raw, 1)));
+        Assert.Null((await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 2, {Draft.SubmittedBy} = '{Admin.Id}', {Draft.SubmittedAtUtc} = now(), {Draft.UpdatedAtUtc} = now(), {Draft.Revision} = {Draft.Revision} + 1 WHERE {Draft.Id} = '{raw}'")).State);
+        Assert.Equal(["lines[0].taxTrigger:tax_scenario_unsupported"], FieldCodes(await Svc.ApproveAsync(Approver.Id, Company.Id, raw, 2)));
+        Assert.Equal(1L, await Count(Ver.Table));                                                              // only the no-tax version exists
+    }
+
+    [PostgresFact]
+    public async Task The_cogs_account_is_compared_with_the_issue_counter_of_the_LATEST_inventory_accounting_version()
+    {
+        await PrepareCa(inventoryAccounting: true);
+        var inv = new InventoryAccountingService(Resolver, Transactions, Clock);
+        var asset = await Sql<Guid>($"SELECT {A.Id} FROM {A.Table} WHERE {A.Code} = '1301'"); var liability = await Sql<Guid>($"SELECT {A.Id} FROM {A.Table} WHERE {A.Code} = '2101'");
+        var chart = new ChartOfAccountsService(Resolver, Transactions, new AccountUsageGuard(), new FinancialHistoryGuard(), Clock);
+        var newCounter = (await chart.CreateAsync(Admin.Id, Company.Id, new AccountInput("5102", null, "حساب", "Account 5102", "expense", null, false, null, null))).Value!.Id;
+        Assert.True((await inv.SaveAsync(Admin.Id, Company.Id, 1, new InventoryAccountingInput(asset, liability, newCounter, [], null))).IsOk);   // version 2 moves the issue counter account
+        Assert.Equal(["lines[0].cogsAccountId:cogs_clearing_not_supported"], FieldCodes(await Svc.CreateDraftAsync(Admin.Id, Company.Id, Input(Line(cogs: Cogs)))));   // the OLD counter account is no longer the issue counter
+        Assert.Equal(newCounter, (await Approved(Line(cogs: newCounter))).Lines[0].CogsAccountId);              // the latest one is
+    }
+
+    [PostgresFact]
     public async Task Every_operation_needs_its_company_scoped_permission_and_the_administrator_preset_holds_none()
     {
         await PrepareCa();
@@ -273,7 +309,10 @@ public class CommercialAccountingSchemaTests : CommercialAccountingTestBase
 
     private string DraftSql(Guid id, Guid by) => $"INSERT INTO {Draft.Table} ({Draft.Id}, {Draft.Status}, {Draft.Revision}, {Draft.Note}, {Draft.CreatedBy}, {Draft.CreatedAtUtc}, {Draft.LastEditedBy}, {Draft.UpdatedAtUtc}) VALUES ('{id}', 1, 1, NULL, '{by}', now(), '{by}', now())";
 
-    private string LineSql(string table, string parentCol, Guid parent, string docType = T, int rt = 1, int tt = 1, int dp = 2, Guid? rev = null, Guid? rec = null, Guid? unb = null, Guid? dis = null, Guid? tax = null, Guid? cogs = null)
+    /// <summary>The draft row rewritten in the SAME transaction as a line change (revision and last editor), which the line guard demands.</summary>
+    private static string Touch(Guid draft, Guid? editor = null) => $"UPDATE {Draft.Table} SET {Draft.LastEditedBy} = {(editor is null ? Draft.LastEditedBy : $"'{editor}'")}, {Draft.UpdatedAtUtc} = now(), {Draft.Revision} = {Draft.Revision} + 1 WHERE {Draft.Id} = '{draft}'";
+
+    private string LineSql(string table, Guid parent, string docType = T, int rt = 1, int tt = 0, int dp = 2, Guid? rev = null, Guid? rec = null, Guid? unb = null, Guid? dis = null, Guid? tax = null, Guid? cogs = null)
     {
         string N(Guid? g) => g is { } v ? $"'{v}'" : "NULL";
         var cols = table == DraftLine.Table
@@ -286,20 +325,19 @@ public class CommercialAccountingSchemaTests : CommercialAccountingTestBase
     private static string Submit(Guid draft, Guid by) => $"UPDATE {Draft.Table} SET {Draft.Status} = 2, {Draft.SubmittedBy} = '{by}', {Draft.SubmittedAtUtc} = '{Ts}', {Draft.UpdatedAtUtc} = now(), {Draft.Revision} = {Draft.Revision} + 1 WHERE {Draft.Id} = '{draft}'";
 
     [PostgresFact]
-    public async Task The_draft_moves_only_along_its_lifecycle_never_without_lines_never_deleted_and_the_approver_differs_from_creator_editor_and_submitter()
+    public async Task The_draft_moves_only_along_its_lifecycle_never_without_lines_and_never_deleted()
     {
         await PrepareCa();
         var id = Guid.NewGuid();
         Assert.Null((await Tx(DraftSql(id, Admin.Id))).State);
         Assert.Equal(Guard, (await Tx(Submit(id, Admin.Id))).State);                                          // a submitted mapping has at least one line
-        Assert.Null((await Tx(LineSql(DraftLine.Table, "", id), Submit(id, Admin.Id))).State);
+        Assert.Null((await Tx(Touch(id), LineSql(DraftLine.Table, id), Submit(id, Admin.Id))).State);
         Assert.Equal(Guard, (await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 1, {Draft.Revision} = {Draft.Revision} + 1 WHERE {Draft.Id} = '{id}'")).State);   // submitted never goes back
         Assert.Equal(Guard, (await Tx($"UPDATE {Draft.Table} SET {Draft.Note} = 'x', {Draft.Revision} = {Draft.Revision} + 1 WHERE {Draft.Id} = '{id}'")).State);   // only a draft is edited
-        Assert.Equal(Guard, (await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 2, {Draft.Revision} = {Draft.Revision} + 5 WHERE {Draft.Id} = '{id}'")).State);
-        Assert.Equal(Guard, (await Tx(Approve(id, Admin.Id))).State);                                          // the approver is the creator, editor and submitter
+        Assert.Equal(Guard, (await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 3, {Draft.DecidedBy} = '{Approver.Id}', {Draft.DecidedAtUtc} = '{Ts}', {Draft.Revision} = {Draft.Revision} + 5 WHERE {Draft.Id} = '{id}'")).State);   // the revision rises by exactly one
         Assert.Equal(Guard, (await Tx($"DELETE FROM {Draft.Table}")).State);
         Assert.Contains((await Tx($"TRUNCATE {Draft.Table}")).State, new[] { Guard, "0A000" });
-        Assert.Equal(Guard, (await Tx(LineSql(DraftLine.Table, "", id, docType: "other_type"))).State);        // the lines of a submitted draft are frozen
+        Assert.Equal(Guard, (await Tx(LineSql(DraftLine.Table, id, docType: "other_type"))).State);            // the lines of a submitted draft are frozen
         Assert.Equal(Guard, (await Tx($"DELETE FROM {DraftLine.Table} WHERE {DraftLine.DraftId} = '{id}'")).State);
         Assert.Equal(Guard, (await Tx($"UPDATE {DraftLine.Table} SET {DraftLine.RevenueTrigger} = 1 WHERE {DraftLine.DraftId} = '{id}'")).State);
         Assert.Equal(Guard, (await Tx(DraftSql(Guid.NewGuid(), Admin.Id).Replace(", 1, 1, NULL,", ", 2, 1, NULL,"))).State);   // a new draft is a draft at revision 1
@@ -308,22 +346,56 @@ public class CommercialAccountingSchemaTests : CommercialAccountingTestBase
     }
 
     [PostgresFact]
+    public async Task The_database_judges_the_approver_against_the_creator_the_last_editor_and_the_submitter_each_on_its_own()
+    {
+        await PrepareCa();
+        Guid creator = Guid.NewGuid(), editor = Guid.NewGuid(), submitter = Guid.NewGuid(), approver = Guid.NewGuid();
+        // four DIFFERENT identities, so removing any one of the three comparisons is noticed
+        async Task<Guid> Submitted()
+        {
+            var id = Guid.NewGuid();
+            Assert.Null((await Tx(DraftSql(id, creator), LineSql(DraftLine.Table, id), Touch(id, editor), Submit(id, submitter))).State);
+            return id;
+        }
+        foreach (var refused in new[] { creator, editor, submitter }) Assert.Equal(Guard, (await Tx(Approve(await Submitted(), refused))).State);
+        Assert.Null((await Tx(Approve(await Submitted(), approver))).State);
+    }
+
+    [PostgresFact]
+    public async Task A_line_changes_only_in_the_transaction_that_also_rewrote_the_draft_row_so_the_last_editor_is_always_recorded()
+    {
+        await PrepareCa();
+        var id = Guid.NewGuid();
+        Assert.Null((await Tx(DraftSql(id, Admin.Id), LineSql(DraftLine.Table, id))).State);                   // a draft created with its line: the row was written by the same transaction
+        var other = Guid.NewGuid();
+        var refused = await Tx(LineSql(DraftLine.Table, id, docType: "second_type"));                           // a later line change without touching the draft: refused
+        Assert.Equal(Guard, refused.State);
+        Assert.Contains("transaction that wrote its revision and last editor", refused.Message);
+        Assert.Equal(Guard, (await Tx($"DELETE FROM {DraftLine.Table} WHERE {DraftLine.DraftId} = '{id}'")).State);
+        Assert.Equal(Guard, (await Tx($"UPDATE {DraftLine.Table} SET {DraftLine.RevenueTrigger} = 2, {DraftLine.UnbilledReceivableAccountId} = '{Unbilled}' WHERE {DraftLine.DraftId} = '{id}'")).State);
+        Assert.Null((await Tx(Touch(id, other), LineSql(DraftLine.Table, id, docType: "second_type"))).State);   // with the draft row rewritten (revision and editor), it is accepted
+        Assert.Null((await Tx(Touch(id, other), $"DELETE FROM {DraftLine.Table} WHERE {DraftLine.DraftId} = '{id}' AND {DraftLine.DocType} = 'second_type'")).State);
+        Assert.Equal(other, await Sql<Guid>($"SELECT {Draft.LastEditedBy} FROM {Draft.Table} WHERE {Draft.Id} = '{id}'"));
+    }
+
+    [PostgresFact]
     public async Task The_line_check_enforces_each_trigger_and_account_coupling_and_distinct_accounts()
     {
         await PrepareCa();
         var id = Guid.NewGuid();
         Assert.Null((await Tx(DraftSql(id, Admin.Id))).State);
-        string Insert(string docType, int rt = 1, int tt = 1, int dp = 2, Guid? unb = null, Guid? dis = null, Guid? tax = null, Guid? rec = null, Guid? cogs = null) => LineSql(DraftLine.Table, "", id, docType, rt, tt, dp, null, rec, unb, dis, tax ?? (tt > 0 ? TaxOut : null), cogs);
-        Assert.Equal("23514", (await Tx(Insert("a1", rt: 2))).State);                                          // delivery-based revenue needs the unbilled account
-        Assert.Equal("23514", (await Tx(Insert("a2", unb: Unbilled))).State);                                  // invoice-based names none
-        Assert.Equal("23514", (await Tx(Insert("a3", dp: 1))).State);                                          // gross needs the discount account
-        Assert.Equal("23514", (await Tx(Insert("a4", dis: Discount))).State);                                  // net has none
-        Assert.Equal("23514", (await Tx(Insert("a5", tt: 0, tax: TaxOut))).State);                           // no tax recognition, but a tax account
-        Assert.Equal("23514", (await Tx(Insert("a6", rec: Revenue))).State);                                   // revenue and receivable differ
-        Assert.Equal("23514", (await Tx(Insert("a7", rt: 3))).State);
-        Assert.Equal("23514", (await Tx(Insert("bad type"))).State);                                           // the type name has a closed alphabet
-        Assert.Null((await Tx(Insert("ok_type", rt: 2, dp: 1, unb: Unbilled, dis: Discount))).State);
-        Assert.Equal("23505", (await Tx(Insert("ok_type"))).State);                                            // one row per type in a draft
+        Task<(string? State, string Message)> Try(string docType, int rt = 1, int tt = 0, int dp = 2, Guid? unb = null, Guid? dis = null, Guid? tax = null, Guid? rec = null) =>
+            Tx(Touch(id), LineSql(DraftLine.Table, id, docType, rt, tt, dp, null, rec, unb, dis, tax));
+        Assert.Equal("23514", (await Try("a1", rt: 2)).State);                                          // delivery-based revenue needs the unbilled account
+        Assert.Equal("23514", (await Try("a2", unb: Unbilled)).State);                                  // invoice-based names none
+        Assert.Equal("23514", (await Try("a3", dp: 1)).State);                                          // gross needs the discount account
+        Assert.Equal("23514", (await Try("a4", dis: Discount)).State);                                  // net has none
+        Assert.Equal("23514", (await Try("a5", tt: 0, tax: TaxOut)).State);                             // no tax recognition, but a tax account
+        Assert.Equal("23514", (await Try("a6", rec: Revenue)).State);                                   // revenue and receivable differ
+        Assert.Equal("23514", (await Try("a7", rt: 3)).State);
+        Assert.Equal("23514", (await Try("bad type")).State);                                           // the type name has a closed alphabet
+        Assert.Null((await Try("ok_type", rt: 2, dp: 1, unb: Unbilled, dis: Discount)).State);
+        Assert.Equal("23505", (await Try("ok_type")).State);                                            // one row per type in a draft
     }
 
     [PostgresFact]
@@ -334,73 +406,74 @@ public class CommercialAccountingSchemaTests : CommercialAccountingTestBase
         foreach (var sql in new[] { $"UPDATE {Ver.Table} SET {Ver.Note} = 'x'", $"DELETE FROM {Ver.Table}", $"UPDATE {VerLine.Table} SET {VerLine.RevenueTrigger} = 1", $"DELETE FROM {VerLine.Table}" }) Assert.Equal(Guard, (await Tx(sql)).State);
         Assert.Contains((await Tx($"TRUNCATE {Ver.Table}")).State, new[] { Guard, "0A000" });
         Assert.Contains((await Tx($"TRUNCATE {VerLine.Table}")).State, new[] { Guard, "0A000" });
-        Assert.Equal(Guard, (await Tx(LineSql(VerLine.Table, "", v1.Id, docType: "late_line"))).State);        // a line is written only in the transaction that wrote its version
-        // a version row of its own, by owner SQL: no approved draft, not contiguous, no audit event
+        Assert.Equal(Guard, (await Tx(LineSql(VerLine.Table, v1.Id, docType: "late_line"))).State);            // a line is written only in the transaction that wrote its version
         var d = Guid.NewGuid();
-        string VerSql(int version, Guid draft, Guid? audit = null, string? hash = null) =>
+        string VerSql(int version, Guid draft) =>
             $"INSERT INTO {Ver.Table} ({Ver.Id}, {Ver.Version}, {Ver.DraftId}, {Ver.Note}, {Ver.CreatedBy}, {Ver.LastEditedBy}, {Ver.SubmittedBy}, {Ver.SubmittedAtUtc}, {Ver.ApprovedBy}, {Ver.ApprovedAtUtc}, {Ver.LineCount}, {Ver.ContentHash}, {Ver.AuditEventId}) " +
-            $"SELECT gen_random_uuid(), {version}, '{draft}', NULL, '{Admin.Id}', '{Admin.Id}', '{Admin.Id}', '{Ts}', '{Approver.Id}', '{Ts}', 1, '{hash ?? new string('a', 64)}', COALESCE({(audit is null ? "NULL" : $"'{audit}'")}::uuid, gen_random_uuid())";
+            $"SELECT gen_random_uuid(), {version}, '{draft}', NULL, '{Admin.Id}', '{Admin.Id}', '{Admin.Id}', '{Ts}', '{Approver.Id}', '{Ts}', 1, '{new string('a', 64)}', gen_random_uuid()";
         Assert.Equal(Guard, (await Tx(DraftSql(d, Admin.Id), VerSql(2, d))).State);                           // the draft is not approved
         var approvedDraft = Guid.NewGuid();
-        Assert.Null((await Tx(DraftSql(approvedDraft, Admin.Id), LineSql(DraftLine.Table, "", approvedDraft), Submit(approvedDraft, Admin.Id), Approve(approvedDraft, Approver.Id))).State);
+        Assert.Null((await Tx(DraftSql(approvedDraft, Admin.Id), LineSql(DraftLine.Table, approvedDraft), Submit(approvedDraft, Admin.Id), Approve(approvedDraft, Approver.Id))).State);
         Assert.Equal(Guard, (await Tx(VerSql(5, approvedDraft))).State);                                       // not contiguous
         Assert.Equal(Guard, (await Tx(VerSql(2, approvedDraft))).State);                                       // no approval audit event of that version
         Assert.Equal(1L, await Count(Ver.Table));
     }
 
     /// <summary>A version written by owner SQL with the audit-event guard switched off for the transaction (the event cannot be forged), so the COMMIT-time guard and the line guard can be judged on their own.</summary>
-    private async Task<(string? State, string Message)> RawVersion(Func<Guid, Guid, IEnumerable<string>> lines, string? hash = null, int lineCount = 1, string? draftLineSql = null)
+    private async Task<(string? State, string Message)> RawVersion(Func<Guid, IEnumerable<string>> lines, string? hash = null, int lineCount = 1, string? draftLineSql = null)
     {
         var draft = Guid.NewGuid(); var version = Guid.NewGuid();
         var next = (await Count(Ver.Table)) + 1;
-        var sqls = new List<string> { DraftSql(draft, Admin.Id), draftLineSql ?? LineSql(DraftLine.Table, "", draft, cogs: Cogs), Submit(draft, Admin.Id), Approve(draft, Approver.Id), $"ALTER TABLE {Ver.Table} DISABLE TRIGGER {Ver.TrGuard}" };
+        var sqls = new List<string> { DraftSql(draft, Admin.Id), draftLineSql ?? LineSql(DraftLine.Table, draft, cogs: Cogs), Submit(draft, Admin.Id), Approve(draft, Approver.Id), $"ALTER TABLE {Ver.Table} DISABLE TRIGGER {Ver.TrGuard}" };
         sqls.Add($"INSERT INTO {Ver.Table} ({Ver.Id}, {Ver.Version}, {Ver.DraftId}, {Ver.Note}, {Ver.CreatedBy}, {Ver.LastEditedBy}, {Ver.SubmittedBy}, {Ver.SubmittedAtUtc}, {Ver.ApprovedBy}, {Ver.ApprovedAtUtc}, {Ver.LineCount}, {Ver.ContentHash}, {Ver.AuditEventId}) " +
             $"VALUES ('{version}', {next}, '{draft}', NULL, '{Admin.Id}', '{Admin.Id}', '{Admin.Id}', '{Ts}', '{Approver.Id}', '{Ts}', {lineCount}, '{hash ?? new string('a', 64)}', gen_random_uuid())");
-        sqls.AddRange(lines(version, draft));
+        sqls.AddRange(lines(version));
         sqls.Add("SET CONSTRAINTS ALL IMMEDIATE");
         sqls.Add($"ALTER TABLE {Ver.Table} ENABLE TRIGGER {Ver.TrGuard}");
         return await Tx([.. sqls]);
     }
 
+    private static string Hash(int version, string? note, params MappingLineView[] lines) => CommercialAccountingHash.Compute(version, note, lines);
+
     [PostgresFact]
     public async Task The_commit_time_guard_refuses_a_wrong_hash_a_wrong_line_count_and_lines_that_are_not_the_lines_of_the_approved_draft()
     {
         await PrepareCa();
-        var ok = Hash(1, null, new MappingLineView(T, 1, 1, 2, Revenue, Receivable, null, null, TaxOut, Cogs));
-        Assert.Null((await RawVersion((v, _) => [LineSql(VerLine.Table, "", v, cogs: Cogs)], hash: ok)).State);                       // control: the right hash, the right line, accepted
-        Assert.Equal(Guard, (await RawVersion((v, _) => [LineSql(VerLine.Table, "", v, cogs: Cogs)], hash: new string('b', 64))).State);                // the stored hash is not the hash of the content
-        Assert.Equal(Guard, (await RawVersion((v, _) => [LineSql(VerLine.Table, "", v, cogs: Cogs)], hash: Hash(2, null, new MappingLineView(T, 1, 1, 2, Revenue, Receivable, null, null, TaxOut, Cogs)), lineCount: 2)).State);   // wrong count
-        Assert.Equal(Guard, (await RawVersion((v, _) => [LineSql(VerLine.Table, "", v, tt: 0, cogs: Cogs)], hash: Hash(2, null, new MappingLineView(T, 1, 0, 2, Revenue, Receivable, null, null, null, Cogs)))).State);   // a line that is not the draft's line
-        Assert.Equal(Guard, (await RawVersion((v, _) => [], hash: ok)).State);                                                           // no line at all
+        var line = new MappingLineView(T, 1, 0, 2, Revenue, Receivable, null, null, null, Cogs);
+        var ok = Hash(1, null, line);
+        Assert.Null((await RawVersion(v => [LineSql(VerLine.Table, v, cogs: Cogs)], hash: ok)).State);                                    // control: the right hash, the right line, accepted
+        Assert.Equal(Guard, (await RawVersion(v => [LineSql(VerLine.Table, v, cogs: Cogs)], hash: new string('b', 64))).State);            // the stored hash is not the hash of the content
+        Assert.Equal(Guard, (await RawVersion(v => [LineSql(VerLine.Table, v, cogs: Cogs)], hash: Hash(2, null, line), lineCount: 2)).State);   // wrong count
+        Assert.Equal(Guard, (await RawVersion(v => [LineSql(VerLine.Table, v)], hash: Hash(2, null, line with { CogsAccountId = null }))).State);   // a line that is not the draft's line (the draft has a COGS account)
+        Assert.Equal(Guard, (await RawVersion(v => [], hash: ok)).State);                                                                  // no line at all
         Assert.Equal(1L, await Count(Ver.Table));
     }
 
-    private static string Hash(int version, string? note, params MappingLineView[] lines) => CommercialAccountingHash.Compute(version, note, lines);
-
     [PostgresFact]
-    public async Task The_line_guard_refuses_delivery_based_tax_account_class_mismatch_and_a_cogs_account_that_is_not_the_issue_counter_account()
+    public async Task The_line_guard_refuses_every_tax_policy_account_class_mismatch_and_a_cogs_account_that_is_not_the_issue_counter_account()
     {
         await PrepareCa();
         string H(int v, MappingLineView l) => Hash(v, null, l);
         var other = Guid.NewGuid();
         await Sql($"INSERT INTO {A.Table} ({A.Id}, {A.Code}, {A.NameEn}, {A.Type}, {A.Nature}, {A.Statement}, {A.IsGroup}, {A.IsActive}, {A.CurrencyPolicy}, {A.Revision}, {A.CreatedAtUtc}, {A.UpdatedAtUtc}) VALUES ('{other}', '5901', 'cogs', 5, 1, 2, false, true, 2, 1, now(), now())");
-        // delivery-based tax (2): the table accepts the value, the guard refuses it (fail closed until the tax-rule matrix exists)
-        var tax2 = new MappingLineView(T, 1, 2, 2, Revenue, Receivable, null, null, TaxOut, null);
-        var r1 = await RawVersion((v, _) => [LineSql(VerLine.Table, "", v, tt: 2)], hash: H(1, tax2), draftLineSql: null);
-        Assert.Equal((Guard, "tax_recognition_scenario_not_supported"), (r1.State, r1.Message));
-        // an account of the wrong class (an asset as revenue)
-        var wrong = new MappingLineView(T, 1, 1, 2, Asset2, Receivable, null, null, TaxOut, Cogs);
-        var r2 = await RawVersion((v, _) => [LineSql(VerLine.Table, "", v, rev: Asset2, cogs: Cogs)], hash: H(1, wrong));
+        // EVERY tax recognition policy (invoice-based 1 and delivery-based 2): the table accepts the value, the guard refuses it (fail closed until the tax-rule matrix exists)
+        foreach (var tt in new[] { 1, 2 })
+        {
+            var taxed = new MappingLineView(T, 1, tt, 2, Revenue, Receivable, null, null, TaxOut, null);
+            var r = await RawVersion(v => [LineSql(VerLine.Table, v, tt: tt)], hash: H(1, taxed), draftLineSql: null);
+            Assert.Equal((Guard, "tax_scenario_unsupported"), (r.State, r.Message));
+        }
+        var wrong = new MappingLineView(T, 1, 0, 2, Asset2, Receivable, null, null, null, Cogs);
+        var r2 = await RawVersion(v => [LineSql(VerLine.Table, v, rev: Asset2, cogs: Cogs)], hash: H(1, wrong));
         Assert.Equal((Guard, "account_class_mismatch"), (r2.State, r2.Message));
-        // a COGS account that differs from the issue counter account of the latest inventory accounting version
-        var clearing = new MappingLineView(T, 1, 1, 2, Revenue, Receivable, null, null, TaxOut, other);
-        var r3 = await RawVersion((v, _) => [LineSql(VerLine.Table, "", v, cogs: other)], hash: H(1, clearing));
+        var clearing = new MappingLineView(T, 1, 0, 2, Revenue, Receivable, null, null, null, other);
+        var r3 = await RawVersion(v => [LineSql(VerLine.Table, v, cogs: other)], hash: H(1, clearing));
         Assert.Equal((Guard, "cogs_clearing_not_supported"), (r3.State, r3.Message));
         Assert.Equal(0L, await Count(Ver.Table));
     }
 
     [PostgresFact]
-    public async Task The_runtime_role_cannot_delete_drafts_truncate_or_change_approved_versions_and_nothing_references_a_journal()
+    public async Task Nothing_posts_no_journal_exists_and_no_table_holds_an_amount()
     {
         await PrepareCa();
         await Approved(Line());

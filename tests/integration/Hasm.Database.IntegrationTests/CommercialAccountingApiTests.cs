@@ -22,8 +22,8 @@ public abstract class CommercialAccountingApiTestBase : CashAccountTestBase
         Revenue = await Gl("4101", 4); Receivable = await Gl("1201", 1); TaxOut = await Gl("2201", 2); Cogs = await Gl("5101", 5);
     }
 
-    protected object Body(string? note = "note", string docType = CommercialTestType.Name, int revenueTrigger = 1, int taxTrigger = 1, int discount = 2, Guid? unbilled = null, Guid? discountAccount = null, Guid? cogs = null) =>
-        new { note, lines = new[] { new { docType, revenueTrigger, taxTrigger, discountPresentation = discount, revenueAccountId = Revenue, receivableAccountId = Receivable, unbilledReceivableAccountId = unbilled, discountAccountId = discountAccount, taxOutputAccountId = (Guid?)TaxOut, cogsAccountId = cogs } } };
+    protected object Body(string? note = "note", string docType = CommercialTestType.Name, int revenueTrigger = 1, int taxTrigger = 0, int discount = 2, Guid? unbilled = null, Guid? discountAccount = null, Guid? cogs = null) =>
+        new { note, lines = new[] { new { docType, revenueTrigger, taxTrigger, discountPresentation = discount, revenueAccountId = Revenue, receivableAccountId = Receivable, unbilledReceivableAccountId = unbilled, discountAccountId = discountAccount, taxOutputAccountId = taxTrigger > 0 ? (Guid?)TaxOut : null, cogsAccountId = cogs } } };
 
     protected static (HttpStatusCode, string?) Refusal(ApiResponse r) => (r.Status, r.Error);
     protected static long Rev(ApiResponse r) => r.Json.GetProperty("revision").GetInt64();
@@ -55,6 +55,7 @@ public class CommercialAccountingApiTests : CommercialAccountingApiTestBase
         var id = created.Json.GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"{C}/drafts", Body(docType: "nonexistent"), maker)).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"{C}/drafts", Body(taxTrigger: 2), maker)).Status);          // delivery-based tax: fail closed
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"{C}/drafts", Body(taxTrigger: 1), maker)).Status);          // and so is invoice-based tax: every tax policy is refused in S4a
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"{C}/drafts", Body(revenueTrigger: 2), maker)).Status);      // delivery needs the unbilled account
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"{C}/drafts", new { note = "x" }, maker)).Status);
         Assert.Equal((HttpStatusCode.PreconditionRequired, "precondition_required"), Refusal(await Send(HttpMethod.Put, $"{C}/drafts/{id}", Body(), maker)));

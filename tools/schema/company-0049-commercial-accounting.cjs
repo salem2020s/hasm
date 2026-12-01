@@ -72,8 +72,9 @@ const TEMPLATE = `-- Migration ${MIGRATION}: commercial accounting mapping and r
 --
 -- WHAT THIS IS (owner decisions D-322): per company and per commercial document type ONE row of an explicit, versioned, independently approved mapping and policy set:
 --   * REVENUE recognition trigger 1 invoice approval, 2 delivery approval (delivery-based needs an UNBILLED RECEIVABLE (accrued revenue) account; invoice-based must not name one);
---   * OUTPUT TAX recognition trigger, an INDEPENDENT dimension: 0 no tax recognition supported (documents carrying tax must fail closed), 1 invoice approval, 2 delivery approval; a trigger above 0 needs the output tax account.
---     Delivery-based tax (2) is NOT supported until the reviewed tax-rule matrix exists (slice S4d0): it is accepted by the table and REFUSED by the guard at approval (fail closed);
+--   * OUTPUT TAX recognition trigger, an INDEPENDENT dimension: 0 no tax recognition policy declared, 1 invoice approval, 2 delivery approval; a trigger above 0 needs the output tax account. The columns carry the design's closed set
+--     for the later slices, but in S4a EVERY version that declares a tax recognition policy (trigger above 0) is REFUSED by the guard when a version line is written (tax_scenario_unsupported, fail closed): the supported tax scenario
+--     matrix exists only after slice S4d0 (D-322), so only 'no tax recognition declared' (0) is accepted today;
 --   * DISCOUNT presentation 1 gross revenue plus a contra-revenue discount account (the account is required), 2 net presentation (no discount account);
 --   * COGS: a separate COGS account per type, optional (null: no COGS recognition configured); while the clearing mechanism for a COGS account different from the stock issue counter account does not exist (slice S4d3) the
 --     account must EQUAL the issue counter account of the latest inventory accounting version (otherwise the guard refuses at approval, fail closed).
@@ -162,7 +163,7 @@ CREATE TRIGGER {{CommercialAccountingDraft.TrTruncate}} BEFORE TRUNCATE ON {{Com
 REVOKE ALL ON TABLE {{CommercialAccountingDraft}} FROM PUBLIC;
 
 ${lineTable("CommercialAccountingDraftLine", "DraftId", "CommercialAccountingDraft", "Id")}
--- the lines of a draft change only while the draft is a draft (the service takes the draft row FOR UPDATE and bumps its revision and last editor in the same transaction)
+-- the lines of a draft change only while the draft is a draft AND only in a transaction that also wrote the draft row (its revision and last editor), so the person who changed the lines is always the recorded last editor the approver must differ from
 CREATE FUNCTION {{CommercialAccountingDraftLine.FnGuard}}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     st smallint;
@@ -172,6 +173,10 @@ BEGIN
     did := CASE WHEN TG_OP = 'DELETE' THEN OLD.{{CommercialAccountingDraftLine.DraftId}} ELSE NEW.{{CommercialAccountingDraftLine.DraftId}} END;
     SELECT d.{{CommercialAccountingDraft.Status}} INTO st FROM {{CommercialAccountingDraft}} d WHERE d.{{CommercialAccountingDraft.Id}} = did;
     IF st IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'the lines of a mapping draft change only while it is a draft'; END IF;
+    -- the draft row (its revision and last editor) must have been inserted or updated in THIS transaction (xmin equals the current transaction id, the precedent of migration 0022; inside a savepoint the xmin is a subtransaction id, so such a write is refused, fail closed)
+    IF NOT EXISTS (SELECT 1 FROM {{CommercialAccountingDraft}} d WHERE d.{{CommercialAccountingDraft.Id}} = did AND d.xmin::text = (txid_current() & 4294967295)::text) THEN
+        RAISE EXCEPTION 'the lines of a mapping draft change only in the transaction that wrote its revision and last editor';
+    END IF;
     IF TG_OP = 'UPDATE' AND (NEW.{{CommercialAccountingDraftLine.DraftId}} <> OLD.{{CommercialAccountingDraftLine.DraftId}} OR NEW.{{CommercialAccountingDraftLine.DocType}} <> OLD.{{CommercialAccountingDraftLine.DocType}}) THEN
         RAISE EXCEPTION 'a mapping line keeps its draft and its document type';
     END IF;
@@ -251,7 +256,7 @@ $$;
 CREATE TRIGGER {{CommercialAccountingVersionLine.TrAppendOnly}} BEFORE UPDATE OR DELETE ON {{CommercialAccountingVersionLine}} FOR EACH ROW EXECUTE FUNCTION {{CommercialAccountingVersionLine.FnAppendOnly}}();
 CREATE TRIGGER {{CommercialAccountingVersionLine.TrTruncate}} BEFORE TRUNCATE ON {{CommercialAccountingVersionLine}} FOR EACH STATEMENT EXECUTE FUNCTION {{CommercialAccountingVersionLine.FnAppendOnly}}();
 
--- BEFORE INSERT of a line: only in the transaction that wrote its version; delivery-based tax refused; account classes; COGS equals the issue counter account (fail closed). The messages that are codes are mapped by the service.
+-- BEFORE INSERT of a line: only in the transaction that wrote its version; every tax recognition policy refused (S4a, fail closed); account classes; COGS equals the issue counter account (fail closed). The messages that are codes are mapped by the service.
 CREATE FUNCTION {{CommercialAccountingVersionLine.FnGuard}}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     issue_counter uuid;
@@ -260,7 +265,7 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM {{CommercialAccountingVersion}} v WHERE v.{{CommercialAccountingVersion.Id}} = NEW.{{CommercialAccountingVersionLine.VersionId}} AND v.{{CommercialAccountingVersion.TxId}} = txid_current()) THEN
         RAISE EXCEPTION 'version lines are written only in the transaction that wrote their version';
     END IF;
-    IF NEW.{{CommercialAccountingVersionLine.TaxTrigger}} = 2 THEN RAISE EXCEPTION 'tax_recognition_scenario_not_supported'; END IF;
+    IF NEW.{{CommercialAccountingVersionLine.TaxTrigger}} > 0 THEN RAISE EXCEPTION 'tax_scenario_unsupported'; END IF;
     SELECT EXISTS (
         SELECT 1 FROM (VALUES (NEW.{{CommercialAccountingVersionLine.RevenueAccountId}}, 4), (NEW.{{CommercialAccountingVersionLine.ReceivableAccountId}}, 1), (NEW.{{CommercialAccountingVersionLine.UnbilledReceivableAccountId}}, 1),
                                    (NEW.{{CommercialAccountingVersionLine.DiscountAccountId}}, 4), (NEW.{{CommercialAccountingVersionLine.TaxOutputAccountId}}, 2), (NEW.{{CommercialAccountingVersionLine.CogsAccountId}}, 5)) AS x (id, cls)

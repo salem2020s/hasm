@@ -57,7 +57,7 @@ public class CommercialAccountingSchemaDerivationTests
         Assert.Contains($"{CompanySchema.CommercialAccountingDraftLine.RevenueTrigger} IN (1, 2)", sql);
         Assert.Contains($"{CompanySchema.CommercialAccountingDraftLine.TaxTrigger} IN (0, 1, 2)", sql);
         Assert.Contains($"{CompanySchema.CommercialAccountingDraftLine.DiscountPresentation} IN (1, 2)", sql);
-        Assert.Contains("tax_recognition_scenario_not_supported", sql);
+        Assert.Contains("tax_scenario_unsupported", sql);
         Assert.Contains("cogs_clearing_not_supported", sql);
         Assert.Contains("account_class_mismatch", sql);
     }

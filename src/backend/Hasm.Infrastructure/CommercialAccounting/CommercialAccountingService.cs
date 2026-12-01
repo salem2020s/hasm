@@ -40,11 +40,14 @@ public sealed class CommercialAccountingService(CompanyDatabaseResolver resolver
     /// <summary>The stable code of a refusal raised by the guards of migration 0049 (the message is the code), or of a lost race for the next version number.</summary>
     internal static string? Refusal(PostgresException ex) => ex.SqlState switch
     {
-        PostgresErrorCodes.UniqueViolation => "version_conflict",
+        PostgresErrorCodes.UniqueViolation when ex.ConstraintName == V.UqVersion => "version_conflict",
         PostgresErrorCodes.RaiseException => ex.MessageText switch
         {
+            // the database backstops of rules the service judges first: a race or a bypass answers with the same stable code, never a 500
+            "the approver of a mapping differs from its creator, last editor and submitter" => "approver_not_independent",
+            "only a draft mapping is edited" or "the lines of a mapping draft change only while it is a draft" or "a mapping draft moves draft -> submitted -> approved or rejected, or is cancelled" => "mapping_draft_not_editable",
             "version_conflict" => "version_conflict",
-            "tax_recognition_scenario_not_supported" => "tax_recognition_scenario_not_supported",
+            "tax_scenario_unsupported" => "tax_scenario_unsupported",
             "account_class_mismatch" => "account_class_mismatch",
             "cogs_issue_counter_unknown" => "cogs_issue_counter_unknown",
             "cogs_clearing_not_supported" => "cogs_clearing_not_supported",
@@ -82,7 +85,7 @@ public sealed class CommercialAccountingService(CompanyDatabaseResolver resolver
             else if (!seen.Add(l.DocType)) errors.Add(new(F("docType"), "duplicate_document_type"));
             if (l.RevenueTrigger is not (RecognitionTriggers.InvoiceApproval or RecognitionTriggers.DeliveryApproval)) errors.Add(new(F("revenueTrigger"), "invalid_trigger"));
             if (l.TaxTrigger is not (0 or 1 or 2)) errors.Add(new(F("taxTrigger"), "invalid_trigger"));
-            else if (l.TaxTrigger == 2) errors.Add(new(F("taxTrigger"), "tax_recognition_scenario_not_supported"));   // delivery-based tax: fail closed until the reviewed tax-rule matrix exists (S4d0, D-322)
+            else if (l.TaxTrigger > 0) errors.Add(new(F("taxTrigger"), "tax_scenario_unsupported"));   // S4a refuses EVERY declared tax recognition policy (fail closed): the supported-scenario matrix exists only after slice S4d0 (D-322, design section 3); only 0, no policy declared, is accepted
             if (l.DiscountPresentation is not (RecognitionTriggers.GrossWithDiscountAccount or RecognitionTriggers.Net)) errors.Add(new(F("discountPresentation"), "invalid_presentation"));
             if (l.RevenueAccountId is null) errors.Add(new(F("revenueAccountId"), "required"));
             if (l.ReceivableAccountId is null) errors.Add(new(F("receivableAccountId"), "required"));
@@ -235,13 +238,14 @@ public sealed class CommercialAccountingService(CompanyDatabaseResolver resolver
             if (cur.Status != MappingDraftStatus.Draft) throw new Abort(ConfigStatus.Conflict, "mapping_draft_not_editable");
             var chart = await CheckAccounts(work, input.Lines!, ct);
             if (chart.Count > 0) throw new Abort(ConfigStatus.Invalid, "validation_failed", chart);
-            await using (var del = new NpgsqlCommand($"DELETE FROM {DL.Table} WHERE {DL.DraftId} = @id", work.Connection, work.Transaction)) { del.Parameters.AddWithValue("id", id); await del.ExecuteNonQueryAsync(ct); }
-            await InsertDraftLines(work, id, input.Lines!, ct);
+            // the draft row FIRST (revision and last editor), then the lines: the database refuses a line change in a transaction that did not write the draft row (migration 0049)
             await using (var upd = new NpgsqlCommand($"UPDATE {D.Table} SET {D.Note} = @n, {D.LastEditedBy} = @a, {D.UpdatedAtUtc} = @now, {D.Revision} = {D.Revision} + 1 WHERE {D.Id} = @id", work.Connection, work.Transaction))
             {
                 upd.Parameters.AddWithValue("id", id); upd.Parameters.AddWithValue("n", (object?)note ?? DBNull.Value); upd.Parameters.AddWithValue("a", actor); upd.Parameters.AddWithValue("now", Now);
                 await upd.ExecuteNonQueryAsync(ct);
             }
+            await using (var del = new NpgsqlCommand($"DELETE FROM {DL.Table} WHERE {DL.DraftId} = @id", work.Connection, work.Transaction)) { del.Parameters.AddWithValue("id", id); await del.ExecuteNonQueryAsync(ct); }
+            await InsertDraftLines(work, id, input.Lines!, ct);
             await work.AppendAuditAsync(new AuditEventData(CommercialAccountingAuditEvents.Edited, ActorUserId: actor, SubjectId: id, Detail: $"commercial accounting mapping draft {id} lines {input.Lines!.Count} r{cur.Revision + 1}"), ct);
             return (await LoadDraft(work.Connection, work.Transaction, id, false, ct))!;
         }, ct);
