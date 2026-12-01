@@ -104,7 +104,7 @@ test("CLI: filter prints the same text as the library; a bad argument exits 1", 
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hasm-cli-")), "b.yml"); fs.writeFileSync(f, smallYaml);
   // --registry is refused when GITHUB_ACTIONS=true (that is the rule under test elsewhere), so the child process must not inherit it from the hosted runner.
   const env = { ...process.env }; delete env.GITHUB_ACTIONS;
-  assert.strictEqual(execFileSync("node", [path.join(__dirname, "../pg-shard.js"), "filter", "--shard", "1", "--of", "2", "--registry", f], { encoding: "utf8", env }), sh.filterFor(small, 1, 2));
+  assert.strictEqual(execFileSync("node", [path.join(__dirname, "../pg-shard.js"), "filter", "--shard", "1", "--of", "2", "--registry", f], { encoding: "utf8", env }), (() => { sh.setWeights(sh.loadWeights(sh.WEIGHTS_FILE)); try { return sh.filterFor(small, 1, 2); } finally { sh.setWeights({}); } })());   // the CLI always applies the committed weights
   assert.throws(() => execFileSync("node", [path.join(__dirname, "../pg-shard.js"), "filter", "--shard", "3", "--of", "2", "--registry", f], { stdio: "pipe", env }));
   assert.throws(() => execFileSync("node", [path.join(__dirname, "../pg-shard.js"), "filter", "--shard", "1", "--of", "2", "--registry", f], { stdio: "pipe", env: { ...env, GITHUB_ACTIONS: "true" } }), /./);   // refused in CI
 });
@@ -285,4 +285,53 @@ test("guard: sanctioning does not relax the other weakeners, the registry or the
 });
 test("guard: a workflow that does not use pg-shard at all is not subject to the structure rule", () => {
   assert.deepStrictEqual(run(wfRepo(OLD)).filter(x => /backend\.yml/.test(x)), []);
+});
+
+const b2Dirs = [];
+const tmpDirB2 = prefix => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); b2Dirs.push(d); return d; };
+test.after(() => { for (const d of b2Dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
+// ---- H-1 (summary directory), measured weights (D-315) and the empty-filter gate ----
+test("check-shard creates the summary directory (the first hosted run failed with ENOENT after green tests)", () => {
+  const d = tmpDirB2("hasm-cs-"); const reg = path.join(d, "b.yml"); fs.writeFileSync(reg, 'EXPECTED = {\n    "AlphaTests": 1,\n}\n');
+  const trx = path.join(d, "r.trx");
+  fs.writeFileSync(trx, '<TestRun><Results><UnitTestResult testName="Hasm.Database.IntegrationTests.AlphaTests.A" outcome="Passed"/><UnitTestResult testName="Hasm.Database.IntegrationTests.SafetyGateTests.S" outcome="Passed"/></Results></TestRun>');
+  const out = path.join(d, "not", "yet", "there", "summary.json");
+  execFileSync(process.execPath, [path.join(__dirname, "..", "pg-shard.js"), "check-shard", "--shard", "1", "--of", "1", "--trx", trx, "--out", out, "--run-id", "1", "--attempt", "1", "--sha", "a".repeat(40), "--registry", reg], { env: { PATH: process.env.PATH } });
+  assert.strictEqual(JSON.parse(fs.readFileSync(out, "utf8")).shard, 1);
+});
+test("weights: every class stays in exactly one shard; measured weights balance far better than counts; unknown classes get a conservative default", () => {
+  const reg = { A: 100, B: 100, C: 100, D: 100, E: 5, F: 5 };
+  const w = { A: 400, B: 10, C: 10, D: 10, E: 1, F: 1 };      // A is 40 times slower per test than B to D
+  try {
+    sh.setWeights({});
+    const byCount = sh.assign(reg, 2);
+    sh.setWeights(w);
+    const by = sh.assign(reg, 2); const all = by.flat().sort();
+    assert.deepStrictEqual(all, Object.keys(reg).sort());                                  // partition: each class exactly once
+    const load = s => s.reduce((a, c) => a + w[c], 0);
+    assert.ok(Math.max(...by.map(load)) <= Math.max(...byCount.map(load)));              // never worse than count-based
+    assert.deepStrictEqual(sh.assign(reg, 2), by);                                        // deterministic
+    // a new class without a weight: default = count x the 75th percentile of measured seconds per test, never zero
+    const def = sh.weightsFor({ ...reg, NewTests: 50 }, w);
+    assert.ok(def.NewTests > 0 && def.A === 400 && Math.abs(def.NewTests - 50 * 0.2) < 1e-9);
+    const withNew = sh.assign({ ...reg, NewTests: 50 }, 3).flat().sort();
+    assert.deepStrictEqual(withNew, [...Object.keys(reg), "NewTests"].sort());
+  } finally { sh.setWeights({}); }
+});
+test("weights file: the committed table is valid, positive and only names registered classes or none", () => {
+  const w = sh.loadWeights(sh.WEIGHTS_FILE);
+  assert.ok(Object.keys(w).length > 100);
+  const stale = Object.keys(w).filter(c => !(c in real));
+  assert.deepStrictEqual(stale, [], "weights of classes that no longer exist");
+  const d = tmpDirB2("hasm-w-"); const f = path.join(d, "w.json");
+  for (const bad of ['{"seconds":{"A":0}}', '{"seconds":{"A":-1}}', '{"seconds":{"A":"1"}}', '{"seconds":{"A B":1}}', '{"seconds":[]}', "{}"]) { fs.writeFileSync(f, bad); assert.throws(() => sh.loadWeights(f), Error, bad); }
+});
+test("the committed weights keep the real registry within 1.3x of the ideal four-way split and every class in exactly one shard", () => {
+  try {
+    sh.setWeights(sh.loadWeights(sh.WEIGHTS_FILE));
+    const parts = sh.assign(real, 4); const w = sh.weightsFor(real);
+    assert.deepStrictEqual(parts.flat().sort(), Object.keys(real).sort());
+    const loads = parts.map(s => s.reduce((a, c) => a + w[c], 0));
+    assert.ok(Math.max(...loads) / Math.min(...loads) <= 1.3, JSON.stringify(loads));
+  } finally { sh.setWeights({}); }
 });

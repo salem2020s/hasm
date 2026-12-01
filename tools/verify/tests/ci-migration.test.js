@@ -99,7 +99,10 @@ test("the workflows use only the intended runner labels, never pull_request_targ
         assert.ok(job.text.includes("if: ${{ vars.HASM_RUNNER_MODE == 'self-hosted' && (" + SAME + ") }}"), `${f}: self-hosted job ${job.id} is not gated by the mode and the same-repository condition`);
       } else {
         assert.ok(!/self-hosted, Windows/.test(job.text), `${f}: hosted workflow ${job.id} runs on the self-hosted runner`);
-        assert.ok(job.text.includes("if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}"), `${f}: hosted job ${job.id} is not gated by the mode`);
+        // the aggregator of the sharded PostgreSQL suite must also run when a shard failed (always()), so that it can fail the required check itself; ci-guard pins that exact form
+        const aggregator = f === "backend.yml" && job.id === "postgres-integration" && /^    needs: pg-shard$/m.test(job.text);
+        const gate = aggregator ? "if: ${{ always() && vars.HASM_RUNNER_MODE != 'self-hosted' }}" : "if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}";
+        assert.ok(job.text.includes(gate), `${f}: hosted job ${job.id} is not gated by the mode`);
       }
     }
     if (selfHostedFile) assert.deepStrictEqual(jobsOf(text).map(j => j.id), jobsOf(read(f.replace("-selfhosted", ""))).map(j => j.id), `${f}: the job ids (= check names) differ from the hosted twin`);
