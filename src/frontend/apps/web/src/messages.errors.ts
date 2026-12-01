@@ -9,6 +9,7 @@ const dual = (texts: Record<string, string>): Record<string, string> => Object.f
 const ar2 = dual({
   // company mode policy per business flow (Phase 3.13 G7, D-317)
   acknowledgement_required: "إقرار المخاطرة مطلوب عند السماح بالطريقتين معاً.",
+  both_modes_requires_reconciliation_evidence: "لا يمكن اعتماد السماح بالطريقتين معاً قبل توفر آلية دليل المطابقة المطلوبة؛ اختر طريقة واحدة.",
   at_least_one_mode: "يجب السماح بطريقة تنفيذ واحدة على الأقل.",
   flow_anchor_missing: "تعذر العثور على نقطة قفل مسار العمل؛ خطأ في الإعداد.",
   flow_anchor_not_locked: "لم يُقفل مسار العمل قبل الاعتماد؛ خطأ برمجي، لم يُحفظ شيء.",
@@ -134,6 +135,7 @@ const ar2 = dual({
 const en2 = dual({
   // company mode policy per business flow (Phase 3.13 G7, D-317)
   acknowledgement_required: "The risk acknowledgement is required when both modes are allowed.",
+  both_modes_requires_reconciliation_evidence: "Allowing both modes cannot be approved until the required reconciliation evidence mechanism exists; choose one mode.",
   at_least_one_mode: "At least one execution mode must be allowed.",
   flow_anchor_missing: "The flow lock point was not found; configuration error.",
   flow_anchor_not_locked: "The business flow was not locked before approval; programming error, nothing was saved.",

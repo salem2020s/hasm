@@ -52,7 +52,7 @@ G7 sits ABOVE the relational guards and never relaxes one: a policy that allows 
 * AG-6 per company: a stock-moving type of a flow is usable in a company only after that company's first approved version of the flow exists (the per-company refusal `flow_mode_policy_missing` of decision 1, covered by the enforcement-matrix tests); there is no system-wide startup check of the type registry against policy, because policy is per company.
 * AG-7 Phase 3.15 Block B additionally needs the purchase mapping (S4a) and the answers recorded in D-313 (already given).
 * AG-8 the source-bound rule for returns and corrections of section 4 is implemented and tested before any return or receipt-correction type is activated.
-* AG-10 (D-317, review of PR 350 M2) a policy version that allows both modes and was approved before the AG-5 evidence exists is never read for activation: it must be approved again with the evidence.
+* AG-10 (D-317, review of PR 350 M2) both modes cannot be approved until the AG-5 evidence mechanism exists: the service refuses a both-modes policy at submit and at approval (`both_modes_requires_reconciliation_evidence`) unless an `IFlowModeEvidence` provider vouches for it; a later slice implements the provider with its evidence check and lifts the refusal.
 * AG-9 the 16-way policy-versus-document concurrency tests, the marker tests and the rule test of section 8 (the anchor is never requested after the audit advisory lock, in either path) pass on the isolated cluster before any activation.
 
 ## 8. Test plan (to be implemented with the migration; PostgreSQL only on the isolated 5433 cluster)

@@ -113,7 +113,7 @@ CREATE TABLE {{CompanyFlowModePolicyDraft}} (
         AND ({{CompanyFlowModePolicyDraft.Status}} IN (1, 5) OR NOT ({{CompanyFlowModePolicyDraft.AllowDirect}} AND {{CompanyFlowModePolicyDraft.AllowSeparate}}) OR {{CompanyFlowModePolicyDraft.AcknowledgementText}} IS NOT NULL)
         AND ({{CompanyFlowModePolicyDraft.Status}} NOT IN (2, 3, 4) OR ({{CompanyFlowModePolicyDraft.SubmittedBy}} IS NOT NULL AND {{CompanyFlowModePolicyDraft.SubmittedAtUtc}} IS NOT NULL))
         AND ({{CompanyFlowModePolicyDraft.Status}} NOT IN (3, 4) OR ({{CompanyFlowModePolicyDraft.DecidedBy}} IS NOT NULL AND {{CompanyFlowModePolicyDraft.DecidedAtUtc}} IS NOT NULL))
-        AND ({{CompanyFlowModePolicyDraft.Status}} <> 4 OR ({{CompanyFlowModePolicyDraft.DecisionReason}} IS NOT NULL AND char_length({{CompanyFlowModePolicyDraft.DecisionReason}}) BETWEEN 1 AND 500))
+        AND ({{CompanyFlowModePolicyDraft.Status}} <> 4 OR ({{CompanyFlowModePolicyDraft.DecisionReason}} IS NOT NULL AND char_length(btrim({{CompanyFlowModePolicyDraft.DecisionReason}})) BETWEEN 1 AND 500))
     )
 );
 CREATE INDEX {{CompanyFlowModePolicyDraft.IxFlow}} ON {{CompanyFlowModePolicyDraft}} ({{CompanyFlowModePolicyDraft.Flow}}, {{CompanyFlowModePolicyDraft.Status}});
@@ -125,6 +125,10 @@ BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.{{CompanyFlowModePolicyDraft.Status}} <> 1 OR NEW.{{CompanyFlowModePolicyDraft.Revision}} <> 1 THEN RAISE EXCEPTION 'a new policy draft is a draft at revision 1'; END IF;
         IF NEW.{{CompanyFlowModePolicyDraft.LastEditedBy}} <> NEW.{{CompanyFlowModePolicyDraft.CreatedBy}} THEN RAISE EXCEPTION 'a new policy draft is last edited by its creator'; END IF;
+        IF NEW.{{CompanyFlowModePolicyDraft.SubmittedBy}} IS NOT NULL OR NEW.{{CompanyFlowModePolicyDraft.SubmittedAtUtc}} IS NOT NULL OR NEW.{{CompanyFlowModePolicyDraft.DecidedBy}} IS NOT NULL
+           OR NEW.{{CompanyFlowModePolicyDraft.DecidedAtUtc}} IS NOT NULL OR NEW.{{CompanyFlowModePolicyDraft.DecisionReason}} IS NOT NULL THEN
+            RAISE EXCEPTION 'a new policy draft has no submitter and no decision';
+        END IF;
         RETURN NEW;
     END IF;
     IF NEW.{{CompanyFlowModePolicyDraft.Id}} <> OLD.{{CompanyFlowModePolicyDraft.Id}} OR NEW.{{CompanyFlowModePolicyDraft.Flow}} <> OLD.{{CompanyFlowModePolicyDraft.Flow}}
@@ -142,6 +146,10 @@ BEGIN
     END IF;
     IF NEW.{{CompanyFlowModePolicyDraft.Status}} IN (1, 2) AND (NEW.{{CompanyFlowModePolicyDraft.DecidedBy}} IS NOT NULL OR NEW.{{CompanyFlowModePolicyDraft.DecidedAtUtc}} IS NOT NULL) THEN
         RAISE EXCEPTION 'a policy draft that is not decided has no decision';
+    END IF;
+    IF NEW.{{CompanyFlowModePolicyDraft.Status}} = 5 AND (NEW.{{CompanyFlowModePolicyDraft.DecidedBy}} IS NOT NULL OR NEW.{{CompanyFlowModePolicyDraft.DecidedAtUtc}} IS NOT NULL
+       OR NEW.{{CompanyFlowModePolicyDraft.DecisionReason}} IS NOT NULL OR (OLD.{{CompanyFlowModePolicyDraft.Status}} = 1 AND (NEW.{{CompanyFlowModePolicyDraft.SubmittedBy}} IS NOT NULL OR NEW.{{CompanyFlowModePolicyDraft.SubmittedAtUtc}} IS NOT NULL))) THEN
+        RAISE EXCEPTION 'a cancelled policy draft carries no decision and no submitter it never had';
     END IF;
     IF NEW.{{CompanyFlowModePolicyDraft.Status}} = 1 AND (NEW.{{CompanyFlowModePolicyDraft.SubmittedBy}} IS NOT NULL OR NEW.{{CompanyFlowModePolicyDraft.SubmittedAtUtc}} IS NOT NULL) THEN
         RAISE EXCEPTION 'a policy draft that was never submitted has no submitter';

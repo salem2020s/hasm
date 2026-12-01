@@ -11,7 +11,7 @@ public static class FlowModePolicySetup
 {
     public static IServiceCollection AddHasmFlowModePolicy(this IServiceCollection services)
     {
-        services.AddSingleton(sp => new FlowModePolicyService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new FlowModePolicyService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<IFlowModeEvidence>()));   // none registered today: both-modes policies are refused (fail closed, AG-5)
         services.AddSingleton(sp => new FlowModePolicyManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<FlowModePolicyService>()));
         return services;
     }

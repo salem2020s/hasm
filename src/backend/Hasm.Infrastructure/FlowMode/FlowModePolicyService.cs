@@ -16,8 +16,21 @@ namespace Hasm.Infrastructure.FlowMode;
 /// policy and no document behaviour changes; recording a policy only prepares the activation gates of the design (section 7).
 /// LOCK ORDER of the approval: the flow anchor <c>FOR UPDATE</c> FIRST (through <see cref="FlowAnchorLock"/>, which also sets the marker the guard G7a requires), then the draft row, then the audit append, then the policy insert.
 /// </summary>
-public sealed class FlowModePolicyService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock)
+public sealed class FlowModePolicyService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock, IFlowModeEvidence? evidence = null)
 {
+    /// <summary>
+    /// FAIL CLOSED (independent review of PR 350, round 2, M2; D-314 (6), AG-5): a policy that allows BOTH modes needs the reconciliation evidence of the design (the S4 pending probe and the valuation probe empty at the approval), and no such
+    /// mechanism exists on main. Without an <see cref="IFlowModeEvidence"/> every submit and every approval of a both-modes policy is refused, so no such row can ever be written (the policy table is append-only and the guard G7b reads the highest
+    /// version without an evidence check, so a row written today could not be corrected later). Production registers none; a later slice supplies the provider with its evidence check and thereby lifts the refusal.
+    /// </summary>
+    private async Task RequireEvidenceAsync(CompanyAuditedWork work, string flow, bool direct, bool separate, CancellationToken ct)
+    {
+        if (!(direct && separate)) return;
+        if (evidence is null || await evidence.RefusalAsync(work, flow, ct) is { } code) throw new Abort(ConfigStatus.Conflict, evidence is null ? BothModesRefusal : "both_modes_requires_reconciliation_evidence");
+    }
+
+    public const string BothModesRefusal = "both_modes_requires_reconciliation_evidence";
+
     private sealed class Abort(ConfigStatus status, string code, IReadOnlyList<FieldError>? fields = null, long? currentRevision = null) : Exception(code)
     {
         public ConfigResult<T> To<T>() => status == ConfigStatus.Invalid && fields is not null ? ConfigResult<T>.Invalid(fields) : ConfigResult<T>.Fail(status, code, currentRevision);
@@ -134,6 +147,7 @@ public sealed class FlowModePolicyService(CompanyDatabaseResolver resolver, Comp
             var cur = await LoadDraft(work.Connection, work.Transaction, id, true, ct) ?? throw new Abort(ConfigStatus.NotFound, "flow_mode_draft_not_found");
             if (cur.Revision != expectedRevision) throw new Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, cur.Revision);
             if (cur.Status != from && !(to == FlowModeDraftStatus.Cancelled && cur.Status is FlowModeDraftStatus.Draft or FlowModeDraftStatus.Submitted)) throw new Abort(ConfigStatus.Conflict, verb == "submit" ? "flow_mode_draft_not_editable" : "flow_mode_draft_not_submitted");
+            if (needsAck) await RequireEvidenceAsync(work, cur.Flow, cur.AllowDirect, cur.AllowSeparate, ct);
             if (needsAck)
             {
                 var errors = FlowModeValidation.Check(new FlowModeDraftInput(cur.Flow, cur.AllowDirect, cur.AllowSeparate, cur.Reason, cur.AcknowledgementText), forSubmit: true);
@@ -193,6 +207,7 @@ public sealed class FlowModePolicyService(CompanyDatabaseResolver resolver, Comp
             if (cur.Revision != expectedRevision) throw new Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, cur.Revision);
             if (cur.Status != FlowModeDraftStatus.Submitted) throw new Abort(ConfigStatus.Conflict, "flow_mode_draft_not_submitted");
             if (actor == cur.CreatedBy || actor == cur.LastEditedBy || actor == cur.SubmittedBy) throw new Abort(ConfigStatus.Conflict, "approver_not_independent");
+            await RequireEvidenceAsync(work, flow, cur.AllowDirect, cur.AllowSeparate, ct);   // after the lock and the independence check, before any write
             int version;
             await using (var q = new NpgsqlCommand($"SELECT COALESCE(max(p.{P.Version}), 0) + 1 FROM {P.Table} p WHERE p.{P.Flow} = @f", work.Connection, work.Transaction))
             {
@@ -325,4 +340,14 @@ public sealed class FlowModePolicyManagementService(AccessService access, FlowMo
 
     public async Task<ConfigResult<FlowModeDraftView>> RejectAsync(Guid user, Guid company, Guid id, long? revision, string? reason, CancellationToken ct = default) =>
         await Can(user, company, PermissionCatalog.Codes.FlowModeApprove, ct) ? await service.RejectAsync(user, company, id, revision, reason, ct) : Denied<FlowModeDraftView>();
+}
+
+/// <summary>
+/// The evidence provider for a policy that allows both modes (design D-314 (6), AG-5). NONE exists on main: the production composition registers none, and the service then refuses every both-modes policy. A later slice implements it (the S4 pending probe and the
+/// valuation probe, empty at the approval) and registers it; tests inject a stub where they exercise the both-modes machinery.
+/// </summary>
+public interface IFlowModeEvidence
+{
+    /// <summary>Null when the evidence holds for the flow in this transaction; otherwise a refusal text (the service answers <c>both_modes_requires_reconciliation_evidence</c>).</summary>
+    Task<string?> RefusalAsync(CompanyAuditedWork work, string flow, CancellationToken ct);
 }

@@ -49,17 +49,21 @@ public class FlowModeApiTests : FlowModeApiTestBase
         Assert.Equal((HttpStatusCode.PreconditionRequired, "precondition_required"), Refusal(await Send(HttpMethod.Put, $"{F}/drafts/{id}", Draft_(), maker)));
         var stale = await Send(HttpMethod.Put, $"{F}/drafts/{id}", Draft_(), maker, ifMatch: "\"9\"");
         Assert.Equal((HttpStatusCode.PreconditionFailed, 1L), (stale.Status, stale.Json.GetProperty("currentRevision").GetInt64()));
-        var put = await Send(HttpMethod.Put, $"{F}/drafts/{id}", Draft_(direct: true, separate: true, reason: "both", ack: "I accept RR-1"), maker, ifMatch: "\"1\"");
-        Assert.Equal((HttpStatusCode.OK, "\"2\""), (put.Status, put.Headers.ETag!.Tag));
+        // production composition: no evidence provider, so a both-modes policy is refused at the submit (AG-5, fail closed)
+        var bothPut = await Send(HttpMethod.Put, $"{F}/drafts/{id}", Draft_(direct: true, separate: true, reason: "both", ack: "I accept RR-1"), maker, ifMatch: "\"1\"");
+        Assert.Equal(HttpStatusCode.OK, bothPut.Status);
+        Assert.Equal((HttpStatusCode.Conflict, "both_modes_requires_reconciliation_evidence"), Refusal(await Act(maker, id, "submit", 2)));
+        var put = await Send(HttpMethod.Put, $"{F}/drafts/{id}", Draft_(direct: true, separate: false, reason: "direct", ack: null), maker, ifMatch: "\"2\"");
+        Assert.Equal((HttpStatusCode.OK, "\"3\""), (put.Status, put.Headers.ETag!.Tag));
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"{F}/drafts/{id}", cookie: viewer)).Status);
-        var sub = await Act(maker, id, "submit", 2);
-        Assert.Equal(("submitted", "\"3\""), (sub.Json.GetProperty("status").GetString(), sub.Headers.ETag!.Tag));
-        Assert.Equal((HttpStatusCode.Forbidden, "forbidden"), Refusal(await Act(maker, id, "approve", 3)));                          // configure is not approve
+        var sub = await Act(maker, id, "submit", 3);
+        Assert.Equal(("submitted", "\"4\""), (sub.Json.GetProperty("status").GetString(), sub.Headers.ETag!.Tag));
+        Assert.Equal((HttpStatusCode.Forbidden, "forbidden"), Refusal(await Act(maker, id, "approve", 4)));                          // configure is not approve
         Assert.Equal((HttpStatusCode.PreconditionRequired, "precondition_required"), Refusal(await Send(HttpMethod.Post, $"{F}/drafts/{id}/approve", new { }, checker)));
         Assert.Equal((HttpStatusCode.BadRequest, "invalid_if_match"), Refusal(await Send(HttpMethod.Post, $"{F}/drafts/{id}/approve", new { }, checker, ifMatch: "\"x\"")));
-        var approved = await Act(checker, id, "approve", 3);
+        var approved = await Act(checker, id, "approve", 4);
         Assert.Equal(HttpStatusCode.OK, approved.Status);
-        Assert.Equal((1, true, true, "I accept RR-1"), (approved.Json.GetProperty("version").GetInt32(), approved.Json.GetProperty("allowDirect").GetBoolean(), approved.Json.GetProperty("allowSeparate").GetBoolean(), approved.Json.GetProperty("acknowledgementText").GetString()));
+        Assert.Equal((1, true, false, (string?)null), (approved.Json.GetProperty("version").GetInt32(), approved.Json.GetProperty("allowDirect").GetBoolean(), approved.Json.GetProperty("allowSeparate").GetBoolean(), approved.Json.GetProperty("acknowledgementText").GetString()));
         Assert.Matches("^[0-9a-f]{64}$", approved.Json.GetProperty("contentHash").GetString()!);
         Assert.Equal(1, (await Send(HttpMethod.Get, $"{F}/effective?flow=sales_outbound", cookie: viewer)).Json.GetProperty("version").GetInt32());
         Assert.Single((await Send(HttpMethod.Get, $"{F}/policies?flow=sales_outbound", cookie: viewer)).Json.GetProperty("policies").EnumerateArray());

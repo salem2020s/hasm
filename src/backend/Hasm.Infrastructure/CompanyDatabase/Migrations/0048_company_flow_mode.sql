@@ -83,7 +83,7 @@ CREATE TABLE t_4f4ef286 (
         AND (c_ac640a6f IN (1, 5) OR NOT (c_247bc77f AND c_892709ca) OR c_5bc90912 IS NOT NULL)
         AND (c_ac640a6f NOT IN (2, 3, 4) OR (c_dde3e5e9 IS NOT NULL AND c_e181503e IS NOT NULL))
         AND (c_ac640a6f NOT IN (3, 4) OR (c_71b57e19 IS NOT NULL AND c_3052081e IS NOT NULL))
-        AND (c_ac640a6f <> 4 OR (c_10e20419 IS NOT NULL AND char_length(c_10e20419) BETWEEN 1 AND 500))
+        AND (c_ac640a6f <> 4 OR (c_10e20419 IS NOT NULL AND char_length(btrim(c_10e20419)) BETWEEN 1 AND 500))
     )
 );
 CREATE INDEX k_8f1d3cb8 ON t_4f4ef286 (c_c933197f, c_ac640a6f);
@@ -95,6 +95,10 @@ BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.c_ac640a6f <> 1 OR NEW.c_e3bedf72 <> 1 THEN RAISE EXCEPTION 'a new policy draft is a draft at revision 1'; END IF;
         IF NEW.c_3d9117b2 <> NEW.c_9fc35c8e THEN RAISE EXCEPTION 'a new policy draft is last edited by its creator'; END IF;
+        IF NEW.c_dde3e5e9 IS NOT NULL OR NEW.c_e181503e IS NOT NULL OR NEW.c_71b57e19 IS NOT NULL
+           OR NEW.c_3052081e IS NOT NULL OR NEW.c_10e20419 IS NOT NULL THEN
+            RAISE EXCEPTION 'a new policy draft has no submitter and no decision';
+        END IF;
         RETURN NEW;
     END IF;
     IF NEW.c_5fe9a6fb <> OLD.c_5fe9a6fb OR NEW.c_c933197f <> OLD.c_c933197f
@@ -112,6 +116,10 @@ BEGIN
     END IF;
     IF NEW.c_ac640a6f IN (1, 2) AND (NEW.c_71b57e19 IS NOT NULL OR NEW.c_3052081e IS NOT NULL) THEN
         RAISE EXCEPTION 'a policy draft that is not decided has no decision';
+    END IF;
+    IF NEW.c_ac640a6f = 5 AND (NEW.c_71b57e19 IS NOT NULL OR NEW.c_3052081e IS NOT NULL
+       OR NEW.c_10e20419 IS NOT NULL OR (OLD.c_ac640a6f = 1 AND (NEW.c_dde3e5e9 IS NOT NULL OR NEW.c_e181503e IS NOT NULL))) THEN
+        RAISE EXCEPTION 'a cancelled policy draft carries no decision and no submitter it never had';
     END IF;
     IF NEW.c_ac640a6f = 1 AND (NEW.c_dde3e5e9 IS NOT NULL OR NEW.c_e181503e IS NOT NULL) THEN
         RAISE EXCEPTION 'a policy draft that was never submitted has no submitter';

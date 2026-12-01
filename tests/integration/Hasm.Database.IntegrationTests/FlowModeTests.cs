@@ -31,11 +31,15 @@ public abstract class FlowModeTestBase : ExecutionTestBase
     protected FlowModePolicyManagementService PolicyMgmt = null!;
     protected CompanyAuditedTransactions Transactions = null!;
 
+    /// <summary>Test stub of the evidence provider (the production composition has none, so a both-modes policy is refused there).</summary>
+    protected sealed class AllowEvidence : IFlowModeEvidence { public Task<string?> RefusalAsync(CompanyAuditedWork work, string flow, CancellationToken ct) => Task.FromResult<string?>(null); }
+    protected sealed class RefuseEvidence : IFlowModeEvidence { public Task<string?> RefusalAsync(CompanyAuditedWork work, string flow, CancellationToken ct) => Task.FromResult<string?>("probe not empty"); }
+
     protected async Task PrepareFlowMode(bool effect = false)
     {
         await Prepare0045(effect);
         Transactions = new CompanyAuditedTransactions(Resolver, Audit, Clock);
-        Policy = new FlowModePolicyService(Resolver, Transactions, Clock);
+        Policy = new FlowModePolicyService(Resolver, Transactions, Clock, new AllowEvidence());   // the stub stands in for the AG-5 evidence mechanism that does not exist yet: both-modes policies are refused without it
         PolicyMgmt = new FlowModePolicyManagementService(Rbac, Policy);
     }
 
@@ -167,7 +171,7 @@ public class FlowModeSchemaTests : FlowModeTestBase
         var cs = new NpgsqlConnectionStringBuilder(Configured().BuildCompanyRuntimeConnectionString(Company.PhysicalDatabaseName, credential.Username, credential.Password)) { Pooling = false }.ConnectionString;
         // the whole lifecycle under the PRODUCTION grants: the FOR UPDATE lock needs the UPDATE privilege on the anchor, G7a reads the audit table, the draft and the documents
         var resolver = RealResolver();
-        var svc = new FlowModePolicyService(resolver, new CompanyAuditedTransactions(resolver, Audit, Clock), Clock);
+        var svc = new FlowModePolicyService(resolver, new CompanyAuditedTransactions(resolver, Audit, Clock), Clock, new AllowEvidence());
         var d = V(await svc.CreateDraftAsync(Admin.Id, Company.Id, new FlowModeDraftInput(Sales, true, true, "r", "accepted")));
         var s = V(await svc.SubmitAsync(Admin.Id, Company.Id, d.Id, d.Revision));
         Assert.Equal(1, V(await svc.ApproveAsync(Approver.Id, Company.Id, s.Id, s.Revision)).Version);
@@ -231,6 +235,23 @@ public class FlowModeSchemaTests : FlowModeTestBase
         Assert.Equal(FlowModeDraftStatus.Cancelled, V(await Policy.CancelAsync(Admin.Id, Company.Id, bothNoAck.Id, bothNoAck.Revision)).Status);
         var bothNoAck2 = V(await Policy.CreateDraftAsync(Admin.Id, Company.Id, new FlowModeDraftInput(Purchases, true, true, "r", null)));
         Assert.Equal("23514", (await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 2, {Draft.SubmittedBy} = '{Admin.Id}', {Draft.SubmittedAtUtc} = now(), {Draft.Revision} = 2 WHERE {Draft.Id} = '{bothNoAck2.Id}'")).State);   // submitting it without the acknowledgement stays refused by the table
+        // a raw INSERT cannot create a draft that already has a submitter or a decision (L6)
+        string RawDraft(string extraCols, string extraVals) => $"INSERT INTO {Draft.Table} ({Draft.Id}, {Draft.Flow}, {Draft.AllowDirect}, {Draft.AllowSeparate}, {Draft.Reason}, {Draft.Status}, {Draft.Revision}, {Draft.CreatedBy}, {Draft.CreatedAtUtc}, {Draft.LastEditedBy}, {Draft.UpdatedAtUtc}{extraCols}) VALUES (gen_random_uuid(), '{Sales}', true, false, 'r', 1, 1, '{Admin.Id}', now(), '{Admin.Id}', now(){extraVals})";
+        Assert.Equal((null, ""), await Tx(RawDraft("", "")));
+        Assert.Equal(Guard, (await Tx(RawDraft($", {Draft.SubmittedBy}, {Draft.SubmittedAtUtc}", $", '{Admin.Id}', now()"))).State);
+        Assert.Equal(Guard, (await Tx(RawDraft($", {Draft.DecidedBy}, {Draft.DecidedAtUtc}", $", '{Approver.Id}', now()"))).State);
+        Assert.Equal(Guard, (await Tx(RawDraft($", {Draft.DecisionReason}", ", 'x'"))).State);
+        // a cancellation writes no decision and no submitter it never had (L7)
+        var c1 = V(await Policy.CreateDraftAsync(Admin.Id, Company.Id, new FlowModeDraftInput(Sales, true, false, "r", null)));
+        Assert.Equal(Guard, (await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 5, {Draft.DecidedBy} = '{Approver.Id}', {Draft.DecidedAtUtc} = now(), {Draft.Revision} = 2 WHERE {Draft.Id} = '{c1.Id}'")).State);
+        Assert.Equal(Guard, (await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 5, {Draft.SubmittedBy} = '{Submitter.Id}', {Draft.SubmittedAtUtc} = now(), {Draft.Revision} = 2 WHERE {Draft.Id} = '{c1.Id}'")).State);
+        Assert.Equal(Guard, (await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 5, {Draft.DecisionReason} = 'x', {Draft.Revision} = 2 WHERE {Draft.Id} = '{c1.Id}'")).State);
+        var c2 = V(await Policy.CreateDraftAsync(Admin.Id, Company.Id, new FlowModeDraftInput(Sales, true, false, "r", null)));
+        var c2s = V(await Policy.SubmitAsync(Admin.Id, Company.Id, c2.Id, c2.Revision));
+        Assert.Equal(Guard, (await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 5, {Draft.DecidedBy} = '{Approver.Id}', {Draft.DecidedAtUtc} = now(), {Draft.Revision} = {c2s.Revision + 1} WHERE {Draft.Id} = '{c2.Id}'")).State);
+        // a rejection needs a real reason: spaces only are refused by the table (L8)
+        Assert.Equal("23514", (await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 4, {Draft.DecidedBy} = '{Approver.Id}', {Draft.DecidedAtUtc} = now(), {Draft.DecisionReason} = '   ', {Draft.Revision} = {c2s.Revision + 1} WHERE {Draft.Id} = '{c2.Id}'")).State);
+        Assert.Equal((null, ""), await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 4, {Draft.DecidedBy} = '{Approver.Id}', {Draft.DecidedAtUtc} = now(), {Draft.DecisionReason} = 'ok', {Draft.Revision} = {c2s.Revision + 1} WHERE {Draft.Id} = '{c2.Id}'"));
         // an editor other than the creator becomes the last editor and so cannot approve
         var d2 = V(await Policy.CreateDraftAsync(Admin.Id, Company.Id, new FlowModeDraftInput(Purchases, true, false, "r", null)));
         var e2 = V(await Policy.UpdateDraftAsync(Submitter.Id, Company.Id, d2.Id, d2.Revision, new FlowModeDraftInput(Purchases, true, false, "edited", null)));
@@ -330,6 +351,32 @@ public class FlowModeLifecycleTests : FlowModeTestBase
         Assert.Null(await Policy.EffectiveAsync(Company.Id, Purchases));
         Assert.Equal((1L, 1L), (await Events(FlowModeAuditEvents.Rejected), await Events(FlowModeAuditEvents.Cancelled)));
         Assert.Equal(1L, await Count(Pol.Table));
+    }
+
+    [PostgresFact]
+    public async Task A_policy_that_allows_both_modes_is_refused_at_submit_and_at_approval_until_the_evidence_mechanism_exists_and_single_modes_are_unaffected()
+    {
+        await PrepareFlowMode();
+        var prod = new FlowModePolicyService(Resolver, Transactions, Clock);                          // the production composition: no evidence provider
+        var refusing = new FlowModePolicyService(Resolver, Transactions, Clock, new RefuseEvidence());   // a provider whose probes are not empty
+        var both = new FlowModeDraftInput(Sales, true, true, "both", "accepted: RR-1");
+        var d = V(await prod.CreateDraftAsync(Admin.Id, Company.Id, both));                          // a draft may be written (and cancelled)
+        Refused(await prod.SubmitAsync(Admin.Id, Company.Id, d.Id, d.Revision), ConfigStatus.Conflict, "both_modes_requires_reconciliation_evidence");
+        Refused(await refusing.SubmitAsync(Admin.Id, Company.Id, d.Id, d.Revision), ConfigStatus.Conflict, "both_modes_requires_reconciliation_evidence");
+        Assert.Equal(FlowModeDraftStatus.Draft, (await prod.GetDraftAsync(Company.Id, d.Id))!.Status);   // nothing moved
+        // a submitted both-modes draft (submitted while a provider vouched) is still refused at the approval by a service without the evidence
+        var s = V(await Policy.SubmitAsync(Admin.Id, Company.Id, d.Id, d.Revision));
+        Refused(await prod.ApproveAsync(Approver.Id, Company.Id, s.Id, s.Revision), ConfigStatus.Conflict, "both_modes_requires_reconciliation_evidence");
+        Refused(await refusing.ApproveAsync(Approver.Id, Company.Id, s.Id, s.Revision), ConfigStatus.Conflict, "both_modes_requires_reconciliation_evidence");
+        Assert.Equal((0L, FlowModeDraftStatus.Submitted), (await Count(Pol.Table), (await prod.GetDraftAsync(Company.Id, s.Id))!.Status));   // no row, no half approval
+        Assert.Equal(FlowModeDraftStatus.Cancelled, V(await prod.CancelAsync(Admin.Id, Company.Id, s.Id, s.Revision)).Status);
+        // one mode is unaffected by the refusal, with or without a provider
+        var one = V(await prod.CreateDraftAsync(Admin.Id, Company.Id, new FlowModeDraftInput(Sales, true, false, "direct", null)));
+        var oneSub = V(await prod.SubmitAsync(Admin.Id, Company.Id, one.Id, one.Revision));
+        Assert.Equal(1, V(await prod.ApproveAsync(Approver.Id, Company.Id, oneSub.Id, oneSub.Revision)).Version);
+        var other = V(await refusing.CreateDraftAsync(Admin.Id, Company.Id, new FlowModeDraftInput(Purchases, false, true, "separate", null)));
+        var otherSub = V(await refusing.SubmitAsync(Admin.Id, Company.Id, other.Id, other.Revision));
+        Assert.Equal(1, V(await refusing.ApproveAsync(Approver.Id, Company.Id, otherSub.Id, otherSub.Revision)).Version);
     }
 
     [PostgresFact]
