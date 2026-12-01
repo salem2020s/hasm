@@ -303,3 +303,11 @@ test("other workflows: expression, quoted, flow-style, folded and four-space job
   for (const j of bad) assert.ok(R(REAL, { ".github/workflows/evil.yml": wf(j) }).some(x => /evil\.yml/.test(x)), j.slice(0, 50));
   assert.deepStrictEqual(R(REAL, { ".github/workflows/fine.yml": wf("jobs:\n  harmless:\n    name: A plain name (v1.2)\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n") }).filter(x => /fine\.yml/.test(x)), []);
 });
+
+test("permissions that can forge check runs (checks or statuses write, write-all) are a finding in any workflow, in the guarded jobs and at workflow level too", () => {
+  const wf = perm => `name: E\non: pull_request\n${perm.top || ""}jobs:\n  harmless:\n    runs-on: ubuntu-24.04\n${perm.job || ""}    steps:\n      - run: echo\n`;
+  for (const [k, v] of Object.entries({ "job checks": { job: "    permissions:\n      checks: write\n" }, "job statuses": { job: "    permissions:\n      statuses: write\n" }, "workflow checks": { top: "permissions:\n  checks: write\n" }, "write-all": { top: "permissions: write-all\n" }, "job write-all": { job: "    permissions: write-all\n" } }))
+    assert.ok(findAll(REAL, REAL_GOLD, { ".github/workflows/x.yml": wf(v) }, REAL).some(x => /x\.yml: added (a checks or statuses write|permissions: write-all)/.test(x)), k);
+  assert.ok(R(REAL.replace("    permissions:\n      contents: read\n      actions: read\n", "    permissions:\n      contents: read\n      actions: read\n      checks: write\n")).some(x => /backend\.yml/.test(x)), "in the guarded jobs");
+  assert.deepStrictEqual(findAll(REAL, REAL_GOLD, { ".github/workflows/x.yml": wf({ job: "    permissions:\n      contents: read\n" }) }, REAL).filter(x => /x\.yml/.test(x)), []);
+});
