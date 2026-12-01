@@ -20,3 +20,9 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** hosted CI (no run on this head; PR conflicts with main in docs/DECISIONS.md, so a merge of main and new exact-head checks are needed); full PostgreSQL suite and registry run (subset only); shard balance with default weights.
 * **Verdict:** request changes
+
+## Resolution (author, validated against reviewed head 96d87604f52614cfc42166b33654f82e80e1dab1)
+
+* M2 fixed by REFUSAL (the reviewers' recommendation): `FlowModePolicyService` refuses a policy that allows both modes at submit and at approval with `both_modes_requires_reconciliation_evidence` (AR and EN texts, parity entry) unless an `IFlowModeEvidence` provider vouches; the production composition registers none, so no both-modes row can be written. AG-10 of the design and D-317 are rewritten accordingly (a later slice supplies the provider with the AG-5 check and lifts the refusal). Tests: refusal at submit and approval with no provider and with a refusing provider, nothing half-written, single modes unaffected, and the HTTP lifecycle (409 at submit). Mutants (evidence not required at submit; not at approval; provider refusal ignored) killed.
+* L6 (a raw INSERT cannot create a draft with a submitter or a decision), L7 (a cancellation carries no decision and no submitter it never had), L8 (btrim on the rejection reason): fixed in migration 0048 and its generator before merge; direct-SQL tests for each; three mutants killed.
+* main merged (115b023d or newer): D-313 to D-317 in id order; the registry is 2182 (2159 on main + 23).
