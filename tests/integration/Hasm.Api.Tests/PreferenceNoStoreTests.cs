@@ -10,6 +10,9 @@ public class PreferenceNoStoreTests(WebApplicationFactory<Program> factory) : IC
     [InlineData("GET", "/api/v1/me/preferences/language")]
     [InlineData("PUT", "/api/v1/me/preferences/language")]
     [InlineData("DELETE", "/api/v1/me/preferences?global=true")]
+    [InlineData("GET", "/api/v1/me/notes")]
+    [InlineData("POST", "/api/v1/me/notes")]
+    [InlineData("PUT", "/api/v1/me/notes/00000000-0000-0000-0000-000000000001")]
     public async Task Responses_are_never_cacheable(string method, string path)
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });

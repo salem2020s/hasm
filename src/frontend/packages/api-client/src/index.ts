@@ -7,6 +7,11 @@ export interface HealthResponse {
 /** One per-user preference row (`/api/v1/me/preferences`, D-297). `revision` is the strong ETag and is sent back as If-Match ("0" creates). */
 export interface UserPreference { key: string; companyId: string | null; screen: string | null; value: unknown; revision: number; updatedAtUtc: string }
 
+/** A personal note as listed (`/api/v1/me/notes`, W2-S8, D-306): no text. `companyId` is null for a note that is not tied to a company. */
+export interface PersonalNoteSummary { id: string; title: string; companyId: string | null; bodyLength: number; revision: number; createdAtUtc: string; updatedAtUtc: string }
+/** A personal note with its text. `revision` is the strong ETag and is sent back as If-Match. */
+export interface PersonalNote extends Omit<PersonalNoteSummary, "bodyLength"> { body: string }
+
 export interface ApiErrorDetails {
   fields?: { field: string; code: string }[];
   currentRevision?: number;
@@ -1110,6 +1115,16 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       request<UserPreference>("PUT", `/api/v1/me/preferences/${enc(key)}${screen ? `?screen=${enc(screen)}` : ""}`, { body: { value }, ifMatch: revision, anonymous: true, stepUpDone: true }),
     deletePreference: (key: string, screen: string | undefined, revision: number) =>
       request<void>("DELETE", `/api/v1/me/preferences/${enc(key)}${screen ? `?screen=${enc(screen)}` : ""}`, { ifMatch: revision, anonymous: true, stepUpDone: true }),
+    /**
+     * Personal notes (W2-S8, D-306): private to the signed-in user (the owner is always the session's, never a parameter). Ordinary foreground calls: a refusal is shown, a 401 ends the session as for any screen.
+     * `scope`: "all" (default), "personal" (not tied to a company) or a company id.
+     */
+    listNotes: async (scope: "all" | "personal" | { companyId: string } = "all") =>
+      (await get<{ notes: PersonalNoteSummary[] }>(`/api/v1/me/notes${scope === "personal" ? "?global=true" : typeof scope === "object" ? `?companyId=${enc(scope.companyId)}` : ""}`)).notes,
+    getNote: (id: string) => get<PersonalNote>(`/api/v1/me/notes/${enc(id)}`),
+    createNote: (note: { title: string; body: string; companyId?: string | null }) => request<PersonalNote>("POST", "/api/v1/me/notes", { body: note }),
+    updateNote: (id: string, note: { title: string; body: string }, revision: number) => request<PersonalNote>("PUT", `/api/v1/me/notes/${enc(id)}`, { body: note, ifMatch: revision }),
+    deleteNote: (id: string, revision: number) => request<void>("DELETE", `/api/v1/me/notes/${enc(id)}`, { ifMatch: revision }),
     getSettings: () => get<SettingsResponse>("/api/v1/company/settings"),
     putSettings: (settings: SettingsFields, revision: number) => request<SettingsResponse>("PUT", "/api/v1/company/settings", { body: settings, ifMatch: revision }),
 

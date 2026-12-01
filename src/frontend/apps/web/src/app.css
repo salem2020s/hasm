@@ -501,6 +501,17 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .widget-toolbar { display: flex; justify-content: flex-end; }
 .calc-note { margin: 0; font-size: var(--text-small, 0.85rem); color: var(--color-text-muted, inherit); }
 
+/* Personal notes (W2-S8): a list beside one editor; logical properties keep it mirrored in RTL. */
+.notes-layout { display: grid; grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+.notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); max-block-size: 60vh; overflow-y: auto; }
+.notes-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; inline-size: 100%; text-align: start; }
+.notes-item[aria-current="true"] { border-color: var(--color-primary); box-shadow: 0 0 0 2px rgb(15 118 110 / 0.2); }
+.notes-item-title { font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.notes-item-meta { font-size: var(--text-xs); }
+.field textarea { inline-size: 100%; box-sizing: border-box; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-card); color: var(--color-text); font: inherit; resize: vertical; }
+.field textarea:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgb(15 118 110 / 0.2); outline: none; }
+@media (max-width: 48rem) { .notes-layout { grid-template-columns: minmax(0, 1fr); } .notes-list { max-block-size: 30vh; } }
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 
@@ -536,3 +547,4 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
   .dialog { box-sizing: border-box; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   .dialog .actions > button { flex: 1 1 8rem; }
 }
+

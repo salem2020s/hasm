@@ -12,6 +12,7 @@ import { PreferenceSync } from "./PreferenceSync";
 import { ReauthDialog } from "./reauth";
 import { StepUpHost, createStepUpBridge, type StepUpBridge } from "./stepUp";
 import { SecurityPage } from "./pages/Security";
+import { NotesPage } from "./pages/Notes";
 import { BranchesPage } from "./pages/Branches";
 import { WarehousesPage } from "./pages/Warehouses";
 import { CashAccountsPage } from "./pages/CashAccounts";
@@ -81,6 +82,7 @@ const DevPreviews = import.meta.env.DEV ? {
 
 const ROUTES: RouteDef[] = [
   { path: "/", element: <HomePage /> },
+  { path: "/account/notes", element: <NotesPage /> },                          // the user's OWN private notes: every signed-in user, no company permission (the server scopes every note to its owner)
   { path: "/account/security", element: <SecurityPage /> },                      // the user's OWN security settings: every signed-in user, no company permission
   // Both paths render the same element type in the same place, so switching tabs keeps the page (and unsaved edits) mounted.
   { path: "/company/details", anyOf: ["company.profile.view", "company.settings.view"], element: <CompanyDetailsPage /> },
@@ -255,6 +257,7 @@ function Shell() {
           {auth.companyName && <span className="company-name" data-testid="company-name"><bdi>{auth.companyName}</bdi></span>}
           <button type="button" className="ghost" onClick={() => guard(() => void auth.changeCompany())}>{t("nav.change_company")}</button>
           <span className="user-name">{auth.user?.displayName}</span>
+          <button type="button" className="ghost" data-testid="nav-notes" aria-current={route === "/account/notes" ? "page" : undefined} onClick={() => navigate("/account/notes")}>{t("nav.notes")}</button>
           <button type="button" className="ghost" data-testid="nav-security" aria-current={route === "/account/security" ? "page" : undefined} onClick={() => navigate("/account/security")}>{t("nav.security")}</button>
           <FavoritesControl route={route} pages={pages} onOpen={navigate} />
           <AppViewMenu />
