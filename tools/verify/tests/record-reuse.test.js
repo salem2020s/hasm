@@ -129,7 +129,13 @@ test("the CLI fails closed: without a token it reports reuse=false and still exi
 test("a process environment that can redirect node, the loader or git forces a full run (defense in depth)", () => {
   assert.deepStrictEqual(rr.suspiciousEnv({ PATH: "/bin" }), []);
   assert.deepStrictEqual(rr.suspiciousEnv({ NODE_OPTIONS: "--require ./x.js", LD_PRELOAD: "x", GIT_DIR: "/x", BASH_ENV: "" }), ["NODE_OPTIONS", "LD_PRELOAD", "GIT_DIR"]);
-  const out = mkTmp("hasm-rr-env-"); const f = path.join(out, "o.txt");
-  execFileSync(process.execPath, [path.join(__dirname, "..", "record-reuse.js"), "check", "--job", "postgres-integration"], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: f, NODE_PATH: "/nonexistent", GITHUB_TOKEN: "x", GITHUB_REPOSITORY: "a/b", GITHUB_EVENT_NAME: "pull_request" } });
-  assert.match(fs.readFileSync(f, "utf8"), /^reuse=false\n$/);
+  const out = mkTmp("hasm-rr-env-"); const f = path.join(out, "o.txt"); const ev = path.join(out, "event.json");
+  fs.writeFileSync(ev, JSON.stringify({ pull_request: { number: 5, created_at: "2026-12-01T09:00:00Z", head: { sha: "b".repeat(40), ref: "feature/x", repo: { full_name: "a/b" } }, base: { ref: "main" } } }));
+  const env = { PATH: process.env.PATH, GITHUB_OUTPUT: f, GITHUB_TOKEN: "x", GITHUB_REPOSITORY: "a/b", GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: ev, GITHUB_WORKSPACE: out };
+  const run = extra => execFileSync(process.execPath, [path.join(__dirname, "..", "record-reuse.js"), "check", "--job", "postgres-integration"], { env: { ...env, ...extra }, encoding: "utf8" });
+  // with a valid pull_request event the ONLY reason for a full run before any network access is the suspicious environment: the check cannot be removed unnoticed
+  assert.match(run({ NODE_PATH: "/nonexistent" }), /full run: the environment sets NODE_PATH/);
+  assert.match(run({ GIT_DIR: "/x" }), /the environment sets GIT_DIR/);
+  assert.doesNotMatch(run({}), /the environment sets/);        // without it the run goes on (and fails closed later, offline: reuse=false)
+  assert.match(fs.readFileSync(f, "utf8"), /^reuse=false\n(reuse=false\n)*$/);
 });

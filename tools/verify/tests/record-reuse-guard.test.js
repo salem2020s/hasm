@@ -74,14 +74,15 @@ jobs:
         run: echo carrier
 `;
 const OLD = "name: Backend\njobs:\n  postgres-integration:\n    steps:\n      - run: |\n          EXPECTED = {\n              \"AlphaTests\": 10,\n          }\n";
-function repo(text) {
+function repo(text, golden) {
   const root = mkTmp("hasm-rg-"); git(root, "init", "-q", "-b", "main");
   write(root, ".github/workflows/backend.yml", OLD); write(root, ".github/required-checks.json", JSON.stringify({ checks: [{ name: "postgres-integration", paths: ["**"] }] })); write(root, "tools/verify/ci-guard.js", "//\n");
   git(root, "add", "-A"); git(root, "commit", "-q", "-m", "base"); git(root, "checkout", "-q", "-b", "pr");
   write(root, ".github/workflows/backend.yml", text); write(root, "tools/verify/pg-shard.js", "//\n"); write(root, "tools/verify/record-reuse.js", "//\n");
+  { const gt = golden === undefined ? guard.pgJobsTemplate(text) : golden; if (gt) write(root, guard.GOLDEN_FILE, gt); }
   git(root, "add", "-A"); git(root, "commit", "-q", "-m", "change"); return root;
 }
-const find = text => guard.run(repo(text), "main", { CI_CHANGE_APPROVED: "1" }).filter(x => /backend\.yml/.test(x));
+const find = (text, golden) => guard.run(repo(text, golden), "main", { CI_CHANGE_APPROVED: "1" }).filter(x => /backend\.yml/.test(x));
 const mut = (from, to, all = false) => { assert.ok(GOOD.includes(from), from); return all ? GOOD.split(from).join(to) : GOOD.replace(from, to); };
 
 test("the canonical reuse structure passes", () => assert.deepStrictEqual(find(GOOD), []));
@@ -154,8 +155,8 @@ test("env allowlist: NODE_OPTIONS and every other key in a job env is a finding 
   }
 });
 test("env allowlist: a workflow-level env or defaults, or a job-level defaults, container or continue-on-error is a finding", () => {
-  assert.ok(F(GOOD.replace("jobs:\n", "env:\n  NODE_OPTIONS: --require ./x.js\njobs:\n")).some(x => /top-level key env is not allowed/.test(x)));
-  assert.ok(F(GOOD.replace("jobs:\n", "defaults:\n  run:\n    shell: bash {0}\njobs:\n")).some(x => /top-level key defaults is not allowed/.test(x)));
+  assert.ok(F(GOOD.replace("jobs:\n", "env:\n  NODE_OPTIONS: --require ./x.js\njobs:\n")).some(x => /top-level line "env:/.test(x)));
+  assert.ok(F(GOOD.replace("jobs:\n", "defaults:\n  run:\n    shell: bash {0}\njobs:\n")).some(x => /top-level line "defaults:/.test(x)));
   for (const k of ["defaults:\n      run:\n        shell: bash {0}", "container: evil/image", "outputs:\n      x: y"])
     assert.ok(F(mut("    strategy:", `    ${k}\n    strategy:`)).some(x => /job key (defaults|container|outputs) is not allowed|defaults:|shell/.test(x)), k);
 });
@@ -180,4 +181,52 @@ test("YAML shape: quoted keys, merge keys, anchors, aliases, tags and flow-style
 test("step keys: shell, working-directory, continue-on-error and timeout-minutes on a step of the guarded jobs are findings", () => {
   for (const k of ["shell: bash {0}", "working-directory: /tmp", "continue-on-error: true", "timeout-minutes: 1"])
     assert.ok(F(mut("      - name: t\n        " + IF, `      - name: t\n        ${k}\n        ${IF}`)).some(x => /step key (shell|working-directory|continue-on-error|timeout-minutes) is not allowed|shell: key|continue-on-error/.test(x)), k);
+});
+
+// ---- PR 351 review 2: the two jobs must equal the golden template byte for byte (only the registry lines and the title count vary) ----
+const GOLD = guard.pgJobsTemplate(GOOD);
+const G = text => find(text, GOLD).filter(x => /golden template/.test(x));
+const between = (a, b, ins) => { assert.ok(GOOD.includes(a), a); return GOOD.replace(a, b + ins); };
+test("golden: the unmutated jobs equal the template, and a missing golden file is a finding", () => {
+  assert.deepStrictEqual(G(GOOD), []);
+  assert.ok(find(GOOD, null).some(x => /golden template tools\/verify\/golden\/backend-pg-jobs\.tpl is missing/.test(x)));
+});
+test("golden: valid-YAML placements of NODE_OPTIONS that defeated the positional guard are findings (a) env after steps, (b) indent 5, (c) step env indent 9, (d) explicit keys", () => {
+  const evil = "NODE_OPTIONS: --require ./x.js";
+  const cases = {
+    "(a) job env after the steps list, pg-shard": GOOD.replace("  postgres-integration:\n", `    env:\n      ${evil}\n  postgres-integration:\n`),
+    "(a) job env after the steps list, aggregator": GOOD.trimEnd() + `\n    env:\n      ${evil}\n`,
+    "(b) job env entry indented 5": GOOD.replace("    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    strategy:", `    env:\n      GITHUB_TOKEN: \${{ github.token }}\n     ${evil}\n    strategy:`),
+    "(c) reuse step env indented 9": GOOD.replace("run: node tools/verify/record-reuse.js check --job postgres-integration\n", `run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n         ${evil}\n`),
+    "(d) explicit key on a step": GOOD.replace("      - uses: actions/setup-dotnet@v4\n", `      - ? env\n        : { ${evil} }\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup-dotnet@v4\n`),
+    "(d) explicit key on the job": GOOD.replace("    strategy:", `    ? env\n    : { ${evil} }\n    strategy:`),
+  };
+  for (const [k, t] of Object.entries(cases)) { assert.notStrictEqual(t, GOOD, k); assert.ok(G(t).length, k); }
+});
+test("golden: services, a $GITHUB_ENV or $GITHUB_PATH write, an extra env at any level and any added or changed line are findings", () => {
+  const cases = [
+    GOOD.replace("    strategy:", "    services:\n      x:\n        image: evil\n        volumes:\n          - /home/runner/work:/w\n    strategy:"),
+    GOOD.replace("  postgres-integration:\n    needs: pg-shard\n", "  postgres-integration:\n    needs: pg-shard\n    services:\n      x:\n        image: evil\n"),
+    GOOD.replace("      - name: d\n", '      - name: w\n        run: echo "NODE_OPTIONS=--require ./x.js" >> "$GITHUB_ENV"\n      - name: d\n'),
+    GOOD.replace("      - name: d\n", '      - name: w\n        run: echo "/evil" >> "$GITHUB_PATH"\n      - name: d\n'),
+    GOOD.replace("      - name: v\n", "      - name: v\n        env:\n          NODE_OPTIONS: x\n"),
+    GOOD.replace("      - uses: actions/setup-dotnet@v4", "      - uses: actions/setup-dotnet@v3"),
+    GOOD.replace("shard: [1, 2, 3, 4]", "shard: [1, 2, 3]"),
+    GOOD.replace("--of 4 --trx", "--of 4  --trx"),
+    GOOD.replace("    timeout-minutes", "    timeout-minutes"),                       // identical: control, must NOT be a finding (checked below)
+  ];
+  for (const t of cases.slice(0, -1)) { assert.notStrictEqual(t, GOOD); assert.ok(G(t).length, t.slice(0, 80)); }
+  assert.deepStrictEqual(G(cases[cases.length - 1]), []);
+});
+test("golden: the registry lines and the title count are the only variable regions (a registry update needs no template edit)", () => {
+  const real = fs.readFileSync(path.join(__dirname, "../../../.github/workflows/backend.yml"), "utf8");
+  const gold = guard.pgJobsTemplate(real);
+  const r = text => find(text, gold).filter(x => /golden template|carrier title/.test(x));
+  assert.deepStrictEqual(r(real), [], "the real workflow equals its golden template");
+  assert.strictEqual(fs.readFileSync(path.join(__dirname, "../../../", guard.GOLDEN_FILE), "utf8"), gold, "the committed golden file is current");
+  const grown = real.replace('"EpochContentEngineOracleTests": 8', '"EpochContentEngineOracleTests": 9').replace(/(Registry of the expected PostgreSQL test counts \()(\d+)( tests)/, (m, a, n, b) => a + (Number(n) + 1) + b);
+  assert.notStrictEqual(grown, real); assert.deepStrictEqual(r(grown), [], "a raised count and title change nothing else");
+  assert.ok(r(real.replace(/(Registry of the expected PostgreSQL test counts \()(\d+)( tests)/, "$1999$3")).some(x => /carrier title says 999/.test(x)), "title count must equal the registry");
+  assert.ok(r(real.replace('"EpochContentEngineOracleTests": 8,', '"EpochContentEngineOracleTests": 8,\n        NODE_OPTIONS: x')).length, "a line less indented than the registry block");
+  assert.ok(r(real.replace("            }\n        run: echo", "            }\n        env:\n          NODE_OPTIONS: x\n        run: echo")).length, "env added after the registry block");
 });
