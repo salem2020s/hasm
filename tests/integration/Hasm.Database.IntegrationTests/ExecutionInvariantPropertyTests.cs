@@ -49,6 +49,7 @@ public abstract class ExecutionInvariantPropertyBase : ExecutionApprovalBase
         var executedTotal = 0m;
         var committedSteps = 0;
         var shortCloses = 0; var draftsHitByClose = 0; var publicRefusals = 0;
+        var codeHits = new Dictionary<string, int>();   // per refusal code of the public link step: each must be hit (review M-1)
         for (var seq = firstSeq; seq < firstSeq + sequences; seq++)
         {
             var rnd = new Random(seq);   // the seed IS the sequence number: a failure names it
@@ -77,7 +78,7 @@ public abstract class ExecutionInvariantPropertyBase : ExecutionApprovalBase
                             pending = d.Value;
                         }
                         var before = (await Everything(), await LinkCount(), await Sql<long>($"SELECT count(*) FROM {NI.Table}"), await OnHand());
-                        var auditBefore = await Sql<long>($"SELECT count(*) FROM {Audit_.Table}");
+                        var auditBefore = await Sql<long>($"SELECT count(*) FROM {Audit_.Table}"); var closedEventsBefore = await AuditCount(CommercialAuditEvents.ShortClosed);
                         var closeResult = await Links.ShortCloseAsync(Admin.Id, Company.Id, o.Doc.Id, (await Reload(o.Doc.Id)).Revision, new ShortCloseInput("model", whole ? null : [new ShortCloseLineInput(1, c)], $"sc-{seq:D4}-{step:D3}"));
                         var closed = 0m;
                         if (!o.Linked) { Assert.Equal((ConfigStatus.Conflict, "document_not_partially_fulfilled"), (closeResult.Status, closeResult.Code)); }
@@ -92,6 +93,7 @@ public abstract class ExecutionInvariantPropertyBase : ExecutionApprovalBase
                         // a close (or its refusal) invents no delivery, invoice, link, event, stock movement or number; a refusal writes no audit event, a success exactly one
                         Assert.Equal(before, (await Everything(), await LinkCount(), await Sql<long>($"SELECT count(*) FROM {NI.Table}"), await OnHand()));
                         Assert.Equal(auditBefore + (closed > 0 ? 1 : 0), await Sql<long>($"SELECT count(*) FROM {Audit_.Table}"));
+                        Assert.Equal(closedEventsBefore + (closed > 0 ? 1 : 0), await AuditCount(CommercialAuditEvents.ShortClosed));   // the one event is a ShortClosed event (review L-3)
                         if (pending is not null)
                         {
                             var a = await Approve(pending);
@@ -133,13 +135,18 @@ public abstract class ExecutionInvariantPropertyBase : ExecutionApprovalBase
                         }
                         if (cases.Count > 0)
                         {
-                            var k = cases[rnd.Next(cases.Count)];
+                            // EVERY candidate case of the step is tried (each is a refusal that writes nothing), so the coverage of each code does not depend on a random pick (review M-1)
                             var before = (await Footprint(), await OnHand());
-                            var r = await Links.CreateAsync(Admin.Id, Company.Id, new DocumentLinkInput(k.From.Id, 1, k.To.Id, 1, k.Kind, 1m, $"pl-{seq:D4}-{step:D3}"));
-                            Assert.Equal(k.Status, r.Status);
-                            if (k.Status == ConfigStatus.Invalid) Assert.Contains(r.Fields!, f => f.Field == k.Field && f.Code == k.Code); else Assert.Equal(k.Code, r.Code);
+                            for (var ci = 0; ci < cases.Count; ci++)
+                            {
+                                var k = cases[ci];
+                                var r = await Links.CreateAsync(Admin.Id, Company.Id, new DocumentLinkInput(k.From.Id, 1, k.To.Id, 1, k.Kind, 1m, $"pl-{seq:D4}-{step:D3}-{ci}"));
+                                Assert.Equal(k.Status, r.Status);
+                                if (k.Status == ConfigStatus.Invalid) Assert.Contains(r.Fields!, f => f.Field == k.Field && f.Code == k.Code); else Assert.Equal(k.Code, r.Code);
+                                codeHits[k.Code] = codeHits.GetValueOrDefault(k.Code) + 1;
+                                publicRefusals++;
+                            }
                             Assert.Equal(before, (await Footprint(), await OnHand()));   // nothing written: no link, event, stock document, number or audit event
-                            publicRefusals++;
                         }
                         committedSteps++;
                         continue;
@@ -228,7 +235,12 @@ public abstract class ExecutionInvariantPropertyBase : ExecutionApprovalBase
             if (seq % 20 == 0) { await AssertInvariants(); Assert.Empty(await Cost.ReconcileAsync(Company.Id)); }   // the database-wide invariants and the costing reconciliation scan whole tables: every 20th sequence and at the end (the per-step assertions run every time)
         }
         Assert.True(committedSteps >= sequences * minSteps);
-        if (extended) Assert.True(shortCloses > 0 && draftsHitByClose > 0 && publicRefusals > 0, $"the extended steps ran: short closes {shortCloses}, drafts reduced by a close {draftsHitByClose}, refused public links {publicRefusals}");
+        if (extended)
+        {
+            Assert.True(shortCloses > 0 && draftsHitByClose > 0 && publicRefusals > 0, $"the extended steps ran: short closes {shortCloses}, drafts reduced by a close {draftsHitByClose}, refused public links {publicRefusals}");
+            foreach (var code in new[] { "link_between_executing_documents", "link_exists", "over_fulfilment", "document_not_approved", "link_not_allowed" })
+                Assert.True(codeHits.GetValueOrDefault(code) > 0, $"the public link refusal {code} was never exercised ({string.Join(", ", codeHits.Select(h => h.Key + "=" + h.Value))})");
+        }
         await AssertInvariants();
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
         await AssertBusinessAuditSound();

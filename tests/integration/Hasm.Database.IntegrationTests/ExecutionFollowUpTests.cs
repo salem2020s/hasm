@@ -220,10 +220,13 @@ public class ExecutionAccountPreLockTests : ExecutionApprovalBase
     public async Task The_pre_lock_of_a_company_without_inventory_accounting_locks_no_account_and_does_not_throw()
     {
         await Setup(stocked: 0m, accounting: false);
+        var chart = new ChartOfAccountsService(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), new AccountUsageGuard(), new FinancialHistoryGuard(), Clock);
+        var unused = Ok(await chart.CreateAsync(Admin.Id, Company.Id, new AccountInput("1301", null, "حساب", "Account 1301", "asset", null, false, null, null)));
         var doc = await Submitted(InvoiceType, 1, 2m);
         await using var conn = await Resolver.OpenAsync(Company.Id);
         await using var tx = await conn.BeginTransactionAsync();
         await InvoiceEffect().PreLockAsync(new CompanyAuditedWork(Company.Id, conn, tx, Audit, Clock), doc);   // the approval itself is refused later with the stable code
+        Assert.True(await AccountIsFree(unused.Id));   // no configuration: no account row is locked (review L-3)
         await tx.RollbackAsync();
     }
 
