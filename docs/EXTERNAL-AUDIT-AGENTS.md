@@ -1,6 +1,6 @@
-# External audit agents (Codex Cloud, Google Jules/Gemini): audit-only (owner directive 2026-12-01)
+# External audit agent (OpenAI Codex Cloud): audit-only (owner directive 2026-12-01)
 
-Temporary-setup status: the Visual QA environment and these instructions are a one-time infrastructure task. The permanent policies are in `docs/VISUAL-LOCALIZATION-QA.md` (design system, language QA, gates) and bind every future development session. External agents are configured and launched by the owner; nothing here assumes they are connected.
+Temporary-setup status: the Visual QA environment and these instructions are a one-time infrastructure task. The permanent policies are in `docs/VISUAL-LOCALIZATION-QA.md` (design system, language QA, gates) and bind every future development session. The initial and only external reviewer is OpenAI Codex Cloud (owner decision 2026-12-01); Google Jules/Gemini is DEFERRED until further notice and gets no configuration or integration work. The QA environment and rules stay provider-independent so another reviewer can be added later without changes. The agent is configured and launched by the owner; nothing here assumes it is connected. Claude remains responsible for development, remediation, independent reviews and merges.
 
 ## Authority (initial mode: AUDIT ONLY)
 | Allowed | Forbidden (without a new explicit owner approval) |
@@ -12,7 +12,7 @@ Findings never change approved requirements; the Claude lead triages them into t
 ## Documented instructions versus technical enforcement
 The table above is a DOCUMENTED rule: an agent could still try to break it. Technical enforcement comes only from GitHub and the agents' own permissions, and must be set by the owner (an instruction file is not a control):
 * branch protection / ruleset on `main` (already in place; keep required checks and required reviews; do not allow the external agents' accounts or apps to bypass);
-* give each external agent the minimum: Codex/Jules GitHub app limited to this repository, no admin, no `workflows` permission, no secrets; if the plan allows, restrict pushes to `audit/*` with a ruleset (push allowed only for refs matching `audit/**`) and restrict the lock branch `feature/session-coordination` and `feature/*` to the Claude program's identity;
+* give each external agent the minimum: Codex GitHub app limited to this repository, no admin, no `workflows` permission, no secrets; if the plan allows, restrict pushes to `audit/*` with a ruleset (push allowed only for refs matching `audit/**`) and restrict the lock branch `feature/session-coordination` and `feature/*` to the Claude program's identity;
 * CODEOWNERS and `ci-guard` already refuse changes to protected files without owner action.
 Until those are set, treat the external agents' output as untrusted input and review every audit PR as documentation only (the lead checks that it adds only files under `docs/QA/findings/`).
 
@@ -37,5 +37,4 @@ Visual consistency against `docs/PHASE-UI-1.md` and the design-system audit; lay
 
 ## Owner configuration (done by the owner; exact steps)
 **OpenAI Codex Cloud:** connect the GitHub repository `salem2020s/hasm` to Codex with access to this repository only; create an environment with the setup script `cd src/frontend && npm ci && npx playwright install --with-deps chromium`, internet access limited to package registries during setup and OFF while the agent runs, no secrets and no environment variables; use branch `main` as the base; give the task prompt "Follow AGENTS.md and docs/EXTERNAL-AUDIT-AGENTS.md. Audit-only. Run npm run qa:screens, inspect the screenshots, write findings per docs/QA/FINDING-FORMAT.md as a new file under docs/QA/findings/, and open a PR from audit/codex-<date>." Do not grant merge or admin permissions; keep branch protection on.
-**Google Jules (Gemini):** install the Jules GitHub app for this repository only; same setup script in the Jules environment configuration, no secrets; same task prompt with `audit/jules-<date>`; Jules plan approval stays manual; do not grant merge permission.
-In both: use a fine-grained or app permission limited to contents:write on `audit/*` branches and pull-requests:write only if GitHub supports it (otherwise ask the agent to deliver the findings file in its session output and add it yourself).
+Google Jules/Gemini: deferred, intentionally not documented here.
