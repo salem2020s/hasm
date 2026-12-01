@@ -135,7 +135,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .tab:disabled { opacity: 0.5; cursor: not-allowed; }
 .tab.has-error { color: var(--color-danger); }
 .tab.has-error.is-active { border-block-end-color: var(--color-danger); background: var(--color-danger-soft); }
-.tab-error { display: inline-flex; align-items: center; justify-content: center; width: 1rem; height: 1rem; margin-inline-start: var(--space-2); border-radius: 50%; background: var(--color-danger); color: var(--color-card); font-size: 0.7rem; font-weight: var(--weight-bold); line-height: 1; }
+.tab-error { display: inline-flex; align-items: center; justify-content: center; width: 1rem; height: 1rem; margin-inline-start: var(--space-2); border-radius: 50%; background: var(--color-danger); color: var(--color-card); font-size: var(--text-2xs); font-weight: var(--weight-bold); line-height: 1; }
 .tab-panel[hidden] { display: none !important; } /* hidden sections are also inert: never reachable by keyboard or screen reader */
 .tab-dot { display: inline-block; width: 0.5rem; height: 0.5rem; margin-inline-start: var(--space-2); border-radius: 50%; background: var(--color-gold); }
 @media (prefers-reduced-motion: reduce) { .tab { transition: none; } }
@@ -153,7 +153,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .data-table { border-collapse: collapse; width: 100%; font-size: var(--text-ui); font-variant-numeric: tabular-nums; }
 .data-table th { background: var(--color-surface); color: var(--color-text-muted); font-weight: var(--weight-bold); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.03em; }
 /* Enterprise rows: ~36px high with 14px text; header cells are quiet, numeric columns align to the end (.num). */
-.data-table th, .data-table td { border-block-end: 1px solid var(--color-border); padding: var(--space-2) var(--space-3); text-align: start; vertical-align: middle; }
+.data-table th, .data-table td { border-block-end: 1px solid var(--color-border); padding: var(--table-pad-y) var(--space-3); text-align: start; vertical-align: middle; }
 .data-table td { line-height: 1.35; }
 .data-table .num { text-align: end; }
 .data-table tbody tr:hover { background: var(--color-surface); }
@@ -284,7 +284,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
   .drawer-backdrop { position: fixed; inset: 0; background: rgb(15 23 42 / 0.5); z-index: 35; }
   .sidebar-brand { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block-start: max(var(--space-3), env(safe-area-inset-top)); }
   .drawer-close, .drawer-toggle { display: inline-grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0; flex: none; }
-  .drawer-close { font-size: 1.5rem; line-height: 1; background: transparent; border-color: rgb(255 255 255 / 0.35); color: var(--color-sidebar-text); }
+  .drawer-close { font-size: var(--text-2xl); line-height: 1; background: transparent; border-color: rgb(255 255 255 / 0.35); color: var(--color-sidebar-text); }
   .drawer-close:hover:not(:disabled) { background: var(--color-sidebar-hover); border-color: rgb(255 255 255 / 0.6); }
   .drawer-close:focus-visible { outline-color: var(--color-gold); }
   .drawer-toggle .icon { width: 22px; height: 22px; }
@@ -434,9 +434,10 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 
 /* View menu (W1-S2) */
 .view-menu { position: relative; display: inline-block; }
-.view-menu-list { position: absolute; inset-block-start: 100%; inset-inline-end: 0; z-index: 50; min-inline-size: 14rem; padding: var(--space-1); background: var(--color-card); border: 1px solid var(--color-border); border-radius: var(--radius-md, 6px); box-shadow: var(--shadow-md); display: flex; flex-direction: column; }
+.view-menu-list { box-sizing: border-box; max-block-size: calc(100dvh - var(--header-height) - var(--space-4)); overflow-y: auto; overscroll-behavior: contain; position: absolute; inset-block-start: 100%; inset-inline-end: 0; z-index: 50; min-inline-size: 14rem; padding: var(--space-1); background: var(--color-card); border: 1px solid var(--color-border); border-radius: var(--radius-md, 6px); box-shadow: var(--shadow-md); display: flex; flex-direction: column; }
 .view-menu-item { display: flex; align-items: center; gap: var(--space-2); inline-size: 100%; text-align: start; border-color: transparent; background: transparent; color: inherit; }
 .view-menu-item:hover, .view-menu-item:focus-visible { background: var(--color-mint); }
+.view-menu-group-label { padding: var(--space-1) var(--space-2); font-size: var(--text-xs); font-weight: var(--weight-bold); color: var(--color-text-muted); }
 .view-menu-check { inline-size: 1rem; flex: none; text-align: center; }
 .fav-control { display: inline-flex; align-items: center; }
 .fav-heading { padding: var(--space-1) var(--space-2); font-size: 0.8em; opacity: 0.8; }
@@ -484,10 +485,10 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 /* Calculator (W2-S5): bottom workspace region. Logical properties only, so Arabic RTL mirrors without overrides; digits and operators stay LTR (dir="ltr"). */
 .calc { display: grid; gap: var(--space-2); max-inline-size: 20rem; }
 .calc-trace { min-block-size: 1.25rem; color: var(--color-text-muted, inherit); text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.calc-display { inline-size: 100%; box-sizing: border-box; text-align: end; font-size: 1.5rem; font-variant-numeric: tabular-nums; padding: var(--space-2); }
+.calc-display { inline-size: 100%; box-sizing: border-box; text-align: end; font-size: var(--text-2xl); font-variant-numeric: tabular-nums; padding: var(--space-2); }
 .calc-message { min-block-size: 1.25rem; }
 .calc-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-1); }
-.calc-key { min-block-size: 2.5rem; font-size: 1.1rem; cursor: pointer; }
+.calc-key { min-block-size: var(--control-height-lg); font-size: var(--text-key); cursor: pointer; }
 .calc-key-equals { grid-column: span 2; }
 .calc-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
 .calc-precision { display: inline-flex; align-items: center; gap: var(--space-1); }
@@ -496,7 +497,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .widgets-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .widget { border: 1px solid var(--color-border, currentColor); border-radius: var(--radius-md); padding: var(--space-2); }
 .widget-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.widget-title { margin: 0; font-size: 1rem; }
+.widget-title { margin: 0; font-size: var(--text-heading); }
 .widget-actions { display: inline-flex; gap: var(--space-1); }
 .widget-toolbar { display: flex; justify-content: flex-end; }
 .calc-note { margin: 0; font-size: var(--text-small, 0.85rem); color: var(--color-text-muted, inherit); }
