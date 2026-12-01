@@ -140,7 +140,10 @@ test("GITHUB_TOKEN is passed exactly once and ONLY in the env of the reuse step"
   assert.ok(find(mut(STEP, "    env:\n      GITHUB_TOKEN: ${{ github.token }}\n".replace(/^/, ""), true).replace(/\n    env:\n      GITHUB_TOKEN: \$\{\{ github.token \}\}\n/g, "\n")).length, "removed everywhere");
   const jobLevel = GOOD.split(STEP).join("").replace("    strategy:", "    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    strategy:").replace("    steps:\n      - run: test", "    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    steps:\n      - run: test");
   assert.notStrictEqual(jobLevel, GOOD); assert.ok(find(jobLevel).some(x => /only in the env of the reuse step|must appear exactly once/.test(x)), "job-level token is refused now");
-  assert.ok(find(GOOD.replace(STEP, STEP + "        run2: x\n")).length || true);
+  assert.ok(find(GOOD.replace(STEP, STEP + "        run2: x\n")).some(x => /not an allowed step key|differs from the golden template|does not start with an allowed|reuse step must be exactly/.test(x)), "an unknown key after the reuse step env");
+  // the token twice: in the job env AND in the env of the reuse step
+  assert.ok(find(GOOD.replace("    strategy:", "    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    strategy:")).some(x => /GITHUB_TOKEN: \$\{\{ github\.token \}\} must appear exactly once/.test(x)), "token twice (job env plus reuse step env), pg-shard");
+  assert.ok(find(GOOD.replace("    steps:\n      - run: test", "    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    steps:\n      - run: test")).some(x => /must appear exactly once/.test(x)), "token twice, aggregator");
   assert.ok(find(mut("      - uses: actions/setup-dotnet@v4\n        " + IF, "      - uses: actions/setup-dotnet@v4\n        " + IF + "\n        env:\n          GITHUB_TOKEN: ${{ github.token }}")).some(x => /exactly once/.test(x)), "token also on another step");
   assert.ok(find(mut(STEP, "        env:\n          GITHUB_TOKEN: ${{ secrets.OTHER }}\n")).some(x => /exactly once/.test(x)), "another value");
   assert.ok(find(mut(STEP, STEP + "          EXTRA: x\n")).some(x => /reuse step must be exactly/.test(x)), "extra env key on the reuse step");

@@ -216,7 +216,7 @@ function reuseRules(block, name, isAgg, F) {
   if ((text.match(/^\s*(?:-\s+)?id\s*:\s*reuse\s*$/gm) || []).length !== 1) F(`job ${name}: exactly one step may have id reuse`);
   if (/GITHUB_OUTPUT/.test(text)) F(`job ${name}: no step may write GITHUB_OUTPUT (only the reuse tool sets steps.reuse)`);
   if (/tested-/.test(text)) F(`job ${name}: no attestation artifact is allowed (the reuse evidence is recomputed from git objects)`);
-  // the token is passed exactly once and ONLY in the env of the reuse step (not to the checkout, the tests or any other step)
+  // the token is passed exactly once and ONLY in the env of the reuse step (no `env` of the job or of any other step carries it). Residual exposure, accepted: actions/checkout itself stores a repository token in .git/config, readable by the later PR-controlled build and test steps (contents: read and actions: read only; it must stay, the reuse step fetches commits with it)
   const tokenLines = block.filter(l => /GITHUB_TOKEN/.test(l));
   if (tokenLines.length !== 1 || tokenLines[0].trim() !== TOKEN_LINE || !rs.includes(tokenLines[0]) || !rs.some(l => /^        env\s*:\s*$/.test(l))) F(`job ${name}: GITHUB_TOKEN: \${{ github.token }} must appear exactly once, in the env of the reuse step only`);
   // the result gate of the aggregator is unconditional and runs BEFORE the reuse step (a later or conditional gate could be skipped by a wrong reuse decision)
