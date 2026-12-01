@@ -97,6 +97,6 @@ Object.assign(catalog.ar, notesAr);
 Object.assign(catalog.en, notesEn);
 Object.assign(catalog.ar, widgetsAr);
 Object.assign(catalog.en, widgetsEn);
-// Service-thrown refusal texts (D-310). Merged last, so a module-specific key can never be overridden: they only add generic `error.*`/`field.*` keys.
+// Service-thrown refusal texts (D-310): generic `error.*`/`field.*` keys. messagesUnique.test.ts guarantees no key collides with another module, so merging them last overrides nothing.
 Object.assign(catalog.ar, serviceErrorsAr);
 Object.assign(catalog.en, serviceErrorsEn);

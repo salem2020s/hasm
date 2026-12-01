@@ -1,5 +1,6 @@
 import { ApiError } from "@hasm/api-client";
 import { useI18n } from "@hasm/ui";
+import { SHARED_SERVICE_ERRORS } from "./messages.errors";
 import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 export type BannerKind = "error" | "success" | "warning" | "info";
@@ -115,7 +116,7 @@ export function ConfirmDialog({ idPrefix = "", title, message, confirmLabel, can
 export function errorText(t: (k: string) => string, e: unknown, keyPrefix = "error."): string {
   if (e instanceof ApiError) {
     const specific = `${keyPrefix}${e.code}`;
-    const generic = e.code === "not_found" ? specific : `error.${e.code}`;     // `error.not_found` words a missing page, not a missing record
+    const generic = SHARED_SERVICE_ERRORS.has(e.code) ? `error.${e.code}` : specific;     // only the neutral service-refusal texts (messages.errors.ts) are shared; older `error.*` keys are worded for one screen
     const translated = t(specific) !== specific ? t(specific) : t(generic) !== generic ? t(generic) : specific;      // the screen's own wording wins; the shared `error.<code>` text is the fallback
     if (translated !== specific) {
       // a weak password lists which rules it broke (server short codes, translated; an unknown code is never shown raw)

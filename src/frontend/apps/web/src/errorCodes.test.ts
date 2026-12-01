@@ -35,6 +35,17 @@ const serviceCodeFiles = (): Map<string, string[]> => {
     // Result/abort factories carrying a status enum then the code: Fail(AccessStatus.Conflict, "x"), Fail<T>(ConfigStatus.NotFound, "x"), new Abort(ConfigStatus.Conflict, "x")
     for (const m of text.matchAll(/\b(?:Fail|Abort)(?:<[^>()]*>)?\(\s*(?:new\s+\w+\s*\(\s*)?[A-Za-z]+Status\.[A-Za-z]+\s*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
     for (const m of text.matchAll(/\bnew\s+Abort\(\s*[A-Za-z]+Status\.[A-Za-z]+\s*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    // Abort with a leading argument: new Abort(null, ConfigStatus.Conflict, "x")
+    for (const m of text.matchAll(/\bnew\s+Abort\(\s*[^,()]+,\s*[A-Za-z]+Status\.[A-Za-z]+\s*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    // per-field refusals: new FieldError(field, "x")
+    for (const m of text.matchAll(/\bnew\s+FieldError\(\s*[^,()]+(?:\([^()]*\))?[^,()]*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    // exceptions whose first argument is the client code and which services relay to endpoints
+    for (const m of text.matchAll(/\bnew\s+(?:Costing|Pricing|ChartOperation|InventoryOperation|ImportApply|ImportRejected)Exception\(\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    // database-message mapping (JournalService): `_ when message.Contains("x") => "x"`, and error-string returns: `return "x";`
+    for (const m of text.matchAll(/\bwhen\s+\w+\.Contains\([^)]*\)\s*=>\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    for (const m of text.matchAll(/\breturn\s+"([a-z]+(?:_[a-z0-9]+)+)";/g)) add(m[1]);
+    // Refuse("x")
+    for (const m of text.matchAll(/\bRefuse\(\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
     // Service exception helpers: Conflict("x"), Refused("x"), Forbidden("x"), NotFound("x"), Invalid("field", "x")
     for (const m of text.matchAll(/\b(?:Conflict|Refused|Forbidden|NotFound|Bad|Denied)(?:<[^>()]*>)?\(\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
     for (const m of text.matchAll(/\bInvalid\(\s*"[A-Za-z]+"\s*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
@@ -57,8 +68,8 @@ const serverCodes = (): string[] => {
  * areas of Hasm.Infrastructure and (b) those areas must not be referenced from Hasm.Api (the tripwire below). Wiring one of them to an endpoint
  * therefore fails the test and forces a translation instead of a silent generic fallback.
  */
-const INTERNAL_AREAS = [/^Costing\//, /^Purchasing\//];
-const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|PurchaseSealed\w*)\b/;
+const INTERNAL_AREAS = [/^Costing\/(?!InventoryCostingService|CostingMath)/, /^Purchasing\//, /^Backup\//];
+const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|PurchaseSealed\w*|CompensationCalculator|CompensationDateGuard|EpochContent|EpochLayerKey|EncryptionKeyRetirementService)\b/;
 const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ...Object.fromEntries([
     "document_already_posted", "document_plan_mismatch", "invalid_plan_input", "plan_closure_invalid", "plan_line_period_missing", "plan_not_found",
@@ -66,8 +77,17 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
   ].map((c) => [c, "compensation-plan engine (Costing/): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
   ...Object.fromEntries([
     "impact_history_inconsistent", "impact_history_too_large", "impact_history_unsupported", "invalid_classification_request", "invalid_impact_roots",
-    "invalid_impact_source", "invalid_replay_input", "source_branch_changed", "unsupported_currency_precision", "valuation_method_changed",
+    "invalid_impact_source", "invalid_replay_input", "source_branch_changed",
   ].map((c) => [c, "cost-flow/replay engine (Costing/): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "classification_ambiguous", "classification_unavailable", "classification_unexpected_line", "closure_hash_mismatch", "compensation_inconsistent",
+    "compensation_obligation_unsupported", "compensation_reversal_unsupported", "epoch_layer_consumed", "epoch_not_a_suffix", "epoch_order_inconsistent",
+    "epoch_partial_transfer_unsupported", "epoch_reversal_in_history", "epoch_schedule_inconsistent", "epoch_storno_negative", "invalid_compensation_input",
+    "invalid_impact_snapshot", "plan_not_stored", "replay_total_out_of_range", "source_fiscal_year_changed", "unposted_effect",
+  ].map((c) => [c, "compensation/epoch/replay engine (Costing/, not InventoryCostingService or CostingMath): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "backup_root_not_a_directory", "backup_root_not_absolute", "backup_root_symbolic_link",
+  ].map((c) => [c, "encryption-key retirement tool (Backup/): operator tooling, not referenced by Hasm.Api"])),
   ...Object.fromEntries([
     "lines_mismatch", "purchase_document_not_found", "purchase_header_required", "purchase_type_not_registered", "supplier_required",
   ].map((c) => [c, "purchase-document services (Purchasing/): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
@@ -134,6 +154,8 @@ describe("service-thrown client-visible codes are translated in Arabic and Engli
   it("discovers the service codes (guards against the scan silently matching nothing)", () => {
     expect(codes.length).toBeGreaterThan(200);
     expect(codes).toEqual(expect.arrayContaining(["preference_limit", "role_name_taken", "min_stock_exists", "unknown_key", "value_too_large", "insufficient_stock"]));
+    // one code per scan pattern: if a pattern stops matching, its code disappears and this fails (the texts exist, so the coverage test alone would not notice)
+    expect(codes).toEqual(expect.arrayContaining(["warehouse_has_open_documents", "user_not_member", "inventory_account_not_postable", "policy_mismatch", "valuation_method_mismatch", "no_price", "invalid_tax", "account_automatic_only", "group_missing", "source_not_found"]));
   });
 
   it("has text for every code, or lists it as internal with a reason", () => {
@@ -165,5 +187,12 @@ describe("service-thrown client-visible codes are translated in Arabic and Engli
     const own = (k: string) => (k === "stock.error.min_stock_exists" ? "own" : t(k));
     expect(errorText(own, err, "stock.error.")).toBe("own");
     expect(errorText(t, new ApiError(404, "not_found", {}), "stock.error.")).toBe(catalog[lang]["error.generic"]);
+  });
+
+  it.each(["ar", "en"] as const)("does not borrow older screen-specific generic texts for another screen (%s)", (lang) => {
+    const t = (k: string) => catalog[lang][k] ?? k;
+    for (const code of ["entitlement_denied", "invalid_scope", "not_found"]) {
+      expect(errorText(t, new ApiError(409, code, {}), "stock.error."), code).toBe(catalog[lang]["error.generic"]);
+    }
   });
 });
