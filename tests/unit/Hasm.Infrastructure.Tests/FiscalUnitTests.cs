@@ -110,18 +110,18 @@ public class FiscalUnitTests
         Assert.Equal(PeriodCloseGuard.RequiredDomains.Order(StringComparer.Ordinal), new PeriodCloseGuard().UnimplementedDomains);
         var real = new PeriodCloseGuard([new Probe(PeriodCloseGuard.RequiredDomains[0])]);
         Assert.Equal(PeriodCloseGuard.RequiredDomains.Skip(1).Order(StringComparer.Ordinal), real.UnimplementedDomains);
-        Assert.Equal(4, PeriodCloseGuard.RequiredDomains.Length);   // pending postings, inventory differences, pending adjustments, year-end consistency
+        Assert.Equal(5, PeriodCloseGuard.RequiredDomains.Length);   // pending postings, inventory differences, pending adjustments, year-end consistency, derived pending commercial accounting (S4b)
     }
 
     [Fact]
     public void A_domain_whose_module_is_absent_is_listed_as_not_applicable_never_as_implemented_and_does_not_make_closing_refuse()
     {
-        var guard = new PeriodCloseGuard([new Probe("pending_accounting_postings"), new Probe("pending_adjustments"), new Probe("year_end_closing"), new Hasm.Infrastructure.Ledger.ModuleAbsentPeriodCloseProbe("inventory_valuation_differences")]);
+        var guard = new PeriodCloseGuard([new Probe("pending_accounting_postings"), new Probe("pending_adjustments"), new Probe("year_end_closing"), new Probe("commercial_accounting_pending"), new Hasm.Infrastructure.Ledger.ModuleAbsentPeriodCloseProbe("inventory_valuation_differences")]);
         Assert.Empty(guard.UnimplementedDomains);
         Assert.Equal(["inventory_valuation_differences"], guard.NotApplicableDomains);
         Assert.False(new Hasm.Infrastructure.Ledger.ModuleAbsentPeriodCloseProbe("x").Implemented);                                 // never claims to be implemented
         // A domain with neither a real probe nor an absent module still counts as unimplemented.
-        Assert.Equal(["year_end_closing"], new PeriodCloseGuard([new Probe("pending_accounting_postings"), new Probe("pending_adjustments"), new Hasm.Infrastructure.Ledger.ModuleAbsentPeriodCloseProbe("inventory_valuation_differences")]).UnimplementedDomains);
+        Assert.Equal(["year_end_closing"], new PeriodCloseGuard([new Probe("pending_accounting_postings"), new Probe("pending_adjustments"), new Probe("commercial_accounting_pending"), new Hasm.Infrastructure.Ledger.ModuleAbsentPeriodCloseProbe("inventory_valuation_differences")]).UnimplementedDomains);
     }
 
     private sealed class Probe(string domain) : IPeriodCloseProbe

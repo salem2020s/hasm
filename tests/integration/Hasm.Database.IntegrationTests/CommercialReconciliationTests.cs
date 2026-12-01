@@ -1,5 +1,6 @@
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Commercial;
+using Hasm.Infrastructure.CommercialAccounting;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Inventory;
 using Hasm.Infrastructure.Ledger;
@@ -21,7 +22,7 @@ namespace Hasm.Database.IntegrationTests;
 public class CommercialReconciliationTests : ExecutionGatesBase
 {
     private static readonly DateOnly AsOf = new(2026, 12, 31);
-    private CommercialReconciliationService Service() => new(Rbac, Resolver, new CommercialPhysicalEffectRegistry(RealEffects()));
+    private CommercialReconciliationService Service() => new(Rbac, Resolver, new CommercialPhysicalEffectRegistry(RealEffects()), Reg2());
 
     private Hasm.Infrastructure.Identity.UserRecord reader = null!;
     private int holders;
@@ -59,7 +60,7 @@ public class CommercialReconciliationTests : ExecutionGatesBase
     }
 
     /// <summary>The non-zero checks of the report as "section/check=count".</summary>
-    private static string[] Nonzero(CommercialReconciliationReport r) => [.. r.Sections.SelectMany(s => s.Findings.Where(f => f.Count > 0).Select(f => $"{s.Name}/{f.Check}={f.Count}"))];
+    private static string[] Nonzero(CommercialReconciliationReport r) => [.. r.Sections.Where(s => s.Name != CommercialReconciliationSections.CommercialAccounting).SelectMany(s => s.Findings.Where(f => f.Count > 0).Select(f => $"{s.Name}/{f.Check}={f.Count}"))];   // the derived commercial accounting section has its own tests (CommercialAccountingPendingTests)
 
     private static string Flatten(CommercialReconciliationReport r) =>
         string.Join("|", r.Sections.Select(s => $"{s.Name}:{s.Implemented}:{s.UnavailableReason}:" + string.Join(",", s.Findings.Select(f => $"{f.Check}={f.Count}[{string.Join(";", f.Sample)}]"))));
@@ -141,7 +142,7 @@ public class CommercialReconciliationTests : ExecutionGatesBase
     }
 
     [PostgresFact]
-    public async Task A_consistent_company_reports_nothing_in_the_implemented_sections_but_is_never_complete_or_clean_while_the_accounting_section_is_not_built_and_the_report_writes_nothing()
+    public async Task A_consistent_company_reports_nothing_in_the_physical_and_valuation_sections_the_accounting_section_is_derived_and_not_clean_while_documents_are_unmapped_and_the_report_writes_nothing()
     {
         await Setup2(stocked: 0m); await Seed(100m, 1000m);
         var empty = await Report();
@@ -164,10 +165,13 @@ public class CommercialReconciliationTests : ExecutionGatesBase
         Assert.Equal([CommercialReconciliationSections.StockValuation, CommercialReconciliationSections.PhysicalTrack, CommercialReconciliationSections.CommercialAccounting], report.Sections.Select(s => s.Name));
         Assert.Equal(PhysicalTrackChecks.All, report.Sections[1].Findings.Select(f => f.Check));
         var accounting = report.Sections[2];
-        Assert.False(accounting.Implemented);
-        Assert.Equal(CommercialReconciliationSections.UnavailableReason, accounting.UnavailableReason);
-        Assert.False(report.Complete);
-        Assert.False(report.Clean);   // fail-closed: an incomplete report can never evidence "empty reconciliation reports" (G7 AG-5)
+        Assert.True(accounting.Implemented);   // S4b: derived from the documents and the effective mapping, never stored
+        Assert.Null(accounting.UnavailableReason);
+        Assert.Equal(CommercialAccountingPendingReasons.All, accounting.Findings.Select(f => f.Check));
+        Assert.True(report.Complete);
+        // no mapping exists: the three approved executing documents (two invoices, one delivery) are pending, so the report is complete but NOT clean (the evidence of AG-5 itself is S4c)
+        Assert.Equal(3L, accounting.Findings.Single(f => f.Check == CommercialAccountingPendingReasons.ConfigurationMissing).Count);
+        Assert.False(report.Clean);
         Assert.NotEqual(Guid.Empty, direct.Id); Assert.NotEqual(Guid.Empty, delivery.Id);
         Assert.Equal(Flatten(report), Flatten(await Report()));   // deterministic
     }
@@ -233,7 +237,7 @@ public class CommercialReconciliationTests : ExecutionGatesBase
         try
         {
             await Tamper(CL.Table, $"{CL.Quantity} = 5", lineWhere, $"{CL.Quantity} = 2");
-            var delivery = Ok(await new CommercialReconciliationService(Rbac, Resolver, new CommercialPhysicalEffectRegistry([RealEffects()[0]])).ReportAsync(reader.Id, Company.Id, AsOf));
+            var delivery = Ok(await new CommercialReconciliationService(Rbac, Resolver, new CommercialPhysicalEffectRegistry([RealEffects()[0]]), Reg2()).ReportAsync(reader.Id, Company.Id, AsOf));
             Assert.Empty(Nonzero(delivery));
             Assert.Equal(["physical_track/executing_line_not_executed=1"], Nonzero(await Report()));
         }

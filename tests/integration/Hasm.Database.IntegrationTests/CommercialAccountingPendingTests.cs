@@ -1,0 +1,243 @@
+using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.Commercial;
+using Hasm.Infrastructure.CommercialAccounting;
+using Hasm.Infrastructure.CompanyConfiguration;
+using Hasm.Infrastructure.Ledger;
+using Npgsql;
+using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
+using FP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalPeriod;
+using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
+using Ver = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialAccountingVersion;
+using VL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialAccountingVersionLine;
+
+namespace Hasm.Database.IntegrationTests;
+
+/// <summary>
+/// Phase 3.13 slice S4b (D-326, no migration, nothing posts): the DERIVED pending state of the commercial accounting track, its reason codes, the pending close probe and the S4-R1 section built on the same query. Real company database on the disposable
+/// cluster. The mapping is approved through the real S4a service; the journal under the event key is created through the real journal service; tampering uses direct SQL as the owner with the user triggers switched off for one statement,
+/// then restores the row. Invoice type = role 1 (direct mode executes), delivery type = role 2, order = role 0.
+/// </summary>
+public class CommercialAccountingPendingTests : ExecutionGatesBase
+{
+    private CommercialAccountingService Svc = null!;
+    private Guid Revenue, Receivable, Unbilled;
+    private Hasm.Infrastructure.Identity.UserRecord? poster;
+    private readonly List<(string Table, string Set, string Where)> pending = [];
+
+    private async Task Prepare()
+    {
+        await Setup2();
+        Svc = new CommercialAccountingService(Resolver, AuditedTx, Reg2(), Clock);
+        var chart = new ChartOfAccountsService(Resolver, AuditedTx, new AccountUsageGuard(), new FinancialHistoryGuard(), Clock);
+        Guid Make(string code, string type) { var r = chart.CreateAsync(Admin.Id, Company.Id, new AccountInput(code, null, "حساب", "Account " + code, type, null, false, null, null)).GetAwaiter().GetResult(); Assert.True(r.IsOk, r.Code); return r.Value!.Id; }
+        Revenue = Make("4101", "revenue"); Receivable = Make("1201", "asset"); Unbilled = Make("1202", "asset");
+    }
+
+    /// <summary>Invoice-based (1) or delivery-based (2) net line WITHOUT tax recognition (the only tax policy S4a accepts); delivery-based needs the unbilled-receivable account.</summary>
+    private MappingLineInput Line(string type, int trigger) => new(type, trigger, 0, 2, Revenue, Receivable, trigger == 2 ? Unbilled : null, null, null, null);
+
+    private async Task<MappingVersionView> Approve(params MappingLineInput[] lines)
+    {
+        var draft = Ok(await Svc.CreateDraftAsync(Admin.Id, Company.Id, new MappingDraftInput("s4b", lines)));
+        var submitted = Ok(await Svc.SubmitAsync(Admin.Id, Company.Id, draft.Id, draft.Revision));
+        return Ok(await Svc.ApproveAsync(Approver.Id, Company.Id, submitted.Id, submitted.Revision));
+    }
+
+    private async Task<IReadOnlyList<ReconciliationFinding>> Findings()
+    {
+        await using var conn = await Resolver.OpenAsync(Company.Id);
+        await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
+        await using (var ro = new NpgsqlCommand("SET TRANSACTION READ ONLY", conn, tx)) await ro.ExecuteNonQueryAsync();
+        var r = await CommercialAccountingPending.ReportAsync(conn, tx, Reg2(), default);
+        await tx.RollbackAsync();
+        return r;
+    }
+
+    private async Task<string[]> Nonzero() => [.. (await Findings()).Where(f => f.Count > 0).Select(f => $"{f.Check}={f.Count}")];
+
+    private async Task<bool> Probe(DateOnly start, DateOnly end)
+    {
+        await using var conn = await Resolver.OpenAsync(Company.Id);
+        await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
+        await using (var ro = new NpgsqlCommand("SET TRANSACTION READ ONLY", conn, tx)) await ro.ExecuteNonQueryAsync();
+        var blocked = await new CommercialAccountingPendingCloseProbe(Reg2()).HasBlockersAsync(Company.Id, new FiscalPeriodView(Guid.NewGuid(), Guid.NewGuid(), 6, start, end, FiscalPeriodState.Open, null, 1), conn, tx, default);
+        await tx.RollbackAsync();
+        return blocked;
+    }
+
+    private async Task Tamper(string table, string set, string where, string restoreSet)
+    {
+        await Sql($"ALTER TABLE {table} DISABLE TRIGGER USER; UPDATE {table} SET {set} WHERE {where}; ALTER TABLE {table} ENABLE TRIGGER USER");
+        pending.Add((table, restoreSet, where));
+    }
+
+    private async Task Restore()
+    {
+        foreach (var (table, set, where) in pending) await Sql($"ALTER TABLE {table} DISABLE TRIGGER USER; UPDATE {table} SET {set} WHERE {where}; ALTER TABLE {table} ENABLE TRIGGER USER");
+        pending.Clear();
+    }
+
+    private async Task<string> Row(string table, string idColumn, Guid id, string column) => (await Sql<string>($"SELECT {column}::text FROM {table} WHERE {idColumn} = '{id}'"))!;
+
+    /// <summary>The automatic journal under the event key of the document (a balanced entry between two chart accounts); it stays a draft until posted.</summary>
+    private async Task<Guid> KeyJournal(Guid document)
+    {
+        var line = (Guid account, bool debit) => new JournalLineInput(account, null, "jod", debit ? 5m : null, debit ? null : 5m, Branch, null, null, null);
+        var entry = new JournalInput(Day, "s4b", Branch, [line(Receivable, true), line(Revenue, false)], null);
+        return Ok(await Journal.CreateAutomaticAsync(Admin.Id, Company.Id, new AutomaticJournalInput(CommercialAccountingEventKey.Of(document, CommercialAccountingEventKey.Revenue), entry), false)).Header.Id;
+    }
+
+    private async Task Post(Guid journal)
+    {
+        poster ??= (await Member([PermissionCatalog.Codes.JournalView, PermissionCatalog.Codes.JournalPost], ScopeKind.Company, null)).User;
+        var d = (await Journal.GetAsync(Company.Id, journal))!;
+        var submitted = Ok(await Journal.SubmitAsync(Admin.Id, Company.Id, journal, d.Header.Revision));
+        Assert.Equal(JournalStatus.Posted, Ok(await Journal.PostAsync(poster.Id, Company.Id, journal, submitted.Header.Revision, false)).Header.Status);
+    }
+
+    private async Task<string> Footprint2() => string.Join("|", await Footprint(), await Sql<long>($"SELECT count(*) FROM {JE.Table}"));
+
+    [PostgresFact]
+    public async Task The_pending_state_follows_the_effective_mapping_its_triggers_and_the_document_status_and_the_report_writes_nothing()
+    {
+        await Prepare();
+        Assert.Equal(CommercialAccountingPendingReasons.All, (await Findings()).Select(f => f.Check));
+        Assert.Empty(await Nonzero());   // nothing approved: nothing pending
+        var invoice = await ApprovedOf(InvoiceType, 1, Item, Unit, 2m);
+        var delivery = await ApprovedOf(DeliveryType, 2, Item, Unit, 3m);
+        await ApprovedOrder(1m);                                        // role 0: never an accounting event
+        var draft = await Submitted(InvoiceType, 1, 1m);               // submitted, not approved: no event yet
+        Assert.NotEqual(Guid.Empty, draft.Id);
+        // no approved mapping: nothing may be guessed, both executing documents are pending (design row 7)
+        var before = await Footprint2();
+        Assert.Equal(["accounting_configuration_missing=2"], await Nonzero());
+        var missing = (await Findings()).Single(f => f.Check == CommercialAccountingPendingReasons.ConfigurationMissing);
+        Assert.Equal(new[] { invoice.Id, delivery.Id }.Order(), missing.Sample);
+        Assert.Equal(before, await Footprint2());   // not one document, journal, number, audit or stock row was written
+
+        // V1: invoice-based revenue for the invoice, delivery-based for the delivery: the required events exist and have no journal yet
+        Assert.Equal(1, (await Approve(Line(InvoiceType, 1), Line(DeliveryType, 2))).Version);
+        Assert.Equal(["accounting_effect_missing=2"], await Nonzero());
+        // V2 is the EFFECTIVE version (the highest): it maps the invoice only, so the delivery has no line
+        Assert.Equal(2, (await Approve(Line(InvoiceType, 1))).Version);
+        Assert.Equal(["accounting_configuration_missing=1", "accounting_effect_missing=1"], (await Nonzero()).Order());
+        Assert.Equal([delivery.Id], (await Findings()).Single(f => f.Check == CommercialAccountingPendingReasons.ConfigurationMissing).Sample);
+        // V3: the triggers do not match the role (revenue at delivery approval for the invoice type, at invoice approval for the delivery type): the approval of the document is NOT the declared trigger, so it requires nothing
+        Assert.Equal(3, (await Approve(Line(InvoiceType, 2), Line(DeliveryType, 1))).Version);
+        Assert.Empty(await Nonzero());
+        // tampering with the STORED trigger of the effective version (triggers off, then restored) changes the derived state and the restore returns it
+        try
+        {
+            await Tamper(VL.Table, $"{VL.RevenueTrigger} = 1, {VL.UnbilledReceivableAccountId} = NULL", $"{VL.DocType} = '{InvoiceType}' AND {VL.VersionId} = (SELECT {Ver.Id} FROM {Ver.Table} ORDER BY {Ver.Version} DESC LIMIT 1)", $"{VL.RevenueTrigger} = 2, {VL.UnbilledReceivableAccountId} = '{Unbilled}'");
+            Assert.Equal(["accounting_effect_missing=1"], await Nonzero());
+        }
+        finally { await Restore(); }
+        Assert.Empty(await Nonzero());
+    }
+
+    [PostgresFact]
+    public async Task The_journal_under_the_event_key_decides_posted_pending_or_failed_and_a_tampered_journal_is_reported_then_restored()
+    {
+        await Prepare();
+        var invoice = await ApprovedOf(InvoiceType, 1, Item, Unit, 2m);
+        var delivery = await ApprovedOf(DeliveryType, 2, Item, Unit, 3m);
+        await Approve(Line(InvoiceType, 1), Line(DeliveryType, 2));
+        Assert.Equal(["accounting_effect_missing=2"], await Nonzero());
+        // a journal under ANOTHER key (the stock posting journals of the two approvals are drafts too) is never the event's journal
+        var journal = await KeyJournal(invoice.Id);
+        Assert.Equal(["accounting_effect_missing=1", "accounting_effect_pending=1"], (await Nonzero()).Order());   // a draft journal: not posted, never labelled posted (D-216)
+        var before = await Footprint2();
+        Assert.Equal([invoice.Id], (await Findings()).Single(f => f.Check == CommercialAccountingPendingReasons.EffectPending).Sample);
+        Assert.Equal(before, await Footprint2());
+        await Post(journal);
+        Assert.Equal(["accounting_effect_missing=1"], await Nonzero());   // posted: the event is done and the invoice leaves the list
+        Assert.Equal([delivery.Id], (await Findings()).Single(f => f.Check == CommercialAccountingPendingReasons.EffectMissing).Sample);
+
+        var where = $"{JE.Id} = '{journal}'";
+        var restore = $"{JE.Status} = 4, {JE.Number} = '{await Row(JE.Table, JE.Id, journal, JE.Number)}', {JE.PostedBy} = '{await Row(JE.Table, JE.Id, journal, JE.PostedBy)}', " +
+            $"{JE.PostedAt} = '{await Row(JE.Table, JE.Id, journal, JE.PostedAt)}', {JE.Period} = '{await Row(JE.Table, JE.Id, journal, JE.Period)}'";
+        string Unposted(int status) => $"{JE.Status} = {status}, {JE.Number} = NULL, {JE.PostedBy} = NULL, {JE.PostedAt} = NULL, {JE.Period} = NULL";
+        async Task Case(string set, string restoreSet, params string[] expected)
+        {
+            try
+            {
+                await Tamper(JE.Table, set, where, restoreSet);
+                Assert.Equal(expected.Order(), (await Nonzero()).Order());
+            }
+            finally { await Restore(); }
+            Assert.Equal(["accounting_effect_missing=1"], await Nonzero());
+        }
+        foreach (var status in new[] { 1, 2, 3 }) await Case(Unposted(status), restore, "accounting_effect_missing=1", "accounting_effect_pending=1");
+        await Case($"{JE.Status} = 5", $"{JE.Status} = 4", "accounting_effect_missing=1", "accounting_effect_failed=1");   // reversed (posted fields kept)
+        await Case(Unposted(6), restore, "accounting_effect_missing=1", "accounting_effect_failed=1");                   // cancelled
+        // the same journal tampered to cancelled, then a NEW live journal under the same key (a cancelled one never blocks the key): the live one decides.
+        // (the cancelled journal is deliberately NOT restored: two non-cancelled journals under one key are refused by the unique source key, so the end state is the real one)
+        await Sql($"ALTER TABLE {JE.Table} DISABLE TRIGGER USER; UPDATE {JE.Table} SET {Unposted(6)} WHERE {where}; ALTER TABLE {JE.Table} ENABLE TRIGGER USER");
+        var second = await KeyJournal(invoice.Id);
+        Assert.NotEqual(journal, second);
+        Assert.Equal(["accounting_effect_missing=1", "accounting_effect_pending=1"], (await Nonzero()).Order());
+        await Post(second);
+        Assert.Equal(["accounting_effect_missing=1"], await Nonzero());   // posted beside a cancelled one: done
+    }
+
+    [PostgresFact]
+    public async Task The_period_decides_closed_or_missing_and_the_close_probe_blocks_a_period_by_document_date_with_the_same_items_as_the_report()
+    {
+        await Prepare();
+        var invoice = await ApprovedOf(InvoiceType, 1, Item, Unit, 2m);
+        var delivery = await ApprovedOf(DeliveryType, 2, Item, Unit, 3m);
+        var start = await Sql<DateOnly>($"SELECT {FP.StartDate} FROM {FP.Table} WHERE DATE '{Day:yyyy-MM-dd}' BETWEEN {FP.StartDate} AND {FP.EndDate}");
+        var end = await Sql<DateOnly>($"SELECT {FP.EndDate} FROM {FP.Table} WHERE DATE '{Day:yyyy-MM-dd}' BETWEEN {FP.StartDate} AND {FP.EndDate}");
+        Assert.True(start <= Day && Day <= end);
+        // no approved mapping: every document is pending, so the period holding their date cannot close; another period can
+        Assert.True(await Probe(start, end));
+        Assert.False(await Probe(end.AddDays(1), end.AddDays(31)));
+        Assert.False(await Probe(start.AddDays(-31), start.AddDays(-1)));
+        await Approve(Line(InvoiceType, 1), Line(DeliveryType, 2));
+        Assert.Equal(["accounting_effect_missing=2"], await Nonzero());
+        Assert.True(await Probe(start, end));   // any reason blocks, not only a missing mapping
+        // the boundaries: a document dated on the first day or on the last day is inside, the day outside is not
+        var inv = $"{CD.Id} = '{invoice.Id}'"; var del = $"{CD.Id} = '{delivery.Id}'";
+        try
+        {
+            await Tamper(CD.Table, $"{CD.DocumentDate} = DATE '{start:yyyy-MM-dd}'", inv, $"{CD.DocumentDate} = DATE '{Day:yyyy-MM-dd}'");
+            await Tamper(CD.Table, $"{CD.DocumentDate} = DATE '{end:yyyy-MM-dd}'", del, $"{CD.DocumentDate} = DATE '{Day:yyyy-MM-dd}'");
+            Assert.True(await Probe(start, end));
+            Assert.True(await Probe(start, start));
+            Assert.True(await Probe(end, end));
+            Assert.False(await Probe(start.AddDays(1), end.AddDays(-1)));
+            Assert.False(await Probe(start.AddDays(-31), start.AddDays(-1)));
+            Assert.False(await Probe(end.AddDays(1), end.AddDays(31)));
+        }
+        finally { await Restore(); }
+        // the period of the documents is Final Closed (never posted into): their events can never be effected there
+        var period = $"{FP.StartDate} <= DATE '{Day:yyyy-MM-dd}' AND {FP.EndDate} >= DATE '{Day:yyyy-MM-dd}'";
+        try
+        {
+            await Tamper(FP.Table, $"{FP.Status} = 3, {FP.FinalClosedBy} = '{Admin.Id}', {FP.StatusChangedAtUtc} = now(), {FP.StatusChangedBy} = '{Admin.Id}'", period, $"{FP.Status} = 1, {FP.FinalClosedBy} = NULL");
+            Assert.Equal(["accounting_period_closed=2"], await Nonzero());
+        }
+        finally { await Restore(); }
+        Assert.Equal(["accounting_effect_missing=2"], await Nonzero());
+        // a Soft Closed period is not Final Closed: the event can still be effected by an authorized poster
+        try
+        {
+            await Tamper(FP.Table, $"{FP.Status} = 2, {FP.StatusChangedAtUtc} = now(), {FP.StatusChangedBy} = '{Admin.Id}'", period, $"{FP.Status} = 1");
+            Assert.Equal(["accounting_effect_missing=2"], await Nonzero());
+        }
+        finally { await Restore(); }
+        // a document date inside no fiscal period
+        try
+        {
+            await Tamper(CD.Table, $"{CD.DocumentDate} = DATE '2031-01-15'", del, $"{CD.DocumentDate} = DATE '{Day:yyyy-MM-dd}'");
+            Assert.Equal(["accounting_effect_missing=1", "accounting_period_missing=1"], (await Nonzero()).Order());
+        }
+        finally { await Restore(); }
+        // the posted journal makes the invoice leave the list, the delivery still blocks until its own event is posted
+        await Post(await KeyJournal(invoice.Id));
+        Assert.True(await Probe(start, end));
+        await Post(await KeyJournal(delivery.Id));
+        Assert.Empty(await Nonzero());
+        Assert.False(await Probe(start, end));   // every required event is posted: the period can close
+    }
+}
