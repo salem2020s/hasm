@@ -113,6 +113,8 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
         return a.IsOk ? await documents.UpdateAsync(user, company, id, revision, input, ct) : a;
     }
 
+    private static bool StoresSources(CommercialDocumentView d) => d.Lines.Any(l => l.Sources is { Count: > 0 });
+
     private static bool HasSources(CommercialDocumentInput? input) => input?.Lines?.Any(l => l?.Sources is { Count: > 0 }) == true;
 
     /// <summary>
@@ -125,6 +127,7 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
     public async Task<ConfigResult<CommercialDocumentView>> SubmitAsync(Guid user, Guid company, Guid id, long? revision, CancellationToken ct = default)
     {
         var a = await Authorized(user, company, id, PermissionCatalog.Codes.CommercialSubmit, ct);
+        if (a.IsOk && StoresSources(a.Value!) && !await MaySeeSourcesAsync(user, company, a.Value!.BranchId, PurchaseDocumentTypes.IsPurchaseType(a.Value.DocType), ct)) return Denied<CommercialDocumentView>();   // the re-validation answers about the sources (PR 340 review L-3)
         return a.IsOk ? await documents.SubmitAsync(user, company, id, revision, ct) : a;
     }
 
@@ -144,6 +147,7 @@ public sealed class CommercialDocumentManagementService(AccessService access, Co
     {
         var a = await Authorized(user, company, id, PermissionCatalog.Codes.CommercialApprove, ct);
         if (!a.IsOk) return a;
+        if (StoresSources(a.Value!) && !await MaySeeSourcesAsync(user, company, a.Value!.BranchId, PurchaseDocumentTypes.IsPurchaseType(a.Value.DocType), ct)) return Denied<CommercialDocumentView>();   // the approval re-validation answers about the sources (PR 340 review L-3)
         // a policy stage bound to a role takes decisions only from holders of that role FOR THE DOCUMENT'S BRANCH: the roles are read from the authorization store on this very call (S5a)
         var roles = StageRolesOnBranch(await access.GetEffectivePermissionsAsync(user, company, ct), a.Value!.BranchId);
         return await documents.ApproveAsync(user, company, id, revision, ct, roles);

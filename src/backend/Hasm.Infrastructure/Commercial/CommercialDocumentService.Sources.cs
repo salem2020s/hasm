@@ -65,7 +65,7 @@ public sealed partial class CommercialDocumentService
 
     /// <summary>
     /// Validates every source of the draft against the approved source documents (stable codes, field = <c>lines[n].sources[m].&lt;field&gt;</c>) and returns the rows to store. Order of the checks per source: document found in the SAME branch
-    /// (<c>source_not_found</c>, another branch looks the same), <c>source_not_approved</c>, <c>source_party_mismatch</c>, <c>source_currency_mismatch</c>, <c>link_not_allowed</c> (the (source type, target type, kind) pair is not registered),
+    /// (<c>source_not_found</c>, another branch looks the same), <c>link_not_allowed</c> (the (source type, target type, kind) pair is not registered; first, so that nothing else about a source that may never be linked is answered), <c>source_line_not_found</c>, <c>source_not_approved</c>, <c>source_party_mismatch</c>, <c>source_currency_mismatch</c>,
     /// <c>link_item_mismatch</c>, <c>link_unit_mismatch</c> (H-1), <c>exceeds_line_quantity</c>, then, when at least one of the two documents has a role other than 0 (the same inertness as the database guards): <c>link_between_executing_documents</c>
     /// (M1), <c>invoice_source_must_be_executing</c> (M-2), <c>return_source_not_executing</c> (H-2), and the advisory sums <c>quantity_already_executed</c> (G3 for an order line, G4 for an executing line, including the other sources of this
     /// same draft). All reads are plain (no lock, no reservation).
@@ -103,11 +103,12 @@ public sealed partial class CommercialDocumentService
                 var s = target.Sources[m];
                 var kind = (short)s.Kind;
                 if (!docs.TryGetValue(s.DocumentId, out var src) || src.BranchId != branchId) { errors.Add(new FieldError(SourceField(n, m, "documentId"), "source_not_found")); continue; }
+                // the pair is judged FIRST (PR 340 review L-3): a draft naming a source of a type that may never be linked to it (a purchase document named by a non-purchase draft) learns nothing of the source's line, status, party or currency
+                if (!types.IsLinkAllowed(src.DocType, docType, s.Kind)) { errors.Add(new FieldError(SourceField(n, m, "kind"), "link_not_allowed")); continue; }
                 if (!lines.TryGetValue((src.Id, s.LineNo), out var line)) { errors.Add(new FieldError(SourceField(n, m, "lineNo"), "source_line_not_found")); continue; }
                 if (src.Status != CommercialStatus.Approved) { errors.Add(new FieldError(SourceField(n, m, "documentId"), "source_not_approved")); continue; }
                 if (src.PartyId != partyId) { errors.Add(new FieldError(SourceField(n, m, "documentId"), "source_party_mismatch")); continue; }
                 if (!string.Equals(src.Currency, currency, StringComparison.OrdinalIgnoreCase)) { errors.Add(new FieldError(SourceField(n, m, "documentId"), "source_currency_mismatch")); continue; }
-                if (!types.IsLinkAllowed(src.DocType, docType, s.Kind)) { errors.Add(new FieldError(SourceField(n, m, "kind"), "link_not_allowed")); continue; }
                 if (line.ItemId != target.ItemId) { errors.Add(new FieldError(SourceField(n, m, "lineNo"), "link_item_mismatch")); continue; }
                 if (line.UnitId != target.UnitId) { errors.Add(new FieldError(SourceField(n, m, "lineNo"), "link_unit_mismatch")); continue; }
                 perKind[kind] = perKind.GetValueOrDefault(kind) + s.Quantity;
