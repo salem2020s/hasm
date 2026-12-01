@@ -556,9 +556,9 @@ public class FiscalServiceTests : FiscalTestBase
     {
         await PrepareFiscal();
         var p = (await NewYear("FY2026", 2026)).Periods[0];
-        Assert.Equal(4, Calendar().UnimplementedCloseChecks.Count);                                                                 // nothing is verified yet: never presented as safe
+        Assert.Equal(5, Calendar().UnimplementedCloseChecks.Count);                                                                 // nothing is verified yet: never presented as safe
         var blocking = new PeriodCloseGuard([new BlockingProbe("pending_accounting_postings", true)]);
-        Assert.Equal(3, Calendar(blocking).UnimplementedCloseChecks.Count);
+        Assert.Equal(4, Calendar(blocking).UnimplementedCloseChecks.Count);
         var refused = await Calendar(blocking).SoftCloseAsync(Admin.Id, Company.Id, p.Id, 1);
         Assert.Equal("period_close_blocked", refused.Code);
         Assert.Equal(FiscalPeriodState.Open, (await Calendar().FindPeriodAsync(Company.Id, new DateOnly(2026, 1, 5)))!.State);

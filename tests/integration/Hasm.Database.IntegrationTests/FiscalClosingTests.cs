@@ -19,7 +19,7 @@ public abstract class FiscalClosingTestBase : LedgerReportTestBase
     protected AccountView Equity = null!;
     protected FiscalYearView Year27 = null!;
 
-    protected static PeriodCloseGuard RealGuard() => new([new PendingJournalPeriodCloseProbe(), new PendingAdjustmentsPeriodCloseProbe(), new YearEndClosingPeriodCloseProbe(), new ModuleAbsentPeriodCloseProbe("inventory_valuation_differences")]);
+    protected static PeriodCloseGuard RealGuard() => new([new PendingJournalPeriodCloseProbe(), new PendingAdjustmentsPeriodCloseProbe(), new YearEndClosingPeriodCloseProbe(), new ModuleAbsentPeriodCloseProbe("inventory_valuation_differences"), new Hasm.Infrastructure.CommercialAccounting.CommercialAccountingPendingCloseProbe(new Hasm.Infrastructure.Commercial.CommercialDocumentTypeRegistry([]))]);
 
     /// <summary>Year 2026 with: Main sales 1000, Main expense 300, second-branch sales 200 (profit 900: Main 700, B2 200); the equity account is configured; year 2027 exists.</summary>
     protected async Task PrepareClosing(bool configure = true, bool nextYear = true, bool ledger = true)
