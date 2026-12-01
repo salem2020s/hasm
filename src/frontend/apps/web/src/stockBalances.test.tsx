@@ -1,4 +1,4 @@
-import type { StockBalancePage, StockBalanceRow, StockLedgerPage, StockReconciliation, StockWarehouseRef } from "@hasm/api-client";
+import type { StockBalancePage, StockBalanceRow, StockLedgerPage, StockMovementPage, StockReconciliation, StockWarehouseRef } from "@hasm/api-client";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,12 +26,20 @@ const ledger: StockLedgerPage = {
 };
 const rec = (difference: number): StockReconciliation => ({ asOf: "2026-03-31", costingValue: 120, ledgerValue: 120 - difference, difference, accounts: [{ accountId: "a1", code: "1301", nameAr: "المخزون", nameEn: "Inventory", ledgerBalance: 120 - difference }] });
 
+const amounts = { openingQuantity: 10, openingValue: 100, inQuantity: 10, inValue: 150, outQuantity: 12, outValue: 130, closingQuantity: 8, closingValue: 120 };
+const movement: StockMovementPage = {
+  from: "2026-03-01", to: "2026-03-31", total: 1, totals: amounts,
+  rows: [{ itemId: "i1", itemCode: "APPLE", itemNameAr: "تفاح", itemNameEn: "Apple", groupId: "g1", groupCode: "FRUIT", warehouseId: "w1", warehouseCode: "W1", warehouseNameAr: "المستودع الأول", warehouseNameEn: "First", baseUnitCode: "PCS", amounts }],
+  groups: [{ groupId: "g1", code: "FRUIT", nameAr: "فواكه", nameEn: "Fruit", totals: amounts }],
+};
+
 function setup(over: Record<string, unknown> = {}) {
   const client = signedIn({
     listStockBalanceWarehouses: vi.fn().mockResolvedValue({ warehouses: [w1] }),
     listStockBalances: vi.fn().mockResolvedValue(page()),
     searchStockBalanceItems: vi.fn().mockResolvedValue({ items: [] }),
     getStockLedger: vi.fn().mockResolvedValue(ledger),
+    getStockMovement: vi.fn().mockResolvedValue(movement),
     getStockReconciliation: vi.fn().mockResolvedValue(rec(0)),
     ...over,
   }, PERMS);
@@ -70,6 +78,36 @@ describe("stock balances", () => {
     await userEvent.click(screen.getByRole("button", { name: "تنفيذ المطابقة" }));
     await waitFor(() => expect(screen.getByTestId("rec-verdict")).toHaveTextContent("يوجد فرق"));
     expect(screen.getByTestId("rec-difference")).toHaveTextContent("5");
+  });
+});
+
+describe("inventory movement report (Phase 3.8E slice 1)", () => {
+  it("runs the report for an inclusive range, shows opening, incoming, outgoing and closing with the grand total and group subtotals, and drills down to the item ledger of the same range", async () => {
+    const client = setup();
+    await go("#/inventory/stock-balances");
+    await userEvent.click(await screen.findByRole("tab", { name: catalog.ar["stockbal.tab.movement"]! }));
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.from"]!, { selector: "#mv-from" }), { target: { value: "2026-03-01" } });
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.to"]!, { selector: "#mv-to" }), { target: { value: "2026-03-31" } });
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["stockbal.mv.run"]! }));
+    await waitFor(() => expect(client.getStockMovement).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-03-01", to: "2026-03-31", includeZero: false, offset: 0, limit: 25 })));
+    const r = await screen.findByTestId("mv-APPLE-W1");
+    expect(r).toHaveTextContent("10 PCS"); expect(r).toHaveTextContent("150"); expect(r).toHaveTextContent("12 PCS"); expect(r).toHaveTextContent("8 PCS"); expect(r).toHaveTextContent("120");
+    expect(screen.getByTestId("mv-total")).toHaveTextContent("120");
+    expect(screen.getByTestId("mv-group-FRUIT")).toHaveTextContent("8 / 120");
+    await userEvent.click(within(r).getByRole("button", { name: catalog.ar["stockbal.open_ledger"]! }));
+    await waitFor(() => expect(client.getStockLedger).toHaveBeenCalledWith(expect.objectContaining({ itemId: "i1", warehouseId: "w1", from: "2026-03-01", to: "2026-03-31" })));
+    expect(await screen.findByTestId("ledger-row-1")).toBeInTheDocument();
+  });
+
+  it("never queries the server for an inverted range and says why; a server refusal is shown, not hidden", async () => {
+    const client = setup();
+    await go("#/inventory/stock-balances");
+    await userEvent.click(await screen.findByRole("tab", { name: catalog.ar["stockbal.tab.movement"]! }));
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.from"]!, { selector: "#mv-from" }), { target: { value: "2026-03-31" } });
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.to"]!, { selector: "#mv-to" }), { target: { value: "2026-03-01" } });
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["stockbal.mv.run"]! }));
+    expect(await screen.findByTestId("mv-error")).toHaveTextContent(catalog.ar["stockbal.mv.range_invalid"]!);
+    expect(client.getStockMovement).not.toHaveBeenCalled();
   });
 });
 

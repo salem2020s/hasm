@@ -16,7 +16,9 @@ export const stockbalAr: Record<string, string> = {
   "stockbal.rec_hint": "يقارن قيمة المخزون من سجل التكلفة برصيد حسابات المخزون في الأستاذ العام حتى التاريخ المحدد.", "stockbal.run_reconciliation": "تنفيذ المطابقة",
   "stockbal.costing_value": "قيمة المخزون (سجل التكلفة)", "stockbal.ledger_value": "رصيد الأستاذ العام", "stockbal.difference": "الفرق", "stockbal.account": "الحساب",
   "stockbal.rec_ok": "لا فرق: المخزون مطابق للأستاذ العام.", "stockbal.rec_difference": "يوجد فرق بين سجل التكلفة والأستاذ العام.",
-
+  "stockbal.tab.movement": "حركة المخزون", "stockbal.mv.hint": "الرصيد الافتتاحي + الوارد - الصادر = الرصيد الختامي لكل مادة ومستودع في المدة المحددة (التاريخان شاملان). يُحتسب بتاريخ الحركة الفعلي لا بمخزون اليوم.",
+  "stockbal.mv.run": "عرض التقرير", "stockbal.mv.include_zero": "إظهار الصفوف الصفرية", "stockbal.mv.none": "لا توجد حركة في هذه المدة.", "stockbal.mv.grand_total": "الإجمالي", "stockbal.mv.group_subtotals": "المجاميع الفرعية حسب مجموعة المواد (كمية / قيمة)", "stockbal.mv.group": "المجموعة",
+  "stockbal.mv.range_invalid": "حدّد تاريخ بداية ونهاية صالحين، على ألا يسبق تاريخ النهاية تاريخ البداية.", "stockbal.error.validation_failed": "المدخلات غير صالحة؛ راجع المدة الزمنية والمرشحات.",
 };
 export const stockbalEn: Record<string, string> = {
   "nav.stock_balances": "Stock balances",
@@ -35,5 +37,7 @@ export const stockbalEn: Record<string, string> = {
   "stockbal.rec_hint": "Compares the stock value of the costing ledger with the balance of the inventory accounts in the General Ledger up to the chosen date.", "stockbal.run_reconciliation": "Run reconciliation",
   "stockbal.costing_value": "Stock value (costing ledger)", "stockbal.ledger_value": "General Ledger balance", "stockbal.difference": "Difference", "stockbal.account": "Account",
   "stockbal.rec_ok": "No difference: the stock agrees with the General Ledger.", "stockbal.rec_difference": "There is a difference between the costing ledger and the General Ledger.",
-
+  "stockbal.tab.movement": "Movement", "stockbal.mv.hint": "Opening + incoming - outgoing = closing per item and warehouse for the chosen range (both dates inclusive). Calculated by the effective date of each movement, never today's stock.",
+  "stockbal.mv.run": "Show report", "stockbal.mv.include_zero": "Show zero rows", "stockbal.mv.none": "No movement in this range.", "stockbal.mv.grand_total": "Total", "stockbal.mv.group_subtotals": "Subtotals by item group (quantity / value)", "stockbal.mv.group": "Group",
+  "stockbal.mv.range_invalid": "Enter a valid start and end date; the end date must not be before the start date.", "stockbal.error.validation_failed": "The input is not valid; check the date range and the filters.",
 };

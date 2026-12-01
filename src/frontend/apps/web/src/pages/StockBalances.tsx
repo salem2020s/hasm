@@ -1,6 +1,6 @@
-import { type StockBalanceItem, type StockBalancePage, type StockLedgerPage, type StockReconciliation, type StockWarehouseRef } from "@hasm/api-client";
+import { type StockBalanceItem, type StockBalancePage, type StockLedgerPage, type StockMovementAmounts, type StockMovementPage, type StockReconciliation, type StockWarehouseRef } from "@hasm/api-client";
 import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
 import { invName } from "./inventoryCommon";
@@ -11,6 +11,7 @@ import { invName } from "./inventoryCommon";
  * never today's stock. Tabs: balances, item ledger, reconciliation; the filters of a tab survive switching tabs.
  */
 const PAGE = 25;
+const firstOfMonthIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`; };
 /** The user's LOCAL calendar date (the UTC date is another day for part of the day). */
 const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const num = (n: number) => String(Number(n.toFixed(10)));
@@ -19,6 +20,13 @@ const wh = (w: { warehouseCode: string; warehouseNameAr: string | null; warehous
 /** Presentation-only column model of the balances table (W1-S4, D-295): item, warehouse, quantity, value (the total row sums it) and the ledger action are required; average cost and valuation method are optional. The ledger and reconciliation tables carry opening/closing/reconciling figures and are not configurable. */
 const BAL_COLUMNS: ColumnDef[] = [{ key: "item", required: true }, { key: "warehouse", required: true }, { key: "quantity", required: true }, { key: "value", required: true }, { key: "avg_cost" }, { key: "method" }];
 const BAL_COLUMN_LABEL: Record<string, string> = { item: "stock.item", warehouse: "stock.warehouse", quantity: "stockbal.quantity", value: "stockbal.value", avg_cost: "stockbal.avg_cost", method: "stockbal.method" };
+
+/** The eight figure cells of one movement row: opening, incoming, outgoing and closing as quantity then value (opening + incoming - outgoing = closing). */
+function MvCells({ a, unit }: { a: StockMovementAmounts; unit?: string }) {
+  const q = (n: number) => <td className="num"><bdi dir="ltr">{num(n)}{unit ? ` ${unit}` : ""}</bdi></td>;
+  const v = (n: number) => <td className="num"><bdi dir="ltr">{num(n)}</bdi></td>;
+  return <>{q(a.openingQuantity)}{v(a.openingValue)}{q(a.inQuantity)}{v(a.inValue)}{q(a.outQuantity)}{v(a.outValue)}{q(a.closingQuantity)}{v(a.closingValue)}</>;
+}
 
 export function StockBalancesPage() {
   const { t, locale } = useI18n();
@@ -37,6 +45,15 @@ export function StockBalancesPage() {
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<StockBalancePage | null>(null);
   const [balError, setBalError] = useState<string | null>(null);
+  // movement tab (RR-1): the report is run explicitly, so a half-typed range never queries the server
+  const [mvFrom, setMvFrom] = useState(firstOfMonthIso());
+  const [mvTo, setMvTo] = useState(todayIso());
+  const [mvWh, setMvWh] = useState("");
+  const [mvSearch, setMvSearch] = useState("");
+  const [mvZero, setMvZero] = useState(false);
+  const [mvOffset, setMvOffset] = useState(0);
+  const [mv, setMv] = useState<StockMovementPage | null>(null);
+  const [mvError, setMvError] = useState<string | null>(null);
   // ledger tab
   const [itemTerm, setItemTerm] = useState("");
   const [itemResults, setItemResults] = useState<StockBalanceItem[]>([]);
@@ -72,12 +89,21 @@ export function StockBalancesPage() {
     return () => clearTimeout(h);
   }, [itemTerm, auth.api]);
 
-  async function openLedger(itemId: string, warehouseId: string, code: string, nameAr: string | null, nameEn: string | null) {
-    setItem({ id: itemId, code, nameAr, nameEn }); setLedgerWh(warehouseId); setTab("ledger");
-    await runLedger(itemId, warehouseId);
+  const mvRangeOk = Boolean(mvFrom) && Boolean(mvTo) && mvFrom <= mvTo;
+  async function runMovement(offsetOverride = mvOffset) {
+    if (!mvRangeOk) { setMv(null); setMvError(tRef.current("stockbal.mv.range_invalid")); return; }
+    try {
+      setMv(await auth.api.getStockMovement({ from: mvFrom, to: mvTo, warehouseId: mvWh || undefined, search: mvSearch.trim() || undefined, includeZero: mvZero, offset: offsetOverride, limit: PAGE }));
+      setMvError(null);
+    } catch (e) { setMv(null); if (!auth.handleError(e)) setMvError(errorText(tRef.current, e, "stockbal.error.")); }
   }
-  async function runLedger(itemId: string, warehouseId: string) {
-    try { setLedger(await auth.api.getStockLedger({ itemId, warehouseId, from: from || undefined, to: to || undefined, limit: 200 })); setLedgerError(null); }
+  async function openLedger(itemId: string, warehouseId: string, code: string, nameAr: string | null, nameEn: string | null, range?: { from: string; to: string }) {
+    setItem({ id: itemId, code, nameAr, nameEn }); setLedgerWh(warehouseId); setTab("ledger");
+    if (range) { setFrom(range.from); setTo(range.to); }
+    await runLedger(itemId, warehouseId, range);
+  }
+  async function runLedger(itemId: string, warehouseId: string, range?: { from: string; to: string }) {
+    try { setLedger(await auth.api.getStockLedger({ itemId, warehouseId, from: (range?.from ?? from) || undefined, to: (range?.to ?? to) || undefined, limit: 200 })); setLedgerError(null); }
     catch (e) { setLedger(null); if (!auth.handleError(e)) setLedgerError(errorText(tRef.current, e, "stockbal.error.")); }
   }
   async function runRec() {
@@ -134,6 +160,77 @@ export function StockBalancesPage() {
                 <span aria-live="polite">{t("inv.items.paging", { from: String(page.total === 0 ? 0 : offset + 1), to: String(offset + page.balances.length), total: String(page.total) })}</span>
                 <button type="button" disabled={offset + PAGE >= page.total} onClick={() => setOffset(offset + PAGE)}>{t("inv.items.next")}</button>
               </div>
+            </>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "movement", label: t("stockbal.tab.movement"),
+      content: (
+        <div>
+          <p className="hint">{t("stockbal.mv.hint")}</p>
+          <div className="toolbar">
+            <Field id="mv-from" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={mvFrom} onChange={(e) => setMvFrom(e.target.value)} dir="ltr" />}</Field>
+            <Field id="mv-to" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={mvTo} onChange={(e) => setMvTo(e.target.value)} dir="ltr" />}</Field>
+            <Field id="mv-wh" label={t("stock.warehouse")}>
+              {(aria) => <select {...aria} value={mvWh} onChange={(e) => setMvWh(e.target.value)}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
+            </Field>
+            <Field id="mv-search" label={t("stockbal.search")} hint={t("stockbal.search_hint")}>{(aria) => <input {...aria} type="search" value={mvSearch} onChange={(e) => setMvSearch(e.target.value)} autoComplete="off" />}</Field>
+            <label className="check"><input type="checkbox" checked={mvZero} onChange={(e) => setMvZero(e.target.checked)} /> {t("stockbal.mv.include_zero")}</label>
+            <button type="button" className="primary" onClick={() => { setMvOffset(0); void runMovement(0); }}>{t("stockbal.mv.run")}</button>
+          </div>
+          {mvError && <Banner kind="error" testId="mv-error">{mvError}</Banner>}
+          {mv && (
+            <>
+              <div className="table-wrap">
+                <table className="data-table" data-testid="movement-table">
+                  <caption className="visually-hidden">{t("stockbal.tab.movement")}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" rowSpan={2}>{t("stock.item")}</th><th scope="col" rowSpan={2}>{t("stock.warehouse")}</th>
+                      <th scope="colgroup" colSpan={2}>{t("stockbal.opening")}</th><th scope="colgroup" colSpan={2}>{t("stockbal.in")}</th><th scope="colgroup" colSpan={2}>{t("stockbal.out")}</th><th scope="colgroup" colSpan={2}>{t("stockbal.closing")}</th><th scope="col" rowSpan={2}><span className="visually-hidden">{t("stockbal.open_ledger")}</span></th>
+                    </tr>
+                    <tr>{[0, 1, 2, 3].map((i) => <Fragment key={i}><th scope="col">{t("stockbal.quantity")}</th><th scope="col">{t("stockbal.value")}</th></Fragment>)}</tr>
+                  </thead>
+                  <tbody>
+                    {mv.rows.length === 0 && <tr><td colSpan={10}>{t("stockbal.mv.none")}</td></tr>}
+                    {mv.rows.map((r) => (
+                      <tr key={`${r.itemId}-${r.warehouseId}`} data-testid={`mv-${r.itemCode}-${r.warehouseCode}`}>
+                        <td><bdi dir="ltr">{r.itemCode}</bdi> — <bdi>{invName({ code: r.itemCode, nameAr: r.itemNameAr, nameEn: r.itemNameEn }, locale)}</bdi></td>
+                        <td><bdi>{wh(r, locale)}</bdi></td>
+                        <MvCells a={r.amounts} unit={r.baseUnitCode} />
+                        <td><button type="button" onClick={() => void openLedger(r.itemId, r.warehouseId, r.itemCode, r.itemNameAr, r.itemNameEn, { from: mv.from, to: mv.to })}>{t("stockbal.open_ledger")}</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot><tr data-testid="mv-total"><th scope="row" colSpan={2}>{t("stockbal.mv.grand_total")}</th><MvCells a={mv.totals} /><td /></tr></tfoot>
+                </table>
+              </div>
+              <div className="toolbar" data-testid="mv-paging">
+                <button type="button" disabled={mvOffset === 0} onClick={() => { const o = Math.max(0, mvOffset - PAGE); setMvOffset(o); void runMovement(o); }}>{t("inv.items.previous")}</button>
+                <span aria-live="polite">{t("inv.items.paging", { from: String(mv.total === 0 ? 0 : mvOffset + 1), to: String(mvOffset + mv.rows.length), total: String(mv.total) })}</span>
+                <button type="button" disabled={mvOffset + PAGE >= mv.total} onClick={() => { const o = mvOffset + PAGE; setMvOffset(o); void runMovement(o); }}>{t("inv.items.next")}</button>
+              </div>
+              {mv.groups.length > 0 && (
+                <div className="table-wrap">
+                  <table className="data-table" data-testid="movement-groups">
+                    <caption>{t("stockbal.mv.group_subtotals")}</caption>
+                    <thead><tr><th scope="col">{t("stockbal.mv.group")}</th><th scope="col">{t("stockbal.opening")}</th><th scope="col">{t("stockbal.in")}</th><th scope="col">{t("stockbal.out")}</th><th scope="col">{t("stockbal.closing")}</th></tr></thead>
+                    <tbody>
+                      {mv.groups.map((g) => (
+                        <tr key={g.groupId} data-testid={`mv-group-${g.code}`}>
+                          <td><bdi dir="ltr">{g.code}</bdi> — <bdi>{invName({ code: g.code, nameAr: g.nameAr, nameEn: g.nameEn }, locale)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{num(g.totals.openingQuantity)} / {num(g.totals.openingValue)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{num(g.totals.inQuantity)} / {num(g.totals.inValue)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{num(g.totals.outQuantity)} / {num(g.totals.outValue)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{num(g.totals.closingQuantity)} / {num(g.totals.closingValue)}</bdi></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </>
           )}
         </div>
