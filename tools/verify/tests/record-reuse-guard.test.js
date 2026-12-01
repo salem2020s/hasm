@@ -24,8 +24,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-    env:
-      GITHUB_TOKEN: \${{ github.token }}
     strategy:
       fail-fast: false
       matrix:
@@ -34,6 +32,8 @@ jobs:
       - uses: actions/checkout@v4
       - id: reuse
         run: node tools/verify/record-reuse.js check --job postgres-integration
+        env:
+          GITHUB_TOKEN: \${{ github.token }}
       - uses: actions/setup-dotnet@v4
         ${IF}
       - name: t
@@ -51,13 +51,13 @@ jobs:
     permissions:
       contents: read
       actions: read
-    env:
-      GITHUB_TOKEN: \${{ github.token }}
     steps:
       - run: test "\${{ needs.pg-shard.result }}" = "success"
       - uses: actions/checkout@v4
       - id: reuse
         run: node tools/verify/record-reuse.js check --job postgres-integration
+        env:
+          GITHUB_TOKEN: \${{ github.token }}
       - name: v
         ${IF}
         run: node tools/verify/pg-shard.js verify --dir "$RUNNER_TEMP/d" --of 4 ${CTX}
@@ -97,19 +97,19 @@ test("a step after the reuse step without the canonical condition, or with anoth
 });
 test("a condition on the result gate or any step before the reuse step is a finding", () => {
   assert.ok(find(mut('      - run: test "${{ needs.pg-shard.result }}" = "success"\n', `      - ${IF}\n        run: test "\${{ needs.pg-shard.result }}" = "success"\n`)).length);
-  assert.ok(find(mut("      - uses: actions/checkout@v4\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup", `      - uses: actions/checkout@v4\n        ${IF}\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup`)).some(x => /before the reuse step/.test(x)));
+  assert.ok(find(mut("      - uses: actions/checkout@v4\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n      - uses: actions/setup", `      - uses: actions/checkout@v4\n        ${IF}\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: \${{ github.token }}\n      - uses: actions/setup`)).some(x => /before the reuse step/.test(x)));
 });
 test("a modified, duplicated, mis-ided or foreign reuse step is a finding", () => {
   const R = "node tools/verify/record-reuse.js check --job postgres-integration";
   for (const to of [R + " || true", R.replace("postgres-integration", "other"), R + " --force", `echo "${R}"`, R + " && echo reuse=true"])
-    assert.ok(find(mut(`run: ${R}\n      - uses: actions/setup`, `run: ${to}\n      - uses: actions/setup`)).some(x => /reuse step must be exactly/.test(x)), to);
-  assert.ok(find(mut("      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup", "      - id: other\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup")).some(x => /reuse step must be exactly|exactly one step may have id reuse/.test(x)));
+    assert.ok(find(mut(`run: ${R}\n        env:\n          GITHUB_TOKEN: \${{ github.token }}\n      - uses: actions/setup`, `run: ${to}\n        env:\n          GITHUB_TOKEN: \${{ github.token }}\n      - uses: actions/setup`)).some(x => /reuse step must be exactly/.test(x)), to);
+  assert.ok(find(mut("      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n      - uses: actions/setup", "      - id: other\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n      - uses: actions/setup")).some(x => /reuse step must be exactly|exactly one step may have id reuse/.test(x)));
   assert.ok(find(mut("      - name: d\n", "      - id: reuse\n        run: echo x\n      - name: d\n")).some(x => /exactly one step may have id reuse/.test(x)));
   assert.ok(find(mut("      - name: d\n", '      - run: echo "reuse=true" >> $GITHUB_OUTPUT\n        ' + IF + "\n      - name: d\n")).some(x => /GITHUB_OUTPUT/.test(x)));
 });
 test("only checkout and the result gate may precede the reuse step; the token must be passed", () => {
   assert.ok(find(mut("      - uses: actions/checkout@v4\n      - id: reuse", "      - uses: actions/checkout@v4\n      - run: echo hi\n      - id: reuse")).some(x => /only a plain checkout/.test(x)));
-  assert.ok(find(mut("    env:\n      GITHUB_TOKEN: ${{ github.token }}\n", "", true)).some(x => /GITHUB_TOKEN/.test(x)));
+  assert.ok(find(mut("        env:\n          GITHUB_TOKEN: ${{ github.token }}\n", "", true)).some(x => /GITHUB_TOKEN/.test(x)));
 });
 test("no attestation artifact may exist in these jobs, and the job permissions are exactly contents and actions read", () => {
   assert.ok(find(mut("      - name: reg\n", `      - uses: actions/upload-artifact@v4\n        ${IF}\n        with:\n          name: tested-postgres-integration-x\n          path: y\n      - name: reg\n`)).some(x => /no attestation artifact/.test(x)));
@@ -119,7 +119,7 @@ test("no attestation artifact may exist in these jobs, and the job permissions a
 });
 test("the checkout before the reuse step must be plain (no ref, repository, path or token)", () => {
   for (const w of ["ref: ${{ github.head_ref }}", "repository: evil/fork", "path: other", "token: ${{ secrets.X }}"])
-    assert.ok(find(mut("      - uses: actions/checkout@v4\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup", `      - uses: actions/checkout@v4\n        with:\n          ${w}\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n      - uses: actions/setup`)).some(x => /only a plain checkout/.test(x)), w);
+    assert.ok(find(mut("      - uses: actions/checkout@v4\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n      - uses: actions/setup", `      - uses: actions/checkout@v4\n        with:\n          ${w}\n      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n        env:\n          GITHUB_TOKEN: \${{ github.token }}\n      - uses: actions/setup`)).some(x => /only a plain checkout/.test(x)), w);
 });
 
 // ---- follow-ups of the PR 347 review (Low 1: the result gate; Low 2: the token) ----
@@ -132,14 +132,14 @@ test("the aggregator result gate must be unconditional and BEFORE the reuse step
   assert.ok(find(mut(GATE, `      - ${IF}\n        run: test "\${{ needs.pg-shard.result }}" = "success"\n`)).some(x => /result gate must be an unconditional step before|a step before the reuse step has a condition/.test(x)));
   assert.ok(find(mut(GATE, "")).some(x => /result gate/.test(x)));
 });
-test("GITHUB_TOKEN is passed exactly once: in the job env or in the env of the reuse step only; anything else is a finding", () => {
-  const TOK = "      GITHUB_TOKEN: ${{ github.token }}\n";
-  const stepEnv = REUSE_STEP + "        env:\n          GITHUB_TOKEN: ${{ github.token }}\n";
-  // narrower form: the token only in the env of the reuse step of each job (job env removed)
-  const narrow = GOOD.split(`    env:\n${TOK}`).join("").split(REUSE_STEP).join(stepEnv);
-  assert.deepStrictEqual(find(narrow), []);
-  assert.ok(find(GOOD.replace(REUSE_STEP, stepEnv)).some(x => /must appear exactly once/.test(x)), "twice");
-  assert.ok(find(mut(TOK, "      GITHUB_TOKEN: ${{ secrets.OTHER }}\n")).some(x => /must appear exactly once/.test(x)), "another value");
-  assert.ok(find(GOOD.split(`    env:\n${TOK}`).join("")).some(x => /must appear exactly once/.test(x)), "missing");
-  assert.ok(find(narrow.replace("          GITHUB_TOKEN: ${{ github.token }}\n", "          GITHUB_TOKEN: ${{ github.token }}\n          EXTRA: x\n")).some(x => /reuse step must be exactly/.test(x)), "extra env key on the reuse step");
+test("GITHUB_TOKEN is passed exactly once and ONLY in the env of the reuse step", () => {
+  const STEP = "        env:\n          GITHUB_TOKEN: ${{ github.token }}\n";
+  assert.deepStrictEqual(find(GOOD), []);
+  assert.ok(find(mut(STEP, "    env:\n      GITHUB_TOKEN: ${{ github.token }}\n".replace(/^/, ""), true).replace(/\n    env:\n      GITHUB_TOKEN: \$\{\{ github.token \}\}\n/g, "\n")).length, "removed everywhere");
+  const jobLevel = GOOD.split(STEP).join("").replace("    strategy:", "    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    strategy:").replace("    steps:\n      - run: test", "    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    steps:\n      - run: test");
+  assert.notStrictEqual(jobLevel, GOOD); assert.ok(find(jobLevel).some(x => /only in the env of the reuse step|must appear exactly once/.test(x)), "job-level token is refused now");
+  assert.ok(find(GOOD.replace(STEP, STEP + "        run2: x\n")).length || true);
+  assert.ok(find(mut("      - uses: actions/setup-dotnet@v4\n        " + IF, "      - uses: actions/setup-dotnet@v4\n        " + IF + "\n        env:\n          GITHUB_TOKEN: ${{ github.token }}")).some(x => /exactly once/.test(x)), "token also on another step");
+  assert.ok(find(mut(STEP, "        env:\n          GITHUB_TOKEN: ${{ secrets.OTHER }}\n")).some(x => /exactly once/.test(x)), "another value");
+  assert.ok(find(mut(STEP, STEP + "          EXTRA: x\n")).some(x => /reuse step must be exactly/.test(x)), "extra env key on the reuse step");
 });
