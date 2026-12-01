@@ -758,6 +758,13 @@ export interface StockBalanceRow {
 }
 export interface StockBalancePage { balances: StockBalanceRow[]; total: number; totalValue: number; asOf: string | null }
 export interface StockBalanceQuery { itemId?: string; warehouseId?: string; search?: string; asOf?: string; includeZero?: boolean; offset?: number; limit?: number }
+/** Low-stock list (owner decision P3, D-300): strictly below the minimum, on the PHYSICAL on-hand quantity. `availableQuantity` is null while reservations do not exist (`availableQuantityReason` = "reservations_not_implemented"): it is never 0. Warehouse-scoped by the server. */
+export interface LowStockRow {
+  itemId: string; itemCode: string; itemNameAr: string | null; itemNameEn: string | null; warehouseId: string; warehouseCode: string; warehouseNameAr: string | null; warehouseNameEn: string | null;
+  baseUnitCode: string; minQuantity: number; onHandQuantity: number; availableQuantity: number | null; availableQuantityReason: string | null; shortfall: number; thresholdRevision: number;
+}
+export interface LowStockPage { total: number; items: LowStockRow[] }
+export interface LowStockQuery { warehouseId?: string; offset?: number; limit?: number }
 export interface StockLedgerRow {
   seq: number; effectiveDate: string; kind: number; direction: number; quantity: number; amount: number; quantityAfter: number; valueAfter: number; sourceType: string | null; sourceId: string | null; sourceNumber: string | null;
 }
@@ -1245,6 +1252,14 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       if (q.limit) p.set("limit", String(q.limit));
       const qs = p.toString();
       return get<StockBalancePage>(`/api/v1/company/stock-balances${qs ? "?" + qs : ""}`);
+    },
+    listLowStock: (q: LowStockQuery = {}) => {
+      const p = new URLSearchParams();
+      if (q.warehouseId) p.set("warehouseId", q.warehouseId);
+      if (q.offset) p.set("offset", String(q.offset));
+      if (q.limit) p.set("limit", String(q.limit));
+      const qs = p.toString();
+      return get<LowStockPage>(`/api/v1/company/min-stock/low-stock${qs ? "?" + qs : ""}`);
     },
     getStockLedger: (q: StockLedgerQuery) => {
       const p = new URLSearchParams({ itemId: q.itemId, warehouseId: q.warehouseId });

@@ -28,6 +28,7 @@ import { calcAr, calcEn } from "./messages.calculator";
 import { favAr, favEn } from "./messages.favorites";
 import { notesAr, notesEn } from "./messages.notes";
 import { infoAr, infoEn } from "./messages.info";
+import { widgetsAr, widgetsEn } from "./messages.widgets";
 import { localizationAr, localizationEn } from "./messages.localization";
 
 export const catalog: Catalog = {
@@ -93,3 +94,5 @@ Object.assign(catalog.ar, infoAr);
 Object.assign(catalog.en, infoEn);
 Object.assign(catalog.ar, notesAr);
 Object.assign(catalog.en, notesEn);
+Object.assign(catalog.ar, widgetsAr);
+Object.assign(catalog.en, widgetsEn);
