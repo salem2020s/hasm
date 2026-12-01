@@ -30,3 +30,6 @@
 * M2 fixed: Q-S4-2 now spells out configurations (i) COGS equals counter account and (ii) differs with a same-event atomic reclassification journal; equality checked at mapping approval; never a second inventory credit.
 * L1 fixed (section reference). L3 fixed (D-202 wording).
 * L2, L4, L5 recorded, no change: account-class list per event kind and splitting the purchase schema ahead of the sales answers are S4a design points to settle once the owner answers (follow-up in S4a); the D-320 cell count matches D-316/D-318 and is cosmetic.
+
+## Delta confirmation (same independent reviewer, on e0b24a7c2b1d019d119e67f588270f29f1a33829)
+Reviewed `git diff a2ed2a7f..e0b24a7c`: approve; M1 and M2 resolved, no new findings. L2/L4/L5 recorded as S4a follow-ups, accepted. Remaining design point (not a defect): under option (b) S4d must split the receivable (net at delivery, tax receivable at invoice).
