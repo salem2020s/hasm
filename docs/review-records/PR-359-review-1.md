@@ -23,3 +23,7 @@
 * **L2 fixed:** S4a refuses every version that declares a tax-recognition policy (`tax_scenario_unsupported`, team name) until the S4d0 matrix exists; S4a tests invent no matrix.
 * **L3 fixed:** O-2 wording reconciled with D-313 P4-a1/b1/c1 in section 5, the S4e row, D-322 and the register row: O-2 appears answered; the O-3/O-5 package (PR 360) asks one confirmation; treated as open until confirmed.
 * **L4 fixed:** U6, U7, U8 in order; S4d3 now sits before S4e in the slice table.
+
+## Delta confirmation (2026-12-01)
+
+The same independent reviewer (Claude Opus family, separate agent) reviewed the delta `117eafd1..fc015878` and APPROVES on head fc0158789660e2c5ce80bceb4ec12b9deee1ce21: no new Critical, High or Medium finding. The new Low (S4a only refuses declared tax policies, so posting must also be refused while a document type has no approved tax-recognition policy) is fixed by a note in the S4d0 row of the plan, in the commit that carries this section. Verdict: approve.
