@@ -171,7 +171,7 @@ jobs:
       - run: node tools/verify/pg-shard.js ${VS}
       - run: node tools/verify/pg-shard.js discover --list l.txt
       - env:
-          R: |
+          EXPECTED_REGISTRY: |
             EXPECTED = {
                 "AlphaTests": 10,
             }
@@ -183,6 +183,7 @@ function wfRepo(text, { tool = true, baseText = OLD } = {}) {
   write(root, ".github/workflows/backend.yml", baseText); write(root, ".github/required-checks.json", JSON.stringify({ checks: [{ name: "postgres-integration", paths: ["**"] }] })); write(root, "tools/verify/ci-guard.js", "//\n");
   git(root, "add", "-A"); git(root, "commit", "-q", "-m", "base"); git(root, "checkout", "-q", "-b", "pr");
   write(root, ".github/workflows/backend.yml", text); if (tool) write(root, "tools/verify/pg-shard.js", "//\n");
+  { const gt = guard.pgJobsTemplate(text); if (gt) write(root, guard.GOLDEN_FILE, gt); }   // the golden template of these tests is the text itself; the golden tests use their own
   git(root, "add", "-A"); git(root, "commit", "-q", "-m", "change"); return root;
 }
 const run = (r, env = { CI_CHANGE_APPROVED: "1" }) => guard.run(r, "main", env);
