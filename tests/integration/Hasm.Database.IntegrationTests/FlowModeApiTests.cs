@@ -65,6 +65,8 @@ public class FlowModeApiTests : FlowModeApiTestBase
         Assert.Single((await Send(HttpMethod.Get, $"{F}/policies?flow=sales_outbound", cookie: viewer)).Json.GetProperty("policies").EnumerateArray());
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"{F}/effective?flow=purchase_inbound", cookie: viewer)).Status);   // the other flow is still not activated
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Get, $"{F}/policies?flow=payroll", cookie: viewer)).Status);
+        Assert.Equal((HttpStatusCode.Forbidden, "forbidden"), Refusal(await Send(HttpMethod.Get, $"{F}/policies?flow=payroll", cookie: admin)));   // the permission is judged before the filter (L4)
+        Assert.Equal((HttpStatusCode.Forbidden, "forbidden"), Refusal(await Send(HttpMethod.Get, $"{F}/drafts?status=nope", cookie: admin)));
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Get, $"{F}/drafts?status=nope", cookie: viewer)).Status);
         Assert.Equal(1, (await Send(HttpMethod.Get, $"{F}/drafts?status=approved", cookie: viewer)).Json.GetProperty("drafts").GetArrayLength());
         // the same person cannot approve what they made: a user holding both codes, who created the draft

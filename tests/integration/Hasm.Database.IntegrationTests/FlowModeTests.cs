@@ -217,6 +217,20 @@ public class FlowModeSchemaTests : FlowModeTestBase
         Assert.Equal(Guard, (await Tx($"UPDATE {Draft.Table} SET {Draft.Reason} = 'edited after submit', {Draft.Revision} = {sub.Revision + 1} WHERE {Draft.Id} = '{d.Id}'")).State);   // only a draft is edited
         var sneaky = await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 3, {Draft.DecidedBy} = '{Approver.Id}', {Draft.DecidedAtUtc} = now(), {Draft.Reason} = 'changed while approving', {Draft.Revision} = {sub.Revision + 1} WHERE {Draft.Id} = '{d.Id}'");
         Assert.Equal((Guard, true), (sneaky.State, sneaky.Message.Contains("only a draft policy is edited")));   // the content of a submitted draft cannot change in the very step that approves it
+        // the submitter and the submit time are frozen once submitted: the approving statement cannot rewrite them to dodge "the approver differs from the submitter" (review of PR 350, M1)
+        var rewrite = await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 3, {Draft.SubmittedBy} = '{Submitter.Id}', {Draft.DecidedBy} = '{Approver.Id}', {Draft.DecidedAtUtc} = now(), {Draft.Revision} = {sub.Revision + 1} WHERE {Draft.Id} = '{d.Id}'");
+        Assert.Equal((Guard, true), (rewrite.State, rewrite.Message.Contains("submitter of a policy draft never changes")));
+        Assert.Equal(Guard, (await Tx($"UPDATE {Draft.Table} SET {Draft.SubmittedAtUtc} = now() + interval '1 day', {Draft.Status} = 4, {Draft.DecidedBy} = '{Approver.Id}', {Draft.DecidedAtUtc} = now(), {Draft.DecisionReason} = 'x', {Draft.Revision} = {sub.Revision + 1} WHERE {Draft.Id} = '{d.Id}'")).State);
+        // a decision cannot be written into a draft that is not decided (the 1 -> 2 step carries none)
+        var d3 = V(await Policy.CreateDraftAsync(Admin.Id, Company.Id, new FlowModeDraftInput(Sales, true, false, "r", null)));
+        Assert.Equal(Guard, (await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 2, {Draft.SubmittedBy} = '{Admin.Id}', {Draft.SubmittedAtUtc} = now(), {Draft.DecidedBy} = '{Approver.Id}', {Draft.DecidedAtUtc} = now(), {Draft.Revision} = 2 WHERE {Draft.Id} = '{d3.Id}'")).State);
+        // a whitespace-only reason is refused by the table too, not only by the service (L5)
+        Assert.Equal("23514", (await Tx($"UPDATE {Draft.Table} SET {Draft.Reason} = '   ', {Draft.Revision} = 2 WHERE {Draft.Id} = '{d3.Id}'")).State);
+        // a draft of both modes without an acknowledgement can still be cancelled (the CHECK demands it only from the submit on; review of PR 350, H1)
+        var bothNoAck = V(await Policy.CreateDraftAsync(Admin.Id, Company.Id, new FlowModeDraftInput(Purchases, true, true, "r", null)));
+        Assert.Equal(FlowModeDraftStatus.Cancelled, V(await Policy.CancelAsync(Admin.Id, Company.Id, bothNoAck.Id, bothNoAck.Revision)).Status);
+        var bothNoAck2 = V(await Policy.CreateDraftAsync(Admin.Id, Company.Id, new FlowModeDraftInput(Purchases, true, true, "r", null)));
+        Assert.Equal("23514", (await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 2, {Draft.SubmittedBy} = '{Admin.Id}', {Draft.SubmittedAtUtc} = now(), {Draft.Revision} = 2 WHERE {Draft.Id} = '{bothNoAck2.Id}'")).State);   // submitting it without the acknowledgement stays refused by the table
         // an editor other than the creator becomes the last editor and so cannot approve
         var d2 = V(await Policy.CreateDraftAsync(Admin.Id, Company.Id, new FlowModeDraftInput(Purchases, true, false, "r", null)));
         var e2 = V(await Policy.UpdateDraftAsync(Submitter.Id, Company.Id, d2.Id, d2.Revision, new FlowModeDraftInput(Purchases, true, false, "edited", null)));
@@ -344,7 +358,7 @@ public class FlowModeLifecycleTests : FlowModeTestBase
         var p = V(await PolicyMgmt.ApproveAsync(checker.Id, Company.Id, s.Id, s.Revision));
         Assert.Equal(p.Id, V(await PolicyMgmt.EffectiveAsync(viewer.Id, Company.Id, Sales)).Id);
         Assert.Single(V(await PolicyMgmt.ListPoliciesAsync(viewer.Id, Company.Id, Sales)));
-        Assert.Contains(V(await PolicyMgmt.ListDraftsAsync(viewer.Id, Company.Id, Sales, FlowModeDraftStatus.Approved)), x => x.Id == d.Id);
+        Assert.Contains(V(await PolicyMgmt.ListDraftsAsync(viewer.Id, Company.Id, Sales, "approved")), x => x.Id == d.Id);
         Refused(await PolicyMgmt.GetDraftAsync(viewer.Id, Company.Id, Guid.NewGuid()), ConfigStatus.NotFound, "flow_mode_draft_not_found");
     }
 }
@@ -614,15 +628,20 @@ public class FlowModeConcurrencyTests : FlowModeTestBase
         Assert.All(polTasks, t => Assert.True(t.Result.IsOk, $"{t.Result.Status} {t.Result.Code}"));
         Assert.Equal(Enumerable.Range(2, 8), polTasks.Select(t => t.Result.Value!.Version).Order());
         Assert.Equal(8L, await Sql<long>($"SELECT count(*) FROM {CD.Table} WHERE {CD.Status} = 3 AND {Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentRole.PhysicalRole} = 1"));
-        // the other start order: policy approvals launched first
+        // the other start order: policy approvals launched first, then the document approvals, all released together
         var docs2 = new List<CommercialDocumentView>();
+        for (var i = 0; i < 8; i++) docs2.Add(await SubmittedWithRole(1, 1, (Item, Unit, 1m)));   // the policy is "both": the early check at submit passes
         var more = new List<FlowModeDraftView>();
         for (var i = 0; i < 8; i++) more.Add(await Submitted(Sales, true, true));
-        var polFirst = more.Select(d => Task.Run(() => Policy.ApproveAsync(Approver.Id, Company.Id, d.Id, d.Revision))).ToList();
-        await Task.WhenAll(polFirst);
+        var go2 = new TaskCompletionSource();
+        var polFirst = more.Select(d => Task.Run(async () => { await go2.Task; return await Policy.ApproveAsync(Approver.Id, Company.Id, d.Id, d.Revision); })).ToList();
+        var docsAfter = docs2.Select(d => Task.Run(async () => { await go2.Task; return await ApproveRefusal(d); })).ToList();
+        go2.SetResult();
+        await Task.WhenAll(polFirst.Cast<Task>().Concat(docsAfter));
         Assert.All(polFirst, t => Assert.True(t.Result.IsOk, $"{t.Result.Status} {t.Result.Code}"));
+        Assert.All(docsAfter, t => Assert.Null(t.Result));
         Assert.Equal(Enumerable.Range(10, 8), polFirst.Select(t => t.Result.Value!.Version).Order());
-        Assert.Empty(docs2);
+        Assert.Equal(16L, await Sql<long>($"SELECT count(*) FROM {CD.Table} WHERE {CD.Status} = 3 AND {Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentRole.PhysicalRole} = 1"));
     }
 
     [PostgresFact]
@@ -637,6 +656,7 @@ public class FlowModeConcurrencyTests : FlowModeTestBase
             var widen = await Submitted(Sales, true, true);
             V(await Policy.ApproveAsync(Approver.Id, Company.Id, widen.Id, widen.Revision));
             var narrow = await Submitted(Sales, false, true);
+            var priorApproved = await Sql<long>($"SELECT count(*) FROM {CD.Table} WHERE {CD.Status} = 3");
             var go = new TaskCompletionSource();
             var docTasks = docs.Select(d => Task.Run(async () => { await go.Task; return await ApproveRefusal(d); })).ToList();
             var narrowTask = Task.Run(async () => { await go.Task; return await Policy.ApproveAsync(Approver.Id, Company.Id, narrow.Id, narrow.Revision); });
@@ -645,12 +665,12 @@ public class FlowModeConcurrencyTests : FlowModeTestBase
             var narrowed = narrowTask.Result.IsOk;
             if (!narrowed) Assert.Equal((ConfigStatus.Conflict, "flow_mode_change_refused_open_documents"), (narrowTask.Result.Status, narrowTask.Result.Code));   // refused: documents were still open at its read
             else Assert.All(docTasks, t => Assert.Null(t.Result));                                                                                           // allowed only when every document had been approved before it
-            Assert.All(docTasks, t => Assert.True(t.Result is null || t.Result == "mode_not_allowed_by_company_policy", t.Result));
+            Assert.All(docTasks, t => Assert.True(t.Result is null || t.Result == "Conflict:mode_not_allowed_by_company_policy", t.Result));
             // every document is either approved or refused cleanly; no document is approved against a policy that excludes its mode
             var approvedNow = await Sql<long>($"SELECT count(*) FROM {CD.Table} WHERE {CD.Status} = 3");
             var latest = await Policy.EffectiveAsync(Company.Id, Sales);
             if (latest is { AllowDirect: false }) Assert.True(docTasks.All(t => t.Result is null), "a narrowing committed while a document was refused (still open)");
-            Assert.True(approvedNow >= 0);
+            Assert.Equal(docTasks.Count(t => t.Result is null), (int)(approvedNow - priorApproved));   // exactly the approvals that reported success are committed
             // restore the next round's start: widen again (allowed) and cancel what is left open
             foreach (var d in docs) if (await Sql<short>($"SELECT {CD.Status} FROM {CD.Table} WHERE {CD.Id} = '{d.Id}'") == 2) V(await Docs.CancelAsync(Admin.Id, Company.Id, d.Id, d.Revision, "round over"));
             var back = await Submitted(Sales, true, true);

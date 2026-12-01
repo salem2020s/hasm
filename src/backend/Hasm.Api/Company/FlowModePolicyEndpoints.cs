@@ -74,16 +74,13 @@ public static class FlowModePolicyEndpoints
     {
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
-        FlowModeDraftStatus? st = status switch { "draft" => FlowModeDraftStatus.Draft, "submitted" => FlowModeDraftStatus.Submitted, "approved" => FlowModeDraftStatus.Approved, "rejected" => FlowModeDraftStatus.Rejected, "cancelled" => FlowModeDraftStatus.Cancelled, _ => null };
-        if ((status is not null && st is null) || (flow is not null && !BusinessFlows.IsKnown(flow))) return CompanyConfigurationEndpoints.Error(400, "invalid_request");
-        return CompanyConfigurationEndpoints.Map(await svc.ListDraftsAsync(actor!.UserId, actor.CompanyId, flow, st, http.RequestAborted), v => new { drafts = v.Select(DraftJson) });
+        return CompanyConfigurationEndpoints.Map(await svc.ListDraftsAsync(actor!.UserId, actor.CompanyId, flow, status, http.RequestAborted), v => new { drafts = v.Select(DraftJson) });   // the permission is judged before the filters
     }
 
     private static async Task<IResult> Policies(HttpContext http, AccessService access, FlowModePolicyManagementService svc, string? flow)
     {
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
-        if (flow is not null && !BusinessFlows.IsKnown(flow)) return CompanyConfigurationEndpoints.Error(400, "invalid_request");
         return CompanyConfigurationEndpoints.Map(await svc.ListPoliciesAsync(actor!.UserId, actor.CompanyId, flow, http.RequestAborted), v => new { policies = v.Select(PolicyJson) });
     }
 

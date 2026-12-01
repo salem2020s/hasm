@@ -277,8 +277,16 @@ public sealed class FlowModePolicyManagementService(AccessService access, FlowMo
     private static ConfigResult<T> Denied<T>() => ConfigResult<T>.Fail(ConfigStatus.Forbidden, "forbidden");
     private Task<bool> Can(Guid user, Guid company, string code, CancellationToken ct) => access.IsAllowedAsync(user, company, code, ScopeTarget.Company, ct);
 
-    public async Task<ConfigResult<IReadOnlyList<FlowModeDraftView>>> ListDraftsAsync(Guid user, Guid company, string? flow, FlowModeDraftStatus? status, CancellationToken ct = default) =>
-        await Can(user, company, PermissionCatalog.Codes.FlowModeView, ct) ? ConfigResult<IReadOnlyList<FlowModeDraftView>>.Ok(await service.ListDraftsAsync(company, flow, status, ct)) : Denied<IReadOnlyList<FlowModeDraftView>>();
+    /// <summary>The permission is checked FIRST; the filters (a flow name, a status name) are validated afterwards, so an unauthorized caller learns nothing from the answer.</summary>
+    public async Task<ConfigResult<IReadOnlyList<FlowModeDraftView>>> ListDraftsAsync(Guid user, Guid company, string? flow, string? status, CancellationToken ct = default)
+    {
+        if (!await Can(user, company, PermissionCatalog.Codes.FlowModeView, ct)) return Denied<IReadOnlyList<FlowModeDraftView>>();
+        FlowModeDraftStatus? st = status switch { null => null, "draft" => FlowModeDraftStatus.Draft, "submitted" => FlowModeDraftStatus.Submitted, "approved" => FlowModeDraftStatus.Approved, "rejected" => FlowModeDraftStatus.Rejected, "cancelled" => FlowModeDraftStatus.Cancelled, _ => (FlowModeDraftStatus)0 };
+        var errors = new List<FieldError>();
+        if (flow is not null && !BusinessFlows.IsKnown(flow)) errors.Add(new("flow", "unknown_flow"));
+        if (st is { } v && v == 0) errors.Add(new("status", "invalid_request"));
+        return errors.Count > 0 ? ConfigResult<IReadOnlyList<FlowModeDraftView>>.Invalid(errors) : ConfigResult<IReadOnlyList<FlowModeDraftView>>.Ok(await service.ListDraftsAsync(company, flow, st, ct));
+    }
 
     public async Task<ConfigResult<FlowModeDraftView>> GetDraftAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
     {
@@ -286,8 +294,12 @@ public sealed class FlowModePolicyManagementService(AccessService access, FlowMo
         return await service.GetDraftAsync(company, id, ct) is { } d ? ConfigResult<FlowModeDraftView>.Ok(d) : ConfigResult<FlowModeDraftView>.Fail(ConfigStatus.NotFound, "flow_mode_draft_not_found");
     }
 
-    public async Task<ConfigResult<IReadOnlyList<FlowModePolicyView>>> ListPoliciesAsync(Guid user, Guid company, string? flow, CancellationToken ct = default) =>
-        await Can(user, company, PermissionCatalog.Codes.FlowModeView, ct) ? ConfigResult<IReadOnlyList<FlowModePolicyView>>.Ok(await service.ListPoliciesAsync(company, flow, ct)) : Denied<IReadOnlyList<FlowModePolicyView>>();
+    public async Task<ConfigResult<IReadOnlyList<FlowModePolicyView>>> ListPoliciesAsync(Guid user, Guid company, string? flow, CancellationToken ct = default)
+    {
+        if (!await Can(user, company, PermissionCatalog.Codes.FlowModeView, ct)) return Denied<IReadOnlyList<FlowModePolicyView>>();
+        if (flow is not null && !BusinessFlows.IsKnown(flow)) return ConfigResult<IReadOnlyList<FlowModePolicyView>>.Invalid([new FieldError("flow", "unknown_flow")]);
+        return ConfigResult<IReadOnlyList<FlowModePolicyView>>.Ok(await service.ListPoliciesAsync(company, flow, ct));
+    }
 
     public async Task<ConfigResult<FlowModePolicyView>> EffectiveAsync(Guid user, Guid company, string flow, CancellationToken ct = default)
     {

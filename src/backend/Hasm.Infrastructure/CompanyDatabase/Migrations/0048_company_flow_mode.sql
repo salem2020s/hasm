@@ -77,10 +77,10 @@ CREATE TABLE t_4f4ef286 (
     CONSTRAINT k_d39f2042 CHECK (
         c_ac640a6f IN (1, 2, 3, 4, 5) AND c_e3bedf72 >= 1
         AND (c_247bc77f OR c_892709ca)
-        AND char_length(c_c1663228) BETWEEN 1 AND 500
+        AND char_length(btrim(c_c1663228)) BETWEEN 1 AND 500
         AND (c_5bc90912 IS NULL OR (c_247bc77f AND c_892709ca
              AND char_length(btrim(c_5bc90912)) BETWEEN 1 AND 1000))
-        AND (c_ac640a6f = 1 OR NOT (c_247bc77f AND c_892709ca) OR c_5bc90912 IS NOT NULL)
+        AND (c_ac640a6f IN (1, 5) OR NOT (c_247bc77f AND c_892709ca) OR c_5bc90912 IS NOT NULL)
         AND (c_ac640a6f NOT IN (2, 3, 4) OR (c_dde3e5e9 IS NOT NULL AND c_e181503e IS NOT NULL))
         AND (c_ac640a6f NOT IN (3, 4) OR (c_71b57e19 IS NOT NULL AND c_3052081e IS NOT NULL))
         AND (c_ac640a6f <> 4 OR (c_10e20419 IS NOT NULL AND char_length(c_10e20419) BETWEEN 1 AND 500))
@@ -105,6 +105,16 @@ BEGIN
     IF NOT (OLD.c_ac640a6f = 1 AND NEW.c_ac640a6f IN (1, 2, 5)
          OR OLD.c_ac640a6f = 2 AND NEW.c_ac640a6f IN (3, 4, 5)) THEN
         RAISE EXCEPTION 'a policy draft moves draft -> submitted -> approved or rejected, or is cancelled';
+    END IF;
+    IF OLD.c_ac640a6f <> 1 AND (NEW.c_dde3e5e9 IS DISTINCT FROM OLD.c_dde3e5e9
+       OR NEW.c_e181503e IS DISTINCT FROM OLD.c_e181503e) THEN
+        RAISE EXCEPTION 'the submitter of a policy draft never changes after the submit';
+    END IF;
+    IF NEW.c_ac640a6f IN (1, 2) AND (NEW.c_71b57e19 IS NOT NULL OR NEW.c_3052081e IS NOT NULL) THEN
+        RAISE EXCEPTION 'a policy draft that is not decided has no decision';
+    END IF;
+    IF NEW.c_ac640a6f = 1 AND (NEW.c_dde3e5e9 IS NOT NULL OR NEW.c_e181503e IS NOT NULL) THEN
+        RAISE EXCEPTION 'a policy draft that was never submitted has no submitter';
     END IF;
     IF OLD.c_ac640a6f <> 1 AND (NEW.c_247bc77f <> OLD.c_247bc77f
        OR NEW.c_892709ca <> OLD.c_892709ca OR NEW.c_c1663228 <> OLD.c_c1663228
@@ -146,7 +156,7 @@ CREATE TABLE t_4d4a0fef (
     CONSTRAINT k_4ff8e18f UNIQUE (c_59f5bf0c),
     CONSTRAINT k_32224b90 CHECK (
         c_56d65086 >= 1 AND (c_5566c7db OR c_7c5bf95c)
-        AND char_length(c_7bb7e4b2) BETWEEN 1 AND 500
+        AND char_length(btrim(c_7bb7e4b2)) BETWEEN 1 AND 500
         AND (((c_5566c7db AND c_7c5bf95c) AND c_d765c2c7 IS NOT NULL
               AND char_length(btrim(c_d765c2c7)) BETWEEN 1 AND 1000)
              OR (NOT (c_5566c7db AND c_7c5bf95c) AND c_d765c2c7 IS NULL))
