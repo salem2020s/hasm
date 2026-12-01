@@ -85,6 +85,11 @@ const canon = (cmd, n) => new RegExp("^" + {
   discover: String.raw`node tools/verify/pg-shard\.js discover --list ${PATHARG}`,
 }[cmd] + "$");
 const CANON_RESULT = /^test "\$\{\{ needs\.pg-shard\.result \}\}" = "success"$/;
+// Record-only reuse (A1, D-315; tools/verify/record-reuse.js): the ONLY step-level condition allowed in the shard jobs, and the canonical forms of the reuse step and of the attestation upload.
+const REUSE_IF = "${{ steps.reuse.outputs.reuse != 'true' }}";
+const CANON_REUSE = /^node tools\/verify\/record-reuse\.js check --job postgres-integration$/;
+const ATTEST_NAME = "tested-postgres-integration-${{ steps.reuse.outputs.tree }}";
+const stepVal = (st, key) => { const r = st.map(l => l.match(new RegExp("^(?:      - |        )" + key + "\\s*:\\s*(.*)$"))).find(Boolean); return r ? r[1].trim() : undefined; };
 /** Steps of a job block: arrays of lines, each starting at a `      - ` item. */
 function stepsOf(block) { const out = []; for (const l of block) { if (/^      - /.test(l)) out.push([l]); else if (out.length && /^ {8,}\S/.test(l)) out[out.length - 1].push(l); } return out; }
 /** Every gate (marker text) must be its OWN step whose `run:` is exactly the canonical single-line command; a step may carry only `name` and `run`. Anything that could stop a gate from really running or failing is refused in the whole job. */
@@ -101,10 +106,34 @@ function gateSteps(block, jobName, want, N, F) {
     const run = (st.map(l => l.match(/^(?:      - |        )run\s*:\s*(.*)$/)).find(Boolean) || [])[1];
     const [m, rx] = marker;
     if (!run || !rx.test(run.trim())) F(`job ${jobName}: the step containing "${m}" must have exactly the canonical single-line run (got: ${String(run).slice(0, 80)})`);
-    if (keys.some(k => k !== "name" && k !== "run")) F(`job ${jobName}: the gate step "${m}" may only have name and run`);
+    if (keys.some(k => !["name", "run", "if", "id"].includes(k))) F(`job ${jobName}: the gate step "${m}" may only have name and run (and the canonical reuse condition)`);
+    if (stepVal(st, "if") !== undefined && stepVal(st, "if") !== REUSE_IF) F(`job ${jobName}: the gate step "${m}" has a condition other than the canonical reuse condition`);
+    if (stepVal(st, "id") !== undefined && stepVal(st, "id") !== "reuse") F(`job ${jobName}: the gate step "${m}" has an unexpected id`);
     if (used.has(m)) F(`job ${jobName}: gate "${m}" appears in more than one step`); used.add(m);
   }
   for (const [m] of want) if (!used.has(m)) F(`job ${jobName}: the gate step "${m}" is missing`);
+}
+/** Record-only reuse (record-reuse.js) inside the shard jobs: only when a job references it. The reuse step is canonical, unique and right after checkout; every later step carries exactly the canonical condition (so a wrong decision can only skip work, never a gate that runs before it); nothing else writes the step output; the aggregator ends with the attestation upload of a really executed job and the shards upload none. */
+function reuseRules(block, name, isAgg, F) {
+  const text = block.join("\n"); if (!/record-reuse|steps\.reuse/.test(text)) return;
+  const steps = stepsOf(block); const idx = steps.findIndex(st => st.join("\n").includes("record-reuse.js"));
+  if (idx < 0) return F(`job ${name}: steps.reuse is referenced but the reuse step is missing`);
+  const rs = steps[idx]; const keys = rs.map(l => (l.match(/^(?:      - |        )([A-Za-z-]+)\s*:/) || [])[1]).filter(Boolean);
+  if ((text.match(/record-reuse\.js/g) || []).length !== 1) F(`job ${name}: the reuse tool must appear exactly once`);
+  if (!CANON_REUSE.test(stepVal(rs, "run") || "") || stepVal(rs, "id") !== "reuse" || keys.some(k => !["name", "id", "run"].includes(k))) F(`job ${name}: the reuse step must be exactly: id reuse, run node tools/verify/record-reuse.js check --job postgres-integration`);
+  if ((text.match(/^\s*(?:-\s+)?id\s*:\s*reuse\s*$/gm) || []).length !== 1) F(`job ${name}: exactly one step may have id reuse`);
+  if (/GITHUB_OUTPUT/.test(text)) F(`job ${name}: no step may write GITHUB_OUTPUT (only the reuse tool sets steps.reuse)`);
+  if (!block.some(l => /^      GITHUB_TOKEN\s*:\s*\$\{\{ github\.token \}\}\s*$/.test(l)) || !block.some(l => /^    env\s*:\s*$/.test(l))) F(`job ${name}: the job env must pass GITHUB_TOKEN: \${{ github.token }} to the reuse step`);
+  steps.slice(0, idx).forEach(st => {
+    const b = st.join("\n");
+    if (stepVal(st, "if") !== undefined) F(`job ${name}: a step before the reuse step has a condition`);
+    if (!/uses\s*:\s*actions\/checkout@v4/.test(b) && !(isAgg && CANON_RESULT.test(stepVal(st, "run") || ""))) F(`job ${name}: only checkout (and the result gate) may run before the reuse step`);
+  });
+  steps.slice(idx + 1).forEach(st => { if (stepVal(st, "if") !== REUSE_IF) F(`job ${name}: every step after the reuse step must carry exactly: if: ${REUSE_IF}`); });
+  const ups = steps.filter(st => /tested-/.test(st.join("\n")));
+  if (!isAgg) { if (ups.length) F(`job ${name}: only the aggregator may upload the attestation`); return; }
+  const last = steps[steps.length - 1];
+  if (ups.length !== 1 || ups[0] !== last || !/uses\s*:\s*actions\/upload-artifact@v4/.test(last.join("\n")) || !last.some(l => l.trim() === `name: ${ATTEST_NAME}`)) F(`job ${name}: the last step must be the only attestation upload, named ${ATTEST_NAME}`);
 }
 /** Strict structure of the sharded suite whenever pg-shard.js is referenced by backend.yml. Findings only; every rule is additive (nothing here relaxes another guard rule). */
 function shardStructure(root, text) {
@@ -129,8 +158,9 @@ function shardStructure(root, text) {
   if (shard.some(l => /^\s+(include|exclude)\s*:/.test(l))) F("the pg-shard matrix must not use include or exclude");
   const sj = shard.join("\n");
   const gates = (b, name, want) => gateSteps(b, name, want, N, F);
-  gates(shard, "pg-shard", [["check-shard", canon("check-shard", N)]]);
-  const jobIf = (b, want, name) => { const ifs = b.filter(l => /^    if\s*:/.test(l)); if (name === "postgres-integration" ? ifs.length !== 1 || ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want : ifs.length > 1 || (ifs.length && ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want)) F(`job ${name}: its job-level if must be exactly ${want}`); if (b.some(l => /^\s{6,}(?:-\s+)?if\s*:/.test(l))) F(`job ${name}: step-level if conditions are not allowed`); };
+  gates(shard, "pg-shard", [["check-shard", canon("check-shard", N)], ...(sj.includes("record-reuse") ? [["record-reuse.js", CANON_REUSE]] : [])]);
+  reuseRules(shard, "pg-shard", false, F);
+  const jobIf = (b, want, name) => { const ifs = b.filter(l => /^    if\s*:/.test(l)); if (name === "postgres-integration" ? ifs.length !== 1 || ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want : ifs.length > 1 || (ifs.length && ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want)) F(`job ${name}: its job-level if must be exactly ${want}`); if (b.some(l => /^\s{6,}(?:-\s+)?if\s*:/.test(l) && l.replace(/^\s*(?:-\s+)?if\s*:\s*/, "").trim() !== REUSE_IF)) F(`job ${name}: step-level if conditions are not allowed (only the canonical reuse condition)`); };
   jobIf(shard, IF_SHARD, "pg-shard");
   if (!agg) { F("job postgres-integration is missing"); return out; }
   jobIf(agg, IF_AGG, "postgres-integration");
@@ -138,7 +168,8 @@ function shardStructure(root, text) {
   if (ni >= 0) { const inline = agg[ni].replace(/^    needs\s*:/, "").trim(); if (inline) needs = inline.replace(/^\[|\]$/g, "").split(",").map(x => x.trim().replace(/^["']|["']$/g, "")); else for (const l of agg.slice(ni + 1)) { const m = l.match(/^      -\s*(\S+)\s*$/); if (!m) break; needs.push(m[1].replace(/^["']|["']$/g, "")); } }
   if (needs.length !== 1 || needs[0] !== "pg-shard") F("job postgres-integration must need exactly pg-shard");
   const aj = agg.join("\n");
-  gates(agg, "postgres-integration", [["needs.pg-shard.result", CANON_RESULT], ["pg-shard.js verify", canon("verify", N)], ["pg-shard.js discover", canon("discover", N)]]);
+  gates(agg, "postgres-integration", [["needs.pg-shard.result", CANON_RESULT], ["pg-shard.js verify", canon("verify", N)], ["pg-shard.js discover", canon("discover", N)], ...(aj.includes("record-reuse") ? [["record-reuse.js", CANON_REUSE]] : [])]);
+  reuseRules(agg, "postgres-integration", true, F);
   if (/\|\|/.test(aj)) F("job postgres-integration must not use ||");
   if (/continue-on-error/.test(aj + sj)) F("continue-on-error is not allowed in the shard jobs");
   return out;
