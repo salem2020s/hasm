@@ -67,7 +67,7 @@ jobs:
       - name: reg
         ${IF}
         env:
-          R: |
+          EXPECTED_REGISTRY: |
             EXPECTED = {
                 "AlphaTests": 10,
             }
@@ -142,4 +142,40 @@ test("GITHUB_TOKEN is passed exactly once: in the job env or in the env of the r
   assert.ok(find(mut(TOK, "      GITHUB_TOKEN: ${{ secrets.OTHER }}\n")).some(x => /must appear exactly once/.test(x)), "another value");
   assert.ok(find(GOOD.split(`    env:\n${TOK}`).join("")).some(x => /must appear exactly once/.test(x)), "missing");
   assert.ok(find(narrow.replace("          GITHUB_TOKEN: ${{ github.token }}\n", "          GITHUB_TOKEN: ${{ github.token }}\n          EXTRA: x\n")).some(x => /reuse step must be exactly/.test(x)), "extra env key on the reuse step");
+});
+
+// ---- PR 351 review 1 (High): the environment and the YAML shape of the guarded jobs are an allowlist ----
+const F = text => find(text);
+const reuseEnvBlock = "      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n";
+test("env allowlist: NODE_OPTIONS and every other key in a job env is a finding (the reuse forgery of the review)", () => {
+  for (const k of ["NODE_OPTIONS: --require ./x.js", "NODE_PATH: ./evil", "LD_PRELOAD: ./x.so", "BASH_ENV: ./x.sh", "PATH: /evil", "ENV: ./x", "HASM_RECORD_REUSE: 1", "GITHUB_ENV: x"]) {
+    assert.ok(F(mut("    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    strategy:", `    env:\n      GITHUB_TOKEN: \${{ github.token }}\n      ${k}\n    strategy:`)).some(x => /not on the allowlist/.test(x)), "pg-shard " + k);
+    assert.ok(F(GOOD.replace("    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    steps:\n      - run: test", `    env:\n      GITHUB_TOKEN: \${{ github.token }}\n      ${k}\n    steps:\n      - run: test`)).some(x => /not on the allowlist/.test(x)), "aggregator " + k);
+  }
+});
+test("env allowlist: a workflow-level env or defaults, or a job-level defaults, container or continue-on-error is a finding", () => {
+  assert.ok(F(GOOD.replace("jobs:\n", "env:\n  NODE_OPTIONS: --require ./x.js\njobs:\n")).some(x => /top-level key env is not allowed/.test(x)));
+  assert.ok(F(GOOD.replace("jobs:\n", "defaults:\n  run:\n    shell: bash {0}\njobs:\n")).some(x => /top-level key defaults is not allowed/.test(x)));
+  for (const k of ["defaults:\n      run:\n        shell: bash {0}", "container: evil/image", "outputs:\n      x: y"])
+    assert.ok(F(mut("    strategy:", `    ${k}\n    strategy:`)).some(x => /job key (defaults|container|outputs) is not allowed|defaults:|shell/.test(x)), k);
+});
+test("env allowlist: the env of the reuse step carries only the token, in plain block form (flow style, alias, extra key, merge key)", () => {
+  const withEnv = lines => GOOD.split(reuseEnvBlock).join(reuseEnvBlock + lines);
+  assert.deepStrictEqual(F(withEnv("        env:\n          GITHUB_TOKEN: ${{ github.token }}\n").replace(/    env:\n      GITHUB_TOKEN: \$\{\{ github.token \}\}\n/g, "")), []);
+  for (const e of ["        env: { NODE_OPTIONS: --require ./x.js }\n", "        env: *e\n", "        env:\n          NODE_OPTIONS: --require ./x.js\n", "        env:\n          GITHUB_TOKEN: ${{ github.token }}\n          NODE_OPTIONS: x\n", "        env:\n          <<: *e\n", "        env: ${{ fromJSON('{}') }}\n"])
+    assert.ok(F(withEnv(e)).length, e);
+});
+test("env allowlist: the token or any env in a step other than the reuse step is a finding (only the registry carrier may have EXPECTED_REGISTRY)", () => {
+  assert.ok(F(mut("      - uses: actions/setup-dotnet@v4\n        " + IF, "      - uses: actions/setup-dotnet@v4\n        " + IF + "\n        env:\n          GITHUB_TOKEN: ${{ github.token }}")).some(x => /step env key GITHUB_TOKEN is not on the allowlist/.test(x)));
+  assert.ok(F(mut("      - uses: actions/setup-dotnet@v4\n        " + IF, "      - uses: actions/setup-dotnet@v4\n        " + IF + "\n        env:\n          NODE_OPTIONS: --require ./x.js")).some(x => /not on the allowlist/.test(x)));
+  assert.ok(F(mut("      - name: reg\n        " + IF + "\n        env:\n          EXPECTED_REGISTRY: |", "      - name: reg\n        " + IF + "\n        env:\n          NODE_OPTIONS: x\n          EXPECTED_REGISTRY: |")).some(x => /not on the allowlist/.test(x)));
+});
+test("YAML shape: quoted keys, merge keys, anchors, aliases, tags and flow-style values in the guarded jobs fail closed", () => {
+  for (const to of [`      - name: v\n        "if": false\n`, `      - name: v\n        'if': false\n`, "      - name: v\n        <<: *base\n", "      - name: v\n        env: &e\n          X: 1\n", "      - name: v\n        run: !!str x\n", "      - name: v\n        with: { a: b }\n"])
+    assert.ok(F(mut(`      - name: v\n        ${IF}\n`, to + `        ${IF}\n`)).length, to);
+  assert.ok(F(mut("    needs: pg-shard\n", "    needs: pg-shard\n    \"if\": ${{ true }}\n")).length);
+});
+test("step keys: shell, working-directory, continue-on-error and timeout-minutes on a step of the guarded jobs are findings", () => {
+  for (const k of ["shell: bash {0}", "working-directory: /tmp", "continue-on-error: true", "timeout-minutes: 1"])
+    assert.ok(F(mut("      - name: t\n        " + IF, `      - name: t\n        ${k}\n        ${IF}`)).some(x => /step key (shell|working-directory|continue-on-error|timeout-minutes) is not allowed|shell: key|continue-on-error/.test(x)), k);
 });

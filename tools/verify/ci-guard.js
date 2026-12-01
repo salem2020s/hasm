@@ -142,6 +142,63 @@ function reuseRules(block, name, isAgg, F) {
   });
   steps.slice(idx + 1).forEach(st => { if (stepVal(st, "if") !== REUSE_IF) F(`job ${name}: every step after the reuse step must carry exactly: if: ${REUSE_IF}`); });
 }
+// ---- environment and YAML-shape allowlist of the guarded jobs (PR 351 review 1, High: NODE_OPTIONS in a job env let PR code forge reuse=true) ----
+const TOP_KEYS = ["name", "on", "permissions", "concurrency", "jobs"];                                              // no workflow-level env or defaults
+const JOB_KEYS = ["if", "needs", "runs-on", "timeout-minutes", "strategy", "services", "permissions", "env", "steps"]; // no container, defaults, outputs, continue-on-error
+const STEP_KEYS = ["name", "id", "run", "uses", "with", "if", "env"];                                                 // no shell, working-directory, continue-on-error, timeout-minutes
+const JOB_ENV_ALLOWED = { "pg-shard": ["HASM_REQUIRE_PG_TESTS", "HASM_REQUIRE_PG_ROLE_TESTS", "HASM_TEST_PG_DISPOSABLE", "GITHUB_TOKEN"], "postgres-integration": ["GITHUB_TOKEN"] };
+const CARRIER_ENV = ["EXPECTED_REGISTRY"];                                                                            // the registry carrier step of the aggregator
+const UNUSUAL = /(?:^|\s)(?:&[A-Za-z0-9_-]+|\*[A-Za-z0-9_-]+)(?:\s|$)|^(?:- )?<<\s*:|:\s+!|^(?:- )?["'][^"']*["']\s*:/;   // anchors, aliases, merge keys, tags, quoted keys
+/** Structural (non block-scalar) lines of a block with their indentation. */
+function structLines(block) {
+  const out = []; let skip = -1;
+  for (const raw of block) {
+    const l = raw.replace(/\s+$/, ""); if (!l.trim()) continue; const ind = l.search(/\S/);
+    if (skip >= 0) { if (ind > skip) continue; skip = -1; }
+    const t = l.trim(); if (t.startsWith("#")) continue;
+    out.push({ ind, t });
+    if (/^(?:- )?[A-Za-z0-9_.-]+\s*:\s*[|>][+-]?\d*$/.test(t)) skip = ind;
+  }
+  return out;
+}
+function envRules(block, name, F) {
+  const lines = structLines(block); const stepsAt = lines.findIndex(x => x.ind === 4 && x.t === "steps:");
+  const jobPart = stepsAt < 0 ? lines : lines.slice(0, stepsAt);
+  let inJobEnv = false;
+  for (const { ind, t } of jobPart) {
+    if (UNUSUAL.test(t)) F(`job ${name}: an anchor, alias, merge key, tag or quoted key is not allowed (fail closed): ${t.slice(0, 60)}`);
+    if (ind === 4) {
+      inJobEnv = false; const m = /^([A-Za-z0-9_-]+)\s*:(.*)$/.exec(t);
+      if (!m) { F(`job ${name}: unparseable job-level line: ${t.slice(0, 60)}`); continue; }
+      if (!JOB_KEYS.includes(m[1])) F(`job ${name}: the job key ${m[1]} is not allowed`);
+      if (m[1] === "env") { inJobEnv = true; if (m[2].trim()) F(`job ${name}: env must be a plain block (no flow style, alias or inline value)`); }
+      else if (/^\s*(?:\{(?!\{)|\[|!)/.test(m[2]) && !["needs", "runs-on"].includes(m[1])) F(`job ${name}: a flow-style value is not allowed for ${m[1]}`);
+    } else if (inJobEnv && ind === 6) {
+      const m = /^([A-Za-z0-9_]+)\s*:\s*(\S.*)$/.exec(t);
+      if (!m || !JOB_ENV_ALLOWED[name].includes(m[1])) F(`job ${name}: the job env key ${m ? m[1] : t.slice(0, 40)} is not on the allowlist (${JOB_ENV_ALLOWED[name].join(", ")})`);
+    } else if (inJobEnv && ind > 6) F(`job ${name}: nested or multi-line job env values are not allowed`);
+  }
+  for (const st of stepsOf(block)) {
+    const isReuse = st.join("\n").includes("record-reuse.js"); const sl = structLines(st); let envCol = -1;
+    for (const { ind, t } of sl) {
+      if (UNUSUAL.test(t)) F(`job ${name}: an anchor, alias, merge key, tag or quoted key is not allowed (fail closed): ${t.slice(0, 60)}`);
+      if (envCol >= 0 && ind > envCol) {
+        const m = /^([A-Za-z0-9_]+)\s*:/.exec(t); const allowed = isReuse ? ["GITHUB_TOKEN"] : (name === "postgres-integration" ? CARRIER_ENV : []);
+        if (ind === envCol + 2 && (!m || !allowed.includes(m[1]))) F(`job ${name}: the step env key ${m ? m[1] : t.slice(0, 40)} is not on the allowlist`);
+        continue;
+      }
+      envCol = -1;
+      const m = /^(?:- )?([A-Za-z0-9_-]+)\s*:(.*)$/.exec(t);
+      if (ind > 8 + (t.startsWith("- ") ? 0 : 0) && !m) continue;
+      if (!m) { if (ind === 6 && t.startsWith("- ")) F(`job ${name}: a step must start with a key: ${t.slice(0, 40)}`); continue; }
+      if (ind >= 6 && ind <= 8 && (ind === 8 || t.startsWith("- "))) {
+        if (!STEP_KEYS.includes(m[1])) F(`job ${name}: the step key ${m[1]} is not allowed`);
+        if (m[1] === "env") { if (m[2].trim()) F(`job ${name}: a step env must be a plain block (no flow style, alias or inline value)`); envCol = ind + (t.startsWith("- ") ? 2 : 0); }
+        else if (/^\s*(?:\{(?!\{)|!)/.test(m[2])) F(`job ${name}: a flow-style value is not allowed for ${m[1]}`);
+      }
+    }
+  }
+}
 /** Strict structure of the sharded suite whenever pg-shard.js is referenced by backend.yml. Findings only; every rule is additive (nothing here relaxes another guard rule). */
 function shardStructure(root, text) {
   const t = norm(text); if (!/pg-shard\.js/.test(t) && !jobBlock(t.split("\n"), "pg-shard")) return [];
@@ -167,6 +224,8 @@ function shardStructure(root, text) {
   const gates = (b, name, want) => gateSteps(b, name, want, N, F);
   gates(shard, "pg-shard", [["check-shard", canon("check-shard", N)], ...(sj.includes("record-reuse") ? [["record-reuse.js", CANON_REUSE]] : [])]);
   reuseRules(shard, "pg-shard", false, F);
+  for (const l of lines) { const m = /^([^\s#][^:]*):/.exec(l); if (m && !TOP_KEYS.includes(m[1].trim())) F(`the top-level key ${m[1].trim()} is not allowed in a workflow with the sharded suite (no workflow-level env or defaults)`); }
+  envRules(shard, "pg-shard", F);
   const jobIf = (b, want, name) => { const ifs = b.filter(l => /^    if\s*:/.test(l)); if (name === "postgres-integration" ? ifs.length !== 1 || ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want : ifs.length > 1 || (ifs.length && ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want)) F(`job ${name}: its job-level if must be exactly ${want}`); if (b.some(l => /^\s{6,}(?:-\s+)?if\s*:/.test(l) && l.replace(/^\s*(?:-\s+)?if\s*:\s*/, "").trim() !== REUSE_IF)) F(`job ${name}: step-level if conditions are not allowed (only the canonical reuse condition)`); };
   jobIf(shard, IF_SHARD, "pg-shard");
   if (!agg) { F("job postgres-integration is missing"); return out; }
@@ -177,6 +236,7 @@ function shardStructure(root, text) {
   const aj = agg.join("\n");
   gates(agg, "postgres-integration", [["needs.pg-shard.result", CANON_RESULT], ["pg-shard.js verify", canon("verify", N)], ["pg-shard.js discover", canon("discover", N)], ...(aj.includes("record-reuse") ? [["record-reuse.js", CANON_REUSE]] : [])]);
   reuseRules(agg, "postgres-integration", true, F);
+  if (agg) envRules(agg, "postgres-integration", F);
   if (/\|\|/.test(aj)) F("job postgres-integration must not use ||");
   if (/continue-on-error/.test(aj + sj)) F("continue-on-error is not allowed in the shard jobs");
   return out;
