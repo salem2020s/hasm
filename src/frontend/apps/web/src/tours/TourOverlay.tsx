@@ -2,7 +2,7 @@ import { useI18n } from "@hasm/ui";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useAuth } from "../auth";
 import type { Tour } from "../learning/tours";
-import { findTarget } from "./TourContext";
+import { findShownTarget } from "./TourContext";
 
 /**
  * The step popover of a walkthrough (W4-S1). Non-modal (`aria-modal="false"`, no focus trap, the page stays operable), a highlight ring that never captures pointer events,
@@ -14,35 +14,60 @@ export default function TourOverlay({ tour, onEnd }: { tour: Tour; onEnd: () => 
   const auth = useAuth();
   const lang = locale === "en" ? "en" : "ar";
   const rtl = lang === "ar";
-  // The steps shown: those whose permission the user holds and whose target is on the screen NOW (decided once, when the tour starts); none left = the tour ends without showing anything.
-  const [steps] = useState(() => tour.steps.filter((s) => (!s.requiresPermission || auth.can(s.requiresPermission)) && findTarget(s.target) !== null));
+  // The steps shown: those whose permission the user holds and whose target is VISIBLE now (not missing, not in an inactive tab or a collapsed section); none left = the tour ends without showing anything.
+  const [steps, setSteps] = useState(() => tour.steps.filter((s) => (!s.requiresPermission || auth.can(s.requiresPermission)) && findShownTarget(s.target) !== null));
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const step = steps[index];
+  const stepsRef = useRef(steps); stepsRef.current = steps;
+  const indexRef = useRef(index); indexRef.current = index;
   const ended = useRef(false);
   const end = () => { if (!ended.current) { ended.current = true; onEnd(); } };
 
   useLayoutEffect(() => {
     if (!step) { end(); return; }
-    const el = findTarget(step.target);
-    el?.scrollIntoView?.({ block: "nearest", behavior: "auto" });
+    const el = findShownTarget(step.target);
+    el?.scrollIntoView?.({ block: "nearest", behavior: "auto" });   // never animated (reduced motion)
     setRect(el ? el.getBoundingClientRect() : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- end is stable by the ref guard
   }, [step]);
+  // The page can change under the tour (a tab switch, a section collapsing, a control removed): a step whose target is gone or hidden is dropped, and the ring follows resize and scroll. No polling: one observer, coalesced per frame.
   useEffect(() => {
-    const move = () => { const el = step ? findTarget(step.target) : null; if (el) setRect(el.getBoundingClientRect()); };
-    window.addEventListener("resize", move); window.addEventListener("scroll", move, true);
-    return () => { window.removeEventListener("resize", move); window.removeEventListener("scroll", move, true); };
+    let frame = 0;
+    const refresh = () => {
+      frame = 0;
+      const cur = stepsRef.current;
+      const keep = cur.filter((s) => findShownTarget(s.target) !== null);
+      if (keep.length !== cur.length) {
+        const at = cur[indexRef.current];
+        const j = at ? keep.indexOf(at) : -1;
+        setSteps(keep);
+        setIndex(j >= 0 ? j : Math.min(indexRef.current, Math.max(0, keep.length - 1)));
+      }
+      const el = step ? findShownTarget(step.target) : null;
+      setRect(el ? el.getBoundingClientRect() : null);
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(refresh); };
+    const mo = new MutationObserver(schedule);
+    mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "style", "class", "aria-hidden"] });
+    window.addEventListener("resize", schedule); window.addEventListener("scroll", schedule, true);
+    return () => { mo.disconnect(); window.removeEventListener("resize", schedule); window.removeEventListener("scroll", schedule, true); if (frame) cancelAnimationFrame(frame); };
   }, [step]);
   useEffect(() => { box.current?.focus(); }, [index]);                                          // focus moves to the popover on each step
+  // Escape closes the tour wherever the focus is (the dialog is non-modal, so the user may be working in the page)
+  useEffect(() => {
+    const onDoc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) end(); };
+    document.addEventListener("keydown", onDoc);
+    return () => document.removeEventListener("keydown", onDoc);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- end is stable by the ref guard
+  }, []);
 
   if (!step) return null;
   const last = index >= steps.length - 1;
   const back = () => setIndex(Math.max(0, index - 1));
   const next = () => (last ? end() : setIndex(index + 1));
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") { e.preventDefault(); end(); return; }
     if (e.key === "ArrowRight") { e.preventDefault(); (rtl ? back : next)(); }
     if (e.key === "ArrowLeft") { e.preventDefault(); (rtl ? next : back)(); }
   };

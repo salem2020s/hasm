@@ -10,6 +10,19 @@ const TourOverlay = lazy(() => import("./TourOverlay"));
 /** Where a tour step points: the element carrying `data-tour="<id>"`. */
 export const findTarget = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-tour="${CSS.escape(id)}"]`);
 
+/** True when the element can be seen: not in an inactive tab panel, a collapsed section or a `display:none` / `visibility:hidden` subtree. Uses the browser's own check where it exists, an ancestor walk otherwise. */
+export function isShown(el: HTMLElement): boolean {
+  if (typeof el.checkVisibility === "function") return el.checkVisibility({ visibilityProperty: true });
+  for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+    if (n.hidden) return false;
+    const st = getComputedStyle(n);
+    if (st.display === "none" || st.visibility === "hidden") return false;
+  }
+  return true;
+}
+/** A visible target for a `data-tour` id, or null (missing or hidden). */
+export const findShownTarget = (id: string): HTMLElement | null => { const el = findTarget(id); return el && isShown(el) ? el : null; };
+
 interface TourApi {
   /** Tours of the current page the user may take (a tour with no showable step is not listed). */
   available: readonly Tour[];
@@ -22,10 +35,12 @@ interface TourApi {
 const Ctx = createContext<TourApi | null>(null);
 export const useTours = (): TourApi | null => useContext(Ctx);
 
-/** Reads the stored dismissed ids: the store is untrusted input, only short strings in an array count. */
+const TOUR_ID = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+const MAX_DISMISSED = 20;
+/** Reads the stored dismissed ids: the store is untrusted input, only identifier-shaped strings in an array count (the same rule as the server). */
 function readDismissed(v: unknown): string[] {
   const d = v && typeof v === "object" ? (v as { dismissed?: unknown }).dismissed : undefined;
-  return Array.isArray(d) ? [...new Set(d.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 64))].slice(0, 50) : [];
+  return Array.isArray(d) ? [...new Set(d.filter((x): x is string => typeof x === "string" && TOUR_ID.test(x)))].slice(-MAX_DISMISSED) : [];
 }
 
 /**
@@ -48,13 +63,15 @@ export function TourProvider({ children, tours = BUNDLED }: { children: ReactNod
   const available = useMemo(() => tours.filter((t) => t.pageId === pageId && showable(t)), [tours, pageId, showable]);
 
   useEffect(() => { setActive(null); }, [route]);                                                // a tour ends when the page changes
+  const dismissedRef = useRef(dismissed);
+  dismissedRef.current = dismissed;
   const dismiss = useCallback((id: string) => {
-    setDismissed((cur) => {
-      if (cur.includes(id)) return cur;
-      const next = [...cur, id];
-      try { store?.set(PREFERENCE_KEYS.tours, { dismissed: next }); } catch { /* best effort */ }
-      return next;
-    });
+    const cur = dismissedRef.current;
+    if (cur.includes(id)) return;
+    const next = [...cur, id].slice(-MAX_DISMISSED);
+    dismissedRef.current = next;
+    setDismissed(next);
+    try { store?.set(PREFERENCE_KEYS.tours, { dismissed: next }); } catch { /* best effort */ }
   }, [store]);
   const start = useCallback((id: string, returnFocus?: HTMLElement | null) => {
     if (!available.some((t) => t.id === id)) return;

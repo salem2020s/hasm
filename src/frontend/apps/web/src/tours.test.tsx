@@ -1,4 +1,8 @@
-import { I18nProvider, PREFERENCE_KEYS, PreferenceStoreProvider, createMemoryPreferenceStore, type Locale } from "@hasm/ui";
+import { I18nProvider, PREFERENCE_KEYS, PreferenceStoreProvider, createMemoryPreferenceStore, useI18n, type Locale } from "@hasm/ui";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Fragment } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,7 +36,8 @@ function Page() {
     </div>
   );
 }
-function mount(opts: { locale?: Locale; tours?: Tour[]; store?: ReturnType<typeof createMemoryPreferenceStore>; page?: boolean } = {}) {
+function LangButton() { const { setLocale } = useI18n(); return <button type="button" data-testid="to-en" onClick={() => setLocale("en")}>en</button>; }
+function mount(opts: { locale?: Locale; extra?: React.ReactNode; tours?: Tour[]; store?: ReturnType<typeof createMemoryPreferenceStore>; page?: boolean } = {}) {
   const store = opts.store ?? createMemoryPreferenceStore();
   const ui = render(
     <I18nProvider catalog={catalog} defaultLocale={opts.locale ?? "en"}>
@@ -41,6 +46,7 @@ function mount(opts: { locale?: Locale; tours?: Tour[]; store?: ReturnType<typeo
           <HelpMenu />
           <TourOffer />
           {opts.page === false ? null : <Page />}
+          {opts.extra}
         </TourProvider>
       </PreferenceStoreProvider>
     </I18nProvider>,
@@ -144,6 +150,94 @@ describe("walkthrough engine (W4-S1)", () => {
     act(() => { window.location.hash = "#/accounting/journal"; window.dispatchEvent(new HashChangeEvent("hashchange")); });
     await screen.findByTestId("help-menu-button");
     expect(screen.queryByTestId("tour-popover")).toBeNull();                                             // coming back does not resurrect it
+  });
+
+
+  it("skips a HIDDEN target (an inactive tab panel, a collapsed section) like a missing one, and drops a step whose target disappears while the tour runs", async () => {
+    const hiddenTour: Tour = { ...tour, steps: [
+      { target: "date", title: L("التاريخ", "Date"), body: L("أ", "A") },
+      { target: "in-tab", title: L("داخل تبويب", "In a tab"), body: L("ب", "B") },
+      { target: "lines", title: L("الأسطر", "Lines"), body: L("ج", "C") },
+    ] };
+    mount({ tours: [hiddenTour], extra: <div role="tabpanel" hidden><button type="button" data-tour="in-tab">x</button></div> });
+    await open();
+    expect(screen.getByTestId("tour-counter")).toHaveTextContent("Step 1 of 2");                          // the step in the inactive panel is neither shown nor counted
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Lines")).toBeInTheDocument();
+    // the current target is removed from the page while the tour runs: the step goes away and the tour ends when none is left
+    act(() => { document.querySelector('[data-tour="lines"]')!.remove(); });
+    await waitFor(() => expect(screen.getByText("Date")).toBeInTheDocument());
+    expect(screen.getByTestId("tour-counter")).toHaveTextContent("Step 1 of 1");
+    act(() => { document.querySelector('[data-tour="date"]')!.remove(); });
+    await waitFor(() => expect(screen.queryByTestId("tour-popover")).toBeNull());
+  });
+
+  it("Escape closes the walkthrough even when the focus is in the page", async () => {
+    mount();
+    await open();
+    (document.querySelector('[data-tour="date"]') as HTMLElement).focus();
+    fireEvent.keyDown(document.querySelector('[data-tour="date"]')!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("tour-popover")).toBeNull());
+  });
+
+  it("keeps the current step when the language is switched and shows it in the new language", async () => {
+    mount({ locale: "ar", extra: <LangButton /> });
+    await userEvent.click(screen.getByTestId("help-menu-button"));
+    await userEvent.click(await screen.findByRole("menuitem"));
+    await screen.findByTestId("tour-popover");
+    await userEvent.click(screen.getByRole("button", { name: "التالي" }));
+    expect(screen.getByText("الأسطر")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("to-en"));
+    expect(await screen.findByText("Lines")).toBeInTheDocument();
+    expect(screen.getByTestId("tour-counter")).toHaveTextContent("Step 2 of 3");
+    expect(screen.getByTestId("tour-popover")).toHaveAttribute("dir", "ltr");
+  });
+
+  it("is in-memory state of the shell: when the shell remounts (company switch, sign-out) no walkthrough is running afterwards, and nothing but the dismissed ids was stored", async () => {
+    const store = createMemoryPreferenceStore();
+    const tree = (epoch: number) => (
+      <I18nProvider catalog={catalog} defaultLocale="en"><PreferenceStoreProvider store={store}>
+        <Fragment key={epoch}><TourProvider tours={[tour]}><HelpMenu /><Page /></TourProvider></Fragment>
+      </PreferenceStoreProvider></I18nProvider>
+    );
+    const ui = render(tree(1));
+    await open();
+    ui.rerender(tree(2));                                                                                  // the shell epoch changed
+    expect(screen.queryByTestId("tour-popover")).toBeNull();
+    expect(store.snapshot()).toEqual({});                                                                  // an interrupted tour recorded nothing
+  });
+
+  it("is accessible as a non-modal dialog: named and described, buttons with names, polite live counter, no focus trap, language and direction set", async () => {
+    mount();
+    const pop = await open();
+    expect(pop.getAttribute("aria-labelledby")).toBe("tour-step-title"); expect(document.getElementById("tour-step-title")!.textContent).toBe("Date");
+    expect(pop.getAttribute("aria-describedby")).toBe("tour-step-body"); expect(document.getElementById("tour-step-body")!.textContent).toBe("Pick the date");
+    expect(screen.getByTestId("tour-counter")).toHaveAttribute("aria-live", "polite");
+    for (const b of pop.querySelectorAll("button")) expect(b.textContent!.trim().length).toBeGreaterThan(0);
+    expect(pop).toHaveAttribute("lang", "en");
+    (document.querySelector('[data-tour="date"]') as HTMLElement).focus();                                  // the page stays operable: focus can leave the popover
+    expect(document.activeElement).toBe(document.querySelector('[data-tour="date"]'));
+    expect(screen.getByTestId("tour-ring")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("never animates (reduced motion by construction): the scroll is instant and no tour or help rule has a transition or animation", async () => {
+    const scroll = vi.fn(); Element.prototype.scrollIntoView = scroll;
+    mount();
+    await open();
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ behavior: "auto" }));
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "app.css"), "utf8");
+    const rules = css.split("\n").filter((l) => /^\.(tour-|help-menu)/.test(l));
+    expect(rules.length).toBeGreaterThan(5);
+    for (const r of rules) expect(r).not.toMatch(/transition|animation/);
+  });
+
+  it("the walkthrough stylesheet only uses tokens that exist (an undefined variable without a fallback silently drops the border or outline)", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const css = readFileSync(join(here, "app.css"), "utf8");
+    const tokens = readFileSync(join(here, "../../../packages/ui/src/tokens.css"), "utf8");
+    const defined = new Set([...(tokens + css).matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+    const rules = css.split("\n").filter((l) => /^\.(tour-|help-menu)/.test(l));
+    for (const r of rules) for (const m of r.matchAll(/var\((--[a-z0-9-]+)(,[^)]*)?\)/g)) expect(defined.has(m[1]!) || !!m[2], `${m[1]} in ${r.slice(0, 40)}`).toBe(true);
   });
 
   it("treats the stored value as untrusted input", async () => {

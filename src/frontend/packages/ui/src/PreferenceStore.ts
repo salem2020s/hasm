@@ -37,7 +37,7 @@ export const PREFERENCE_KEYS = {
   workspaceWidgets: "workspace.widgets",
   /** Text size and density `{ textSize, density }` (W1-S5, D-309). Device-local cache: no server registry key yet (follow-up: registry entry `display`). */
   workspaceDisplay: "workspace.display",
-  /** Walkthroughs the user dismissed (W4-S1, owner decision 2026-12-01): `{ dismissed: string[] }` of tour ids only. NOT progress tracking: no completion, step, count or time is stored. Device-local cache: no server registry key yet (follow-up: registry entry `tours`). */
+  /** Walkthroughs the user dismissed (W4-S1, owner decision 2026-12-01): `{ dismissed: string[] }` of tour ids only. NOT progress tracking: no completion, step, count or time is stored. A local cache of the server preference `tours` (global scope, a set that only grows). */
   tours: "workspace.tours",
 } as const;
 
