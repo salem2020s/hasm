@@ -26,6 +26,7 @@ import { learningAr, learningEn } from "./messages.learning";
 import { viewAr, viewEn } from "./messages.view";
 import { calcAr, calcEn } from "./messages.calculator";
 import { favAr, favEn } from "./messages.favorites";
+import { notesAr, notesEn } from "./messages.notes";
 import { infoAr, infoEn } from "./messages.info";
 import { localizationAr, localizationEn } from "./messages.localization";
 
@@ -90,3 +91,5 @@ Object.assign(catalog.ar, favAr);
 Object.assign(catalog.en, favEn);
 Object.assign(catalog.ar, infoAr);
 Object.assign(catalog.en, infoEn);
+Object.assign(catalog.ar, notesAr);
+Object.assign(catalog.en, notesEn);

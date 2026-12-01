@@ -914,3 +914,40 @@ describe("per-user preferences (W1-S6)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });
+
+describe("personal notes (W2-S8)", () => {
+  const note = { id: "n1", title: "T", body: "B", companyId: null, revision: 2, createdAtUtc: "", updatedAtUtc: "" };
+  it.each([["web", "include"], ["desktop", "omit"]] as const)("%s client: scope query, body, If-Match revisions, CSRF header, bearer only for desktop", async (kind, credentials) => {
+    const fetchMock = vi.fn().mockImplementation((url: string, init: RequestInit) => Promise.resolve(url.endsWith("/login") ? json({ user: { id: "u" }, token: "tok" }) : init.method === "DELETE" ? new Response(null, { status: 204 }) : json(url.endsWith("/api/v1/me/notes") && init.method === "GET" ? { notes: [] } : note)));
+    const client = createApiClient("https://x", fetchMock as unknown as typeof fetch, { client: kind });
+    await client.login("a", "b");
+    fetchMock.mockClear();
+    expect(await client.listNotes()).toEqual([]);
+    await client.listNotes("personal");
+    await client.listNotes({ companyId: "c 1" });
+    await client.getNote("n1");
+    await client.createNote({ title: "T", body: "B", companyId: "c1" });
+    await client.updateNote("n1", { title: "T2", body: "B2" }, 4);
+    await client.deleteNote("n1", 5);
+    const urls = fetchMock.mock.calls.map((c) => `${(c[1] as RequestInit).method} ${c[0]}`);
+    expect(urls).toEqual(["GET https://x/api/v1/me/notes", "GET https://x/api/v1/me/notes?global=true", "GET https://x/api/v1/me/notes?companyId=c%201", "GET https://x/api/v1/me/notes/n1", "POST https://x/api/v1/me/notes", "PUT https://x/api/v1/me/notes/n1", "DELETE https://x/api/v1/me/notes/n1"]);
+    const h = (n: number) => (call(fetchMock, n).init.headers as Record<string, string>);
+    expect(h(5)["If-Match"]).toBe('"4"');
+    expect(h(6)["If-Match"]).toBe('"5"');
+    expect(h(4)["X-Hasm-Request"]).toBe("1");
+    expect(JSON.parse(call(fetchMock, 4).init.body as string)).toEqual({ title: "T", body: "B", companyId: "c1" });
+    expect(call(fetchMock, 0).init.credentials).toBe(credentials);
+    expect(h(0)["Authorization"]).toBe(kind === "desktop" ? "Bearer tok" : undefined);
+  });
+
+  it("a foreground refusal is an ApiError with the server code and the current revision (a stale save), and a 401 ends the session", async () => {
+    const onUnauthenticated = vi.fn();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({ error: "revision_conflict", currentRevision: 7 }, { status: 412 }))
+      .mockResolvedValueOnce(json({ error: "unauthenticated" }, { status: 401 }));
+    const client = createApiClient("https://x", fetchMock as unknown as typeof fetch, { client: "web", onUnauthenticated });
+    await expect(client.updateNote("n1", { title: "T", body: "B" }, 1)).rejects.toMatchObject({ status: 412, code: "revision_conflict", details: { currentRevision: 7 } });
+    await expect(client.listNotes()).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthenticated).toHaveBeenCalledTimes(1);
+  });
+});

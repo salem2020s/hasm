@@ -48,9 +48,10 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe("route permission gates (both languages)", () => {
   it("covers a meaningful number of guarded routes", () => expect(guarded.length).toBeGreaterThan(25));
 
-  it("leaves only the home page and the user's own security settings unguarded (removing a guard from any other route fails here)", () => {
+  it("leaves only the home page and the user's own security settings and notes unguarded (removing a guard from any other route fails here)", () => {
     // /account/security is an ACCOUNT screen, not a company one: every signed-in user may open it, there is no company permission to hold; the server decides each action by the session and the password.
-    expect(routes.filter((r) => !guarded.includes(r)).map((r) => r.path)).toEqual(["/", "/account/security"]);
+    // /account/notes (W2-S8) is the same kind of ACCOUNT screen: the user's own private notes; the server scopes every note to the session's user and checks company membership itself.
+    expect(routes.filter((r) => !guarded.includes(r)).map((r) => r.path)).toEqual(["/", "/account/notes", "/account/security"]);
   });
 
   for (const lang of ["ar", "en"] as const) {
