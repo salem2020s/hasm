@@ -9,6 +9,10 @@
         "tests/**",
         ".github/workflows/backend.yml",
         ".github/workflows/backend-selfhosted.yml"
+      ],
+      "workflows": [
+        ".github/workflows/backend-selfhosted.yml",
+        ".github/workflows/backend.yml"
       ]
     },
     {
@@ -19,6 +23,10 @@
         "tests/**",
         ".github/workflows/backend.yml",
         ".github/workflows/backend-selfhosted.yml"
+      ],
+      "workflows": [
+        ".github/workflows/backend-selfhosted.yml",
+        ".github/workflows/backend.yml"
       ]
     },
     {
@@ -29,6 +37,10 @@
         "assets/branding/**",
         ".github/workflows/frontend.yml",
         ".github/workflows/frontend-selfhosted.yml"
+      ],
+      "workflows": [
+        ".github/workflows/frontend-selfhosted.yml",
+        ".github/workflows/frontend.yml"
       ]
     },
     {
@@ -39,6 +51,10 @@
         "assets/branding/**",
         ".github/workflows/frontend.yml",
         ".github/workflows/frontend-selfhosted.yml"
+      ],
+      "workflows": [
+        ".github/workflows/frontend-selfhosted.yml",
+        ".github/workflows/frontend.yml"
       ]
     },
     {
@@ -50,6 +66,10 @@
         "assets/branding/**",
         ".github/workflows/desktop.yml",
         ".github/workflows/desktop-selfhosted.yml"
+      ],
+      "workflows": [
+        ".github/workflows/desktop-selfhosted.yml",
+        ".github/workflows/desktop.yml"
       ]
     },
     {
@@ -57,6 +77,10 @@
       "count": 1,
       "paths": [
         "**"
+      ],
+      "workflows": [
+        ".github/workflows/verification-selfhosted.yml",
+        ".github/workflows/verification.yml"
       ]
     },
     {
@@ -64,6 +88,10 @@
       "count": 1,
       "paths": [
         "**"
+      ],
+      "workflows": [
+        ".github/workflows/verification-selfhosted.yml",
+        ".github/workflows/verification.yml"
       ]
     },
     {
@@ -71,6 +99,10 @@
       "count": 1,
       "paths": [
         "**"
+      ],
+      "workflows": [
+        ".github/workflows/verification-selfhosted.yml",
+        ".github/workflows/verification.yml"
       ]
     },
     {
@@ -78,6 +110,10 @@
       "count": 1,
       "paths": [
         "**"
+      ],
+      "workflows": [
+        ".github/workflows/verification-selfhosted.yml",
+        ".github/workflows/verification.yml"
       ]
     },
     {
@@ -85,6 +121,10 @@
       "count": 1,
       "paths": [
         "**"
+      ],
+      "workflows": [
+        ".github/workflows/verification-selfhosted.yml",
+        ".github/workflows/verification.yml"
       ]
     },
     {
@@ -98,6 +138,9 @@
         "src/frontend/**",
         "src/desktop/**",
         "assets/branding/**"
+      ],
+      "workflows": [
+        ".github/workflows/picomatch-validation.yml"
       ]
     },
     {
@@ -111,6 +154,9 @@
         "src/frontend/**",
         "src/desktop/**",
         "assets/branding/**"
+      ],
+      "workflows": [
+        ".github/workflows/picomatch-validation.yml"
       ]
     }
   ]

@@ -61,6 +61,8 @@ const WEAKENERS = [
   [/TestCaseFilter/gi, "a test case filter property or runsettings key (VSTestTestCaseFilter, RunConfiguration.TestCaseFilter)"],
   [/dotnet\s+test[\s\S]{0,1500}?(?:--settings|\.runsettings)/gi, "dotnet test with a settings file (it can carry a test case filter)"],
   [/--no-verify|--no-gpg-sign/g, "a bypass flag"],
+  [/^\s*["']?(?:checks|statuses)["']?\s*:\s*["']?write\b|\{[^}\n]*["']?\b(?:checks|statuses)["']?\s*:\s*["']?write\b/gim, "a checks or statuses write permission (a workflow step could forge a check run of a required name)"],
+  [/^\s*["']?permissions["']?\s*:\s*["']?write-all\b/gim, "permissions: write-all"],
   [/^[^#\n]*\bpull_request_target\b/gm,"pull_request_target (it would run pull-request code with repository secrets and, on the self-hosted runner, on the development machine)"],
 ];
 // The ONE sanctioned selection form (owner-authorized 2026-11-29, docs/CI-OPTIMIZATION-PROPOSAL.md section 4): the shard filter generated from the registry by tools/verify/pg-shard.js, only in backend.yml.
@@ -86,6 +88,7 @@ const canon = (cmd, n) => new RegExp("^" + {
 }[cmd] + "$");
 const CANON_RESULT = /^test "\$\{\{ needs\.pg-shard\.result \}\}" = "success"$/;
 // Record-only reuse (A1, D-315; tools/verify/record-reuse.js): the ONLY step-level condition allowed in the shard jobs, and the canonical form of the reuse step (there is no attestation artifact).
+const TOKEN_LINE = "GITHUB_TOKEN: ${{ github.token }}";
 const REUSE_IF = "${{ steps.reuse.outputs.reuse != 'true' }}";
 const CANON_REUSE = /^node tools\/verify\/record-reuse\.js check --job postgres-integration$/;
 const stepVal = (st, key) => { const r = st.map(l => l.match(new RegExp("^(?:      - |        )" + key + "\\s*:\\s*(.*)$"))).find(Boolean); return r ? r[1].trim() : undefined; };
@@ -105,12 +108,102 @@ function gateSteps(block, jobName, want, N, F) {
     const run = (st.map(l => l.match(/^(?:      - |        )run\s*:\s*(.*)$/)).find(Boolean) || [])[1];
     const [m, rx] = marker;
     if (!run || !rx.test(run.trim())) F(`job ${jobName}: the step containing "${m}" must have exactly the canonical single-line run (got: ${String(run).slice(0, 80)})`);
-    if (keys.some(k => !["name", "run", "if", "id"].includes(k))) F(`job ${jobName}: the gate step "${m}" may only have name and run (and the canonical reuse condition)`);
+    if (keys.some(k => !(m === "record-reuse.js" ? ["name", "run", "if", "id", "env"] : ["name", "run", "if", "id"]).includes(k))) F(`job ${jobName}: the gate step "${m}" may only have name and run (and the canonical reuse condition)`);
     if (stepVal(st, "if") !== undefined && stepVal(st, "if") !== REUSE_IF) F(`job ${jobName}: the gate step "${m}" has a condition other than the canonical reuse condition`);
     if (stepVal(st, "id") !== undefined && stepVal(st, "id") !== "reuse") F(`job ${jobName}: the gate step "${m}" has an unexpected id`);
     if (used.has(m)) F(`job ${jobName}: gate "${m}" appears in more than one step`); used.add(m);
   }
   for (const [m] of want) if (!used.has(m)) F(`job ${jobName}: the gate step "${m}" is missing`);
+}
+// ---- GOLDEN TEMPLATE of the two guarded jobs (PR 351 review 2: a positional guard is the wrong tool, valid YAML defeats line and column checks) ----
+// The text of the jobs pg-shard and postgres-integration must equal tools/verify/golden/backend-pg-jobs.tpl byte for byte (after LF normalisation and trimming trailing blank lines).
+// Only two regions are variable and individually validated: the lines of the registry block (checked by the registry rules: counts only rise, no duplicates) and the test count in the
+// title of the registry carrier step (it must equal the registry total). Environment, services, keys, order, indentation, run lines and action refs are all fixed by the template, so
+// no env, services, $GITHUB_ENV or $GITHUB_PATH write, explicit key, wrong indentation or key placed after `steps:` can be added without editing the (protected) template.
+const GOLDEN_FILE = "tools/verify/golden/backend-pg-jobs.tpl";
+const GOLDEN_JOBS = ["pg-shard", "postgres-integration"];
+const lfLines = t => t.replace(/\r\n/g, "\n").split("\n");
+/** Any character that is not printable ASCII (after CRLF to LF) is refused: YAML treats a lone CR, NEL (U+0085), U+2028 and U+2029 as line breaks that JavaScript line splitting does not see. */
+const badChars = t => { const x = t.replace(/\r\n/g, "\n"); const m = /[^\x20-\x7E\n]/.exec(x); return m ? `U+${m[0].codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}` : null; };
+/** The workflow split at its single top-level `jobs:` line: { top (lines before), jobs (lines after) } or null. */
+function splitJobs(text) {
+  const lines = lfLines(text); const at = lines.map((l, i) => (l === "jobs:" ? i : -1)).filter(i => i >= 0);
+  return at.length === 1 ? { top: lines.slice(0, at[0]), jobs: lines.slice(at[0] + 1) } : null;
+}
+/** Problems of the shape of the jobs section: every non-comment line at indent 2 or less must be exactly `  <id>:` with a unique id (no quotes, no space before the colon, no explicit or flow keys). */
+function jobsSectionProblems(jobLines) {
+  const ids = new Set(); const out = []; let first = true;
+  for (const l of jobLines) {
+    if (!l.trim() || /^\s*#/.test(l)) continue;
+    if (first) { first = false; if (l.search(/\S/) !== 2) out.push(`the jobs section must be indented by exactly 2 spaces: ${JSON.stringify(l.slice(0, 40))}`); }
+    if (l.search(/\S/) > 2) continue;
+    const m = /^  ([A-Za-z0-9_-]+):$/.exec(l);
+    if (!m) { out.push(`an unusual line in the jobs section (a job key must be exactly "  <id>:"): ${JSON.stringify(l.slice(0, 50))}`); continue; }
+    if (ids.has(m[1])) out.push(`duplicate job id ${m[1]}`); ids.add(m[1]);
+  }
+  return out;
+}
+/** The top-level block (name, on, permissions, concurrency) without comment lines, pinned by the template. */
+const topText = topLines => topLines.filter(l => l.trim() && !/^\s*#/.test(l)).join("\n");
+/** Exact lines of job <id> (header included) inside the jobs section up to the next job, trailing blank lines trimmed; null when absent or not unique. */
+function rawJob(text, id) {
+  const sj = splitJobs(text); if (!sj) return null;
+  const lines = sj.jobs; const at = lines.map((l, i) => (l === `  ${id}:` ? i : -1)).filter(i => i >= 0);
+  if (at.length !== 1) return null;
+  let end = lines.length;
+  for (let i = at[0] + 1; i < lines.length; i++) if (/^  [A-Za-z0-9_-]+:$/.test(lines[i])) { end = i; break; }
+  const out = lines.slice(at[0], end); while (out.length && !out[out.length - 1].trim()) out.pop();
+  return out;
+}
+/** Replaces the two variable regions by placeholders; returns {text, registryLines, count}. A job without them is returned unchanged (and then differs from the template). */
+function templateOf(jobLines) {
+  const out = []; let registry = null, count = null;
+  for (let i = 0; i < jobLines.length; i++) {
+    const l = jobLines[i];
+    const m = /^( +(?:- )?name: Registry of the expected PostgreSQL test counts \()(\d+)( tests, checked per class by the gates above\))$/.exec(l);
+    if (m) { count = Number(m[2]); out.push(m[1] + "{{COUNT}}" + m[3]); continue; }
+    out.push(l);
+    if (l === "            EXPECTED = {" && registry === null) {
+      const j = jobLines.indexOf("            }", i + 1); if (j < 0) return null;
+      registry = jobLines.slice(i + 1, j);
+      // every line must stay inside the block scalar and have exactly the shape of a registry comment or entry line (no other text can hide there)
+      if (registry.some(x => x.trim() && !/^ {14,}(?:# .*|"[A-Za-z0-9_]+": \d+(?:, "[A-Za-z0-9_]+": \d+)*,?(?: # .*)?)$/.test(x))) return null;
+      out.push("{{REGISTRY}}"); i = j - 1;
+    }
+  }
+  return { text: out.join("\n"), registryLines: registry, count };
+}
+/** The template text of a workflow (the two jobs, sections separated by `#### <id>`), or null. Used to create and to check the golden file. */
+function pgJobsTemplate(workflowText) {
+  const sj = splitJobs(workflowText); if (!sj) return null;
+  const parts = [`#### top\n${topText(sj.top)}`];
+  for (const id of GOLDEN_JOBS) { const j = rawJob(workflowText, id); if (!j) return null; const t = templateOf(j); if (!t) return null; parts.push(`#### ${id}\n${t.text}`); }
+  return parts.join("\n") + "\n";
+}
+function goldenFindings(root, workflowText, registryMap) {
+  const out = []; const F = m => out.push(`${BACKEND_WF}: ${m}`);
+  const gp = path.join(root, GOLDEN_FILE);
+  if (!fs.existsSync(gp)) { F(`the golden template ${GOLDEN_FILE} is missing`); return out; }
+  const golden = fs.readFileSync(gp, "utf8").replace(/\r\n/g, "\n");
+  const bc = badChars(workflowText) || badChars(golden);
+  if (bc) { F(`the workflow or the golden template contains ${bc}: only printable ASCII, LF and CRLF are allowed (a lone CR, NEL, U+2028/2029, BOM or tab is a YAML line break or separator the guard cannot see)`); return out; }
+  const sj0 = splitJobs(workflowText);
+  if (!sj0) { F("the workflow must have exactly one top-level `jobs:` line"); return out; }
+  jobsSectionProblems(sj0.jobs).forEach(F);
+  allJobsShape(workflowText).forEach(F);
+  const sections = {}; let cur = null;
+  for (const l of golden.replace(/\n$/, "").split("\n")) { const h = /^#### (\S+)$/.exec(l); if (h) { cur = h[1]; sections[cur] = []; } else if (cur) sections[cur].push(l); }
+  if (!sections.top || topText(sj0.top) !== sections.top.join("\n")) F(`the top-level block (name, on, permissions, concurrency) differs from the golden template ${GOLDEN_FILE}`);
+  for (const id of GOLDEN_JOBS) {
+    const j = rawJob(workflowText, id); if (!j) { F(`job ${id} is missing or not unique`); continue; }
+    const t = templateOf(j); if (!t) { F(`job ${id}: its text could not be normalised against the golden template (registry block outside the scalar)`); continue; }
+    if (!sections[id] || t.text !== sections[id].join("\n")) {
+      const a = t.text.split("\n"), b = (sections[id] || []).join("\n").split("\n"); let k = 0; while (k < a.length && a[k] === b[k]) k++;
+      F(`job ${id} differs from the golden template ${GOLDEN_FILE} (first difference at job line ${k + 1}: ${JSON.stringify(String(a[k]).slice(0, 80))} against ${JSON.stringify(String(b[k]).slice(0, 80))})`);
+    }
+    if (id === "postgres-integration" && t.count !== null && registryMap) { const sum = Object.values(registryMap).reduce((x, y) => x + y, 0); if (t.count !== sum) F(`the registry carrier title says ${t.count} tests, the registry totals ${sum}`); }
+  }
+  return out;
 }
 /** Record-only reuse (record-reuse.js) inside the shard jobs: only when a job references it. The reuse step is canonical, unique and right after a plain checkout (no `with:`: no ref, repository or path); every later step carries exactly the canonical condition (so a wrong decision can only skip work, never a gate that runs before it); nothing else writes the step output; no attestation artifact exists (the evidence is recomputed from git objects, D-315); the job may read actions metadata. */
 function reuseRules(block, name, isAgg, F) {
@@ -119,11 +212,18 @@ function reuseRules(block, name, isAgg, F) {
   if (idx < 0) return F(`job ${name}: steps.reuse is referenced but the reuse step is missing`);
   const rs = steps[idx]; const keys = rs.map(l => (l.match(/^(?:      - |        )([A-Za-z-]+)\s*:/) || [])[1]).filter(Boolean);
   if ((text.match(/record-reuse\.js/g) || []).length !== 1) F(`job ${name}: the reuse tool must appear exactly once`);
-  if (!CANON_REUSE.test(stepVal(rs, "run") || "") || stepVal(rs, "id") !== "reuse" || keys.some(k => !["name", "id", "run"].includes(k))) F(`job ${name}: the reuse step must be exactly: id reuse, run node tools/verify/record-reuse.js check --job postgres-integration`);
+  if (!CANON_REUSE.test(stepVal(rs, "run") || "") || stepVal(rs, "id") !== "reuse" || keys.some(k => !["name", "id", "run", "env"].includes(k)) || rs.some(l => /^ {10,}\S/.test(l) && l.trim() !== TOKEN_LINE)) F(`job ${name}: the reuse step must be exactly: id reuse, run node tools/verify/record-reuse.js check --job postgres-integration`);
   if ((text.match(/^\s*(?:-\s+)?id\s*:\s*reuse\s*$/gm) || []).length !== 1) F(`job ${name}: exactly one step may have id reuse`);
   if (/GITHUB_OUTPUT/.test(text)) F(`job ${name}: no step may write GITHUB_OUTPUT (only the reuse tool sets steps.reuse)`);
   if (/tested-/.test(text)) F(`job ${name}: no attestation artifact is allowed (the reuse evidence is recomputed from git objects)`);
-  if (!block.some(l => /^      GITHUB_TOKEN\s*:\s*\$\{\{ github\.token \}\}\s*$/.test(l)) || !block.some(l => /^    env\s*:\s*$/.test(l))) F(`job ${name}: the job env must pass GITHUB_TOKEN: \${{ github.token }} to the reuse step`);
+  // the token is passed exactly once: in the job env (as before) or, narrower, in the env of the reuse step only
+  const tokenLines = block.filter(l => /GITHUB_TOKEN/.test(l));
+  if (tokenLines.length !== 1 || tokenLines[0].trim() !== TOKEN_LINE) F(`job ${name}: GITHUB_TOKEN: \${{ github.token }} must appear exactly once (job env or the env of the reuse step)`);
+  // the result gate of the aggregator is unconditional and runs BEFORE the reuse step (a later or conditional gate could be skipped by a wrong reuse decision)
+  if (isAgg) {
+    const gi = steps.findIndex(st => CANON_RESULT.test(stepVal(st, "run") || ""));
+    if (gi < 0 || gi > idx || stepVal(steps[gi], "if") !== undefined) F(`job ${name}: the result gate must be an unconditional step before the reuse step`);
+  }
   const pi = block.findIndex(l => /^    permissions\s*:\s*$/.test(l)); const perm = pi < 0 ? [] : block.slice(pi + 1).filter((l, k, a) => a.slice(0, k).every(x => /^      \S/.test(x)) && /^      \S/.test(l)).map(l => l.trim());
   if (!perm.includes("actions: read") || !perm.includes("contents: read") || perm.length !== 2) F(`job ${name}: job permissions must be exactly contents: read and actions: read`);
   steps.slice(0, idx).forEach(st => {
@@ -133,6 +233,95 @@ function reuseRules(block, name, isAgg, F) {
     if (!isCheckout && !(isAgg && CANON_RESULT.test(stepVal(st, "run") || ""))) F(`job ${name}: only a plain checkout (a single line, no with:) and the result gate may run before the reuse step`);
   });
   steps.slice(idx + 1).forEach(st => { if (stepVal(st, "if") !== REUSE_IF) F(`job ${name}: every step after the reuse step must carry exactly: if: ${REUSE_IF}`); });
+}
+// ---- environment and YAML-shape allowlist of the guarded jobs (PR 351 review 1, High: NODE_OPTIONS in a job env let PR code forge reuse=true) ----
+const TOP_KEYS = ["name", "on", "permissions", "concurrency", "jobs"];                                              // no workflow-level env or defaults
+const JOB_KEYS = ["if", "needs", "runs-on", "timeout-minutes", "strategy", "services", "permissions", "env", "steps"]; // no container, defaults, outputs, continue-on-error
+const STEP_KEYS = ["name", "id", "run", "uses", "with", "if", "env"];                                                 // no shell, working-directory, continue-on-error, timeout-minutes
+const JOB_ENV_ALLOWED = { "pg-shard": ["HASM_REQUIRE_PG_TESTS", "HASM_REQUIRE_PG_ROLE_TESTS", "HASM_TEST_PG_DISPOSABLE", "GITHUB_TOKEN"], "postgres-integration": ["GITHUB_TOKEN"] };
+const CARRIER_ENV = ["EXPECTED_REGISTRY"];                                                                            // the registry carrier step of the aggregator
+const UNUSUAL = /(?:^|\s)(?:&[A-Za-z0-9_-]+|\*[A-Za-z0-9_-]+)(?:\s|$)|^(?:- )?<<\s*:|:\s+!|^(?:- )?["'][^"']*["']\s*:/;   // anchors, aliases, merge keys, tags, quoted keys
+/** Structural (non block-scalar) lines of a block with their indentation. */
+function structLines(block) {
+  const out = []; let skip = -1;
+  for (const raw of block) {
+    const l = raw.replace(/\s+$/, ""); if (!l.trim()) continue; const ind = l.search(/\S/);
+    if (skip >= 0) { if (ind > skip) continue; skip = -1; }
+    const t = l.trim(); if (t.startsWith("#")) continue;
+    out.push({ ind, t });
+    if (/^(?:- )?[A-Za-z0-9_.-]+\s*:\s*[|>][+-]?\d*$/.test(t)) skip = ind;
+  }
+  return out;
+}
+function envRules(block, name, F) {
+  const lines = structLines(block); const stepsAt = lines.findIndex(x => x.ind === 4 && x.t === "steps:");
+  const jobPart = stepsAt < 0 ? lines : lines.slice(0, stepsAt);
+  let inJobEnv = false;
+  for (const { ind, t } of jobPart) {
+    if (UNUSUAL.test(t)) F(`job ${name}: an anchor, alias, merge key, tag or quoted key is not allowed (fail closed): ${t.slice(0, 60)}`);
+    if (ind === 4) {
+      inJobEnv = false; const m = /^([A-Za-z0-9_-]+)\s*:(.*)$/.exec(t);
+      if (!m) { F(`job ${name}: unparseable job-level line: ${t.slice(0, 60)}`); continue; }
+      if (!JOB_KEYS.includes(m[1])) F(`job ${name}: the job key ${m[1]} is not allowed`);
+      if (m[1] === "env") { inJobEnv = true; if (m[2].trim()) F(`job ${name}: env must be a plain block (no flow style, alias or inline value)`); }
+      else if (/^\s*(?:\{(?!\{)|\[|!)/.test(m[2]) && !["needs", "runs-on"].includes(m[1])) F(`job ${name}: a flow-style value is not allowed for ${m[1]}`);
+    } else if (inJobEnv && ind === 6) {
+      const m = /^([A-Za-z0-9_]+)\s*:\s*(\S.*)$/.exec(t);
+      if (!m || !JOB_ENV_ALLOWED[name].includes(m[1])) F(`job ${name}: the job env key ${m ? m[1] : t.slice(0, 40)} is not on the allowlist (${JOB_ENV_ALLOWED[name].join(", ")})`);
+    } else if (inJobEnv && ind > 6) F(`job ${name}: nested or multi-line job env values are not allowed`);
+  }
+  for (const st of stepsOf(block)) {
+    const isReuse = st.join("\n").includes("record-reuse.js"); const sl = structLines(st); let envCol = -1;
+    for (const { ind, t } of sl) {
+      if (UNUSUAL.test(t)) F(`job ${name}: an anchor, alias, merge key, tag or quoted key is not allowed (fail closed): ${t.slice(0, 60)}`);
+      if (envCol >= 0 && ind > envCol) {
+        const m = /^([A-Za-z0-9_]+)\s*:/.exec(t); const allowed = isReuse ? ["GITHUB_TOKEN"] : (name === "postgres-integration" ? CARRIER_ENV : []);
+        if (ind === envCol + 2 && (!m || !allowed.includes(m[1]))) F(`job ${name}: the step env key ${m ? m[1] : t.slice(0, 40)} is not on the allowlist`);
+        continue;
+      }
+      envCol = -1;
+      const m = /^(?:- )?([A-Za-z0-9_-]+)\s*:(.*)$/.exec(t);
+      if (ind > 8 + (t.startsWith("- ") ? 0 : 0) && !m) continue;
+      if (!m) { if (ind === 6 && t.startsWith("- ")) F(`job ${name}: a step must start with a key: ${t.slice(0, 40)}`); continue; }
+      if (ind >= 6 && ind <= 8 && (ind === 8 || t.startsWith("- "))) {
+        if (!STEP_KEYS.includes(m[1])) F(`job ${name}: the step key ${m[1]} is not allowed`);
+        if (m[1] === "env") { if (m[2].trim()) F(`job ${name}: a step env must be a plain block (no flow style, alias or inline value)`); envCol = ind + (t.startsWith("- ") ? 2 : 0); }
+        else if (/^\s*(?:\{(?!\{)|!)/.test(m[2])) F(`job ${name}: a flow-style value is not allowed for ${m[1]}`);
+      }
+    }
+  }
+}
+/** Shape rules for EVERY job of backend.yml (PR 351 review 4: one malformed line in any job makes GitHub reject the whole file, so no Backend check runs exist while another workflow can produce the names): even indentation, job keys and step keys from the allowlists, and the unconditional restore, build and test steps of backend-build-test. */
+function allJobsShape(text) {
+  const out = []; const sj = splitJobs(text); if (!sj) return out;
+  const jobLines = sj.jobs; const ids = jobLines.map((l, i) => (/^  [A-Za-z0-9_-]+:$/.test(l) ? i : -1)).filter(i => i >= 0);
+  ids.forEach((at, k) => {
+    const id = jobLines[at].trim().slice(0, -1); const block = jobLines.slice(at, k + 1 < ids.length ? ids[k + 1] : jobLines.length);
+    let inSteps = false;
+    for (const { ind, t } of structLines(block.slice(1))) {
+      if (ind === 4) inSteps = /^steps\s*:\s*$/.test(t);
+      if (ind % 2 !== 0) { out.push(`job ${id}: an odd indentation (${ind}) is not allowed: ${t.slice(0, 50)}`); continue; }
+      if (ind === 4) { const m = /^([A-Za-z0-9_-]+)\s*:/.exec(t); if (!m || !JOB_KEYS.includes(m[1])) out.push(`job ${id}: the job line "${t.slice(0, 40)}" is not an allowed job key`); }
+      if (inSteps && ind === 6 && t.startsWith("- ")) { const m = /^- ([A-Za-z0-9_-]+)\s*:/.exec(t); if (!m || !STEP_KEYS.includes(m[1])) out.push(`job ${id}: the step line "${t.slice(0, 40)}" does not start with an allowed step key`); }
+      if (inSteps && ind === 8) { const m = /^([A-Za-z0-9_-]+)\s*:/.exec(t); if (!m || !STEP_KEYS.includes(m[1])) out.push(`job ${id}: the step line "${t.slice(0, 40)}" is not an allowed step key`); }
+    }
+    if (id === "backend-build-test") {
+      for (const want of ["      - run: dotnet restore src/backend/Hasm.slnx", "      - run: dotnet build src/backend/Hasm.slnx --no-restore --configuration Release", "      - run: dotnet test src/backend/Hasm.slnx --no-build --configuration Release"]) {
+        const i = block.indexOf(want);
+        if (i < 0) out.push(`job backend-build-test: the step ${JSON.stringify(want.trim())} is missing or changed`);
+        else if (block.slice(i + 1).find(l => l.trim() && !/^\s*#/.test(l)) && /^ {8}\S/.test(block.slice(i + 1).find(l => l.trim() && !/^\s*#/.test(l)))) out.push(`job backend-build-test: the step ${JSON.stringify(want.trim())} may not carry further keys (a condition, env or shell)`);
+      }
+    }
+  });
+  return out;
+}
+/** Plain job ids and plain job names in every workflow file: no expressions, quotes, flow style or odd keys that could make a job pass for a required check or hide a line. */
+function workflowNameFindings(text, rel) {
+  const out = []; const sj = splitJobs(text);
+  if (!sj) { if (/^jobs\s*:/m.test(text)) out.push(`${rel}: the \`jobs:\` line must stand alone (no flow style)`); return out; }
+  jobsSectionProblems(sj.jobs).forEach(m => out.push(`${rel}: ${m}`));
+  for (const l of sj.jobs) { const m = /^    name\s*:\s*(.*)$/.exec(l); if (m && !/^[A-Za-z0-9][A-Za-z0-9 ._()\/-]*$/.test(m[1].trim())) out.push(`${rel}: an unusual job name ${JSON.stringify(m[1].slice(0, 40))} (only plain text is allowed)`); }
+  return out;
 }
 /** Strict structure of the sharded suite whenever pg-shard.js is referenced by backend.yml. Findings only; every rule is additive (nothing here relaxes another guard rule). */
 function shardStructure(root, text) {
@@ -159,6 +348,9 @@ function shardStructure(root, text) {
   const gates = (b, name, want) => gateSteps(b, name, want, N, F);
   gates(shard, "pg-shard", [["check-shard", canon("check-shard", N)], ...(sj.includes("record-reuse") ? [["record-reuse.js", CANON_REUSE]] : [])]);
   reuseRules(shard, "pg-shard", false, F);
+  for (const l of lines) if (/^\S/.test(l) && !new RegExp(`^(?:${TOP_KEYS.join("|")}):`).test(l)) F(`the top-level line "${l.slice(0, 30)}" is not allowed in a workflow with the sharded suite (only ${TOP_KEYS.join(", ")}; no workflow-level env, defaults or explicit keys)`);
+  out.push(...goldenFindings(root, lfLines(text).join("\n"), parseRegistry(text) ? parseRegistry(text).map : null));
+  envRules(shard, "pg-shard", F);
   const jobIf = (b, want, name) => { const ifs = b.filter(l => /^    if\s*:/.test(l)); if (name === "postgres-integration" ? ifs.length !== 1 || ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want : ifs.length > 1 || (ifs.length && ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want)) F(`job ${name}: its job-level if must be exactly ${want}`); if (b.some(l => /^\s{6,}(?:-\s+)?if\s*:/.test(l) && l.replace(/^\s*(?:-\s+)?if\s*:\s*/, "").trim() !== REUSE_IF)) F(`job ${name}: step-level if conditions are not allowed (only the canonical reuse condition)`); };
   jobIf(shard, IF_SHARD, "pg-shard");
   if (!agg) { F("job postgres-integration is missing"); return out; }
@@ -169,8 +361,23 @@ function shardStructure(root, text) {
   const aj = agg.join("\n");
   gates(agg, "postgres-integration", [["needs.pg-shard.result", CANON_RESULT], ["pg-shard.js verify", canon("verify", N)], ["pg-shard.js discover", canon("discover", N)], ...(aj.includes("record-reuse") ? [["record-reuse.js", CANON_REUSE]] : [])]);
   reuseRules(agg, "postgres-integration", true, F);
+  if (agg) envRules(agg, "postgres-integration", F);
   if (/\|\|/.test(aj)) F("job postgres-integration must not use ||");
   if (/continue-on-error/.test(aj + sj)) F("continue-on-error is not allowed in the shard jobs");
+  return out;
+}
+const isSharded = t => /pg-shard\.js/.test(norm(t)) || !!jobBlock(norm(t).split("\n"), "pg-shard");
+/** Only the workflow files that define a required check name on the BASE may define it (a new workflow with an echo-only job of that name would satisfy verify-head). Job ids and job-level names are scanned. */
+function requiredNameFindings(root, base, required) {
+  const out = []; const wfDir = path.join(root, ".github/workflows");
+  const defines = text => { const names = new Set(jobNames(text)); for (const m of norm(text).matchAll(/^    name\s*:\s*["']?([^"'\n#]+?)["']?\s*$/gm)) names.add(m[1].trim()); return [...names].filter(n => required.includes(n)); };
+  const allowed = {};
+  for (const b of git(root, ["ls-tree", "-r", "--name-only", base, ".github/workflows/"]).split("\n").filter(f => /\.ya?ml$/.test(f))) allowed[b] = new Set(defines(showBase(root, base, b) || ""));
+  if (!fs.existsSync(wfDir)) return out;
+  for (const f of fs.readdirSync(wfDir).filter(x => /\.ya?ml$/.test(x))) {
+    const rel = `.github/workflows/${f}`;
+    for (const n of defines(fs.readFileSync(path.join(wfDir, f), "utf8"))) if (!(allowed[rel] && allowed[rel].has(n))) out.push(`${rel}: defines a job named like the required check ${n}, which no workflow file of the base defined there`);
+  }
   return out;
 }
 const SKIPS = [/\[(?:Fact|Theory|PostgresFact|PostgresTheory)\s*\(\s*Skip\s*=/g, /\bSkip\s*=\s*"/g, /\b(?:it|test|describe)\.(?:skip|todo|fixme|skipIf|runIf)\s*\(/g, /\b(?:xit|xdescribe)\s*\(/g, /\.only\s*\(/g,
@@ -226,7 +433,12 @@ function run(root, base, env = process.env) {
     const rel = `.github/workflows/${f}`; const text = fs.readFileSync(path.join(wfDir, f), "utf8");
     const old = showBase(root, base, rel) || "";
     for (const [re, label] of WEAKENERS) if (occurrences(stripSanctioned(text, rel), re) > occurrences(stripSanctioned(old, rel), re)) findings.push(`${rel}: added ${label}`);
-    if (rel === BACKEND_WF) findings.push(...shardStructure(root, text));
+    findings.push(...workflowNameFindings(text, rel));
+    if (rel === BACKEND_WF) {
+      findings.push(...shardStructure(root, text));
+      // the strict structure is opt-in by its own text: once the BASE has the sharded suite the head must have it (otherwise removing pg-shard.js and the pg-shard job would skip every rule)
+      if (old && isSharded(old) && !isSharded(text)) findings.push(`${rel}: the base has the sharded PostgreSQL suite and the head does not (the strict structure and the golden template would be skipped)`);
+    }
     if (old) {
       jobNames(old).filter(j => !jobNames(text).includes(j) && required.includes(j)).forEach(j => findings.push(`${rel}: required job ${j} was removed`));
       const oldPaths = pathFilters(old), newPaths = pathFilters(text);
@@ -234,6 +446,8 @@ function run(root, base, env = process.env) {
       if (jobLevelNames(text) > jobLevelNames(old)) findings.push(`${rel}: a job-level name was added (it renames the check run)`);
     }
   }
+  let baseRequired = []; try { baseRequired = JSON.parse(showBase(root, base, ".github/required-checks.json") || "{}").checks.map(c => c.name); } catch { /* base manifest unreadable: the head manifest still counts */ }
+  findings.push(...requiredNameFindings(root, base, [...new Set([...required, ...baseRequired])]));
   // 3. skipped tests and shrinking test inventory
   for (const f of changed) {
     if (!/(\.cs|\.tsx?|\.js)$/.test(f) || !/(test|spec|Tests)/i.test(f)) continue;
@@ -260,7 +474,7 @@ function run(root, base, env = process.env) {
   return findings;
 }
 
-module.exports = { run, parseRegistry, jobNames, stripComment, pathFilters };
+module.exports = { pgJobsTemplate, GOLDEN_FILE, run, parseRegistry, jobNames, stripComment, pathFilters };
 
 if (require.main === module) {
   const a = process.argv.slice(2); const get = k => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : null; };
