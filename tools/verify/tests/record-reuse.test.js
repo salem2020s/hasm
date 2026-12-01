@@ -37,16 +37,19 @@ test("identity tree: deleting a record keeps it, while the plain tree of the com
   fs.rmSync(path.join(r, "docs/review-records/PR-1.md")); assert.strictEqual(commit(r), t0);
 });
 
-const H2 = "b".repeat(40), H1 = "c".repeat(40), TREE = "a".repeat(40);
-const RUN = { id: 11, conclusion: "success", event: "pull_request", head_sha: H1, path: ".github/workflows/backend.yml", created_at: "2026-12-01T10:00:00Z", repository: { id: 7 }, head_repository: { id: 7 } };
+const H2 = "b".repeat(40), H1 = "c".repeat(40), TREE = "a".repeat(40), BASE = "9".repeat(40);
+const RUN = { id: 11, conclusion: "success", event: "pull_request", head_sha: H1, path: ".github/workflows/backend.yml", created_at: "2026-12-01T10:00:00Z", repository: { id: 7 }, head_repository: { id: 7 },
+  pull_requests: [{ number: 5, base: { ref: "main", repo: { id: 7 } } }] };
 const mkApi = (o = {}) => ({
   repoId: 7,
-  baseTipDate: async () => o.tip || "2026-12-01T09:00:00Z",
+  retargeted: async () => !!o.retargeted,
+  baseTip: async () => o.baseTip || BASE,
+  isAncestor: async (a, d) => (o.ancestor ? o.ancestor(a, d) : true),
   listRuns: async () => o.runs || [RUN],
   listJobs: async () => o.jobs || [{ name: "postgres-integration", status: "completed", conclusion: "success" }],
 });
-const D = (o = {}) => rr.decide({ job: "postgres-integration", event: "pull_request", headSha: H2, baseRef: "main", branch: "feature/x", identity: o.identity || (() => TREE), api: mkApi(o), ...(o.over || {}) });
-test("decide: an earlier successful run on an identical identity tree, base unmoved, reuses", async () => assert.strictEqual((await D()).reuse, true));
+const D = (o = {}) => rr.decide({ job: "postgres-integration", event: "pull_request", prNumber: 5, headSha: H2, baseRef: "main", branch: "feature/x", identity: o.identity || (() => TREE), api: mkApi(o), ...(o.over || {}) });
+test("decide: an earlier successful run of THIS pull request on an identical identity tree, base contained in both heads, reuses", async () => assert.strictEqual((await D()).reuse, true));
 test("decide: no artifact name is trusted - a different identity tree of the earlier head never reuses (the forged-attestation attack)", async () => {
   assert.strictEqual((await D({ identity: sha => (sha === H1 ? "d".repeat(40) : TREE) })).reuse, false);
 });
@@ -56,17 +59,28 @@ test("decide: push events, other jobs, a malformed head or missing context never
   assert.strictEqual((await D({ over: { headSha: "xyz" } })).reuse, false);
   assert.strictEqual((await D({ over: { baseRef: "" } })).reuse, false);
   assert.strictEqual((await D({ over: { branch: "" } })).reuse, false);
+  assert.strictEqual((await D({ over: { prNumber: undefined } })).reuse, false);
 });
 test("decide: failed, cancelled or foreign runs, other workflow, other event, the same head never reuse", async () => {
-  for (const r of [{ conclusion: "failure" }, { conclusion: "cancelled" }, { event: "push" }, { path: ".github/workflows/other.yml" }, { repository: { id: 8 } }, { head_repository: { id: 9 } }, { head_sha: H2 }, { head_sha: "zz" }, { created_at: "garbage" }])
+  for (const r of [{ conclusion: "failure" }, { conclusion: "cancelled" }, { event: "push" }, { path: ".github/workflows/other.yml" }, { repository: { id: 8 } }, { head_repository: { id: 9 } }, { head_sha: H2 }, { head_sha: "zz" }])
     assert.strictEqual((await D({ runs: [{ ...RUN, ...r }] })).reuse, false, JSON.stringify(r));
   assert.strictEqual((await D({ runs: [] })).reuse, false);
 });
-test("decide: the base must not have moved since the run (tip newer than run creation minus 5 minutes)", async () => {
-  assert.strictEqual((await D({ tip: "2026-12-01T09:56:00Z" })).reuse, false);     // 4 minutes before the run: too close
-  assert.strictEqual((await D({ tip: "2026-12-01T10:30:00Z" })).reuse, false);     // after the run
-  assert.strictEqual((await D({ tip: "2026-12-01T09:54:00Z" })).reuse, true);      // more than 5 minutes before
-  assert.strictEqual((await D({ tip: "not a date" })).reuse, false);
+test("decide (round 2): the evidence run must belong to THIS pull request and THIS base branch", async () => {
+  const pr = (number, ref, repoId = 7) => [{ number, base: { ref, repo: { id: repoId } } }];
+  assert.strictEqual((await D({ runs: [{ ...RUN, pull_requests: pr(6, "main") }] })).reuse, false, "another PR of the same branch");
+  assert.strictEqual((await D({ runs: [{ ...RUN, pull_requests: pr(5, "other-base") }] })).reuse, false, "same branch, PR against another base");
+  assert.strictEqual((await D({ runs: [{ ...RUN, pull_requests: pr(5, "main", 99) }] })).reuse, false, "foreign base repository");
+  assert.strictEqual((await D({ runs: [{ ...RUN, pull_requests: [] }] })).reuse, false);
+  assert.strictEqual((await D({ runs: [{ ...RUN, pull_requests: undefined }] })).reuse, false);
+  assert.strictEqual((await D({ runs: [{ ...RUN, pull_requests: [...pr(6, "other"), ...pr(5, "main")] }] })).reuse, true);
+});
+test("decide (round 2): a retargeted pull request never reuses", async () => assert.strictEqual((await D({ retargeted: true })).reuse, false));
+test("decide (round 2): the current base tip must be contained in BOTH the current head and the earlier head (base moved or not merged: full run)", async () => {
+  assert.strictEqual((await D({ ancestor: (a, d) => d !== H2 })).reuse, false, "current head does not contain the base tip");
+  assert.strictEqual((await D({ ancestor: (a, d) => d !== H1 })).reuse, false, "the earlier head had not merged the base tip");
+  assert.strictEqual((await D({ ancestor: (a, d) => { assert.strictEqual(a, BASE); return true; } })).reuse, true, "the tip asked about is the base tip");
+  assert.strictEqual((await D({ baseTip: "nope" })).reuse, false);
 });
 test("decide: the job of that run must have completed with success (failure, cancelled, skipped, in progress, other job name)", async () => {
   for (const j of [{ status: "completed", conclusion: "failure" }, { status: "completed", conclusion: "cancelled" }, { status: "completed", conclusion: "skipped" }, { status: "in_progress", conclusion: null }])
@@ -76,7 +90,7 @@ test("decide: the job of that run must have completed with success (failure, can
 test("decide: a commit that cannot be fetched is skipped, the next run is still examined; api errors propagate", async () => {
   const r2 = { ...RUN, id: 12, head_sha: "e".repeat(40) };
   assert.strictEqual((await D({ runs: [RUN, r2], identity: sha => { if (sha === H1) throw new Error("fetch failed"); return TREE; } })).reuse, true);
-  await assert.rejects(rr.decide({ job: "postgres-integration", event: "pull_request", headSha: H2, baseRef: "main", branch: "b", identity: () => TREE, api: { baseTipDate: async () => { throw new Error("HTTP 500"); } } }));
+  await assert.rejects(rr.decide({ job: "postgres-integration", event: "pull_request", prNumber: 5, headSha: H2, baseRef: "main", branch: "b", identity: () => TREE, api: { retargeted: async () => { throw new Error("HTTP 500"); } } }));
 });
 test("decide: at most 20 runs are examined", async () => {
   const runs = Array.from({ length: 25 }, (_, i) => ({ ...RUN, id: 100 + i, head_sha: String(i).padStart(2, "0").repeat(20) }));
