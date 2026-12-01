@@ -35,6 +35,8 @@ public static class UserPreferenceRegistry
             Props(("visible", new PArray(ColumnId, 100, Unique: true)), ("order", new PArray(ColumnId, 100, Unique: true)), ("widths", new PMap(IdentifierPattern, new PInt(24, 2000), 100))), Req())),
         new("filters", true, false, true, true, 8192, new PObject(
             Props(("values", new PMap(IdentifierPattern, new PScalar(64), 32)), ("sortBy", ColumnId), ("sortDir", new PEnum("asc", "desc"))), Req())),
+        // walkthroughs the user dismissed (W4-S1, D-324): tour ids only, never progress, steps, counts or times
+        new("tours", false, false, false, false, 2048, new PObject(Props(("dismissed", new PArray(new PString(64, IdentifierPattern), 20, Unique: true))), Req("dismissed"))),
         // later slices (register only): favorites and dashboard widgets, optionally per company
         new("favorites", true, false, false, false, 16384, new PObject(
             Props(("items", new PArray(new PObject(Props(("kind", new PString(32, IdentifierPattern)), ("id", new PString(64, "[A-Za-z0-9_.:-]{1,64}"))), Req("kind", "id")), 100))), Req("items"))),
