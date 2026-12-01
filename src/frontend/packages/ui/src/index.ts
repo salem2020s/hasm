@@ -13,3 +13,4 @@ export * from "./PreferenceStore";
 export * from "./ViewMenu";
 export * from "./ViewPreferences";
 export * from "./ServerPreferenceStore";
+export * from "./DisplayPreferences";
