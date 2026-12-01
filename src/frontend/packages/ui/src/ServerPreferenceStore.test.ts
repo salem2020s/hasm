@@ -814,3 +814,25 @@ describe("server preference store: stale requests of a previous user (PR 335 rev
     expect(store.get(FOCUS)).toBe(true); expect(srvB.calls.filter((c) => c.op !== "list")).toEqual([]);
   });
 });
+
+describe("server preference store: dismissed walkthroughs (W4-S1, D-324)", () => {
+  const TOURS = PREFERENCE_KEYS.tours;
+  it("maps `workspace.tours` to the global server key `tours`, loads it, and writes the UNION of the server set and the local set (a set that only grows)", async () => {
+    expect(serverPreferenceFor(TOURS)).toEqual(["tours", undefined]);
+    const srv = fakeServer([{ key: "tours", screen: null, value: { dismissed: ["journal.entry"] }, revision: 3 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    expect(store.get(TOURS)).toEqual({ dismissed: ["journal.entry"] });
+    store.set(TOURS, { dismissed: ["chart.account"] });                                   // dismissed on this device; the other device's choice must survive
+    await vi.advanceTimersByTimeAsync(450);
+    expect(srv.rows.get(k("tours"))!.value).toEqual({ dismissed: ["journal.entry", "chart.account"] });
+    expect(srv.puts().at(-1)!.revision).toBe(3);
+    expect(store.get(TOURS)).toEqual({ dismissed: ["journal.entry", "chart.account"] });  // the merged set is shown locally
+  });
+  it("accepts only tour ids: anything else (steps, counts, completion, duplicates, free text) is invalid and never sent", () => {
+    expect(isValidServerPreference("tours", { dismissed: ["a.b", "c-d"] })).toBe(true);
+    expect(isValidServerPreference("tours", { dismissed: [] })).toBe(true);
+    for (const bad of [{}, { dismissed: ["a"], step: 2 }, { completed: ["a"] }, { dismissed: ["a", "a"] }, { dismissed: ["has space"] }, { dismissed: [1] }, { dismissed: Array.from({ length: 21 }, (_, i) => `t${i}`) }, [], "a", null])
+      expect(isValidServerPreference("tours", bad), JSON.stringify(bad)).toBe(false);
+  });
+});

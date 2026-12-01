@@ -57,6 +57,9 @@ import { HomePage } from "./pages/Home";
 import { LoginPage } from "./pages/Login";
 import { CompanyDetailsPage, DETAILS_PATH, GENERAL_PATH } from "./pages/CompanyDetails";
 import { AppViewMenu } from "./AppViewMenu";
+import { TourProvider } from "./tours/TourContext";
+import { HelpMenu } from "./tours/HelpMenu";
+import { TourOffer } from "./tours/TourOffer";
 import { FavoritesControl, type PageLabels } from "./favorites/Favorites";
 import { navigate, useRoute } from "./router";
 import { UnsavedProvider, useUnsaved } from "./unsaved";
@@ -251,6 +254,7 @@ function Shell() {
     : def.element;
 
   return (
+    <TourProvider>
     <AppShell
       brand={<Brand />}
       nav={<CascadingMenu orientation="vertical" items={menu} label={t("nav.main")} currentId={route.startsWith("/company/details") ? "/company/details" : route} onSelect={(i) => navigate(i.id)} />}
@@ -263,14 +267,16 @@ function Shell() {
           <button type="button" className="ghost" data-testid="nav-notes" aria-current={route === "/account/notes" ? "page" : undefined} onClick={() => navigate("/account/notes")}>{t("nav.notes")}</button>
           <button type="button" className="ghost" data-testid="nav-security" aria-current={route === "/account/security" ? "page" : undefined} onClick={() => navigate("/account/security")}>{t("nav.security")}</button>
           <FavoritesControl route={route} pages={pages} onOpen={navigate} />
+          <HelpMenu />
           <AppViewMenu />
           <LanguageSwitcher />
           <button type="button" className="ghost" onClick={() => guard(() => void auth.logout())}>{t("nav.logout")}</button>
         </div>
       }
     >
-      <main id="content" className="content" tabIndex={-1}>{content}</main>
+      <main id="content" className="content" tabIndex={-1}><TourOffer />{content}</main>
     </AppShell>
+    </TourProvider>
   );
 }
 

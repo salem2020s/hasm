@@ -29,6 +29,7 @@ public static class StockBalanceEndpoints
         g.MapGet("", Balances);
         g.MapGet("/warehouses", Warehouses);
         g.MapGet("/items", Items);
+        g.MapGet("/movement", Movement);
         g.MapGet("/ledger", Ledger);
         g.MapGet("/reconciliation", Reconciliation);
     }
@@ -62,6 +63,29 @@ public static class StockBalanceEndpoints
         var filter = new StockBalanceFilter(Id(q["itemId"]), Id(q["groupId"]), Id(q["warehouseId"]), q["search"], Date(q["asOf"]), q["includeZero"] == "true", [], offset, limit);
         return CompanyConfigurationEndpoints.Map(await svc.BalancesAsync(actor!.UserId, actor.CompanyId, filter, http.RequestAborted),
             p => new { balances = p.Items.Select(r => new { itemId = r.ItemId, itemCode = r.ItemCode, itemNameAr = r.ItemNameAr, itemNameEn = r.ItemNameEn, groupId = r.GroupId, warehouseId = r.WarehouseId, warehouseCode = r.WarehouseCode, warehouseNameAr = r.WarehouseNameAr, warehouseNameEn = r.WarehouseNameEn, baseUnitCode = r.BaseUnitCode, method = r.Method, quantity = r.Quantity, value = r.Value, averageUnitCost = r.AverageUnitCost }), total = p.Total, totalValue = p.TotalValue, asOf = p.AsOf });
+    }
+
+    /// <summary>RR-1 inventory movement report (Phase 3.8E slice 1): opening, incoming, outgoing and closing quantity and value per item and warehouse for an inclusive date range, with group subtotals and a grand total.</summary>
+    private static async Task<IResult> Movement(HttpContext http, AccessService access, StockBalanceManagementService svc)
+    {
+        var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
+        if (failure is not null) return failure;
+        var q = http.Request.Query;
+        if (string.IsNullOrEmpty(q["from"])) return Bad("from", "required");
+        if (string.IsNullOrEmpty(q["to"])) return Bad("to", "required");
+        if (Date(q["from"]) is not { } from) return Bad("from", "invalid_date");
+        if (Date(q["to"]) is not { } to) return Bad("to", "invalid_date");
+        foreach (var name in new[] { "itemId", "groupId", "warehouseId" }) if (!string.IsNullOrEmpty(q[name]) && Id(q[name]) is null) return Bad(name, "invalid_guid");
+        _ = int.TryParse(q["offset"], out var offset); var limit = int.TryParse(q["limit"], out var l) ? l : 50;
+        var filter = new StockMovementFilter(from, to, Id(q["itemId"]), Id(q["groupId"]), Id(q["warehouseId"]), q["search"], q["includeZero"] == "true", [], offset, limit);
+        static object A(StockMovementAmounts a) => new { openingQuantity = a.OpeningQuantity, openingValue = a.OpeningValue, inQuantity = a.InQuantity, inValue = a.InValue, outQuantity = a.OutQuantity, outValue = a.OutValue, closingQuantity = a.ClosingQuantity, closingValue = a.ClosingValue };
+        return CompanyConfigurationEndpoints.Map(await svc.MovementAsync(actor!.UserId, actor.CompanyId, filter, http.RequestAborted),
+            p => new
+            {
+                from = p.From, to = p.To, total = p.Total, totals = A(p.Totals),
+                rows = p.Rows.Select(r => new { itemId = r.ItemId, itemCode = r.ItemCode, itemNameAr = r.ItemNameAr, itemNameEn = r.ItemNameEn, groupId = r.GroupId, groupCode = r.GroupCode, warehouseId = r.WarehouseId, warehouseCode = r.WarehouseCode, warehouseNameAr = r.WarehouseNameAr, warehouseNameEn = r.WarehouseNameEn, baseUnitCode = r.BaseUnitCode, amounts = A(r.Amounts) }),
+                groups = p.Groups.Select(x => new { groupId = x.GroupId, code = x.Code, nameAr = x.NameAr, nameEn = x.NameEn, totals = A(x.Totals) }),
+            });
     }
 
     private static async Task<IResult> Ledger(HttpContext http, AccessService access, StockBalanceManagementService svc)

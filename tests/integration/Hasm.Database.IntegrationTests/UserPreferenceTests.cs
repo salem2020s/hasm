@@ -128,6 +128,8 @@ public class UserPreferenceTests : AccessTestBase
             ("filters", null, "items.list", "{\"values\":{\"q\":\"line\\nbreak\"}}", "invalid_value"),
             ("favorites", null, null, """{"items":[{"kind":"item","id":"has space"}]}""", "invalid_value"),
             ("widgets", null, null, """{"items":[{"id":"w1","visible":true,"order":1000}]}""", "invalid_value"),
+            ("tours", null, "items.list", """{"dismissed":["a"]}""", "invalid_scope"), ("tours", company, null, """{"dismissed":["a"]}""", "invalid_scope"),   // global only
+            ("tours", null, null, """{"dismissed":["a"],"step":2}""", "invalid_value"), ("tours", null, null, """{"completed":["a"]}""", "invalid_value"), ("tours", null, null, """{"dismissed":["a","a"]}""", "invalid_value"),   // ids only, no progress
         ];
         foreach (var (key, c, screen, json, code) in cases)
         {
@@ -265,6 +267,7 @@ public class UserPreferenceTests : AccessTestBase
             ("filters", "a.list", "{\"values\":{" + filters + "},\"sortBy\":\"" + new string('s', 64) + "\",\"sortDir\":\"desc\"}"),
             ("favorites", null, "{\"items\":[" + favorites + "]}"),
             ("widgets", null, "{\"items\":[" + widgets + "]}"),
+            ("tours", null, "{\"dismissed\":[" + string.Join(",", Enumerable.Range(0, 20).Select(i => "\"" + new string('t', 62) + (i < 10 ? "0" : "") + i + "\"")) + "]}"),
         };
         foreach (var (key, screen, json) in samples)
         {

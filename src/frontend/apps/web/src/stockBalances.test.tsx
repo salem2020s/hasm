@@ -1,4 +1,4 @@
-import type { StockBalancePage, StockBalanceRow, StockLedgerPage, StockReconciliation, StockWarehouseRef } from "@hasm/api-client";
+import type { StockBalancePage, StockBalanceRow, StockLedgerPage, StockMovementPage, StockReconciliation, StockWarehouseRef } from "@hasm/api-client";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,12 +26,20 @@ const ledger: StockLedgerPage = {
 };
 const rec = (difference: number): StockReconciliation => ({ asOf: "2026-03-31", costingValue: 120, ledgerValue: 120 - difference, difference, accounts: [{ accountId: "a1", code: "1301", nameAr: "المخزون", nameEn: "Inventory", ledgerBalance: 120 - difference }] });
 
+const amounts = { openingQuantity: 10, openingValue: 100, inQuantity: 10, inValue: 150, outQuantity: 12, outValue: 130, closingQuantity: 8, closingValue: 120 };
+const movement: StockMovementPage = {
+  from: "2026-03-01", to: "2026-03-31", total: 1, totals: amounts,
+  rows: [{ itemId: "i1", itemCode: "APPLE", itemNameAr: "تفاح", itemNameEn: "Apple", groupId: "g1", groupCode: "FRUIT", warehouseId: "w1", warehouseCode: "W1", warehouseNameAr: "المستودع الأول", warehouseNameEn: "First", baseUnitCode: "PCS", amounts }],
+  groups: [{ groupId: "g1", code: "FRUIT", nameAr: "فواكه", nameEn: "Fruit", totals: amounts }],
+};
+
 function setup(over: Record<string, unknown> = {}) {
   const client = signedIn({
     listStockBalanceWarehouses: vi.fn().mockResolvedValue({ warehouses: [w1] }),
     listStockBalances: vi.fn().mockResolvedValue(page()),
     searchStockBalanceItems: vi.fn().mockResolvedValue({ items: [] }),
     getStockLedger: vi.fn().mockResolvedValue(ledger),
+    getStockMovement: vi.fn().mockResolvedValue(movement),
     getStockReconciliation: vi.fn().mockResolvedValue(rec(0)),
     ...over,
   }, PERMS);
@@ -70,6 +78,64 @@ describe("stock balances", () => {
     await userEvent.click(screen.getByRole("button", { name: "تنفيذ المطابقة" }));
     await waitFor(() => expect(screen.getByTestId("rec-verdict")).toHaveTextContent("يوجد فرق"));
     expect(screen.getByTestId("rec-difference")).toHaveTextContent("5");
+  });
+});
+
+describe("inventory movement report (Phase 3.8E slice 1)", () => {
+  it("runs the report for an inclusive range, shows opening, incoming, outgoing and closing with the grand total and group subtotals, and drills down to the item ledger of the same range", async () => {
+    const client = setup();
+    await go("#/inventory/stock-balances");
+    await userEvent.click(await screen.findByRole("tab", { name: catalog.ar["stockbal.tab.movement"]! }));
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.from"]!, { selector: "#mv-from" }), { target: { value: "2026-03-01" } });
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.to"]!, { selector: "#mv-to" }), { target: { value: "2026-03-31" } });
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["stockbal.mv.run"]! }));
+    await waitFor(() => expect(client.getStockMovement).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-03-01", to: "2026-03-31", includeZero: false, offset: 0, limit: 25 })));
+    const r = await screen.findByTestId("mv-APPLE-W1");
+    expect(r).toHaveTextContent("10 PCS"); expect(r).toHaveTextContent("150"); expect(r).toHaveTextContent("12 PCS"); expect(r).toHaveTextContent("8 PCS"); expect(r).toHaveTextContent("120");
+    expect(screen.getByTestId("mv-total")).toHaveTextContent("120");
+    expect(screen.getByTestId("mv-group-FRUIT")).toHaveTextContent("8 / 120");
+    await userEvent.click(within(r).getByRole("button", { name: catalog.ar["stockbal.open_ledger"]! }));
+    await waitFor(() => expect(client.getStockLedger).toHaveBeenCalledWith(expect.objectContaining({ itemId: "i1", warehouseId: "w1", from: "2026-03-01", to: "2026-03-31" })));
+    expect(await screen.findByTestId("ledger-row-1")).toBeInTheDocument();
+  });
+
+  it("pages with the filters of the report on screen, not with filters edited afterwards, and drops a slower older response", async () => {
+    let releaseOld: (p: StockMovementPage) => void = () => {};
+    const big: StockMovementPage = { ...movement, total: 60 };
+    const getStockMovement = vi.fn()
+      .mockResolvedValueOnce(big)                                                                       // run 1
+      .mockImplementationOnce(() => new Promise<StockMovementPage>((res) => { releaseOld = res; }))     // Next (slow)
+      .mockResolvedValue({ ...big, rows: [] });                                                          // anything later
+    setup({ getStockMovement });
+    await go("#/inventory/stock-balances");
+    await userEvent.click(await screen.findByRole("tab", { name: catalog.ar["stockbal.tab.movement"]! }));
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.from"]!, { selector: "#mv-from" }), { target: { value: "2026-03-01" } });
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.to"]!, { selector: "#mv-to" }), { target: { value: "2026-03-31" } });
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["stockbal.mv.run"]! }));
+    await screen.findByTestId("mv-APPLE-W1");
+    fireEvent.change(screen.getByLabelText(catalog.ar["stockbal.search"]!, { selector: "#mv-search" }), { target: { value: "edited" } });   // edited, NOT applied
+    await userEvent.click(within(screen.getByTestId("mv-paging")).getByRole("button", { name: catalog.ar["inv.items.next"]! }));
+    await waitFor(() => expect(getStockMovement).toHaveBeenCalledTimes(2));
+    expect(getStockMovement.mock.calls[1]![0]).toEqual(expect.objectContaining({ from: "2026-03-01", to: "2026-03-31", offset: 25, search: undefined }));
+    // a newer run starts before the slow page answers; the slow answer must not replace it
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["stockbal.mv.run"]! }));
+    await waitFor(() => expect(getStockMovement).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.getByTestId("movement-table")).toHaveTextContent(catalog.ar["stockbal.mv.none"]!));
+    releaseOld({ ...big, from: "stale" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByTestId("movement-table")).toHaveTextContent(catalog.ar["stockbal.mv.none"]!);
+    expect(getStockMovement.mock.calls[2]![0]).toEqual(expect.objectContaining({ search: "edited", offset: 0 }));
+  });
+
+  it("never queries the server for an inverted range and says why; a server refusal is shown, not hidden", async () => {
+    const client = setup();
+    await go("#/inventory/stock-balances");
+    await userEvent.click(await screen.findByRole("tab", { name: catalog.ar["stockbal.tab.movement"]! }));
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.from"]!, { selector: "#mv-from" }), { target: { value: "2026-03-31" } });
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.to"]!, { selector: "#mv-to" }), { target: { value: "2026-03-01" } });
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["stockbal.mv.run"]! }));
+    expect(await screen.findByTestId("mv-error")).toHaveTextContent(catalog.ar["stockbal.mv.range_invalid"]!);
+    expect(client.getStockMovement).not.toHaveBeenCalled();
   });
 });
 
