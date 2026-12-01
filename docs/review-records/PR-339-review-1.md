@@ -1,0 +1,29 @@
+# Independent review record
+
+* **Pull request:** #339 (feature/w1-s5-typography-tokens, W1-S5 text size and density, D-309)
+* **Head SHA reviewed (full 40 characters):** 0c8f77e00b832ca376f76f2f5c961fe296a7a464
+* **Reviewer context:** separate agent (independent adversarial reviewer subagent, Claude model family, Opus 5.5), own detached worktree, not the author's context. Prompt: "Independent adversarial reviewer ... review the FULL diff `git diff origin/main...origin/feature/w1-s5-typography-tokens`; check stored-value validation, sign-out/user-switch isolation, no zoom/transform, mobile no-zoom rules, contrast, RTL/LTR, keyboard/radio semantics, xlarge overflow, e2e parity, non-vacuous tests with mutation checks, pixel-identical defaults, case collisions, docs drift."
+* **Scope read:** full diff origin/main (65271f47)...0c8f77e0, 11 files: docs/DECISIONS.md (D-309), AppViewMenu.tsx, app.css, messages.view.ts, e2e/display-preferences.spec.ts, DisplayPreferences.ts/.test.tsx, PreferenceStore.ts, ViewMenu.tsx, index.ts, tokens.css. Context read: ServerPreferenceStore wipeLocal/adopt, clearWorkspacePreferences, usePreferenceVersion, App.tsx header mount, Favorites.tsx (fav-heading parent), body font-size.
+* **Checks run (commands and results):**
+  * `bash scripts/session/disk-guard.sh ensure 15`: free 35 GB.
+  * `npm ci` then `npm run typecheck` (src/frontend, pipefail): exit 0.
+  * `npm test` (vitest, all workspaces): 80 files / 1617 tests, 3 / 105, 12 / 218 passed.
+  * Playwright (local chromium-1243 via a temporary config override, removed afterwards): display-preferences, view-menu, mobile-forms, mobile-shell specs: 60 passed.
+  * Ad-hoc Playwright probe (temporary, removed): xlarge + comfortable at 390/820/1024 px, EN and AR: no horizontal scroll, menu inside viewport horizontally, mobile inputs stay 16px. At 390x667 and 844x390 the menu bottom is 738 / 734 px (beyond the viewport; reachable only by page scroll).
+  * Mutations (each reverted; DisplayPreferences.test.tsx / packages/ui suite): remove textSize validation -> 5 fail; remove re-read on store notify -> 1 fail; remove attribute reset at unmount (sign-out) -> 1 fail; set instead of remove at defaults -> 1 fail; rethrow in load -> 1 fail; clearWorkspacePreferences skipping `workspace.display` -> 1 fail. All non-vacuous.
+  * `node tools/verify/check-docs.js`: passed. Case-colliding paths: none. No existing test file modified; mobileFormsCss.test.ts untouched.
+* **Findings:** two Medium, three Low; none Critical or High.
+  * Medium, src/frontend/apps/web/src/app.css:491 (`.calc-key` font-size 1.1rem -> `var(--text-lg)`): default is NOT pixel-identical (17.6 px -> 17 px), contrary to D-309 (a) "default scale unchanged" and the brief. Resolution: keep the rendered default (e.g. a token equal to 1.1rem, or keep 1.1rem and scale separately) or record the deliberate change in D-309. All other replacements verified identical (0.7rem=--text-2xs, 1.5rem=--text-2xl, 1rem=--text-heading, 2.5rem=--control-height-lg, 0.8em of the 15 px body = 12 px = --text-xs, --table-pad-y default = --space-2).
+  * Medium, src/frontend/apps/web/src/app.css:437 (`.view-menu-list`) with ViewMenu.tsx:446-467: the 7 added entries plus 2 labels make the View menu about 580-620 px tall at xlarge+comfortable; on short viewports (390x667, landscape 844x390) it extends past the viewport bottom with no `max-block-size`/`overflow-y: auto`, so the lower entries (density, Reset) need a page scroll. Resolution: bound the list to the viewport and scroll inside it; add an e2e assertion at a short viewport.
+  * Low, src/frontend/packages/ui/src/DisplayPreferences.test.tsx:118: the "order kept" assertion compares two sorted copies and can never fail (vacuous). Resolution: `expect(vals).toEqual([...vals].sort((a, c) => a - c))`.
+  * Low, src/frontend/e2e/display-preferences.spec.ts:7,69: unused `E` helper kept alive with `void E`. Resolution: remove.
+  * Low (accepted behaviour, note only): the attributes are removed whenever the signed-in shell unmounts (e.g. company chooser during Change company), so those screens render at the default size until the shell remounts. Isolation-safe; cosmetic.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** Tauri desktop build/run (no Windows/Tauri toolchain here; the change is shared frontend only, no adapter code); hosted GitHub Actions on this SHA; visual contrast by tooling (no colour token changed, the new group label reuses --color-text-muted at --text-xs as table headers already do).
+* **Verdict:** request changes
+
+## Resolution (author, validated against reviewed head 0c8f77e00b832ca376f76f2f5c961fe296a7a464)
+* Medium 1 (calc-key): FIXED. New token `--text-key: 1.1rem` (identical to the original literal); `.calc-key` uses it. All other replaced sizes re-checked at default: `--text-2xs` 0.7rem = 0.7rem, `--text-2xl` = 1.5rem, `--text-heading` = 1rem, `--control-height-lg` = 2.5rem, `--table-pad-y` = `--space-2` (all identical). `.fav-heading` used `0.8em` (relative), which `--text-xs` (0.75rem) is not: reverted to `0.8em`. A unit test pins these values and the two CSS rules.
+* Medium 2 (View menu height): FIXED. `.view-menu-list` has `box-sizing: border-box`, a CSS `max-block-size` fallback and `overflow-y: auto`; `ViewMenu` fits `max-block-size` to the space below the menu top on open and on resize (a scrolling menu, entries stay keyboard reachable, focus not trapped). New e2e at 390x667 and 844x390 (xlarge + comfortable): menu bottom inside the viewport, last and first entries in viewport on focus, Escape closes.
+* Low (vacuous order assertion): FIXED (compares against the original order). Low (unused `E`): removed. Low (attributes drop while the shell is unmounted): accepted, cosmetic.
+* Re-run: typecheck, vitest (80 files / 1617 tests ui, 3 / 105, 12 / 219), build, mock Playwright 153 passed (temporary config removed), `node tools/verify/check-docs.js`.

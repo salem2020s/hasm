@@ -39,6 +39,7 @@
   --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   /* Compact enterprise scale (px at the default 16px root): 12 / 13 / 14 / 15 / 16 / 17 / 20 / 24. Individual steps, not a global zoom. */
   --text-2xs: 0.7rem; /* tiny badges only */
+  --text-key: 1.1rem; /* calculator keys */
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
   --text-ui: 0.875rem; /* controls, buttons, table cells */

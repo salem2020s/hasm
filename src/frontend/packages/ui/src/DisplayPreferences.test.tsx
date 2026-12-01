@@ -115,9 +115,20 @@ describe("tokens.css", () => {
       const b = block(`:root[data-text-size="${attr}"]`);
       for (const s of steps) expect(px(b, s) - px(d, s)).toBeCloseTo(delta, 1);
       const vals = steps.map((s) => px(b, s));
-      expect([...vals].sort((a, c) => a - c)).toEqual(vals.slice().sort((a, c) => a - c));
+      expect(vals).toEqual([...vals].sort((a, c) => a - c)); // the order of the roles is kept (already ascending)
       expect(px(b, "text-xs")).toBeLessThan(px(b, "text-ui"));
     }
+  });
+  it("pins the default computed values of the literals that were replaced by tokens (pixel-identical)", () => {
+    const d = block(":root");
+    expect(px(d, "text-2xs")).toBeCloseTo(11.2, 5);
+    expect(px(d, "text-key")).toBeCloseTo(17.6, 5);
+    expect(px(d, "text-2xl")).toBe(24);
+    expect(px(d, "text-heading")).toBe(16);
+    expect(px(d, "control-height-lg")).toBe(40);
+    const app = readFileSync(resolve(process.cwd(), "../../apps/web/src/app.css"), "utf8");
+    expect(app).toMatch(/\.calc-key \{[^}]*font-size: var\(--text-key\)/);
+    expect(app).toMatch(/\.fav-heading \{[^}]*font-size: 0\.8em/);
   });
   it("comfortable density only makes controls and rows taller", () => {
     const b = block(':root[data-density="comfortable"]');

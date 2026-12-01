@@ -1,10 +1,8 @@
 import { devices, expect, test, type Page } from "@playwright/test";
-import { catalog } from "../apps/web/src/messages";
 import { MockApi, PASSWORD } from "./mockApi";
 
 /** Text size and density (W1-S5, D-309) in the REAL production CSS: tokens re-defined per step, no overflow, AR RTL and EN LTR, persistence, keyboard. */
 const { defaultBrowserType: _d, ...desktop } = devices["Desktop Chrome"]!;
-const E = (k: string) => catalog.en[k]!;
 
 async function signedIn(page: Page) {
   const api = new MockApi("web");
@@ -66,6 +64,24 @@ test.describe("Display preferences (real layout)", () => {
     await expect(page.getByTestId("view-menu-density-comfortable")).toHaveAttribute("aria-checked", "true");
     await expect(page.getByTestId("view-menu-density-compact")).toHaveAttribute("aria-checked", "false");
     await expect(page.locator("html")).toHaveAttribute("data-density", "comfortable");
-    void E;
   });
+
+  for (const vp of [{ width: 390, height: 667 }, { width: 844, height: 390 }]) {
+    test(`the View menu at extra large + comfortable stays inside a ${vp.width}x${vp.height} viewport and every entry is reachable by keyboard`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      await signedIn(page);
+      await choose(page, "text-xlarge");
+      await choose(page, "density-comfortable");
+      await page.getByTestId("view-menu-button").click();
+      const menu = page.getByTestId("view-menu");
+      const box = (await menu.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(vp.height + 1);
+      await page.getByTestId("view-menu-reset").focus();
+      await expect(page.getByTestId("view-menu-reset")).toBeInViewport();
+      await page.getByTestId("view-menu-focus").focus();
+      await expect(page.getByTestId("view-menu-focus")).toBeInViewport();
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+    });
+  }
 });

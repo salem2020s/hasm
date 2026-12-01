@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useI18n } from "./i18n";
 import { TEXT_SIZES, DENSITIES, type DisplayControls } from "./DisplayPreferences";
 import { useWorkspaceInternal, type WorkspaceRegionName } from "./WorkspaceLayout";
@@ -26,6 +26,15 @@ export function ViewMenu({ items = [], display }: { items?: ViewMenuItem[]; disp
   const btn = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLSpanElement>(null);
   const menuId = useId();
+  const list = useRef<HTMLDivElement>(null);
+  // The menu never grows past the bottom of the viewport (large text and comfortable density make it tall): it scrolls inside itself, its entries stay keyboard reachable.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const fit = () => { const el = list.current; if (!el) return; el.style.maxBlockSize = ""; const top = el.getBoundingClientRect().top; el.style.maxBlockSize = `${Math.max(120, window.innerHeight - top - 8)}px`; };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -75,7 +84,7 @@ export function ViewMenu({ items = [], display }: { items?: ViewMenuItem[]; disp
         {t("view.menu")}<span aria-hidden="true"> ▾</span>
       </button>
       {open && (
-        <div id={menuId} role="menu" className="view-menu-list" data-testid="view-menu" aria-label={t("view.menu")} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); } else onMenuKey(e); }}>
+        <div ref={list} id={menuId} role="menu" className="view-menu-list" data-testid="view-menu" aria-label={t("view.menu")} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); } else onMenuKey(e); }}>
           {items.map((it) => (
             <button key={it.id} type="button" role={it.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={it.checked === undefined ? undefined : (it.region && focusMode ? false : it.checked)} className="view-menu-item" data-testid={`view-menu-${it.id}`} tabIndex={-1} onClick={() => chooseItem(it)}>
               <span className="view-menu-check" aria-hidden="true">{it.checked && !(it.region && focusMode) ? "✓" : ""}</span>{it.label}
