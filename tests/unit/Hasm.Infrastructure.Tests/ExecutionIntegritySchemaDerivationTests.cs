@@ -133,7 +133,8 @@ public class ExecutionIntegritySchemaDerivationTests
         // S3h sub-slice 1 (D-303): the document service writes the role and the line sources, and the sources partial reads the roles; every OTHER file stays out (an explicit, named list, never a pattern)
         var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.ExecutionIntegrity.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", "Hasm.Infrastructure/CompanyDatabase/CompanySchema.cs",
             "Hasm.Infrastructure/Commercial/CommercialDocumentService.cs", "Hasm.Infrastructure/Commercial/CommercialDocumentService.Sources.cs",
-            "Hasm.Infrastructure/Commercial/CommercialDocumentService.Execution.cs" };   // S3h sub-slice 2 (D-304): the approval lock order reads the stored role and the sources
+            "Hasm.Infrastructure/Commercial/CommercialDocumentService.Execution.cs",   // S3h sub-slice 2 (D-304): the approval lock order reads the stored role and the sources
+            "Hasm.Infrastructure/Commercial/DocumentLinkService.cs" };   // S3h sub-slice 3 (D-308): the public route reads the stored roles and modes of the two documents for the G0-G4 refusals (read only)
         var sources = Directory.EnumerateFiles(backend, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")).ToList();
         Assert.All(allowed, a => Assert.Contains(sources, f => Rel(f) == a));

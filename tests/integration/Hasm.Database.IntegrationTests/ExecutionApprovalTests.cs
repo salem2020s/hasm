@@ -254,6 +254,7 @@ public class ExecutionApprovalRaceTests : ExecutionApprovalBase
         await Sql($"CREATE FUNCTION zz_gate() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(777002, 1); RETURN NEW; END $$; CREATE TRIGGER zz_gate BEFORE UPDATE ON {I.Table} FOR EACH ROW EXECUTE FUNCTION zz_gate();");
         Task<(ConfigResult<ItemView>? Result, PostgresException? Error)> rival;
         Task<ConfigResult<CommercialDocumentView>> approval;
+        var deadlocksBefore = await Sql<long>("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()");
         var holder = await Resolver.OpenAsync(Company.Id);
         try
         {
@@ -273,9 +274,13 @@ public class ExecutionApprovalRaceTests : ExecutionApprovalBase
         var (rr, rivalError) = await rival.WaitAsync(TimeSpan.FromSeconds(60));
         var r = await approval.WaitAsync(TimeSpan.FromSeconds(60));
         await Sql("DROP TRIGGER zz_gate ON " + I.Table + "; DROP FUNCTION zz_gate();");
-        Assert.Null(rivalError);                                                                                        // no 40P01 on either side: both complete
+        // D-304 (2) / D-308: the rare unexplained `concurrent_change` of this test. The document service maps a deadlock, a serialization failure and a unique/foreign-key violation to the same code, so a failure here records what the database says
+        // (the rival's own PostgreSQL error, the deadlock counter of the database, and the code of the approval) instead of only the mapped code.
+        await Task.Delay(1500);   // the statistics collector reports the counter shortly after the transaction ends
+        var deadlocks = await Sql<long>("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()") - deadlocksBefore;
+        Assert.True(rivalError is null, $"rival failed: SqlState {rivalError?.SqlState} {rivalError?.MessageText} (deadlocks since start: {deadlocks})");   // no 40P01 on either side: both complete
         Assert.True(rr!.IsOk);
-        Ok(r);
+        Assert.True(r.IsOk, $"approval refused: {r.Status} {r.Code} (deadlocks since start: {deadlocks}; a count above 0 means SqlState 40P01, 0 means another SqlState)");
         Assert.Equal((1L, 1L, 1L), (await EventCount(), await LinkCount(), (await Everything()).StockDocuments));
         Assert.Equal(cur.Revision + 1, (await CInv.GetItemAsync(Company.Id, Item))!.Revision);
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
