@@ -61,6 +61,8 @@ public sealed class FlowModePolicyService(CompanyDatabaseResolver resolver, Comp
     internal static string? Refusal(PostgresException ex) => ex.SqlState != PostgresErrorCodes.RaiseException ? null : ex.MessageText switch
     {
         "flow_anchor_not_locked" => "flow_anchor_not_locked",
+        "flow_mode_policy_missing" => "flow_mode_policy_missing",
+        "mode_not_allowed_by_company_policy" => "mode_not_allowed_by_company_policy",
         "a mode is removed only when no open document of the flow needs it" => "flow_mode_change_refused_open_documents",
         "policy versions of a flow are contiguous" => "version_conflict",
         _ => null,

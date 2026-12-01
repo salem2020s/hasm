@@ -75,6 +75,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation && ex.ConstraintName == LS.FkSourceLine) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "document_referenced_by_sources"); }   // race safety net of the pre-check (D-303, M-1)
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation) { return ConfigResult<T>.Invalid([FkField(ex.ConstraintName)]); }
         catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "concurrent_change"); }   // safety net: a lock cycle or serialization failure is a retryable conflict, never a 500
+        catch (PostgresException ex) when (FlowMode.FlowModePolicyService.Refusal(ex) is { } flowCode) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, flowCode); }   // 3.13 G7: the commit-time policy guard has stable codes
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "invariant_violation"); }   // a database guard refused a racing or inconsistent change: nothing was written
     }
 

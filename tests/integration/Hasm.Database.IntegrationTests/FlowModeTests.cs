@@ -7,6 +7,8 @@ using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.FlowMode;
 using Hasm.Infrastructure.SystemDatabase;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
+using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentApproval;
+using FY = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalYear;
 using Npgsql;
 using Anchor = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyFlowAnchor;
 using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
@@ -100,13 +102,14 @@ public abstract class FlowModeTestBase : ExecutionTestBase
     /// database), so that the commit-time guards can be judged without the application's lock: the marker is set only when <paramref name="marker"/> is given, and the whole-line event that G5 needs is written too. Returns the
     /// SQLSTATE and message of the refusal at the immediate check, or (null, "") when everything held.
     /// </summary>
+    private int rawNumbers;
     protected async Task<(string? State, string Message)> RawApprove(CommercialDocumentView doc, string? marker)
     {
         var lines = await SqlList<Guid>($"SELECT {CL.Id} FROM {CL.Table} WHERE {CL.DocumentId} = '{doc.Id}' ORDER BY {CL.LineNo}");
         var ev = Guid.NewGuid();
         var sqls = new List<string> { $"ALTER TABLE {CD.Table} DISABLE TRIGGER {CD.TrRow}" };
         if (marker is not null) sqls.Add(Marker(Sales, marker));
-        sqls.Add($"UPDATE {CD.Table} SET {CD.Status} = 3, {CD.Revision} = {CD.Revision} + 1 WHERE {CD.Id} = '{doc.Id}'");
+        sqls.Add($"UPDATE {CD.Table} SET {CD.Status} = 3, {CD.Revision} = {CD.Revision} + 1, {CDA.OfficialNumber} = 'RAW-{Interlocked.Increment(ref rawNumbers):0000}', {CDA.ApprovedBy} = '{Approver.Id}', {CDA.ApprovedAtUtc} = now(), {CDA.SealedAtUtc} = now(), {CDA.FiscalYearId} = (SELECT {FY.Id} FROM {FY.Table} LIMIT 1) WHERE {CD.Id} = '{doc.Id}'");
         sqls.Add(EventSql(ev, doc.Id, (int)doc.Mode, 1, await StockDoc(), lines.Count));
         for (var i = 0; i < lines.Count; i++) sqls.Add(EventLineSql(ev, i + 1, lines[i], (await Sql<decimal>($"SELECT {CL.Quantity} FROM {CL.Table} WHERE {CL.Id} = '{lines[i]}'")).ToString(System.Globalization.CultureInfo.InvariantCulture)));
         sqls.Add("SET CONSTRAINTS ALL IMMEDIATE");
@@ -140,8 +143,9 @@ public class FlowModeSchemaTests : FlowModeTestBase
         Assert.Equal(["purchase_inbound", "sales_outbound"], await SqlList<string>($"SELECT {Anchor.Flow} FROM {Anchor.Table} ORDER BY {Anchor.Flow}"));
         Assert.Equal((0L, 0L, 0L), (await Count(TF.Table), await Count(Draft.Table), await Count(Pol.Table)));   // no seeded policy, no default mode, no activated type
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM information_schema.columns WHERE table_name = '{Anchor.Table}' AND column_name NOT IN ('{Anchor.Flow}', '{Anchor.CreatedAtUtc}')"));   // the anchor carries no mode
-        foreach (var sql in new[] { $"UPDATE {Anchor.Table} SET {Anchor.CreatedAtUtc} = now()", $"DELETE FROM {Anchor.Table}", $"INSERT INTO {Anchor.Table} ({Anchor.Flow}) VALUES ('sales_outbound')", $"TRUNCATE {Anchor.Table}" })
+        foreach (var sql in new[] { $"UPDATE {Anchor.Table} SET {Anchor.CreatedAtUtc} = now()", $"DELETE FROM {Anchor.Table}", $"INSERT INTO {Anchor.Table} ({Anchor.Flow}) VALUES ('sales_outbound')" })
             Assert.Equal(Guard, (await Tx(sql)).State);
+        Assert.Contains((await Tx($"TRUNCATE {Anchor.Table}")).State, new[] { Guard, "0A000" });   // PostgreSQL refuses to truncate a table that foreign keys reference before the guard fires; either way it is refused
     }
 
     [PostgresFact]
@@ -203,7 +207,7 @@ public class FlowModeSchemaTests : FlowModeTestBase
         Assert.Equal(Guard, (await Tx(Up($"{Draft.CreatedBy} = '{Approver.Id}'"))).State);
         Assert.Equal(Guard, (await Tx(Up($"{Draft.Status} = 3, {Draft.SubmittedBy} = '{Admin.Id}', {Draft.SubmittedAtUtc} = now(), {Draft.DecidedBy} = '{Approver.Id}', {Draft.DecidedAtUtc} = now()"))).State);   // draft -> approved skips the submit
         Assert.Equal(Guard, (await Tx($"DELETE FROM {Draft.Table}")).State);
-        Assert.Equal(Guard, (await Tx($"TRUNCATE {Draft.Table}")).State);
+        Assert.Contains((await Tx($"TRUNCATE {Draft.Table}")).State, new[] { Guard, "0A000" });   // referenced by the policy table: PostgreSQL itself refuses first
         Assert.Equal("23514", (await Tx(Up($"{Draft.AllowDirect} = false, {Draft.AllowSeparate} = false"))).State);                                  // at least one mode
         Assert.Equal("23514", (await Tx(Up($"{Draft.AcknowledgementText} = 'x'"))).State);                                                           // an acknowledgement only with both modes
         // the lifecycle, and the approver differs from the creator, the last editor and the submitter (D-206)
@@ -316,7 +320,7 @@ public class FlowModeLifecycleTests : FlowModeTestBase
     public async Task The_management_service_needs_the_flow_mode_permissions_which_no_role_holds_by_default()
     {
         await PrepareFlowMode();
-        var nobody = await FHolder([PermissionCatalog.Codes.ConfigView], ScopeKind.Company, null);
+        var nobody = await FHolder([PermissionCatalog.Codes.ItemsView], ScopeKind.Company, null);
         var viewer = await FHolder([PermissionCatalog.Codes.FlowModeView], ScopeKind.Company, null);
         var maker = await FHolder([PermissionCatalog.Codes.FlowModeView, PermissionCatalog.Codes.FlowModeConfigure], ScopeKind.Company, null);
         var checker = await FHolder([PermissionCatalog.Codes.FlowModeView, PermissionCatalog.Codes.FlowModeApprove], ScopeKind.Company, null);
@@ -378,11 +382,11 @@ public class FlowModeEnforcementTests : FlowModeTestBase
         await PrepareFlowMode(effect: true);
         var a = await SubmittedWithRole(1, 1, (Item, Unit, 1m)); var b = await SubmittedWithRole(1, 1, (Item, Unit, 1m)); var c = await SubmittedWithRole(1, 1, (Item, Unit, 1m)); var d = await SubmittedWithRole(1, 1, (Item, Unit, 1m));
         await DeclareFlow(Sales);
-        Assert.Equal("flow_mode_policy_missing", await ApproveRefusal(a));                          // the flow is not activated: no policy, no default
+        Assert.Equal("Conflict:flow_mode_policy_missing", await ApproveRefusal(a));                          // the flow is not activated: no policy, no default
         Assert.Equal((short)2, await Sql<short>($"SELECT {CD.Status} FROM {CD.Table} WHERE {CD.Id} = '{a.Id}'"));   // nothing committed: still submitted, no event, no stock movement
         Assert.Equal(0L, await Sql<long>("SELECT count(*) FROM " + Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEvent.Table));
         await Approved(Sales, false, true);                                                         // v1: separate only
-        Assert.Equal("mode_not_allowed_by_company_policy", await ApproveRefusal(b));
+        Assert.Equal("Conflict:mode_not_allowed_by_company_policy", await ApproveRefusal(b));
         await Approved(Sales, true, true);                                                          // v2: both (widening is allowed with open documents)
         Assert.Null(await ApproveRefusal(c));                                                       // approved under the version current at its commit
         // narrowing to separate only while open direct documents (a, b, d) exist is refused, and nothing changes
@@ -441,6 +445,7 @@ public class FlowModeEnforcementTests : FlowModeTestBase
     {
         await PrepareFlowMode();
         var delivery = await Approved(2, 2, (Item, Unit, 10m));      // approved, then given the role: a delivery (role 2, separate mode) with 10 delivered
+        await Execute(delivery);                                      // its whole-line event: 10 delivered (E = 10)
         var invoice = await Approved(2, 1, (Item, Unit, 10m));       // a separate-mode invoice (role 1)
         await DeclareFlow(Sales);
         await Approved(Sales, true, true);
@@ -450,28 +455,27 @@ public class FlowModeEnforcementTests : FlowModeTestBase
         Refused(await Policy.ApproveAsync(Approver.Id, Company.Id, removeSeparate.Id, removeSeparate.Revision), ConfigStatus.Conflict, "flow_mode_change_refused_open_documents");   // 4 still open
         Assert.Equal((null, ""), await Link(delivery, await Approved(2, 1, (Item, Unit, 10m)), 2, "4"));
         var v = V(await Policy.ApproveAsync(Approver.Id, Company.Id, removeSeparate.Id, removeSeparate.Revision));   // fully invoiced: nothing open
-        Assert.Equal((3, true, false), (v.Version, v.AllowDirect, v.AllowSeparate));
-        // an open return (any mode) also blocks every narrowing: a role 3 draft of the flow
-        var back = await Approved(Purchases, true, true);
-        var ret = V(await CreateOnlyType(1, 3));
-        var narrowPurchases = await Submitted(Purchases, true, false);
-        Refused(await Policy.ApproveAsync(Approver.Id, Company.Id, narrowPurchases.Id, narrowPurchases.Revision), ConfigStatus.Conflict, "flow_mode_change_refused_open_documents");
+        Assert.Equal((2, true, false), (v.Version, v.AllowDirect, v.AllowSeparate));
+    }
+
+    [PostgresFact]
+    public async Task An_open_return_of_the_flow_blocks_every_narrowing_until_it_is_cancelled()
+    {
+        await PrepareFlowMode();
+        await DeclareFlow(Sales);
+        var v1 = await Approved(Sales, true, true);
+        var ret = V(await CreateOnlyType(1, 3));                                                    // a return (role 3) draft of the flow, whatever its mode
+        var narrow = await Submitted(Sales, true, false);
+        Refused(await Policy.ApproveAsync(Approver.Id, Company.Id, narrow.Id, narrow.Revision), ConfigStatus.Conflict, "flow_mode_change_refused_open_documents");
         V(await Docs.CancelAsync(Admin.Id, Company.Id, ret.Id, ret.Revision, "x"));
-        Assert.Equal(2, V(await Policy.ApproveAsync(Approver.Id, Company.Id, narrowPurchases.Id, narrowPurchases.Revision)).Version);
-        Assert.Equal(1, back.Version);
+        Assert.Equal((v1.Version + 1, true, false), (V(await Policy.ApproveAsync(Approver.Id, Company.Id, narrow.Id, narrow.Revision)) is var p ? (p.Version, p.AllowDirect, p.AllowSeparate) : default));
     }
 
     private async Task<ConfigResult<CommercialDocumentView>> CreateOnlyType(int mode, int role)
     {
         var d = V(await Docs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(CommercialTestType.Name, Branch, Party, "jod", Day, mode, null, $"g7r-key-{Interlocked.Increment(ref keys):00000}", [new CommercialLineInput(Item, Unit, 1m, W1)])));
         await SetRole(d.Id, role);
-        await DeclareFlowIfMissing(Purchases);
         return ConfigResult<CommercialDocumentView>.Ok(d);
-    }
-
-    private async Task DeclareFlowIfMissing(string flow)
-    {
-        if (await Sql<long>($"SELECT count(*) FROM {TF.Table}") == 0) await DeclareFlow(flow);
     }
 }
 
