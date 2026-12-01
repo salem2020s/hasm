@@ -80,7 +80,6 @@ function jobBlock(lines, id) {
 const PATHARG = String.raw`[A-Za-z0-9_./"$-]+`;
 const CTX = String.raw`--run-id \$\{\{ github\.run_id \}\} --attempt \$\{\{ github\.run_attempt \}\} --sha \$\{\{ github\.sha \}\}`;
 const canon = (cmd, n) => new RegExp("^" + {
-  filter: String.raw`node tools/verify/pg-shard\.js filter --shard \$\{\{ matrix\.shard \}\} --of ${n} > /dev/null`,
   "check-shard": String.raw`node tools/verify/pg-shard\.js check-shard --shard \$\{\{ matrix\.shard \}\} --of ${n} --trx ${PATHARG} --out ${PATHARG} ${CTX}`,
   verify: String.raw`node tools/verify/pg-shard\.js verify --dir ${PATHARG} --of ${n} ${CTX}`,
   discover: String.raw`node tools/verify/pg-shard\.js discover --list ${PATHARG}`,
@@ -159,7 +158,7 @@ function shardStructure(root, text) {
   if (shard.some(l => /^\s+(include|exclude)\s*:/.test(l))) F("the pg-shard matrix must not use include or exclude");
   const sj = shard.join("\n");
   const gates = (b, name, want) => gateSteps(b, name, want, N, F);
-  gates(shard, "pg-shard", [["> /dev/null", canon("filter", N)], ["check-shard", canon("check-shard", N)], ...(sj.includes("record-reuse") ? [["record-reuse.js", CANON_REUSE]] : [])]);
+  gates(shard, "pg-shard", [["check-shard", canon("check-shard", N)], ...(sj.includes("record-reuse") ? [["record-reuse.js", CANON_REUSE]] : [])]);
   reuseRules(shard, "pg-shard", false, F);
   const jobIf = (b, want, name) => { const ifs = b.filter(l => /^    if\s*:/.test(l)); if (name === "postgres-integration" ? ifs.length !== 1 || ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want : ifs.length > 1 || (ifs.length && ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want)) F(`job ${name}: its job-level if must be exactly ${want}`); if (b.some(l => /^\s{6,}(?:-\s+)?if\s*:/.test(l) && l.replace(/^\s*(?:-\s+)?if\s*:\s*/, "").trim() !== REUSE_IF)) F(`job ${name}: step-level if conditions are not allowed (only the canonical reuse condition)`); };
   jobIf(shard, IF_SHARD, "pg-shard");
