@@ -61,6 +61,9 @@ export class MockApi {
   readonly prefs = new Map<string, { value: unknown; revision: number }>();
   readonly prefWrites: { method: string; key: string; screen: string | null; value: unknown; ifMatch: string | undefined }[] = [];
   prefsRefused = false;
+  /** Personal notes (stand-in for /api/v1/me/notes, W2-S8): the ONE mock user's notes with the revision rules (If-Match; 428 without; 412 with currentRevision). */
+  readonly notes = new Map<string, { id: string; title: string; body: string; companyId: string | null; revision: number; createdAtUtc: string; updatedAtUtc: string }>();
+  private noteSeq = 0;
 
   /** When set, a correct password is followed by the second factor: login answers mfa_required and POST /auth/mfa/verify accepts exactly this code (stand-in only; the real MFA rules are the backend's). */
   mfaCode: string | null = null;
@@ -124,6 +127,32 @@ export class MockApi {
     return this.json(route, 200, view(id, next), { ...noStore, etag: `"${next.revision}"` });
   }
 
+  private notesApi(route: Route, path: string, method: string, headers: Record<string, string>, post: string | null) {
+    const noStore = { "cache-control": "no-store" };
+    const id = path.slice("/api/v1/me/notes".length + 1);
+    const view = (n: { id: string; title: string; body: string; companyId: string | null; revision: number; createdAtUtc: string; updatedAtUtc: string }) => ({ ...n });
+    if (id === "" && method === "GET") return this.json(route, 200, { notes: [...this.notes.values()].map(({ body, ...n }) => ({ ...n, bodyLength: body.length })) }, noStore);
+    if (id === "" && method === "POST") {
+      const b = JSON.parse(post ?? "{}") as { title?: string; body?: string; companyId?: string | null };
+      if (!b.title?.trim()) return this.json(route, 400, { error: "title_required" });
+      const now = new Date().toISOString();
+      const n = { id: `00000000-0000-0000-0000-${String(++this.noteSeq).padStart(12, "0")}`, title: b.title.trim(), body: b.body ?? "", companyId: b.companyId ?? null, revision: 1, createdAtUtc: now, updatedAtUtc: now };
+      this.notes.set(n.id, n);
+      return this.json(route, 201, view(n), { ...noStore, etag: '"1"' });
+    }
+    const cur = this.notes.get(id);
+    if (!cur) return this.json(route, 404, { error: "note_not_found" });
+    if (method === "GET") return this.json(route, 200, view(cur), { ...noStore, etag: `"${cur.revision}"` });
+    const ifMatch = headers["if-match"];
+    if (ifMatch === undefined) return this.json(route, 428, { error: "precondition_required" });
+    if (ifMatch !== `"${cur.revision}"`) return this.json(route, 412, { error: "revision_conflict", currentRevision: cur.revision });
+    if (method === "DELETE") { this.notes.delete(id); return route.fulfill({ status: 204, headers: this.cors() }); }
+    const b = JSON.parse(post ?? "{}") as { title?: string; body?: string };
+    const next = { ...cur, title: (b.title ?? "").trim(), body: b.body ?? "", revision: cur.revision + 1, updatedAtUtc: new Date().toISOString() };
+    this.notes.set(id, next);
+    return this.json(route, 200, view(next), { ...noStore, etag: `"${next.revision}"` });
+  }
+
   private async handle(route: Route): Promise<void> {
     const request = route.request();
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: this.cors() });
@@ -166,6 +195,7 @@ export class MockApi {
     if (!authenticated) return this.json(route, 401, { error: "unauthenticated" });
     if (method !== "GET" && headers["x-hasm-request"] !== "1") return this.json(route, 403, { error: "csrf" });
 
+    if (path === "/api/v1/me/notes" || path.startsWith("/api/v1/me/notes/")) return this.notesApi(route, path, method, headers, request.postData());
     if (path === "/api/v1/me/preferences" || path.startsWith("/api/v1/me/preferences/")) return this.preferences(route, path, method, headers, url.searchParams, request.postData());
     if (path === "/api/v1/companies") return this.json(route, 200, { companies: COMPANIES.map(({ id, nameAr, nameEn }) => ({ id, nameAr, nameEn })) });
     if (path === "/api/v1/session/company" && method === "POST") {

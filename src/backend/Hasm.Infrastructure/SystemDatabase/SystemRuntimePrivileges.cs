@@ -56,6 +56,8 @@ public static class SystemRuntimePrivileges
         new("IdentityAnchor", SystemSchema.IdentityAnchor.Table, Append),                      // append-only identity history (S-2c): SELECT and INSERT, never UPDATE or DELETE
         // P1 backend (system migration 0043, D-297): per-user presentation preferences. UserPreferenceService reads, inserts, replaces the value (with the revision and time) and deletes the caller's own rows; the identity columns never change.
         new("UserPreference", SystemSchema.UserPreference.Table, ["SELECT", "INSERT", "DELETE"], [SystemSchema.UserPreference.Value, SystemSchema.UserPreference.Revision, SystemSchema.UserPreference.UpdatedAtUtc]),
+        // W2-S8 (system migration 0044, D-296 P2, D-306): private personal notes. PersonalNoteService reads, inserts, replaces the title, body, revision and time and deletes the caller's own rows; owner, company and creation time never change.
+        new("PersonalNote", SystemSchema.PersonalNote.Table, ["SELECT", "INSERT", "DELETE"], [SystemSchema.PersonalNote.Title, SystemSchema.PersonalNote.Body, SystemSchema.PersonalNote.Revision, SystemSchema.PersonalNote.UpdatedAtUtc]),
         new("BackupLegalHold", SystemSchema.BackupLegalHold.Table, None),                      // administrative tool only (owner account)
         new("BackupRetentionPin", SystemSchema.BackupRetentionPin.Table, None),                // administrative tool only
         new("MigrationJournal", SystemSchema.MigrationJournalTable, None),                     // the API never reads the system journal

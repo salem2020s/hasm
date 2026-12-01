@@ -70,6 +70,8 @@ jobs:
         run: node tools/schema/system-identity-anchor.cjs --check
       - name: User preference (P1 backend, system migration 0043) schema files match the deterministic generator
         run: node tools/schema/system-user-preference.cjs --check
+      - name: Personal notes (W2-S8, system migration 0044) schema files match the deterministic generator
+        run: node tools/schema/system-personal-note.cjs --check
       - name: Audit head link schema files match the deterministic generator (audit head integrity slice 1, system 0042 and company 0042)
         run: node tools/schema/audit-head-link.cjs --check
       - name: Plan-execution schema files (company 0036, provisional number) match their generator
@@ -184,7 +186,7 @@ jobs:
           --logger "trx;LogFileName=pg-integration.trx"
           --results-directory "$RUNNER_TEMP/trx"
 
-      - name: Verify all 2108 PostgreSQL tests executed and passed (none skipped)
+      - name: Verify all 2122 PostgreSQL tests executed and passed (none skipped)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -392,6 +394,8 @@ jobs:
                 "PurchaseOrderLifecycleTests": 5, "PurchaseOrderAccessTests": 2, "PurchaseOrderApprovalGateTests": 1, "PurchaseOrderInertGatesTests": 1,
                 # P1 backend (system migration 0043, D-297): per-user preferences, /api/v1/me/preferences: isolation between users, key registry and validation, company access, revisions, persistence, row cap, table guards, the real API (bearer and cookie) and the real restricted runtime role
                 "UserPreferenceTests": 12, "UserPreferenceApiTests": 6, "UserPreferenceRuntimeRoleTests": 2,
+                # W2-S8 (system migration 0044, D-296 P2, D-306): private personal notes, /api/v1/me/notes: privacy between users (also from an administrator), company scope and membership, revisions, text validation, the exact per-user cap, table guards, the real API (bearer and cookie) and the real restricted runtime role
+                "PersonalNoteTests": 7, "PersonalNoteApiTests": 5, "PersonalNoteRuntimeRoleTests": 2,
                 # Owner decision D-296 P3 (company migration 0047): minimum stock level per item and warehouse, low-stock list, API (backend slice)
                 "MinStockTests": 9, "MinStockDatabaseTests": 2, "MinStockApiTests": 1, "MinStockReportParityTests": 2,
                 # Phase 3.8D executor slice E1b: the derived epoch content against the real engine (8 scenarios), the T2 column-pin test 4c (one PostgreSQL test and one pure test)
