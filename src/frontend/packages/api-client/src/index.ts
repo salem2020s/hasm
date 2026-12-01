@@ -783,6 +783,15 @@ export interface StockLedgerRow {
 }
 export interface StockLedgerPage { itemId: string; warehouseId: string; openingQuantity: number; openingValue: number; closingQuantity: number; closingValue: number; total: number; rows: StockLedgerRow[] }
 export interface StockLedgerQuery { itemId: string; warehouseId: string; from?: string; to?: string; offset?: number; limit?: number }
+/** Inventory movement report (Phase 3.8E slice 1, RR-1): opening + incoming - outgoing = closing, in quantity and value, for an inclusive date range. Subtotals and totals cover every matching row, never just the page. */
+export interface StockMovementAmounts { openingQuantity: number; openingValue: number; inQuantity: number; inValue: number; outQuantity: number; outValue: number; closingQuantity: number; closingValue: number }
+export interface StockMovementRow {
+  itemId: string; itemCode: string; itemNameAr: string | null; itemNameEn: string | null; groupId: string; groupCode: string; warehouseId: string; warehouseCode: string; warehouseNameAr: string | null; warehouseNameEn: string | null;
+  baseUnitCode: string; amounts: StockMovementAmounts;
+}
+export interface StockMovementGroup { groupId: string; code: string; nameAr: string | null; nameEn: string | null; totals: StockMovementAmounts }
+export interface StockMovementPage { from: string; to: string; total: number; totals: StockMovementAmounts; rows: StockMovementRow[]; groups: StockMovementGroup[] }
+export interface StockMovementQuery { from: string; to: string; itemId?: string; groupId?: string; warehouseId?: string; search?: string; includeZero?: boolean; offset?: number; limit?: number }
 export interface StockBalanceItem { id: string; code: string; nameAr: string | null; nameEn: string | null }
 export interface StockReconciliationAccount { accountId: string; code: string; nameAr: string | null; nameEn: string | null; ledgerBalance: number }
 export interface StockReconciliation { asOf: string; costingValue: number; ledgerValue: number; difference: number; accounts: StockReconciliationAccount[] }
@@ -1286,6 +1295,17 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       if (q.limit) p.set("limit", String(q.limit));
       const qs = p.toString();
       return get<LowStockPage>(`/api/v1/company/min-stock/low-stock${qs ? "?" + qs : ""}`);
+    },
+    getStockMovement: (q: StockMovementQuery) => {
+      const p = new URLSearchParams({ from: q.from, to: q.to });
+      if (q.itemId) p.set("itemId", q.itemId);
+      if (q.groupId) p.set("groupId", q.groupId);
+      if (q.warehouseId) p.set("warehouseId", q.warehouseId);
+      if (q.search) p.set("search", q.search);
+      if (q.includeZero) p.set("includeZero", "true");
+      if (q.offset) p.set("offset", String(q.offset));
+      if (q.limit) p.set("limit", String(q.limit));
+      return get<StockMovementPage>(`/api/v1/company/stock-balances/movement?${p.toString()}`);
     },
     getStockLedger: (q: StockLedgerQuery) => {
       const p = new URLSearchParams({ itemId: q.itemId, warehouseId: q.warehouseId });
