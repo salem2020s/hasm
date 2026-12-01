@@ -13,7 +13,7 @@ public sealed record ReconciliationSection(string Name, bool Implemented, IReadO
 }
 
 /// <summary>
-/// The reconciliation report of a company at a date (Phase 3.13 S4-R1, D-318). <see cref="Complete"/> is true only when every section of the approved definition (<see cref="CommercialReconciliationSections.All"/>) is implemented;
+/// The reconciliation report of a company (Phase 3.13 S4-R1, D-318). CONTRACT: <c>AsOf</c> dates ONLY the <c>stock_valuation</c> section (the close probe, up to that date); <c>physical_track</c> always reads the CURRENT state. The one finding of <c>stock_valuation</c> is a yes/no flag (count 1 = the probe reports a blocker, 0 = none), not a number of differences. <see cref="Complete"/> is true only when every section of the approved definition (<see cref="CommercialReconciliationSections.All"/>) is implemented;
 /// <see cref="Clean"/> is true only when it is complete AND every finding is zero. A report that is not complete is never clean (fail-closed): G7 AG-5 ("empty reconciliation reports") cannot be evidenced until the S4
 /// accounting track and its pending-accounting section exist.
 /// </summary>

@@ -183,7 +183,7 @@ public sealed partial class PermissionCatalog
         new("company.purchasing", ScopeKind.Branch, [PermissionAction.View, PermissionAction.Update]),
         new("company.purchasing.pricing", ScopeKind.Branch, [PermissionAction.Update]),
         // Commercial reconciliation report (Phase 3.13 slice S4-R1, D-318): COMPANY-wide (the report spans every branch; a branch-scoped grant is never enough). View only (the report is read-only). In no preset role (the Company
-        // Administrator is not widened): nobody can obtain it today; a preset is its own reviewed change (D-254). Not classified as ordinary in PrivilegedAccess, so it fails closed as privileged.
+        // Administrator is not widened): nobody can obtain it today; a preset is its own reviewed change (D-254). Listed explicitly as a privileged resource in PrivilegedAccess.
         new("company.reconciliation", ScopeKind.Company, [PermissionAction.View]),
     ]);
 

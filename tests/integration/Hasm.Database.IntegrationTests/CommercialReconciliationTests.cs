@@ -96,9 +96,11 @@ public class CommercialReconciliationTests : ExecutionGatesBase
     }
 
     /// <summary>Opening stock through a REAL posted receipt document and its posted journal, so the costing ledger and the inventory account agree (a bare costing receipt is the documented opening-balance limitation of the close probe).</summary>
-    private async Task Seed(decimal quantity, decimal amount)
+    private async Task Seed(decimal quantity, decimal amount) => await Seed(Item, Unit, quantity, amount);
+
+    private async Task Seed(Guid item, Guid unit, decimal quantity, decimal amount)
     {
-        var created = Ok(await StockDocs.CreateAsync(Submitter.Id, Company.Id, new StockDocumentInput((int)StockDocType.Receipt, null, W1, "2026-03-10", "recon-seed", null, [new StockLineInput(Item, Unit, quantity, null)])));
+        var created = Ok(await StockDocs.CreateAsync(Submitter.Id, Company.Id, new StockDocumentInput((int)StockDocType.Receipt, null, W1, "2026-03-10", $"recon-seed-{item:N}", null, [new StockLineInput(item, unit, quantity, null)])));
         var submitted = Ok(await StockDocs.SubmitAsync(Submitter.Id, Company.Id, created.Id, created.Revision));
         var approved = Ok(await StockDocs.ApproveAsync(Approver.Id, Company.Id, created.Id, submitted.Revision));
         Ok(await Posting.PostAsync(Approver.Id, Company.Id, created.Id, approved.Revision, new StockPostInput([new StockPostLineInput(1, amount)])));
@@ -147,6 +149,9 @@ public class CommercialReconciliationTests : ExecutionGatesBase
         // direct invoice (stock effect), separate delivery and its separate invoice (moves nothing)
         var direct = await ApprovedOf(InvoiceType, 1, Item, Unit, 2m);
         var delivery = await ApprovedOf(DeliveryType, 2, Item, Unit, 3m);
+        // a SEPARATE-mode invoice covered by the delivery is approved too: role 1 in mode 2 is NOT executing (I2), moves nothing and must never be judged (no event, no missing execution)
+        var separate = Ok(await Approve(await Submitted(InvoiceType, 2, 3m, From(delivery, 3m, kind: 2))));
+        Assert.Equal(CommercialMode.Separate, separate.Mode);
         Assert.Equal(2L, await EventCount());
         // until the ordinary workflow posts the stock journals the ledger effect is PENDING and the valuation differs (D-202, D-216): the report says so
         Assert.Equal(["physical_track/event_ledger_effect_pending=2", "stock_valuation/inventory_valuation_differences=1"], Nonzero(await Report()).Order());
@@ -165,6 +170,19 @@ public class CommercialReconciliationTests : ExecutionGatesBase
         Assert.False(report.Clean);   // fail-closed: an incomplete report can never evidence "empty reconciliation reports" (G7 AG-5)
         Assert.NotEqual(Guid.Empty, direct.Id); Assert.NotEqual(Guid.Empty, delivery.Id);
         Assert.Equal(Flatten(report), Flatten(await Report()));   // deterministic
+    }
+
+    [PostgresFact]
+    public async Task A_free_goods_event_whose_stock_posting_needs_no_journal_is_not_pending_it_is_the_explicit_no_journal_required_state()
+    {
+        await Setup2(stocked: 0m);
+        var (free, freeUnit) = await NewItemAndUnit("FREE1");
+        await Seed(free, freeUnit, 10m, 0m);   // zero-value receipt: no journal is created (StockPostingService: no journal for a zero total)
+        var invoice = await ApprovedOf(InvoiceType, 1, free, freeUnit, 2m);
+        await PostAllDraftJournals();
+        var ev = await Sql<string>($"SELECT {PE.StockDocumentId}::text FROM {PE.Table} WHERE {PE.DocumentId} = '{invoice.Id}'");
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {SP.Table} WHERE {SP.DocumentId} = '{ev}' AND {SP.JournalEntryId} IS NULL"));   // the premise: the posting really has NO journal
+        Assert.Empty(Nonzero(await Report()));
     }
 
     [PostgresFact]
@@ -206,6 +224,10 @@ public class CommercialReconciliationTests : ExecutionGatesBase
             $"{JE.PostedAt} = '{await Row(JE.Table, JE.Id, Guid.Parse(journal), JE.PostedAt)}', {JE.Period} = '{await Row(JE.Table, JE.Id, Guid.Parse(journal), JE.Period)}'";
         string Unposted(int status) => $"{JE.Status} = {status}, {JE.Number} = NULL, {JE.PostedBy} = NULL, {JE.PostedAt} = NULL, {JE.Period} = NULL";
         await Case(JE.Table, Unposted(1), jeWhere, restoreJe, "physical_track/event_ledger_effect_pending=1", "stock_valuation/inventory_valuation_differences=1");
+        await Case(JE.Table, Unposted(2), jeWhere, restoreJe, "physical_track/event_ledger_effect_pending=1", "stock_valuation/inventory_valuation_differences=1");
+        await Case(JE.Table, Unposted(3), jeWhere, restoreJe, "physical_track/event_ledger_effect_pending=1", "stock_valuation/inventory_valuation_differences=1");
+        // reversed outside the stock reversal (status 5, posted fields kept) is a failed ledger effect too
+        await Case(JE.Table, $"{JE.Status} = 5", jeWhere, $"{JE.Status} = 4", "physical_track/event_ledger_effect_failed=1", "stock_valuation/inventory_valuation_differences=1");
         await Case(JE.Table, Unposted(6), jeWhere, restoreJe, "physical_track/event_ledger_effect_failed=1", "stock_valuation/inventory_valuation_differences=1");
         // a type WITHOUT a registered physical effect is never judged for a missing execution (an inert type legitimately has no event): only the delivery type is registered here
         try

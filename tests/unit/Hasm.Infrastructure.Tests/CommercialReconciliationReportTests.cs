@@ -32,7 +32,7 @@ public class CommercialReconciliationReportTests
         var folder = Path.Combine(dir!.FullName, "src", "backend", "Hasm.Infrastructure", "Commercial");
         var service = File.ReadAllText(Path.Combine(folder, "CommercialReconciliationService.cs"));
         var reader = File.ReadAllText(Path.Combine(folder, "PhysicalEventReader.cs"));
-        var write = new System.Text.RegularExpressions.Regex(@"\b(INSERT|UPDATE|DELETE|MERGE|TRUNCATE)\b");
+        var write = new System.Text.RegularExpressions.Regex(@"\b(INSERT|UPDATE|DELETE|MERGE|TRUNCATE)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         Assert.DoesNotMatch(write, service);
         Assert.DoesNotMatch(write, reader);
         Assert.Contains("SET TRANSACTION READ ONLY", service);
@@ -47,7 +47,7 @@ public class CommercialReconciliationReportTests
         Assert.Equal(ScopeKind.Company, p!.Resource.Scope);
         Assert.Equal(PermissionAction.View, p.Action);
         Assert.Equal("company.reconciliation.view", PermissionCatalog.Codes.ReconciliationView);
-        Assert.True(PrivilegedAccess.IsPrivilegedPermission(PermissionCatalog.Codes.ReconciliationView));   // unclassified resources fail closed
+        Assert.True(PrivilegedAccess.IsPrivilegedPermission(PermissionCatalog.Codes.ReconciliationView));   // listed explicitly as a privileged resource
         Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.ReconciliationView));
     }
 }

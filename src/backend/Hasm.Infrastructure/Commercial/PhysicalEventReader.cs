@@ -106,7 +106,7 @@ public static class PhysicalTrackChecks
 
 /// <summary>
 /// The READ-ONLY queries of the physical-track reconciliation (D-318; it lives in this file so that the read-only exemption of the source-scan guard covers it). Every check restates a rule of the approved invariant design
-/// (docs/PHASE-3.13-D272-INVARIANT-DESIGN.md I1, I2, I4/I8 and the journal states of D-216) as a query over what is stored; none is a new accounting rule. The caller owns the (read-only) transaction.
+/// (docs/PHASE-3.13-D272-INVARIANT-DESIGN.md I1, I2, I4/I8 and the journal states of D-216) as a query over what is stored; none is a new accounting rule. The journal states mirror <c>StockPostingService.DeriveState</c> exactly: reversed first, then NO journal = "no journal required" (never pending: a zero-value issue creates none), then status 1, 2, 3 pending, 4 posted, 5 and 6 failed. The report reads the CURRENT state (it is not dated); only the stock valuation section honours the as-of date. The caller owns the (read-only) transaction.
 /// </summary>
 internal static class PhysicalTrackReconciliation
 {
@@ -125,7 +125,7 @@ internal static class PhysicalTrackReconciliation
         (PhysicalTrackChecks.EventLineCountMismatch, $"SELECT e.{PE.Id} FROM {PE.Table} e WHERE e.{PE.LineCount} <> (SELECT count(*) FROM {PEL.Table} el WHERE el.{PEL.EventId} = e.{PE.Id})"),
         (PhysicalTrackChecks.EventStockDocumentNotPosted, $"SELECT e.{PE.Id} FROM {PE.Table} e WHERE NOT EXISTS (SELECT 1 {PostingOf})"),
         (PhysicalTrackChecks.EventStockPostingReversed, $"SELECT e.{PE.Id} FROM {PE.Table} e WHERE EXISTS (SELECT 1 {PostingOf} AND NOT {NotReversed})"),
-        (PhysicalTrackChecks.EventLedgerEffectPending, $"SELECT e.{PE.Id} FROM {PE.Table} e WHERE EXISTS (SELECT 1 {PostingOf} AND {NotReversed} AND (p.{SP.JournalEntryId} IS NULL OR EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.Id} = p.{SP.JournalEntryId} AND j.{JE.Status} IN (1, 2, 3))))"),
+        (PhysicalTrackChecks.EventLedgerEffectPending, $"SELECT e.{PE.Id} FROM {PE.Table} e WHERE EXISTS (SELECT 1 {PostingOf} AND {NotReversed} AND EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.Id} = p.{SP.JournalEntryId} AND j.{JE.Status} IN (1, 2, 3)))"),
         (PhysicalTrackChecks.EventLedgerEffectFailed, $"SELECT e.{PE.Id} FROM {PE.Table} e WHERE EXISTS (SELECT 1 {PostingOf} AND {NotReversed} AND EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.Id} = p.{SP.JournalEntryId} AND j.{JE.Status} IN (5, 6)))"),
     ];
 
