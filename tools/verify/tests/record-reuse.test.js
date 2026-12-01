@@ -44,6 +44,7 @@ const mkApi = (o = {}) => ({
   repoId: 7,
   retargeted: async () => !!o.retargeted,
   baseTip: async () => o.baseTip || BASE,
+  branchPulls: async () => ("pulls" in o ? o.pulls : [{ number: 5 }]),
   isAncestor: async (a, d) => (o.ancestor ? o.ancestor(a, d) : true),
   listRuns: async () => o.runs || [RUN],
   listJobs: async () => o.jobs || [{ name: "postgres-integration", status: "completed", conclusion: "success" }],
@@ -73,7 +74,18 @@ test("decide (round 2): the evidence run must belong to THIS pull request and TH
   assert.strictEqual((await D({ runs: [{ ...RUN, pull_requests: pr(5, "main", 99) }] })).reuse, false, "foreign base repository");
   assert.strictEqual((await D({ runs: [{ ...RUN, pull_requests: [] }] })).reuse, false);
   assert.strictEqual((await D({ runs: [{ ...RUN, pull_requests: undefined }] })).reuse, false);
-  assert.strictEqual((await D({ runs: [{ ...RUN, pull_requests: [...pr(6, "other"), ...pr(5, "main")] }] })).reuse, true);
+  assert.strictEqual((await D({ runs: [{ ...RUN, pull_requests: [...pr(6, "other"), ...pr(5, "main")] }] })).reuse, true, "the run lists this PR; the branch itself must have had one PR only (next test)");
+});
+test("decide (round 3): the branch must have had exactly ONE pull request ever, this one (open or closed); GitHub fills pull_requests at read time", async () => {
+  // the run lists [PR6 -> other, PR5 -> main]: with a second PR from the same branch the run may have been triggered by the other PR against a weaker base
+  const both = [{ ...RUN, pull_requests: [{ number: 6, base: { ref: "other", repo: { id: 7 } } }, { number: 5, base: { ref: "main", repo: { id: 7 } } }] }];
+  assert.strictEqual((await D({ runs: both, pulls: [{ number: 5 }, { number: 6 }] })).reuse, false, "another PR (open or closed) from the same branch");
+  assert.strictEqual((await D({ pulls: [{ number: 6 }, { number: 5 }] })).reuse, false);
+  assert.strictEqual((await D({ pulls: [{ number: 6 }] })).reuse, false, "the only PR is another one");
+  assert.strictEqual((await D({ pulls: [] })).reuse, false);
+  assert.strictEqual((await D({ pulls: null })).reuse, false, "truncated list");
+  assert.strictEqual((await D({ pulls: [{ number: 5 }] })).reuse, true);
+  await assert.rejects(D({ over: { api: { retargeted: async () => false, branchPulls: async () => { throw new Error("HTTP 500"); } } } }));
 });
 test("decide (round 2): a retargeted pull request never reuses", async () => assert.strictEqual((await D({ retargeted: true })).reuse, false));
 test("decide (round 2): the current base tip must be contained in BOTH the current head and the earlier head (base moved or not merged: full run)", async () => {
