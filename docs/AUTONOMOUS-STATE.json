@@ -1283,7 +1283,7 @@
   "decisionsRecorded2026-11-29": {
     "nextFreeDecisionId": "D-274 (D-273 = owner decisions of 2026-11-29 on main; D-272 only on the #271 branch)",
     "note": "D-268 (PR 247) and D-269 (PR 250) are TEAM decisions under D-048 on main; no new decision ID in this refresh",
-    "ownerReview": "OWNER-REVIEW-3.15: the Owner-review package of docs/PHASE-3.15.md (Q-P1, Q-P3, Q-P4, Q-P5, Q-P7, Q-P8, Q-P11, Q-P13) is OPEN with the owner, not blocking the Block A skeleton slices; prerequisite gap: the 3.13 physical and accounting tracks and the counting hook are not on main",
+    "ownerReview": "ANSWERED 2026-12-01 (D-313; P1-A, P3-A, P4-a1/b1/c1, P7-A, P8-B, P11-2, P13-a-A/b-A/c-A, SC-Q1-A, SC-Q2-A, PW-A; G7: per-company mode per flow, no system default); Block B stays blocked by 3.13 S3/S4. Earlier text: OWNER-REVIEW-3.15: the Owner-review package of docs/PHASE-3.15.md (Q-P1, Q-P3, Q-P4, Q-P5, Q-P7, Q-P8, Q-P11, Q-P13) is OPEN with the owner, not blocking the Block A skeleton slices; prerequisite gap: the 3.13 physical and accounting tracks and the counting hook are not on main",
     "teamDecisions": "D-270 (PR 258) and D-271 (PR 261) are on main; D-272 (PR 271, open) is not; all TEAM decisions under D-048, not owner text",
     "D-273": "OWNER-2026-11-29-CONSOLIDATED: #271 exemption approved; protected CI 2a record-only reuse, 2b four-shard sharding, 2c Windows packaging CI authorized in scope; D-272 OQ-1..OQ-7 approved; O-4 principle; Phase 4.5 wizard supports licensing, 4.2 prerequisite of licensing-dependent portions; Backend never skipped on docs-only main pushes"
   },
