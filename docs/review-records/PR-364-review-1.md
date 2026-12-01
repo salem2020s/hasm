@@ -86,10 +86,26 @@
 * **NOT VERIFIED:** CI status of the head; whether separate-mode delivery documents carry their own priced tax snapshot (stated as NOT VERIFIED in the document).
 * **Verdict:** M5, L5-L7 confirmed fixed; no Critical/High; nothing decided or activated. One new Medium (M6, precision of the proposed reconciliation journal) to fix per the per-task rule before merge, plus Lows L8-L9.
 
-## Author response
+## Final confirmation of e0f3bcc4
 
-* H1, M1 to M4, L1 to L4: fixed in c38eee00 (R3 aligned with D-204, OQ-6 added, OQ-4 affirmative, JudgeMapping/JudgeDocument split, tax-exclusive scope note, hand-written test expectations, minor corrections).
-* M5, L5, L6, L7: fixed in dca63ce3 (reconciliation proposal, C4 totals named, D-203 return allocation, OQ order).
-* M6: fixed. The recommended answer in OQ-6/R3 is now to REFUSE ANY mismatch between delivery-based and invoice tax (`tax_reconciliation_mismatch`, nothing posted), as D-313 P13 does for purchases (L9). The one-minor-unit tolerance adjustment is only an explicitly labelled ALTERNATIVE, not recommended, needing a balanced journal including the receivable side designed first. Test 4a rewritten.
-* L8: the document states that even a tolerance can refuse legitimate invoices that span several deliveries (fails safe).
-* Not changed: CI status and the separate-mode delivery snapshot remain NOT VERIFIED.
+* **Pull request:** #364 (docs only; branch docs/phase-3-13-s4d0-tax-rule-matrix)
+* **Head SHA reviewed (full 40 characters):** e0f3bcc47753427201400f99e63624bf49b16463
+* **Reviewer context:** separate agent (Claude Code subagent, model family Claude Opus), independent of the author's context. Prompt summary: "Independent final confirmation of PR 364 at e0f3bcc4; FULL diff `git diff origin/main...origin/docs/phase-3-13-s4d0-tax-rule-matrix`; verify M6, L8, L9 fixed (recommended answer = refuse any mismatch, adjustment only as labelled non-recommended alternative, consistency of R3/OQ-6/test 4a/C4); confirm everything remains a proposal; scan whole document for Medium+; classify Critical/High/Medium/Low; read-only."
+* **Scope read:** full diff origin/main...e0f3bcc4 (2 files, +163: matrix document 68 lines, `docs/review-records/PR-364-review-1.md` 95 lines; commits 3360a316, c38eee00, dca63ce3, e0f3bcc4). Reference on origin/main: `docs/DECISIONS.md` D-313 (P13 c-A wording and `invoice_level_adjustment_not_supported`).
+* **Checks run:** `git fetch` (head confirmed e0f3bcc4...); `git diff --stat`/`--name-only`; `git show` of both files; grep of D-313 in DECISIONS.md. No CI or tests run (docs-only review).
+
+### Verification of earlier findings
+* **M6 - FIXED.** R3 RECONCILIATION is labelled PROPOSAL/RECOMMENDED and now says ANY mismatch between delivery-based and invoice tax is REFUSED (pending `tax_reconciliation_mismatch`, nothing posted); equal amount posts no tax again. The tolerance adjustment is explicitly "ALTERNATIVE (NOT recommended, needs its own design and review first)" and names the missing pieces (balanced journal incl. unbilled-receivable-to-receivable reclass, a rounding account the S4a row lacks, covered-quantity definition). The contradictory "already recognised wins / adjust to invoice amount" wording is gone.
+* **Internal consistency:** R3, OQ-6 recommended answer ("refuse ANY mismatch ... otherwise delivery-based tax stays not activated"), C4 (sums of sealed invoice or delivery snapshots, no double recognition) and C4a (equal posts nothing; any difference incl. one minor unit and multi-delivery invoices refused, atomic and retry-safe; alternative only gets tests if ever approved) agree.
+* **L8 - FIXED** (R3 states that refusal also catches legitimate multi-delivery invoices / per-line rounding, needing a corrected document; fails safe). **L9 - FIXED** (D-313 P13 / `invoice_level_adjustment_not_supported` cited; verified against D-313 P13-c-A on origin/main).
+* **Proposal status:** status line PROPOSAL; B3 "adds no decision row: the team decides nothing here"; diff touches neither DECISIONS.md nor INTEGRATION-STATUS.md; S4a guard and `tax_scenario_unsupported` stay in force; delivery-based tax not activated until OQ-6. Nothing activated.
+
+### New findings
+* **L10 (Low) - Comparison basis of the recommended refusal is not defined.** "Mismatch between the delivery-based tax and the invoice tax" needs the per-invoice comparand (delivery tax attributable to the invoiced quantity); the definition is named only under the alternative. Fail closed either way, but the implementation slice should define it (simplest fail-closed option: compare per line cumulatively, or refuse an invoice that does not cover whole delivery documents) and test that a lax aggregate comparison cannot leave a residual in unbilled receivable.
+* **L11 (Low) - `tax_reconciliation_mismatch` is missing from the B4 reason-code list** (and hence from the AR/EN parity item C8 by reference). Add it when the code slice lands.
+* **Critical, High or Medium findings open:** none at e0f3bcc47753427201400f99e63624bf49b16463.
+* **NOT VERIFIED:** CI status of the head; whether separate-mode delivery documents carry their own priced tax snapshot (stated as NOT VERIFIED in the document).
+* **Verdict:** APPROVE. M6, L8, L9 confirmed fixed; document internally consistent; remains a pure proposal with no decision activated; two new Lows (L10, L11) for the implementation slice or a follow-up.
+
+## Final author response
+Approved at e0f3bcc4 (no open Critical/High/Medium). L10 (define the per-invoice comparison: cumulative per line, or refuse an invoice not covering whole delivery documents; test that nothing is left in unbilled receivable) and L11 (add `tax_reconciliation_mismatch` to the B4 reason-code list and the AR/EN parity test C8) are recorded for the S4d implementation slice, which is blocked on OQ-6 anyway.
