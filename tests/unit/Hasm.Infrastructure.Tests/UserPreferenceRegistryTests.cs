@@ -12,7 +12,7 @@ public class UserPreferenceRegistryTests
     [Fact]
     public void The_registry_lists_exactly_the_approved_keys_with_their_scope_rules()
     {
-        Assert.Equal(["columns", "favorites", "filters", "focusMode", "language", "statusBar", "widgets"], UserPreferenceRegistry.All.Select(d => d.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["columns", "favorites", "filters", "focusMode", "language", "statusBar", "tours", "widgets"], UserPreferenceRegistry.All.Select(d => d.Key).Order(StringComparer.Ordinal));
         foreach (var d in UserPreferenceRegistry.All)
         {
             Assert.Matches("^[a-z][A-Za-z0-9]{0,63}$", d.Key);                       // the table's CHECK
@@ -69,6 +69,13 @@ public class UserPreferenceRegistryTests
     [InlineData("favorites", """{"items":[{"kind":"item"}]}""", false)]
     [InlineData("favorites", """{"items":[{"kind":"item","id":"1","note":"secret"}]}""", false)]
     [InlineData("favorites", """{}""", false)]
+    [InlineData("tours", """{"dismissed":["journal.create-entry","chart.add-account"]}""", true)]
+    [InlineData("tours", """{"dismissed":[]}""", true)]
+    [InlineData("tours", """{"dismissed":["a","a"]}""", false)]
+    [InlineData("tours", """{"dismissed":["has space"]}""", false)]
+    [InlineData("tours", """{"dismissed":["a"],"step":2}""", false)]
+    [InlineData("tours", """{"completed":["a"]}""", false)]
+    [InlineData("tours", """{}""", false)]
     [InlineData("widgets", """{"items":[{"id":"cash","visible":true,"order":0}]}""", true)]
     [InlineData("widgets", """{"items":[{"id":"cash","visible":true}]}""", false)]
     public void Values_are_validated_against_the_closed_schema_of_their_key(string key, string json, bool valid) => Assert.Equal(valid, Valid(key, json));
@@ -102,6 +109,7 @@ public class UserPreferenceRegistryTests
             ["filters"] = "{\"values\":{" + filters + "},\"sortBy\":\"" + new string('s', 64) + "\",\"sortDir\":\"desc\"}",
             ["favorites"] = "{\"items\":[" + favorites + "]}",
             ["widgets"] = "{\"items\":[" + widgets + "]}",
+            ["tours"] = "{\"dismissed\":[" + string.Join(",", Enumerable.Range(0, 20).Select(i => "\"" + new string('t', 62) + (i < 10 ? "0" : "") + i + "\"")) + "]}",
         };
         foreach (var (key, json) in samples)
         {

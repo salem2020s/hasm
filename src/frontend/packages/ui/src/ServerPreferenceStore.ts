@@ -52,7 +52,7 @@ const SCREEN = /^[a-z][a-z0-9._-]{0,63}$/;
 const NUMBER = /^-?(0|[1-9][0-9]{0,14})(\.[0-9]{1,6})?$/;
 /** Control, format (bidi, zero-width), line/paragraph separator, private use, unassigned (includes noncharacters) and lone surrogates: never stored. */
 const BAD_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}]/u;
-const MAX_BYTES: Record<string, number> = { language: 16, focusMode: 16, statusBar: 256, columns: 16384, filters: 8192, favorites: 16384 };
+const MAX_BYTES: Record<string, number> = { language: 16, focusMode: 16, statusBar: 256, columns: 16384, filters: 8192, favorites: 16384, tours: 2048 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const cleanText = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max && !BAD_TEXT.test(v);
@@ -103,6 +103,7 @@ export function isValidServerPreference(key: string, value: unknown): boolean {
         }
         return true;
       }
+      case "tours": return isObj(value) && only(value, ["dismissed"]) && idList(value.dismissed, MAX_DISMISSED_TOURS);
       case "favorites": return isObj(value) && only(value, ["items"]) && favoriteItems(value.items) !== null;
       default: return false;
     }
@@ -187,6 +188,7 @@ const MAP_STATUS: Mapping = {
   },
 };
 
+const MAX_DISMISSED_TOURS = 20;
 const MAX_FAV_ITEMS = 30;
 const MAX_RECENT_ITEMS = 8;
 const idsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && PAGE_ID.test(x)) : []);
@@ -221,7 +223,26 @@ const MAP_FAVORITES: Mapping = {
   },
 };
 
-const MAPPINGS: Mapping[] = [MAP_LANGUAGE, MAP_FOCUS, MAP_STATUS, MAP_FAVORITES, ...VIEW_FILTER_IDS.map(filtersMapping), ...VIEW_COLUMN_IDS.map(columnsMapping)];
+/**
+ * Dismissed walkthroughs (W4-S1, D-324): a set of tour ids that only GROWS (restarting a tour never un-dismisses it), so the document written is the union of what the server holds (other devices) and what
+ * is local; nothing else is ever stored (no step, count, time or completion). The merged set is shown locally after a successful write.
+ */
+const MAP_TOURS: Mapping = {
+  serverKey: "tours", localKey: PREFERENCE_KEYS.tours, mergeBack: true,
+  compose(doc, hasRow, local) {
+    const mine = isObj(local) && Array.isArray(local.dismissed) ? local.dismissed.filter((x): x is string => typeof x === "string" && ID.test(x)) : [];
+    const srv = isObj(doc) && idList(doc.dismissed, MAX_DISMISSED_TOURS) ? doc.dismissed : [];
+    const merged = [...new Set([...srv, ...mine])].slice(-MAX_DISMISSED_TOURS);                // over the cap the OLDEST go
+    if (merged.length === 0 || (hasRow && merged.length === srv.length && merged.every((x) => srv.includes(x)))) return "skip";
+    return { action: "put", value: { dismissed: merged } };
+  },
+  extract(doc) {
+    if (!isObj(doc) || !only(doc, ["dismissed"]) || !idList(doc.dismissed, MAX_DISMISSED_TOURS)) return null;
+    return doc.dismissed.length === 0 ? { remove: true } : { set: { dismissed: doc.dismissed } };
+  },
+};
+
+const MAPPINGS: Mapping[] = [MAP_LANGUAGE, MAP_FOCUS, MAP_STATUS, MAP_FAVORITES, MAP_TOURS, ...VIEW_FILTER_IDS.map(filtersMapping), ...VIEW_COLUMN_IDS.map(columnsMapping)];
 const BY_LOCAL = new Map(MAPPINGS.map((m) => [m.localKey, m]));
 const slotOf = (serverKey: string, screen: string | undefined) => `${serverKey}|${screen ?? ""}`;
 const mappingSlot = (m: Mapping) => slotOf(m.serverKey, m.screen);
