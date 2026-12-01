@@ -58,10 +58,10 @@ function identityTree(cwd, rev = "HEAD") {
  * api = { repoId, baseTip(ref) -> sha, retargeted(prNumber) -> boolean, branchPulls(branch) -> every pull request (open or closed) ever opened from this branch, or null when truncated, isAncestor(ancestorSha, descendantSha) -> boolean, listRuns(branch) -> workflow runs of backend.yml, listJobs(runId) -> jobs }.
  * Returns {reuse, why}. Every doubt is reuse=false; api errors propagate (the CLI turns them into a full run).
  */
-async function decide({ job, event, prNumber, headSha, baseRef, branch, identity, api }) {
+async function decide({ job, event, prNumber, prCreatedAt, headSha, baseRef, branch, identity, api }) {
   if (!JOBS.has(job)) return { reuse: false, why: `job ${job} is not eligible` };
   if (event !== "pull_request") return { reuse: false, why: `event ${event} always runs in full` };
-  if (!/^[0-9a-f]{40}$/.test(String(headSha)) || !baseRef || !branch || !Number.isInteger(prNumber)) return { reuse: false, why: "incomplete pull request context" };
+  if (!/^[0-9a-f]{40}$/.test(String(headSha)) || !baseRef || !branch || !Number.isInteger(prNumber) || !Number.isFinite(Date.parse(prCreatedAt))) return { reuse: false, why: "incomplete pull request context" };
   if (await api.retargeted(prNumber)) return { reuse: false, why: "the pull request was retargeted" };
   // GitHub fills a run's `pull_requests` at READ time (open PRs whose head matches), not with the PRs that triggered it, so a run of a second PR from the same branch against another base
   // would look like ours: the branch must have had exactly ONE pull request ever, this one (open or closed); truncated or unreadable means a full run.
@@ -77,6 +77,8 @@ async function decide({ job, event, prNumber, headSha, baseRef, branch, identity
     if (n++ >= MAX_RUNS) break;
     if (!r || r.conclusion !== "success" || r.event !== "pull_request" || r.head_sha === headSha) continue;
     if (!/^[0-9a-f]{40}$/.test(String(r.head_sha))) continue;
+    if (r.head_branch !== branch) continue;                                         // the run must be of this very branch name (list filters are not trusted)
+    if (!(Date.parse(r.created_at) >= Date.parse(prCreatedAt))) continue;           // a run older than this pull request (branch renamed or reused) is not its evidence
     if (!r.repository || !r.head_repository || String(r.repository.id) !== String(api.repoId) || String(r.head_repository.id) !== String(api.repoId)) continue;
     if (r.path !== WORKFLOW_PATH && !String(r.path || "").startsWith(WORKFLOW_PATH + "@")) continue;
     // the run must belong to THIS pull request and its base branch (a second PR from the same branch against another base, or a retargeted PR, is a different test)
@@ -146,7 +148,7 @@ if (require.main === module) {
         return identityTree(cwd, sha);
       };
       const api = await githubApi(GITHUB_REPOSITORY, GITHUB_TOKEN).init();
-      const d = await decide({ job, event: GITHUB_EVENT_NAME, headSha: pr.head.sha, prNumber: pr.number, baseRef: pr.base.ref, branch: pr.head.ref, identity, api });
+      const d = await decide({ job, event: GITHUB_EVENT_NAME, headSha: pr.head.sha, prNumber: pr.number, prCreatedAt: pr.created_at, baseRef: pr.base.ref, branch: pr.head.ref, identity, api });
       out(d.reuse, d.why);
     } catch (e) { out(false, `error, full run: ${e.message}`); }
   })();
