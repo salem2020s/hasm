@@ -9,6 +9,19 @@ export interface UserPreference { key: string; companyId: string | null; screen:
 
 /** A personal note as listed (`/api/v1/me/notes`, W2-S8, D-306): no text. `companyId` is null for a note that is not tied to a company. */
 export interface PersonalNoteSummary { id: string; title: string; companyId: string | null; bodyLength: number; revision: number; createdAtUtc: string; updatedAtUtc: string }
+/** Company mode policy per business flow (Phase 3.13 G7, D-314, D-317, D-321). Drafting and approving activates NOTHING. */
+export type FlowModeFlow = "sales_outbound" | "purchase_inbound";
+export type FlowModeDraftStatus = "draft" | "submitted" | "approved" | "rejected" | "cancelled";
+export interface FlowModeDraftInput { flow: string; allowDirect: boolean; allowSeparate: boolean; reason: string; acknowledgementText: string | null }
+export interface FlowModeDraft {
+  id: string; flow: string; allowDirect: boolean; allowSeparate: boolean; reason: string; acknowledgementText: string | null; status: FlowModeDraftStatus; revision: number;
+  createdBy: string; createdAtUtc: string; lastEditedBy: string; updatedAtUtc: string; submittedBy: string | null; submittedAtUtc: string | null; decidedBy: string | null; decidedAtUtc: string | null; decisionReason: string | null;
+}
+export interface FlowModePolicy {
+  id: string; flow: string; version: number; allowDirect: boolean; allowSeparate: boolean; reason: string; acknowledgementText: string | null; createdBy: string; lastEditedBy: string;
+  submittedBy: string; submittedAtUtc: string; approvedBy: string; approvedAtUtc: string; draftId: string; contentHash: string;
+}
+
 /** A personal note with its text. `revision` is the strong ETag and is sent back as If-Match. */
 export interface PersonalNote extends Omit<PersonalNoteSummary, "bodyLength"> { body: string }
 
@@ -1125,6 +1138,19 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     createNote: (note: { title: string; body: string; companyId?: string | null }) => request<PersonalNote>("POST", "/api/v1/me/notes", { body: note }),
     updateNote: (id: string, note: { title: string; body: string }, revision: number) => request<PersonalNote>("PUT", `/api/v1/me/notes/${enc(id)}`, { body: note, ifMatch: revision }),
     deleteNote: (id: string, revision: number) => request<void>("DELETE", `/api/v1/me/notes/${enc(id)}`, { ifMatch: revision }),
+    /**
+     * Company mode policy per business flow (G7, D-321). Needs company.flowmode.view (read), .configure (draft, edit, submit, cancel) or .approve (approve, reject); the server judges every call.
+     * Changes send the draft's revision as If-Match (428 without, 412 `revision_conflict` when stale). Nothing here activates a document flow.
+     */
+    listFlowModePolicies: async (flow?: string) => (await get<{ policies: FlowModePolicy[] }>(`/api/v1/company/flow-mode/policies${flow ? `?flow=${enc(flow)}` : ""}`)).policies,
+    listFlowModeDrafts: async (flow?: string) => (await get<{ drafts: FlowModeDraft[] }>(`/api/v1/company/flow-mode/drafts${flow ? `?flow=${enc(flow)}` : ""}`)).drafts,
+    getFlowModeDraft: (id: string) => get<FlowModeDraft>(`/api/v1/company/flow-mode/drafts/${enc(id)}`),
+    createFlowModeDraft: (input: FlowModeDraftInput) => request<FlowModeDraft>("POST", "/api/v1/company/flow-mode/drafts", { body: input }),
+    updateFlowModeDraft: (id: string, input: FlowModeDraftInput, revision: number) => request<FlowModeDraft>("PUT", `/api/v1/company/flow-mode/drafts/${enc(id)}`, { body: input, ifMatch: revision }),
+    submitFlowModeDraft: (id: string, revision: number) => request<FlowModeDraft>("POST", `/api/v1/company/flow-mode/drafts/${enc(id)}/submit`, { ifMatch: revision }),
+    approveFlowModeDraft: (id: string, revision: number) => request<FlowModePolicy>("POST", `/api/v1/company/flow-mode/drafts/${enc(id)}/approve`, { ifMatch: revision }),
+    rejectFlowModeDraft: (id: string, revision: number, reason: string) => request<FlowModeDraft>("POST", `/api/v1/company/flow-mode/drafts/${enc(id)}/reject`, { body: { reason }, ifMatch: revision }),
+    cancelFlowModeDraft: (id: string, revision: number) => request<FlowModeDraft>("POST", `/api/v1/company/flow-mode/drafts/${enc(id)}/cancel`, { ifMatch: revision }),
     getSettings: () => get<SettingsResponse>("/api/v1/company/settings"),
     putSettings: (settings: SettingsFields, revision: number) => request<SettingsResponse>("PUT", "/api/v1/company/settings", { body: settings, ifMatch: revision }),
 
