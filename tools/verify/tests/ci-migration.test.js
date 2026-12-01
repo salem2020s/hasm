@@ -9,6 +9,15 @@ const { execFileSync } = require("child_process");
 const trx = require("../pg-trx-check.js");
 const guard = require("../ci-guard.js");
 
+// Every temporary directory this file creates is registered here and removed by after(), so cleanup also runs when an assertion throws.
+const madeDirs = [];
+const mkTmp = prefix => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); madeDirs.push(d); return d; };
+test.after(() => {
+  const errors = [];
+  for (const d of madeDirs.splice(0)) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { errors.push(`${d}: ${e.message}`); } }
+  if (errors.length) throw new Error(`temp directory cleanup failed: ${errors.join("; ")}`);
+});
+
 const REGISTRY = `jobs:
   x:
     steps:
@@ -48,7 +57,7 @@ test("trx check: a missing or forged registry fails closed", () => {
 });
 
 test("trx check: the command line tool reads the registry from the workflow file and exits non-zero on a mismatch", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-trx-"));
+  const dir = mkTmp("hasm-trx-");
   fs.writeFileSync(path.join(dir, "wf.yml"), REGISTRY);
   fs.writeFileSync(path.join(dir, "ok.trx"), file(result("AlphaTests", "A"), result("AlphaTests", "B"), result("BetaTests", "C")));
   fs.writeFileSync(path.join(dir, "bad.trx"), file(result("AlphaTests", "A"), result("BetaTests", "C")));
@@ -66,7 +75,7 @@ test("the real backend workflow registry parses without errors and the tool acce
 
 const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" });
 test("guard: adding pull_request_target to a workflow is refused", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-prt-"));
+  const root = mkTmp("hasm-prt-");
   git(root, "init", "-q", "-b", "main");
   fs.mkdirSync(path.join(root, ".github", "workflows"), { recursive: true });
   fs.mkdirSync(path.join(root, "tools", "verify"), { recursive: true });
@@ -111,7 +120,7 @@ test("the workflows use only the intended runner labels, never pull_request_targ
 
 test("guard: pull_request_target is refused in the list and inline forms of the on: key too", () => {
   for (const on of ["on: pull_request_target", "on: [push, pull_request_target]", "on:\n  pull_request_target:\n    types: [opened]"]) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "hasm-prt2-"));
+    const root = mkTmp("hasm-prt2-");
     git(root, "init", "-q", "-b", "main");
     fs.mkdirSync(path.join(root, ".github", "workflows"), { recursive: true });
     fs.mkdirSync(path.join(root, "tools", "verify"), { recursive: true });
