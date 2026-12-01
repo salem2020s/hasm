@@ -30,6 +30,9 @@ function evaluate({ headSha, expectSha, files, checkRuns, manifest, repo }) {
     // run (bindRuns). Anything missing means the run does not count (fail closed).
     const proven = r => r.appId === GITHUB_ACTIONS_APP_ID && wfOk(r) && repo !== undefined && r.runRepo === repo && r.runHeadSha === r.headSha && (r.runEvent === "pull_request" || r.runEvent === "push") && r.jobOk === true;
     const runs = checkRuns.filter(r => r.name === c.name && proven(r));
+    // a GitHub Actions run of a required name on THIS head that cannot be proven (unreadable run, completed between the two reads, deleted run, another workflow) is a problem of its own and is never silently ignored:
+    // otherwise a failing or pending run could hide behind another proven success of the same name (verification workflows re-run on label events)
+    for (const r of checkRuns) if (r.name === c.name && r.headSha === headSha && r.appId === GITHUB_ACTIONS_APP_ID && !proven(r)) problems.push(`${c.name}: a GitHub Actions check run (${r.status}${r.conclusion ? "/" + r.conclusion : ""}) could not be proven to belong to a run of an allowed workflow for this head (fail closed)`);
     // A check name can be defined by two jobs, one per runner mode (HASM_RUNNER_MODE); the job of the other mode is SKIPPED. A skipped run never counts as passing:
     // it is ignored only when the required number of runs of that name really ran, so a check that was skipped everywhere is refused.
     const isSkipped = r => r.status === "completed" && r.conclusion === "skipped";
