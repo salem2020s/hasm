@@ -3,8 +3,8 @@
   "updatedAt": "2026-12-01",
   "main": {
     "verifiedHead": null,
-    "head": "b35b9386c206324740e824246ea12b6477a28fcc",
-    "note": "End of session 2026-12-01 (about 21:05 Vienna): main = b35b9386 (PR 360). Push runs green for 93648ed1 (PR 361) and b35b9386; open: PR 362 (S4a, Draft, review fixes pending). See docs/RESTART-HANDOFF.md.",
+    "head": "378bbb65865c2ecf64e41cd5c29757243feb36ee",
+    "note": "End of session 2026-12-01 (about 21:05 Vienna): main = 378bbb65 (PR 362 S4a). Push runs green for 93648ed1 and b35b9386; the runs for 378bbb65 NOT VERIFIED at writing; no open PRs. See docs/RESTART-HANDOFF.md.",
     "latestVerifiedGreenBackend": "b35b9386 (Backend, Frontend, Desktop, Verification, Picomatch success)"
   },
   "baseline": {
