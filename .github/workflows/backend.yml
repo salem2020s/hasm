@@ -186,7 +186,7 @@ jobs:
           --logger "trx;LogFileName=pg-integration.trx"
           --results-directory "$RUNNER_TEMP/trx"
 
-      - name: Verify all 2147 PostgreSQL tests executed and passed (none skipped)
+      - name: Verify all 2153 PostgreSQL tests executed and passed (none skipped)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -390,6 +390,8 @@ jobs:
                 "ExecutionApprovalTests": 6, "ExecutionApprovalRaceTests": 3, "ExecutionInvariantPropertyTests": 1,
                 # Phase 3.13 S3h sub-slice 3 (D-308; no migration): public link route refusals G0-G4 with direct-SQL parity, stored role, source cap, oracle, both foreign-key halves, atomicity of every new approval step, the 16-way public-link and cancel races
                 "ExecutionLinkRouteTests": 3, "ExecutionSourceHardeningTests": 5, "ExecutionApprovalAtomicityTests": 11, "ExecutionApprovalRaceVariantTests": 2,
+                # Phase 3.13 S3h sub-slice 4 (D-311; no migration): the pre-lock pairs pinned, the stored role at submit and approval, the purchasing.view half of the source oracle, the latent non-purchase-draft oracle closed, the gate at submit
+                "ExecutionFollowUpTests": 4, "ExecutionPurchaseOracleTests": 2,
                 # Phase 3.15 slice S1 (company migration 0046): purchase foundation, inert (header and entered prices of draft purchase documents, guards, duplicate-invoice rule, runtime role, existing-data migration)
                 "PurchaseFoundationLifecycleTests": 4, "PurchaseFoundationGuardTests": 4, "PurchaseFoundationConcurrencyTests": 2, "PurchaseFoundationFootprintTests": 1, "PurchaseFoundationRuntimeRoleTests": 1, "PurchaseFoundationExistingDataTests": 1,
                 # Phase 3.15 slice S2 (D-287; no migration): the purchase order is the only type registered in production; priced from its sealed entered prices, taxed with the purchase operation, numbered PO, no stock or ledger effect; the purchasing permissions gate every generic commercial door; short close and links stay inert.
