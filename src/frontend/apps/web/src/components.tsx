@@ -115,7 +115,8 @@ export function ConfirmDialog({ idPrefix = "", title, message, confirmLabel, can
 export function errorText(t: (k: string) => string, e: unknown, keyPrefix = "error."): string {
   if (e instanceof ApiError) {
     const specific = `${keyPrefix}${e.code}`;
-    const translated = t(specific);
+    const generic = e.code === "not_found" ? specific : `error.${e.code}`;     // `error.not_found` words a missing page, not a missing record
+    const translated = t(specific) !== specific ? t(specific) : t(generic) !== generic ? t(generic) : specific;      // the screen's own wording wins; the shared `error.<code>` text is the fallback
     if (translated !== specific) {
       // a weak password lists which rules it broke (server short codes, translated; an unknown code is never shown raw)
       const rules = e.code === "weak_password" ? (e.details.problems ?? []).map((p) => t(`error.password.${p}`).replace(/^error\.password\..*$/, "")).filter(Boolean) : [];

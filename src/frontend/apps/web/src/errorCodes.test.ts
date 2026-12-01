@@ -1,6 +1,6 @@
 import { ApiError } from "@hasm/api-client";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { errorText } from "./components";
 import { catalog } from "./messages";
@@ -19,6 +19,29 @@ const sources = (d: string): string[] => readdirSync(d).flatMap((f) => {
   return f.endsWith(".cs") ? [p] : [];
 });
 
+/**
+ * Codes the regexes below cannot see because the service returns the bare literal from a helper (`return "unknown_key";`). Each entry pins the exact
+ * source text, so the entry becomes stale (and the test fails) if the code is removed or renamed.
+ */
+const NON_LITERAL_CODES: Record<string, string> = { unknown_key: 'return "unknown_key";' };
+
+const infraDir = join(__dirname, "../../../../backend/Hasm.Infrastructure");
+const serviceCodeFiles = (): Map<string, string[]> => {
+  const found = new Map<string, string[]>();
+  for (const f of sources(infraDir)) {
+    const text = readFileSync(f, "utf8");
+    const add = (c: string | undefined) => found.set(c!, [...(found.get(c!) ?? []), relative(infraDir, f).replaceAll("\\", "/")]);
+    for (const [code, anchor] of Object.entries(NON_LITERAL_CODES)) if (text.includes(anchor)) add(code);
+    // Result/abort factories carrying a status enum then the code: Fail(AccessStatus.Conflict, "x"), Fail<T>(ConfigStatus.NotFound, "x"), new Abort(ConfigStatus.Conflict, "x")
+    for (const m of text.matchAll(/\b(?:Fail|Abort)(?:<[^>()]*>)?\(\s*(?:new\s+\w+\s*\(\s*)?[A-Za-z]+Status\.[A-Za-z]+\s*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    for (const m of text.matchAll(/\bnew\s+Abort\(\s*[A-Za-z]+Status\.[A-Za-z]+\s*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    // Service exception helpers: Conflict("x"), Refused("x"), Forbidden("x"), NotFound("x"), Invalid("field", "x")
+    for (const m of text.matchAll(/\b(?:Conflict|Refused|Forbidden|NotFound|Bad|Denied)(?:<[^>()]*>)?\(\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+    for (const m of text.matchAll(/\bInvalid\(\s*"[A-Za-z]+"\s*,\s*"([a-z][a-z0-9_]+)"/g)) add(m[1]);
+  }
+  return found;
+};
+
 const serverCodes = (): string[] => {
   const found = new Set<string>();
   for (const f of sources(apiDir)) {
@@ -27,6 +50,28 @@ const serverCodes = (): string[] => {
     for (const m of text.matchAll(/\berror\s*=\s*"([a-z][a-z0-9_]+)"/g)) found.add(m[1]!);
   }
   return [...found].sort();
+};
+
+/**
+ * Service codes deliberately WITHOUT client text. Closed list, each with its reason. Every code here must (a) be declared only in the listed internal
+ * areas of Hasm.Infrastructure and (b) those areas must not be referenced from Hasm.Api (the tripwire below). Wiring one of them to an endpoint
+ * therefore fails the test and forces a translation instead of a silent generic fallback.
+ */
+const INTERNAL_AREAS = [/^Costing\//, /^Purchasing\//];
+const INTERNAL_API_TRIPWIRE = /\b(CostHistorySnapshot|CostFlowSnapshot|CostFlowComparison|CostReplay\w*|CompensationPlan\w*|ClassificationEvidence|ReplaySchedule|EpochSchedule|PurchaseDocumentService|PurchaseDocumentManagementService|PurchaseSealed\w*)\b/;
+const INTERNAL_SERVICE_CODES: Record<string, string> = {
+  ...Object.fromEntries([
+    "document_already_posted", "document_plan_mismatch", "invalid_plan_input", "plan_closure_invalid", "plan_line_period_missing", "plan_not_found",
+    "plan_on_epoch_position", "plan_payload_invalid", "revision_mismatch",
+  ].map((c) => [c, "compensation-plan engine (Costing/): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "impact_history_inconsistent", "impact_history_too_large", "impact_history_unsupported", "invalid_classification_request", "invalid_impact_roots",
+    "invalid_impact_source", "invalid_replay_input", "source_branch_changed", "unsupported_currency_precision", "valuation_method_changed",
+  ].map((c) => [c, "cost-flow/replay engine (Costing/): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
+  ...Object.fromEntries([
+    "lines_mismatch", "purchase_document_not_found", "purchase_header_required", "purchase_type_not_registered", "supplier_required",
+  ].map((c) => [c, "purchase-document services (Purchasing/): no Hasm.Api endpoint exists yet (inert); translate when an endpoint is added"])),
+  unchanged: "not a refusal: the Ok-status 'nothing changed' signal, answered as 200 by the endpoints (ConfigStatus.Ok)",
 };
 
 /** Accepted generic fallbacks, with the reason. Nothing here is hidden: each is reported in the PR description. */
@@ -78,5 +123,47 @@ describe("server error codes are translated in Arabic and English", () => {
     expect(text).not.toContain("made_up_rule");
     expect(text).not.toContain("error.password");
     expect(errorText(t, new ApiError(400, "weak_password", {}))).toBe(catalog[lang]["error.weak_password"]);
+  });
+});
+
+describe("service-thrown client-visible codes are translated in Arabic and English (D-310)", () => {
+  const byCode = serviceCodeFiles();
+  const codes = [...byCode.keys()].sort();
+  const covered = (c: string) => translated(c, "ar") && translated(c, "en");
+
+  it("discovers the service codes (guards against the scan silently matching nothing)", () => {
+    expect(codes.length).toBeGreaterThan(200);
+    expect(codes).toEqual(expect.arrayContaining(["preference_limit", "role_name_taken", "min_stock_exists", "unknown_key", "value_too_large", "insufficient_stock"]));
+  });
+
+  it("has text for every code, or lists it as internal with a reason", () => {
+    expect(codes.filter((c) => !covered(c) && !(c in INTERNAL_SERVICE_CODES))).toEqual([]);
+  });
+
+  it("has no code translated in one language only", () => {
+    expect(codes.filter((c) => translated(c, "ar") !== translated(c, "en"))).toEqual([]);
+  });
+
+  it("keeps the internal list free of stale entries (still present, still untranslated, still only in internal areas)", () => {
+    const stale = Object.keys(INTERNAL_SERVICE_CODES).filter((c) => c !== "unchanged" && (!byCode.has(c) || covered(c) || !byCode.get(c)!.every((f) => INTERNAL_AREAS.some((r) => r.test(f)))));
+    expect(stale).toEqual([]);
+    expect(byCode.has("unchanged") && !covered("unchanged")).toBe(true);
+  });
+
+  it("keeps the internal areas unreferenced by Hasm.Api (wiring one of them requires translating its codes)", () => {
+    expect(sources(apiDir).filter((f) => INTERNAL_API_TRIPWIRE.test(readFileSync(f, "utf8")))).toEqual([]);
+  });
+
+  it("has an anchor for every non-literal code", () => {
+    for (const code of Object.keys(NON_LITERAL_CODES)) expect(byCode.get(code), code).toBeDefined();
+  });
+
+  it.each(["ar", "en"] as const)("shows the shared text on a screen with its own key prefix, and the screen's own key wins (%s)", (lang) => {
+    const t = (k: string) => catalog[lang][k] ?? k;
+    const err = new ApiError(409, "min_stock_exists", {});
+    expect(errorText(t, err, "stock.error.")).toBe(catalog[lang]["error.min_stock_exists"]);
+    const own = (k: string) => (k === "stock.error.min_stock_exists" ? "own" : t(k));
+    expect(errorText(own, err, "stock.error.")).toBe("own");
+    expect(errorText(t, new ApiError(404, "not_found", {}), "stock.error.")).toBe(catalog[lang]["error.generic"]);
   });
 });
