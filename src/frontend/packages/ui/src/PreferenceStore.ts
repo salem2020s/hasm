@@ -31,6 +31,10 @@ export const PREFERENCE_KEYS = {
   language: "user.language",
   /** Favorite and recently visited page ids of the signed-in user (W2-S4): `{ favorites: string[], recents: string[] }`; a local cache of the server preference `favorites` (global scope). */
   favorites: "workspace.favorites",
+  /** Which panels share the bottom region (Calculator, Widgets): `{ calculator, widgets }` booleans (W2-S6). Device-local cache: no server registry key. */
+  workspaceBottom: "workspace.bottom",
+  /** The widgets the user chose and their order (W2-S6): `{ ids: string[] }`; absent = the default (every available widget). Device-local cache: no server registry key. */
+  workspaceWidgets: "workspace.widgets",
 } as const;
 
 /** Local marker: the user the cached values belong to (W1-S6). A different user signing in on the same device profile never inherits the cache. */
