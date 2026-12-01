@@ -13,7 +13,7 @@ One file per audit run: `docs/QA/findings/<yyyymmdd>-<agent>.md`. Every finding 
 - Screen: <screen name as in manifest.json>
 - Language: ar (RTL) | en (LTR)
 - Viewport: 1920x1080 | 1366x768
-- State: default | dialog | validation | empty | loading | long-content
+- State: the state name used in manifest.json (default | error | dialog | validation | empty | loading | long-text-many-rows | with-data)
 - Screenshot: <path under qa-artifacts/, attached in the PR under docs/QA/findings/img/ when small>
 - Reproduction steps: <numbered steps from a clean `npm run qa:screens` run, or the exact spec/state name>
 - Observation: <what you SEE in the screenshot>
