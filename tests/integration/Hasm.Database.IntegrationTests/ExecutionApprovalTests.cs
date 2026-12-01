@@ -31,9 +31,9 @@ public abstract class ExecutionApprovalBase : ExecutionTestBase
         [Order],
         [(DeliveryType, PhysicalRole.ExecutesAlways), (InvoiceType, PhysicalRole.ExecutesInDirectMode), (Order, PhysicalRole.None)]);
 
-    protected async Task Setup(decimal stocked = 100m)
+    protected async Task Setup(decimal stocked = 100m, bool accounting = true)
     {
-        await PrepareDirect(accounting: true, flag: false, stocked: stocked);
+        await PrepareDirect(accounting: accounting, flag: false, stocked: stocked);
         var authority = new CommercialStockAuthorityCheck(Rbac);
         ICommercialPhysicalEffect[] effects = [new CommercialSeparateOutboundEffect(DeliveryType, authority, StockDocs, Posting, Counter, Clock), new CommercialDirectOutboundEffect(InvoiceType, authority, StockDocs, Posting, Counter, Clock)];
         Docs = new CommercialDocumentService(Resolver, AuditedTx, Clock, Reg(), Pricing, Tax, new CommercialPhysicalEffectRegistry(effects));

@@ -4,6 +4,7 @@ using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Purchasing;
 using Npgsql;
+using A = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Account;
 using LS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialLineSource;
 using PO = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostPosition;
 
@@ -166,5 +167,120 @@ public class ExecutionPurchaseOracleTests : PurchaseOrderTestBase
         Assert.Equal(ConfigStatus.Invalid, r.Status);
         Assert.Equal(["link_not_allowed"], r.Fields!.Select(f => f.Code));
         Assert.Equal("lines[0].sources[0].kind", r.Fields![0].Field);
+    }
+}
+
+/// <summary>
+/// Phase 3.13 S3h sub-slice 5 (D-312 (1)): the inventory-account part of the pre-lock phase (design 4.2 step 5). The pre-lock locks FOR SHARE exactly the accounts the in-work stock posting validates (the inventory account of the items' groups and the
+/// issue counter account), never another account, and a writer of such an account racing an approval no longer deadlocks because the approval waits BEFORE it appends its first audit event. Disposable cluster only.
+/// </summary>
+public class ExecutionAccountPreLockTests : ExecutionApprovalBase
+{
+    private async Task<bool> AccountIsFree(Guid account)
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        try
+        {
+            await using var q = new NpgsqlCommand($"SELECT 1 FROM {A.Table} WHERE {A.Id} = @a FOR UPDATE NOWAIT", conn, tx);
+            q.Parameters.AddWithValue("a", account);
+            Assert.NotNull(await q.ExecuteScalarAsync());
+            return true;
+        }
+        catch (PostgresException e) when (e.SqlState == "55P03") { return false; }
+    }
+
+    private CommercialDirectOutboundEffect InvoiceEffect() => new(InvoiceType, new CommercialStockAuthorityCheck(Rbac), StockDocs, Posting, Counter, Clock);
+
+    private async Task<(Guid Inventory, Guid Receipt, Guid Issue)> ConfiguredAccounts()
+    {
+        var v = (await Acc.GetAsync(Company.Id))!;
+        return (v.DefaultInventoryAccountId!.Value, v.ReceiptCounterAccountId!.Value, v.IssueCounterAccountId!.Value);
+    }
+
+    [PostgresFact]
+    public async Task The_pre_lock_locks_the_inventory_account_and_the_issue_counter_account_and_no_other_account()
+    {
+        await Setup();
+        var (inventory, receipt, issue) = await ConfiguredAccounts();
+        var doc = await Submitted(InvoiceType, 1, 2m);
+        await using var conn = await Resolver.OpenAsync(Company.Id);
+        await using var tx = await conn.BeginTransactionAsync();
+        await InvoiceEffect().PreLockAsync(new CompanyAuditedWork(Company.Id, conn, tx, Audit, Clock), doc);
+        Assert.False(await AccountIsFree(inventory));
+        Assert.False(await AccountIsFree(issue));
+        Assert.True(await AccountIsFree(receipt));   // the receipt counter account is not used by an issue
+        await tx.RollbackAsync();
+        Assert.True(await AccountIsFree(inventory));
+        Assert.True(await AccountIsFree(issue));
+    }
+
+    [PostgresFact]
+    public async Task The_pre_lock_of_a_company_without_inventory_accounting_locks_no_account_and_does_not_throw()
+    {
+        await Setup(stocked: 0m, accounting: false);
+        var doc = await Submitted(InvoiceType, 1, 2m);
+        await using var conn = await Resolver.OpenAsync(Company.Id);
+        await using var tx = await conn.BeginTransactionAsync();
+        await InvoiceEffect().PreLockAsync(new CompanyAuditedWork(Company.Id, conn, tx, Audit, Clock), doc);   // the approval itself is refused later with the stable code
+        await tx.RollbackAsync();
+    }
+
+    [PostgresFact]
+    public async Task A_writer_of_the_inventory_account_racing_the_approval_of_an_executing_document_no_longer_deadlocks_because_of_the_pre_lock_phase()
+    {
+        await Setup();
+        var (inventory, _, _) = await ConfiguredAccounts();
+        var order = await ApprovedOrder(10m);
+        var delivery = await Submitted(DeliveryType, 2, 3m, From(order, 3m));
+        var chart = new ChartOfAccountsService(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), new AccountUsageGuard(), new FinancialHistoryGuard(), Clock);
+        var cur = (await chart.GetAsync(Company.Id, inventory))!;
+        // the gate: the rival's UPDATE of the account waits for an advisory lock AFTER it has locked the account row and BEFORE it appends its audit event
+        await Sql($"CREATE FUNCTION zz_gate() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(777003, 1); RETURN NEW; END $$; CREATE TRIGGER zz_gate BEFORE UPDATE ON {A.Table} FOR EACH ROW EXECUTE FUNCTION zz_gate();");
+        Task<(ConfigResult<AccountView>? Result, PostgresException? Error)> rival;
+        Task<ConfigResult<CommercialDocumentView>> approval;
+        var deadlocksBefore = await Sql<long>("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()");
+        var holder = await Resolver.OpenAsync(Company.Id);
+        try
+        {
+            var htx = await holder.BeginTransactionAsync();
+            await using (var g = new NpgsqlCommand("SELECT pg_advisory_xact_lock(777003, 1)", holder, htx)) await g.ExecuteNonQueryAsync();
+            rival = Task.Run<(ConfigResult<AccountView>?, PostgresException?)>(async () =>
+            {
+                try { return (await chart.UpdateDetailsAsync(Admin.Id, Company.Id, inventory, cur.Revision, new AccountDetailsInput("اسم جديد", cur.NameEn, null, null, null, null)), null); }
+                catch (PostgresException e) { return (null, e); }
+            });
+            await WaitUntil("wait_event_type = 'Lock' AND wait_event = 'advisory'");                                      // the rival holds the account row and waits at the gate
+            approval = Task.Run(() => Approve(delivery));                                                               // the pre-lock phase waits for the account row BEFORE any audit event is appended
+            await WaitUntil("wait_event_type = 'Lock' AND wait_event IN ('transactionid', 'tuple')");
+            Assert.False(approval.IsCompleted);
+        }
+        finally { await holder.DisposeAsync(); }
+        var (rr, rivalError) = await rival.WaitAsync(TimeSpan.FromSeconds(60));
+        var r = await approval.WaitAsync(TimeSpan.FromSeconds(60));
+        await Sql("DROP TRIGGER zz_gate ON " + A.Table + "; DROP FUNCTION zz_gate();");
+        await Task.Delay(1500);   // the statistics collector reports the counter shortly after the transaction ends
+        var deadlocks = await Sql<long>("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()") - deadlocksBefore;
+        Assert.True(rivalError is null, $"rival failed: SqlState {rivalError?.SqlState} {rivalError?.MessageText} (deadlocks since start: {deadlocks})");
+        Assert.True(rr!.IsOk);
+        Assert.True(r.IsOk, $"approval refused: {r.Status} {r.Code} (deadlocks since start: {deadlocks})");
+        Assert.Equal(0L, deadlocks);
+        Assert.Equal((1L, 1L, 1L), (await EventCount(), await LinkCount(), (await Everything()).StockDocuments));
+        Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+        await AssertBusinessAuditSound();
+    }
+
+    private async Task WaitUntil(string waitPredicate)
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+        await conn.OpenAsync();
+        for (var i = 0; i < 1000; i++)
+        {
+            await using var q = new NpgsqlCommand($"SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND {waitPredicate}", conn);
+            if ((long)(await q.ExecuteScalarAsync())! >= 1) return;
+            await Task.Delay(50);
+        }
+        throw new Xunit.Sdk.XunitException("timed out waiting for " + waitPredicate);
     }
 }
