@@ -124,8 +124,8 @@ test("ignored and explicit tests count as skips", () => {
 });
 
 test("head verification: a run created by another app does not satisfy a requirement", () => {
-  const manifest = { checks: [{ name: "ci-guard", count: 1, paths: ["**"] }] };
-  const forged = { name: "ci-guard", status: "completed", conclusion: "success", headSha: "a".repeat(40), appId: 99999 };
+  const manifest = { checks: [{ name: "ci-guard", count: 1, paths: ["**"], workflows: [".github/workflows/verification.yml"] }] };
+  const forged = { name: "ci-guard", status: "completed", conclusion: "success", headSha: "a".repeat(40), appId: 99999, workflowPath: ".github/workflows/verification.yml" };
   assert.ok(head.evaluate({ headSha: "a".repeat(40), files: ["x"], manifest, checkRuns: [forged] }).some(x => /expected 1 run/.test(x)));
   assert.deepStrictEqual(head.evaluate({ headSha: "a".repeat(40), files: ["x"], manifest, checkRuns: [{ ...forged, appId: head.GITHUB_ACTIONS_APP_ID }] }), []);
 });

@@ -22,7 +22,10 @@ function evaluate({ headSha, expectSha, files, checkRuns, manifest }) {
   for (const c of manifest.checks) {
     if (!touches(files, c.paths)) continue;
     // only runs created by GitHub Actions count: any other app or token able to create a check run of the same name must not satisfy a requirement
-    const runs = checkRuns.filter(r => r.name === c.name && (r.appId === undefined || r.appId === GITHUB_ACTIONS_APP_ID));
+    // each check is bound to the workflow file(s) that the manifest names for it: a job of ANOTHER workflow with the same name (a new workflow, or a rejected backend.yml replaced by an echo job elsewhere) never counts. A missing binding or a run whose workflow path is unknown fails closed.
+    if (!Array.isArray(c.workflows) || !c.workflows.length || c.workflows.some(w => typeof w !== "string" || !w)) { problems.push(`${c.name}: the manifest names no workflow file for this check (fail closed)`); continue; }
+    const wfOk = r => { const p = String(r.workflowPath || "").replace(/@.*$/, ""); return c.workflows.includes(p); };
+    const runs = checkRuns.filter(r => r.name === c.name && (r.appId === undefined || r.appId === GITHUB_ACTIONS_APP_ID) && wfOk(r));
     // A check name can be defined by two jobs, one per runner mode (HASM_RUNNER_MODE); the job of the other mode is SKIPPED. A skipped run never counts as passing:
     // it is ignored only when the required number of runs of that name really ran, so a check that was skipped everywhere is refused.
     const isSkipped = r => r.status === "completed" && r.conclusion === "skipped";
@@ -51,7 +54,13 @@ function main() {
     const repo = JSON.parse(gh(["repo", "view", "--json", "nameWithOwner"])).nameWithOwner;
     const files = ghPages(`repos/${repo}/pulls/${pr}/files?per_page=100`, p => p.map(f => f.filename));
     const runs = ghPages(`repos/${repo}/commits/${view.headRefOid}/check-runs?per_page=100`, p => p.check_runs);
-    data = { headSha: view.headRefOid, files, checkRuns: runs.map(r => ({ name: r.name, status: r.status, conclusion: r.conclusion, headSha: r.head_sha, appId: r.app && r.app.id })) };
+    // REST only: the workflow file of a run is read from the run (GET actions/runs/<id>) whose id is in the check run's details_url; unreadable means "unknown" and the run does not count
+    const pathOf = {}; const wfPath = r => {
+      const m = /\/actions\/runs\/(\d+)(?:\/|$)/.exec(String(r.details_url || "")); if (!m) return undefined;
+      if (!(m[1] in pathOf)) { try { pathOf[m[1]] = JSON.parse(gh(["api", `repos/${repo}/actions/runs/${m[1]}`])).path; } catch { pathOf[m[1]] = undefined; } }
+      return pathOf[m[1]];
+    };
+    data = { headSha: view.headRefOid, files, checkRuns: runs.map(r => ({ name: r.name, status: r.status, conclusion: r.conclusion, headSha: r.head_sha, appId: r.app && r.app.id, workflowPath: r.app && r.app.id === GITHUB_ACTIONS_APP_ID ? wfPath(r) : undefined })) };
   }
   const problems = evaluate({ ...data, expectSha: get("--expect-sha"), manifest });
   if (problems.length) { console.error("HEAD VERIFICATION FAILED:\n - " + problems.join("\n - ")); process.exit(1); }

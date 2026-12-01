@@ -109,8 +109,9 @@ test("guard: the change that introduces the guard is not judged by the protected
   assert.deepStrictEqual(guard.run(root, "main", {}), []);
 });
 
-const manifest = { checks: [{ name: "backend-build-test", count: 1, paths: ["src/backend/**", "tests/**"] }, { name: "ci-guard", count: 1, paths: ["**"] }, { name: "frontend-build-test", count: 1, paths: ["src/frontend/**"] }] };
-const run = (name, headSha = "a".repeat(40), status = "completed", conclusion = "success") => ({ name, status, conclusion, headSha });
+const WF = { "backend-build-test": ".github/workflows/backend.yml", "ci-guard": ".github/workflows/verification.yml", "frontend-build-test": ".github/workflows/frontend.yml" };
+const manifest = { checks: [{ name: "backend-build-test", count: 1, paths: ["src/backend/**", "tests/**"], workflows: [WF["backend-build-test"]] }, { name: "ci-guard", count: 1, paths: ["**"], workflows: [WF["ci-guard"]] }, { name: "frontend-build-test", count: 1, paths: ["src/frontend/**"], workflows: [WF["frontend-build-test"]] }] };
+const run = (name, headSha = "a".repeat(40), status = "completed", conclusion = "success") => ({ name, status, conclusion, headSha, workflowPath: WF[name] });
 test("head verification: all required checks green on the head passes; unrelated checks are not required", () => {
   assert.deepStrictEqual(head.evaluate({ headSha: "a".repeat(40), files: ["src/backend/x.cs"], manifest, checkRuns: [run("backend-build-test"), run("ci-guard")] }), []);
 });
@@ -164,4 +165,33 @@ test("head verification: the job of the other runner mode is skipped and does no
   assert.ok(head.evaluate({ ...base, checkRuns: [skipped, run("backend-build-test", undefined, "in_progress", null), run("ci-guard")] }).some(x => /still in_progress/.test(x)));
   assert.ok(head.evaluate({ ...base, checkRuns: [skipped, skipped, run("ci-guard")] }).some(x => /conclusion skipped/.test(x)));
   assert.ok(head.evaluate({ ...base, checkRuns: [skipped, run("ci-guard")] }).some(x => /conclusion skipped/.test(x)));
+});
+
+test("head verification (PR 351 review 4): each required check is bound to the workflow file the manifest names for it", () => {
+  const base = { headSha: "a".repeat(40), files: ["src/backend/x.cs"], manifest };
+  const ok = [run("backend-build-test"), run("ci-guard")];
+  assert.deepStrictEqual(head.evaluate({ ...base, checkRuns: ok }), []);
+  // the same check name produced by another workflow (an echo job in a new file, or a rejected backend.yml replaced elsewhere) never counts
+  assert.ok(head.evaluate({ ...base, checkRuns: [{ ...run("backend-build-test"), workflowPath: ".github/workflows/evil.yml" }, run("ci-guard")] }).some(x => /backend-build-test: expected 1 run/.test(x)));
+  assert.ok(head.evaluate({ ...base, checkRuns: [run("backend-build-test"), { ...run("ci-guard"), workflowPath: ".github/workflows/backend.yml" }] }).some(x => /ci-guard: expected 1 run/.test(x)));
+  // matrix-like duplicate names: only the run of the bound workflow counts, the foreign one is ignored (not an extra pass)
+  assert.deepStrictEqual(head.evaluate({ ...base, checkRuns: [...ok, { ...run("backend-build-test", undefined, "completed", "failure"), workflowPath: ".github/workflows/evil.yml" }] }), []);
+  // an unknown workflow path (not readable) or a missing one is refused
+  assert.ok(head.evaluate({ ...base, checkRuns: [{ ...run("backend-build-test"), workflowPath: undefined }, run("ci-guard")] }).some(x => /expected 1 run/.test(x)));
+  assert.ok(head.evaluate({ ...base, checkRuns: [{ ...run("backend-build-test"), workflowPath: "" }, run("ci-guard")] }).some(x => /expected 1 run/.test(x)));
+  // the ref suffix some API versions append to the path is ignored, a look-alike path is not
+  assert.deepStrictEqual(head.evaluate({ ...base, checkRuns: [{ ...run("backend-build-test"), workflowPath: ".github/workflows/backend.yml@refs/pull/1/merge" }, run("ci-guard")] }), []);
+  assert.ok(head.evaluate({ ...base, checkRuns: [{ ...run("backend-build-test"), workflowPath: ".github/workflows/backend.yml.evil" }, run("ci-guard")] }).some(x => /expected 1 run/.test(x)));
+  // a manifest without or with an empty binding fails closed
+  for (const w of [undefined, [], [""], [7], "x"]) {
+    const m = { checks: [{ name: "ci-guard", count: 1, paths: ["**"], workflows: w }] };
+    assert.ok(head.evaluate({ headSha: "a".repeat(40), files: ["x"], manifest: m, checkRuns: [run("ci-guard")] }).some(x => /names no workflow file/.test(x)), JSON.stringify(w));
+  }
+  // the twin file of the other runner mode is a legitimate producer when the manifest lists it
+  const twin = { checks: [{ name: "ci-guard", count: 1, paths: ["**"], workflows: [WF["ci-guard"], ".github/workflows/verification-selfhosted.yml"] }] };
+  assert.deepStrictEqual(head.evaluate({ headSha: "a".repeat(40), files: ["x"], manifest: twin, checkRuns: [{ ...run("ci-guard"), workflowPath: ".github/workflows/verification-selfhosted.yml" }] }), []);
+});
+test("the committed manifest binds every check to the workflow files that define it (check-docs verifies the binding)", () => {
+  const m = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../.github/required-checks.json"), "utf8"));
+  for (const c of m.checks) assert.ok(Array.isArray(c.workflows) && c.workflows.length && c.workflows.every(w => /^\.github\/workflows\/[a-z-]+\.yml$/.test(w)), c.name);
 });

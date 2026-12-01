@@ -32,8 +32,11 @@ function check(root) {
     const wfOf = { "backend-build-test": "backend.yml", "postgres-integration": "backend.yml", "frontend-build-test": "frontend.yml", "e2e-smoke": "frontend.yml", "desktop-build": "desktop.yml", "picomatch-policy-validation": "picomatch-validation.yml", "picomatch-artifact-inspection": "picomatch-validation.yml" };
     const filters = f => [...fs.readFileSync(path.join(root, ".github/workflows", f), "utf8").matchAll(/paths\s*:\s*\[([^\]]*)\]/g)].flatMap(m => m[1].split(",").map(s => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean));
     for (const c of manifest.checks) {
-      const f = wfOf[c.name];
-      if (f) { const want = [...filters(f)].sort().join("|"), have = [...c.paths].sort().join("|"); if (want !== have) problems.push(`required-checks.json: paths of ${c.name} differ from the pull_request paths filter of ${f}`); }
+      const f = wfOf[c.name] || "verification.yml";
+      { const twin = f.replace(".yml", "-selfhosted.yml"); const want = [`.github/workflows/${f}`, ...(fs.existsSync(path.join(root, ".github/workflows", twin)) && fs.readFileSync(path.join(root, ".github/workflows", twin), "utf8").includes(`  ${c.name}:`) ? [`.github/workflows/${twin}`] : [])].sort().join("|");
+        if (want !== [...(c.workflows || [])].sort().join("|")) problems.push(`required-checks.json: the workflows binding of ${c.name} must be ${want}`); }
+      const f0 = wfOf[c.name];
+      if (f0) { const want = [...filters(f0)].sort().join("|"), have = [...c.paths].sort().join("|"); if (want !== have) problems.push(`required-checks.json: paths of ${c.name} differ from the pull_request paths filter of ${f}`); }
       else if (!fs.readFileSync(path.join(root, ".github/workflows/verification.yml"), "utf8").includes(`  ${c.name}:`)) problems.push(`required-checks.json: no workflow job produces the check ${c.name}`);
     }
   } catch (e) { problems.push("required-checks.json could not be verified against the workflows: " + e.message); }
