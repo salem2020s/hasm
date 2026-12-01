@@ -1,5 +1,5 @@
-import { useI18n, useWorkspace, useWorkspaceRegion, type ViewMenuItem } from "@hasm/ui";
-import { useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
+import { useI18n } from "@hasm/ui";
+import { useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { parseAmount } from "../amountInput";
 import { applyNumerals, type DisplayFormat } from "../format";
 import { useDisplayFormat } from "../useDisplayFormat";
@@ -139,16 +139,10 @@ export function CalculatorPanel({ state, dispatch }: { state: CalcState; dispatc
   );
 }
 
-/**
- * Registers the calculator as the bottom workspace region and returns its View menu entry ("Calculator", a checkbox). The calculator state lives here
- * (the always-mounted View menu), so hiding the panel or entering Focus Mode never discards what was typed; signing out unmounts it.
- */
-export function useCalculatorViewItem(): ViewMenuItem {
+/** The calculator panel content and title; the bottom region itself is owned by `useBottomPanels` (W2-S6), which shares it with the widgets. The state lives here, so it survives switching panels. */
+export function useCalculatorContent(): { title: string; content: ReactNode } {
   const { t } = useI18n();
-  const ws = useWorkspace();
   const [state, dispatch] = useReducer(calcReducer, undefined, () => initialCalc());
-  const title = t("calc.title");
   const content = useMemo(() => <CalculatorPanel state={state} dispatch={dispatch} />, [state]);
-  useWorkspaceRegion("bottom", { title, content });
-  return { id: "calculator", label: title, checked: ws.layout.bottom.visible, region: "bottom", onSelect: () => ws.toggle("bottom") };
+  return { title: t("calc.title"), content };
 }
