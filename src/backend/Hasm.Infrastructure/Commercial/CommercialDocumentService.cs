@@ -523,6 +523,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             await RequireBranchAndParty(work, cur.BranchId, cur.PartyId, ct);
             var submitRole = await StoredRoleAsync(work, cur.Id, ct);
             if (!PhysicalRoles.IsModeAllowed(submitRole, cur.Mode)) throw Invalid("mode", "mode_not_allowed_for_type");
+            if (await FlowMode.FlowAnchorLock.EarlyRefusalAsync(work.Connection, work.Transaction, cur.DocType, (short)submitRole, (short)cur.Mode, ct) is { } flowRefusal) throw new Abort(ConfigStatus.Conflict, flowRefusal);   // 3.13 G7: the early, lock-free policy check; the approval guard decides
             await ValidateSourcesAsync(work, cur.DocType, submitRole, cur.BranchId, cur.PartyId, cur.Currency, cur.Mode, ToTargets(cur.Lines), ct);   // advisory re-check: a source may have been cancelled or consumed since the draft was saved
             var quote = await QuoteDocumentAsync(work, cur, ct);
             await WriteQuoteAsync(work, cur, quote, ct);   // while the document is still a draft (the lines are locked afterwards)
