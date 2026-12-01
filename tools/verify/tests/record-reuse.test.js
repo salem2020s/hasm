@@ -125,3 +125,11 @@ test("the CLI fails closed: without a token it reports reuse=false and still exi
   execFileSync(process.execPath, [path.join(__dirname, "..", "record-reuse.js"), "check", "--job", "postgres-integration", "x"], { env });
   assert.match(fs.readFileSync(f, "utf8"), /reuse=false\n$/m);
 });
+
+test("a process environment that can redirect node, the loader or git forces a full run (defense in depth)", () => {
+  assert.deepStrictEqual(rr.suspiciousEnv({ PATH: "/bin" }), []);
+  assert.deepStrictEqual(rr.suspiciousEnv({ NODE_OPTIONS: "--require ./x.js", LD_PRELOAD: "x", GIT_DIR: "/x", BASH_ENV: "" }), ["NODE_OPTIONS", "LD_PRELOAD", "GIT_DIR"]);
+  const out = mkTmp("hasm-rr-env-"); const f = path.join(out, "o.txt");
+  execFileSync(process.execPath, [path.join(__dirname, "..", "record-reuse.js"), "check", "--job", "postgres-integration"], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: f, NODE_PATH: "/nonexistent", GITHUB_TOKEN: "x", GITHUB_REPOSITORY: "a/b", GITHUB_EVENT_NAME: "pull_request" } });
+  assert.match(fs.readFileSync(f, "utf8"), /^reuse=false\n$/);
+});

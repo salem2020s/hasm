@@ -171,7 +171,7 @@ jobs:
       - run: node tools/verify/pg-shard.js ${VS}
       - run: node tools/verify/pg-shard.js discover --list l.txt
       - env:
-          R: |
+          EXPECTED_REGISTRY: |
             EXPECTED = {
                 "AlphaTests": 10,
             }
