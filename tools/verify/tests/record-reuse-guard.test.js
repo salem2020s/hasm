@@ -86,7 +86,7 @@ const mut = (from, to, all = false) => { assert.ok(GOOD.includes(from), from); r
 
 test("the canonical reuse structure passes", () => assert.deepStrictEqual(find(GOOD), []));
 test("a job without the reuse step is unaffected (full run, B2 rules apply)", () => {
-  const plain = GOOD.replace(/      - id: reuse\n        run: node tools\/verify\/record-reuse.js check --job postgres-integration\n/g, "").split(`        ${IF}\n`).join("").replace(/    env:\n      GITHUB_TOKEN: \$\{\{ github.token \}\}\n/g, "");
+  const plain = GOOD.replace(/      - id: reuse\n        run: node tools\/verify\/record-reuse.js check --job postgres-integration\n/g, "").split(`        ${IF}\n`).join("").replace(/        env:\n          GITHUB_TOKEN: \$\{\{ github.token \}\}\n/g, "");
   assert.deepStrictEqual(find(plain), []);
 });
 test("a step after the reuse step without the canonical condition, or with another one, is a finding", () => {
@@ -149,8 +149,8 @@ const F = text => find(text);
 const reuseEnvBlock = "      - id: reuse\n        run: node tools/verify/record-reuse.js check --job postgres-integration\n";
 test("env allowlist: NODE_OPTIONS and every other key in a job env is a finding (the reuse forgery of the review)", () => {
   for (const k of ["NODE_OPTIONS: --require ./x.js", "NODE_PATH: ./evil", "LD_PRELOAD: ./x.so", "BASH_ENV: ./x.sh", "PATH: /evil", "ENV: ./x", "HASM_RECORD_REUSE: 1", "GITHUB_ENV: x"]) {
-    assert.ok(F(mut("    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    strategy:", `    env:\n      GITHUB_TOKEN: \${{ github.token }}\n      ${k}\n    strategy:`)).some(x => /not on the allowlist/.test(x)), "pg-shard " + k);
-    assert.ok(F(GOOD.replace("    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    steps:\n      - run: test", `    env:\n      GITHUB_TOKEN: \${{ github.token }}\n      ${k}\n    steps:\n      - run: test`)).some(x => /not on the allowlist/.test(x)), "aggregator " + k);
+    assert.ok(F(mut("    strategy:", `    env:\n      ${k}\n    strategy:`)).some(x => /not on the allowlist/.test(x)), "pg-shard " + k);
+    assert.ok(F(GOOD.replace("    steps:\n      - run: test", `    env:\n      ${k}\n    steps:\n      - run: test`)).some(x => /not on the allowlist/.test(x)), "aggregator " + k);
   }
 });
 test("env allowlist: a workflow-level env or defaults, or a job-level defaults, container or continue-on-error is a finding", () => {
@@ -160,8 +160,10 @@ test("env allowlist: a workflow-level env or defaults, or a job-level defaults, 
     assert.ok(F(mut("    strategy:", `    ${k}\n    strategy:`)).some(x => /job key (defaults|container|outputs) is not allowed|defaults:|shell/.test(x)), k);
 });
 test("env allowlist: the env of the reuse step carries only the token, in plain block form (flow style, alias, extra key, merge key)", () => {
-  const withEnv = lines => GOOD.split(reuseEnvBlock).join(reuseEnvBlock + lines);
-  assert.deepStrictEqual(F(withEnv("        env:\n          GITHUB_TOKEN: ${{ github.token }}\n").replace(/    env:\n      GITHUB_TOKEN: \$\{\{ github.token \}\}\n/g, "")), []);
+  const NOENV = GOOD.split("        env:\n          GITHUB_TOKEN: ${{ github.token }}\n").join("");
+  const withEnv = lines => NOENV.split(reuseEnvBlock).join(reuseEnvBlock + lines);
+  assert.deepStrictEqual(F(withEnv("        env:\n          GITHUB_TOKEN: ${{ github.token }}\n")), []);
+  assert.ok(F(mut("    strategy:", "    env:\n      GITHUB_TOKEN: ${{ github.token }}\n    strategy:")).some(x => /not on the allowlist|exactly once/.test(x)), "the job-level token is refused now");
   for (const e of ["        env: { NODE_OPTIONS: --require ./x.js }\n", "        env: *e\n", "        env:\n          NODE_OPTIONS: --require ./x.js\n", "        env:\n          GITHUB_TOKEN: ${{ github.token }}\n          NODE_OPTIONS: x\n", "        env:\n          <<: *e\n", "        env: ${{ fromJSON('{}') }}\n"])
     assert.ok(F(withEnv(e)).length, e);
 });

@@ -146,7 +146,7 @@ function reuseRules(block, name, isAgg, F) {
 const TOP_KEYS = ["name", "on", "permissions", "concurrency", "jobs"];                                              // no workflow-level env or defaults
 const JOB_KEYS = ["if", "needs", "runs-on", "timeout-minutes", "strategy", "services", "permissions", "env", "steps"]; // no container, defaults, outputs, continue-on-error
 const STEP_KEYS = ["name", "id", "run", "uses", "with", "if", "env"];                                                 // no shell, working-directory, continue-on-error, timeout-minutes
-const JOB_ENV_ALLOWED = { "pg-shard": ["HASM_REQUIRE_PG_TESTS", "HASM_REQUIRE_PG_ROLE_TESTS", "HASM_TEST_PG_DISPOSABLE", "GITHUB_TOKEN"], "postgres-integration": ["GITHUB_TOKEN"] };
+const JOB_ENV_ALLOWED = { "pg-shard": ["HASM_REQUIRE_PG_TESTS", "HASM_REQUIRE_PG_ROLE_TESTS", "HASM_TEST_PG_DISPOSABLE"], "postgres-integration": [] };
 const CARRIER_ENV = ["EXPECTED_REGISTRY"];                                                                            // the registry carrier step of the aggregator
 const UNUSUAL = /(?:^|\s)(?:&[A-Za-z0-9_-]+|\*[A-Za-z0-9_-]+)(?:\s|$)|^(?:- )?<<\s*:|:\s+!|^(?:- )?["'][^"']*["']\s*:/;   // anchors, aliases, merge keys, tags, quoted keys
 /** Structural (non block-scalar) lines of a block with their indentation. */
