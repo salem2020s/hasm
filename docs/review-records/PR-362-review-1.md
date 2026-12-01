@@ -38,3 +38,35 @@
 * **L3 fixed.** The test is renamed to what it checks (nothing posts, no amount column); the runtime grants are pinned by the unit lists.
 * **L4 recorded.** S4d precondition in D-325 and in the design document.
 * **L5** accepted (same as the G7 precedent).
+# Independent review record (delta to PR-362-review-1)
+
+* **Pull request:** #362
+* **Head SHA reviewed (full 40 characters):** 52b0afaaf09c56a84509d0cd0d066aa4a317775a
+* **Reviewer context:** same separate reviewer agent as review 1 (not the author's context), model family Claude Opus. This is a delta confirmation of the fixes in 7188002c..52b0afaa. It adds to the full-diff review 1 of 7188002c and does not replace it.
+* **Scope read:** the full `git diff 7188002c..52b0afaa` (12 files): the 0049 SQL and generator, the service, the endpoints, the AR/EN messages, the tests, the backend.yml registry, D-325, the design doc note, and the review-1 copy with its Resolution.
+* **Checks run (commands and results):**
+  * Generator `--check`: match.
+  * Name scan of 0049: no new generated names. The only names found in other migrations are the same references to existing objects as before.
+  * Unit tests (Hasm.Infrastructure.Tests): 2312 passed.
+  * vitest errorCodes and messagesUnique: 25 passed.
+  * Isolated PostgreSQL cluster (127.0.0.1:5433 in a private namespace): CommercialAccounting, EndpointConstraintMatrix, EndpointPermissionMatrix and CompanyRuntime, 79 passed, 0 failed. The CommercialAccounting classes have 21 tests (11 + 8 + 1 + 1), which matches the registry 2211 = 2207 + 4. The backend.yml change is the title and the registry line only.
+  * Mutation runs, rebuilt each time:
+    * line guard `> 0` changed back to `= 2`: KILLED (line-guard test);
+    * xmin check disabled: KILLED (`A_line_changes_only_in_the_transaction_that_also_rewrote_the_draft_row...`).
+* **Findings:** Delta:
+  * **H1 RESOLVED.** The service refuses every TaxTrigger > 0 with `tax_scenario_unsupported`. The 0049 guard does the same (`> 0`, regenerated). The AR/EN texts are updated and the old code is gone.
+  * **M1 ACCEPTED AS RECORDED.** D-325 states that the timing refusal needs per-type mode and role knowledge that S4a does not read, and that S4d MUST refuse or re-judge every version approved before that refusal exists, BEFORE any posting. This is acceptable for S4a for three reasons: production registers no document type, nobody holds the permissions (no preset), and nothing posts. So no version can affect accounting before S4d.
+  * **M2 RESOLVED.** Recorded in D-325 with the alternatives, plus a note in design section 3.
+  * **M3 RESOLVED.**
+    * The 0049 draft-line guard now requires that the draft row was written in the same transaction (xmin = txid, the 0022 precedent).
+    * The service now updates the draft row before its DELETE and INSERT of lines. Create inserts the draft row first.
+    * The row is locked FOR UPDATE beforehand, so I see no race or regression.
+    * Residual Low: the database proves a revision advance in the same transaction, not that the last editor changed. The service sets it.
+  * **L1 to L4 addressed.**
+    * New tests cover each approver identity separately and the LATEST inventory accounting version.
+    * `Refusal` maps unique violations only for the version-number constraint, and maps the backstop messages to `approver_not_independent` or `mapping_draft_not_editable`.
+    * L4 is recorded for S4d.
+  * The reject body limit moved to `RequestLimits.Action`. This is fine: the reason is at most 500 characters.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** the full PostgreSQL suite on this head, the Tauri and full frontend builds, and hosted Actions on 52b0afaa.
+* **Verdict:** approve
