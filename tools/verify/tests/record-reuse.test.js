@@ -38,7 +38,7 @@ test("identity tree: deleting a record keeps it, while the plain tree of the com
 });
 
 const H2 = "b".repeat(40), H1 = "c".repeat(40), TREE = "a".repeat(40), BASE = "9".repeat(40);
-const RUN = { id: 11, conclusion: "success", event: "pull_request", head_sha: H1, path: ".github/workflows/backend.yml", created_at: "2026-12-01T10:00:00Z", repository: { id: 7 }, head_repository: { id: 7 },
+const RUN = { head_branch: "feature/x", id: 11, conclusion: "success", event: "pull_request", head_sha: H1, path: ".github/workflows/backend.yml", created_at: "2026-12-01T10:00:00Z", repository: { id: 7 }, head_repository: { id: 7 },
   pull_requests: [{ number: 5, base: { ref: "main", repo: { id: 7 } } }] };
 const mkApi = (o = {}) => ({
   repoId: 7,
@@ -49,7 +49,7 @@ const mkApi = (o = {}) => ({
   listRuns: async () => o.runs || [RUN],
   listJobs: async () => o.jobs || [{ name: "postgres-integration", status: "completed", conclusion: "success" }],
 });
-const D = (o = {}) => rr.decide({ job: "postgres-integration", event: "pull_request", prNumber: 5, headSha: H2, baseRef: "main", branch: "feature/x", identity: o.identity || (() => TREE), api: mkApi(o), ...(o.over || {}) });
+const D = (o = {}) => rr.decide({ job: "postgres-integration", event: "pull_request", prNumber: 5, prCreatedAt: "2026-12-01T09:00:00Z", headSha: H2, baseRef: "main", branch: "feature/x", identity: o.identity || (() => TREE), api: mkApi(o), ...(o.over || {}) });
 test("decide: an earlier successful run of THIS pull request on an identical identity tree, base contained in both heads, reuses", async () => assert.strictEqual((await D()).reuse, true));
 test("decide: no artifact name is trusted - a different identity tree of the earlier head never reuses (the forged-attestation attack)", async () => {
   assert.strictEqual((await D({ identity: sha => (sha === H1 ? "d".repeat(40) : TREE) })).reuse, false);
@@ -87,6 +87,14 @@ test("decide (round 3): the branch must have had exactly ONE pull request ever, 
   assert.strictEqual((await D({ pulls: [{ number: 5 }] })).reuse, true);
   await assert.rejects(D({ over: { api: { retargeted: async () => false, branchPulls: async () => { throw new Error("HTTP 500"); } } } }));
 });
+test("decide (round 4): the run must be of this branch name and not older than this pull request", async () => {
+  assert.strictEqual((await D({ runs: [{ ...RUN, head_branch: "feature/other" }] })).reuse, false, "run of another branch name");
+  assert.strictEqual((await D({ runs: [{ ...RUN, head_branch: undefined }] })).reuse, false);
+  assert.strictEqual((await D({ runs: [{ ...RUN, created_at: "2026-12-01T08:59:59Z" }] })).reuse, false, "run older than the pull request");
+  assert.strictEqual((await D({ runs: [{ ...RUN, created_at: "2026-12-01T09:00:00Z" }] })).reuse, true, "created exactly with the pull request");
+  assert.strictEqual((await D({ over: { prCreatedAt: "garbage" } })).reuse, false);
+  assert.strictEqual((await D({ over: { prCreatedAt: undefined } })).reuse, false);
+});
 test("decide (round 2): a retargeted pull request never reuses", async () => assert.strictEqual((await D({ retargeted: true })).reuse, false));
 test("decide (round 2): the current base tip must be contained in BOTH the current head and the earlier head (base moved or not merged: full run)", async () => {
   assert.strictEqual((await D({ ancestor: (a, d) => d !== H2 })).reuse, false, "current head does not contain the base tip");
@@ -102,7 +110,7 @@ test("decide: the job of that run must have completed with success (failure, can
 test("decide: a commit that cannot be fetched is skipped, the next run is still examined; api errors propagate", async () => {
   const r2 = { ...RUN, id: 12, head_sha: "e".repeat(40) };
   assert.strictEqual((await D({ runs: [RUN, r2], identity: sha => { if (sha === H1) throw new Error("fetch failed"); return TREE; } })).reuse, true);
-  await assert.rejects(rr.decide({ job: "postgres-integration", event: "pull_request", prNumber: 5, headSha: H2, baseRef: "main", branch: "b", identity: () => TREE, api: { retargeted: async () => { throw new Error("HTTP 500"); } } }));
+  await assert.rejects(rr.decide({ job: "postgres-integration", event: "pull_request", prNumber: 5, prCreatedAt: "2026-12-01T09:00:00Z", headSha: H2, baseRef: "main", branch: "b", identity: () => TREE, api: { retargeted: async () => { throw new Error("HTTP 500"); } } }));
 });
 test("decide: at most 20 runs are examined", async () => {
   const runs = Array.from({ length: 25 }, (_, i) => ({ ...RUN, id: 100 + i, head_sha: String(i).padStart(2, "0").repeat(20) }));
