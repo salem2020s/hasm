@@ -496,14 +496,3 @@ jobs:
                 "ExecutionAccountPreLockTests": 3, "ExecutionInvariantPropertyExtendedTests": 1,
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"
-      - name: Attest that this job executed all of its work (evidence for record-only reuse)
-        if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        run: echo attested > "$RUNNER_TEMP/attest.txt"
-      - uses: actions/upload-artifact@v4
-        if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        with:
-          name: tested-postgres-integration-${{ steps.reuse.outputs.tree }}
-          path: ${{ runner.temp }}/attest.txt
-          overwrite: true
-          retention-days: 14
-          if-no-files-found: error
