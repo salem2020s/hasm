@@ -7,6 +7,23 @@
 const dual = (texts: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(texts).flatMap(([c, t]) => [[`error.${c}`, t], [`field.${c}`, t]]));
 
 const ar2 = dual({
+  // company mode policy per business flow (Phase 3.13 G7, D-317)
+  acknowledgement_required: "إقرار المخاطرة مطلوب عند السماح بالطريقتين معاً.",
+  both_modes_requires_reconciliation_evidence: "لا يمكن اعتماد السماح بالطريقتين معاً قبل توفر آلية دليل المطابقة المطلوبة؛ اختر طريقة واحدة.",
+  at_least_one_mode: "يجب السماح بطريقة تنفيذ واحدة على الأقل.",
+  flow_anchor_missing: "تعذر العثور على نقطة قفل مسار العمل؛ خطأ في الإعداد.",
+  flow_anchor_not_locked: "لم يُقفل مسار العمل قبل الاعتماد؛ خطأ برمجي، لم يُحفظ شيء.",
+  flow_anchor_requested_after_audit: "طُلب قفل مسار العمل بعد قفل التدقيق؛ خطأ برمجي، لم يُحفظ شيء.",
+  flow_cannot_change: "لا يمكن تغيير مسار العمل في مسودة قائمة.",
+  flow_mode_change_refused_open_documents: "لا يمكن إلغاء هذه الطريقة بينما توجد مستندات مفتوحة تحتاجها في مسار العمل.",
+  flow_mode_draft_not_editable: "لا تُعدَّل إلا مسودة السياسة وهي في حالة مسودة.",
+  flow_mode_draft_not_found: "مسودة السياسة غير موجودة.",
+  flow_mode_draft_not_submitted: "مسودة السياسة ليست في حالة مُرسَلة للاعتماد.",
+  flow_mode_policy_missing: "لم تُعتمد سياسة لطريقة التنفيذ في مسار العمل هذا؛ المسار غير مُفعَّل لهذه الشركة.",
+  flow_not_activated: "مسار العمل غير مُفعَّل لهذه الشركة: لا توجد سياسة معتمدة.",
+  mode_not_allowed_by_company_policy: "سياسة الشركة لا تسمح بطريقة التنفيذ هذه في مسار العمل.",
+  only_when_both_modes: "الإقرار مطلوب فقط عند السماح بالطريقتين معاً.",
+  unknown_flow: "مسار العمل غير معروف.",
   // pricing engine
   ambiguous_discount: "تعذر تحديد خصم واحد: توجد أكثر من قاعدة خصم متطابقة.",
   ambiguous_price: "تعذر تحديد سعر واحد: توجد أكثر من قائمة أسعار متطابقة.",
@@ -116,6 +133,23 @@ const ar2 = dual({
 });
 
 const en2 = dual({
+  // company mode policy per business flow (Phase 3.13 G7, D-317)
+  acknowledgement_required: "The risk acknowledgement is required when both modes are allowed.",
+  both_modes_requires_reconciliation_evidence: "Allowing both modes cannot be approved until the required reconciliation evidence mechanism exists; choose one mode.",
+  at_least_one_mode: "At least one execution mode must be allowed.",
+  flow_anchor_missing: "The flow lock point was not found; configuration error.",
+  flow_anchor_not_locked: "The business flow was not locked before approval; programming error, nothing was saved.",
+  flow_anchor_requested_after_audit: "The business flow lock was requested after the audit lock; programming error, nothing was saved.",
+  flow_cannot_change: "The business flow of an existing draft cannot change.",
+  flow_mode_change_refused_open_documents: "This mode cannot be removed while open documents of the flow still need it.",
+  flow_mode_draft_not_editable: "A policy is edited only while it is a draft.",
+  flow_mode_draft_not_found: "The policy draft was not found.",
+  flow_mode_draft_not_submitted: "The policy draft is not submitted for approval.",
+  flow_mode_policy_missing: "No execution mode policy is approved for this business flow; the flow is not activated for this company.",
+  flow_not_activated: "The business flow is not activated for this company: no approved policy.",
+  mode_not_allowed_by_company_policy: "The company policy does not allow this execution mode in the business flow.",
+  only_when_both_modes: "The acknowledgement applies only when both modes are allowed.",
+  unknown_flow: "Unknown business flow.",
   ambiguous_discount: "A single discount could not be determined: more than one discount rule matches equally.",
   ambiguous_price: "A single price could not be determined: more than one price list matches equally.",
   amount_too_large: "The calculated amount is larger than allowed.",
