@@ -42,7 +42,7 @@ public static class CommercialAccountingEndpoints
         g.MapPut("/drafts/{id:guid}", Update).WithMetadata(new BodyLimit());
         g.MapPost("/drafts/{id:guid}/submit", Submit).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
         g.MapPost("/drafts/{id:guid}/approve", Approve).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
-        g.MapPost("/drafts/{id:guid}/reject", Reject).WithMetadata(new BodyLimit());
+        g.MapPost("/drafts/{id:guid}/reject", Reject).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
         g.MapPost("/drafts/{id:guid}/cancel", Cancel).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
     }
 
