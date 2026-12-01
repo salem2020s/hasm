@@ -24,6 +24,8 @@ public static class PrivilegedAccess
         "company.flowmode",
         // Phase 3.13 S4-R1 (D-318): the company-wide reconciliation report reads every branch's stock, ledger and commercial state (when in doubt, privileged)
         "company.reconciliation",
+        // Phase 3.13 S4a (D-322): the commercial accounting mapping decides which accounts and recognition dates every commercial document will use (D-096: privileged, every action)
+        "company.commercialaccounting",
         // Phase 3.8D step 5: creating, approving and executing a compensation plan rewrites the cost history of a back-dated event (D-096: when in doubt, privileged)
         "company.compensationplans",
         // review L2 of PR #172 (when in doubt, privileged): the ledger settings and the cost-center policies configure which controls apply to postings (the journal controls and the cost-center requirement), so changing them changes what the ledger lets through

@@ -189,6 +189,9 @@ public sealed partial class PermissionCatalog
         // Commercial reconciliation report (Phase 3.13 slice S4-R1, D-318): COMPANY-wide (the report spans every branch; a branch-scoped grant is never enough). View only (the report is read-only). In no preset role (the Company
         // Administrator is not widened): nobody can obtain it today; a preset is its own reviewed change (D-254). Listed explicitly as a privileged resource in PrivilegedAccess.
         new("company.reconciliation", ScopeKind.Company, [PermissionAction.View]),
+        // Commercial accounting mapping and recognition policies (Phase 3.13 S4a, D-322): COMPANY-scoped (one mapping per company). View, configure (draft, edit, submit, cancel) and approve (approve, reject). In NO preset role (the Company
+        // Administrator is not widened): nobody can obtain them until a reviewed preset migration (D-254); the whole resource is privileged (PrivilegedAccess).
+        new("company.commercialaccounting", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure, PermissionAction.Approve]),
     ]);
 
     public static class Codes
@@ -353,6 +356,9 @@ public sealed partial class PermissionCatalog
         public const string FlowModeConfigure = "company.flowmode.configure";
         public const string FlowModeApprove = "company.flowmode.approve";
         public const string ReconciliationView = "company.reconciliation.view";
+        public const string CommercialAccountingView = "company.commercialaccounting.view";
+        public const string CommercialAccountingConfigure = "company.commercialaccounting.configure";
+        public const string CommercialAccountingApprove = "company.commercialaccounting.approve";
         public const string RetentionView = "company.attachmentretention.view";
         public const string RetentionConfigure = "company.attachmentretention.configure";
         public const string RetentionHold = "company.attachmentretention.hold";
@@ -427,12 +433,15 @@ public static class PresetRoles
         [PermissionCatalog.Codes.FlowModeView, PermissionCatalog.Codes.FlowModeConfigure, PermissionCatalog.Codes.FlowModeApprove];
     /// <summary>The reconciliation report permission (Phase 3.13 slice S4-R1, D-318): in the catalog and in NO preset role (fail-closed).</summary>
     private static readonly string[] ReconciliationCodes = [PermissionCatalog.Codes.ReconciliationView];
+    /// <summary>The commercial accounting mapping permissions (Phase 3.13 S4a, D-322): in the catalog and in NO preset role (fail-closed).</summary>
+    private static readonly string[] CommercialAccountingCodes =
+        [PermissionCatalog.Codes.CommercialAccountingView, PermissionCatalog.Codes.CommercialAccountingConfigure, PermissionCatalog.Codes.CommercialAccountingApprove];
 
     public static IReadOnlyDictionary<Guid, (string Key, IReadOnlySet<string> Permissions)> Definitions { get; } =
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
         {
             // The approval of exceptional reopenings is deliberately outside this preset (segregation of duties); it belongs to Fiscal Approver.
-            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. FlowModeCodes, .. ReconciliationCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
+            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
             [AccessManagerId] = ("access-manager", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.MembersCreate, PermissionCatalog.Codes.MembersDelete,

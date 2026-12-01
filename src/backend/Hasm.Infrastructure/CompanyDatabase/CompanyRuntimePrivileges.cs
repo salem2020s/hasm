@@ -159,6 +159,10 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.CommercialTypeFlow.Table, ["SELECT"]),   // G7 (company 0048): written by owner SQL only until a reviewed activation slice grants INSERT; empty today, so no document type is judged
         (CompanySchema.CompanyFlowModePolicyDraft.Table, ["SELECT", "INSERT", "UPDATE"]),   // G7 (company 0048): revision-fenced draft; never DELETE or TRUNCATE (PostgreSQL refuses both)
         (CompanySchema.CompanyFlowModePolicy.Table, ["SELECT", "INSERT"]),   // G7 (company 0048): approved versions, append-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE)
+        (CompanySchema.CommercialAccountingDraft.Table, ["SELECT", "INSERT", "UPDATE"]),   // S4a (company 0049): revision-fenced mapping draft; never DELETE or TRUNCATE (PostgreSQL refuses them)
+        (CompanySchema.CommercialAccountingDraftLine.Table, ["SELECT", "INSERT", "UPDATE", "DELETE"]),   // S4a: the lines of a draft, changed only while it is a draft (PostgreSQL refuses TRUNCATE and any change of a decided draft)
+        (CompanySchema.CommercialAccountingVersion.Table, ["SELECT", "INSERT"]),   // S4a: approved versions, append-only
+        (CompanySchema.CommercialAccountingVersionLine.Table, ["SELECT", "INSERT"]),   // S4a: their lines, append-only
         // Phase R slice R1 (company migration 0031): never DELETE or TRUNCATE (append-only guards in PostgreSQL as well). The rules of a version are written once with it.
         (CompanySchema.RetentionPolicy.Table, ["SELECT", "INSERT", "UPDATE"]),   // draft -> approved -> revoked or superseded
         (CompanySchema.RetentionRule.Table, ["SELECT", "INSERT"]),
