@@ -37,11 +37,13 @@ public static class CommercialAccountingPendingReasons
     public const string PeriodMissing = "accounting_period_missing";
     /// <summary>The mapping requires the event and no journal exists under its key yet (nothing prevents it: the effect was not created).</summary>
     public const string EffectMissing = "accounting_effect_missing";
+    /// <summary>FAIL CLOSED (review M1 of PR 366): the type has a line, but the document's OWN approval is not the trigger the line declares (for example delivery-based revenue declared on the invoice type, so a direct-mode invoice has no delivery at all, or an asymmetric invoice and delivery pair). Which document carries the event is an S4d decision; until then the document is pending and blocks the close, never silently unjudged.</summary>
+    public const string TriggerUnresolved = "accounting_trigger_unresolved";
     /// <summary>The journal under the key is still Draft, Pending approval or Approved: not posted, never labelled financially posted (D-216).</summary>
     public const string EffectPending = "accounting_effect_pending";
     /// <summary>The only journals under the key are Reversed or Cancelled (the journal states of D-216 mirrored by the physical track).</summary>
     public const string EffectFailed = "accounting_effect_failed";
-    public static IReadOnlyList<string> All { get; } = [ConfigurationMissing, PeriodClosed, PeriodMissing, EffectMissing, EffectPending, EffectFailed];
+    public static IReadOnlyList<string> All { get; } = [ConfigurationMissing, TriggerUnresolved, PeriodClosed, PeriodMissing, EffectMissing, EffectPending, EffectFailed];
 }
 
 /// <summary>
@@ -49,7 +51,7 @@ public static class CommercialAccountingPendingReasons
 /// RULE (an approved document of a type that requires event E and has no posted journal with its key): the documents considered are APPROVED documents of the registry types whose declared physical role is executing (role 1 direct-mode
 /// executing = the invoice, role 2 executes always = the delivery) and that are not purchase types (S4e). Types of role 0 (quote, order) never are events, and returns (role 3) have no accounting policy before S4d. The EFFECTIVE mapping
 /// is the highest approved version (D-325). A considered document whose type has no line there is pending <c>accounting_configuration_missing</c>. A mapped document REQUIRES the revenue event only when its own approval is the trigger the line
-/// declares (revenue trigger 1 invoice approval for a role-1 type, 2 delivery approval for a role-2 type); a document whose approval is not the declared trigger requires nothing (S4d decides how the other document of the pair is judged).
+/// declares (revenue trigger 1 invoice approval for a role-1 type, 2 delivery approval for a role-2 type); a document whose own approval is NOT the declared trigger is pending <c>accounting_trigger_unresolved</c> (fail closed, review M1 of PR 366: S4d defines the pairing).
 /// The required event is judged by the journal under <see cref="CommercialAccountingEventKey.Of"/>: a Posted one means done (not listed); Draft, Pending approval or Approved is <c>accounting_effect_pending</c>; only Reversed or Cancelled is <c>accounting_effect_failed</c>;
 /// none is <c>accounting_period_closed</c> (period Final Closed), <c>accounting_period_missing</c> (no period) or <c>accounting_effect_missing</c>. The date of an item is the DOCUMENT date (the date its posting would carry). Dormant in production: no
 /// executing sales type is registered there, so the type set is empty and no statement runs. This file is read only (a unit test asserts it contains no write statement). The caller owns the transaction.
@@ -62,6 +64,7 @@ public static class CommercialAccountingPending
     internal static readonly string Derived = $@"
 SELECT x.id, x.dt, CASE
     WHEN NOT x.mapped THEN '{CommercialAccountingPendingReasons.ConfigurationMissing}'
+    WHEN NOT ((x.trig = 1 AND x.isrole1) OR (x.trig = 2 AND NOT x.isrole1)) THEN '{CommercialAccountingPendingReasons.TriggerUnresolved}'
     WHEN x.posted THEN NULL
     WHEN x.live THEN '{CommercialAccountingPendingReasons.EffectPending}'
     WHEN x.dead THEN '{CommercialAccountingPendingReasons.EffectFailed}'
@@ -77,8 +80,7 @@ FROM (
   FROM {CD.Table} d
   LEFT JOIN {VL.Table} l ON l.{VL.VersionId} = (SELECT v.{Ver.Id} FROM {Ver.Table} v ORDER BY v.{Ver.Version} DESC LIMIT 1) AND l.{VL.DocType} = d.{CD.DocType}
   WHERE d.{CD.Status} = 3 AND d.{CD.DocType} = ANY(@t12) AND (@s::date IS NULL OR d.{CD.DocumentDate} BETWEEN @s AND @e)
-) x
-WHERE NOT x.mapped OR (x.trig = 1 AND x.isrole1) OR (x.trig = 2 AND NOT x.isrole1)";
+) x";
 
     /// <summary>The registry types the derivation considers, by declared role (static registry data): executing roles only, never a purchase type.</summary>
     internal static (string[] Role1, string[] Role2) TypesOf(ICommercialDocumentTypeRegistry types)
@@ -101,21 +103,15 @@ WHERE NOT x.mapped OR (x.trig = 1 AND x.isrole1) OR (x.trig = 2 AND NOT x.isrole
     internal static async Task<IReadOnlyList<ReconciliationFinding>> ReportAsync(NpgsqlConnection conn, NpgsqlTransaction tx, ICommercialDocumentTypeRegistry types, CancellationToken ct)
     {
         var t = TypesOf(types);
-        var findings = new List<ReconciliationFinding>(CommercialAccountingPendingReasons.All.Count);
-        foreach (var reason in CommercialAccountingPendingReasons.All)
+        var byReason = new Dictionary<string, (long Count, Guid[] Sample)>();
+        if (t.Role1.Length + t.Role2.Length > 0)
         {
-            long count = 0; Guid[] sample = [];
-            if (t.Role1.Length + t.Role2.Length > 0)
-            {
-                await using var q = Command($"SELECT count(*), COALESCE(ARRAY(SELECT y.id FROM ({Derived}) y WHERE y.reason = @r ORDER BY y.id LIMIT {SampleSize}), ARRAY[]::uuid[]) FROM ({Derived}) z WHERE z.reason = @r", conn, tx, t, null, null);
-                q.Parameters.AddWithValue("r", reason);
-                await using var r = await q.ExecuteReaderAsync(ct);
-                await r.ReadAsync(ct);
-                count = r.GetInt64(0); sample = r.GetFieldValue<Guid[]>(1);
-            }
-            findings.Add(new ReconciliationFinding(reason, count, sample));
+            // ONE pass: the derivation is evaluated once and grouped by reason (total plus the first ids in order)
+            await using var q = Command($"SELECT z.reason, count(*), (array_agg(z.id ORDER BY z.id))[1:{SampleSize}] FROM ({Derived}) z WHERE z.reason IS NOT NULL GROUP BY z.reason", conn, tx, t, null, null);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) byReason[r.GetString(0)] = (r.GetInt64(1), r.GetFieldValue<Guid[]>(2));
         }
-        return findings;
+        return [.. CommercialAccountingPendingReasons.All.Select(reason => byReason.TryGetValue(reason, out var v) ? new ReconciliationFinding(reason, v.Count, v.Sample) : new ReconciliationFinding(reason, 0, []))];
     }
 
     /// <summary>Whether any derived pending item has a document date inside the period (the close probe).</summary>

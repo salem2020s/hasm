@@ -31,7 +31,7 @@ public static class CommercialReconciliationSections
     public const string StockValuation = "stock_valuation";
     /// <summary>The physical track of commercial documents against the stock postings and their journals (I1, I2, I8 of the invariant design, D-216 journal states).</summary>
     public const string PhysicalTrack = "physical_track";
-    /// <summary>The commercial accounting track (S4b, D-326): the DERIVED pending state of the revenue and receivable event (one finding per reason of <see cref="CommercialAccountingPendingReasons"/>), read from the same query as the period-close probe. It reads the CURRENT state (not dated). Dormant where no executing sales type is registered.</summary>
+    /// <summary>The commercial accounting track (S4b, D-327): the DERIVED pending state of the revenue and receivable event (one finding per reason of <see cref="CommercialAccountingPendingReasons"/>), read from the same query as the period-close probe. It reads the CURRENT state (not dated). Dormant where no executing sales type is registered.</summary>
     public const string CommercialAccounting = "commercial_accounting";
     public const string ValuationDifferences = "inventory_valuation_differences";
     /// <summary>Retained as the reason a section carries when it cannot be built (no section uses it since S4b).</summary>

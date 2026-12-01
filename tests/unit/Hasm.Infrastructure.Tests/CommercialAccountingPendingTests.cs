@@ -6,7 +6,7 @@ using Hasm.Infrastructure.Purchasing;
 
 namespace Hasm.Infrastructure.Tests;
 
-/// <summary>Phase 3.13 S4b (D-326): the pure parts of the derived pending state (no database): the event key, the reason codes, the types the derivation considers, the dormant production case, the probe registration and the read-only source.</summary>
+/// <summary>Phase 3.13 S4b (D-327): the pure parts of the derived pending state (no database): the event key, the reason codes, the types the derivation considers, the dormant production case, the probe registration and the read-only source.</summary>
 public class CommercialAccountingPendingUnitTests
 {
     private static string BackendFile(params string[] parts)
@@ -24,7 +24,7 @@ public class CommercialAccountingPendingUnitTests
         Assert.Equal("commdoc:11111111-2222-3333-4444-555555555555:accounting:revenue", CommercialAccountingEventKey.Of(id, CommercialAccountingEventKey.Revenue));
         Assert.Throws<ArgumentException>(() => CommercialAccountingEventKey.Of(Guid.Empty, "revenue"));
         Assert.True(CommercialAccountingEventKey.Of(id, "revenue").Length <= 100);   // the journal source key limit
-        Assert.Equal(["accounting_configuration_missing", "accounting_period_closed", "accounting_period_missing", "accounting_effect_missing", "accounting_effect_pending", "accounting_effect_failed"], CommercialAccountingPendingReasons.All);
+        Assert.Equal(["accounting_configuration_missing", "accounting_trigger_unresolved", "accounting_period_closed", "accounting_period_missing", "accounting_effect_missing", "accounting_effect_pending", "accounting_effect_failed"], CommercialAccountingPendingReasons.All);
         Assert.Equal(CommercialAccountingPendingReasons.All.Count, CommercialAccountingPendingReasons.All.Distinct().Count());
     }
 
@@ -72,7 +72,7 @@ public class CommercialAccountingPendingUnitTests
         Assert.Contains("CommercialAccountingPending.ReportAsync", service);
         Assert.Contains("CommercialAccountingPending.HasPendingAsync", source);   // the probe
         Assert.Equal(1, Regex.Matches(source, @"internal static readonly string Derived").Count);   // ONE SQL definition
-        Assert.Equal(3, Regex.Matches(source, @"\{Derived\}").Count);   // used by the report (twice in one statement) and by the probe, defined once
+        Assert.Equal(2, Regex.Matches(source, @"\{Derived\}").Count);   // used by the report (one grouped pass) and by the probe, defined once
         Assert.DoesNotContain("commercial_accounting_track_not_built", Regex.Replace(service, @"UnavailableReason = ""[^""]*""", ""));
     }
 }

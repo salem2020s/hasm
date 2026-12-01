@@ -491,7 +491,7 @@ jobs:
                 "PurchaseOrderLifecycleTests": 5, "PurchaseOrderAccessTests": 2, "PurchaseOrderApprovalGateTests": 1, "PurchaseOrderInertGatesTests": 1,
                 # Phase 3.13 slice S4-R1 (D-318; no migration): the read-only, company-scoped, permission-gated reconciliation report (stock valuation probe, physical track against stock postings and journals, the unbuilt commercial accounting section)
                 "CommercialReconciliationTests": 4,
-                # Phase 3.13 slice S4b (D-326; no migration): the DERIVED pending state of the commercial accounting track (reasons, latest version, triggers, journal states, periods) with tampering restored, and the pending close probe by document date
+                # Phase 3.13 slice S4b (D-327; no migration): the DERIVED pending state of the commercial accounting track (reasons, latest version, triggers, journal states, periods) with tampering restored, and the pending close probe by document date
                 "CommercialAccountingPendingTests": 3,
                 # P1 backend (system migration 0043, D-297): per-user preferences, /api/v1/me/preferences: isolation between users, key registry and validation, company access, revisions, persistence, row cap, table guards, the real API (bearer and cookie) and the real restricted runtime role
                 "UserPreferenceTests": 12, "UserPreferenceApiTests": 6, "UserPreferenceRuntimeRoleTests": 2,

@@ -13,7 +13,7 @@ using VL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialAccountin
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// Phase 3.13 slice S4b (D-326, no migration, nothing posts): the DERIVED pending state of the commercial accounting track, its reason codes, the pending close probe and the S4-R1 section built on the same query. Real company database on the disposable
+/// Phase 3.13 slice S4b (D-327, no migration, nothing posts): the DERIVED pending state of the commercial accounting track, its reason codes, the pending close probe and the S4-R1 section built on the same query. Real company database on the disposable
 /// cluster. The mapping is approved through the real S4a service; the journal under the event key is created through the real journal service; tampering uses direct SQL as the owner with the user triggers switched off for one statement,
 /// then restores the row. Invoice type = role 1 (direct mode executes), delivery type = role 2, order = role 0.
 /// </summary>
@@ -122,17 +122,34 @@ public class CommercialAccountingPendingTests : ExecutionGatesBase
         Assert.Equal(2, (await Approve(Line(InvoiceType, 1))).Version);
         Assert.Equal(["accounting_configuration_missing=1", "accounting_effect_missing=1"], (await Nonzero()).Order());
         Assert.Equal([delivery.Id], (await Findings()).Single(f => f.Check == CommercialAccountingPendingReasons.ConfigurationMissing).Sample);
-        // V3: the triggers do not match the role (revenue at delivery approval for the invoice type, at invoice approval for the delivery type): the approval of the document is NOT the declared trigger, so it requires nothing
+        // V3: the triggers do not match the role (revenue at delivery approval for the invoice type, at invoice approval for the delivery type): the approval of the document is NOT the declared trigger: FAIL CLOSED, both documents are pending (review M1 of PR 366)
         Assert.Equal(3, (await Approve(Line(InvoiceType, 2), Line(DeliveryType, 1))).Version);
-        Assert.Empty(await Nonzero());
+        Assert.Equal(["accounting_trigger_unresolved=2"], await Nonzero());
+        Assert.Equal(new[] { invoice.Id, delivery.Id }.Order(), (await Findings()).Single(f => f.Check == CommercialAccountingPendingReasons.TriggerUnresolved).Sample);
         // tampering with the STORED trigger of the effective version (triggers off, then restored) changes the derived state and the restore returns it
         try
         {
             await Tamper(VL.Table, $"{VL.RevenueTrigger} = 1, {VL.UnbilledReceivableAccountId} = NULL", $"{VL.DocType} = '{InvoiceType}' AND {VL.VersionId} = (SELECT {Ver.Id} FROM {Ver.Table} ORDER BY {Ver.Version} DESC LIMIT 1)", $"{VL.RevenueTrigger} = 2, {VL.UnbilledReceivableAccountId} = '{Unbilled}'");
-            Assert.Equal(["accounting_effect_missing=1"], await Nonzero());
+            Assert.Equal(["accounting_effect_missing=1", "accounting_trigger_unresolved=1"], (await Nonzero()).Order());
         }
         finally { await Restore(); }
-        Assert.Empty(await Nonzero());
+        Assert.Equal(["accounting_trigger_unresolved=2"], await Nonzero());
+        // V4: a DIRECT-mode invoice (role 1, no delivery at all) of a type declared delivery-based: its revenue event is required nowhere, so it is pending, while the delivery of its own delivery-based line is simply missing its effect
+        Assert.Equal(CommercialMode.Direct, invoice.Mode);
+        Assert.Equal(4, (await Approve(Line(InvoiceType, 2), Line(DeliveryType, 2))).Version);
+        Assert.Equal(["accounting_effect_missing=1", "accounting_trigger_unresolved=1"], (await Nonzero()).Order());
+        Assert.Equal([invoice.Id], (await Findings()).Single(f => f.Check == CommercialAccountingPendingReasons.TriggerUnresolved).Sample);
+        // an approved document that is later cancelled or rejected (status tampered, triggers off, then restored) is no event: it leaves the list
+        foreach (var status in new[] { 5, 4 })
+        {
+            try
+            {
+                await Tamper(CD.Table, $"{CD.Status} = {status}", $"{CD.Id} = '{invoice.Id}'", $"{CD.Status} = 3");
+                Assert.Equal(["accounting_effect_missing=1"], await Nonzero());
+            }
+            finally { await Restore(); }
+            Assert.Equal(["accounting_effect_missing=1", "accounting_trigger_unresolved=1"], (await Nonzero()).Order());
+        }
     }
 
     [PostgresFact]
@@ -233,11 +250,19 @@ public class CommercialAccountingPendingTests : ExecutionGatesBase
             Assert.Equal(["accounting_effect_missing=1", "accounting_period_missing=1"], (await Nonzero()).Order());
         }
         finally { await Restore(); }
+        // end to end through the REAL close: the period cannot be soft closed while an item is pending (the new required domain, a non-empty registry), and can once everything is posted
+        var periodId = await Sql<Guid>($"SELECT {FP.Id} FROM {FP.Table} WHERE {FP.StartDate} = DATE '{start:yyyy-MM-dd}'");
+        var revision = await Sql<long>($"SELECT {FP.Revision} FROM {FP.Table} WHERE {FP.Id} = '{periodId}'");
+        var guard = new PeriodCloseGuard([.. PeriodCloseGuard.RequiredDomains.Where(d => d != CommercialAccountingPendingCloseProbe.DomainName).Select(d => (IPeriodCloseProbe)new BlockingProbe(d, false)), new CommercialAccountingPendingCloseProbe(Reg2())]);
+        Assert.Empty(guard.UnimplementedDomains);
+        var calendar = new FiscalCalendarService(Resolver, AuditedTx, guard, new FinancialHistoryGuard(), Clock);
+        Assert.Equal((ConfigStatus.Conflict, "period_close_blocked"), (await calendar.SoftCloseAsync(Admin.Id, Company.Id, periodId, revision) is var refused ? (refused.Status, refused.Code) : default));
         // the posted journal makes the invoice leave the list, the delivery still blocks until its own event is posted
         await Post(await KeyJournal(invoice.Id));
         Assert.True(await Probe(start, end));
         await Post(await KeyJournal(delivery.Id));
         Assert.Empty(await Nonzero());
         Assert.False(await Probe(start, end));   // every required event is posted: the period can close
+        Assert.Equal(FiscalPeriodState.SoftClosed, Ok(await calendar.SoftCloseAsync(Admin.Id, Company.Id, periodId, revision)).State);
     }
 }

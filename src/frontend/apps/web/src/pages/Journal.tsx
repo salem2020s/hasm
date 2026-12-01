@@ -256,15 +256,15 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
       <form onSubmit={save} noValidate data-testid="jrn-form">
         <Card title={t("jrn.header")}>
           <fieldset disabled={!editable || runner.busy}>
-            <Field id="jrn-date" label={t("jrn.date")} required error={runner.fields.entryDate}>{(a) => <input {...a} type="date" value={date} onChange={(e) => mark(() => setDate(e.target.value))} />}</Field>
+            <Field id="jrn-date" tour="journal.date" label={t("jrn.date")} required error={runner.fields.entryDate}>{(a) => <input {...a} type="date" value={date} onChange={(e) => mark(() => setDate(e.target.value))} />}</Field>
             <Field id="jrn-branch" label={t("jrn.branch")} required error={runner.fields.branchId}>
               {(a) => <select {...a} value={branchId} onChange={(e) => mark(() => setBranchId(e.target.value))}>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>}
             </Field>
-            <Field id="jrn-desc" label={t("jrn.description")} error={runner.fields.description}>{(a) => <input {...a} maxLength={500} value={description} onChange={(e) => mark(() => setDescription(e.target.value))} />}</Field>
+            <Field id="jrn-desc" tour="journal.description" label={t("jrn.description")} error={runner.fields.description}>{(a) => <input {...a} maxLength={500} value={description} onChange={(e) => mark(() => setDescription(e.target.value))} />}</Field>
           </fieldset>
         </Card>
         <Card title={t("jrn.lines")}>
-          <div className="table-wrap jrn-grid-wrap" tabIndex={0} role="group" aria-label={t("jrn.lines")}>
+          <div className="table-wrap jrn-grid-wrap" data-tour="journal.lines" tabIndex={0} role="group" aria-label={t("jrn.lines")}>
             <table className="data-table jrn-grid" data-testid="jrn-lines">
               <thead><tr><th scope="col" className="jrn-col-no">{t("jrn.line_no")}</th><th scope="col">{t("jrn.account")}</th><th scope="col">{t("jrn.line_description")}</th><th scope="col">{t("jrn.currency")}</th><th scope="col" className="num">{t("jrn.debit")}</th><th scope="col" className="num">{t("jrn.credit")}</th><th scope="col">{t("jrn.branch")}</th><th scope="col">{t("jrn.extras")}</th></tr></thead>
               <tbody>{lines.map(lineView)}</tbody>
@@ -276,9 +276,9 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             </table>
           </div>
           {Object.entries(runner.fields).filter(([k]) => k.startsWith("lines")).map(([k, v]) => <p key={k} className="field-error">{k}: {v}</p>)}
-          {editable && <button type="button" onClick={() => mark(() => setLines((ls) => [...ls, blankLine(base ?? "", branchId)]))}>{t("jrn.add_line")}</button>}
+          {editable && <button type="button" data-tour="journal.add-line" onClick={() => mark(() => setLines((ls) => [...ls, blankLine(base ?? "", branchId)]))}>{t("jrn.add_line")}</button>}
           {entry && (
-            <p data-testid="jrn-balance" className={entry.balanced ? "hint" : "field-error"}>
+            <p data-testid="jrn-balance" data-tour="journal.balance" className={entry.balanced ? "hint" : "field-error"}>
               {entry.balanced ? t("jrn.balanced") : t("jrn.unbalanced")} — {t("jrn.base_totals")}: <bdi dir="ltr">{entry.baseDebitTotal} / {entry.baseCreditTotal} {h?.baseCurrency}</bdi>
             </p>
           )}
@@ -289,11 +289,11 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
         {runner.conflict && <Banner kind="warning" testId="jrn-conflict">{t("common.conflict")}</Banner>}
         {runner.notice && <Banner kind="success" testId="jrn-notice">{runner.notice}</Banner>}
         <div className="actions">
-          {editable && <button type="submit" className="primary" disabled={!formOk || runner.busy}>{t("jrn.save_draft")}</button>}
-          {entry && h && can.create && status === "draft" && !dirty && <button type="button" className="primary" disabled={runner.busy} onClick={() => void step((e) => auth.api.submitJournalEntry(e.entry.id, e.entry.revision), t("jrn.submitted"))}>{t("jrn.submit")}</button>}
+          {editable && <button type="submit" className="primary" data-tour="journal.save-draft" disabled={!formOk || runner.busy}>{t("jrn.save_draft")}</button>}
+          {entry && h && can.create && status === "draft" && !dirty && <button type="button" className="primary" data-tour="journal.submit" disabled={runner.busy} onClick={() => void step((e) => auth.api.submitJournalEntry(e.entry.id, e.entry.revision), t("jrn.submitted"))}>{t("jrn.submit")}</button>}
           {entry && h && (status === "pending_approval" || status === "approved") && can.create && <button type="button" disabled={runner.busy} onClick={() => void step((e) => auth.api.withdrawJournalEntry(e.entry.id, e.entry.revision), t("jrn.withdrawn"))}>{t("jrn.withdraw")}</button>}
           {entry && h && status === "pending_approval" && can.approve && !stageRoleMissing && <><button type="button" className="primary" disabled={runner.busy} onClick={() => setPrompt("approve")}>{t("jrn.approve")}</button><button type="button" disabled={runner.busy} onClick={() => setPrompt("reject")}>{t("jrn.reject")}</button></>}
-          {entry && h && status === "approved" && can.post && <button type="button" className="primary" disabled={runner.busy} onClick={() => void step((e) => auth.api.postJournalEntry(e.entry.id, e.entry.revision), t("jrn.posted"))}>{t("jrn.post")}</button>}
+          {entry && h && status === "approved" && can.post && <button type="button" className="primary" data-tour="journal.post" disabled={runner.busy} onClick={() => void step((e) => auth.api.postJournalEntry(e.entry.id, e.entry.revision), t("jrn.posted"))}>{t("jrn.post")}</button>}
           {entry && h && status === "posted" && h.type !== "reversal" && can.reverse && <button type="button" disabled={runner.busy} onClick={() => setPrompt("reverse")}>{t("jrn.reverse")}</button>}
           {entry && h && (status === "posted" || status === "reversed") && can.create && <button type="button" onClick={() => onOpen(`adjust:${h.id}`)}>{t("jrn.adjust")}</button>}
           {entry && h && (status === "draft" || status === "pending_approval" || status === "approved") && can.create && <button type="button" className="danger" disabled={runner.busy} onClick={() => void step((e) => auth.api.cancelJournalEntry(e.entry.id, e.entry.revision), t("jrn.cancelled"))}>{t("jrn.cancel_entry")}</button>}
@@ -373,7 +373,7 @@ export function JournalPage() {
   const summary = [applied.status ? t(`jrn.status.${applied.status}`) : "", applied.from || applied.to ? `${applied.from || "…"} .. ${applied.to || "…"}` : "", applied.text].filter(Boolean).join(" · ") || t("common.all");
   return (
     <>
-      <PageHeader title={t("jrn.title")} description={t("jrn.subtitle")} actions={list.can.create ? <button type="button" className="primary" onClick={() => setScreen({ kind: "entry", id: null, adjustsId: null })}>{t("jrn.new")}</button> : undefined} />
+      <PageHeader title={t("jrn.title")} description={t("jrn.subtitle")} actions={list.can.create ? <button type="button" className="primary" data-tour="journal.new" onClick={() => setScreen({ kind: "entry", id: null, adjustsId: null })}>{t("jrn.new")}</button> : undefined} />
       <Card>
         <form className="filters" onSubmit={(e) => { e.preventDefault(); setApplied(filters); }} data-testid="jrn-filter-form">
           <CollapsibleFilters persistId="journal.list" summary={summary} actions={<button type="submit">{t("jrn.apply_filters")}</button>}>
