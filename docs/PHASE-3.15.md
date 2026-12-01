@@ -164,6 +164,8 @@ Verified on `main` (`86c7316`) for this plan: the commercial module files and re
 
 ## Owner-review package (to be consolidated, not asked one by one)
 
+> **ANSWERED by the owner on 2026-12-01 (D-313):** Q-P1 A, Q-P3 A (refuse; invoice variance and revaluation support is a recorded FUTURE ENHANCEMENT), Q-P4 a1+b1+c1, Q-P7 A, Q-P8 B, Q-P11 option 2, Q-P13 a-A, b-A, c-A (configurable rounding handling is a recorded FUTURE ENHANCEMENT); short-close Q1 A and Q2 A; purchasing permission split PW-A. Block B (S4a, S4 to S8) STAYS BLOCKED until Phase 3.13 S3 and S4 are on `main`, safe and independently reviewed; nothing is activated by the answers. The table below keeps the questions and defaults unchanged for the record.
+>
 > **Superseded as the place to answer (2026-11-30):** the consolidated owner decision package [OWNER-DECISION-PACKAGE-PHASE-3.15.md](OWNER-DECISION-PACKAGE-PHASE-3.15.md) replaces this table for the owner's answers (options, examples, recommendations; Q-P5 dropped as answered by D-258 LQ-12; Q-P13 recommendation changed). The table below is kept unchanged for the record.
 
 | # | Question | Recommendation and rationale | Consequence of the alternatives | Production activation |
