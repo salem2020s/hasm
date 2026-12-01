@@ -12,6 +12,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present && npm run typecheck:e2e",
     "typecheck:e2e": "tsc -p tsconfig.e2e.json",
     "e2e": "playwright test",
+    "qa:screens": "playwright test -c playwright.qa.config.ts",
     "e2e:fullstack": "playwright test -c playwright.fullstack.config.ts"
   },
   "devDependencies": {

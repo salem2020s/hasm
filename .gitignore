@@ -45,6 +45,8 @@
 
 # Playwright output
 test-results/
+# Visual QA screenshots (npm run qa:screens) are generated evidence, never committed; no image is an approved baseline
+qa-artifacts/
 playwright-report/
 
 # Disposable test PostgreSQL cluster harness (scripts/test-pg): its data, logs, secrets, env file, TRX output and lock live OUTSIDE the repository by design;
