@@ -35,7 +35,7 @@ public abstract class StockReversalTestBase : StockPostingTestBase
 
     /// <summary>A calendar wired with the REAL close probes, exactly as the application registers them.</summary>
     protected FiscalCalendarService CloseCalendar => new(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock),
-        new PeriodCloseGuard([new PendingJournalPeriodCloseProbe(), new PendingAdjustmentsPeriodCloseProbe(), new YearEndClosingPeriodCloseProbe(), new InventoryValuationPeriodCloseProbe()]), new FinancialHistoryGuard(), Clock);
+        new PeriodCloseGuard([new PendingJournalPeriodCloseProbe(), new PendingAdjustmentsPeriodCloseProbe(), new YearEndClosingPeriodCloseProbe(), new InventoryValuationPeriodCloseProbe(), new Hasm.Infrastructure.CommercialAccounting.CommercialAccountingPendingCloseProbe(new Hasm.Infrastructure.Commercial.CommercialDocumentTypeRegistry([]))]), new FinancialHistoryGuard(), Clock);
 
     protected async Task<FiscalPeriodView> March() => (await Calendar.ListAsync(Company.Id)).Single().Periods.Single(x => x.StartDate == new DateOnly(2026, 3, 1));
 }
