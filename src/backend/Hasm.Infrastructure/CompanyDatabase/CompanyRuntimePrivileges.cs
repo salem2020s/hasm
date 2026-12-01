@@ -155,6 +155,10 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.PurchaseDocumentHeader.Table, ["SELECT", "INSERT", "UPDATE"]),   // Phase 3.15 S1 (company 0046): revision-fenced while the document is a draft, never removed (PostgreSQL refuses DELETE and TRUNCATE); inert: no purchase document type is registered in production
         (CompanySchema.PurchaseDocumentLine.Table, ["SELECT", "INSERT", "DELETE"]),   // Phase 3.15 S1 (company 0046): the price set of a draft is replaced as a whole (DELETE then INSERT, draft only: PostgreSQL trigger); never UPDATE or TRUNCATE
         (CompanySchema.ItemMinStock.Table, ["SELECT", "INSERT", "UPDATE", "DELETE"]),   // owner decision D-296 P3 (company 0047): per item and warehouse minimum stock level, configuration only; clearing deletes the row (audited); never TRUNCATE (PostgreSQL refuses it for everybody)
+        (CompanySchema.CompanyFlowAnchor.Table, ["SELECT", "UPDATE"]),   // G7 (company 0048): immutable, one row per flow; UPDATE is held ONLY because PostgreSQL requires it for SELECT ... FOR SHARE / FOR UPDATE (the lock target); the guard refuses every actual UPDATE, DELETE, INSERT and TRUNCATE for everybody
+        (CompanySchema.CommercialTypeFlow.Table, ["SELECT"]),   // G7 (company 0048): written by owner SQL only until a reviewed activation slice grants INSERT; empty today, so no document type is judged
+        (CompanySchema.CompanyFlowModePolicyDraft.Table, ["SELECT", "INSERT", "UPDATE"]),   // G7 (company 0048): revision-fenced draft; never DELETE or TRUNCATE (PostgreSQL refuses both)
+        (CompanySchema.CompanyFlowModePolicy.Table, ["SELECT", "INSERT"]),   // G7 (company 0048): approved versions, append-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE)
         // Phase R slice R1 (company migration 0031): never DELETE or TRUNCATE (append-only guards in PostgreSQL as well). The rules of a version are written once with it.
         (CompanySchema.RetentionPolicy.Table, ["SELECT", "INSERT", "UPDATE"]),   // draft -> approved -> revoked or superseded
         (CompanySchema.RetentionRule.Table, ["SELECT", "INSERT"]),

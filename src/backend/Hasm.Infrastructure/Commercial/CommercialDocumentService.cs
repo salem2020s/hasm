@@ -75,6 +75,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation && ex.ConstraintName == LS.FkSourceLine) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "document_referenced_by_sources"); }   // race safety net of the pre-check (D-303, M-1)
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation) { return ConfigResult<T>.Invalid([FkField(ex.ConstraintName)]); }
         catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "concurrent_change"); }   // safety net: a lock cycle or serialization failure is a retryable conflict, never a 500
+        catch (PostgresException ex) when (FlowMode.FlowModePolicyService.Refusal(ex) is { } flowCode) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, flowCode); }   // 3.13 G7: the commit-time policy guard has stable codes
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "invariant_violation"); }   // a database guard refused a racing or inconsistent change: nothing was written
     }
 
@@ -523,6 +524,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             await RequireBranchAndParty(work, cur.BranchId, cur.PartyId, ct);
             var submitRole = await StoredRoleAsync(work, cur.Id, ct);
             if (!PhysicalRoles.IsModeAllowed(submitRole, cur.Mode)) throw Invalid("mode", "mode_not_allowed_for_type");
+            if (await FlowMode.FlowAnchorLock.EarlyRefusalAsync(work.Connection, work.Transaction, cur.DocType, (short)submitRole, (short)cur.Mode, ct) is { } flowRefusal) throw new Abort(ConfigStatus.Conflict, flowRefusal);   // 3.13 G7: the early, lock-free policy check; the approval guard decides
             await ValidateSourcesAsync(work, cur.DocType, submitRole, cur.BranchId, cur.PartyId, cur.Currency, cur.Mode, ToTargets(cur.Lines), ct);   // advisory re-check: a source may have been cancelled or consumed since the draft was saved
             var quote = await QuoteDocumentAsync(work, cur, ct);
             await WriteQuoteAsync(work, cur, quote, ct);   // while the document is still a draft (the lines are locked afterwards)
