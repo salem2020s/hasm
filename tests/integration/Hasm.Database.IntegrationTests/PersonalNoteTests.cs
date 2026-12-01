@@ -191,6 +191,23 @@ public class PersonalNoteTests : AccessTestBase
             $"INSERT INTO {N.Table} ({N.Id},{N.UserId},{N.Title},{N.Body},{N.Revision},{N.CreatedAtUtc},{N.UpdatedAtUtc}) VALUES (gen_random_uuid(),gen_random_uuid(),'t','b',1,now(),now())"))).SqlState);
     }
 
+    [PostgresFact]
+    public async Task The_cap_counts_only_visible_notes()
+    {
+        await StartNotes(new PersonalNoteLimits(2, 100));
+        var company = await NewCompany();
+        var admin = await NewAdmin(company);
+        var u = await NewMember(company, admin);
+        Ok(await Svc.CreateAsync(u.Id, company, "c1", "b", default));
+        Ok(await Svc.CreateAsync(u.Id, company, "c2", "b", default));
+        Fails(await Svc.CreateAsync(u.Id, null, "p", "b", default), AccessStatus.Conflict, "note_limit");
+        await Exec($"UPDATE {M.Table} SET {M.RevokedAtUtc} = now() WHERE {M.UserId} = @u AND {M.CompanyId} = @c", ("u", u.Id), ("c", company));
+        Ok(await Svc.CreateAsync(u.Id, null, "p1", "b", default));                                                      // the two hidden notes do not use the quota
+        Ok(await Svc.CreateAsync(u.Id, null, "p2", "b", default));
+        Fails(await Svc.CreateAsync(u.Id, null, "p3", "b", default), AccessStatus.Conflict, "note_limit");
+        Assert.Equal(4L, await Scalar<long>($"SELECT count(*) FROM {N.Table} WHERE {N.UserId} = @u", ("u", u.Id)));      // hidden notes are kept
+    }
+
     private static long Stale<T>(AccessResult<T> r)
     {
         Assert.Equal(AccessStatus.PreconditionFailed, r.Status);

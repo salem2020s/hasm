@@ -59,7 +59,7 @@ public sealed class PersonalNoteService(Func<string> connectionStringFactory, Ti
 
     /// <summary>
     /// Clean text: valid UTF-16 (no unpaired surrogate) and, judged per code point, none of control characters (a line feed, carriage return and tab are kept in the body only), format characters other than the Arabic and
-    /// directional marks (U+200E, U+200F, U+061C), line or paragraph separators, private use, unassigned and noncharacter code points. Letters of every script (Arabic included), digits, marks, symbols and emoji are kept.
+    /// directional marks (U+200E, U+200F, U+061C) and the joiners U+200C (zero width non-joiner: Persian, Urdu) and U+200D (zero width joiner: emoji sequences), line or paragraph separators, private use, unassigned and noncharacter code points. Letters of every script (Arabic included), digits, marks, symbols and emoji are kept.
     /// </summary>
     internal static bool CleanText(string s, bool allowLayout)
     {
@@ -69,7 +69,7 @@ public sealed class PersonalNoteService(Func<string> connectionStringFactory, Ti
             i += r.Utf16SequenceLength;
             if (allowLayout && r.Value is 0x0A or 0x0D or 0x09) continue;
             if (r.Value is >= 0xFDD0 and <= 0xFDEF || (r.Value & 0xFFFE) == 0xFFFE) return false;
-            if (r.Value is 0x200E or 0x200F or 0x061C) continue;
+            if (r.Value is 0x200E or 0x200F or 0x061C or 0x200C or 0x200D) continue;
             if (Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
                 or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned or UnicodeCategory.Surrogate) return false;
         }
@@ -133,7 +133,7 @@ public sealed class PersonalNoteService(Func<string> connectionStringFactory, Ti
 
     // ---------------------------------------------------------------- create
 
-    /// <summary>Creates a note owned by <paramref name="userId"/>; a company-scoped note requires active membership (Forbidden otherwise). Past the per-user cap: Conflict note_limit.</summary>
+    /// <summary>Creates a note owned by <paramref name="userId"/>; a company-scoped note requires active membership (Forbidden otherwise). Past the per-user cap of VISIBLE notes: Conflict note_limit (notes hidden because the company was left are kept, not counted and not served).</summary>
     public async Task<AccessResult<PersonalNoteView>> CreateAsync(Guid userId, Guid? companyId, string? title, string? body, CancellationToken ct = default)
     {
         if (companyId == Guid.Empty) return Bad<PersonalNoteView>("invalid_scope");
@@ -142,7 +142,7 @@ public sealed class PersonalNoteService(Func<string> connectionStringFactory, Ti
         await using var tx = await conn.BeginTransactionAsync(ct);
         if (!await MemberAsync(conn, tx, userId, companyId, ct)) return AccessResult<PersonalNoteView>.Fail(AccessStatus.Forbidden, "forbidden");
         await LockUserAsync(conn, tx, userId, ct);
-        await using (var count = new NpgsqlCommand($"SELECT count(*) FROM {N.Table} WHERE {N.UserId} = @u", conn, tx))
+        await using (var count = new NpgsqlCommand($"SELECT count(*) FROM {N.Table} n WHERE n.{N.UserId} = @u AND {VisibleSql("n")}", conn, tx))
         {
             count.Parameters.AddWithValue("u", userId);
             if ((long)(await count.ExecuteScalarAsync(ct))! >= limit.MaxNotesPerUser) return AccessResult<PersonalNoteView>.Fail(AccessStatus.Conflict, "note_limit");

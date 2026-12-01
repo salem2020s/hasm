@@ -11,8 +11,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// Per-user preferences through the REAL API graph (P1 backend, D-297): <c>/api/v1/me/notes</c> for a bearer (desktop) and a cookie (web) session, the user taken only from the session, revisions as ETag and
-/// If-Match, validation answers, company access, body limit and persistence across sign-out and a new login. Against a real disposable PostgreSQL system database.
+/// Personal notes through the REAL API graph (W2-S8, D-306): <c>/api/v1/me/notes</c> for a bearer (desktop) and a cookie (web) session, the owner taken only from the session, privacy between users (also from a company administrator),
+/// revisions as ETag and If-Match, validation answers, company membership, request size and persistence across sign-out and a new login. Against a real disposable PostgreSQL system database.
 /// </summary>
 public class PersonalNoteApiTests : AccessTestBase
 {
@@ -198,5 +198,41 @@ public class PersonalNoteApiTests : AccessTestBase
         Assert.Equal("forbidden", (await SendAsync(HttpMethod.Post, Path, token, JsonSerializer.Serialize(new { title = "t", body = "b", companyId = Guid.NewGuid() }))).Error);
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, Path + "/not-a-guid", token)).Status);
         Assert.Single((await SendAsync(HttpMethod.Get, Path, token)).Json.GetProperty("notes").EnumerateArray());   // nothing of the refused requests was stored
+    }
+
+    [PostgresFact]
+    public async Task A_note_of_a_company_the_caller_has_left_answers_exactly_like_an_unknown_id()
+    {
+        await StartApi();
+        var company = await NewCompany();
+        var admin = await NewAdmin(company);
+        var member = await NewMember(company, admin);
+        var token = await Login(member);
+        var id = (await SendAsync(HttpMethod.Post, Path, token, JsonSerializer.Serialize(new { title = "t", body = "b", companyId = company }))).Json.GetProperty("id").GetGuid();
+        await Exec($"UPDATE {Hasm.Infrastructure.SystemDatabase.SystemSchema.UserCompanyAccess.Table} SET {Hasm.Infrastructure.SystemDatabase.SystemSchema.UserCompanyAccess.RevokedAtUtc} = now() WHERE {Hasm.Infrastructure.SystemDatabase.SystemSchema.UserCompanyAccess.UserId} = @u AND {Hasm.Infrastructure.SystemDatabase.SystemSchema.UserCompanyAccess.CompanyId} = @c", ("u", member.Id), ("c", company));
+        var unknown = Guid.NewGuid();
+        foreach (var (m, body) in new[] { (HttpMethod.Get, (string?)null), (HttpMethod.Put, """{"title":"x","body":"y"}"""), (HttpMethod.Delete, null) })
+        {
+            var left = await SendAsync(m, $"{Path}/{id}", token, body, "\"1\"");
+            var none = await SendAsync(m, $"{Path}/{unknown}", token, body, "\"1\"");
+            Assert.Equal((HttpStatusCode.NotFound, none.Body, null), (left.Status, left.Body, left.ETag));
+            Assert.Null(none.ETag);
+        }
+        Assert.Empty((await SendAsync(HttpMethod.Get, Path, token)).Json.GetProperty("notes").EnumerateArray());
+    }
+
+    [PostgresFact]
+    public async Task The_request_limit_is_64_KiB_and_a_maximal_multi_byte_body_is_accepted()
+    {
+        await StartApi();
+        var token = await Login(await NewPerson());
+        var maximal = JsonSerializer.Serialize(new { title = new string('t', 200), body = new string('\u20AC', 15000) }, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        Assert.True(Encoding.UTF8.GetByteCount(maximal) < 64 * 1024);
+        var ok = await SendAsync(HttpMethod.Post, Path, token, maximal);
+        Assert.Equal(HttpStatusCode.Created, ok.Status);
+        Assert.Equal(15000, ok.Json.GetProperty("body").GetString()!.Length);
+        var tooBig = await SendAsync(HttpMethod.Post, Path, token, JsonSerializer.Serialize(new { title = "t", body = new string('x', 70 * 1024) }));
+        Assert.True(tooBig.Status is HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.BadRequest, tooBig.Status.ToString());   // Kestrel answers 413; the in-process test host reports the same refusal as a bad request (as for the preferences)
+        Assert.Single((await SendAsync(HttpMethod.Get, Path, token)).Json.GetProperty("notes").EnumerateArray());
     }
 }

@@ -71,6 +71,10 @@ public class PersonalNoteSchemaTests
     [InlineData("ab", true, false)]                          // private use
     [InlineData("a￾b", true, false)]                          // noncharacter
     [InlineData("ok \U0001F600", true, true)]                     // an emoji pair is kept
+    [InlineData("\U0001F469\u200D\U0001F4BB \U0001F3F3\uFE0F\u200D\U0001F308", false, true)]   // ZWJ emoji sequences (woman technologist, rainbow flag)
+    [InlineData("می\u200Cخواهم", false, true)]                    // Persian zero width non-joiner
+    [InlineData("a\u200Db\u200Cc", true, true)]
+    [InlineData("a\u2060b", true, false)]                          // word joiner (other invisible format characters stay refused)
     [InlineData("a\U000E0041", true, false)]                      // tag character (format, supplementary plane)
     public void Text_is_judged_per_code_point(string text, bool allowLayout, bool expected) => Assert.Equal(expected, PersonalNoteService.CleanText(text, allowLayout));
 
