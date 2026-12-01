@@ -99,36 +99,7 @@ public sealed partial class DocumentLinkService(CompanyDatabaseResolver resolver
                 // the idempotency key is checked AGAIN now that the lines are locked: a concurrent request with the same key may have committed while this one waited for the line locks, and the first check (before any lock) could not
                 // see it. Without this the pair check below would answer link_exists for a same-payload replay (the documented answer is the original link, Replayed). Each statement sees the rows committed so far (read committed).
                 if (await FindByKeyAsync(work.Connection, work.Transaction, actor, key, ct) is { } again) throw again.Hash == hash ? new Replay(again.Id) : new Abort(ConfigStatus.Conflict, "idempotency_key_reused");
-                if (from.Status != CommercialStatus.Approved) throw new Abort(ConfigStatus.Conflict, "document_not_approved");
-                if (to.Status != CommercialStatus.Approved) throw new Abort(ConfigStatus.Conflict, "document_not_approved");
-                if (from.PartyId != to.PartyId) throw new Abort(ConfigStatus.Conflict, "party_mismatch");
-                if (from.Currency != to.Currency) throw new Abort(ConfigStatus.Conflict, "currency_mismatch");
-                if (!types.IsLinkAllowed(from.DocType, to.DocType, kind)) throw Invalid("kind", "link_not_allowed");
-                if (quantity > fromLine.Quantity || quantity > toLine.Quantity) throw Invalid("quantity", "exceeds_line_quantity");
-                if (await Scalar<bool>(work, $"SELECT EXISTS (SELECT 1 FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.ToLineId} = @b AND {DL.Kind} = @k)", ("a", fromLine.Id), ("b", toLine.Id), ("k", (short)kind))) throw new Abort(ConfigStatus.Conflict, "link_exists");
-                // 3.13-S3d (D-272 (4), review M1 of PR 271): fail closed on a DOUBLE EXECUTION. An invoicing link (kind 2) from a delivery line that already has an outbound physical event to an invoice line that ALSO has its own
-                // physical event would record the same goods as executed twice and, through the derived "invoiced" quantity, hide it. Both documents are approved and share-locked here and an event is written inside its document's approval
-                // transaction, so these reads see every committed event (READ COMMITTED, after the locks above; no new lock). With no physical events (production registers none) both reads find nothing and the link is unchanged.
-                if (kind == CommercialLinkKind.Invoices && await PhysicalEventReader.HasOutboundEventAsync(work, fromLine.Id, ct) && await PhysicalEventReader.HasOutboundEventAsync(work, toLine.Id, ct))
-                    throw new Abort(ConfigStatus.Conflict, "quantity_already_executed");
-                if (kind != CommercialLinkKind.Amends)
-                {
-                    var used = await Scalar<decimal>(work, $"SELECT COALESCE(sum({DL.Quantity}), 0) FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.Kind} = @k", ("a", fromLine.Id), ("k", (short)kind));
-                    // D-201: what was closed short on the source line can no longer be fulfilled or invoiced (tolerance 0 stays; the lines are locked, so the sum is stable; PostgreSQL enforces the same cap)
-                    var closed = kind is CommercialLinkKind.Fulfils or CommercialLinkKind.Invoices ? await Scalar<decimal>(work, $"SELECT COALESCE(sum({SC.Quantity}), 0) FROM {SC.Table} WHERE {SC.LineId} = @a", ("a", fromLine.Id)) : 0m;
-                    if (used + quantity > fromLine.Quantity - closed) throw new Abort(ConfigStatus.Conflict, "over_fulfilment");
-                    var usedTarget = await Scalar<decimal>(work, $"SELECT COALESCE(sum({DL.Quantity}), 0) FROM {DL.Table} WHERE {DL.ToLineId} = @a AND {DL.Kind} = @k", ("a", toLine.Id), ("k", (short)kind));
-                    if (usedTarget + quantity > toLine.Quantity) throw new Abort(ConfigStatus.Conflict, "over_fulfilment");
-                }
-                await using (var ins = new NpgsqlCommand($"INSERT INTO {DL.Table} ({DL.Id}, {DL.FromDocumentId}, {DL.FromLineId}, {DL.ToDocumentId}, {DL.ToLineId}, {DL.Kind}, {DL.Quantity}, {DL.IdempotencyKey}, {DL.PayloadHash}, {DL.CreatedBy}, {DL.CreatedAtUtc}) " +
-                    "VALUES (@id, @fd, @fl, @td, @tl, @k, @q, @key, @h, @by, @now)", work.Connection, work.Transaction))
-                {
-                    ins.Parameters.AddWithValue("id", id); ins.Parameters.AddWithValue("fd", from.Id); ins.Parameters.AddWithValue("fl", fromLine.Id); ins.Parameters.AddWithValue("td", to.Id); ins.Parameters.AddWithValue("tl", toLine.Id);
-                    ins.Parameters.AddWithValue("k", (short)kind); ins.Parameters.Add(new NpgsqlParameter("q", NpgsqlDbType.Numeric) { Value = quantity }); ins.Parameters.AddWithValue("key", key); ins.Parameters.AddWithValue("h", hash);
-                    ins.Parameters.AddWithValue("by", actor); ins.Parameters.AddWithValue("now", Now);
-                    await ins.ExecuteNonQueryAsync(ct);
-                }
-                await work.AppendAuditAsync(new AuditEventData(CommercialAuditEvents.LinkCreated, ActorUserId: actor, SubjectId: to.Id, Detail: $"document link created kind={(short)kind} from={from.Id}#{fromLine.LineNo} to={to.Id}#{toLine.LineNo} quantity={quantity.ToString("0.##########", CultureInfo.InvariantCulture)}"), ct);
+                await WriteLinkAsync(work, actor, from, to, fromLine, toLine, kind, quantity, key, hash, id, ct);
                 return id;
             }, ct);
         }
@@ -136,6 +107,44 @@ public sealed partial class DocumentLinkService(CompanyDatabaseResolver resolver
         if (r.IsOk) return ConfigResult<DocumentLinkView>.Ok((await GetAsync(companyId, r.Value, ct))!);
         if (r.Code == "idempotency_race") return await ResolveRaceAsync(companyId, actor, key, hash, ct) ?? ConfigResult<DocumentLinkView>.Fail(r.Status, r.Code!);
         return ConfigResult<DocumentLinkView>.Fail(r.Status, r.Code!) with { Fields = r.Fields };
+    }
+
+    /// <summary>
+    /// The checks and the insert of ONE link, shared by the public route (<see cref="CreateAsync"/>) and the in-transaction entry point (<see cref="CreateInWorkAsync"/>). The caller has locked both documents and both lines (documents first, lines
+    /// second, in id order) and read the idempotency key; every rule below is re-enforced by the PostgreSQL guards.
+    /// </summary>
+    private async Task WriteLinkAsync(CompanyAuditedWork work, Guid actor, DocRow from, DocRow to, LineRow fromLine, LineRow toLine, CommercialLinkKind kind, decimal quantity, string key, string hash, Guid id, CancellationToken ct)
+    {
+        if (from.Status != CommercialStatus.Approved) throw new Abort(ConfigStatus.Conflict, "document_not_approved");
+        if (to.Status != CommercialStatus.Approved) throw new Abort(ConfigStatus.Conflict, "document_not_approved");
+        if (from.PartyId != to.PartyId) throw new Abort(ConfigStatus.Conflict, "party_mismatch");
+        if (from.Currency != to.Currency) throw new Abort(ConfigStatus.Conflict, "currency_mismatch");
+        if (!types.IsLinkAllowed(from.DocType, to.DocType, kind)) throw Invalid("kind", "link_not_allowed");
+        if (quantity > fromLine.Quantity || quantity > toLine.Quantity) throw Invalid("quantity", "exceeds_line_quantity");
+        if (await Scalar<bool>(work, $"SELECT EXISTS (SELECT 1 FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.ToLineId} = @b AND {DL.Kind} = @k)", ("a", fromLine.Id), ("b", toLine.Id), ("k", (short)kind))) throw new Abort(ConfigStatus.Conflict, "link_exists");
+        // 3.13-S3d (D-272 (4), review M1 of PR 271): fail closed on a DOUBLE EXECUTION. An invoicing link (kind 2) from a delivery line that already has an outbound physical event to an invoice line that ALSO has its own
+        // physical event would record the same goods as executed twice and, through the derived "invoiced" quantity, hide it. Both documents are approved and share-locked here and an event is written inside its document's approval
+        // transaction, so these reads see every committed event (READ COMMITTED, after the locks above; no new lock). With no physical events (production registers none) both reads find nothing and the link is unchanged.
+        if (kind == CommercialLinkKind.Invoices && await PhysicalEventReader.HasOutboundEventAsync(work, fromLine.Id, ct) && await PhysicalEventReader.HasOutboundEventAsync(work, toLine.Id, ct))
+            throw new Abort(ConfigStatus.Conflict, "quantity_already_executed");
+        if (kind != CommercialLinkKind.Amends)
+        {
+            var used = await Scalar<decimal>(work, $"SELECT COALESCE(sum({DL.Quantity}), 0) FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.Kind} = @k", ("a", fromLine.Id), ("k", (short)kind));
+            // D-201: what was closed short on the source line can no longer be fulfilled or invoiced (tolerance 0 stays; the lines are locked, so the sum is stable; PostgreSQL enforces the same cap)
+            var closed = kind is CommercialLinkKind.Fulfils or CommercialLinkKind.Invoices ? await Scalar<decimal>(work, $"SELECT COALESCE(sum({SC.Quantity}), 0) FROM {SC.Table} WHERE {SC.LineId} = @a", ("a", fromLine.Id)) : 0m;
+            if (used + quantity > fromLine.Quantity - closed) throw new Abort(ConfigStatus.Conflict, "over_fulfilment");
+            var usedTarget = await Scalar<decimal>(work, $"SELECT COALESCE(sum({DL.Quantity}), 0) FROM {DL.Table} WHERE {DL.ToLineId} = @a AND {DL.Kind} = @k", ("a", toLine.Id), ("k", (short)kind));
+            if (usedTarget + quantity > toLine.Quantity) throw new Abort(ConfigStatus.Conflict, "over_fulfilment");
+        }
+        await using (var ins = new NpgsqlCommand($"INSERT INTO {DL.Table} ({DL.Id}, {DL.FromDocumentId}, {DL.FromLineId}, {DL.ToDocumentId}, {DL.ToLineId}, {DL.Kind}, {DL.Quantity}, {DL.IdempotencyKey}, {DL.PayloadHash}, {DL.CreatedBy}, {DL.CreatedAtUtc}) " +
+            "VALUES (@id, @fd, @fl, @td, @tl, @k, @q, @key, @h, @by, @now)", work.Connection, work.Transaction))
+        {
+            ins.Parameters.AddWithValue("id", id); ins.Parameters.AddWithValue("fd", from.Id); ins.Parameters.AddWithValue("fl", fromLine.Id); ins.Parameters.AddWithValue("td", to.Id); ins.Parameters.AddWithValue("tl", toLine.Id);
+            ins.Parameters.AddWithValue("k", (short)kind); ins.Parameters.Add(new NpgsqlParameter("q", NpgsqlDbType.Numeric) { Value = quantity }); ins.Parameters.AddWithValue("key", key); ins.Parameters.AddWithValue("h", hash);
+            ins.Parameters.AddWithValue("by", actor); ins.Parameters.AddWithValue("now", Now);
+            await ins.ExecuteNonQueryAsync(ct);
+        }
+        await work.AppendAuditAsync(new AuditEventData(CommercialAuditEvents.LinkCreated, ActorUserId: actor, SubjectId: to.Id, Detail: $"document link created kind={(short)kind} from={from.Id}#{fromLine.LineNo} to={to.Id}#{toLine.LineNo} quantity={quantity.ToString("0.##########", CultureInfo.InvariantCulture)}"), ct);
     }
 
     private static async Task<(Guid Id, string Hash)?> FindByKeyAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid actor, string key, CancellationToken ct)

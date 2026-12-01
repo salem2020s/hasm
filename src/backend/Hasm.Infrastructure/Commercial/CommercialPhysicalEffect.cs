@@ -17,6 +17,12 @@ public interface ICommercialPhysicalEffect
     /// and write nothing; an exception propagates and aborts the transaction (fail closed).
     /// </summary>
     Task<PhysicalEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, Guid approver, CancellationToken ct = default);
+
+    /// <summary>
+    /// The PRE-LOCK phase (S3h, design 4.2 step 5, D-271 (9)): called by the approval of a document with a physical role BEFORE its first audit append, so that every row the effect's stock steps will lock (items, inventory settings, warehouses, branches,
+    /// stock positions) is locked first and the audit stream lock is the last lock of the transaction. It only takes locks (it writes nothing) and the later steps re-take them re-entrantly. The default takes none (an effect with no stock rows).
+    /// </summary>
+    Task PreLockAsync(CompanyAuditedWork work, CommercialDocumentView document, CancellationToken ct = default) => Task.CompletedTask;
 }
 
 /// <summary>The outcome of one physical effect: success with the deterministic event key (<see cref="PhysicalEventKey"/>) it wrote under, or a stable refusal code.</summary>

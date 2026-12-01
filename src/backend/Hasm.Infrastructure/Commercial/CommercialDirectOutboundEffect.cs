@@ -6,6 +6,9 @@ using Hasm.Infrastructure.Inventory;
 using Hasm.Infrastructure.Ledger;
 using Npgsql;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
+using BR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Branch;
+using INVS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.InventorySettings;
+using PO = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostPosition;
 using IT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item;
 using PE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEvent;
 using PEL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEventLine;
@@ -60,6 +63,31 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
 
     /// <summary>The answer for a document of the type but of the OTHER mode. S3c: no effect (a separate-mode invoice moves nothing). The delivery effect overrides it to refuse (S3d, D-272 (6)).</summary>
     protected virtual PhysicalEffectResult OtherModeResult(CommercialDocumentView document) => PhysicalEffectResult.None;
+
+    /// <summary>
+    /// The pre-lock phase (S3h, D-271 (9)): items, the inventory settings row, the warehouses and their branches <c>FOR SHARE</c> (id order), then the EXISTING cost positions of the (warehouse, item) pairs <c>FOR UPDATE</c> in the costing engine's
+    /// order (warehouse, item); a missing position is created by the engine at its first entry. Nothing is written. A document of the other mode takes no stock step, so it takes no lock.
+    /// </summary>
+    public async Task PreLockAsync(CompanyAuditedWork work, CommercialDocumentView document, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        ArgumentNullException.ThrowIfNull(document);
+        if (document.DocType != DocType || document.Mode != mode) return;
+        var itemIds = document.Lines.Select(l => l.ItemId).Distinct().Order().ToArray();
+        var warehouseIds = document.Lines.Where(l => l.WarehouseId is not null).Select(l => l.WarehouseId!.Value).Distinct().Order().ToArray();
+        async Task Run(string sql, params (string, object)[] ps)
+        {
+            await using var q = new NpgsqlCommand(sql, work.Connection, work.Transaction);
+            foreach (var (n, v) in ps) q.Parameters.AddWithValue(n, v);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) { }
+        }
+        await Run($"SELECT 1 FROM {IT.Table} WHERE {IT.Id} = ANY(@ids) ORDER BY {IT.Id} FOR SHARE", ("ids", itemIds));
+        await Run($"SELECT 1 FROM {INVS.Table} FOR SHARE");
+        await Run($"SELECT 1 FROM {WH.Table} WHERE {WH.Id} = ANY(@ids) ORDER BY {WH.Id} FOR SHARE", ("ids", warehouseIds));
+        await Run($"SELECT 1 FROM {BR.Table} WHERE {BR.Id} IN (SELECT {WH.BranchId} FROM {WH.Table} WHERE {WH.Id} = ANY(@ids)) ORDER BY {BR.Id} FOR SHARE", ("ids", warehouseIds));
+        await Run($"SELECT 1 FROM {PO.Table} WHERE {PO.WarehouseId} = ANY(@w) AND {PO.ItemId} = ANY(@i) ORDER BY {PO.WarehouseId}, {PO.ItemId} FOR UPDATE", ("w", warehouseIds), ("i", itemIds));
+    }
 
     public async Task<PhysicalEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, Guid approver, CancellationToken ct = default)
     {
