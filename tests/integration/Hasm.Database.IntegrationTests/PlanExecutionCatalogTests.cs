@@ -90,6 +90,7 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
         $"constraint {CompanySchema.PurchaseDocumentLine.Table}.{CompanySchema.PurchaseDocumentLine.CkValues}",   // company 0046 (3.15-S1): a BETWEEN range, re-printed after a restore
         $"constraint {CompanySchema.CompanyFlowAnchor.Table}.{CompanySchema.CompanyFlowAnchor.CkFlow}",   // company 0048 (G7): the IN list of the two flows, re-printed after a restore
         $"constraint {CompanySchema.CompanyFlowModePolicy.Table}.{CompanySchema.CompanyFlowModePolicy.CkValues}",   // company 0048 (G7): BETWEEN ranges and a regex, re-printed after a restore
+        $"constraint {CompanySchema.CommercialAccountingVersion.Table}.{CompanySchema.CommercialAccountingVersion.CkValues}",   // company 0049 (S4a): a BETWEEN range and a regex, re-printed after a restore
     ];
 
     [PostgresRoleFact]
