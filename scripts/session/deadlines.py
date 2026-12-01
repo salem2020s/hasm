@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Session shutdown deadlines (docs/SESSION-ROTATION.md section 2).
+"""Session shutdown deadlines (docs/SESSION-ROTATION.md section 3).
 
 Absolute, timezone-aware deadlines derived ONCE from the lock acquisition instant and stored in LOCK.json.
 Rule: local time (Europe/Vienna) of acquisition < 20:45 -> cutoff day is that local calendar day;

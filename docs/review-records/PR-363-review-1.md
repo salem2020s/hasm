@@ -32,5 +32,25 @@
 * **NOT VERIFIED:** behaviour against the real origin and the live lock (forbidden); the `ready` path end to end (needs a real main and handover); hosted CI status of the head SHA (not queried); behaviour on Windows/Git Bash Python.
 * **Verdict:** request changes. There are no Critical or High findings, but M1 and M2 must be fixed under the per-task rule (every Medium fixed). Lows should be fixed or recorded.
 
-## Author response (lead)
-M1 fixed (seeded 2020 deadlines, far-past acquired_at, recover test); M2 fixed (block carries deadlines). L1 fixed (__pycache__ untracked + ignored); L2 fixed (unset at start, tested); L3 fixed (malformed -> exit 9, tested); L4 fixed (restore only from ACTIVE/DRAINING, tested); L5 fixed (deadlines prints derived values); L6 fixed (usage). L7 recorded: needs system tzdata (fails safe, no work starts). Follow-up: no CI job runs scripts/session/tests (verification.yml is protected; needs owner instruction).
+## Re-review of 20345ee6
+
+* **Head SHA reviewed:** 20345ee6d1d903552d0903e86622e98ff40db85b
+* **Reviewer context:** separate agent (Claude, Opus model family, claude-opus-5-5), independent of the author's context. Prompt summary: "Independent re-review of PR 363 at 20345ee6: full diff vs origin/main; verify every finding of review 1 (2 Medium, 7 Low) is really fixed, including by mutation (acquire always recomputes, legacy derived from now, block carry dropped, unset dropped: the tests must fail); look for new problems or weakened lock safeguards. Read-only; session-lock.sh only against local throwaway bare repos."
+* **Scope read:** the full `git diff origin/main...origin/claude/quirky-thompson-ft4dp5` (8 files: .gitignore, docs/SESSION-ROTATION.md, docs/SESSION-ROTATION-PROMPT.md, docs/review-records/PR-363-review-1.md, scripts/session/deadlines.py, session-lock.sh, tests/test_deadlines.py, tests/test_lock_deadlines.sh) plus the whole session-lock.sh at the head. No protected file is touched.
+* **Checks run** (extracted head in the scratchpad, local throwaway bare origins only):
+  * `python3 scripts/session/tests/test_deadlines.py`: 10 tests OK. `bash scripts/session/tests/test_lock_deadlines.sh`: passed.
+  * Mutations against test_lock_deadlines.sh: acquire always recomputes, CAUGHT. Restore from any same-owner state (including HANDOVER_READY), CAUGHT. Legacy derived from now(), CAUGHT (the 2020-03-10 case). No legacy derivation at all, CAUGHT. Block drops the carry, CAUGHT. The `unset NEW_DEADLINES PREV_JSON` line dropped, CAUGHT. `deadlines` made fail-open (`|| true`), CAUGHT. Recover restores the old deadlines, CAUGHT. mk ignores ST_DEADLINES, CAUGHT. Dropping the post-acquire `unset` SURVIVES, but it is harmless because the script exits right after.
+  * Probes: `deadlines` prints the phase and the derived or stored `deadlines` object (L5). A non-owner gets NOT_OWNER, exit 6. The usage text lists `deadlines` (L6). The .pyc is no longer tracked, and `__pycache__/` and `*.pyc` are ignored (L1).
+* **Status of the review 1 findings:** M1 fixed (the restore and legacy tests now use values a fresh compute cannot produce, and a recover case was added; all mutations are caught). M2 fixed (block carries the deadlines, and the doc is now accurate). L1 through L6 fixed. L7 recorded (tzdata dependency, fails closed; no CI job runs scripts/session/tests, and verification.yml is protected, so the follow-up needs an owner instruction).
+* **Safeguards:** the CAS push, the owner checks, WAIT/BLOCKED/LOST_RACE, the recover evidence and thresholds, and the ready attest/verification are unchanged. The only new top-level work (legacy derivation) fails closed under `set -e`.
+* **New findings:**
+  * **Low N1: Markdown rendering.** In docs/SESSION-ROTATION.md, the "Deadline calculation" paragraph follows the section 3 table with no blank line, so GFM renders it as an extra one-cell table row. Add a blank line before it.
+  * **Low N2: a wrong section reference.** The deadlines.py docstring cites "docs/SESSION-ROTATION.md section 2", but the rule is in section 3 (the timeline).
+  * **Low N3: malformed stored deadlines are never repaired.** A malformed dict (for example `{"drain_utc":"garbage"}`) is carried by heartbeat/drain/block and restored on a same-owner re-acquire, so `deadlines` keeps exiting 9 until a recover or a HANDOVER_READY acquire. This fails closed (the session reports), so it is acceptable. Optionally validate in mk or acquire.
+  * **Low N4 (informational): one Python test is not meaningful.** In test_deadlines.py, `test_stored_deadlines_not_recomputed_after_restart` still only proves a JSON round-trip. The real restore guarantee is now covered by test_lock_deadlines.sh.
+* **Critical/High open:** none. **Medium open:** none.
+* **NOT VERIFIED:** the real origin and the live lock (forbidden); `ready` end to end; hosted CI on 20345ee6 (not queried; scripts/session tests are not in any workflow); Windows/Git Bash.
+* **Verdict:** approve. Every finding of review 1 is fixed or recorded, and the four new findings are Low (N1 and N2 are trivial doc fixes, recommended but not blocking).
+
+## Author response to the re-review
+N1 (blank line before the paragraph) and N2 (docstring section number) fixed; N3 fails closed (kept); N4 covered by the shell test. Hosted CI is repeated on the final head.
