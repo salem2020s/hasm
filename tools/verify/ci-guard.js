@@ -113,6 +113,64 @@ function gateSteps(block, jobName, want, N, F) {
   }
   for (const [m] of want) if (!used.has(m)) F(`job ${jobName}: the gate step "${m}" is missing`);
 }
+// ---- GOLDEN TEMPLATE of the two guarded jobs (PR 351 review 2: a positional guard is the wrong tool, valid YAML defeats line and column checks) ----
+// The text of the jobs pg-shard and postgres-integration must equal tools/verify/golden/backend-pg-jobs.tpl byte for byte (after LF normalisation and trimming trailing blank lines).
+// Only two regions are variable and individually validated: the lines of the registry block (checked by the registry rules: counts only rise, no duplicates) and the test count in the
+// title of the registry carrier step (it must equal the registry total). Environment, services, keys, order, indentation, run lines and action refs are all fixed by the template, so
+// no env, services, $GITHUB_ENV or $GITHUB_PATH write, explicit key, wrong indentation or key placed after `steps:` can be added without editing the (protected) template.
+const GOLDEN_FILE = "tools/verify/golden/backend-pg-jobs.tpl";
+const GOLDEN_JOBS = ["pg-shard", "postgres-integration"];
+const lfLines = t => t.replace(/\r\n/g, "\n").split("\n");
+/** Exact lines of job <id> (header included) up to the next job or top-level key, trailing blank lines trimmed; null when absent or not unique. */
+function rawJob(text, id) {
+  const lines = lfLines(text); const at = lines.map((l, i) => (l === `  ${id}:` ? i : -1)).filter(i => i >= 0);
+  if (at.length !== 1) return null;
+  let end = lines.length;
+  for (let i = at[0] + 1; i < lines.length; i++) if ((lines[i].trim() && /^\S/.test(lines[i])) || /^  [A-Za-z0-9_-]+\s*:\s*$/.test(lines[i])) { end = i; break; }
+  const out = lines.slice(at[0], end); while (out.length && !out[out.length - 1].trim()) out.pop();
+  return out;
+}
+/** Replaces the two variable regions by placeholders; returns {text, registryLines, count}. A job without them is returned unchanged (and then differs from the template). */
+function templateOf(jobLines) {
+  const out = []; let registry = null, count = null;
+  for (let i = 0; i < jobLines.length; i++) {
+    const l = jobLines[i];
+    const m = /^( +(?:- )?name: Registry of the expected PostgreSQL test counts \()(\d+)( tests, checked per class by the gates above\))$/.exec(l);
+    if (m) { count = Number(m[2]); out.push(m[1] + "{{COUNT}}" + m[3]); continue; }
+    out.push(l);
+    if (l === "            EXPECTED = {" && registry === null) {
+      const j = jobLines.indexOf("            }", i + 1); if (j < 0) return null;
+      registry = jobLines.slice(i + 1, j);
+      if (registry.some(x => x.trim() && x.search(/\S/) < 14)) return null;     // every line must stay inside the block scalar
+      out.push("{{REGISTRY}}"); i = j - 1;
+    }
+  }
+  return { text: out.join("\n"), registryLines: registry, count };
+}
+/** The template text of a workflow (the two jobs, sections separated by `#### <id>`), or null. Used to create and to check the golden file. */
+function pgJobsTemplate(workflowText) {
+  const parts = [];
+  for (const id of GOLDEN_JOBS) { const j = rawJob(workflowText, id); if (!j) return null; const t = templateOf(j); if (!t) return null; parts.push(`#### ${id}\n${t.text}`); }
+  return parts.join("\n") + "\n";
+}
+function goldenFindings(root, workflowText, registryMap) {
+  const out = []; const F = m => out.push(`${BACKEND_WF}: ${m}`);
+  const gp = path.join(root, GOLDEN_FILE);
+  if (!fs.existsSync(gp)) { F(`the golden template ${GOLDEN_FILE} is missing`); return out; }
+  const golden = fs.readFileSync(gp, "utf8").replace(/\r\n/g, "\n");
+  const sections = {}; let cur = null;
+  for (const l of golden.replace(/\n$/, "").split("\n")) { const h = /^#### (\S+)$/.exec(l); if (h) { cur = h[1]; sections[cur] = []; } else if (cur) sections[cur].push(l); }
+  for (const id of GOLDEN_JOBS) {
+    const j = rawJob(workflowText, id); if (!j) { F(`job ${id} is missing or not unique`); continue; }
+    const t = templateOf(j); if (!t) { F(`job ${id}: its text could not be normalised against the golden template (registry block outside the scalar)`); continue; }
+    if (!sections[id] || t.text !== sections[id].join("\n")) {
+      const a = t.text.split("\n"), b = (sections[id] || []).join("\n").split("\n"); let k = 0; while (k < a.length && a[k] === b[k]) k++;
+      F(`job ${id} differs from the golden template ${GOLDEN_FILE} (first difference at job line ${k + 1}: ${JSON.stringify(String(a[k]).slice(0, 80))} against ${JSON.stringify(String(b[k]).slice(0, 80))})`);
+    }
+    if (id === "postgres-integration" && t.count !== null && registryMap) { const sum = Object.values(registryMap).reduce((x, y) => x + y, 0); if (t.count !== sum) F(`the registry carrier title says ${t.count} tests, the registry totals ${sum}`); }
+  }
+  return out;
+}
 /** Record-only reuse (record-reuse.js) inside the shard jobs: only when a job references it. The reuse step is canonical, unique and right after a plain checkout (no `with:`: no ref, repository or path); every later step carries exactly the canonical condition (so a wrong decision can only skip work, never a gate that runs before it); nothing else writes the step output; no attestation artifact exists (the evidence is recomputed from git objects, D-315); the job may read actions metadata. */
 function reuseRules(block, name, isAgg, F) {
   const text = block.join("\n"); if (!/record-reuse|steps\.reuse/.test(text)) return;
@@ -224,7 +282,8 @@ function shardStructure(root, text) {
   const gates = (b, name, want) => gateSteps(b, name, want, N, F);
   gates(shard, "pg-shard", [["check-shard", canon("check-shard", N)], ...(sj.includes("record-reuse") ? [["record-reuse.js", CANON_REUSE]] : [])]);
   reuseRules(shard, "pg-shard", false, F);
-  for (const l of lines) { const m = /^([^\s#][^:]*):/.exec(l); if (m && !TOP_KEYS.includes(m[1].trim())) F(`the top-level key ${m[1].trim()} is not allowed in a workflow with the sharded suite (no workflow-level env or defaults)`); }
+  for (const l of lines) if (/^\S/.test(l) && !new RegExp(`^(?:${TOP_KEYS.join("|")}):`).test(l)) F(`the top-level line "${l.slice(0, 30)}" is not allowed in a workflow with the sharded suite (only ${TOP_KEYS.join(", ")}; no workflow-level env, defaults or explicit keys)`);
+  out.push(...goldenFindings(root, lfLines(text).join("\n"), parseRegistry(text) ? parseRegistry(text).map : null));
   envRules(shard, "pg-shard", F);
   const jobIf = (b, want, name) => { const ifs = b.filter(l => /^    if\s*:/.test(l)); if (name === "postgres-integration" ? ifs.length !== 1 || ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want : ifs.length > 1 || (ifs.length && ifs[0].replace(/^    if\s*:\s*/, "").trim() !== want)) F(`job ${name}: its job-level if must be exactly ${want}`); if (b.some(l => /^\s{6,}(?:-\s+)?if\s*:/.test(l) && l.replace(/^\s*(?:-\s+)?if\s*:\s*/, "").trim() !== REUSE_IF)) F(`job ${name}: step-level if conditions are not allowed (only the canonical reuse condition)`); };
   jobIf(shard, IF_SHARD, "pg-shard");
@@ -328,7 +387,7 @@ function run(root, base, env = process.env) {
   return findings;
 }
 
-module.exports = { run, parseRegistry, jobNames, stripComment, pathFilters };
+module.exports = { pgJobsTemplate, GOLDEN_FILE, run, parseRegistry, jobNames, stripComment, pathFilters };
 
 if (require.main === module) {
   const a = process.argv.slice(2); const get = k => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : null; };
