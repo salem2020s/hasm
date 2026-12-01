@@ -126,27 +126,19 @@ Metrics use the definitions of section 1: (1) elapsed time, PR push to the last 
 | Runner minutes of Backend per head (`backend-build-test` 2.2 + `postgres-integration` 27.0) | about 29.5 |
 | Record-only head (37 of 100 Backend PR runs) | the full Backend run again, about 29.5 runner minutes and about 28 min before the exact-head gate can pass |
 
-### 12.2 After: measured first hosted run and the rebalancing (honest figures)
+### 12.2 After B2: MEASURED hosted runs (B2 merged as `a26dc3b4`, PR 345)
 
-First hosted run of the sharded workflow (PR 345, head `f811961b`, run 46622093624, count-based split 595/539/539/538 tests; every shard's tests PASSED, then each shard failed at the `check-shard` step because the summary directory did not exist (fixed, D-315)):
+All values come from `gh api repos/salem2020s/hasm/actions/runs/<id>/jobs` and the lead's notes. "Before" is the baseline of sections 2 and 4: Backend PR run median about 28 min and about 29.5 runner minutes, single samples at 1968 tests. After: 2155 to 2159 tests.
 
-| Job | Test step | Job duration |
-|---|---|---|
-| `pg-shard (1)` | 9 m 12 s | 11.1 min |
-| `pg-shard (2)` | 6 m 33 s | 8.5 min |
-| `pg-shard (3)` | 16 m 19 s | 18.8 min |
-| `pg-shard (4)` | 13 m 24 s | 15.7 min |
-| `backend-build-test` | n/a | 3.2 min |
+| Run (head) | Split | Shard jobs (min:s) | Spread | `backend-build-test` | Aggregator | Backend wall-clock | Runner minutes |
+|---|---|---|---|---|---|---|---|
+| `f811961b` (first sharded run, red at `check-shard`, fixed) | count-based, 595/539/539/538 tests | 11.1, 8.5, 18.8, 15.7 min (tests 9:12, 6:33, 16:19, 13:24) | 2.5x | 3.2 min | n/a | about 19.0 min | about 57 |
+| `6aedd296` | local duration weights | 15:43, 10:25, 10:08, 14:51 | 1.55x | 3:46 | 1:35 | about 18.3 min | about 57 |
+| `dd273e09` (PR 345 final) | same weights, two new classes unweighted | 16:01, 9:39, 12:38, 9:33 | 1.7x | n/a | n/a | not recorded | not recorded |
 
-Measured: wall-clock about 19.0 min (first job start to the aggregator end), runner minutes of the four shards about 54.1 (plus 3.2 for `backend-build-test`, about 57 for the Backend workflow against about 29.5 before). The count-based split is 2.5x imbalanced (slowest 16.3 min of tests against 6.6): the time per test differs by more than an order of magnitude between classes. So B2 on a count split trades about 1.9x more runner minutes for a wall-clock of about 19 min instead of about 28 (the 28 min baseline is a single sample at 1968 tests; the registry is now 2155 tests, so the true "before" today is higher, NOT MEASURED).
+Plain reading: B2 trades about 2x the runner minutes (about 57 against about 29.5) for about 35% less wall-clock (about 18 min against about 28 min), and the shards are still unbalanced. The aggregator costs about 1.6 min (it builds the integration assembly for the discovery). B2 does NOT reduce minutes. Minutes are reduced by A1 (record-only heads reuse the heavy result; see D-315), which is not merged yet: A1 after-values are NOT MEASURED.
 
-Rebalancing (D-315): the partition now uses measured per-class durations (`tools/verify/pg-shard-weights.json`, seconds per class from the TRX of one full local run on 2026-12-01; 2155 tests passed there, `SafetyGateTests` excluded). On those weights the previous count-based partition would have had shard sums 1389/1526/2151/1871 s (1.55x), the weighted partition 1734/1735/1734/1734 s. The local sums do not reproduce the 2.5x of the hosted run, so the real gain is NOT MEASURED until the next hosted runs; the table below is to be filled from `gh api repos/salem2020s/hasm/actions/runs/<id>/jobs`.
-
-| Metric | Before (single sample, 1968 tests) | B2 count-based (measured, red at check-shard) | B2 weighted | A1 record-only head |
-|---|---|---|---|---|
-| Backend wall-clock | 28.0 min median | about 19.0 min | NOT MEASURED | NOT MEASURED |
-| Backend runner minutes | about 29.5 | about 57 | NOT MEASURED | NOT MEASURED |
-| Shard test-step spread (slowest / fastest) | n/a | 2.5x | NOT MEASURED | n/a |
+Balance: the local per-class durations did not predict the hosted times (equal local sums of 1734 s ran 828 s and 510 s on hosted, and the classes of a shard do not scale alike). `tools/verify/pg-shard-weights.json` was therefore recalibrated against the hosted shard times of runs `6aedd296` and `dd273e09` (class weight times the geometric mean of the per-shard correction factors; the two new classes get the factor of their shard). That is a heuristic from four shard totals per run: the next hosted run decides, NOT MEASURED. The per-class hosted TRX files exist as artifacts `shardres-N-attempt-A` (`shard-N.trx`); they could not be downloaded from the agent environment (blob host not reachable). A refresh from them gives real per-class seconds and should replace the heuristic; the target is a spread within 1.3x.
 
 ### 12.3 Unchanged controls
 
