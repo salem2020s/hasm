@@ -112,3 +112,34 @@ Reducing the `main` push suites is a later step and only with demonstrated equiv
 * Job-level distributions for anything except Backend (2 runs) and one sample each for the other workflows; failure causes (job logs were not read); test-level parallelism inside the PostgreSQL job.
 * Classification by changed files (heuristic from branch and title); Backend PR runs of PRs whose runs predate 2026-11-23 (outside the 100-run window).
 * Repository plan, owner type, rulesets, branch protection, required-status settings, merge queue availability, whether branches must be up to date.
+
+## 12. B2 (four PostgreSQL shards), A1 (record-only reuse) and measurement record (2026-12-01, D-315)
+
+Metrics use the definitions of section 1: (1) elapsed time, PR push to the last required Backend check green and workflow wall-clock; (2) runner minutes, the sum of all job durations of all runs the push starts.
+
+### 12.1 Before (from sections 2, 4, 7, single job samples; main at `3a0b5a3`)
+
+| Metric | Before |
+|---|---|
+| Backend PR run wall-clock, median of 56 successes | 28.0 min |
+| `postgres-integration` job | 27.0 min (test step 25.3 min; setup about 1.7 min) |
+| Runner minutes of Backend per head (`backend-build-test` 2.2 + `postgres-integration` 27.0) | about 29.5 |
+| Record-only head (37 of 100 Backend PR runs) | the full Backend run again, about 29.5 runner minutes and about 28 min before the exact-head gate can pass |
+
+### 12.2 After (design estimate, NOT MEASURED)
+
+B2 with N=4: wall-clock about 10 to 12 min (setup 1.7 + test about 6.3 x 1.15 + aggregator about 2.5 including the discovery build); runner minutes about 34 to 36 (each shard repeats the setup, the aggregator builds the test project once). A1 on a record-only head: the heavy Backend jobs end after about 1 min each (identity tree plus API lookup), about 2 runner minutes instead of 29.5. These are estimates. They become measurements only from at least 10 consecutive PR runs and 10 `main` push runs on the merged workflow, recorded here with medians, p90 and per-shard durations. Until then the value of every cell below is NOT MEASURED.
+
+| Metric | After B2 | After A1 (record-only head) |
+|---|---|---|
+| Backend wall-clock median | NOT MEASURED | NOT MEASURED |
+| Backend runner minutes median | NOT MEASURED | NOT MEASURED |
+| Per-shard durations (tune the greedy weights, N) | NOT MEASURED | n/a |
+
+### 12.3 Unchanged controls
+
+Required check names (`postgres-integration`, `backend-build-test`) and `required-checks.json`; the exact-count registry (aggregated over the four shards: every class exactly once with its registered count, all Passed, summed total equal to the registry, whole-assembly discovery); the 5433/5432 database safety rules (each shard has its own disposable service container); exact-head `verify-head` for every change that is not eligible for reuse.
+
+### 12.4 Temporary-directory leaks of the other verification tests
+
+See `docs/DECISIONS.md` D-315 and the branch `fix/verify-tests-tmp-leaks`.

@@ -96,13 +96,17 @@ jobs:
       - run: dotnet build src/backend/Hasm.slnx --no-restore --configuration Release
       - run: dotnet test src/backend/Hasm.slnx --no-build --configuration Release
 
-  postgres-integration:
+  pg-shard:
     if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
     # Real PostgreSQL integration tests against an ephemeral service container (destroyed with the job).
     # Nothing here touches production or customer data; see docs/DEVELOPMENT.md.
     runs-on: ubuntu-24.04
-    # 70 min: the suite (1968 tests on main, 1995 with PR 271) measured about 45 min hosted and hit the previous 45 min limit on PR 271; PostgreSQL sharding (docs/CI-OPTIMIZATION-PROPOSAL.md, B2) is the real fix and will lower this again.
-    timeout-minutes: 70
+    # Shard job of the PostgreSQL integration suite (docs/CI-OPTIMIZATION-PROPOSAL.md section 4, D-315): four shards, each with its OWN disposable service container; the required check postgres-integration is the aggregator job below.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:16
@@ -179,14 +183,68 @@ jobs:
       - run: dotnet restore src/backend/Hasm.slnx
       - run: dotnet build src/backend/Hasm.slnx --no-restore --configuration Release
 
-      - name: Run PostgreSQL integration tests
+      - name: Run this shard's PostgreSQL integration tests
         run: >
           dotnet test tests/integration/Hasm.Database.IntegrationTests
           --no-build --configuration Release
+          --filter "$(node tools/verify/pg-shard.js filter --shard ${{ matrix.shard }} --of 4)"
           --logger "trx;LogFileName=pg-integration.trx"
           --results-directory "$RUNNER_TEMP/trx"
 
-      - name: Verify all 2155 PostgreSQL tests executed and passed (none skipped)
+      - name: Verify this shard executed exactly its registered classes and counts, all passed
+        run: node tools/verify/pg-shard.js check-shard --shard ${{ matrix.shard }} --of 4 --trx "$RUNNER_TEMP/trx/pg-integration.trx" --out "$RUNNER_TEMP/shardout/summary.json" --run-id ${{ github.run_id }} --attempt ${{ github.run_attempt }} --sha ${{ github.sha }}
+
+      - name: Stage this shard's result files
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/stage"
+          cp "$RUNNER_TEMP/shardout/summary.json" "$RUNNER_TEMP/stage/shard-${{ matrix.shard }}.json"
+          cp "$RUNNER_TEMP/trx/pg-integration.trx" "$RUNNER_TEMP/stage/shard-${{ matrix.shard }}.trx"
+
+      - name: Upload this shard's result files
+        uses: actions/upload-artifact@v4
+        with:
+          name: shardres-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stage
+          if-no-files-found: error
+          retention-days: 7
+
+  # Required check name postgres-integration (unchanged, see .github/required-checks.json): the aggregator of the four shards. It fails unless every shard
+  # succeeded, recomputes class names, counts and outcomes from the raw TRX files of the CURRENT run (never trusting the shard summaries alone) and runs a
+  # whole-assembly discovery so that a test class missing from the registry or outside the shard filters cannot pass silently.
+  postgres-integration:
+    needs: pg-shard
+    if: ${{ always() && vars.HASM_RUNNER_MODE != 'self-hosted' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - run: test "${{ needs.pg-shard.result }}" = "success"
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download the result files of all shards of this attempt
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shardres-*-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/shards
+          merge-multiple: true
+
+      - name: Verify all shards (every registered class exactly once, exact counts, all passed)
+        run: node tools/verify/pg-shard.js verify --dir "$RUNNER_TEMP/shards" --of 4 --run-id ${{ github.run_id }} --attempt ${{ github.run_attempt }} --sha ${{ github.sha }}
+
+      - run: dotnet restore tests/integration/Hasm.Database.IntegrationTests
+      - run: dotnet build tests/integration/Hasm.Database.IntegrationTests --no-restore --configuration Release
+      - name: List every test of the integration assembly
+        run: dotnet test tests/integration/Hasm.Database.IntegrationTests --no-build --configuration Release --list-tests > "$RUNNER_TEMP/tests.list"
+
+      - name: Whole-assembly discovery equals the registry
+        run: node tools/verify/pg-shard.js discover --list "$RUNNER_TEMP/tests.list"
+
+
+      - name: Registry of the expected PostgreSQL test counts (2155 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -405,4 +463,4 @@ jobs:
                 # Phase 3.8D executor slice E1b: the derived epoch content against the real engine (8 scenarios), the T2 column-pin test 4c (one PostgreSQL test and one pure test)
                 "EpochContentEngineOracleTests": 8, "EpochTextColumnPinTests": 2,
             }
-        run: node tools/verify/pg-trx-check.js "$RUNNER_TEMP/trx/pg-integration.trx" .github/workflows/backend.yml
+        run: echo "registry carrier (the gates above read the EXPECTED block of this file)"
