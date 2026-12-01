@@ -37,6 +37,15 @@ jobs:
       - run: dotnet build src/backend/Hasm.slnx --no-restore --configuration Release
       - run: dotnet test src/backend/Hasm.slnx --no-build --configuration Release
 
+  # Placeholder so that the job ids equal those of the hosted twin (backend.yml shards its PostgreSQL suite into job pg-shard; the single disposable self-hosted cluster runs the whole suite, unsharded, in postgres-integration below, verified against the same registry).
+  pg-shard:
+    if: ${{ vars.HASM_RUNNER_MODE == 'self-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 5
+    steps:
+      - run: Write-Host "Self-hosted mode runs the whole PostgreSQL suite unsharded in postgres-integration; nothing to do here."
+        shell: powershell
+
   postgres-integration:
     if: ${{ vars.HASM_RUNNER_MODE == 'self-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     # Real PostgreSQL integration tests against a DISPOSABLE cluster that this job creates in its own temporary folder on a private loopback port and destroys at the end.
