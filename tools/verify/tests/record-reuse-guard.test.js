@@ -269,3 +269,39 @@ test("opt-in: when the base has the sharded suite the head must keep it; the top
   assert.ok(findAll(GOOD, GOLD, { [evil]: "name: E\non: pull_request\njobs:\n  other:\n    name: postgres-integration\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n" }).some(x => /defines a job named like the required check/.test(x)));
   assert.deepStrictEqual(findAll(GOOD, GOLD, { [evil]: "name: E\non: pull_request\njobs:\n  harmless:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n" }).filter(x => /evil/.test(x)), []);
 });
+
+// ---- PR 351 review 4: every job of backend.yml is shaped, backend-build-test keeps its floor, other workflows use plain job ids and names ----
+const REAL = fs.readFileSync(path.join(__dirname, "../../../.github/workflows/backend.yml"), "utf8");
+const REAL_GOLD = guard.pgJobsTemplate(REAL);
+const R = (text, extra) => guard.run(repo(text, REAL_GOLD, extra || {}, REAL), "main", { CI_CHANGE_APPROVED: "1" });
+test("shape of EVERY job: an unknown job key, an odd indentation or an unknown step key anywhere in backend.yml is a finding (a rejected file would leave the check names to another workflow)", () => {
+  assert.deepStrictEqual(R(REAL).filter(x => /backend\.yml/.test(x)), []);
+  const cases = [
+    REAL.replace("    timeout-minutes: 30\n    runs-on: ubuntu-latest\n    steps:", "    timeout-minutes: 30\n    bogus-key: 1\n    runs-on: ubuntu-latest\n    steps:"),
+    REAL.replace("    timeout-minutes: 30\n", "    timeout-minutes: 30\n   odd: 1\n"),
+    REAL.replace("      - uses: actions/checkout@v4\n      - uses: actions/setup-dotnet@v4\n        with:", "      - uses: actions/checkout@v4\n        bogus: x\n      - uses: actions/setup-dotnet@v4\n        with:"),
+    REAL.replace("      - uses: actions/checkout@v4\n      - uses: actions/setup-dotnet@v4\n        with:", "      - bogus: 1\n      - uses: actions/setup-dotnet@v4\n        with:"),
+    REAL.replace("    timeout-minutes: 30\n", "    timeout-minutes: 30\n    container: evil/image\n"),
+  ];
+  for (const t of cases) { assert.notStrictEqual(t, REAL); assert.ok(R(t).some(x => /backend\.yml/.test(x) && /not an allowed|odd indentation|does not start with an allowed|is not an allowed/.test(x)), t.slice(0, 0) + cases.indexOf(t)); }
+});
+test("floor of backend-build-test: the restore, build and test steps must exist unchanged and carry no further keys", () => {
+  const T = "      - run: dotnet test src/backend/Hasm.slnx --no-build --configuration Release";
+  assert.ok(REAL.includes(T));
+  for (const t of [REAL.replace(T, "      - run: echo dotnet test"), REAL.replace(T + "\n", ""), REAL.replace(T, T + "\n        if: ${{ false }}"), REAL.replace(T, T + "\n        continue-on-error: true"), REAL.replace(T, "      - run: dotnet test src/backend/Hasm.slnx --no-build --configuration Debug"), REAL.replace("      - run: dotnet build src/backend/Hasm.slnx --no-restore --configuration Release", "      - run: dotnet build src/backend/Hasm.slnx --no-restore --configuration Release || true")])
+    assert.ok(R(t).some(x => /backend-build-test: the step .* is missing or changed|may not carry further keys|continue-on-error|constant-false|ignores/.test(x)), t.length);
+});
+test("other workflows: expression, quoted, flow-style, folded and four-space job ids and names are findings", () => {
+  const wf = jobs => "name: E\non: pull_request\n" + jobs;
+  const bad = [
+    "jobs:\n  \"postgres-integration\":\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n",
+    "jobs:\n  x:\n    name: ${{ 'postgres-integration' }}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n",
+    "jobs:\n  x:\n    name: ${{ matrix.n }}\n    strategy:\n      matrix:\n        n: [postgres-integration]\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n",
+    "jobs: { postgres-integration: { runs-on: ubuntu-24.04, steps: [ { run: echo } ] } }\n",
+    "jobs:\n  x:\n    name: >-\n      postgres-integration\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n",
+    "jobs:\n    postgres-integration:\n      runs-on: ubuntu-24.04\n      steps:\n        - run: echo\n",
+    "jobs:\n  ? postgres-integration\n  : { runs-on: ubuntu-24.04 }\n",
+  ];
+  for (const j of bad) assert.ok(R(REAL, { ".github/workflows/evil.yml": wf(j) }).some(x => /evil\.yml/.test(x)), j.slice(0, 50));
+  assert.deepStrictEqual(R(REAL, { ".github/workflows/fine.yml": wf("jobs:\n  harmless:\n    name: A plain name (v1.2)\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n") }).filter(x => /fine\.yml/.test(x)), []);
+});

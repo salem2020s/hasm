@@ -130,9 +130,10 @@ function splitJobs(text) {
 }
 /** Problems of the shape of the jobs section: every non-comment line at indent 2 or less must be exactly `  <id>:` with a unique id (no quotes, no space before the colon, no explicit or flow keys). */
 function jobsSectionProblems(jobLines) {
-  const ids = new Set(); const out = [];
+  const ids = new Set(); const out = []; let first = true;
   for (const l of jobLines) {
     if (!l.trim() || /^\s*#/.test(l)) continue;
+    if (first) { first = false; if (l.search(/\S/) !== 2) out.push(`the jobs section must be indented by exactly 2 spaces: ${JSON.stringify(l.slice(0, 40))}`); }
     if (l.search(/\S/) > 2) continue;
     const m = /^  ([A-Za-z0-9_-]+):$/.exec(l);
     if (!m) { out.push(`an unusual line in the jobs section (a job key must be exactly "  <id>:"): ${JSON.stringify(l.slice(0, 50))}`); continue; }
@@ -187,6 +188,7 @@ function goldenFindings(root, workflowText, registryMap) {
   const sj0 = splitJobs(workflowText);
   if (!sj0) { F("the workflow must have exactly one top-level `jobs:` line"); return out; }
   jobsSectionProblems(sj0.jobs).forEach(F);
+  allJobsShape(workflowText).forEach(F);
   const sections = {}; let cur = null;
   for (const l of golden.replace(/\n$/, "").split("\n")) { const h = /^#### (\S+)$/.exec(l); if (h) { cur = h[1]; sections[cur] = []; } else if (cur) sections[cur].push(l); }
   if (!sections.top || topText(sj0.top) !== sections.top.join("\n")) F(`the top-level block (name, on, permissions, concurrency) differs from the golden template ${GOLDEN_FILE}`);
@@ -286,6 +288,38 @@ function envRules(block, name, F) {
       }
     }
   }
+}
+/** Shape rules for EVERY job of backend.yml (PR 351 review 4: one malformed line in any job makes GitHub reject the whole file, so no Backend check runs exist while another workflow can produce the names): even indentation, job keys and step keys from the allowlists, and the unconditional restore, build and test steps of backend-build-test. */
+function allJobsShape(text) {
+  const out = []; const sj = splitJobs(text); if (!sj) return out;
+  const jobLines = sj.jobs; const ids = jobLines.map((l, i) => (/^  [A-Za-z0-9_-]+:$/.test(l) ? i : -1)).filter(i => i >= 0);
+  ids.forEach((at, k) => {
+    const id = jobLines[at].trim().slice(0, -1); const block = jobLines.slice(at, k + 1 < ids.length ? ids[k + 1] : jobLines.length);
+    let inSteps = false;
+    for (const { ind, t } of structLines(block.slice(1))) {
+      if (ind === 4) inSteps = /^steps\s*:\s*$/.test(t);
+      if (ind % 2 !== 0) { out.push(`job ${id}: an odd indentation (${ind}) is not allowed: ${t.slice(0, 50)}`); continue; }
+      if (ind === 4) { const m = /^([A-Za-z0-9_-]+)\s*:/.exec(t); if (!m || !JOB_KEYS.includes(m[1])) out.push(`job ${id}: the job line "${t.slice(0, 40)}" is not an allowed job key`); }
+      if (inSteps && ind === 6 && t.startsWith("- ")) { const m = /^- ([A-Za-z0-9_-]+)\s*:/.exec(t); if (!m || !STEP_KEYS.includes(m[1])) out.push(`job ${id}: the step line "${t.slice(0, 40)}" does not start with an allowed step key`); }
+      if (inSteps && ind === 8) { const m = /^([A-Za-z0-9_-]+)\s*:/.exec(t); if (!m || !STEP_KEYS.includes(m[1])) out.push(`job ${id}: the step line "${t.slice(0, 40)}" is not an allowed step key`); }
+    }
+    if (id === "backend-build-test") {
+      for (const want of ["      - run: dotnet restore src/backend/Hasm.slnx", "      - run: dotnet build src/backend/Hasm.slnx --no-restore --configuration Release", "      - run: dotnet test src/backend/Hasm.slnx --no-build --configuration Release"]) {
+        const i = block.indexOf(want);
+        if (i < 0) out.push(`job backend-build-test: the step ${JSON.stringify(want.trim())} is missing or changed`);
+        else if (block.slice(i + 1).find(l => l.trim() && !/^\s*#/.test(l)) && /^ {8}\S/.test(block.slice(i + 1).find(l => l.trim() && !/^\s*#/.test(l)))) out.push(`job backend-build-test: the step ${JSON.stringify(want.trim())} may not carry further keys (a condition, env or shell)`);
+      }
+    }
+  });
+  return out;
+}
+/** Plain job ids and plain job names in every workflow file: no expressions, quotes, flow style or odd keys that could make a job pass for a required check or hide a line. */
+function workflowNameFindings(text, rel) {
+  const out = []; const sj = splitJobs(text);
+  if (!sj) { if (/^jobs\s*:/m.test(text)) out.push(`${rel}: the \`jobs:\` line must stand alone (no flow style)`); return out; }
+  jobsSectionProblems(sj.jobs).forEach(m => out.push(`${rel}: ${m}`));
+  for (const l of sj.jobs) { const m = /^    name\s*:\s*(.*)$/.exec(l); if (m && !/^[A-Za-z0-9][A-Za-z0-9 ._()\/-]*$/.test(m[1].trim())) out.push(`${rel}: an unusual job name ${JSON.stringify(m[1].slice(0, 40))} (only plain text is allowed)`); }
+  return out;
 }
 /** Strict structure of the sharded suite whenever pg-shard.js is referenced by backend.yml. Findings only; every rule is additive (nothing here relaxes another guard rule). */
 function shardStructure(root, text) {
@@ -397,6 +431,7 @@ function run(root, base, env = process.env) {
     const rel = `.github/workflows/${f}`; const text = fs.readFileSync(path.join(wfDir, f), "utf8");
     const old = showBase(root, base, rel) || "";
     for (const [re, label] of WEAKENERS) if (occurrences(stripSanctioned(text, rel), re) > occurrences(stripSanctioned(old, rel), re)) findings.push(`${rel}: added ${label}`);
+    findings.push(...workflowNameFindings(text, rel));
     if (rel === BACKEND_WF) {
       findings.push(...shardStructure(root, text));
       // the strict structure is opt-in by its own text: once the BASE has the sharded suite the head must have it (otherwise removing pg-shard.js and the pg-shard job would skip every rule)
