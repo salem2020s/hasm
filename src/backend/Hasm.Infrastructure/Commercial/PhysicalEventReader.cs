@@ -31,17 +31,28 @@ internal static class PhysicalEventReader
     /// <summary>Whether the document has any physical event (the service mirror of the 0044 guard: a document with an event can never be cancelled or changed, I-HasEffects).</summary>
     internal static async Task<bool> HasEventAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct)
     {
+        // the same old-schema tolerance as the other readers (PR 336 review L-3): a database below migration 0044 has no physical event table, so no document has an event
+        if (!await ColumnExistsAsync(work.Connection, work.Transaction, PE.Table, PE.DocumentId, ct)) return false;
         await using var q = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {PE.Table} WHERE {PE.DocumentId} = @d)", work.Connection, work.Transaction);
         q.Parameters.AddWithValue("d", documentId);
         return (bool)(await q.ExecuteScalarAsync(ct))!;
     }
 
-    /// <summary>Whether a column exists (the old-schema compatibility paths: a database below the migration that adds it).</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> KnownColumns = new();
+
+    /// <summary>
+    /// Whether a column exists (the old-schema compatibility paths: a database below the migration that adds it). Only a POSITIVE answer is remembered, per server, database, schema, table and column (a column is never dropped by a migration, the loader
+    /// refuses DROP), so the hot paths (every approval, every generic stock reversal, every link) pay the catalog query once per database; a negative answer is asked again, so a database migrated later is seen at once (PR 336 review L-3).
+    /// </summary>
     internal static async Task<bool> ColumnExistsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, string table, string column, CancellationToken ct)
     {
+        var key = $"{conn.Host}:{conn.Port}/{conn.Database}/{table}.{column}";
+        if (KnownColumns.ContainsKey(key)) return true;
         await using var q = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = @t AND column_name = @c)", conn, tx);
         q.Parameters.AddWithValue("t", table); q.Parameters.AddWithValue("c", column);
-        return (bool)(await q.ExecuteScalarAsync(ct))!;
+        var found = (bool)(await q.ExecuteScalarAsync(ct))!;
+        if (found) KnownColumns[key] = true;
+        return found;
     }
 
     /// <summary>Whether the stock document is the stock document of a physical event of a commercial document (I8, F-1: such a stock document is reversed only through its commercial document, never by the generic stock reversal).</summary>

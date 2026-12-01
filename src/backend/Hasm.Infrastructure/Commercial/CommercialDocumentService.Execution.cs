@@ -74,7 +74,7 @@ public sealed partial class CommercialDocumentService
                 while (await r.ReadAsync(ct)) lineIds.Add(r.GetGuid(0));
             }
             await DocumentLinkService.LockLinesAsync(work, lineIds, ct);   // step 4
-            await ValidateSourcesAsync(work, cur.DocType, cur.BranchId, cur.PartyId, cur.Currency, cur.Mode, ToTargets(cur.Lines), ct);
+            await ValidateSourcesAsync(work, cur.DocType, (PhysicalRole)facts.Role, cur.BranchId, cur.PartyId, cur.Currency, cur.Mode, ToTargets(cur.Lines), ct);
         }
         if (physical?.EffectOf(cur.DocType) is { } effect) await effect.PreLockAsync(work, cur, ct);   // step 5
         return facts.HasSources;

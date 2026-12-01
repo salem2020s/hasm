@@ -57,6 +57,8 @@ public enum PhysicalRole : short { None = 0, ExecutesInDirectMode = 1, ExecutesA
 
 public static class PhysicalRoles
 {
+    /// <summary>M2: a document of an always-executing role (delivery, goods receipt) is separate mode only.</summary>
+    public static bool IsModeAllowed(PhysicalRole role, CommercialMode mode) => role != PhysicalRole.ExecutesAlways || mode == CommercialMode.Separate;
     /// <summary>Executing document: role 2, or role 1 in direct mode (the same definition as the PostgreSQL guards).</summary>
     public static bool IsExecuting(PhysicalRole role, CommercialMode mode) => role == PhysicalRole.ExecutesAlways || (role == PhysicalRole.ExecutesInDirectMode && mode == CommercialMode.Direct);
 }
