@@ -77,6 +77,10 @@ public sealed partial class CommercialDocumentService
             await ValidateSourcesAsync(work, cur.DocType, (PhysicalRole)facts.Role, cur.BranchId, cur.PartyId, cur.Currency, cur.Mode, ToTargets(cur.Lines), ct);
         }
         if (physical?.EffectOf(cur.DocType) is { } effect) await effect.PreLockAsync(work, cur, ct);   // step 5
+        // 3.13 G7 (D-317): a first-movement document (role 1 or 2) whose type has a FLOW takes the anchor of that flow FOR SHARE here, through the ONE lock function, after the pre-lock phase and BEFORE PlanAsync and the first audit append
+        // (the anchor is never requested after the audit advisory lock: FlowAnchorLock refuses it). A type without a flow row (every production type today) takes nothing: behaviour unchanged. G7b judges the mode at commit.
+        if (facts.Role is 1 or 2 && await FlowMode.FlowAnchorLock.FlowOfTypeAsync(work.Connection, work.Transaction, cur.DocType, ct) is { } flow)
+            await FlowMode.FlowAnchorLock.LockAsync(work, flow, FlowMode.FlowAnchorMode.Share, ct);
         return facts.HasSources;
     }
 

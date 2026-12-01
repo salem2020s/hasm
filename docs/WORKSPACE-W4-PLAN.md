@@ -33,8 +33,8 @@ What the approved requirements do NOT define: the number, steps and wording of t
 ## 3. Slice breakdown
 All slices are frontend only, no backend change, no migration, no new preference key.
 
-### W4-S0 (gate, not code): stability and content-review prerequisites
-Scope: W3-S3 and W3-S4 merged (they currently await the A29 content review per `workspace.md`). Tour text is derived from their reviewed `how` steps, so W4-S2 content cannot be finalised before they merge. W4-S1 (engine) uses no real content and could start earlier only with the engine's own test fixtures; the plan keeps the approved dependency (W3-S4 merged) and treats earlier start as a lead scheduling choice.
+### W4-S0 (gate, already met)
+W3-S3 (PR 317) and W3-S4 (PR 320) are merged on `main` (2026-11-30) with recorded A29 content reviews (`docs/review-records/pr-317-w3s3-review-*.md`, `pr-320-w3s4-review-*.md`). The approved gate of W4-S1 (W3-S4 merged) therefore holds and W4-S1 is dependency-ready; the journal and chart-of-accounts content that the tours reuse already exists under `learning/pages/`.
 
 ### W4-S1 Walkthrough engine (M)
 Scope:
@@ -43,11 +43,11 @@ Scope:
 - `TourProvider`/`TourOverlay` in the web app (shared by Web and Tauri): a non-modal step popover (`role="dialog"`, `aria-modal="false"`, labelled by the step title, described by the body) plus a highlight ring on the target. The overlay never captures the target's pointer events and the engine never calls `click()`, dispatches events, submits forms or touches field values. It may call `scrollIntoView` and `focus()` on the target (allowed by 2.5).
 - Controls: Next, Back, "Skip this tour" / Close at every step; Esc closes; Left/Right arrows (mirrored in RTL: inline-start = Back); step counter "n of N" announced via a polite live region; focus moves to the popover on each step and returns to the element that launched the tour on close; Tab order stays natural (popover first, page remains operable).
 - Missing or hidden target, or a step whose `requiresPermission` the user lacks: the step is skipped; if no step remains the tour does not start and the launcher is not shown. A tour for a page the user cannot open is not offered (A30; the server still decides).
-- Lifecycle: tour state is in memory only; it ends on route change, company switch, sign-out and language-neutral (language switch re-renders the same step in the new language without losing position).
+- Lifecycle: tour state is in memory only; it ends on route change, company switch and sign-out; a language switch keeps the current step and re-renders it in the new language.
 - Start point: a "Show me how" list inside the Learning panel for the current page (no new View-menu entry, no new panel region). Tabs are not needed.
 - Reduced motion: no animated transitions when `prefers-reduced-motion`; highlight is a static outline with sufficient contrast in light/dark and forced-colors.
 - Safety net for A17: the engine imports no API client; the test harness spies `fetch`/XHR and asserts zero non-GET requests, and zero requests at all from the engine itself.
-Dependencies: W3-S2 (Learning panel), W3-S1 (content model), W3-S4 merged (approved gate).
+Dependencies: W3-S2 (Learning panel), W3-S1 (content model), W3-S4 (merged, gate met).
 Out of scope: persistence, analytics, any content beyond a fixture tour used in tests.
 
 ### W4-S2 Tours: create and post a journal entry; add an account (S)
@@ -56,7 +56,7 @@ Scope: two tours in the content store plus `data-tour` anchors on the journal en
 - Add-account tour: where "new account" is, code/name AR/EN, parent, type and the fields the form shows today (read from the implemented form, nothing invented).
 - Steps whose control requires a permission the user lacks are skipped (for example no Post permission: the Post step is not shown, never described as available).
 - Content review (A29): independent accounting-content review recorded in `docs/review-records/`; AR/EN parity; checks in `content.test.ts` extended to tours (target ids exist in `TOUR_TARGETS`, every target is present in the rendered screen in a component test, every referenced `pageId` and `featureId` exists and is implemented, AR and EN present for all fields, no HTML).
-Dependencies: W4-S1, W3-S3 merged (journal and chart content) and its A29 review.
+Dependencies: W4-S1; W3-S3 journal and chart-of-accounts content (merged, A29-reviewed).
 
 ### Further slices (only if the owner approves more tours; none is planned or approved)
 No additional slice is proposed. Any extra tour (for example vouchers, stock documents) would be a content-only slice "W4-S3+" needing the same A29 review and an owner statement of which scenarios are wanted (section 8, Q1).
@@ -88,15 +88,14 @@ Risks:
 - Content drift: a UI refactor removes an anchor or changes a label. Mitigation: per-screen anchor tests and the feature map check.
 - Accounting wording on the journal tour (posting rules, period state): mitigated by reusing reviewed W3-S3 text and the A29 review; nothing is added that the screen does not show.
 - Highlight ring or popover covering form controls on small widths: mitigated by non-modal placement and bottom-sheet fallback.
-- W3-S3/S4 review lag delays W4-S2 (scheduling only).
 - Scope creep into "training": any request for scoring, completion or sandbox is excluded by D-285.
 
 ## 8. Routine design choices (D-316, under D-048) and open questions
 Routine choices made in this plan (reversible, no accounting effect, recorded as D-316 in `docs/DECISIONS.md`): (1) tours live as typed data in the existing learning content store (`learning/tours/`), lazy-loaded; (2) `data-tour` ids are a typed registry with per-screen render tests; (3) non-modal popover with a highlight ring, no focus trap, no pointer capture, and no programmatic click/submit/value change ever; (4) the engine has no API-client import; (5) start only from the Learning panel, no new View-menu entry, no new region, no Tabs; (6) tour state is in-memory and ends on route/company/sign-out change; (7) a step with a missing target or missing permission is skipped; a tour with no remaining step is not offered; (8) no persistence and therefore no preference key (the stricter reading of the exclusion of progress tracking); (9) the slice split W4-S1 engine / W4-S2 content, with W3-S3/S4 merge as the gate for content; (10) tour text reuses the reviewed W3 `how` steps and `sources`.
 
-Consequential open questions, to be escalated ONCE (nothing is built until answered where it matters):
+Consequential open questions, to be escalated ONCE (two questions) (nothing is built until answered where it matters):
 - Q1 (business content, blocks only W4-S2 final text and any tour beyond the two): the approved text names only "create and post a journal entry" and "add an account". The step content is not defined by any approved requirement. Proposed answer: the tours cover exactly the steps of the implemented screens as already described in the reviewed W3-S3 content (no new accounting rules), and the A29 reviewer checks them. The owner confirms this approach or supplies the wanted scenarios and wording. If the journal tour must also cover approval workflows or period-closed behaviour, the owner states whether that is wanted.
 - Q2 (policy: does a "dismissed/seen" marker count as the excluded progress tracking?): recommendation is NO storage (fail-closed, as built here). If the owner wants a per-user "do not offer again", it needs a new server registry key (section 4) and an explicit statement that this is not progress tracking.
-- Q3 (priority, not a blocker): W4 is Release 1 "only if capacity allows". The lead schedules it after W3-S3/S4 merge; the owner may confirm that it stays optional for Release 1.
+- Note (not a question): Release 1 priority is already answered by approved section 5 ("only if capacity allows without delaying the critical path"); the lead schedules W4-S1 now that the W3 gate is met.
 
 No security, licensing or accounting-policy change is requested: tours add no API, grant nothing and execute nothing.

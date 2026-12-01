@@ -238,6 +238,8 @@ No production document type may be given a physical role other than 0 or a physi
 
 ## 7. Owner questions (business workflow; ready to paste into the consolidated owner package)
 
+> **CLARIFIED by the owner on 2026-12-01 (D-313): for OQ-3 each company chooses its own mode per business flow at activation; there is NO fixed system-wide default mode; both modes need an explicit audited company setting and all safeguards. The G7 technical design is `docs/PHASE-3.13-G7-DESIGN.md` (D-314).**
+>
 > **ANSWERED by the owner on 2026-11-29 (D-273, `docs/INTEGRATION-STATUS.md` register entry OWNER-2026-11-29-CONSOLIDATED): OQ-1 to OQ-7 are approved as recommended in the table below, with OQ-3 as: one mode per business flow by default, both modes only by an explicit audited company setting with every inventory-integrity safeguard enforced. The provisional labels in this section are now owner-approved for OQ-1 to OQ-7 only; O-4 is NOT approved as recommended (see its row: principle approved, mechanism for Phase 4.2); the activation conditions AC-1 to AC-7 still keep S3d and every flagged type inert until implemented and independently reviewed.**
 
 Each question lists the recommended answer and the fail-closed default used until it is answered. None is decided here.
