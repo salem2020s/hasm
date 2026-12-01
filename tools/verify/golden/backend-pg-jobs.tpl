@@ -1,3 +1,15 @@
+#### top
+name: Backend
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["src/backend/**", "tests/**", ".github/workflows/backend.yml", ".github/workflows/backend-selfhosted.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 #### pg-shard
   pg-shard:
     if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}

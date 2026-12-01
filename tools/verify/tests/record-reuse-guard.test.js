@@ -74,15 +74,16 @@ jobs:
         run: echo carrier
 `;
 const OLD = "name: Backend\njobs:\n  postgres-integration:\n    steps:\n      - run: |\n          EXPECTED = {\n              \"AlphaTests\": 10,\n          }\n";
-function repo(text, golden) {
+function repo(text, golden, extra = {}, baseText = OLD) {
   const root = mkTmp("hasm-rg-"); git(root, "init", "-q", "-b", "main");
-  write(root, ".github/workflows/backend.yml", OLD); write(root, ".github/required-checks.json", JSON.stringify({ checks: [{ name: "postgres-integration", paths: ["**"] }] })); write(root, "tools/verify/ci-guard.js", "//\n");
+  write(root, ".github/workflows/backend.yml", baseText); write(root, ".github/required-checks.json", JSON.stringify({ checks: [{ name: "postgres-integration", paths: ["**"] }] })); write(root, "tools/verify/ci-guard.js", "//\n");
   git(root, "add", "-A"); git(root, "commit", "-q", "-m", "base"); git(root, "checkout", "-q", "-b", "pr");
   write(root, ".github/workflows/backend.yml", text); write(root, "tools/verify/pg-shard.js", "//\n"); write(root, "tools/verify/record-reuse.js", "//\n");
   { const gt = golden === undefined ? guard.pgJobsTemplate(text) : golden; if (gt) write(root, guard.GOLDEN_FILE, gt); }
+  for (const [f, t] of Object.entries(extra)) write(root, f, t);
   git(root, "add", "-A"); git(root, "commit", "-q", "-m", "change"); return root;
 }
-const find = (text, golden) => guard.run(repo(text, golden), "main", { CI_CHANGE_APPROVED: "1" }).filter(x => /backend\.yml/.test(x));
+const find = (text, golden, extra, baseText) => guard.run(repo(text, golden, extra, baseText), "main", { CI_CHANGE_APPROVED: "1" }).filter(x => /backend\.yml/.test(x));
 const mut = (from, to, all = false) => { assert.ok(GOOD.includes(from), from); return all ? GOOD.split(from).join(to) : GOOD.replace(from, to); };
 
 test("the canonical reuse structure passes", () => assert.deepStrictEqual(find(GOOD), []));
@@ -227,4 +228,42 @@ test("golden: the registry lines and the title count are the only variable regio
   assert.ok(r(real.replace(/(Registry of the expected PostgreSQL test counts \()(\d+)( tests)/, "$1999$3")).some(x => /carrier title says 999/.test(x)), "title count must equal the registry");
   assert.ok(r(real.replace('"EpochContentEngineOracleTests": 8,', '"EpochContentEngineOracleTests": 8,\n        NODE_OPTIONS: x')).length, "a line less indented than the registry block");
   assert.ok(r(real.replace("            }\n        run: echo", "            }\n        env:\n          NODE_OPTIONS: x\n        run: echo")).length, "env added after the registry block");
+});
+
+
+// ---- PR 351 review 3 ----
+const withReg = line => GOOD.replace('                "AlphaTests": 10,\n', line);
+test("characters: a lone CR, NEL, U+2028, U+2029, BOM, tab or any non-ASCII character anywhere is a finding (the review's registry-line injection)", () => {
+  const inj = '"AlphaTests": 10,  # pad\r        run: echo x\r    container:\r      image: ghcr.io/attacker/fakenode:1\r      env:\r        PAD: |\n';
+  for (const [name, ch] of [["lone CR", "\r"], ["NEL", "\u0085"], ["LS", "\u2028"], ["PS", "\u2029"], ["BOM", "\uFEFF"], ["tab", "\t"], ["non-ASCII", "\u00e9"]]) {
+    const t = withReg(`                "AlphaTests": 10,  # pad${ch}        run: echo x\n`);
+    assert.ok(find(t, GOLD).some(x => (ch === "\r" ? /could not be normalised|printable ASCII/ : /printable ASCII/).test(x)), name);
+  }
+  assert.ok(find(withReg("                " + inj), GOLD).length);
+});
+test("registry grammar: any line in the registry block that is not an entry or a comment is a finding", () => {
+  for (const line of ['                run: echo x\n', '                "AlphaTests": 10 run: x\n', '                container: x\n', '                "A B": 1,\n', '                "AlphaTests": 10, # ok\n        run: x\n'])
+    assert.ok(find(withReg(line), guard.pgJobsTemplate(GOOD)).some(x => /could not be normalised|golden template/.test(x)), line);
+  assert.deepStrictEqual(G(withReg('                "AlphaTests": 10,\n                # a comment\n                "BetaTests": 5, "GammaTests": 2, # note\n')), []);
+});
+test("extraction: a decoy copy of the jobs in a top-level block scalar plus a space-before-colon job is a finding (High 2)", () => {
+  const top = GOOD.split("\njobs:\n")[0], jobs = GOOD.split("\njobs:\n")[1];
+  const decoy = top.replace("name: Backend", "name: |\n" + jobs.split("\n").map(l => "  " + l).join("\n")) + "\njobs:\n  backend-build-test:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n  postgres-integration :\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n";
+  assert.ok(find(decoy, GOLD).length);
+  for (const k of ['  "postgres-integration":', "  postgres-integration :", "  ? postgres-integration"]) assert.ok(find(GOOD.replace("  postgres-integration:", k), GOLD).length, k);
+  assert.ok(find(GOOD + "  pg-shard:\n    runs-on: x\n", GOLD).length, "duplicate job id");
+  for (const k of ['  "postgres-integration":', "  postgres-integration :", "  ? postgres-integration"]) assert.ok(find(GOOD.replace("  postgres-integration:", k), GOLD).some(x => /unusual line in the jobs section/.test(x)), "shape: " + k);
+  assert.ok(find(GOOD + "  pg-shard:\n    runs-on: x\n", GOLD).some(x => /duplicate job id pg-shard/.test(x)));
+});
+const findAll = (text, golden, extra, baseText) => guard.run(repo(text, golden, extra, baseText), "main", { CI_CHANGE_APPROVED: "1" });
+test("opt-in: when the base has the sharded suite the head must keep it; the top-level block (on, permissions, concurrency) is pinned; a second workflow may not define a required check name", () => {
+  const echo = "name: Backend\njobs:\n  postgres-integration:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n";
+  assert.ok(find(echo, undefined, {}, GOOD).some(x => /base has the sharded PostgreSQL suite and the head does not/.test(x)));
+  assert.ok(G(GOOD.replace("name: Backend\n", "name: Backend\non:\n  pull_request:\n    branches: [no-such-branch-x]\n")).some(x => /top-level block/.test(x)), "on: changed");
+  assert.ok(find(GOOD.replace("name: Backend\n", "name: Backend\npermissions:\n  contents: write\n"), GOLD).some(x => /top-level block/.test(x)), "permissions changed");
+  assert.ok(find(GOOD.replace("name: Backend\n", "name: Backend\nconcurrency:\n  cancel-in-progress: true\n"), GOLD).some(x => /top-level block/.test(x)), "concurrency changed");
+  const evil = ".github/workflows/evil.yml";
+  assert.ok(findAll(GOOD, GOLD, { [evil]: "name: E\non: pull_request\njobs:\n  postgres-integration:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n" }).some(x => /evil\.yml: defines a job named like the required check postgres-integration/.test(x)));
+  assert.ok(findAll(GOOD, GOLD, { [evil]: "name: E\non: pull_request\njobs:\n  other:\n    name: postgres-integration\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n" }).some(x => /defines a job named like the required check/.test(x)));
+  assert.deepStrictEqual(findAll(GOOD, GOLD, { [evil]: "name: E\non: pull_request\njobs:\n  harmless:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n" }).filter(x => /evil/.test(x)), []);
 });
