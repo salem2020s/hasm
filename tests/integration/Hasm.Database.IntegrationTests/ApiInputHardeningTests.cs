@@ -39,7 +39,7 @@ public class ApiInputHardeningTests : JournalTestBase
             {
                 s.AddSingleton<KekRing>(new InMemoryKekRing("k1", TestIdentityKeys.Master));
                 s.AddSingleton(new EncryptionOptions { AllowInsecureFilePermissions = true });
-                s.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([CommercialTestType.Name]));
+                s.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([CommercialTestType.Name], null, null, [(CommercialTestType.Name, PhysicalRole.None)]));
             });
         });
     }

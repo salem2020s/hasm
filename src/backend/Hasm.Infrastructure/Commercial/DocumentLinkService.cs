@@ -11,6 +11,7 @@ using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
 using DL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentLink;
 using SC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentShortClose;
+using Role = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentRole;
 
 namespace Hasm.Infrastructure.Commercial;
 
@@ -46,8 +47,8 @@ public sealed partial class DocumentLinkService(CompanyDatabaseResolver resolver
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "invariant_violation"); }   // a database guard refused a racing or inconsistent link: nothing was written
     }
 
-    private sealed record DocRow(Guid Id, string DocType, CommercialStatus Status, Guid PartyId, string Currency, Guid BranchId);
-    private sealed record LineRow(Guid Id, Guid DocumentId, int LineNo, decimal Quantity);
+    private sealed record DocRow(Guid Id, string DocType, CommercialStatus Status, Guid PartyId, string Currency, Guid BranchId, PhysicalRole Role = PhysicalRole.None, CommercialMode Mode = CommercialMode.Direct);
+    private sealed record LineRow(Guid Id, Guid DocumentId, int LineNo, decimal Quantity, Guid ItemId = default, Guid UnitId = default);
 
     private static string Canonical(DocumentLinkInput i, int kind, decimal quantity) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', i.FromDocumentId, i.FromLineNo, i.ToDocumentId, i.ToLineNo, kind, quantity.ToString("0.##########", CultureInfo.InvariantCulture))))).ToLowerInvariant();
@@ -71,6 +72,7 @@ public sealed partial class DocumentLinkService(CompanyDatabaseResolver resolver
         if (input.Quantity is not { } q || q <= 0 || q >= 1_000_000_000m || decimal.Round(q, 10) != q) errors.Add(new("quantity", "out_of_range"));
         var key = input.IdempotencyKey?.Trim() ?? "";
         if (!KeyPattern().IsMatch(key)) errors.Add(new("idempotencyKey", "idempotency_key_invalid"));
+        else if (key.StartsWith(ApprovalKeyPrefix, StringComparison.Ordinal)) errors.Add(new("idempotencyKey", "idempotency_key_reserved"));   // the prefix of the keys an approval writes (PR 336 review L-2): never accepted from a caller
         if (errors.Count > 0) return ConfigResult<DocumentLinkView>.Invalid(errors);
         var kind = (CommercialLinkKind)input.Kind!.Value;
         var quantity = input.Quantity!.Value;
@@ -99,36 +101,7 @@ public sealed partial class DocumentLinkService(CompanyDatabaseResolver resolver
                 // the idempotency key is checked AGAIN now that the lines are locked: a concurrent request with the same key may have committed while this one waited for the line locks, and the first check (before any lock) could not
                 // see it. Without this the pair check below would answer link_exists for a same-payload replay (the documented answer is the original link, Replayed). Each statement sees the rows committed so far (read committed).
                 if (await FindByKeyAsync(work.Connection, work.Transaction, actor, key, ct) is { } again) throw again.Hash == hash ? new Replay(again.Id) : new Abort(ConfigStatus.Conflict, "idempotency_key_reused");
-                if (from.Status != CommercialStatus.Approved) throw new Abort(ConfigStatus.Conflict, "document_not_approved");
-                if (to.Status != CommercialStatus.Approved) throw new Abort(ConfigStatus.Conflict, "document_not_approved");
-                if (from.PartyId != to.PartyId) throw new Abort(ConfigStatus.Conflict, "party_mismatch");
-                if (from.Currency != to.Currency) throw new Abort(ConfigStatus.Conflict, "currency_mismatch");
-                if (!types.IsLinkAllowed(from.DocType, to.DocType, kind)) throw Invalid("kind", "link_not_allowed");
-                if (quantity > fromLine.Quantity || quantity > toLine.Quantity) throw Invalid("quantity", "exceeds_line_quantity");
-                if (await Scalar<bool>(work, $"SELECT EXISTS (SELECT 1 FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.ToLineId} = @b AND {DL.Kind} = @k)", ("a", fromLine.Id), ("b", toLine.Id), ("k", (short)kind))) throw new Abort(ConfigStatus.Conflict, "link_exists");
-                // 3.13-S3d (D-272 (4), review M1 of PR 271): fail closed on a DOUBLE EXECUTION. An invoicing link (kind 2) from a delivery line that already has an outbound physical event to an invoice line that ALSO has its own
-                // physical event would record the same goods as executed twice and, through the derived "invoiced" quantity, hide it. Both documents are approved and share-locked here and an event is written inside its document's approval
-                // transaction, so these reads see every committed event (READ COMMITTED, after the locks above; no new lock). With no physical events (production registers none) both reads find nothing and the link is unchanged.
-                if (kind == CommercialLinkKind.Invoices && await PhysicalEventReader.HasOutboundEventAsync(work, fromLine.Id, ct) && await PhysicalEventReader.HasOutboundEventAsync(work, toLine.Id, ct))
-                    throw new Abort(ConfigStatus.Conflict, "quantity_already_executed");
-                if (kind != CommercialLinkKind.Amends)
-                {
-                    var used = await Scalar<decimal>(work, $"SELECT COALESCE(sum({DL.Quantity}), 0) FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.Kind} = @k", ("a", fromLine.Id), ("k", (short)kind));
-                    // D-201: what was closed short on the source line can no longer be fulfilled or invoiced (tolerance 0 stays; the lines are locked, so the sum is stable; PostgreSQL enforces the same cap)
-                    var closed = kind is CommercialLinkKind.Fulfils or CommercialLinkKind.Invoices ? await Scalar<decimal>(work, $"SELECT COALESCE(sum({SC.Quantity}), 0) FROM {SC.Table} WHERE {SC.LineId} = @a", ("a", fromLine.Id)) : 0m;
-                    if (used + quantity > fromLine.Quantity - closed) throw new Abort(ConfigStatus.Conflict, "over_fulfilment");
-                    var usedTarget = await Scalar<decimal>(work, $"SELECT COALESCE(sum({DL.Quantity}), 0) FROM {DL.Table} WHERE {DL.ToLineId} = @a AND {DL.Kind} = @k", ("a", toLine.Id), ("k", (short)kind));
-                    if (usedTarget + quantity > toLine.Quantity) throw new Abort(ConfigStatus.Conflict, "over_fulfilment");
-                }
-                await using (var ins = new NpgsqlCommand($"INSERT INTO {DL.Table} ({DL.Id}, {DL.FromDocumentId}, {DL.FromLineId}, {DL.ToDocumentId}, {DL.ToLineId}, {DL.Kind}, {DL.Quantity}, {DL.IdempotencyKey}, {DL.PayloadHash}, {DL.CreatedBy}, {DL.CreatedAtUtc}) " +
-                    "VALUES (@id, @fd, @fl, @td, @tl, @k, @q, @key, @h, @by, @now)", work.Connection, work.Transaction))
-                {
-                    ins.Parameters.AddWithValue("id", id); ins.Parameters.AddWithValue("fd", from.Id); ins.Parameters.AddWithValue("fl", fromLine.Id); ins.Parameters.AddWithValue("td", to.Id); ins.Parameters.AddWithValue("tl", toLine.Id);
-                    ins.Parameters.AddWithValue("k", (short)kind); ins.Parameters.Add(new NpgsqlParameter("q", NpgsqlDbType.Numeric) { Value = quantity }); ins.Parameters.AddWithValue("key", key); ins.Parameters.AddWithValue("h", hash);
-                    ins.Parameters.AddWithValue("by", actor); ins.Parameters.AddWithValue("now", Now);
-                    await ins.ExecuteNonQueryAsync(ct);
-                }
-                await work.AppendAuditAsync(new AuditEventData(CommercialAuditEvents.LinkCreated, ActorUserId: actor, SubjectId: to.Id, Detail: $"document link created kind={(short)kind} from={from.Id}#{fromLine.LineNo} to={to.Id}#{toLine.LineNo} quantity={quantity.ToString("0.##########", CultureInfo.InvariantCulture)}"), ct);
+                await WriteLinkAsync(work, actor, from, to, fromLine, toLine, kind, quantity, key, hash, id, ct);
                 return id;
             }, ct);
         }
@@ -136,6 +109,79 @@ public sealed partial class DocumentLinkService(CompanyDatabaseResolver resolver
         if (r.IsOk) return ConfigResult<DocumentLinkView>.Ok((await GetAsync(companyId, r.Value, ct))!);
         if (r.Code == "idempotency_race") return await ResolveRaceAsync(companyId, actor, key, hash, ct) ?? ConfigResult<DocumentLinkView>.Fail(r.Status, r.Code!);
         return ConfigResult<DocumentLinkView>.Fail(r.Status, r.Code!) with { Fields = r.Fields };
+    }
+
+    /// <summary>
+    /// The checks and the insert of ONE link, shared by the public route (<see cref="CreateAsync"/>) and the in-transaction entry point (<see cref="CreateInWorkAsync"/>). The caller has locked both documents and both lines (documents first, lines
+    /// second, in id order) and read the idempotency key; every rule below is re-enforced by the PostgreSQL guards.
+    /// </summary>
+    private async Task WriteLinkAsync(CompanyAuditedWork work, Guid actor, DocRow from, DocRow to, LineRow fromLine, LineRow toLine, CommercialLinkKind kind, decimal quantity, string key, string hash, Guid id, CancellationToken ct)
+    {
+        // the pair is judged FIRST (PR 342 review L-1, as in ValidateSourcesAsync): a caller naming a source of a type that may never be linked learns nothing of its status, party or currency
+        if (!types.IsLinkAllowed(from.DocType, to.DocType, kind)) throw Invalid("kind", "link_not_allowed");
+        if (from.Status != CommercialStatus.Approved) throw new Abort(ConfigStatus.Conflict, "document_not_approved");
+        if (to.Status != CommercialStatus.Approved) throw new Abort(ConfigStatus.Conflict, "document_not_approved");
+        if (from.PartyId != to.PartyId) throw new Abort(ConfigStatus.Conflict, "party_mismatch");
+        if (from.Currency != to.Currency) throw new Abort(ConfigStatus.Conflict, "currency_mismatch");
+        if (quantity > fromLine.Quantity || quantity > toLine.Quantity) throw Invalid("quantity", "exceeds_line_quantity");
+        // 3.13-S3h-3 (D-308, design 6.2 'public link route'): the refusals of the 0045 guards G0 and G2 with their stable codes, judged on the STORED roles and modes of the two documents (the same inertness: two role-0 documents are not judged).
+        // PostgreSQL re-enforces every one of them (a refusal there is `invariant_violation`); here the caller gets the specific code and nothing is written.
+        var judged = from.Role != PhysicalRole.None || to.Role != PhysicalRole.None;
+        var fromExecuting = PhysicalRoles.IsExecuting(from.Role, from.Mode); var toExecuting = PhysicalRoles.IsExecuting(to.Role, to.Mode);
+        if (judged)
+        {
+            if (kind is CommercialLinkKind.Fulfils or CommercialLinkKind.Invoices or CommercialLinkKind.Returns)
+            {
+                if (fromLine.ItemId != toLine.ItemId) throw Invalid("toLineNo", "link_item_mismatch");
+                if (fromLine.UnitId != toLine.UnitId) throw Invalid("toLineNo", "link_unit_mismatch");
+            }
+            if (kind is CommercialLinkKind.Fulfils or CommercialLinkKind.Invoices && fromExecuting && toExecuting) throw Invalid("toDocumentId", "link_between_executing_documents");
+            if (kind == CommercialLinkKind.Amends && (fromExecuting || toExecuting)) throw Invalid("kind", "link_not_allowed");
+            if (kind == CommercialLinkKind.Invoices && to.Role == PhysicalRole.ExecutesInDirectMode && to.Mode == CommercialMode.Separate && !fromExecuting) throw Invalid("fromDocumentId", "invoice_source_must_be_executing");
+            if (kind == CommercialLinkKind.Returns && (!fromExecuting || to.Role != PhysicalRole.Return)) throw Invalid("fromDocumentId", "return_source_not_executing");
+        }
+        if (await Scalar<bool>(work, $"SELECT EXISTS (SELECT 1 FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.ToLineId} = @b AND {DL.Kind} = @k)", ("a", fromLine.Id), ("b", toLine.Id), ("k", (short)kind))) throw new Abort(ConfigStatus.Conflict, "link_exists");
+        // 3.13-S3d (D-272 (4), review M1 of PR 271): fail closed on a DOUBLE EXECUTION. An invoicing link (kind 2) from a delivery line that already has an outbound physical event to an invoice line that ALSO has its own
+        // physical event would record the same goods as executed twice and, through the derived "invoiced" quantity, hide it. Both documents are approved and share-locked here and an event is written inside its document's approval
+        // transaction, so these reads see every committed event (READ COMMITTED, after the locks above; no new lock). With no physical events (production registers none) both reads find nothing and the link is unchanged.
+        if (kind == CommercialLinkKind.Invoices && await PhysicalEventReader.HasOutboundEventAsync(work, fromLine.Id, ct) && await PhysicalEventReader.HasOutboundEventAsync(work, toLine.Id, ct))
+            throw new Abort(ConfigStatus.Conflict, "quantity_already_executed");
+        if (kind != CommercialLinkKind.Amends)
+        {
+            var used = await Scalar<decimal>(work, $"SELECT COALESCE(sum({DL.Quantity}), 0) FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.Kind} = @k", ("a", fromLine.Id), ("k", (short)kind));
+            // D-201: what was closed short on the source line can no longer be fulfilled or invoiced (tolerance 0 stays; the lines are locked, so the sum is stable; PostgreSQL enforces the same cap)
+            var closed = kind is CommercialLinkKind.Fulfils or CommercialLinkKind.Invoices ? await Scalar<decimal>(work, $"SELECT COALESCE(sum({SC.Quantity}), 0) FROM {SC.Table} WHERE {SC.LineId} = @a", ("a", fromLine.Id)) : 0m;
+            if (used + quantity > fromLine.Quantity - closed) throw new Abort(ConfigStatus.Conflict, "over_fulfilment");
+            var usedTarget = await Scalar<decimal>(work, $"SELECT COALESCE(sum({DL.Quantity}), 0) FROM {DL.Table} WHERE {DL.ToLineId} = @a AND {DL.Kind} = @k", ("a", toLine.Id), ("k", (short)kind));
+            if (usedTarget + quantity > toLine.Quantity) throw new Abort(ConfigStatus.Conflict, "over_fulfilment");
+        }
+        if (judged)
+        {
+            // G3 (design 6.1): the executions of a non-executing source line never exceed its quantity minus what was closed short, across kinds 1 and 2 (an order line fulfilled AND invoiced directly). The source line is locked, so the sum is stable.
+            if (kind is CommercialLinkKind.Fulfils or CommercialLinkKind.Invoices && !fromExecuting && toExecuting)
+            {
+                var used = await Scalar<decimal>(work, $"SELECT COALESCE(sum(k.{DL.Quantity}), 0) FROM {DL.Table} k JOIN {CD.Table} d ON d.{CD.Id} = k.{DL.ToDocumentId} WHERE k.{DL.FromLineId} = @a AND k.{DL.Kind} IN (1, 2) AND (d.{Role.PhysicalRole} = 2 OR (d.{Role.PhysicalRole} = 1 AND d.{CD.Mode} = 1))", ("a", fromLine.Id));
+                var closedShort = await Scalar<decimal>(work, $"SELECT COALESCE(sum({SC.Quantity}), 0) FROM {SC.Table} WHERE {SC.LineId} = @a", ("a", fromLine.Id));
+                if (used + quantity > fromLine.Quantity - closedShort) throw new Abort(ConfigStatus.Conflict, "quantity_already_executed");
+            }
+            // G4 (design 2.2, I6): invoiced + new + returned never exceeds what the executing line executed (a return is not fired here, so a return of goods already invoiced stays allowed).
+            if (kind == CommercialLinkKind.Invoices && fromExecuting)
+            {
+                var executed = await PhysicalEventReader.ExecutedQuantityAsync(work, fromLine.Id, ct);
+                var invoiced = await Scalar<decimal>(work, $"SELECT COALESCE(sum({DL.Quantity}), 0) FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.Kind} = 2", ("a", fromLine.Id));
+                var returned = await Scalar<decimal>(work, $"SELECT COALESCE(sum({DL.Quantity}), 0) FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.Kind} = 3", ("a", fromLine.Id));
+                if (invoiced + quantity + returned > executed) throw new Abort(ConfigStatus.Conflict, "quantity_already_executed");
+            }
+        }
+        await using (var ins = new NpgsqlCommand($"INSERT INTO {DL.Table} ({DL.Id}, {DL.FromDocumentId}, {DL.FromLineId}, {DL.ToDocumentId}, {DL.ToLineId}, {DL.Kind}, {DL.Quantity}, {DL.IdempotencyKey}, {DL.PayloadHash}, {DL.CreatedBy}, {DL.CreatedAtUtc}) " +
+            "VALUES (@id, @fd, @fl, @td, @tl, @k, @q, @key, @h, @by, @now)", work.Connection, work.Transaction))
+        {
+            ins.Parameters.AddWithValue("id", id); ins.Parameters.AddWithValue("fd", from.Id); ins.Parameters.AddWithValue("fl", fromLine.Id); ins.Parameters.AddWithValue("td", to.Id); ins.Parameters.AddWithValue("tl", toLine.Id);
+            ins.Parameters.AddWithValue("k", (short)kind); ins.Parameters.Add(new NpgsqlParameter("q", NpgsqlDbType.Numeric) { Value = quantity }); ins.Parameters.AddWithValue("key", key); ins.Parameters.AddWithValue("h", hash);
+            ins.Parameters.AddWithValue("by", actor); ins.Parameters.AddWithValue("now", Now);
+            await ins.ExecuteNonQueryAsync(ct);
+        }
+        await work.AppendAuditAsync(new AuditEventData(CommercialAuditEvents.LinkCreated, ActorUserId: actor, SubjectId: to.Id, Detail: $"document link created kind={(short)kind} from={from.Id}#{fromLine.LineNo} to={to.Id}#{toLine.LineNo} quantity={quantity.ToString("0.##########", CultureInfo.InvariantCulture)}"), ct);
     }
 
     private static async Task<(Guid Id, string Hash)?> FindByKeyAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid actor, string key, CancellationToken ct)
@@ -163,19 +209,21 @@ public sealed partial class DocumentLinkService(CompanyDatabaseResolver resolver
 
     private static async Task<LineRow?> FindLineAsync(CompanyAuditedWork work, Guid documentId, int lineNo, CancellationToken ct)
     {
-        await using var q = new NpgsqlCommand($"SELECT {CL.Id}, {CL.DocumentId}, {CL.LineNo}, {CL.Quantity} FROM {CL.Table} WHERE {CL.DocumentId} = @d AND {CL.LineNo} = @n", work.Connection, work.Transaction);
+        await using var q = new NpgsqlCommand($"SELECT {CL.Id}, {CL.DocumentId}, {CL.LineNo}, {CL.Quantity}, {CL.ItemId}, {CL.UnitId} FROM {CL.Table} WHERE {CL.DocumentId} = @d AND {CL.LineNo} = @n", work.Connection, work.Transaction);
         q.Parameters.AddWithValue("d", documentId); q.Parameters.AddWithValue("n", lineNo);
         await using var r = await q.ExecuteReaderAsync(ct);
-        return await r.ReadAsync(ct) ? new LineRow(r.GetGuid(0), r.GetGuid(1), r.GetInt32(2), r.GetDecimal(3)) : null;
+        return await r.ReadAsync(ct) ? new LineRow(r.GetGuid(0), r.GetGuid(1), r.GetInt32(2), r.GetDecimal(3), r.GetGuid(4), r.GetGuid(5)) : null;
     }
 
     private static async Task<Dictionary<Guid, DocRow>> LockDocumentsAsync(CompanyAuditedWork work, Guid a, Guid b, CancellationToken ct)
     {
         var map = new Dictionary<Guid, DocRow>();
-        await using var q = new NpgsqlCommand($"SELECT {CD.Id}, {CD.DocType}, {CD.Status}, {CD.PartyId}, {CD.Currency}, {CD.BranchId} FROM {CD.Table} WHERE {CD.Id} = ANY(@ids) ORDER BY {CD.Id} FOR SHARE", work.Connection, work.Transaction);
+        // a company database below migration 0045 has no role column: every document there has role 0 (the old-schema compatibility paths)
+        var roleColumn = await PhysicalEventReader.ColumnExistsAsync(work.Connection, work.Transaction, CD.Table, Role.PhysicalRole, ct) ? Role.PhysicalRole : "0::smallint";
+        await using var q = new NpgsqlCommand($"SELECT {CD.Id}, {CD.DocType}, {CD.Status}, {CD.PartyId}, {CD.Currency}, {CD.BranchId}, {roleColumn}, {CD.Mode} FROM {CD.Table} WHERE {CD.Id} = ANY(@ids) ORDER BY {CD.Id} FOR SHARE", work.Connection, work.Transaction);
         q.Parameters.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = new[] { a, b } });
         await using var r = await q.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct)) map[r.GetGuid(0)] = new DocRow(r.GetGuid(0), r.GetString(1), (CommercialStatus)r.GetInt16(2), r.GetGuid(3), r.GetString(4).Trim(), r.GetGuid(5));
+        while (await r.ReadAsync(ct)) map[r.GetGuid(0)] = new DocRow(r.GetGuid(0), r.GetString(1), (CommercialStatus)r.GetInt16(2), r.GetGuid(3), r.GetString(4).Trim(), r.GetGuid(5), (PhysicalRole)r.GetInt16(6), (CommercialMode)r.GetInt16(7));
         if (!map.ContainsKey(a)) throw NotFoundDocument("fromDocumentId");
         if (!map.ContainsKey(b)) throw NotFoundDocument("toDocumentId");
         return map;

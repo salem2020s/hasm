@@ -1,16 +1,17 @@
-import { ViewMenu, useWorkspaceInternal } from "@hasm/ui";
-import { useCalculatorViewItem } from "./calculator/Calculator";
+import { ViewMenu, useDisplayPreferences, useWorkspaceInternal } from "@hasm/ui";
+import { useBottomPanels } from "./widgets/BottomPanels";
 import { useSecondaryPanels } from "./infoPanel/SecondaryPanels";
 import { useStatusBarViewItem } from "./statusBar/StatusBar";
 
 function Inner() {
   const [learning, info] = useSecondaryPanels();
   const status = useStatusBarViewItem();
-  const calculator = useCalculatorViewItem();
-  return <ViewMenu items={[learning!, info!, status, calculator]} />;
+  const [calculator, widgets] = useBottomPanels();
+  const display = useDisplayPreferences();
+  return <ViewMenu items={[learning!, info!, status, calculator, ...(widgets ? [widgets] : [])]} display={display} />;
 }
 
-/** The header View menu (W1-S2): entries exist only for implemented features (Learning Mode, Information panel, Status bar, Calculator). Renders nothing without a workspace layout provider. */
+/** The header View menu (W1-S2): entries exist only for implemented features (Learning Mode, Information panel, Status bar, Calculator, Widgets). Renders nothing without a workspace layout provider. */
 export function AppViewMenu() {
   return useWorkspaceInternal() ? <Inner /> : null;
 }

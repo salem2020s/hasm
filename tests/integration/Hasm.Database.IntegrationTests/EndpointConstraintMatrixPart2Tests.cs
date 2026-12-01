@@ -59,6 +59,8 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
             ["PUT /api/v1/company/cost-center-policies/branches/{costCenterId:guid}"] = "stale-revision race",
             ["PUT /api/v1/company/inventory/accounting/"] = "stale-revision race",
             ["PUT /api/v1/company/negative-stock/items/{itemId:guid}"] = "idempotent (same answer)",
+            ["PUT /api/v1/company/min-stock/thresholds/{itemId:guid}/{warehouseId:guid}"] = "create race (409 min_stock_exists or 428)",
+            ["DELETE /api/v1/company/min-stock/thresholds/{itemId:guid}/{warehouseId:guid}"] = "clear race (404 min_stock_not_found)",
             ["PUT /api/v1/company/taxes/item-classes/{itemId:guid}"] = "idempotent (same answer)",
             ["PUT /api/v1/company/taxes/party-classes/{partyId:guid}"] = "idempotent (same answer)",
             ["POST /api/v1/company/taxes/rules"] = "duplicate (409 rule_overlap)",
@@ -256,7 +258,7 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
         {
             s.AddSingleton<KekRing>(new InMemoryKekRing("k1", TestIdentityKeys.Master));
             s.AddSingleton(new EncryptionOptions { AllowInsecureFilePermissions = true });
-            s.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([CommercialTestType.Name]));   // the internal test document type (D-049)
+            s.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([CommercialTestType.Name], null, null, [(CommercialTestType.Name, PhysicalRole.None)]));   // the internal test document type (D-049)
         }));
         BuildChartFacade();
         BuildJournalFacade();
@@ -288,8 +290,8 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
         Assert.True(unclassified.Count == 0, "mutating company routes neither probed nor listed as pending (classify them in EndpointConstraintMatrixPart2Tests):\n" + string.Join("\n", unclassified));
         var stale = listed.Except(all).Order(StringComparer.Ordinal).ToList();
         Assert.True(stale.Count == 0, "listed routes the API no longer maps:\n" + string.Join("\n", stale));
-        Assert.Equal((120, 60, 0), (Probed.Count, CoveredByPart1.Count, Pending.Count));   // 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a: create, update, submit, cancel; there is no withdraw route), 120 with the four mutating cash transfer routes (3.14 S3a, the same four)
-        Assert.Equal([32, 5, 7, 5, 10, 10, 11, 9, 18, 5, 4, 4], Shares.Values.Select(share => share.Count));   // the commercial share is 9 with the short close (D-201); the cash voucher share is 4 (no withdraw route) and so is the cash transfer share
+        Assert.Equal((122, 60, 0), (Probed.Count, CoveredByPart1.Count, Pending.Count));   // 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a: create, update, submit, cancel; there is no withdraw route), 120 with the four mutating cash transfer routes (3.14 S3a, the same four)
+        Assert.Equal([34, 5, 7, 5, 10, 10, 11, 9, 18, 5, 4, 4], Shares.Values.Select(share => share.Count));   // the commercial share is 9 with the short close (D-201); the cash voucher share is 4 (no withdraw route) and so is the cash transfer share
         // AssertRan resolves each probed request to its route through the route table: every route must be reachable by exactly one template (no ambiguity)
         var ambiguous = all.Where(t => ConstraintRaces.TemplateOf(new HttpMethod(t[..t.IndexOf(' ')]), SamplePath(t[(t.IndexOf(' ') + 1)..]), all) != t).Order(StringComparer.Ordinal).ToList();
         Assert.True(ambiguous.Count == 0, "routes the probe resolver cannot tell apart:\n" + string.Join("\n", ambiguous));
@@ -349,6 +351,12 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
         // the per-item eligibility is a SET without a revision. No phase document states its idempotency; the code contract does: NegativeStockService.SetItemFlagAsync answers
         // the current flag unchanged when the requested value equals it (no new history row), so repeating it is idempotent. Pinned as observed (review L2 of #161).
         await Race("negative stock per item", ["2xx"], HttpMethod.Put, $"/api/v1/company/negative-stock/items/{IdOf(eligible)}", new { eligible = true, note = "matrix" }, mode: Mode.Same);
+
+        // minimum stock level (D-296 P3): a threshold is created by exactly one of the parallel creates (the others see the primary key or the existing row) and cleared by exactly one of the parallel clears
+        var warehouse = await Create("/api/v1/company/warehouses", new WarehouseInput("CV2W", main, "مستودع", "Warehouse", null, null, null, null, null, null, null, null));
+        var thresholdPath = $"/api/v1/company/min-stock/thresholds/{IdOf(eligible)}/{IdOf(warehouse)}";
+        await Race("min stock create", ["409:min_stock_exists", "428:precondition_required"], HttpMethod.Put, thresholdPath, new { minQuantity = 5 });
+        await Race("min stock clear", ["404:min_stock_not_found"], HttpMethod.Delete, thresholdPath, null, "\"1\"");
 
         // taxes: assignments and rules
         var tax = await Create("/api/v1/company/taxes", new TaxInput("CV2T", "ضريبة", "Tax", true));

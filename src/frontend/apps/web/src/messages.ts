@@ -25,7 +25,11 @@ import { cashdocsAr, cashdocsEn } from "./messages.cashdocs";
 import { learningAr, learningEn } from "./messages.learning";
 import { viewAr, viewEn } from "./messages.view";
 import { calcAr, calcEn } from "./messages.calculator";
+import { favAr, favEn } from "./messages.favorites";
+import { notesAr, notesEn } from "./messages.notes";
 import { infoAr, infoEn } from "./messages.info";
+import { widgetsAr, widgetsEn } from "./messages.widgets";
+import { serviceErrorsAr, serviceErrorsEn } from "./messages.errors";
 import { localizationAr, localizationEn } from "./messages.localization";
 
 export const catalog: Catalog = {
@@ -85,5 +89,14 @@ Object.assign(catalog.ar, viewAr);
 Object.assign(catalog.en, viewEn);
 Object.assign(catalog.ar, calcAr);
 Object.assign(catalog.en, calcEn);
+Object.assign(catalog.ar, favAr);
+Object.assign(catalog.en, favEn);
 Object.assign(catalog.ar, infoAr);
 Object.assign(catalog.en, infoEn);
+Object.assign(catalog.ar, notesAr);
+Object.assign(catalog.en, notesEn);
+Object.assign(catalog.ar, widgetsAr);
+Object.assign(catalog.en, widgetsEn);
+// Service-thrown refusal texts (D-310): generic `error.*`/`field.*` keys. messagesUnique.test.ts guarantees no key collides with another module, so merging them last overrides nothing.
+Object.assign(catalog.ar, serviceErrorsAr);
+Object.assign(catalog.en, serviceErrorsEn);

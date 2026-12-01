@@ -41,6 +41,26 @@ public interface ICommercialDocumentTypeRegistry
     bool IsShortCloseAllowed(string docType);
     /// <summary>The registered types that may be closed short (static registry data; the screen offers the action only for these).</summary>
     IReadOnlyList<string> ShortCloseTypes { get; }
+    /// <summary>The physical role a type declares (Phase 3.13 S3h, D-272 6.2): fixed at document creation and immutable afterwards. A type that declares none, and an unregistered type, is <see cref="PhysicalRole.None"/> (fail-closed: never executing).</summary>
+    PhysicalRole RoleOf(string docType);
+    /// <summary>The declared roles of the registered types (static registry data, used by the composition validation).</summary>
+    IReadOnlyList<(string DocType, PhysicalRole Role)> Roles { get; }
+    /// <summary>Whether a document of this type may be created in this mode (M2): a type of role <see cref="PhysicalRole.ExecutesAlways"/> (delivery, goods receipt) is separate mode only; every other type keeps its per-document choice (D-052).</summary>
+    bool IsModeAllowed(string docType, CommercialMode mode);
+}
+
+/// <summary>
+/// The physical role of a document type (design 3.13 D-272 section 2, persisted in <c>CommercialDocument.PhysicalRole</c> and <c>CommercialTypeRole</c>; never renumber): 0 none (quote, order: never an event), 1 executes in DIRECT mode (invoice: one movement at approval
+/// in direct mode, none in separate mode), 2 executes always (delivery note, goods receipt: separate mode only), 3 return (the reverse movement, S3f).
+/// </summary>
+public enum PhysicalRole : short { None = 0, ExecutesInDirectMode = 1, ExecutesAlways = 2, Return = 3 }
+
+public static class PhysicalRoles
+{
+    /// <summary>M2: a document of an always-executing role (delivery, goods receipt) is separate mode only.</summary>
+    public static bool IsModeAllowed(PhysicalRole role, CommercialMode mode) => role != PhysicalRole.ExecutesAlways || mode == CommercialMode.Separate;
+    /// <summary>Executing document: role 2, or role 1 in direct mode (the same definition as the PostgreSQL guards).</summary>
+    public static bool IsExecuting(PhysicalRole role, CommercialMode mode) => role == PhysicalRole.ExecutesAlways || (role == PhysicalRole.ExecutesInDirectMode && mode == CommercialMode.Direct);
 }
 
 /// <summary>One registered link pair as the API shows it: documents of <c>Source</c> may be linked into documents of <c>Target</c> with <c>Kind</c> (1 fulfils, 2 invoices, 3 returns, 4 amends).</summary>
@@ -50,9 +70,14 @@ public sealed record LinkPairView(string Source, string Target, short Kind);
 public sealed record CommercialTypesView(IReadOnlyList<string> Types, IReadOnlyList<LinkPairView> LinkPairs, IReadOnlyList<string>? ShortCloseTypes = null);
 
 /// <summary>The registered types and, separately, the permitted link pairs. Production registers neither until the concrete sales and purchase types (3.15/3.16); only the test composition registers pairs.</summary>
-public sealed class CommercialDocumentTypeRegistry(IEnumerable<string> types, IEnumerable<(string From, string To, CommercialLinkKind Kind)>? linkPairs = null, IEnumerable<string>? shortCloseTypes = null) : ICommercialDocumentTypeRegistry
+public sealed class CommercialDocumentTypeRegistry(IEnumerable<string> types, IEnumerable<(string From, string To, CommercialLinkKind Kind)>? linkPairs = null, IEnumerable<string>? shortCloseTypes = null, IEnumerable<(string DocType, PhysicalRole Role)>? roles = null) : ICommercialDocumentTypeRegistry
 {
     private readonly HashSet<string> set = new(types, StringComparer.Ordinal);
+    // the LAST declaration of a type wins in the dictionary, but a type declared twice with different roles is an inconsistent composition and is reported by the validation (see Roles)
+    private readonly List<(string DocType, PhysicalRole Role)> declared = [.. roles ?? []];
+    public PhysicalRole RoleOf(string docType) => docType is not null && set.Contains(docType) && declared.Where(r => r.DocType == docType).Select(r => r.Role).Distinct().ToList() is [var only] ? only : PhysicalRole.None;
+    public IReadOnlyList<(string DocType, PhysicalRole Role)> Roles => declared;
+    public bool IsModeAllowed(string docType, CommercialMode mode) => RoleOf(docType) != PhysicalRole.ExecutesAlways || mode == CommercialMode.Separate;
     private readonly HashSet<string> closable = new(shortCloseTypes ?? [], StringComparer.Ordinal);
     private readonly HashSet<(string, string, CommercialLinkKind)> pairs = [.. linkPairs ?? []];
     public bool IsRegistered(string docType) => set.Contains(docType);
@@ -101,7 +126,16 @@ public static class CommercialTestType
 }
 
 /// <summary>A line of a draft (S1a: item, unit, quantity and an optional warehouse; no price, tax or cost). Line numbers are assigned by position.</summary>
-public sealed record CommercialLineInput(Guid? ItemId, Guid? UnitId, decimal? Quantity, Guid? WarehouseId);
+public sealed record CommercialLineInput(Guid? ItemId, Guid? UnitId, decimal? Quantity, Guid? WarehouseId, IReadOnlyList<LineSourceInput>? Sources = null);
+
+/// <summary>
+/// A pre-approval reference of a draft line to a line of an earlier APPROVED document (Phase 3.13 S3h, D-272 6.2): the source document and line number, the kind (1 fulfils, 2 invoices, 3 returns) and the quantity. It is NOT a link and NOT a reservation (D-200, D-257):
+/// derived quantities ignore it; it is validated now with stable codes (advisory) and turned into links by the approval slice.
+/// </summary>
+public sealed record LineSourceInput(Guid? DocumentId, int? LineNo, int? Kind, decimal? Quantity);
+
+/// <summary>A stored reference of a draft line (read side of <see cref="LineSourceInput"/>).</summary>
+public sealed record LineSourceView(Guid DocumentId, int LineNo, CommercialLinkKind Kind, decimal Quantity);
 
 /// <summary>
 /// Create and update body. On create DocType, BranchId, Mode and IdempotencyKey are required. On update the type, branch and key never change (null or equal); party, currency, date, mode, note and lines are replaced as a whole
@@ -110,7 +144,7 @@ public sealed record CommercialLineInput(Guid? ItemId, Guid? UnitId, decimal? Qu
 public sealed record CommercialDocumentInput(string? DocType, Guid? BranchId, Guid? PartyId, string? Currency, DateOnly? DocumentDate, int? Mode, string? Note, string? IdempotencyKey, IReadOnlyList<CommercialLineInput>? Lines);
 
 /// <summary>LineNet and PricingHash are produced by the SERVER at submit and sealed at approval (null on a draft).</summary>
-public sealed record CommercialLineView(int LineNo, Guid ItemId, Guid UnitId, decimal Quantity, Guid? WarehouseId, decimal? LineNet = null, string? PricingHash = null);
+public sealed record CommercialLineView(int LineNo, Guid ItemId, Guid UnitId, decimal Quantity, Guid? WarehouseId, decimal? LineNet = null, string? PricingHash = null, IReadOnlyList<LineSourceView>? Sources = null);
 
 public sealed record CommercialEventView(CommercialEventKind Kind, CommercialStatus? FromStatus, CommercialStatus ToStatus, long Revision, Guid ActorUserId, string? Reason, DateTimeOffset AtUtc);
 

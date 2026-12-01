@@ -619,9 +619,11 @@ public class ExecutionIntegrityExistingDataTests : ExecutionTestBase
     {
         await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(company.PhysicalDatabaseName));
         await conn.OpenAsync();
-        foreach (var table in new[] { TR.Table, LS.Table, CompanySchema.PurchaseDocumentHeader.Table, CompanySchema.PurchaseDocumentLine.Table })   // the last two belong to migration 0046, which the migrator applies after 0045
+        foreach (var table in new[] { TR.Table, LS.Table, CompanySchema.PurchaseDocumentHeader.Table, CompanySchema.PurchaseDocumentLine.Table, CompanySchema.ItemMinStock.Table })   // the last three belong to migrations 0046 and 0047, which the migrator applies after 0045
         {
-            await using var create = new NpgsqlCommand($"CREATE TABLE {table} (placeholder integer)", conn);
+            // S3h (D-303): the document service now reads the line sources of every document it loads, so THAT placeholder has the columns of the real table (still empty, no constraint, no trigger; dropped before the migration)
+            var columns = table == LS.Table ? $"placeholder integer, {LS.Id} uuid, {LS.TargetDocumentId} uuid, {LS.TargetLineNo} integer, {LS.SourceLineId} uuid, {LS.Kind} smallint, {LS.Quantity} numeric, {LS.CreatedBy} uuid, {LS.CreatedAtUtc} timestamptz" : "placeholder integer";
+            await using var create = new NpgsqlCommand($"CREATE TABLE {table} ({columns})", conn);
             await create.ExecuteNonQueryAsync();
         }
     }
@@ -641,11 +643,11 @@ public class ExecutionIntegrityExistingDataTests : ExecutionTestBase
         Assert.Equal((null, ""), await Tx(EventSql(e, delivery.Id, 2, 1, await StockDoc(), 1), EventLineSql(e, 1, await LineId(delivery.Id, 1), "2.5")));
         var before = await Fingerprint();
 
-        Assert.Equal((null, ""), await Tx($"DROP TABLE {TR.Table}", $"DROP TABLE {LS.Table}", $"DROP TABLE {CompanySchema.PurchaseDocumentHeader.Table}", $"DROP TABLE {CompanySchema.PurchaseDocumentLine.Table}"));
+        Assert.Equal((null, ""), await Tx($"DROP TABLE {TR.Table}", $"DROP TABLE {LS.Table}", $"DROP TABLE {CompanySchema.PurchaseDocumentHeader.Table}", $"DROP TABLE {CompanySchema.PurchaseDocumentLine.Table}", $"DROP TABLE {CompanySchema.ItemMinStock.Table}"));
         var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Company.Id);
         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
-        Assert.Equal([45, 46], outcome.Applied);
-        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 45 or 46));   // the SAME list the resolver holds
+        Assert.Equal([45, 46, 47], outcome.Applied);
+        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 45 or 46 or 47));   // the SAME list the resolver holds
 
         // everything that existed is unchanged and every document is role 0; nothing is back-filled
         Assert.Equal(before, await Fingerprint());

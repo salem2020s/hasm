@@ -1,0 +1,28 @@
+# Independent review record
+
+* **Pull request:** #338 (feature/w2-s8-personal-notes, W2-S8 personal notes, system migration 0044, D-296 P2 / D-306), review 2
+* **Head SHA reviewed (full 40 characters):** f681642fdd22649a483cc48dd22b7c02e52a132a
+* **Reviewer context:** separate subagent (Claude, Anthropic Opus model family), not the author's context; prompt: independent re-review of the FULL diff against origin/main plus the delta 81f5f419..f681642f, confirm the review-1 fixes with mutation checks; read-only detached worktree outside the repository checkout; nothing pushed.
+* **Scope read:** the FULL diff `git diff origin/main...origin/feature/w2-s8-personal-notes` (32 files, unchanged from review 1 except the delta) and the delta 81f5f419..f681642f in full (backend.yml, DECISIONS.md, INTEGRATION-STATUS.md, PR-338-review-1.md, PersonalNoteService.cs, PersonalNoteApiTests.cs, PersonalNoteTests.cs, PersonalNoteSchemaTests.cs); context: PersonalNoteEndpoints.cs, RequestSizeLimitTests.cs.
+* **Checks run (commands and results):**
+  - `bash scripts/session/disk-guard.sh ensure 15`: 40 GB free.
+  - PostgreSQL ONLY via `scripts/test-pg/run-isolated.sh <worktree> --build --filter FullyQualifiedName~PersonalNote` (private namespace, 127.0.0.1:5433): 18/18 passed, 0 skipped (PersonalNoteTests 9, PersonalNoteApiTests 7, PersonalNoteRuntimeRoleTests 2).
+  - Unit `Hasm.Infrastructure.Tests` filter PersonalNote: 21/21 passed.
+  - Temporary extra CleanText cases (reverted): U+202A-202E, U+2066-2069, U+FEFF, U+200B, U+2060, U+2061, U+2064, U+206A, U+206F, U+00AD, U+180E, U+FFF9, U+FFFB, U+2028, U+2029, U+0085 all refused; U+061C kept: 41/41 as expected. No bidi override/embedding/isolate or BOM can pass.
+  - Unit mutants (all KILLED): ZWJ/ZWNJ allowance removed -> 3 failures; Format category allowed -> 4 failures; U+2060 allowed -> 1 failure.
+  - PostgreSQL mutants (isolated 5433): (A) cap counts all notes again -> KILLED by The_cap_counts_only_visible_notes; (B) GET returns a distinct `note_hidden` code for an owned hidden note -> KILLED by A_note_of_a_company_the_caller_has_left_answers_exactly_like_an_unknown_id (and the service test); (C) MaxBodyBytes 64 -> 128 KiB -> SURVIVED the PostgreSQL suite (KILLED only by RequestSizeLimitTests metadata pin); (D) MaxBodyBytes 64 -> 46 KiB and 40 KiB -> SURVIVED every test (PostgreSQL PersonalNote suite and Hasm.Api.Tests RequestSizeLimit/PreferenceNoStore 39/39).
+  - Registry: backend.yml EXPECTED block per-class sum = 2126 over 349 classes = step title; real counts match (9/7/2).
+  - `node tools/verify/ci-guard.js --base origin/main` (branch copy and main's copy): no weakening found.
+  - Hosted check-runs for f681642f (gh api, 23 runs): success: backend-build-test, frontend-build-test, desktop-build, e2e-smoke, ci-guard, guard-selftest, secret-scan, dependency-scan, docs-traceability, picomatch-policy-validation, picomatch-artifact-inspection (self-hosted twins skipped); IN PROGRESS at review time: postgres-integration, e2e-fullstack.
+* **Findings:** 0 Critical, 0 High, 0 Medium, 2 Low.
+  - Review-1 M-1: FIXED and verified (ZWJ/ZWNJ kept; every other Cf, including all bidi controls, refused; mutants killed).
+  - Review-1 L-1: FIXED and verified. Judgement on hidden-note growth: a note can only be created while the visible count is below the cap, so each scope (personal, or one company) holds at most cap notes; total stored per user <= cap x (1 + companies whose access ended or are not Ready). Hiding needs an administrator action (revocation) or a company state change, not a user action. Bounded, no DoS path; the D-306 follow-up (let a user erase own hidden notes) stays appropriate.
+  - Review-1 L-2, L-3: fixed.
+  - LOW L-5 (review-1 L-4 only partly fixed), tests/integration/Hasm.Database.IntegrationTests/PersonalNoteApiTests.cs:225-236 with src/backend/Hasm.Api/Notes/PersonalNoteEndpoints.cs:39: the in-process WebApplicationFactory host does not enforce the request-size metadata, so the "64 KiB limit" HTTP test is vacuous for the transport limit: the 70 KiB body is refused by service text-length validation (400), and lowering MaxBodyBytes to 40 KiB (which would reject a maximal 15000 x 3-byte note under Kestrel) passes every test. Raising it is caught by RequestSizeLimitTests. Follow-up: add a unit assertion that the note endpoints' MaxRequestBodySize >= the largest valid serialized request (200 + 15000 UTF-16 units at 3 bytes each + JSON frame), and adjust the test comment/claim.
+  - LOW L-6, tests/unit/Hasm.Infrastructure.Tests/PersonalNoteSchemaTests.cs:68-77: bidi isolates (U+2066-2069), embeddings (U+202A/B) and U+FEFF have no explicit unit cases (only U+202E, U+200B, U+2060); behaviour verified correct by this review. Follow-up: add cases.
+  - Informational: invisible non-Cf code points (e.g. Hangul fillers U+3164, CGJ U+034F) are accepted; text is shown only to its owner, no security impact.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** full PostgreSQL suite and the hosted TRX registry check (postgres-integration and e2e-fullstack still in progress on f681642f at review time); Playwright e2e and Tauri build not run locally; frontend unchanged in the delta and not re-run. Approval is conditional on postgres-integration and e2e-fullstack finishing green on this SHA; Lows L-5 and L-6 are recorded follow-ups.
+* **Verdict:** approve
+
+* **Resolution (lead):** Lows L-5 (the in-process host does not enforce the 64 KiB limit; the Kestrel limit is guarded by RequestSizeLimitTests) and L-6 (no explicit bidi isolate/embedding/U+FEFF cases; the code refuses them) are accepted as recorded follow-ups; no Critical/High/Medium open.

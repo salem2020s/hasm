@@ -154,6 +154,7 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.CommercialLineSource.Table, ["SELECT", "INSERT", "DELETE"]),   // Phase 3.13 S3g (company 0045): pre-approval relation; DELETE only as the draft-replacement exception (PostgreSQL trigger refuses it once the target is not a draft); never UPDATE or TRUNCATE
         (CompanySchema.PurchaseDocumentHeader.Table, ["SELECT", "INSERT", "UPDATE"]),   // Phase 3.15 S1 (company 0046): revision-fenced while the document is a draft, never removed (PostgreSQL refuses DELETE and TRUNCATE); inert: no purchase document type is registered in production
         (CompanySchema.PurchaseDocumentLine.Table, ["SELECT", "INSERT", "DELETE"]),   // Phase 3.15 S1 (company 0046): the price set of a draft is replaced as a whole (DELETE then INSERT, draft only: PostgreSQL trigger); never UPDATE or TRUNCATE
+        (CompanySchema.ItemMinStock.Table, ["SELECT", "INSERT", "UPDATE", "DELETE"]),   // owner decision D-296 P3 (company 0047): per item and warehouse minimum stock level, configuration only; clearing deletes the row (audited); never TRUNCATE (PostgreSQL refuses it for everybody)
         // Phase R slice R1 (company migration 0031): never DELETE or TRUNCATE (append-only guards in PostgreSQL as well). The rules of a version are written once with it.
         (CompanySchema.RetentionPolicy.Table, ["SELECT", "INSERT", "UPDATE"]),   // draft -> approved -> revoked or superseded
         (CompanySchema.RetentionRule.Table, ["SELECT", "INSERT"]),

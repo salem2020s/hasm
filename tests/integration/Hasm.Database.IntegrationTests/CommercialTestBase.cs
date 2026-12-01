@@ -35,7 +35,7 @@ public abstract class CommercialTestBase : InventoryTestBase
     protected static ICommercialDocumentTypeRegistry TestRegistry() => new CommercialDocumentTypeRegistry([CommercialTestType.Name, CommercialTestType.Other],
         [(CommercialTestType.Name, CommercialTestType.Name, CommercialLinkKind.Fulfils), (CommercialTestType.Name, CommercialTestType.Name, CommercialLinkKind.Invoices),
          (CommercialTestType.Name, CommercialTestType.Name, CommercialLinkKind.Returns), (CommercialTestType.Name, CommercialTestType.Name, CommercialLinkKind.Amends)],
-        [CommercialTestType.Name]);   // the test type may be closed short (D-201); the second type may not (production registers no closable type until the concrete order types exist)
+        [CommercialTestType.Name], [(CommercialTestType.Name, PhysicalRole.None), (CommercialTestType.Other, PhysicalRole.None)]);   // roles declared explicitly (F-5); the test type may be closed short (D-201); the second type may not (production registers no closable type until the concrete order types exist)
 
     protected static void RegisterTestType(IServiceCollection s) => s.AddSingleton(TestRegistry());
 

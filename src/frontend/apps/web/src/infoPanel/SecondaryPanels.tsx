@@ -1,4 +1,4 @@
-import { Tabs, PREFERENCE_KEYS, useI18n, usePreferenceStore, useWorkspace, useWorkspaceRegion, type TabItem, type ViewMenuItem } from "@hasm/ui";
+import { Tabs, PREFERENCE_KEYS, useI18n, usePreferenceStore, usePreferenceVersion, useWorkspace, useWorkspaceRegion, type TabItem, type ViewMenuItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LearningContent } from "../learning/LearningMode";
 import InfoPanel from "./InfoPanel";
@@ -21,6 +21,8 @@ export function useSecondaryPanels(): ViewMenuItem[] {
   const ws = useWorkspace();
   const store = usePreferenceStore();
   const [panels, setPanels] = useState<Panels>(() => { try { return readPanels(store?.get(PREFERENCE_KEYS.workspacePanels)); } catch { return readPanels(undefined); } });
+  const version = usePreferenceVersion();
+  useEffect(() => { if (version > 0) { try { setPanels(readPanels(store?.get(PREFERENCE_KEYS.workspacePanels))); } catch { /* best effort */ } } }, [version, store]);   // another user's cache was wiped
   const [tab, setTab] = useState<PanelId>("learning");
   useEffect(() => { try { if (panels.learning || panels.info) store?.set(PREFERENCE_KEYS.workspacePanels, panels); else store?.remove(PREFERENCE_KEYS.workspacePanels); } catch { /* best effort */ } }, [panels, store]);
 

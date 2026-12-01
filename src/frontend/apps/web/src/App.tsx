@@ -1,16 +1,18 @@
 import { createApiClient, type ApiClient, type SessionGate } from "@hasm/api-client";
-import { AccountingIcon, AppShell, CascadingMenu, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, useI18n, type MenuItem } from "@hasm/ui";
+import { AccountingIcon, AppShell, CascadingMenu, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, isPreferenceSync, useI18n, usePreferenceStore, type MenuItem } from "@hasm/ui";
 import "@hasm/ui/src/tokens.css";
-import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // Official branding assets, used unmodified (see assets/branding/BRANDING.md).
 import markUrl from "../../../../../assets/branding/hasm-mark.png";
 import { AuthProvider, createSessionBridge, useAuth, type SessionBridge } from "./auth";
 import { Banner, Loading } from "./components";
 import { apiBaseUrl } from "./config";
 import { isTauri } from "./platform";
+import { PreferenceSync } from "./PreferenceSync";
 import { ReauthDialog } from "./reauth";
 import { StepUpHost, createStepUpBridge, type StepUpBridge } from "./stepUp";
 import { SecurityPage } from "./pages/Security";
+import { NotesPage } from "./pages/Notes";
 import { BranchesPage } from "./pages/Branches";
 import { WarehousesPage } from "./pages/Warehouses";
 import { CashAccountsPage } from "./pages/CashAccounts";
@@ -54,6 +56,7 @@ import { HomePage } from "./pages/Home";
 import { LoginPage } from "./pages/Login";
 import { CompanyDetailsPage, DETAILS_PATH, GENERAL_PATH } from "./pages/CompanyDetails";
 import { AppViewMenu } from "./AppViewMenu";
+import { FavoritesControl, type PageLabels } from "./favorites/Favorites";
 import { navigate, useRoute } from "./router";
 import { UnsavedProvider, useUnsaved } from "./unsaved";
 import "./app.css";
@@ -79,6 +82,7 @@ const DevPreviews = import.meta.env.DEV ? {
 
 const ROUTES: RouteDef[] = [
   { path: "/", element: <HomePage /> },
+  { path: "/account/notes", element: <NotesPage /> },                          // the user's OWN private notes: every signed-in user, no company permission (the server scopes every note to its owner)
   { path: "/account/security", element: <SecurityPage /> },                      // the user's OWN security settings: every signed-in user, no company permission
   // Both paths render the same element type in the same place, so switching tabs keeps the page (and unsaved edits) mounted.
   { path: "/company/details", anyOf: ["company.profile.view", "company.settings.view"], element: <CompanyDetailsPage /> },
@@ -214,6 +218,14 @@ function Shell() {
     ];
   }, [t, auth, locale]);
 
+  // The pages this user may open now (favorites and recents are shown only for these; W2-S4): the leaves of the permission-filtered menu.
+  const pages: PageLabels = useMemo(() => {
+    const m = new Map<string, string>();
+    const walk = (items: MenuItem[]) => { for (const i of items) { if (i.children) walk(i.children); else if (!i.disabled && i.id.startsWith("/")) m.set(i.id, i.label); } };
+    walk(menu);
+    return m;
+  }, [menu]);
+
   // Move focus to the new page content on navigation (keyboard and screen-reader users).
   // Exception: switching between the tabs of one screen (Company Details <-> General Settings) while a tab has focus keeps focus on that tab, so the
   // shared Tabs keyboard navigation (which focuses synchronously in the key event) is not pulled away by the route change.
@@ -245,7 +257,9 @@ function Shell() {
           {auth.companyName && <span className="company-name" data-testid="company-name"><bdi>{auth.companyName}</bdi></span>}
           <button type="button" className="ghost" onClick={() => guard(() => void auth.changeCompany())}>{t("nav.change_company")}</button>
           <span className="user-name">{auth.user?.displayName}</span>
+          <button type="button" className="ghost" data-testid="nav-notes" aria-current={route === "/account/notes" ? "page" : undefined} onClick={() => navigate("/account/notes")}>{t("nav.notes")}</button>
           <button type="button" className="ghost" data-testid="nav-security" aria-current={route === "/account/security" ? "page" : undefined} onClick={() => navigate("/account/security")}>{t("nav.security")}</button>
+          <FavoritesControl route={route} pages={pages} onOpen={navigate} />
           <AppViewMenu />
           <LanguageSwitcher />
           <button type="button" className="ghost" onClick={() => guard(() => void auth.logout())}>{t("nav.logout")}</button>
@@ -299,9 +313,13 @@ function AuthLayout({ children, language = true }: { children: ReactNode; langua
   );
 }
 
-function Gate() {
+function Gate({ settledFor }: { settledFor: string | null }) {
   const { t } = useI18n();
   const auth = useAuth();
+  const prefs = usePreferenceStore();
+  // The signed-in shell is shown once the user's preferences (language, layout) are applied, so nothing changes under the user's hands right after sign-in. Bounded (PreferenceSync).
+  const waitingForPreferences = isPreferenceSync(prefs) && auth.phase === "ready" && !auth.locked && !!auth.user && settledFor !== auth.user.id;
+  if (waitingForPreferences) return <AuthLayout language={false}><Loading /></AuthLayout>;
   if (auth.phase === "loading") return <AuthLayout language={false}><Loading /></AuthLayout>;
   if (auth.phase === "unreachable") {
     return (
@@ -334,6 +352,7 @@ function SkipLink() {
 }
 
 export function App({ client, bridge, stepUpBridge, gate }: { client?: ApiClient; bridge?: SessionBridge; stepUpBridge?: StepUpBridge; /** Tests only: observe the session gate. */ gate?: SessionGate }) {
+  const [settledFor, setSettledFor] = useState<string | null>(null);
   const own = useMemo(() => {
     const step = stepUpBridge ?? createStepUpBridge();
     if (client) return { api: client, bridge, step };
@@ -343,7 +362,8 @@ export function App({ client, bridge, stepUpBridge, gate }: { client?: ApiClient
   return (
     <AuthProvider api={own.api} bridge={own.bridge} gate={gate}>
       <SkipLink />
-      <UnsavedProvider><Gate /></UnsavedProvider>
+      <PreferenceSync onSettled={setSettledFor} />
+      <UnsavedProvider><Gate settledFor={settledFor} /></UnsavedProvider>
       <StepUpHost bridge={own.step} />
     </AuthProvider>
   );

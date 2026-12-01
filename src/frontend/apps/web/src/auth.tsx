@@ -1,5 +1,5 @@
 import { ApiError, createSessionGate, gateClient, type AccessMe, type ApiClient, type CompanySummary, type EnrolmentSecret, type LoginStep, type SessionGate, type SessionUser } from "@hasm/api-client";
-import { clearWorkspacePreferences, createLocalPreferenceStore, useI18n } from "@hasm/ui";
+import { clearWorkspacePreferences, createLocalPreferenceStore, isPreferenceSync, useI18n, usePreferenceStore } from "@hasm/ui";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { notifyNetworkError } from "./statusBar/networkSignal";
@@ -122,6 +122,8 @@ export function displayCompanyName(c: { nameAr: string | null; nameEn: string | 
 
 export function AuthProvider({ api, bridge, gate: givenGate, children }: { api: ApiClient; bridge?: SessionBridge; gate?: SessionGate; children: ReactNode }) {
   const { locale } = useI18n();
+  const prefStore = usePreferenceStore();
+  const prefSync = isPreferenceSync(prefStore) ? prefStore : undefined;
   // `api` is the UNGATED client and never leaves this provider; the screens get `gated`.
   const gate = useMemo(() => givenGate ?? createSessionGate(), [givenGate]);
   const gated = useMemo(() => gateClient(api, gate), [api, gate]);
@@ -161,7 +163,8 @@ export function AuthProvider({ api, bridge, gate: givenGate, children }: { api: 
   /** Ends the session in the UI. The gate is closed and the lock released BEFORE the state that unmounts the shell is set; with the shell goes every preserved input. */
   const endSession = useCallback((why: Notice) => {
     gate.close();
-    clearWorkspacePreferences(createLocalPreferenceStore()); // interim device-local workspace flags do not outlive the session (UI language is kept)
+    if (prefSync) prefSync.detach();                         // the server store forgets the user and pending work and wipes its device cache, telling mounted consumers; server rows are never touched
+    else clearWorkspacePreferences(createLocalPreferenceStore()); // the device-local cache of the user's preferences does not outlive the session (the device language key is kept)
     lock.current = null;
     setLocked(false);
     setMfa(null);
@@ -178,7 +181,7 @@ export function AuthProvider({ api, bridge, gate: givenGate, children }: { api: 
     epoch.current++;
     setNotice(why);
     setPhase("anonymous");
-  }, [gate, setCompany]);
+  }, [gate, setCompany, prefSync]);
 
   /** The company's MFA policy applies and the user has no authenticator: the enrolment prompt replaces the company screens. Idempotent (many calls may fail at once); the session stays and nothing is retried here. */
   const requireEnrolment = useCallback(() => {
@@ -465,10 +468,14 @@ export function AuthProvider({ api, bridge, gate: givenGate, children }: { api: 
   }, [api, attempt, enterCompany, gate, handleError, loadCompanies, setCompany]);
 
   const logout = useCallback(async () => {
+    if (prefSync) {                                          // pending preference changes are sent while the session is still valid (best effort, at most 2 s)
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try { await Promise.race([prefSync.flush(), new Promise((r) => { timer = setTimeout(r, 2000); })]); } catch { /* best effort */ } finally { clearTimeout(timer); }
+    }
     try { await api.logout(); } catch { /* the server session may already be gone; the local state is cleared regardless */ }
     endSession("logged_out");
     announce("signed-out");
-  }, [api, endSession, announce]);
+  }, [api, endSession, announce, prefSync]);
 
   const discardLocked = useCallback(async () => {
     endSession("logged_out");                                    // first: the input is gone whatever the server answers

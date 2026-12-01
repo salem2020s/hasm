@@ -4,6 +4,14 @@ export interface HealthResponse {
   version: string;
 }
 
+/** One per-user preference row (`/api/v1/me/preferences`, D-297). `revision` is the strong ETag and is sent back as If-Match ("0" creates). */
+export interface UserPreference { key: string; companyId: string | null; screen: string | null; value: unknown; revision: number; updatedAtUtc: string }
+
+/** A personal note as listed (`/api/v1/me/notes`, W2-S8, D-306): no text. `companyId` is null for a note that is not tied to a company. */
+export interface PersonalNoteSummary { id: string; title: string; companyId: string | null; bodyLength: number; revision: number; createdAtUtc: string; updatedAtUtc: string }
+/** A personal note with its text. `revision` is the strong ETag and is sent back as If-Match. */
+export interface PersonalNote extends Omit<PersonalNoteSummary, "bodyLength"> { body: string }
+
 export interface ApiErrorDetails {
   fields?: { field: string; code: string }[];
   currentRevision?: number;
@@ -750,6 +758,13 @@ export interface StockBalanceRow {
 }
 export interface StockBalancePage { balances: StockBalanceRow[]; total: number; totalValue: number; asOf: string | null }
 export interface StockBalanceQuery { itemId?: string; warehouseId?: string; search?: string; asOf?: string; includeZero?: boolean; offset?: number; limit?: number }
+/** Low-stock list (owner decision P3, D-300): strictly below the minimum, on the PHYSICAL on-hand quantity. `availableQuantity` is null while reservations do not exist (`availableQuantityReason` = "reservations_not_implemented"): it is never 0. Warehouse-scoped by the server. */
+export interface LowStockRow {
+  itemId: string; itemCode: string; itemNameAr: string | null; itemNameEn: string | null; warehouseId: string; warehouseCode: string; warehouseNameAr: string | null; warehouseNameEn: string | null;
+  baseUnitCode: string; minQuantity: number; onHandQuantity: number; availableQuantity: number | null; availableQuantityReason: string | null; shortfall: number; thresholdRevision: number;
+}
+export interface LowStockPage { total: number; items: LowStockRow[] }
+export interface LowStockQuery { warehouseId?: string; offset?: number; limit?: number }
 export interface StockLedgerRow {
   seq: number; effectiveDate: string; kind: number; direction: number; quantity: number; amount: number; quantityAfter: number; valueAfter: number; sourceType: string | null; sourceId: string | null; sourceNumber: string | null;
 }
@@ -1090,6 +1105,26 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     putProfile: (profile: ProfileFields, revision: number) => request<ProfileResponse>("PUT", "/api/v1/company/profile", { body: profile, ifMatch: revision }),
     syncDisplayName: () => request<ProfileResponse>("POST", "/api/v1/company/profile/display-name-sync"),
 
+    /**
+     * Per-user preferences (W1-S6, D-297). Background calls: they never end the session (a 401 is left to the next real call), never raise the second-factor prompt
+     * (a step-up or enrolment refusal is simply an error and the caller stays device-local) and the user is always the session's, never a parameter.
+     */
+    listPreferences: async () => (await request<{ preferences: UserPreference[] }>("GET", "/api/v1/me/preferences", { anonymous: true, stepUpDone: true })).preferences,
+    getPreference: (key: string, screen?: string) => request<UserPreference>("GET", `/api/v1/me/preferences/${enc(key)}${screen ? `?screen=${enc(screen)}` : ""}`, { anonymous: true, stepUpDone: true }),
+    putPreference: (key: string, screen: string | undefined, value: unknown, revision: number) =>
+      request<UserPreference>("PUT", `/api/v1/me/preferences/${enc(key)}${screen ? `?screen=${enc(screen)}` : ""}`, { body: { value }, ifMatch: revision, anonymous: true, stepUpDone: true }),
+    deletePreference: (key: string, screen: string | undefined, revision: number) =>
+      request<void>("DELETE", `/api/v1/me/preferences/${enc(key)}${screen ? `?screen=${enc(screen)}` : ""}`, { ifMatch: revision, anonymous: true, stepUpDone: true }),
+    /**
+     * Personal notes (W2-S8, D-306): private to the signed-in user (the owner is always the session's, never a parameter). Ordinary foreground calls: a refusal is shown, a 401 ends the session as for any screen.
+     * `scope`: "all" (default), "personal" (not tied to a company) or a company id.
+     */
+    listNotes: async (scope: "all" | "personal" | { companyId: string } = "all") =>
+      (await get<{ notes: PersonalNoteSummary[] }>(`/api/v1/me/notes${scope === "personal" ? "?global=true" : typeof scope === "object" ? `?companyId=${enc(scope.companyId)}` : ""}`)).notes,
+    getNote: (id: string) => get<PersonalNote>(`/api/v1/me/notes/${enc(id)}`),
+    createNote: (note: { title: string; body: string; companyId?: string | null }) => request<PersonalNote>("POST", "/api/v1/me/notes", { body: note }),
+    updateNote: (id: string, note: { title: string; body: string }, revision: number) => request<PersonalNote>("PUT", `/api/v1/me/notes/${enc(id)}`, { body: note, ifMatch: revision }),
+    deleteNote: (id: string, revision: number) => request<void>("DELETE", `/api/v1/me/notes/${enc(id)}`, { ifMatch: revision }),
     getSettings: () => get<SettingsResponse>("/api/v1/company/settings"),
     putSettings: (settings: SettingsFields, revision: number) => request<SettingsResponse>("PUT", "/api/v1/company/settings", { body: settings, ifMatch: revision }),
 
@@ -1217,6 +1252,14 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       if (q.limit) p.set("limit", String(q.limit));
       const qs = p.toString();
       return get<StockBalancePage>(`/api/v1/company/stock-balances${qs ? "?" + qs : ""}`);
+    },
+    listLowStock: (q: LowStockQuery = {}) => {
+      const p = new URLSearchParams();
+      if (q.warehouseId) p.set("warehouseId", q.warehouseId);
+      if (q.offset) p.set("offset", String(q.offset));
+      if (q.limit) p.set("limit", String(q.limit));
+      const qs = p.toString();
+      return get<LowStockPage>(`/api/v1/company/min-stock/low-stock${qs ? "?" + qs : ""}`);
     },
     getStockLedger: (q: StockLedgerQuery) => {
       const p = new URLSearchParams({ itemId: q.itemId, warehouseId: q.warehouseId });

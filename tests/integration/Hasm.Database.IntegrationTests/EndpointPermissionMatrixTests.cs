@@ -61,6 +61,7 @@ public class EndpointPermissionMatrixTests : JournalTestBase
     }
 
     private static Route P(string pattern, Payload payload = Payload.Json, string? stub = null, bool readAllowed = false, BranchTarget branch = BranchTarget.None) => new("POST", pattern, payload, stub, readAllowed, branch);
+    private static Route D(string pattern) => new("DELETE", pattern, Payload.None, null, false, BranchTarget.None);
     private static Route U(string pattern, string? stub = null, BranchTarget branch = BranchTarget.None) => new("PUT", pattern, Payload.Json, stub, false, branch);
 
     private const string QuoteStub = """{"date":"2026-03-10","currency":"JOD","itemId":"5d2a3c43-1b8f-4a52-9d1c-6f2b0c1d7e11","unitId":"8b7e5f0a-2c4d-4e6f-8a9b-0c1d2e3f4a5b","quantity":1}""";
@@ -110,6 +111,8 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         P("/api/v1/company/imports/{id:guid}/stage"), P("/api/v1/company/imports/{id:guid}/cancel"), P("/api/v1/company/imports/{id:guid}/renew"), U("/api/v1/company/imports/{id:guid}/mapping"),
         P("/api/v1/company/imports/{id:guid}/dry-run"), P("/api/v1/company/imports/{id:guid}/resolutions"), P("/api/v1/company/imports/{id:guid}/submit"),
         P("/api/v1/company/imports/{id:guid}/withdraw"), P("/api/v1/company/imports/{id:guid}/approve"), P("/api/v1/company/imports/{id:guid}/reject"), P("/api/v1/company/imports/{id:guid}/apply"),
+        // minimum stock level (owner decision D-296 P3, company 0047): needs company.items.update AND company.stockbalance.view on the warehouse
+        U("/api/v1/company/min-stock/thresholds/{itemId:guid}/{warehouseId:guid}"), D("/api/v1/company/min-stock/thresholds/{itemId:guid}/{warehouseId:guid}"),
         // inventory: accounting, settings, units, groups, items, barcodes
         U("/api/v1/company/inventory/accounting/"), U("/api/v1/company/inventory/settings"),
         P("/api/v1/company/inventory/units"), U("/api/v1/company/inventory/units/{id:guid}"), P("/api/v1/company/inventory/units/{id:guid}/deactivate"), P("/api/v1/company/inventory/units/{id:guid}/activate"),
@@ -171,7 +174,7 @@ public class EndpointPermissionMatrixTests : JournalTestBase
     {
         s.AddSingleton<KekRing>(new InMemoryKekRing("k1", TestIdentityKeys.Master));
         s.AddSingleton(new EncryptionOptions { AllowInsecureFilePermissions = true });
-        s.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([CommercialTestType.Name]));   // the internal test document type (D-049), as in CommercialApiTests
+        s.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([CommercialTestType.Name], null, null, [(CommercialTestType.Name, PhysicalRole.None)]));   // the internal test document type (D-049), as in CommercialApiTests
     }
 
     /// <summary>

@@ -3,6 +3,8 @@ using Hasm.Api.Access;
 using Hasm.Api.Auth;
 using Hasm.Api.Company;
 using Hasm.Api.Hosting;
+using Hasm.Api.Notes;
+using Hasm.Api.Preferences;
 using Hasm.Infrastructure.Attachments;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -61,6 +63,7 @@ builder.Services.AddHasmStockDocuments();
 builder.Services.AddHasmInventoryAccounting();
 builder.Services.AddHasmStockPosting();
 builder.Services.AddHasmStockBalances();
+builder.Services.AddHasmMinStock();
 builder.Services.AddHasmStocktakes();
 builder.Services.AddHasmStockAdjustments();
 builder.Services.AddHasmNegativeStock();
@@ -70,6 +73,8 @@ builder.Services.AddHasmLedger();
 builder.Services.AddHasmImports(builder.Configuration);
 builder.Services.AddHasmFinancialStatements();
 builder.Services.AddHasmParties(builder.Configuration);
+builder.Services.AddHasmPreferences(builder.Configuration);
+builder.Services.AddHasmPersonalNotes(builder.Configuration);
 // Decimal amounts and rates may be sent as exact JSON strings ("100.1250"): the shared frontend never routes money through floating point.
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString);
 
@@ -125,6 +130,7 @@ app.MapInventoryEndpoints();
 app.MapStockDocumentEndpoints();
 app.MapStockPostingEndpoints();
 app.MapStockBalanceEndpoints();
+app.MapMinStockEndpoints();
 app.MapStocktakeEndpoints();
 app.MapStockAdjustmentEndpoints();
 app.MapNegativeStockEndpoints();
@@ -142,6 +148,8 @@ app.MapLedgerReportEndpoints();
 app.MapFinancialStatementEndpoints();
 app.MapImportEndpoints();
 app.MapPartyEndpoints();
+app.MapPreferenceEndpoints();
+app.MapPersonalNoteEndpoints();
 
 app.Run();
 

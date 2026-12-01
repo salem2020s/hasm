@@ -11,7 +11,8 @@ export type Catalog = Record<Locale, Messages>;
 interface I18nValue {
   locale: Locale;
   direction: Direction;
-  setLocale: (locale: Locale) => void;
+  /** `remember: false` applies a language chosen by a RULE (the user's saved or the company's default language, W1-S6) without writing the device key `hasm.locale`, which only records the user's own choices. */
+  setLocale: (locale: Locale, options?: { remember?: boolean }) => void;
   t: (key: string, params?: Record<string, string | number>) => string;
   /** Plural-aware message: picks `<key>.<category>` (zero, one, two, few, many, other by the CLDR rules of the current language), falling back to `<key>.other`; `{count}` is always available. */
   tp: (key: string, count: number, params?: Record<string, string | number>) => string;
@@ -44,8 +45,9 @@ export function I18nProvider({ catalog, defaultLocale = "ar", children }: {
     document.documentElement.dir = direction;
   }, [locale, direction]);
 
-  const setLocale = useCallback((next: Locale) => {
+  const setLocale = useCallback((next: Locale, options?: { remember?: boolean }) => {
     setLocaleState(next);
+    if (options?.remember === false) return;
     try {
       localStorage.setItem(STORAGE_KEY, next);
     } catch {
