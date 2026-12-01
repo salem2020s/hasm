@@ -53,11 +53,14 @@ public class AccessModelTests
         // The purchasing codes (Phase 3.15 S1) are likewise in the catalog and in NO preset role (fail-closed, D-254, D-280).
         string[] noPresetPurchasing = [PermissionCatalog.Codes.PurchasingView, PermissionCatalog.Codes.PurchasingUpdate, PermissionCatalog.Codes.PurchasingPricingUpdate];
         Assert.All(noPresetPurchasing, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
+        // The company mode policy codes (Phase 3.13 G7, D-317) are likewise in the catalog and in NO preset role (fail-closed, D-254).
+        string[] noPresetFlowMode = [PermissionCatalog.Codes.FlowModeView, PermissionCatalog.Codes.FlowModeConfigure, PermissionCatalog.Codes.FlowModeApprove];
+        Assert.All(noPresetFlowMode, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         // The reconciliation report code (Phase 3.13 S4-R1, D-318) is likewise in the catalog and in NO preset role (fail-closed).
         string[] noPresetReconciliation = [PermissionCatalog.Codes.ReconciliationView];
         Assert.All(noPresetReconciliation, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.Equal(PresetRoles.CommercialDocumentCloserId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.CommercialClose)).Key);
-        Assert.Equal(PermissionCatalog.Default.All.Select(p => p.Code).Except(approval).Except(pendingPresetGrant).Except(dedicatedPreset).Except(noPreset).Except(noPresetTransfers).Except(noPresetPurchasing).Except(noPresetReconciliation).Order(), PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions.Order());
+        Assert.Equal(PermissionCatalog.Default.All.Select(p => p.Code).Except(approval).Except(pendingPresetGrant).Except(dedicatedPreset).Except(noPreset).Except(noPresetTransfers).Except(noPresetPurchasing).Except(noPresetFlowMode).Except(noPresetReconciliation).Order(), PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions.Order());
         Assert.Equal(PresetRoles.FiscalApproverId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.FiscalReopenApprove)).Key);
         Assert.Equal(PresetRoles.JournalApproverId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.JournalApprove)).Key);
     }
