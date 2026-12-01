@@ -177,6 +177,28 @@ describe("journal walkthrough on the real screen", () => {
     expect(seen).toEqual(["التاريخ", "الوصف", "البنود", "مؤشر التوازن"]);   // the Post step is skipped; Add line is not on an approved entry
   });
 
+  it("starts on the list, and when the user clicks New entry the form steps follow instead of the tour ending", async () => {
+    journalClient(null);
+    await go("#/accounting/journal");
+    await screen.findByTestId("jrn-empty");
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    await startTour("journal-entry");
+    expect(screen.getByTestId("tour-counter")).toHaveTextContent("Step 1 of 1");
+    await userEvent.click(screen.getByRole("button", { name: "New entry" }));
+    await screen.findByTestId("jrn-lines");
+    await waitFor(() => expect(screen.getByTestId("tour-popover").querySelector("h2")).toHaveTextContent("Date"));
+    expect(screen.getByTestId("tour-counter")).toHaveTextContent("Step 1 of 5");
+    await userEvent.keyboard("{Escape}");
+  });
+
+  it("offers no journal tour to a user who cannot create entries on a list with nothing to point at", async () => {
+    journalClient(null, jcan({ create: false }), JOURNAL_PERMS.filter((p) => p !== "company.journal.create" && p !== "company.journal.post"));
+    await go("#/accounting/journal");
+    await screen.findByTestId("jrn-empty");
+    expect(screen.queryByTestId("help-menu-button")).toBeNull();
+    expect(screen.queryByTestId("tour-offer")).toBeNull();
+  });
+
   it("offers nothing on a page that has no tour", async () => {
     journalClient(null);
     await go("#/company/currencies");
@@ -227,12 +249,39 @@ describe("add-account walkthrough on the real screen", () => {
     expect(fetchSpy.mock.calls.filter(([, init]) => init?.method && init.method !== "GET")).toEqual([]);
   });
 
-  it("carries no New anchor and starts nothing visible on the list without the create permission", async () => {
+  it("offers no tour at all (no Help entry, no banner) to a user who cannot create accounts, and carries no New anchor", async () => {
     coaClient({ ...ALL, create: false }, [...ALL_PERMISSIONS, "company.accounts.view"]);
     await go("#/company/accounts");
     await screen.findByTestId("account-1");
     expect(anchors()).toEqual([]);
-    await startTour("add-account").catch(() => undefined);
-    expect(screen.queryByTestId("tour-popover")).toBeNull();   // no step of the tour is on this screen: nothing is shown
+    expect(screen.queryByTestId("help-menu-button")).toBeNull();
+    expect(screen.queryByTestId("tour-offer")).toBeNull();
+  });
+
+  it("starts on the list with one step, and when the user follows it and opens the form the form steps follow (the tour is not ended or dismissed)", async () => {
+    coaClient();
+    await go("#/company/accounts");
+    await screen.findByTestId("account-1");
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    await startTour("add-account");
+    expect(screen.getByTestId("tour-counter")).toHaveTextContent("Step 1 of 1");
+    await userEvent.click(screen.getByRole("button", { name: "New account" }));
+    await screen.findByTestId("code-mode");
+    await waitFor(() => expect(screen.getByTestId("tour-counter")).toHaveTextContent("Step 1 of 10"));
+    expect(screen.getByTestId("tour-popover").querySelector("h2")).toHaveTextContent("New account");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByTestId("tour-popover").querySelector("h2")).toHaveTextContent("Code");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByTestId("help-menu-button"));
+    expect(await screen.findByRole("menuitem", { name: /Restart walkthrough/ })).toBeInTheDocument();   // dismissed only now, by the user's Escape
+  });
+
+  it("puts no form anchor on the edit form (only the new-account form carries them)", async () => {
+    coaClient();
+    await go("#/company/accounts");
+    await screen.findByTestId("account-1");
+    await userEvent.click(screen.getAllByRole("button", { name: "تعديل" })[0]!);
+    await waitFor(() => expect(document.querySelector("#ac-nameAr")).not.toBeNull());
+    expect(anchors().filter((a) => a !== "account.new")).toEqual([]);
   });
 });

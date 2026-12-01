@@ -11,7 +11,7 @@ export const journalTour: Tour = {
   featureId: "journal-entries",
   contentVersion: 1,
   appliesFrom: "1.0.0",
-  sources: ["SRS section 5", "docs/PHASE-3.2B.md (items 5, 6 and S5)", "learning/pages/journal.ts (W3-S3, A29 reviewed)", "D-285", "D-324"],
+  sources: ["SRS section 5", "docs/PHASE-3.2B.md (items 5, 6 and S5)", "docs/PHASE-3.1D.md", "learning/pages/journal.ts (W3-S3, A29 reviewed)", "D-285", "D-324"],
   title: { ar: "قيد يومية: من الإنشاء إلى الترحيل", en: "A journal entry, from creation to posting" },
   steps: [
     {
@@ -20,7 +20,7 @@ export const journalTour: Tour = {
       body: { ar: "من هنا تنشئ قيداً جديداً، ثم تحدد تاريخه والفرع.", en: "Create a new entry here, then set its date and branch." },
     },
     {
-      target: "journal.date",
+      target: "journal.date", requiresPermission: "company.journal.create",
       title: { ar: "التاريخ", en: "Date" },
       body: {
         ar: "التاريخ يحدد الفترة المالية؛ الترحيل يتم في الفترة المالية المناسبة للتاريخ. راجع التاريخ والفرع قبل التقديم.",
@@ -28,12 +28,12 @@ export const journalTour: Tour = {
       },
     },
     {
-      target: "journal.description",
+      target: "journal.description", requiresPermission: "company.journal.create",
       title: { ar: "الوصف", en: "Description" },
       body: { ar: "وصف القيد حقل اختياري.", en: "The description of the entry is optional." },
     },
     {
-      target: "journal.lines",
+      target: "journal.lines", requiresPermission: "company.journal.create",
       title: { ar: "البنود", en: "Lines" },
       body: {
         ar: "أضف بندين على الأقل، وفي كل بند اختر حساباً وأدخل مبلغاً مديناً أو دائناً (وليس الاثنين).",
@@ -49,7 +49,7 @@ export const journalTour: Tour = {
       target: "journal.balance",
       title: { ar: "مؤشر التوازن", en: "Balance indicator" },
       body: {
-        ar: "يبيّن هذا السطر هل القيد متوازن بالعملة الأساسية. لا يُقدَّم القيد قبل أن يتساوى مجموع المدين مع مجموع الدائن.",
+        ar: "يبيّن هذا السطر ما إذا كان القيد متوازناً بالعملة الأساسية. لا يُقدَّم القيد قبل أن يتساوى مجموع المدين مع مجموع الدائن.",
         en: "This line shows whether the entry is balanced in the base currency. The entry cannot be submitted until total debits equal total credits.",
       },
     },

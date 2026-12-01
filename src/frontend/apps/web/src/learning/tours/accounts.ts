@@ -22,7 +22,7 @@ export const accountsTour: Tour = {
       },
     },
     {
-      target: "account.code",
+      target: "account.code", requiresPermission: "company.accounts.create",
       title: { ar: "الرمز", en: "Code" },
       body: {
         ar: "خيار «تعيين الرمز تلقائياً» يُولِّد الرمز من الحساب الرئيسي عند الحفظ، ويمكنك دائماً إدخال الرمز يدوياً (لا يتكرر).",
@@ -30,17 +30,17 @@ export const accountsTour: Tour = {
       },
     },
     {
-      target: "account.name-ar",
+      target: "account.name-ar", requiresPermission: "company.accounts.create",
       title: { ar: "الاسم بالعربية", en: "Name (Arabic)" },
       body: { ar: "أدخل اسم الحساب بالعربية.", en: "Enter the account name in Arabic." },
     },
     {
-      target: "account.name-en",
+      target: "account.name-en", requiresPermission: "company.accounts.create",
       title: { ar: "الاسم بالإنجليزية", en: "Name (English)" },
       body: { ar: "أدخل اسم الحساب بالإنجليزية.", en: "Enter the account name in English." },
     },
     {
-      target: "account.parent",
+      target: "account.parent", requiresPermission: "company.accounts.create",
       title: { ar: "الحساب الرئيسي", en: "Parent account" },
       body: {
         ar: "يجب أن يكون الأب حساباً رئيسياً (مجموعة) نشطاً من النوع نفسه. اترك الحقل فارغاً لحساب على المستوى الأعلى.",
@@ -48,7 +48,7 @@ export const accountsTour: Tour = {
       },
     },
     {
-      target: "account.type",
+      target: "account.type", requiresPermission: "company.accounts.create",
       title: { ar: "النوع", en: "Type" },
       body: {
         ar: "يرث الحساب النوع من الحساب الرئيسي ولا يتغير بعد الإنشاء. تختاره بنفسك للحساب على المستوى الأعلى فقط.",
@@ -56,15 +56,15 @@ export const accountsTour: Tour = {
       },
     },
     {
-      target: "account.nature",
+      target: "account.nature", requiresPermission: "company.accounts.create",
       title: { ar: "طبيعة الرصيد", en: "Normal balance" },
       body: {
-        ar: "المدين أو الدائن الطبيعي للحساب. يمكن عكسه للحسابات المقابلة (المعاكسة) مثل مجمع الإهلاك.",
+        ar: "الجانب الطبيعي لرصيد الحساب: مدين أو دائن. يمكن عكسه للحسابات المقابلة (المعاكسة) مثل مجمع الإهلاك.",
         en: "The natural debit or credit side of the account. It can be reversed for contra accounts such as accumulated depreciation.",
       },
     },
     {
-      target: "account.group",
+      target: "account.group", requiresPermission: "company.accounts.create",
       title: { ar: "حساب رئيسي أم فرعي", en: "Group or postable" },
       body: {
         ar: "الحساب الرئيسي (المجموعة) يضم حسابات فرعية ولا يُرحَّل إليه. استخدم الحسابات الفرعية (القابلة للترحيل) النشطة لتسجيل القيود.",
@@ -72,11 +72,11 @@ export const accountsTour: Tour = {
       },
     },
     {
-      target: "account.currency-policy",
+      target: "account.currency-policy", requiresPermission: "company.accounts.create",
       title: { ar: "سياسة العملة", en: "Currency policy" },
       body: {
-        ar: "اختر سياسة العملة للحساب من الخيارات التي يعرضها النموذج: العملة الأساسية أو أي عملة أو عملة محددة.",
-        en: "Choose the currency policy of the account from the options the form shows: base currency, any currency or a specific currency.",
+        ar: "اختر سياسة العملة للحساب من الخيارات التي يعرضها النموذج: العملة الأساسية فقط، أو أي عملة مفعّلة، أو عملة محددة.",
+        en: "Choose the currency policy of the account from the options the form shows: base currency only, any enabled currency or one specific currency.",
       },
     },
     {
