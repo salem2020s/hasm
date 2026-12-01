@@ -1,0 +1,25 @@
+# Independent review record
+
+* **Pull request:** #353 (feature/phase-3-13-s4-reconciliation, Phase 3.13 S4-R1 read-only reconciliation report, D-318), round 3 (after merging main: PR 350 G7-1 with company migration 0048, CI hardening PRs 351/355)
+* **Head SHA reviewed (full 40 characters):** 01b6a0b1ebda843a054655264e0e719882e80122
+* **Reviewer context:** separate agent (Claude, Anthropic Opus family, claude-opus-5-5), own detached worktrees under the scratchpad (head and origin/main ec303eb4), not the author's context. Prompt: review the FULL diff origin/main...origin/feature/phase-3-13-s4-reconciliation and verify the merge of main is mechanically correct (permissions both sides, backend.yml guarded jobs and registry, DECISIONS order, reconciliation code unchanged vs approved 42f2c8e3), run CommercialReconciliation/FlowMode/Execution classes on the isolated 5433 cluster, verify-head.
+* **Scope read:** full diff origin/main (ec303eb4)...01b6a0b1 (13 files: backend.yml, DECISIONS.md, PR-353-review-1/2.md, PermissionCatalog.cs, PrivilegedAccess.cs, CommercialReconciliationService.cs, PhysicalEventReader.cs, CommercialReconciliationTests.cs, AccessModelTests.cs, CommercialReconciliationReportTests.cs, ExecutionIntegritySchemaDerivationTests.cs, PrivilegedAccessTests.cs); `git diff 42f2c8e3 01b6a0b1` on the reconciliation sources and tests; the G7 changes main brought into CommercialDocumentService(.Execution).cs.
+* **Checks run (commands and results):**
+  * Permissions: catalog at head has `company.reconciliation` (View, Company scope) AND `company.flowmode` (View, Configure, Approve); codes ReconciliationView and FlowModeView/Configure/Approve; Company Administrator preset excludes both `.. FlowModeCodes` and `.. ReconciliationCodes`; PrivilegedAccess lists `company.flowmode` and `company.reconciliation`; AccessModelTests has noPresetFlowMode and noPresetReconciliation, both excluded in the administrator equality; PrivilegedAccessTests pin list contains both. Diff vs main adds only reconciliation lines, removes nothing.
+  * backend.yml: `diff` against main shows exactly 2 hunks (carrier-step title 2182 -> 2186; the D-318 comment + `"CommercialReconciliationTests": 4`). YAML-parsed job comparison: only postgres-integration differs (that step), pg-shard identical. Registry parse: main 364 classes / 2182, head 365 / 2186 = title. 4 [PostgresFact] in the class.
+  * main's `tools/verify/ci-guard.js --base origin/main` at head, CI_CHANGE_APPROVED unset: "no weakening of verification found" (exit 0).
+  * DECISIONS.md order: D-315, D-317, D-318.
+  * `git diff 42f2c8e3 01b6a0b1 -- src/backend/Hasm.Infrastructure/Commercial/` equals main's own change to that directory since the merge base (G7 FlowAnchorLock share lock, EarlyRefusalAsync, FlowModePolicyService.Refusal catch in CommercialDocumentService); CommercialReconciliationService.cs, PhysicalEventReader.cs, CommercialReconciliationTests.cs, CommercialReconciliationReportTests.cs byte-identical to 42f2c8e3. G7-1 does not change the stored role/mode semantics the reader uses.
+  * `bash scripts/session/disk-guard.sh ensure 15` (70% used) before, `clean` after (75%).
+  * Isolated cluster only (127.0.0.1:5433 in a private namespace): `scripts/test-pg/run-isolated.sh <worktree> --build --filter "FullyQualifiedName~CommercialReconciliationTests|FullyQualifiedName~.FlowMode|FullyQualifiedName~.Execution"`: 103/103 passed, 23 classes (CommercialReconciliationTests 4, FlowMode Schema 6, Lifecycle 3, Enforcement 6, Lock 3, Concurrency 3, Api 1, every Execution* class), per-class counts equal to the registry.
+  * Unit: `dotnet test tests/unit/Hasm.Infrastructure.Tests` filtered to CommercialReconciliationReportTests, AccessModelTests, PrivilegedAccessTests, ExecutionIntegritySchemaDerivationTests, PhysicalEventSchemaDerivationTests, FlowMode*: 57/57 passed.
+  * REST check-runs on 01b6a0b1: backend-build-test, ci-guard, secret-scan, dependency-scan, docs-traceability, guard-selftest success; pg-shard (1..4) and e2e-fullstack in progress; skipped entries are the self-hosted twins. REST mergeable = true (unstable while checks run).
+* **Findings:** 0 Critical, 0 High, 0 Medium, 1 Low.
+  * L1 (docs): D-318 item (5) still says "registry +4 (2163)"; the registry at this head is 2186 (main 2182 + 4). Update the number (or write "+4") in a follow-up commit; not a code issue.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** `node tools/verify/verify-head.js --pr 353 --expect-sha 01b6a0b1...` (main's copy) at review time: FAILED only because postgres-integration had no run yet (pg-shard 1..4 still in progress; e2e-fullstack running). The exact-head gate must be re-run after CI completes. Full local PostgreSQL regression not run (hosted 4-shard run covers it).
+* **Verdict:** approve
+
+## Resolution (author, validated against reviewed head 01b6a0b1ebda843a054655264e0e719882e80122)
+
+* **L1 fixed:** D-318 item (5) now reads "registry +4 (2186 with main at 2182)". Documentation only; no code, workflow or test changed. origin/main had not moved (already up to date).
