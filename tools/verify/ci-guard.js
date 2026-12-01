@@ -88,7 +88,6 @@ const CANON_RESULT = /^test "\$\{\{ needs\.pg-shard\.result \}\}" = "success"$/;
 // Record-only reuse (A1, D-315; tools/verify/record-reuse.js): the ONLY step-level condition allowed in the shard jobs, and the canonical forms of the reuse step and of the attestation upload.
 const REUSE_IF = "${{ steps.reuse.outputs.reuse != 'true' }}";
 const CANON_REUSE = /^node tools\/verify\/record-reuse\.js check --job postgres-integration$/;
-const ATTEST_NAME = "tested-postgres-integration-${{ steps.reuse.outputs.tree }}";
 const stepVal = (st, key) => { const r = st.map(l => l.match(new RegExp("^(?:      - |        )" + key + "\\s*:\\s*(.*)$"))).find(Boolean); return r ? r[1].trim() : undefined; };
 /** Steps of a job block: arrays of lines, each starting at a `      - ` item. */
 function stepsOf(block) { const out = []; for (const l of block) { if (/^      - /.test(l)) out.push([l]); else if (out.length && /^ {8,}\S/.test(l)) out[out.length - 1].push(l); } return out; }
@@ -113,7 +112,7 @@ function gateSteps(block, jobName, want, N, F) {
   }
   for (const [m] of want) if (!used.has(m)) F(`job ${jobName}: the gate step "${m}" is missing`);
 }
-/** Record-only reuse (record-reuse.js) inside the shard jobs: only when a job references it. The reuse step is canonical, unique and right after checkout; every later step carries exactly the canonical condition (so a wrong decision can only skip work, never a gate that runs before it); nothing else writes the step output; the aggregator ends with the attestation upload of a really executed job and the shards upload none. */
+/** Record-only reuse (record-reuse.js) inside the shard jobs: only when a job references it. The reuse step is canonical, unique and right after a plain checkout (no `with:`: no ref, repository or path); every later step carries exactly the canonical condition (so a wrong decision can only skip work, never a gate that runs before it); nothing else writes the step output; no attestation artifact exists (the evidence is recomputed from git objects, D-315); the job may read actions metadata. */
 function reuseRules(block, name, isAgg, F) {
   const text = block.join("\n"); if (!/record-reuse|steps\.reuse/.test(text)) return;
   const steps = stepsOf(block); const idx = steps.findIndex(st => st.join("\n").includes("record-reuse.js"));
@@ -123,17 +122,17 @@ function reuseRules(block, name, isAgg, F) {
   if (!CANON_REUSE.test(stepVal(rs, "run") || "") || stepVal(rs, "id") !== "reuse" || keys.some(k => !["name", "id", "run"].includes(k))) F(`job ${name}: the reuse step must be exactly: id reuse, run node tools/verify/record-reuse.js check --job postgres-integration`);
   if ((text.match(/^\s*(?:-\s+)?id\s*:\s*reuse\s*$/gm) || []).length !== 1) F(`job ${name}: exactly one step may have id reuse`);
   if (/GITHUB_OUTPUT/.test(text)) F(`job ${name}: no step may write GITHUB_OUTPUT (only the reuse tool sets steps.reuse)`);
+  if (/tested-/.test(text)) F(`job ${name}: no attestation artifact is allowed (the reuse evidence is recomputed from git objects)`);
   if (!block.some(l => /^      GITHUB_TOKEN\s*:\s*\$\{\{ github\.token \}\}\s*$/.test(l)) || !block.some(l => /^    env\s*:\s*$/.test(l))) F(`job ${name}: the job env must pass GITHUB_TOKEN: \${{ github.token }} to the reuse step`);
+  const pi = block.findIndex(l => /^    permissions\s*:\s*$/.test(l)); const perm = pi < 0 ? [] : block.slice(pi + 1).filter((l, k, a) => a.slice(0, k).every(x => /^      \S/.test(x)) && /^      \S/.test(l)).map(l => l.trim());
+  if (!perm.includes("actions: read") || !perm.includes("contents: read") || perm.length !== 2) F(`job ${name}: job permissions must be exactly contents: read and actions: read`);
   steps.slice(0, idx).forEach(st => {
     const b = st.join("\n");
     if (stepVal(st, "if") !== undefined) F(`job ${name}: a step before the reuse step has a condition`);
-    if (!/uses\s*:\s*actions\/checkout@v4/.test(b) && !(isAgg && CANON_RESULT.test(stepVal(st, "run") || ""))) F(`job ${name}: only checkout (and the result gate) may run before the reuse step`);
+    const isCheckout = /uses\s*:\s*actions\/checkout@v4\s*$/m.test(b) && st.length === 1;
+    if (!isCheckout && !(isAgg && CANON_RESULT.test(stepVal(st, "run") || ""))) F(`job ${name}: only a plain checkout (a single line, no with:) and the result gate may run before the reuse step`);
   });
   steps.slice(idx + 1).forEach(st => { if (stepVal(st, "if") !== REUSE_IF) F(`job ${name}: every step after the reuse step must carry exactly: if: ${REUSE_IF}`); });
-  const ups = steps.filter(st => /tested-/.test(st.join("\n")));
-  if (!isAgg) { if (ups.length) F(`job ${name}: only the aggregator may upload the attestation`); return; }
-  const last = steps[steps.length - 1];
-  if (ups.length !== 1 || ups[0] !== last || !/uses\s*:\s*actions\/upload-artifact@v4/.test(last.join("\n")) || !last.some(l => l.trim() === `name: ${ATTEST_NAME}`)) F(`job ${name}: the last step must be the only attestation upload, named ${ATTEST_NAME}`);
 }
 /** Strict structure of the sharded suite whenever pg-shard.js is referenced by backend.yml. Findings only; every rule is additive (nothing here relaxes another guard rule). */
 function shardStructure(root, text) {
