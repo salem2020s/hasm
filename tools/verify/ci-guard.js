@@ -121,12 +121,34 @@ function gateSteps(block, jobName, want, N, F) {
 const GOLDEN_FILE = "tools/verify/golden/backend-pg-jobs.tpl";
 const GOLDEN_JOBS = ["pg-shard", "postgres-integration"];
 const lfLines = t => t.replace(/\r\n/g, "\n").split("\n");
-/** Exact lines of job <id> (header included) up to the next job or top-level key, trailing blank lines trimmed; null when absent or not unique. */
+/** Any character that is not printable ASCII (after CRLF to LF) is refused: YAML treats a lone CR, NEL (U+0085), U+2028 and U+2029 as line breaks that JavaScript line splitting does not see. */
+const badChars = t => { const x = t.replace(/\r\n/g, "\n"); const m = /[^\x20-\x7E\n]/.exec(x); return m ? `U+${m[0].codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}` : null; };
+/** The workflow split at its single top-level `jobs:` line: { top (lines before), jobs (lines after) } or null. */
+function splitJobs(text) {
+  const lines = lfLines(text); const at = lines.map((l, i) => (l === "jobs:" ? i : -1)).filter(i => i >= 0);
+  return at.length === 1 ? { top: lines.slice(0, at[0]), jobs: lines.slice(at[0] + 1) } : null;
+}
+/** Problems of the shape of the jobs section: every non-comment line at indent 2 or less must be exactly `  <id>:` with a unique id (no quotes, no space before the colon, no explicit or flow keys). */
+function jobsSectionProblems(jobLines) {
+  const ids = new Set(); const out = [];
+  for (const l of jobLines) {
+    if (!l.trim() || /^\s*#/.test(l)) continue;
+    if (l.search(/\S/) > 2) continue;
+    const m = /^  ([A-Za-z0-9_-]+):$/.exec(l);
+    if (!m) { out.push(`an unusual line in the jobs section (a job key must be exactly "  <id>:"): ${JSON.stringify(l.slice(0, 50))}`); continue; }
+    if (ids.has(m[1])) out.push(`duplicate job id ${m[1]}`); ids.add(m[1]);
+  }
+  return out;
+}
+/** The top-level block (name, on, permissions, concurrency) without comment lines, pinned by the template. */
+const topText = topLines => topLines.filter(l => l.trim() && !/^\s*#/.test(l)).join("\n");
+/** Exact lines of job <id> (header included) inside the jobs section up to the next job, trailing blank lines trimmed; null when absent or not unique. */
 function rawJob(text, id) {
-  const lines = lfLines(text); const at = lines.map((l, i) => (l === `  ${id}:` ? i : -1)).filter(i => i >= 0);
+  const sj = splitJobs(text); if (!sj) return null;
+  const lines = sj.jobs; const at = lines.map((l, i) => (l === `  ${id}:` ? i : -1)).filter(i => i >= 0);
   if (at.length !== 1) return null;
   let end = lines.length;
-  for (let i = at[0] + 1; i < lines.length; i++) if ((lines[i].trim() && /^\S/.test(lines[i])) || /^  [A-Za-z0-9_-]+\s*:\s*$/.test(lines[i])) { end = i; break; }
+  for (let i = at[0] + 1; i < lines.length; i++) if (/^  [A-Za-z0-9_-]+:$/.test(lines[i])) { end = i; break; }
   const out = lines.slice(at[0], end); while (out.length && !out[out.length - 1].trim()) out.pop();
   return out;
 }
@@ -141,7 +163,8 @@ function templateOf(jobLines) {
     if (l === "            EXPECTED = {" && registry === null) {
       const j = jobLines.indexOf("            }", i + 1); if (j < 0) return null;
       registry = jobLines.slice(i + 1, j);
-      if (registry.some(x => x.trim() && x.search(/\S/) < 14)) return null;     // every line must stay inside the block scalar
+      // every line must stay inside the block scalar and have exactly the shape of a registry comment or entry line (no other text can hide there)
+      if (registry.some(x => x.trim() && !/^ {14,}(?:# .*|"[A-Za-z0-9_]+": \d+(?:, "[A-Za-z0-9_]+": \d+)*,?(?: # .*)?)$/.test(x))) return null;
       out.push("{{REGISTRY}}"); i = j - 1;
     }
   }
@@ -149,7 +172,8 @@ function templateOf(jobLines) {
 }
 /** The template text of a workflow (the two jobs, sections separated by `#### <id>`), or null. Used to create and to check the golden file. */
 function pgJobsTemplate(workflowText) {
-  const parts = [];
+  const sj = splitJobs(workflowText); if (!sj) return null;
+  const parts = [`#### top\n${topText(sj.top)}`];
   for (const id of GOLDEN_JOBS) { const j = rawJob(workflowText, id); if (!j) return null; const t = templateOf(j); if (!t) return null; parts.push(`#### ${id}\n${t.text}`); }
   return parts.join("\n") + "\n";
 }
@@ -158,8 +182,14 @@ function goldenFindings(root, workflowText, registryMap) {
   const gp = path.join(root, GOLDEN_FILE);
   if (!fs.existsSync(gp)) { F(`the golden template ${GOLDEN_FILE} is missing`); return out; }
   const golden = fs.readFileSync(gp, "utf8").replace(/\r\n/g, "\n");
+  const bc = badChars(workflowText) || badChars(golden);
+  if (bc) { F(`the workflow or the golden template contains ${bc}: only printable ASCII, LF and CRLF are allowed (a lone CR, NEL, U+2028/2029, BOM or tab is a YAML line break or separator the guard cannot see)`); return out; }
+  const sj0 = splitJobs(workflowText);
+  if (!sj0) { F("the workflow must have exactly one top-level `jobs:` line"); return out; }
+  jobsSectionProblems(sj0.jobs).forEach(F);
   const sections = {}; let cur = null;
   for (const l of golden.replace(/\n$/, "").split("\n")) { const h = /^#### (\S+)$/.exec(l); if (h) { cur = h[1]; sections[cur] = []; } else if (cur) sections[cur].push(l); }
+  if (!sections.top || topText(sj0.top) !== sections.top.join("\n")) F(`the top-level block (name, on, permissions, concurrency) differs from the golden template ${GOLDEN_FILE}`);
   for (const id of GOLDEN_JOBS) {
     const j = rawJob(workflowText, id); if (!j) { F(`job ${id} is missing or not unique`); continue; }
     const t = templateOf(j); if (!t) { F(`job ${id}: its text could not be normalised against the golden template (registry block outside the scalar)`); continue; }
@@ -300,6 +330,20 @@ function shardStructure(root, text) {
   if (/continue-on-error/.test(aj + sj)) F("continue-on-error is not allowed in the shard jobs");
   return out;
 }
+const isSharded = t => /pg-shard\.js/.test(norm(t)) || !!jobBlock(norm(t).split("\n"), "pg-shard");
+/** Only the workflow files that define a required check name on the BASE may define it (a new workflow with an echo-only job of that name would satisfy verify-head). Job ids and job-level names are scanned. */
+function requiredNameFindings(root, base, required) {
+  const out = []; const wfDir = path.join(root, ".github/workflows");
+  const defines = text => { const names = new Set(jobNames(text)); for (const m of norm(text).matchAll(/^    name\s*:\s*["']?([^"'\n#]+?)["']?\s*$/gm)) names.add(m[1].trim()); return [...names].filter(n => required.includes(n)); };
+  const allowed = {};
+  for (const b of git(root, ["ls-tree", "-r", "--name-only", base, ".github/workflows/"]).split("\n").filter(f => /\.ya?ml$/.test(f))) allowed[b] = new Set(defines(showBase(root, base, b) || ""));
+  if (!fs.existsSync(wfDir)) return out;
+  for (const f of fs.readdirSync(wfDir).filter(x => /\.ya?ml$/.test(x))) {
+    const rel = `.github/workflows/${f}`;
+    for (const n of defines(fs.readFileSync(path.join(wfDir, f), "utf8"))) if (!(allowed[rel] && allowed[rel].has(n))) out.push(`${rel}: defines a job named like the required check ${n}, which no workflow file of the base defined there`);
+  }
+  return out;
+}
 const SKIPS = [/\[(?:Fact|Theory|PostgresFact|PostgresTheory)\s*\(\s*Skip\s*=/g, /\bSkip\s*=\s*"/g, /\b(?:it|test|describe)\.(?:skip|todo|fixme|skipIf|runIf)\s*\(/g, /\b(?:xit|xdescribe)\s*\(/g, /\.only\s*\(/g,
   /\[Ignore\b/g, /\[Explicit\b/g, /Assert\.Skip/g, /\[SkippableFact/g];
 const PROTECTED = [".github/required-checks.json", ".github/secret-scan-allow.json", ".github/workflows/verification.yml", ".github/CODEOWNERS"];
@@ -353,7 +397,11 @@ function run(root, base, env = process.env) {
     const rel = `.github/workflows/${f}`; const text = fs.readFileSync(path.join(wfDir, f), "utf8");
     const old = showBase(root, base, rel) || "";
     for (const [re, label] of WEAKENERS) if (occurrences(stripSanctioned(text, rel), re) > occurrences(stripSanctioned(old, rel), re)) findings.push(`${rel}: added ${label}`);
-    if (rel === BACKEND_WF) findings.push(...shardStructure(root, text));
+    if (rel === BACKEND_WF) {
+      findings.push(...shardStructure(root, text));
+      // the strict structure is opt-in by its own text: once the BASE has the sharded suite the head must have it (otherwise removing pg-shard.js and the pg-shard job would skip every rule)
+      if (old && isSharded(old) && !isSharded(text)) findings.push(`${rel}: the base has the sharded PostgreSQL suite and the head does not (the strict structure and the golden template would be skipped)`);
+    }
     if (old) {
       jobNames(old).filter(j => !jobNames(text).includes(j) && required.includes(j)).forEach(j => findings.push(`${rel}: required job ${j} was removed`));
       const oldPaths = pathFilters(old), newPaths = pathFilters(text);
@@ -361,6 +409,8 @@ function run(root, base, env = process.env) {
       if (jobLevelNames(text) > jobLevelNames(old)) findings.push(`${rel}: a job-level name was added (it renames the check run)`);
     }
   }
+  let baseRequired = []; try { baseRequired = JSON.parse(showBase(root, base, ".github/required-checks.json") || "{}").checks.map(c => c.name); } catch { /* base manifest unreadable: the head manifest still counts */ }
+  findings.push(...requiredNameFindings(root, base, [...new Set([...required, ...baseRequired])]));
   // 3. skipped tests and shrinking test inventory
   for (const f of changed) {
     if (!/(\.cs|\.tsx?|\.js)$/.test(f) || !/(test|spec|Tests)/i.test(f)) continue;
