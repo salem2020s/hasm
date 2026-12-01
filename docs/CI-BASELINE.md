@@ -147,3 +147,7 @@ Required check names (`postgres-integration`, `backend-build-test`) and `require
 ### 12.4 Temporary-directory leaks of the other verification tests
 
 See `docs/DECISIONS.md` D-315 and the branch `fix/verify-tests-tmp-leaks`.
+
+### 12.5 A1 (record-only reuse): NOT MEASURED, measurement plan
+
+A1b is wired in PR 347; until a record-only head has really reused a result, the A1 effect on elapsed time and runner minutes is NOT MEASURED (the estimate of about 2 runner minutes against about 57 is a design figure only). Plan: on a test pull request that is up to date with `main`, let a full Backend run finish green, then push a commit that touches only `docs/review-records/<name>.md`. Read the job log of `pg-shard (1..4)` and `postgres-integration` for the line `record-reuse: reuse=true (...)` (or `reuse=false` with the reason), the job durations from `gh api repos/salem2020s/hasm/actions/runs/<id>/jobs` and the sum of all job durations of the run. Repeat for at least five record-only heads and report medians; record the share that really reused (a moved base or a second pull request from the branch forces a full run).
