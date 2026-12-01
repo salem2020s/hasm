@@ -1,14 +1,15 @@
-import type { ApiClient, LowStockPage } from "@hasm/api-client";
+import { ApiError, type ApiClient, type LowStockPage } from "@hasm/api-client";
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyNumerals } from "../format";
 import { localName } from "../ledgerCommon";
+import { navigate } from "../router";
 import { useDisplayFormat } from "../useDisplayFormat";
 
 export const LOW_STOCK_LIMIT = 10;
 const num = (n: number) => String(Number(n.toFixed(10)));
 
-type State = { owner: string; status: "loading" } | { owner: string; status: "error" } | { owner: string; status: "ok"; page: LowStockPage };
+type State = { owner: string; status: "loading" } | { owner: string; status: "error" } | { owner: string; status: "no_warehouse" } | { owner: string; status: "ok"; page: LowStockPage };
 
 /**
  * Low-stock widget (W2-S6, D-307): the items strictly below their minimum stock level, from the existing authorized list (`GET /company/min-stock/low-stock`, warehouse-scoped on the server; nothing is computed here).
@@ -30,7 +31,11 @@ export function LowStockWidget({ api, owner, onError }: { api: Pick<ApiClient, "
     const alive = () => current.current.owner === mine && run.current === ticket;   // the token check after every await
     current.current.api.listLowStock({ limit: LOW_STOCK_LIMIT }).then(
       (page) => { if (alive()) setState({ owner: mine, status: "ok", page }); },
-      (e) => { if (!alive()) return; setState({ owner: mine, status: "error" }); try { current.current.onError?.(e); } catch { /* never breaks the panel */ } },
+      (e) => {
+        if (!alive()) return;
+        // The permission without any visible warehouse is answered 403 by the server: that is "nothing to show", not a failure (and not a reason to end the session).
+        if (e instanceof ApiError && e.status === 403 && e.code !== "mfa_enrolment_required") { setState({ owner: mine, status: "no_warehouse" }); return; }
+        setState({ owner: mine, status: "error" }); try { current.current.onError?.(e); } catch { /* never breaks the panel */ } },
     );
   }, []);
   useEffect(() => { load(); return () => { run.current++; }; }, [owner, load]);
@@ -40,10 +45,11 @@ export function LowStockWidget({ api, owner, onError }: { api: Pick<ApiClient, "
   return (
     <div className="widget-lowstock" data-testid="widget-lowstock">
       <div className="widget-toolbar">
-        <button type="button" className="ghost" data-testid="widget-lowstock-refresh" onClick={load} disabled={shown.status === "loading"}>{t("widgets.refresh")}</button>
+        <button type="button" className="ghost" data-testid="widget-lowstock-refresh" onClick={load}>{t("widgets.refresh")}</button>
       </div>
       {shown.status === "loading" && <p role="status" data-testid="widget-lowstock-loading">{t("widgets.loading")}</p>}
       {shown.status === "error" && <p role="alert" data-testid="widget-lowstock-error">{t("widgets.lowstock.error")}</p>}
+      {shown.status === "no_warehouse" && <p data-testid="widget-lowstock-no-warehouse">{t("widgets.lowstock.no_warehouse")}</p>}
       {shown.status === "ok" && (shown.page.items.length === 0
         ? <p data-testid="widget-lowstock-empty">{t("widgets.lowstock.empty")}</p>
         : (
@@ -68,7 +74,7 @@ export function LowStockWidget({ api, owner, onError }: { api: Pick<ApiClient, "
                 </tbody>
               </table>
             </div>
-            {shown.page.total > shown.page.items.length && <p data-testid="widget-lowstock-more">{t("widgets.lowstock.more", { shown: String(shown.page.items.length), total: String(shown.page.total) })}</p>}
+            {shown.page.total > shown.page.items.length && <p data-testid="widget-lowstock-more">{t("widgets.lowstock.more", { shown: String(shown.page.items.length), total: String(shown.page.total) })} <button type="button" className="link" data-testid="widget-lowstock-open-balances" onClick={() => navigate("/inventory/stock-balances")}>{t("widgets.lowstock.open_balances")}</button></p>}
           </>
         ))}
       <p className="muted" data-testid="widget-lowstock-note">{t("widgets.lowstock.note")}</p>

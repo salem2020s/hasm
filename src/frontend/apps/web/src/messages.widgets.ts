@@ -19,7 +19,9 @@ export const widgetsAr: Record<string, string> = {
   "widgets.lowstock.available": "المتاح",
   "widgets.lowstock.shortfall": "العجز",
   "widgets.lowstock.not_tracked": "غير متتبَّع (لا حجوزات بعد)",
-  "widgets.lowstock.more": "يُعرض {shown} من {total}. افتح أرصدة المخزون للمزيد.",
+  "widgets.lowstock.more": "يُعرض {shown} من {total}.",
+  "widgets.lowstock.open_balances": "افتح أرصدة المخزون",
+  "widgets.lowstock.no_warehouse": "لا يوجد مستودع يمكنك عرض مخزونه، لذلك لا توجد مواد لعرضها.",
   "widgets.lowstock.note": "التنبيه على الكمية الفعلية في المستودع؛ لا حجوزات حتى الآن، لذلك لا يُحسب المتاح.",
 };
 export const widgetsEn: Record<string, string> = {
@@ -42,6 +44,8 @@ export const widgetsEn: Record<string, string> = {
   "widgets.lowstock.available": "Available",
   "widgets.lowstock.shortfall": "Shortfall",
   "widgets.lowstock.not_tracked": "Not tracked (no reservations yet)",
-  "widgets.lowstock.more": "Showing {shown} of {total}. Open stock balances for more.",
+  "widgets.lowstock.more": "Showing {shown} of {total}.",
+  "widgets.lowstock.open_balances": "Open stock balances",
+  "widgets.lowstock.no_warehouse": "You have no warehouse whose stock you may view, so there is nothing to show.",
   "widgets.lowstock.note": "The alert uses the physical on-hand quantity; reservations do not exist yet, so the available quantity is not calculated.",
 };

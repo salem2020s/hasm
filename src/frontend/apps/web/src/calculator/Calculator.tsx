@@ -139,10 +139,6 @@ export function CalculatorPanel({ state, dispatch }: { state: CalcState; dispatc
   );
 }
 
-/**
- * Registers the calculator as the bottom workspace region and returns its View menu entry ("Calculator", a checkbox). The calculator state lives here
- * (the always-mounted View menu), so hiding the panel or entering Focus Mode never discards what was typed; signing out unmounts it.
- */
 /** The calculator panel content and title; the bottom region itself is owned by `useBottomPanels` (W2-S6), which shares it with the widgets. The state lives here, so it survives switching panels. */
 export function useCalculatorContent(): { title: string; content: ReactNode } {
   const { t } = useI18n();

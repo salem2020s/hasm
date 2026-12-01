@@ -1,6 +1,8 @@
 import { I18nProvider, PreferenceStoreProvider, PREFERENCE_KEYS, clearWorkspacePreferences, createMemoryPreferenceStore, type PreferenceStore } from "@hasm/ui";
 import type { LowStockPage } from "@hasm/api-client";
+import { ApiError } from "@hasm/api-client";
 import { act, render, screen } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
@@ -64,6 +66,10 @@ describe("widget framework (W2-S6)", () => {
     expect(order()).toEqual(["widget-gamma", "widget-alpha"]);
     expect(stored()).toEqual({ ids: ["gamma", "alpha"] });
     expect(screen.getByTestId("widget-up-alpha")).toHaveAccessibleName("Move Items below minimum stock up");
+    expect(screen.getByTestId("widget-up-alpha")).toHaveFocus();   // alpha is now last: its "down" button is disabled, so focus moved to the still-enabled "up" button
+    await userEvent.keyboard("{Enter}");
+    expect(order()).toEqual(["widget-alpha", "widget-gamma"]);
+    expect(screen.getByTestId("widget-down-alpha")).toHaveFocus();   // and back at the top: "up" is disabled, focus is on "down"
   });
 
   it("applies a stored order, ignores unknown or unavailable stored ids and never reveals them", () => {
@@ -156,15 +162,30 @@ describe("low-stock widget isolation (W2-S6)", () => {
     spy.mockRestore();
   });
 
-  it("an older refresh never overwrites a newer one", async () => {
+  it("the previous owner's rows are not even committed for one frame after a user or company change (render-time owner check)", async () => {
+    const listLowStock = vi.fn().mockResolvedValueOnce(page([row({ itemCode: "CO1-ITEM" })])).mockReturnValue(new Promise(() => undefined));
+    const frames: string[] = [];
+    const Probe = ({ box }: { box: React.RefObject<HTMLDivElement | null> }) => { useLayoutEffect(() => { frames.push(box.current?.textContent ?? ""); }); return null; };
+    const box = { current: null as HTMLDivElement | null };
+    const tree = (owner: string) => <I18nProvider catalog={catalog}><div ref={box}><LowStockWidget api={{ listLowStock } as never} owner={owner} /></div><Probe box={box} /></I18nProvider>;
+    const { rerender } = render(tree("u1:c1"));
+    expect(await screen.findByText(/CO1-ITEM/)).toBeInTheDocument();
+    frames.length = 0;
+    rerender(tree("u1:c2"));
+    expect(frames.length).toBeGreaterThan(0);
+    for (const f of frames) expect(f).not.toContain("CO1-ITEM");   // every committed frame after the change, the first one included
+  });
+
+  it("an older request that answers AFTER a newer one never overwrites it (ticket check)", async () => {
     const first = deferred<LowStockPage>();
     const second = deferred<LowStockPage>();
     const listLowStock = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     render(widget({ listLowStock }, "u1:c1"));
-    // The refresh button is disabled while loading, so force a second load by changing the owner back and forth.
-    await act(async () => { first.resolve(page([row({ itemCode: "OLD" })])); });
-    await userEvent.click(screen.getByTestId("widget-lowstock-refresh"));
+    expect(listLowStock).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByTestId("widget-lowstock-refresh"));   // refreshing while the first request is still running: two overlapping requests
+    expect(listLowStock).toHaveBeenCalledTimes(2);
     await act(async () => { second.resolve(page([row({ itemCode: "NEW" })])); });
+    await act(async () => { first.resolve(page([row({ itemCode: "OLD" })])); });
     expect(screen.getByText(/NEW/)).toBeInTheDocument();
     expect(screen.queryByText(/OLD/)).toBeNull();
   });
@@ -191,12 +212,31 @@ describe("low-stock widget display (W2-S6)", () => {
     localStorage.setItem("hasm.locale", "en");
     const { unmount } = render(widget({ listLowStock: vi.fn().mockResolvedValue(page([row()], 25)) }, "u1:c1"));
     expect(await screen.findByTestId("widget-lowstock-more")).toHaveTextContent("Showing 1 of 25");
+    await userEvent.click(screen.getByTestId("widget-lowstock-open-balances"));
+    expect(window.location.hash).toBe("#/inventory/stock-balances");
     unmount();
     const onError = vi.fn();
     const boom = new Error("boom");
     render(widget({ listLowStock: vi.fn().mockRejectedValue(boom) }, "u1:c1", onError));
     expect(await screen.findByTestId("widget-lowstock-error")).toBeInTheDocument();
     expect(onError).toHaveBeenCalledWith(boom);
+  });
+
+  it("a user with the permission but no visible warehouse (403) sees an empty explanation, not an error, and the shared error handler is not called", async () => {
+    localStorage.setItem("hasm.locale", "en");
+    const onError = vi.fn();
+    render(widget({ listLowStock: vi.fn().mockRejectedValue(new ApiError(403, "forbidden")) }, "u1:c1", onError));
+    expect(await screen.findByTestId("widget-lowstock-no-warehouse")).toHaveTextContent("no warehouse");
+    expect(screen.queryByTestId("widget-lowstock-error")).toBeNull();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("a 403 that is the second-factor enrolment refusal still goes to the shared handler", async () => {
+    localStorage.setItem("hasm.locale", "en");
+    const onError = vi.fn();
+    render(widget({ listLowStock: vi.fn().mockRejectedValue(new ApiError(403, "mfa_enrolment_required")) }, "u1:c1", onError));
+    expect(await screen.findByTestId("widget-lowstock-error")).toBeInTheDocument();
+    expect(onError).toHaveBeenCalled();
   });
 
   it("requests the list once (no polling) and again only on refresh", async () => {

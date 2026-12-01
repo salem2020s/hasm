@@ -494,7 +494,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 /* ---- Bottom-panel widgets (W2-S6, D-307): logical properties only. ---- */
 .widgets { display: flex; flex-direction: column; gap: var(--space-3); }
 .widgets-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.widget { border: 1px solid var(--color-border, currentColor); border-radius: var(--radius-2, 4px); padding: var(--space-2); }
+.widget { border: 1px solid var(--color-border, currentColor); border-radius: var(--radius-md); padding: var(--space-2); }
 .widget-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .widget-title { margin: 0; font-size: 1rem; }
 .widget-actions { display: inline-flex; gap: var(--space-1); }

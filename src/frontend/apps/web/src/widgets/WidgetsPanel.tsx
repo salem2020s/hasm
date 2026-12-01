@@ -1,5 +1,5 @@
 import { PREFERENCE_KEYS, useI18n, usePreferenceStore, usePreferenceVersion } from "@hasm/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { WIDGETS, type WidgetDef } from "./registry";
 import { addWidget, effectiveIds, moveWidget, readWidgetIds, removeWidget } from "./widgetsModel";
@@ -43,6 +43,19 @@ export function WidgetsPanel({ defs = WIDGETS }: { defs?: readonly WidgetDef[] }
   const root = useRef<HTMLDivElement>(null);
   const hidden = ids.filter((id) => !shown.includes(id));
   const set = (next: string[]) => commit(next);
+  // After a move the pressed button may become disabled (first/last position): keep focus on a control that is still enabled (the opposite move button of the same widget).
+  const focusAfter = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const id = focusAfter.current;
+    focusAfter.current = null;
+    if (id) document.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.focus();
+  });
+  const move = (id: string, delta: -1 | 1) => {
+    const next = moveWidget(shown, id, delta), at = next.indexOf(id);
+    const edge = delta < 0 ? at === 0 : at === next.length - 1;
+    focusAfter.current = `widget-${edge ? (delta < 0 ? "down" : "up") : delta < 0 ? "up" : "down"}-${id}`;
+    set(next);
+  };
 
   return (
     <div className="widgets" data-testid="widgets-panel" ref={root} tabIndex={-1}>
@@ -61,8 +74,8 @@ export function WidgetsPanel({ defs = WIDGETS }: { defs?: readonly WidgetDef[] }
             <header className="widget-header">
               <h3 id={`widget-title-${id}`} className="widget-title">{name}</h3>
               <span className="widget-actions">
-                <button type="button" className="ghost" data-testid={`widget-up-${id}`} disabled={i === 0} aria-label={t("widgets.move_up", { name })} title={t("widgets.move_up", { name })} onClick={() => set(moveWidget(shown, id, -1))}><span aria-hidden="true">↑</span></button>
-                <button type="button" className="ghost" data-testid={`widget-down-${id}`} disabled={i === shown.length - 1} aria-label={t("widgets.move_down", { name })} title={t("widgets.move_down", { name })} onClick={() => set(moveWidget(shown, id, 1))}><span aria-hidden="true">↓</span></button>
+                <button type="button" className="ghost" data-testid={`widget-up-${id}`} disabled={i === 0} aria-label={t("widgets.move_up", { name })} title={t("widgets.move_up", { name })} onClick={() => move(id, -1)}><span aria-hidden="true">↑</span></button>
+                <button type="button" className="ghost" data-testid={`widget-down-${id}`} disabled={i === shown.length - 1} aria-label={t("widgets.move_down", { name })} title={t("widgets.move_down", { name })} onClick={() => move(id, 1)}><span aria-hidden="true">↓</span></button>
                 <button type="button" className="ghost" data-testid={`widget-remove-${id}`} aria-label={t("widgets.remove", { name })} title={t("widgets.remove", { name })} onClick={() => { set(removeWidget(shown, id)); root.current?.focus(); }}><span aria-hidden="true">✕</span></button>
               </span>
             </header>
