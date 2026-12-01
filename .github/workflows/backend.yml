@@ -244,7 +244,7 @@ jobs:
         run: node tools/verify/pg-shard.js discover --list "$RUNNER_TEMP/tests.list"
 
 
-      - name: Registry of the expected PostgreSQL test counts (2155 tests, checked per class by the gates above)
+      - name: Registry of the expected PostgreSQL test counts (2159 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -462,5 +462,7 @@ jobs:
                 "MinStockTests": 9, "MinStockDatabaseTests": 2, "MinStockApiTests": 1, "MinStockReportParityTests": 2,
                 # Phase 3.8D executor slice E1b: the derived epoch content against the real engine (8 scenarios), the T2 column-pin test 4c (one PostgreSQL test and one pure test)
                 "EpochContentEngineOracleTests": 8, "EpochTextColumnPinTests": 2,
+                # Phase 3.13 S3h sub-slice 5 (D-312; no migration): the inventory-account part of the pre-lock phase with its deadlock test, and the property test with the short close and public link steps (own class, runs in parallel with the standard profile)
+                "ExecutionAccountPreLockTests": 3, "ExecutionInvariantPropertyExtendedTests": 1,
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"
