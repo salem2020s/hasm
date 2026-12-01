@@ -13,6 +13,7 @@ using IT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item;
 using PE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEvent;
 using PEL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEventLine;
 using WH = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse;
+using AC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Account;
 
 namespace Hasm.Infrastructure.Commercial;
 
@@ -66,7 +67,7 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
 
     /// <summary>
     /// The pre-lock phase (S3h, D-271 (9)): items, the inventory settings row, the warehouses and their branches <c>FOR SHARE</c> (id order), then the EXISTING cost positions of the (warehouse, item) pairs <c>FOR UPDATE</c> in the costing engine's
-    /// order (warehouse, item); a missing position is created by the engine at its first entry. Nothing is written. A document of the other mode takes no stock step, so it takes no lock.
+    /// order (warehouse, item) (a missing position is created by the engine at its first entry), then the inventory and issue counter accounts the posting will validate <c>FOR SHARE</c> (D-312 (1)). Nothing is written. A document of the other mode takes no stock step, so it takes no lock.
     /// </summary>
     public async Task PreLockAsync(CompanyAuditedWork work, CommercialDocumentView document, CancellationToken ct = default)
     {
@@ -89,6 +90,21 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
         // the document's own (warehouse, item) pairs, not the cross product (PR 336 review L-4)
         var pairs = document.Lines.Where(l => l.WarehouseId is not null).Select(l => (W: l.WarehouseId!.Value, I: l.ItemId)).Distinct().OrderBy(p => p.W).ThenBy(p => p.I).ToArray();
         await Run($"SELECT 1 FROM {PO.Table} WHERE ({PO.WarehouseId}, {PO.ItemId}) IN (SELECT * FROM unnest(@w::uuid[], @i::uuid[])) ORDER BY {PO.WarehouseId}, {PO.ItemId} FOR UPDATE", ("w", pairs.Select(p => p.W).ToArray()), ("i", pairs.Select(p => p.I).ToArray()));
+        // S3h-5 (D-312 (1)): the inventory accounts and the issue counter account of the posting, FOR SHARE in id order, AFTER the positions (the posting's own order: costing first, then the account validation). The set is derived exactly as the posting
+        // derives it (item group -> ResolveAsync under the current configuration, then ValidateForPostingAsync locks inventory accounts plus the counter FOR SHARE). A company without a usable configuration locks nothing here: ApplyAsync refuses it with the stable code.
+        var groups = await StockPostingService.ItemGroupsAsync(work, itemIds, ct);
+        var accounts = new HashSet<Guid>();
+        try
+        {
+            foreach (var g in groups.Values.Distinct())
+            {
+                var r = await InventoryAccountingService.ResolveAsync(work, g, ct);
+                accounts.Add(r.InventoryAccountId);
+                if (r.IssueCounterAccountId is { } counter) accounts.Add(counter);
+            }
+        }
+        catch (InvalidOperationException e) when (e.Message is "inventory_accounting_not_configured" or "inventory_account_not_configured") { accounts.Clear(); }
+        if (accounts.Count > 0) await Run($"SELECT 1 FROM {AC.Table} WHERE {AC.Id} = ANY(@ids) ORDER BY {AC.Id} FOR SHARE", ("ids", accounts.Order().ToArray()));
     }
 
     public async Task<PhysicalEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, Guid approver, CancellationToken ct = default)

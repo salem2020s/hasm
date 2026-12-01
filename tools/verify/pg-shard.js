@@ -25,11 +25,30 @@ function loadRegistry(file) {
   return r.map;
 }
 
-/** Deterministic greedy longest-processing-time assignment (count as the time proxy): classes by (count desc, name asc), each to the lightest shard (lowest index on ties). Returns an array of N arrays. */
+// Measured per-class durations (seconds, tools/verify/pg-shard-weights.json) balance the shards. They only choose WHICH shard runs a class: every class of the registry is still in exactly one shard,
+// and every count/partition check is unchanged. A class without a weight gets a conservative default (its test count times the 75th percentile of the measured seconds per test).
+const WEIGHTS_FILE = path.join(__dirname, "pg-shard-weights.json");
+let WEIGHTS = {};
+function loadWeights(file) {
+  const w = JSON.parse(fs.readFileSync(file, "utf8")).seconds;
+  if (!w || typeof w !== "object" || Array.isArray(w)) throw new Error("the weights file needs a `seconds` object");
+  for (const [k, v] of Object.entries(w)) if (!/^[A-Za-z0-9_]+$/.test(k) || typeof v !== "number" || !Number.isFinite(v) || v <= 0) throw new Error(`invalid weight for ${k}`);
+  return w;
+}
+function setWeights(w) { WEIGHTS = w || {}; }
+/** Weight of every registry class (measured seconds, else the conservative default). */
+function weightsFor(registry, w = WEIGHTS) {
+  const per = Object.keys(registry).filter(c => w[c] > 0 && registry[c] > 0).map(c => w[c] / registry[c]).sort((a, b) => a - b);
+  const def = per.length ? per[Math.min(per.length - 1, Math.ceil(per.length * 0.75) - 1)] : 1;
+  const out = {}; for (const [c, n] of Object.entries(registry)) out[c] = w[c] > 0 ? w[c] : n * def;
+  return out;
+}
+/** Deterministic greedy longest-processing-time assignment (weight as the time proxy; count when no weights are set): classes by (weight desc, name asc), each to the lightest shard (lowest index on ties). Returns an array of N arrays. */
 function assign(registry, n) {
   if (!Number.isInteger(n) || n < 1 || n > 32) throw new Error(`invalid shard count ${n}`);
   const shards = Array.from({ length: n }, () => ({ load: 0, classes: [] }));
-  for (const [cls, count] of Object.entries(registry).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))) {
+  const wt = Object.keys(WEIGHTS).length ? weightsFor(registry) : registry;
+  for (const [cls, count] of Object.entries(wt).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))) {
     const s = shards.reduce((m, x) => (x.load < m.load ? x : m));
     s.load += count; s.classes.push(cls);
   }
@@ -132,7 +151,7 @@ function discover(listText, registry) {
   return problems;
 }
 
-module.exports = { assign, shardClasses, filterFor, analyse, checkShard, summarise, verifyAll, discover, loadRegistry, PREFIX, SAFETY };
+module.exports = { loadWeights, setWeights, weightsFor, WEIGHTS_FILE, assign, shardClasses, filterFor, analyse, checkShard, summarise, verifyAll, discover, loadRegistry, PREFIX, SAFETY };
 
 /** Strict option parsing: only the documented options of the command, each exactly once, no positional arguments. */
 const OPTS = { filter: ["--shard", "--of"], classes: ["--shard", "--of"], "check-shard": ["--shard", "--of", "--trx", "--out", "--run-id", "--attempt", "--sha"], verify: ["--of", "--dir", "--run-id", "--attempt", "--sha"], discover: ["--list"] };
@@ -157,13 +176,14 @@ if (require.main === module) {
   const [cmd, ...a] = process.argv.slice(2);
   const fail = ps => { console.error("::error::PostgreSQL shard verification FAILED:\n - " + ps.join("\n - ")); process.exit(1); };
   try {
-    const o = parseArgs(cmd, a); const registry = loadRegistry(o["--registry"] || ".github/workflows/backend.yml");
+    const o = parseArgs(cmd, a); const registry = loadRegistry(o["--registry"] || ".github/workflows/backend.yml"); setWeights(loadWeights(WEIGHTS_FILE));
     const i = Number(o["--shard"]), n = Number(o["--of"]);
     if (cmd === "filter") process.stdout.write(filterFor(registry, i, n));
     else if (cmd === "classes") console.log(shardClasses(registry, i, n).join("\n"));
     else if (cmd === "check-shard") {
       const trx = fs.readFileSync(o["--trx"], "utf8"); const ps = checkShard(trx, registry, i, n);
       if (ps.length) fail(ps);
+      fs.mkdirSync(path.dirname(path.resolve(o["--out"])), { recursive: true });   // the summary directory need not exist (it did not on the first hosted run)
       fs.writeFileSync(o["--out"], JSON.stringify(summarise(trx, i, n, o["--run-id"], o["--sha"], o["--attempt"]), null, 1));
       console.log(`shard ${i}/${n}: ${shardClasses(registry, i, n).length} classes executed with the registered counts, all Passed`);
     } else if (cmd === "verify") {

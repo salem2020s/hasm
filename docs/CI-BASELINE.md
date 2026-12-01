@@ -112,3 +112,38 @@ Reducing the `main` push suites is a later step and only with demonstrated equiv
 * Job-level distributions for anything except Backend (2 runs) and one sample each for the other workflows; failure causes (job logs were not read); test-level parallelism inside the PostgreSQL job.
 * Classification by changed files (heuristic from branch and title); Backend PR runs of PRs whose runs predate 2026-11-23 (outside the 100-run window).
 * Repository plan, owner type, rulesets, branch protection, required-status settings, merge queue availability, whether branches must be up to date.
+
+## 12. B2 (four PostgreSQL shards), A1 (record-only reuse) and measurement record (2026-12-01, D-315)
+
+Metrics use the definitions of section 1: (1) elapsed time, PR push to the last required Backend check green and workflow wall-clock; (2) runner minutes, the sum of all job durations of all runs the push starts.
+
+### 12.1 Before (from sections 2, 4, 7, single job samples; main at `3a0b5a3`)
+
+| Metric | Before |
+|---|---|
+| Backend PR run wall-clock, median of 56 successes | 28.0 min |
+| `postgres-integration` job | 27.0 min (test step 25.3 min; setup about 1.7 min) |
+| Runner minutes of Backend per head (`backend-build-test` 2.2 + `postgres-integration` 27.0) | about 29.5 |
+| Record-only head (37 of 100 Backend PR runs) | the full Backend run again, about 29.5 runner minutes and about 28 min before the exact-head gate can pass |
+
+### 12.2 After B2: MEASURED hosted runs (B2 merged as `a26dc3b4`, PR 345)
+
+All values come from `gh api repos/salem2020s/hasm/actions/runs/<id>/jobs` and the lead's notes. "Before" is the baseline of sections 2 and 4: Backend PR run median about 28 min and about 29.5 runner minutes, single samples at 1968 tests. After: 2155 to 2159 tests.
+
+| Run (head) | Split | Shard jobs (min:s) | Spread | `backend-build-test` | Aggregator | Backend wall-clock | Runner minutes |
+|---|---|---|---|---|---|---|---|
+| `f811961b` (first sharded run, red at `check-shard`, fixed) | count-based, 595/539/539/538 tests | 11.1, 8.5, 18.8, 15.7 min (tests 9:12, 6:33, 16:19, 13:24) | 2.5x | 3.2 min | n/a | about 19.0 min | about 57 |
+| `6aedd296` | local duration weights | 15:43, 10:25, 10:08, 14:51 | 1.55x | 3:46 | 1:35 | about 18.3 min | about 57 |
+| `dd273e09` (PR 345 final) | same weights, two new classes unweighted | 16:01, 9:39, 12:38, 9:33 | 1.7x | n/a | n/a | not recorded | not recorded |
+
+Plain reading: B2 trades about 2x the runner minutes (about 57 against about 29.5) for about 35% less wall-clock (about 18 min against about 28 min), and the shards are still unbalanced. The aggregator costs about 1.6 min (it builds the integration assembly for the discovery). B2 does NOT reduce minutes. Minutes are reduced by A1 (record-only heads reuse the heavy result; see D-315), which is not merged yet: A1 after-values are NOT MEASURED.
+
+Balance: the local per-class durations did not predict the hosted times (equal local sums of 1734 s ran 828 s and 510 s on hosted, and the classes of a shard do not scale alike). `tools/verify/pg-shard-weights.json` was therefore recalibrated against the hosted shard times of runs `6aedd296` and `dd273e09` (class weight times the geometric mean of the per-shard correction factors; the two new classes get the factor of their shard). That is a heuristic from four shard totals per run: the next hosted run decides, NOT MEASURED. The per-class hosted TRX files exist as artifacts `shardres-N-attempt-A` (`shard-N.trx`); they could not be downloaded from the agent environment (blob host not reachable). A refresh from them gives real per-class seconds and should replace the heuristic; the target is a spread within 1.3x.
+
+### 12.3 Unchanged controls
+
+Required check names (`postgres-integration`, `backend-build-test`) and `required-checks.json`; the exact-count registry (aggregated over the four shards: every class exactly once with its registered count, all Passed, summed total equal to the registry, whole-assembly discovery); the 5433/5432 database safety rules (each shard has its own disposable service container); exact-head `verify-head` for every change that is not eligible for reuse.
+
+### 12.4 Temporary-directory leaks of the other verification tests
+
+See `docs/DECISIONS.md` D-315 and the branch `fix/verify-tests-tmp-leaks`.
