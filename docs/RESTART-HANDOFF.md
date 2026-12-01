@@ -4,6 +4,30 @@ Status document for resuming autonomous work in a NEW session. It records state 
 
 **The old lead session (2026-11-23 to 2026-11-28) is retired by the owner's instruction of 2026-11-28. A newer session takes over all HASM development from this document and from GitHub.**
 
+## END OF SESSION 2026-12-01 (written about 21:05 Vienna by the lead; trust GitHub over this text; this section supersedes the 2026-11-30 state below where they differ)
+
+**main at the time of writing:** `b35b9386` (merge of PR 360). Push runs verified green on main: Backend, Frontend, Desktop, Verification and Picomatch for `93648ed1` (PR 361) and `b35b9386` (PR 360); Backend green on `e2f2972e` (PR 356).
+
+### Merged on 2026-12-01 (each on its exact head, verify-head green, independent review recorded under docs/review-records/)
+324, 328, 332, 335-344, 345-351, 353-355 (earlier today, see git log), then 357 (G7 flow-mode screen, `cdf9b4c7`), 358 (S4 design + owner questions, D-320, `e29ef7c5`), 359 (D-322 owner S4 answers recorded, `946fc6a3`), 356 (3.8E slice 1 inventory movement report, D-319, `e2f2972e`), 361 (W4-S1 walkthrough engine + server preference key `tours`, D-324, `93648ed1`), 360 (O-3/O-5 consolidated owner package, D-323, `b35b9386`).
+
+### Open pull request and the EXACT next action
+| PR | Branch / head | State | Next action |
+|---|---|---|---|
+| 362 | feature/s4a-commercial-accounting-mapping / see GitHub (last known `d89f9ab9`; the S4a agent was pushing the review fixes) | S4a (company migration 0049, mapping schema + service + API, nothing posts, no UI), Draft. Independent critical Opus review of 7188002c: REQUEST CHANGES, 1 High (accept only 'no tax-recognition policy' until S4d0, error `tax_scenario_unsupported`), 3 Medium (timing refusal recorded/implemented, mapping shape recorded and design reconciled, DB tie of draft-line edits to draft revision/last editor), Lows. Fixes were sent to the author; a first CI failure (reject route request-size limit) was fixed in d89f9ab9. | Read the current head, make sure the review record `docs/review-records/PR-362-review-1.md` (copy in scratchpad is lost after a container reset: if missing, re-review) carries a Resolution, get a delta confirmation from the SAME independent Opus reviewer type, run hosted CI to green on the exact head, merge main if it moved, verify-head, merge. Registry 2207 (2190 + 17) plus any added tests. |
+
+### Owner decisions recorded today (one place: docs/DECISIONS.md D-313, D-322 and docs/INTEGRATION-STATUS.md register)
+Phase 3.15 package, G7 per-company mode (D-313/D-314), S4-1/S4-2/S4-3 and W4 answers (D-322, D-324: only two tours, per-user seen/dismissed preference allowed, Help-menu restart, no analytics). CI authorization (B2, A1, temp-dir leaks) was used and is complete.
+
+### Waiting for the owner
+`docs/OWNER-DECISION-PACKAGE-O3-O5.md` (D-323): O3 return stock value, O5 direct-mode purchase stock value, O2 confirmation that D-313 P4 answers O-2. Until answered S4e/S4f stay blocked.
+
+### Next dependency-ready slices
+S4a finish (PR 362), then S4b (pending probe), S4d0 (tax-recognition rule matrix: needs design and owner-visible rule list), S4d3 (COGS clearing design); W4-S2 (the two tours with independent accounting-content review); 3.8E remaining slices (subtotals unit-aware, exports permission; RR-2/RR-10 need owner price definitions); G7 activation (blocked on AG-5 evidence/S4); Phase 3.15 Block B once 3.13 S3/S4 safety allows; Phase 4.5 E3 installer preflight; beta-path slices 3.16, 3.17.
+
+### Process facts learned today
+Each docs-only merge moves main and invalidates sibling PRs ("main moved after checks ran": merge main again and repeat the exact-head gates), so merge the PR with the longer CI first and the docs PR after it. DECISIONS.md rows must stay in id order when resolving conflicts (ids D-319..D-325 allocated across branches). Run the FULL Hasm.Api.Tests and Infrastructure.Tests before pushing a backend PR (request-size-limit and endpoint matrix tests catch new routes). `gh pr` and GraphQL are blocked: use REST (`gh api -X PUT .../pulls/N/merge -f merge_method=merge -f sha=<head>`, `.../ccr/ready_for_review`). `actions/runs?head_sha=` needs the full 40-character SHA.
+
 ## END OF SESSION 2026-11-30 (written 19:50Z, updated about 22:30 Vienna by the lead; trust GitHub over this text; this section supersedes the 2026-11-29 state below where they differ)
 
 **main at the time of writing:** `0a5ddfc7` (merge of PR 333; the Backend runs of the later docs/scripts-only merges are NOT VERIFIED, re-read them first). Verified push runs: Backend green on `31999168`; `a5c0204a` Frontend, Desktop and Verification green, its Backend run was in progress (backend code unchanged since 31999168); later merges (0eff217a, d0566d7c, 120d5337) are docs/scripts/workflow only, Backend runs NOT VERIFIED at the time of writing, re-read them first. PostgreSQL registry title on main: 2086. Migrations: system 0001-0043, company 0001-0047; next free **system 0044, company 0048**. Decision ids used: D-285..D-303 (D-296 owner decisions of 2026-11-30, D-297 per-user preferences, D-298 bypass.test.js fix (open PR 324), D-299 spare, D-300 min stock, D-301 W1-S6 (open PR 328), D-302 upgrade helper, D-303 S3h-1 (open PR 332)); next free **D-304**.
