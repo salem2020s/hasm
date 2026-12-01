@@ -99,6 +99,34 @@ describe("inventory movement report (Phase 3.8E slice 1)", () => {
     expect(await screen.findByTestId("ledger-row-1")).toBeInTheDocument();
   });
 
+  it("pages with the filters of the report on screen, not with filters edited afterwards, and drops a slower older response", async () => {
+    let releaseOld: (p: StockMovementPage) => void = () => {};
+    const big: StockMovementPage = { ...movement, total: 60 };
+    const getStockMovement = vi.fn()
+      .mockResolvedValueOnce(big)                                                                       // run 1
+      .mockImplementationOnce(() => new Promise<StockMovementPage>((res) => { releaseOld = res; }))     // Next (slow)
+      .mockResolvedValue({ ...big, rows: [] });                                                          // anything later
+    setup({ getStockMovement });
+    await go("#/inventory/stock-balances");
+    await userEvent.click(await screen.findByRole("tab", { name: catalog.ar["stockbal.tab.movement"]! }));
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.from"]!, { selector: "#mv-from" }), { target: { value: "2026-03-01" } });
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.to"]!, { selector: "#mv-to" }), { target: { value: "2026-03-31" } });
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["stockbal.mv.run"]! }));
+    await screen.findByTestId("mv-APPLE-W1");
+    fireEvent.change(screen.getByLabelText(catalog.ar["stockbal.search"]!, { selector: "#mv-search" }), { target: { value: "edited" } });   // edited, NOT applied
+    await userEvent.click(within(screen.getByTestId("mv-paging")).getByRole("button", { name: catalog.ar["inv.items.next"]! }));
+    await waitFor(() => expect(getStockMovement).toHaveBeenCalledTimes(2));
+    expect(getStockMovement.mock.calls[1]![0]).toEqual(expect.objectContaining({ from: "2026-03-01", to: "2026-03-31", offset: 25, search: undefined }));
+    // a newer run starts before the slow page answers; the slow answer must not replace it
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["stockbal.mv.run"]! }));
+    await waitFor(() => expect(getStockMovement).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.getByTestId("movement-table")).toHaveTextContent(catalog.ar["stockbal.mv.none"]!));
+    releaseOld({ ...big, from: "stale" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByTestId("movement-table")).toHaveTextContent(catalog.ar["stockbal.mv.none"]!);
+    expect(getStockMovement.mock.calls[2]![0]).toEqual(expect.objectContaining({ search: "edited", offset: 0 }));
+  });
+
   it("never queries the server for an inverted range and says why; a server refusal is shown, not hidden", async () => {
     const client = setup();
     await go("#/inventory/stock-balances");

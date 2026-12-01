@@ -90,12 +90,22 @@ export function StockBalancesPage() {
   }, [itemTerm, auth.api]);
 
   const mvRangeOk = Boolean(mvFrom) && Boolean(mvTo) && mvFrom <= mvTo;
-  async function runMovement(offsetOverride = mvOffset) {
-    if (!mvRangeOk) { setMv(null); setMvError(tRef.current("stockbal.mv.range_invalid")); return; }
+  /** The filters of the report ON SCREEN: Previous and Next page through exactly these, never through filters edited since; a response that is no longer the latest request is dropped. */
+  const mvApplied = useRef<{ from: string; to: string; warehouseId?: string; search?: string; includeZero: boolean } | null>(null);
+  const mvTicket = useRef(0);
+  async function runMovement(offsetOverride: number, fresh: boolean) {
+    if (fresh) {
+      if (!mvRangeOk) { mvTicket.current++; setMv(null); setMvError(tRef.current("stockbal.mv.range_invalid")); return; }
+      mvApplied.current = { from: mvFrom, to: mvTo, warehouseId: mvWh || undefined, search: mvSearch.trim() || undefined, includeZero: mvZero };
+    }
+    const f = mvApplied.current;
+    if (!f) return;
+    const ticket = ++mvTicket.current;
     try {
-      setMv(await auth.api.getStockMovement({ from: mvFrom, to: mvTo, warehouseId: mvWh || undefined, search: mvSearch.trim() || undefined, includeZero: mvZero, offset: offsetOverride, limit: PAGE }));
-      setMvError(null);
-    } catch (e) { setMv(null); if (!auth.handleError(e)) setMvError(errorText(tRef.current, e, "stockbal.error.")); }
+      const r = await auth.api.getStockMovement({ ...f, offset: offsetOverride, limit: PAGE });
+      if (ticket !== mvTicket.current) return;
+      setMv(r); setMvOffset(offsetOverride); setMvError(null);
+    } catch (e) { if (ticket !== mvTicket.current) return; setMv(null); if (!auth.handleError(e)) setMvError(errorText(tRef.current, e, "stockbal.error.")); }
   }
   async function openLedger(itemId: string, warehouseId: string, code: string, nameAr: string | null, nameEn: string | null, range?: { from: string; to: string }) {
     setItem({ id: itemId, code, nameAr, nameEn }); setLedgerWh(warehouseId); setTab("ledger");
@@ -178,7 +188,7 @@ export function StockBalancesPage() {
             </Field>
             <Field id="mv-search" label={t("stockbal.search")} hint={t("stockbal.search_hint")}>{(aria) => <input {...aria} type="search" value={mvSearch} onChange={(e) => setMvSearch(e.target.value)} autoComplete="off" />}</Field>
             <label className="check"><input type="checkbox" checked={mvZero} onChange={(e) => setMvZero(e.target.checked)} /> {t("stockbal.mv.include_zero")}</label>
-            <button type="button" className="primary" onClick={() => { setMvOffset(0); void runMovement(0); }}>{t("stockbal.mv.run")}</button>
+            <button type="button" className="primary" onClick={() => void runMovement(0, true)}>{t("stockbal.mv.run")}</button>
           </div>
           {mvError && <Banner kind="error" testId="mv-error">{mvError}</Banner>}
           {mv && (
@@ -208,9 +218,9 @@ export function StockBalancesPage() {
                 </table>
               </div>
               <div className="toolbar" data-testid="mv-paging">
-                <button type="button" disabled={mvOffset === 0} onClick={() => { const o = Math.max(0, mvOffset - PAGE); setMvOffset(o); void runMovement(o); }}>{t("inv.items.previous")}</button>
+                <button type="button" disabled={mvOffset === 0} onClick={() => void runMovement(Math.max(0, mvOffset - PAGE), false)}>{t("inv.items.previous")}</button>
                 <span aria-live="polite">{t("inv.items.paging", { from: String(mv.total === 0 ? 0 : mvOffset + 1), to: String(mvOffset + mv.rows.length), total: String(mv.total) })}</span>
-                <button type="button" disabled={mvOffset + PAGE >= mv.total} onClick={() => { const o = mvOffset + PAGE; setMvOffset(o); void runMovement(o); }}>{t("inv.items.next")}</button>
+                <button type="button" disabled={mvOffset + PAGE >= mv.total} onClick={() => void runMovement(mvOffset + PAGE, false)}>{t("inv.items.next")}</button>
               </div>
               {mv.groups.length > 0 && (
                 <div className="table-wrap">
