@@ -99,6 +99,33 @@ public class ExecutionFollowUpTests : ExecutionGatesBase
         Assert.Equal(CommercialStatus.Approved, approved.Status);
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {LS.Table} WHERE {LS.TargetDocumentId} = '{draft.Id}'"));
     }
+
+    [PostgresFact]
+    public async Task L1_the_public_link_route_judges_the_type_pair_before_the_status_of_the_documents()
+    {
+        await Setup2();
+        var order = await ApprovedOrder(10m);
+        // an UNAPPROVED delivery as the source of a pair that is not registered (delivery -> order, kind 1): the old order of the checks answered document_not_approved first (PR 342 review L-1)
+        var draft = Ok(await Docs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(DeliveryType, Branch, Party, "jod", Day, 2, null, "gate-l1l-00001", [new CommercialLineInput(Item, Unit, 2m, W1)])));
+        await Refused(Public(draft, order, 1, 1m), ConfigStatus.Invalid, "link_not_allowed", "kind");
+    }
+
+    [PostgresFact]
+    public async Task L3_an_approve_only_custom_role_is_refused_at_approval_of_stored_sources()
+    {
+        await Setup2();
+        var order = await ApprovedOrder(10m);
+        var draft = Ok(await Docs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(DeliveryType, Branch, Party, "jod", Day, 2, null, "gate-rv-00001", [new CommercialLineInput(Item, Unit, 2m, W1, [From(order, 2m)])])));
+        var submitted = Ok(await Docs.SubmitAsync(Submitter.Id, Company.Id, draft.Id, draft.Revision));
+        Assert.Equal(Hasm.Infrastructure.Access.AccessService.FiscalApproverStatus.Granted, await Rbac.GrantCommercialApproverOfflineAsync(Admin.Login, Company.Id));
+        var blindRole = await Rbac.CreateRoleAsync(Admin.Id, Company.Id, "rv-approve-only", [PermissionCatalog.Codes.CommercialApprove]);
+        Assert.True(blindRole.IsOk, blindRole.Code);
+        Assert.True((await Rbac.AssignRoleAsync(Admin.Id, Company.Id, Approver.Id, blindRole.Value!.Id, ScopeKind.Branch, Branch)).IsOk);
+        var before = await Footprint();
+        var denied = await DocMgmt.ApproveAsync(Approver.Id, Company.Id, submitted.Id, submitted.Revision);
+        Assert.Equal((ConfigStatus.Forbidden, "forbidden"), (denied.Status, denied.Code));
+        Assert.Equal(before, await Footprint());
+    }
 }
 
 /// <summary>

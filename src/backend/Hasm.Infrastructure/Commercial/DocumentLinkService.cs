@@ -117,11 +117,12 @@ public sealed partial class DocumentLinkService(CompanyDatabaseResolver resolver
     /// </summary>
     private async Task WriteLinkAsync(CompanyAuditedWork work, Guid actor, DocRow from, DocRow to, LineRow fromLine, LineRow toLine, CommercialLinkKind kind, decimal quantity, string key, string hash, Guid id, CancellationToken ct)
     {
+        // the pair is judged FIRST (PR 342 review L-1, as in ValidateSourcesAsync): a caller naming a source of a type that may never be linked learns nothing of its status, party or currency
+        if (!types.IsLinkAllowed(from.DocType, to.DocType, kind)) throw Invalid("kind", "link_not_allowed");
         if (from.Status != CommercialStatus.Approved) throw new Abort(ConfigStatus.Conflict, "document_not_approved");
         if (to.Status != CommercialStatus.Approved) throw new Abort(ConfigStatus.Conflict, "document_not_approved");
         if (from.PartyId != to.PartyId) throw new Abort(ConfigStatus.Conflict, "party_mismatch");
         if (from.Currency != to.Currency) throw new Abort(ConfigStatus.Conflict, "currency_mismatch");
-        if (!types.IsLinkAllowed(from.DocType, to.DocType, kind)) throw Invalid("kind", "link_not_allowed");
         if (quantity > fromLine.Quantity || quantity > toLine.Quantity) throw Invalid("quantity", "exceeds_line_quantity");
         // 3.13-S3h-3 (D-308, design 6.2 'public link route'): the refusals of the 0045 guards G0 and G2 with their stable codes, judged on the STORED roles and modes of the two documents (the same inertness: two role-0 documents are not judged).
         // PostgreSQL re-enforces every one of them (a refusal there is `invariant_violation`); here the caller gets the specific code and nothing is written.
