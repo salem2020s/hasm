@@ -61,6 +61,8 @@ const WEAKENERS = [
   [/TestCaseFilter/gi, "a test case filter property or runsettings key (VSTestTestCaseFilter, RunConfiguration.TestCaseFilter)"],
   [/dotnet\s+test[\s\S]{0,1500}?(?:--settings|\.runsettings)/gi, "dotnet test with a settings file (it can carry a test case filter)"],
   [/--no-verify|--no-gpg-sign/g, "a bypass flag"],
+  [/^\s*(?:checks|statuses)\s*:\s*write\b/gim, "a checks or statuses write permission (a workflow step could forge a check run of a required name)"],
+  [/^\s*permissions\s*:\s*write-all\b/gim, "permissions: write-all"],
   [/^[^#\n]*\bpull_request_target\b/gm,"pull_request_target (it would run pull-request code with repository secrets and, on the self-hosted runner, on the development machine)"],
 ];
 // The ONE sanctioned selection form (owner-authorized 2026-11-29, docs/CI-OPTIMIZATION-PROPOSAL.md section 4): the shard filter generated from the registry by tools/verify/pg-shard.js, only in backend.yml.
