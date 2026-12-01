@@ -192,16 +192,17 @@ export class MockApi {
     const save = (over: Record<string, unknown>) => { const n = { ...cur, ...over, revision: cur.revision + 1, updatedAtUtc: new Date().toISOString() }; this.flowDrafts.set(cur.id, n); return n; };
     if (!action) {
       if (cur.status !== "draft") return this.json(route, 409, { error: "flow_mode_draft_not_editable" });
-      return this.json(route, 200, save({ allowDirect: body.allowDirect, allowSeparate: body.allowSeparate, reason: body.reason, lastEditedBy: ME }), etag(cur));
+      { const n = save({ allowDirect: body.allowDirect, allowSeparate: body.allowSeparate, reason: body.reason, lastEditedBy: ME }); return this.json(route, 200, n, etag(n)); }
     }
     if (action === "submit") {
       if (cur.status !== "draft") return this.json(route, 409, { error: "flow_mode_draft_not_editable" });
       if (cur.allowDirect && cur.allowSeparate) return this.json(route, 409, { error: "both_modes_requires_reconciliation_evidence" });
       return this.json(route, 200, save({ status: "submitted", submittedBy: ME, submittedAtUtc: new Date().toISOString() }));
     }
-    if (action === "cancel") return this.json(route, 200, save({ status: "cancelled" }));
+    if (action === "cancel") return cur.status === "draft" || cur.status === "submitted" ? this.json(route, 200, save({ status: "cancelled" })) : this.json(route, 409, { error: "flow_mode_draft_not_editable" });
     if (cur.status !== "submitted") return this.json(route, 409, { error: "flow_mode_draft_not_submitted" });
-    if ([cur.createdBy, cur.lastEditedBy, cur.submittedBy].includes(ME)) return this.json(route, 409, { error: "approver_not_independent" });
+    if (action === "reject" && !body.reason) return this.json(route, 422, { error: "validation_failed", fields: [{ field: "reason", code: "reason_required" }] });
+    if (action === "approve" && [cur.createdBy, cur.lastEditedBy, cur.submittedBy].includes(ME)) return this.json(route, 409, { error: "approver_not_independent" });   // the server applies the independence rule at APPROVAL only
     if (action === "reject") return this.json(route, 200, save({ status: "rejected", decidedBy: ME, decidedAtUtc: new Date().toISOString(), decisionReason: String(body.reason ?? "") }));
     save({ status: "approved", decidedBy: ME, decidedAtUtc: new Date().toISOString() });
     const policy = { id: `p${this.flowPolicies.length + 1}`, flow: cur.flow, version: this.flowPolicies.filter((p) => p.flow === cur.flow).length + 1, allowDirect: cur.allowDirect, allowSeparate: cur.allowSeparate, reason: cur.reason, acknowledgementText: null, createdBy: cur.createdBy, lastEditedBy: cur.lastEditedBy, submittedBy: cur.submittedBy, submittedAtUtc: cur.submittedAtUtc, approvedBy: ME, approvedAtUtc: new Date().toISOString(), draftId: cur.id, contentHash: "0" };

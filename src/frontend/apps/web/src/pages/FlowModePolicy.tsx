@@ -58,7 +58,7 @@ function FlowModeScreen() {
   const dirty = selected !== null && !readOnly && (selected === NEW ? form.flow !== "" || form.mode !== "" || form.reason !== "" || form.ack !== "" : loaded !== null && JSON.stringify(form) !== JSON.stringify(toForm(loaded)));
   useReportUnsaved("flow-mode", dirty, t("fm.unsaved_label"));
   const fields = fieldFailure === null ? {} : fieldErrors(t, fieldFailure, "fm");
-  const fieldError = (k: string): string | undefined => localErrors[k] ?? fields[k];
+  const fieldError = (k: string): string | undefined => localErrors[k] ?? (readOnly && k === "reason" ? undefined : fields[k]);
 
   const clearMessages = () => { setError(null); setFieldFailure(null); setConflict(false); setNotice(null); setLocalErrors({}); };
 
@@ -93,7 +93,7 @@ function FlowModeScreen() {
     } catch (e) {
       if (mine !== epoch.current) return false;
       if (auth.handleError(e)) return false;
-      if (e instanceof ApiError && e.status === 412) setConflict(true);
+      if (e instanceof ApiError && e.status === 412) { setConflict(true); setDialog(null); }
       else { fail(e, "fm.error."); setFieldFailure(e); }
       return false;
     } finally { if (mine === epoch.current) setBusy(false); }
@@ -139,7 +139,8 @@ function FlowModeScreen() {
 
   const submit = () => { if (loaded) void run(() => auth.api.submitFlowModeDraft(loaded.id, loaded.revision), (d) => { show(d); return t("fm.submitted"); }); };
   const approve = () => { const d = loaded; setDialog(null); if (d) void run(() => auth.api.approveFlowModeDraft(d.id, d.revision), (p) => { setLoaded({ ...d, status: "approved" }); return t("fm.approved_ok", { version: p.version }); }).then((ok) => { if (ok) void reloadSelected(d.id); }); };
-  const reject = () => { const d = loaded; const r = rejectReason.trim(); setDialog(null); setRejectReason(""); if (d) void run(() => auth.api.rejectFlowModeDraft(d.id, d.revision, r), (x) => { show(x); return t("fm.rejected_ok"); }); };
+  /** The dialog stays open until the server accepted the rejection, so a refusal of the reason is shown there (never on the read-only Reason field). */
+  const reject = () => { const d = loaded; const r = rejectReason.trim(); if (d) void run(() => auth.api.rejectFlowModeDraft(d.id, d.revision, r), (x) => { show(x); return t("fm.rejected_ok"); }).then((ok) => { if (ok) { setDialog(null); setRejectReason(""); } }); };
   const cancel = () => { const d = loaded; setDialog(null); if (d) void run(() => auth.api.cancelFlowModeDraft(d.id, d.revision), (x) => { show(x); return t("fm.cancelled_ok"); }); };
 
   /** After an approval the draft is read again so the decision data shown comes from the server, not from this screen. */
@@ -154,7 +155,7 @@ function FlowModeScreen() {
 
   const whenText = (iso: string | null) => (iso ? formatDateTime(iso, format) : "");
   const who = (id: string | null) => (id ? <bdi dir="ltr" title={id}>{id.slice(0, 8)}</bdi> : null);
-  const modesText = (d: { allowDirect: boolean; allowSeparate: boolean }) => t(`fm.mode.short.${modeOf(d) || "direct"}`);
+  const modesText = (d: { allowDirect: boolean; allowSeparate: boolean }) => (modeOf(d) ? t(`fm.mode.short.${modeOf(d)}`) : "\u2014");
   const flowText = (f: string) => { const k = `fm.flow.${f}`; return t(k) === k ? f : t(k); };
 
   if (policies === undefined && loadError === null) return <Loading />;
@@ -207,7 +208,7 @@ function FlowModeScreen() {
           {selected === null && <p className="hint" data-testid="fm-pick">{t("fm.pick")}</p>}
           {selected !== null && (
             <form className="form-grid" onSubmit={save} noValidate data-testid="fm-form" aria-busy={busy}>
-              {conflict && <Banner kind="warning" testId="fm-conflict">{t("fm.conflict")} {selected !== NEW && <button type="button" className="link" data-testid="fm-reload" onClick={() => void load(selected)}>{t("fm.reload")}</button>}</Banner>}
+              {conflict && <Banner kind="warning" testId="fm-conflict">{t("fm.conflict")} {selected !== NEW && <button type="button" className="link" data-testid="fm-reload" onClick={() => guardLeave(() => void load(selected))}>{t("fm.reload")}</button>}</Banner>}
               {!canConfigure && <p className="hint" data-testid="fm-view-only">{t("fm.view_only")}</p>}
               <Field id="fm-flow" label={t("fm.flow")} required error={fieldError("flow")}>
                 {(aria) => (
@@ -247,12 +248,12 @@ function FlowModeScreen() {
               )}
               {loaded?.status === "submitted" && canApprove && <p className="hint" data-testid="fm-independence">{t("fm.independence_hint")}</p>}
               <div className="actions">
-                {!readOnly && <button type="submit" className="primary" data-testid="fm-save" disabled={busy}>{t("fm.save")}</button>}
-                {!readOnly && <button type="button" data-testid="fm-discard" disabled={busy || !dirty} onClick={discard}>{t("fm.discard")}</button>}
-                {loaded?.status === "draft" && canConfigure && <button type="button" data-testid="fm-submit" disabled={busy || dirty} title={dirty ? t("fm.save_first") : undefined} onClick={submit}>{t("fm.submit")}</button>}
-                {loaded?.status === "submitted" && canApprove && <button type="button" className="primary" data-testid="fm-approve" disabled={busy} onClick={() => setDialog("approve")}>{t("fm.approve")}</button>}
-                {loaded?.status === "submitted" && canApprove && <button type="button" data-testid="fm-reject" disabled={busy} onClick={() => setDialog("reject")}>{t("fm.reject")}</button>}
-                {(loaded?.status === "draft" || loaded?.status === "submitted") && canConfigure && <button type="button" className="danger" data-testid="fm-cancel" disabled={busy} onClick={() => setDialog("cancel")}>{t("fm.cancel_draft")}</button>}
+                {!readOnly && <button type="submit" className="primary" data-testid="fm-save" disabled={busy || conflict}>{t("fm.save")}</button>}
+                {!readOnly && <button type="button" data-testid="fm-discard" disabled={busy || conflict || !dirty} onClick={discard}>{t("fm.discard")}</button>}
+                {loaded?.status === "draft" && canConfigure && <button type="button" data-testid="fm-submit" disabled={busy || conflict || dirty} title={dirty ? t("fm.save_first") : undefined} onClick={submit}>{t("fm.submit")}</button>}
+                {loaded?.status === "submitted" && canApprove && <button type="button" className="primary" data-testid="fm-approve" disabled={busy || conflict} onClick={() => setDialog("approve")}>{t("fm.approve")}</button>}
+                {loaded?.status === "submitted" && canApprove && <button type="button" data-testid="fm-reject" disabled={busy || conflict} onClick={() => { setError(null); setFieldFailure(null); setDialog("reject"); }}>{t("fm.reject")}</button>}
+                {(loaded?.status === "draft" || loaded?.status === "submitted") && canConfigure && <button type="button" className="danger" data-testid="fm-cancel" disabled={busy || conflict} onClick={() => setDialog("cancel")}>{t("fm.cancel_draft")}</button>}
               </div>
             </form>
           )}
@@ -306,6 +307,7 @@ function FlowModeScreen() {
           <Field id="fm-reject-reason" label={t("fm.reject_reason")} required>
             {(aria) => <input {...aria} dir="auto" maxLength={MAX_REASON} data-testid="fm-reject-reason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />}
           </Field>
+          {error && <Banner kind="error" testId="fm-reject-error">{error}</Banner>}
         </ConfirmDialog>
       )}
     </div>

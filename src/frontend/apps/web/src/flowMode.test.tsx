@@ -136,7 +136,9 @@ describe("flow mode policy screen: drafting", () => {
     await userEvent.click(screen.getByTestId("fm-save"));
     expect(await screen.findByTestId("fm-conflict")).toHaveTextContent(A("fm.conflict"));
     expect(screen.getByTestId("fm-reason")).toHaveValue("تعديلي");                         // never overwritten
+    for (const id of ["fm-save", "fm-submit", "fm-cancel"]) expect(screen.getByTestId(id)).toBeDisabled();   // the screen is stale: no action until it is reloaded
     await userEvent.click(screen.getByTestId("fm-reload"));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByText(A("unsaved.discard")));   // reloading discards the typed text: asked first
     await waitFor(() => expect(screen.getByTestId("fm-reason")).toHaveValue("غيّره غيري"));
     expect(screen.queryByTestId("fm-conflict")).toBeNull();
   });
@@ -257,6 +259,26 @@ describe("flow mode policy screen: lifecycle and the server's refusals", () => {
     expect(await screen.findByTestId("fm-conflict")).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("fm-reload"));
     await waitFor(() => expect(screen.queryByTestId("fm-approve")).toBeNull());
+  });
+});
+
+describe("flow mode policy screen: details", () => {
+  it("a refusal of the rejection reason is shown inside the reject dialog, which stays open", async () => {
+    const api = mock([draft({ status: "submitted", submittedBy: "u3", revision: 3 })]);
+    api.rejectFlowModeDraft.mockRejectedValue(apiError(422, "validation_failed", { fields: [{ field: "reason", code: "reason_required" }] }));
+    await open(api);
+    await userEvent.click(screen.getByTestId("fm-draft-d1"));
+    await userEvent.click(await screen.findByTestId("fm-reject"));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByTestId("fm-reject-reason"), "x");
+    await userEvent.click(within(dialog).getByText(A("fm.reject"), { selector: "button" }));
+    expect(await within(await screen.findByRole("dialog")).findByTestId("fm-reject-error")).toBeInTheDocument();
+    expect(screen.queryByText(A("field.fm.reason_required"))).toBeNull();                  // not on the read-only Reason field
+  });
+
+  it("a policy with no allowed mode (impossible, but never shown as Direct) displays a dash", async () => {
+    await open(mock([], [policy({ allowDirect: false, allowSeparate: false })]), [VIEW]);
+    expect(screen.getByTestId("fm-effective-sales_outbound")).not.toHaveTextContent(A("fm.mode.short.direct"));
   });
 });
 
