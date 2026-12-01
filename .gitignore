@@ -65,3 +65,5 @@ loadtest-results/
 
 # Full-stack E2E failure artifacts (scripts/e2e-fullstack/run.sh)
 e2e-fullstack-results/
+__pycache__/
+*.pyc
