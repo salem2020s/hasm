@@ -84,6 +84,7 @@ public class RequestSizeLimitTests(WebApplicationFactory<Program> factory) : ICl
         ["POST /api/v1/company/pricing/quote"] = "price computation request of the pricing class: keeps the 64 KiB limit of its class",
         ["POST /api/v1/company/sales-representatives/"] = MasterData,
         ["POST /api/v1/company/taxes/"] = MasterData,
+        ["POST /api/v1/me/notes/"] = "personal note create (title of 200 characters and a text of up to 15000 characters, 4 bytes each at most): keeps the 64 KiB limit of its class, the same as its PUT; not a state transition",
         ["POST /api/v1/company/taxes/classes"] = MasterData,
         ["POST /api/v1/company/taxes/policy"] = "tax policy version (configuration create): keeps the 64 KiB limit of its class",
         ["POST /api/v1/company/taxes/{id:guid}/rates"] = "sub-record create of the tax master data: keeps the 64 KiB limit of its class",
