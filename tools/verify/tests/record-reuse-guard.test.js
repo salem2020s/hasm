@@ -33,6 +33,9 @@ jobs:
         run: node tools/verify/record-reuse.js check --job postgres-integration
       - uses: actions/setup-dotnet@v4
         ${IF}
+      - name: f
+        ${IF}
+        run: node tools/verify/pg-shard.js filter --shard \${{ matrix.shard }} --of 4 > /dev/null
       - name: t
         ${IF}
         run: >
