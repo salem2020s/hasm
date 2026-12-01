@@ -9,13 +9,15 @@ import { findShownTarget } from "./TourContext";
  * and it never clicks, submits, dispatches events on or changes the value of anything: it only scrolls the target into view and draws a ring.
  * Keyboard: Next/Back/Close buttons, Escape closes, Left/Right arrows move between steps (mirrored in right-to-left). Reduced motion: nothing animates (the ring is static).
  */
-export default function TourOverlay({ tour, onEnd }: { tour: Tour; onEnd: () => void }) {
+export default function TourOverlay({ tour, onEnd }: { tour: Tour; onEnd: (dismiss: boolean) => void }) {
   const { t, locale } = useI18n();
   const auth = useAuth();
   const lang = locale === "en" ? "en" : "ar";
   const rtl = lang === "ar";
   // The steps shown: those whose permission the user holds and whose target is VISIBLE now (not missing, not in an inactive tab or a collapsed section); none left = the tour ends without showing anything.
-  const [steps, setSteps] = useState(() => tour.steps.filter((s) => (!s.requiresPermission || auth.can(s.requiresPermission)) && findShownTarget(s.target) !== null));
+  // The list is recomputed from the FULL tour whenever the page changes (W4-S2): a step whose control appears later (the form that opens after "New") is added, one that goes away is dropped.
+  const compute = () => tour.steps.filter((s) => (!s.requiresPermission || auth.can(s.requiresPermission)) && findShownTarget(s.target) !== null);
+  const [steps, setSteps] = useState(compute);
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -23,10 +25,12 @@ export default function TourOverlay({ tour, onEnd }: { tour: Tour; onEnd: () => 
   const stepsRef = useRef(steps); stepsRef.current = steps;
   const indexRef = useRef(index); indexRef.current = index;
   const ended = useRef(false);
-  const end = () => { if (!ended.current) { ended.current = true; onEnd(); } };
+  const started = useRef(false);
+  const end = (dismiss = true) => { if (!ended.current) { ended.current = true; onEnd(dismiss); } };
 
   useLayoutEffect(() => {
-    if (!step) { end(); return; }
+    if (!step) { if (!started.current) end(false); return; }   // nothing to show when it starts: it ends and is NOT marked dismissed (the user never saw it)
+    started.current = true;
     const el = findShownTarget(step.target);
     el?.scrollIntoView?.({ block: "nearest", behavior: "auto" });   // never animated (reduced motion)
     setRect(el ? el.getBoundingClientRect() : null);
@@ -38,12 +42,18 @@ export default function TourOverlay({ tour, onEnd }: { tour: Tour; onEnd: () => 
     const refresh = () => {
       frame = 0;
       const cur = stepsRef.current;
-      const keep = cur.filter((s) => findShownTarget(s.target) !== null);
-      if (keep.length !== cur.length) {
+      const keep = compute();
+      if (keep.length !== cur.length || keep.some((k, i) => k !== cur[i])) {
+        // keep the current step when it is still shown; otherwise the next shown step in tour order, else the previous one. An empty list simply shows nothing until a step appears again.
         const at = cur[indexRef.current];
-        const j = at ? keep.indexOf(at) : -1;
+        let j = at ? keep.indexOf(at) : -1;
+        if (j < 0 && at) {
+          const pos = tour.steps.indexOf(at);
+          j = keep.findIndex((k) => tour.steps.indexOf(k) > pos);
+          if (j < 0) j = keep.length - 1;
+        }
         setSteps(keep);
-        setIndex(j >= 0 ? j : Math.min(indexRef.current, Math.max(0, keep.length - 1)));
+        setIndex(Math.max(0, j));
       }
       const el = step ? findShownTarget(step.target) : null;
       setRect(el ? el.getBoundingClientRect() : null);
@@ -82,7 +92,7 @@ export default function TourOverlay({ tour, onEnd }: { tour: Tour; onEnd: () => 
         <div className="tour-actions">
           <button type="button" onClick={back} disabled={index === 0}>{t("tour.back")}</button>
           <button type="button" className="primary" onClick={next}>{last ? t("tour.finish") : t("tour.next")}</button>
-          <button type="button" className="ghost" onClick={end}>{t("tour.close")}</button>
+          <button type="button" className="ghost" onClick={() => end()}>{t("tour.close")}</button>
         </div>
       </div>
     </>

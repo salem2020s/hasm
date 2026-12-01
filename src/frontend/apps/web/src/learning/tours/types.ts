@@ -1,4 +1,4 @@
-import type { L, PageId } from "../types";
+import type { FeatureId, L, PageId } from "../types";
 
 /**
  * Walkthrough content model (W4-S1). DATA ONLY. A tour is an optional, dismissible, restartable sequence of step popovers anchored to stable `data-tour` ids.
@@ -16,6 +16,14 @@ export interface TourStep {
 export interface Tour {
   id: string;
   pageId: PageId;
+  /** The implemented feature the tour explains (a `FEATURES` id; the content check requires it to exist and be implemented). */
+  featureId: FeatureId;
+  /** Bumped whenever the wording changes, so the accounting-content review (A29) can be tied to a version. */
+  contentVersion: number;
+  /** First release in which the described screen exists (semantic version). */
+  appliesFrom: string;
+  /** What the wording is taken from (SRS sections, docs, decision ids); never a new rule. */
+  sources: readonly string[];
   title: L<string>;
   steps: readonly TourStep[];
 }

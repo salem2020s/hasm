@@ -18,7 +18,7 @@ vi.mock("./auth", () => ({ useAuth: () => ({ can: (p: string) => perms.has(p) })
 
 const L = (ar: string, en: string) => ({ ar, en });
 const tour: Tour = {
-  id: "t.journal", pageId: "accounting.journal", title: L("إدخال قيد", "Journal entry"),
+  id: "t.journal", pageId: "accounting.journal", featureId: "journal-entries", contentVersion: 1, appliesFrom: "1.0.0", sources: ["fixture"], title: L("إدخال قيد", "Journal entry"),
   steps: [
     { target: "date", title: L("التاريخ", "Date"), body: L("اختر التاريخ", "Pick the date") },
     { target: "lines", title: L("الأسطر", "Lines"), body: L("أضف الأسطر", "Add lines") },
@@ -115,11 +115,10 @@ describe("walkthrough engine (W4-S1)", () => {
     expect(screen.getByTestId("tour-counter")).toHaveTextContent("Step 2 of 2");                          // the Post step is not shown
     await userEvent.click(screen.getByRole("button", { name: "Finish" }));
     first.unmount();
-    // no target of the tour is on the screen: starting it shows nothing
+    // no target of the tour is on the screen (W4-S2): the tour is neither listed nor offered
     const gone = mount({ tours: [{ ...tour, steps: [{ target: "nowhere", title: L("أ", "A"), body: L("ب", "B") }] }], page: false });
-    await userEvent.click(screen.getByTestId("help-menu-button"));
-    await userEvent.click(await screen.findByRole("menuitem"));
-    await waitFor(() => expect(screen.queryByTestId("tour-popover")).toBeNull());
+    expect(screen.queryByTestId("help-menu-button")).toBeNull();
+    expect(screen.queryByTestId("tour-offer")).toBeNull();
     gone.unmount();
     // every step needs a permission the user lacks: no Help entry and no offer
     mount({ tours: [{ ...tour, steps: [{ ...tour.steps[2]!, requiresPermission: "company.journal.post" }] }] });

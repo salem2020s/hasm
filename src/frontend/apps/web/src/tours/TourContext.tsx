@@ -59,8 +59,20 @@ export function TourProvider({ children, tours = BUNDLED }: { children: ReactNod
   const [dismissed, setDismissed] = useState<string[]>(read);
   useEffect(() => { if (version > 0) setDismissed(read()); }, [version, read]);
 
-  const showable = useCallback((t: Tour) => t.steps.some((s) => !s.requiresPermission || auth.can(s.requiresPermission)), [auth]);
-  const available = useMemo(() => tours.filter((t) => t.pageId === pageId && showable(t)), [tours, pageId, showable]);
+  const permitted = useCallback((t: Tour) => t.steps.some((s) => !s.requiresPermission || auth.can(s.requiresPermission)), [auth]);
+  // A tour is offered only when some step could be shown right now: permitted AND its control is on the screen (W4-S2: a view-only user is never offered a form tour whose form cannot open).
+  const showableNow = useCallback((): string => tours.filter((t) => t.pageId === pageId && t.steps.some((s) => (!s.requiresPermission || auth.can(s.requiresPermission)) && findShownTarget(s.target) !== null)).map((t) => t.id).join("|"), [tours, pageId, auth]);
+  const [present, setPresent] = useState(showableNow);
+  useEffect(() => {
+    let frame = 0;
+    const refresh = () => { frame = 0; const next = showableNow(); setPresent((cur) => (cur === next ? cur : next)); };
+    refresh();
+    const schedule = () => { if (!frame) frame = window.setTimeout(refresh, 0); };   // a timer, not an animation frame: no frame is requested for a page that is merely navigated
+    const mo = new MutationObserver(schedule);
+    mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "style", "class", "aria-hidden", "data-tour"] });
+    return () => { mo.disconnect(); if (frame) clearTimeout(frame); };
+  }, [showableNow]);
+  const available = useMemo(() => tours.filter((t) => t.pageId === pageId && permitted(t) && present.split("|").includes(t.id)), [tours, pageId, permitted, present]);
 
   useEffect(() => { setActive(null); }, [route]);                                                // a tour ends when the page changes
   const dismissedRef = useRef(dismissed);
@@ -80,11 +92,11 @@ export function TourProvider({ children, tours = BUNDLED }: { children: ReactNod
   }, [available]);
 
   const api = useMemo<TourApi>(() => ({ available, start, isDismissed: (id) => dismissed.includes(id), dismiss, active }), [available, start, dismissed, dismiss, active]);
-  const tour = active ? available.find((t) => t.id === active) : undefined;
+  const tour = active ? tours.find((t) => t.id === active && t.pageId === pageId && permitted(t)) : undefined;
   return (
     <Ctx.Provider value={api}>
       {children}
-      {tour && <Suspense fallback={null}><TourOverlay tour={tour} onEnd={() => { setActive(null); dismiss(tour.id); const el = launcher.current; launcher.current = null; requestAnimationFrame(() => el?.isConnected && el.focus()); }} /></Suspense>}
+      {tour && <Suspense fallback={null}><TourOverlay tour={tour} onEnd={(d) => { setActive(null); if (d) dismiss(tour.id); const el = launcher.current; launcher.current = null; requestAnimationFrame(() => el?.isConnected && el.focus()); }} /></Suspense>}
     </Ctx.Provider>
   );
 }
