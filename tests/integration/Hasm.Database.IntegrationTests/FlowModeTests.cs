@@ -215,6 +215,8 @@ public class FlowModeSchemaTests : FlowModeTestBase
         foreach (var same in new[] { Admin.Id })
             Assert.Equal(Guard, (await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 3, {Draft.DecidedBy} = '{same}', {Draft.DecidedAtUtc} = now(), {Draft.Revision} = {sub.Revision + 1} WHERE {Draft.Id} = '{d.Id}'")).State);
         Assert.Equal(Guard, (await Tx($"UPDATE {Draft.Table} SET {Draft.Reason} = 'edited after submit', {Draft.Revision} = {sub.Revision + 1} WHERE {Draft.Id} = '{d.Id}'")).State);   // only a draft is edited
+        var sneaky = await Tx($"UPDATE {Draft.Table} SET {Draft.Status} = 3, {Draft.DecidedBy} = '{Approver.Id}', {Draft.DecidedAtUtc} = now(), {Draft.Reason} = 'changed while approving', {Draft.Revision} = {sub.Revision + 1} WHERE {Draft.Id} = '{d.Id}'");
+        Assert.Equal((Guard, true), (sneaky.State, sneaky.Message.Contains("only a draft policy is edited")));   // the content of a submitted draft cannot change in the very step that approves it
         // an editor other than the creator becomes the last editor and so cannot approve
         var d2 = V(await Policy.CreateDraftAsync(Admin.Id, Company.Id, new FlowModeDraftInput(Purchases, true, false, "r", null)));
         var e2 = V(await Policy.UpdateDraftAsync(Submitter.Id, Company.Id, d2.Id, d2.Revision, new FlowModeDraftInput(Purchases, true, false, "edited", null)));
