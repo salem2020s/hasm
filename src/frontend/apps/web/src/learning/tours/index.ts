@@ -1,8 +1,11 @@
+import { accountsTour } from "./accounts";
+import { journalTour } from "./journal";
 import type { Tour } from "./types";
 
 /**
- * The walkthroughs bundled with the application (offline: static data). W4-S1 ships the engine only; the two approved tours (journal entry, add an account) are W4-S2 and are added here and nowhere else.
- * Until then the list is empty, so no Help entry and no offer is shown (no placeholder).
+ * The walkthroughs bundled with the application (offline: static data). Exactly the two approved tours (W4-S2): a journal entry and adding an account. A tour is added here and nowhere else,
+ * and only with a recorded independent accounting-content review (A29).
  */
-export const TOURS: readonly Tour[] = [];
+export const TOURS: readonly Tour[] = [journalTour, accountsTour];
 export type { Tour, TourStep } from "./types";
+export { TOUR_TARGETS, type TourTargetId } from "./targets";

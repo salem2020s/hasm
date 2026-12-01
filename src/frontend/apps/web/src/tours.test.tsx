@@ -18,7 +18,7 @@ vi.mock("./auth", () => ({ useAuth: () => ({ can: (p: string) => perms.has(p) })
 
 const L = (ar: string, en: string) => ({ ar, en });
 const tour: Tour = {
-  id: "t.journal", pageId: "accounting.journal", title: L("إدخال قيد", "Journal entry"),
+  id: "t.journal", pageId: "accounting.journal", featureId: "journal-entries", contentVersion: 1, appliesFrom: "1.0.0", sources: ["fixture"], title: L("إدخال قيد", "Journal entry"),
   steps: [
     { target: "date", title: L("التاريخ", "Date"), body: L("اختر التاريخ", "Pick the date") },
     { target: "lines", title: L("الأسطر", "Lines"), body: L("أضف الأسطر", "Add lines") },
