@@ -137,5 +137,71 @@ The one gap is L4.
   * Whether CI `frontend-build-test` goes green on a re-run or after a merge of main. It failed on c972dcf6 because of an errorCodes superset test unrelated to this diff, and that test passes locally on the current main merge.
 * **Verdict:** request changes. Fix H1; fix M1–M4, as the Per-task rule requires Medium findings to be fixed. The Low findings can be fixed or recorded. The required check `frontend-build-test` must also be green on the exact head before any merge.
 
+---
+
+## Re-review of e5c618da (PR #367 head e5c618da79ec35dbadd8da52af9b3b2487827e9f)
+
+* **Reviewer:** separate Claude Code subagent, model family Claude Opus, fresh context, read-only (no push, no merge, no PR comments).
+* **Scope:** full `git diff origin/main...origin/claude/quirky-thompson-ft4dp5` (8 files: AGENTS.md, docs/EXTERNAL-AUDIT-AGENTS.md, docs/QA/FINDING-FORMAT.md, docs/VISUAL-LOCALIZATION-QA.md, docs/review-records/PR-367-review-1.md, branding.test.ts, messages.learning.ts, qa/brandRules.ts).
+* **Live GitHub facts (REST, 2026-12-01):**
+  * One ruleset, `ProtectMain` (id 27403223), active, target `~DEFAULT_BRANCH` only, `bypass_actors: []`.
+  * Its rules are deletion, non_fast_forward, and pull_request with `required_approving_review_count: 0`, `require_code_owner_review: false`, `require_last_push_approval: false` and `require_extra_approval_for_unattributed_changes: true`.
+  * Its required_status_checks are [ci-guard, secret-scan, dependency-scan, docs-traceability, guard-selftest], with strict=false.
+  * Classic branch protection returns 404 (none).
+  * CODEOWNERS on main says "effective once a ruleset enforces code-owner review".
+  * The ci-guard approval flag comes from `contains(labels, 'ci-change-approved')`. tools/verify/ci-guard.js protects only the files in PROTECTED (required-checks.json, secret-scan-allow.json, verification.yml, CODEOWNERS), `tools/verify/**` and `*-selfhosted.yml`. It also says "label approval is not bound to a commit".
+  * **Repository visibility is `public`** (`gh api repos/salem2020s/hasm --jq .visibility`).
+
+### Resolution of previous findings
+* **H1:** RESOLVED. These claims are now true against the live ruleset: 0 approvals, no code-owner review, PR required, the 5 required checks, no deletion or force-push on main, no push restriction on other branches, and the fact that write access can merge a green PR. The recommendation is sound: read-only or fork, with the stronger settings listed only as owner decisions. The doc also correctly flags that a required review would affect the Claude program's own merges.
+* **M1:** RESOLVED. A banner at the top of AGENTS.md points to the section, and the section says it overrides the rest of the file and CLAUDE.md for audit runs. It says the agent receives NONE of the push, merge, PR-creation, auto-merge or standing authorizations, and none of the `hasm-pr`/`hasm-resume` authority, while CLAUDE.md's restrictions still bind. Merge, approve, the lock branch, `scripts/session/**`, `session-lock.sh`, `.github/**`, `tools/verify/**`, CLAUDE.md, source and tests are explicitly forbidden. It cannot reasonably be read as granting merge or lock authority. The only grant is a findings-only PR from an `audit/*` branch.
+* **L3:** fixed (the brandRules comment no longer claims a Tauri test).
+* **L4:** fixed (the State list now matches the manifest).
+* **L5:** still stale ("once merged" depends on #370). Remains Low.
+
+### New findings
+**Medium**
+* **N-M1: the owner configuration steps cannot be followed as written and contradict the read-only recommendation.**
+  * The steps say "connect the GitHub repository `salem2020s/hasm` to Codex". In Codex Cloud that means installing OpenAI's GitHub connector app on the canonical repository. To my knowledge that app requests contents and pull-request write; NOT VERIFIED here, and the owner should check it on the install screen.
+  * The steps then say "create an environment (read-only access to the repository …)". I know of no such Codex environment setting. The environment controls are the setup script, env vars/secrets and agent internet access.
+  * The task prompt then says "open a PR from audit/codex-<date>". The AGENTS.md section and the Authority table grant the same, which needs write access to the canonical repository.
+  * Together, an owner following these steps would likely grant write access while believing the environment makes it read-only. That is the same harm class as H1, reduced only by the explicit "Do NOT grant write access".
+  * **Correction:**
+    * Make the fork route the concrete procedure: a fork owned by the owner, with the Codex app installed on the fork only, never on `salem2020s/hasm`.
+    * Alternatively, if the owner decides to connect the canonical repository, document that this is a write grant (an owner decision per the enforcement section).
+    * Change the task prompt, AGENTS.md and the Authority table to say "open a PR from your fork's `audit/codex-<date>` branch, or return the findings file in session output".
+    * Drop "read-only access" as an environment setting.
+* **N-M2: `ci-guard` is described as refusing protected-path changes "without the owner's approval label", but the label is not owner-bound.**
+  * The flag is the presence of the `ci-change-approved` label. Any identity with triage or write access can apply it, and ci-guard.js itself says the label is not bound to a commit.
+  * So an external agent with write access can satisfy ci-guard on its own. This overstates enforcement in exactly the section meant to list real controls.
+  * The covered paths are also narrower than the doc's own protected list: CLAUDE.md, docs/DECISIONS.md and tools/roadmap are not covered by ci-guard.
+  * **Correction:** write "refuses changes to the verification files (required-checks.json, secret-scan allow-list, verification.yml, CODEOWNERS, tools/verify/**) unless the PR carries the `ci-change-approved` label, which any writer can apply; it is not an owner-only control".
+
+**Low**
+* **N-L1:** the doc omits the live `require_extra_approval_for_unattributed_changes: true` parameter. Its exact effect is NOT VERIFIED; it does not make any approval generally required. Mention it, or state that "Required approving reviews: 0" is the general rule.
+* **N-L2:** "internet access limited to package registries during setup": Codex setup scripts have their own internet access; I am not aware of a domain allowlist that applies to the setup phase (NOT VERIFIED). Prefer "internet access as needed for the setup script; agent internet access OFF".
+* **N-L3:** the AGENTS.md audit trigger is "external agent (not the Claude development program)". AGENTS.md is also the Codex entry point for any Codex development use. Add a positive trigger, for example "a run whose task prompt says Audit-only or whose branch is `audit/*`", so a non-Claude development session is not accidentally put into audit mode, or the reverse.
+* **N-L4 (carry-over of L7):** the viewports differ between docs. VISUAL-LOCALIZATION-QA §2 says 1280x800, the narrow breakpoint and 960x600. EXTERNAL-AUDIT-AGENTS and FINDING-FORMAT say 1920x1080 and 1366x768. Reconcile them or state that the audit layer uses a different set.
+* **N-L5 (informational, outside the diff, owner-relevant):** the repository is PUBLIC. CLAUDE.md describes it as "the private GitHub repository". That makes "read access" universal, and anyone can fork. It does not invalidate the recommendation, but the owner should know, and the doc's enforcement facts could state it.
+
+### Other checks
+* No protected file is touched (.github/**, tools/verify/**, CLAUDE.md and scripts/session/** are not in the diff).
+* There are no secrets or tokens. Gemini/Jules appears only as "DEFERRED … no configuration" and "deferred, intentionally not documented".
+* No gate is weakened. VISUAL-LOCALIZATION-QA §5 tightens the CLAUDE.md "visual review may wait" allowance for new or modified screens, which is stricter and therefore allowed. The CLAUDE.md amendment is only proposed and needs the owner's instruction.
+* The branding test and rules were not changed since the previous review, which mutation-tested them. The messages.learning.ts fix «هاسم»→«حسم» is correct.
+* PR #367 is draft, mergeable=true, mergeable_state=unstable. On e5c618da the required checks ci-guard, secret-scan, dependency-scan, docs-traceability and guard-selftest are success. frontend-build-test, e2e-smoke, e2e-fullstack, desktop-build and picomatch-* were still **in_progress** at review time. NOT VERIFIED green.
+
+### NOT VERIFIED
+* Codex Cloud connector permissions and environment options (from my product knowledge only).
+* The semantics of `require_extra_approval_for_unattributed_changes`.
+* The owner-directive dates.
+* The CI jobs still in progress.
+
+### Verdict on e5c618da
+H1 and M1 are resolved. **No Critical or High findings are open.** Two new Medium findings (N-M1 owner steps vs the read-only recommendation; N-M2 the ci-guard label overstated as an owner control) must be fixed under the Per-task rule before merge. The Lows can be fixed or recorded. Do not merge until N-M1 and N-M2 are fixed, the fix is delta-confirmed and all checks are green on the new exact head.
+
 ## Author response (lead) for the PR-367 files
 H1 fixed: docs/EXTERNAL-AUDIT-AGENTS.md now states the verified ruleset (0 required approvals, no code-owner review, no push restriction, no separate merge permission) and makes read-only access the recommended technically enforced mode; write access, a required review and an audit/** push ruleset are listed as owner decisions, none taken. M1 fixed: AGENTS.md points external agents to the audit section first and says it overrides the rest of the file and CLAUDE.md authorizations for audit runs. FINDING-FORMAT state list matches the manifest; the brandRules comment no longer claims a Tauri title test. The 370-specific items (M2, M3, M4, other Lows) are handled in PR 370.
+
+## Author response to the re-review of e5c618da
+N-M1 fixed: the Codex procedure is now fork-based (Codex installed only on an owner-owned fork, never on salem2020s/hasm; the 'read-only environment' wording is removed; findings delivered as one file the owner or lead copies upstream). N-M2 fixed: ci-guard is described as a label any writer can apply that covers only the verification files. N-L3 fixed (positive audit trigger: prompt starts with 'AUDIT-ONLY RUN', a fork, or an audit/* branch). N-L4 fixed (viewports aligned). N-L1 (meaning of `require_extra_approval_for_unattributed_changes`) and N-L2 (Codex network option names) recorded: the doc tells the owner to record the choice made. N-L5: the repository is PUBLIC although CLAUDE.md calls it private: reported to the owner (push notification), no setting changed by the agent.
