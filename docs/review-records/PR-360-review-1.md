@@ -23,3 +23,7 @@
 * **M2 fixed:** D-204 is no longer shown as deciding returns; the final-return residual is now marked PROPOSAL inside O3-A (team arithmetic choice under D-048, basis D-203 "controlled rounding"), and the example is labelled as the proposal.
 * **M3 fixed:** "fully consistent with D-203" removed. O3-A states that it relies on an interpretation the owner must accept knowingly (statutory treatment evidenced by the company approving the return) and offers the alternative of an explicit audited company policy acknowledgement.
 * **L1 fixed:** 960 per bag and 96,000 in total, with FE-1 named for a future price-variance mechanism. **L2 fixed:** "no tax applies to this line". **L3 fixed:** D-313 P13-a-A and P13-c-A cited in the glossary, section 1 and O5-A.
+
+## Delta confirmation (2026-12-01)
+
+The same independent reviewer (Claude Opus family, separate agent) reviewed the delta `0a0cf8be..7f90b772` and APPROVES on head 7f90b7729b18974834a9455a5d8309de6dce230a: no new Critical, High or Medium finding. Two new Lows (the sheet sentence "lists both" and a lowercase sentence start in the O3-A consequence cell) are fixed in the commit that carries this section ("lists all three", "Returns of goods..."). Verdict: approve.
