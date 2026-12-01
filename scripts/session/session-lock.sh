@@ -45,14 +45,26 @@ prev=os.environ.get("PREV_JSON") or os.environ.get("ST_PREV") or "{}"
 try: prev=json.loads(prev)
 except Exception: prev={}
 if not isinstance(prev,dict): prev={}
-print(json.dumps({"state":s,"seq":int(seq),"owner":owner,"acquired_at":acq or now,"last_activity":now,
- "handover":{"commit":hc,"main_sha":ms,"verified_remote":ver=="true"},"previous":prev,"note":note},sort_keys=True))
+dl=os.environ.get("NEW_DEADLINES") or os.environ.get("ST_DEADLINES") or "{}"   # stored deadlines are carried unchanged by every transition
+try: dl=json.loads(dl)
+except Exception: dl={}
+d={"state":s,"seq":int(seq),"owner":owner,"acquired_at":acq or now,"last_activity":now,
+ "handover":{"commit":hc,"main_sha":ms,"verified_remote":ver=="true"},"previous":prev,"note":note}
+if isinstance(dl,dict) and dl: d["deadlines"]=dl
+print(json.dumps(d,sort_keys=True))
 PY
 }
-head=$(fetch); st=$(read_state "$head"); state=$(printf '%s' "$st" | field state); owner=$(printf '%s' "$st" | field owner); seq=$(printf '%s' "$st" | field seq); acq=$(printf '%s' "$st" | field acquired_at); export ST_PREV=$(printf '%s' "$st" | field previous)
+head=$(fetch); st=$(read_state "$head"); state=$(printf '%s' "$st" | field state); owner=$(printf '%s' "$st" | field owner); seq=$(printf '%s' "$st" | field seq); acq=$(printf '%s' "$st" | field acquired_at); export ST_PREV=$(printf '%s' "$st" | field previous); export ST_DEADLINES=$(printf '%s' "$st" | field deadlines)
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# legacy lock state without stored deadlines: derive them deterministically from the STORED acquired_at (an absolute instant), never from the current time
+if { [ -z "$ST_DEADLINES" ] || [ "$ST_DEADLINES" = '""' ]; } && [[ "$acq" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]]; then ST_DEADLINES=$(python3 "$HERE/deadlines.py" compute "$acq"); export ST_DEADLINES; fi
+newdl() { python3 "$HERE/deadlines.py" compute "$(now)"; }   # deadlines come from the acquisition instant, computed once
 out() { echo "RESULT $1 ${2:-}"; printf '%s\n' "${3:-$st}"; }
 case "$cmd" in
   status) out STATUS "state=$state owner=${owner:--}";;
+  deadlines)  # prints the STORED deadlines and the current phase (instant comparison); never recomputes
+    need_sid; [ "$owner" = "$sid" ] && [ -n "$ST_DEADLINES" ] && [ "$ST_DEADLINES" != '""' ] || { out NOT_OWNER "no stored deadlines for this session"; exit 6; }
+    out DEADLINES "phase=$(python3 "$HERE/deadlines.py" check "$ST_DEADLINES")" ;;
   acquire)  # only from NONE or HANDOVER_READY (or resume by the same owner). ACTIVE/DRAINING of another session is never taken over, even when stale.
     need_sid
     if [ "$state" = "NONE" ] || [ "$state" = "HANDOVER_READY" ] || { [ "$owner" = "$sid" ] && { [ "$state" = "ACTIVE" ] || [ "$state" = "DRAINING" ]; }; }; then
@@ -60,8 +72,10 @@ case "$cmd" in
       if [ "$state" = "HANDOVER_READY" ]; then PREV_JSON=$(printf '%s' "$st" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(json.dumps({"owner":d.get("owner"),"state":"HANDOVER_READY","seq":d.get("seq"),"handover":d.get("handover",{}),"note":d.get("note","")},sort_keys=True))')
       elif [ "$state" = "NONE" ]; then PREV_JSON='{"state":"NONE"}'; else PREV_JSON="$ST_PREV"; fi
       export PREV_JSON
+      if [ "$owner" = "$sid" ] && [ -n "$ST_DEADLINES" ] && [ "$ST_DEADLINES" != '""' ]; then NEW_DEADLINES="$ST_DEADLINES"; else NEW_DEADLINES=$(newdl); fi   # same-owner resume (container restart) restores the stored deadlines
+      export NEW_DEADLINES
       new=$(mk ACTIVE $((seq+1)) "$sid" "" "" false "" "acquired from $state")
-      unset PREV_JSON
+      unset PREV_JSON NEW_DEADLINES
       if push_state "$new" "$head"; then out ACQUIRED "owner=$sid seq=$((seq+1)) previous_handover=see JSON field previous.handover" "$new"; else out LOST_RACE "another session changed the lock; do not start work"; exit 3; fi
     elif [ "$state" = "BLOCKED" ]; then out BLOCKED "lock is BLOCKED (owner decision or recovery needed); do not start work"; exit 4
     else out WAIT "previous session $owner is $state; do not start implementation or subagents"; exit 5; fi;;
@@ -138,6 +152,6 @@ print("yes" if ok else "no")
 PY
 )
     [ "$ok" = "yes" ] || { out REFUSED "evidence must be exactly conn=disconnected|archived;bucket=<not WORKING>;last_event=<UTC, >30min ago>;triggers=none;children=none and the lock's last_activity must be >3h old; otherwise BLOCK and report"; exit 7; }
-    new=$(mk ACTIVE $((seq+1)) "$sid" "" "" false "" "RECOVERY from $state of $owner; evidence: $evidence"); push_state "$new" "$head" && out RECOVERED "owner=$sid seq=$((seq+1))" "$new" || { out LOST_RACE ""; exit 3; };;
+    NEW_DEADLINES=$(newdl); export NEW_DEADLINES; new=$(mk ACTIVE $((seq+1)) "$sid" "" "" false "" "RECOVERY from $state of $owner; evidence: $evidence"); push_state "$new" "$head" && out RECOVERED "owner=$sid seq=$((seq+1))" "$new" || { out LOST_RACE ""; exit 3; };;
   *) echo "usage: session-lock.sh status|acquire|heartbeat|verify-owner|drain|ready|block|recover --session <id> [--handover-commit SHA --main-sha SHA [--handover-branch docs/NAME]] [--attest 'agents=none;checkins=none;ci=none|IDS'] [--for assign|finish] [--evidence TEXT] [--note TEXT]" >&2; exit 2;;
 esac
