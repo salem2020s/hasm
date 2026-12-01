@@ -367,7 +367,7 @@ jobs:
                 # Phase 3.8A stock balances, item ledger and reconciliation (system migration 0020).
                 "StockBalanceTests": 4, "StockBalanceApiTests": 1,
                 # Phase 3.8E slice 1 inventory movement report RR-1 (no migration).
-                "StockMovementReportTests": 3, "StockMovementReportApiTests": 1,
+                "StockMovementReportTests": 4, "StockMovementReportApiTests": 1,
                 # Phase 3.8B-1 stocktake and variance, no posting (company migration 0018, system migration 0021).
                 "StocktakeTests": 8, "StocktakeApiTests": 1,
                 # Phase 3.8B-2 stock adjustments from an approved stocktake, posted and reversed (company migration 0019).

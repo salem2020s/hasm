@@ -22,8 +22,9 @@ const BAL_COLUMNS: ColumnDef[] = [{ key: "item", required: true }, { key: "wareh
 const BAL_COLUMN_LABEL: Record<string, string> = { item: "stock.item", warehouse: "stock.warehouse", quantity: "stockbal.quantity", value: "stockbal.value", avg_cost: "stockbal.avg_cost", method: "stockbal.method" };
 
 /** The eight figure cells of one movement row: opening, incoming, outgoing and closing as quantity then value (opening + incoming - outgoing = closing). */
-function MvCells({ a, unit }: { a: StockMovementAmounts; unit?: string }) {
-  const q = (n: number) => <td className="num"><bdi dir="ltr">{num(n)}{unit ? ` ${unit}` : ""}</bdi></td>;
+function MvCells({ a, unit, mixed }: { a: StockMovementAmounts; unit?: string; mixed?: boolean }) {
+  // unit-aware (D-328): the quantity of a subtotal over different base units is not shown (a dash); its values always are
+  const q = (n: number) => <td className="num"><bdi dir="ltr">{mixed ? "—" : `${num(n)}${unit ? ` ${unit}` : ""}`}</bdi></td>;
   const v = (n: number) => <td className="num"><bdi dir="ltr">{num(n)}</bdi></td>;
   return <>{q(a.openingQuantity)}{v(a.openingValue)}{q(a.inQuantity)}{v(a.inValue)}{q(a.outQuantity)}{v(a.outValue)}{q(a.closingQuantity)}{v(a.closingValue)}</>;
 }
@@ -214,7 +215,7 @@ export function StockBalancesPage() {
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot><tr data-testid="mv-total"><th scope="row" colSpan={2}>{t("stockbal.mv.grand_total")}</th><MvCells a={mv.totals} /><td /></tr></tfoot>
+                  <tfoot><tr data-testid="mv-total"><th scope="row" colSpan={2}>{t("stockbal.mv.grand_total")}</th><MvCells a={mv.totals} unit={mv.totalsUnitCode ?? undefined} mixed={mv.totalsUnitCode === null && mv.total > 0} /><td /></tr></tfoot>
                 </table>
               </div>
               <div className="toolbar" data-testid="mv-paging">
@@ -222,6 +223,7 @@ export function StockBalancesPage() {
                 <span aria-live="polite">{t("inv.items.paging", { from: String(mv.total === 0 ? 0 : mvOffset + 1), to: String(mvOffset + mv.rows.length), total: String(mv.total) })}</span>
                 <button type="button" disabled={mvOffset + PAGE >= mv.total} onClick={() => void runMovement(mvOffset + PAGE, false)}>{t("inv.items.next")}</button>
               </div>
+              {(mv.groups.some((g) => g.unitCode === null) || (mv.total > 0 && mv.totalsUnitCode === null)) && <p className="hint" data-testid="mv-mixed-hint">{t("stockbal.mv.mixed_hint")}</p>}
               {mv.groups.length > 0 && (
                 <div className="table-wrap">
                   <table className="data-table" data-testid="movement-groups">
@@ -231,10 +233,10 @@ export function StockBalancesPage() {
                       {mv.groups.map((g) => (
                         <tr key={g.groupId} data-testid={`mv-group-${g.code}`}>
                           <td><bdi dir="ltr">{g.code}</bdi> — <bdi>{invName({ code: g.code, nameAr: g.nameAr, nameEn: g.nameEn }, locale)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{num(g.totals.openingQuantity)} / {num(g.totals.openingValue)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{num(g.totals.inQuantity)} / {num(g.totals.inValue)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{num(g.totals.outQuantity)} / {num(g.totals.outValue)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{num(g.totals.closingQuantity)} / {num(g.totals.closingValue)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${num(g.totals.openingQuantity)} ${g.unitCode}`} / {num(g.totals.openingValue)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${num(g.totals.inQuantity)} ${g.unitCode}`} / {num(g.totals.inValue)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${num(g.totals.outQuantity)} ${g.unitCode}`} / {num(g.totals.outValue)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${num(g.totals.closingQuantity)} ${g.unitCode}`} / {num(g.totals.closingValue)}</bdi></td>
                         </tr>
                       ))}
                     </tbody>

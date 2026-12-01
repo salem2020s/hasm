@@ -28,9 +28,9 @@ const rec = (difference: number): StockReconciliation => ({ asOf: "2026-03-31", 
 
 const amounts = { openingQuantity: 10, openingValue: 100, inQuantity: 10, inValue: 150, outQuantity: 12, outValue: 130, closingQuantity: 8, closingValue: 120 };
 const movement: StockMovementPage = {
-  from: "2026-03-01", to: "2026-03-31", total: 1, totals: amounts,
+  from: "2026-03-01", to: "2026-03-31", total: 1, totals: amounts, totalsUnitCode: "PCS",
   rows: [{ itemId: "i1", itemCode: "APPLE", itemNameAr: "تفاح", itemNameEn: "Apple", groupId: "g1", groupCode: "FRUIT", warehouseId: "w1", warehouseCode: "W1", warehouseNameAr: "المستودع الأول", warehouseNameEn: "First", baseUnitCode: "PCS", amounts }],
-  groups: [{ groupId: "g1", code: "FRUIT", nameAr: "فواكه", nameEn: "Fruit", totals: amounts }],
+  groups: [{ groupId: "g1", code: "FRUIT", nameAr: "فواكه", nameEn: "Fruit", totals: amounts, unitCode: "PCS" }],
 };
 
 function setup(over: Record<string, unknown> = {}) {
@@ -93,10 +93,27 @@ describe("inventory movement report (Phase 3.8E slice 1)", () => {
     const r = await screen.findByTestId("mv-APPLE-W1");
     expect(r).toHaveTextContent("10 PCS"); expect(r).toHaveTextContent("150"); expect(r).toHaveTextContent("12 PCS"); expect(r).toHaveTextContent("8 PCS"); expect(r).toHaveTextContent("120");
     expect(screen.getByTestId("mv-total")).toHaveTextContent("120");
-    expect(screen.getByTestId("mv-group-FRUIT")).toHaveTextContent("8 / 120");
+    expect(screen.getByTestId("mv-group-FRUIT")).toHaveTextContent("8 PCS / 120");
     await userEvent.click(within(r).getByRole("button", { name: catalog.ar["stockbal.open_ledger"]! }));
     await waitFor(() => expect(client.getStockLedger).toHaveBeenCalledWith(expect.objectContaining({ itemId: "i1", warehouseId: "w1", from: "2026-03-01", to: "2026-03-31" })));
     expect(await screen.findByTestId("ledger-row-1")).toBeInTheDocument();
+  });
+
+  it("shows a quantity subtotal only when its items share one base unit (a dash otherwise, values always), in both languages", async () => {
+    const mixed: StockMovementPage = { ...movement, totalsUnitCode: null, groups: [{ ...movement.groups[0]!, unitCode: null }] };
+    setup({ getStockMovement: vi.fn().mockResolvedValue(mixed) });
+    await go("#/inventory/stock-balances");
+    await userEvent.click(await screen.findByRole("tab", { name: catalog.ar["stockbal.tab.movement"]! }));
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.from"]!, { selector: "#mv-from" }), { target: { value: "2026-03-01" } });
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.to"]!, { selector: "#mv-to" }), { target: { value: "2026-03-31" } });
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["stockbal.mv.run"]! }));
+    await screen.findByTestId("mv-APPLE-W1");
+    expect(screen.getByTestId("mv-group-FRUIT")).toHaveTextContent("— / 120");
+    expect(screen.getByTestId("mv-group-FRUIT")).not.toHaveTextContent("PCS");
+    expect(screen.getByTestId("mv-total")).toHaveTextContent("—"); expect(screen.getByTestId("mv-total")).toHaveTextContent("120");
+    expect(screen.getByTestId("mv-APPLE-W1")).toHaveTextContent("8 PCS");                                  // a single row keeps its own unit
+    expect(screen.getByTestId("mv-mixed-hint")).toHaveTextContent(catalog.ar["stockbal.mv.mixed_hint"]!);
+    expect(catalog.en["stockbal.mv.mixed_hint"]).toBeTruthy();
   });
 
   it("pages with the filters of the report on screen, not with filters edited afterwards, and drops a slower older response", async () => {
