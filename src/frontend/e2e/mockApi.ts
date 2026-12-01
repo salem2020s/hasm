@@ -21,7 +21,7 @@ const ACCOUNTS = [
   { ...baseAccount, id: "a1", code: "1101", nameAr: "الصندوق", nameEn: "Cash", type: "asset" },
   { ...baseAccount, id: "a2", code: "4101", nameAr: "المبيعات", nameEn: "Sales", type: "revenue", nature: "credit", statement: "profit_and_loss" },
 ];
-const FULL = ["company.profile.view", "company.settings.view", "company.currencies.view", "company.config.view", "company.accounts.view", "company.accounts.create", "company.journal.view", "company.journal.create", "company.branches.view", "access.mfapolicy.view", "access.mfapolicy.update", "company.cashaccounts.view", "company.cashaccounts.create", "company.cashaccounts.update", "company.cashaccounts.activate", "company.cashaccountssensitive.view"];
+const FULL = ["company.profile.view", "company.settings.view", "company.currencies.view", "company.config.view", "company.accounts.view", "company.accounts.create", "company.journal.view", "company.journal.create", "company.branches.view", "access.mfapolicy.view", "access.mfapolicy.update", "company.cashaccounts.view", "company.cashaccounts.create", "company.cashaccounts.update", "company.cashaccounts.activate", "company.cashaccountssensitive.view", "company.flowmode.view", "company.flowmode.configure", "company.flowmode.approve"];
 const COMPANIES = [
   { id: "c1", nameAr: "شركة الأمل", nameEn: "Amal Co", permissions: FULL },
   { id: "c2", nameAr: "شركة محدودة", nameEn: "Limited Co", permissions: ["company.profile.view"] },     // no accounts or journal permission: the forbidden screens
@@ -64,6 +64,20 @@ export class MockApi {
   /** Personal notes (stand-in for /api/v1/me/notes, W2-S8): the ONE mock user's notes with the revision rules (If-Match; 428 without; 412 with currentRevision). */
   readonly notes = new Map<string, { id: string; title: string; body: string; companyId: string | null; revision: number; createdAtUtc: string; updatedAtUtc: string }>();
   private noteSeq = 0;
+  /**
+   * Company mode policy per flow (stand-in for /api/v1/company/flow-mode, G7, D-321): the drafts with If-Match (428 without, 412 with currentRevision), the approver rule (never the creator, last editor or submitter: ONE mock user, so
+   * the approval is refused 409 approver_not_independent until `flowAsOtherCreator` hands a draft to somebody else) and the refusal of "both modes" at submit (409 both_modes_requires_reconciliation_evidence).
+   */
+  readonly flowDrafts = new Map<string, Record<string, unknown> & { id: string; revision: number; status: string; createdBy: string; lastEditedBy: string; submittedBy: string | null; allowDirect: boolean; allowSeparate: boolean; flow: string; reason: string }>();
+  readonly flowPolicies: Record<string, unknown>[] = [];
+  private flowSeq = 0;
+  /** Test seam: a draft as created, edited and submitted by somebody else (so the single mock user may approve it). */
+  flowAsOtherCreator(input: { flow: string; allowDirect: boolean; allowSeparate: boolean; reason: string; status?: string }): string {
+    const id = `00000000-0000-0000-0000-${String(++this.flowSeq).padStart(12, "5")}`;
+    const now = new Date().toISOString();
+    this.flowDrafts.set(id, { id, flow: input.flow, allowDirect: input.allowDirect, allowSeparate: input.allowSeparate, reason: input.reason, acknowledgementText: null, status: input.status ?? "submitted", revision: 3, createdBy: "someone-else", createdAtUtc: now, lastEditedBy: "someone-else", updatedAtUtc: now, submittedBy: "someone-else", submittedAtUtc: now, decidedBy: null, decidedAtUtc: null, decisionReason: null });
+    return id;
+  }
 
   /** When set, a correct password is followed by the second factor: login answers mfa_required and POST /auth/mfa/verify accepts exactly this code (stand-in only; the real MFA rules are the backend's). */
   mfaCode: string | null = null;
@@ -153,6 +167,49 @@ export class MockApi {
     return this.json(route, 200, view(next), { ...noStore, etag: `"${next.revision}"` });
   }
 
+  private flowModeApi(route: Route, path: string, method: string, headers: Record<string, string>, query: URLSearchParams, post: string | null) {
+    const rest = path.slice("/api/v1/company/flow-mode".length);
+    const ME = "00000000-0000-0000-0000-00000000aaaa";
+    const etag = (d: { revision: number }) => ({ "cache-control": "no-store", etag: `"${d.revision}"` });
+    if (rest === "/policies" && method === "GET") return this.json(route, 200, { policies: this.flowPolicies.filter((p) => !query.get("flow") || p.flow === query.get("flow")) });
+    if (rest === "/drafts" && method === "GET") return this.json(route, 200, { drafts: [...this.flowDrafts.values()] });
+    if (rest === "/drafts" && method === "POST") {
+      const b = JSON.parse(post ?? "{}") as { flow: string; allowDirect: boolean; allowSeparate: boolean; reason: string };
+      const now = new Date().toISOString();
+      const d = { id: `00000000-0000-0000-0000-${String(++this.flowSeq).padStart(12, "5")}`, flow: b.flow, allowDirect: b.allowDirect, allowSeparate: b.allowSeparate, reason: b.reason, acknowledgementText: null, status: "draft", revision: 1, createdBy: ME, createdAtUtc: now, lastEditedBy: ME, updatedAtUtc: now, submittedBy: null, submittedAtUtc: null, decidedBy: null, decidedAtUtc: null, decisionReason: null };
+      this.flowDrafts.set(d.id, d);
+      return this.json(route, 201, d, etag(d));
+    }
+    const m = /^\/drafts\/([^/]+)(?:\/(submit|approve|reject|cancel))?$/.exec(rest);
+    const cur = m ? this.flowDrafts.get(m[1]!) : undefined;
+    if (!m || !cur) return this.json(route, 404, { error: "flow_mode_draft_not_found" });
+    if (method === "GET") return this.json(route, 200, cur, etag(cur));
+    const ifMatch = headers["if-match"];
+    if (ifMatch === undefined) return this.json(route, 428, { error: "precondition_required" });
+    if (ifMatch !== `"${cur.revision}"`) return this.json(route, 412, { error: "revision_conflict", currentRevision: cur.revision });
+    const action = m[2];
+    const body = JSON.parse(post ?? "{}") as Record<string, unknown>;
+    const save = (over: Record<string, unknown>) => { const n = { ...cur, ...over, revision: cur.revision + 1, updatedAtUtc: new Date().toISOString() }; this.flowDrafts.set(cur.id, n); return n; };
+    if (!action) {
+      if (cur.status !== "draft") return this.json(route, 409, { error: "flow_mode_draft_not_editable" });
+      { const n = save({ allowDirect: body.allowDirect, allowSeparate: body.allowSeparate, reason: body.reason, lastEditedBy: ME }); return this.json(route, 200, n, etag(n)); }
+    }
+    if (action === "submit") {
+      if (cur.status !== "draft") return this.json(route, 409, { error: "flow_mode_draft_not_editable" });
+      if (cur.allowDirect && cur.allowSeparate) return this.json(route, 409, { error: "both_modes_requires_reconciliation_evidence" });
+      return this.json(route, 200, save({ status: "submitted", submittedBy: ME, submittedAtUtc: new Date().toISOString() }));
+    }
+    if (action === "cancel") return cur.status === "draft" || cur.status === "submitted" ? this.json(route, 200, save({ status: "cancelled" })) : this.json(route, 409, { error: "flow_mode_draft_not_editable" });
+    if (cur.status !== "submitted") return this.json(route, 409, { error: "flow_mode_draft_not_submitted" });
+    if (action === "reject" && !body.reason) return this.json(route, 422, { error: "validation_failed", fields: [{ field: "reason", code: "reason_required" }] });
+    if (action === "approve" && [cur.createdBy, cur.lastEditedBy, cur.submittedBy].includes(ME)) return this.json(route, 409, { error: "approver_not_independent" });   // the server applies the independence rule at APPROVAL only
+    if (action === "reject") return this.json(route, 200, save({ status: "rejected", decidedBy: ME, decidedAtUtc: new Date().toISOString(), decisionReason: String(body.reason ?? "") }));
+    save({ status: "approved", decidedBy: ME, decidedAtUtc: new Date().toISOString() });
+    const policy = { id: `p${this.flowPolicies.length + 1}`, flow: cur.flow, version: this.flowPolicies.filter((p) => p.flow === cur.flow).length + 1, allowDirect: cur.allowDirect, allowSeparate: cur.allowSeparate, reason: cur.reason, acknowledgementText: null, createdBy: cur.createdBy, lastEditedBy: cur.lastEditedBy, submittedBy: cur.submittedBy, submittedAtUtc: cur.submittedAtUtc, approvedBy: ME, approvedAtUtc: new Date().toISOString(), draftId: cur.id, contentHash: "0" };
+    this.flowPolicies.push(policy);
+    return this.json(route, 200, policy);
+  }
+
   private async handle(route: Route): Promise<void> {
     const request = route.request();
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: this.cors() });
@@ -195,6 +252,7 @@ export class MockApi {
     if (!authenticated) return this.json(route, 401, { error: "unauthenticated" });
     if (method !== "GET" && headers["x-hasm-request"] !== "1") return this.json(route, 403, { error: "csrf" });
 
+    if (path.startsWith("/api/v1/company/flow-mode/") && this.companyId === "c1") return this.flowModeApi(route, path, method, headers, url.searchParams, request.postData());
     if (path === "/api/v1/me/notes" || path.startsWith("/api/v1/me/notes/")) return this.notesApi(route, path, method, headers, request.postData());
     if (path === "/api/v1/me/preferences" || path.startsWith("/api/v1/me/preferences/")) return this.preferences(route, path, method, headers, url.searchParams, request.postData());
     if (path === "/api/v1/companies") return this.json(route, 200, { companies: COMPANIES.map(({ id, nameAr, nameEn }) => ({ id, nameAr, nameEn })) });

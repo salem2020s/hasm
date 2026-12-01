@@ -12,6 +12,7 @@ import { PreferenceSync } from "./PreferenceSync";
 import { ReauthDialog } from "./reauth";
 import { StepUpHost, createStepUpBridge, type StepUpBridge } from "./stepUp";
 import { SecurityPage } from "./pages/Security";
+import { FlowModePolicyPage } from "./pages/FlowModePolicy";
 import { NotesPage } from "./pages/Notes";
 import { BranchesPage } from "./pages/Branches";
 import { WarehousesPage } from "./pages/Warehouses";
@@ -104,6 +105,7 @@ const ROUTES: RouteDef[] = [
   { path: "/company/attachment-retention", permission: "company.attachmentretention.view", element: <AttachmentRetentionPage /> },
   { path: "/company/fiscal-closing", permission: "company.fiscalclosing.view", element: <FiscalClosingPage /> },
   { path: "/company/approval-policies", permission: "company.approvalpolicies.view", element: <ApprovalPoliciesPage /> },
+  { path: "/company/flow-mode", permission: "company.flowmode.view", element: <FlowModePolicyPage /> },
   { path: "/company/mfa-policy", permission: "access.mfapolicy.view", element: <MfaPolicyPage /> },
   { path: "/accounting/journal", anyScope: "company.journal.view", element: <JournalPage /> },
   { path: "/accounting/reports", anyScope: "company.ledgerreports.view", element: <LedgerReportsPage /> },
@@ -168,6 +170,7 @@ function Shell() {
       { id: "/company/attachment-retention", label: t("nav.attachment_retention"), permission: "company.attachmentretention.view" },
       { id: "/company/fiscal-closing", label: t("nav.fiscal_closing"), permission: "company.fiscalclosing.view" },
       { id: "/company/approval-policies", label: t("nav.approval_policies"), permission: "company.approvalpolicies.view" },
+      { id: "/company/flow-mode", label: t("nav.flow_mode"), permission: "company.flowmode.view" },
       { id: "/company/mfa-policy", label: t("nav.mfa_policy"), permission: "access.mfapolicy.view" },
       { id: "/company/parties", label: t("nav.parties"), permission: "company.parties.view" },
       { id: "/company/history", label: t("nav.history"), permission: "company.config.view" },
