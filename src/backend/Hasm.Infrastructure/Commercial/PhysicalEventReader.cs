@@ -1,6 +1,11 @@
 using Hasm.Infrastructure.CompanyDatabase;
 using Npgsql;
+using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
+using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
+using Role = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentRole;
+using SP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPosting;
+using RV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPostingReversal;
 using PE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEvent;
 using PEL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEventLine;
 
@@ -78,6 +83,64 @@ internal static class PhysicalEventReader
         var list = new List<(int, decimal, decimal)>();
         await using var r = await q.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct)) list.Add((r.GetInt32(0), r.GetDecimal(1), r.GetDecimal(2)));
+        return list;
+    }
+}
+
+/// <summary>The checks of the physical-track reconciliation report (Phase 3.13 S4-R1, D-318): one finding per check, a total and a bounded, deterministic sample of ids.</summary>
+public sealed record ReconciliationFinding(string Check, long Count, IReadOnlyList<Guid> Sample);
+
+/// <summary>Stable names of the physical-track checks (data, not error codes).</summary>
+public static class PhysicalTrackChecks
+{
+    public const string LineOverExecuted = "line_over_executed";
+    public const string ExecutingLineNotExecuted = "executing_line_not_executed";
+    public const string EventOnNonExecutingDocument = "event_on_non_executing_document";
+    public const string EventLineCountMismatch = "event_line_count_mismatch";
+    public const string EventStockDocumentNotPosted = "event_stock_document_not_posted";
+    public const string EventStockPostingReversed = "event_stock_posting_reversed";
+    public const string EventLedgerEffectPending = "event_ledger_effect_pending";
+    public const string EventLedgerEffectFailed = "event_ledger_effect_failed";
+    public static IReadOnlyList<string> All { get; } = [LineOverExecuted, ExecutingLineNotExecuted, EventOnNonExecutingDocument, EventLineCountMismatch, EventStockDocumentNotPosted, EventStockPostingReversed, EventLedgerEffectPending, EventLedgerEffectFailed];
+}
+
+/// <summary>
+/// The READ-ONLY queries of the physical-track reconciliation (D-318; it lives in this file so that the read-only exemption of the source-scan guard covers it). Every check restates a rule of the approved invariant design
+/// (docs/PHASE-3.13-D272-INVARIANT-DESIGN.md I1, I2, I4/I8 and the journal states of D-216) as a query over what is stored; none is a new accounting rule. The journal states mirror <c>StockPostingService.DeriveState</c> exactly: reversed first, then NO journal = "no journal required" (never pending: a zero-value issue creates none), then status 1, 2, 3 pending, 4 posted, 5 and 6 failed. The report reads the CURRENT state (it is not dated); only the stock valuation section honours the as-of date. The caller owns the (read-only) transaction.
+/// </summary>
+internal static class PhysicalTrackReconciliation
+{
+    private const int SampleSize = 20;
+    private static readonly string Executed = $"COALESCE((SELECT sum(el.{PEL.Quantity}) FROM {PEL.Table} el JOIN {PE.Table} e ON e.{PE.Id} = el.{PEL.EventId} WHERE el.{PEL.DocumentLineId} = l.{CL.Id} AND e.{PE.Kind} IN (1, 2)), 0)";
+    // an executing document by its STORED role and mode (I2): role 2 always, role 1 in direct mode (mode 1); the status must be Approved (3)
+    private static readonly string ExecutingDocument = $"d.{CD.Status} = 3 AND (d.{Role.PhysicalRole} = 2 OR (d.{Role.PhysicalRole} = 1 AND d.{CD.Mode} = 1))";
+    private static readonly string PostingOf = $"FROM {SP.Table} p WHERE p.{SP.DocumentId} = e.{PE.StockDocumentId}";
+    private static readonly string NotReversed = $"NOT EXISTS (SELECT 1 FROM {RV.Table} r WHERE r.{RV.PostingId} = p.{SP.Id})";
+
+    private static IReadOnlyList<(string Check, string IdQuery)> Queries { get; } =
+    [
+        (PhysicalTrackChecks.LineOverExecuted, $"SELECT l.{CL.Id} FROM {CL.Table} l WHERE {Executed} > l.{CL.Quantity}"),
+        (PhysicalTrackChecks.ExecutingLineNotExecuted, $"SELECT l.{CL.Id} FROM {CL.Table} l JOIN {CD.Table} d ON d.{CD.Id} = l.{CL.DocumentId} WHERE d.{CD.DocType} = ANY(@types) AND {ExecutingDocument} AND {Executed} < l.{CL.Quantity}"),
+        (PhysicalTrackChecks.EventOnNonExecutingDocument, $"SELECT e.{PE.Id} FROM {PE.Table} e JOIN {CD.Table} d ON d.{CD.Id} = e.{PE.DocumentId} WHERE e.{PE.Kind} IN (1, 2) AND NOT ({ExecutingDocument})"),
+        (PhysicalTrackChecks.EventLineCountMismatch, $"SELECT e.{PE.Id} FROM {PE.Table} e WHERE e.{PE.LineCount} <> (SELECT count(*) FROM {PEL.Table} el WHERE el.{PEL.EventId} = e.{PE.Id})"),
+        (PhysicalTrackChecks.EventStockDocumentNotPosted, $"SELECT e.{PE.Id} FROM {PE.Table} e WHERE NOT EXISTS (SELECT 1 {PostingOf})"),
+        (PhysicalTrackChecks.EventStockPostingReversed, $"SELECT e.{PE.Id} FROM {PE.Table} e WHERE EXISTS (SELECT 1 {PostingOf} AND NOT {NotReversed})"),
+        (PhysicalTrackChecks.EventLedgerEffectPending, $"SELECT e.{PE.Id} FROM {PE.Table} e WHERE EXISTS (SELECT 1 {PostingOf} AND {NotReversed} AND EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.Id} = p.{SP.JournalEntryId} AND j.{JE.Status} IN (1, 2, 3)))"),
+        (PhysicalTrackChecks.EventLedgerEffectFailed, $"SELECT e.{PE.Id} FROM {PE.Table} e WHERE EXISTS (SELECT 1 {PostingOf} AND {NotReversed} AND EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.Id} = p.{SP.JournalEntryId} AND j.{JE.Status} IN (5, 6)))"),
+    ];
+
+    /// <summary>Runs every check in the order of <see cref="PhysicalTrackChecks.All"/>; <paramref name="executingTypes"/> are the document types that have a physical effect (the registry's, static data).</summary>
+    internal static async Task<IReadOnlyList<ReconciliationFinding>> RunAsync(NpgsqlConnection conn, NpgsqlTransaction tx, IReadOnlyCollection<string> executingTypes, CancellationToken ct)
+    {
+        var list = new List<ReconciliationFinding>(Queries.Count);
+        foreach (var (check, ids) in Queries)
+        {
+            await using var q = new NpgsqlCommand($"SELECT (SELECT count(*) FROM ({ids}) a), ARRAY(SELECT b.id FROM ({ids}) b(id) ORDER BY b.id LIMIT {SampleSize})", conn, tx);
+            q.Parameters.Add(new NpgsqlParameter("types", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Text) { Value = executingTypes.ToArray() });
+            await using var r = await q.ExecuteReaderAsync(ct);
+            await r.ReadAsync(ct);
+            list.Add(new ReconciliationFinding(check, r.GetInt64(0), r.GetFieldValue<Guid[]>(1)));
+        }
         return list;
     }
 }
