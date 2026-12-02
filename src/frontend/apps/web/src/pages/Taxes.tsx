@@ -140,7 +140,7 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
           {tax.rates.length === 0 ? <p>{t("tax.rates_empty")}</p> : (
             <div className="table-wrap"><table className="data-table" data-testid="tax-rates-table">
               <thead><tr><th>{t("tax.effective_from")}</th><th>{t("tax.treatment")}</th><th>{t("tax.rate_percent")}</th></tr></thead>
-              <tbody>{tax.rates.map((r) => <tr key={r.effectiveFrom}><td className="nowrap"><bdi dir="ltr">{r.effectiveFrom}</bdi></td><td>{t(`tax.treatment.${r.treatment}`)}</td><td className="nowrap"><bdi dir="ltr">{formatPercentText(r.ratePercent, format)}</bdi></td></tr>)}</tbody>
+              <tbody>{tax.rates.map((r) => <tr key={r.effectiveFrom}><td className="nowrap"><bdi dir="ltr">{r.effectiveFrom}</bdi></td><td>{t(`tax.treatment.${r.treatment}`)}</td><td className="nowrap"><bdi dir="ltr">{formatCountText(r.ratePercent, format)}</bdi></td></tr>)}</tbody>
             </table></div>
           )}
           {configure && (

@@ -3,7 +3,7 @@ import { useI18n } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { ConfirmDialog, Field } from "../components";
-import { formatDate, formatDateTime, formatMoneyText, type DisplayFormat } from "../format";
+import { formatDate, formatDateTime, formatMoneyText, type DecimalInput, type DisplayFormat } from "../format";
 import { branchName } from "./Branches";
 import { cashAccountName } from "./CashAccounts";
 
@@ -20,7 +20,7 @@ export const todayIso = () => { const d = new Date(); return `${d.getFullYear()}
 /** A date-only value in the company date format and numerals (noon UTC, so no time zone can move the day). */
 export const showDate = (iso: string, f: DisplayFormat) => formatDate(`${iso}T12:00:00Z`, { ...f, timeZone: "UTC" });
 /** A cash amount in the minor units of ITS currency (configured `minorUnits` when the currencies were readable, else the ISO table), then the code; the number and the code are separate left-to-right isolates (central number policy). */
-export const showMoney = (amount: number, currency: string, f: DisplayFormat, lookups: Pick<CashLookups, "minorUnits">) => (
+export const showMoney = (amount: DecimalInput, currency: string, f: DisplayFormat, lookups: Pick<CashLookups, "minorUnits">) => (
   <><bdi dir="ltr">{formatMoneyText(amount, f, { code: currency, minorUnits: lookups.minorUnits[currency] })}</bdi> <bdi dir="ltr">{currency}</bdi></>
 );
 

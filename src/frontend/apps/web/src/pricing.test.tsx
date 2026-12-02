@@ -167,6 +167,7 @@ describe("pricing administration screen", () => {
 
     await userEvent.click(tab(A("pricing.tab.discounts")));
     expect(within(await screen.findByTestId("pricing-discount-PROMO")).getByText("FRUIT")).toBeInTheDocument();     // the scope is shown
+    expect(within(screen.getByTestId("pricing-discount-PROMO")).getByText("15")).toBeInTheDocument();                // bare percent: the column label carries the % sign (number policy)
     const form = within(screen.getByTestId("pricing-discount-create"));
     expect(form.getByRole("button", { name: A("pricing.create_discount") })).toBeDisabled();
     await userEvent.type(form.getByLabelText(label("pricing.code")), "bulk");

@@ -209,10 +209,10 @@ describe("guard: private number formatting is flagged", () => {
   it("no file outside the central module and the allow-list formats numbers privately", () => {
     expect(offenders.filter((f) => !(f in ALLOW))).toEqual([]);
   });
-  it("the allow-list only shrinks: counts match exactly (a new use inside a listed file fails), no stale entry, never more than 8 files", () => {
+  it("the allow-list only shrinks: counts match exactly (a new use inside a listed file fails), no stale entry, never more than 6 files", () => {
     for (const [file, n] of found) if (file in ALLOW) expect(n, file).toBe(ALLOW[file]![0]);
     expect(Object.keys(ALLOW).filter((f) => !offenders.includes(f))).toEqual([]);
-    expect(Object.keys(ALLOW).length).toBeLessThanOrEqual(8);
+    expect(Object.keys(ALLOW).length).toBeLessThanOrEqual(6);
   });
   it("no file calls the legacy float-based formatMoney/formatNumber (removed)", () => {
     for (const [file, , n] of found) expect(n, file).toBe(0);

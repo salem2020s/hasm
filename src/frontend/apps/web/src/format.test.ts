@@ -50,6 +50,8 @@ describe("formatDate / formatCountText / formatMoneyText", () => {
     expect(formatFileSizeText(1500 * 1024 * 1024, { numeralSystem: "arabic-indic" })).toBe("١,٥٠٠.٠ MB");
     expect(formatFileSizeText(null, DEFAULT_FORMAT)).toBe("");
     expect(formatFileSizeText(-1, DEFAULT_FORMAT)).toBe("");
+    expect(formatFileSizeText(1.5, DEFAULT_FORMAT)).toBe("");
+    expect(formatFileSizeText(2 ** 60, DEFAULT_FORMAT)).toBe("");
   });
 });
 

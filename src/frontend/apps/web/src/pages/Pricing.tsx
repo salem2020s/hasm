@@ -6,7 +6,7 @@ import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { localName, useRunner } from "../ledgerCommon";
 import { parseDecimalInput, parseSignedDecimalInput } from "../numberInput";
-import { formatCountText, formatMoneyText, formatPercentText, formatQuantityText, formatUnitCostText } from "../format";
+import { formatCountText, formatPercentText, formatQuantityText, formatUnitCostText } from "../format";
 import { useReportUnsaved } from "../unsaved";
 import { useDisplayFormat } from "../useDisplayFormat";
 
@@ -267,7 +267,7 @@ function PolicyTab({ data, configure, reload, onDirty }: TabProps) {
       <p className="hint">{t("pricing.policy.hint")}</p>
       <h3>{p.isDefault ? t("pricing.policy.default") : t("pricing.policy.version", { n: String(p.version) })}</h3>
       <p data-testid="pricing-policy-current">
-        {t("pricing.policy.price_decimals")}: <bdi dir="ltr">{formatCountText(p.priceDecimals, format)}</bdi> · {t("pricing.policy.money_decimals")}: <bdi dir="ltr">{formatCountText(p.moneyDecimals, format)}</bdi> · {t("pricing.policy.min_margin")}: <bdi dir="ltr">{p.minMarginPercent === null ? t("pricing.none") : formatPercentText(p.minMarginPercent, format)}</bdi> ·
+        {t("pricing.policy.price_decimals")}: <bdi dir="ltr">{formatCountText(p.priceDecimals, format)}</bdi> · {t("pricing.policy.money_decimals")}: <bdi dir="ltr">{formatCountText(p.moneyDecimals, format)}</bdi> · {t("pricing.policy.min_margin")}: <bdi dir="ltr">{p.minMarginPercent === null ? t("pricing.none") : formatCountText(p.minMarginPercent, format)}</bdi> ·
         {" "}{t("pricing.policy.margin_action")}: {t(`pricing.margin_action.${p.marginAction}`)} · {t("pricing.policy.list_precedence")}: {t(`pricing.list_precedence.${p.listPrecedence}`)} · {t("pricing.policy.discount_precedence")}: {t(`pricing.discount_precedence.${p.discountPrecedence}`)}
       </p>
       {configure && (
@@ -568,7 +568,7 @@ function DiscountsTab({ data, configure, reload, onDirty }: TabProps) {
           <tbody>
             {data.discounts.discounts.map((d) => (
               <tr key={d.id} data-testid={`pricing-discount-${d.code}`}>
-                <td className="nowrap"><bdi dir="ltr">{d.code}</bdi></td><td>{localName(d, locale)}</td><td className="nowrap"><bdi dir="ltr">{formatPercentText(d.percent, format)}</bdi></td><td><bdi dir="ltr">{formatQuantityText(d.minQuantity, format)}</bdi></td><td><bdi dir="ltr">{formatCountText(d.priority, format)}</bdi></td>
+                <td className="nowrap"><bdi dir="ltr">{d.code}</bdi></td><td>{localName(d, locale)}</td><td className="nowrap"><bdi dir="ltr">{formatCountText(d.percent, format)}</bdi></td><td><bdi dir="ltr">{formatQuantityText(d.minQuantity, format)}</bdi></td><td><bdi dir="ltr">{formatCountText(d.priority, format)}</bdi></td>
                 <td><bdi dir="auto">{scopeText(d)}</bdi></td><td><bdi dir="ltr"><span className="nowrap">{d.validFrom}</span> → <span className="nowrap">{d.validTo ?? t("pricing.open_ended")}</span></bdi></td><td>{d.isActive ? t("pricing.active") : t("pricing.inactive")}</td>
                 <td>{configure && <button type="button" className="ghost" disabled={runner.busy} onClick={() => toggle(d)}>{d.isActive ? t("pricing.deactivate") : t("pricing.activate")}</button>}</td>
               </tr>
@@ -660,7 +660,7 @@ function QuoteTab({ data, onDirty }: { data: Data; onDirty: (v: boolean) => void
               <tr><th scope="row" className="row-label">{t("pricing.quote.list_price")}</th><td><bdi dir="ltr">{formatUnitCostText(r.listUnitPrice, format, quote.policy.priceDecimals)}</bdi></td></tr>
               <tr><th scope="row" className="row-label">{t("pricing.quote.discount")}</th><td><bdi dir="ltr">{formatPercentText(r.discountPercent, format)}</bdi></td></tr>
               <tr><th scope="row" className="row-label">{t("pricing.quote.net_unit")}</th><td data-testid="pricing-quote-net"><bdi dir="ltr">{formatUnitCostText(r.netUnitPrice, format, quote.policy.priceDecimals)}</bdi></td></tr>
-              <tr><th scope="row" className="row-label">{t("pricing.quote.line_net")}</th><td data-testid="pricing-quote-line"><bdi dir="ltr">{formatMoneyText(r.lineNet, format, { minorUnits: 0 })}</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.line_net")}</th><td data-testid="pricing-quote-line"><bdi dir="ltr">{formatCountText(r.lineNet, format) /* Q-2a pending: grouping and every significant decimal, no padding */}</bdi></td></tr>
               <tr><th scope="row" className="row-label">{t("pricing.quote.margin")}</th><td><bdi dir="ltr">{r.marginPercent === null ? t("pricing.none") : formatPercentText(r.marginPercent, format)}</bdi> · {t(`pricing.margin_status.${r.margin}`)}{r.requiresApproval ? ` · ${t("pricing.quote.requires_approval")}` : ""}</td></tr>
               {r.overridden && <tr><th scope="row" className="row-label">{t("pricing.quote.overridden")}</th><td><bdi dir="auto">{r.overrideReason}</bdi></td></tr>}
               <tr><th scope="row" className="row-label">{t("pricing.quote.rule")}</th><td><bdi dir="ltr">{r.priceRuleRef}</bdi>{r.discountRuleRef ? <> · <bdi dir="ltr">{r.discountRuleRef}</bdi></> : null}</td></tr>

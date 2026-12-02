@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { localName } from "../ledgerCommon";
@@ -204,7 +205,8 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const setField = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
   const setLine = (key: string, patch: Partial<LineForm>) => setForm((f) => ({ ...f, lines: f.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }));
   const parsedLines = form.lines.map((l) => parsePositiveDecimal(l.amount, minor));
-  const total = parsedLines.reduce((n, a) => n + (Number.isFinite(a) ? a : 0), 0);
+  // exact decimal sum (no float addition) of the valid lines, for the displayed total only
+  const total = sumDecimalText(parsedLines.filter((a) => Number.isFinite(a))) ?? "0";
 
   function validate(): Record<string, string> {
     const v: Record<string, string> = {};

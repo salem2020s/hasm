@@ -187,8 +187,8 @@ export function formatCountText(value: DecimalInput, f: Numerals): string {
  * (round half up on whole tenths) and the integer part is grouped, numerals follow the company preference. The unit letters stay Latin. Display only.
  */
 export function formatFileSizeText(bytes: number | null | undefined, f: Numerals): string {
-  if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "";
-  const n = Math.floor(bytes);
+  if (bytes === null || bytes === undefined || !Number.isSafeInteger(bytes) || bytes < 0) return "";
+  const n = bytes;
   if (n < 1024) return `${formatCountText(n, f)} B`;
   const unit = n < 1024 * 1024 ? 1024 : 1024 * 1024;
   const tenths = Math.floor((n * 20 + unit) / (2 * unit)); // round(n * 10 / unit), half up, integers only
