@@ -2,6 +2,8 @@
 
 Maintained by the lead agent; the authoritative record of what is open, how it depends on what, and what is waiting for the owner. Recover from this file after a context reset (then `git fetch`, `gh pr list`, `gh pr checks`). Last verified against GitHub: **2026-11-29**, `main` = `943c86d` (the block "REFRESH AFTER THE MERGES OF #255 TO #265" below is the current state; the older sections below are history unless marked current). Routine PRs are merged autonomously once every gate of the Autonomous merge policy holds (owner directive 2026-11-20, recorded in `CLAUDE.md` by PR #60).
 
+**HANDOVER 2026-12-02 (current; wins over older text below):** main = `90ea331c` (PR 408; push CI green, VERIFIED 2026-12-02). Open Draft PRs: 406 (380a74c8), 401 (e9a31416), 399 (2b4fdb39 (re-read GitHub)); all reviewed APPROVE, all behind main, merge serially. Owner items: OQ-A, export delegation acceptance items, manual GitHub runner/ruleset actions, F-120/F-122. Full detail: `docs/RESTART-HANDOFF.md` section END OF SESSION 2026-12-02. D-360 on PR 406, D-361 merged, next free D-362.
+
 ## Merged on 2026-11-20 up to #69 (each on its exact head, verify-head green, independent review recorded; later merges are listed in the cloud-team handoff section)
 
 | PR | Merge commit | Content |
