@@ -1,6 +1,6 @@
 # Phase 3.13 S4d0: tax-recognition rule matrix (design proposal)
 
-Status: PROPOSAL (team, 2026-12-01). Docs only: no code, no migration, nothing activated. Slice S4d0 of `docs/PHASE-3.13-S4-ACCOUNTING-DESIGN.md`. Part A is already fixed (approved decisions); Part B is a proposal that needs ONE owner confirmation (section B3); Part C is the test plan for the later implementation. Until the owner confirms, S4a keeps refusing every declared tax policy (`tax_scenario_unsupported`, D-325) and S4d refuses to post any document that carries tax.
+OWNER ANSWERED 2026-12-02 (D-336, `docs/OWNER-DECISIONS-2026-12-02.md`): OQ-1,2,3,5,6 approved; OQ-4 answered as a company-specific, audited, administrator-confirmed trigger capability. Original status: PROPOSAL (team, 2026-12-01). Docs only: no code, no migration, nothing activated. Slice S4d0 of `docs/PHASE-3.13-S4-ACCOUNTING-DESIGN.md`. Part A is already fixed (approved decisions); Part B is a proposal that needs ONE owner confirmation (section B3); Part C is the test plan for the later implementation. Until the owner confirms, S4a keeps refusing every declared tax policy (`tax_scenario_unsupported`, D-325) and S4d refuses to post any document that carries tax.
 
 ## A. What is already fixed (not re-asked)
 
