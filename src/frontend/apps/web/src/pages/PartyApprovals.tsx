@@ -2,7 +2,7 @@ import { ApiError, type PartyProposal, type PartyProposalSummary, type SharedIde
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
+import { Banner, Card, ConfirmDialog, ErrorState, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 
 /**
  * Central approval of shared party data (Phase 3.9A), for identity administrators only (the server checks it again inside the deciding transaction). ONE implementation for Web and Desktop.
@@ -143,7 +143,7 @@ export function PartyApprovalsPage() {
                 <tr key={p.id} data-testid={`ppa-${p.id}`}>
                   <td><bdi>{companyName(p, locale)}</bdi></td><td>{t(`pty.request_kind.${p.kind}`)}</td><td><bdi>{p.legalNameAr}</bdi></td><td><bdi dir="ltr">{p.taxNumber ?? ""}</bdi></td>
                   <td><bdi dir="ltr">{p.proposedAtUtc.slice(0, 19).replace("T", " ")}</bdi></td><td>{t(`ppa.status.${p.status}`)}</td>
-                  <td><button type="button" onClick={() => void auth.api.getPartyProposal(p.id).then((v) => { setNotice(null); setOpen(v); }).catch((e) => setError(errText(e)))}>{t("ppa.open")}</button></td>
+                  <td><RowAction onClick={() => void auth.api.getPartyProposal(p.id).then((v) => { setNotice(null); setOpen(v); }).catch((e) => setError(errText(e)))}>{t("ppa.open")}</RowAction></td>
                 </tr>
               ))}
             </tbody>

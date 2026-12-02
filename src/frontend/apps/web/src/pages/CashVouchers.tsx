@@ -2,7 +2,7 @@ import { ApiError, type Account, type CashDocStatus, type CashVoucher, type Cash
 import { Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
@@ -134,7 +134,7 @@ export function CashVouchersPage() {
                   <td>{v.reference ? <bdi>{v.reference}</bdi> : "—"}</td>
                   <td className="num">{showMoney(v.total, v.currency, format, lookups)}</td>
                   <td><StatusChip status={v.status} /></td>
-                  <td><button type="button" onClick={() => openEditor({ mode: "open", voucher: v })}>{v.status === "draft" && auth.canOnBranch(`${P}.update`, v.branchId) ? t("cashd.edit") : t("cashd.view")}</button></td>
+                  <td><RowAction onClick={() => openEditor({ mode: "open", voucher: v })}>{v.status === "draft" && auth.canOnBranch(`${P}.update`, v.branchId) ? t("cashd.edit") : t("cashd.view")}</RowAction></td>
                 </tr>
               ))}
             </tbody>

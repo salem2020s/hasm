@@ -2,7 +2,7 @@ import { type ReportFormat, type StockBalanceItem, type StockBalancePage, type S
 import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob, ErrorState, useLoadRetry } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, saveBlob, useLoadRetry } from "../components";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { invName, stockCost, stockQty } from "./inventoryCommon";
 
@@ -176,7 +176,7 @@ export function StockBalancesPage() {
                         <td className="num"><bdi dir="ltr">{stockCost(r.value, format)}</bdi></td>
                         {cols.isVisible("avg_cost") && <td className="num"><bdi dir="ltr">{stockCost(r.averageUnitCost, format)}</bdi></td>}
                         {cols.isVisible("method") && <td>{t(`stockbal.method.${r.method}`)}</td>}
-                        <td><button type="button" onClick={() => void openLedger(r.itemId, r.warehouseId, r.itemCode, r.itemNameAr, r.itemNameEn)}>{t("stockbal.open_ledger")}</button></td>
+                        <td><RowAction onClick={() => void openLedger(r.itemId, r.warehouseId, r.itemCode, r.itemNameAr, r.itemNameEn)}>{t("stockbal.open_ledger")}</RowAction></td>
                       </tr>
                     ))}
                   </tbody>
@@ -233,7 +233,7 @@ export function StockBalancesPage() {
                         <td><bdi dir="ltr">{r.itemCode}</bdi> — <bdi>{invName({ code: r.itemCode, nameAr: r.itemNameAr, nameEn: r.itemNameEn }, locale)}</bdi></td>
                         <td><bdi>{wh(r, locale)}</bdi></td>
                         <MvCells a={r.amounts} unit={r.baseUnitCode} />
-                        <td><button type="button" onClick={() => void openLedger(r.itemId, r.warehouseId, r.itemCode, r.itemNameAr, r.itemNameEn, { from: mv.from, to: mv.to })}>{t("stockbal.open_ledger")}</button></td>
+                        <td><RowAction onClick={() => void openLedger(r.itemId, r.warehouseId, r.itemCode, r.itemNameAr, r.itemNameEn, { from: mv.from, to: mv.to })}>{t("stockbal.open_ledger")}</RowAction></td>
                       </tr>
                     ))}
                   </tbody>

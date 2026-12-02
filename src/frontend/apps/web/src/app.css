@@ -47,12 +47,15 @@ button.danger:hover:not(:disabled) { background: #991b1b; border-color: #991b1b;
 button.ghost { border-color: transparent; background: transparent; color: var(--color-primary-strong); }
 button.ghost:hover:not(:disabled) { background: var(--color-mint); border-color: transparent; }
 button.block { width: 100%; }
-/* A button that is busy (aria-busy + aria-disabled, still focusable, for example the error-state Retry): the same quiet look as :disabled and no hover highlight (F-036, slice 6). Scoped to busy buttons, so menu items and other aria-disabled controls keep their own rules. */
-button[aria-busy="true"][aria-disabled="true"] { opacity: 0.55; cursor: progress; }
-button[aria-busy="true"][aria-disabled="true"]:hover { background: var(--color-card); border-color: var(--color-border-strong); }
-button.primary[aria-busy="true"][aria-disabled="true"]:hover { background: var(--color-primary); border-color: var(--color-primary); }
-button.danger[aria-busy="true"][aria-disabled="true"]:hover { background: var(--color-danger); border-color: var(--color-danger); }
-button.ghost[aria-busy="true"][aria-disabled="true"]:hover { background: transparent; border-color: transparent; }
+/* A button that is busy (aria-busy + aria-disabled, still focusable, for example the error-state Retry): a muted fill, border and label (no opacity, so the focus ring it keeps stays at full strength) and no hover highlight (F-036 slice 6; PR-397 L1 slice 7). Scoped to busy buttons, so menu items and other aria-disabled controls keep their own rules. */
+button[aria-busy="true"][aria-disabled="true"],
+button[aria-busy="true"][aria-disabled="true"]:hover,
+button.primary[aria-busy="true"][aria-disabled="true"],
+button.primary[aria-busy="true"][aria-disabled="true"]:hover,
+button.danger[aria-busy="true"][aria-disabled="true"],
+button.danger[aria-busy="true"][aria-disabled="true"]:hover,
+button.ghost[aria-busy="true"][aria-disabled="true"],
+button.ghost[aria-busy="true"][aria-disabled="true"]:hover { background: var(--color-surface); border-color: var(--color-border); color: var(--color-text-muted); cursor: progress; }
 
 /* Shared loading indicator (F-014, slice 6): a small spinner before the text; the page header stays (Loading with a title). The spinner is decoration (aria-hidden), the text is the status. */
 .loading { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-4); color: var(--color-text-muted); margin: 0; }

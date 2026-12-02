@@ -30,6 +30,9 @@ export interface TabsProps {
   testId?: string;
 }
 
+/** Width of the edge fade in app.css (`--tabs-fade-start/end`); an active tab is scrolled clear of it. */
+const FADE_REM = 1.75;
+
 export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: TabsProps) {
   const { t, direction } = useI18n();
   const base = useId();
@@ -60,15 +63,18 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
     window.addEventListener("resize", measure);
     return () => { el.removeEventListener("scroll", measure); ro?.disconnect(); window.removeEventListener("resize", measure); };
   }, [measure, tabKey]);
-  // Keep the active tab visible when the strip scrolls and it is clipped: only the tablist scrolls (never the window), sign-agnostic through bounding boxes (RTL included),
-  // and nothing happens when the strip is wrapped or fits, or the active tab is already fully visible (so opening a screen never moves the page).
+  // Keep the active tab visible AND clear of the edge fade: only the tablist scrolls (never the window), sign-agnostic through bounding boxes (RTL included),
+  // and nothing happens when the strip is wrapped or fits, or the active tab already sits inside the unfaded zone (so opening a screen never moves the page).
+  // The fade (FADE_REM, the same 1.75rem as app.css) shows only on a side that hides further tabs; the browser clamps the scroll at the ends, where there is no fade.
   useEffect(() => {
     const list = listRef.current;
     const tab = list?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(active)}"]`);
     if (!list || !tab || list.scrollWidth <= list.clientWidth + 1) return;
     const l = list.getBoundingClientRect(), r = tab.getBoundingClientRect();
-    if (r.left < l.left) list.scrollLeft -= l.left - r.left;
-    else if (r.right > l.right) list.scrollLeft += r.right - l.right;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const pad = r.width + 2 * FADE_REM * rem <= l.width ? FADE_REM * rem : 0; // a tab wider than the unfaded zone is only brought into view
+    if (r.left < l.left + pad) list.scrollLeft -= l.left + pad - r.left;
+    else if (r.right > l.right - pad) list.scrollLeft += r.right - (l.right - pad);
   }, [active]);
 
   const select = (id: string, focus: boolean) => {

@@ -254,7 +254,7 @@ function LedgerReportsScreen() {
                 {rows.map((r) => (
                   <ReportRow key={r.accountId} testId={`rep-tb-${r.code}`} kind={r.isGroup ? "group" : "line"}>
                     {tbCols.map((k) => k === "code" ? <td key={k} className="report-code" style={{ "--lvl": r.level } as CSSProperties}><bdi dir="ltr">{r.code}</bdi></td>
-                      : k === "name" ? <td key={k}>{localName(r, locale)}</td>
+                      : k === "name" ? <td key={k} className="report-name">{localName(r, locale)}</td>
                       : k === "cmpClosing" ? <AmountCell key={k} value={r.comparative?.closing} minDecimals={mu} />
                       : k === "change" ? <AmountCell key={k} value={r.change} minDecimals={mu} />
                       : <AmountCell key={k} value={r[k]} minDecimals={mu} />)}
