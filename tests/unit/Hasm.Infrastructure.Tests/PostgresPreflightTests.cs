@@ -216,6 +216,15 @@ public sealed class PostgresPreflightTests
             ["a second connection outside OpenReadOnlyAsync"] = Mutate("private static async Task<bool?> ReadEncryptedAsync", "private static NpgsqlConnection Other() => new NpgsqlConnection(\"\");\n    private static async Task<bool?> ReadEncryptedAsync"),
             ["NpgsqlBatch"] = Mutate("private static async Task<bool?> ReadEncryptedAsync", "private static object B() => new NpgsqlBatch();\n    private static async Task<bool?> ReadEncryptedAsync"),
             ["ExecuteNonQuery"] = Mutate("return await cmd.ExecuteScalarAsync(ct) is bool b", "await cmd.ExecuteNonQueryAsync(ct); return await cmd.ExecuteScalarAsync(ct) is bool b"),
+            ["BEGIN READ WRITE"] = Mutate("SELECT ssl FROM", "BEGIN READ WRITE; SELECT ssl FROM"),
+            ["START TRANSACTION READ WRITE"] = Mutate("SELECT ssl FROM", "START TRANSACTION READ WRITE"),
+            ["SELECT INTO"] = Mutate("SELECT ssl FROM", "SELECT ssl INTO hasm_x FROM"),
+            ["dblink"] = Mutate("SELECT ssl FROM", "SELECT dblink_exec('x','y'), ssl FROM"),
+            ["target-typed new connection"] = Mutate("private static async Task<bool?> ReadEncryptedAsync", "private static NpgsqlConnection T() { NpgsqlConnection c = new(\"\"); return c; }\n    private static async Task<bool?> ReadEncryptedAsync"),
+            ["CloneWith"] = Mutate("private static async Task<bool?> ReadEncryptedAsync", "private static object W(NpgsqlConnection c) => c.CloneWith(\"Options=\");\n    private static async Task<bool?> ReadEncryptedAsync"),
+            ["ChangeDatabase"] = Mutate("private static async Task<bool?> ReadEncryptedAsync", "private static void D(NpgsqlConnection c) => c.ChangeDatabase(\"x\");\n    private static async Task<bool?> ReadEncryptedAsync"),
+            ["Options nulled after the builder"] = Mutate("var conn = new NpgsqlConnection(b.ConnectionString);", "b.Options = null; var conn = new NpgsqlConnection(b.ConnectionString);"),
+            ["option text moved to another property"] = Mutate("Options = \"-c default_transaction_read_only=on\", ", "ApplicationName = \"-c default_transaction_read_only=on\", Options = \"\", "),
             ["console output"] = Mutate("private static async Task<bool?> ReadEncryptedAsync", "private static void P() => Console.WriteLine(1);\n    private static async Task<bool?> ReadEncryptedAsync"),
         };
         foreach (var (name, mutated) in mutations)
@@ -231,8 +240,10 @@ public sealed class PostgresPreflightTests
 internal static class ReadOnlyProbeGuard
 {
     private static readonly System.Text.RegularExpressions.Regex Forbidden = new(
-        @"\b(insert|update|delete|drop|create|alter|grant|revoke|truncate|copy|call|do|lock|set|set_config|listen|notify|vacuum|analyze|refresh|reindex|cluster|discard|reset|merge|execute|prepare|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_sleep|pg_advisory\w*|lo_\w+|nextval|setval)\b",
+        @"\b(insert|update|delete|drop|create|alter|grant|revoke|truncate|copy|call|do|lock|set|set_config|listen|notify|vacuum|analyze|refresh|reindex|cluster|discard|reset|merge|execute|prepare|begin|start|transaction|commit|rollback|savepoint|into|read\\s+write|dblink\w*|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_sleep|pg_advisory\w*|lo_\w+|nextval|setval)\b",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    private const string ReadOnlyOption = "-c default_transaction_read_only=on";
 
     public static (string Code, List<string> Literals) Tokenise(string src)
     {
@@ -253,7 +264,7 @@ internal static class ReadOnlyProbeGuard
                     if (src[i] == '"') { if (verbatim && i + 1 < src.Length && src[i + 1] == '"') { sb.Append('"'); i += 2; continue; } break; }
                     sb.Append(src[i++]);
                 }
-                i++; literals.Add(sb.ToString()); code.Append("\"\""); continue;
+                i++; literals.Add(sb.ToString()); code.Append('"').Append(literals.Count - 1).Append('"'); continue;
             }
             if (c == '\'' ) { code.Append(c); i++; while (i < src.Length && src[i] != '\'') { if (src[i] == '\\') i++; i++; } code.Append('\''); i++; continue; }
             code.Append(c); i++;
@@ -267,14 +278,18 @@ internal static class ReadOnlyProbeGuard
         var marker = src.IndexOf("public static class PreflightMessages", StringComparison.Ordinal);
         var probe = marker < 0 ? src : src[..marker];
         var (code, literals) = Tokenise(probe);
-        foreach (var l in literals.Where(l => Forbidden.IsMatch(l))) v.Add("forbidden keyword in a literal: " + l);
+        // the one literal allowed to mention a transaction setting is the exact read-only startup option; every other literal must be one single statement
+        foreach (var l in literals.Where(l => l != ReadOnlyOption && (Forbidden.IsMatch(l) || l.Contains(';')))) v.Add("forbidden keyword or ';' in a literal: " + l);
         // the read-only option must be assigned in code, exactly once, and as the exact option
         if (literals.Count(l => l == "-c default_transaction_read_only=on") != 1) v.Add("the exact read-only startup option literal is not present exactly once");
-        if (!System.Text.RegularExpressions.Regex.IsMatch(code, @"Options\s*=\s*"""""))
-            v.Add("the read-only startup option is not assigned to the connection string builder");
+        var assigned = System.Text.RegularExpressions.Regex.Match(code, @"\bOptions\s*=\s*""(\d+)""");
+        if (!assigned.Success || literals[int.Parse(assigned.Groups[1].Value)] != ReadOnlyOption)
+            v.Add("the read-only startup option is not what is assigned to Options");
         if (literals.Any(l => l.Contains("default_transaction_read_only", StringComparison.OrdinalIgnoreCase) && l != "-c default_transaction_read_only=on")) v.Add("another default_transaction_read_only literal");
-        foreach (var banned in new[] { "CommandText", "NpgsqlBatch", "ExecuteNonQuery", "BeginTransaction", "Console.", "NpgsqlDataSource", "NpgsqlCopy", "File.", "Process." })
+        foreach (var banned in new[] { "CloneWith", ".Clone(", "ChangeDatabase", "CommandText", "NpgsqlBatch", "ExecuteNonQuery", "BeginTransaction", "Console.", "NpgsqlDataSource", "NpgsqlCopy", "File.", "Process." })
             if (code.Contains(banned, StringComparison.Ordinal)) v.Add("banned token: " + banned);
+        if (System.Text.RegularExpressions.Regex.Matches(code, @"\bOptions\s*=[^=]").Count != 1) v.Add("Options is assigned other than exactly once");
+        if (System.Text.RegularExpressions.Regex.IsMatch(code, @"\bnew\s*\(")) v.Add("target-typed new(...) is not allowed in the probe (it could create a connection unseen)");
         // every connection is created in OpenReadOnlyAsync only
         var creations = System.Text.RegularExpressions.Regex.Matches(code, @"new\s+NpgsqlConnection\s*\(").Count;
         var inOpen = code.IndexOf("OpenReadOnlyAsync(string connectionString", StringComparison.Ordinal);

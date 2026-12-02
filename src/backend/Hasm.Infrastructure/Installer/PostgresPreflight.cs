@@ -221,7 +221,7 @@ public static class PostgresPreflight
 
     private static async Task<AccountFacts?> ReadAccountAsync(NpgsqlConnection conn, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls, EXISTS (SELECT 1 FROM pg_catalog.pg_roles x WHERE x.rolname <> current_user AND (x.rolname LIKE 'pg\\_%' OR x.rolsuper) AND pg_catalog.pg_has_role(current_user, x.oid, 'MEMBER')) FROM pg_catalog.pg_roles WHERE rolname = current_user", conn);
+        await using var cmd = new NpgsqlCommand("SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls, EXISTS (SELECT 1 FROM pg_catalog.pg_roles x WHERE x.rolname <> current_user AND x.rolname <> 'pg_database_owner' AND (x.rolname LIKE 'pg\\_%' OR x.rolsuper) AND pg_catalog.pg_has_role(current_user, x.oid, 'MEMBER')) FROM pg_catalog.pg_roles WHERE rolname = current_user", conn);
         await using var rd = await cmd.ExecuteReaderAsync(ct);
         if (!await rd.ReadAsync(ct)) return null;
         return new AccountFacts(rd.GetBoolean(0), rd.GetBoolean(1), rd.GetBoolean(2), rd.GetBoolean(3), rd.GetBoolean(4), rd.GetBoolean(5));

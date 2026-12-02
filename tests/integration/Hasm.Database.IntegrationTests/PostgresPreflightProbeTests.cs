@@ -32,6 +32,9 @@ public class PostgresPreflightProbeTests : PostgresTestBase
         Assert.Equal(false, facts.Admin!.IsSuperuser);       // the disposable cluster has no superuser login
         Assert.Equal(true, facts.Admin.CanCreateDb);
         Assert.Equal(false, facts.Admin.ElevatedRoleMember);
+        Assert.Equal(false, facts.Admin.CanCreateRole);      // Q3: no CREATEROLE on the administrative account
+        Assert.Equal(false, facts.Admin.Replication);
+        Assert.Equal(false, facts.Admin.BypassRls);
         Assert.Equal(SystemDatabaseState.Absent, facts.SystemDatabase);
         var checks = PostgresPreflight.Evaluate(facts, MigrationScript.LoadEmbedded());
         Assert.Equal("database_absent", checks.Single(c => c.Id == "system_database").Code);
@@ -57,6 +60,21 @@ public class PostgresPreflightProbeTests : PostgresTestBase
         await Exec("DROP FUNCTION public.hasm_probe_foreign()");
         await Exec("CREATE TABLE public.hasm_probe_foreign (id int)");
         Assert.Equal(SystemDatabaseState.NonEmptyWithoutJournal, (await PostgresPreflight.ProbeAsync(Options)).SystemDatabase);
+    }
+
+    [PostgresFact]
+    public async Task Owning_the_maintenance_database_is_not_an_elevated_role_membership()
+    {
+        // the owner of the CURRENT database is implicitly a member of pg_database_owner; Q3 requires ownership, so that membership must not fail the account
+        await CreateEmptyDatabaseAsync(revokePublic: true);
+        var options = new Hasm.Infrastructure.Configuration.HasmDatabaseOptions
+        {
+            Host = Options.Host, Port = Options.Port, SystemDatabaseName = NewTestName(), MaintenanceDatabase = DatabaseName, SslMode = Options.SslMode,
+            AllowInsecureTransport = true, AdminUsername = Options.AdminUsername, AdminPassword = Options.AdminPassword,
+        };
+        var facts = await PostgresPreflight.ProbeAsync(options);
+        Assert.True(facts.Reachable);
+        Assert.Equal(false, facts.Admin!.ElevatedRoleMember);
     }
 
     [PostgresFact]
