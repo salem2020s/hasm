@@ -64,6 +64,68 @@
   - Exact-head gates after the needed merge of main: the PR is currently conflicting.
 * **Verdict:** request changes. Fix M1, the small Parties change. L1 to L4 are recommended (L1/L2 cheaply in this slice). Then merge main to resolve the DECISIONS.md conflict and repeat the exact-head gates.
 
+## Delta confirmation of 6da5b918
+
+* **Reviewer context:** separate subagent session (Claude, Anthropic Claude model family, Opus 5.5), not the author's context. Read-only, scratch worktrees (wt380d = head 6da5b918, wt380m = main ca9215f7). Full diff `origin/main...origin/feature/ui-remediation-slice-4` re-read (38 files). Nothing pushed or merged.
+* **Merge / drift:** the merge base is origin/main ca9215f7 itself. `git diff origin/main 6da5b918` contains only the slice's 38 files. DECISIONS.md: the only change is the D-334 row, inserted between D-333 and D-336; the D-336 text is byte-identical to main. No protected file (CLAUDE.md, .github/**, tools/verify/**) was touched. PR 380 is mergeable=true, state=clean. Check runs on 6da5b918: 11 success, 8 skipped (path filters), none pending or failed. This was not run with verify-head.js; the lead must run it.
+* **Code (five two-loader pages and InventoryAccounting):**
+  - The reference loaders set and clear only `refError`. The list loaders set and clear only `loadError`. The page shows `loadError ?? refError`. Retry runs `Promise.all([refs, list])`, and `ready` requires all data present and no shown error.
+  - CommercialDocuments: a branch failure stays a silent convenience, as before. It is not an error.
+  - The callbacks keep the same dependencies as before, so there is no new effect loop and no extra mount fetch.
+  - `useLoadRetry` is called before every early return.
+  - InventoryAccounting: `setError(null)` is cleared only after a successful `getInventoryAccounting`. Its other callers are the post-save reload, where the error was already null, and the conflict "reload latest" button, where clearing a stale form error together with `errors` is consistent. `ready = !!data`. Correct.
+* **Own property harness:** `/tmp/claude-0/-home-user-hasm/ce8fa083-f59a-55ef-acec-132880296ad1/scratchpad/zzReviewHarness.test.tsx` (not committed).
+  - Pages: Parties, StockDocuments and CommercialDocuments.
+  - Combinations: list ok/fail × refs ok/fail × late side (refs 400ms or list 400ms, versus the 250/150ms debounce).
+  - Retry outcomes: fix both, fix none, and, when both failed, fix only the list or only the refs. Then a second Retry with everything fixed.
+  - Assertions:
+    - exactly 1 list call and 1 reference call per loader on mount;
+    - never `p.loading` after things settle;
+    - ErrorState whenever any load failed;
+    - after a fixing Retry: no ErrorState, and the H1 has focus;
+    - Retry is busy=false after a failed Retry;
+    - no further requests during 800ms (no loop);
+    - exactly 2 list calls after one Retry.
+  - Result: **54/54 pass on the head.**
+  - Sensitivity checks:
+    - Parties from 1c2e6994 (the M1 code): 6 failures, so M1 would have been caught.
+    - Mutant "no setRefError(null) on caps success": 10 failures.
+* **Mutation check of the author's tests (uiRemediationSlice4.test.tsx, 47 tests):**
+  - shownError = loadError (all 5 pages): **caught** (5 failures).
+  - Remove setAttempt: **caught** (1 failure).
+  - Remove h.focus(): **caught** (2 failures).
+  - Remove the refError clear on Retry (Parties): **SURVIVED**. No author test shows that a references-only failure recovers after Retry. My harness catches it. This is a test gap only; the code is correct (L-a).
+  - The new e2e line in mobile-shell catches the RTL drawer regression: with the CSS rule removed, 2 of 13 fail.
+* **Runs on the head:**
+  - Typecheck: OK.
+  - Build: OK.
+  - Frontend tests: 1769 / 107 / 221 passed (89 + 3 + 12 files).
+  - Real e2e (temporary config with executablePath /opt/pw-browsers/chromium-1243/chrome-linux64/chrome): **173 passed**.
+  - Mobile auth/shell/forms/reports with wide fonts injected into index.html (DejaVu Sans, letter-spacing 0.04em; reverted afterwards): **80 passed**.
+* **qa:screens, head and main:** both runs 32 passed. Of 84 PNGs, 12 are identical and 72 differ.
+  - Diff bounding boxes:
+    - Sidebar only: x ≤ 233 (en) or x ≥ 1245/1799 (ar).
+    - Exception: en walkthrough step 1, where the popover sits lower because the wrapped label grew.
+    - Exception: en/1920 CoA error, where the box is sidebar-led.
+  - Pairs opened (9):
+    - en/1920 CoA error, ar/1366 CoA error, ar/1920 CoA error;
+    - en/1366 company settings, en/1366 walkthrough, en/1366 journal long rows, en/1366 trial-balance data;
+    - ar/1366 journal empty, ar/1920 dashboard.
+  - Observations:
+    - EN "Company Management" now wraps to two lines with no ellipsis; the row grows and the sidebar width is unchanged.
+    - AR rows shift by about 1px only.
+    - The error-state cards are pixel-identical in content.
+    - No overlap or clipping.
+  - The slice-4 pages' own ErrorStates are not in the qa set. They are covered by the component tests only.
+* **Findings:**
+  - L-a (Low, test gap): the Retry recovery of a references-only failure has no committed test (the mutant survived). Suggest adding one "refs fail, Retry fixes, page recovers" assertion. Optional.
+  - No Critical, High or Medium findings. M1 and L1 to L4 of review 1 are resolved: M1 and L1 verified by the harness, L2 by code and the page test, L3 by mutations, L4 by the wording.
+* **NOT VERIFIED:**
+  - Tauri cargo check (no src-tauri change).
+  - verify-head.js (lead to run).
+  - Real devices and fonts.
+  - The Stocktakes and InventoryItems combinations: same pattern, checked by code reading and the author's tests only.
+* **Verdict: MERGE: yes** (only Low findings).
 
 ## Author response (after review 1)
 
@@ -77,3 +139,6 @@ Merged `origin/main` first (conflict only in `docs/DECISIONS.md`: D-334 kept, D-
 * **Tests added (13):** per two-loader page (5): "list fails fast, references succeed late, ErrorState stays (also after Retry)" and "only the reference load fails, ErrorState with Retry appears and stays"; the Inventory accounting row; the two L3 tests. Mutation check: forcing `shownError = loadError` in Parties makes the new "only the reference load fails" test fail.
 * **Re-run at the fix head:** typecheck 0 errors; build OK; `npm test` 89+3+12 files, 1769+107+221 tests (was 1756; none removed); real e2e 173 passed; mobile specs (auth, shell, forms, reports) with emulated wide fonts 80 passed; `qa:screens` 84 screenshots, compared with the first slice-4 head: 81 identical, 3 differ (chart-of-accounts--error en 1920, journal--empty ar 1366 and en 1920). The error-screen pair was opened and is visually identical (anti-aliasing noise, same class as journal--empty in the PR 378 record).
 * NOT VERIFIED: Tauri `cargo check` (offline), hosted CI on the new head.
+
+## Final author response (lead)
+Approved (MERGE: yes) at 6da5b918 after two review rounds (no open Critical/High/Medium; hosted checks green on the exact head; the reviewer's own 54-case harness over Parties, StockDocuments and CommercialDocuments passed). Low L-a recorded as a follow-up: no committed test shows a references-only failure recovering after Retry (removing the reference-error clear on Retry survives the 47 committed tests; the reviewer's harness catches it); the 8-combination harness was not run on Stocktakes and InventoryItems (same pattern, checked by reading and by the author's tests).
