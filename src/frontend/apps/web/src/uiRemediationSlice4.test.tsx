@@ -1,11 +1,11 @@
-import { render, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, render, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { I18nProvider } from "@hasm/ui";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ErrorState, useLoadRetry } from "./components";
 import { catalog } from "./messages";
-import { ALL_PERMISSIONS, apiError, renderApp, signedIn, USER } from "./test-utils";
+import { ALL_PERMISSIONS, apiError, fakeClient, renderApp, signedIn, USER } from "./test-utils";
 
 const A = (k: string) => catalog.ar[k]!;
 const go = async (hash: string) => {
@@ -50,6 +50,7 @@ const PAGES: [name: string, hash: string, permission: string, method: string, ti
   ["stocktakes", "#/inventory/stocktakes", "company.stocktake.view", "getStocktakeCapabilities", "stk.title"],
   ["inventory items", "#/inventory/items", "company.items.view", "getInventoryCapabilities", "inv.items.title"],
   ["inventory groups", "#/inventory/groups", "company.itemgroups.view", "listInventoryGroups", "inv.groups.title"],
+  ["inventory accounting", "#/inventory/accounting", "company.inventoryaccounting.view", "getInventoryAccounting", "invacc.title"],
   ["inventory units", "#/inventory/units", "company.units.view", "listInventoryUnits", "inv.units.title"],
   ["commercial documents", "#/commercial/documents", "company.commercialdocs.view", "listCommercialDocumentTypes", "commdoc.title"],
 ];
@@ -119,5 +120,66 @@ describe("F-004 rollout: shared ErrorState on the remaining list pages (slice 4)
     expect(load).toHaveBeenCalledTimes(1);
     release();
     await waitFor(() => expect(screen.queryByTestId("h-error")).toBeNull());
+  });
+
+  it("a successful Retry recovers the page (Branches: error, Retry, the page and its heading, focus on the heading)", async () => {
+    const ok = await (fakeClient().listBranches as () => Promise<unknown>)();
+    const list = vi.fn().mockRejectedValueOnce(apiError(500, "internal_error")).mockResolvedValue(ok);
+    renderApp(signedIn({ listBranches: list }, [...ALL_PERMISSIONS, "company.branches.view"]));
+    await go("#/company/branches");
+    await userEvent.click(await screen.findByTestId("error-retry"));
+    await waitFor(() => expect(screen.queryByTestId("error-retry")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: A("branches.title") })).toHaveFocus());
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it("useLoadRetry: a repeated failure re-creates the alert text (so it is announced again)", async () => {
+    function Again() {
+      const retry = useLoadRetry(() => Promise.resolve(), false);
+      return <ErrorState title="Page" message="still failing" testId="again" {...retry} />;
+    }
+    render(<I18nProvider catalog={catalog}><Again /></I18nProvider>);
+    const first = screen.getByTestId("again").querySelector(".error-state-text")!;
+    await userEvent.click(screen.getByTestId("error-retry"));
+    await waitFor(() => expect(screen.getByTestId("error-retry")).toHaveAttribute("aria-busy", "false"));
+    expect(screen.getByTestId("again").querySelector(".error-state-text")).not.toBe(first);
+  });
+});
+
+/** Pages that load references (capabilities, warehouses, types) separately from their list: neither loader may hide the other's failure (review PR 380: M1, L1). */
+const late = <T,>(value: T, ms = 150) => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const TWO: { name: string; hash: string; permission: string; titleKey: string; refs: Record<string, () => Promise<unknown>>; list: string; listOk: unknown }[] = [
+  { name: "parties", hash: "#/company/parties", permission: "company.parties.view", titleKey: "pty.title", refs: { getPartyCapabilities: () => late({}) }, list: "listParties", listOk: { parties: [], total: 0 } },
+  { name: "stock documents", hash: "#/inventory/stock-documents", permission: "company.stockdocs.view", titleKey: "stock.title", refs: { getStockDocumentCapabilities: () => late({}), listStockWarehouses: () => late({ warehouses: [] }) }, list: "listStockDocuments", listOk: { documents: [], total: 0 } },
+  { name: "stocktakes", hash: "#/inventory/stocktakes", permission: "company.stocktake.view", titleKey: "stk.title", refs: { getStocktakeCapabilities: () => late({}), listStocktakeWarehouses: () => late({ warehouses: [] }) }, list: "listStocktakes", listOk: { stocktakes: [], total: 0 } },
+  { name: "inventory items", hash: "#/inventory/items", permission: "company.items.view", titleKey: "inv.items.title", refs: { getInventoryCapabilities: () => late({}), listInventoryGroups: () => late({ groups: [] }), listInventoryUnits: () => late({ units: [] }) }, list: "listInventoryItems", listOk: { items: [], total: 0 } },
+  { name: "commercial documents", hash: "#/commercial/documents", permission: "company.commercialdocs.view", titleKey: "commdoc.title", refs: { listCommercialDocumentTypes: () => late([]) }, list: "listCommercialDocuments", listOk: [] },
+];
+describe("F-004 rollout: reference loaders and list loaders keep separate errors", () => {
+  it.each(TWO)("$name: the list fails fast and the references succeed late: the ErrorState stays", async ({ hash, permission, titleKey, refs, list }) => {
+    const overrides: Record<string, unknown> = { [list]: vi.fn().mockRejectedValue(apiError(500, "internal_error")) };
+    for (const [m, fn] of Object.entries(refs)) overrides[m] = vi.fn(fn);
+    renderApp(signedIn(overrides, [...ALL_PERMISSIONS, permission]));
+    await go(hash);
+    await screen.findByTestId("error-retry");
+    await act(async () => { await wait(500); });                     // the late reference success arrives
+    expect(screen.getByTestId("error-retry")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: A(titleKey) })).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("error-retry"));         // Retry with the same timing
+    await act(async () => { await wait(500); });
+    expect(screen.getByTestId("error-retry")).toBeInTheDocument();
+  });
+
+  it.each(TWO)("$name: only the reference load fails (the list works): an ErrorState with Retry appears and stays", async ({ hash, permission, titleKey, refs, list, listOk }) => {
+    const overrides: Record<string, unknown> = { [list]: vi.fn().mockResolvedValue(listOk) };
+    Object.keys(refs).forEach((m, i) => { overrides[m] = i === 0 ? vi.fn().mockRejectedValue(apiError(500, "internal_error")) : vi.fn(refs[m]); });
+    renderApp(signedIn(overrides, [...ALL_PERMISSIONS, permission]));
+    await go(hash);
+    await screen.findByTestId("error-retry");
+    await act(async () => { await wait(600); });                     // the list answers (after its debounce) and must not hide the reference failure
+    const state = screen.getByTestId("error-retry").closest("section")!;
+    expect(within(state).getByRole("heading", { level: 1, name: A(titleKey) })).toBeInTheDocument();
+    expect(within(state).getByRole("alert")).toBeInTheDocument();
   });
 });

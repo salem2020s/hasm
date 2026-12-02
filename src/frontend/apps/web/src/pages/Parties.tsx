@@ -57,6 +57,8 @@ export function PartiesPage() {
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** A failed reference load (capabilities, warehouses, types...) is kept apart from the list's error: a later successful list load must not hide it, and a late reference success must not hide a list failure. */
+  const [refError, setRefError] = useState<string | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [report, setReport] = useState<PartyReconciliation | null>(null);
@@ -64,8 +66,8 @@ export function PartiesPage() {
   const [registryDown, setRegistryDown] = useState(false);
 
   const loadCaps = useCallback(async () => {
-    try { setCaps(await auth.api.getPartyCapabilities()); setLoadError(null); }
-    catch (e) { if (!auth.handleError(e)) setLoadError(errRef.current(e)); }
+    try { setCaps(await auth.api.getPartyCapabilities()); setRefError(null); }
+    catch (e) { if (!auth.handleError(e)) setRefError(errRef.current(e)); }
   }, [auth.api, auth.handleError]);
   useEffect(() => { void loadCaps(); }, [loadCaps]);
   const load = useCallback(async () => {
@@ -74,8 +76,9 @@ export function PartiesPage() {
   }, [auth.api, auth.handleError, search, offset]);
   useEffect(() => { const h = setTimeout(() => void load(), 250); return () => clearTimeout(h); }, [load]);
 
-  const retry = useLoadRetry(() => Promise.all([loadCaps(), load()]), !!caps && !!rows && !loadError);
-  if (loadError) return <ErrorState title={t("pty.title")} message={loadError} {...retry} />;
+  const shownError = loadError ?? refError;
+  const retry = useLoadRetry(() => Promise.all([loadCaps(), load()]), !!caps && !!rows && !shownError);
+  if (shownError) return <ErrorState title={t("pty.title")} message={shownError} {...retry} />;
   if (!caps || !rows) return <Loading />;
   if (editor) {
     return <PartyEditor key={editor.mode === "edit" ? editor.id : "new"} editor={editor} caps={caps} onClose={() => guard(() => { setEditor(null); void load(); })} onChanged={(m) => { setNotice(m); void load(); }} onSwitch={(id) => setEditor({ mode: "edit", id })} />;
