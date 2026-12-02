@@ -269,16 +269,20 @@ public class CommercialRevenueEffectTests : RevenueEffectBase
     }
 
     [PostgresFact]
-    public async Task A_symmetric_delivery_based_pair_approves_both_documents_pending_with_nothing_posted_because_its_accounting_rules_are_not_approved()
+    public async Task A_symmetric_delivery_based_pair_approves_both_documents_pending_with_nothing_posted_because_the_delivery_effect_is_not_wired_yet()
     {
         await SetupRevenue(true, InvoiceType, DeliveryType);
         await ApproveMapping(Line(InvoiceType, 2), Line(DeliveryType, 2));
+        var outcomes = new List<(string DocType, AccountingEffectResult Result)>();
+        ComposeWith(true, [.. new[] { InvoiceType, DeliveryType }.Select(t => (ICommercialAccountingEffect)new RecordingEffect(new CommercialRevenueAccountingEffect(t, Reg2(), Journal), outcomes))]);
         var order = await ApprovedOrder(10m);
         var delivery = Ok(await Approve(await Submitted(DeliveryType, 2, 4m, From(order, 4m))));
         var si = Ok(await Approve(await Submitted(InvoiceType, 2, 4m, From(delivery, 4m, kind: 2))));
         Assert.Equal((CommercialStatus.Approved, CommercialStatus.Approved), (delivery.Status, si.Status));
         Assert.Equal(0L, await AccountingJournals());                                                               // S4d-5a: the delivery is judged Ok but this effect cannot derive the cumulative recognised state without a migration (S4d-6), so it stays pending; the reconciliation is disabled: nothing posts
         Assert.Equal(96m, await OnHand());
+        Assert.Contains(outcomes, o => o.DocType == DeliveryType && o.Result.IsPending && o.Result.Code == CommercialEffectReasons.DeliveryRevenueDisabled);   // L1: the guard in the effect itself returns this outcome for the delivery (removing it would let the hard-coded invoice trigger refuse or post instead)
+        Assert.Equal("accounting_delivery_revenue_disabled", CommercialEffectReasons.DeliveryRevenueDisabled);
     }
 
     [PostgresFact]
@@ -420,6 +424,17 @@ public class CommercialRevenueEffectAtomicityTests : RevenueEffectBase
     [PostgresFact] public Task A_failure_inserting_the_revenue_journal_header_leaves_nothing() => Forced(JE.Table, $"WHEN (NEW.{JE.SourceKey} LIKE 'commdoc:%:accounting:%')");
     [PostgresFact] public Task A_failure_inserting_the_revenue_journal_lines_leaves_nothing() => Forced(JL.Table, "", inside: $"EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.Id} = NEW.{JL.Entry} AND j.{JE.SourceKey} LIKE 'commdoc:%:accounting:%')");
     [PostgresFact] public Task A_failure_of_the_audit_event_of_the_revenue_journal_leaves_nothing() => Forced(Audit_.Table, "", inside: $"NEW.{Audit_.EventType} = {LedgerAuditEvents.JournalCreated} AND EXISTS (SELECT 1 FROM {Audit_.Table} a WHERE a.{Audit_.EventType} = {LedgerAuditEvents.JournalCreated})");   // the second JournalCreated event of the approval (the first is the stock journal's)
+
+    private sealed class RecordingEffect(ICommercialAccountingEffect inner, List<(string DocType, AccountingEffectResult Result)> outcomes) : ICommercialAccountingEffect
+    {
+        public string DocType => inner.DocType;
+        public async Task<AccountingEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, SealedAccountingQuote quote, Guid approver, CancellationToken ct = default)
+        {
+            var r = await inner.ApplyAsync(work, document, quote, approver, ct);
+            outcomes.Add((inner.DocType, r));
+            return r;
+        }
+    }
 
     private sealed class FaultyEffect(ICommercialAccountingEffect inner, bool throwAfter, bool refuseAfter) : ICommercialAccountingEffect
     {

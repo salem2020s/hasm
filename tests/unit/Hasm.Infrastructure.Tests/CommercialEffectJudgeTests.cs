@@ -191,7 +191,7 @@ public class CommercialEffectJudgeTests
         foreach (var rv in new[] { 1, 2 }) foreach (var tx in new[] { 0, 1, 2 }) foreach (var c in new Guid?[] { null, Cogs, Other }) lines.Add(Line(rv, tx, c));
         lines.Add(Line(3, 0)); lines.Add(Line(1, 3));   // malformed lines
         lines.Add(GrossLine(1, 0, null)); lines.Add(GrossLine(1, 0, Guid.NewGuid())); lines.Add(GrossLine(2, 0, null));
-        lines.Add(Line(2, 0) with { UnbilledReceivableAccountId = null }); lines.Add(Line(2, 0) with { ReceivableAccountId = Guid.Empty }); lines.Add(Line(2, 0) with { UnbilledReceivableAccountId = Guid.Empty });   // Q10: the delivery's unbilled account and the paired invoice's receivable account must exist   // gross presentation without and with its discount account (plan Q6)
+        lines.Add(Line(2, 0) with { UnbilledReceivableAccountId = null }); lines.Add(Line(2, 0) with { ReceivableAccountId = Guid.Empty }); lines.Add(Line(2, 0) with { UnbilledReceivableAccountId = Guid.Empty });   // Q10: the delivery's unbilled account and the paired invoice's receivable account must exist; gross presentation without and with its discount account (Q6, Pending for deliveries: see D-353)
         var compound = new TaxRecognitionSnapshot(TaxRecognitionOperation.SalesOutput, true, [new(1, false, [new(TaxA, "VAT", TaxTreatment.Standard, 10m, 5m, true)])]);
         var snaps = new TaxRecognitionSnapshot?[] { null, Untaxed, Standard((TaxA, "VAT")), Standard((TaxA, "VAT"), (TaxB, "LUX")), compound };
         var confs = new TaxTriggerConfirmation?[] { null, TaxTriggerConfirmation.NotConfirmed, new(true, false), new(false, true), new(true, true) };
