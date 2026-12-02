@@ -1,6 +1,6 @@
 # Independent review record
 
-* **Pull request:** #376 (Phase 3.13 S4c: AG-5 evidence provider `ReconciliationFlowModeEvidence`, lifting `both_modes_requires_reconciliation_evidence`; decision D-331 (renumbered after main took D-330))
+* **Pull request:** #376 (Phase 3.13 S4c: AG-5 evidence provider `ReconciliationFlowModeEvidence`, lifting `both_modes_requires_reconciliation_evidence`; decision D-330, to be renumbered D-331 after PR 374, not a finding)
 * **Head SHA reviewed (full 40 characters):** 1cf6305aecf09697098220f312c6a2437f7ffc61
 * **Reviewer context:** separate agent (independent reviewer subagent, not the author's context), model family Claude Opus (claude-opus-5-5). Prompt summary: "Independent CRITICAL adversarial review (accounting integrity, flow-mode gate, PostgreSQL) of PR 376, full diff `origin/main...origin/feature/phase-3-13-s4c-ag5-evidence`; check conformity to the S4c row, D-327 (1c) vacuity, the author's listed weaknesses, production still refusing, read-only provider inside submit/approval transactions, the behaviour-preserving extraction of SectionsAsync, AR/EN texts, registry counts, run the affected PG classes on the isolated 5433 cluster, Hasm.Infrastructure.Tests and the web errorCodes/flowMode tests, mutate the provider, confirm no protected file; read-only, no push/merge."
 * **Scope read:** the FULL diff against `origin/main` (9 files: backend.yml, DECISIONS.md, FlowModePolicyEndpoints.cs, CommercialReconciliationService.cs, CommercialAccountingPending.cs, ReconciliationFlowModeEvidence.cs, messages.errors.ts, FlowModeEvidenceTests.cs, FlowModeEvidenceUnitTests.cs); context: `FlowModePolicyService` (RequireEvidenceAsync, Move/Submit, ApproveAsync, IFlowModeEvidence), `CommercialReconciliationReport.Complete/Clean`, `InventoryValuationPeriodCloseProbe`, `CommercialAccountingPending` (Derived, TypesOf), `PhysicalEventReader` (no-lock note), `CommercialSetup` + `CommercialCompositionCheck` (production registries), S4 design rows S4b note and S4c, G7 design AG-5/AG-10, D-327 (1c).
@@ -26,7 +26,34 @@
 * **NOT VERIFIED:** the full PostgreSQL suite (2225) and its per-class registry gate were not run, only the affected classes. Hosted GitHub Actions status on 1cf6305a was not checked by this reviewer. The Tauri build was not run (only a frontend text change).
 * **Verdict:** request changes. There are no Critical or High findings, but M1 (future-dated valuation differences escape the evidence) and M2 (an inaccurate user-facing message in the only production case) must be fixed under the per-task rule before merge, followed by a delta re-check.
 
+## Delta confirmation of 852e0e2e
+
+* **Head SHA:** 852e0e2ed9c0025675802ed508958e00d6abb052 (merge of origin/main plus the fixes for M1 and M2, decision renumbered to D-331).
+* **Reviewer:** a separate agent (independent subagent, not the author's context). Model family: Claude Opus (claude-opus-5-5). Prompt: "Independent CRITICAL delta confirmation of PR 376 (accounting integrity, flow-mode gate). Use the FULL diff origin/main...branch. Verify M1/M2, check for side effects on the S4-R1 report, check D-331 numbering, merge side effects, backend.yml counts and protected files. Run the affected PG classes on the isolated 5433 cluster, Hasm.Infrastructure.Tests, web errorCodes/flowMode tests and the typecheck. Read-only."
+* **Scope:** the FULL diff against origin/main (10 files, +358/-8). Context read: CommercialReconciliationService, InventoryValuationPeriodCloseProbe, NegativeStockReconciliation.ComputeAsync, FlowModePolicy.tsx, messages.flowmode.ts.
+* **M1 is FIXED.** `RefusalAsync` now uses `asOf = DateOnly.MaxValue` and no clock. The probe uses only `period.EndDate`, and only as an upper bound (`<= @e` on posting, costing, journal and obligation dates). It does no date arithmetic, so 9999-12-31 cannot overflow, and PostgreSQL date/timestamp handle it. Every existing future-dated posting, costing entry, journal and obligation now counts. The open-ended date never leaves the provider: it is not displayed, not stored, and not compared with fiscal periods (the probe receives a synthetic SoftClosed period view and does not look up fiscal_periods). Performance: the same statements run with no effective date filter, the same order of work as before (whole-company aggregates). The cost of running this while the anchor lock is held is the existing L2.
+* **The S4-R1 report is unchanged.** `ReportAsync` still checks the permission, still runs RepeatableRead + READ ONLY + rollback, still uses the caller's `asOf`, and builds the same three sections in the same order. `SectionsAsync` is a line-for-line move. CommercialReconciliationTests 4/4 pass.
+* **The PG test is real.** It dates the manual inventory journal 2099-01-01 by tampering (triggers off, then restored) and expects the refusal `stock_valuation`. Mutation: I restored `DateOnly.FromDateTime(DateTime.UtcNow)` and the mutant was KILLED (`Each_section_alone_blocks...`: expected "reconciliation_not_empty:stock_valuation", actual null). I reverted the mutation afterwards.
+* **M2 is FIXED.** The AR and EN texts of `both_modes_requires_reconciliation_evidence` are accurate, cover both the vacuous and the not-empty case, and say the same thing.
+* **Numbering:** D-331 sits after main's D-330 (UI remediation) in id order. Every code, test and doc reference uses D-331, and no stale D-330 remains in src/tests. The prior review record keeps "D-330" in L1/L2 as historical text, and its header notes the renumbering.
+* **Merge:** origin/main is an ancestor of the head. The diff against main has only the 10 PR files, with no conflict residue.
+* **backend.yml:** 374 entries sum to 2225, which matches the title; the only change is +3 (FlowModeEvidenceTests).
+* **Protected files:** none touched.
+* **Runs (scratch worktree at 852e0e2e):**
+  * The isolated 5433 cluster with filter `FlowModeEvidenceTests|CommercialReconciliationTests|CommercialAccountingPendingTests|FlowMode`: 33/33 passed.
+  * Hasm.Infrastructure.Tests: 2383/2383 passed.
+  * vitest flowMode + errorCodes: 46/46 passed.
+  * `tsc --noEmit` (apps/web): exit 0.
+* **Findings:**
+  * **Low L6:** the hint under the modes field on the FlowModePolicy screen (`fm.both_unavailable`, AR/EN) still says the evidence "mechanism has not been built". It also describes the evidence only as "stock with no unreconciled differences", but there are three sections now. The "both" radio stays disabled in the UI, and in production the provider refuses (vacuous commercial track), so the user-visible conclusion ("not available yet, choose one mode") is still true and does not contradict the 409 text. Follow-up: re-word the hint when S4d enables the "both" option, or in the next FlowModePolicy revision.
+  * Lows L1 to L5 of review 1 are unchanged and recorded in D-331.
+* **NOT VERIFIED:** the full PG suite (2225) and the per-class registry gate, hosted Actions on 852e0e2e, and the Tauri build. The frontend change is text only.
+* **Verdict:** no Critical, High or Medium finding remains. MERGE: yes, subject to the exact-head CI gates.
+
 ## Author response
 - M1 fixed: the evidence evaluates the valuation open-ended (`DateOnly.MaxValue`, clock removed); PG test dates the manual journal 2099-01-01 by tampering (triggers off, restored) and still expects the refusal.
 - M2 fixed: AR/EN text of `both_modes_requires_reconciliation_evidence` now covers "evidence not yet available, or reports incomplete or not empty".
 - L1 to L5 recorded in D-331 (L1 hardening: require an approved mapping for every executing type before S4d; L2 READ COMMITTED; L3 unreachable branch; L4 covered by CommercialCompositionCheck; L5 static scan). Decision renumbered D-331 after main took D-330.
+
+## Final author response (lead)
+Approved (MERGE: yes) at 852e0e2e (no open Critical/High/Medium). L6 recorded for S4d / the next revision of the FlowModePolicy screen: the hint under the modes field (`fm.both_unavailable`, AR and EN) still says the evidence "mechanism has not been built" and names only stock differences, while the evidence now has three sections; what the user is told (not available yet, choose one mode) stays true because the "both" option is disabled and production refuses it.
