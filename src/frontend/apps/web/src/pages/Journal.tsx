@@ -6,7 +6,7 @@ import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, useLoa
 import { amountErrorKey, formatAmount, isPositiveAmount, parseAmount } from "../amountInput";
 import { addDecimal, localName, toLatinDigits, useRunner, OPEN_JOURNAL_KEY } from "../ledgerCommon";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
-import { formatDateTime } from "../format";
+import { formatDateTime, formatMoneyText } from "../format";
 import { journalEventDetail } from "../journalEventDetail";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { useInfoPublisher } from "../infoPanel/infoStore";
@@ -22,7 +22,7 @@ const STATUSES: JournalStatus[] = ["draft", "pending_approval", "approved", "pos
 
 interface AllocDraft { costCenterId: string; amount: string }
 interface LineDraft { allocMode: "amount" | "percent"; key: string; accountId: string; description: string; currency: string; debit: string; credit: string; branchId: string; rateOverride: string; rateReason: string; allocations: AllocDraft[] }
-interface Lookups { accounts: Account[]; currencies: string[]; baseCurrency: string | null; branches: Branch[]; costCenters: AllocatableCostCenter[]; accountsDenied: boolean }
+interface Lookups { accounts: Account[]; currencies: string[]; minorUnits: Record<string, number | null>; baseCurrency: string | null; branches: Branch[]; costCenters: AllocatableCostCenter[]; accountsDenied: boolean }
 
 let keySeed = 0;
 const newKey = () => `l${++keySeed}`;
@@ -106,6 +106,8 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const tRef = useRef(t);
   tRef.current = t;
   const base = lookups.baseCurrency;
+  /** Display of an exact amount text in the currency's own decimals (central policy: docs/NUMBER-FORMATTING-POLICY.md); the value itself is never changed. */
+  const money = (v: string, currency: string | null | undefined) => formatMoneyText(v, format, { code: currency, minorUnits: currency ? lookups.minorUnits[currency] : null });
   const [entry, setEntry] = useState<JournalEntry | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const defaultBranch = lookups.branches.find((b) => b.isMain)?.id ?? lookups.branches[0]?.id ?? "";
@@ -138,7 +140,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const formOk = !!date && !!branchId && lines.length >= 2 && problems.every((p) => p === null);
   const sums = useMemo(() => totals(lines, base), [lines, base]);
   // Information panel (W2-S2): publishes the entry as the server returned it and the totals exactly as computed above; nothing is recomputed there.
-  const infoData = useMemo<JournalInfo>(() => ({ entry, baseCurrency: base, entryDate: date, draftTotals: [...sums.entries()].map(([currency, s]) => ({ currency, debit: s.debit, credit: s.credit })) }), [entry, base, date, sums]);
+  const infoData = useMemo<JournalInfo>(() => ({ entry, baseCurrency: base, entryDate: date, draftTotals: [...sums.entries()].map(([currency, s]) => ({ currency, debit: s.debit, credit: s.credit })), minorUnits: lookups.minorUnits }), [entry, base, date, sums, lookups.minorUnits]);
   useInfoPublisher(JOURNAL_PAGE, infoData);
   const mark = (fn: () => void) => { fn(); setDirty(true); };
   const setLine = (key: string, patch: Partial<LineDraft>) => mark(() => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))));
@@ -196,8 +198,8 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             <select aria-label={t("jrn.currency")} value={l.currency || base || ""} onChange={(e) => setLine(l.key, { currency: e.target.value })}>{lookups.currencies.map((c) => <option key={c} value={c}>{c}</option>)}</select>
           ) : <bdi dir="ltr">{l.currency || base}</bdi>}
         </td>
-        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.debit")} inputMode="decimal" dir="ltr" value={l.debit} onBlur={() => blurAmount(l.key, "debit")} aria-invalid={amountInvalid(l.debit)} aria-describedby={amountInvalid(l.debit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{l.debit}</bdi>}</td>
-        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.credit")} inputMode="decimal" dir="ltr" value={l.credit} onBlur={() => blurAmount(l.key, "credit")} aria-invalid={amountInvalid(l.credit)} aria-describedby={amountInvalid(l.credit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{l.credit}</bdi>}</td>
+        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.debit")} inputMode="decimal" dir="ltr" value={l.debit} onBlur={() => blurAmount(l.key, "debit")} aria-invalid={amountInvalid(l.debit)} aria-describedby={amountInvalid(l.debit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{money(l.debit, l.currency || base)}</bdi>}</td>
+        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.credit")} inputMode="decimal" dir="ltr" value={l.credit} onBlur={() => blurAmount(l.key, "credit")} aria-invalid={amountInvalid(l.credit)} aria-describedby={amountInvalid(l.credit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{money(l.credit, l.currency || base)}</bdi>}</td>
         <td>
           {editable && lookups.branches.length > 1 ? (
             <select aria-label={t("jrn.branch")} value={l.branchId || branchId} onChange={(e) => setLine(l.key, { branchId: e.target.value })}>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>
@@ -271,7 +273,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
               <tbody>{lines.map(lineView)}</tbody>
               <tfoot>
                 {[...sums.entries()].map(([cur, s]) => (
-                  <tr key={cur} data-testid={`jrn-total-${cur}`}><th scope="row" colSpan={4}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td className="num"><bdi dir="ltr">{formatAmount(s.debit, { minFraction: 4 })}</bdi></td><td className="num"><bdi dir="ltr">{formatAmount(s.credit, { minFraction: 4 })}</bdi></td><td colSpan={2} /></tr>
+                  <tr key={cur} data-testid={`jrn-total-${cur}`}><th scope="row" colSpan={4}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td className="num"><bdi dir="ltr">{money(s.debit, cur)}</bdi></td><td className="num"><bdi dir="ltr">{money(s.credit, cur)}</bdi></td><td colSpan={2} /></tr>
                 ))}
               </tfoot>
             </table>
@@ -280,7 +282,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
           {editable && <button type="button" data-tour="journal.add-line" onClick={() => mark(() => setLines((ls) => [...ls, blankLine(base ?? "", branchId)]))}>{t("jrn.add_line")}</button>}
           {entry && (
             <p data-testid="jrn-balance" data-tour="journal.balance" className={entry.balanced ? "hint" : "field-error"}>
-              {entry.balanced ? t("jrn.balanced") : t("jrn.unbalanced")} — {t("jrn.base_totals")}: <bdi dir="ltr">{entry.baseDebitTotal} / {entry.baseCreditTotal} {h?.baseCurrency}</bdi>
+              {entry.balanced ? t("jrn.balanced") : t("jrn.unbalanced")} — {t("jrn.base_totals")}: <bdi dir="ltr">{money(entry.baseDebitTotal, h?.baseCurrency)} / {money(entry.baseCreditTotal, h?.baseCurrency)} {h?.baseCurrency}</bdi>
             </p>
           )}
           {editable && problems.some(Boolean) && <p className="hint" id="jrn-problems" data-testid="jrn-problems">{t(problems.find(Boolean)!)}</p>}
@@ -332,6 +334,7 @@ export function JournalPage() {
   tRef.current = t;
   const auth = useAuth();
   const { guard } = useUnsaved();
+  const { format } = useDisplayFormat(); // numerals and money precision of the base total (display only)
   const [list, setList] = useState<JournalListResponse | null>(null);
   const [lookups, setLookups] = useState<Lookups | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -353,12 +356,12 @@ export function JournalPage() {
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     void (async () => {
-      let accounts: Account[] = []; let denied = false; let currencies: string[] = []; let baseCurrency: string | null = null; let branches: Branch[] = []; let costCenters: AllocatableCostCenter[] = [];
+      let accounts: Account[] = []; let denied = false; let currencies: string[] = []; let minorUnits: Record<string, number | null> = {}; let baseCurrency: string | null = null; let branches: Branch[] = []; let costCenters: AllocatableCostCenter[] = [];
       try { accounts = (await auth.api.listAccounts()).accounts; } catch { denied = true; }
-      try { const c = await auth.api.getCurrencies(); currencies = c.currencies.filter((x) => x.enabled).map((x) => x.code); baseCurrency = c.baseCurrency; } catch { /* no permission: base currency lines only */ }
+      try { const c = await auth.api.getCurrencies(); currencies = c.currencies.filter((x) => x.enabled).map((x) => x.code); minorUnits = Object.fromEntries(c.currencies.map((x) => [x.code, x.minorUnits])); baseCurrency = c.baseCurrency; } catch { /* no permission: base currency lines only */ }
       try { branches = (await auth.api.listBranches()).branches.filter((b) => b.isActive); } catch { /* none */ }
       try { costCenters = (await auth.api.listAllocatableCostCenters()).costCenters; } catch { /* no permission */ }
-      setLookups({ accounts, accountsDenied: denied, currencies, baseCurrency, branches, costCenters });
+      setLookups({ accounts, accountsDenied: denied, currencies, minorUnits, baseCurrency, branches, costCenters });
     })();
   }, [auth.api]);
 
@@ -393,13 +396,13 @@ export function JournalPage() {
           <>
           <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(LIST_COLUMN_LABEL[k] ?? k)} testId="jrn-columns" /></div>
           <div className="table-wrap"><table className="data-table" data-testid="jrn-table">
-            <thead><tr>{cols.isVisible("number") && <th>{t("jrn.number")}</th>}{cols.isVisible("date") && <th>{t("jrn.date")}</th>}{cols.isVisible("description") && <th>{t("jrn.description")}</th>}{cols.isVisible("type") && <th>{t("jrn.type")}</th>}<th>{t("common.status")}</th><th>{t("jrn.base_total")}</th><th /></tr></thead>
+            <thead><tr>{cols.isVisible("number") && <th>{t("jrn.number")}</th>}{cols.isVisible("date") && <th>{t("jrn.date")}</th>}{cols.isVisible("description") && <th>{t("jrn.description")}</th>}{cols.isVisible("type") && <th>{t("jrn.type")}</th>}<th>{t("common.status")}</th><th className="nowrap">{t("jrn.base_total")}</th><th /></tr></thead>
             <tbody>
               {list.entries.map((h) => (
                 <tr key={h.id} data-testid={`jrn-row-${h.id}`}>
                   <td><bdi dir="ltr">{h.number ?? "—"}</bdi></td>{cols.isVisible("date") && <td className="nowrap"><bdi dir="ltr">{h.entryDate}</bdi></td>}{cols.isVisible("description") && <td>{nameOf(h)}</td>}{cols.isVisible("type") && <td>{t(`jrn.type_${h.type}`)}</td>}
                   <td><span className={`badge badge-${h.status}`}>{t(`jrn.status.${h.status}`)}</span></td>
-                  <td className="nowrap"><bdi dir="ltr">{h.baseTotal} {h.baseCurrency}</bdi></td>
+                  <td className="nowrap"><bdi dir="ltr">{formatMoneyText(h.baseTotal, format, { code: h.baseCurrency, minorUnits: lookups?.minorUnits[h.baseCurrency] })} {h.baseCurrency}</bdi></td>
                   <td><button type="button" className="ghost" onClick={() => setScreen({ kind: "entry", id: h.id, adjustsId: null })}>{t("jrn.open")}</button></td>
                 </tr>
               ))}

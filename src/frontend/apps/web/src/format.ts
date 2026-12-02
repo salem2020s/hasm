@@ -81,20 +81,97 @@ export function isZeroAmount(text: string | null | undefined): boolean {
   return !m ? (text ?? "").trim() === "" : /^0*$/.test(m[2]!) && /^0*$/.test(m[3] ?? "");
 }
 
+/** Options of the shared decimal-text engine (the policy classes below are the typed entry points; use them, not this). */
+interface DecimalTextOptions {
+  /** Fraction digits always shown (zero padded). 0 when the precision source is unknown. */
+  minDecimals: number;
+  /** True: trailing zeros beyond `minDecimals` are removed. False: the digits are shown exactly as received (exchange rates). */
+  trimZeros: boolean;
+}
+
 /**
- * Display text of an exact decimal amount STRING (never converted to floating point): thousands separators, at least `minDecimals` decimals (the currency's minor units) but
- * never fewer than the value needs (a non-zero digit is never dropped), a real minus for a negative amount (no sign for zero), then the company numeral preference.
- * Text that is not a plain decimal is returned unchanged.
+ * THE one engine of every number policy class (docs/NUMBER-FORMATTING-POLICY.md): works on the exact decimal STRING, never converts to floating point and NEVER ROUNDS (the display
+ * rounding mode is "none": only trailing zeros beyond the configured precision are removed and missing ones are added, a non-zero digit is never dropped). A real minus for a negative
+ * value (no sign for zero), thousands separators, then the company numeral preference. Text that is not a plain decimal is returned unchanged.
  */
-export function formatAmountText(text: string, f: Pick<DisplayFormat, "numeralSystem">, minDecimals = 2): string {
+function formatDecimalText(text: string, f: Pick<DisplayFormat, "numeralSystem">, o: DecimalTextOptions): string {
   const m = AMOUNT.exec(text.trim());
   if (!m) return text;
   const int = m[2]!.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   let frac = m[3] ?? "";
-  while (frac.length > minDecimals && frac.endsWith("0")) frac = frac.slice(0, -1);
-  frac = frac.padEnd(minDecimals, "0");
+  if (o.trimZeros) while (frac.length > o.minDecimals && frac.endsWith("0")) frac = frac.slice(0, -1);
+  frac = frac.padEnd(o.minDecimals, "0");
   const body = frac ? `${int}.${frac}` : int;
   return applyNumerals(m[1] === "-" && !isZeroAmount(text) ? MINUS + body : body, f);
+}
+
+type Numerals = Pick<DisplayFormat, "numeralSystem">;
+/** A decimal as the API sends it (exact text). A JS number is accepted for legacy call sites and converted by its shortest decimal text (never by float arithmetic). */
+export type DecimalInput = string | number | null | undefined;
+
+function decimalString(v: DecimalInput): string | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "string") return v;
+  if (!Number.isFinite(v)) return null;
+  const s = String(v);
+  return /e/i.test(s) ? v.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 20 }) : s; // plain decimal text of a very small or very large number
+}
+
+/**
+ * MONEY (policy class 1): fraction digits = minor units of the CURRENCY. Display only. Example JOD (3): "125.5000" -> "125.500"; "1500" -> "1,500.000".
+ * `minDecimals` is the currency's minor units (see currencyDecimals).
+ */
+export function formatAmountText(text: string, f: Numerals, minDecimals = 2): string {
+  return formatDecimalText(text, f, { minDecimals, trimZeros: true });
+}
+
+/** The minor units that apply to a currency: the configured value of the company currency when known (API `minorUnits`), otherwise the ISO 4217 table. */
+export function currencyDecimals(code: string | null | undefined, configured?: number | null): number {
+  return typeof configured === "number" && Number.isInteger(configured) && configured >= 0 && configured <= 6 ? configured : isoMinorUnits(code);
+}
+
+/** MONEY text for a currency (no code appended): `formatMoneyText("125.5000", f, "JOD")` -> "125.500". */
+export function formatMoneyText(value: DecimalInput, f: Numerals, currency: { code?: string | null; minorUnits?: number | null } | string | null | undefined): string {
+  const t = decimalString(value);
+  if (t === null) return "";
+  const c = typeof currency === "string" || currency == null ? { code: currency } : currency;
+  return formatDecimalText(t, f, { minDecimals: currencyDecimals(c.code, c.minorUnits), trimZeros: true });
+}
+
+/** QUANTITY (policy class 2): fraction digits = `decimals` of the UNIT OF MEASURE. Unknown unit precision: all significant decimals as received (never rounded). */
+export function formatQuantityText(value: DecimalInput, f: Numerals, unitDecimals?: number | null): string {
+  const t = decimalString(value);
+  if (t === null) return "";
+  return formatDecimalText(t, f, { minDecimals: typeof unitDecimals === "number" && unitDecimals >= 0 ? unitDecimals : 0, trimZeros: true });
+}
+
+/** UNIT COST / UNIT PRICE (policy class 3): own precision, independent of the currency: `decimals` is the configured price scale when known (default 2); every significant decimal is kept. */
+export function formatUnitCostText(value: DecimalInput, f: Numerals, decimals?: number | null): string {
+  const t = decimalString(value);
+  if (t === null) return "";
+  return formatDecimalText(t, f, { minDecimals: typeof decimals === "number" && decimals >= 0 ? decimals : 2, trimZeros: true });
+}
+
+/** EXCHANGE RATE (policy class 4): the digits exactly as the server sent them (up to 10 decimals, never rounded or trimmed); only grouping, minus and numerals apply. */
+export function formatRateText(value: DecimalInput, f: Numerals): string {
+  const t = decimalString(value);
+  if (t === null) return "";
+  return formatDecimalText(t, f, { minDecimals: 0, trimZeros: false });
+}
+
+/** PERCENTAGE (policy class 5): significant decimals only (trailing zeros removed, at least `minDecimals`), then "%". "12.5000" -> "12.5%"; "100.0000" -> "100%". */
+export function formatPercentText(value: DecimalInput, f: Numerals, minDecimals = 0): string {
+  const t = decimalString(value);
+  if (t === null) return "";
+  const body = formatDecimalText(t, f, { minDecimals, trimZeros: true });
+  return AMOUNT.test(t.trim()) ? `${body}%` : body;
+}
+
+/** COUNT / INTEGER (policy class 6): whole number with thousands separators; a fractional input is shown with all its significant decimals (never rounded). */
+export function formatCountText(value: DecimalInput, f: Numerals): string {
+  const t = decimalString(value);
+  if (t === null) return "";
+  return formatDecimalText(t, f, { minDecimals: 0, trimZeros: true });
 }
 
 /** Date-only text (yyyy-MM-dd) in the company date format. No time zone is applied: a calendar date never shifts. Other text is returned unchanged. */
