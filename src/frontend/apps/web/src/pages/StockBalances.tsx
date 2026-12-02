@@ -2,7 +2,7 @@ import { type ReportFormat, type StockBalanceItem, type StockBalancePage, type S
 import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob, ErrorState, useLoadRetry } from "../components";
 import { invName } from "./inventoryCommon";
 
 /**
