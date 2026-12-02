@@ -7,7 +7,7 @@ export const learningAr: Record<string, string> = {
   "learning.what": "ما هذه الشاشة",
   "learning.why": "لماذا نستخدمها",
   "learning.when": "متى نستخدمها",
-  "learning.how": "كيف تعمل في هاسم",
+  "learning.how": "كيف تعمل في حسم",
   "learning.example": "مثال",
   "learning.mistakes": "أخطاء شائعة",
   "learning.tips": "احتياطات",
