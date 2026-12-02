@@ -200,11 +200,11 @@ public class TaxRecognitionMatrixTests
         foreach (var rev in new[] { 1, 2 }) foreach (var tax in new[] { 1, 2 }) Assert.False(TaxRecognitionMatrix.JudgeMapping(rev, tax).Supported);
         foreach (var tax in new[] { 1, 2 }) Assert.False(TaxRecognitionMatrix.JudgeDocument(tax, Treated(TaxTreatment.Standard)).Supported);
         Assert.False(TaxTriggerConfirmation.NotConfirmed.InvoiceApprovalConfirmed || TaxTriggerConfirmation.NotConfirmed.DeliveryApprovalConfirmed);
-        // inert: no production source other than the matrix file itself refers to it, and S4a still refuses every declared tax policy
+        // inert: no production source other than the matrix file itself and the UNWIRED effect judge (S4d-3, itself asserted inert by CommercialEffectJudgeTests) refers to it, and S4a still refuses every declared tax policy
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
         Assert.NotNull(dir);
-        var src = Directory.GetFiles(Path.Combine(dir!.FullName, "src", "backend"), "*.cs", SearchOption.AllDirectories).Where(f => !f.EndsWith("TaxRecognitionMatrix.cs", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
+        var src = Directory.GetFiles(Path.Combine(dir!.FullName, "src", "backend"), "*.cs", SearchOption.AllDirectories).Where(f => !f.EndsWith("TaxRecognitionMatrix.cs", StringComparison.Ordinal) && Path.GetRelativePath(Path.Combine(dir!.FullName, "src", "backend"), f).Replace('\\', '/') != "Hasm.Infrastructure/CommercialAccounting/CommercialEffectJudge.cs" && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
         Assert.DoesNotContain(src, f => File.ReadAllText(f).Contains("TaxRecognitionMatrix", StringComparison.Ordinal));
         // the refusal itself is asserted by the S4a tests (CommercialAccountingMappingTests: taxTrigger 1 and 2 give tax_scenario_unsupported); here the service source must still hold the unconditional TaxTrigger > 0 refusal
         Assert.Matches(@"l\.TaxTrigger > 0\) errors\.Add\(new\(F\(""taxTrigger""\), ""tax_scenario_unsupported""\)\)", File.ReadAllText(Path.Combine(dir.FullName, "src", "backend", "Hasm.Infrastructure", "CommercialAccounting", "CommercialAccountingService.cs")));
