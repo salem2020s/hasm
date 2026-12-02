@@ -1,0 +1,6 @@
+# PR 403 review 2
+- Head reviewed: 865f284b9c75950a78d5d564699fc64230046ae9 (review 1 was 6b1ee824; 14 files). Same reviewer session (Opus family); full diff + delta; check-docs, check-qa and QA vitest (41) pass; no protected files, no UI catalog string changed.
+- M2, M3, L1-L7 FIXED; M1 partly fixed: the ledger now has separate rows for the cancellation guard (S4d-6) and the late-link guard (S4d3-5), but the new row named the wrong guard.
+- New M4 (Medium): the S4d3-5 late-link row said "the 0049 guard change"; migration 0049 is the S4a COGS guard (raises cogs_clearing_not_supported; design OQ-6 puts the "0049 guard change" under lifting that refusal), while the late-link guard is a separate "0045-style PostgreSQL link guard" recommended in the same migration as the accounting-event record (design section C, row S4d3-5). FIXED by the lead in the final commit: the late-link row now describes the 0045-style link guard; the `0049` guard change (OQ-6) is named in the row "Lifting existing COGS refusals".
+- Scope check: the ledger allocates no migration number, every row NOT STARTED, scoped not unrestricted; export delegation described as not designed/built and fail-closed; owner manual actions marked NOT VERIFIED.
+- Verdict: APPROVE after M4 (one-line fix, applied by the lead). No Critical/High/Medium open after the fix.

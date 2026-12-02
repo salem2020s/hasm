@@ -84,10 +84,14 @@ export const GLOSSARY: readonly GlossaryTerm[] = [
   { id: "stock-movement", status: "approved", ar: "حركة المخزون", en: "Stock movement", arCatalogKeys: ["stockbal.tab.movement"], source: "OWNER-DECISIONS-2026-12-02.md section 6; messages.stockbal.ts stockbal.tab.movement (a distinct term from stock-documents)" },
   { id: "input-tax", status: "approved", ar: "ضريبة المدخلات", en: "Input tax", source: "OWNER-DECISIONS-2026-12-02.md section 6 (no catalog string yet)" },
   { id: "output-tax", status: "approved", ar: "ضريبة المخرجات", en: "Output tax", source: "OWNER-DECISIONS-2026-12-02.md section 6; used inside messages.commercialaccounting.ts ca.error.tax_account_required" },
+  { id: "attachments", status: "approved", ar: "المرفقات", en: "Attachments", arCatalogKeys: ["att.tab", "att.title"], source: "OWNER-DECISIONS-2026-12-02.md Addendum 2 B6 (D-359); messages.attachments.ts att.tab, att.title" },
+  { id: "retention-policy", status: "approved", ar: "سياسة الاحتفاظ", en: "Retention policy", source: "OWNER-DECISIONS-2026-12-02.md Addendum 2 B6 (D-359) (no exact catalog string yet)" },
+  { id: "retention-period", status: "approved", ar: "مدة الاحتفاظ", en: "Retention period", source: "OWNER-DECISIONS-2026-12-02.md Addendum 2 B6 (D-359) (no catalog string yet)" },
+  { id: "legal-hold", status: "approved", ar: "تعليق الإتلاف لأسباب قانونية", en: "Legal hold", source: "OWNER-DECISIONS-2026-12-02.md Addendum 2 B6 (D-359) (the shipped retention screen says «الحجز القانوني»: follow-up)" },
+  { id: "tax-code", status: "approved", ar: "رمز الضريبة", en: "Tax code", source: "OWNER-DECISIONS-2026-12-02.md Addendum 2 B6 (D-359) (the shipped taxes screen labels the field «الرمز»: follow-up)" },
+  { id: "tax-group", status: "approved", ar: "مجموعة الضرائب", en: "Tax group", source: "OWNER-DECISIONS-2026-12-02.md Addendum 2 B6 (D-359) (no catalog string yet)" },
+  { id: "contra-account", status: "approved", ar: "حساب مقابل", en: "Contra account", source: "OWNER-DECISIONS-2026-12-02.md Addendum 2 B6 (D-359): an account whose NORMAL balance is opposite to that of the related account (example: accumulated depreciation against an asset); not an adjustment account (adjustment (adjusting-entry) accounts record period-end corrections, accruals or reclassifications and are not defined by an opposite normal balance; a contra account is a permanent valuation account paired with one related account); the shipped cash voucher wording «حساب مقابل» (counter-account of a line) has a different meaning: follow-up" },
 ];
 
 /** Concepts used in the product whose Arabic/English wording is not clearly defined in the SRS or catalogs (or differs between them). They are owner questions and are never enforced or invented. */
-export const OPEN_TERMS: readonly { id: string; question: string }[] = [
-  { id: "retention-and-attachments", question: "Wording for attachment retention and legal hold: no approved wording found." },
-  { id: "tax-code-and-group", question: "Tax vocabulary still open after the owner approved «ضريبة المدخلات» / «ضريبة المخرجات»: the Arabic and English for 'tax code' and 'tax group'." },
-];
+export const OPEN_TERMS: readonly { id: string; question: string }[] = [];
