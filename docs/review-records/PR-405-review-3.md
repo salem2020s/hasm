@@ -1,0 +1,4 @@
+# PR 405 review 3 (S4d3-5 implementation plan, docs-only proposal)
+- Head reviewed: 9c9b76696848559812888b93d859f0eec8f3a1da (base main 573829be). Reviewer: independent Opus-family subagent, not the author (the same reviewer for reviews 1-5). Full diff read against the repository each time; check-docs and check-qa passed at each head; hosted CI not verified by the reviewer (docs-only PR: always-on verification jobs are the required checks).
+- Result: CHANGES REQUIRED (Medium only): P1 posting trigger can abort legacy non-commercial postings; P2 schema-gate cache (60 s) means an older build can post after migration e; P3 negative-stock fact error (PL.Amount = covered + provisional) and refusal option is a legacy regression; P4 ledger naming; P5 txid use.
+- Summary record written by the lead from the reviewers' reports; the reports' full text was delivered in the review sessions (this record lists every finding and its status).
