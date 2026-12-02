@@ -277,7 +277,7 @@ public class CommercialRevenueEffectTests : RevenueEffectBase
         var delivery = Ok(await Approve(await Submitted(DeliveryType, 2, 4m, From(order, 4m))));
         var si = Ok(await Approve(await Submitted(InvoiceType, 2, 4m, From(delivery, 4m, kind: 2))));
         Assert.Equal((CommercialStatus.Approved, CommercialStatus.Approved), (delivery.Status, si.Status));
-        Assert.Equal(0L, await AccountingJournals());                                                               // delivery revenue (Q1, Q9, Q10 open) and the reconciliation are disabled: nothing posts
+        Assert.Equal(0L, await AccountingJournals());                                                               // S4d-5a: the delivery is judged Ok but this effect cannot derive the cumulative recognised state without a migration (S4d-6), so it stays pending; the reconciliation is disabled: nothing posts
         Assert.Equal(96m, await OnHand());
     }
 

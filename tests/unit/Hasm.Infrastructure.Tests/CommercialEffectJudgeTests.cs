@@ -32,7 +32,7 @@ public class CommercialEffectJudgeTests
         ["D/d/1/n"] = "PEND:" + RM, ["D/d/1/1"] = "PEND:" + RM, ["D/d/1/2"] = "PEND:" + RM,
         ["D/d/2/n"] = "PEND:" + RM, ["D/d/2/1"] = "PEND:" + RM, ["D/d/2/2"] = "PEND:" + RM,
         ["D/s/1/n"] = "PEND:" + Cfg, ["D/s/1/1"] = "PEND:" + Unr, ["D/s/1/2"] = "PEND:" + Unr,
-        ["D/s/2/n"] = "PEND:" + Cfg, ["D/s/2/1"] = "PEND:" + Unr, ["D/s/2/2"] = "PEND:" + Dis,
+        ["D/s/2/n"] = "PEND:" + Cfg, ["D/s/2/1"] = "PEND:" + Unr, ["D/s/2/2"] = "OK",   // S4d-5 (D-350): the delivery event of the symmetric pair is judged; the invoice side I/s/2/2 stays disabled (S4d-6)
     };
 
     [Fact]
@@ -66,9 +66,9 @@ public class CommercialEffectJudgeTests
         Assert.True(pending.IsPending); Assert.Equal(Unr, pending.Reason);
         // the SAME invoice type line: direct on trigger 1 is Ok, separate on the symmetric trigger-2 pair is Ok (revenue on the delivery, reconciliation only on the invoice)
         Assert.Equal(CarrierKind.ThisDocument, Run('I', 'd', 1, 2).Carrier!.Revenue.Kind);
-        // the symmetric trigger-2 pair resolves its carriers but is PENDING delivery-disabled (Q1/Q9/Q10 open): a resolved carrier is not permission to post
+        // the symmetric trigger-2 pair: the DELIVERY is Ok (S4d-5, Q9/Q10 approved by D-350), the INVOICE side (reconciliation, Q1) stays PENDING delivery-disabled until S4d-6: a resolved carrier is not permission to post
         Assert.Equal(CarrierKind.UnbilledReconciliation, Run('I', 's', 2, 2).Carrier!.Revenue.Kind); Assert.Equal(Dis, Run('I', 's', 2, 2).Reason);
-        Assert.Equal(CarrierKind.ThisDocument, Run('D', 's', 2, 2).Carrier!.Revenue.Kind); Assert.Equal(Dis, Run('D', 's', 2, 2).Reason);
+        Assert.Equal(CarrierKind.ThisDocument, Run('D', 's', 2, 2).Carrier!.Revenue.Kind); Assert.True(Run('D', 's', 2, 2).IsOk);
         // the delivery of an invoice-based pair is only pending (the paired invoice is the refused one)
         Assert.True(Run('D', 's', 1, 1).IsPending);
     }
@@ -112,8 +112,11 @@ public class CommercialEffectJudgeTests
         Assert.Equal("PEND:tax_scenario_unsupported", Show(CommercialEffectJudge.Judge(new EffectJudgeInput(CarrierDocumentRole.Invoice, CarrierFlowMode.Direct, Line(1, 0), null, Counter, null))));
         // the carrier's unresolved revenue reason comes before the tax reasons
         Assert.Equal("PEND:" + Unr, Show(Run('I', 'd', 2, null, 2, snap: Standard((TaxA, "VAT")))));
-        // delivery-based shapes: pending delivery-disabled first
-        Assert.Equal("PEND:" + Dis, Show(Run('D', 's', 2, 2, 1, snap: Standard((TaxA, "VAT")))));
+        // delivery-based shapes: the invoice side stays disabled first; the delivery is judged like the direct invoice (taxed: matrix reason, the delivery tax trigger 2 is confirmed by neither default)
+        Assert.Equal("PEND:" + Dis, Show(Run('I', 's', 2, 2, 1, snap: Standard((TaxA, "VAT")))));
+        Assert.Equal("PEND:tax_trigger_not_confirmed", Show(Run('D', 's', 2, 2, 2, snap: Standard((TaxA, "VAT")))));
+        Assert.Equal("PEND:" + Unr, Show(Run('D', 's', 1, 1, 2, snap: Standard((TaxA, "VAT")))));   // the unresolved carrier of (1,1) comes first
+        Assert.Equal("PEND:" + TX, Show(Run('D', 's', 2, 2, 2, snap: Standard((TaxA, "VAT")), conf: new TaxTriggerConfirmation(true, true))));
         // refusals still come first: timing, then COGS equality
         Assert.Equal("REF:" + Tim, Show(Run('I', 's', 1, 1, 1, snap: Standard((TaxA, "VAT")))));
         Assert.Equal("REF:cogs_clearing_not_supported", Show(Run('I', 'd', 1, null, 1, Cogs, new InventoryIssueCounterState(true, Other), Standard((TaxA, "VAT")))));
@@ -187,12 +190,13 @@ public class CommercialEffectJudgeTests
         var lines = new List<MappingLineView?> { null };
         foreach (var rv in new[] { 1, 2 }) foreach (var tx in new[] { 0, 1, 2 }) foreach (var c in new Guid?[] { null, Cogs, Other }) lines.Add(Line(rv, tx, c));
         lines.Add(Line(3, 0)); lines.Add(Line(1, 3));   // malformed lines
-        lines.Add(GrossLine(1, 0, null)); lines.Add(GrossLine(1, 0, Guid.NewGuid())); lines.Add(GrossLine(2, 0, null));   // gross presentation without and with its discount account (plan Q6)
+        lines.Add(GrossLine(1, 0, null)); lines.Add(GrossLine(1, 0, Guid.NewGuid())); lines.Add(GrossLine(2, 0, null));
+        lines.Add(Line(2, 0) with { UnbilledReceivableAccountId = null }); lines.Add(Line(2, 0) with { ReceivableAccountId = Guid.Empty }); lines.Add(Line(2, 0) with { UnbilledReceivableAccountId = Guid.Empty });   // Q10: the delivery's unbilled account and the paired invoice's receivable account must exist   // gross presentation without and with its discount account (plan Q6)
         var compound = new TaxRecognitionSnapshot(TaxRecognitionOperation.SalesOutput, true, [new(1, false, [new(TaxA, "VAT", TaxTreatment.Standard, 10m, 5m, true)])]);
         var snaps = new TaxRecognitionSnapshot?[] { null, Untaxed, Standard((TaxA, "VAT")), Standard((TaxA, "VAT"), (TaxB, "LUX")), compound };
         var confs = new TaxTriggerConfirmation?[] { null, TaxTriggerConfirmation.NotConfirmed, new(true, false), new(false, true), new(true, true) };
         var counters = new InventoryIssueCounterState[] { new(false, null), new(true, null), new(true, Cogs), new(true, Other) };
-        var seenRefusals = new HashSet<string>(); var seenPendings = new HashSet<string>(); var oks = 0; var n = 0;
+        var seenRefusals = new HashSet<string>(); var seenPendings = new HashSet<string>(); var oks = 0; var oksDelivery = 0; var n = 0;
         foreach (var role in new[] { CarrierDocumentRole.Invoice, CarrierDocumentRole.Delivery }) foreach (var mode in new[] { CarrierFlowMode.Direct, CarrierFlowMode.Separate })
             foreach (var li in lines) foreach (var lp in lines) foreach (var s in snaps) foreach (var cf in confs) foreach (var ct in counters) foreach (var disc in new[] { false, true })
             {
@@ -207,10 +211,18 @@ public class CommercialEffectJudgeTests
                         Assert.Equal(0, li!.TaxTrigger);                                   // a taxed type never reaches Ok before S4d-7
                         Assert.NotNull(s); Assert.True(s!.Lines.All(l => l.Components.Count == 0));
                         Assert.True(li.CogsAccountId is null || (ct.VersionExists && ct.IssueCounterAccountId == li.CogsAccountId));
-                        Assert.Equal(CarrierDocumentRole.Invoice, role); Assert.Equal(CarrierFlowMode.Direct, mode);   // the only Ok shape: a direct-mode invoice on trigger 1
-                        Assert.Equal(CarrierKind.ThisDocument, j.Carrier!.Revenue.Kind); Assert.Equal(1, li.RevenueTrigger);
+                        Assert.Equal(CarrierKind.ThisDocument, j.Carrier!.Revenue.Kind);
+                        // the only Ok shapes: a direct-mode invoice on trigger 1, or (S4d-5) the DELIVERY of a separate symmetric pair (both trigger 2) with the unbilled account and the paired receivable account present
+                        if (role == CarrierDocumentRole.Invoice) { Assert.Equal(CarrierFlowMode.Direct, mode); Assert.Equal(1, li.RevenueTrigger); }
+                        else
+                        {
+                            oksDelivery++;
+                            Assert.Equal(CarrierDocumentRole.Delivery, role); Assert.Equal(CarrierFlowMode.Separate, mode);
+                            Assert.Equal(2, li.RevenueTrigger); Assert.Equal(2, lp!.RevenueTrigger);
+                            Assert.NotNull(li.UnbilledReceivableAccountId); Assert.NotEqual(Guid.Empty, li.UnbilledReceivableAccountId!.Value); Assert.NotEqual(Guid.Empty, lp.ReceivableAccountId);
+                        }
                         Assert.Equal(CarrierKind.NoEvent, j.Carrier.Tax.Kind);
-                        Assert.False(disc && li.DiscountPresentation == 1 && li.DiscountAccountId is null);   // plan Q6: a discount with a gross mapping lacking its account is never Ok
+                        Assert.False(disc && li.DiscountPresentation == 1 && li.DiscountAccountId is null);   // plan Q6: a discount with a gross mapping lacking its account is never Ok   // (invoice: refused; delivery: pending configuration)
                         break;
                     case EffectJudgmentKind.Pending: Assert.Contains(j.Reason!, CommercialEffectReasons.Pendings); seenPendings.Add(j.Reason!); break;
                     case EffectJudgmentKind.Refused: Assert.Contains(j.Reason!, CommercialEffectReasons.Refusals); seenRefusals.Add(j.Reason!); break;
@@ -226,7 +238,7 @@ public class CommercialEffectJudgeTests
                 }
                 if (j.Reason == Tim) { Assert.Equal(CarrierDocumentRole.Invoice, role); Assert.Equal(CarrierFlowMode.Separate, mode); Assert.Equal(1, li!.RevenueTrigger); Assert.Equal(1, lp!.RevenueTrigger); }
             }
-        Assert.True(oks > 0); Assert.True(n > 10000);
+        Assert.True(oks > 0); Assert.True(oksDelivery > 0); Assert.True(n > 10000);
         // completeness both ways: every listed code is reachable, none is outside the lists
         // every pending code is reachable except the return-only one (this judge never judges a return)
         Assert.True(seenPendings.SetEquals(CommercialEffectReasons.Pendings.Where(c => c != "tax_original_recognition_missing")), string.Join(",", seenPendings));
@@ -284,6 +296,32 @@ public class CommercialEffectJudgeTests
     private static string Root() { var d = new DirectoryInfo(AppContext.BaseDirectory); while (d is not null && !Directory.Exists(Path.Combine(d.FullName, "src", "backend"))) d = d.Parent; return Path.Combine(d!.FullName, "src", "backend"); }
     private static bool IsJudge(string f) => Rel(f) == "Hasm.Infrastructure/CommercialAccounting/CommercialEffectJudge.cs";
     private static bool IsService(string f) => Rel(f) == "Hasm.Infrastructure/CommercialAccounting/CommercialAccountingService.cs";
+
+    [Fact]
+    public void Delivery_event_is_judged_only_for_a_symmetric_pair_with_the_Q10_accounts_and_the_invoice_side_stays_disabled()
+    {
+        // OK cell and the invoice-side cell, hand-written from the owner text (D-350 Q9, Q10): delivery (D/s/2/2) is judged, invoice (I/s/2/2) is the S4d-6 reconciliation and stays disabled
+        Assert.Equal("OK", Show(Run('D', 's', 2, 2)));
+        Assert.Equal("PEND:" + Dis, Show(Run('I', 's', 2, 2)));
+        // asymmetric or absent pair: nothing posts
+        Assert.Equal("PEND:" + Unr, Show(Run('D', 's', 2, 1)));
+        Assert.Equal("PEND:" + Cfg, Show(Run('D', 's', 2, null)));
+        // Q10: the delivery's unbilled account and the paired invoice's receivable account must exist, else pending configuration
+        EffectJudgment J(MappingLineView thisLine, MappingLineView? paired) => CommercialEffectJudge.Judge(new EffectJudgeInput(CarrierDocumentRole.Delivery, CarrierFlowMode.Separate, thisLine, paired, Counter, Untaxed));
+        Assert.True(J(Line(2, 0), Line(2, 0)).IsOk);
+        Assert.Equal("PEND:" + Cfg, Show(J(Line(2, 0) with { UnbilledReceivableAccountId = null }, Line(2, 0))));
+        Assert.Equal("PEND:" + Cfg, Show(J(Line(2, 0) with { UnbilledReceivableAccountId = Guid.Empty }, Line(2, 0))));
+        Assert.Equal("PEND:" + Cfg, Show(J(Line(2, 0), Line(2, 0) with { ReceivableAccountId = Guid.Empty })));
+        // a delivery never carries the Q6 invoice REFUSAL (no invented refusal): a discount on a gross mapping without a discount account is PENDING configuration, without a discount or with the account it is Ok
+        var gross = GrossLine(2, 0, null);
+        Assert.Equal("PEND:" + Cfg, Show(CommercialEffectJudge.Judge(new EffectJudgeInput(CarrierDocumentRole.Delivery, CarrierFlowMode.Separate, gross, Line(2, 0), Counter, Untaxed, DocumentHasDiscount: true))));
+        Assert.True(CommercialEffectJudge.Judge(new EffectJudgeInput(CarrierDocumentRole.Delivery, CarrierFlowMode.Separate, gross, Line(2, 0), Counter, Untaxed, DocumentHasDiscount: false)).IsOk);
+        Assert.True(CommercialEffectJudge.Judge(new EffectJudgeInput(CarrierDocumentRole.Delivery, CarrierFlowMode.Separate, GrossLine(2, 0, Guid.NewGuid()), Line(2, 0), Counter, Untaxed, DocumentHasDiscount: true)).IsOk);
+        // refusals still take precedence over the delivery judgment: COGS equality
+        Assert.Equal("REF:cogs_clearing_not_supported", Show(Run('D', 's', 2, 2, 0, Cogs, new InventoryIssueCounterState(true, Other))));
+        // taxed deliveries never reach Ok before S4d-7
+        Assert.False(Run('D', 's', 2, 2, 2, snap: Standard((TaxA, "VAT")), conf: new TaxTriggerConfirmation(true, true)).IsOk);
+    }
 
     [Fact]
     public void Timing_code_has_one_definition_and_the_judge_is_inert_pure_and_read_only()
