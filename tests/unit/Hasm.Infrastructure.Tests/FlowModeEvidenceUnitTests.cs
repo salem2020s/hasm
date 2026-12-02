@@ -44,6 +44,7 @@ public class FlowModeEvidenceUnitTests
     {
         var source = BackendFile("Hasm.Infrastructure", "FlowMode", "ReconciliationFlowModeEvidence.cs");
         Assert.Contains("CommercialReconciliationService.SectionsAsync", source);
+        Assert.Contains("TypesWithoutEffectiveLineAsync", source);   // D-331 L1 (S4d-4): the mapping requirement is read through the (read only) pending definition, never by SQL in the provider
         Assert.DoesNotMatch(new Regex(@"\b(INSERT|UPDATE|DELETE|TRUNCATE|ALTER|DROP|CREATE)\b|CommitAsync|RollbackAsync|NpgsqlCommand", RegexOptions.IgnoreCase), source);
     }
 }

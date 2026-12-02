@@ -80,10 +80,10 @@ public class FlowModeEvidenceTests : ExecutionGatesBase
         await PostAllDraftJournals();
     }
 
-    private async Task ApproveMapping()
+    private async Task ApproveMapping(bool invoiceOnly = false)
     {
         MappingLineInput Line(string type, int trigger) => new(type, trigger, 0, 2, Revenue, Receivable, trigger == 2 ? Unbilled : null, null, null, null);
-        var draft = V(await Mapping.CreateDraftAsync(Admin.Id, Company.Id, new MappingDraftInput("s4c", [Line(InvoiceType, 1), Line(DeliveryType, 2)])));
+        var draft = V(await Mapping.CreateDraftAsync(Admin.Id, Company.Id, new MappingDraftInput("s4c", invoiceOnly ? [Line(InvoiceType, 1)] : [Line(InvoiceType, 1), Line(DeliveryType, 2)])));
         var submitted = V(await Mapping.SubmitAsync(Admin.Id, Company.Id, draft.Id, draft.Revision));
         V(await Mapping.ApproveAsync(Approver.Id, Company.Id, submitted.Id, submitted.Revision));
     }
@@ -135,6 +135,9 @@ public class FlowModeEvidenceTests : ExecutionGatesBase
         // the SAME company and data with a registry that declares executing types: the vacuity was the only reason
         var capture = new Capture(new ReconciliationFlowModeEvidence(new CommercialPhysicalEffectRegistry(RealEffects()), Reg2()));
         var real = new FlowModePolicyService(Resolver, AuditedTx, Clock, capture);
+        Refused(await BothSubmit(real));                                                                       // D-331 L1 (S4d-4): executing types with NO approved mapping are not evidence either
+        Assert.Equal(ReconciliationFlowModeEvidence.MappingNotEvidenced, capture.Last);
+        await ApproveMapping();
         Assert.Equal(FlowModeDraftStatus.Submitted, V(await BothSubmit(real)).Status);
         Assert.Null(capture.Last);
         // a single-mode policy never asks the provider (a vacuous company may still choose one mode)
@@ -148,6 +151,7 @@ public class FlowModeEvidenceTests : ExecutionGatesBase
     public async Task Both_modes_are_refused_until_every_section_is_complete_and_empty_accepted_after_and_a_submitted_draft_is_judged_again_at_the_approval()
     {
         await Prepare();
+        await ApproveMapping();                                                                                // D-331 L1 (S4d-4): every executing type has a line in the effective mapping, or nothing is evidence
         var journalsBefore = await Sql<long>($"SELECT count(*) FROM {JE.Table}");
         // nothing pending, consistent books, executing types registered: the evidence holds; this draft stays submitted (stale-evidence candidate)
         var stale = V(await BothSubmit());
@@ -164,15 +168,24 @@ public class FlowModeEvidenceTests : ExecutionGatesBase
 
         await PostAllDraftJournals();   // physical and valuation are clean now
         Refused(await BothSubmit());
-        Assert.Equal("reconciliation_not_empty:commercial_accounting", Evidence.Last);   // no approved mapping
-        await ApproveMapping();
-        Refused(await BothSubmit());
         Assert.Equal("reconciliation_not_empty:commercial_accounting", Evidence.Last);   // mapped, the effect was not created
         await KeyJournalPosted(invoice.Id);   // the S4d effect is not built: a posted journal under the event key stands in for it
         Assert.Null(await EvidenceNow());
         V(await Policy.ApproveAsync(Approver.Id, Company.Id, stale.Id, stale.Revision));
         Assert.Equal(1L, await PolicyRows());
         Assert.True(await Policy.EffectiveAsync(Company.Id, Sales) is { AllowDirect: true, AllowSeparate: true });
+    }
+
+    [PostgresFact]
+    public async Task Every_executing_type_needs_a_line_in_the_effective_approved_mapping_or_a_clean_section_is_not_evidence_D331_L1()
+    {
+        await Prepare();
+        Assert.Equal(ReconciliationFlowModeEvidence.MappingNotEvidenced, await EvidenceNow());   // clean books, executing types registered, NO approved mapping at all
+        await ApproveMapping(invoiceOnly: true);
+        Assert.Equal(ReconciliationFlowModeEvidence.MappingNotEvidenced, await EvidenceNow());   // the effective version has a line for the invoice type but none for the delivery type
+        await ApproveMapping();                                                                  // version 2 (the effective one) covers both executing types
+        Assert.Null(await EvidenceNow());
+        Assert.Equal(0L, await PolicyRows());                                                    // the probes only evaluate: nothing was approved or stored
     }
 
     [PostgresFact]

@@ -378,6 +378,40 @@ public sealed class CommercialAccountingService(CompanyDatabaseResolver resolver
         return rows;
     }
 
+    /// <summary>
+    /// The EFFECTIVE approved version as the effect-time judge reads it (S4d-4), inside the caller's own transaction: every version carrying the HIGHEST version number (one in practice; the judge refuses a tie, never guesses) with its lines. Read only.
+    /// The same approved rows the S4b pending SQL reads (highest version number), so the seam and the derived pending state agree on which version is effective.
+    /// </summary>
+    internal static async Task<IReadOnlyList<MappingVersionView>> ReadEffectiveVersionsAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken ct)
+    {
+        var heads = new List<MappingVersionView>();
+        await using (var q = new NpgsqlCommand($"SELECT v.{V.Id}, v.{V.Version}, v.{V.DraftId}, v.{V.Note}, v.{V.CreatedBy}, v.{V.LastEditedBy}, v.{V.SubmittedBy}, v.{V.SubmittedAtUtc}, v.{V.ApprovedBy}, v.{V.ApprovedAtUtc}, v.{V.ContentHash} FROM {V.Table} v WHERE v.{V.Version} = (SELECT max(m.{V.Version}) FROM {V.Table} m) ORDER BY v.{V.Id}", connection, transaction))
+        {
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) heads.Add(new MappingVersionView(r.GetGuid(0), r.GetInt32(1), r.GetGuid(2), S(r, 3), r.GetGuid(4), r.GetGuid(5), r.GetGuid(6), Utc(r.GetDateTime(7)), r.GetGuid(8), Utc(r.GetDateTime(9)), r.GetString(10), []));
+        }
+        var rows = new List<MappingVersionView>();
+        foreach (var h in heads)
+        {
+            var lines = new List<MappingLineView>();
+            await using var q = new NpgsqlCommand($"SELECT l.{VL.DocType}, l.{VL.RevenueTrigger}, l.{VL.TaxTrigger}, l.{VL.DiscountPresentation}, l.{VL.RevenueAccountId}, l.{VL.ReceivableAccountId}, l.{VL.UnbilledReceivableAccountId}, l.{VL.DiscountAccountId}, " +
+                $"l.{VL.TaxOutputAccountId}, l.{VL.CogsAccountId} FROM {VL.Table} l WHERE l.{VL.VersionId} = @id ORDER BY l.{VL.DocType} COLLATE \"C\"", connection, transaction);
+            q.Parameters.AddWithValue("id", h.Id);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) lines.Add(ReadLine(r));
+            rows.Add(h with { Lines = lines });
+        }
+        return rows;
+    }
+
+    /// <summary>The latest inventory accounting version as the effect-time judge needs it (S4d-4): whether any version exists and its issue counter account. The same read as the S4a COGS equality check. Read only, inside the caller's transaction.</summary>
+    internal static async Task<InventoryIssueCounterState> ReadIssueCounterAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken ct)
+    {
+        await using var iq = new NpgsqlCommand($"SELECT i.{IV.IssueCounterAccountId} FROM {IV.Table} i ORDER BY i.{IV.VersionNo} DESC LIMIT 1", connection, transaction);
+        await using var ir = await iq.ExecuteReaderAsync(ct);
+        return await ir.ReadAsync(ct) ? new InventoryIssueCounterState(true, ir.IsDBNull(0) ? null : ir.GetGuid(0)) : new InventoryIssueCounterState(false, null);
+    }
+
     /// <summary>The approved versions, newest first (the first is the effective one; none means: not configured, nothing is guessed).</summary>
     public async Task<IReadOnlyList<MappingVersionView>> ListVersionsAsync(Guid companyId, CancellationToken ct = default)
     {

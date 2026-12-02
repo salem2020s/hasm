@@ -1,3 +1,5 @@
+using Hasm.Infrastructure.CommercialAccounting;
+
 namespace Hasm.Infrastructure.Commercial;
 
 /// <summary>
@@ -30,6 +32,28 @@ public static class CommercialComposition
         foreach (var effectType in effects.PhysicalTypes)
             if (!types.Types.Contains(effectType)) problems.Add($"effect_for_unregistered_type:{effectType}");
         return problems;
+    }
+
+    /// <summary>
+    /// The composition problems when an ACCOUNTING effect registry is supplied (Phase 3.13 S4d-4): the physical problems above, plus <c>accounting_effect_for_unregistered_type</c> and <c>accounting_effect_for_role_0_type</c> (an accounting effect needs a type that declares an executing or return role; a role-0 type
+    /// never posts). A null registry adds nothing (the physical-only composition). The rule that an accounting effect also needs a physical effect for its type belongs to the activation slice S4d-8 (plan section 3), not to this one.
+    /// </summary>
+    public static IReadOnlyList<string> Validate(ICommercialDocumentTypeRegistry types, ICommercialPhysicalEffectRegistry effects, ICommercialAccountingEffectRegistry? accounting)
+    {
+        var problems = Validate(types, effects).ToList();
+        if (accounting is null) return problems;
+        foreach (var accountingType in accounting.AccountingTypes)
+        {
+            if (!types.Types.Contains(accountingType)) problems.Add($"accounting_effect_for_unregistered_type:{accountingType}");
+            else if (types.RoleOf(accountingType) == PhysicalRole.None) problems.Add($"accounting_effect_for_role_0_type:{accountingType}");
+        }
+        return problems;
+    }
+
+    public static void AssertValid(ICommercialDocumentTypeRegistry types, ICommercialPhysicalEffectRegistry effects, ICommercialAccountingEffectRegistry? accounting)
+    {
+        var problems = Validate(types, effects, accounting);
+        if (problems.Count > 0) throw new CommercialCompositionException(problems);
     }
 
     /// <summary>Throws <see cref="CommercialCompositionException"/> with every problem when the composition is inconsistent.</summary>

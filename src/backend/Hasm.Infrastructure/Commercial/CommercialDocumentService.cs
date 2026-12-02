@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Audit;
+using Hasm.Infrastructure.CommercialAccounting;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Ledger;
@@ -24,6 +25,7 @@ using LS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialLineSourc
 using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentApproval;
 using CDS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentSnapshot;
 using Role = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentRole;
+using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 
 namespace Hasm.Infrastructure.Commercial;
 
@@ -33,7 +35,7 @@ namespace Hasm.Infrastructure.Commercial;
 /// Nothing is ever removed (a draft's lines are replaced only while it is a draft, by PostgreSQL's guard). Creation is idempotent per (document type, creator, key); a key reused with another payload is refused.
 /// S1a carries no price, tax, cost, approval, numbering, stock or ledger effect (docs/PHASE-3.13.md).
 /// </summary>
-public sealed partial class CommercialDocumentService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock, ICommercialDocumentTypeRegistry types, PricingConfigService pricing, TaxConfigService taxes, ICommercialPhysicalEffectRegistry? physical = null)
+public sealed partial class CommercialDocumentService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock, ICommercialDocumentTypeRegistry types, PricingConfigService pricing, TaxConfigService taxes, ICommercialPhysicalEffectRegistry? physical = null, ICommercialAccountingEffectRegistry? accounting = null)
 {
     private sealed class Abort(ConfigStatus status, string code, IReadOnlyList<FieldError>? fields = null, long? currentRevision = null) : Exception(code)
     {
@@ -438,7 +440,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
 
     // ================================================================================================================ the server-produced quote (price, tax, rate)
 
-    private sealed record DocumentQuote(IReadOnlyList<(string Json, string Hash, decimal Net)> Lines, string TaxJson, string TaxHash, decimal Rate, string RateRef, decimal TotalNet, decimal TotalTax, decimal TotalGross, string Fingerprint);
+    private sealed record DocumentQuote(IReadOnlyList<(string Json, string Hash, decimal Net)> Lines, string TaxJson, string TaxHash, decimal Rate, string RateRef, decimal TotalNet, decimal TotalTax, decimal TotalGross, string Fingerprint, IReadOnlyList<PricingResult> Pricing, TaxSnapshot Tax);
 
     /// <summary>
     /// Prices and taxes the whole document THROUGH THE SERVER PATH, inside the caller's transaction: every line through the pricing quote (the item group and the customer group come from stored data), the taxes through the
@@ -450,6 +452,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         var (rate, rateRef) = await ResolveRateAsync(work, doc.Currency, doc.DocumentDate, ct);
         var lines = new List<(string, string, decimal)>();
         var taxLines = new List<TaxLineInput>();
+        var pricingResults = new List<PricingResult>();   // S4d-4: the typed results the accounting effect consumes (sale path only; empty for a purchase type)
         TaxPolicy? policy = null;
         // Phase 3.15 S2: a purchase type is priced from its sealed ENTERED prices (never the customer price list) and taxed with the purchase operation key; every other type takes the unchanged sale path below.
         IReadOnlyList<PurchaseSealedLine>? purchase = null;
@@ -478,6 +481,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
             if (!tax.IsOk) throw Invalid($"lines[{n}]", tax.Code ?? "tax_failed");
             policy ??= tax.Value!.Policy;
             lines.Add((System.Text.Json.JsonSerializer.Serialize(snapshot), snapshot.ContentHash, snapshot.Result.LineNet));
+            pricingResults.Add(snapshot.Result);
             taxLines.Add(new TaxLineInput(n + 1, line.Quantity, snapshot.Result.NetUnitPrice, 0m, false, tax.Value!.Components));
         }
         if (policy is null) throw Invalid("lines", "lines_required");
@@ -486,7 +490,7 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         catch (TaxException ex) { throw Invalid("lines", ex.Code); }
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("|", lines.Select(l => l.Item2)) + "|" + taxSnapshot.ContentHash + "|" + rate.ToString("0.############", CultureInfo.InvariantCulture) + "|" + doc.Currency + SourcesCanonical(ToTargets(doc.Lines))))).ToLowerInvariant();   // the sources are part of the fingerprint (empty text without sources: unchanged for every existing document)
         var total = taxSnapshot.Result;
-        return new DocumentQuote(lines, System.Text.Json.JsonSerializer.Serialize(taxSnapshot), taxSnapshot.ContentHash, rate, rateRef, total.TotalNet, total.TotalTax, total.TotalGross, fingerprint);
+        return new DocumentQuote(lines, System.Text.Json.JsonSerializer.Serialize(taxSnapshot), taxSnapshot.ContentHash, rate, rateRef, total.TotalNet, total.TotalTax, total.TotalGross, fingerprint, pricingResults, taxSnapshot);
     }
 
     private static async Task<(decimal Rate, string Ref)> ResolveRateAsync(CompanyAuditedWork work, string currency, DateOnly date, CancellationToken ct)
@@ -610,6 +614,15 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
                 var applied = await effect.ApplyAsync(work, cur, actor, ct);
                 if (!applied.IsOk) throw new Abort(applied.Code == "stock_authority_missing" ? ConfigStatus.Forbidden : ConfigStatus.Conflict, applied.Code ?? "physical_effect_refused");
             }
+            // 3.13-S4d-4, the ONE call site of the accounting seam: AFTER the physical effect (when there is one), in THIS transaction, only for a type registered WITH an accounting effect (production registers none until S4d-8, so this line is never reached there; the call is keyed on the
+            // registration, not on a physical event occurring). A refusal, an inconsistency (a journal already under the event key of a document being approved) or an exception aborts the WHOLE approval: no approval, number, stock, cost, journal or audit event survives. A Pending outcome
+            // writes nothing and does NOT abort (S4b keeps reporting the document pending).
+            if (accounting?.EffectOf(cur.DocType) is { } accountingEffect)
+            {
+                var booked = await accountingEffect.ApplyAsync(work, cur with { Status = CommercialStatus.Approved, OfficialNumber = number, ApprovedBy = actor }, new SealedAccountingQuote(quote.Pricing, quote.Tax, quote.RateRef == "base"), actor, ct);
+                if (booked.IsRefused) throw new Abort(ConfigStatus.Conflict, booked.Code ?? CommercialAccountingEffectCodes.EffectInconsistent);
+                if (booked.Replayed) throw new Abort(ConfigStatus.Conflict, CommercialAccountingEffectCodes.EffectInconsistent);   // a document is approved once: a journal already under its key is never taken as ours
+            }
         }, ct, work => LockBranchFirstAsync(work, id, ct));
 
     /// <summary>
@@ -654,5 +667,14 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
     }
 
     /// <summary>Whether a physical (stock) or accounting effect exists for the document. Slice S1b has none; the physical and accounting tracks (S3, S4) replace this with their facts, so a cancel can never undo an effect.</summary>
-    private static Task<bool> HasEffectsAsync(CompanyAuditedWork work, CommercialDocumentView cur, CancellationToken ct) => PhysicalEventReader.HasEventAsync(work, cur.Id, ct);   // S3h: true when a physical event exists (service mirror of the 0044 guard)
+    private static async Task<bool> HasEffectsAsync(CompanyAuditedWork work, CommercialDocumentView cur, CancellationToken ct) =>
+        await PhysicalEventReader.HasEventAsync(work, cur.Id, ct)   // S3h: true when a physical event exists (service mirror of the 0044 guard)
+        || await HasAccountingJournalAsync(work, cur.Id, ct);       // S4d-4: or a journal exists under the accounting event key (any state but Cancelled, which frees the key; a Reversed one keeps it, D-327). SERVICE check only (plan risk 9): sufficient while every accounting effect has a physical event; S4d-6 adds the database guard
+
+    private static async Task<bool> HasAccountingJournalAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct)
+    {
+        await using var q = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {JE.Table} WHERE {JE.SourceKey} = @k AND {JE.Status} <> 6)", work.Connection, work.Transaction);
+        q.Parameters.AddWithValue("k", CommercialAccountingEventKey.Of(documentId, CommercialAccountingEventKey.Revenue));
+        return (bool)(await q.ExecuteScalarAsync(ct))!;
+    }
 }

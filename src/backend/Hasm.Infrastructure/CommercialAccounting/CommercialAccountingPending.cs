@@ -117,6 +117,23 @@ FROM (
         return [.. CommercialAccountingPendingReasons.All.Select(reason => byReason.TryGetValue(reason, out var v) ? new ReconciliationFinding(reason, v.Count, v.Sample) : new ReconciliationFinding(reason, 0, []))];
     }
 
+    /// <summary>
+    /// The executing, non-purchase registry types that have NO line in the EFFECTIVE approved mapping version (the highest version, as <see cref="Derived"/> reads it; no approved version at all means every type is missing). D-331 L1 hardening (S4d-4): the AG-5 evidence provider
+    /// requires an approved mapping for every executing type, so a clean commercial section is never evidence when a type has nothing to be judged against. Ordered, read only, the caller owns the transaction.
+    /// </summary>
+    internal static async Task<IReadOnlyList<string>> TypesWithoutEffectiveLineAsync(NpgsqlConnection conn, NpgsqlTransaction tx, ICommercialDocumentTypeRegistry types, CancellationToken ct)
+    {
+        var t = TypesOf(types);
+        string[] all = [.. t.Role1, .. t.Role2];
+        if (all.Length == 0) return [];
+        await using var q = new NpgsqlCommand($"SELECT x.t FROM unnest(@all) AS x(t) WHERE NOT EXISTS (SELECT 1 FROM {VL.Table} l WHERE l.{VL.VersionId} = (SELECT v.{Ver.Id} FROM {Ver.Table} v ORDER BY v.{Ver.Version} DESC LIMIT 1) AND l.{VL.DocType} = x.t) ORDER BY x.t COLLATE \"C\"", conn, tx);
+        q.Parameters.Add(new NpgsqlParameter("all", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Text) { Value = all });
+        var missing = new List<string>();
+        await using var r = await q.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) missing.Add(r.GetString(0));
+        return missing;
+    }
+
     /// <summary>Whether any derived pending item has a document date inside the period (the close probe).</summary>
     internal static async Task<bool> HasPendingAsync(NpgsqlConnection conn, NpgsqlTransaction tx, ICommercialDocumentTypeRegistry types, DateOnly start, DateOnly end, CancellationToken ct)
     {

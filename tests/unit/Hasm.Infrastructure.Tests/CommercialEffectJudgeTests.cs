@@ -10,12 +10,14 @@ namespace Hasm.Infrastructure.Tests;
 /// </summary>
 public class CommercialEffectJudgeTests
 {
-    private const string Tim = "cogs_revenue_timing_unproven", Unr = "accounting_trigger_unresolved", Cfg = "accounting_configuration_missing", RM = "accounting_carrier_role_mode_unsupported", TX = "accounting_tax_carrier_unresolved", Dis = "accounting_delivery_revenue_disabled", Inv = "accounting_carrier_input_invalid";
+    private const string Tim = "cogs_revenue_timing_unproven", Unr = "accounting_trigger_unresolved", Cfg = "accounting_configuration_missing", RM = "accounting_carrier_role_mode_unsupported", TX = "accounting_tax_carrier_unresolved", Dis = "accounting_delivery_revenue_disabled", DiscMissing = "accounting_discount_account_missing", Inv = "accounting_carrier_input_invalid";
     private static readonly Guid Cogs = Guid.Parse("00000000-0000-0000-0000-0000000000c1"), Other = Guid.Parse("00000000-0000-0000-0000-0000000000c2"), TaxA = Guid.Parse("00000000-0000-0000-0000-0000000000a1"), TaxB = Guid.Parse("00000000-0000-0000-0000-0000000000a2");
     private static readonly InventoryIssueCounterState Counter = new(true, Cogs);
     private static readonly TaxRecognitionSnapshot Untaxed = new(TaxRecognitionOperation.SalesOutput, true, [new(1, false, [])]);
     private static TaxRecognitionSnapshot Standard(params (Guid id, string code)[] t) => new(TaxRecognitionOperation.SalesOutput, true, [new(1, false, t.Select(x => new TaxRecognitionComponent(x.id, x.code, TaxTreatment.Standard, 10m, 5m, false)).ToList())]);
     private static MappingLineView Line(int rev, int tax, Guid? cogs = null) => new("sales_invoice", rev, tax, 2, Guid.NewGuid(), Guid.NewGuid(), rev == 2 ? Guid.NewGuid() : null, null, tax > 0 ? Guid.NewGuid() : null, cogs);
+    /// <summary>A GROSS-presentation line (presentation 1), with or without its discount account (plan Q6).</summary>
+    private static MappingLineView GrossLine(int rev, int tax, Guid? discountAccount, Guid? cogs = null) => Line(rev, tax, cogs) with { DiscountPresentation = 1, DiscountAccountId = discountAccount };
     private static EffectJudgment Run(char r, char m, int t, int? p, int x = 0, Guid? cogs = null, InventoryIssueCounterState? counter = null, TaxRecognitionSnapshot? snap = null, TaxTriggerConfirmation? conf = null) =>
         CommercialEffectJudge.Judge(new EffectJudgeInput(r == 'I' ? CarrierDocumentRole.Invoice : CarrierDocumentRole.Delivery, m == 'd' ? CarrierFlowMode.Direct : CarrierFlowMode.Separate,
             Line(t, x, cogs), p is null ? null : Line(p.Value, x), counter ?? Counter, snap ?? Untaxed, null, conf));
@@ -185,16 +187,17 @@ public class CommercialEffectJudgeTests
         var lines = new List<MappingLineView?> { null };
         foreach (var rv in new[] { 1, 2 }) foreach (var tx in new[] { 0, 1, 2 }) foreach (var c in new Guid?[] { null, Cogs, Other }) lines.Add(Line(rv, tx, c));
         lines.Add(Line(3, 0)); lines.Add(Line(1, 3));   // malformed lines
+        lines.Add(GrossLine(1, 0, null)); lines.Add(GrossLine(1, 0, Guid.NewGuid())); lines.Add(GrossLine(2, 0, null));   // gross presentation without and with its discount account (plan Q6)
         var compound = new TaxRecognitionSnapshot(TaxRecognitionOperation.SalesOutput, true, [new(1, false, [new(TaxA, "VAT", TaxTreatment.Standard, 10m, 5m, true)])]);
         var snaps = new TaxRecognitionSnapshot?[] { null, Untaxed, Standard((TaxA, "VAT")), Standard((TaxA, "VAT"), (TaxB, "LUX")), compound };
         var confs = new TaxTriggerConfirmation?[] { null, TaxTriggerConfirmation.NotConfirmed, new(true, false), new(false, true), new(true, true) };
         var counters = new InventoryIssueCounterState[] { new(false, null), new(true, null), new(true, Cogs), new(true, Other) };
         var seenRefusals = new HashSet<string>(); var seenPendings = new HashSet<string>(); var oks = 0; var n = 0;
         foreach (var role in new[] { CarrierDocumentRole.Invoice, CarrierDocumentRole.Delivery }) foreach (var mode in new[] { CarrierFlowMode.Direct, CarrierFlowMode.Separate })
-            foreach (var li in lines) foreach (var lp in lines) foreach (var s in snaps) foreach (var cf in confs) foreach (var ct in counters)
+            foreach (var li in lines) foreach (var lp in lines) foreach (var s in snaps) foreach (var cf in confs) foreach (var ct in counters) foreach (var disc in new[] { false, true })
             {
                 n++;
-                var j = CommercialEffectJudge.Judge(new EffectJudgeInput(role, mode, li, lp, ct, s, null, cf));
+                var j = CommercialEffectJudge.Judge(new EffectJudgeInput(role, mode, li, lp, ct, s, null, cf, disc));
                 switch (j.Kind)
                 {
                     case EffectJudgmentKind.Ok:
@@ -207,12 +210,20 @@ public class CommercialEffectJudgeTests
                         Assert.Equal(CarrierDocumentRole.Invoice, role); Assert.Equal(CarrierFlowMode.Direct, mode);   // the only Ok shape: a direct-mode invoice on trigger 1
                         Assert.Equal(CarrierKind.ThisDocument, j.Carrier!.Revenue.Kind); Assert.Equal(1, li.RevenueTrigger);
                         Assert.Equal(CarrierKind.NoEvent, j.Carrier.Tax.Kind);
+                        Assert.False(disc && li.DiscountPresentation == 1 && li.DiscountAccountId is null);   // plan Q6: a discount with a gross mapping lacking its account is never Ok
                         break;
                     case EffectJudgmentKind.Pending: Assert.Contains(j.Reason!, CommercialEffectReasons.Pendings); seenPendings.Add(j.Reason!); break;
                     case EffectJudgmentKind.Refused: Assert.Contains(j.Reason!, CommercialEffectReasons.Refusals); seenRefusals.Add(j.Reason!); break;
                     default: Assert.Fail("kind"); break;
                 }
                 // the timing refusal only ever comes from a separate-mode invoice
+                // the Q6 refusal comes only from a direct-mode invoice carrying revenue, with a discount, on a gross mapping without a discount account; and every such document is refused (never pending, never Ok)
+                if (j.Reason == DiscMissing) { Assert.Equal(CarrierDocumentRole.Invoice, role); Assert.Equal(CarrierFlowMode.Direct, mode); Assert.True(disc); Assert.Equal(1, li!.RevenueTrigger); Assert.Equal((1, (Guid?)null), (li.DiscountPresentation, li.DiscountAccountId)); }
+                if (disc && role == CarrierDocumentRole.Invoice && mode == CarrierFlowMode.Direct && li is { RevenueTrigger: 1, DiscountPresentation: 1, DiscountAccountId: null } && j.Reason != Inv)
+                {
+                    var cogsRefusal = li.CogsAccountId is not null && !(ct.VersionExists && ct.IssueCounterAccountId == li.CogsAccountId);
+                    if (!cogsRefusal) Assert.Equal("REF:" + DiscMissing, Show(j));   // refused whatever else is pending (tax, snapshot, confirmation)
+                }
                 if (j.Reason == Tim) { Assert.Equal(CarrierDocumentRole.Invoice, role); Assert.Equal(CarrierFlowMode.Separate, mode); Assert.Equal(1, li!.RevenueTrigger); Assert.Equal(1, lp!.RevenueTrigger); }
             }
         Assert.True(oks > 0); Assert.True(n > 10000);
@@ -224,6 +235,32 @@ public class CommercialEffectJudgeTests
         Assert.Equal(CommercialEffectReasons.Refusals.Count, CommercialEffectReasons.Refusals.Distinct().Count());
         Assert.Equal(CommercialEffectReasons.Pendings.Count, CommercialEffectReasons.Pendings.Distinct().Count());
         Assert.Empty(CommercialEffectReasons.Refusals.Intersect(CommercialEffectReasons.Pendings));
+    }
+
+    [Fact]
+    public void Plan_Q6_a_discount_on_a_gross_mapping_without_its_discount_account_is_refused_only_for_the_posting_shape_and_the_net_presentation_is_untouched()
+    {
+        const string DiscMissing = CommercialEffectReasons.DiscountAccountMissing;
+        EffectJudgment J(MappingLineView? line, bool discount, CarrierDocumentRole role = CarrierDocumentRole.Invoice, CarrierFlowMode mode = CarrierFlowMode.Direct, MappingLineView? paired = null, InventoryIssueCounterState? counter = null) =>
+            CommercialEffectJudge.Judge(new EffectJudgeInput(role, mode, line, paired, counter ?? Counter, Untaxed, null, null, discount));
+        var account = Guid.NewGuid();
+        // hand-written table: (line, document has a discount) -> result for a direct-mode invoice on invoice-based revenue
+        Assert.Equal("REF:" + DiscMissing, Show(J(GrossLine(1, 0, null), true)));         // gross, no account, a discount: refused
+        Assert.Equal("OK", Show(J(GrossLine(1, 0, null), false)));                         // gross, no account, no discount: nothing to post as a discount
+        Assert.Equal("OK", Show(J(GrossLine(1, 0, account), true)));                       // gross with its account: fine
+        Assert.Equal("OK", Show(J(Line(1, 0), true)));                                     // net presentation: allowed whatever the discount
+        // refused beats pending: a refusal wins over a tax pending of the same document, and the earlier refusals keep their precedence
+        Assert.Equal("REF:" + DiscMissing, Show(J(GrossLine(1, 1, null), true)));          // tax trigger 1 (pending otherwise)
+        Assert.Equal("REF:" + Inv, Show(J(GrossLine(1, 0, null), true, paired: Line(3, 0))));                                  // malformed input first
+        Assert.Equal("REF:" + "cogs_clearing_not_supported", Show(J(GrossLine(1, 0, null, Other), true)));                    // COGS equality before Q6
+        // not the posting shape: a delivery, a separate-mode document and a delivery-based line never reach Q6
+        Assert.Equal("PEND:" + RM, Show(J(GrossLine(1, 0, null), true, CarrierDocumentRole.Delivery)));
+        Assert.Equal("PEND:" + Cfg, Show(J(GrossLine(1, 0, null), true, mode: CarrierFlowMode.Separate)));
+        Assert.Equal("PEND:" + Unr, Show(J(GrossLine(2, 0, null), true)));                  // direct invoice on delivery-based revenue: unresolved, not a discount refusal
+        // the timing refusal keeps its place before Q6 for a separate invoice
+        Assert.Equal("REF:" + Tim, Show(J(GrossLine(1, 0, null), true, mode: CarrierFlowMode.Separate, paired: Line(1, 0))));
+        // the code is a refusal with AR and EN texts (parity test above) and is not a pending reason
+        Assert.Contains(DiscMissing, CommercialEffectReasons.Refusals); Assert.DoesNotContain(DiscMissing, CommercialEffectReasons.Pendings);
     }
 
     [Fact]
@@ -266,18 +303,22 @@ public class CommercialEffectJudgeTests
         Assert.Equal("cogs_issue_counter_unknown", CommercialEffectReasons.CogsIssueCounterUnknown);
         Assert.Equal("cogs_clearing_not_supported", CommercialEffectReasons.CogsClearingNotSupported);
         // INERT: no production source other than the judge refers to it, except the S4a service, which uses only the shared equality
+        // S4d-4: the registered seam implementation (CommercialRevenueAccountingEffect) is the ONE additional referrer, and it is the only one
+        var referrers = new List<string>();
         foreach (var f in all.Where(f => !IsJudge(f)))
         {
             var text = File.ReadAllText(f);
+            if (Rel(f) == "Hasm.Infrastructure/CommercialAccounting/CommercialRevenueAccountingEffect.cs") { referrers.Add(Rel(f)); continue; }
             foreach (var sym in new[] { "CommercialEffectJudge.Judge(", "CommercialEffectJudge.EffectiveLine", "EffectJudgeInput", "EffectJudgment" })
                 Assert.False(text.Contains(sym, StringComparison.Ordinal), $"{f} refers to {sym}");
             if (!IsService(f)) Assert.DoesNotContain("CommercialEffectJudge", text);
         }
+        Assert.Equal(["Hasm.Infrastructure/CommercialAccounting/CommercialRevenueAccountingEffect.cs"], referrers);
         var svc = File.ReadAllText(Path.Combine(dir.FullName, "src", "backend", "Hasm.Infrastructure", "CommercialAccounting", "CommercialAccountingService.cs"));
         Assert.Equal(1, svc.Split("CommercialEffectJudge").Length - 1);   // the identifier occurs exactly once in the service ...
         Assert.Equal(1, svc.Split("CommercialEffectJudge.JudgeCogsEquality(").Length - 1);   // ... and that occurrence is the shared equality call
         Assert.Contains("CommercialEffectJudge.JudgeCogsEquality(", svc);
-        // no approval or document service refers to the judge, the seam does not exist yet
+        // no approval or document service refers to the judge (the seam implementation does, through the registered ICommercialAccountingEffect only)
         Assert.DoesNotContain(all, f => f.Contains("CommercialDocumentService", StringComparison.Ordinal) && File.ReadAllText(f).Contains("CommercialEffect", StringComparison.Ordinal));
         var own = File.ReadAllText(Path.Combine(dir.FullName, "src", "backend", "Hasm.Infrastructure", "CommercialAccounting", "CommercialEffectJudge.cs"));
         foreach (var banned in new[] { "System.IO", "DateTime", "Npgsql", "SELECT ", "INSERT ", "UPDATE ", "DELETE ", "Random", "async " }) Assert.DoesNotContain(banned, own);
