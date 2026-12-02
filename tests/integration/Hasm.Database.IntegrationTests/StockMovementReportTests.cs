@@ -80,6 +80,25 @@ public class StockMovementReportTests : StockBalanceTestBase
     }
 
     [PostgresFact]
+    public async Task Subtotals_and_the_grand_total_are_unit_aware_a_quantity_subtotal_has_a_unit_only_when_every_contributing_item_shares_it()
+    {
+        await PrepareBalances();
+        Ok(await Post(await Approved(Receipt(W1, "2026-03-10", L(Fifo, Pcs, 10), L(Fifo2, Pcs, 2), L(Avg, Pcs, 4), L(KgAvg, Kg, 3))), Amounts(100m, 20m, 40m, 30m)));
+        var all = new[] { W1.Id, W2.Id };
+        var page = Ok(await BalMgmt.MovementAsync(Admin.Id, Company.Id, M(all, "2026-03-01", "2026-03-31")));
+        Assert.Equal("PCS", page.Groups.Single(g => g.Code == "FIFOG").UnitCode);                    // Pcs only
+        Assert.Null(page.Groups.Single(g => g.Code == "AVGG").UnitCode);                            // Pcs + Kg: the summed quantity has no unit; its value is still the sum
+        Assert.Equal(70m, page.Groups.Single(g => g.Code == "AVGG").Totals.ClosingValue);
+        Assert.Null(page.TotalsUnitCode);                                                           // the grand total mixes units
+        // narrowing the filter to one unit makes the grand total unit-aware again; a different unit likewise
+        Assert.Equal("PCS", Ok(await BalMgmt.MovementAsync(Admin.Id, Company.Id, M(all, "2026-03-01", "2026-03-31", item: Fifo.Id))).TotalsUnitCode);
+        Assert.Equal("KG", Ok(await BalMgmt.MovementAsync(Admin.Id, Company.Id, M(all, "2026-03-01", "2026-03-31", item: KgAvg.Id))).TotalsUnitCode);
+        // no rows, no unit; paging never changes it
+        Assert.Null(Ok(await BalMgmt.MovementAsync(Admin.Id, Company.Id, M(all, "2026-01-01", "2026-01-31"))).TotalsUnitCode);
+        Assert.Equal(page.Groups, Ok(await BalMgmt.MovementAsync(Admin.Id, Company.Id, M(all, "2026-03-01", "2026-03-31", offset: 1, limit: 1))).Groups);
+    }
+
+    [PostgresFact]
     public async Task Authorization_is_applied_inside_the_query_so_an_unauthorized_warehouse_contributes_to_no_row_subtotal_or_total_and_reading_changes_nothing()
     {
         await PrepareBalances();
