@@ -514,12 +514,14 @@ public class CommercialRevenuePlannerTests
         var src = Directory.GetFiles(Path.Combine(dir!.FullName, "src", "backend"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}")).ToList();
         var own = src.Single(f => f.EndsWith("CommercialRevenuePlanner.cs", StringComparison.Ordinal));
-        foreach (var f in src.Where(f => f != own))
+        // S4d-4: the registered seam implementation (CommercialRevenueAccountingEffect) is the ONE referrer, and it is the only one
+        foreach (var f in src.Where(f => f != own && !f.EndsWith("CommercialRevenueAccountingEffect.cs", StringComparison.Ordinal)))
         {
             var text = File.ReadAllText(f);
             Assert.DoesNotContain("CommercialRevenuePlanner", text, StringComparison.Ordinal);
             Assert.DoesNotContain("CommercialRevenueRefusals", text, StringComparison.Ordinal);
         }
+        Assert.Contains("CommercialRevenuePlanner.Plan(", File.ReadAllText(src.Single(f => f.EndsWith("CommercialRevenueAccountingEffect.cs", StringComparison.Ordinal))), StringComparison.Ordinal);
         var mine = File.ReadAllText(own);
         foreach (var banned in new[] { "Npgsql", "NpgsqlConnection", "DateTime", "Guid.NewGuid", "Random", "HttpClient", "File.", "Environment." }) Assert.DoesNotContain(banned, mine, StringComparison.Ordinal);
     }

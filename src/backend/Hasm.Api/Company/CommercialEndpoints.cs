@@ -1,6 +1,7 @@
 using Hasm.Api.Access;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Commercial;
+using Hasm.Infrastructure.CommercialAccounting;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Pricing;
@@ -18,10 +19,12 @@ public static class CommercialSetup
         services.AddSingleton<ICommercialDocumentTypeRegistry>(new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder], null, null, [(PurchaseDocumentTypes.PurchaseOrder, PhysicalRole.None)]));   // 3.13-S3h: role 0 declared explicitly (F-5); no production type may declare another role before D-274 (7) holds
         // 3.13-S3a: the physical track is NOT wired. Production registers no physical effect (no type has one) and the counting hook is the no-op until Phase 4.2 (D-215); the test composition may replace either (the last registration wins).
         services.AddSingleton<ICommercialPhysicalEffectRegistry>(new CommercialPhysicalEffectRegistry([]));
+        // 3.13-S4d-4: the accounting seam exists but PRODUCTION registers NO accounting effect (until S4d-8); the test composition replaces the registry (the last registration wins)
+        services.AddSingleton<ICommercialAccountingEffectRegistry>(new CommercialAccountingEffectRegistry([]));
         services.AddSingleton<IPostedBusinessTransactionCounter>(new NoOpPostedBusinessTransactionCounter());
         // 3.13-S3h (F-5): the host refuses to start when a type declares an executing role without its effect or an effect belongs to a role-0 type (checked against the FINAL registrations, so a replaced test composition is judged too)
-        services.AddHostedService(sp => new CommercialCompositionCheck(sp.GetRequiredService<ICommercialDocumentTypeRegistry>(), sp.GetRequiredService<ICommercialPhysicalEffectRegistry>()));
-        services.AddSingleton(sp => new CommercialDocumentService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ICommercialDocumentTypeRegistry>(), sp.GetRequiredService<PricingConfigService>(), sp.GetRequiredService<TaxConfigService>(), sp.GetRequiredService<ICommercialPhysicalEffectRegistry>()));
+        services.AddHostedService(sp => new CommercialCompositionCheck(sp.GetRequiredService<ICommercialDocumentTypeRegistry>(), sp.GetRequiredService<ICommercialPhysicalEffectRegistry>(), sp.GetRequiredService<ICommercialAccountingEffectRegistry>()));
+        services.AddSingleton(sp => new CommercialDocumentService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ICommercialDocumentTypeRegistry>(), sp.GetRequiredService<PricingConfigService>(), sp.GetRequiredService<TaxConfigService>(), sp.GetRequiredService<ICommercialPhysicalEffectRegistry>(), sp.GetRequiredService<ICommercialAccountingEffectRegistry>()));
         services.AddSingleton(sp => new CommercialDocumentManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<CommercialDocumentService>()));
         services.AddSingleton(sp => new DocumentLinkService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ICommercialDocumentTypeRegistry>()));
         services.AddSingleton(sp => new DocumentLinkManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<DocumentLinkService>(), sp.GetRequiredService<CommercialDocumentService>()));
@@ -30,9 +33,9 @@ public static class CommercialSetup
 }
 
 /// <summary>Start-up validation of the commercial registries (D-272 F-5): throws <see cref="CommercialCompositionException"/> before the host serves a request.</summary>
-public sealed class CommercialCompositionCheck(ICommercialDocumentTypeRegistry types, ICommercialPhysicalEffectRegistry effects) : Microsoft.Extensions.Hosting.IHostedService
+public sealed class CommercialCompositionCheck(ICommercialDocumentTypeRegistry types, ICommercialPhysicalEffectRegistry effects, ICommercialAccountingEffectRegistry? accounting = null) : Microsoft.Extensions.Hosting.IHostedService
 {
-    public Task StartAsync(CancellationToken cancellationToken) { CommercialComposition.AssertValid(types, effects); return Task.CompletedTask; }
+    public Task StartAsync(CancellationToken cancellationToken) { CommercialComposition.AssertValid(types, effects, accounting); return Task.CompletedTask; }
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
 

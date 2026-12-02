@@ -277,7 +277,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2230 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (2256 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -493,6 +493,8 @@ jobs:
                 "CommercialReconciliationTests": 4,
                 # Phase 3.13 slice S4b (D-327; no migration): the DERIVED pending state of the commercial accounting track (reasons, latest version, triggers, journal states, periods) with tampering restored, and the pending close probe by document date
                 "CommercialAccountingPendingTests": 3,
+                # Phase 3.13 slice S4d-4 (D-348; no migration, TEST composition only): the accounting seam in the approval transaction: one Draft revenue journal per direct invoice under commdoc:<id>:accounting:revenue on the document date, the judge at effect time (timing refusal, stale COGS equality, Pending outcomes that do not abort), the key rules, and a forced failure at every step of the approval
+                "CommercialRevenueEffectTests": 14, "CommercialRevenueEffectAtomicityTests": 11,
                 # P1 backend (system migration 0043, D-297): per-user preferences, /api/v1/me/preferences: isolation between users, key registry and validation, company access, revisions, persistence, row cap, table guards, the real API (bearer and cookie) and the real restricted runtime role
                 "UserPreferenceTests": 12, "UserPreferenceApiTests": 6, "UserPreferenceRuntimeRoleTests": 2,
                 # W2-S8 (system migration 0044, D-296 P2, D-306): private personal notes, /api/v1/me/notes: privacy between users (also from an administrator), company scope and membership, revisions, text validation, the exact per-user cap, table guards, the real API (bearer and cookie) and the real restricted runtime role
@@ -500,7 +502,7 @@ jobs:
                 # Owner decision D-296 P3 (company migration 0047): minimum stock level per item and warehouse, low-stock list, API (backend slice)
                 "MinStockTests": 9, "MinStockDatabaseTests": 2, "MinStockApiTests": 1, "MinStockReportParityTests": 2,
                 # Phase 3.13 G7 sub-slice 1 (D-317; company migration 0048): the company mode policy per business flow (anchor, type flow, draft, append-only policy, guards G7a and G7b, the single lock entry), the API and its constraint-matrix probe; INERT (no document type has a flow)
-                "FlowModeSchemaTests": 6, "FlowModeLifecycleTests": 3, "FlowModeEnforcementTests": 6, "FlowModeLockTests": 3, "FlowModeConcurrencyTests": 3, "FlowModeApiTests": 1, "FlowModeEvidenceTests": 3, "CommercialAccountingServiceTests": 11, "CommercialAccountingSchemaTests": 8, "CommercialAccountingApiTests": 1, "EndpointConstraintMatrixPart2FlowModeTests": 1, "EndpointConstraintMatrixPart2CommercialAccountingTests": 1,
+                "FlowModeSchemaTests": 6, "FlowModeLifecycleTests": 3, "FlowModeEnforcementTests": 6, "FlowModeLockTests": 3, "FlowModeConcurrencyTests": 3, "FlowModeApiTests": 1, "FlowModeEvidenceTests": 4, "CommercialAccountingServiceTests": 11, "CommercialAccountingSchemaTests": 8, "CommercialAccountingApiTests": 1, "EndpointConstraintMatrixPart2FlowModeTests": 1, "EndpointConstraintMatrixPart2CommercialAccountingTests": 1,
                 # Phase 3.8D executor slice E1b: the derived epoch content against the real engine (8 scenarios), the T2 column-pin test 4c (one PostgreSQL test and one pure test)
                 "EpochContentEngineOracleTests": 8, "EpochTextColumnPinTests": 2,
                 # Phase 3.13 S3h sub-slice 5 (D-312; no migration): the inventory-account part of the pre-lock phase with its deadlock test, and the property test with the short close and public link steps (own class, runs in parallel with the standard profile)

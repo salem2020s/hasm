@@ -1,0 +1,7 @@
+# PR 396 review 3
+- Head reviewed: 299ae06e7d55c61c7ddb73a36fa5373ced486e84 (review 2 was 8edcbb8c). Same reviewer session (Opus family); full diff (21 files) + delta (7 files).
+- Checks: PG (isolated 5433, Release build of the DB integration test project only) 29/29; 132 unit tests; mutations m1, m3, m7, m12, m13, m14, m15 killed; m8 survives every PG test but is now an equivalent mutant for valid documents (killed by the unit source scan); m13b (per-line net `>=`) survives (L7); planner reachability analysis: no other planner exception is reachable by a valid document; registry 2256 = sum of 378 entries; check-qa/check-docs pass; no protected files, no migration.
+- Not run by reviewer: full unit and PG suites; PurchaseOrderProductionGateTests at this head (disk; production composition unchanged since 6b03ce2 where it passed 3/3); frontend vitest/typecheck/build/Tauri.
+- M3 and L5 RESOLVED (accounting_amount_out_of_range is a seam code, refused at the call site, AR/EN texts, PG rollback test). Note: it is deliberately not in CommercialEffectReasons.Refusals (judge codes only).
+- New Lows: L6 stale comment (fixed by the lead in the final commit); L7 per-line `>=` boundary not pinned by a single-line exactly-10^15 case — follow-up; L8 outcome depends on line order (first failing line: non-whole minor units → Pending vs bound → Refused; both fail closed, nothing posted) — accepted, follow-up for S4d-8.
+- Verdict: APPROVE. No Critical/High/Medium open. Not verified by reviewer: hosted CI exact head (lead gate).

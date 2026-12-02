@@ -1,5 +1,6 @@
 using Hasm.Api.Company;
 using Hasm.Infrastructure.Commercial;
+using Hasm.Infrastructure.CommercialAccounting;
 using Hasm.Infrastructure.Ledger;
 using Hasm.Infrastructure.Purchasing;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -37,6 +38,23 @@ public class PurchaseOrderProductionGateTests(WebApplicationFactory<Program> fac
         var hosted = Assert.Single(services, d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) && d.ImplementationFactory is not null);   // the F-5 start-up check
         using var provider = services.BuildServiceProvider();
         Assert.IsType<CommercialCompositionCheck>(hosted.ImplementationFactory!(provider));
+    }
+
+    [Fact]
+    public void Production_registers_NO_accounting_effect_until_S4d_8_and_the_start_up_check_judges_the_accounting_registry_too()
+    {
+        // Phase 3.13 S4d-4: the accounting seam exists in the code, the production composition registers none (the effect is registered by test compositions only)
+        var accounting = factory.Services.GetRequiredService<ICommercialAccountingEffectRegistry>();
+        Assert.Empty(accounting.AccountingTypes);
+        var effective = factory.Services.GetRequiredService<ICommercialDocumentTypeRegistry>();
+        Assert.All(effective.Types, t => { Assert.False(accounting.HasAccountingEffect(t)); Assert.Null(accounting.EffectOf(t)); });
+        var services = new ServiceCollection().AddHasmCommercial();
+        var own = Assert.IsAssignableFrom<ICommercialAccountingEffectRegistry>(Assert.Single(services, d => d.ServiceType == typeof(ICommercialAccountingEffectRegistry)).ImplementationInstance);
+        Assert.Empty(own.AccountingTypes);
+        Assert.Empty(services.Where(d => d.ServiceType == typeof(ICommercialAccountingEffect)));           // no effect is registered as a service either
+        Assert.Empty(CommercialComposition.Validate(effective, factory.Services.GetRequiredService<ICommercialPhysicalEffectRegistry>(), accounting));
+        // the registry reaches the document service: an approval resolves its (empty) registry from the composition, never a hidden default
+        Assert.Contains(services, d => d.ServiceType == typeof(CommercialDocumentService) && d.ImplementationFactory is not null);
     }
 
     [Fact]
