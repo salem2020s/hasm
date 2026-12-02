@@ -126,12 +126,12 @@ export function CostCentersPage() {
       {editor && <Form key={`${editor.mode}-${"item" in editor ? editor.item.id : "new"}`} editor={editor} data={data} branches={branches} reload={load} onDone={() => guard(() => setEditor(null))} />}
       <Card>
         {rows.length === 0 ? <p data-testid="cc-empty">{t("cc.empty")}</p> : (
-          <table className="table" data-testid="cc-table">
+          <div className="table-wrap"><table className="data-table" data-testid="cc-table">
             <thead><tr><th>{t("cc.code")}</th><th>{t("cc.name")}</th><th>{t("cc.kind")}</th><th>{t("common.status")}</th><th>{t("common.actions")}</th></tr></thead>
             <tbody>
               {rows.map(({ c, level }) => (
                 <tr key={c.id} data-testid={`cc-row-${c.code}`}>
-                  <td><bdi dir="ltr" style={{ paddingInlineStart: `${level * 1.25}rem` }}>{c.code}</bdi></td>
+                  <td className="nowrap"><bdi dir="ltr" style={{ paddingInlineStart: `${level * 1.25}rem` }}>{c.code}</bdi></td>
                   <td>{localName(c, locale)}</td>
                   <td>{c.isGroup ? t("cc.group") : t("cc.leaf")}</td>
                   <td>{c.isActive ? t("common.active") : t("common.inactive")}</td>
@@ -147,7 +147,7 @@ export function CostCentersPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Card>
     </>

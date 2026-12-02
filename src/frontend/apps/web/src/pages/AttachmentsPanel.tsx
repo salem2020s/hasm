@@ -64,13 +64,13 @@ export function AttachmentsPanel({ kind, subjectId }: { kind: AttachmentSubjectK
       {runner.conflict && <Banner kind="warning" testId="att-conflict">{t("common.conflict")}</Banner>}
       {runner.notice && <Banner kind="success">{runner.notice}</Banner>}
       {data.items.length === 0 ? <p data-testid="att-empty">{t("att.empty")}</p> : (
-        <table className="table" data-testid="att-table">
+        <div className="table-wrap"><table className="data-table" data-testid="att-table">
           <thead><tr><th>{t("att.name")}</th><th>{t("att.type")}</th><th>{t("att.size")}</th><th>{t("att.added")}</th><th>{t("att.actions")}</th></tr></thead>
           <tbody>
             {data.items.map((a) => (
               <tr key={a.id} data-testid={`att-${a.fileName}`}>
                 <td><bdi>{a.fileName}</bdi>{a.isSensitive && <> <span className="chip chip-off">{t("att.sensitive")}</span></>}</td>
-                <td><bdi dir="ltr">{a.contentType}</bdi></td><td><bdi dir="ltr">{size(a.sizeBytes)}</bdi></td><td><bdi dir="ltr">{a.createdAtUtc.slice(0, 10)}</bdi></td>
+                <td><bdi dir="ltr">{a.contentType}</bdi></td><td className="nowrap"><bdi dir="ltr">{size(a.sizeBytes)}</bdi></td><td className="nowrap"><bdi dir="ltr">{a.createdAtUtc.slice(0, 10)}</bdi></td>
                 <td>
                   <button type="button" className="ghost" disabled={runner.busy} onClick={() => void download(a)}>{t("att.download")}</button>
                   {data.can.delete && <button type="button" className="ghost" disabled={runner.busy} onClick={() => { setRemoving(a); setReason(""); }}>{t("att.remove")}</button>}
@@ -78,7 +78,7 @@ export function AttachmentsPanel({ kind, subjectId }: { kind: AttachmentSubjectK
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       {data.can.upload && (
         <fieldset disabled={runner.busy} data-testid="att-upload">

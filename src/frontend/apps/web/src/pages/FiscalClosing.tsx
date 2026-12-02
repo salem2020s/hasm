@@ -92,10 +92,10 @@ export function FiscalClosingPage() {
   // The server generates and verifies every line; the screen only renders the first LINE_PREVIEW_LIMIT of a very large entry (the count is always shown).
   const lineTable = (lines: ClosingPreview["closingLines"], testId: string) => (
     <>
-      <table className="table" data-testid={testId}>
+      <div className="table-wrap"><table className="data-table" data-testid={testId}>
         <thead><tr><th>{t("fyc.account")}</th><th>{t("fyc.branch")}</th><th>{t("fyc.cost_center")}</th><th>{t("fyc.debit")}</th><th>{t("fyc.credit")}</th></tr></thead>
-        <tbody>{lines.slice(0, LINE_PREVIEW_LIMIT).map((l, i) => <tr key={i}><td>{accountName(l.accountId)}</td><td>{branchName(l.branchId)}</td><td>{ccName(l.costCenterId)}</td><td><bdi dir="ltr">{l.debit}</bdi></td><td><bdi dir="ltr">{l.credit}</bdi></td></tr>)}</tbody>
-      </table>
+        <tbody>{lines.slice(0, LINE_PREVIEW_LIMIT).map((l, i) => <tr key={i}><td>{accountName(l.accountId)}</td><td>{branchName(l.branchId)}</td><td>{ccName(l.costCenterId)}</td><td className="nowrap"><bdi dir="ltr">{l.debit}</bdi></td><td className="nowrap"><bdi dir="ltr">{l.credit}</bdi></td></tr>)}</tbody>
+      </table></div>
       <p className="hint" data-testid={`${testId}-count`}>{lines.length > LINE_PREVIEW_LIMIT ? t("fyc.lines_shown", { shown: String(LINE_PREVIEW_LIMIT), n: String(lines.length) }) : t("fyc.lines_total", { n: String(lines.length) })}</p>
     </>
   );
@@ -115,7 +115,7 @@ export function FiscalClosingPage() {
       {preview && (
         <Card title={t("fyc.preview_title")}>
           <p data-testid="fyc-net">{preview.isProfit ? t("fyc.profit") : preview.netResult === "0.0000" ? t("fyc.no_result") : t("fyc.loss")}: <bdi dir="ltr">{preview.netResult.replace("-", "")}</bdi> {preview.baseCurrency}</p>
-          <table className="table" data-testid="fyc-checks">
+          <div className="table-wrap"><table className="data-table" data-testid="fyc-checks">
             <thead><tr><th>{t("fyc.check")}</th><th>{t("common.status")}</th></tr></thead>
             <tbody>
               {preview.checks.map((c) => (
@@ -125,7 +125,7 @@ export function FiscalClosingPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           {preview.closingLines.length > 0 && <><h3>{t("fyc.closing_lines")}</h3>{lineTable(preview.closingLines, "fyc-closing-lines")}</>}
           {preview.openingLines.length > 0 && <><h3>{t("fyc.opening_lines")}</h3>{lineTable(preview.openingLines, "fyc-opening-lines")}</>}
           <p className="hint">{t("fyc.evidence")}: <bdi dir="ltr" data-testid="fyc-hash">{preview.evidenceHash.slice(0, 16)}</bdi></p>
@@ -139,7 +139,7 @@ export function FiscalClosingPage() {
       )}
       {status && (status.closings.length > 0 || status.carryforwards.length > 0) && (
         <Card title={t("fyc.runs_title")}>
-          <table className="table" data-testid="fyc-runs">
+          <div className="table-wrap"><table className="data-table" data-testid="fyc-runs">
             <thead><tr><th>{t("fyc.version")}</th><th>{t("common.status")}</th><th>{t("fyc.closing_entry")}</th><th>{t("fyc.opening_entry")}</th><th>{t("common.actions")}</th></tr></thead>
             <tbody>
               {status.closings.map((c) => (
@@ -161,7 +161,7 @@ export function FiscalClosingPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Card>
       )}
     </>

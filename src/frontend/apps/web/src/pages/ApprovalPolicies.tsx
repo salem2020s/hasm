@@ -140,7 +140,7 @@ export function ApprovalPoliciesPage() {
       {editor && <Form key={editor.mode === "edit" ? editor.policy.id : "new"} editor={editor} docTypes={data.documentTypes} branches={branches} reload={load} onDone={() => guard(() => setEditor(null))} />}
       <Card>
         {data.policies.length === 0 ? <p data-testid="pol-empty">{t("pol.empty")}</p> : (
-          <table className="table" data-testid="pol-table">
+          <div className="table-wrap"><table className="data-table" data-testid="pol-table">
             <thead><tr><th>{t("cc.name")}</th><th>{t("pol.doc_type")}</th><th>{t("pol.source")}</th><th>{t("pol.branch")}</th><th>{t("pol.min_amount")}</th><th>{t("pol.required")}</th><th>{t("pol.conditions")}</th><th>{t("common.status")}</th><th>{t("common.actions")}</th></tr></thead>
             <tbody>
               {data.policies.map((p) => (
@@ -149,7 +149,7 @@ export function ApprovalPoliciesPage() {
                   <td>{t(`numbering.doc.${p.docType}`)}</td>
                   <td>{t(`pol.source_${p.source}`)}</td>
                   <td>{p.branchId ? localName(branches.find((b) => b.id === p.branchId) ?? { nameAr: null, nameEn: null, code: p.branchId.slice(0, 8) }, locale) : t("pol.all_branches")}</td>
-                  <td><bdi dir="ltr">{p.minAmount}</bdi></td>
+                  <td className="nowrap"><bdi dir="ltr">{p.minAmount}</bdi></td>
                   <td>{p.isStaged ? <span data-testid={`pol-stages-${p.id}`}>{(p.stages ?? []).map((s) => s.required).join(" › ")}</span> : p.requiredApprovals}</td>
                   <td>{[p.journalType && p.journalType !== "any" ? t(`pol.type_${p.journalType}`) : null, p.rateOverride === true ? t("pol.cond_rate_short") : p.rateOverride === false ? t("pol.cond_no_rate_short") : null, p.softClosed === true ? t("pol.cond_soft_short") : p.softClosed === false ? t("pol.cond_no_soft_short") : null, p.closingKind === "closing" || p.closingKind === "opening" ? t(`pol.closing_${p.closingKind}`) : null].filter(Boolean).join(" · ") || "—"}</td>
                   <td>{p.isActive ? t("common.active") : t("common.inactive")}</td>
@@ -162,7 +162,7 @@ export function ApprovalPoliciesPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Card>
     </>

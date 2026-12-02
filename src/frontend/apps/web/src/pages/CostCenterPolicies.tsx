@@ -33,17 +33,17 @@ function RequiredAccounts({ data, accounts, reload }: { data: AccountCostCenterR
       {runner.conflict && <Banner kind="warning" testId="ccp-accounts-conflict">{t("common.conflict")}</Banner>}
       {runner.notice && <Banner kind="success">{runner.notice}</Banner>}
       {data.accounts.length === 0 ? <p data-testid="ccp-accounts-empty">{t("ccp.accounts_empty")}</p> : (
-        <table className="table" data-testid="ccp-accounts-table">
+        <div className="table-wrap"><table className="data-table" data-testid="ccp-accounts-table">
           <thead><tr><th>{t("ccp.account")}</th><th>{t("common.actions")}</th></tr></thead>
           <tbody>
             {data.accounts.map((a) => (
               <tr key={a.accountId} data-testid={`ccp-account-${a.code}`}>
-                <td><bdi dir="ltr">{a.code}</bdi> — {localName(a, locale)}</td>
+                <td><bdi dir="ltr" className="nowrap">{a.code}</bdi> — {localName(a, locale)}</td>
                 <td>{configure && <button type="button" className="ghost" disabled={runner.busy} onClick={() => void runner.run(() => auth.api.setAccountCostCenterRule(a.accountId, false, a.revision), t("ccp.saved"))}>{t("ccp.stop_requiring")}</button>}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       {configure && (
         <div className="field" data-testid="ccp-add-account">

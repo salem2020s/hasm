@@ -107,7 +107,7 @@ export function ImportsPage() {
               )}
             </Field>
             {list.length === 0 ? <p data-testid="imp-none">{t("imp.none")}</p> : (
-              <table className="table" data-testid="imp-list">
+              <div className="table-wrap"><table className="data-table" data-testid="imp-list">
                 <thead><tr><th>{t("imp.col.file")}</th><th>{t("imp.col.adapter")}</th><th>{t("imp.col.status")}</th><th>{t("imp.col.rows")}</th><th>{t("imp.col.created")}</th><th>{t("imp.col.expires")}</th><th /></tr></thead>
                 <tbody>
                   {list.map((b) => {
@@ -118,14 +118,14 @@ export function ImportsPage() {
                         <td>{adapter ? localName(adapter, locale) : b.adapter}</td>
                         <td><Status status={b.status} /></td>
                         <td>{b.rowCount}</td>
-                        <td><bdi dir="ltr">{b.createdAtUtc.slice(0, 10)}</bdi></td>
-                        <td><bdi dir="ltr">{b.expiresAtUtc.slice(0, 10)}</bdi></td>
+                        <td className="nowrap"><bdi dir="ltr">{b.createdAtUtc.slice(0, 10)}</bdi></td>
+                        <td className="nowrap"><bdi dir="ltr">{b.expiresAtUtc.slice(0, 10)}</bdi></td>
                         <td><button type="button" onClick={() => setOpenId(b.id)}>{t("imp.open")}</button></td>
                       </tr>
                     );
                   })}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </Card>
           <SettingsCard />
@@ -382,7 +382,7 @@ function MappingCard({ batch, act }: { batch: ImportBatch; act: Act }) {
   const suggest = async () => { try { const s = await auth.api.suggestImportMapping(batch.id); setState(fromMapping(s.mapping)); } catch (e) { if (!auth.handleError(e)) act.setError(importError(tRef.current, e)); } };
   return (
     <Card title={t("imp.map_title")} hint={t("imp.map_hint")}>
-      <table className="table" data-testid="imp-mapping">
+      <div className="table-wrap"><table className="data-table" data-testid="imp-mapping">
         <thead><tr><th>{t("imp.map_field")}</th><th>{t("imp.map_column")}</th><th>{t("imp.map_default")}</th></tr></thead>
         <tbody>
           {defs.fields.map((f) => (
@@ -398,7 +398,7 @@ function MappingCard({ batch, act }: { batch: ImportBatch; act: Act }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       <div className="form-row">
         <Field id="imp-decimal" label={t("imp.opt.decimal")}>
           {(a) => <select {...a} value={state.decimal} onChange={(e) => setState({ ...state, decimal: e.target.value, thousands: e.target.value === "," ? "." : "," })}>{defs.options.decimalSeparators.map((x) => <option key={x} value={x}>{x}</option>)}</select>}
@@ -530,7 +530,7 @@ function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; can
         )}
       </Field>
       {!page ? <Loading /> : page.rows.length === 0 ? <p data-testid="imp-no-rows">{t("imp.no_rows")}</p> : (
-        <table className="table" data-testid="imp-rows">
+        <div className="table-wrap"><table className="data-table" data-testid="imp-rows">
           <thead><tr><th>{t("imp.row_no")}</th><th>{t("imp.row_status")}</th><th>{t("imp.row_values")}</th><th>{t("imp.row_issues")}</th><th>{t("imp.row_resolution")}</th></tr></thead>
           <tbody>
             {page.rows.map((r) => {
@@ -557,7 +557,7 @@ function RowsCard({ batch, act, canDecide }: { batch: ImportBatch; act: Act; can
               );
             })}
           </tbody>
-        </table>
+        </table></div>
       )}
       <div className="actions">
         <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t("imp.prev")}</button>
@@ -648,10 +648,10 @@ function EventsCard({ id, revision }: { id: string; revision: number }) {
   if (events.length === 0) return null;
   return (
     <Card title={t("imp.events_title")}>
-      <table className="table" data-testid="imp-events">
+      <div className="table-wrap"><table className="data-table" data-testid="imp-events">
         <thead><tr><th>{t("imp.event.col.event")}</th><th>{t("imp.event.col.when")}</th></tr></thead>
-        <tbody>{events.map((e) => <tr key={e.id}><td><bdi dir="ltr">{e.kind}</bdi></td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td></tr>)}</tbody>
-      </table>
+        <tbody>{events.map((e) => <tr key={e.id}><td className="nowrap"><bdi dir="ltr">{e.kind}</bdi></td><td className="nowrap"><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td></tr>)}</tbody>
+      </table></div>
     </Card>
   );
 }

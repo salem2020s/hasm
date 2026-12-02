@@ -126,4 +126,4 @@
 }
 
 /* Mixed-direction values that must never be reordered or mirrored (codes, emails, URLs, numbers, currency codes, dates). */
-.ltr-value { direction: ltr; unicode-bidi: isolate; display: inline-block; text-align: start; }
+.ltr-value { direction: ltr; white-space: nowrap; unicode-bidi: isolate; display: inline-block; text-align: start; }

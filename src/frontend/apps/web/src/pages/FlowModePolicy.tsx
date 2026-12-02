@@ -167,7 +167,7 @@ function FlowModeScreen() {
 
   const policiesTab = (
     <div>
-      <div className="notes-layout">
+      <div className="notes-layout notes-layout-wide">
         <div>
           {FLOWS.map((f) => {
             const e = effective(f);
@@ -188,7 +188,7 @@ function FlowModeScreen() {
           })}
           <Card title={t("fm.drafts")}>
             {sortedDrafts.length === 0 ? <p className="hint" data-testid="fm-drafts-empty">{t("fm.drafts_empty")}</p> : (
-              <table className="table" data-testid="fm-drafts">
+              <div className="table-wrap"><table className="data-table" data-testid="fm-drafts">
                 <thead><tr><th>{t("fm.flow")}</th><th>{t("fm.modes")}</th><th>{t("fm.status")}</th><th>{t("fm.updated")}</th></tr></thead>
                 <tbody>
                   {sortedDrafts.map((d) => (
@@ -196,11 +196,11 @@ function FlowModeScreen() {
                       <td><button type="button" className="link" data-testid={`fm-draft-${d.id}`} onClick={() => open(d.id)}>{flowText(d.flow)}</button></td>
                       <td>{modesText(d)}</td>
                       <td>{t(`fm.status.${d.status}`)}</td>
-                      <td><bdi dir="ltr">{whenText(d.updatedAtUtc)}</bdi></td>
+                      <td className="nowrap"><bdi dir="ltr">{whenText(d.updatedAtUtc)}</bdi></td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </Card>
         </div>
@@ -273,16 +273,16 @@ function FlowModeScreen() {
         )}
       </Field>
       {history.length === 0 ? <p className="hint" data-testid="fm-history-empty">{t("fm.history_empty")}</p> : (
-        <table className="table" data-testid="fm-history">
+        <div className="table-wrap"><table className="data-table" data-testid="fm-history">
           <thead><tr><th>{t("fm.flow")}</th><th>{t("fm.version")}</th><th>{t("fm.modes")}</th><th>{t("fm.reason")}</th><th>{t("fm.approved_by")}</th><th>{t("fm.approved_at")}</th></tr></thead>
           <tbody>
             {history.map((p) => (
               <tr key={p.id} data-testid={`fm-policy-${p.flow}-${p.version}`}>
-                <td>{flowText(p.flow)}</td><td><bdi dir="ltr">{p.version}</bdi></td><td>{modesText(p)}</td><td><bdi dir="auto">{p.reason}</bdi></td><td>{who(p.approvedBy)}</td><td><bdi dir="ltr">{whenText(p.approvedAtUtc)}</bdi></td>
+                <td>{flowText(p.flow)}</td><td className="nowrap"><bdi dir="ltr">{p.version}</bdi></td><td>{modesText(p)}</td><td><bdi dir="auto">{p.reason}</bdi></td><td>{who(p.approvedBy)}</td><td className="nowrap"><bdi dir="ltr">{whenText(p.approvedAtUtc)}</bdi></td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </Card>
   );
