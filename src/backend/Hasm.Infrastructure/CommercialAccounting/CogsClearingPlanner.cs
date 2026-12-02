@@ -7,10 +7,10 @@ public static class CogsClearingRefusals
     public const string InvoiceExceedsUnrecognised = "cogs_invoice_exceeds_unrecognised";
     /// <summary>The cumulative returned quantity of a delivery line would exceed its executed quantity (refused on the COGS side whatever the stock-in decides, F-L3).</summary>
     public const string ReturnExceedsExecuted = "cogs_return_exceeds_executed";
-    /// <summary>The stock-in credit T differs from the attributed cost of the returned quantity beyond the tolerance, or the K part exceeds T (OQ-4).</summary>
+    /// <summary>The stock-in credit T differs from the attributed cost of the returned quantity beyond the tolerance (OQ-4).</summary>
     public const string ReturnValueMismatch = "cogs_return_value_mismatch";
-    /// <summary>A reclass link whose COGS account equals the account holding its cost: no reclassification exists (D-322 equal account: no journal; the timing judgement belongs to S4d3-3).</summary>
-    public const string AccountNotDiffering = "cogs_account_not_differing";
+    /// <summary>The COGS account C of the event equals the account holding the line's cost (its recorded cost holder): the clearing cannot be planned. Design code of C4: the mapping at the revenue event no longer differs from the issue (equal-account timing judgement is S4d3-3, which should refuse earlier).</summary>
+    public const string AccountChanged = "cogs_account_changed";
 }
 
 /// <summary>
@@ -52,16 +52,17 @@ public static class CogsClearingPlanner
     {
         ArgumentNullException.ThrowIfNull(links);
         CheckMinor(minorUnits);
+        if (links.Select(l => l.LinkKey).Distinct(StringComparer.Ordinal).Count() != links.Count) throw new ArgumentException("Duplicate link keys.", nameof(links));
         var state = new Dictionary<string, CogsDeliveryLineState>(StringComparer.Ordinal);
         var pairs = new SortedDictionary<(Guid, Guid), decimal>(PairComparer.Instance);
         var attributions = new List<CogsAttribution>();
         foreach (var link in links.OrderBy(l => l.LinkKey, StringComparer.Ordinal))
         {
-            Check(link.LinkKey, link.Line, link.Quantity);
+            Check(link.LinkKey, link.Line, link.Quantity, minorUnits);
             var cur = Seed(state, link.Line);
             if (!cur.ReclassRequired) { attributions.Add(new(link.LinkKey, cur.LineKey, link.Quantity, 0m, 0m, 0m, false)); continue; }
             if (link.CogsAccountId == Guid.Empty) throw new ArgumentException("A COGS account is required.", nameof(links));
-            if (link.CogsAccountId == cur.HolderAccountId) return CogsPlan.Refuse(CogsClearingRefusals.AccountNotDiffering);
+            if (link.CogsAccountId == cur.HolderAccountId) return CogsPlan.Refuse(CogsClearingRefusals.AccountChanged);
             if (link.Quantity > cur.ExecutedQuantity - cur.KConsumedQuantity) return CogsPlan.Refuse(CogsClearingRefusals.InvoiceExceedsUnrecognised);
             var (amount, final, next) = Attribute(cur, link.Quantity, minorUnits);
             state[cur.LineKey] = next;
@@ -74,41 +75,47 @@ public static class CogsClearingPlanner
     /// <summary>
     /// Return rows. A return consumes the not-yet-recognised quantity first (cost still in the holder): that part is Dr R / Cr H with the cumulative capped amount; the rest (recognised goods) is Dr R / Cr C with T minus the K part, so the rows always sum to T (OQ-4;
     /// a rounding difference lands in C). A line that is not reclass-required returns entirely against its holder: Dr R / Cr H for T. A part whose R equals the account to credit posts no line (H-L2). The cumulative returned quantity above executed is refused.
-    /// The comparison of T with the proportional cost (tolerance in minor units of the currency, supplied by the caller) is skipped for the part that takes the final residual (F-M1).
+    /// T is compared with the proportional cost (tolerance: a currency amount supplied by the caller); the recognised part is compared with the proportional cost of the recognised quantity and the K residual is exempt only by its own deviation (F-M1). A small negative C part (a rounding difference of the K residual) becomes a reverse line Dr C / Cr K within the tolerance.
     /// </summary>
     public static CogsPlan PlanReturn(IReadOnlyList<CogsReturnInput> returns, int minorUnits, decimal tolerance)
     {
         ArgumentNullException.ThrowIfNull(returns);
         CheckMinor(minorUnits);
         if (tolerance < 0m) throw new ArgumentOutOfRangeException(nameof(tolerance));
+        if (returns.Select(r => r.ReturnKey).Distinct(StringComparer.Ordinal).Count() != returns.Count) throw new ArgumentException("Duplicate return keys.", nameof(returns));
         var state = new Dictionary<string, CogsDeliveryLineState>(StringComparer.Ordinal);
         var pairs = new SortedDictionary<(Guid, Guid), decimal>(PairComparer.Instance);
         var attributions = new List<CogsAttribution>();
         foreach (var r in returns.OrderBy(x => x.ReturnKey, StringComparer.Ordinal))
         {
-            Check(r.ReturnKey, r.Line, r.Quantity);
-            if (r.StockInCredit < 0m || r.ReturnAccountId == Guid.Empty) throw new ArgumentException("A stock-in credit and a return account are required.", nameof(returns));
+            Check(r.ReturnKey, r.Line, r.Quantity, minorUnits);
+            if (r.StockInCredit < 0m || Round(r.StockInCredit, minorUnits) != r.StockInCredit || r.ReturnAccountId == Guid.Empty) throw new ArgumentException("A stock-in credit (a whole number of minor units) and a return account are required.", nameof(returns));
             var cur = Seed(state, r.Line);
             if (cur.ReturnedQuantity + r.Quantity > cur.ExecutedQuantity) return CogsPlan.Refuse(CogsClearingRefusals.ReturnExceedsExecuted);
-            var proportional = Round(cur.IssuedCost * (cur.ReturnedQuantity + r.Quantity) / cur.ExecutedQuantity, minorUnits) - Round(cur.IssuedCost * cur.ReturnedQuantity / cur.ExecutedQuantity, minorUnits);
-            var returnedFinal = cur.ReturnedQuantity + r.Quantity >= cur.ExecutedQuantity;
+            var t = r.StockInCredit;
             if (!cur.ReclassRequired)
             {
-                if (!returnedFinal && Math.Abs(r.StockInCredit - proportional) > tolerance) return CogsPlan.Refuse(CogsClearingRefusals.ReturnValueMismatch);
-                Add(pairs, r.ReturnAccountId, cur.HolderAccountId, r.StockInCredit);
+                // no exemption: the cumulative proportional cost at the final return equals the residual
+                var proportional = Round(cur.IssuedCost * (cur.ReturnedQuantity + r.Quantity) / cur.ExecutedQuantity, minorUnits) - Round(cur.IssuedCost * cur.ReturnedQuantity / cur.ExecutedQuantity, minorUnits);
+                if (Math.Abs(t - proportional) > tolerance) return CogsPlan.Refuse(CogsClearingRefusals.ReturnValueMismatch);
+                Add(pairs, r.ReturnAccountId, cur.HolderAccountId, t);
                 state[cur.LineKey] = cur with { ReturnedQuantity = cur.ReturnedQuantity + r.Quantity };
-                attributions.Add(new(r.ReturnKey, cur.LineKey, r.Quantity, 0m, 0m, r.StockInCredit, returnedFinal));
+                attributions.Add(new(r.ReturnKey, cur.LineKey, r.Quantity, 0m, 0m, t, cur.ReturnedQuantity + r.Quantity >= cur.ExecutedQuantity));
                 continue;
             }
             if (r.CogsAccountId is not { } c || c == Guid.Empty) throw new ArgumentException("A COGS account is required for a reclass-required line.", nameof(returns));
+            if (c == cur.HolderAccountId) return CogsPlan.Refuse(CogsClearingRefusals.AccountChanged);
             var kQty = Math.Min(r.Quantity, cur.ExecutedQuantity - cur.KConsumedQuantity);
+            var cQty = r.Quantity - kQty;
             var kAmount = 0m; var kFinal = false; var next = cur;
             if (kQty > 0m) (kAmount, kFinal, next) = Attribute(cur, kQty, minorUnits);
-            var cAmount = r.StockInCredit - kAmount;
-            if (cAmount < 0m) return CogsPlan.Refuse(CogsClearingRefusals.ReturnValueMismatch);
-            if (!kFinal && Math.Abs(r.StockInCredit - proportional) > tolerance) return CogsPlan.Refuse(CogsClearingRefusals.ReturnValueMismatch);
-            Add(pairs, r.ReturnAccountId, cur.HolderAccountId, kAmount);
-            Add(pairs, r.ReturnAccountId, c, cAmount);
+            var cAmount = t - kAmount;   // may be slightly negative: a rounding difference of the K residual, then a reverse line Dr C / Cr K
+            // the recognised part is compared with the proportional cost of the recognised quantity; the K residual is exempt only by its own deviation from the proportional K cost (F-M1)
+            var kDrift = kFinal ? Math.Abs(kAmount - Round(cur.IssuedCost * kQty / cur.ExecutedQuantity, minorUnits)) : 0m;
+            var expectedC = Round(cur.IssuedCost * cQty / cur.ExecutedQuantity, minorUnits);
+            if (Math.Abs(cAmount - expectedC) > tolerance + kDrift) return CogsPlan.Refuse(CogsClearingRefusals.ReturnValueMismatch);
+            if (cAmount >= 0m) { Add(pairs, r.ReturnAccountId, cur.HolderAccountId, kAmount); Add(pairs, r.ReturnAccountId, c, cAmount); }
+            else { Add(pairs, r.ReturnAccountId, cur.HolderAccountId, t); Add(pairs, c, cur.HolderAccountId, -cAmount); }   // Dr R T and Dr C |diff| = Cr K kAmount
             state[cur.LineKey] = next with { ReturnedQuantity = cur.ReturnedQuantity + r.Quantity };
             attributions.Add(new(r.ReturnKey, cur.LineKey, r.Quantity, kQty, kAmount, cAmount, kFinal));
         }
@@ -132,11 +139,11 @@ public static class CogsClearingPlanner
         return cur;
     }
 
-    private static void Check(string key, CogsDeliveryLineState l, decimal qty)
+    private static void Check(string key, CogsDeliveryLineState l, decimal qty, int minor)
     {
         if (string.IsNullOrEmpty(key) || l is null || string.IsNullOrEmpty(l.LineKey)) throw new ArgumentException("Keys are required.");
         if (qty <= 0m || l.ExecutedQuantity <= 0m || l.IssuedCost < 0m || l.KConsumedQuantity < 0m || l.KConsumedQuantity > l.ExecutedQuantity || l.ReturnedQuantity < 0m
-            || l.AttributedCost < 0m || l.AttributedCost > l.IssuedCost || l.HolderAccountId == Guid.Empty) throw new ArgumentException("Invalid delivery line state or quantity.");
+            || Round(l.IssuedCost, minor) != l.IssuedCost || Round(l.AttributedCost, minor) != l.AttributedCost || l.AttributedCost < 0m || l.AttributedCost > l.IssuedCost || l.HolderAccountId == Guid.Empty) throw new ArgumentException("Invalid delivery line state or quantity.");
     }
 
     private static void CheckMinor(int m) { if (m is < 0 or > 8) throw new ArgumentOutOfRangeException(nameof(m)); }

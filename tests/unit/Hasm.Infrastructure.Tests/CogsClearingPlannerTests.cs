@@ -93,7 +93,7 @@ public class CogsClearingPlannerTests
         var i2 = CogsClearingPlanner.PlanReclass([new("i2", d, 1m, C)], Minor);
         Assert.Equal(10m, Amount(i2, C, K));   // the residual
         Assert.True(i2.Attributions[0].Final);
-        Assert.Equal(100m, 60m + 30m + 10m);
+        Assert.Equal(100m, Amount(i1, C, K) + Amount(ret, R, K) + Amount(i2, C, K));
 
         // other order: I2 first, then the return is final and takes the residual
         var e = Line("d1", 100m, 10m);
@@ -171,9 +171,53 @@ public class CogsClearingPlannerTests
         var mismatch = CogsClearingPlanner.PlanReturn([new("r1", Line("d1", 100m, 10m), 3m, 35m, R, C)], Minor, 0.01m);
         Assert.Equal(CogsClearingRefusals.ReturnValueMismatch, mismatch.Refusal);
         Assert.Empty(mismatch.Lines);
-        // T below the K part
-        var low = CogsClearingPlanner.PlanReturn([new("r1", Line("d1", 100m, 10m), 3m, 10m, R, C)], Minor, 100m);
+        // T far below the K part: beyond the tolerance, refused (not a rounding difference)
+        var low = CogsClearingPlanner.PlanReturn([new("r1", Line("d1", 100m, 10m), 3m, 10m, R, C)], Minor, 0.01m);
         Assert.Equal(CogsClearingRefusals.ReturnValueMismatch, low.Refusal);
+    }
+
+    [Fact]
+    public void An_inflated_t_is_refused_even_when_the_k_part_takes_the_final_residual()
+    {
+        // H-1: cost 100, executed 10, 8 invoiced, return 4 with T = 1000 (the old exemption accepted Dr R 1000 / Cr K 20 / Cr C 980)
+        var p = CogsClearingPlanner.PlanReturn([new("r1", Line("d1", 100m, 10m, kQty: 8m, attributed: 80m), 4m, 1000m, R, C)], Minor, 0.01m);
+        Assert.Equal(CogsClearingRefusals.ReturnValueMismatch, p.Refusal);
+        Assert.Empty(p.Lines);
+        // an issue_on_company_k line returning everything with T = 5000
+        var q = CogsClearingPlanner.PlanReturn([new("r1", Line("d1", 100m, 10m, reclass: false), 10m, 5000m, R, null)], Minor, 0.01m);
+        Assert.Equal(CogsClearingRefusals.ReturnValueMismatch, q.Refusal);
+    }
+
+    [Fact]
+    public void A_rounding_difference_of_the_k_residual_lands_in_c_as_a_reverse_line_and_balances()
+    {
+        // cost 100.00, executed 3: two 1-unit invoice links took 33.33 + 33.33 (cumulative), return 1 = final K residual 33.34, stock-in credit R 33.33
+        var s = Line("d1", 100m, 3m, kQty: 2m, attributed: 66.66m);
+        var p = CogsClearingPlanner.PlanReturn([new("r1", s, 1m, 33.33m, R, C)], Minor, 0.01m);
+        Assert.Null(p.Refusal);
+        Assert.Equal(33.33m, Amount(p, R, K));
+        Assert.Equal(0.01m, Amount(p, C, K));   // Dr C by the difference
+        Assert.Equal(33.34m, p.Lines.Where(l => l.AccountId == K).Sum(l => l.Credit));
+        Assert.Equal(-0.01m, p.Attributions[0].OtherAmount);
+        AssertBalanced(p);
+        // beyond the tolerance it is refused
+        Assert.Equal(CogsClearingRefusals.ReturnValueMismatch, CogsClearingPlanner.PlanReturn([new("r1", s, 1m, 33.30m, R, C)], Minor, 0.01m).Refusal);
+    }
+
+    [Fact]
+    public void Return_and_reclass_agree_on_the_account_check()
+    {
+        var s = Line("d1", 100m, 10m, kQty: 10m, attributed: 100m);
+        Assert.Equal(CogsClearingRefusals.AccountChanged, CogsClearingPlanner.PlanReturn([new("r1", s, 1m, 10m, R, K)], Minor, 0.01m).Refusal);
+    }
+
+    [Fact]
+    public void Duplicate_keys_and_amounts_finer_than_the_currency_are_malformed()
+    {
+        Assert.Throws<ArgumentException>(() => CogsClearingPlanner.PlanReclass([new("a", Line("d1", 100m, 10m), 1m, C), new("a", Line("d2", 100m, 10m), 1m, C)], Minor));
+        Assert.Throws<ArgumentException>(() => CogsClearingPlanner.PlanReturn([new("a", Line("d1", 100m, 10m), 1m, 10m, R, C), new("a", Line("d2", 100m, 10m), 1m, 10m, R, C)], Minor, 0.01m));
+        Assert.Throws<ArgumentException>(() => CogsClearingPlanner.PlanReclass([new("a", Line("d1", 100.005m, 10m), 1m, C)], Minor));
+        Assert.Throws<ArgumentException>(() => CogsClearingPlanner.PlanReturn([new("a", Line("d1", 100m, 10m), 1m, 10.001m, R, C)], Minor, 0.01m));
     }
 
     [Fact]
@@ -209,7 +253,7 @@ public class CogsClearingPlannerTests
         var ret = CogsClearingPlanner.PlanReturn([new("r", Line("d1", 100m, 10m, returned: 8m), 3m, 30m, R, C)], Minor, 0.01m);
         Assert.Equal(CogsClearingRefusals.ReturnExceedsExecuted, ret.Refusal);
         var same = CogsClearingPlanner.PlanReclass([new("l1", Line("d1", 100m, 10m), 1m, K)], Minor);
-        Assert.Equal(CogsClearingRefusals.AccountNotDiffering, same.Refusal);
+        Assert.Equal(CogsClearingRefusals.AccountChanged, same.Refusal);
     }
 
     [Fact]
@@ -258,8 +302,8 @@ public class CogsClearingPlannerTests
                 {
                     // a not-yet-recognised return whose T is the proportional cost (the final one may differ: exempt)
                     var t = decimal.Round(cost * q / exec, Minor, MidpointRounding.AwayFromZero);
-                    p = CogsClearingPlanner.PlanReturn([new("e", s, q, t, R, C)], Minor, 0.01m * exec);
-                    if (p.IsRefused) { Assert.Equal(CogsClearingRefusals.ReturnValueMismatch, p.Refusal); continue; }
+                    p = CogsClearingPlanner.PlanReturn([new("e", s, q, t, R, C)], Minor, 0.01m);
+                    Assert.Null(p.Refusal);   // |T - proportional| <= 0.01 is always accepted
                     s = After(s, p.Attributions[0], true);
                 }
                 else
