@@ -29,21 +29,21 @@ export const journalTour: Tour = {
     },
     {
       target: "journal.description", requiresPermission: "company.journal.create",
-      title: { ar: "الوصف", en: "Description" },
-      body: { ar: "وصف القيد حقل اختياري.", en: "The description of the entry is optional." },
+      title: { ar: "البيان", en: "Description" },
+      body: { ar: "بيان القيد حقل اختياري.", en: "The description of the entry is optional." },
     },
     {
       target: "journal.lines", requiresPermission: "company.journal.create",
-      title: { ar: "البنود", en: "Lines" },
+      title: { ar: "سطور القيد", en: "Lines" },
       body: {
-        ar: "أضف بندين على الأقل، وفي كل بند اختر حساباً وأدخل مبلغاً مديناً أو دائناً (وليس الاثنين).",
+        ar: "أضف سطرين على الأقل، وفي كل سطر اختر حساباً وأدخل مبلغاً مديناً أو دائناً (وليس الاثنين).",
         en: "Add at least two lines; on each line choose an account and enter a debit or a credit amount (not both).",
       },
     },
     {
       target: "journal.add-line", requiresPermission: "company.journal.create",
-      title: { ar: "إضافة بند", en: "Add line" },
-      body: { ar: "استخدم هذا الزر لإضافة بند آخر.", en: "Use this button to add another line." },
+      title: { ar: "إضافة سطر", en: "Add line" },
+      body: { ar: "استخدم هذا الزر لإضافة سطر آخر.", en: "Use this button to add another line." },
     },
     {
       target: "journal.balance",

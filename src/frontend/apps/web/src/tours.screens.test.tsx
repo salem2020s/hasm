@@ -139,9 +139,9 @@ describe("journal walkthrough on the real screen", () => {
     expect(first).toHaveAttribute("aria-modal", "false");
     expect(first.querySelector("h2")).toHaveTextContent("التاريخ");
     await userEvent.keyboard("{ArrowLeft}");                   // Arabic: ArrowLeft is Next
-    expect(screen.getByTestId("tour-popover").querySelector("h2")).toHaveTextContent("الوصف");
-    await userEvent.click(screen.getByRole("button", { name: "التالي" }));   // البنود
-    await userEvent.click(screen.getByRole("button", { name: "التالي" }));   // إضافة بند is skipped when the entry is approved (not editable): the balance indicator follows
+    expect(screen.getByTestId("tour-popover").querySelector("h2")).toHaveTextContent("البيان");
+    await userEvent.click(screen.getByRole("button", { name: "التالي" }));   // سطور القيد
+    await userEvent.click(screen.getByRole("button", { name: "التالي" }));   // إضافة سطر is skipped when the entry is approved (not editable): the balance indicator follows
     expect(screen.getByTestId("tour-popover").querySelector("h2")).toHaveTextContent("مؤشر التوازن");
     await userEvent.click(screen.getByRole("button", { name: "التالي" }));
     const post = screen.getByTestId("tour-popover");
@@ -174,7 +174,7 @@ describe("journal walkthrough on the real screen", () => {
     await screen.findByTestId("jrn-balance");
     await startTour("journal-entry");
     const seen = await titles();
-    expect(seen).toEqual(["التاريخ", "الوصف", "البنود", "مؤشر التوازن"]);   // the Post step is skipped; Add line is not on an approved entry
+    expect(seen).toEqual(["التاريخ", "البيان", "سطور القيد", "مؤشر التوازن"]);   // the Post step is skipped; Add line is not on an approved entry
   });
 
   it("starts on the list, and when the user clicks New entry the form steps follow instead of the tour ending", async () => {
