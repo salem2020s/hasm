@@ -276,6 +276,34 @@ describe("commercial document life cycle", () => {
     expect(await screen.findByTestId("form-error")).toHaveTextContent("للمستند روابط بمستندات أخرى");
   });
 
+  it("totals, tax and line net follow max(currency minor units, policy scale): tax by the tax policy, line and totals by the pricing policy; code is a separate isolate (Q-2a, D-352)", async () => {
+    const usdDoc = approved({ currency: "USD", totalNet: 20, totalTax: 3.2, totalGross: 23.2, lines: [{ lineNo: 1, itemId: "i1", unitId: "u-box", quantity: 2, warehouseId: null, lineNet: 20.12345, pricingHash: "a".repeat(64) }] });
+    const currencies = { currencies: [{ code: "USD", nameEn: "US dollar", minorUnits: 2, isBase: false, enabled: true, revision: 1 }, { code: "JOD", nameEn: "Dinar", minorUnits: 3, isBase: true, enabled: true, revision: 1 }], baseCurrency: "JOD", baseCurrencySelected: true, baseCurrencyLock: { locked: false, checksImplemented: false, unimplementedDomains: [] } };
+    setup({
+      getCurrencies: vi.fn().mockResolvedValue(currencies),
+      getPricingPolicy: vi.fn().mockResolvedValue({ policy: { version: 1, isDefault: false, priceDecimals: 4, moneyDecimals: 4, minMarginPercent: null, marginAction: 1, listPrecedence: 1, discountPrecedence: 1, createdAtUtc: null }, can: { configure: false } }),
+      getTaxPolicy: vi.fn().mockResolvedValue({ policy: { configured: true, version: 1, moneyDecimals: 3, mode: 1, level: 1 }, can: { configure: false } }),
+    }, PERMS, ["commercial_test"], [usdDoc], usdDoc);
+    await go("#/commercial/documents");
+    const row = await screen.findByTestId("doc-d1");
+    expect(row.querySelector(".num")!.textContent).toBe("23.2000 USD");   // list: USD 2 vs pricing 4
+    await userEvent.click(await screen.findByRole("button", { name: "عرض" }));
+    await screen.findByTestId("commercial-editor");
+    const totals = within(screen.getByTestId("totals"));
+    expect(screen.getByTestId("total-gross").textContent).toBe("23.2000");
+    expect(totals.getByText("20.0000")).toBeInTheDocument();   // net: pricing 4
+    expect(totals.getByText("3.200")).toBeInTheDocument();     // tax: USD 2 vs tax policy 3
+    for (const code of totals.getAllByText("USD")) expect(code.closest("bdi")).toHaveAttribute("dir", "ltr");
+    await userEvent.click(tab("السطور"));
+    expect(screen.getByTestId("line-net-0").textContent).toBe("20.12345");   // more digits than any precision: all kept, none rounded
+  });
+
+  it("a policy that cannot be read leaves the currency precision alone (no error, no blank screen)", async () => {
+    setup({ getPricingPolicy: vi.fn().mockRejectedValue(apiError(403, "forbidden")), getTaxPolicy: vi.fn().mockRejectedValue(apiError(403, "forbidden")) }, PERMS, ["commercial_test"], [approved()], approved());
+    await openDoc();
+    expect(screen.getByTestId("total-gross").textContent).toBe("23.200");
+  });
+
   it("shows the number, the server-sealed totals and the line net of an approved document, the re-approval note, the history, and no Physical or Accounting tab", async () => {
     setup({}, PERMS, ["commercial_test"], [approved()], approved({ events: [
       { kind: 1, fromStatus: null, toStatus: 1, revision: 1, actorUserId: "someone", reason: null, atUtc: STAMP },
@@ -284,10 +312,10 @@ describe("commercial document life cycle", () => {
     await openDoc();
     expect(screen.getByTestId("doc-status")).toHaveTextContent("معتمد");
     expect(screen.getByLabelText("الرقم الرسمي")).toHaveValue("2026-000001");
-    expect(screen.getByTestId("total-gross")).toHaveTextContent("23.20");
+    expect(screen.getByTestId("total-gross").textContent).toBe("23.200");   // JOD (ISO table, 3), policies unreadable: currency only
     expect(screen.getByTestId("reapproval-note")).toBeInTheDocument();
     await userEvent.click(tab("السطور"));
-    expect(screen.getByTestId("line-net-0")).toHaveTextContent("20.00");
+    expect(screen.getByTestId("line-net-0").textContent).toBe("20.000");
     await userEvent.click(tab("السجل"));
     const rows = within(screen.getByTestId("history")).getAllByRole("row");
     expect(rows).toHaveLength(3);

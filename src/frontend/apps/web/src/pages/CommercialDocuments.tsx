@@ -5,6 +5,8 @@ import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
+import { formatCommercialMoneyText, formatRateText, resolveCommercialScales, type CommercialScales, type DecimalInput, type DisplayFormat } from "../format";
+import { useDisplayFormat } from "../useDisplayFormat";
 import { blankToNull, invName } from "./inventoryCommon";
 
 /**
@@ -18,7 +20,42 @@ import { blankToNull, invName } from "./inventoryCommon";
 const PAGE = 25;
 const STATUSES: CommercialStatus[] = [1, 2, 3, 4, 5];
 const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
-const money = (n: number | null) => (n === null ? "—" : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6, useGrouping: false }));
+
+/**
+ * Display precision of commercial amounts (owner decision Q-2a, D-352; docs/NUMBER-FORMATTING-POLICY.md): minimum decimals = the larger of the currency's minor units and the company policy scale that rounded the amount
+ * (PricingPolicy.moneyDecimals for line and total amounts, TaxPolicy.moneyDecimals for tax amounts). The scales come from the document's sealed policy snapshot when the response carries one (it does not today),
+ * else from the CURRENT policies, else only the currency applies. Display only: nothing is rounded, no significant stored digit is dropped, no API or stored value changes.
+ */
+interface Precision { ready: boolean; minorUnits: Record<string, number>; current: CommercialScales }
+const NO_PRECISION: Precision = { ready: false, minorUnits: {}, current: {} };
+
+function usePrecision(): Precision {
+  const auth = useAuth();
+  const [p, setP] = useState<Precision>(NO_PRECISION);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const minorUnits: Record<string, number> = {};
+      const current: CommercialScales = {};
+      // each source is optional: a user without the permission to read it simply gets the currency-only (or ISO) precision; 401 is handled centrally
+      try { for (const c of (await auth.api.getCurrencies()).currencies) if (c.minorUnits !== null) minorUnits[c.code] = c.minorUnits; } catch (e) { if (auth.handleError(e)) return; }
+      try { const pp = (await auth.api.getPricingPolicy()).policy; current.moneyDecimals = pp.moneyDecimals; current.priceDecimals = pp.priceDecimals; } catch (e) { if (auth.handleError(e)) return; }
+      try { const tp = (await auth.api.getTaxPolicy()).policy; if (tp.configured) current.taxMoneyDecimals = tp.moneyDecimals; } catch (e) { if (auth.handleError(e)) return; }
+      if (live) setP({ ready: true, minorUnits, current });
+    })();
+    return () => { live = false; };
+  }, [auth.api, auth.handleError]);
+  return p;
+}
+
+/** A commercial amount: the number and the currency code are separate left-to-right isolates. `scale` picks the policy scale (line and totals: pricing money; tax: tax money). */
+function showAmount(value: DecimalInput, currency: string | null, f: DisplayFormat, prec: Precision, scale: "moneyDecimals" | "taxMoneyDecimals", testId?: string) {
+  if (value === null || value === undefined) return "—";
+  const s = resolveCommercialScales(undefined, prec.current);   // the document response carries no sealed snapshot today; a snapshot, when it exists, is passed as the first argument
+  return (
+    <><bdi dir="ltr" data-testid={testId}>{formatCommercialMoneyText(value, f, { code: currency, minorUnits: currency ? prec.minorUnits[currency] : undefined }, s[scale])}</bdi>{currency ? <> <bdi dir="ltr">{currency}</bdi></> : null}</>
+  );
+}
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
 interface UnitRef { id: string; code: string }
@@ -47,6 +84,8 @@ const CD_COLUMN_LABEL: Record<string, string> = { number: "commdoc.number", type
 
 export function CommercialDocumentsPage() {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
+  const prec = usePrecision();
   const tRef = useRef(t);
   tRef.current = t;
   const auth = useAuth();
@@ -91,11 +130,11 @@ export function CommercialDocumentsPage() {
   const shownError = loadError ?? refError;
   const retry = useLoadRetry(() => Promise.all([loadRefs(), loadDocs()]), !!types && !!docs && !shownError);
   if (shownError) return <ErrorState title={t("commdoc.title")} message={shownError} {...retry} />;
-  if (!types || !docs) return <Loading />;
+  if (!types || !docs || !prec.ready) return <Loading />;
 
   if (editor) {
     return (
-      <DocumentEditor key={editor.mode === "edit" ? editor.id : `new-${editor.docType}`} editor={editor} types={types} branches={branches}
+      <DocumentEditor key={editor.mode === "edit" ? editor.id : `new-${editor.docType}`} editor={editor} types={types} branches={branches} prec={prec}
         onClose={() => guard(() => { setEditor(null); void loadDocs(); })} onChanged={(m) => { setNotice(m); void loadDocs(); }} onSwitch={(id) => setEditor({ mode: "edit", id })} />
     );
   }
@@ -133,7 +172,7 @@ export function CommercialDocumentsPage() {
               {docs.map((d) => (
                 <tr key={d.id} data-testid={`doc-${d.id}`}>
                   <td><bdi dir="ltr">{d.officialNumber ?? t("commdoc.unnumbered")}</bdi></td><td><bdi dir="ltr">{d.docType}</bdi></td>{cols.isVisible("date") && <td><bdi dir="ltr">{d.documentDate}</bdi></td>}
-                  {cols.isVisible("branch") && <td><bdi>{branchLabel(branchById.get(d.branchId), d.branchId, locale)}</bdi></td>}{cols.isVisible("party") && <td><bdi>{partyName(d.partyId)}</bdi></td>}<td className="num"><bdi dir="ltr">{money(d.totalGross)}</bdi></td>
+                  {cols.isVisible("branch") && <td><bdi>{branchLabel(branchById.get(d.branchId), d.branchId, locale)}</bdi></td>}{cols.isVisible("party") && <td><bdi>{partyName(d.partyId)}</bdi></td>}<td className="num">{showAmount(d.totalGross, d.currency, format, prec, "moneyDecimals")}</td>
                   <td><span className={statusChip(d.status)}>{t(`commdoc.status.${d.status}`)}</span></td>
                   <td><RowAction onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("commdoc.view")}</RowAction></td>
                 </tr>
@@ -154,10 +193,11 @@ export function CommercialDocumentsPage() {
 const emptyForm = (docType: string): Form => ({ docType, branchId: "", party: null, currency: "", date: todayIso(), mode: 1, note: "", lines: [{ key: ++rowKey, item: null, unitId: "", quantity: "" }] });
 const TAB_OF = (field: string): "document" | "lines" => (field.startsWith("lines") ? "lines" : "document");
 
-function DocumentEditor({ editor, types, branches, onClose, onChanged, onSwitch }: {
-  editor: Editor; types: string[]; branches: Branch[]; onClose: () => void; onChanged: (m: string) => void; onSwitch: (id: string) => void;
+function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onSwitch }: {
+  editor: Editor; types: string[]; branches: Branch[]; prec: Precision; onClose: () => void; onChanged: (m: string) => void; onSwitch: (id: string) => void;
 }) {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
   const auth = useAuth();
   const can = useCan();
   const isNew = editor.mode === "new";
@@ -307,10 +347,10 @@ function DocumentEditor({ editor, types, branches, onClose, onChanged, onSwitch 
               {sealed && (
                 <dl className="details" data-testid="totals">
                   <dt>{t("commdoc.totals")}</dt><dd />
-                  <dt>{t("commdoc.total_net")}</dt><dd><bdi dir="ltr">{money(doc.totalNet)}</bdi></dd>
-                  <dt>{t("commdoc.total_tax")}</dt><dd><bdi dir="ltr">{money(doc.totalTax)}</bdi></dd>
-                  <dt>{t("commdoc.total_gross")}</dt><dd><bdi dir="ltr" data-testid="total-gross">{money(doc.totalGross)}</bdi></dd>
-                  <dt>{t("commdoc.exchange_rate")}</dt><dd><bdi dir="ltr">{doc.exchangeRate ?? "—"}</bdi></dd>
+                  <dt>{t("commdoc.total_net")}</dt><dd>{showAmount(doc.totalNet, doc.currency, format, prec, "moneyDecimals")}</dd>
+                  <dt>{t("commdoc.total_tax")}</dt><dd>{showAmount(doc.totalTax, doc.currency, format, prec, "taxMoneyDecimals")}</dd>
+                  <dt>{t("commdoc.total_gross")}</dt><dd>{showAmount(doc.totalGross, doc.currency, format, prec, "moneyDecimals", "total-gross")}</dd>
+                  <dt>{t("commdoc.exchange_rate")}</dt><dd><bdi dir="ltr">{doc.exchangeRate === null ? "—" : formatRateText(doc.exchangeRate, format)}</bdi></dd>
                   {doc.approvedAtUtc && <><dt>{t("commdoc.approved_at")}</dt><dd><bdi dir="ltr">{doc.approvedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></>}
                   {doc.sealedAtUtc && <><dt>{t("commdoc.sealed_at")}</dt><dd><bdi dir="ltr">{doc.sealedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></>}
                 </dl>
@@ -346,7 +386,7 @@ function DocumentEditor({ editor, types, branches, onClose, onChanged, onSwitch 
                         {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
                       </Field>
                     </td>
-                    {sealed && <td className="num"><bdi dir="ltr" data-testid={`line-net-${i}`}>{money(doc!.lines[i]?.lineNet ?? null)}</bdi></td>}
+                    {sealed && <td className="num">{showAmount(doc!.lines[i]?.lineNet ?? null, doc!.currency, format, prec, "moneyDecimals", `line-net-${i}`)}</td>}
                     <td>{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("commdoc.remove_line")}</button>}</td>
                   </tr>
                 ))}
