@@ -1,13 +1,12 @@
 import { ApiError, type ApiClient, type LowStockPage } from "@hasm/api-client";
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { applyNumerals } from "../format";
+import { formatQuantityText } from "../format";
 import { localName } from "../ledgerCommon";
 import { navigate } from "../router";
 import { useDisplayFormat } from "../useDisplayFormat";
 
 export const LOW_STOCK_LIMIT = 10;
-const num = (n: number) => String(Number(n.toFixed(10)));
 
 type State = { owner: string; status: "loading" } | { owner: string; status: "error" } | { owner: string; status: "no_warehouse" } | { owner: string; status: "ok"; page: LowStockPage };
 
@@ -41,7 +40,7 @@ export function LowStockWidget({ api, owner, onError }: { api: Pick<ApiClient, "
   useEffect(() => { load(); return () => { run.current++; }; }, [owner, load]);
 
   const shown = state.owner === owner ? state : ({ owner, status: "loading" } as State);
-  const n = (x: number) => <bdi dir="ltr">{applyNumerals(num(x), format)}</bdi>;
+  const n = (x: number) => <bdi dir="ltr">{formatQuantityText(x, format)}</bdi>;
   return (
     <div className="widget-lowstock" data-testid="widget-lowstock">
       <div className="widget-toolbar">

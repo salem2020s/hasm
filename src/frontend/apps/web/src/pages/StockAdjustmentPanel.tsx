@@ -2,8 +2,9 @@ import { ApiError, type StockAdjustment } from "@hasm/api-client";
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth";
+import { useDisplayFormat } from "../useDisplayFormat";
 import { Banner, Field, Loading } from "../components";
-import { invName } from "./inventoryCommon";
+import { invName, stockCost, stockQty } from "./inventoryCommon";
 
 /**
  * The adjustment of an approved stocktake (Phase 3.8B-2), shown in the Adjustment tab of the stocktake screen. ONE implementation for Web and Windows Desktop. The poster enters the value of every SURPLUS line
@@ -11,11 +12,11 @@ import { invName } from "./inventoryCommon";
  * or decided here beyond input validation and display.
  */
 const AMOUNT = /^\d+(\.\d{1,6})?$/;
-const num = (n: number | null | undefined) => (n === null || n === undefined ? "—" : String(Number(n.toFixed(10))));
 const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
 export function StockAdjustmentPanel({ id, canPost, canReverse, onChanged }: { id: string; canPost: boolean; canReverse: boolean; onChanged: (message: string) => void }) {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
   const auth = useAuth();
   const [adj, setAdj] = useState<StockAdjustment | null>(null);
   const [amounts, setAmounts] = useState<Record<number, string>>({});
@@ -95,7 +96,7 @@ export function StockAdjustmentPanel({ id, canPost, canReverse, onChanged }: { i
         <Field id="adj-number" label={t("stk.adj.number")}>{(aria) => <input {...aria} readOnly dir="ltr" value={adj.number} />}</Field>
         <Field id="adj-date" label={t("stk.adj.date")}>{(aria) => <input {...aria} readOnly dir="ltr" value={adj.adjustmentDate} />}</Field>
         <Field id="adj-state" label={t("stock.posting.state")}>{(aria) => <input {...aria} readOnly data-testid="adj-state" value={p ? t(`stock.posting.state.${p.accountingState}`) : t("stock.posting.not_executed")} />}</Field>
-        {p && <Field id="adj-total" label={t("stock.posting.total")}>{(aria) => <input {...aria} readOnly dir="ltr" data-testid="adj-total" value={num(p.totalValue)} />}</Field>}
+        {p && <Field id="adj-total" label={t("stock.posting.total")}>{(aria) => <input {...aria} readOnly dir="ltr" data-testid="adj-total" value={stockCost(p.totalValue, format)} />}</Field>}
         {p?.journalStatus && <Field id="adj-journal" label={t("stock.posting.journal_status")}>{(aria) => <input {...aria} readOnly value={t(`stock.posting.journal_status.${p.journalStatus}`)} />}</Field>}
       </div>
       <p className="hint">{t("stk.adj.hint")}</p>
@@ -109,12 +110,12 @@ export function StockAdjustmentPanel({ id, canPost, canReverse, onChanged }: { i
                 <td>{l.lineNo}</td>
                 <td><bdi dir="ltr">{l.itemCode}</bdi> — <bdi>{invName({ nameAr: l.itemNameAr, nameEn: l.itemNameEn, code: l.itemCode }, locale)}</bdi></td>
                 <td><span className={`chip ${l.direction < 0 ? "chip-off" : "chip-ok"}`}>{t(`stk.adj.type.${l.direction}`)}</span></td>
-                <td><bdi dir="ltr">{num(l.quantity)} {l.unitCode}</bdi></td>
-                <td><bdi dir="ltr">{num(l.countedQuantity)}</bdi></td>
-                <td><bdi dir="ltr">{num(l.bookQuantity)}</bdi></td>
+                <td><bdi dir="ltr">{stockQty(l.quantity, format)} {l.unitCode}</bdi></td>
+                <td><bdi dir="ltr">{stockQty(l.countedQuantity, format)}</bdi></td>
+                <td><bdi dir="ltr">{stockQty(l.bookQuantity, format)}</bdi></td>
                 <td><bdi>{l.reason ?? ""}</bdi></td>
                 <td>
-                  {l.amount !== null ? <bdi dir="ltr" data-testid={`adj-amount-${l.lineNo}`}>{num(l.amount)}</bdi>
+                  {l.amount !== null ? <bdi dir="ltr" data-testid={`adj-amount-${l.lineNo}`}>{stockCost(l.amount, format)}</bdi>
                     : l.direction === 1 && editable ? (
                       <Field id={`adj-amt-${l.lineNo}`} label={t("stock.posting.amount")} error={errors[`amount-${l.lineNo}`]}>
                         {(aria) => <input {...aria} value={amounts[l.lineNo] ?? ""} inputMode="decimal" dir="ltr" onChange={(e) => setAmounts((a) => ({ ...a, [l.lineNo]: e.target.value }))} />}

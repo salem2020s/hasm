@@ -1,11 +1,13 @@
 import { ApiError, type StockItemRef, type StockWarehouseRef, type Stocktake, type StocktakeCapabilities, type StocktakeInput, type StocktakeStatus, type StocktakeSummary } from "@hasm/api-client";
+import { expandExponent, isZeroAmount, multiplyDecimalText, sumDecimalText } from "../format";
 import { parseDecimalInput } from "../numberInput";
 import { Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
+import { useDisplayFormat } from "../useDisplayFormat";
 import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
-import { blankToNull, invName } from "./inventoryCommon";
+import { blankToNull, invName, stockQty } from "./inventoryCommon";
 import { whName } from "./StockDocuments";
 import { StockAdjustmentPanel } from "./StockAdjustmentPanel";
 
@@ -18,8 +20,6 @@ import { StockAdjustmentPanel } from "./StockAdjustmentPanel";
 const PAGE = 25;
 const STATUSES: StocktakeStatus[] = [1, 2, 3, 4, 5];
 const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
-/** Display of an exact decimal coming from the server or computed for a preview (trailing zeros and floating-point noise removed). */
-const qty = (n: number | null | undefined) => (n === null || n === undefined ? "—" : String(Number(n.toFixed(10))));
 /** A counted quantity: zero is a valid count, so this is a non-negative decimal with at most 10 decimals (NaN when invalid). */
 const parseCount = (s: string): number => { const n = parseDecimalInput(s); return Number.isFinite(n) && n >= 0 && Number(n.toFixed(10)) === n ? n : Number.NaN; };
 
@@ -149,7 +149,7 @@ export function StocktakesPage() {
 }
 
 const lineOf = (l: Stocktake["lines"][number], known: Map<string, StockItemRef>): LineRow => ({
-  key: ++rowKey, unitId: l.unitId, counted: l.countedQuantity === null ? "" : qty(l.countedQuantity), reason: l.reason ?? "", book: l.bookQuantity,
+  key: ++rowKey, unitId: l.unitId, counted: l.countedQuantity === null ? "" : expandExponent(String(l.countedQuantity)), reason: l.reason ?? "", book: l.bookQuantity,
   // the server returns the units of every line (follow-up M2 of the 3.8B-1 review), so a reloaded line can be counted in any unit of its item, not only the saved one
   item: { id: l.itemId, code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn, units: l.units?.length ? l.units : known.get(l.itemId)?.units ?? [{ id: l.unitId, code: l.unitCode, nameAr: null, nameEn: null, decimals: 10, factor: l.factor, isBase: l.factor === 1 }] },
 });
@@ -160,6 +160,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   editor: Editor; caps: StocktakeCapabilities; warehouses: StockWarehouseRef[]; onClose: () => void; onChanged: (m: string) => void; onSwitch: (id: string) => void;
 }) {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
   const auth = useAuth();
   const errText = useErrorText();
   const isNew = editor.mode === "new";
@@ -284,10 +285,10 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
                   const saved = !dirty ? doc.lines[i] : undefined;
                   const unit = l.item.units.find((u) => u.id === l.unitId);
                   const c = l.counted.trim();
-                  const previewBase = unit && !Number.isNaN(parseCount(c)) ? parseCount(c) * unit.factor : null;
+                  const previewBase = unit && !Number.isNaN(parseCount(c)) ? multiplyDecimalText(parseCount(c), unit.factor) : null;
                   const countedBase = saved ? saved.countedBaseQuantity : previewBase;
                   const book = saved ? saved.bookQuantity : l.book;
-                  const variance = saved ? saved.variance : countedBase !== null && book !== null ? countedBase - book : null;
+                  const variance = saved ? saved.variance : countedBase !== null && book !== null ? sumDecimalText([countedBase, multiplyDecimalText(book, -1)]) : null;
                   const baseCode = saved?.baseUnitCode ?? l.item.units.find((u) => u.isBase)?.code ?? "";
                   return (
                     <tr key={l.key} data-testid={`stk-line-${i}`}>
@@ -303,12 +304,12 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
                           {(aria) => <input {...aria} value={l.counted} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setLine(l.key, { counted: e.target.value })} />}
                         </Field>
                       </td>
-                      <td><bdi dir="ltr" data-testid={`stk-base-${i}`}>{countedBase === null || countedBase === undefined ? "—" : `${qty(countedBase)} ${baseCode}`}</bdi></td>
+                      <td><bdi dir="ltr" data-testid={`stk-base-${i}`}>{countedBase === null || countedBase === undefined ? "—" : `${stockQty(countedBase, format)} ${baseCode}`}</bdi></td>
                       <td>
-                        <bdi dir="ltr" data-testid={`stk-book-${i}`}>{book === null ? "—" : `${qty(book)} ${baseCode}`}</bdi>
-                        {saved?.stale && status <= 3 && <> <span className="chip chip-off" title={`${t("stk.current_book")}: ${qty(saved.currentBookQuantity)}`} data-testid={`stk-stale-${i}`}>{t("stk.stale_chip")}</span></>}
+                        <bdi dir="ltr" data-testid={`stk-book-${i}`}>{book === null ? "—" : `${stockQty(book, format)} ${baseCode}`}</bdi>
+                        {saved?.stale && status <= 3 && <> <span className="chip chip-off" title={`${t("stk.current_book")}: ${stockQty(saved.currentBookQuantity, format)}`} data-testid={`stk-stale-${i}`}>{t("stk.stale_chip")}</span></>}
                       </td>
-                      <td><bdi dir="ltr" data-testid={`stk-variance-${i}`} className={variance ? "field-error" : undefined}>{variance === null || variance === undefined ? "—" : qty(variance)}</bdi></td>
+                      <td><bdi dir="ltr" data-testid={`stk-variance-${i}`} className={variance !== null && variance !== undefined && !isZeroAmount(String(variance)) ? "field-error" : undefined}>{variance === null || variance === undefined ? "—" : stockQty(variance, format)}</bdi></td>
                       <td>
                         <Field id={`stk-reason-${i}`} label={t("stk.reason")} error={errors[`lines[${i}].reason`]}>
                           {(aria) => <input {...aria} value={l.reason} readOnly={!canEdit} maxLength={200} onChange={(e) => setLine(l.key, { reason: e.target.value })} />}

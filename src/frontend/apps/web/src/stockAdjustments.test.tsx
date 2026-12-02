@@ -104,8 +104,8 @@ describe("stock adjustment", () => {
     await userEvent.type(within(screen.getByTestId("adj-line-2")).getByLabelText("المبلغ"), "21");
     await userEvent.click(within(panel).getByTestId("adj-post"));
     await waitFor(() => expect(client.postStockAdjustment).toHaveBeenCalledWith("a1", [{ lineNo: 2, amount: 21 }]));
-    expect(await screen.findByTestId("adj-total")).toHaveValue("81");
-    expect(screen.getByTestId("adj-amount-1")).toHaveTextContent("60");
+    expect(await screen.findByTestId("adj-total")).toHaveValue("81.00");
+    expect(screen.getByTestId("adj-amount-1")).toHaveTextContent(/^60\.00$/);
   });
 
   it("reverses a posted adjustment with a date and a reason when allowed", async () => {
@@ -137,7 +137,7 @@ describe("stock adjustment", () => {
     setup({ getStockAdjustment: vi.fn().mockResolvedValue(posted) }, caps({ reverse: [] }), take({ adjustmentId: "a1", adjustmentNumber: "SA-2026-000001" }));
     await open();
     await userEvent.click(tab("التسوية"));
-    expect(await screen.findByTestId("adj-total")).toHaveValue("81");
+    expect(await screen.findByTestId("adj-total")).toHaveValue("81.00");
     expect(screen.queryByTestId("adj-reverse")).toBeNull();
   });
 

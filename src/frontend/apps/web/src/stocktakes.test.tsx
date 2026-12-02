@@ -79,7 +79,7 @@ describe("stocktake", () => {
     const client = setup();
     await open();
     await userEvent.click(tab("السطور"));
-    expect(screen.getByTestId("stk-variance-0")).toHaveTextContent("-6");
+    expect(screen.getByTestId("stk-variance-0")).toHaveTextContent("−6");
     expect(screen.getByTestId("stk-book-1")).toHaveTextContent("2.5 KG");
     await userEvent.type(within(screen.getByTestId("stk-line-1")).getByLabelText("الكمية المعدودة"), "2.505");
     expect(screen.getByTestId("stk-variance-1")).toHaveTextContent("0.005");                                                 // 2.505 - 2.5, no floating-point noise

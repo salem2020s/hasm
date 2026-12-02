@@ -3,7 +3,8 @@ import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob, ErrorState, useLoadRetry } from "../components";
-import { invName } from "./inventoryCommon";
+import { useDisplayFormat } from "../useDisplayFormat";
+import { invName, stockCost, stockQty } from "./inventoryCommon";
 
 /**
  * Stock balances, item ledger and the reconciliation with the General Ledger (Phase 3.8A): ONE read-only screen for Web and Desktop. It never writes. Every number comes from the costing ledger (the exact,
@@ -14,7 +15,6 @@ const PAGE = 25;
 const firstOfMonthIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`; };
 /** The user's LOCAL calendar date (the UTC date is another day for part of the day). */
 const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
-const num = (n: number) => String(Number(n.toFixed(10)));
 const wh = (w: { warehouseCode: string; warehouseNameAr: string | null; warehouseNameEn: string | null }, locale: string) => `${w.warehouseCode} — ${(locale === "en" ? w.warehouseNameEn ?? w.warehouseNameAr : w.warehouseNameAr ?? w.warehouseNameEn) ?? ""}`;
 
 /** Presentation-only column model of the balances table (W1-S4, D-295): item, warehouse, quantity, value (the total row sums it) and the ledger action are required; average cost and valuation method are optional. The ledger and reconciliation tables carry opening/closing/reconciling figures and are not configurable. */
@@ -23,14 +23,16 @@ const BAL_COLUMN_LABEL: Record<string, string> = { item: "stock.item", warehouse
 
 /** The eight figure cells of one movement row: opening, incoming, outgoing and closing as quantity then value (opening + incoming - outgoing = closing). */
 function MvCells({ a, unit, mixed }: { a: StockMovementAmounts; unit?: string; mixed?: boolean }) {
+  const { format } = useDisplayFormat();
   // unit-aware (D-328): the quantity of a subtotal over different base units is not shown (a dash); its values always are
-  const q = (n: number) => <td className="num"><bdi dir="ltr">{mixed ? "—" : `${num(n)}${unit ? ` ${unit}` : ""}`}</bdi></td>;
-  const v = (n: number) => <td className="num"><bdi dir="ltr">{num(n)}</bdi></td>;
+  const q = (n: number) => <td className="num"><bdi dir="ltr">{mixed ? "—" : `${stockQty(n, format)}${unit ? ` ${unit}` : ""}`}</bdi></td>;
+  const v = (n: number) => <td className="num"><bdi dir="ltr">{stockCost(n, format)}</bdi></td>;
   return <>{q(a.openingQuantity)}{v(a.openingValue)}{q(a.inQuantity)}{v(a.inValue)}{q(a.outQuantity)}{v(a.outValue)}{q(a.closingQuantity)}{v(a.closingValue)}</>;
 }
 
 export function StockBalancesPage() {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
   const tRef = useRef(t);
   tRef.current = t;
   const auth = useAuth();
@@ -172,15 +174,15 @@ export function StockBalancesPage() {
                       <tr key={`${r.itemId}-${r.warehouseId}`} data-testid={`bal-${r.itemCode}-${r.warehouseCode}`}>
                         <td><bdi dir="ltr">{r.itemCode}</bdi> — <bdi>{invName({ code: r.itemCode, nameAr: r.itemNameAr, nameEn: r.itemNameEn }, locale)}</bdi></td>
                         <td><bdi>{wh(r, locale)}</bdi></td>
-                        <td className="num"><bdi dir="ltr">{num(r.quantity)} {r.baseUnitCode}</bdi></td>
-                        <td className="num"><bdi dir="ltr">{num(r.value)}</bdi></td>
-                        {cols.isVisible("avg_cost") && <td className="num"><bdi dir="ltr">{num(r.averageUnitCost)}</bdi></td>}
+                        <td className="num"><bdi dir="ltr">{stockQty(r.quantity, format)} {r.baseUnitCode}</bdi></td>
+                        <td className="num"><bdi dir="ltr">{stockCost(r.value, format)}</bdi></td>
+                        {cols.isVisible("avg_cost") && <td className="num"><bdi dir="ltr">{stockCost(r.averageUnitCost, format)}</bdi></td>}
                         {cols.isVisible("method") && <td>{t(`stockbal.method.${r.method}`)}</td>}
                         <td><button type="button" onClick={() => void openLedger(r.itemId, r.warehouseId, r.itemCode, r.itemNameAr, r.itemNameEn)}>{t("stockbal.open_ledger")}</button></td>
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot><tr><th scope="row" colSpan={3}>{t("stockbal.total_value")}</th><td className="num" data-testid="total-value"><bdi dir="ltr">{num(page.totalValue)}</bdi></td><td colSpan={cols.visibleKeys.length - 3} /></tr></tfoot>
+                  <tfoot><tr><th scope="row" colSpan={3}>{t("stockbal.total_value")}</th><td className="num" data-testid="total-value"><bdi dir="ltr">{stockCost(page.totalValue, format)}</bdi></td><td colSpan={cols.visibleKeys.length - 3} /></tr></tfoot>
                 </table>
               </div>
               <div className="toolbar" data-testid="paging">
@@ -255,10 +257,10 @@ export function StockBalancesPage() {
                       {mv.groups.map((g) => (
                         <tr key={g.groupId} data-testid={`mv-group-${g.code}`}>
                           <td><bdi dir="ltr">{g.code}</bdi> — <bdi>{invName({ code: g.code, nameAr: g.nameAr, nameEn: g.nameEn }, locale)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${num(g.totals.openingQuantity)} ${g.unitCode}`} / {num(g.totals.openingValue)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${num(g.totals.inQuantity)} ${g.unitCode}`} / {num(g.totals.inValue)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${num(g.totals.outQuantity)} ${g.unitCode}`} / {num(g.totals.outValue)}</bdi></td>
-                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${num(g.totals.closingQuantity)} ${g.unitCode}`} / {num(g.totals.closingValue)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${stockQty(g.totals.openingQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.openingValue, format)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${stockQty(g.totals.inQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.inValue, format)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${stockQty(g.totals.outQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.outValue, format)}</bdi></td>
+                          <td className="num"><bdi dir="ltr">{g.unitCode === null ? "—" : `${stockQty(g.totals.closingQuantity, format)} ${g.unitCode}`} / {stockCost(g.totals.closingValue, format)}</bdi></td>
                         </tr>
                       ))}
                     </tbody>
@@ -298,15 +300,15 @@ export function StockBalancesPage() {
                 <caption className="visually-hidden">{t("stockbal.tab.ledger")}</caption>
                 <thead><tr><th scope="col">{t("stock.date")}</th><th scope="col">{t("stockbal.kind")}</th><th scope="col">{t("stock.number")}</th><th scope="col">{t("stockbal.in")}</th><th scope="col">{t("stockbal.out")}</th><th scope="col">{t("stockbal.amount")}</th><th scope="col">{t("stockbal.quantity_after")}</th><th scope="col">{t("stockbal.value_after")}</th></tr></thead>
                 <tbody>
-                  <tr data-testid="ledger-opening"><th scope="row" colSpan={6}>{t("stockbal.opening")}</th><td className="num"><bdi dir="ltr">{num(ledger.openingQuantity)}</bdi></td><td className="num"><bdi dir="ltr">{num(ledger.openingValue)}</bdi></td></tr>
+                  <tr data-testid="ledger-opening"><th scope="row" colSpan={6}>{t("stockbal.opening")}</th><td className="num"><bdi dir="ltr">{stockQty(ledger.openingQuantity, format)}</bdi></td><td className="num"><bdi dir="ltr">{stockCost(ledger.openingValue, format)}</bdi></td></tr>
                   {ledger.rows.map((r) => (
                     <tr key={r.seq} data-testid={`ledger-row-${r.seq}`}>
                       <td><bdi dir="ltr">{r.effectiveDate}</bdi></td><td>{t(`stockbal.kind.${r.kind}`)}</td><td><bdi dir="ltr">{r.sourceNumber ?? ""}</bdi></td>
-                      <td className="num"><bdi dir="ltr">{r.direction > 0 ? num(r.quantity) : ""}</bdi></td><td className="num"><bdi dir="ltr">{r.direction < 0 ? num(r.quantity) : ""}</bdi></td>
-                      <td className="num"><bdi dir="ltr">{num(r.direction * r.amount)}</bdi></td><td className="num"><bdi dir="ltr">{num(r.quantityAfter)}</bdi></td><td className="num"><bdi dir="ltr">{num(r.valueAfter)}</bdi></td>
+                      <td className="num"><bdi dir="ltr">{r.direction > 0 ? stockQty(r.quantity, format) : ""}</bdi></td><td className="num"><bdi dir="ltr">{r.direction < 0 ? stockQty(r.quantity, format) : ""}</bdi></td>
+                      <td className="num"><bdi dir="ltr">{stockCost(r.direction * r.amount, format)}</bdi></td><td className="num"><bdi dir="ltr">{stockQty(r.quantityAfter, format)}</bdi></td><td className="num"><bdi dir="ltr">{stockCost(r.valueAfter, format)}</bdi></td>
                     </tr>
                   ))}
-                  <tr data-testid="ledger-closing"><th scope="row" colSpan={6}>{t("stockbal.closing")}</th><td className="num"><bdi dir="ltr">{num(ledger.closingQuantity)}</bdi></td><td className="num"><bdi dir="ltr">{num(ledger.closingValue)}</bdi></td></tr>
+                  <tr data-testid="ledger-closing"><th scope="row" colSpan={6}>{t("stockbal.closing")}</th><td className="num"><bdi dir="ltr">{stockQty(ledger.closingQuantity, format)}</bdi></td><td className="num"><bdi dir="ltr">{stockCost(ledger.closingValue, format)}</bdi></td></tr>
                 </tbody>
               </table>
             </div>
@@ -327,16 +329,16 @@ export function StockBalancesPage() {
           {rec && (
             <div data-testid="reconciliation">
               <dl className="details">
-                <dt>{t("stockbal.costing_value")}</dt><dd><bdi dir="ltr" data-testid="rec-costing">{num(rec.costingValue)}</bdi></dd>
-                <dt>{t("stockbal.ledger_value")}</dt><dd><bdi dir="ltr" data-testid="rec-ledger">{num(rec.ledgerValue)}</bdi></dd>
-                <dt>{t("stockbal.difference")}</dt><dd><bdi dir="ltr" data-testid="rec-difference">{num(rec.difference)}</bdi></dd>
+                <dt>{t("stockbal.costing_value")}</dt><dd><bdi dir="ltr" data-testid="rec-costing">{stockCost(rec.costingValue, format)}</bdi></dd>
+                <dt>{t("stockbal.ledger_value")}</dt><dd><bdi dir="ltr" data-testid="rec-ledger">{stockCost(rec.ledgerValue, format)}</bdi></dd>
+                <dt>{t("stockbal.difference")}</dt><dd><bdi dir="ltr" data-testid="rec-difference">{stockCost(rec.difference, format)}</bdi></dd>
               </dl>
               <Banner kind={rec.difference === 0 ? "success" : "error"} testId="rec-verdict">{rec.difference === 0 ? t("stockbal.rec_ok") : t("stockbal.rec_difference")}</Banner>
               <div className="table-wrap">
                 <table className="data-table">
                   <caption className="visually-hidden">{t("stockbal.tab.reconciliation")}</caption>
                   <thead><tr><th scope="col">{t("stockbal.account")}</th><th scope="col">{t("stockbal.ledger_value")}</th></tr></thead>
-                  <tbody>{rec.accounts.map((a) => <tr key={a.accountId}><td><bdi dir="ltr">{a.code}</bdi> — <bdi>{invName({ code: a.code, nameAr: a.nameAr, nameEn: a.nameEn }, locale)}</bdi></td><td className="num"><bdi dir="ltr">{num(a.ledgerBalance)}</bdi></td></tr>)}</tbody>
+                  <tbody>{rec.accounts.map((a) => <tr key={a.accountId}><td><bdi dir="ltr">{a.code}</bdi> — <bdi>{invName({ code: a.code, nameAr: a.nameAr, nameEn: a.nameEn }, locale)}</bdi></td><td className="num"><bdi dir="ltr">{stockCost(a.ledgerBalance, format)}</bdi></td></tr>)}</tbody>
                 </table>
               </div>
             </div>

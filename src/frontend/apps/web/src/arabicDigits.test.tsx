@@ -101,7 +101,7 @@ describe("stock document: Arabic-Indic quantity", () => {
     expect(create.mock.calls[0]![0].lines[0].quantity).toBe(2.5);
   });
 
-  it.each([["٢٫٥", "30"], ["2,5", "30"], ["2.5", "30"]])("the base-quantity preview works for %s", async (typed, base) => {
+  it.each([["٢٫٥", "30.00"], ["2,5", "30.00"], ["2.5", "30.00"]])("the base-quantity preview works for %s", async (typed, base) => {
     await type(typed, false);
     expect(screen.getByTestId("base-0")).toHaveTextContent(`${base} BOX`);
   });

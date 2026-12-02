@@ -1,5 +1,6 @@
 import { ApiError, type InventoryGroup, type InventoryUnit } from "@hasm/api-client";
 import { fieldErrors } from "../components";
+import { formatQuantityText, formatUnitCostText, type DecimalInput, type DisplayFormat } from "../format";
 
 /** The name of an inventory record for the current language, falling back to the other language and then the code (same convention as branches and warehouses). */
 export function invName(r: { code: string; nameAr: string | null; nameEn: string | null }, locale: string): string {
@@ -48,3 +49,7 @@ export function groupTree(groups: InventoryGroup[]): { group: InventoryGroup; de
 }
 
 export const unitLabel = (u: Pick<InventoryUnit, "code" | "nameAr" | "nameEn">, locale: string) => `${u.code} — ${invName(u, locale)}`;
+
+/** Stock screens (docs/NUMBER-FORMATTING-POLICY.md): quantity by the unit decimals when known (else every significant decimal), stock values and unit costs at their own scale (at least 2 decimals, every significant decimal kept). An absent value is a dash. */
+export const stockQty = (v: DecimalInput, f: Pick<DisplayFormat, "numeralSystem">, unitDecimals?: number | null) => (v === null || v === undefined ? "—" : formatQuantityText(v, f, unitDecimals));
+export const stockCost = (v: DecimalInput, f: Pick<DisplayFormat, "numeralSystem">) => (v === null || v === undefined ? "—" : formatUnitCostText(v, f));

@@ -123,6 +123,21 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await shot("trial-balance", "with-data");
     });
 
+    test("stock balances: quantities and values (number policy)", async ({ page }) => {
+      const { api, shot } = await prep(page);
+      api.extraPermissions.push("company.stockbalance.view");
+      const cors = { "access-control-allow-origin": "http://127.0.0.1:4173", "access-control-allow-credentials": "true" };
+      const ok = (route: import("@playwright/test").Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
+      const wh = { id: "w1", code: "MAIN", nameAr: "المستودع الرئيسي", nameEn: "Main warehouse" };
+      const row = (i: number, quantity: number, value: number, averageUnitCost: number) => ({ itemId: `i${i}`, itemCode: `ITM-${i}`, itemNameAr: `مادة تجريبية ${i}`, itemNameEn: `Demonstration item ${i}`, groupId: "g1", warehouseId: "w1", warehouseCode: "MAIN", warehouseNameAr: wh.nameAr, warehouseNameEn: wh.nameEn, baseUnitCode: "KG", method: 1, quantity, value, averageUnitCost });
+      await page.route(`${API}/api/v1/company/stock-balances/warehouses`, (route) => ok(route, { warehouses: [wh] }));
+      await page.route(`${API}/api/v1/company/stock-balances?**`, (route) => ok(route, { balances: [row(1, 1234567.5, 9876543.21, 8), row(2, -2.25, -45.5, 20.222222), row(3, 0, 0, 0), row(4, 1250, 1562.5, 1.25)], total: 4, totalValue: 9878105.71, asOf: null }));
+      await enter(page, locale, t);
+      await go(page, "#/inventory/stock-balances");
+      await expect(page.getByText("ITM-1").first()).toBeVisible();
+      await shot("stock-balances", "number-formatting", { fullPage: true });
+    });
+
     test("company settings", async ({ page }) => {
       const { shot } = await prep(page);
       await enter(page, locale, t);

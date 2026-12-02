@@ -2,8 +2,9 @@ import { ApiError, type NegativeException, type StockDocument } from "@hasm/api-
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
+import { useDisplayFormat } from "../useDisplayFormat";
 import { Banner, errorText, Field } from "../components";
-import { invName } from "./inventoryCommon";
+import { invName, stockCost, stockQty } from "./inventoryCommon";
 
 /**
  * The negative-stock exception of an approved, not executed ISSUE document (Phase 3.8B-3), shown in the posting tab of the stock document screen. ONE implementation for Web and Windows Desktop. It shows the plan the
@@ -11,10 +12,10 @@ import { invName } from "./inventoryCommon";
  * provisional value for a line that has no cost source). The server decides everything: eligibility, segregation (never the creator or the poster), staleness, and whether posting may use the approval.
  */
 const AMOUNT = /^\d+(\.\d{1,6})?$/;
-const num = (n: number | null | undefined) => (n === null || n === undefined ? "—" : String(Number(n.toFixed(10))));
 
 export function NegativeExceptionPanel({ doc, onApproved }: { doc: StockDocument; onApproved: (message: string) => void }) {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
   const tRef = useRef(t);
   tRef.current = t;
   const auth = useAuth();
@@ -86,9 +87,9 @@ export function NegativeExceptionPanel({ doc, onApproved }: { doc: StockDocument
                 <tr key={l.lineNo} data-testid={`neg-line-${l.lineNo}`}>
                   <td>{l.lineNo}</td>
                   <td>{d ? <><bdi dir="ltr">{d.itemCode}</bdi> — <bdi>{invName({ code: d.itemCode, nameAr: d.itemNameAr, nameEn: d.itemNameEn }, locale)}</bdi></> : "—"}</td>
-                  <td><bdi dir="ltr">{num(l.onHand)}</bdi></td><td><bdi dir="ltr">{num(l.covered)}</bdi></td><td><bdi dir="ltr" data-testid={`neg-uncovered-${l.lineNo}`}>{num(l.uncovered)}</bdi></td>
+                  <td><bdi dir="ltr">{stockQty(l.onHand, format)}</bdi></td><td><bdi dir="ltr">{stockQty(l.covered, format)}</bdi></td><td><bdi dir="ltr" data-testid={`neg-uncovered-${l.lineNo}`}>{stockQty(l.uncovered, format)}</bdi></td>
                   <td>{l.source ? t(`neg.source.${l.source}`) : "—"}{l.problem && <span className="field-error" data-testid={`neg-problem-${l.lineNo}`}> {problemText(l.problem)}</span>}</td>
-                  <td><bdi dir="ltr" data-testid={`neg-total-${l.lineNo}`}>{num(l.provisionalTotal)}</bdi></td><td><bdi dir="ltr">{num(l.provisionalUnitCost)}</bdi></td>
+                  <td><bdi dir="ltr" data-testid={`neg-total-${l.lineNo}`}>{stockCost(l.provisionalTotal, format)}</bdi></td><td><bdi dir="ltr">{stockCost(l.provisionalUnitCost, format)}</bdi></td>
                 </tr>
               );
             })}

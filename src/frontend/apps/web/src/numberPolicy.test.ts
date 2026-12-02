@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  currencyDecimals, DEFAULT_FORMAT, expandExponent, formatAmountText, formatCountText, formatMoneyText, formatPercentText, formatQuantityText, formatRateText, formatUnitCostText, MINUS,
+  currencyDecimals, DEFAULT_FORMAT, expandExponent, formatAmountText, formatCountText, formatMoneyText, formatPercentText, formatQuantityText, formatRateText, formatUnitCostText, MINUS, multiplyDecimalText, sumDecimalText,
 } from "./format";
+import { stockCost, stockQty } from "./pages/inventoryCommon";
 
 /** Number-formatting policy (docs/NUMBER-FORMATTING-POLICY.md, owner decision 2026-12-02 section 5): display only, exact text, never rounded. */
 const en = DEFAULT_FORMAT;
@@ -197,14 +198,8 @@ describe("guard: private number formatting is flagged", () => {
     "./pages/MfaPolicy.tsx": [1, "date toLocaleString (date policy)"],
     "./pages/ExchangeRates.tsx": [1, "date toLocaleString (date policy)"],
     "./pages/AttachmentsPanel.tsx": [2, "file size (slice 3)"],
-    "./pages/StockDocuments.tsx": [3, "slice 2 (stock documents)"],
-    "./pages/NegativeStock.tsx": [2, "slice 2"],
-    "./pages/NegativeExceptionPanel.tsx": [1, "slice 2"],
-    "./pages/StockAdjustmentPanel.tsx": [1, "slice 2"],
-    "./pages/StockBalances.tsx": [1, "slice 2"],
-    "./pages/Stocktakes.tsx": [2, "slice 2"],
-    "./pages/CommercialDocuments.tsx": [1, "slice 2 (commercial documents)"],
-    "./widgets/LowStockWidget.tsx": [1, "slice 2"],
+    "./pages/Stocktakes.tsx": [1, "input parsing (parseCount toFixed precision check), stays"],
+    "./pages/CommercialDocuments.tsx": [1, "pending owner question Q-2a (commercial documents)"],
   };
   /** Files that still call the legacy float-based formatMoney/formatNumber (JS numbers): exact call counts, migrated in slice 3. New files must use the string-based policy functions. */
   const LEGACY_ALLOW: Record<string, number> = { "./pages/Home.tsx": 2, "./pages/cashDocs.tsx": 1, "./previews/SalesInvoices.tsx": 1, "./previews/Warehouses.tsx": 6 };
@@ -217,10 +212,10 @@ describe("guard: private number formatting is flagged", () => {
   it("no file outside the central module and the allow-list formats numbers privately", () => {
     expect(offenders.filter((f) => !(f in ALLOW))).toEqual([]);
   });
-  it("the allow-list only shrinks: counts match exactly (a new use inside a listed file fails), no stale entry, never more than 13 files", () => {
+  it("the allow-list only shrinks: counts match exactly (a new use inside a listed file fails), no stale entry, never more than 8 files", () => {
     for (const [file, n] of found) if (file in ALLOW) expect(n, file).toBe(ALLOW[file]![0]);
     expect(Object.keys(ALLOW).filter((f) => !offenders.includes(f))).toEqual([]);
-    expect(Object.keys(ALLOW).length).toBeLessThanOrEqual(13);
+    expect(Object.keys(ALLOW).length).toBeLessThanOrEqual(8);
   });
   it("new files do not call the legacy float-based formatMoney/formatNumber; the legacy list only shrinks", () => {
     for (const [file, , n] of found) expect(n, file).toBe(LEGACY_ALLOW[file] ?? 0);
@@ -228,5 +223,32 @@ describe("guard: private number formatting is flagged", () => {
   });
   it("the migrated screens (journal, trial balance, account statement, information panel) are clean", () => {
     for (const f of ["./pages/Journal.tsx", "./pages/LedgerReports.tsx", "./pages/FinancialStatements.tsx", "./reportComponents.tsx", "./infoPanel/InfoPanel.tsx"]) expect(offenders).not.toContain(f);
+  });
+});
+
+describe("exact decimal helpers for stock previews (no float arithmetic)", () => {
+  it("multiplies exactly", () => {
+    expect(multiplyDecimalText(0.1, 3)).toBe("0.3");
+    expect(multiplyDecimalText("2.5", "0.001")).toBe("0.0025");
+    expect(multiplyDecimalText("1234567890123.5", 2)).toBe("2469135780247");
+    expect(multiplyDecimalText(3, -1)).toBe("-3");
+    expect(multiplyDecimalText("x", 2)).toBeNull();
+  });
+  it("sums exactly, null on any invalid entry", () => {
+    expect(sumDecimalText(["0.1", "0.2"])).toBe("0.3");
+    expect(sumDecimalText(["0.1", null])).toBeNull();
+    expect(sumDecimalText(["0.1", "x"])).toBeNull();
+    expect(sumDecimalText([0.3, "-0.1"])).toBe("0.2");
+    expect(sumDecimalText([])).toBe("0");
+    expect(sumDecimalText(["1.5", "-1.5"])).toBe("0");
+  });
+  it("stock quantity and cost display through the engine (grouping, minus, numerals)", () => {
+    expect(stockQty(1234.5, DEFAULT_FORMAT)).toBe("1,234.5");
+    expect(stockQty(5, DEFAULT_FORMAT, 3)).toBe("5.000");
+    expect(stockQty(-2.5, DEFAULT_FORMAT)).toBe(MINUS + "2.5");
+    expect(stockQty(null, DEFAULT_FORMAT)).toBe("—");
+    expect(stockCost(1234.5, DEFAULT_FORMAT)).toBe("1,234.50");
+    expect(stockCost("12.345600", DEFAULT_FORMAT)).toBe("12.3456");
+    expect(stockCost(1234.5, { ...DEFAULT_FORMAT, numeralSystem: "arabic-indic" })).toBe("١,٢٣٤.٥٠");
   });
 });
