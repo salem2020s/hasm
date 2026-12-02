@@ -108,7 +108,7 @@ public sealed class StockBalanceService(CompanyDatabaseResolver resolver)
     /// The inventory movement report (RR-1): per item and warehouse the opening quantity and value, the incoming and outgoing movements of the inclusive date range and the closing figures, with group subtotals and a grand total.
     /// Read-only over the append-only costing entries by EFFECTIVE date (never today's stock); the warehouse restriction is inside the query, so an unauthorized warehouse contributes to no row, count or total.
     /// </summary>
-    public async Task<StockMovementPage> MovementAsync(Guid companyId, StockMovementFilter f, CancellationToken ct = default)
+    public async Task<StockMovementPage> MovementAsync(Guid companyId, StockMovementFilter f, CancellationToken ct = default, int maxPageSize = 200)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
         var where = new List<string> { $"e.{CE.WarehouseId} = ANY(@vis)", $"e.{CE.EffectiveDate} <= @to" };
@@ -161,7 +161,7 @@ public sealed class StockBalanceService(CompanyDatabaseResolver resolver)
             $"FROM ({baseSql}) b JOIN {I.Table} i ON i.{I.Id} = b.item JOIN {G.Table} g ON g.{G.Id} = i.{I.GroupId} JOIN {W.Table} w ON w.{W.Id} = b.wh JOIN {U.Table} bu ON bu.{U.Id} = i.{I.BaseUnitId} " +
             $"WHERE {nonZero} ORDER BY g.{G.Code}, i.{I.Code}, w.{W.Code}, b.item, b.wh LIMIT @lim OFFSET @off"))
         {
-            c.Parameters.AddWithValue("lim", Math.Clamp(f.Limit, 1, 200));
+            c.Parameters.AddWithValue("lim", Math.Clamp(f.Limit, 1, maxPageSize));
             c.Parameters.AddWithValue("off", Math.Max(0, f.Offset));
             await using var r = await c.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
@@ -283,6 +283,23 @@ public sealed class StockBalanceManagementService(AccessService access, StockDoc
         if (visible.Count == 0) return Denied<StockMovementPage>();
         // a requested warehouse the caller cannot see is not disclosed: the result is simply restricted to what they may see
         return ConfigResult<StockMovementPage>.Ok(await balances.MovementAsync(company, filter with { VisibleWarehouses = [.. visible.Select(w => w.Id)] }, ct));
+    }
+
+    /// <summary>
+    /// The export document of the inventory movement report (Phase 3.8E, owner decision 2026-12-02 section 4, D-339): the COMPLETE result of the SAME query as the screen (<see cref="StockBalanceService.MovementAsync"/>, never a parallel one),
+    /// restricted to the warehouses where the caller holds BOTH <c>company.stockbalance.view</c> AND <c>company.stockbalance.export</c> (inside the query, before every row, count, subtotal and total). No such warehouse: forbidden.
+    /// An export above <paramref name="maxRows"/> rows is refused by the shared export service (the page read is capped one row above it, so the count stays the true one).
+    /// </summary>
+    public async Task<ConfigResult<Hasm.Infrastructure.Reporting.ReportDocument>> MovementExportAsync(Guid user, Guid company, StockMovementFilter filter, int maxRows, CancellationToken ct = default)
+    {
+        if (filter.From > filter.To) return ConfigResult<Hasm.Infrastructure.Reporting.ReportDocument>.Invalid([new("to", "invalid_range")]);
+        var eff = await access.GetEffectivePermissionsAsync(user, company, ct);
+        var all = await documents.ListWarehousesAsync(company, ct);
+        var allowed = all.Where(w => eff.Has(PermissionCatalog.Codes.StockBalanceView, ScopeTarget.Warehouse(w.Id)) && eff.Has(PermissionCatalog.Codes.StockBalanceExport, ScopeTarget.Warehouse(w.Id))).ToList();
+        if (allowed.Count == 0) return Denied<Hasm.Infrastructure.Reporting.ReportDocument>();
+        var cap = (int)Math.Min(int.MaxValue - 1L, (long)Math.Max(1, maxRows) + 1);
+        var page = await balances.MovementAsync(company, filter with { VisibleWarehouses = [.. allowed.Select(w => w.Id)], Offset = 0, Limit = cap }, ct, cap);
+        return ConfigResult<Hasm.Infrastructure.Reporting.ReportDocument>.Ok(StockMovementDocument.From(page, filter));
     }
 
     public async Task<ConfigResult<StockLedgerPage>> LedgerAsync(Guid user, Guid company, Guid itemId, Guid warehouseId, DateOnly? from, DateOnly? to, int offset, int limit, CancellationToken ct = default)

@@ -1,8 +1,8 @@
-import { type StockBalanceItem, type StockBalancePage, type StockLedgerPage, type StockMovementAmounts, type StockMovementPage, type StockReconciliation, type StockWarehouseRef } from "@hasm/api-client";
+import { type ReportFormat, type StockBalanceItem, type StockBalancePage, type StockLedgerPage, type StockMovementAmounts, type StockMovementPage, type StockReconciliation, type StockWarehouseRef } from "@hasm/api-client";
 import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
 import { invName } from "./inventoryCommon";
 
 /**
@@ -108,6 +108,20 @@ export function StockBalancesPage() {
       setMv(r); setMvOffset(offsetOverride); setMvError(null);
     } catch (e) { if (ticket !== mvTicket.current) return; setMv(null); if (!auth.handleError(e)) setMvError(errorText(tRef.current, e, "stockbal.error.")); }
   }
+  // export (Phase 3.8E): the applied filters of the report on screen, never the half-typed ones; the button exists only for a holder of the separate export permission and the server checks it again
+  const canExport = auth.canAny("company.stockbalance.export");
+  const [exporting, setExporting] = useState(false);
+  async function exportMovement(format: ReportFormat) {
+    const f = mvApplied.current;
+    if (!f || exporting) return;
+    setExporting(true);
+    try {
+      const blob = await auth.api.exportStockMovement({ ...f, lang: locale === "ar" ? "ar" : "en" }, format);
+      saveBlob(blob, `stock-movement-${f.from}-${f.to}.${format}`);
+      setMvError(null);
+    } catch (e) { if (!auth.handleError(e)) setMvError(errorText(tRef.current, e, "stockbal.error.")); }
+    finally { setExporting(false); }
+  }
   async function openLedger(itemId: string, warehouseId: string, code: string, nameAr: string | null, nameEn: string | null, range?: { from: string; to: string }) {
     setItem({ id: itemId, code, nameAr, nameEn }); setLedgerWh(warehouseId); setTab("ledger");
     if (range) { setFrom(range.from); setTo(range.to); }
@@ -194,6 +208,11 @@ export function StockBalancesPage() {
           {mvError && <Banner kind="error" testId="mv-error">{mvError}</Banner>}
           {mv && (
             <>
+              {canExport && (
+                <div className="toolbar" data-testid="mv-export">
+                  {(["csv", "xlsx", "pdf"] as const).map((ext) => <button key={ext} type="button" disabled={exporting} data-testid={`mv-export-${ext}`} onClick={() => void exportMovement(ext)}>{t(`stockbal.mv.export_${ext}`)}</button>)}
+                </div>
+              )}
               <div className="table-wrap">
                 <table className="data-table" data-testid="movement-table">
                   <caption className="visually-hidden">{t("stockbal.tab.movement")}</caption>

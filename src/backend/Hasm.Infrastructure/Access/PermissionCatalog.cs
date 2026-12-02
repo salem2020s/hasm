@@ -144,7 +144,9 @@ public sealed partial class PermissionCatalog
         new("company.inventoryaccounting", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure]),
         // Phase 3.8B-3: negativeexception = approve the negative-stock exception of an issue document of the warehouse (never the creator; never the poster; system migration 0022)
         new("company.stockdocs", ScopeKind.Warehouse, [PermissionAction.View, PermissionAction.Create, PermissionAction.Update, PermissionAction.Submit, PermissionAction.Approve, PermissionAction.Cancel, PermissionAction.Post, PermissionAction.Reverse, PermissionAction.NegativeException]),
-        new("company.stockbalance", ScopeKind.Warehouse, [PermissionAction.View]),
+        // Export (Phase 3.8E, owner decision of 2026-12-02 section 4, D-339): a SEPARATE warehouse-scoped export permission of the stock reports. It is in NO preset role (the Company Administrator is not widened); a company
+        // administrator may assign it explicitly through the ordinary role model. It never replaces the view permission: the export endpoint requires BOTH, per warehouse.
+        new("company.stockbalance", ScopeKind.Warehouse, [PermissionAction.View, PermissionAction.Export]),
         // Compensation plans of a back-dated stock event (Phase 3.8D step 5): warehouse-scoped on the plan's root warehouse. Create = write a plan from the read-only planner output; Approve = approve or reject a plan
         // (never the creator, last editor or submitter of the plan or of the event document: service AND PostgreSQL). The resource is privileged (D-096) and NO preset role holds either code (owner decision X4 is open).
         new("company.compensationplans", ScopeKind.Warehouse, [PermissionAction.Create, PermissionAction.Approve]),
@@ -300,6 +302,7 @@ public sealed partial class PermissionCatalog
         public const string StockDocsReverse = "company.stockdocs.reverse";
         public const string StockDocsNegativeException = "company.stockdocs.negativeexception";
         public const string StockBalanceView = "company.stockbalance.view";
+        public const string StockBalanceExport = "company.stockbalance.export";
         public const string CompensationPlansCreate = "company.compensationplans.create";
         public const string CompensationPlansApprove = "company.compensationplans.approve";
         public const string StocktakeView = "company.stocktake.view";
@@ -433,6 +436,8 @@ public static class PresetRoles
         [PermissionCatalog.Codes.FlowModeView, PermissionCatalog.Codes.FlowModeConfigure, PermissionCatalog.Codes.FlowModeApprove];
     /// <summary>The reconciliation report permission (Phase 3.13 slice S4-R1, D-318): in the catalog and in NO preset role (fail-closed).</summary>
     private static readonly string[] ReconciliationCodes = [PermissionCatalog.Codes.ReconciliationView];
+    /// <summary>The stock report export permission (Phase 3.8E, owner decision 2026-12-02 section 4, D-339): in the catalog and in NO preset role (assigned explicitly by a company administrator).</summary>
+    private static readonly string[] StockBalanceExportCodes = [PermissionCatalog.Codes.StockBalanceExport];
     /// <summary>The commercial accounting mapping permissions (Phase 3.13 S4a, D-322): in the catalog and in NO preset role (fail-closed).</summary>
     private static readonly string[] CommercialAccountingCodes =
         [PermissionCatalog.Codes.CommercialAccountingView, PermissionCatalog.Codes.CommercialAccountingConfigure, PermissionCatalog.Codes.CommercialAccountingApprove];
@@ -441,7 +446,7 @@ public static class PresetRoles
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
         {
             // The approval of exceptional reopenings is deliberately outside this preset (segregation of duties); it belongs to Fiscal Approver.
-            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
+            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. StockBalanceExportCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
             [AccessManagerId] = ("access-manager", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.MembersCreate, PermissionCatalog.Codes.MembersDelete,

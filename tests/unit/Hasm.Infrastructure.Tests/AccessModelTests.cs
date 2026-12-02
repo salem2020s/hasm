@@ -63,7 +63,7 @@ public class AccessModelTests
         Assert.All(noPresetCommercialAccounting, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.All(noPresetReconciliation, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.Equal(PresetRoles.CommercialDocumentCloserId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.CommercialClose)).Key);
-        Assert.Equal(PermissionCatalog.Default.All.Select(p => p.Code).Except(approval).Except(pendingPresetGrant).Except(dedicatedPreset).Except(noPreset).Except(noPresetTransfers).Except(noPresetPurchasing).Except(noPresetFlowMode).Except(noPresetReconciliation).Except(noPresetCommercialAccounting).Order(), PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions.Order());
+        Assert.Equal(PermissionCatalog.Default.All.Select(p => p.Code).Except(approval).Except(pendingPresetGrant).Except(dedicatedPreset).Except(noPreset).Except(noPresetTransfers).Except(noPresetPurchasing).Except(noPresetFlowMode).Except(noPresetReconciliation).Except([PermissionCatalog.Codes.StockBalanceExport]).Except(noPresetCommercialAccounting).Order(), PresetRoles.Definitions[PresetRoles.CompanyAdministratorId].Permissions.Order());
         Assert.Equal(PresetRoles.FiscalApproverId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.FiscalReopenApprove)).Key);
         Assert.Equal(PresetRoles.JournalApproverId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.JournalApprove)).Key);
     }
