@@ -252,4 +252,38 @@ public class StockPostingIssueCounterOverrideTests : NegativeStockTestBase
         var refused = await Journal.SubmitAsync(Admin.Id, Company.Id, j.Header.Id, j.Header.Revision);
         Assert.Equal((ConfigStatus.Conflict, "cost_center_required"), (refused.Status, refused.Code));        // ... but the dimension rule still applies at submit: no bypass through the override
     }
+
+    private async Task<AccountView> SecondInventoryAccountWithAvgGroupMapped()
+    {
+        var inv2 = Ok(await Chart.CreateAsync(Admin.Id, Company.Id, new AccountInput("1302", null, "مخزون 2", "Inventory 2", "asset", null, false, null, null)));
+        var avgGroup = (await Inv.ListGroupsAsync(Company.Id)).Single(x => x.Code == "AVGG");
+        var version = (await Acc.GetAsync(Company.Id, null)).Version!.VersionNo;
+        Ok(await Acc.SaveAsync(Admin.Id, Company.Id, version, new InventoryAccountingInput(StockAcc.Id, GoodsAcc.Id, CogsAcc.Id, [new InventoryAccountingGroupInput(avgGroup.Id, inv2.Id)], null, AdjAcc.Id, OblAcc.Id, VarAcc.Id)));
+        return inv2;
+    }
+
+    [PostgresFact]
+    public async Task An_inventory_account_of_another_group_of_the_version_is_refused_as_the_override()
+    {
+        await PrepareOverride();
+        var inv2 = await SecondInventoryAccountWithAvgGroupMapped();                                           // the Fifo document resolves to the default account; Inv2 belongs to the Avg group only
+        var doc = await Approved(Issue(W1, "2026-03-12", L(Fifo, Pcs, 4)));
+        var before = await Snapshot();
+        Assert.Equal(IssueClearingRefusals.IssueCounterOverrideInvalid, await Refusal(doc, new IssueCounterOverride(inv2.Id, "r")));
+        Assert.Equal(before, await Snapshot());
+    }
+
+    [PostgresFact]
+    public async Task The_default_inventory_account_is_refused_as_the_override_of_a_document_that_resolves_through_a_group_mapping()
+    {
+        await PrepareOverride();
+        await SecondInventoryAccountWithAvgGroupMapped();
+        await ReceiveDoc(Avg, 5m, 25m, "2026-03-11");                                                          // the Avg document resolves to Inv2; the default account StockAcc is not one of its accounts
+        var doc = await Approved(Issue(W1, "2026-03-12", L(Avg, Pcs, 2)));
+        var before = await Snapshot();
+        Assert.Equal(IssueClearingRefusals.IssueCounterOverrideInvalid, await Refusal(doc, new IssueCounterOverride(StockAcc.Id, "r")));
+        Assert.Equal(before, await Snapshot());
+        var ok = await PostIssue(doc, new IssueCounterOverride(KcAcc.Id, "r"));                                // a proper KC still posts: Dr KC / Cr Inv2
+        Assert.Equal(KcAcc.Id, (await JournalLines(ok))[0].Account);
+    }
 }

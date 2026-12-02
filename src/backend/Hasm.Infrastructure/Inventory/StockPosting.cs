@@ -395,13 +395,18 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     private static async Task<Guid> ValidateIssueCounterOverrideAsync(CompanyAuditedWork work, StockDocType type, IReadOnlyDictionary<Guid, Guid> groups, IssueCounterOverride issueCounter, CancellationToken ct)
     {
         if (type != StockDocType.Issue) throw Conflict(IssueClearingRefusals.IssueCounterOverrideInvalid);
+        // EVERY inventory account of the configuration version (the default account and all group mappings), not only those of this document's item groups (plan 5b, D-363, ClearingAccountInput contract)
+        var cfg = await InventoryAccountingService.ReadAsync(work.Connection, work.Transaction, null, ct);
+        if (cfg.Version is null) throw new InvalidOperationException("inventory_accounting_not_configured");
+        var versionInventory = cfg.GroupAccounts.Values.Concat(cfg.DefaultInventoryAccountId is { } d ? [d] : []).Distinct().ToList();
         var resolved = new List<ResolvedInventoryAccounts>();
         foreach (var g in groups.Values.Distinct()) resolved.Add(await InventoryAccountingService.ResolveAsync(work, g, ct));
         if (resolved.Count == 0) throw Conflict(IssueClearingRefusals.IssueCounterOverrideInvalid);
         if (resolved.Select(r => r.VersionId).Distinct().Count() > 1) throw Conflict("accounting_configuration_changed");
+        if (resolved.Any(r => r.VersionId != cfg.Version.Id)) throw Conflict("accounting_configuration_changed");
         var k = resolved[0].IssueCounterAccountId ?? throw Conflict("issue_counter_account_not_configured");
         var inventory = resolved.Select(r => r.InventoryAccountId).Distinct().ToList();
-        var lockSet = inventory.Append(k).Append(issueCounter.AccountId).Distinct().Order().ToArray();
+        var lockSet = inventory.Concat(versionInventory).Append(k).Append(issueCounter.AccountId).Distinct().Order().ToArray();
         await using (var lk = new NpgsqlCommand($"SELECT 1 FROM {AC.Table} WHERE {AC.Id} = ANY(@ids) ORDER BY {AC.Id} FOR SHARE", work.Connection, work.Transaction))
         {
             lk.Parameters.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = lockSet });
@@ -418,7 +423,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
                 facts = new ClearingAccountFacts(issueCounter.AccountId, (AccountType)r.GetInt16(0), r.GetBoolean(1), r.GetBoolean(2), (AccountCurrencyPolicy)r.GetInt16(3), r.IsDBNull(4) ? null : r.GetString(4).Trim());
         }
         var others = resolved.SelectMany(r => new[] { r.ReceiptCounterAccountId, r.AdjustmentCounterAccountId, r.ObligationAccountId, r.VarianceAccountId }).Where(x => x is not null).Select(x => x!.Value).Distinct().ToList();
-        var verdict = IssueClearingJudges.JudgeClearingAccount(new ClearingAccountInput(issueCounter.AccountId, facts, baseCurrency, k, inventory, others, []));
+        var verdict = IssueClearingJudges.JudgeClearingAccount(new ClearingAccountInput(issueCounter.AccountId, facts, baseCurrency, k, versionInventory.Concat(inventory).Distinct().ToList(), others, []));
         if (!verdict.IsValid) throw Conflict(IssueClearingRefusals.IssueCounterOverrideInvalid);
         return resolved[0].VersionId;
     }

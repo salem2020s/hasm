@@ -14,7 +14,7 @@ public static class IssueClearingRefusals
     /// <summary>S4d3-5b, design C1: a commercial issue that carries the negative-stock variant (a provisional value no reclassification can read) is refused when an issue-counter override is requested. Design-named; no AR/EN text until the slice that wires the override (5e), like the code above.</summary>
     public const string IssueSourceUnreadable = "cogs_issue_source_unreadable";
 
-    /// <summary>S4d3-5b: the issue-counter override is not usable (the account fails the K-class rule inside the posting transaction, the document is not an ordinary issue, or no configuration resolves). Not in the design's list: a team decision under D-048 (docs/DECISIONS.md); no AR/EN text until 5e wires the override.</summary>
+    /// <summary>S4d3-5b: the issue-counter override is not usable (the account fails the K-class rule inside the posting transaction, including being ANY inventory account of the configuration version, or the document is not an ordinary issue; a missing configuration keeps today's refusals). Not in the design's list: a team decision under D-048 (docs/DECISIONS.md); no AR/EN text until 5e wires the override.</summary>
     public const string IssueCounterOverrideInvalid = "issue_counter_override_invalid";
 }
 
