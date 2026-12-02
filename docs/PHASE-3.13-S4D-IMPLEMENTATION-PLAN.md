@@ -89,7 +89,7 @@ Tax triggers do not change the carrier of revenue; they only add the matrix judg
 
 * S4d3-3 (judgments) needs the S4d-1 carrier table and S4d-3 judge; S4d3-4 extends the S4b SQL after S4d-6's pairing; S4d3-5 posts the reclass in the same transaction after S4d-4/5 and owns its migrations; S4d3-6 needs O-3. Until then a COGS account differing from the counter stays refused (`cogs_clearing_not_supported`).
 * S4e (purchase) and S4f (residual allocation, return credits) are independent of S4d-1..4; S4f reuses the S4d-2 rounding and S4d-6 allocation; S4e shares the seam only.
-* Dormant and fail closed until S4d-8: no production registration of the effect, no approved tax policy (S4a refusal and DB guard stay), unmapped types pending (derived), delivery-based revenue disabled until S4d-5/S4d-6 are implemented and activated (owner questions Q1/Q9/Q10 answered, D-350; the implementation prerequisites remain: technical slices, independent review, and the migration approval for S4d-6's recognized-amount record and cancel guard).
+* Dormant and fail closed until S4d-8: no production registration of the effect, no approved tax policy (S4a refusal and DB guard stay), unmapped types pending (derived), delivery-based revenue disabled until S4d-5/S4d-6 are implemented and activated (owner questions Q1/Q9/Q10 answered, D-350; the implementation prerequisites remain: technical slices, independent review, and the migration approval [later D-354: a scoped advance authorization applies to the listed migrations, each recorded individually in the ledger of `docs/OWNER-DECISIONS-2026-12-02.md` Addendum 2 B1; not unrestricted] for S4d-6's recognized-amount record and cancel guard).
 
 ## 8. First slice that can start immediately
 
