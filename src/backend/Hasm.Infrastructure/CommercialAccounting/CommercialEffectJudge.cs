@@ -22,7 +22,7 @@ public static class CommercialEffectReasons
     /// <summary>REFUSED: the judge input is malformed (null input, unknown role, mode or trigger). Never a legitimate pending state.</summary>
     public const string InputInvalid = CommercialEventCarrierReasons.InputInvalid;
 
-    /// <summary>PENDING (nothing posts, the approval is NOT aborted): the carrier resolved a delivery-based revenue shape (revenue on a delivery, or the reconciliation on its invoice), but its accounting rules (Q1, Q9, Q10 of the plan) are not approved, so S4d-5/6 are disabled. Fail closed: a resolved carrier is NOT permission to post. A neutral name chosen here (D-347).</summary>
+    /// <summary>PENDING (nothing posts, the approval is NOT aborted): the carrier resolved a delivery-based shape that is not judged yet. Since S4d-5 the DELIVERY event of a symmetric pair is judged (Q1, Q9, Q10 are owner-approved, D-350); this code now covers the INVOICE side of a separate pair (the unbilled reconciliation, Q1), disabled until S4d-6 (it needs the recognised-amount record and the cancel guard, which need a migration approval). Fail closed: a resolved carrier is NOT permission to post. A neutral name chosen in D-347.</summary>
     public const string DeliveryRevenueDisabled = "accounting_delivery_revenue_disabled";
 
     /// <summary>The refusal codes this judge can return (closed list, used by the tests and the AR/EN parity set): ONLY true aborts (plan Q12 and S4d3 C4: timing, COGS equality) and malformed input. Tax codes are never refusals here (plan Q7).</summary>
@@ -60,8 +60,8 @@ public sealed record EffectJudgment(EffectJudgmentKind Kind, string? Reason, Car
 
 /// <summary>
 /// The effect-time judge (Phase 3.13 S4d-3; docs/PHASE-3.13-S4D-IMPLEMENTATION-PLAN.md section 3): PURE library code (no I/O, no clock, no state). <see cref="Judge"/> and <see cref="EffectiveLine"/> are UNWIRED: they are called only from the registered <c>ICommercialAccountingEffect</c> seam (S4d-4), never from SubmitAsync, ApproveAsync or the mapping service; the mapping service calls ONLY <see cref="JudgeCogsEquality"/> (the shared definition).
-/// FAIL CLOSED: anything not explicitly Ok is Pending or Refused. Refused (aborts the approval) is reserved for true aborts: (1) malformed input, (2) the COGS equality (S4a notion, reused; S4d3 C4), (3) <c>cogs_revenue_timing_unproven</c> (carrier: separate-mode invoice, both types on invoice-based revenue), (4) <c>accounting_discount_account_missing</c> (plan Q6: a discount on a direct invoice whose mapping is gross without a discount account), reported in that order. Everything else is Pending with its reason (plan Q7, Q12: nothing posts, the approval continues, S4b blocks the close), in this order: the carrier's unresolved revenue reason; <c>accounting_delivery_revenue_disabled</c> for a resolved delivery-based shape (Q1/Q9/Q10 open); the first refusal of <see cref="TaxRecognitionMatrix.JudgeMapping"/>, then of <see cref="TaxRecognitionMatrix.JudgeDocument"/> (their codes, as pending); the carrier's tax reason (every tax trigger above 0 stays unresolved until S4d-7 even when the matrix allows it).
-/// Ok only for a direct-mode invoice on invoice-based revenue with no tax: the sole shape whose S4d-4 effect is specified.
+/// FAIL CLOSED: anything not explicitly Ok is Pending or Refused. Refused (aborts the approval) is reserved for true aborts: (1) malformed input, (2) the COGS equality (S4a notion, reused; S4d3 C4), (3) <c>cogs_revenue_timing_unproven</c> (carrier: separate-mode invoice, both types on invoice-based revenue), (4) <c>accounting_discount_account_missing</c> (plan Q6: a discount on a direct invoice whose mapping is gross without a discount account), reported in that order. Everything else is Pending with its reason (plan Q7, Q12: nothing posts, the approval continues, S4b blocks the close), in this order: the carrier's unresolved revenue reason; <c>accounting_delivery_revenue_disabled</c> for the invoice side of a separate pair (reconciliation, S4d-6); the first refusal of <see cref="TaxRecognitionMatrix.JudgeMapping"/>, then of <see cref="TaxRecognitionMatrix.JudgeDocument"/> (their codes, as pending); the carrier's tax reason (every tax trigger above 0 stays unresolved until S4d-7 even when the matrix allows it).
+/// Ok only for a direct-mode invoice on invoice-based revenue with no tax (S4d-4) and, since S4d-5, for a delivery of a symmetric separate pair with no tax (its posting needs the cumulative recognised state, which the effect still cannot derive without a migration, so the effect keeps such a delivery Pending).
 /// </summary>
 public static class CommercialEffectJudge
 {
@@ -101,7 +101,15 @@ public static class CommercialEffectJudge
         if (input.DocumentHasDiscount && carrier.Revenue.Kind == CarrierKind.ThisDocument && input.Role == CarrierDocumentRole.Invoice && input.Mode == CarrierFlowMode.Direct
             && input.ThisLine is { DiscountPresentation: RecognitionTriggers.GrossWithDiscountAccount, DiscountAccountId: null }) return EffectJudgment.Refuse(CommercialEffectReasons.DiscountAccountMissing, carrier);
         if (!carrier.Revenue.IsResolved) return EffectJudgment.Pend(carrier.Revenue.Reason!, carrier);
-        if (carrier.Revenue.Kind != CarrierKind.ThisDocument || input.Role != CarrierDocumentRole.Invoice || input.Mode != CarrierFlowMode.Direct) return EffectJudgment.Pend(CommercialEffectReasons.DeliveryRevenueDisabled, carrier);
+        var directInvoice = carrier.Revenue.Kind == CarrierKind.ThisDocument && input.Role == CarrierDocumentRole.Invoice && input.Mode == CarrierFlowMode.Direct;
+        // S4d-5 (D-350 Q9/Q10): the DELIVERY event of a symmetric (2,2) pair is judged like the direct invoice; the INVOICE side of a separate pair (the unbilled reconciliation, Q1) stays Pending/disabled until S4d-6
+        var delivery = carrier.Revenue.Kind == CarrierKind.ThisDocument && input.Role == CarrierDocumentRole.Delivery && input.Mode == CarrierFlowMode.Separate;
+        if (!directInvoice && !delivery) return EffectJudgment.Pend(CommercialEffectReasons.DeliveryRevenueDisabled, carrier);
+        // Q10: the delivery type supplies the unbilled receivable account, the paired INVOICE type the receivable account; both must exist (S4a requires them; a legacy or inconsistent line fails closed)
+        // plan Q6 for a delivery: a discount that a gross mapping cannot post (no discount account) is a deliberate divergence from plan Q6 (D-353): Pending, not a refusal; the delivery stays Pending with the configuration code (the planner would refuse it the same way)
+        if (delivery && input.DocumentHasDiscount && input.ThisLine is { DiscountPresentation: RecognitionTriggers.GrossWithDiscountAccount, DiscountAccountId: null }) return EffectJudgment.Pend(CommercialEventCarrierReasons.ConfigurationMissing, carrier);
+        if (delivery && (input.ThisLine?.UnbilledReceivableAccountId is null || input.ThisLine.UnbilledReceivableAccountId == Guid.Empty || input.PairedLine is null || input.PairedLine.ReceivableAccountId == Guid.Empty))
+            return EffectJudgment.Pend(CommercialEventCarrierReasons.ConfigurationMissing, carrier);
         if (input.ThisLine is { } l2)
         {
             var mapping = TaxRecognitionMatrix.JudgeMapping(l2.RevenueTrigger, l2.TaxTrigger, input.Confirmation);
