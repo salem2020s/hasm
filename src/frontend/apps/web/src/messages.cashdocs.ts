@@ -45,7 +45,7 @@ export const cashdocsAr: Record<string, string> = {
   "field.cashd.required": "هذا الحقل مطلوب.", "field.cashd.out_of_range": "القيمة خارج النطاق المسموح.", "field.cashd.too_many_decimals": "عدد الخانات العشرية أكبر من المسموح للعملة.",
   "field.cashd.invalid_value": "القيمة غير صحيحة.", "field.cashd.reference_invalid": "المرجع غير صالح أو أطول من المسموح.", "field.cashd.note_invalid": "الملاحظة غير صالحة أو أطول من المسموح.",
   "field.cashd.description_invalid": "الوصف غير صالح أو أطول من المسموح.", "field.cashd.party_not_found": "الطرف غير موجود.",
-  "field.cashd.account_not_found": "الحساب غير موجود.", "field.cashd.account_not_postable": "الحساب تجميعي أو معطّل.",
+  "field.cashd.account_not_found": "الحساب غير موجود.", "field.cashd.account_not_postable": "الحساب رئيسي أو معطّل.",
   "field.cashd.account_currency_not_base": "الحساب لا يقبل العملة الأساسية للشركة.",
   "field.cashd.counter_account_is_cash_account": "لا يصح أن يكون الحساب المقابل صندوقاً أو حساباً بنكياً؛ استخدم تحويلاً بدلاً من ذلك.",
   "field.cashd.counter_account_is_control_account": "الحساب المقابل هو حساب مراقبة لعملاء أو موردين ولا يقبل هنا.",

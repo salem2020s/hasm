@@ -379,7 +379,7 @@ export class MockApi {
       this.entries.push({ entry, lines }); this.created.journal.push(input);
       return this.json(route, 201, { entry, balanced: true, baseDebitTotal: "125.5000", baseCreditTotal: "125.5000", requiredApprovals: 1, lines, approvals: [], events: [{ id: 1, kind: "Created", actor: "u1", atUtc: "2026-03-10T00:00:00Z", revision: 1, detail: null }] });
     }
-    if (path === "/api/v1/company/reports/definitions") return this.json(route, 200, { reports: [{ id: "trial-balance", titleAr: "ميزان المراجعة", titleEn: "Trial balance", canExport: false, formats: ["csv"], supportsComparison: false, supportsGrouping: false, parameters: [], columns: [] }, { id: "general-ledger", titleAr: "كشف حساب الأستاذ", titleEn: "General ledger", canExport: false, formats: ["csv"], supportsComparison: false, supportsGrouping: false, parameters: [], columns: [] }] });
+    if (path === "/api/v1/company/reports/definitions") return this.json(route, 200, { reports: [{ id: "trial-balance", titleAr: "ميزان المراجعة", titleEn: "Trial balance", canExport: false, formats: ["csv"], supportsComparison: false, supportsGrouping: false, parameters: [], columns: [] }, { id: "general-ledger", titleAr: "كشف حساب", titleEn: "Account statement", canExport: false, formats: ["csv"], supportsComparison: false, supportsGrouping: false, parameters: [], columns: [] }] });
     if (path === "/api/v1/company/reports/trial-balance" && method === "GET") {
       if (!can("company.ledgerreports.view")) return this.json(route, 403, { error: "forbidden" });
       const rows = this.trialBalanceRows ?? [];

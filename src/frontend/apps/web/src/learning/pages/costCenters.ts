@@ -79,10 +79,10 @@ export const costCentersAssistance: PageAssistance = {
   related: [{ pageId: "accounting.journal" }, { pageId: "accounting.ledger-reports" }, { pageId: "company.chart-of-accounts" }],
   details: {
     ar: [
-      "يمكن تصفية ميزان المراجعة وكشف حساب الأستاذ بمركز تكلفة؛ وعندها قد لا يتساوى المدين والدائن لأن العرض يشمل جزءاً من القيود فقط.",
+      "يمكن تصفية ميزان المراجعة وكشف الحساب بمركز تكلفة؛ وعندها قد لا يتساوى المدين والدائن لأن العرض يشمل جزءاً من القيود فقط.",
     ],
     en: [
-      "The trial balance and the general ledger can be filtered by cost center; in that view debits and credits may differ because only part of the entries is shown.",
+      "The trial balance and the account statement can be filtered by cost center; in that view debits and credits may differ because only part of the entries is shown.",
     ],
   },
 };

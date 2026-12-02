@@ -50,9 +50,9 @@ describe("chart of accounts screen: tree, search and filters", () => {
     await go("#/company/accounts");
     expect(await screen.findByRole("heading", { name: "دليل الحسابات", level: 1 })).toBeInTheDocument();
     expect(screen.getByTestId("account-1")).toBeInTheDocument();
-    expect(within(screen.getByTestId("account-1101")).getByText("فرعي (قابل للترحيل)")).toBeInTheDocument();
-    expect(within(screen.getByTestId("account-1")).getByText("رئيسي (مجموعة)")).toBeInTheDocument();
-    expect(within(screen.getByTestId("account-1102")).getByText("فرعي (قابل للترحيل)")).toBeInTheDocument();   // QA-16: the kind column never mixes in the status
+    expect(within(screen.getByTestId("account-1101")).getByText("حساب فرعي قابل للترحيل")).toBeInTheDocument();
+    expect(within(screen.getByTestId("account-1")).getByText("حساب رئيسي")).toBeInTheDocument();
+    expect(within(screen.getByTestId("account-1102")).getByText("حساب فرعي قابل للترحيل")).toBeInTheDocument();   // QA-16: the kind column never mixes in the status
     expect(within(screen.getByTestId("account-1102")).getByText("موقوف")).toBeInTheDocument();                // the status column says it is inactive
     expect(within(screen.getByTestId("account-1102")).getByText("Old bank")).toBeInTheDocument();                              // falls back to the other language
     expect(within(screen.getByTestId("account-4")).getByText(/إيرادات · دائن/)).toBeInTheDocument();

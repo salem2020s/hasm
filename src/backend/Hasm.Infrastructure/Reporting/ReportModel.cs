@@ -149,7 +149,7 @@ public static class ReportDefinitions
         new(ProfitAndLoss, "قائمة الأرباح والخسائر", "Profit and loss statement", "company.financialstatements.view", "company.financialstatements.export", StatementParameters, StatementDocuments.Columns, Formats, true, false),
         new(BalanceSheet, "الميزانية العمومية", "Balance sheet", "company.financialstatements.view", "company.financialstatements.export", StatementParameters, StatementDocuments.Columns, Formats, true, false),
         new(TradingAccount, "حساب المتاجرة وتكلفة المبيعات", "Trading account / cost of sales", "company.financialstatements.view", "company.financialstatements.export", StatementParameters, StatementDocuments.Columns, Formats, true, false),
-        new(GeneralLedger, "دفتر الأستاذ", "General ledger", "company.ledgerreports.view", "company.ledgerreports.export",
+        new(GeneralLedger, "كشف حساب", "Account statement", "company.ledgerreports.view", "company.ledgerreports.export",
             [new("accountId", "account", true, "الحساب", "Account"), .. PeriodParameters.Where(p => p.Name != "comparison"), new("excludeClosing", "bool", false, "استبعاد قيود الإقفال", "Exclude closing entries")], GeneralLedgerColumns, Formats, false, false),
     ];
 

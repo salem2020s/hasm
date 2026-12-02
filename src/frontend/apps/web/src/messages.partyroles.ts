@@ -17,7 +17,7 @@ export const partyRolesAr: Record<string, string> = {
   "pr.error.revision_conflict": "عُدِّل السجل في مكان آخر.", "pr.error.precondition_required": "تعذّر التحقق من نسخة السجل.", "pr.error.role_not_found": "الدور غير موجود.",
   "pr.error.representative_not_found": "المندوب غير موجود.", "pr.error.invalid_request": "الطلب غير مكتمل.", "pr.error.invalid_if_match": "تعذّر التحقق من نسخة السجل.",
   "field.payment_mode_invalid": "طريقة الدفع غير صالحة.", "field.term_days_invalid": "مدة السداد بين 0 و3650 يوماً.", "field.terms_not_allowed_for_cash": "الدفع النقدي بلا مدة سداد.",
-  "field.credit_limit_invalid": "حد الائتمان غير سالب وبحد أقصى 4 خانات عشرية.", "field.pr.account_not_found": "الحساب غير موجود.", "field.pr.account_not_postable": "حساب المراقبة يجب أن يكون حساباً قابلاً للترحيل.",
+  "field.credit_limit_invalid": "حد الائتمان غير سالب وبحد أقصى 4 خانات عشرية.", "field.pr.account_not_found": "الحساب غير موجود.", "field.pr.account_not_postable": "حساب المراقبة يجب أن يكون حساباً فرعياً قابلاً للترحيل.",
   "field.account_inactive": "الحساب معطّل.", "field.customer_account_must_be_asset": "حساب مراقبة العميل يجب أن يكون من الأصول.", "field.supplier_account_must_be_liability": "حساب مراقبة المورد يجب أن يكون من الخصوم.",
   "field.representative_not_found": "المندوب غير موجود.", "field.representative_inactive": "المندوب معطّل.", "field.representative_not_allowed": "المندوب للعملاء فقط.",
   "field.party_not_found": "الطرف غير موجود.", "field.party_inactive": "الطرف معطّل.", "field.party_immutable": "لا يتغيّر الطرف.", "field.role_immutable": "لا يتغيّر نوع الدور.", "field.role_invalid": "نوع الدور غير صالح.",
