@@ -2,11 +2,11 @@
 
 **STATUS: PROPOSAL pending independent security review. Nothing in this document is approved except the owner text quoted in section 0. No code, no migration, no schema change and no migration number is created or allocated by this document. The export stays fail-closed (offline grant only) until this design is independently reviewed, accepted and implemented in reviewed slices.**
 
-Written 2026-12-02 against `origin/main` at `60a35daf`. Every code statement was read in the repository on that commit (paths and symbols are quoted so a reviewer can re-check them). Statements that were NOT verified are marked NOT VERIFIED. Assumptions are marked ASSUMPTION.
+Written 2026-12-02 against `origin/main` at `60a35daf`; revised after the independent security review of PR 404 (head 9a3e247b, request changes: M1-M5, L1-L8) and merged with the then current `main`. Line numbers below are those of `AccessService.cs` at `60a35daf`. Every code statement was read in the repository on that commit (paths and symbols are quoted so a reviewer can re-check them). Statements that were NOT verified are marked NOT VERIFIED. Assumptions are marked ASSUMPTION.
 
 ## 0. Approved text versus proposal
 
-**Approved (owner decision D-355, 2026-12-02, Addendum 2 B2; it is on the open PR 403, branch `docs/owner-decisions-2026-12-02-second`, and not yet on `main`; D-339 is on `main`).** Owner words: "Approve option C only in its narrowest security-reviewed form. Preserve the general rule that users cannot grant permissions they do not possess. Introduce a strictly controlled, audited delegation mechanism for explicitly allowlisted assignment-only permissions, initially limited to company.stockbalance.export. Requirements: Only appropriately authorized company administrators may delegate this permission. No unrestricted permission-granting bypass. No cross-company, branch or warehouse scope escalation. No self-escalation or indirect escalation through role editing or assignment. No automatic grants to existing role presets. Export access must remain the intersection of view and export authorization. Server-side enforcement, audit records, revocation and adversarial authorization tests are mandatory. Independently review the security design before implementation. If the narrow design cannot satisfy these requirements, retain fail-closed behavior and propose a dedicated controlled role instead."
+**Approved (owner decision D-355, 2026-12-02, Addendum 2 B2; PR 403 is merged, merge commit 573829be; D-355 is in `docs/DECISIONS.md` and `docs/OWNER-DECISIONS-2026-12-02.md` on `main`, as is D-339).** Owner words: "Approve option C only in its narrowest security-reviewed form. Preserve the general rule that users cannot grant permissions they do not possess. Introduce a strictly controlled, audited delegation mechanism for explicitly allowlisted assignment-only permissions, initially limited to company.stockbalance.export. Requirements: Only appropriately authorized company administrators may delegate this permission. No unrestricted permission-granting bypass. No cross-company, branch or warehouse scope escalation. No self-escalation or indirect escalation through role editing or assignment. No automatic grants to existing role presets. Export access must remain the intersection of view and export authorization. Server-side enforcement, audit records, revocation and adversarial authorization tests are mandatory. Independently review the security design before implementation. If the narrow design cannot satisfy these requirements, retain fail-closed behavior and propose a dedicated controlled role instead."
 
 The eight requirements, numbered here for the decision test of section 4:
 
@@ -33,7 +33,7 @@ The eight requirements, numbered here for the decision test of section 4:
 
 ### 1.2 The invariant: `EffectivePermissions.CanGrant`
 
-`PermissionCatalog.cs` (`EffectivePermissions.CanGrant`): a set of codes is grantable at a scope only if the actor `Has` every code for every target the grant would cover; unknown codes are never grantable. `AccessService` applies it at four places, each inside `BeginAdminAsync` (one transaction, the per-company advisory lock `AdministratorContinuity.LockCompanyAsync`, the actor re-evaluated inside the lock):
+`PermissionCatalog.cs` (`EffectivePermissions.CanGrant`): a set of codes is grantable at a scope only if the actor `Has` every code for every target the grant would cover; unknown codes are never grantable. `AccessService` applies it at six places (lines 387, 437, 474, 560, 649, 748), each inside `BeginAdminAsync` (one transaction, the per-company advisory lock `AdministratorContinuity.LockCompanyAsync`, the actor re-evaluated inside the lock):
 
 | Line (`AccessService.cs`) | Operation | Refusal code |
 |---|---|---|
@@ -42,11 +42,11 @@ The eight requirements, numbered here for the decision test of section 4:
 | 649 | `AssignRoleAsync`: `CanGrant(role.Permissions, scope)` | `cannot_grant_permission` |
 | 474, 560, 748 | `DeactivateRoleAsync`, `RevokeMembershipAsync`, `RevokeAssignmentAsync`: the same test is reused as a "may not touch a more privileged target" guard | `cannot_grant_permission` / `target_has_higher_privileges` |
 
-Further guards in the same flows: `cannot_modify_self` (in `AssignRoleAsync` and `RevokeAssignmentAsync`), preset roles and their permissions are immutable (`SetRolePermissionsAsync` line 436, database trigger `f_73f996bc` of migration 0004), assignments are revoked and never deleted (trigger `f_69804ba6`), `access.assignments.create` is a company-wide requirement, the endpoint `POST /api/v1/access/assignments` requires fresh MFA (`AccessEndpoints.cs`, `MfaFreshPolicy`).
+Further guards in the same flows: `cannot_modify_self` (in `AssignRoleAsync` and `RevokeAssignmentAsync`), preset roles and their permissions are immutable (`SetRolePermissionsAsync` line 433, database trigger `f_73f996bc` of migration 0004), assignments are revoked and never deleted (trigger `f_69804ba6`), `access.assignments.create` is a company-wide requirement, the endpoint `POST /api/v1/access/assignments` requires fresh MFA (`AccessEndpoints.cs`, `MfaFreshPolicy`).
 
 ### 1.3 Why the export code cannot be granted today
 
-Because the Company Administrator does not hold `company.stockbalance.export`, every ordinary route is closed to everyone: an administrator cannot create a role containing it (line 387), cannot add it to a role (437), and cannot assign a role containing it (649). Only an OFFLINE grant (the administrative tool with the privileged database account, audited with no actor; tests do this) can put the code on a user. This is the same fail-closed state as the cash voucher and purchasing codes (the comment above `CashVoucherCodes` in `PermissionCatalog.cs`, D-254). D-339 recorded the gap as an open owner item; D-355 answers it. The owner text of section 4 of `docs/OWNER-DECISIONS-2026-12-02.md` ("authorized company administrators may assign it explicitly through the approved RBAC model") is currently not achievable.
+Because the Company Administrator does not hold `company.stockbalance.export`, every ordinary route is closed to everyone: an administrator cannot create a role containing it (line 387), cannot add it to a role (437), and cannot assign a role containing it (649). Today the code can reach a user only by direct SQL with the privileged database account: `Hasm.Admin` has NO command for this code (its offline commands cover the preset roles only), and the tests insert the role-permission rows directly (`StockMovementExportTests.cs`, lines 27 and 43). This is the same fail-closed state as the cash voucher and purchasing codes (the comment above `CashVoucherCodes` in `PermissionCatalog.cs`, D-254). D-339 recorded the gap as an open owner item; D-355 answers it. The owner text of section 4 of `docs/OWNER-DECISIONS-2026-12-02.md` ("authorized company administrators may assign it explicitly through the approved RBAC model") is currently not achievable.
 
 ### 1.4 What the export enforces at query time (already implemented)
 
@@ -72,16 +72,18 @@ A code-only, allowlisted notion "assignment-only permission": a permission that 
 Single choke point: `EffectivePermissions.CanGrant`. Proposed semantics:
 
 * `CanGrant` returns **false for any set containing an assignment-only code, regardless of what the actor holds**. A holder of the code therefore cannot create, edit or assign a role containing it (lines 387, 437, 649 all refuse with `cannot_grant_permission`). R1 stays literally true: nobody may grant what they lack, and in addition the ordinary paths refuse to grant the code at all.
-* The four reuse sites that mean "may the actor remove or touch this target" (474, 560, 748) must NOT use the escalation test for the allowlisted code, otherwise a delegation could never be revoked or a delegatee's membership removed (`target_has_higher_privileges` would block it, because the administrator does not hold the code). They use a second method, proposed name `CanRemove`, that ignores assignment-only codes and applies the unchanged possession test to every other code. Removing power is not escalation.
+* The three reuse sites that mean "may the actor remove or touch this target" (474, 560, 748) must NOT use the escalation test for the allowlisted code, otherwise a delegation could never be revoked or a delegatee's membership removed (`target_has_higher_privileges` would block it, because the administrator does not hold the code). They use a second method, proposed name `CanRemove`, that ignores assignment-only codes and applies the unchanged possession test to every other code. Removing power is not escalation.
+* **Order inside `CanGrant` (M5):** the allowlist refusal comes BEFORE the "coarser resource is inert" `continue` (`PermissionCatalog.cs` lines 520-521); otherwise a role containing the code assigned at Branch or CostCenter scope would pass as inert and the carrier (or a mixed role) could be assigned there. The refusal applies at every scope kind.
+* **`DeactivateRoleAsync` (line 474) is NOT moved to `CanRemove` for the carrier (M3):** it explicitly refuses the carrier role id (`carrier_role_protected`), so a holder of `access.roles.delete` cannot kill every delegation. Other roles keep the unchanged test. `CanRemove` serves only the two removal sites that target assignments or members (lines 560 and 748).
 * No preset contains the code (unchanged, R6). The Company Administrator exclusion list and the unit test that fails if any preset holds it stay as they are; one more test asserts `CanGrant([export])` is false even for an actor holding it.
-* The ordinary role listing may show a role containing the code (it is a normal role row); it cannot be edited or assigned by ordinary actions.
+* (Defence in depth, M1: at delegation time `CanGrant(role.Permissions \ allowlist, scope)` is also applied to the carrier's non-allowlisted codes, which is vacuously true for a correct carrier.) The ordinary role listing may show a role containing the code (it is a normal role row); it cannot be edited or assigned by ordinary actions.
 
 ### 2.3 Who may delegate
 
 Existing permissions only, no new super-permission. The delegation action `DelegateAssignmentOnlyPermissionAsync(actor, company, targetUser, code, scope)` requires, all inside `BeginAdminAsync` (company advisory lock, actor re-read inside the lock):
 
 1. the code is on the allowlist (else `permission_not_delegable`);
-2. the actor holds `access.assignments.create` company-wide (same requirement as `AssignRoleAsync`, line 629);
+2. the actor holds `access.assignments.create` company-wide (same requirement as `AssignRoleAsync`, line 632);
 3. the actor holds `company.stockbalance.view` for the requested scope (section 2.4), checked with the unchanged possession test on the VIEW code: the delegator can only delegate export over data they may see themselves (this is the "scopes the delegator administers" rule; ASSUMPTION: "administers" is read as "may view");
 4. the actor is a usable Company Administrator of this company, i.e. holds the preset Company Administrator role company-wide (the definition already used by `AdministratorContinuity`). Owner text says "appropriately authorized company administrators"; this is the literal reading and the conservative default. Open question Q1 asks whether (2) and (3) alone suffice.
 5. the target is not the actor (`cannot_modify_self`, same as ordinary assignment: no self-delegation);
@@ -92,7 +94,7 @@ The Access Manager preset (assignments create/delete, members, roles view) fails
 ### 2.4 Scope rules
 
 * Allowed scopes: `Warehouse(id)` or `Company`. The resource is Warehouse-scoped, so a Branch- or CostCenter-scoped grant is inert in `EffectivePermissions.Has` (the grant scope must equal the target kind); the action refuses them (`scope_not_supported`) instead of recording an inert grant.
-* A Warehouse scope is accepted only if the company data confirms the warehouse exists in THIS company and is active (`ScopeStateAsync`, as `AssignRoleAsync` lines 631-640), and the activation epoch is recorded on the assignment (`WarehouseScopeEpoch`); a later deactivation or reactivation makes the grant inert for good (`ScopedGrantIsLiveAsync`). No new mechanism.
+* A Warehouse scope is accepted only if the company data confirms the warehouse exists in THIS company and is active (`ScopeStateAsync`, as `AssignRoleAsync` lines 637-644), and the activation epoch is recorded on the assignment (`WarehouseScopeEpoch`); a later deactivation or reactivation makes the grant inert for good (`ScopedGrantIsLiveAsync`). No new mechanism.
 * A Company scope is accepted only if the actor can view company-wide: `CanGrant([company.stockbalance.view], Company)` (the unchanged test on the view code; the allowlist rule of 2.2 applies only to the delegated code). A delegator who can see only warehouse W can delegate only at W. No widening is possible: the requested scope is checked against the delegator's own view scope, not against anything the target holds.
 * The company comes only from the session (`ResolveActor`), never from the request; the assignment row, the carrier role and the target membership are all looked up with the company filter, so another company's objects are indistinguishable from nonexistent ones (R4, no IDOR).
 
@@ -104,7 +106,8 @@ Unchanged and already enforced (section 1.4): the delegation grants only the exp
 
 The existing tables are reused; a "delegation" is an ordinary `RoleAssignment` row (user, company, role, scope, granted_by, granted_at, revoked_at, revoked_by, scope epoch) of a **carrier role**:
 
-* Carrier role: a custom (non-preset) role of the company whose permission set is exactly `{company.stockbalance.export}`. The delegation action creates it lazily, with a deterministic role id derived from (company, code) and a fixed name, inserted with the existing role and role-permission statements (the immutability triggers of migration 0004 restrict preset roles only; custom roles can be inserted). Audited as `RoleCreated` (event 3) with detail marking it system-managed. Identification is by content (custom role, exact permission set), never by name; a name collision (an administrator pre-created a role with the name) makes the action fail closed (`carrier_role_unavailable`); since export is inert until an assignment exists this can only deny, never grant.
+* Carrier role: a custom (non-preset) role of the company, identified **ONLY by a deterministic id** derived from (company id, permission code) (a name-based UUID, so it cannot collide across companies or codes). It is created lazily by the delegation action with the existing role and role-permission statements (the immutability triggers of migration 0004 restrict preset roles only). Audited as `RoleCreated` (event 3) with detail `delegation carrier; permissions: company.stockbalance.export`. **At every delegation, inside the company lock, the action re-reads the row with that id and requires: `company_id` equals the session company, `preset_key` is NULL, `IsActive`, and its permission set is exactly `{code}`; otherwise it fails closed with `carrier_role_unavailable` (M1).** A look-alike custom role with a different id is never a carrier, whatever its name or content; a pre-existing offline-created role holding the code is not a carrier either (it stays removable through `CanRemove`, never editable or assignable).
+* **No name dependency (M2).** Role names are unique per company, case-insensitively, including inactive roles (`k_8bc611fb`, migration 0004), and roles cannot be deleted or renamed, so a fixed name could be squatted by any holder of `access.roles.create`, which would permanently deny delegation. The carrier's name is therefore derived from its id (for example `delegation-` plus the id in the form the name check accepts); on a name collision the action retries with a recorded numeric suffix; the name is display text only and never an identity. A test pins this (A33).
 * Because of 2.2, no ordinary action can edit, assign, deactivate or recreate the carrier role, so its content cannot drift: `SetRolePermissionsAsync` refuses (`role.Permissions` contains the code); `AssignRoleAsync` refuses; ordinary `DeactivateRoleAsync` on a carrier role is refused (the kill switch of section 2.8 is the only way to deactivate it, as its own audited action).
 * Uniqueness: the existing one-active-assignment index (`UniqueActive`) makes a repeat delegation of the same (user, role, scope) a `Conflict already_assigned`; stale-epoch assignments are retired and audited exactly as `AssignRoleAsync` does.
 * Same-company check: the trigger `f_69804ba6` already refuses an assignment of a role of another company.
@@ -124,14 +127,15 @@ Reuse the existing audit pipeline unchanged: `WriteAuditAsync` writes the legacy
 | revocation by action | `RoleAssignmentRevoked` (7) | revoker | delegatee | carrier role | `delegation revoked: company.stockbalance.export; scope: ...` |
 | revocation by membership removal / stale epoch | existing `RoleAssignmentRevoked` rows (unchanged code paths) | | | | |
 
-The prefix `delegated:` / `delegation revoked:` is the machine-readable marker. A dedicated event name is not available without a schema change; if the reviewer requires one it is part of the fallback migration (Q5). Refused attempts are NOT audited by the existing access flows (`Denied` writes nothing); this design keeps that convention (ASSUMPTION) and records refusals only in the adversarial tests; Q4 asks whether refusals must be audited. Use of the export itself is already audited by `ReportAuditEvents` 1110 (exported), 1111 (refused), 1112 (failed) (`ReportExport.cs`), so every export by a delegatee is attributable.
+The prefix `delegated:` / `delegation revoked:` is a human-readable marker only: consumers (reports, the detective query of 2.9) identify delegations by `role_id` = the carrier id, never by the text. The detail is server-generated; no user free text reaches the access-audit detail. A dedicated event name is not available without a schema change; if the reviewer requires one it is part of the fallback migration (Q5). Refused attempts are NOT audited by the existing access flows (`Denied` writes nothing). No existing non-access pipeline was found that records them without a schema change (NOT VERIFIED beyond the access and report-export code read); this design keeps the convention (ASSUMPTION), refusals are covered by the adversarial tests, and the acceptance record must state this limitation. Q4 stays open. Use of the export itself is already audited by `ReportAuditEvents` 1110 (exported), 1111 (refused), 1112 (failed) (`ReportExport.cs`), so every export by a delegatee is attributable.
 
 ### 2.8 Revocation
 
 * Dedicated action `RevokeDelegationAsync(actor, company, assignmentId)` (or the ordinary `RevokeAssignmentAsync` made to accept carrier assignments through `CanRemove`): requires `access.assignments.delete` company-wide; revoking does NOT require the delegator to hold view at the scope (removal is always allowed); `cannot_modify_self` applies; the assignment is looked up with the company filter; the row is revoked (never deleted), audited as `RoleAssignmentRevoked`.
 * `RevokeMembershipAsync` revokes all assignments of the member in the same transaction (existing code), so a removed member cannot be resurrected by re-adding the membership.
 * Immediate effect: permissions are read from the database on every request with the company advisory lock serializing the mutation; sessions hold no permission claims (section 1.4). The next request after the commit is refused. Known residual: an export already past its authorization check keeps streaming from its snapshot (the document owns a repeatable-read snapshot); revocation does not abort it. The window is one request; it must be stated in the review record (Q6 asks whether abort-on-revoke is wanted).
-* Kill switch: deactivating the carrier role removes every delegation in the company at once (`LoadEffectiveAsync` joins `r.IsActive`). Proposed as an explicit audited action ("revoke all delegations of this permission"), not as the ordinary role deactivation.
+* **Kill switch (M3).** An explicit audited action "revoke all delegations of this permission": requires the Company Administrator preset company-wide and fresh MFA; it REVOKES every active carrier assignment of the company (one `RoleAssignmentRevoked` event-7 row each, with the marker) and leaves the carrier role ACTIVE, so delegation remains possible afterwards and no deactivated carrier can ever exist; there is no resurrection path (revoked rows are never reactivated; a later delegation creates a new row). Ordinary role deactivation refuses the carrier (2.2).
+* A user disabled or locked after a delegation and later re-enabled regains the export if the assignment was not revoked (the disabled state only suspends evaluation, `requireActiveUser`); this is stated behavior (A36), not a defect. Revoke explicitly to end the delegation.
 
 ### 2.9 Escalation analysis (R5)
 
@@ -144,6 +148,7 @@ The prefix `delegated:` / `delegation revoked:` is the machine-readable marker. 
 | Ordinary assignment of the carrier role | refused by `CanGrant` (2.2) |
 | Transitive re-delegation by a delegatee | the action requires `access.assignments.create` company-wide, Company Administrator and view-at-scope; possession of export is neither required nor sufficient |
 | Preset copy / new preset | presets are code and migrations; the Company Administrator exclusion and the unit test stay; no code path copies a role's permissions with a different `CanGrant` |
+| Indirect self-escalation through a third administrator (M4) | RESIDUAL, see 2.10 |
 | Impersonation | no act-as or impersonation feature exists in `src/backend` (grep for impersonat/act-as: no match; NOT VERIFIED beyond that search); any future one must not carry delegation rights |
 | Concurrent edits | all mutations take the company advisory lock and re-read the actor inside it (`BeginAdminAsync`); a delegator who loses administrator rights or view between request and commit is evaluated after the lock; uniqueness index gives `already_assigned` |
 | Deactivated or locked user | `LoadEffectiveAsync(requireActiveUser: true)` yields no grants for a non-active user; delegation to a non-active-member is refused (`member_not_found`) |
@@ -154,6 +159,12 @@ The prefix `delegated:` / `delegation revoked:` is the machine-readable marker. 
 | Direct SQL / administrative tool | out of scope: the offline administrative path is unchanged and privileged by definition |
 | Frontend | the `auth.canAny('company.stockbalance.export')` button is a convenience; the server decides (D-339) |
 
+### 2.10 Residual of R5: reciprocal delegation (M4) and OWNER ITEM
+
+`cannot_modify_self` blocks only the direct path. A Company Administrator A can make B a Company Administrator (`AssignRoleAsync` passes `CanGrant` at line 649: A holds everything that preset holds) and B can then delegate export to A. This is inherent to ANY delegable grant between administrators who may administer each other; the design cannot remove it without removing the delegation. It is bounded: the export is ordinary, non-privileged read data of stock the administrator can already view (the intersection rule), every step is audited, and it needs two accounts. Proposed mitigations: (a) a **detective** audit query over the access audit and assignment tables: report any delegation whose target holds an assignment `granted_by` the delegator, or whose target delegated to the delegator (reciprocal), and any delegator/target pair where the target's Company Administrator assignment was granted by the delegator; (b) OPTIONAL preventive rule, default OFF pending the reviewer: refuse a delegation whose target is the `granted_by` of the delegator's own active Company Administrator assignment. Test A31 pins the behavior.
+
+**R5 status: MET WITH RESIDUAL. Owner acceptance of this residual is required and is an OWNER ITEM; this document does not accept it.** If the owner declines it, the owner-text fallback applies: a dedicated controlled role, which needs a system migration NOT covered by D-354 and new `Hasm.Admin` commands (none exists today for this code).
+
 ## 3. Adversarial test plan (PROPOSAL; written before implementation, all server-side)
 
 Unit (`AccessModelTests` style, no database) and integration (`Hasm.Database.IntegrationTests`, the isolated 5433 cluster only; `AccessApiTests` style for the HTTP layer). Expected refusals are the code in the last column.
@@ -163,6 +174,7 @@ Unit (`AccessModelTests` style, no database) and integration (`Hasm.Database.Int
 | A1 | holder of export (offline-granted) with roles.create creates a role containing the code | `cannot_grant_permission`, no row |
 | A2 | holder with roles.update adds the code to a custom role | `cannot_grant_permission`, role unchanged |
 | A3 | holder with assignments.create assigns the carrier role by `AssignRoleAsync` | `cannot_grant_permission` |
+| A3b | ordinary `AssignRoleAsync` of the carrier, and of a mixed role containing the code, at Branch and at CostCenter scope (the allowlist refusal comes before the inert-skip) | `cannot_grant_permission`, no row |
 | A4 | administrator (no export) creates/edits/assigns a role with the code | `cannot_grant_permission` (unchanged) |
 | A5 | `CanGrant([export])` for an actor holding it company-wide | false (unit) |
 | A6 | non-administrator with assignments.create and view delegates | refused (`forbidden`) |
@@ -189,6 +201,16 @@ Unit (`AccessModelTests` style, no database) and integration (`Hasm.Database.Int
 | A27 | revoke membership of a delegatee by an administrator | succeeds (CanRemove), assignments revoked |
 | A28 | preset invariants | no preset contains the code; Company Administrator definition equals its seed; no system migration touched |
 | A29 | audit | exactly one `RoleAssigned` with the marker per delegation, `RoleAssignmentRevoked` per revocation, audit failure rolls the mutation back (existing pattern), detail contains no secrets; chain verifies |
+| A31 | administrator A makes B a Company Administrator, B delegates export to A | succeeds (residual, 2.10); the detective query reports it; if the optional preventive rule is adopted: refused |
+| A32 | carrier content drift (an extra or missing permission), inactive carrier, look-alike custom role with another id | `carrier_role_unavailable`, no row; the look-alike is never used |
+| A33 | a holder of `access.roles.create` pre-creates the role name the carrier would use, in any letter case | delegation still works (name derived from the id or suffixed) |
+| A34 | a non-administrator holder of `access.roles.delete` deactivates the carrier | `carrier_role_protected` |
+| A35 | kill switch | every active carrier assignment revoked with one event-7 row each, carrier stays active, re-delegation works, old rows stay revoked |
+| A36 | delegatee disabled then re-enabled | export returns while the assignment is active (stated behavior) |
+| A37 | fresh MFA enforced identically on the desktop bearer-token path | step-up required on both |
+| A38 | an Access Manager revokes an administrator's delegation (Q9 default) | allowed (removal), audited |
+| A39 | a pre-existing mixed custom role containing the code | neither editable nor assignable; removable through `CanRemove` |
+| A40 | static test: no writer of the role-permission or assignment tables exists outside `AccessService` (and the administrative tool) | test fails on any other writer |
 | A30 | the existing `StockMovementExportTests` / `StockMovementExportPermissionTests` | unchanged and green |
 
 Mandatory server-side tests also include a catalog-shape test that fails if the allowlist has any code other than `company.stockbalance.export` without an accompanying review-record entry (test pins the list).
@@ -201,14 +223,14 @@ Mandatory server-side tests also include a catalog-shape test that fails if the 
 | R2 appropriately authorized administrators only | Yes, with ASSUMPTION | Company Administrator preset plus `access.assignments.create` plus view-at-scope; Q1 asks whether the preset requirement stays |
 | R3 no unrestricted bypass | Yes | compile-time allowlist of one code; one dedicated action; no configuration or API to add codes |
 | R4 no cross-company/branch/warehouse escalation | Yes | session company, company-filtered lookups, warehouse or company scope only, scope bounded by the delegator's own view scope, epoch-bound |
-| R5 no self or indirect escalation | Yes | 2.9; A1-A3, A8, A15-A16 |
+| R5 no self or indirect escalation | MET WITH RESIDUAL (owner acceptance required) | direct and role-based paths closed (2.9; A1-A3, A8, A15-A16); reciprocal delegation through a third administrator remains (2.10, A31) |
 | R6 no automatic preset grants | Yes | unchanged exclusion and unit test; no preset or migration is touched |
 | R7 intersection | Yes | already enforced per warehouse in `MovementExportAsync`; A23 pins it |
-| R8 server enforcement, audit, revocation, tests, review | Yes, with one limitation | audit uses existing events 6/7 with a marker because new codes need a schema change (2.7); in-flight export is not aborted on revocation (2.8) |
+| R8 server enforcement, audit, revocation, tests, review | Yes, with two limitations | audit uses existing events 6/7 with a marker because new codes need a schema change (2.7), and refusals are not audited; in-flight export is not aborted on revocation (2.8) |
 
-**Result: the narrow design satisfies every requirement without a schema change.** Limitations, not requirement failures: no dedicated audit event code (a schema change if the reviewer demands one); no expiry or reason field; the carrier role is content-identified rather than flagged; a one-request revocation window. If the independent reviewer concludes that a requirement cannot be met (for example, that reusing events 6/7 is not an acceptable audit record, or that the choke-point change in `CanGrant` is too invasive for the access core), the owner text applies: **retain fail-closed behavior and propose a dedicated controlled role**.
+**Result: the narrow design satisfies every requirement without a schema change, with R5 met only with the residual of 2.10, which the owner must accept.** Limitations, not requirement failures: no dedicated audit event code (a schema change if the reviewer demands one); no expiry or reason field; the carrier role is content-identified rather than flagged; a one-request revocation window. If the independent reviewer concludes that a requirement cannot be met (for example, that reusing events 6/7 is not an acceptable audit record, or that the choke-point change in `CanGrant` is too invasive for the access core), the owner text applies: **retain fail-closed behavior and propose a dedicated controlled role**.
 
-**Fallback (dedicated controlled role), trade-offs.** A preset "Stock Report Exporter" holding only `company.stockbalance.export` (and possibly view), seeded by a reviewed system migration with the paired-trigger pattern (as migration 0041 did for the Commercial Document Closer) and assigned OFFLINE through the administrative tool (`grant-stock-report-exporter <login> <company-id>`, audited with no actor). Pros: no change to `CanGrant` or any authorization code; same audit codes; precedent exists (0036, 0041). Cons: needs a system migration (own explicit owner approval, NOT covered by D-354); a company administrator still cannot delegate through the application (every grant needs the infrastructure operator, which is the very gap D-339 reported); scope is company-wide only unless the offline tool is given a warehouse-scope option (new code in the tool); no application-level revocation unless the tool also gets `revoke-`; an `export-only` offline path to the privileged database account for a routine business task. Until one of the two is built, the export remains offline-grant-only.
+**Fallback (dedicated controlled role), trade-offs.** A preset "Stock Report Exporter" holding only `company.stockbalance.export` (and possibly view), seeded by a reviewed system migration with the paired-trigger pattern (as migration 0041 did for the Commercial Document Closer) and assigned OFFLINE through the administrative tool (a NEW command `grant-stock-report-exporter <login> <company-id>`, audited with no actor; no admin command exists for this code today). Pros: no change to `CanGrant` or any authorization code; same audit codes; precedent exists (0036, 0041). Cons: needs a system migration (own explicit owner approval, NOT covered by D-354); a company administrator still cannot delegate through the application (every grant needs the infrastructure operator, which is the very gap D-339 reported); scope is company-wide only unless the offline tool is given a warehouse-scope option (new code in the tool); no application-level revocation unless the tool also gets `revoke-`; an `export-only` offline path to the privileged database account for a routine business task. Until one of the two is built, the export remains offline-grant-only.
 
 ## 5. Open questions (conservative defaults)
 
@@ -220,11 +242,11 @@ Mandatory server-side tests also include a catalog-shape test that fails if the 
 | Q4 | Must refused delegation attempts be audited? | No (matches current access flows); revisit in review |
 | Q5 | Is reuse of audit events 6 and 7 with a marker an acceptable audit record, or is a dedicated event code (schema change, own migration approval) required? | Reuse 6/7, no schema change |
 | Q6 | Must revocation abort an export already streaming? | No; document the one-request window |
-| Q7 | Do Trial or license limits cap the role count or members, so that one carrier role per company matters? | NOT VERIFIED; the design adds one role per company and no member |
+| Q7 | Do Trial or license limits cap the role count or members, so that one carrier role per company matters? | CLOSED: the Trial restrictions (`ConfigurationPolicies.cs`) contain no role cap, and the users cap (2) is `NotEnforced`; the design adds one role per company and no user |
 | Q8 | Should a delegation have an expiry date? | No (not in the owner text; no expiry column without a schema change) |
 | Q9 | Who may revoke: any holder of company-wide `access.assignments.delete`, or only Company Administrators? | `access.assignments.delete` company-wide (removal of power is always allowed; matches ordinary revocation) |
-| Q10 | Kill-switch deactivation of the carrier role: allow with roles.update, or require Company Administrator? | Company Administrator, audited |
-| Q11 | Is the export code to be classified as privileged (MFA) now that it is delegable? | No change (ordinary), the delegation action itself needs fresh MFA |
+| Q10 | Kill-switch deactivation of the carrier role: allow with roles.update, or require Company Administrator? | Company Administrator plus fresh MFA, audited (M3) |
+| Q11 | Is the export code to be classified as privileged (MFA) now that it is delegable? | No change (ordinary), the delegation action needs fresh MFA. NOTE FOR THE OWNER: because the code stays non-privileged, a delegatee may have no central MFA requirement (`IdentityStore.GetMfaRequirementAsync`) while able to bulk-export stock values; the default is kept and shown to the owner |
 
 ## 6. Implementation slicing (PROPOSAL; none starts before the independent review of this document)
 
@@ -236,6 +258,12 @@ Mandatory server-side tests also include a catalog-shape test that fails if the 
 5. **Regression and exact-head CI**, independent full-diff review of each slice, DECISIONS row at acceptance (not before).
 
 Slice 0 to 3 need no migration. A schema route (fallback table, new audit codes) would be a separate slice 1b that cannot start without its own explicit migration approval (not D-354).
+
+## 6b. Owner items raised by this design
+
+1. Acceptance (or refusal) of the R5 residual of 2.10 (reciprocal delegation between administrators). Refusal means the dedicated controlled role of section 4, with a system migration not covered by D-354 and new `Hasm.Admin` commands.
+2. Q11: the delegable export code stays non-privileged (no central MFA requirement for the delegatee).
+3. Q5 if the reviewer insists on a dedicated audit event code (a schema change needing its own approval).
 
 ## 7. What this document does not do
 
