@@ -139,6 +139,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Owner-visible effect: A failed load looks like a broken application: the user does not know what failed or how to continue.
 - Expected: A shared error state: page header kept, plain-language cause, Retry action.
 - Recommended correction: Add one shared `ErrorState` component (title, message, Retry) for page-load failures; see DESIGN-SYSTEM-AUDIT.md step 3.
+- Status: shared `ErrorState` (page header, cause, Retry) exists and is used by the chart of accounts, journal and the list pages of slice 4 (D-345 era; `uiRemediationSlice4.test.tsx`); its busy Retry cue was added by slice 6 (F-036). Verified in code and by the slice 6 QA state `chart-of-accounts--error`.
 - Confidence: high
 
 ### F-005 Trial balance in Arabic has no hierarchy indentation (English indents)
@@ -303,6 +304,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Owner-visible effect: Users see an empty page while loading and cannot tell whether the screen works.
 - Expected: Page header remains; shared loading indicator.
 - Recommended correction: Shared `Loading` with a spinner or skeleton and the page header (DESIGN-SYSTEM-AUDIT.md step 3).
+- Status: FIXED by UI remediation slice 6 (D-349): the shared `Loading` has a spinner (static under reduced motion) and, with a `title`, keeps the page header (chart of accounts and journal adopt it; the other 55 uses get the spinner). QA state `journal--loading` added.
 - Confidence: high
 
 ### F-015 Top bar mixes unrelated treatments: non-interactive grey user name, links, bordered language button, text glyphs
@@ -335,6 +337,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Owner-visible effect: Filters look different on each screen; users must re-learn the layout.
 - Expected: One filter-panel layout (responsive grid) for all list and report screens.
 - Recommended correction: Shared `FilterPanel` grid used by the three screens.
+- Status: FIXED by UI remediation slice 6 (D-349): the shared `CollapsibleFilters` body is one responsive grid on every screen that uses it (chart of accounts, journal, reports, stock, inventory items, commercial documents, classification); the per-page toolbar wrappers were removed.
 - Confidence: high
 
 ### F-017 "New account" form opens inline below the page, out of view
@@ -367,6 +370,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Owner-visible effect: Users learn two ways to open a record, and the small link is harder to hit.
 - Expected: One row-action pattern.
 - Recommended correction: Use the same row-action component in both tables.
+- Status: FIXED by UI remediation slice 6 (D-349): one shared `RowAction` (plain outlined button); the journal list no longer uses the ghost button, and the chart, commercial documents, stock documents, parties, stocktakes and classification view buttons use it. Remaining view/open buttons in other lists (cash, imports, stock balances, party approvals) have the same look and move to `RowAction` when those screens are next revised.
 - Confidence: high
 
 ### F-019 Level tag «م1» is cryptic in Arabic (L1 in English)
@@ -596,5 +600,5 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 ## Follow-ups from the review of PR 378 (UI slice 3)
 - **F-034 (Low)** Phones, trial balance: numeric account codes of 10 or more digits (12 digits at 360/390 px) wrap mid-number at the width cap. Recommended: accept (better than before) or widen the cap per breakpoint; owner-visible effect: none unless codes are that long.
 - **F-035 (Low)** Test gap: `e2e/mobile-reports.spec.ts` asserts a single line only for the four shortest codes; add a "fits its box" assertion and an 8-digit one-line case. DONE (D-335).
-- **F-036 (Low)** The busy Retry button (`aria-disabled`) has no visual cue; add a style for `[aria-disabled="true"]` on the shared button.
-- **F-037 (Low, pre-existing on main)** Phones, trial balance: the account name column shrinks to its narrowest width and names break mid-word ("Ass|ets"). Recommended: give the name column a min-inline-size and let the table scroll.
+- **F-036 (Low)** The busy Retry button (`aria-disabled`) has no visual cue; add a style for `[aria-disabled="true"]` on the shared button. FIXED by UI remediation slice 6 (D-349): scoped to `[aria-busy=true][aria-disabled=true]` so menu items and other aria-disabled controls keep their rules; QA state `chart-of-accounts--error-retrying`.
+- **F-037 (Low, pre-existing on main)** Phones, trial balance: the account name column shrinks to its narrowest width and names break mid-word ("Ass|ets"). Recommended: give the name column a min-inline-size and let the table scroll. FIXED by UI remediation slice 6 (D-349): 7rem minimum on phones, only overlong words break.

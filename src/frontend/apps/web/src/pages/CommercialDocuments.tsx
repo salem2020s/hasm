@@ -2,7 +2,7 @@ import { ApiError, type Branch, type CommercialDocument, type CommercialApproval
 import { CollapsibleFilters, ColumnChooser, SearchPicker, Tabs, useColumnVisibility, useI18n, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
+import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { blankToNull, invName } from "./inventoryCommon";
@@ -113,7 +113,6 @@ export function CommercialDocumentsPage() {
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("commdoc.list")}>
         <CollapsibleFilters persistId="commdocs" summary={filterSummary}>
-        <div className="toolbar">
           <Field id="cd-type" label={t("commdoc.type")}>
             {(aria) => <select {...aria} value={type} onChange={(e) => { setOffset(0); setType(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{[...new Set([...types, ...docs.map((d) => d.docType)])].map((x) => <option key={x} value={x}>{x}</option>)}</select>}
           </Field>
@@ -123,7 +122,6 @@ export function CommercialDocumentsPage() {
           <Field id="cd-branch" label={t("commdoc.branch")}>
             {(aria) => <select {...aria} value={branch} onChange={(e) => { setOffset(0); setBranch(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b, b.id, locale)}</option>)}</select>}
           </Field>
-        </div>
         </CollapsibleFilters>
         <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(CD_COLUMN_LABEL[k] ?? k)} testId="commdocs-columns" /></div>
         <div className="table-wrap">
@@ -137,7 +135,7 @@ export function CommercialDocumentsPage() {
                   <td><bdi dir="ltr">{d.officialNumber ?? t("commdoc.unnumbered")}</bdi></td><td><bdi dir="ltr">{d.docType}</bdi></td>{cols.isVisible("date") && <td><bdi dir="ltr">{d.documentDate}</bdi></td>}
                   {cols.isVisible("branch") && <td><bdi>{branchLabel(branchById.get(d.branchId), d.branchId, locale)}</bdi></td>}{cols.isVisible("party") && <td><bdi>{partyName(d.partyId)}</bdi></td>}<td className="num"><bdi dir="ltr">{money(d.totalGross)}</bdi></td>
                   <td><span className={statusChip(d.status)}>{t(`commdoc.status.${d.status}`)}</span></td>
-                  <td><button type="button" onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("commdoc.view")}</button></td>
+                  <td><RowAction onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("commdoc.view")}</RowAction></td>
                 </tr>
               ))}
             </tbody>

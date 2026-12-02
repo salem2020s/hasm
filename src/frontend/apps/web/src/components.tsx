@@ -1,7 +1,7 @@
 import { ApiError } from "@hasm/api-client";
 import { useI18n } from "@hasm/ui";
 import { SHARED_SERVICE_ERRORS } from "./messages.errors";
-import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 export type BannerKind = "error" | "success" | "warning" | "info";
 
@@ -86,9 +86,17 @@ export function useLoadRetry(load: () => Promise<unknown>, ready: boolean) {
   return { busy, attempt, onRetry };
 }
 
-export function Loading() {
+/** Shared loading indicator (F-014): a spinner and the status text. With a `title` the page header stays (same structure as `ErrorState`), so the page does not flash empty while it loads. */
+export function Loading({ title }: { title?: string } = {}) {
   const { t } = useI18n();
-  return <p role="status" className="loading">{t("loading")}</p>;
+  const status = <p role="status" className="loading"><span className="loading-spinner" aria-hidden="true" />{t("loading")}</p>;
+  if (!title) return status;
+  return <section aria-labelledby="page-title"><PageHeader title={title} />{status}</section>;
+}
+
+/** The one row action of a list (F-018): a plain outlined button in the table cell (View, Open, Edit). The same look on every list; extra props (test ids, aria) pass through. */
+export function RowAction({ children, className, type = "button", ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type={type} className={`row-action${className ? ` ${className}` : ""}`} {...rest}>{children}</button>;
 }
 
 interface FieldProps {

@@ -127,7 +127,6 @@ export function InventoryItemsPage() {
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("inv.items.list")}>
         <CollapsibleFilters persistId="inventory.items" summary={filterSummary}>
-        <div className="toolbar">
           <Field id="i-search" label={t("inv.items.search")} hint={t("inv.items.search_hint")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}
           </Field>
@@ -153,7 +152,6 @@ export function InventoryItemsPage() {
               </select>
             )}
           </Field>
-        </div>
         </CollapsibleFilters>
         <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(ITEM_COLUMN_LABEL[k] ?? k)} testId="items-columns" /></div>
         <div className="table-wrap">

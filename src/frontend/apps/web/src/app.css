@@ -47,6 +47,18 @@ button.danger:hover:not(:disabled) { background: #991b1b; border-color: #991b1b;
 button.ghost { border-color: transparent; background: transparent; color: var(--color-primary-strong); }
 button.ghost:hover:not(:disabled) { background: var(--color-mint); border-color: transparent; }
 button.block { width: 100%; }
+/* A button that is busy (aria-busy + aria-disabled, still focusable, for example the error-state Retry): the same quiet look as :disabled and no hover highlight (F-036, slice 6). Scoped to busy buttons, so menu items and other aria-disabled controls keep their own rules. */
+button[aria-busy="true"][aria-disabled="true"] { opacity: 0.55; cursor: progress; }
+button[aria-busy="true"][aria-disabled="true"]:hover { background: var(--color-card); border-color: var(--color-border-strong); }
+button.primary[aria-busy="true"][aria-disabled="true"]:hover { background: var(--color-primary); border-color: var(--color-primary); }
+button.danger[aria-busy="true"][aria-disabled="true"]:hover { background: var(--color-danger); border-color: var(--color-danger); }
+button.ghost[aria-busy="true"][aria-disabled="true"]:hover { background: transparent; border-color: transparent; }
+
+/* Shared loading indicator (F-014, slice 6): a small spinner before the text; the page header stays (Loading with a title). The spinner is decoration (aria-hidden), the text is the status. */
+.loading { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-4); color: var(--color-text-muted); margin: 0; }
+.loading-spinner { flex: none; inline-size: 1.125rem; block-size: 1.125rem; border: 2px solid var(--color-border-strong); border-block-start-color: var(--color-primary); border-radius: 50%; animation: loading-spin 0.8s linear infinite; }
+@keyframes loading-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .loading-spinner { animation: none; border-color: var(--color-primary); } }
 button.link { min-height: 0; border: 0; background: none; color: var(--color-primary-strong); text-decoration: underline; padding: 0; }
 button.link:hover:not(:disabled) { background: none; }
 :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }

@@ -151,14 +151,12 @@ export function StockBalancesPage() {
       content: (
         <div>
           <CollapsibleFilters persistId="stock.balances" summary={filterSummary}>
-          <div className="toolbar">
             <Field id="sb-search" label={t("stockbal.search")} hint={t("stockbal.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}</Field>
             <Field id="sb-wh" label={t("stock.warehouse")}>
               {(aria) => <select {...aria} value={warehouse} onChange={(e) => { setOffset(0); setWarehouse(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
             </Field>
             <Field id="sb-asof" label={t("stockbal.as_of")} hint={t("stockbal.as_of_hint")}>{(aria) => <input {...aria} type="date" value={asOf} onChange={(e) => { setOffset(0); setAsOf(e.target.value); }} dir="ltr" />}</Field>
             <label className="check"><input type="checkbox" checked={zero} onChange={(e) => { setOffset(0); setZero(e.target.checked); }} /> {t("stockbal.include_zero")}</label>
-          </div>
           </CollapsibleFilters>
           <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(BAL_COLUMN_LABEL[k] ?? k)} testId="balances-columns" /></div>
           {balError && <Banner kind="error">{balError}</Banner>}

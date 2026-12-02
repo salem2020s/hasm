@@ -48,8 +48,8 @@ describe("chart of accounts screen: tree, search and filters", () => {
   it("shows the hierarchy from the real parent relationships with type, kind and status, and is honest about what is outstanding", async () => {
     render(vi.fn().mockResolvedValue(response([root, current, cash, sales, closed])));
     await go("#/company/accounts");
-    expect(await screen.findByRole("heading", { name: "دليل الحسابات", level: 1 })).toBeInTheDocument();
-    expect(screen.getByTestId("account-1")).toBeInTheDocument();
+    await screen.findByTestId("account-1");                                                          // the loading state now shows the title too (F-014), so wait for the loaded page first
+    expect(screen.getByRole("heading", { name: "دليل الحسابات", level: 1 })).toBeInTheDocument();
     expect(within(screen.getByTestId("account-1101")).getByText("حساب فرعي قابل للترحيل")).toBeInTheDocument();
     expect(within(screen.getByTestId("account-1")).getByText("حساب رئيسي")).toBeInTheDocument();
     expect(within(screen.getByTestId("account-1102")).getByText("حساب فرعي قابل للترحيل")).toBeInTheDocument();   // QA-16: the kind column never mixes in the status

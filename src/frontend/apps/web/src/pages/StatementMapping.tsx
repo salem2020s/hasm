@@ -3,7 +3,7 @@ import type { StatementMappingAccount, StatementMappingResponse, StatementMappin
 import { CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { formatDate, formatDateTime } from "../format";
 import { localName } from "../ledgerCommon";
 import { useDisplayFormat } from "../useDisplayFormat";
@@ -212,12 +212,10 @@ export function StatementMappingPage() {
           <button type="button" onClick={() => setExpanded(new Set(allGroups))}>{t("sm.expand_all")}</button>
           <button type="button" onClick={() => setExpanded(new Set())}>{t("sm.collapse_all")}</button>
         </>}>
-        <div className="toolbar">
           <Field id="sm-search" label={t("sm.search")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />}
           </Field>
           <label className="check"><input type="checkbox" data-testid="sm-only-unclassified" checked={onlyUnclassified} onChange={(e) => setOnlyUnclassified(e.target.checked)} /> {t("sm.filter_unclassified")}</label>
-        </div>
         </CollapsibleFilters>
         <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(SM_COLUMN_LABEL[k] ?? k)} testId="sm-columns" /></div>
         <div className="table-wrap sticky-head" tabIndex={0} role="region" aria-label={t("sm.accounts_title")}>
@@ -252,7 +250,7 @@ export function StatementMappingPage() {
                     <td>{t(`sm.source.${v.source}`)}</td>
                     <td className="num">{v.entryCount}</td>
                     <td>{v.note ? <bdi dir="auto">{v.note}</bdi> : "—"}</td>
-                    <td><button type="button" onClick={() => void load(i === 0 ? undefined : v.versionNo)}>{t("sm.view")}</button></td>
+                    <td><RowAction onClick={() => void load(i === 0 ? undefined : v.versionNo)}>{t("sm.view")}</RowAction></td>
                   </tr>
                 ))}
               </tbody>

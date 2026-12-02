@@ -2,7 +2,7 @@ import { ApiError, type LocalParty, type LocalPartyInput, type LocalPartySummary
 import { Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
+import { Banner, Card, ErrorState, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { AttachmentsPanel } from "./AttachmentsPanel";
 import { TaxClassPicker } from "./TaxClassPicker";
@@ -121,7 +121,7 @@ export function PartiesPage() {
                 <tr key={p.id} data-testid={`pty-${p.id}`}>
                   <td><bdi dir="ltr">{p.code}</bdi></td><td><bdi>{p.displayName}</bdi></td><td><bdi>{p.legalNameAr ?? ""}</bdi></td>
                   <td><span className={`chip ${p.linkState === 2 ? "chip-ok" : p.linkState === 3 ? "chip-off" : ""}`}>{t(`pty.link.${p.linkState}`)}</span>{p.hasOpenRequest && <> <span className="chip">{t("pty.open_request")}</span></>}</td>
-                  <td><button type="button" onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: p.id }); })}>{t("inv.view")}</button></td>
+                  <td><RowAction onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: p.id }); })}>{t("inv.view")}</RowAction></td>
                 </tr>
               ))}
             </tbody>
