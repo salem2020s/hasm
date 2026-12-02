@@ -39,6 +39,21 @@ export function Card({ title, hint, children, className = "" }: { title?: string
   );
 }
 
+/** Page-load failure (F-004): the page header stays, a plain-language cause, the server message and a Retry action. One shared state for list pages that fail to load. */
+export function ErrorState({ title, message, onRetry, testId }: { title: string; message: string; onRetry: () => void; testId?: string }) {
+  const { t } = useI18n();
+  return (
+    <section aria-labelledby="page-title" data-testid={testId}>
+      <PageHeader title={title} />
+      <Banner kind="error">
+        <p className="error-state-text"><strong>{t("error.load_failed")}</strong></p>
+        <p className="error-state-text">{message}</p>
+        <button type="button" className="primary" data-testid="error-retry" onClick={onRetry}>{t("retry")}</button>
+      </Banner>
+    </section>
+  );
+}
+
 export function Loading() {
   const { t } = useI18n();
   return <p role="status" className="loading">{t("loading")}</p>;

@@ -1,12 +1,12 @@
 import { ApiError } from "@hasm/api-client";
 import type { Account, Branch, CostCenter, FiscalYear, GeneralLedgerResponse, ReconciliationResponse, ReportComparison, ReportDefinitionInfo, ReportFormat, ReportQuery, TrialBalanceResponse } from "@hasm/api-client";
-import { ColumnChooser, useColumnVisibility, useI18n, type ColumnDef } from "@hasm/ui";
+import { ColumnChooser, useColumnVisibility, Tabs, useI18n, type ColumnDef } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
 import { formatDateOnly, isoMinorUnits } from "../format";
 import { localName, OPEN_JOURNAL_KEY } from "../ledgerCommon";
-import { allZero, Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, ReportFormatProvider, ReportRow, ReportShell, ReportTable, useReportFormat } from "../reportComponents";
+import { allZero, Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isolatedRange, ReportFormatProvider, ReportRow, ReportShell, ReportTable, useReportFormat } from "../reportComponents";
 
 /**
  * Ledger reports (Phase 3.2B S6, completed in 3.3 S2): the trial balance and the general ledger, computed by the server from POSTED entries only (reversals net the originals out; nothing is estimated or cached).
@@ -160,7 +160,7 @@ function LedgerReportsScreen() {
   const glCols = glVis.visibleKeys as (typeof GL_COLUMNS[number])[];
   const chooser = (vis: typeof tbVis) => <ColumnChooser visibility={vis} labelOf={(k) => t(`rep.col.${k}`)} testId="rep-columns" />;
 
-  const filterSummary = f.mode === "custom" ? <bdi dir="ltr">{formatDateOnly(f.from, fmt)} .. {formatDateOnly(f.to, fmt)}</bdi> : (selectedYear?.name ?? "");
+  const filterSummary = f.mode === "custom" ? isolatedRange(`${formatDateOnly(f.from, fmt)} .. ${formatDateOnly(f.to, fmt)}`) : (selectedYear?.name ?? "");
   const actions = (
     <>
       <button type="submit" className="primary" disabled={!valid}>{t("rep.show")}</button>
@@ -171,13 +171,8 @@ function LedgerReportsScreen() {
   const range = (from: string, to: string) => `${formatDateOnly(from, fmt)} .. ${formatDateOnly(to, fmt)}`;
 
   if (!ready) return <Loading />;
-  return (
+  const body = (
     <>
-      <PageHeader title={t("rep.title")} description={t("rep.subtitle")} />
-      <div role="tablist" aria-label={t("rep.title")} className="tabs">
-        <button type="button" role="tab" aria-selected={tab === "tb"} onClick={() => setTab("tb")}>{t("rep.trial_balance")}</button>
-        <button type="button" role="tab" aria-selected={tab === "gl"} onClick={() => setTab("gl")}>{t("rep.general_ledger")}</button>
-      </div>
       <Card>
         <form onSubmit={(e) => void show(e)} className="filters" data-testid="rep-form">
           <fieldset disabled={busy}>
@@ -256,7 +251,7 @@ function LedgerReportsScreen() {
         const cmp = tb.period?.comparative;
         return (
           <ReportShell testId="rep-tb-report" title={t("rep.trial_balance")} company={auth.companyName} period={range(cur?.from ?? tb.from, cur?.to ?? tb.to)} currency={tb.baseCurrency}
-            facts={cmp ? [{ label: t("rep.comparative_period"), value: <><bdi dir="ltr">{range(cmp.from, cmp.to)}</bdi> ({cmp.label})</>, testId: "rep-comparative-period" }] : []}>
+            facts={cmp ? [{ label: t("rep.comparative_period"), value: <>{isolatedRange(range(cmp.from, cmp.to))} ({cmp.label})</>, testId: "rep-comparative-period" }] : []}>
             {!tb.balanced && <Banner kind="warning" testId="rep-unbalanced">{t("rep.unbalanced_note")}</Banner>}
             <p className="hint">{t("rep.base_currency")}: <bdi dir="ltr">{tb.baseCurrency}</bdi> — {t("rep.posted_only")}</p>
             {tb.period?.comparativeUnavailable && <Banner kind="info" testId="rep-comparative-unavailable">{t(`rep.unavailable.${tb.period.comparativeUnavailable}`)}</Banner>}
@@ -266,7 +261,7 @@ function LedgerReportsScreen() {
               <tbody>
                 {rows.map((r) => (
                   <ReportRow key={r.accountId} testId={`rep-tb-${r.code}`} kind={r.isGroup ? "group" : "line"}>
-                    {tbCols.map((k) => k === "code" ? <td key={k}><bdi dir="ltr" style={{ paddingInlineStart: `${r.level * 1.25}rem` }}>{r.code}</bdi></td>
+                    {tbCols.map((k) => k === "code" ? <td key={k} style={{ paddingInlineStart: `${r.level * 1.25 + 0.75}rem` }}><bdi dir="ltr">{r.code}</bdi></td>
                       : k === "name" ? <td key={k}>{localName(r, locale)}</td>
                       : k === "cmpClosing" ? <AmountCell key={k} value={r.comparative?.closing} minDecimals={mu} />
                       : k === "change" ? <AmountCell key={k} value={r.change} minDecimals={mu} />
@@ -317,6 +312,15 @@ function LedgerReportsScreen() {
           </ReportShell>
         );
       })()}
+    </>
+  );
+  return (
+    <>
+      <PageHeader title={t("rep.title")} description={t("rep.subtitle")} />
+      <Tabs label={t("rep.title")} value={tab} onChange={(id) => setTab(id as Tab)} testId="rep-tabs" tabs={[
+        { id: "tb", label: t("rep.trial_balance"), content: tab === "tb" ? body : null },
+        { id: "gl", label: t("rep.general_ledger"), content: tab === "gl" ? body : null },
+      ]} />
     </>
   );
 }

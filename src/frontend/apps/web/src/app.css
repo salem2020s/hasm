@@ -532,6 +532,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .help-menu-list [role="menuitem"] { text-align: start; border-color: transparent; background: transparent; color: inherit; }
 .help-menu-list [role="menuitem"]:hover, .help-menu-list [role="menuitem"]:focus-visible { background: var(--color-mint); }
 
+.error-state-text { margin: 0 0 var(--space-2); }
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 

@@ -3,7 +3,7 @@ import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI1
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { useAuth } from "../auth";
 import { navigate } from "../router";
-import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { useInfoPublisher } from "../infoPanel/infoStore";
 import { ACCOUNTS_PAGE, type AccountInfo } from "../infoPanel/providers";
@@ -118,7 +118,7 @@ export function ChartOfAccountsPage() {
     return () => clearTimeout(timer);
   }, [highlightId]);
 
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  if (loadError) return <ErrorState title={t("accounts.title")} message={loadError} testId="accounts-load-error" onRetry={() => { setLoadError(null); void load(); }} />;
   if (!data) return <Loading />;
 
   const can = data.can;
