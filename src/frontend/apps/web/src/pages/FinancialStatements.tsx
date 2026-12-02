@@ -1,12 +1,12 @@
 import { ApiError } from "@hasm/api-client";
 import type { Branch, CostCenter, FiscalYear, ReportComparison, ReportDefinitionInfo, ReportFormat, StatementKind, StatementMappingVersionInfo, StatementQuery, StatementResponse } from "@hasm/api-client";
-import { ColumnChooser, useColumnVisibility, useI18n, type ColumnDef } from "@hasm/ui";
+import { ColumnChooser, useColumnVisibility, Tabs, useI18n, type ColumnDef } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
 import { formatAmountText, formatDateOnly, isoMinorUnits, isZeroAmount } from "../format";
 import { localName } from "../ledgerCommon";
-import { Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, ReportFormatProvider, ReportRow, ReportSectionRow, ReportShell, ReportTable, useReportFormat, visibleStatementLines } from "../reportComponents";
+import { Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isolatedRange, ReportFormatProvider, ReportRow, ReportSectionRow, ReportShell, ReportTable, useReportFormat, visibleStatementLines } from "../reportComponents";
 import { navigate } from "../router";
 
 /**
@@ -109,7 +109,7 @@ function FinancialStatementsScreen() {
   const mappingLabel = data?.mapping ? t("st.mapping_version_n", { n: String(data.mapping.versionNo) }) : t("st.mapping_none");
 
   const range = (from: string, to: string) => `${formatDateOnly(from, fmt)} .. ${formatDateOnly(to, fmt)}`;
-  const filterSummary = f.mode === "custom" ? <bdi dir="ltr">{asOf ? formatDateOnly(f.to, fmt) : range(f.from, f.to)}</bdi> : (selectedYear?.name ?? "");
+  const filterSummary = f.mode === "custom" ? isolatedRange(asOf ? formatDateOnly(f.to, fmt) : range(f.from, f.to)) : (selectedYear?.name ?? "");
   const actions = (
     <>
       <button type="submit" className="primary" disabled={!periodValid}>{t("rep.show")}</button>
@@ -118,12 +118,8 @@ function FinancialStatementsScreen() {
   );
 
   if (!ready) return <Loading />;
-  return (
+  const body = (
     <>
-      <PageHeader title={t("st.title")} description={t("st.subtitle")} />
-      <div role="tablist" aria-label={t("st.title")} className="tabs">
-        {KINDS.map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => { setKind(k); setData(null); }}>{t(`st.tab.${k}`)}</button>)}
-      </div>
       <Card>
         <form onSubmit={(e) => void show(e)} className="filters" data-testid="st-form">
           <fieldset disabled={busy}>
@@ -176,7 +172,7 @@ function FinancialStatementsScreen() {
             period={data.asOf ? formatDateOnly(data.period.current.to, fmt) : range(data.period.current.from, data.period.current.to)} currency={data.baseCurrency}
             facts={[
               { label: t("st.mapping_version"), value: <span data-testid="st-mapping">{mappingLabel}</span>, testId: "st-meta" },
-              ...(cmp ? [{ label: t("rep.comparative_period"), value: <><bdi dir="ltr">{data.asOf ? formatDateOnly(cmp.to, fmt) : range(cmp.from, cmp.to)}</bdi> ({cmp.label})</>, testId: "st-comparative-period" }] : []),
+              ...(cmp ? [{ label: t("rep.comparative_period"), value: <>{isolatedRange(data.asOf ? formatDateOnly(cmp.to, fmt) : range(cmp.from, cmp.to))} ({cmp.label})</>, testId: "st-comparative-period" }] : []),
             ]}>
             {data.period.comparativeUnavailable && <Banner kind="info" testId="st-comparative-unavailable">{t(`rep.unavailable.${data.period.comparativeUnavailable}`)}</Banner>}
             {!data.applicable && <Banner kind="info" testId="st-not-applicable">{t(`st.not_applicable.${data.notApplicableReason ?? "unknown"}`)}</Banner>}
@@ -220,6 +216,13 @@ function FinancialStatementsScreen() {
           </ReportShell>
         );
       })()}
+    </>
+  );
+  return (
+    <>
+      <PageHeader title={t("st.title")} description={t("st.subtitle")} />
+      <Tabs label={t("st.title")} value={kind} onChange={(id) => { setKind(id as StatementKind); setData(null); }} testId="st-tabs"
+        tabs={KINDS.map((k) => ({ id: k, label: t(`st.tab.${k}`), content: kind === k ? body : null }))} />
     </>
   );
 }

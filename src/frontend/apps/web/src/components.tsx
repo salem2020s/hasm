@@ -39,6 +39,21 @@ export function Card({ title, hint, children, className = "" }: { title?: string
   );
 }
 
+/** Page-load failure (F-004): the page header stays, a plain-language cause, the server message and a Retry action.
+ *  While a retry runs (`busy`) the button is aria-disabled + aria-busy (it keeps focus; extra clicks are ignored). `attempt` changes after each finished retry: the message paragraph is re-created so a repeated failure is announced again by the alert. */
+export function ErrorState({ title, message, onRetry, busy = false, attempt = 0, testId }: { title: string; message: string; onRetry: () => void; busy?: boolean; attempt?: number; testId?: string }) {
+  const { t } = useI18n();
+  return (
+    <section aria-labelledby="page-title" data-testid={testId}>
+      <PageHeader title={title} />
+      <Banner kind="error">
+        <p className="error-state-text" key={attempt}><strong>{t("error.load_failed")}</strong><br />{message}</p>
+        <button type="button" className="primary" data-testid="error-retry" aria-busy={busy} aria-disabled={busy} onClick={() => { if (!busy) onRetry(); }}>{t("retry")}</button>
+      </Banner>
+    </section>
+  );
+}
+
 export function Loading() {
   const { t } = useI18n();
   return <p role="status" className="loading">{t("loading")}</p>;

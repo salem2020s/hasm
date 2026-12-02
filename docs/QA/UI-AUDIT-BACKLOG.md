@@ -55,6 +55,8 @@ One-time audit of the existing UI with the mock-based Visual QA layer. Format: `
 | F-029 | Low | component-inconsistency | journal-new-entry | Journal line grid: the BRANCH column has no control in its cells |
 | F-030 | Low | typography | sidebar; View menu; general ledger reports; company selection | English capitalization is inconsistent (Title Case vs sentence case, "POSTED" in capitals) |
 | F-031 | Low | accounting-terminology | sidebar; general ledger reports | Possible owner terminology questions: «سياسة طريقة المسار» and «تقارير الأستاذ العام» |
+| F-032 | Low | component-inconsistency | financial-statements; trial-balance | Shared Tabs strip scrolls sideways on narrow screens: the third statements tab is off-screen at 320 px (en, wide fonts) with no overflow cue (found in the PR 378 review) |
+| F-033 | Low | state (empty/loading/error) | financial-statements; journal; stock-documents | Switching the statements tab while a report loads shows the previous kind's result under the new tab (pre-existing, no stale-response guard); the Journal and StockDocuments filter summaries print `from .. to` without per-date direction isolation (found in the PR 378 review) |
 
 Review follow-up: F-001 was reclassified from High to Medium after review (nothing is clipped or broken). Every finding now carries an owner-visible effect (VISUAL-LOCALIZATION-QA section 4).
 
@@ -574,3 +576,19 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Expected: Owner-confirmed terms.
 - Recommended correction: Ask the owner; add the answers to the glossary once; no catalog change before that.
 - Confidence: low (terminology intent unknown)
+
+### F-032 Shared Tabs strip scrolls sideways with no overflow cue on narrow screens
+- Severity: Low. Category: component-inconsistency. Screen: financial-statements (3 tabs), any screen with many tabs. Language: ar and en. Viewport: 320 to 390 px.
+- Observation: the shared `Tabs` list scrolls horizontally (by design); at 320 px (en, wide fonts) the third tab is not visible, and in ar 360 it is cut. The old hand-rolled strip wrapped.
+- Recommended correction: an overflow cue (edge fade or scroll affordance) in the shared `Tabs` component; do not fork the component. Not fixed in slice 3 (follow-up of D-333).
+
+### F-033 Stale statement under a switched tab; unisolated filter-summary dates
+- Severity: Low. Category: state / rtl-alignment. Pre-existing, found in the PR 378 review.
+- Observation: (a) FinancialStatements has no stale-response guard: a Show in flight while the user switches kind later renders the old kind's statement under the new tab. (b) `Journal.tsx` and `StockDocuments.tsx` filter summaries print `from .. to` without isolating each date (see F-006).
+- Recommended correction: (a) ignore a response whose kind no longer matches; (b) reuse `isolatedRange`. Not fixed in slice 3 (follow-ups of D-333).
+
+## Follow-ups from the review of PR 378 (UI slice 3)
+- **F-034 (Low)** Phones, trial balance: numeric account codes of 10 or more digits (12 digits at 360/390 px) wrap mid-number at the width cap. Recommended: accept (better than before) or widen the cap per breakpoint; owner-visible effect: none unless codes are that long.
+- **F-035 (Low)** Test gap: `e2e/mobile-reports.spec.ts` asserts a single line only for the four shortest codes; add a "fits its box" assertion and an 8-digit one-line case.
+- **F-036 (Low)** The busy Retry button (`aria-disabled`) has no visual cue; add a style for `[aria-disabled="true"]` on the shared button.
+- **F-037 (Low, pre-existing on main)** Phones, trial balance: the account name column shrinks to its narrowest width and names break mid-word ("Ass|ets"). Recommended: give the name column a min-inline-size and let the table scroll.

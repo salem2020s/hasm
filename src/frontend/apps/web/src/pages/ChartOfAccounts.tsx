@@ -3,7 +3,7 @@ import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI1
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { useAuth } from "../auth";
 import { navigate } from "../router";
-import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { useInfoPublisher } from "../infoPanel/infoStore";
 import { ACCOUNTS_PAGE, type AccountInfo } from "../infoPanel/providers";
@@ -78,6 +78,17 @@ export function ChartOfAccountsPage() {
     }
   }, [auth.api, auth.handleError]);
   useEffect(() => { void load(); }, [load]);
+  /** After a successful Retry the error state (and its button) is gone: focus moves to the page heading so keyboard and screen-reader users stay oriented. */
+  const retried = useRef(false);
+  const [retrying, setRetrying] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!retried.current || !data || loadError) return;
+    retried.current = false;
+    const h = document.getElementById("page-title");
+    h?.setAttribute("tabindex", "-1");
+    h?.focus();
+  }, [data, loadError]);
 
   const accounts = data?.accounts ?? [];
   const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
@@ -118,7 +129,7 @@ export function ChartOfAccountsPage() {
     return () => clearTimeout(timer);
   }, [highlightId]);
 
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  if (loadError) return <ErrorState title={t("accounts.title")} message={loadError} testId="accounts-load-error" busy={retrying} attempt={attempt} onRetry={() => { retried.current = true; setRetrying(true); void load().finally(() => { setRetrying(false); setAttempt((n) => n + 1); }); }} />;
   if (!data) return <Loading />;
 
   const can = data.can;

@@ -1,5 +1,5 @@
 import { useI18n } from "@hasm/ui";
-import { createContext, useContext, useId, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useId, type ReactNode } from "react";
 import { DEFAULT_FORMAT, formatAmountText, isZeroAmount, type DisplayFormat } from "./format";
 import { useDisplayFormat } from "./useDisplayFormat";
 import "./reportDesign.css";
@@ -34,6 +34,12 @@ export function AmountCell({ value, minDecimals = 2, testId }: { value: string |
   return <td className="num" data-testid={testId}><Amount value={value} minDecimals={minDecimals} /></td>;
 }
 
+/** A date range or one date, each date isolated LEFT-TO-RIGHT on its own (never the whole range: in an RTL line one isolate around "a .. b" is placed as a unit and the range read to-date first, F-006). */
+export function isolatedRange(text: string): ReactNode {
+  const parts = text.split(" .. ");
+  return parts.map((part, i) => <Fragment key={i}>{i > 0 && " .. "}<bdi dir="ltr">{part}</bdi></Fragment>);
+}
+
 export interface ReportIdentityProps {
   title: string;
   company?: string | null;
@@ -51,7 +57,7 @@ export function ReportHeader({ title, company, period, periodLabel, currency, fa
   const { t } = useI18n();
   const rows: { label: string; value: ReactNode; testId?: string }[] = [
     ...(company ? [{ label: t("rd.company"), value: company, testId: "report-company" }] : []),
-    ...(period ? [{ label: periodLabel ?? t("rd.period"), value: <bdi dir="ltr">{period}</bdi>, testId: "report-period" }] : []),
+    ...(period ? [{ label: periodLabel ?? t("rd.period"), value: typeof period === "string" ? isolatedRange(period) : period, testId: "report-period" }] : []),
     ...(currency ? [{ label: t("rd.currency"), value: <bdi dir="ltr">{currency}</bdi>, testId: "report-currency" }] : []),
     ...facts,
   ];

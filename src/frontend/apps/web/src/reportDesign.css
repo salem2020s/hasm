@@ -18,6 +18,13 @@
 /* numeric columns: end-aligned, never wrapped, with a clear gap after the description */
 .report-table th.num, .report-table td.num { text-align: end; white-space: nowrap; padding-inline-start: var(--space-5); }
 .report-table td:not(.num) { padding-inline-end: var(--space-4); overflow-wrap: anywhere; }
+/* Trial-balance code cell: an identifier never breaks (the table scrolls inside its wrapper); the hierarchy indent is logical padding on the cell from --lvl.
+   Phones (the first column is sticky there, app.css): the indent is capped and a code longer than the cap wraps inside it, so the sticky column stays about half of the scroll area. */
+.report-table td.report-code { white-space: nowrap; overflow-wrap: normal; padding-inline-start: calc(var(--space-3) + var(--lvl, 0) * 1.25rem); }
+@media (max-width: 48rem) {
+  .report-table td.report-code { padding-inline-start: calc(var(--space-3) + min(var(--lvl, 0) * 1.25rem, 2rem)); }
+  .report-table td.report-code bdi { display: inline-block; max-inline-size: min(6rem, 28vw); white-space: normal; overflow-wrap: break-word; }
+}
 .report-table .report-row-section th { background: var(--color-mint); color: var(--color-navy); font-size: var(--text-ui); font-weight: var(--weight-bold); text-transform: none; letter-spacing: 0; text-align: start; border-block-start: 1px solid var(--color-border-strong); }
 .report-table .report-row-group td { font-weight: var(--weight-bold); background: var(--color-surface); }
 .report-table .report-row-subtotal td { font-weight: var(--weight-bold); border-block-start: 1px solid var(--color-border-strong); }
