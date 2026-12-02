@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -211,5 +213,88 @@ describe("Tabs", () => {
         expect(raf).not.toHaveBeenCalled(); // Tabs schedules no frame at all, so there is nothing to cancel on unmount
       } finally { errors.mockRestore(); }
     });
+  });
+});
+
+describe("Tabs overflow cue (F-032)", () => {
+  const metrics = (scrollWidth: number, clientWidth: number) => {
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", { configurable: true, get: () => scrollWidth });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => clientWidth });
+  };
+  afterEach(() => { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth; delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth; });
+  const strip = () => document.querySelector(".tabs-strip") as HTMLElement;
+
+  it("marks the end edge when tabs are hidden, the start edge after scrolling, and nothing when everything fits", async () => {
+    metrics(600, 300);
+    setup("en");
+    await waitFor(() => expect(strip()).toHaveAttribute("data-more-end"));
+    expect(strip()).not.toHaveAttribute("data-more-start");
+    const list = screen.getByRole("tablist");
+    list.scrollLeft = 150;
+    fireEvent.scroll(list);
+    await waitFor(() => expect(strip()).toHaveAttribute("data-more-start"));
+    expect(strip()).toHaveAttribute("data-more-end");
+    list.scrollLeft = 300;
+    fireEvent.scroll(list);
+    await waitFor(() => expect(strip()).not.toHaveAttribute("data-more-end"));
+    expect(strip()).toHaveAttribute("data-more-start");
+  });
+
+  it("uses the distance travelled in RTL, where scrollLeft is negative (start = inline-start)", async () => {
+    metrics(600, 300);
+    setup("ar");
+    await waitFor(() => expect(strip()).toHaveAttribute("data-more-end"));
+    const list = screen.getByRole("tablist");
+    list.scrollLeft = -300;
+    fireEvent.scroll(list);
+    await waitFor(() => expect(strip()).not.toHaveAttribute("data-more-end"));
+    expect(strip()).toHaveAttribute("data-more-start");
+  });
+
+  it("shows no cue when the strip fits, and the cue never changes the tab semantics or reachability", async () => {
+    metrics(300, 300);
+    setup("en");
+    await userEvent.tab();
+    expect(strip()).not.toHaveAttribute("data-more-end");
+    expect(strip()).not.toHaveAttribute("data-more-start");
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    expect(screen.getByRole("tablist")).toBeInTheDocument();
+  });
+
+  it("fades the strip content with a mask (no painted colour, so any background and dark mode work), mirrored in RTL, and wraps without a mask on phones", () => {
+    const css = readFileSync(join(__dirname, "../../../apps/web/src/app.css"), "utf8");
+    expect(css).not.toMatch(/\.tabs-strip::(before|after)/);
+    expect(css).not.toMatch(/tabs-fade-bg/);
+    expect(css).toMatch(/\.tabs \{[^}]*mask-image: linear-gradient\(to var\(--tabs-mask-dir\)/);
+    expect(css).toMatch(/:root\[dir="rtl"\] \.tabs \{ --tabs-mask-dir: left; \}/);
+    expect(css).toMatch(/\.tabs-strip\[data-more-start\] \.tabs \{ --tabs-fade-start: 1\.75rem/);
+    expect(css).toMatch(/\.tabs-strip\[data-more-end\] \.tabs \{ --tabs-fade-end: 1\.75rem/);
+    expect(css).toMatch(/@media \(max-width: 48rem\) \{ \.tabs \{ flex-wrap: wrap[^}]*mask-image: none/);
+  });
+
+  it("scrolls only the tablist to reveal a clipped active tab, never the window or scrollIntoView", async () => {
+    metrics(600, 300);
+    const into = vi.fn();
+    (HTMLElement.prototype as unknown as { scrollIntoView: unknown }).scrollIntoView = into;
+    const spy = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    try {
+      setup("en");
+      const list = screen.getByRole("tablist");
+      const rect = (left: number, right: number) => ({ left, right, top: 0, bottom: 40, width: right - left, height: 40, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+      list.getBoundingClientRect = () => rect(0, 300);
+      tab("Tracking").getBoundingClientRect = () => rect(420, 520);
+      await userEvent.click(tab("Tracking"));
+      expect(list.scrollLeft).toBe(220);
+      expect(into).not.toHaveBeenCalled();
+      expect(spy).not.toHaveBeenCalled();
+    } finally { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollIntoView; spy.mockRestore(); }
+  });
+
+  it("does not scroll anything on mount or when the strip fits", () => {
+    metrics(300, 300);
+    const into = vi.fn();
+    (HTMLElement.prototype as unknown as { scrollIntoView: unknown }).scrollIntoView = into;
+    try { setup("en"); expect(screen.getByRole("tablist").scrollLeft).toBe(0); expect(into).not.toHaveBeenCalled(); }
+    finally { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollIntoView; }
   });
 });
