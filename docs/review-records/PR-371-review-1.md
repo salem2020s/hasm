@@ -124,3 +124,61 @@ Accounting balance: every proposed journal balances; K and R net to zero in shap
 | RR-L1 | Fixed ("net of the return pair"; full cycle nets to zero if the amount equals the stock-in credit). |
 | RR-L2 | Fixed. The late-link refusal is a service check; the DB link guard is recommended for S4d3-5 in the same migration. |
 | RR-L3 | Fixed. A reversed reclass's correction is a follow-up item, not an owner question. |
+
+# Final confirmation of 6c42ce5f
+
+* **PR / head:** #371, head 6c42ce5f48847e2521cc047cac0e782e46a227b8 (confirmed by `git fetch` + `git rev-parse`). FULL diff `git diff origin/main...origin/docs/phase-3-13-s4d3-cogs-clearing-design`: 2 files, +225 (design doc +99, review record +126). Read only; nothing pushed or merged.
+* **Reviewer:** separate agent (Claude Code subagent), not the author's context. Model family: Claude Opus (claude-opus-5-5). Prompt: "Independent final CRITICAL confirmation (accounting design) of PR 371 ... verify RR-H1, RR-M1..M4, RR-L1..L3 resolved; re-check the pinned return/invoice rule with every permutation; return amount from the R credit and `cogs_return_value_mismatch`; OQ-2 consequences; OQ-1 wording vs S4a/D-322; HasEffectsAsync; late-link refusal; proposal status; OQ-1..OQ-7 one round; classify."
+* **Code re-read on origin/main:** `tools/schema/company-0045-execution-integrity.cjs` G4 (lines 169-176: on an INVOICING link insert, `invoiced + new + returned <= executed`; returns (kind 3) are not capped by any guard); D-325 (COGS account OPTIONAL per type; equality with the latest issue counter); D-323 (O-3 option A: original cost, within returnable quantity, final return takes the residual).
+
+## Permutations (delivery line executed 10, issued cost 100, K debited 100)
+
+| Case | Journals | K | Result |
+|---|---|---|---|
+| invoice then return (I1 6, R 3, I2 1) | Dr C 60/Cr K 60; Dr R 30/Cr K 30; I2 final: Dr C 10/Cr K 10 | 0 | OK |
+| return then invoice (R 3, I1 6, I2 1) | Dr R 30/Cr K 30; Dr C 60/Cr K 60; I2 final residual 10 | 0 | OK (G4 counts returns, so invoicing is capped at 7: consistent with "uninvoiced first") |
+| return exceeding uninvoiced (I1 8, R 5) | Dr C 80/Cr K 80; return: uninvoiced 2 Dr R/Cr K 20 (final, residual 20), invoiced 3 Dr R 30/Cr C 30 | 0 | OK |
+| return of everything (before or after invoicing) | Dr R 100/Cr K 100, or Dr C 100/Cr K 100 then Dr R 100/Cr C 100 | 0 | OK |
+| SHAPE 1 return (direct invoice, or delivery-based revenue): reclass Dr C 100/Cr K 100 at the issue; return 3 | invoiced by kind-2 links = 0 (direct) or < executed, so the rule classifies the return as UNINVOICED: Dr R 30/Cr K 30 | -30 | WRONG: see F-H1 |
+| final return with a rounding difference (executed 3, cost 100; I1 1 = 33.33, I2 1 = 33.33; return 1 final; stock-in credit to R 33.33 under D-323 per-return valuation) | K residual 33.34 must be credited, the amount READ from R is 33.33 | 0.01 stranded in K or R, or an unbalanced journal | see F-M1 |
+
+Shape 2 permutations net K, R and C correctly; nothing is double-reclassed (late links refused; one key per document; finality fires once because the residual is taken once and the line is then final).
+
+## Previous findings
+
+| # | Status |
+|---|---|
+| RR-H1 | RESOLVED for shape 2 (B7 d corrected and VERIFIED against 0045 G4; one rule pinned; finality >=; finalizing event takes the residual; permutation tests). The rule's basis ("uninvoiced") is wrong outside shape 2: new F-H1. |
+| RR-M1 | RESOLVED in principle (amount read from the R credit; `cogs_return_value_mismatch` beyond currency rounding; D-323 alignment). Interaction with the K residual: F-M1. Minor: C2 row 3 still says "by the returned attributed cost" (F-L1). |
+| RR-M2 | RESOLVED (B7 g, C4 reversal bullet, `HasEffectsAsync` counts the event record; S4d3-5 carries it). |
+| RR-M3 | RESOLVED (OQ-2 consequences (1) PlanJournal selection and (2) transition rule; S4d3-5 lists both). New gap in the same answer: F-H2. |
+| RR-M4 | RESOLVED (OQ-1: equal account allowed in shape 1, refused only where issue and revenue events differ; consistent with S4a/D-325 and D-322). See F-L2. |
+| RR-L1..L3 | RESOLVED. |
+| Late-link refusal | RESOLVED (service check, DB guard recommended in S4d3-5). |
+| Proposal status | Part C consistently PROPOSAL; no decision row; migrations truthful. |
+
+## New findings
+
+| # | Severity | Location | Problem | Required resolution |
+|---|---|---|---|---|
+| F-H1 | High | C3 classification, OQ-3, OQ-4 (and C2 rows 3/4) | The pinned rule classifies a return by UNINVOICED quantity (executed - invoiced links - earlier returns). The account that actually holds the cost is decided by RECOGNITION, not invoicing. In shape 1 the reclass clears K at the issue: a direct-mode invoice has no kind-2 links (invoiced = 0), and a separate-mode delivery-based-revenue delivery is recognised before any invoice link. Applying the OQ-3 answer as written, every shape-1 return is "uninvoiced" and posts Dr R / Cr K, driving K negative and leaving C overstated (only the derived inconsistency check catches it). C2 row 4 says "(shape 2)", but the OQ-3/OQ-4 recommended answers the owner approves carry no shape qualifier, so the owner would approve a wrong rule (second round). | Restate the rule on the NOT-YET-RECOGNISED quantity (cost still in K): shape 1 = 0 (every return is Dr R / Cr C); shape 2 = executed - invoiced - earlier unrecognised returns (equal to "uninvoiced" because late links are refused). Put this in C3, OQ-3 and OQ-4; add a shape-1 return test (direct invoice, and delivery-based revenue with a later invoice link). |
+| F-H2 | High | OQ-2 recommended answer, C4, S4d3-5 | The COGS account is OPTIONAL per type (D-325). Under OQ-2 every commercial-owned issue debits the asset-class commercial counter KC, but a reclass (and the S4b `cogs` event) exists only for types whose line has a C. A sales type with no C (or no mapping line) parks its issued cost in the asset KC with no event, no pending item and no clearing: the H1 balance-sheet defect returns silently (fail open). | Pin in OQ-2 one of: (a) PlanJournal selects KC only when the effective mapping of the document's type has a C differing from the company K (otherwise the company K, as today), recorded in the event record; or (b) once KC is set, an approved commercial version must carry a C for every executing sales type, refused otherwise, and the derived check reports any KC balance per document without a reclass. Recommended (a). Add a test: type without C after KC is set posts nothing to KC (or is refused). |
+| F-M1 | Medium | C3 finality, OQ-4 | Two exact constraints collide on a final return: the K part must equal the K residual (C3: "rounding never strands cost in K") and the total must equal the R credit READ from the stock-in (OQ-4). They differ by up to the rounding tolerance (D-323 values a non-final return proportionally), so within tolerance the mismatch refusal does not fire and the journal either does not balance or strands the difference in K or R; the claim "full cycle nets to zero" then fails. | Pin the split: K part = proportional, or the K residual when final; R amount = the stock-in credit; the difference (within tolerance) goes to C (state it as the proposal in OQ-4, so it is answered in the same round), or require exact equality and say a rounding difference refuses the return. Add a test. |
+| F-L1 | Low | C2 row 3 | "Dr R / Cr C by the returned attributed cost" contradicts OQ-4 (amount read from the R credit). | Align the row text. |
+| F-L2 | Low | OQ-1 vs OQ-2 | Once KC (asset) is set, C (expense class) can never equal it, so "equal account allowed in shape 1" no longer applies to that company (every shape-1 type with C reclasses). Transition rule: re-approving mappings requires an intermediate version without C (S4a refuses a differing C until S4d3-5); not stated. | State both as consequences in OQ-2. |
+| F-L3 | Low | C3, OQ-3 | Returns are not capped by any 0045 guard; an "invoiced part" could exceed invoiced minus earlier invoiced returns (credits C for cost never reclassed). D-323 A "within returnable quantity" would refuse it at the stock-in, but that is undecided. | Add the COGS-side refusal (returned > executed cumulative) to the failure modes. |
+
+* **Critical:** 0. **High:** 2 (F-H1, F-H2). **Medium:** 1 (F-M1). **Low:** 3.
+* **OQ one round:** OQ-1, OQ-5, OQ-6, OQ-7 yes; OQ-2, OQ-3, OQ-4 not yet (F-H1, F-H2, F-M1). All proposed journals balance; shape-2 permutations net K, R and C to zero; nothing double-reclassed.
+* **Verdict:** NOT confirmed: request changes (docs only). All earlier findings (H1-H3, M1-M5, L1-L5, RR-*) are resolved; fix F-H1, F-H2 and F-M1 (Lows fixed or recorded) and obtain a delta confirmation before the merge gates are judged.
+
+## Author response to the final confirmation (2026-12-02; design document revised, docs only)
+
+| # | Response |
+|---|---|
+| F-H1 | Fixed. The return rule is based on the NOT-YET-RECOGNISED quantity (cost still in K): zero in shape 1 (every return Dr R / Cr C), executed - invoiced - earlier not-yet-recognised returns in shape 2. Updated in C2 (rows 3 and 4), C3, OQ-3, OQ-4; tests added for shape-1 returns. |
+| F-H2 | Fixed (recommended option a). The stock posting selects the commercial counter only when the type's effective mapping has a differing COGS account, otherwise the company K, recorded in the event record; the alternative (a C for every executing type) is recorded as not recommended. Test added. |
+| F-M1 | Fixed. R amount = stock-in credit as read; K part proportional (K residual when final); C part = the difference, so the reclass balances and a rounding difference lands in C; beyond tolerance refused. Stated inside OQ-4. Test added. |
+| F-L1 | Fixed (row text aligned with OQ-4). |
+| F-L2 | Fixed. The re-approval sequence and the end of the equal-account allowance for such a company are stated in OQ-2. |
+| F-L3 | Fixed. `cogs_return_exceeds_executed` COGS-side refusal added (C3) with a test. |
