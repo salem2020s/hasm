@@ -191,8 +191,8 @@ public class CogsClearingPlannerTests
     [Fact]
     public void A_rounding_difference_of_the_k_residual_lands_in_c_as_a_reverse_line_and_balances()
     {
-        // cost 100.00, executed 3: two 1-unit invoice links took 33.33 + 33.33 (cumulative), return 1 = final K residual 33.34, stock-in credit R 33.33
-        var s = Line("d1", 100m, 3m, kQty: 2m, attributed: 66.66m);
+        // cost 100.00, executed 3: one 1-unit link took 33.33; a not-yet-recognised return of 1 takes the cumulative 33.34 (round(66.67) - 33.33); stock-in credit R 33.33
+        var s = Line("d1", 100m, 3m, kQty: 1m, attributed: 33.33m);
         var p = CogsClearingPlanner.PlanReturn([new("r1", s, 1m, 33.33m, R, C)], Minor, 0.01m);
         Assert.Null(p.Refusal);
         Assert.Equal(33.33m, Amount(p, R, K));
@@ -320,5 +320,29 @@ public class CogsClearingPlannerTests
             Assert.Equal(cost, total);   // the residual landed exactly, exactly once
             Assert.Equal(1, finals);
         }
+    }
+
+    [Fact]
+    public void Repeated_recognised_returns_follow_the_cumulative_rule_and_cannot_over_credit_c()
+    {
+        // M-3: cost 0.02, executed 4, fully recognised; a return of 1 with T 0.01 four times, tolerance 0
+        var s = Line("d1", 0.02m, 4m, kQty: 4m, attributed: 0.02m);
+        decimal total = 0m;
+        for (var i = 0; i < 4; i++)
+        {
+            var p = CogsClearingPlanner.PlanReturn([new("r", s, 1m, 0.01m, R, C)], Minor, 0m);
+            if (p.IsRefused) { Assert.Equal(CogsClearingRefusals.ReturnValueMismatch, p.Refusal); Assert.Equal(1, i); break; }
+            total += Amount(p, R, C);
+            s = After(s, p.Attributions[0], true);
+        }
+        Assert.True(total <= 0.02m);
+    }
+
+    [Fact]
+    public void A_line_state_that_is_not_the_cumulative_rules_result_is_malformed()
+    {
+        // M-4: 8 of 10 consumed but nothing attributed
+        Assert.Throws<ArgumentException>(() => CogsClearingPlanner.PlanReturn([new("r", Line("d1", 100m, 10m, kQty: 8m, attributed: 0m), 4m, 40m, R, C)], Minor, 0.01m));
+        Assert.Throws<ArgumentException>(() => CogsClearingPlanner.PlanReclass([new("l", Line("d1", 100m, 10m, kQty: 10m, attributed: 90m), 1m, C)], Minor));
     }
 }

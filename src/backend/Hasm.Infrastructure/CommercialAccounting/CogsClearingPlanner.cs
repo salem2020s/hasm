@@ -75,7 +75,7 @@ public static class CogsClearingPlanner
     /// <summary>
     /// Return rows. A return consumes the not-yet-recognised quantity first (cost still in the holder): that part is Dr R / Cr H with the cumulative capped amount; the rest (recognised goods) is Dr R / Cr C with T minus the K part, so the rows always sum to T (OQ-4;
     /// a rounding difference lands in C). A line that is not reclass-required returns entirely against its holder: Dr R / Cr H for T. A part whose R equals the account to credit posts no line (H-L2). The cumulative returned quantity above executed is refused.
-    /// T is compared with the proportional cost (tolerance: a currency amount supplied by the caller); the recognised part is compared with the proportional cost of the recognised quantity and the K residual is exempt only by its own deviation (F-M1). A small negative C part (a rounding difference of the K residual) becomes a reverse line Dr C / Cr K within the tolerance.
+    /// T is compared with the proportional cost (tolerance: a currency amount supplied by the caller); the comparison is against the cumulative proportional cost of the returned quantity and the K residual is exempt only by its own deviation (F-M1). A small negative C part (a rounding difference of the K residual) becomes a reverse line Dr C / Cr K within the tolerance.
     /// </summary>
     public static CogsPlan PlanReturn(IReadOnlyList<CogsReturnInput> returns, int minorUnits, decimal tolerance)
     {
@@ -93,10 +93,9 @@ public static class CogsClearingPlanner
             var cur = Seed(state, r.Line);
             if (cur.ReturnedQuantity + r.Quantity > cur.ExecutedQuantity) return CogsPlan.Refuse(CogsClearingRefusals.ReturnExceedsExecuted);
             var t = r.StockInCredit;
+            var proportional = Round(cur.IssuedCost * (cur.ReturnedQuantity + r.Quantity) / cur.ExecutedQuantity, minorUnits) - Round(cur.IssuedCost * cur.ReturnedQuantity / cur.ExecutedQuantity, minorUnits);
             if (!cur.ReclassRequired)
             {
-                // no exemption: the cumulative proportional cost at the final return equals the residual
-                var proportional = Round(cur.IssuedCost * (cur.ReturnedQuantity + r.Quantity) / cur.ExecutedQuantity, minorUnits) - Round(cur.IssuedCost * cur.ReturnedQuantity / cur.ExecutedQuantity, minorUnits);
                 if (Math.Abs(t - proportional) > tolerance) return CogsPlan.Refuse(CogsClearingRefusals.ReturnValueMismatch);
                 Add(pairs, r.ReturnAccountId, cur.HolderAccountId, t);
                 state[cur.LineKey] = cur with { ReturnedQuantity = cur.ReturnedQuantity + r.Quantity };
@@ -106,14 +105,12 @@ public static class CogsClearingPlanner
             if (r.CogsAccountId is not { } c || c == Guid.Empty) throw new ArgumentException("A COGS account is required for a reclass-required line.", nameof(returns));
             if (c == cur.HolderAccountId) return CogsPlan.Refuse(CogsClearingRefusals.AccountChanged);
             var kQty = Math.Min(r.Quantity, cur.ExecutedQuantity - cur.KConsumedQuantity);
-            var cQty = r.Quantity - kQty;
             var kAmount = 0m; var kFinal = false; var next = cur;
             if (kQty > 0m) (kAmount, kFinal, next) = Attribute(cur, kQty, minorUnits);
             var cAmount = t - kAmount;   // may be slightly negative: a rounding difference of the K residual, then a reverse line Dr C / Cr K
-            // the recognised part is compared with the proportional cost of the recognised quantity; the K residual is exempt only by its own deviation from the proportional K cost (F-M1)
-            var kDrift = kFinal ? Math.Abs(kAmount - Round(cur.IssuedCost * kQty / cur.ExecutedQuantity, minorUnits)) : 0m;
-            var expectedC = Round(cur.IssuedCost * cQty / cur.ExecutedQuantity, minorUnits);
-            if (Math.Abs(cAmount - expectedC) > tolerance + kDrift) return CogsPlan.Refuse(CogsClearingRefusals.ReturnValueMismatch);
+            // T is compared with the CUMULATIVE proportional cost of the returned quantity (so repeated recognised returns can never over-credit C beyond the issued cost); the K residual is exempt only by its own deviation (F-M1)
+            var kDrift = kFinal ? Math.Abs(kAmount - (Round(cur.IssuedCost * (cur.KConsumedQuantity + kQty) / cur.ExecutedQuantity, minorUnits) - cur.AttributedCost)) : 0m;
+            if (Math.Abs(t - proportional) > tolerance + kDrift) return CogsPlan.Refuse(CogsClearingRefusals.ReturnValueMismatch);
             if (cAmount >= 0m) { Add(pairs, r.ReturnAccountId, cur.HolderAccountId, kAmount); Add(pairs, r.ReturnAccountId, c, cAmount); }
             else { Add(pairs, r.ReturnAccountId, cur.HolderAccountId, t); Add(pairs, c, cur.HolderAccountId, -cAmount); }   // Dr R T and Dr C |diff| = Cr K kAmount
             state[cur.LineKey] = next with { ReturnedQuantity = cur.ReturnedQuantity + r.Quantity };
@@ -144,6 +141,9 @@ public static class CogsClearingPlanner
         if (string.IsNullOrEmpty(key) || l is null || string.IsNullOrEmpty(l.LineKey)) throw new ArgumentException("Keys are required.");
         if (qty <= 0m || l.ExecutedQuantity <= 0m || l.IssuedCost < 0m || l.KConsumedQuantity < 0m || l.KConsumedQuantity > l.ExecutedQuantity || l.ReturnedQuantity < 0m
             || Round(l.IssuedCost, minor) != l.IssuedCost || Round(l.AttributedCost, minor) != l.AttributedCost || l.AttributedCost < 0m || l.AttributedCost > l.IssuedCost || l.HolderAccountId == Guid.Empty) throw new ArgumentException("Invalid delivery line state or quantity.");
+        // the state must be the cumulative rule's own result: the attributed cost is the rounded proportional cost of the consumed quantity, the whole cost once all is consumed
+        var expectedAttributed = l.KConsumedQuantity >= l.ExecutedQuantity ? l.IssuedCost : Round(l.IssuedCost * l.KConsumedQuantity / l.ExecutedQuantity, minor);
+        if (l.AttributedCost != expectedAttributed) throw new ArgumentException("Inconsistent attributed cost for the consumed quantity.");
     }
 
     private static void CheckMinor(int m) { if (m is < 0 or > 8) throw new ArgumentOutOfRangeException(nameof(m)); }
