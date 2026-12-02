@@ -38,7 +38,7 @@ Optional environment variables: `QA_CHROMIUM_PATH` (absolute path of an already 
 | `learning-panel` | default (journal page, Learning Mode open) |
 | `walkthrough` | step-1 (guided tour popover on the chart of accounts) |
 
-Evidence rule: every capture whose name promises a state (validation, many rows) asserts that the evidence element is visible, and either scrolls it into the viewport or is a full-page capture (the whole scrollable document; the image is then taller than the viewport). The other captures are viewport-only.
+Evidence rule: every capture whose name promises a state (validation, many rows) asserts that the evidence element is visible (exception: `chart-of-accounts-new-account--validation` asserts no element; its field errors are checked in the image), and either scrolls it into the viewport or is a full-page capture (the whole scrollable document; the image is then taller than the viewport). The other captures are viewport-only.
 
 ### Captured viewports versus the policy
 Captured: 1920x1080 and 1366x768. The policy (`docs/VISUAL-LOCALIZATION-QA.md`) also names 1280x800, a narrow width and 960x600 (Tauri minimum): none of these three is captured by this first layer (1366x768 is the nearest size to 1280x800). Adding them would more than double the run and is left to a reviewed follow-up; findings at those sizes must be reported as NOT COVERED, not as passed.
