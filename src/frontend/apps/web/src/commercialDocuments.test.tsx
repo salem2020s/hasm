@@ -276,6 +276,48 @@ describe("commercial document life cycle", () => {
     expect(await screen.findByTestId("form-error")).toHaveTextContent("للمستند روابط بمستندات أخرى");
   });
 
+  it("totals and tax follow max(currency minor units, TAX policy scale) (the server rounds them in the tax engine), the line net the pricing policy scale; code is a separate isolate (Q-2a, D-352)", async () => {
+    const usdDoc = approved({ currency: "USD", totalNet: 20.12345, totalTax: 3.2, totalGross: 23.2, lines: [{ lineNo: 1, itemId: "i1", unitId: "u-box", quantity: 2, warehouseId: null, lineNet: 20.5, pricingHash: "a".repeat(64) }] });
+    const currencies = { currencies: [{ code: "USD", nameEn: "US dollar", minorUnits: 2, isBase: false, enabled: true, revision: 1 }, { code: "JOD", nameEn: "Dinar", minorUnits: 3, isBase: true, enabled: true, revision: 1 }], baseCurrency: "JOD", baseCurrencySelected: true, baseCurrencyLock: { locked: false, checksImplemented: false, unimplementedDomains: [] } };
+    setup({
+      getCurrencies: vi.fn().mockResolvedValue(currencies),
+      getPricingPolicy: vi.fn().mockResolvedValue({ policy: { version: 1, isDefault: false, priceDecimals: 4, moneyDecimals: 4, minMarginPercent: null, marginAction: 1, listPrecedence: 1, discountPrecedence: 1, createdAtUtc: null }, can: { configure: false } }),
+      getTaxPolicy: vi.fn().mockResolvedValue({ policy: { configured: true, version: 1, moneyDecimals: 3, mode: 1, level: 1 }, can: { configure: false } }),
+    }, PERMS, ["commercial_test"], [usdDoc], usdDoc);
+    await go("#/commercial/documents");
+    const row = await screen.findByTestId("doc-d1");
+    expect(row.querySelector(".num")!.textContent).toBe("23.200 USD");   // list: USD 2 vs tax policy 3
+    await userEvent.click(await screen.findByRole("button", { name: "عرض" }));
+    await screen.findByTestId("commercial-editor");
+    const totals = within(screen.getByTestId("totals"));
+    expect(screen.getByTestId("total-gross").textContent).toBe("23.200");   // gross: tax policy 3 (pricing 4 does not govern totals)
+    expect(totals.getByText("20.12345")).toBeInTheDocument();   // net: more digits than any precision, all kept
+    expect(totals.getByText("3.200")).toBeInTheDocument();     // tax: USD 2 vs tax policy 3
+    for (const code of totals.getAllByText("USD")) expect(code.closest("bdi")).toHaveAttribute("dir", "ltr");
+    await userEvent.click(tab("السطور"));
+    expect(screen.getByTestId("line-net-0").textContent).toBe("20.5000");   // line net: USD 2 vs pricing policy 4
+  });
+
+  it("a CONFIGURED currency minor-unit count wins over the ISO table (USD configured 3), with no policy readable", async () => {
+    const usd = approved({ currency: "USD" });
+    const currencies = { currencies: [{ code: "USD", nameEn: "US dollar", minorUnits: 3, isBase: false, enabled: true, revision: 1 }], baseCurrency: null, baseCurrencySelected: false, baseCurrencyLock: { locked: false, checksImplemented: false, unimplementedDomains: [] } };
+    setup({ getCurrencies: vi.fn().mockResolvedValue(currencies), getPricingPolicy: vi.fn().mockRejectedValue(apiError(403, "forbidden")), getTaxPolicy: vi.fn().mockRejectedValue(apiError(403, "forbidden")) }, PERMS, ["commercial_test"], [usd], usd);
+    await openDoc();
+    expect(screen.getByTestId("total-gross").textContent).toBe("23.200");   // the ISO table would give 23.20
+  });
+
+  it("a policy source failing with an error the central handler consumes (session locked) never leaves the list on Loading", async () => {
+    setup({ getPricingPolicy: vi.fn().mockRejectedValue(apiError(423, "session_locked")), getTaxPolicy: vi.fn().mockRejectedValue(new Error("boom")) }, PERMS, ["commercial_test"], [approved()], approved());
+    await go("#/commercial/documents");
+    expect(await screen.findByTestId("doc-d1")).toBeInTheDocument();
+  });
+
+  it("a policy that cannot be read leaves the currency precision alone (no error, no blank screen)", async () => {
+    setup({ getPricingPolicy: vi.fn().mockRejectedValue(apiError(403, "forbidden")), getTaxPolicy: vi.fn().mockRejectedValue(apiError(403, "forbidden")) }, PERMS, ["commercial_test"], [approved()], approved());
+    await openDoc();
+    expect(screen.getByTestId("total-gross").textContent).toBe("23.200");
+  });
+
   it("shows the number, the server-sealed totals and the line net of an approved document, the re-approval note, the history, and no Physical or Accounting tab", async () => {
     setup({}, PERMS, ["commercial_test"], [approved()], approved({ events: [
       { kind: 1, fromStatus: null, toStatus: 1, revision: 1, actorUserId: "someone", reason: null, atUtc: STAMP },
@@ -284,10 +326,10 @@ describe("commercial document life cycle", () => {
     await openDoc();
     expect(screen.getByTestId("doc-status")).toHaveTextContent("معتمد");
     expect(screen.getByLabelText("الرقم الرسمي")).toHaveValue("2026-000001");
-    expect(screen.getByTestId("total-gross")).toHaveTextContent("23.20");
+    expect(screen.getByTestId("total-gross").textContent).toBe("23.200");   // JOD (ISO table, 3), policies unreadable: currency only
     expect(screen.getByTestId("reapproval-note")).toBeInTheDocument();
     await userEvent.click(tab("السطور"));
-    expect(screen.getByTestId("line-net-0")).toHaveTextContent("20.00");
+    expect(screen.getByTestId("line-net-0").textContent).toBe("20.000");
     await userEvent.click(tab("السجل"));
     const rows = within(screen.getByTestId("history")).getAllByRole("row");
     expect(rows).toHaveLength(3);
