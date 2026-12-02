@@ -1,0 +1,4 @@
+# PR 392 review 1 (S4d implementation plan, docs only)
+- Head reviewed: ce0f8f6e9cda838c42a098b49c711b501a828e39. Reviewer: independent Opus-family subagent (not the author). Prompt: read-only full-diff review vs the S4 design, S4D0/S4D3 docs, D-322/325/327/331/342 and the actual code (CommercialAccounting/*, approval transaction, 3.7B posting).
+- Checks: check-docs and check-qa pass; facts about event key, pending reasons, approval transaction order, physical-effect call site verified.
+- Verdict: CHANGES REQUESTED. H1 (High): resolver took ONE trigger but mapping is per document type (asymmetric pairs could double revenue; reconciliation account source unspecified). M1 D-204 extended to deliveries without being listed; M2 approval-time cogs_revenue_timing_unproven refusal had no single owner; M3 invoice+direct+trigger 2 permanent close blocker not listed. L1 S4d-8 omitted physical-track precondition; L2 Q8 wording / Q1 register step; L3 cancel guard service-only.

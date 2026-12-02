@@ -1,0 +1,4 @@
+# PR 392 review 4
+- Head reviewed: 81a36aab64db6a4a6fa70bd2c5d2bbe2e2526179 (review 3 was add532bb). Same reviewer session; full diff + delta; check-docs/check-qa pass.
+- N-M1, N-L1, N-L2 fixed: refusals run only through the ICommercialAccountingEffect seam (test composition S4d-4, production S4d-8), S4d-3 is unwired library code; an Abort inside the seam within the approval transaction rolls back approval, number, stock issue, cost and audit together (verified in CommercialDocumentService.ApproveAsync).
+- Verdict: APPROVE. No Critical/High/Medium open. R4-L1 (two places still said "refused" for direct-mode invoice on trigger 2 while Q11 says pending) and R4-L2 (row 53 ambiguity) were fixed by the lead after the review in the final commit (wording only: row 47, S4d-3 tests line, row 53); no other change since 81a36aab.
