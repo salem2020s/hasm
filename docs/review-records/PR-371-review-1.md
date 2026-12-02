@@ -397,3 +397,49 @@ Refusal codes: all reachable and slice-owned; none permanent except H-M3. OQ-1, 
 | H-L1 | Fixed. The cumulative capped rounding rule also governs the K part of returns. |
 | H-L2 | Fixed. When R equals the account to credit, no journal is posted for that part. |
 | H-L3 | Fixed. Cumulative attribution is in S4d3-2; KC selection says "when KC is set"; OQ-2 wording cleaned. |
+
+# Delta confirmation of c9525b33
+
+Reviewer: independent subagent (separate context from the author), model family Claude Opus (claude-opus-5-5). Input: FULL diff `origin/main...origin/docs/phase-3-13-s4d3-cogs-clearing-design` at head c9525b332f0472291d755631035266dd48c0ac07 (2 docs files), plus `docs/PHASE-3.13-S4-ACCOUNTING-DESIGN.md` row (d) and D-325 for cross-check. Read only.
+
+### Re-derivation (both shapes, KC set/unset)
+| Case | Journals | Result |
+|---|---|---|
+| Shape 1 direct, C differs, KC set | Dr KC / Cr Inv; Dr C / Cr KC same txn, same date | KC 0; record reclass_required, H=KC |
+| Shape 1 direct, C differs, KC unset | Dr K / Cr Inv; Dr C / Cr K (pass-through) | K 0; reclass_required=true, cancelled reclass -> pending (OQ-7) |
+| Shape 1 equal C / no C | Dr K / Cr Inv only | issue_on_company_k; return credits H=K (=C if equal) -> R=H/C no journal rule OK |
+| Shape 2, C differs, KC set | issue Dr KC; at invoice Dr C / Cr KC per link, cumulative capped | KC 0 on final lines; guard cogs_invoice_exceeds_unrecognised keeps KC >= 0 |
+| Shape 2, KC unset / equal C / no C | refused cogs_revenue_timing_unproven | consistent with S4 design row (d) "WHATEVER the COGS account" (config-time refusal) |
+| Partial invoices + returns (10 units/100: 6, return 3, 1) | 60 / 30 / residual 10 | K 0 in both orders; cumulative rule incl. K part of returns (H-L1) OK |
+| Shape 2 return recognised / not recognised / legacy | Dr R / Cr C; Dr R / Cr KC; Dr R / Cr company K | nets to zero; R = H or C -> no journal (H-L2) OK |
+| K/KC change after issue | reclass credits recorded H; check "C effective, expense, C != H" | no permanent refusal (H-M3 OK); pairing check only for pairing |
+| Cancelled / reversed reclass | key freed -> OQ-7 re-create; reversed keeps key, blocks close | consistent with B7e and D-327 |
+| Late invoice link | refused invoice_link_after_accounting (service; DB guard recommended in S4d3-5) | consistent |
+
+Round-7 fixes: H-M1 FIXED (per-issued-line record, issue's transaction, S4d3-5). H-M2 FIXED (OQ-2 trigger = recorded reclass_required). H-M3 FIXED. H-L1, H-L2 FIXED. H-L3 PARTLY (see I-L2, I-L3).
+
+### Findings
+| ID | Severity | Where | Finding | Fix |
+|---|---|---|---|---|
+| I-M1 | Medium | C3 per-issued-line record; OQ-2 (reverse case, consequence (2) "NO transition rule"); S4d3-5; E | The record is written in the issue's own transaction, so every commercial issue line posted BEFORE the record migration (all S3d separate-mode deliveries and direct-mode invoices already approved) has NO row. The design calls such deliveries "recorded `issue_on_company_k`" and promises they are always invoiceable, but never says how they get that record. A fail-closed implementation reading a missing row as unreadable (`cogs_issue_source_unreadable`) re-creates the permanent deadlock E-H1 removed; the S4b `cogs` derivation and the return rule also read this record. | One rule: the S4d3-5 migration backfills (or the reader treats an absent row as) `issue_on_company_k` with H = the counter account read from that line's issue journal (always the company K: KC did not exist), mapping version none; drop "NO transition rule" wording to "no re-approval/transition sequence"; add a test (pre-migration delivery invoiced under a differing C: no reclass, no refusal; return credits company K). |
+| I-L1 | Low | OQ-2, C4, S4d3-4, E | Mixed terminology "recorded per link" / "per-link reclass_required" next to the per-issued-line record (links only reference it). | Say "per issued line (inherited by its links)". |
+| I-L2 | Low | D table S4d3-3 | "cumulative attribution" still listed under S4d3-3 although moved to S4d3-2 (H-L3). | Remove from S4d3-3. |
+| I-L3 | Low | OQ-2 | Garbled double parenthetical in the pairing-check sentence remains (H-L3 claimed fixed). | Editorial. |
+| I-L4 | Low | D table Migration column; OQ-6 | Migration lists omit the per-issued-line record migration (owned in C3 and the S4d3-5 content column) and the K-class rule on inventory versions (S4d3-3 says it is part of S4d3-5's migration). Each still needs its own approval, so no approval is pre-empted. | Add both to the column and to OQ-6. |
+| I-L5 | Low | C3 "ONLY LINKS written ... (before the reclass runs, after them in the same transaction)" | Garbled phrase. | Editorial. |
+
+Refusal codes: all reachable (cogs_issue_source_unreadable defensive, stated), each owned by a slice; none permanent once I-M1 is fixed. OQ-1..OQ-7 answerable in one round (OQ-4 as principle, blocked on O-3/S3f as stated). Status remains PROPOSAL: no code, migration, decision row or activation in the diff.
+
+### Verdict
+Critical 0, High 0, Medium 1 (I-M1), Low 5. NOT yet confirmed: fix I-M1 (one sentence plus one test line; Lows fixed or recorded), then the document is good enough to merge as a DESIGN PROPOSAL; a delta check of the I-M1 text only is sufficient.
+
+## Author response to the delta confirmation of c9525b33 (2026-12-02; design document revised, docs only)
+
+| # | Response |
+|---|---|
+| I-M1 | Fixed with the recommended reader rule: a missing issue-line row (every line posted before the migration) is read as `issue_on_company_k` with H = the company K taken from that line's issue journal; no backfill, no production data write; a missing row after the migration is an inconsistency. "NO transition rule" reworded to state this; test added (pre-migration delivery invoiced under a differing C, no reclass, no refusal, return credits company K). |
+| I-L1 | Fixed. Wording is per-issued-line for the record and the obligation (per-link remains only for attribution of cost to invoice links). |
+| I-L2 | Fixed. Cumulative attribution removed from the S4d3-3 row (it is in S4d3-2). |
+| I-L3 | Searched for double parentheses; none remain in the text. |
+| I-L4 | Fixed. The D table migration column and OQ-6 list the per-issued-line record and the K-class rule on inventory versions, each with its own approval. |
+| I-L5 | Fixed. The garbled phrase in C3 reworded. |
