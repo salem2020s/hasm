@@ -27,6 +27,19 @@
 * **NOT VERIFIED:** behaviour of qa-check.test.js on the Windows self-hosted runner (CRLF checkouts) was reasoned, not executed; the in-progress "Picomatch conditional-policy validation" run was not awaited; verify-head itself was not run (lead's gate).
 * **Verdict:** approve once M1 is fixed (per-task rule: Mediums fixed); L1 recommended in the same commit; L2-L4 fix or record. Any new commit changes the SHA and requires repeating the exact-head gates and a delta confirmation.
 
+## Delta confirmation of db33920 (db3392084fb25b9371dba5343b78c9a46c706fd5)
+
+* **Reviewer:** separate agent, Claude Opus model family (claude-opus-5-5), not the author's context; read-only scratch worktrees; no push/merge/label. Prompt: independent CRITICAL delta confirmation of PR 382 head db339208 against the prior review (M1, L1-L4), full diff vs origin/main ca9215f7 re-read.
+* **CLAUDE.md:** diff vs origin/main is exactly one added QA reference line (`\- Visual and Localization QA ...`) and the visibility sentence change; the `\- This section adds to ...` backslash is restored (L1 fixed). Verified with `cat -A`.
+* **Workflows:** only appended steps at the end of `guard-selftest` (hosted: check-qa.js, python unittest, bash lock test; self-hosted: check-qa.js only). No job name/if/concurrency/permissions/timeout/order change. required-checks.json and CODEOWNERS unchanged.
+* **M1:** D-337 is now the table row at line 322 directly after D-336 (line 321). Fixed.
+* **L4:** check-qa.js counts `pattern:` occurrences inside each exported array body (the type annotation's `pattern:` lies before `=` and is excluded) and fails closed on mismatch or missing block; current main/branch brandRules (3 AR + 2 EN, all `/.../u`) parse fully, check-qa OK, so no false failure. Tests cover `/iu` and `new RegExp` forms.
+* **L2:** fixtures added (empty/missing tauri windows, third appName key). **L3:** timing assertion removed.
+* **Local runs:** `node --test tools/verify/tests/*.test.js` 130 tests, 129 pass, 1 skipped (`tmp-probe` SKIP, identical skip on main: 117/116/1), 0 fail; check-qa OK; check-docs passed; python unittest 10 OK; lock test passed (mktemp bare origin, cd into temp repo; real origin not touched). ci-guard: without CI_CHANGE_APPROVED fails only on the approval flag; with it "no weakening of verification found". Label `ci-change-approved` present.
+* **Hosted CI on db339208 (REST check-runs):** ci-guard, secret-scan, docs-traceability, dependency-scan, guard-selftest, picomatch-policy-validation, picomatch-artifact-inspection all success (self-hosted twins skipped). guard-selftest log: node tests 130/129/0 fail/1 skipped; `check-qa OK`; python `Ran 10 tests ... OK`; `lock deadline tests passed`.
+* **Findings:** none new. M1, L1-L4 resolved; L5 accepted; CI-RUNNER.md public-repo follow-up stays outside this PR.
+* **Verdict:** no Critical/High/Medium. MERGE: yes (subject to the lead's verify-head gate on this exact SHA).
+
 ## Author response (review 1)
 
 * **M1 fixed:** the D-337 row now sits directly below the D-336 row of the decision table in `docs/DECISIONS.md` (order conflicts with D-334/D-335 resolved at merge).
@@ -36,3 +49,6 @@
 * **L4 fixed:** `check-qa.js` compares the parsed rule count with the count of `pattern:` literals per array and fails closed on a mismatch (tests for a rule with other flags and a non-literal rule).
 * **L5 accepted** (documented in D-337). The `docs/CI-RUNNER.md` follow-up stays with the lead (outside the authorization).
 * Re-run: 130 tests (129 pass, 1 skipped, 0 fail; was 128), check-qa, check-docs, python unittest, lock test, YAML parse OK; ci-guard fails only on the approval flag and passes with `CI_CHANGE_APPROVED=1` (local read-only run).
+
+## Final author response (lead)
+Approved (MERGE: yes) at db339208 after two review rounds (no open Critical/High/Medium; hosted guard-selftest log shows the three new steps passed; the CLAUDE.md diff verified byte by byte as exactly the authorized change; the label ci-change-approved applied by the lead under the owner's authorization D-336 section 7). Follow-up outside this PR's authorization: `docs/CI-RUNNER.md` (lines 48 and 57) still says to keep the repository private; the repository is intentionally public (D-336): the document and the self-hosted-runner security posture on a public repository are to be reviewed in a separate docs/security change (self-hosted mode is not active). L5 (the self-hosted twin runs only the node step) accepted and documented in D-337.
