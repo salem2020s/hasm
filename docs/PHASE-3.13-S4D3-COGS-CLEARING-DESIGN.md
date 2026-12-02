@@ -1,5 +1,7 @@
 # Phase 3.13 S4d3: COGS clearing design (proposal)
 
+> OWNER ANSWERED 2026-12-02 (D-336, `docs/OWNER-DECISIONS-2026-12-02.md`): OQ-1..OQ-7 approved as recommended, with the documented consequences. Each migration of S4d3-5 still needs its own approval; independent review and activation gates unchanged.
+
 Status: PROPOSAL (team, 2026-12-02). Docs only: no code, no migration, nothing activated, no decision row. Slice S4d3 of `docs/PHASE-3.13-S4-ACCOUNTING-DESIGN.md` (row S4d3, notes S4a and S4b). Part A is fixed by approved decisions; Part B is what the code does today; Part C is proposals that need ONE owner confirmation (OQ-1..OQ-7, one round) (section C5); Part D is the implementation slices; Part E the test plan. An independent review of this design must precede any activation (D-322). Until then S4a keeps refusing a COGS account that differs from the issue counter account, and S4d must refuse `cogs_revenue_timing_unproven` configurations.
 
 ## A. What is already fixed (approved; not re-asked)
