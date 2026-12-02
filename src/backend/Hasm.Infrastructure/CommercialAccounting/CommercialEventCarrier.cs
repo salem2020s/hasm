@@ -40,8 +40,6 @@ public static class CommercialEventCarrierReasons
     public const string TriggerUnresolved = CommercialAccountingPendingReasons.TriggerUnresolved;
     /// <summary>Existing S4b code: pending. This type has no line, or the paired type has no line in separate mode.</summary>
     public const string ConfigurationMissing = CommercialAccountingPendingReasons.ConfigurationMissing;
-    /// <summary>Named in the design documents only (no definition in src yet; S4d-3 must re-point this to the single definition). Unlike the others it means REFUSED, not pending: it aborts the approval of a document, the plan's invoice-based separate-mode pair (1,1) until S4d3-3/-5.</summary>
-    public const string CogsRevenueTimingUnproven = "cogs_revenue_timing_unproven";
     /// <summary>A role and mode combination the design does not define (a delivery in direct mode).</summary>
     public const string RoleModeUnsupported = "accounting_carrier_role_mode_unsupported";
     /// <summary>Tax carrier not resolved before S4d-7: every tax trigger above 0 (the matrix judgment, R1/R2, stays with the tax-recognition matrix); also a paired type with a different tax trigger in separate mode. Neutral: not an accounting rule.</summary>
@@ -88,7 +86,7 @@ public static class CommercialEventCarrier
         }
         if (pair is null) return CarrierOutcome.Refuse(CommercialEventCarrierReasons.ConfigurationMissing);
         if (t != pair) return CarrierOutcome.Refuse(CommercialEventCarrierReasons.TriggerUnresolved);
-        if (t == Inv) return role == CarrierDocumentRole.Invoice ? CarrierOutcome.Refuse(CommercialEventCarrierReasons.CogsRevenueTimingUnproven) : CarrierOutcome.Refuse(CommercialEventCarrierReasons.TriggerUnresolved);
+        if (t == Inv) return role == CarrierDocumentRole.Invoice ? CarrierOutcome.Refuse(CommercialEffectReasons.CogsRevenueTimingUnproven) : CarrierOutcome.Refuse(CommercialEventCarrierReasons.TriggerUnresolved);
         return role == CarrierDocumentRole.Delivery ? CarrierOutcome.Of(CarrierKind.ThisDocument) : CarrierOutcome.Of(CarrierKind.UnbilledReconciliation);
     }
 }

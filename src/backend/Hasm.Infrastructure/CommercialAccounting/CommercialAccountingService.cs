@@ -145,8 +145,8 @@ public sealed class CommercialAccountingService(CompanyDatabaseResolver resolver
             Check(l.CogsAccountId, "cogsAccountId", AccountType.Expense);
             if (l.CogsAccountId is { } c)
             {
-                if (!issueKnown) errors.Add(new($"lines[{i}].cogsAccountId", "cogs_issue_counter_unknown"));
-                else if (issueCounter != c) errors.Add(new($"lines[{i}].cogsAccountId", "cogs_clearing_not_supported"));   // a differing COGS account needs the clearing mechanism of slice S4d3 (design and review first, D-322)
+                // the ONE definition of the equality (CommercialEffectJudge, also re-judged at effect time); a differing COGS account needs the clearing mechanism of slice S4d3 (design and review first, D-322)
+                if (CommercialEffectJudge.JudgeCogsEquality(c, issueKnown, issueCounter) is { } cogsCode) errors.Add(new($"lines[{i}].cogsAccountId", cogsCode));
             }
         }
         return errors;
