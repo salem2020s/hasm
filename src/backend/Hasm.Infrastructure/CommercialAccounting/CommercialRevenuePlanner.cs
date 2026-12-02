@@ -15,8 +15,6 @@ public static class CommercialRevenueRefusals
     public const string ConfigurationMissing = "accounting_configuration_missing";
     /// <summary>The mapping contradicts its own shape (the S4a rules: unbilled account only on delivery trigger, discount account only on gross presentation, the used accounts distinct).</summary>
     public const string ConfigurationInvalid = "accounting_configuration_invalid";
-    /// <summary>Partial DELIVERIES under delivery-based revenue (plan Q9, open owner question): refused until answered. Only one delivery event covering every quantity of the document is planned.</summary>
-    public const string PartialDeliveryNotSupported = "accounting_partial_delivery_not_supported";
     /// <summary>The event quantity of a line exceeds what is left of the document line after the earlier events.</summary>
     public const string EventExceedsDocument = "accounting_event_exceeds_document";
     /// <summary>The event quantities are all zero: there is no event to plan.</summary>
@@ -53,8 +51,8 @@ public sealed record RevenuePlan(IReadOnlyList<RevenuePlanLine> Lines, IReadOnly
 /// invoice-approval event: Dr receivable / Cr revenue; delivery-approval event: Dr UNBILLED receivable / Cr revenue (no reconciliation here: plan Q1). Gross presentation: Dr receivable-side with the NET, Dr discount account with the discount, Cr revenue with the GROSS; net presentation: Dr receivable-side NET / Cr revenue NET
 /// (gross, discount and net are always returned in the attributions). Tax is NOT posted before S4d-7: any tax trigger or tax amount is refused. Zero-rated and exempt lines carry no tax amount and need no tax line.
 /// PARTIAL INVOICING (D-204): the amounts of a non-final event are the original line amounts prorated by the event quantity (round half away from zero to the minor unit, exact integer arithmetic, gross and discount each); the event that brings the recognised quantity to the line quantity takes the whole remainder
-/// (the residual), so the set of events sums exactly to the document and the residual lands exactly once. A non-final event may never take the recognised gross, discount or net above the document's, so the final remainder is always valid; a violation is refused, never absorbed. Partial DELIVERIES are refused (plan Q9). Rounding is per document line. Foreign currency is refused. Malformed input throws; business refusals are returned as stable codes.
-/// Check order of refusals: currency, trigger, tax, configuration, delivery completeness, quantities, amounts.
+/// (the residual), so the set of events sums exactly to the document and the residual lands exactly once. A non-final event may never take the recognised gross, discount or net above the document's, so the final remainder is always valid; a violation is refused, never absorbed. PARTIAL DELIVERIES (plan Q9, owner-approved D-350, S4d-5) use the same allocation: deterministic proportional amounts from the sealed snapshots, the residual on the FINAL delivery, finality derived from the verified quantities (<c>PriorQuantity + EventQuantity == Quantity</c>; there is no flag input), over-allocation refused as <c>accounting_event_exceeds_document</c>. The caller must supply the prior state from approved records; this planner reads none. Rounding is per document line. Foreign currency is refused. Malformed input throws; business refusals are returned as stable codes.
+/// Check order of refusals: currency, trigger, tax, configuration, quantities, amounts.
 /// </summary>
 public static class CommercialRevenuePlanner
 {
@@ -86,8 +84,7 @@ public static class CommercialRevenuePlanner
         if (accounts.Count != accounts.Distinct().Count()) return RevenuePlan.Refuse(CommercialRevenueRefusals.ConfigurationInvalid);
 
         if (parsed.All(p => p.EventQuantity.IsZero)) return RevenuePlan.Refuse(CommercialRevenueRefusals.EventEmpty);
-        // Q9: one delivery event covering every quantity of the document, nothing recognised before
-        if (delivery && parsed.Any(p => p.PriorQuantity > 0 || p.EventQuantity != p.Quantity)) return RevenuePlan.Refuse(CommercialRevenueRefusals.PartialDeliveryNotSupported);
+        // Q9 (D-350): a delivery is planned exactly like a partial invoice: no special case. Finality is DERIVED below from the quantities (prior verified + this event reaching the line quantity), never supplied; over-allocation is refused next
         if (parsed.Any(p => p.EventQuantity > p.Quantity - p.PriorQuantity)) return RevenuePlan.Refuse(CommercialRevenueRefusals.EventExceedsDocument);
 
         BigInteger totalGross = 0, totalDiscount = 0, totalNet = 0;
