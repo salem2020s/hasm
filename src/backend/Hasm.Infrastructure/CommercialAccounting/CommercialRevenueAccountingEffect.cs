@@ -66,7 +66,7 @@ public sealed class CommercialRevenueAccountingEffect : ICommercialAccountingEff
         if (mapped.Lines is null) return mapped.Failure == CommercialAccountingEffectCodes.AmountOutOfRange ? AccountingEffectResult.Refused(mapped.Failure) : AccountingEffectResult.Pending(mapped.Failure!);
 
         // (4) the plan; every planner refusal leaves the document pending, never an abort and never a guess
-        // a malformed input (ArgumentException: a total above 10^15, duplicate or empty line keys, a quantity or amount the planner cannot parse) is a programming or data error, NEVER swallowed: it propagates and aborts the whole approval (D-346 "malformed input throws", PR 394 review L-a)
+        // a malformed input (ArgumentException: duplicate or empty line keys, a quantity or amount the planner cannot parse; a total above 10^15 is refused earlier in EventLines as AmountOutOfRange) is a programming or data error, NEVER swallowed: it propagates and aborts the whole approval (D-346 "malformed input throws", PR 394 review L-a)
         var plan = CommercialRevenuePlanner.Plan(RecognitionTriggers.InvoiceApproval, new RevenueMapping(thisLine.RevenueTrigger, thisLine.TaxTrigger, thisLine.DiscountPresentation, thisLine.RevenueAccountId, thisLine.ReceivableAccountId,
             thisLine.UnbilledReceivableAccountId, thisLine.DiscountAccountId), quote.IsBaseCurrency, minor.Value, mapped.Lines);
         if (plan.IsRefused) return AccountingEffectResult.Pending(plan.Refusal!);
