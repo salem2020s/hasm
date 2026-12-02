@@ -24,5 +24,26 @@
 * **NOT VERIFIED:** the actual absolute shutdown deadlines of the current ACTIVE session (only that the times match the repository's rotation docs); GitHub Actions status of the head (not queried; read-only review); whether branch protection enforces CODEOWNERS review.
 * **Verdict:** request changes (M1-M4; all are small wording fixes in docs/OWNER-DECISIONS-2026-12-02.md and the INTEGRATION-STATUS row). A delta confirmation after the fix is sufficient.
 
+## Delta confirmation of aad13cc9
+* **Head:** aad13cc9adedfb5c59d3e2f19be9e1eed251e162 (commits f9d9b92a + aad13cc9 on top of b7aa43c0).
+* **Reviewer context:** separate agent (Claude Code subagent, model family Claude Opus), read-only. Prompt: independent delta confirmation of PR 379; full diff `origin/main...origin/docs/owner-decisions-2026-12-02`; verify M1-M4/L1-L3 fixes exact, re-compare all 10 owner items, Arabic list character-exact by script, D-336 row and register row consistent (register: only covered glossary terms closed), no stray/half-applied edit, check-docs, no protected file.
+* **Checks run:** full diff read (6 files: DECISIONS.md +1 row, INTEGRATION-STATUS.md +1 row, OWNER-DECISIONS-2026-12-02.md new, S4d0 header, S4d3 header, review-records/PR-379-review-1.md); `git diff b7aa43c0 aad13cc9` for the fix delta; Python: 19/19 Arabic pairs identical to the owner message; `check-docs.js` on a `git archive` of the head: passed, exit 0; no file under `CLAUDE.md`, `.github/**`, `tools/verify/**` touched; D-336 and OWNER-2026-12-02 each appear once (no duplicated rows); S4d0 header "OWNER ANSWERED" once; S4d3 design row S4d3-5/OQ-6 re-read; `8ebf32d7` stat re-checked (1 file, 3 insertions, no remote contains it).
+* **Fix verification:**
+  * M1 fixed: D-327 reference removed; now "CONSEQUENCE derived by the team, not owner text ... as in S4d0 R3/OQ-6" (matches S4d0 OQ-6 recommendation and test plan 4a).
+  * M2 fixed: section 6 "ONLY the open terms covered by the list are closed", retention-and-attachments and tax code/tax group named as still open, `nav.settings` removal after verification; register row says the same ("glossary open terms COVERED by the approved list ... stay open").
+  * M3 fixed: accounting event record added; list matches row S4d3-5 / OQ-6 (KC per OQ-2 = counter column).
+  * M4 fixed: required-checks.json clause framed as the team's reading, limited to adding NEW job names, "no other change to that file"; Dependent work heading labelled "the TEAM'S PLAN ... not owner text".
+  * L1 fixed (creates the file; lines identical to the tail on main). L2 fixed (verify BOTH order and meaning). L3 fixed for the deadlines (marked as taken from SESSION-ROTATION.md and the lock); Dependent work 6 now restates the O3-A conditions.
+* **Drift check:** all 10 owner items re-compared against the package: unchanged from the verified b7aa43c0 content except the intended fixes; nothing weakened or widened. D-336 DECISIONS row consistent with the package.
+* **Findings (new):**
+  * **L5 (Low) - residue of the two-step edit, section 9.** "with three lines (the final author response of PR 376) that are identical to the end of that file on `main` (the final author response of PR 376)": the parenthetical appears twice. Redundant, not wrong. Suggest dropping the second occurrence.
+  * **L6 (Low) - L3 partially addressed.** Dependent work 6 restates O3-A's conditions but not the package-O3-O5 precondition that the build first verifies the costing ledger exposes the original line amount per base quantity; substantively covered by "refuse returns with unprovable cost". Optional.
+* **Critical/High/Medium open:** none.
+* **NOT VERIFIED:** PR CI status of the exact head (GraphQL unavailable here; REST check-runs for the SHA show only push-event jobs as skipped); mergeability.
+* **Verdict:** MERGE: yes (only Lows; subject to the exact-head CI gate via verify-head.js and the other merge gates).
+
 ## Author response (lead)
 M1-M4 fixed (S4d0 R3/OQ-6 reference and consequence framing; glossary closure limited to covered terms with the still-open ones named; the accounting event record migration added; the required-checks.json clause framed as the team's reading, limited to adding new job names, and the Dependent work section labelled as the team's plan). L1-L3 fixed; L4 noted (merge follows the merge gates; CODEOWNERS is not enforced by the ruleset).
+
+## Final author response (lead)
+Approved (MERGE: yes) at aad13cc9 (no open Critical/High/Medium). L5 (duplicate parenthetical in section 9) fixed; L6 (item 6 of the Dependent work does not repeat O3-A's condition that the build first confirms the costing ledger exposes the original line cost per base quantity) is recorded for the O3-A slice, where the condition becomes a precondition of the design.
