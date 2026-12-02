@@ -236,14 +236,42 @@ public class CommercialRevenuePlannerTests
     }
 
     [Fact]
+    public void H1_a_non_final_event_may_not_take_the_recognised_net_above_the_document_net_and_the_line_can_always_complete()
+    {
+        // qty 4, gross 0.06, discount 0.05 (net 0.01), 2 minor units. Hand: a unit share is gross 0.015 -> 0.02, discount 0.0125 -> 0.01, net 0.01.
+        // Event 1 (1 unit): gross 0.02, discount 0.01, net 0.01 = the whole document net: accepted.
+        var e1 = CommercialRevenuePlanner.Plan(Inv, Map(), true, 2, [Line("1", 4m, 0.06m, 0.05m, 1m)]);
+        Assert.Null(e1.Refusal);
+        Assert.Equal(0.01m, Dr(e1, Rec));
+        // Event 2 (1 unit) would bring the recognised net to 0.02 > 0.01: refused (gross 0.04 and discount 0.02 alone would pass their own bounds)
+        var e2 = CommercialRevenuePlanner.Plan(Inv, Map(), true, 2, [Later("1", 4m, 0.06m, 0.05m, 1m, 1m, 0.02m, 0.01m)]);
+        Assert.Equal(CommercialRevenueRefusals.ResidualNegative, e2.Refusal);
+        // the remaining 3 units as ONE final event: gross 0.04, discount 0.04, net 0.00, accepted, so the line completes and the receivable total is exactly the document net
+        var fin = CommercialRevenuePlanner.Plan(Inv, Map(), true, 2, [Later("1", 4m, 0.06m, 0.05m, 3m, 1m, 0.02m, 0.01m)]);
+        Assert.Null(fin.Refusal);
+        Assert.Equal(new RevenueAttribution("1", 3m, 0.04m, 0.04m, 0.00m, true), Assert.Single(fin.Attributions));
+        Assert.Equal(0.01m, Dr(e1, Rec) + Dr(fin, Rec));
+        // net presentation: same guard
+        Assert.Equal(CommercialRevenueRefusals.ResidualNegative, CommercialRevenuePlanner.Plan(Inv, Map(pres: Net), true, 2, [Later("1", 4m, 0.06m, 0.05m, 1m, 1m, 0.02m, 0.01m)]).Refusal);
+        // a prior state whose net exceeds the line net is malformed input
+        Assert.Throws<ArgumentException>(() => CommercialRevenuePlanner.Plan(Inv, Map(), true, 2, [Later("1", 4m, 0.06m, 0.05m, 1m, 2m, 0.04m, 0.02m)]));
+    }
+
+    [Fact]
+    public void L4_a_document_total_above_the_cap_throws_even_when_every_line_is_inside_the_input_cap()
+    {
+        Assert.Throws<ArgumentException>(() => CommercialRevenuePlanner.Plan(Inv, Map(pres: Net), true, 8, [Line("a", 1m, 600_000_000_000_000m, 0m, 1m), Line("b", 1m, 600_000_000_000_000m, 0m, 1m)]));
+        Assert.Null(CommercialRevenuePlanner.Plan(Inv, Map(pres: Net), true, 8, [Line("a", 1m, 500_000_000_000_000m, 0m, 1m), Line("b", 1m, 500_000_000_000_000m, 0m, 1m)]).Refusal);
+    }
+
+    [Fact]
     public void A_discount_share_above_the_gross_share_is_refused()
     {
         // gross 0.03 discount 0.02 over 2: event 1 gross 0.015 -> 0.02, discount 0.01: fine. Final residuals: gross 0.01, discount 0.01: fine (net 0.00)
         var ok = CommercialRevenuePlanner.Plan(Inv, Map(), true, 2, [Later("1", 2m, 0.03m, 0.02m, 1m, 1m, 0.02m, 0.01m)]);
         Assert.Null(ok.Refusal);
-        // constructed prior state where the final discount residual exceeds the final gross residual: gross 0.03 prior 0.02, discount 0.02 prior 0.00
-        var bad = CommercialRevenuePlanner.Plan(Inv, Map(), true, 2, [Later("1", 2m, 0.03m, 0.02m, 1m, 1m, 0.02m, 0.00m)]);
-        Assert.Equal(CommercialRevenueRefusals.ResidualNegative, bad.Refusal);
+        // a prior state whose net (0.02) exceeds the line net (0.01) cannot come from this planner: malformed input, not a refusal
+        Assert.Throws<ArgumentException>(() => CommercialRevenuePlanner.Plan(Inv, Map(), true, 2, [Later("1", 2m, 0.03m, 0.02m, 1m, 1m, 0.02m, 0.00m)]));
     }
 
     [Fact]
@@ -301,8 +329,8 @@ public class CommercialRevenuePlannerTests
         Assert.Equal(CommercialRevenueRefusals.ConfigurationMissing, CommercialRevenuePlanner.Plan(Inv, Map() with { ReceivableAccountId = null }, true, 2, l).Refusal);
         Assert.Equal(CommercialRevenueRefusals.ConfigurationMissing, CommercialRevenuePlanner.Plan(Inv, Map() with { RevenueAccountId = Guid.Empty }, true, 2, l).Refusal);
         Assert.Equal(CommercialRevenueRefusals.ConfigurationMissing, CommercialRevenuePlanner.Plan(Del, Map(Del) with { UnbilledReceivableAccountId = null }, true, 2, l).Refusal);
-        Assert.Equal(CommercialRevenueRefusals.ConfigurationMissing, CommercialRevenuePlanner.Plan(Inv, Map() with { DiscountPresentation = 0 }, true, 2, l).Refusal);
-        Assert.Equal(CommercialRevenueRefusals.ConfigurationMissing, CommercialRevenuePlanner.Plan(Inv, Map() with { DiscountPresentation = 3 }, true, 2, l).Refusal);
+        Assert.Equal(CommercialRevenueRefusals.ConfigurationInvalid, CommercialRevenuePlanner.Plan(Inv, Map() with { DiscountPresentation = 0 }, true, 2, l).Refusal);
+        Assert.Equal(CommercialRevenueRefusals.ConfigurationInvalid, CommercialRevenuePlanner.Plan(Inv, Map() with { DiscountPresentation = 3 }, true, 2, l).Refusal);
     }
 
     [Fact]
@@ -421,16 +449,16 @@ public class CommercialRevenuePlannerTests
     public void Property_every_split_of_a_line_into_invoices_sums_to_the_document_balances_and_has_one_final_event()
     {
         var rng = new Random(20261202);
-        var planned = 0;
-        for (var iter = 0; iter < 4000; iter++)
+        var planned = 0; var refusedNonFinal = 0;
+        for (var iter = 0; iter < 6000; iter++)
         {
             var minor = rng.Next(0, 5);
             var unit = 1m; for (var i = 0; i < minor; i++) unit /= 10m;
             var qty = rng.Next(1, 13);
             var gross = rng.Next(0, 100_000) * unit;
-            var disc = Math.Floor(gross / unit * (decimal)rng.NextDouble() * 0.5m) * unit;
+            if (rng.Next(0, 3) == 0) gross = rng.Next(0, 200) * unit;   // small amounts hit the rounding edge cases more often
+            var disc = Math.Floor(gross / unit * (decimal)rng.NextDouble() * (rng.Next(0, 2) == 0 ? 0.5m : 1m)) * unit;
             var pres = rng.Next(0, 2) == 0 ? Gross : Net;
-            // random composition of qty into positive parts
             var parts = new List<int>(); var left = qty;
             while (left > 0) { var x = rng.Next(1, left + 1); parts.Add(x); left -= x; }
             decimal priorQ = 0, priorG = 0, priorD = 0, sumG = 0, sumD = 0, sumRec = 0, sumRev = 0; var finals = 0; var aborted = false;
@@ -438,7 +466,20 @@ public class CommercialRevenuePlannerTests
             {
                 var line = new RevenueEventLine("1", qty, gross, disc, gross - disc, 0m, part, priorQ, priorG, priorD);
                 var plan = CommercialRevenuePlanner.Plan(Inv, Map(pres: pres), true, minor, [line]);
-                if (plan.IsRefused) { Assert.Equal(CommercialRevenueRefusals.ResidualNegative, plan.Refusal); Assert.Empty(plan.Lines); aborted = true; break; }
+                var isFinal = priorQ + part == qty;
+                if (plan.IsRefused)
+                {
+                    // only a NON-final event may be refused, with the documented code; from the state before it the whole remaining quantity must complete as one final event
+                    Assert.False(isFinal, "a final event is never refused");
+                    Assert.Equal(CommercialRevenueRefusals.ResidualNegative, plan.Refusal);
+                    Assert.Empty(plan.Lines);
+                    var rest = CommercialRevenuePlanner.Plan(Inv, Map(pres: pres), true, minor, [line with { EventQuantity = qty - priorQ }]);
+                    Assert.Null(rest.Refusal);
+                    Assert.True(Assert.Single(rest.Attributions).Final);
+                    Assert.Equal(gross, priorG + rest.Attributions[0].Gross);
+                    Assert.Equal(disc, priorD + rest.Attributions[0].Discount);
+                    refusedNonFinal++; aborted = true; break;
+                }
                 AssertBalanced(plan);
                 var a = Assert.Single(plan.Attributions);
                 Assert.Equal(a.Gross - a.Discount, a.Net);
@@ -448,6 +489,7 @@ public class CommercialRevenuePlannerTests
                 sumG += a.Gross; sumD += a.Discount;
                 sumRev += Cr(plan, Rev); sumRec += Dr(plan, Rec);
                 Assert.True(priorG <= gross && priorD <= disc);
+                Assert.True(sumRec <= gross - disc);   // the receivable never exceeds the document net at any point
             }
             if (aborted) continue;
             planned++;
@@ -457,7 +499,8 @@ public class CommercialRevenuePlannerTests
             Assert.Equal(gross - disc, sumRec);
             Assert.Equal(pres == Gross ? gross : gross - disc, sumRev);
         }
-        Assert.True(planned > 2000);   // the property is exercised on most splits; the refusals are the documented negative-residual refusals only
+        Assert.True(planned > 4500, $"completed {planned}, refused non-final {refusedNonFinal}");
+        Assert.True(refusedNonFinal > 0);   // the guard is exercised
     }
 
     // ---- inertness ----

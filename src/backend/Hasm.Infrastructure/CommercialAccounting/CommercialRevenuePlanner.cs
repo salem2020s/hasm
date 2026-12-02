@@ -53,7 +53,7 @@ public sealed record RevenuePlan(IReadOnlyList<RevenuePlanLine> Lines, IReadOnly
 /// invoice-approval event: Dr receivable / Cr revenue; delivery-approval event: Dr UNBILLED receivable / Cr revenue (no reconciliation here: plan Q1). Gross presentation: Dr receivable-side with the NET, Dr discount account with the discount, Cr revenue with the GROSS; net presentation: Dr receivable-side NET / Cr revenue NET
 /// (gross, discount and net are always returned in the attributions). Tax is NOT posted before S4d-7: any tax trigger or tax amount is refused. Zero-rated and exempt lines carry no tax amount and need no tax line.
 /// PARTIAL INVOICING (D-204): the amounts of a non-final event are the original line amounts prorated by the event quantity (round half away from zero to the minor unit, exact integer arithmetic, gross and discount each); the event that brings the recognised quantity to the line quantity takes the whole remainder
-/// (the residual), so the set of events sums exactly to the document and the residual lands exactly once. A negative remainder (rounding of earlier events) is refused, never absorbed. Partial DELIVERIES are refused (plan Q9). Rounding is per document line. Foreign currency is refused. Malformed input throws; business refusals are returned as stable codes.
+/// (the residual), so the set of events sums exactly to the document and the residual lands exactly once. A non-final event may never take the recognised gross, discount or net above the document's, so the final remainder is always valid; a violation is refused, never absorbed. Partial DELIVERIES are refused (plan Q9). Rounding is per document line. Foreign currency is refused. Malformed input throws; business refusals are returned as stable codes.
 /// Check order of refusals: currency, trigger, tax, configuration, delivery completeness, quantities, amounts.
 /// </summary>
 public static class CommercialRevenuePlanner
@@ -75,7 +75,7 @@ public static class CommercialRevenuePlanner
         if (!isBaseCurrency) return RevenuePlan.Refuse(CommercialRevenueRefusals.CurrencyNotSupported);
         if (eventTrigger is not (RecognitionTriggers.InvoiceApproval or RecognitionTriggers.DeliveryApproval) || mapping.RevenueTrigger != eventTrigger) return RevenuePlan.Refuse(CommercialRevenueRefusals.TriggerUnresolved);
         if (mapping.TaxTrigger != RecognitionTriggers.NoTaxRecognition || lines.Any(l => l.TaxAmount != 0m)) return RevenuePlan.Refuse(CommercialRevenueRefusals.TaxNotSupported);
-        if (mapping.DiscountPresentation is not (RecognitionTriggers.GrossWithDiscountAccount or RecognitionTriggers.Net)) return RevenuePlan.Refuse(CommercialRevenueRefusals.ConfigurationMissing);
+        if (mapping.DiscountPresentation is not (RecognitionTriggers.GrossWithDiscountAccount or RecognitionTriggers.Net)) return RevenuePlan.Refuse(CommercialRevenueRefusals.ConfigurationInvalid);
         var delivery = eventTrigger == RecognitionTriggers.DeliveryApproval;
         var debitAccount = delivery ? mapping.UnbilledReceivableAccountId : mapping.ReceivableAccountId;
         if (Missing(mapping.RevenueAccountId) || Missing(mapping.ReceivableAccountId) || Missing(debitAccount)) return RevenuePlan.Refuse(CommercialRevenueRefusals.ConfigurationMissing);
@@ -100,13 +100,16 @@ public static class CommercialRevenuePlanner
                 final = p.PriorQuantity + p.EventQuantity == p.Quantity;
                 g = final ? p.Gross - p.PriorGross : Prorate(p.Gross, p.EventQuantity, p.Quantity);
                 d = final ? p.Discount - p.PriorDiscount : Prorate(p.Discount, p.EventQuantity, p.Quantity);
-                // no negative amount, no discount share above the gross share, and a non-final event may never take the recognised total above the document amount (a later final event could then only be negative)
-                if (g.Sign < 0 || d.Sign < 0 || d > g || p.PriorGross + g > p.Gross || p.PriorDiscount + d > p.Discount) return RevenuePlan.Refuse(CommercialRevenueRefusals.ResidualNegative);
+                // no negative amount, no discount share above the gross share, and a non-final event may never take the recognised gross, discount OR NET above the document's (all three running bounds hold, so the final residual of every line is always valid: g, d >= 0 and d <= g)
+                if (g.Sign < 0 || d.Sign < 0 || d > g || p.PriorGross + g > p.Gross || p.PriorDiscount + d > p.Discount
+                    || (p.PriorGross + g) - (p.PriorDiscount + d) > p.Gross - p.Discount) return RevenuePlan.Refuse(CommercialRevenueRefusals.ResidualNegative);
             }
             totalGross += g; totalDiscount += d; totalNet += g - d;
             attributions.Add(new(p.LineKey, p.EventQuantityDecimal, ToDecimal(g, minorUnits), ToDecimal(d, minorUnits), ToDecimal(g - d, minorUnits), final));
         }
 
+        // document-level cap: the sums stay inside the same 10^15 bound as a single input (so the decimal conversion can never overflow)
+        if (totalGross > new BigInteger(MaxInput) * new BigInteger(Pow10(minorUnits))) throw new ArgumentException("The document total exceeds 10^15.", nameof(lines));
         var plan = new List<RevenuePlanLine>();
         if (totalGross.IsZero) return new(plan, attributions, null);   // an all-zero event: no journal required
         if (gross)
@@ -167,6 +170,7 @@ public static class CommercialRevenuePlanner
         if (disc > gross || net != gross - disc) throw new ArgumentException("The sealed snapshot must satisfy net = gross - discount with discount <= gross.", nameof(l));
         if (pg > gross || pd > disc) throw new ArgumentException("The prior amounts exceed the line amounts.", nameof(l));
         if (prior.IsZero && (!pg.IsZero || !pd.IsZero)) throw new ArgumentException("Nothing was recognised before, so the prior amounts must be zero.", nameof(l));
+        if (pg - pd > gross - disc) throw new ArgumentException("The prior net exceeds the line net.", nameof(l));
         if (prior == qty && (pg != gross || pd != disc)) throw new ArgumentException("A fully recognised line must have recognised its whole amounts.", nameof(l));
         return new(l.LineKey, qty, ev, prior, gross, disc, pg, pd);
     }
