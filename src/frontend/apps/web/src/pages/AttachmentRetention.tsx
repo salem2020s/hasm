@@ -2,7 +2,7 @@ import { ApiError, type LegalHold, type RetentionCapabilities, type RetentionPol
 import { SearchPicker, Tabs, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useRunner } from "../ledgerCommon";
 import { parseIntegerInRange } from "../numberInput";
 import { useReportUnsaved } from "../unsaved";
@@ -173,7 +173,8 @@ export function AttachmentRetentionPage() {
   const policyTabInvalid = Object.keys(f).some((k) => k.startsWith("rules") || k === "effectiveFrom" || k === "note");
   const holdTabInvalid = Object.keys(f).some((k) => ["scope", "subjectKind", "subjectId", "attachmentId", "reference"].includes(k) || k === "reason") && !policyTabInvalid;
 
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!caps && !!preview && !loadError);
+  if (loadError) return <ErrorState title={t("ret.title")} message={loadError} {...retry} />;
   if (!caps || !preview) return <Loading />;
 
   const ruleSummary = (r: RetentionRuleInfo) => {

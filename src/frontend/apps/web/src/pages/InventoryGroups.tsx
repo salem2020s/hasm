@@ -2,7 +2,7 @@ import { ApiError, type InventoryCapabilities, type InventoryGroup, type Invento
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { navigate } from "../router";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { blankToNull, descendantIds, groupTree, invFieldErrors, invName } from "./inventoryCommon";
@@ -44,7 +44,8 @@ export function InventoryGroupsPage() {
   }, [auth.api, auth.handleError]);
   useEffect(() => { void load(); }, [load]);
 
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!groups && !!caps && !loadError);
+  if (loadError) return <ErrorState title={t("inv.groups.title")} message={loadError} {...retry} />;
   if (!groups || !caps) return <Loading />;
   const method = (m: ValuationMethodCode | null) => (m === 1 ? t("inv.valuation.fifo") : m === 2 ? t("inv.valuation.average") : t("inv.valuation.undecided"));
   const tree = groupTree(groups);

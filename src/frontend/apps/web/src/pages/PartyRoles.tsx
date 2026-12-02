@@ -2,7 +2,7 @@ import { ApiError, type Account, type LocalPartySummary, type PartyRole, type Pa
 import { SearchPicker, Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { localName, useRunner } from "../ledgerCommon";
 import { parseDecimalInput } from "../numberInput";
 import { useReportUnsaved } from "../unsaved";
@@ -40,7 +40,8 @@ export function PartyRolesPage() {
   }, [auth.api, auth.handleError, canRoles, canReps]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
-  if (!data) return loadError ? <Banner kind="error" testId="pr-load-error">{loadError}</Banner> : <Loading />;
+  const retry = useLoadRetry(load, !!data);
+  if (!data) return loadError ? <ErrorState title={t("pr.title")} message={loadError} testId="pr-load-error" {...retry} /> : <Loading />;
   const reps = data.reps?.items ?? [];
   const tabs: TabItem[] = [
     ...(data.customers ? [{ id: "customers", label: t("pr.tab.customers"), dirty: dirty.customers, content: <RoleTab kind={1} resp={data.customers} canSearchParties={canSearchParties} accounts={accounts} reps={reps} reload={load} onDirty={(v) => setTabDirty("customers", v)} /> } as TabItem] : []),

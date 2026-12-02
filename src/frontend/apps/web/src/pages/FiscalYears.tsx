@@ -5,7 +5,7 @@ import { formatDateOnly, formatDateTime } from "../format";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 
 /**
@@ -61,7 +61,8 @@ export function FiscalYearsPage() {
   }, [auth.api, auth.handleError]);
   useEffect(() => { void load(); }, [load]);
 
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!data && !loadError);
+  if (loadError) return <ErrorState title={t("fiscal.title")} message={loadError} {...retry} />;
   if (!data) return <Loading />;
 
   const can = data.can;

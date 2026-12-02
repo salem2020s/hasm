@@ -2,7 +2,7 @@ import type { Account, Branch, ClosingPreview, CostCenter, ClosingSettingsRespon
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { localName, useRunner } from "../ledgerCommon";
 import { useReportUnsaved } from "../unsaved";
 
@@ -80,7 +80,8 @@ export function FiscalClosingPage() {
   const reloadAll = useCallback(async () => { await load(); await loadPreview(yearId); }, [load, loadPreview, yearId]);
   const runner = useRunner("fyc.error.", reloadAll);
 
-  if (loadError) return <Banner kind="error" testId="fyc-load-error">{loadError}</Banner>;
+  const retry = useLoadRetry(reloadAll, !!settings && !loadError);
+  if (loadError) return <ErrorState title={t("fyc.title")} message={loadError} testId="fyc-load-error" {...retry} />;
   if (!settings) return <Loading />;
   const status = years.find((y) => y.yearId === yearId);
   const accountName = (id: string | null) => { const a = accounts.find((x) => x.id === id); return a ? `${a.code} — ${localName(a, locale)}` : id?.slice(0, 8) ?? ""; };

@@ -2,7 +2,7 @@ import type { Account, AccountCostCenterRulesResponse, Branch, CostCenter, CostC
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { localName, useRunner } from "../ledgerCommon";
 import { useReportUnsaved } from "../unsaved";
 
@@ -145,7 +145,8 @@ export function CostCenterPoliciesPage() {
   }, [auth.api, auth.handleError]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
-  if (loadError) return <Banner kind="error" testId="ccp-load-error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!accountRules && !!branchRules && !loadError);
+  if (loadError) return <ErrorState title={t("ccp.title")} message={loadError} testId="ccp-load-error" {...retry} />;
   if (!accountRules || !branchRules) return <Loading />;
   return (
     <>

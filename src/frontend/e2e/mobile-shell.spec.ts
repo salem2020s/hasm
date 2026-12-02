@@ -83,6 +83,7 @@ for (const size of [{ width: 360, height: 740 }, { width: 412, height: 915 }]) {
       await page.waitForTimeout(350);
       const box = (await drawer.boundingBox())!;
       expect(box.x + box.width).toBeGreaterThanOrEqual(size.width - 1);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1);   // the drawer is really on screen, not parked past the right edge
       expect(box.x).toBeGreaterThan(0);
       await page.getByTestId("drawer-backdrop").click({ position: { x: 5, y: 300 } });
       await expect(drawer).toBeHidden();
