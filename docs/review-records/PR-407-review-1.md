@@ -1,0 +1,4 @@
+# PR 407 review 1 (Codex Audit 001 reconciliation, docs only)
+- Head reviewed: b3b0fccde0e33ca7a77957fe012d7bd9053e8525 (base main b52be9a3). Reviewer: independent Opus-family subagent (not the author). Prompt: verify every status and evidence claim of F-101..F-123 against the code on main, completeness, no invented accounting rules, plan consistent with owner decisions (D-359, single design system, Codex audit-only).
+- Result: APPROVE WITH FIXES; no Critical, High or Medium. Statuses for F-102, F-103, F-104, F-105, F-110, F-111, F-114, F-115, F-117 confirmed in code; screenshots not re-observed by the reviewer.
+- Lows L1 (base SHA statement), L2 (F-101 focus evidence), L3 (F-111 blur wording), L4 (slice D must carry D-359 opposite-balance text and cash-voucher meaning), L5 (F-104 stale fixture as open item): all fixed in the document (Review addenda section).

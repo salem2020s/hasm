@@ -2,6 +2,8 @@
 
 One-time audit of the existing UI with the mock-based Visual QA layer. Format: `docs/QA/FINDING-FORMAT.md`. Companion: `docs/QA/DESIGN-SYSTEM-AUDIT.md`.
 
+Reconciliation of the external Visual QA Audit 001 (F-101..F-123) against current `main`: `docs/QA/AUDIT-001-RECONCILIATION.md`.
+
 ## Run header
 * Tested commit SHA: `ca63a867fff5d4576169b925a8b00046ccc21a27` (origin/main at audit time; this branch only adds documentation).
 * Agent and model: Claude Sonnet 5.5 (subagent, Claude Code), 2026-12-02.
