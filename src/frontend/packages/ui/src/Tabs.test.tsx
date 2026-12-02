@@ -320,6 +320,7 @@ describe("Tabs overflow cue (F-032)", () => {
       const css = readFileSync(join(__dirname, "../../../apps/web/src/app.css"), "utf8");
       expect(src).toContain("const FADE_REM = 1.75;");
       expect(css).toContain("--tabs-fade-start: 1.75rem");
+      expect(css).toContain("--tabs-fade-end: 1.75rem");
     });
   });
 
