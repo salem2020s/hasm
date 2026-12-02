@@ -102,7 +102,7 @@ public static class LedgerReportDocuments
         }
         return new ReportDocument
         {
-            ReportId = ReportDefinitions.GeneralLedger, TitleAr = "دفتر الأستاذ", TitleEn = "General ledger", BaseCurrency = h.BaseCurrency,
+            ReportId = ReportDefinitions.GeneralLedger, TitleAr = "كشف حساب", TitleEn = "Account statement", BaseCurrency = h.BaseCurrency,
             Header = [.. Header(scope, h.BaseCurrency), new ReportHeaderLine("الحساب", "Account", h.AccountId.ToString())],
             Columns = ReportDefinitions.GeneralLedgerColumns, RowCount = (long)h.TotalLines + 2 + (groupByMonth ? MonthsIn(scope) : 0), Rows = Rows,
             FiltersSummary = Filters(scope, $"account={h.AccountId}"), OnDispose = export.DisposeAsync,
@@ -117,7 +117,7 @@ public static class LedgerReportDocuments
         rows.Add(new ReportRow(ReportRowKind.Total, 0, [null, null, null, ClosingBalance, null, null, null, null, null, v.TotalDebit, v.TotalCredit, v.ClosingBalance]));
         return new ReportDocument
         {
-            ReportId = ReportDefinitions.GeneralLedger, TitleAr = "دفتر الأستاذ", TitleEn = "General ledger", BaseCurrency = v.BaseCurrency, Columns = ReportDefinitions.GeneralLedgerColumns,
+            ReportId = ReportDefinitions.GeneralLedger, TitleAr = "كشف حساب", TitleEn = "Account statement", BaseCurrency = v.BaseCurrency, Columns = ReportDefinitions.GeneralLedgerColumns,
             RowCount = rows.Count, Rows = _ => ToAsync(rows), FiltersSummary = $"from={D(v.From)};to={D(v.To)};account={v.AccountId}",
         };
     }

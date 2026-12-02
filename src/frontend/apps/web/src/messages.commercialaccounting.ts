@@ -15,7 +15,7 @@ export const commercialAccountingAr: Record<string, string> = {
   "ca.error.discount_account_required": "العرض الإجمالي يتطلب حساب خصم (إيراد مقابل).",
   "ca.error.discount_account_not_allowed": "العرض الصافي لا يستخدم حساب خصم.",
   "ca.error.tax_account_required": "اعتراف الضريبة يتطلب حساب ضريبة المخرجات.",
-  "ca.error.tax_account_not_allowed": "بلا اعتراف بالضريبة لا يُحدد حساب ضريبة.",
+  "ca.error.tax_account_not_allowed": "بلا اعتراف بالضريبة لا يُحدد حساب ضريبة المخرجات.",
   "ca.error.tax_scenario_unsupported": "لا يمكن بعد تحديد سياسة اعتراف بالضريبة (عند الفاتورة أو التسليم)؛ تُرفض كل سياسة حتى تُعتمد مصفوفة السيناريوهات المدعومة، حفاظاً على السلامة.",
   "ca.error.accounts_must_differ": "يجب أن تكون حسابات النوع الواحد مختلفة عن بعضها.",
   "ca.error.account_class_mismatch": "فئة الحساب لا تناسب الدور: الإيراد والخصم حسابا إيراد، والذمم حسابا أصول، والضريبة حساب التزام، وتكلفة المبيعات حساب مصروف.",

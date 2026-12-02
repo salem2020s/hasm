@@ -9,7 +9,7 @@ export default function Gallery() {
   const { l } = useSample();
   const heroes: { module: IllustrationKind; icon: ReactElement; ar: string; en: string; dar: string; den: string }[] = [
     { module: "accounting", icon: <AccountingIcon />, ar: "المحاسبة", en: "Accounting", dar: "الحسابات والقيود والتقارير المالية.", den: "Accounts, journal entries and financial reporting." },
-    { module: "warehouse", icon: <WarehouseIcon />, ar: "المستودعات", en: "Warehouses", dar: "الأصناف والأرصدة وحركات المخزون.", den: "Items, balances and stock movements." },
+    { module: "warehouse", icon: <WarehouseIcon />, ar: "المستودعات", en: "Warehouses", dar: "المواد والأرصدة وحركات المخزون.", den: "Items, balances and stock movements." },
     { module: "sales", icon: <SalesIcon />, ar: "المبيعات", en: "Sales", dar: "الفواتير والعملاء وعروض الأسعار.", den: "Invoices, customers and quotations." },
     { module: "purchases", icon: <PurchasesIcon />, ar: "المشتريات", en: "Purchases", dar: "أوامر وفواتير الشراء والموردون.", den: "Purchase orders, bills and suppliers." },
     { module: "reports", icon: <ReportsIcon />, ar: "التقارير", en: "Reports", dar: "تقارير مالية وتشغيلية.", den: "Financial and operational reports." },

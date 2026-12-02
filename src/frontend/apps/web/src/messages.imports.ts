@@ -260,7 +260,7 @@ export const importsAr: Record<string, string> = {
   "imp.issue.invalid_format": "صيغة غير صالحة",
   "imp.recon.accounts_to_create": "حسابات ستُنشأ",
   "imp.recon.groups_to_create": "منها حسابات رئيسية",
-  "imp.recon.postable_to_create": "منها حسابات قابلة للترحيل",
+  "imp.recon.postable_to_create": "منها حسابات فرعية قابلة للترحيل",
   "imp.recon.existing_matched": "حسابات موجودة مطابقة تماماً",
   "imp.recon.existing_total": "إجمالي الحسابات الحالية",
   "imp.recon.to_create_asset": "أصول جديدة",

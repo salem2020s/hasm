@@ -20,7 +20,7 @@ export default function WarehousesPreview() {
     <section aria-labelledby="page-title" data-testid="preview-warehouses">
       <PreviewBanner />
       <ModuleHero module="warehouse" icon={<WarehouseIcon />} title={l("المستودعات", "Warehouses")}
-        description={l("متابعة الأرصدة وحركة الأصناف والتحويل بين المستودعات.", "Track stock levels, item movements and transfers between warehouses.")} tag={<SampleTag />} />
+        description={l("متابعة الأرصدة وحركة المواد والتحويل بين المستودعات.", "Track stock levels, item movements and transfers between warehouses.")} tag={<SampleTag />} />
 
       <div className="pv-toolbar">
         <div className="pv-chips" role="group" aria-label={l("المستودع", "Warehouse")}>
@@ -29,7 +29,7 @@ export default function WarehousesPreview() {
           <button type="button" className="pv-chip" aria-pressed="false">{ITEMS[2].wh[i]}</button>
         </div>
         <div className="pv-actions">
-          <PvButton primary icon={<PlusI />}>{l("إضافة صنف", "Add item")}</PvButton>
+          <PvButton primary icon={<PlusI />}>{l("إضافة مادة", "Add item")}</PvButton>
           <PvButton icon={<SwapI />}>{l("تحويل بين المستودعات", "Transfer")}</PvButton>
           <PvButton icon={<ExportI />}>{l("تصدير", "Export")}</PvButton>
           <PvButton icon={<PrintI />}>{l("طباعة", "Print")}</PvButton>
@@ -37,7 +37,7 @@ export default function WarehousesPreview() {
       </div>
 
       <div className="metric-row">
-        <MetricCard tone="teal" icon={<WarehouseIcon />} label={l("إجمالي الأصناف", "Total items")} value={<span className="ltr-value">{formatNumber(2486, format)}</span>} hint={<SampleTag />} />
+        <MetricCard tone="teal" icon={<WarehouseIcon />} label={l("إجمالي المواد", "Total items")} value={<span className="ltr-value">{formatNumber(2486, format)}</span>} hint={<SampleTag />} />
         <MetricCard tone="gold" icon={<WarehouseIcon />} label={l("أصناف منخفضة المخزون", "Low-stock items")} value={<span className="ltr-value">{formatNumber(17, format)}</span>} hint={<SampleTag />} />
         <MetricCard tone="navy" icon={<WarehouseIcon />} label={l("حركات وارد", "Inbound movements")} value={<span className="ltr-value">{formatNumber(538, format)}</span>} hint={<SampleTag />} />
       </div>
@@ -46,13 +46,13 @@ export default function WarehousesPreview() {
         <div className="toolbar">
           <div className="pv-search">
             <SearchI />
-            <input type="search" readOnly aria-label={l("بحث عن صنف (عرض فقط)", "Search items (display only)")} placeholder={l("ابحث بالاسم أو الرمز أو الباركود…", "Search by name, code or barcode…")} />
+            <input type="search" readOnly aria-label={l("بحث عن مادة (عرض فقط)", "Search items (display only)")} placeholder={l("ابحث بالاسم أو الرمز أو الباركود…", "Search by name, code or barcode…")} />
           </div>
           <SampleTag />
         </div>
-        <ResponsiveTable label={l("أرصدة الأصناف (عينة تصميم)", "Item balances (sample design)")}>
+        <ResponsiveTable label={l("أرصدة المواد (عينة تصميم)", "Item balances (sample design)")}>
           <thead><tr>
-            <th scope="col">{l("رمز الصنف", "SKU")}</th><th scope="col">{l("اسم الصنف", "Item name")}</th><th scope="col">{l("الوحدة", "Unit")}</th>
+            <th scope="col">{l("رمز المادة", "SKU")}</th><th scope="col">{l("اسم المادة", "Item name")}</th><th scope="col">{l("الوحدة", "Unit")}</th>
             <th scope="col">{l("المستودع", "Warehouse")}</th><th scope="col" className="num">{l("الرصيد", "Balance")}</th>
             <th scope="col" className="num">{l("الحد الأدنى", "Minimum")}</th><th scope="col" className="num">{l("تكلفة الوحدة", "Unit cost")}</th><th scope="col">{l("الحالة", "Status")}</th>
             <th scope="col"><span className="visually-hidden">{l("إجراءات", "Actions")}</span></th>
@@ -70,7 +70,7 @@ export default function WarehousesPreview() {
             ))}
           </tbody>
         </ResponsiveTable>
-        <Pager total={l("عرض 1–4 من 2,486 صنف (عينة)", "Showing 1–4 of 2,486 items (sample)")} />
+        <Pager total={l("عرض 1–4 من 2,486 مادة (عينة)", "Showing 1–4 of 2,486 items (sample)")} />
       </div>
 
       <div className="dash-grid">
