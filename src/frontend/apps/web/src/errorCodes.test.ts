@@ -136,7 +136,7 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
   ].map((c) => [c, "cost-position invariant names of the costing self-check (diagnostics, never returned by an endpoint)"])),
   ...Object.fromEntries([
     "inventory_valuation", "multi_currency", "opening_balances", "posted_business_transactions", "inventory_valuation_differences", "pending_accounting_postings",
-    "pending_adjustments", "year_end_closing", "general_ledger_postings",
+    "pending_adjustments", "year_end_closing", "general_ledger_postings", "commercial_accounting_pending",
   ].map((c) => [c, "policy-lock / probe domain identifiers (internal evaluation, shown through their own domain labels)"])),
   ...Object.fromEntries([
     "stock_adjustment_reversal", "stock_document", "stock_document_reversal", "counter_account", "inventory_account",

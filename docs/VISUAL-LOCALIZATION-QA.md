@@ -8,7 +8,7 @@ Passing functional tests and CI does not prove professional UI quality. Manual W
 
 ## 2. Visual QA, for every new or modified UI screen
 1. Run the real application (Web build against the real backend where the screen needs it; Tauri uses the same bundle).
-2. Capture Playwright screenshots at 1280x800 and at the narrow breakpoint (and 960x600, the Tauri minimum), in **Arabic RTL and English LTR**.
+2. Capture Playwright screenshots at 1920x1080 and 1366x768 (the external-review environment), and at the narrow breakpoint and 960x600 (the Tauri minimum) for screens with responsive behaviour, in **Arabic RTL and English LTR**.
 3. **Look at the screenshots** (open the image; reading source or DOM is not enough). Check alignment, spacing, typography, clipping, overflow, truncation, icon mirroring in RTL, responsive behaviour, component consistency.
 4. Cover the relevant states: empty, loading, validation error, server error, dialog open, long text, many rows.
 5. Synthetic data only. Never real company data in a screenshot.

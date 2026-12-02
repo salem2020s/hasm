@@ -1,7 +1,7 @@
 /**
  * Language QA rules (owner directive 2026-12-01). The official product name is «حسم» in Arabic and «HASM» in English.
- * Known misspellings and brand mistakes are listed here ONCE; branding.test.ts applies them to every catalog string, index.html
- * and the Tauri window title. Add a rule whenever a new mistake is found (never delete one).
+ * Known misspellings and brand mistakes are listed here ONCE; branding.test.ts applies them to every catalog string and checks index.html
+ * (the Tauri window title is not covered by a test yet). Add a rule whenever a new mistake is found (never delete one).
  */
 export const AR_BRAND = "حسم";
 export const EN_BRAND = "HASM";

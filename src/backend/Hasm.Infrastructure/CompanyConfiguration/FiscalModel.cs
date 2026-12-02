@@ -48,7 +48,7 @@ public sealed class UnimplementedPeriodCloseProbe(string domain) : IPeriodCloseP
 /// <summary>Evaluates every REQUIRED domain; a registered real probe replaces the placeholder for its domain.</summary>
 public sealed class PeriodCloseGuard
 {
-    public static readonly string[] RequiredDomains = ["pending_accounting_postings", "inventory_valuation_differences", "pending_adjustments", "year_end_closing"];
+    public static readonly string[] RequiredDomains = ["pending_accounting_postings", "inventory_valuation_differences", "pending_adjustments", "year_end_closing", "commercial_accounting_pending"];
 
     private readonly Dictionary<string, IPeriodCloseProbe> probes;
 
