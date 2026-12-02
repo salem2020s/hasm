@@ -294,7 +294,7 @@ public sealed class PdfReportRenderer : IReportRenderer
                 for (var c = 0; c < cols.Count; c++)
                 {
                     var t = ar ? cols[c].TitleAr : cols[c].TitleEn;
-                    var numeric = cols[c].Type is ReportColumnType.Money or ReportColumnType.Integer or ReportColumnType.Percent or ReportColumnType.Rate;
+                    var numeric = cols[c].Type is ReportColumnType.Money or ReportColumnType.Integer or ReportColumnType.Percent or ReportColumnType.Rate or ReportColumnType.Exact;
                     var w = painter.Measure(t, true, BodySize);
                     painter.Draw(canvas, t, StartX(Left(c), widths[c], Math.Min(w, widths[c] - 2 * Pad), numeric), y + h - 5, true, BodySize, Ink);
                 }
@@ -327,7 +327,7 @@ public sealed class PdfReportRenderer : IReportRenderer
             var cells = new List<List<string>>(); var maxLines = 1;
             for (var c = 0; c < cols.Count; c++)
             {
-                var type = cols[c].Type; var numeric = type is ReportColumnType.Money or ReportColumnType.Integer or ReportColumnType.Percent or ReportColumnType.Rate;
+                var type = cols[c].Type; var numeric = type is ReportColumnType.Money or ReportColumnType.Integer or ReportColumnType.Percent or ReportColumnType.Rate or ReportColumnType.Exact;
                 var text = FormatValue(row.Cells[columns[c]], type, ar, doc.AmountDecimals);
                 var indent = c == 0 || type == ReportColumnType.Text ? Math.Min(row.Level, 4) * 8f : 0;
                 var lines = numeric ? [text] : painter.Wrap(text, Math.Max(10, widths[c] - 2 * Pad - indent), bold, BodySize);
@@ -347,7 +347,7 @@ public sealed class PdfReportRenderer : IReportRenderer
                 }
                 for (var c = 0; c < cols.Count; c++)
                 {
-                    var type = cols[c].Type; var numeric = type is ReportColumnType.Money or ReportColumnType.Integer or ReportColumnType.Percent or ReportColumnType.Rate;
+                    var type = cols[c].Type; var numeric = type is ReportColumnType.Money or ReportColumnType.Integer or ReportColumnType.Percent or ReportColumnType.Rate or ReportColumnType.Exact;
                     var indent = c == 0 || type == ReportColumnType.Text ? Math.Min(row.Level, 4) * 8f : 0;
                     for (var k = 0; k < cells[c].Count; k++)
                     {

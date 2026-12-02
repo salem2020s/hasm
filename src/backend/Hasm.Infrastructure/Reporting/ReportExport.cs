@@ -127,6 +127,7 @@ public sealed class CsvReportRenderer : IReportRenderer
     {
         null => "",
         LocalizedText t => t.For(ar),
+        decimal d when type == ReportColumnType.Exact => Hasm.Infrastructure.Reporting.XlsxReportRenderer.Canonical(d).ToString(CultureInfo.InvariantCulture),
         decimal d => type == ReportColumnType.Rate ? d.ToString("0.0000000000", CultureInfo.InvariantCulture) : type == ReportColumnType.Percent ? d.ToString("0.00", CultureInfo.InvariantCulture) : type == ReportColumnType.Money ? d.ToString("0.0000", CultureInfo.InvariantCulture) : d.ToString(CultureInfo.InvariantCulture),
         DateOnly d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         bool b => b ? "yes" : "no",

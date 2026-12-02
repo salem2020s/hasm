@@ -14,6 +14,15 @@ export function Banner({ kind, children, testId, id }: { kind: BannerKind; child
   );
 }
 
+/** Saves a downloaded file (a report export) through the browser or the desktop webview: the same code on Web and Tauri. */
+export function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** Consistent page title block: heading (also the aria label of the page section), optional one-line description and page-level actions. */
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (

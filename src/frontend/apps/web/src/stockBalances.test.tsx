@@ -156,6 +156,68 @@ describe("inventory movement report (Phase 3.8E slice 1)", () => {
   });
 });
 
+describe("inventory movement export (Phase 3.8E, separate export permission, D-339)", () => {
+  const runReport = async (client: ReturnType<typeof setup>) => {
+    await go("#/inventory/stock-balances");
+    await userEvent.click(await screen.findByRole("tab", { name: catalog.ar["stockbal.tab.movement"]! }));
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.from"]!, { selector: "#mv-from" }), { target: { value: "2026-03-01" } });
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.to"]!, { selector: "#mv-to" }), { target: { value: "2026-03-31" } });
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["stockbal.mv.run"]! }));
+    await screen.findByTestId("mv-APPLE-W1");
+    return client;
+  };
+
+  it("shows no export button without the separate export permission, even with the view permission", async () => {
+    await runReport(setup());
+    expect(screen.queryByTestId("mv-export")).not.toBeInTheDocument();
+  });
+
+  it("with the export permission offers csv, xlsx and pdf of the APPLIED filters in the page language and saves the file", async () => {
+    const created = vi.fn().mockReturnValue("blob:x");
+    Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() });
+    const exportStockMovement = vi.fn().mockResolvedValue(new Blob(["x"]));
+    const client = signedIn({
+      listStockBalanceWarehouses: vi.fn().mockResolvedValue({ warehouses: [w1] }), listStockBalances: vi.fn().mockResolvedValue(page()), searchStockBalanceItems: vi.fn().mockResolvedValue({ items: [] }),
+      getStockLedger: vi.fn().mockResolvedValue(ledger), getStockMovement: vi.fn().mockResolvedValue(movement), getStockReconciliation: vi.fn().mockResolvedValue(rec(0)), exportStockMovement,
+    }, [...PERMS, "company.stockbalance.export"]);
+    renderApp(client, prefs);
+    await runReport(client as never);
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.to"]!, { selector: "#mv-to" }), { target: { value: "2026-03-15" } });      // a half-typed change is NOT exported
+    for (const ext of ["csv", "xlsx", "pdf"]) expect(screen.getByTestId(`mv-export-${ext}`)).toHaveTextContent(catalog.ar[`stockbal.mv.export_${ext}`]!);
+    await userEvent.click(screen.getByTestId("mv-export-xlsx"));
+    await waitFor(() => expect(exportStockMovement).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-03-01", to: "2026-03-31", lang: "ar" }), "xlsx"));
+    await waitFor(() => expect(created).toHaveBeenCalled());
+  });
+
+  it("disables export while a new run is loading and never exports filters that are not on screen yet", async () => {
+    Object.assign(URL, { createObjectURL: vi.fn().mockReturnValue("blob:x"), revokeObjectURL: vi.fn() });
+    let release: (p: StockMovementPage) => void = () => {};
+    const getStockMovement = vi.fn().mockResolvedValueOnce(movement).mockImplementationOnce(() => new Promise<StockMovementPage>((r) => { release = r; }));
+    const exportStockMovement = vi.fn().mockResolvedValue(new Blob(["x"]));
+    const client = signedIn({
+      listStockBalanceWarehouses: vi.fn().mockResolvedValue({ warehouses: [w1] }), listStockBalances: vi.fn().mockResolvedValue(page()), searchStockBalanceItems: vi.fn().mockResolvedValue({ items: [] }),
+      getStockLedger: vi.fn().mockResolvedValue(ledger), getStockMovement, getStockReconciliation: vi.fn().mockResolvedValue(rec(0)), exportStockMovement,
+    }, [...PERMS, "company.stockbalance.export"]);
+    renderApp(client, prefs);
+    await runReport(client as never);
+    fireEvent.change(screen.getByLabelText(catalog.ar["stock.to"]!, { selector: "#mv-to" }), { target: { value: "2026-03-20" } });
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["stockbal.mv.run"]! }));        // a second run, still loading
+    await waitFor(() => expect(screen.getByTestId("mv-export-csv")).toBeDisabled());
+    await userEvent.click(screen.getByTestId("mv-export-csv"));
+    expect(exportStockMovement).not.toHaveBeenCalled();
+    release({ ...movement, to: "2026-03-20" });
+    await waitFor(() => expect(screen.getByTestId("mv-export-csv")).toBeEnabled());
+    await userEvent.click(screen.getByTestId("mv-export-csv"));
+    await waitFor(() => expect(exportStockMovement).toHaveBeenCalledWith(expect.objectContaining({ to: "2026-03-20" }), "csv"));
+  });
+
+  it("has Arabic and English texts for every export label and refusal", () => {
+    for (const k of ["stockbal.mv.export_csv", "stockbal.mv.export_xlsx", "stockbal.mv.export_pdf", "stockbal.error.export_too_large", "stockbal.error.export_unavailable"]) {
+      expect(catalog.ar[k], k).toBeTruthy(); expect(catalog.en[k], k).toBeTruthy();
+    }
+  });
+});
+
 describe("view preferences: filters and columns (W1-S4, D-295)", () => {
   it("hides only optional columns (average cost, method); item, warehouse, quantity, value and the ledger action stay; the total row stays aligned; stored then cleared at sign-out", async () => {
     setup();

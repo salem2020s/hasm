@@ -1307,6 +1307,17 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       if (q.limit) p.set("limit", String(q.limit));
       return get<StockMovementPage>(`/api/v1/company/stock-balances/movement?${p.toString()}`);
     },
+    /** Export of the movement report (Phase 3.8E): the COMPLETE result of the same query as the screen, in csv, xlsx or pdf. The server requires company.stockbalance.export IN ADDITION to the view permission (warehouse-scoped); the screen button is a convenience only. */
+    exportStockMovement: (q: StockMovementQuery & { lang?: "ar" | "en" }, format: ReportFormat) => {
+      const p = new URLSearchParams({ from: q.from, to: q.to, format });
+      if (q.itemId) p.set("itemId", q.itemId);
+      if (q.groupId) p.set("groupId", q.groupId);
+      if (q.warehouseId) p.set("warehouseId", q.warehouseId);
+      if (q.search) p.set("search", q.search);
+      if (q.includeZero) p.set("includeZero", "true");
+      if (q.lang) p.set("lang", q.lang);
+      return download(`/api/v1/company/stock-balances/movement?${p.toString()}`);
+    },
     getStockLedger: (q: StockLedgerQuery) => {
       const p = new URLSearchParams({ itemId: q.itemId, warehouseId: q.warehouseId });
       if (q.from) p.set("from", q.from);

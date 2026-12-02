@@ -66,7 +66,7 @@ public static class StockBalanceEndpoints
     }
 
     /// <summary>RR-1 inventory movement report (Phase 3.8E slice 1): opening, incoming, outgoing and closing quantity and value per item and warehouse for an inclusive date range, with group subtotals and a grand total.</summary>
-    private static async Task<IResult> Movement(HttpContext http, AccessService access, StockBalanceManagementService svc)
+    private static async Task<IResult> Movement(HttpContext http, AccessService access, StockBalanceManagementService svc, Hasm.Infrastructure.Reporting.ReportExportService exporter)
     {
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
@@ -78,6 +78,11 @@ public static class StockBalanceEndpoints
         foreach (var name in new[] { "itemId", "groupId", "warehouseId" }) if (!string.IsNullOrEmpty(q[name]) && Id(q[name]) is null) return Bad(name, "invalid_guid");
         _ = int.TryParse(q["offset"], out var offset); var limit = int.TryParse(q["limit"], out var l) ? l : 50;
         var filter = new StockMovementFilter(from, to, Id(q["itemId"]), Id(q["groupId"]), Id(q["warehouseId"]), q["search"], q["includeZero"] == "true", [], offset, limit);
+        // Export (Phase 3.8E, D-339): format=csv|xlsx|pdf downloads the COMPLETE result of this same query through the shared export engine. It needs company.stockbalance.export IN ADDITION to the view permission, per warehouse,
+        // checked here on the server (the screen button is a convenience only); the paging parameters do not apply to an export.
+        if (LedgerReportEndpoints.IsExport(q["format"]))
+            return await LedgerReportEndpoints.ExportAsync(http, exporter, actor!.CompanyId, actor.UserId, q["format"].ToString(), q["columns"], $"stock-movement-{from:yyyy-MM-dd}-{to:yyyy-MM-dd}",
+                () => svc.MovementExportAsync(actor.UserId, actor.CompanyId, filter, http.RequestAborted), q["lang"]);
         static object A(StockMovementAmounts a) => new { openingQuantity = a.OpeningQuantity, openingValue = a.OpeningValue, inQuantity = a.InQuantity, inValue = a.InValue, outQuantity = a.OutQuantity, outValue = a.OutValue, closingQuantity = a.ClosingQuantity, closingValue = a.ClosingValue };
         return CompanyConfigurationEndpoints.Map(await svc.MovementAsync(actor!.UserId, actor.CompanyId, filter, http.RequestAborted),
             p => new

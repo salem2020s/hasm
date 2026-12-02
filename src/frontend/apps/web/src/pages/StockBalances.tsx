@@ -1,8 +1,8 @@
-import { type StockBalanceItem, type StockBalancePage, type StockLedgerPage, type StockMovementAmounts, type StockMovementPage, type StockReconciliation, type StockWarehouseRef } from "@hasm/api-client";
+import { type ReportFormat, type StockBalanceItem, type StockBalancePage, type StockLedgerPage, type StockMovementAmounts, type StockMovementPage, type StockReconciliation, type StockWarehouseRef } from "@hasm/api-client";
 import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob, ErrorState, useLoadRetry } from "../components";
 import { invName } from "./inventoryCommon";
 
 /**
@@ -93,19 +93,36 @@ export function StockBalancesPage() {
   /** The filters of the report ON SCREEN: Previous and Next page through exactly these, never through filters edited since; a response that is no longer the latest request is dropped. */
   const mvApplied = useRef<{ from: string; to: string; warehouseId?: string; search?: string; includeZero: boolean } | null>(null);
   const mvTicket = useRef(0);
+  const mvShown = useRef<typeof mvApplied.current>(null);      // the filters of the report that is ON SCREEN (what an export must contain)
+  const [mvLoading, setMvLoading] = useState(false);
   async function runMovement(offsetOverride: number, fresh: boolean) {
     if (fresh) {
-      if (!mvRangeOk) { mvTicket.current++; setMv(null); setMvError(tRef.current("stockbal.mv.range_invalid")); return; }
+      if (!mvRangeOk) { mvTicket.current++; mvShown.current = null; setMvLoading(false); setMv(null); setMvError(tRef.current("stockbal.mv.range_invalid")); return; }
       mvApplied.current = { from: mvFrom, to: mvTo, warehouseId: mvWh || undefined, search: mvSearch.trim() || undefined, includeZero: mvZero };
     }
     const f = mvApplied.current;
     if (!f) return;
     const ticket = ++mvTicket.current;
+    setMvLoading(true);
     try {
       const r = await auth.api.getStockMovement({ ...f, offset: offsetOverride, limit: PAGE });
       if (ticket !== mvTicket.current) return;
-      setMv(r); setMvOffset(offsetOverride); setMvError(null);
-    } catch (e) { if (ticket !== mvTicket.current) return; setMv(null); if (!auth.handleError(e)) setMvError(errorText(tRef.current, e, "stockbal.error.")); }
+      mvShown.current = f; setMv(r); setMvOffset(offsetOverride); setMvError(null); setMvLoading(false);
+    } catch (e) { if (ticket !== mvTicket.current) return; mvShown.current = null; setMvLoading(false); setMv(null); if (!auth.handleError(e)) setMvError(errorText(tRef.current, e, "stockbal.error.")); }
+  }
+  // export (Phase 3.8E): the applied filters of the report on screen, never the half-typed ones; the button exists only for a holder of the separate export permission and the server checks it again
+  const canExport = auth.canAny("company.stockbalance.export");
+  const [exporting, setExporting] = useState(false);
+  async function exportMovement(format: ReportFormat) {
+    const f = mvShown.current;
+    if (!f || exporting || mvLoading) return;
+    setExporting(true);
+    try {
+      const blob = await auth.api.exportStockMovement({ ...f, lang: locale === "ar" ? "ar" : "en" }, format);
+      saveBlob(blob, `stock-movement-${f.from}-${f.to}.${format}`);
+      setMvError(null);
+    } catch (e) { if (!auth.handleError(e)) setMvError(errorText(tRef.current, e, "stockbal.error.")); }
+    finally { setExporting(false); }
   }
   async function openLedger(itemId: string, warehouseId: string, code: string, nameAr: string | null, nameEn: string | null, range?: { from: string; to: string }) {
     setItem({ id: itemId, code, nameAr, nameEn }); setLedgerWh(warehouseId); setTab("ledger");
@@ -194,6 +211,11 @@ export function StockBalancesPage() {
           {mvError && <Banner kind="error" testId="mv-error">{mvError}</Banner>}
           {mv && (
             <>
+              {canExport && (
+                <div className="toolbar" data-testid="mv-export">
+                  {(["csv", "xlsx", "pdf"] as const).map((ext) => <button key={ext} type="button" disabled={exporting || mvLoading} data-testid={`mv-export-${ext}`} onClick={() => void exportMovement(ext)}>{t(`stockbal.mv.export_${ext}`)}</button>)}
+                </div>
+              )}
               <div className="table-wrap">
                 <table className="data-table" data-testid="movement-table">
                   <caption className="visually-hidden">{t("stockbal.tab.movement")}</caption>
