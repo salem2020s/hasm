@@ -72,9 +72,21 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await expect(page.getByRole("heading", { name: t("accounts.title"), level: 1 })).toBeVisible();
       await shot("chart-of-accounts", "default");
       await page.getByRole("button", { name: t("accounts.new") }).click();
-      await shot("chart-of-accounts-new-account", "dialog");
+      // F-101: the editor is its own view and opens inside the first screen (heading and first field in the viewport, heading focused); the list is not rendered under it
+      const editorHeading = page.getByRole("heading", { name: t("accounts.form_new"), level: 1 });
+      await expect(editorHeading).toBeFocused();
+      await expect(page.getByTestId("account-editor")).toBeVisible();
+      await expect(page.getByTestId("account-1101")).toHaveCount(0);
+      const inView = async (box: Promise<{ y: number; height: number } | null>) => { const b = await box; expect(b).not.toBeNull(); expect(b!.y).toBeGreaterThanOrEqual(0); expect(b!.y + b!.height).toBeLessThanOrEqual(vp.height); };
+      await inView(editorHeading.boundingBox());
+      await inView(page.getByLabel(t("accounts.name_ar")).boundingBox());
+      await shot("chart-of-accounts-new-account", "editor");
       await page.getByRole("button", { name: t("accounts.save") }).click();
-      await shot("chart-of-accounts-new-account", "validation");
+      // F-114: ONE shared message for the two name fields; F-107: the parent field shows its whole placeholder (not ellipsized)
+      await expect(page.getByTestId("names-error")).toHaveCount(1);
+      const parent = page.locator("#ac-parent");
+      expect(await parent.evaluate((el) => (el as HTMLInputElement).scrollWidth <= (el as HTMLInputElement).clientWidth)).toBe(true);
+      await shot("chart-of-accounts-new-account", "validation", { fullPage: true });
       // many rows + long text: a fresh session whose list is seeded before the screen opens
       await page.getByRole("button", { name: t("accounts.close_form") }).click();
       api.seedManyAccounts(60);

@@ -64,6 +64,7 @@ export function ChartOfAccountsPage() {
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [offerClassification, setOfferClassification] = useState(false);
   const highlightRef = useRef<HTMLTableRowElement | null>(null);
+  const listScroll = useRef<number | null>(null);   // list scroll position, restored when the editor view closes (no new account to scroll to)
 
   const load = useCallback(async () => {
     try {
@@ -124,6 +125,12 @@ export function ChartOfAccountsPage() {
     if (highlightId && highlightRef.current && scrolledFor.current !== highlightId) { scrolledFor.current = highlightId; highlightRef.current.scrollIntoView?.({ block: "center", behavior: "smooth" }); }
   }, [highlightId, accounts]);
   useEffect(() => {
+    if (editor || listScroll.current === null) return;
+    const y = listScroll.current;
+    listScroll.current = null;
+    if (!highlightId) window.scrollTo?.(0, y);
+  }, [editor, highlightId]);
+  useEffect(() => {
     if (!highlightId) return;
     const timer = setTimeout(() => setHighlightId(null), 6000);
     return () => clearTimeout(timer);
@@ -137,7 +144,7 @@ export function ChartOfAccountsPage() {
   const open = expanded ?? allGroups;
   const canReviewClassification = auth.can("company.statementmapping.view");
 
-  function openEditor(next: Editor) { guard(() => { setNotice(null); setError(null); setConflict(false); setEditor(next); }); }
+  function openEditor(next: Editor) { guard(() => { listScroll.current = window.scrollY; setNotice(null); setError(null); setConflict(false); setEditor(next); }); }
   function closeEditor() { guard(() => setEditor(null)); }
 
   async function run(action: () => Promise<unknown>, message: string) {
@@ -198,6 +205,76 @@ export function ChartOfAccountsPage() {
     });
   }
 
+  const banners = (
+    <>
+      {conflict && (
+        <Banner kind="error" testId="conflict">
+          {t("accounts.error.revision_conflict")} <button type="button" onClick={() => { setConflict(false); void load(); }}>{t("form.reload_latest")}</button>
+        </Banner>
+      )}
+      {error && <Banner kind="error">{error}</Banner>}
+    </>
+  );
+  const commonDialogs = (
+    <>
+      {dialog?.kind === "recode" && (
+        <CodeDialog
+          account={dialog.account}
+          onCancel={() => setDialog(null)}
+          onConfirm={async (code) => { const a = dialog.account; setDialog(null); if (await run(() => auth.api.recodeAccount(a.id, code, a.revision), t("accounts.changed"))) setEditor(null); }}
+        />
+      )}
+      {dialog?.kind === "move" && (
+        <MoveDialog
+          account={dialog.account}
+          accounts={accounts}
+          onCancel={() => setDialog(null)}
+          onConfirm={async (parentId) => { const a = dialog.account; setDialog(null); if (await run(() => auth.api.moveAccount(a.id, parentId, a.revision), t("accounts.changed"))) setEditor(null); }}
+        />
+      )}
+    </>
+  );
+
+  // Editor View (F-101, same pattern as the journal entry): the New/Edit account editor is its own view, not a card under the list, so it never opens below the fold. The list state (filters, expanded groups, scroll) stays in this component and returns on Back.
+  if (editor) {
+    const parentOfNew = editor.mode === "new" && editor.parentId ? byId.get(editor.parentId) : undefined;
+    const description = editor.mode === "edit"
+      ? `${editor.account.code} — ${accountName(editor.account, locale)}`
+      : parentOfNew ? `${t("accounts.parent")}: ${parentOfNew.code} — ${accountName(parentOfNew, locale)}` : t("accounts.parent_none");
+    return (
+      <section aria-labelledby="page-title">
+        <PageHeader title={editor.mode === "new" ? t("accounts.form_new") : can.update ? t("accounts.form_edit") : t("accounts.view_account")} description={description}
+          actions={<button type="button" data-testid="account-back" onClick={closeEditor}>{t("accounts.back")}</button>} />
+        {banners}
+        <AccountForm
+          key={editor.mode === "edit" ? editor.account.id : `new-${editor.parentId ?? "root"}`}
+          editor={editor}
+          accounts={accounts}
+          currencies={currencies}
+          autoCodes={data.settings?.autoCodes ?? true}
+          can={can}
+          onClose={closeEditor}
+          onSaved={(message, createdId) => {
+            setEditor(null); setNotice(message); setHighlightId(createdId ?? null); void load();
+            const parentId = editor.mode === "new" ? editor.parentId : null;   // the created account is not in the list until the reload finishes: open its parent chain
+            if (createdId && parentId) setExpanded((prev) => { const n = new Set(prev ?? allGroups); for (let cur: Account | undefined = byId.get(parentId), g = 0; cur && g < 50; cur = cur.parentId ? byId.get(cur.parentId) : undefined, g++) n.add(cur.id); return n; });
+          }}
+          onDialog={setDialog}
+        />
+        {commonDialogs}
+        {dialog && (dialog.kind === "deactivate" || dialog.kind === "activate") && (
+          <ConfirmDialog
+            title={dialog.kind === "deactivate" ? t("accounts.deactivate_title") : t("accounts.activate_title")}
+            message={dialog.kind === "deactivate" ? t("accounts.deactivate_message", { code: dialog.account.code }) : t("accounts.activate_message", { code: dialog.account.code })}
+            confirmLabel={t("form.confirm")}
+            onCancel={() => setDialog(null)}
+            onConfirm={() => { const d = dialog; setDialog(null); void run(() => (d.kind === "deactivate" ? auth.api.deactivateAccount(d.account.id, d.account.revision) : auth.api.activateAccount(d.account.id, d.account.revision)), t("accounts.changed")); }}
+          />
+        )}
+      </section>
+    );
+  }
+
   const tableRows = rows(null, 0);
   const filterSummary = [search.trim(), type !== "all" ? t(`accounts.type.${type}`) : "", status !== "all" ? t(status === "active" ? "accounts.filter_active" : "accounts.filter_inactive") : ""].filter(Boolean).join(" · ") || t("accounts.filter_all");
   const template = data.templates.find((x) => x.key === templateKey) ?? data.templates[0];
@@ -214,12 +291,7 @@ export function ChartOfAccountsPage() {
         <Banner kind="info" testId="outstanding">{t("accounts.outstanding")}</Banner>
         {!data.usageChecksImplemented && <Banner kind="info" testId="usage-unverified">{t("accounts.usage_unverified")}</Banner>}
       </div>
-      {conflict && (
-        <Banner kind="error" testId="conflict">
-          {t("accounts.error.revision_conflict")} <button type="button" onClick={() => { setConflict(false); void load(); }}>{t("form.reload_latest")}</button>
-        </Banner>
-      )}
-      {error && <Banner kind="error">{error}</Banner>}
+      {banners}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       {offerClassification && canReviewClassification && (
         <Banner kind="info" testId="offer-classification">
@@ -280,39 +352,7 @@ export function ChartOfAccountsPage() {
 
       {data.settings && <SettingsCard settings={data.settings} canConfigure={can.configure} onSaved={(m) => { setNotice(m); void load(); }} />}
 
-      {editor && (
-        <AccountForm
-          key={editor.mode === "edit" ? editor.account.id : `new-${editor.parentId ?? "root"}`}
-          editor={editor}
-          accounts={accounts}
-          currencies={currencies}
-          autoCodes={data.settings?.autoCodes ?? true}
-          can={can}
-          onClose={closeEditor}
-          onSaved={(message, createdId) => {
-            setEditor(null); setNotice(message); setHighlightId(createdId ?? null); void load();
-            const parentId = editor.mode === "new" ? editor.parentId : null;   // the created account is not in the list until the reload finishes: open its parent chain
-            if (createdId && parentId) setExpanded((prev) => { const n = new Set(prev ?? allGroups); for (let cur: Account | undefined = byId.get(parentId), g = 0; cur && g < 50; cur = cur.parentId ? byId.get(cur.parentId) : undefined, g++) n.add(cur.id); return n; });
-          }}
-          onDialog={setDialog}
-        />
-      )}
-
-      {dialog?.kind === "recode" && (
-        <CodeDialog
-          account={dialog.account}
-          onCancel={() => setDialog(null)}
-          onConfirm={async (code) => { const a = dialog.account; setDialog(null); if (await run(() => auth.api.recodeAccount(a.id, code, a.revision), t("accounts.changed"))) setEditor(null); }}
-        />
-      )}
-      {dialog?.kind === "move" && (
-        <MoveDialog
-          account={dialog.account}
-          accounts={accounts}
-          onCancel={() => setDialog(null)}
-          onConfirm={async (parentId) => { const a = dialog.account; setDialog(null); if (await run(() => auth.api.moveAccount(a.id, parentId, a.revision), t("accounts.changed"))) setEditor(null); }}
-        />
-      )}
+      {commonDialogs}
       {dialog && (dialog.kind === "deactivate" || dialog.kind === "activate") && (
         <ConfirmDialog
           title={dialog.kind === "deactivate" ? t("accounts.deactivate_title") : t("accounts.activate_title")}
@@ -414,6 +454,14 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
   const dirty = JSON.stringify(f) !== JSON.stringify(initial);
   useReportUnsaved("account-form", dirty, t("accounts.form_section"));
 
+  /** Editor View (F-101): the editor replaces the list, so it always opens at the top; focus moves to the heading (keyboard and screen-reader users land on the new view). */
+  useEffect(() => {
+    window.scrollTo?.(0, 0);
+    const h = document.getElementById("page-title");
+    h?.setAttribute("tabindex", "-1");
+    h?.focus();
+  }, []);
+
   const parent = f.parentId ? accounts.find((a) => a.id === f.parentId) : undefined;
   const effectiveType: AccountType | "" = parent ? parent.type : f.type;
   const nature: AccountNature | "" = f.nature || (effectiveType ? defaultNature(effectiveType) : "");
@@ -427,7 +475,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
       const code = normalizeCode(f.code);
       if (!code) v.code = t("field.required"); else if (!CODE_SHAPE.test(code)) v.code = t("field.invalid_format");
     }
-    if (!f.nameAr.trim() && !f.nameEn.trim()) { v.nameAr = t("accounts.name_required"); v.nameEn = t("accounts.name_required"); }
+    if (!f.nameAr.trim() && !f.nameEn.trim()) v.names = t("accounts.name_required"); // ONE message for the pair of name fields (F-114)
     if (isNew && !parent && !f.type) v.type = t("accounts.type_required");
     if (f.policy === "specific" && !f.currency) v.currencyCode = t("field.required");
     return v;
@@ -436,11 +484,12 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
   function serverErrors(err: unknown): Record<string, string> {
     const out = fieldErrors(t, err);
     if (err instanceof ApiError) for (const e of err.details.fields ?? []) {
-      if (e.code === "name_required") out[e.field] = t("accounts.name_required");
+      if (e.code === "name_required") out.names = t("accounts.name_required");
       if (e.field === "parentId") out.parentId = t(`accounts.error.${e.code === "parent_not_found" ? "account_not_found" : e.code}`);
       if (e.field === "type" && e.code === "parent_type_mismatch") out.type = t("accounts.error.parent_type_mismatch");
       if (e.field === "type" && e.code === "required") out.type = t("accounts.type_required");
     }
+    for (const k of ["nameAr", "nameEn"]) if (out[k]) { out.names ??= out[k]!; delete out[k]; }   // the two name fields share one message
     return out;
   }
 
@@ -493,7 +542,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
   const parentLabel = (a: Account) => `${a.code} — ${accountName(a, locale)}`;
 
   return (
-    <Card title={isNew ? t("accounts.form_new") : t("accounts.form_edit")}>
+    <div className="account-editor" data-testid="account-editor">
       {!canEdit && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}
       {conflict && (
         <Banner kind="error" testId="form-conflict">
@@ -502,7 +551,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
       )}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
       <form onSubmit={submit} noValidate className="form-grid">
-        <Card title={t("accounts.identity")} hint={t("accounts.names_hint")}>
+        <Card title={t("accounts.identity")}>
           <div className="fields">
             {isNew ? (
               <>
@@ -522,12 +571,19 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
                 )}
               </Field>
             )}
-            <Field id="ac-nameAr" tour={isNew ? "account.name-ar" : undefined} label={t("accounts.name_ar")} error={errors.nameAr}>
-              {(aria) => <input {...aria} name="nameAr" value={f.nameAr} onChange={(e) => set("nameAr", e.target.value)} readOnly={!canEdit} dir="rtl" autoComplete="off" />}
-            </Field>
-            <Field id="ac-nameEn" tour={isNew ? "account.name-en" : undefined} label={t("accounts.name_en")} error={errors.nameEn}>
-              {(aria) => <input {...aria} name="nameEn" value={f.nameEn} onChange={(e) => set("nameEn", e.target.value)} readOnly={!canEdit} dir="ltr" autoComplete="off" />}
-            </Field>
+            <fieldset className="name-group field-pair" aria-describedby={errors.names ? "ac-names-error" : "ac-names-hint"}>
+              <legend>{t("accounts.names")}</legend>
+              <div className="fields">
+                <Field id="ac-nameAr" tour={isNew ? "account.name-ar" : undefined} label={t("accounts.name_ar")} describedBy={errors.names ? "ac-names-error" : undefined}>
+                  {(aria) => <input {...aria} aria-invalid={!!errors.names} name="nameAr" value={f.nameAr} onChange={(e) => set("nameAr", e.target.value)} readOnly={!canEdit} dir="rtl" autoComplete="off" />}
+                </Field>
+                <Field id="ac-nameEn" tour={isNew ? "account.name-en" : undefined} label={t("accounts.name_en")} describedBy={errors.names ? "ac-names-error" : undefined}>
+                  {(aria) => <input {...aria} aria-invalid={!!errors.names} name="nameEn" value={f.nameEn} onChange={(e) => set("nameEn", e.target.value)} readOnly={!canEdit} dir="ltr" autoComplete="off" />}
+                </Field>
+              </div>
+              {errors.names ? <p id="ac-names-error" className="field-error" role="alert" data-testid="names-error">{errors.names}</p> : <p id="ac-names-hint" className="hint">{t("accounts.names_hint")}</p>}
+            </fieldset>
+            <div className="field-wide">
             {isNew ? (
               <Field id="ac-parent" tour="account.parent" label={t("accounts.parent")} error={errors.parentId} hint={t("accounts.parent_hint")}>
                 {(aria) => (
@@ -546,6 +602,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
                 )}
               </Field>
             )}
+            </div>
           </div>
         </Card>
         <Card title={t("accounts.classification")}>
@@ -569,6 +626,11 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
             <Field id="ac-statement" label={t("accounts.statement")}>
               {(aria) => <input {...aria} value={statement ? t(`accounts.statement.${statement}`) : "—"} readOnly />}
             </Field>
+            <p className="hint kind-line" data-testid="kind-line">
+              <span className={`chip ${f.isGroup ? "chip-base" : "chip-ok"}`} data-testid="kind-chip" data-kind={f.isGroup ? (existing?.hasChildren ? "parent" : "group") : "postable"}>{f.isGroup ? t("accounts.kind_group") : t("accounts.kind_postable")}</span>
+              {existing?.hasChildren && <span data-testid="kind-children">{t("accounts.editor_children")}</span>}
+              {!f.isGroup && <span>{t("accounts.kind_postable_hint")}</span>}
+            </p>
             <label className="check" data-tour={isNew ? "account.group" : undefined}><input type="checkbox" name="isGroup" checked={f.isGroup} disabled={!canEdit} onChange={(e) => set("isGroup", e.target.checked)} /> {t("accounts.is_group")}</label>
           </div>
         </Card>
@@ -600,7 +662,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
           {canEdit && <button type="submit" className="primary" data-tour={isNew ? "account.save" : undefined} disabled={busy}>{busy ? t("loading") : t("accounts.save")}</button>}
         </div>
       </form>
-    </Card>
+    </div>
   );
 }
 

@@ -1,0 +1,4 @@
+# PR 405 review 5 (S4d3-5 implementation plan, docs-only proposal)
+- Head reviewed: 59859ae103bdfba07867bcffda30f4171843270f (base main 573829be). Reviewer: independent Opus-family subagent, not the author (the same reviewer for reviews 1-5). Full diff read against the repository each time; check-docs and check-qa passed at each head; hosted CI not verified by the reviewer (docs-only PR: always-on verification jobs are the required checks).
+- Result: CHANGES REQUIRED: S1 (Medium) automatic draft stock-issue journals are editable while Draft (JournalService.UpdateDraftAsync checks only Draft status and reversal type) so the plan must not rely on the journal as a stable fact; S2 zero-cost no-journal legacy line; S3 wording.
+- Summary record written by the lead from the reviewers' reports; the reports' full text was delivered in the review sessions (this record lists every finding and its status).
