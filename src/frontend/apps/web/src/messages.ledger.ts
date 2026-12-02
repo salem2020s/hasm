@@ -276,7 +276,7 @@ export const ledgerAr: Record<string, string> = {
   "jrn.error.invalid_status": "حالة التصفية غير صالحة.",
 
   "rep.title": "تقارير دفتر الأستاذ العام",
-  "rep.subtitle": "ميزان المراجعة وكشف حساب من القيود المرحّلة فقط، بالمبالغ الأساسية المحفوظة على البنود.",
+  "rep.subtitle": "ميزان المراجعة وكشف الحساب من القيود المرحّلة فقط، بالمبالغ الأساسية المحفوظة على البنود.",
   "rep.trial_balance": "ميزان المراجعة",
   "rep.general_ledger": "كشف حساب",
   "rep.account": "الحساب",

@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { catalog } from "../messages";
 import { stripTashkeel } from "./brandRules";
@@ -9,15 +12,24 @@ const norm = (s: string) => stripTashkeel(s).trim().toLowerCase();
 const escapeRe = (f: string) => f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Every forbidden-variant hit of GLOSSARY in the given Arabic (tashkeel-stripped) and English entries; the same function is mutation-tested below. */
-function forbiddenHits(ar: readonly (readonly [string, string])[], en: readonly (readonly [string, string])[]): string[] {
+function forbiddenHits(ar: readonly (readonly [string, string])[], en: readonly (readonly [string, string])[], skipIds: readonly string[] = []): string[] {
   const hits: string[] = [];
-  for (const t of GLOSSARY) {
+  for (const t of GLOSSARY.filter((x) => !skipIds.includes(x.id))) {
     for (const f of t.forbiddenAr ?? []) for (const [k, v] of ar) if (v.includes(stripTashkeel(f))) hits.push(`${t.id}: forbidden Arabic "${f}" in ${k}`);
     for (const f of t.forbiddenArRegex ?? []) for (const [k, v] of ar) if (new RegExp(f, "u").test(v)) hits.push(`${t.id}: forbidden Arabic pattern /${f}/ in ${k}`);
     for (const f of t.forbiddenEn ?? []) for (const [k, v] of en) if (new RegExp(`(^|[^A-Za-z.-])${escapeRe(f)}($|[^A-Za-z])`).test(v)) hits.push(`${t.id}: forbidden English "${f}" in ${k}`);
   }
   return hits;
 }
+
+/** The user-visible text that does not live in the catalogs: the learning (Help) content and the design previews, read as source text (D-338: the scan must not stop at messages*.ts). */
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? sourceFiles(p) : /\.(ts|tsx)$/.test(n) && !/\.test\./.test(n) ? [p] : []; });
+}
+const contentFiles = [...sourceFiles(join(SRC, "learning")), ...sourceFiles(join(SRC, "previews"))];
+/** Source text scan: the product-name rule is skipped (code may legitimately contain `hasm` in paths and comments). */
+const sourceHits = (files: readonly (readonly [string, string])[]) => forbiddenHits(files.map(([n, t]) => [n, stripTashkeel(t)] as const), files, ["product-name"]);
 
 /** The OWNER-APPROVED terminology (docs/OWNER-DECISIONS-2026-12-02.md section 6), pinned verbatim: id -> [Arabic, English]. */
 const OWNER_APPROVED: Record<string, readonly [string, string]> = {
@@ -64,6 +76,17 @@ describe("QA glossary (machine-readable data of docs/QA/GLOSSARY.md)", () => {
 
   it("no forbidden variant appears in any Arabic or English catalog string", () => {
     expect(forbiddenHits(arStrings, enStrings)).toEqual([]);
+  });
+
+  it("no forbidden variant appears in the learning (Help) content or the design previews", () => {
+    expect(contentFiles.length).toBeGreaterThan(20);
+    expect(sourceHits(contentFiles.map((f) => [f.slice(SRC.length), readFileSync(f, "utf8")] as const))).toEqual([]);
+  });
+
+  it("the source scan really detects an old wording planted in a learning page or a preview (mutation check)", () => {
+    for (const planted of ['"كشف حساب الأستاذ"', '"حساب رئيسي (مجموعة)"', '"إضافة الأصناف"', '"المتوسط المتحرك"']) expect(sourceHits([["learning/pages/x.ts", `  ar: ${planted},`]]), planted).not.toEqual([]);
+    expect(sourceHits([["learning/pages/x.ts", 'en: "the Moving average method"']])).not.toEqual([]);
+    expect(sourceHits([["learning/pages/x.ts", 'ar: "كشف حساب وحساب رئيسي وحساب فرعي قابل للترحيل ودفتر الأستاذ العام"']])).toEqual([]);
   });
 
   it("the forbidden-variant scan really detects every old wording (mutation check of the scan itself)", () => {

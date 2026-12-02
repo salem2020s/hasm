@@ -43,7 +43,7 @@ export const accountsTour: Tour = {
       target: "account.parent", requiresPermission: "company.accounts.create",
       title: { ar: "الحساب الرئيسي", en: "Parent account" },
       body: {
-        ar: "يجب أن يكون الأب حساباً رئيسياً (مجموعة) نشطاً من النوع نفسه. اترك الحقل فارغاً لحساب على المستوى الأعلى.",
+        ar: "يجب أن يكون الأب حساباً رئيسياً نشطاً من النوع نفسه. اترك الحقل فارغاً لحساب على المستوى الأعلى.",
         en: "The parent must be an active group account of the same type. Leave it empty for a top-level account.",
       },
     },
@@ -67,7 +67,7 @@ export const accountsTour: Tour = {
       target: "account.group", requiresPermission: "company.accounts.create",
       title: { ar: "حساب رئيسي أم فرعي", en: "Group or postable" },
       body: {
-        ar: "الحساب الرئيسي (المجموعة) يضم حسابات فرعية ولا يُرحَّل إليه. استخدم الحسابات الفرعية (القابلة للترحيل) النشطة لتسجيل القيود.",
+        ar: "الحساب الرئيسي يضم حسابات فرعية ولا يُرحَّل إليه. استخدم الحسابات الفرعية القابلة للترحيل النشطة لتسجيل القيود.",
         en: "A group account holds child accounts and cannot be posted to. Use active postable accounts to record entries.",
       },
     },

@@ -43,8 +43,8 @@ export const GLOSSARY: readonly GlossaryTerm[] = [
   { id: "account-expense", ar: "مصروفات", en: "Expense", catalogKey: "accounts.type.expense", source: "messages.base.ts accounts.type.expense" },
   { id: "trial-balance", status: "approved", ar: "ميزان المراجعة", en: "Trial balance", catalogKey: "rep.trial_balance", source: "OWNER-DECISIONS-2026-12-02.md section 6; messages.ledger.ts rep.trial_balance; learning glossary 'trial-balance'" },
   { id: "general-ledger", status: "approved", ar: "دفتر الأستاذ العام", en: "General ledger", source: "OWNER-DECISIONS-2026-12-02.md section 6: the ledger across all accounts (page «تقارير دفتر الأستاذ العام» nav.gl_reports / rep.title, reconciliation texts), NOT one account's statement",
-    forbiddenAr: ["تقارير الأستاذ العام"], forbiddenArRegex: ["(?<!دفتر )الأستاذ العام", "دفتر الأستاذ(?! العام)"] },
-  { id: "account-statement", status: "approved", ar: "كشف حساب", en: "Account statement", catalogKey: "rep.general_ledger", source: "OWNER-DECISIONS-2026-12-02.md section 6: one account's activity with opening, running and closing balance (the account tab of the ledger reports page; key id rep.general_ledger is kept)",
+    forbiddenAr: ["تقارير الأستاذ العام"], forbiddenArRegex: ["(?<!دفتر )الأستاذ العام", "دفتر الأستاذ(?! (العام|المساعد))"] },
+  { id: "account-statement", status: "approved", ar: "كشف حساب", en: "Account statement", catalogKey: "rep.general_ledger", source: "OWNER-DECISIONS-2026-12-02.md section 6: one account's activity with opening, running and closing balance (the account tab of the ledger reports page; key id rep.general_ledger is kept; the server report title ReportDefinitions.GeneralLedger and its exports use the same wording)",
     forbiddenAr: ["كشف حساب الأستاذ", "كشف حساب الاستاذ"] },
   { id: "posted", ar: "مرحّل", en: "Posted", catalogKey: "jrn.status.posted", source: "messages.ledger.ts jrn.status.posted" },
   { id: "draft", ar: "مسودة", en: "Draft", catalogKey: "jrn.status.draft", source: "messages.ledger.ts jrn.status.draft" },
@@ -72,7 +72,7 @@ export const GLOSSARY: readonly GlossaryTerm[] = [
   { id: "company-settings", status: "approved", ar: "إعدادات الشركة", en: "Company settings", catalogKey: "settings.title", source: "OWNER-DECISIONS-2026-12-02.md section 6; messages.base.ts settings.title (the removed unused key nav.settings carried the same wording)" },
   { id: "company-details-and-settings", status: "approved", ar: "بيانات وإعدادات الشركة", en: "Company Details & Settings", catalogKey: "nav.details", source: "OWNER-DECISIONS-2026-12-02.md section 6; messages.base.ts nav.details (the unified company page)" },
   { id: "group-account", status: "approved", ar: "حساب رئيسي", en: "Group account", arCatalogKeys: ["accounts.kind_group"], source: "OWNER-DECISIONS-2026-12-02.md section 6; messages.base.ts accounts.kind_group, accounts.is_group",
-    forbiddenAr: ["حساب رئيسي (مجموعة)", "حساباً رئيسياً (مجموعة)", "الحساب الرئيسي (مجموعة)", "تجميعي"] },
+    forbiddenAr: ["حساب رئيسي (مجموعة)", "حساباً رئيسياً (مجموعة)", "الحساب الرئيسي (مجموعة)"], forbiddenArRegex: ["(?<![ء-ي])تجميعي(?![ء-ي])"] },
   { id: "postable-account", status: "approved", ar: "حساب فرعي قابل للترحيل", en: "Postable account", arCatalogKeys: ["accounts.kind_postable"], source: "OWNER-DECISIONS-2026-12-02.md section 6; messages.base.ts accounts.kind_postable",
     forbiddenAr: ["حساب فرعي (قابل للترحيل)", "فرعي (قابل للترحيل)", "حساب (قابل للترحيل)"] },
   { id: "flow-mode-policy", status: "approved", ar: "سياسة سير المستندات", en: "Flow mode policy", catalogKey: "nav.flow_mode", source: "OWNER-DECISIONS-2026-12-02.md section 6; messages.flowmode.ts nav.flow_mode, fm.title",
@@ -90,8 +90,4 @@ export const GLOSSARY: readonly GlossaryTerm[] = [
 export const OPEN_TERMS: readonly { id: string; question: string }[] = [
   { id: "retention-and-attachments", question: "Wording for attachment retention and legal hold: no approved wording found." },
   { id: "tax-code-and-group", question: "Tax vocabulary still open after the owner approved «ضريبة المدخلات» / «ضريبة المخرجات»: the Arabic and English for 'tax code' and 'tax group'." },
-  { id: "ledger-account-label", question: "«حساب الأستاذ» / 'Ledger account' (cash and bank account binding, cash.gl*): it names the chart account a cashbox is bound to, not the general ledger report; confirm whether it keeps this wording or becomes «الحساب في دليل الحسابات»." },
-  { id: "parent-account-wording", question: "'Parent account' is «الحساب الرئيسي» in accounts.parent but «الحساب الأب» in import and statement texts: the approved list names only the group account («حساب رئيسي»); confirm one wording for the parent account." },
-  { id: "tax-account-role", question: "ca.error.tax_account_not_allowed says «حساب ضريبة» in Arabic but 'output tax account' in English; confirm the commercial-accounting tax account is the output tax account before «ضريبة المخرجات» is applied." },
-  { id: "backend-report-titles", question: "The server names the per-account report «دفتر الأستاذ» / 'General ledger' (ReportDefinitions.GeneralLedger, export titles; report-center list), which the approved list calls «كشف حساب» / Account statement: a backend change with its own tests, not part of the frontend terminology slice." },
 ];
