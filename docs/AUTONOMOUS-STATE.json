@@ -1068,7 +1068,7 @@
     {
       "pr": 399,
       "branch": "test/s4d-review-followups",
-      "head": "151198f762d320921b87047bf9768cf56858e72b",
+      "head": "2b4fdb39ab0ad2d6f8f7861f522df607e2bb90bb",
       "state": "Draft; review APPROVE; CI green but behind main",
       "nextAction": "merge main, CI, merge"
     }

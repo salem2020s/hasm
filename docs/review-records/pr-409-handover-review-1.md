@@ -13,3 +13,5 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** contents of the PR 406/401/399 review records and their branch CI results; registry count 2256; claims about owner-side manual GitHub settings; D-id allocation (D-360/D-361/D-362).
 * **Verdict:** approve
+
+* **Resolution (lead, after review):** Medium fixed in the commit following 9765e47f (PR 399 head corrected to 2b4fdb39, main push CI marked verified in the three files; JSON re-validated). Lows 1-3 accepted: handover is superseded by the next end-of-session handover; Low 4 records exist on their feature branches and merge with those PRs. The verdict applies to the diff reviewed at 717dc2ab; the fix is wording-only.

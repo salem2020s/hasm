@@ -16,7 +16,7 @@ Status document for resuming autonomous work in a NEW session. It records state 
 |---|---|---|---|
 | 406 | feature/phase-3-13-s4d3-5a-issue-clearing-judges / 380a74c8 | S4d3-5a pure IssueClearingSelector/judges + ClearingEnabled flag (D-360). Independent review APPROVE (records 1-2). CI on 380a74c8 was pending and the head is now behind main. | merge main, CI green, merge; then slice 5b |
 | 401 | feature/phase-3-13-s4d-5-delivery-revenue / e9a31416 | S4d-5a partial deliveries (D-353). Reviews 1-2 APPROVE. CI green on e9a31416 but head behind main. | merge main, CI, merge |
-| 399 | test/s4d-review-followups / 151198f7 | test-only hardening, review APPROVE. CI green on 151198f7, head behind main. | merge main, CI, merge |
+| 399 | test/s4d-review-followups / 2b4fdb39 (main merged in 2026-12-02 20:38Z; re-read GitHub) | test-only hardening, review APPROVE at 151198f7. Exact-head CI of 2b4fdb39 pending. Main push CI on 90ea331c is green (VERIFIED). | merge main, CI, merge |
 
 Serialize: every merge moves main and invalidates the others' heads. Merge order suggestion: 406, 401, 399.
 
