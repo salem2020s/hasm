@@ -51,6 +51,12 @@ function check(root) {
   let ar = null, en = null;
   if (rulesSrc !== null) {
     ar = parseRules(rulesSrc, "AR_FORBIDDEN"); en = parseRules(rulesSrc, "EN_FORBIDDEN");
+    // fail closed when a rule-looking literal is not parsed (another regex form or flags would otherwise be skipped silently)
+    for (const [name, rules] of [["AR_FORBIDDEN", ar], ["EN_FORBIDDEN", en]]) {
+      const blk = new RegExp(`export const ${name}\\b[^=]*=\\s*\\[([\\s\\S]*?)\\n\\];`).exec(rulesSrc);
+      const literals = blk ? (blk[1].match(/\bpattern\s*:/g) || []).length : -1;
+      if (!rules || rules.length !== literals) { problems.push(`brandRules.ts: ${name} has ${literals} rule literals but ${rules ? rules.length : 0} were parsed (only /.../u rules are supported)`); ar = en = null; break; }
+    }
     if (!ar || ar.length < 3 || !en || en.length < 2) { problems.push("brandRules.ts: AR_FORBIDDEN / EN_FORBIDDEN could not be parsed (expected at least 3 and 2 rules)"); ar = en = null; }
     if (!/export const AR_BRAND = "حسم";/.test(rulesSrc) || !/export const EN_BRAND = "HASM";/.test(rulesSrc)) problems.push("brandRules.ts: AR_BRAND/EN_BRAND must be «حسم» / «HASM»");
   }

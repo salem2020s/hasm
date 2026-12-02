@@ -106,9 +106,18 @@ test("qa check: each required QA document must exist and be non-empty", () => {
   }
 });
 
-test("qa check: the CLI exits 0 on the real tree and is fast", () => {
-  const t0 = Date.now();
+test("qa check: a rule literal that is not parsed fails closed (check-qa itself, not only a test)", () => {
+  expectFail({ [`${WEB}/src/qa/brandRules.ts`]: t => t.replace("/هسم/u", "/هسم/iu") }, /rule literals but \d+ were parsed/);
+  expectFail({ [`${WEB}/src/qa/brandRules.ts`]: t => t.replace("pattern: /\\bH\\.A\\.S\\.M\\b/u", "pattern: new RegExp(\"H.A.S.M\")") }, /rule literals but \d+ were parsed/);
+});
+
+test("qa check: a tauri.conf.json without window titles and a third appName key fail closed", () => {
+  expectFail({ "src/desktop/src-tauri/tauri.conf.json": () => JSON.stringify({ app: { windows: [] } }) }, /window title/);
+  expectFail({ "src/desktop/src-tauri/tauri.conf.json": () => JSON.stringify({ productName: "x" }) }, /window title/);
+  expectFail({ [`${WEB}/src/messages.base.ts`]: t => t + `\nconst extra = {\n  appName: "HASM",\n};\n` }, /appName keys/);
+});
+
+test("qa check: the CLI exits 0 on the real tree (deterministic, no timing assertion)", () => {
   const r = require("child_process").spawnSync(process.execPath, [path.join(REAL, "tools/verify/check-qa.js")], { encoding: "utf8" });
   assert.strictEqual(r.status, 0, r.stderr);
-  assert.ok(Date.now() - t0 < 5000);
 });
