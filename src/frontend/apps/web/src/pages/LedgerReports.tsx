@@ -4,7 +4,7 @@ import { ColumnChooser, useColumnVisibility, Tabs, useI18n, type ColumnDef } fro
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
-import { formatDateOnly, isoMinorUnits } from "../format";
+import { formatDateOnly, formatRateText, isoMinorUnits } from "../format";
 import { localName, OPEN_JOURNAL_KEY } from "../ledgerCommon";
 import { allZero, Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isolatedRange, ReportFormatProvider, ReportRow, ReportShell, ReportTable, useReportFormat } from "../reportComponents";
 
@@ -298,7 +298,7 @@ function LedgerReportsScreen() {
                       : k === "number" ? <td key={k}>{canOpenEntry ? <a href="#/accounting/journal" data-testid={`rep-gl-open-${i}`} onClick={() => openEntry(l.entryId)}><bdi dir="ltr">{l.number}</bdi></a> : <bdi dir="ltr">{l.number}</bdi>}</td>
                       : k === "description" ? <td key={k}>{l.lineDescription ?? l.entryDescription ?? ""}</td>
                       : k === "currency" ? <td key={k}><bdi dir="ltr">{l.currency}</bdi></td>
-                      : k === "rate" ? <td key={k} className="num"><bdi dir="ltr">{l.rate}</bdi></td>
+                      : k === "rate" ? <td key={k} className="num"><bdi dir="ltr">{formatRateText(l.rate, fmt)}</bdi></td>
                       : k === "running" ? <AmountCell key={k} value={l.runningBalance} minDecimals={mu} />
                       : k === "debit" || k === "credit" ? <AmountCell key={k} value={l[k]} minDecimals={isoMinorUnits(l.currency)} />
                       : <AmountCell key={k} value={l[k]} minDecimals={mu} />)}

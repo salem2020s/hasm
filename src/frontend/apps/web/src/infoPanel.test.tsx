@@ -85,8 +85,8 @@ describe("Information panel (W2-S2)", () => {
     await waitFor(() => expect(within(panel).getByTestId("info-period")).toHaveTextContent("FY2026"));
     expect(within(panel).getByTestId("info-status")).toHaveTextContent("مرحّل");
     expect(within(panel).getByTestId("info-number")).toHaveTextContent("JV-0001");
-    expect(within(panel).getByTestId("info-base-totals")).toHaveTextContent("123.4560 / 123.4560 JOD");
-    expect(within(panel).getByTestId("info-total-JOD")).toHaveTextContent("123.4560");
+    expect(within(panel).getByTestId("info-base-totals")).toHaveTextContent("123.456 / 123.456 JOD");
+    expect(within(panel).getByTestId("info-total-JOD")).toHaveTextContent("123.456");
     expect(within(panel).getByTestId("info-approval")).toHaveTextContent("2");
     expect(within(panel).getByTestId("info-plan-2")).toHaveTextContent("0/1");
     expect(within(panel).getByTestId("info-balanced")).toBeInTheDocument();
@@ -163,8 +163,8 @@ describe("Information panel (W2-S2)", () => {
     const footer = within(grid).getByTestId("jrn-total-JOD");
     const row = within(panel).getByTestId("info-total-JOD");
     expect(row.textContent!.replace(/^\s*JOD/, "")).toBe(footer.textContent!.replace(/^[^0-9]*JOD/, ""));
-    expect(row).toHaveTextContent("1,234.5000");
-    expect(row).toHaveTextContent("0.2500");
+    expect(row).toHaveTextContent("1,234.500"); // JOD has 3 minor units (central number policy), not the raw 4 decimals
+    expect(row).toHaveTextContent("0.250");
     expect(within(panel).queryByTestId("info-server-totals")).toBeNull(); // nothing from the server for an unsaved entry
     expect(c.listFiscalYears).not.toHaveBeenCalled();
     expect(c.getJournalEntry).not.toHaveBeenCalled();
@@ -212,7 +212,7 @@ describe("Information panel (W2-S2)", () => {
     await enter("#/accounting/journal", c);
     await choose("info");
     await userEvent.click(await screen.findByRole("button", { name: "فتح" }));
-    expect(await screen.findByTestId("info-base-totals")).toHaveTextContent("123.4560 / 123.4560 JOD");
+    expect(await screen.findByTestId("info-base-totals")).toHaveTextContent("123.456 / 123.456 JOD");
     expect(c.listFiscalYears).not.toHaveBeenCalled(); // no fiscal permission in any scope: no read
   });
 

@@ -2,8 +2,7 @@ import type { FiscalPeriod, FiscalYear } from "@hasm/api-client";
 import { useI18n } from "@hasm/ui";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { formatAmount } from "../amountInput";
-import { formatDateOnly } from "../format";
+import { formatDateOnly, formatMoneyText } from "../format";
 import { PAGES } from "../learning/registry";
 import { localName } from "../ledgerCommon";
 import { useRoute } from "../router";
@@ -47,6 +46,7 @@ function JournalSections({ info }: { info: JournalInfo }) {
   const e = info.entry;
   const h = e?.entry;
   const period = usePeriod(h?.periodId);
+  const money = (v: string, currency: string | null | undefined) => formatMoneyText(v, format, { code: currency, minorUnits: currency ? info.minorUnits?.[currency] : null }); // currency decimals (central number policy)
   const currencies = [...new Set(info.draftTotals.map((x) => x.currency).filter(Boolean))];
   return (
     <>
@@ -71,7 +71,7 @@ function JournalSections({ info }: { info: JournalInfo }) {
           <thead><tr><th scope="col">{t("jrn.currency")}</th><th scope="col" className="num">{t("jrn.debit")}</th><th scope="col" className="num">{t("jrn.credit")}</th></tr></thead>
           <tbody>
             {info.draftTotals.map((s) => (
-              <tr key={s.currency} data-testid={`info-total-${s.currency}`}><th scope="row"><bdi dir="ltr">{s.currency}</bdi></th><td className="num"><bdi dir="ltr">{formatAmount(s.debit, { minFraction: 4 })}</bdi></td><td className="num"><bdi dir="ltr">{formatAmount(s.credit, { minFraction: 4 })}</bdi></td></tr>
+              <tr key={s.currency} data-testid={`info-total-${s.currency}`}><th scope="row"><bdi dir="ltr">{s.currency}</bdi></th><td className="num"><bdi dir="ltr">{money(s.debit, s.currency)}</bdi></td><td className="num"><bdi dir="ltr">{money(s.credit, s.currency)}</bdi></td></tr>
             ))}
           </tbody>
         </table>
@@ -80,7 +80,7 @@ function JournalSections({ info }: { info: JournalInfo }) {
         <section className="info-section" data-testid="info-server-totals" aria-label={t("info.journal.server_totals")}>
           <h3>{t("info.journal.server_totals")}</h3>
           <p className={e.balanced ? "hint" : "field-error"} data-testid="info-balanced">{e.balanced ? t("jrn.balanced") : t("jrn.unbalanced")}</p>
-          <p><bdi dir="ltr" data-testid="info-base-totals">{formatAmount(e.baseDebitTotal, { minFraction: 4 })} / {formatAmount(e.baseCreditTotal, { minFraction: 4 })} {h?.baseCurrency}</bdi></p>
+          <p data-testid="info-base-totals"><bdi dir="ltr">{money(e.baseDebitTotal, h?.baseCurrency)}</bdi> / <bdi dir="ltr">{money(e.baseCreditTotal, h?.baseCurrency)}</bdi> <bdi dir="ltr">{h?.baseCurrency}</bdi></p>
         </section>
       )}
     </>

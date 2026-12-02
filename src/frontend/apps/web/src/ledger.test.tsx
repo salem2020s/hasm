@@ -330,6 +330,8 @@ describe("journal screen", () => {
     const row = await screen.findByTestId("jrn-row-j1");
     expect(row).toHaveTextContent("JV-2026-000001");
     expect(row).toHaveTextContent(A("jrn.status.posted"));
+    expect(row).toHaveTextContent("100.000 JOD"); // the API sends 4 decimals; the list shows the currency's 3 (central number policy, F-009), the stored value is untouched
+    expect(row).not.toHaveTextContent("100.0000");
   });
 
   it("shows an empty message when nothing matches", async () => {
@@ -400,7 +402,7 @@ describe("journal screen", () => {
     await chooseOption(accountSelects[1]!, "4101");
     await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "١٢٥٫٥٠٠");
     await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "125.5");
-    expect(screen.getByTestId("jrn-total-JOD")).toHaveTextContent("125.5000");
+    expect(screen.getByTestId("jrn-total-JOD")).toHaveTextContent("125.500"); // currency decimals (JOD 3), central number policy
     expect(save).toBeEnabled();
     await userEvent.click(save);
     await waitFor(() => expect(client.createJournalEntry).toHaveBeenCalledWith(expect.objectContaining({
@@ -418,8 +420,8 @@ describe("journal screen", () => {
     await chooseOption(accountSelects[1]!, "4101");
     await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "10,000,000");
     await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "10000000");
-    expect(screen.getByTestId("jrn-total-JOD")).toHaveTextContent("10,000,000.0000");
-    expect(screen.getByTestId("jrn-total-JOD")).not.toHaveTextContent("0.0000 0.0000");
+    expect(screen.getByTestId("jrn-total-JOD")).toHaveTextContent("10,000,000.000");
+    expect(screen.getByTestId("jrn-total-JOD")).not.toHaveTextContent("0.000 0.000");
     expect(screen.queryByTestId("jrn-problems")).toBeNull();
     expect(save).toBeEnabled();
     await userEvent.click(save);
@@ -453,7 +455,7 @@ describe("journal screen", () => {
     await userEvent.tab();
     expect(debit).toHaveValue("123,456.75");
     await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "123 456.75");
-    expect(screen.getByTestId("jrn-total-JOD")).toHaveTextContent("123,456.7500123,456.7500");
+    expect(screen.getByTestId("jrn-total-JOD")).toHaveTextContent("123,456.750123,456.750");
     await userEvent.click(screen.getByRole("button", { name: A("jrn.save_draft") }));
     await waitFor(() => expect(client.createJournalEntry).toHaveBeenCalledWith(expect.objectContaining({
       lines: [expect.objectContaining({ debit: "123456.75" }), expect.objectContaining({ credit: "123456.75" })],
