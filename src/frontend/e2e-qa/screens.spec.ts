@@ -162,7 +162,7 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       const cdoc = (n: number, currency: string, net: number, tax: number, gross: number, lineNet: number) => ({ id: `0000000${n}-2222-3333-4444-555555555555`, docType: "commercial_test", branchId: "b1", partyId: "p1", currency, documentDate: "2026-03-05", mode: 1, status: 3, note: null,
         submittedBy: null, lastEditedBy: "u1", officialNumber: `2026-00000${n}`, approvedBy: "u2", approvedAtUtc: stamp, sealedAtUtc: stamp, exchangeRate: 1, totalNet: net, totalTax: tax, totalGross: gross, revision: 3, createdBy: "u1", createdAtUtc: stamp, updatedAtUtc: stamp, replayed: false,
         lines: [{ lineNo: 1, itemId: "i1", unitId: "u1", quantity: 2, warehouseId: null, lineNet, pricingHash: "a".repeat(64) }], events: [{ kind: 1, fromStatus: null, toStatus: 1, revision: 1, actorUserId: "u1", reason: null, atUtc: stamp }] });
-      const docs = [cdoc(1, "JOD", 1250.5, 200.08, 1450.58, 1250.5), cdoc(2, "USD", 1234567.5, 197530.8, 1432098.3, 1234567.123456), cdoc(3, "JPY", 98765, 9876, 108641, 98765)];
+      const docs = [cdoc(1, "JOD", 1250.5, 200.08, 1450.58, 1250.5), cdoc(2, "USD", 1234567.5, 197530.8, 1432098.3, 1234567.123456), cdoc(3, "JPY", 98765, 9876, 108641, 98765), cdoc(4, "USD", -1234.5, -197.52, -1432.02, -1234567.123456)];
       await page.route((u) => u.pathname.startsWith("/api/v1/company/commercial-documents"), (route) => {
         const path = new URL(route.request().url()).pathname;
         if (path.endsWith("/types")) return ok(route, { types: ["commercial_test"], linkPairs: [], shortCloseTypes: [] });
@@ -178,13 +178,29 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await enter(page, locale, t);
       await go(page, "#/commercial/documents");
       await expect(page.getByText("2026-000001").first()).toBeVisible();
+      // totals are rounded by the tax engine: max(currency units, tax policy 4); the line net by pricing: max(currency units, pricing 2)
+      const rowOf = (n: number) => page.getByTestId(`doc-0000000${n}-2222-3333-4444-555555555555`);
+      await expect(rowOf(1)).toContainText("1,450.5800 JOD");
+      await expect(rowOf(2)).toContainText("1,432,098.3000 USD");
+      await expect(rowOf(3)).toContainText("108,641.0000 JPY");
+      await expect(rowOf(4)).toContainText("\u22121,432.0200 USD");   // real minus
       await shot("commercial-documents", "number-formatting-list", { fullPage: true, evidence: [page.getByText("2026-000002").first()] });
       await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).first().click();
       await expect(page.getByTestId("total-gross")).toBeVisible();
+      await expect(page.getByTestId("total-gross")).toHaveText("1,450.5800");
+      await expect(page.getByTestId("totals")).toContainText("200.0800 JOD");
       await shot("commercial-document-editor", "number-formatting-totals", { fullPage: true, evidence: [page.getByTestId("total-gross")] });
       await page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) }).click();
       await expect(page.getByTestId("line-net-0")).toBeVisible();
+      await expect(page.getByTestId("line-net-0")).toHaveText("1,250.500");   // JOD 3 vs pricing 2
       await shot("commercial-document-editor", "number-formatting-lines", { fullPage: true, evidence: [page.getByTestId("line-net-0")] });
+      // a negative document with a long-digit line net: real minus, every stored digit kept
+      await page.getByRole("button", { name: t("inv.cancel") }).click();
+      await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).nth(3).click();
+      await expect(page.getByTestId("total-gross")).toHaveText("\u22121,432.0200");
+      await page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) }).click();
+      await expect(page.getByTestId("line-net-0")).toHaveText("\u22121,234,567.123456");
+      await shot("commercial-document-editor", "number-formatting-negative-long", { fullPage: true, evidence: [page.getByTestId("line-net-0")] });
     });
 
     test("company settings", async ({ page }) => {

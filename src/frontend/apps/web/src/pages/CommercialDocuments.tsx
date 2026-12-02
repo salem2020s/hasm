@@ -23,7 +23,7 @@ const todayIso = () => { const d = new Date(); const p = (n: number) => String(n
 
 /**
  * Display precision of commercial amounts (owner decision Q-2a, D-352; docs/NUMBER-FORMATTING-POLICY.md): minimum decimals = the larger of the currency's minor units and the company policy scale that rounded the amount
- * (PricingPolicy.moneyDecimals for line and total amounts, TaxPolicy.moneyDecimals for tax amounts). The scales come from the document's sealed policy snapshot when the response carries one (it does not today),
+ * (TaxPolicy.moneyDecimals for the totals and tax amounts, which the server rounds in the tax engine; PricingPolicy.moneyDecimals for the line net, which the pricing engine rounds). The scales come from the document's sealed policy snapshot when the response carries one (it does not today),
  * else from the CURRENT policies, else only the currency applies. Display only: nothing is rounded, no significant stored digit is dropped, no API or stored value changes.
  */
 interface Precision { ready: boolean; minorUnits: Record<string, number>; current: CommercialScales }
@@ -35,12 +35,15 @@ function usePrecision(): Precision {
   useEffect(() => {
     let live = true;
     void (async () => {
+      // each source is optional and loaded in parallel: a user without the permission to read it (or any failure) simply gets the currency-only (or ISO) precision. A handled error (401, locked session,
+      // enrolment, company change) is passed to the central handler but never blocks the page: the precision is marked ready either way, so the list can never stay on Loading because of it.
+      const [cur, pricing, tax] = await Promise.allSettled([(async () => auth.api.getCurrencies())(), (async () => auth.api.getPricingPolicy())(), (async () => auth.api.getTaxPolicy())()])   // async wrappers: a synchronous throw is a rejection too;
+      for (const r of [cur, pricing, tax]) if (r.status === "rejected") auth.handleError(r.reason);
       const minorUnits: Record<string, number> = {};
       const current: CommercialScales = {};
-      // each source is optional: a user without the permission to read it simply gets the currency-only (or ISO) precision; 401 is handled centrally
-      try { for (const c of (await auth.api.getCurrencies()).currencies) if (c.minorUnits !== null) minorUnits[c.code] = c.minorUnits; } catch (e) { if (auth.handleError(e)) return; }
-      try { const pp = (await auth.api.getPricingPolicy()).policy; current.moneyDecimals = pp.moneyDecimals; current.priceDecimals = pp.priceDecimals; } catch (e) { if (auth.handleError(e)) return; }
-      try { const tp = (await auth.api.getTaxPolicy()).policy; if (tp.configured) current.taxMoneyDecimals = tp.moneyDecimals; } catch (e) { if (auth.handleError(e)) return; }
+      if (cur.status === "fulfilled") for (const c of cur.value.currencies) if (c.minorUnits !== null) minorUnits[c.code] = c.minorUnits;
+      if (pricing.status === "fulfilled") { current.moneyDecimals = pricing.value.policy.moneyDecimals; current.priceDecimals = pricing.value.policy.priceDecimals; }
+      if (tax.status === "fulfilled" && tax.value.policy.configured) current.taxMoneyDecimals = tax.value.policy.moneyDecimals;
       if (live) setP({ ready: true, minorUnits, current });
     })();
     return () => { live = false; };
@@ -48,7 +51,7 @@ function usePrecision(): Precision {
   return p;
 }
 
-/** A commercial amount: the number and the currency code are separate left-to-right isolates. `scale` picks the policy scale (line and totals: pricing money; tax: tax money). */
+/** A commercial amount: the number and the currency code are separate left-to-right isolates. `scale` picks the policy scale (line net: pricing money; net, tax and gross totals: tax money). */
 function showAmount(value: DecimalInput, currency: string | null, f: DisplayFormat, prec: Precision, scale: "moneyDecimals" | "taxMoneyDecimals", testId?: string) {
   if (value === null || value === undefined) return "—";
   const s = resolveCommercialScales(undefined, prec.current);   // the document response carries no sealed snapshot today; a snapshot, when it exists, is passed as the first argument
@@ -172,7 +175,7 @@ export function CommercialDocumentsPage() {
               {docs.map((d) => (
                 <tr key={d.id} data-testid={`doc-${d.id}`}>
                   <td><bdi dir="ltr">{d.officialNumber ?? t("commdoc.unnumbered")}</bdi></td><td><bdi dir="ltr">{d.docType}</bdi></td>{cols.isVisible("date") && <td><bdi dir="ltr">{d.documentDate}</bdi></td>}
-                  {cols.isVisible("branch") && <td><bdi>{branchLabel(branchById.get(d.branchId), d.branchId, locale)}</bdi></td>}{cols.isVisible("party") && <td><bdi>{partyName(d.partyId)}</bdi></td>}<td className="num">{showAmount(d.totalGross, d.currency, format, prec, "moneyDecimals")}</td>
+                  {cols.isVisible("branch") && <td><bdi>{branchLabel(branchById.get(d.branchId), d.branchId, locale)}</bdi></td>}{cols.isVisible("party") && <td><bdi>{partyName(d.partyId)}</bdi></td>}<td className="num">{showAmount(d.totalGross, d.currency, format, prec, "taxMoneyDecimals")}</td>
                   <td><span className={statusChip(d.status)}>{t(`commdoc.status.${d.status}`)}</span></td>
                   <td><RowAction onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("commdoc.view")}</RowAction></td>
                 </tr>
@@ -347,9 +350,9 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
               {sealed && (
                 <dl className="details" data-testid="totals">
                   <dt>{t("commdoc.totals")}</dt><dd />
-                  <dt>{t("commdoc.total_net")}</dt><dd>{showAmount(doc.totalNet, doc.currency, format, prec, "moneyDecimals")}</dd>
+                  <dt>{t("commdoc.total_net")}</dt><dd>{showAmount(doc.totalNet, doc.currency, format, prec, "taxMoneyDecimals")}</dd>
                   <dt>{t("commdoc.total_tax")}</dt><dd>{showAmount(doc.totalTax, doc.currency, format, prec, "taxMoneyDecimals")}</dd>
-                  <dt>{t("commdoc.total_gross")}</dt><dd>{showAmount(doc.totalGross, doc.currency, format, prec, "moneyDecimals", "total-gross")}</dd>
+                  <dt>{t("commdoc.total_gross")}</dt><dd>{showAmount(doc.totalGross, doc.currency, format, prec, "taxMoneyDecimals", "total-gross")}</dd>
                   <dt>{t("commdoc.exchange_rate")}</dt><dd><bdi dir="ltr">{doc.exchangeRate === null ? "—" : formatRateText(doc.exchangeRate, format)}</bdi></dd>
                   {doc.approvedAtUtc && <><dt>{t("commdoc.approved_at")}</dt><dd><bdi dir="ltr">{doc.approvedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></>}
                   {doc.sealedAtUtc && <><dt>{t("commdoc.sealed_at")}</dt><dd><bdi dir="ltr">{doc.sealedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></>}

@@ -216,7 +216,7 @@ describe("pricing administration screen", () => {
     await pickFrom(form, "pricing.unit", /PCS/, "u1");
     await userEvent.click(form.getByRole("button", { name: A("pricing.quote.run") }));
     const line = await screen.findByTestId("pricing-quote-line");
-    expect(line).toHaveTextContent(/^12[,٬]345[.٫]500$/);                                    // grouped, every significant decimal, no padding (Q-2a)
+    expect(line).toHaveTextContent(/^12[,٬]345[.٫]500$/);                                    // grouped; JOD ISO 3 vs snapshot moneyDecimals 2 (Q-2a, D-352)
     const discountRow = within(screen.getByTestId("pricing-quote-result")).getByText(A("pricing.quote.discount")).closest("tr")!;
     expect(discountRow).toHaveTextContent(/12[.٫]5\s?٪|12[.٫]5\s?%/);                     // a percent with its sign
   });
