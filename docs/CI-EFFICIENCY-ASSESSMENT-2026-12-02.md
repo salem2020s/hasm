@@ -15,7 +15,7 @@ Measurement and options only. No workflow, required check, ruleset, `tools/verif
 | Caching | V: npm cache in `frontend.yml`, `e2e-fullstack.yml`, `linux-verification.yml`; none for NuGet (`setup-dotnet@v4` without `cache`), none for npm in desktop/picomatch/verification, none for cargo (`desktop.yml` uses `dtolnay/rust-toolchain`, no cache), none for Playwright browsers. |
 | Sharding | V: `pg-shard` matrix 1..4 plus aggregator `postgres-integration`; A1 record-only reuse (`record-reuse.js`) is in `backend.yml`. |
 
-## 2. Measured timings (REST, 15 Backend runs 2026-12-02)
+## 2. Measured timings (REST, sample of Backend runs 2026-12-02; see the sample sizes stated per row)
 
 Elapsed = run `created_at` to `updated_at`; runner minutes = sum of job durations. Samples: last 40 Backend runs (25 PR, 15 push) for elapsed; job detail for 7 full PR runs and 8 `main` runs.
 
@@ -42,7 +42,7 @@ Queueing on `main`: V, run 46969209508 (push of #409, docs-only) was created 20:
 - If unavailable, the only route is owner action: transfer the repo to an organization (affects remote URLs, identity, D-336 public-repo posture, CODEOWNERS and tokens), then add `merge_group` to every required workflow including protected `verification.yml` (owner instruction), and make agents enqueue via REST/GraphQL (GraphQL is blocked here; A: enqueueing is a GraphQL mutation (no REST enqueue endpoint known to me), and auto-merge is disabled and forbidden by CLAUDE.md). Net: not feasible for this agent setup without several owner decisions. Recommendation: do not pursue now.
 
 ### (2) Compatible PR batching
-- Without a queue, "batching" means fewer merges to `main`, not combined CI. V: 9 of 27 PRs merged today (#379, #391, #392, #400, #403, #404, #405, #407, #409) were documentation-only; each triggered a full push CI (about 52 runner min) and moved `main` under every open branch.
+- Without a queue, "batching" means fewer merges to `main`, not combined CI. V: 9 of the PRs merged today (the reviewer counted 40 merged via REST; the original count of 27 is superseded) (#379, #391, #392, #400, #403, #404, #405, #407, #409) were documentation-only; each triggered a full push CI (about 52 runner min) and moved `main` under every open branch.
 - Safe form: fold doc/record/handover edits into the next code PR of the same session (already allowed by CLAUDE.md for progress records) and hold docs-only PRs until a code PR or end of session; code PRs with disjoint paths can be merged back to back without waiting for each other's post-merge CI (CLAUDE.md already says continue). A shared "integration branch PR" that merges several unreviewed PRs would break the per-PR independent full-diff review and exact-head gates, so it is not recommended.
 
 ### (3) Strict up-to-date
@@ -82,7 +82,7 @@ V: this session has `subscribe_pr_activity` (PR events delivered as wake-ups) an
 
 | # | Option | Saving (from measurements) | Risk | Needs |
 |---|---|---|---|---|
-| 1 | Fewer merge-of-main heads: re-merge `main` only before the final merge decision; batch docs/record edits into code PRs | up to about 460 runner min/day and 20 min wait per avoided head (estimate) | Low | nothing protected; process rule only |
+| 1 | Fewer merge-of-main heads: re-merge `main` only before the final merge decision; batch docs/record edits into code PRs | up to about 230 runner min/day (corrected after review: half of the 460 upper bound) and 20 min wait per avoided head (estimate) | Low | nothing protected; process rule only |
 | 2 | Skip Backend (and optionally Frontend/Desktop/Picomatch) on `main` pushes whose changed files are all docs | about 17 runner min per average merge; removes up to 14.6 min queue wait for docs merges | Medium (reduces post-merge main CI; CLAUDE.md demands recorded equivalence) | owner decision recorded; `backend.yml` edit judged by ci-guard (protected tools probably need an update); no branch-protection change |
 | 3 | Rebalance shard weights from real TRX durations; build assembly once and share; NuGet cache | wall about 2.5 to 3 min (13%) from weights; about 5 to 6 runner min (10%) from build-once and cache | Low (weights) to Medium (build-once) | weights file is under `tools/verify/**` (owner instruction); `backend.yml` guarded by ci-guard golden |
 | 4 | Parallel aggregator build | about 1.3 min wall | Medium | ci-guard golden change (protected) |
