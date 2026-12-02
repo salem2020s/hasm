@@ -54,3 +54,24 @@ Both roadmap workstreams continue; maximum three concurrent Claude agents includ
 4. Number-formatting slice(s): central formatter policies (display only).
 5. S4d3 slices not needing a migration (S4d3-1..4); S4d3-5 migrations each need their own approval. S4d0 implementation slices per the matrix.
 6. D-323 O3-A/O5-A: audited company policy confirmation flows (O3-A: original documented inventory cost from the costing ledger, deterministic residual allocation, refuse returns with unprovable cost or unsupported statutory treatment); S4e/S4f unblocked by design, still gated by independent review and migrations.
+
+## Addendum 2026-12-02 (evening): S4d plan Q1, Q9, Q10 and the S4d-4 gross question (D-350, D-351)
+
+Recorded once from the owner's evening message; the quotes are the owner's words. Nothing here reopens the decisions above (O3-A, O5-A, O2, COGS clearing, tax confirmation).
+
+### A1. S4d plan Q1, Q9, Q10: approved (D-350; register row `OWNER-2026-12-02-S4D-PLAN`)
+* Q1: "At invoicing of a delivery-based sale, Dr receivable / Cr unbilled receivable for the amount previously recognized for the invoiced quantity. Never recognize revenue twice. Refuse unreconciled differences."
+* Q9: "Apply deterministic proportional allocation to partial deliveries, using approved snapshots and assigning the residual to the final delivery. Define finality from verified execution quantities and approved source-document relationships, not a user-controlled flag. Prevent over-allocation."
+* Q10: "Use the invoice type's receivable account and delivery type's unbilled receivable account, with the consistency checks against the original recognized event as recommended."
+
+### A2. S4d-4 gross representability: conservative recommendation approved (D-351; register row `OWNER-2026-12-02-S4D-4-GROSS`)
+* "Retain exact representability requirements and fail closed for inexact amounts. Implement the safe, permissioned and audited recovery path for pending documents. Do not silently invent a gross rounding or discount adjustment rule. Record the more flexible rounding design as a future enhancement."
+* The recovery path is approved in principle only. Its concrete design is a technical design to be written and independently reviewed before implementation. Open design questions (not answered here): who may recover; which permission; which audit events; whether it re-runs the effect; interaction with the period close and the cancel guard.
+
+### A3. Number formatting (Q-2a)
+Recorded separately as D-352 (`docs/NUMBER-FORMATTING-POLICY.md`); not repeated here.
+
+### A4. What is still open, by kind
+* Missing OWNER decisions: none for Q1, Q9, Q10 or the gross question. Still owner-only: the explicit migration approvals (S4d-6 recognized-amount record and cancel guard; S4d3-5), each requested when its slice is ready. Foreign currency in the first activation is not asked (scope limit, Q2: refused, `accounting_currency_not_supported`).
+* Pending TECHNICAL implementation (no owner input needed): S4d-5 and S4d-6 slices; the recovery-path technical design and its slices; the flexible gross rounding is only a recorded future enhancement, not scheduled.
+* Activation prerequisites (unchanged, S4d-8): independent full-diff review of each slice, the recovery path, the physical-track composition rule (the composition check refuses an accounting effect for a type with no physical effect), the S4d-3 items carried to S4d-4, closing the issue-counter re-read race, an independently approved mapping version, exact-head CI. Delivery-based revenue and the production effect stay disabled and fail closed until then.
