@@ -3,7 +3,7 @@ import { parseDecimalInput } from "../numberInput";
 import { Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { blankToNull, invName } from "./inventoryCommon";
 import { whName } from "./StockDocuments";
@@ -61,6 +61,8 @@ export function StocktakesPage() {
   const [rows, setRows] = useState<StocktakeSummary[] | null>(null);
   const [total, setTotal] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** A failed reference load (capabilities, warehouses, types...) is kept apart from the list's error: a later successful list load must not hide it, and a late reference success must not hide a list failure. */
+  const [refError, setRefError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [warehouse, setWarehouse] = useState("");
   const [from, setFrom] = useState("");
@@ -74,7 +76,8 @@ export function StocktakesPage() {
     try {
       const [c, w] = await Promise.all([auth.api.getStocktakeCapabilities(), auth.api.listStocktakeWarehouses()]);
       setCaps(c); setWarehouses(w.warehouses);
-    } catch (e) { if (!auth.handleError(e)) setLoadError(loadErrorText(t, e, errRef.current)); }
+      setRefError(null);
+    } catch (e) { if (!auth.handleError(e)) setRefError(loadErrorText(t, e, errRef.current)); }
   }, [auth.api, auth.handleError, t]);
   useEffect(() => { void loadRefs(); }, [loadRefs]);
 
@@ -87,7 +90,9 @@ export function StocktakesPage() {
   useEffect(() => { const h = setTimeout(() => void loadList(), 250); return () => clearTimeout(h); }, [loadList]);
 
   const whById = useMemo(() => new Map((warehouses ?? []).map((w) => [w.id, w])), [warehouses]);
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const shownError = loadError ?? refError;
+  const retry = useLoadRetry(() => Promise.all([loadRefs(), loadList()]), !!caps && !!warehouses && !!rows && !shownError);
+  if (shownError) return <ErrorState title={t("stk.title")} message={shownError} {...retry} />;
   if (!caps || !warehouses || !rows) return <Loading />;
 
   if (editor) {

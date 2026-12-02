@@ -5,7 +5,7 @@ import { parsePositiveDecimal } from "../numberInput";
 import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { blankToNull, invName } from "./inventoryCommon";
 import { NegativeExceptionPanel } from "./NegativeExceptionPanel";
@@ -48,6 +48,8 @@ export function StockDocumentsPage() {
   const [docs, setDocs] = useState<StockDocumentSummary[] | null>(null);
   const [total, setTotal] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** A failed reference load (capabilities, warehouses, types...) is kept apart from the list's error: a later successful list load must not hide it, and a late reference success must not hide a list failure. */
+  const [refError, setRefError] = useState<string | null>(null);
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
   const [warehouse, setWarehouse] = useState("");
@@ -63,7 +65,8 @@ export function StockDocumentsPage() {
     try {
       const [c, w] = await Promise.all([auth.api.getStockDocumentCapabilities(), auth.api.listStockWarehouses()]);
       setCaps(c); setWarehouses(w.warehouses);
-    } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "stock.error.")); }
+      setRefError(null);
+    } catch (e) { if (!auth.handleError(e)) setRefError(errorText(tRef.current, e, "stock.error.")); }
   }, [auth.api, auth.handleError]);
   useEffect(() => { void loadRefs(); }, [loadRefs]);
 
@@ -79,7 +82,9 @@ export function StockDocumentsPage() {
   useEffect(() => { const h = setTimeout(() => void loadDocs(), 250); return () => clearTimeout(h); }, [loadDocs]);
 
   const whById = useMemo(() => new Map((warehouses ?? []).map((w) => [w.id, w])), [warehouses]);
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const shownError = loadError ?? refError;
+  const retry = useLoadRetry(() => Promise.all([loadRefs(), loadDocs()]), !!caps && !!warehouses && !!docs && !shownError);
+  if (shownError) return <ErrorState title={t("stock.title")} message={shownError} {...retry} />;
   if (!caps || !warehouses || !docs) return <Loading />;
 
   if (editor) {

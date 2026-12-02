@@ -2,7 +2,7 @@ import { ApiError, type CashAccount, type CashAccountGl, type CashAccountInput, 
 import { SearchPicker, Tabs, useI18n, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { branchName } from "./Branches";
 
@@ -68,7 +68,8 @@ export function CashAccountsPage() {
       && (!q || a.code.toLowerCase().includes(q) || (a.nameAr ?? "").toLowerCase().includes(q) || (a.nameEn ?? "").toLowerCase().includes(q)));
   }, [data, search, kind, branch, status]);
 
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!data && !loadError);
+  if (loadError) return <ErrorState title={t("cash.title")} message={loadError} {...retry} />;
   if (!data) return <Loading />;
 
   const can = data.can;

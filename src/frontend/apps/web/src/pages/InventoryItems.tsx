@@ -5,7 +5,7 @@ import { parsePositiveDecimal } from "../numberInput";
 import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { navigate } from "../router";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { AttachmentsPanel } from "./AttachmentsPanel";
@@ -54,6 +54,8 @@ export function InventoryItemsPage() {
   const [items, setItems] = useState<InventoryItem[] | null>(null);
   const [total, setTotal] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** A failed reference load (capabilities, warehouses, types...) is kept apart from the list's error: a later successful list load must not hide it, and a late reference success must not hide a list failure. */
+  const [refError, setRefError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const cols = useColumnVisibility("inventory.items", ITEM_COLUMNS);
   const [groupId, setGroupId] = useState("");
@@ -71,7 +73,8 @@ export function InventoryItemsPage() {
     try {
       const [c, g, u] = await Promise.all([auth.api.getInventoryCapabilities(), auth.api.listInventoryGroups(), auth.api.listInventoryUnits()]);
       setCaps(c); setGroups(g.groups); setUnits(u.units);
-    } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "inv.error.")); }
+      setRefError(null);
+    } catch (e) { if (!auth.handleError(e)) setRefError(errorText(tRef.current, e, "inv.error.")); }
   }, [auth.api, auth.handleError]);
   useEffect(() => { void loadRefs(); }, [loadRefs]);
 
@@ -86,7 +89,9 @@ export function InventoryItemsPage() {
   useEffect(() => { const h = setTimeout(() => void loadItems(), 250); return () => clearTimeout(h); }, [loadItems]);
 
   const groupOf = useMemo(() => new Map((groups ?? []).map((g) => [g.id, g])), [groups]);
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const shownError = loadError ?? refError;
+  const retry = useLoadRetry(() => Promise.all([loadRefs(), loadItems()]), !!caps && !!groups && !!units && !!items && !shownError);
+  if (shownError) return <ErrorState title={t("inv.items.title")} message={shownError} {...retry} />;
   if (!caps || !groups || !units || !items) return <Loading />;
   const method = (m: ValuationMethodCode | null) => (m === 1 ? t("inv.valuation.fifo") : m === 2 ? t("inv.valuation.average") : "—");
 

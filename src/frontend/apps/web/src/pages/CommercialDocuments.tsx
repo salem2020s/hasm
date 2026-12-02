@@ -2,7 +2,7 @@ import { ApiError, type Branch, type CommercialDocument, type CommercialApproval
 import { CollapsibleFilters, ColumnChooser, SearchPicker, Tabs, useColumnVisibility, useI18n, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { blankToNull, invName } from "./inventoryCommon";
@@ -59,6 +59,8 @@ export function CommercialDocumentsPage() {
   const [docs, setDocs] = useState<CommercialDocument[] | null>(null);
   const [parties, setParties] = useState<Map<string, PartyRole>>(new Map());
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** A failed reference load (capabilities, warehouses, types...) is kept apart from the list's error: a later successful list load must not hide it, and a late reference success must not hide a list failure. */
+  const [refError, setRefError] = useState<string | null>(null);
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
   const [branch, setBranch] = useState("");
@@ -67,12 +69,11 @@ export function CommercialDocumentsPage() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    void (async () => {
-      try { setTypes(await auth.api.listCommercialDocumentTypes()); } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "commdoc.error.")); }
-      try { setBranches((await auth.api.listBranches()).branches); } catch (e) { if (auth.handleError(e)) return; setBranches([]); }   // the branch names are a convenience: without the branch permission the code is shown short
-    })();
+  const loadRefs = useCallback(async () => {
+    try { setTypes(await auth.api.listCommercialDocumentTypes()); setRefError(null); } catch (e) { if (!auth.handleError(e)) setRefError(errorText(tRef.current, e, "commdoc.error.")); }
+    try { setBranches((await auth.api.listBranches()).branches); } catch (e) { if (auth.handleError(e)) return; setBranches([]); }   // the branch names are a convenience: without the branch permission the code is shown short
   }, [auth.api, auth.handleError]);
+  useEffect(() => { void loadRefs(); }, [loadRefs]);
 
   const loadDocs = useCallback(async () => {
     try {
@@ -87,7 +88,9 @@ export function CommercialDocumentsPage() {
   useEffect(() => { const h = setTimeout(() => void loadDocs(), 150); return () => clearTimeout(h); }, [loadDocs]);
 
   const branchById = useMemo(() => new Map(branches.map((b) => [b.id, b])), [branches]);
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const shownError = loadError ?? refError;
+  const retry = useLoadRetry(() => Promise.all([loadRefs(), loadDocs()]), !!types && !!docs && !shownError);
+  if (shownError) return <ErrorState title={t("commdoc.title")} message={shownError} {...retry} />;
   if (!types || !docs) return <Loading />;
 
   if (editor) {

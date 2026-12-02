@@ -54,6 +54,29 @@ export function ErrorState({ title, message, onRetry, busy = false, attempt = 0,
   );
 }
 
+/** Retry plumbing for `ErrorState` (F-004 rollout, same behaviour as the chart of accounts): `busy` while the reload runs, `attempt` changes after each finished retry,
+ *  and after a Retry that leaves the page ready (`ready`: the data is shown and there is no load error) focus moves to the page heading. Spread the result into `ErrorState`.
+ *  Call it unconditionally, above the page's early returns. `load` must handle its own errors (the page loaders set their load-error state). */
+export function useLoadRetry(load: () => Promise<unknown>, ready: boolean) {
+  const retried = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!retried.current || !ready) return;
+    const h = document.getElementById("page-title");
+    if (!h) return;
+    retried.current = false;
+    h.setAttribute("tabindex", "-1");
+    h.focus();
+  });
+  const onRetry = () => {
+    retried.current = true;
+    setBusy(true);
+    void Promise.resolve().then(load).catch(() => undefined).finally(() => { setBusy(false); setAttempt((n) => n + 1); });
+  };
+  return { busy, attempt, onRetry };
+}
+
 export function Loading() {
   const { t } = useI18n();
   return <p role="status" className="loading">{t("loading")}</p>;

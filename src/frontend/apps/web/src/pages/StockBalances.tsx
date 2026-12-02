@@ -2,7 +2,7 @@ import { type StockBalanceItem, type StockBalancePage, type StockLedgerPage, typ
 import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { invName } from "./inventoryCommon";
 
 /**
@@ -69,12 +69,11 @@ export function StockBalancesPage() {
   const [rec, setRec] = useState<StockReconciliation | null>(null);
   const [recError, setRecError] = useState<string | null>(null);
 
-  useEffect(() => {
-    void (async () => {
-      try { setWarehouses((await auth.api.listStockBalanceWarehouses()).warehouses); }
-      catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "stockbal.error.")); }
-    })();
+  const loadRefs = useCallback(async () => {
+    try { setWarehouses((await auth.api.listStockBalanceWarehouses()).warehouses); setLoadError(null); }
+    catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "stockbal.error.")); }
   }, [auth.api, auth.handleError]);
+  useEffect(() => { void loadRefs(); }, [loadRefs]);
 
   const loadBalances = useCallback(async () => {
     try {
@@ -122,7 +121,8 @@ export function StockBalancesPage() {
     catch (e) { setRec(null); if (!auth.handleError(e)) setRecError(errorText(tRef.current, e, "stockbal.error.")); }
   }
 
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(loadRefs, !!warehouses && !loadError);
+  if (loadError) return <ErrorState title={t("stockbal.title")} message={loadError} {...retry} />;
   if (!warehouses) return <Loading />;
 
   const filterSummary = [search.trim(), warehouse ? (() => { const w = warehouses.find((x) => x.id === warehouse); return w ? `${w.code} — ${invName(w, locale)}` : ""; })() : "", asOf ? `${t("stockbal.as_of")} ${asOf}` : "", zero ? t("stockbal.include_zero") : ""].filter(Boolean).join(" · ") || t("inv.filter_all");

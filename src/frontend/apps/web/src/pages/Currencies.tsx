@@ -2,7 +2,7 @@ import { ApiError, type CurrenciesResponse, type CurrencyReference, type Entitle
 import { Combobox, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader, useFailureText } from "../components";
+import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader, useFailureText, ErrorState, useLoadRetry } from "../components";
 import { currencyName } from "../countries";
 
 type Pending = { code: string; enabled: boolean; isBase: boolean; revision: number; kind: "base" | "disable" };
@@ -45,7 +45,8 @@ export function CurrenciesPage() {
   const listedCodes = useMemo(() => new Set((data?.currencies ?? []).map((c) => c.code)), [data]);
   const extraOptions = useMemo(() => toOptions(reference.filter((c) => !listedCodes.has(c.code))), [toOptions, reference, listedCodes]);
 
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!data && !loadError);
+  if (loadError) return <ErrorState title={t("currencies.title")} message={loadError} {...retry} />;
   if (!data) return <Loading />;
 
   const nameOf = (code: string, nameEn: string) => `${currencyName(code, nameEn, locale)} (${code})`;

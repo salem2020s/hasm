@@ -2,7 +2,7 @@ import { ApiError, type Branch, type BranchesResponse, type BranchInput } from "
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 
 /**
@@ -67,7 +67,8 @@ export function BranchesPage() {
       && (!q || b.code.toLowerCase().includes(q) || (b.nameAr ?? "").toLowerCase().includes(q) || (b.nameEn ?? "").toLowerCase().includes(q)));
   }, [data, search, status]);
 
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!data && !loadError);
+  if (loadError) return <ErrorState title={t("branches.title")} message={loadError} {...retry} />;
   if (!data) return <Loading />;
 
   const can = data.can;
