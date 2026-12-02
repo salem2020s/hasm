@@ -146,6 +146,38 @@ export function formatMoneyText(value: DecimalInput, f: Numerals, currency: { co
   return formatDecimalText(t, f, { minDecimals: currencyDecimals(c.code, c.minorUnits), trimZeros: true });
 }
 
+/** The company policy scales of a commercial document (all optional: an unknown scale simply does not take part in the maximum). */
+export interface CommercialScales { moneyDecimals?: number | null; taxMoneyDecimals?: number | null; priceDecimals?: number | null }
+
+/**
+ * The scales that govern a commercial document (owner decision Q-2a, D-352): the document's SEALED policy snapshot when it supplies one, else the CURRENT policy, else nothing (currency only).
+ * Per scale, not per object: a snapshot that lacks one scale falls back to the current policy for that scale. Display only.
+ */
+export function resolveCommercialScales(snapshot: CommercialScales | null | undefined, current: CommercialScales | null | undefined): CommercialScales {
+  const pick = (a: number | null | undefined, b: number | null | undefined) => (safeDecimals(a, -1) >= 0 ? a! : safeDecimals(b, -1) >= 0 ? b! : null);
+  return {
+    moneyDecimals: pick(snapshot?.moneyDecimals, current?.moneyDecimals),
+    taxMoneyDecimals: pick(snapshot?.taxMoneyDecimals, current?.taxMoneyDecimals),
+    priceDecimals: pick(snapshot?.priceDecimals, current?.priceDecimals),
+  };
+}
+
+/** Minimum display precision of a commercial amount: the larger of the currency's minor units and the policy scale that applies (an unreadable policy scale counts as 0, so the currency alone governs). */
+export function commercialMinDecimals(currency: { code?: string | null; minorUnits?: number | null } | string | null | undefined, policyDecimals: number | null | undefined): number {
+  const c = typeof currency === "string" || currency == null ? { code: currency } : currency;
+  return Math.max(currencyDecimals(c.code, c.minorUnits), safeDecimals(policyDecimals, 0));
+}
+
+/**
+ * MONEY of a COMMERCIAL document (Q-2a, D-352): minimum precision = max(currency minor units, policy scale). Never rounds and never drops a significant stored digit (a value stored with more decimals than
+ * the minimum shows all of them); only trailing zeros are added or removed. `policyDecimals` is PricingPolicy.moneyDecimals for line and total amounts, TaxPolicy.moneyDecimals for tax amounts.
+ */
+export function formatCommercialMoneyText(value: DecimalInput, f: Numerals, currency: { code?: string | null; minorUnits?: number | null } | string | null | undefined, policyDecimals: number | null | undefined): string {
+  const t = decimalString(value);
+  if (t === null) return "";
+  return formatDecimalText(t, f, { minDecimals: commercialMinDecimals(currency, policyDecimals), trimZeros: true });
+}
+
 /** QUANTITY (policy class 2): fraction digits = `decimals` of the UNIT OF MEASURE. Unknown unit precision: all significant decimals as received (never rounded). */
 export function formatQuantityText(value: DecimalInput, f: Numerals, unitDecimals?: number | null): string {
   const t = decimalString(value);
