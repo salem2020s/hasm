@@ -10,6 +10,12 @@ public static class IssueClearingRefusals
 {
     /// <summary>The delivery type and the invoice type paired with it do not both declare a differing COGS account, or neither (design OQ-2, `cogs_pairing_inconsistent`).</summary>
     public const string PairingInconsistent = "cogs_pairing_inconsistent";
+
+    /// <summary>S4d3-5b, design C1: a commercial issue that carries the negative-stock variant (a provisional value no reclassification can read) is refused when an issue-counter override is requested. Design-named; no AR/EN text until the slice that wires the override (5e), like the code above.</summary>
+    public const string IssueSourceUnreadable = "cogs_issue_source_unreadable";
+
+    /// <summary>S4d3-5b: the issue-counter override is not usable (the account fails the K-class rule inside the posting transaction, the document is not an ordinary issue, or no configuration resolves). Not in the design's list: a team decision under D-048 (docs/DECISIONS.md); no AR/EN text until 5e wires the override.</summary>
+    public const string IssueCounterOverrideInvalid = "issue_counter_override_invalid";
 }
 
 /// <summary>The shape of the revenue event relative to the issue (design C2; derived by the caller from mode and revenue trigger, never stored): Shape1 = the issue and the revenue event are the same approval; Shape2 = separate mode, invoice-based revenue; Unresolved = no reviewed shape applies.</summary>

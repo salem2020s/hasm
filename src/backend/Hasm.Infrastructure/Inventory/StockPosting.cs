@@ -1,5 +1,6 @@
 using System.Globalization;
 using Hasm.Infrastructure.Audit;
+using Hasm.Infrastructure.CommercialAccounting;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Costing;
@@ -13,6 +14,8 @@ using PL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPostingLine;
 using PE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPostingEvent;
 using RV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPostingReversal;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
+using AC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Account;
+using CC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency;
 
 namespace Hasm.Infrastructure.Inventory;
 
@@ -37,6 +40,20 @@ public sealed record StockPostInput(IReadOnlyList<StockPostLineInput>? Lines);
 /// <summary>0 = no journal existed, 1 = the journal had not been posted and was cancelled, 2 = the journal had been posted and a draft reversal entry (following the ordinary workflow) was created.</summary>
 public sealed record StockReversalView(Guid Id, Guid CostOperationId, int JournalAction, Guid? JournalEntryId, string EffectiveDate, DateTimeOffset ReversedAtUtc, Guid ReversedBy, string Reason);
 public sealed record StockReverseInput(string? EffectiveDate, string? Reason);
+
+/// <summary>
+/// Phase 3.13 S4d3-5b (DORMANT: no caller passes it; the commercial outbound effect will, slice S4d3-5e): the account an ISSUE journal debits INSTEAD of the issue counter account K of the inventory accounting version, with the reason it was chosen.
+/// Absent (null, the default of every call today) the journal is exactly what it was before. Validated inside the posting transaction (see <c>ValidateIssueCounterOverrideAsync</c>); refused for any document but an ordinary issue.
+/// </summary>
+internal sealed record IssueCounterOverride(Guid AccountId, string Reason)
+{
+    public const int MaxReasonLength = 64;
+    internal void EnsureWellFormed()
+    {
+        if (AccountId == Guid.Empty) throw new ArgumentException("The override account id must not be empty.", nameof(AccountId));
+        if (string.IsNullOrWhiteSpace(Reason) || Reason.Length > MaxReasonLength) throw new ArgumentException($"The override reason must be 1 to {MaxReasonLength} characters.", nameof(Reason));
+    }
+}
 
 public sealed record StockPostingLineView(int LineNo, Guid ItemId, Guid WarehouseId, decimal BaseQuantity, decimal Amount);
 
@@ -163,8 +180,9 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     /// stock positions, and the audit stream lock last. A caller that already holds row locks of its own must therefore call this EARLY (before taking them) or take that advisory lock FIRST; taking its row locks
     /// first and the advisory lock afterwards inverts the order against a concurrent posting or branch change and can deadlock (PostgreSQL 40P01).</para>
     /// </summary>
-    internal async Task<StockPostingView> PostInWorkAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct = default)
+    internal async Task<StockPostingView> PostInWorkAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct = default, IssueCounterOverride? issueCounter = null)
     {
+        issueCounter?.EnsureWellFormed();                                              // a malformed override is a programming error: thrown before the savepoint, nothing was written
         var savepoint = "hasm_post_inwork_" + Guid.NewGuid().ToString("N");            // unique, so nested or repeated calls in one transaction never clash
         var mark = work.ReceiptMark;
         AuditTouchedMark touchedMark;
@@ -184,7 +202,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         }
         try
         {
-            var view = await PostCoreAsync(work, actor, documentId, expectedRevision, input, ct);
+            var view = await PostCoreAsync(work, actor, documentId, expectedRevision, input, ct, issueCounter);
             await work.Transaction.ReleaseAsync(savepoint, ct);
             return view;
         }
@@ -221,7 +239,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     }
 
     /// <summary>The body of the posting transaction (formerly the lambda of <see cref="PostAsync"/>, unchanged): throws <see cref="Replay"/> for an already posted document, so that the public entry ends its own transaction without a mutation.</summary>
-    private async Task<StockPostingView> PostCoreAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct)
+    private async Task<StockPostingView> PostCoreAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct, IssueCounterOverride? issueCounter = null)
     {
         await using (var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", work.Connection, work.Transaction))
         {
@@ -243,10 +261,10 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         var amounts = ReadAmounts(doc, input);
         if (doc.Status != (int)StockDocStatus.Approved) throw Conflict("document_not_approved");
         if (expectedRevision != doc.Revision) throw new StockDocumentService.Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, doc.Revision);
-        return await ExecuteAsync(work, actor, doc, amounts, ct);
+        return await ExecuteAsync(work, actor, doc, amounts, ct, issueCounter);
     }
 
-    private async Task<StockPostingView> ExecuteAsync(CompanyAuditedWork work, Guid actor, StockDocumentView doc, IReadOnlyDictionary<int, decimal> amounts, CancellationToken ct)
+    private async Task<StockPostingView> ExecuteAsync(CompanyAuditedWork work, Guid actor, StockDocumentView doc, IReadOnlyDictionary<int, decimal> amounts, CancellationToken ct, IssueCounterOverride? issueCounter = null)
     {
         var type = (StockDocType)doc.DocType;
         var date = DateOnly.ParseExact(doc.DocumentDate, "yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -263,6 +281,8 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         var warehouse = (type == StockDocType.Receipt ? doc.TargetWarehouseId : doc.SourceWarehouseId)!.Value;
         // 2. accounts first (cheap and decisive): a receipt or issue with value needs the configuration; a transfer inside one inventory account and zero-value movements need none
         var groups = await ItemGroupsAsync(work, doc.Lines.Select(l => l.ItemId), ct);
+        // S4d3-5b: the override (dormant) is validated and its account locked with the accounts of the posting BEFORE anything is costed; only an ordinary issue can carry it
+        if (issueCounter is not null) await ValidateIssueCounterOverrideAsync(work, type, groups, issueCounter, ct);
         IReadOnlyDictionary<Guid, ResolvedInventoryAccounts>? config = null;
         // 3. the stock and its valuation
         CostingResult result;
@@ -288,6 +308,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         {
             // Phase 3.8B-3: an issue above the stock of an eligible item may use the approved exception; otherwise the engine refuses it exactly as before (insufficient_stock)
             negative = await PrepareNegativeIssueAsync(work, actor, doc, ct);
+            if (negative is not null && issueCounter is not null) throw Conflict(IssueClearingRefusals.IssueSourceUnreadable);   // design C1: the negative-stock variant adds a provisional value the reclassification could not read
             if (negative is null)
             {
                 result = await costing.IssueAsync(work, actor, new CostingIssueRequest(key, date, source, [.. doc.Lines.Select(l => new CostingIssueLine(l.ItemId, warehouse, l.BaseQuantity))]), ct);
@@ -321,7 +342,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         var state = StockAccountingState.NotRequired;
         if (type != StockDocType.Transfer && (negative is not null || bookable.Sum(l => l.Amount) > 0))
         {
-            var plan = PlanJournal(doc, type, groups, config!, bookable, negative is null ? null : (negative.Plan.ObligationAccountId!.Value, negative.Plan.Lines.Sum(l => l.ProvisionalTotal ?? 0m)));
+            var plan = PlanJournal(doc, type, groups, config!, bookable, negative is null ? null : (negative.Plan.ObligationAccountId!.Value, negative.Plan.Lines.Sum(l => l.ProvisionalTotal ?? 0m)), issueCounter?.AccountId);
             versionId = plan.VersionId;
             var entry = await journal.CreateInWorkAsync(work, actor, new JournalInput(date, $"Stock {(type == StockDocType.Receipt ? "receipt" : "issue")} {doc.Number}", doc.BranchId, plan.Lines, null), false, DocumentSource.Automatic, key, ct);
             journalId = entry.Header.Id;
@@ -352,11 +373,48 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
             await ev.ExecuteNonQueryAsync(ct);
         }
         await work.AppendAuditAsync(new AuditEventData(StockPostingAuditEvents.Posted, ActorUserId: actor, SubjectId: doc.Id,
-            Detail: $"stock document posted number={doc.Number} type={doc.DocType} value={total.ToString(CultureInfo.InvariantCulture)} accounting={(state == StockAccountingState.Pending ? "pending" : "not_required")}"), ct);
+            Detail: $"stock document posted number={doc.Number} type={doc.DocType} value={total.ToString(CultureInfo.InvariantCulture)} accounting={(state == StockAccountingState.Pending ? "pending" : "not_required")}" +
+            (issueCounter is null ? "" : $" issue_counter_override={issueCounter.AccountId:D} reason={issueCounter.Reason}")), ct);
         // 6. Phase 3.8B-3: the obligations of the uncovered parts, or the settlements of the open obligations this receipt matched, in the same transaction
         if (negative is not null) await RecordObligationsAsync(work, actor, doc, negative, postingId, result.OperationId, journalId!.Value, ct);
         if (settling is not null) await RecordSettlementsAsync(work, actor, doc, settling, postingId, result.OperationId, config, date, ct);
         return (await LoadByDocumentAsync(work.Connection, work.Transaction, doc.Id, false, ct))!;
+    }
+
+    /// <summary>
+    /// S4d3-5b: the checks of an issue-counter override, inside the posting transaction and before costing. The accounts of the posting (the inventory accounts of the item groups, the issue counter K of the version) and the override account are locked
+    /// together, ONE statement, <c>FOR SHARE</c> in id order, after the branch-change advisory lock this posting already holds and after the physical positions the caller locked (the same set and order as the effect pre-lock extended by the override), so a concurrent
+    /// chart change either committed before (and is seen here) or waits for this transaction. Judged by the pure K-class rule of S4d3-5a (<see cref="IssueClearingJudges.JudgeClearingAccount"/>: postable, active, asset class, base currency, not an inventory account of the
+    /// version, not K, not another account of the version row); the comparison with the COGS accounts C belongs to the selector that chose the override (it never picks KC equal to a C). Refusals are stable conflicts; nothing has been written yet.
+    /// </summary>
+    private static async Task ValidateIssueCounterOverrideAsync(CompanyAuditedWork work, StockDocType type, IReadOnlyDictionary<Guid, Guid> groups, IssueCounterOverride issueCounter, CancellationToken ct)
+    {
+        if (type != StockDocType.Issue) throw Conflict(IssueClearingRefusals.IssueCounterOverrideInvalid);
+        var resolved = new List<ResolvedInventoryAccounts>();
+        foreach (var g in groups.Values.Distinct()) resolved.Add(await InventoryAccountingService.ResolveAsync(work, g, ct));
+        if (resolved.Count == 0) throw Conflict(IssueClearingRefusals.IssueCounterOverrideInvalid);
+        if (resolved.Select(r => r.VersionId).Distinct().Count() > 1) throw Conflict("accounting_configuration_changed");
+        var k = resolved[0].IssueCounterAccountId ?? throw Conflict("issue_counter_account_not_configured");
+        var inventory = resolved.Select(r => r.InventoryAccountId).Distinct().ToList();
+        var lockSet = inventory.Append(k).Append(issueCounter.AccountId).Distinct().Order().ToArray();
+        await using (var lk = new NpgsqlCommand($"SELECT 1 FROM {AC.Table} WHERE {AC.Id} = ANY(@ids) ORDER BY {AC.Id} FOR SHARE", work.Connection, work.Transaction))
+        {
+            lk.Parameters.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = lockSet });
+            await lk.ExecuteNonQueryAsync(ct);
+        }
+        string? baseCurrency;
+        await using (var bq = new NpgsqlCommand($"SELECT {CC.Code} FROM {CC.Table} WHERE {CC.IsBase}", work.Connection, work.Transaction)) baseCurrency = (await bq.ExecuteScalarAsync(ct))?.ToString()?.Trim();
+        ClearingAccountFacts? facts = null;
+        await using (var q = new NpgsqlCommand($"SELECT {AC.Type}, {AC.IsGroup}, {AC.IsActive}, {AC.CurrencyPolicy}, {AC.CurrencyCode} FROM {AC.Table} WHERE {AC.Id} = @id", work.Connection, work.Transaction))
+        {
+            q.Parameters.AddWithValue("id", issueCounter.AccountId);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            if (await r.ReadAsync(ct))
+                facts = new ClearingAccountFacts(issueCounter.AccountId, (AccountType)r.GetInt16(0), r.GetBoolean(1), r.GetBoolean(2), (AccountCurrencyPolicy)r.GetInt16(3), r.IsDBNull(4) ? null : r.GetString(4).Trim());
+        }
+        var others = resolved.SelectMany(r => new[] { r.ReceiptCounterAccountId, r.AdjustmentCounterAccountId, r.ObligationAccountId, r.VarianceAccountId }).Where(x => x is not null).Select(x => x!.Value).Distinct().ToList();
+        var verdict = IssueClearingJudges.JudgeClearingAccount(new ClearingAccountInput(issueCounter.AccountId, facts, baseCurrency, k, inventory, others, []));
+        if (!verdict.IsValid) throw Conflict(IssueClearingRefusals.IssueCounterOverrideInvalid);
     }
 
     internal static async Task<Dictionary<Guid, Guid>> ItemGroupsAsync(CompanyAuditedWork work, IEnumerable<Guid> itemIds, CancellationToken ct)
@@ -394,7 +452,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
 
     /// <summary>Receipt: debit the inventory account of each item group by the entered value, credit the receipt counter account by the total. Issue: debit the issue counter account by the costed total, credit each inventory account. Pure: uses the configuration resolved once for the posting.</summary>
     private static JournalPlan PlanJournal(StockDocumentView doc, StockDocType type, IReadOnlyDictionary<Guid, Guid> groupOfItem, IReadOnlyDictionary<Guid, ResolvedInventoryAccounts> config, IReadOnlyList<StockPostingLineView> lines,
-        (Guid Account, decimal Amount)? obligation = null)
+        (Guid Account, decimal Amount)? obligation = null, Guid? issueCounterOverride = null)
     {
         if (obligation is { } o)
         {
@@ -421,7 +479,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
             any ??= r;
             perAccount[r.InventoryAccountId] = perAccount.GetValueOrDefault(r.InventoryAccountId) + l.Amount;
         }
-        var counter = (type == StockDocType.Receipt ? any!.ReceiptCounterAccountId : any!.IssueCounterAccountId)!.Value;
+        var counter = issueCounterOverride ?? (type == StockDocType.Receipt ? any!.ReceiptCounterAccountId : any!.IssueCounterAccountId)!.Value;
         var total = perAccount.Values.Sum();
         var journalLines = new List<JournalLineInput>();
         JournalLineInput Line(Guid account, decimal? debit, decimal? credit) => new(account, null, null, debit, credit, doc.BranchId, null, null, null);
