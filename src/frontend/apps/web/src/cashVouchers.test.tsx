@@ -135,7 +135,7 @@ describe("cash vouchers screen: list", () => {
     expect(within(row).getByText(A("cashv.kind.receipt"))).toBeInTheDocument();
     expect(within(row).getByText(/BOX1/)).toBeInTheDocument();
     expect(within(row).getByText("REF-1")).toBeInTheDocument();
-    expect(within(row).getByText(/150\.00 JOD/)).toBeInTheDocument();
+    expect(row).toHaveTextContent("150.000 JOD"); // JOD: 3 minor units from the ISO table (no configured currency in this mock)
     expect(within(row).getByText(A("cashd.status.draft"))).toBeInTheDocument();
     expect(within(screen.getByTestId("cv-v2")).getByText(A("cashd.status.submitted"))).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText(A("cashd.filter_status")), "submitted");
@@ -164,6 +164,33 @@ describe("cash vouchers screen: list", () => {
   });
 });
 
+describe("cash vouchers screen: exact displayed totals and currency precision (number policy)", () => {
+  const sumTwo = async (accounts: CashAccount[], first: string, second: string) => {
+    setup([], {}, undefined, accounts);
+    await go();
+    await newVoucher();
+    await userEvent.selectOptions(form().getByLabelText(new RegExp(A("cashv.account_field"))), "ca1");
+    await openLines();
+    await fillNewLine(1, "a1", first);
+    await userEvent.click(form().getByRole("button", { name: A("cashv.add_line") }));
+    await fillNewLine(2, "a2", second);
+  };
+  it("0.1 + 0.2 in JOD is exactly 0.300 (no float residue)", async () => {
+    await sumTwo([box(), north], "0.1", "0.2");
+    expect(screen.getByTestId("cv-total")).toHaveTextContent("0.300 JOD");
+  });
+  it("10.1 + 20.2 in USD is exactly 30.30", async () => {
+    await sumTwo([box({ currency: "USD" }), north], "10.1", "20.2");
+    expect(screen.getByTestId("cv-total")).toHaveTextContent("30.30 USD");
+  });
+  it("a configured currency precision (JOD configured with 2) wins over the ISO table in the list", async () => {
+    const currencies = { currencies: [{ code: "JOD", nameEn: "Jordanian dinar", minorUnits: 2, isBase: true }], baseCurrency: "JOD", baseCurrencySelected: true };
+    setup([voucher()], { getCurrencies: vi.fn().mockResolvedValue(currencies) });
+    await go();
+    expect(await screen.findByTestId("cv-11111111-2222-3333-4444-555555555555")).toHaveTextContent("150.00 JOD");
+  });
+});
+
 describe("cash vouchers screen: create", () => {
   it("creates a draft with exactly the accepted body: kind, cash account, date, party, lines, an idempotency key and no branch or currency", async () => {
     const client = setup([]);
@@ -179,7 +206,7 @@ describe("cash vouchers screen: create", () => {
     await fillNewLine(1, "a1", "٢٥٫٥");
     await userEvent.click(form().getByRole("button", { name: A("cashv.add_line") }));
     await fillNewLine(2, "a2", "4.5");
-    expect(screen.getByTestId("cv-total")).toHaveTextContent(/30\.00 JOD/);
+    expect(screen.getByTestId("cv-total")).toHaveTextContent("30.000 JOD");
     await userEvent.click(form().getByRole("button", { name: A("cashd.save") }));
     await waitFor(() => expect(client.createCashVoucher).toHaveBeenCalledTimes(1));
     const body = (client.createCashVoucher as ReturnType<typeof vi.fn>).mock.calls[0]![0];

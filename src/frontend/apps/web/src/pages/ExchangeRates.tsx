@@ -5,7 +5,7 @@ import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { isDecimal, localName, toLatinDigits, useRunner } from "../ledgerCommon";
 import { useReportUnsaved } from "../unsaved";
-import { formatDateTime } from "../format";
+import { formatDateTime, formatRateText } from "../format";
 import { useDisplayFormat } from "../useDisplayFormat";
 
 /**
@@ -137,7 +137,7 @@ export function ExchangeRatesPage() {
               {data.currencies.map((c) => (
                 <tr key={c.currencyCode} data-testid={`fx-row-${c.currencyCode}`}>
                   <td className="nowrap"><bdi dir="ltr">{c.currencyCode}</bdi></td>
-                  <td className="nowrap"><bdi dir="ltr">{c.latest?.rate ?? "—"}</bdi>{!c.latest && <span className="hint"> {t("fx.missing")}</span>}</td>
+                  <td className="nowrap"><bdi dir="ltr">{c.latest ? formatRateText(c.latest.rate, format) : "—"}</bdi>{!c.latest && <span className="hint"> {t("fx.missing")}</span>}</td>
                   <td className="nowrap">{c.latest?.validFrom ?? "—"}</td>
                   <td className="nowrap">{c.latest ? new Date(c.latest.enteredAtUtc).toLocaleString() : "—"}</td>
                 </tr>
@@ -158,7 +158,7 @@ export function ExchangeRatesPage() {
           <tbody>
             {history.map((r) => (
               <tr key={r.id}>
-                <td className="nowrap"><bdi dir="ltr">{r.currencyCode}</bdi></td><td className="nowrap"><bdi dir="ltr">{r.rate}</bdi></td><td className="nowrap">{r.validFrom}</td>
+                <td className="nowrap"><bdi dir="ltr">{r.currencyCode}</bdi></td><td className="nowrap"><bdi dir="ltr">{formatRateText(r.rate, format)}</bdi></td><td className="nowrap">{r.validFrom}</td>
                 <td className="nowrap"><bdi dir="ltr">{formatDateTime(r.enteredAtUtc, format)}</bdi></td><td>{r.note ?? ""}</td>
               </tr>
             ))}

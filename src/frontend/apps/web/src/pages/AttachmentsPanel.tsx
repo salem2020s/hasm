@@ -4,20 +4,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, ConfirmDialog, errorText, Field, Loading, saveBlob } from "../components";
 import { useRunner } from "../ledgerCommon";
+import { formatFileSizeText } from "../format";
 import { useReportUnsaved } from "../unsaved";
+import { useDisplayFormat } from "../useDisplayFormat";
 
 /**
  * The attachments of ONE record (Phase 3.12), shown as a tab of the existing item and party editors for users who may view attachments. Files live on the server; the browser only uploads and
  * downloads through the authorized API (a download is always saved as a file, never rendered inline). Upload, removal and the sensitive option follow the server's capabilities; a removal needs a reason.
  * An unsaved choice of file is reported to the shared unsaved-changes guard.
  */
-const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 export function AttachmentsPanel({ kind, subjectId }: { kind: AttachmentSubjectKind; subjectId: string }) {
   const { t } = useI18n();
   const tRef = useRef(t);
   tRef.current = t;
   const auth = useAuth();
+  const { format } = useDisplayFormat();
   const [data, setData] = useState<AttachmentsResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -63,7 +65,7 @@ export function AttachmentsPanel({ kind, subjectId }: { kind: AttachmentSubjectK
             {data.items.map((a) => (
               <tr key={a.id} data-testid={`att-${a.fileName}`}>
                 <td><bdi>{a.fileName}</bdi>{a.isSensitive && <> <span className="chip chip-off">{t("att.sensitive")}</span></>}</td>
-                <td><bdi dir="ltr">{a.contentType}</bdi></td><td className="nowrap"><bdi dir="ltr">{size(a.sizeBytes)}</bdi></td><td className="nowrap"><bdi dir="ltr">{a.createdAtUtc.slice(0, 10)}</bdi></td>
+                <td><bdi dir="ltr">{a.contentType}</bdi></td><td className="nowrap"><bdi dir="ltr">{formatFileSizeText(a.sizeBytes, format)}</bdi></td><td className="nowrap"><bdi dir="ltr">{a.createdAtUtc.slice(0, 10)}</bdi></td>
                 <td>
                   <button type="button" className="ghost" disabled={runner.busy} onClick={() => void download(a)}>{t("att.download")}</button>
                   {data.can.delete && <button type="button" className="ghost" disabled={runner.busy} onClick={() => { setRemoving(a); setReason(""); }}>{t("att.remove")}</button>}

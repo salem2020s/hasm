@@ -1,0 +1,4 @@
+# PR 389 review 1 (number-formatting slice 3)
+- Head reviewed: 84a543d1e539d1e5d914d11717d182f6b8d3c01d (full diff, 17 files). Reviewer: independent Opus-family subagent (not the author). Prompt: read-only adversarial full-diff review (cash own-currency minor units vs input validation, Pricing vs Q-2a, percent signs, formatFileSizeText, guard strength, changed expectations, RTL, exactness, invented rules).
+- Checks: typecheck, full web vitest 1811, build, cash-voucher QA screens ar/en inspected; probes showed float noise in voucher total.
+- Verdict: REQUEST CHANGES. H1 (High): cash voucher total was a float sum (30.299999999999997 USD). Lows: L1 input vs display decimals, L2 Pricing lineNet fake minorUnits 0, L3 duplicated %, L4 guard ceiling not lowered, L5 formatFileSizeText non-safe input, L6 looser/missing tests, L7 no DECISIONS row.

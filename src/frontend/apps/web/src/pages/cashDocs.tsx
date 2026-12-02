@@ -3,7 +3,7 @@ import { useI18n } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { ConfirmDialog, Field } from "../components";
-import { formatDate, formatDateTime, formatMoney, type DisplayFormat } from "../format";
+import { formatDate, formatDateTime, formatMoneyText, type DecimalInput, type DisplayFormat } from "../format";
 import { branchName } from "./Branches";
 import { cashAccountName } from "./CashAccounts";
 
@@ -19,13 +19,18 @@ export const todayIso = () => { const d = new Date(); return `${d.getFullYear()}
 
 /** A date-only value in the company date format and numerals (noon UTC, so no time zone can move the day). */
 export const showDate = (iso: string, f: DisplayFormat) => formatDate(`${iso}T12:00:00Z`, { ...f, timeZone: "UTC" });
-export const showMoney = (amount: number, currency: string, f: DisplayFormat, minor: number) => formatMoney(amount, currency, f, minor);
+/** A cash amount in the minor units of ITS currency (configured `minorUnits` when the currencies were readable, else the ISO table), then the code; the number and the code are separate left-to-right isolates (central number policy). */
+export const showMoney = (amount: DecimalInput, currency: string, f: DisplayFormat, lookups: Pick<CashLookups, "minorUnits">) => (
+  <><bdi dir="ltr">{formatMoneyText(amount, f, { code: currency, minorUnits: lookups.minorUnits[currency] })}</bdi> <bdi dir="ltr">{currency}</bdi></>
+);
 
 export interface CashLookups {
   accounts: CashAccount[];
   branches: WarehouseBranchRef[];
   /** Decimals of the base currency (2 when the caller may not read the currencies). */
   minor: number;
+  /** Configured minor units by currency code (empty when the caller may not read the currencies: the ISO table applies). */
+  minorUnits: Record<string, number>;
   denied: boolean;
 }
 
@@ -36,12 +41,12 @@ export function useCashLookups(): CashLookups | null {
   useEffect(() => {
     let live = true;
     (async () => {
-      let accounts: CashAccount[] = []; let branches: WarehouseBranchRef[] = []; let denied = false; let minor = 2;
+      let accounts: CashAccount[] = []; let branches: WarehouseBranchRef[] = []; let denied = false; let minor = 2; const minorUnits: Record<string, number> = {};
       try { const r = await auth.api.listCashAccounts(); accounts = r.accounts; branches = r.branches; } catch (e) { if (auth.handleError(e)) return; denied = true; }
       if (auth.can("company.currencies.view")) {
-        try { const c = await auth.api.getCurrencies(); minor = c.currencies.find((x) => x.isBase)?.minorUnits ?? 2; } catch (e) { if (auth.handleError(e)) return; }
+        try { const c = await auth.api.getCurrencies(); minor = c.currencies.find((x) => x.isBase)?.minorUnits ?? 2; for (const x of c.currencies) if (x.minorUnits !== null) minorUnits[x.code] = x.minorUnits; } catch (e) { if (auth.handleError(e)) return; }
       }
-      if (live) setState({ accounts, branches, minor, denied });
+      if (live) setState({ accounts, branches, minor, minorUnits, denied });
     })();
     return () => { live = false; };
   }, [auth.api, auth.handleError, auth.can]);

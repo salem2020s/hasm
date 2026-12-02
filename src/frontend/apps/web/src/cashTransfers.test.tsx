@@ -95,7 +95,7 @@ describe("cash transfers screen: list and create", () => {
     const row = await screen.findByTestId(`cx-${ID}`);
     expect(within(row).getByText(/BOX1/)).toBeInTheDocument();
     expect(within(row).getByText(/BOX2/)).toBeInTheDocument();
-    expect(within(row).getByText(/75\.50 JOD/)).toBeInTheDocument();
+    expect(row).toHaveTextContent("75.500 JOD"); // JOD: 3 minor units from the ISO table (no configured currency in this mock)
     expect(within(screen.getByTestId("cx-t2")).getByText(A("cashd.status.cancelled"))).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText(A("cashd.filter_status")), "draft");
     await waitFor(() => expect(client.listCashTransfers).toHaveBeenLastCalledWith(expect.objectContaining({ status: "draft" })));

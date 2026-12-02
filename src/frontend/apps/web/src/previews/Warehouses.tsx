@@ -1,5 +1,5 @@
 import { WarehouseIcon } from "@hasm/ui";
-import { formatMoney, formatNumber } from "../format";
+import { formatCountText, formatMoneyText } from "../format";
 import { EmptyState, MetricCard, ModuleHero, ResponsiveTable } from "../visual";
 import { Pager, PreviewBanner, PlusI, PvButton, ExportI, PrintI, SampleTag, SearchI, SwapI, useSample } from "./shared";
 
@@ -37,9 +37,9 @@ export default function WarehousesPreview() {
       </div>
 
       <div className="metric-row">
-        <MetricCard tone="teal" icon={<WarehouseIcon />} label={l("إجمالي المواد", "Total items")} value={<span className="ltr-value">{formatNumber(2486, format)}</span>} hint={<SampleTag />} />
-        <MetricCard tone="gold" icon={<WarehouseIcon />} label={l("أصناف منخفضة المخزون", "Low-stock items")} value={<span className="ltr-value">{formatNumber(17, format)}</span>} hint={<SampleTag />} />
-        <MetricCard tone="navy" icon={<WarehouseIcon />} label={l("حركات وارد", "Inbound movements")} value={<span className="ltr-value">{formatNumber(538, format)}</span>} hint={<SampleTag />} />
+        <MetricCard tone="teal" icon={<WarehouseIcon />} label={l("إجمالي المواد", "Total items")} value={<span className="ltr-value">{formatCountText(2486, format)}</span>} hint={<SampleTag />} />
+        <MetricCard tone="gold" icon={<WarehouseIcon />} label={l("أصناف منخفضة المخزون", "Low-stock items")} value={<span className="ltr-value">{formatCountText(17, format)}</span>} hint={<SampleTag />} />
+        <MetricCard tone="navy" icon={<WarehouseIcon />} label={l("حركات وارد", "Inbound movements")} value={<span className="ltr-value">{formatCountText(538, format)}</span>} hint={<SampleTag />} />
       </div>
 
       <div className="card">
@@ -61,9 +61,9 @@ export default function WarehousesPreview() {
             {ITEMS.map((r) => (
               <tr key={r.sku}>
                 <td><bdi className="ltr-value">{r.sku}</bdi></td><td><strong>{l(r.ar, r.en)}</strong></td><td>{r.unit[i]}</td><td>{r.wh[i]}</td>
-                <td className="num"><span className="ltr-value">{formatNumber(r.qty, format)}</span></td>
-                <td className="num"><span className="ltr-value">{formatNumber(r.min, format)}</span></td>
-                <td className="num"><span className="ltr-value">{formatMoney(r.cost, "SYP", format)}</span></td>
+                <td className="num"><span className="ltr-value">{formatCountText(r.qty, format)}</span></td>
+                <td className="num"><span className="ltr-value">{formatCountText(r.min, format)}</span></td>
+                <td className="num"><span className="ltr-value">{formatMoneyText(r.cost, format, "SYP")}</span> <span className="ltr-value">SYP</span></td>
                 <td><span className={`chip st-${r.status}`}>{statusText[r.status]}</span></td>
                 <td><PvButton>…</PvButton></td>
               </tr>
