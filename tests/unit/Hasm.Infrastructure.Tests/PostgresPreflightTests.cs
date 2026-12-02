@@ -225,6 +225,15 @@ public sealed class PostgresPreflightTests
             ["ChangeDatabase"] = Mutate("private static async Task<bool?> ReadEncryptedAsync", "private static void D(NpgsqlConnection c) => c.ChangeDatabase(\"x\");\n    private static async Task<bool?> ReadEncryptedAsync"),
             ["Options nulled after the builder"] = Mutate("var conn = new NpgsqlConnection(b.ConnectionString);", "b.Options = null; var conn = new NpgsqlConnection(b.ConnectionString);"),
             ["option text moved to another property"] = Mutate("Options = \"-c default_transaction_read_only=on\", ", "ApplicationName = \"-c default_transaction_read_only=on\", Options = \"\", "),
+            ["Activator"] = Mutate("private static async Task<bool?> ReadEncryptedAsync", "private static object A() => Activator.CreateInstance(typeof(NpgsqlConnection));\n    private static async Task<bool?> ReadEncryptedAsync"),
+            ["connection created with a namespace prefix"] = Mutate("private static async Task<bool?> ReadEncryptedAsync", "private static object X() => new Npgsql.NpgsqlConnection(\"\");\n    private static async Task<bool?> ReadEncryptedAsync"),
+            ["using static"] = Mutate("using Npgsql;", "using Npgsql;\nusing static System.Math;"),
+            ["using alias"] = Mutate("using Npgsql;", "using Npgsql;\nusing C = Npgsql.NpgsqlConnection;"),
+            ["builder indexer"] = Mutate("var conn = new NpgsqlConnection(b.ConnectionString);", "b[\"Options\"] = \"\"; var conn = new NpgsqlConnection(b.ConnectionString);"),
+            ["builder Remove"] = Mutate("var conn = new NpgsqlConnection(b.ConnectionString);", "b.Remove(\"Options\"); var conn = new NpgsqlConnection(b.ConnectionString);"),
+            ["READ WRITE as the only forbidden word"] = Mutate("SELECT ssl FROM", "SELECT ssl READ  WRITE FROM"),
+            ["command text not starting with SELECT or SHOW"] = Mutate("new NpgsqlCommand(\"SELECT ssl FROM", "new NpgsqlCommand(\"VALUES (pg_catalog.pg_stat_reset()) -- \" + \"SELECT ssl FROM"),
+            ["command text from a variable"] = Mutate("private static async Task<bool?> ReadEncryptedAsync", "private static object V(string sql, NpgsqlConnection c) => new NpgsqlCommand(sql, c);\n    private static async Task<bool?> ReadEncryptedAsync"),
             ["console output"] = Mutate("private static async Task<bool?> ReadEncryptedAsync", "private static void P() => Console.WriteLine(1);\n    private static async Task<bool?> ReadEncryptedAsync"),
         };
         foreach (var (name, mutated) in mutations)
@@ -240,7 +249,7 @@ public sealed class PostgresPreflightTests
 internal static class ReadOnlyProbeGuard
 {
     private static readonly System.Text.RegularExpressions.Regex Forbidden = new(
-        @"\b(insert|update|delete|drop|create|alter|grant|revoke|truncate|copy|call|do|lock|set|set_config|listen|notify|vacuum|analyze|refresh|reindex|cluster|discard|reset|merge|execute|prepare|begin|start|transaction|commit|rollback|savepoint|into|read\\s+write|dblink\w*|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_sleep|pg_advisory\w*|lo_\w+|nextval|setval)\b",
+        @"\b(insert|update|delete|drop|create|alter|grant|revoke|truncate|copy|call|do|lock|set|set_config|listen|notify|vacuum|analyze|refresh|reindex|cluster|discard|reset|merge|execute|prepare|begin|start|transaction|commit|rollback|savepoint|into|read\s+write|dblink\w*|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_sleep|pg_advisory\w*|lo_\w+|nextval|setval)\b",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private const string ReadOnlyOption = "-c default_transaction_read_only=on";
@@ -286,14 +295,28 @@ internal static class ReadOnlyProbeGuard
         if (!assigned.Success || literals[int.Parse(assigned.Groups[1].Value)] != ReadOnlyOption)
             v.Add("the read-only startup option is not what is assigned to Options");
         if (literals.Any(l => l.Contains("default_transaction_read_only", StringComparison.OrdinalIgnoreCase) && l != "-c default_transaction_read_only=on")) v.Add("another default_transaction_read_only literal");
-        foreach (var banned in new[] { "CloneWith", ".Clone(", "ChangeDatabase", "CommandText", "NpgsqlBatch", "ExecuteNonQuery", "BeginTransaction", "Console.", "NpgsqlDataSource", "NpgsqlCopy", "File.", "Process." })
+        foreach (var banned in new[] { "Activator", "using static", ".Remove(", "CloneWith", ".Clone(", "ChangeDatabase", "CommandText", "NpgsqlBatch", "ExecuteNonQuery", "BeginTransaction", "Console.", "NpgsqlDataSource", "NpgsqlCopy", "File.", "Process." })
             if (code.Contains(banned, StringComparison.Ordinal)) v.Add("banned token: " + banned);
+        // alias directives (they could hide a connection type), the builder indexer (it could rewrite Options) and a literal-free way of calling the builder
+        if (System.Text.RegularExpressions.Regex.IsMatch(code, @"\busing\s+\w+\s*=")) v.Add("a using alias is not allowed in the probe");
+        if (System.Text.RegularExpressions.Regex.IsMatch(code, @"\bb\s*\[")) v.Add("the connection string builder indexer is not allowed in the probe");
         if (System.Text.RegularExpressions.Regex.Matches(code, @"\bOptions\s*=[^=]").Count != 1) v.Add("Options is assigned other than exactly once");
         if (System.Text.RegularExpressions.Regex.IsMatch(code, @"\bnew\s*\(")) v.Add("target-typed new(...) is not allowed in the probe (it could create a connection unseen)");
         // every connection is created in OpenReadOnlyAsync only
-        var creations = System.Text.RegularExpressions.Regex.Matches(code, @"new\s+NpgsqlConnection\s*\(").Count;
+        var creations = System.Text.RegularExpressions.Regex.Matches(code, @"NpgsqlConnection\s*\(").Count; // any prefix (new Npgsql.NpgsqlConnection(...) included)
         var inOpen = code.IndexOf("OpenReadOnlyAsync(string connectionString", StringComparison.Ordinal);
         if (creations != 1 || inOpen < 0 || code.IndexOf("new NpgsqlConnection(", StringComparison.Ordinal) < inOpen) v.Add("a connection is created outside OpenReadOnlyAsync");
+        // allow-list: every command is built from string literals only (concatenated or interpolated) and its text starts with SELECT or SHOW
+        var commandCreations = System.Text.RegularExpressions.Regex.Matches(code, @"NpgsqlCommand\s*\(").Count;
+        var commands = System.Text.RegularExpressions.Regex.Matches(code, @"new\s+NpgsqlCommand\s*\(\s*(?<arg>[^,]*?)\s*,");
+        if (commands.Count != commandCreations) v.Add("a command is created in a form the guard cannot read");
+        foreach (System.Text.RegularExpressions.Match m in commands)
+        {
+            var arg = m.Groups["arg"].Value;
+            if (!System.Text.RegularExpressions.Regex.IsMatch(arg, @"^""\d+""(\s*\+\s*""\d+"")*$")) { v.Add("command text is not made only of string literals: " + arg); continue; }
+            var text = string.Concat(System.Text.RegularExpressions.Regex.Matches(arg, @"\d+").Select(d => literals[int.Parse(d.Value)]));
+            if (!System.Text.RegularExpressions.Regex.IsMatch(text, @"^\s*(SELECT|SHOW)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) v.Add("command text does not start with SELECT or SHOW: " + text);
+        }
         if (literals.Count(l => l.Contains("SELECT", StringComparison.Ordinal) && l.TrimStart().StartsWith("SELECT", StringComparison.Ordinal)) < 5) v.Add("fewer SELECT statements than expected");
         return v;
     }
