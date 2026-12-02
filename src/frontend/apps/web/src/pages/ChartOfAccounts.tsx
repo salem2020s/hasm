@@ -171,7 +171,7 @@ export function ChartOfAccountsPage() {
           </td>
           <td><bdi>{accountName(a, locale)}</bdi></td>
           {cols.isVisible("type") && <td className="nowrap">{t(`accounts.type.${a.type}`)} · {t(`accounts.nature.${a.nature}`)}</td>}
-          {cols.isVisible("kind") && <td><span className={`chip ${a.isGroup ? "chip-base" : a.isActive ? "chip-ok" : "chip-off"}`}>{kind}</span></td>}
+          {cols.isVisible("kind") && <td className="nowrap"><span className={`chip ${a.isGroup ? "chip-base" : a.isActive ? "chip-ok" : "chip-off"}`}>{kind}</span></td>}
           <td><span className={`chip ${a.isActive ? "chip-ok" : "chip-off"}`}>{a.isActive ? t("accounts.active") : t("accounts.inactive")}</span></td>
           <td>
             <span className="row-actions">

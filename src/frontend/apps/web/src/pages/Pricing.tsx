@@ -462,7 +462,7 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
                 <td className="nowrap"><bdi dir="ltr">{l.code}</bdi></td><td>{localName(l, locale)}</td><td><bdi dir="ltr">{l.priority}</bdi></td><td><bdi dir="ltr">{l.currency}</bdi></td>
                 <td><bdi dir="ltr">{customerName(data.pickers, l.customerId, t("pricing.all_customers"))}</bdi></td>
                 <td><bdi dir="ltr">{groupName(data.pickers, l.customerGroupId, t("pricing.all_groups"))}</bdi></td>
-                <td className="nowrap"><bdi dir="ltr">{l.validFrom} → {l.validTo ?? t("pricing.open_ended")}</bdi></td>
+                <td><bdi dir="ltr"><span className="nowrap">{l.validFrom}</span> → <span className="nowrap">{l.validTo ?? t("pricing.open_ended")}</span></bdi></td>
                 <td>{l.isActive ? t("pricing.active") : t("pricing.inactive")}</td>
                 <td>
                   <button type="button" className="ghost" onClick={() => setSelected(l.id)}>{t("pricing.entries")}</button>
@@ -563,7 +563,7 @@ function DiscountsTab({ data, configure, reload, onDirty }: TabProps) {
             {data.discounts.discounts.map((d) => (
               <tr key={d.id} data-testid={`pricing-discount-${d.code}`}>
                 <td className="nowrap"><bdi dir="ltr">{d.code}</bdi></td><td>{localName(d, locale)}</td><td className="nowrap"><bdi dir="ltr">{d.percent}%</bdi></td><td><bdi dir="ltr">{d.minQuantity}</bdi></td><td><bdi dir="ltr">{d.priority}</bdi></td>
-                <td><bdi dir="auto">{scopeText(d)}</bdi></td><td className="nowrap"><bdi dir="ltr">{d.validFrom} → {d.validTo ?? t("pricing.open_ended")}</bdi></td><td>{d.isActive ? t("pricing.active") : t("pricing.inactive")}</td>
+                <td><bdi dir="auto">{scopeText(d)}</bdi></td><td><bdi dir="ltr"><span className="nowrap">{d.validFrom}</span> → <span className="nowrap">{d.validTo ?? t("pricing.open_ended")}</span></bdi></td><td>{d.isActive ? t("pricing.active") : t("pricing.inactive")}</td>
                 <td>{configure && <button type="button" className="ghost" disabled={runner.busy} onClick={() => toggle(d)}>{d.isActive ? t("pricing.deactivate") : t("pricing.activate")}</button>}</td>
               </tr>
             ))}

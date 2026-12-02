@@ -143,7 +143,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .notices .banner { margin: 0; }
 .banner strong { font-weight: var(--weight-bold); }
 .banner button { min-height: 1.75rem; margin-inline-start: var(--space-2); }
-.chip { display: inline-block; white-space: nowrap; padding: 0.1rem var(--space-3); border-radius: 999px; font-size: var(--text-xs); font-weight: var(--weight-bold); border: 1px solid transparent; }
+.chip { display: inline-block; padding: 0.1rem var(--space-3); border-radius: 999px; font-size: var(--text-xs); font-weight: var(--weight-bold); border: 1px solid transparent; }
 .chip-base { background: var(--color-navy); color: #fff; }
 .chip-ok { background: var(--color-success-soft); color: var(--color-success); border-color: var(--color-success); }
 .chip-off { background: var(--color-surface); color: var(--color-text-muted); border-color: var(--color-border-strong); }
@@ -513,7 +513,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .notes-item-meta { font-size: var(--text-xs); }
 .field textarea { inline-size: 100%; box-sizing: border-box; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-card); color: var(--color-text); font: inherit; resize: vertical; }
 .field textarea:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgb(15 118 110 / 0.2); outline: none; }
-@media (max-width: 48rem) { .notes-layout, .notes-layout.notes-layout-wide { grid-template-columns: minmax(0, 1fr); } .notes-list { max-block-size: 30vh; } }
+@media (max-width: 48rem) { .notes-layout, .notes-layout.notes-layout-wide { grid-template-columns: minmax(0, 1fr); } .notes-layout .data-table td.nowrap { white-space: normal; } .notes-layout .data-table th, .notes-layout .data-table td { padding-inline: var(--space-1); } /* a list-column table must fit a phone: its dates may wrap there */ .notes-list { max-block-size: 30vh; } }
 
 /* Walkthroughs (W4-S1): a non-modal step popover, a static highlight ring that never takes pointer events, the Help menu and the optional offer. Logical properties only (mirrors in RTL); nothing animates. */
 .tour-ring { position: fixed; z-index: 60; pointer-events: none; box-sizing: border-box; border: 3px solid var(--color-primary); border-radius: var(--radius-sm); outline: 2px solid var(--color-card); }
