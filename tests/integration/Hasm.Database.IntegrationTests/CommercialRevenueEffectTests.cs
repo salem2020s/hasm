@@ -292,7 +292,7 @@ public class CommercialRevenueEffectTests : RevenueEffectBase
         Assert.Equal((CommercialStatus.Approved, CommercialStatus.Approved), (delivery.Status, si.Status));
         Assert.Equal(0L, await AccountingJournals());                                                               // S4d-5a: the delivery is judged Ok but this effect cannot derive the cumulative recognised state without a migration (S4d-6), so it stays pending; the reconciliation is disabled: nothing posts
         Assert.Equal(96m, await OnHand());
-        Assert.Contains(outcomes, o => o.DocType == DeliveryType && o.Result.IsPending && o.Result.Code == CommercialEffectReasons.DeliveryRevenueDisabled);   // L1: the guard in the effect itself returns this outcome for the delivery (removing it would let the hard-coded invoice trigger refuse or post instead)
+        Assert.Contains(outcomes, o => o.DocType == DeliveryType && o.Result.IsPending && o.Result.Code == CommercialEffectReasons.DeliveryRevenueDisabled);   // L1: the guard in the effect itself returns this outcome for the delivery (removing it would return a different Pending code from the hard-coded invoice trigger)
         Assert.Equal("accounting_delivery_revenue_disabled", CommercialEffectReasons.DeliveryRevenueDisabled);
     }
 

@@ -106,7 +106,7 @@ public static class CommercialEffectJudge
         var delivery = carrier.Revenue.Kind == CarrierKind.ThisDocument && input.Role == CarrierDocumentRole.Delivery && input.Mode == CarrierFlowMode.Separate;
         if (!directInvoice && !delivery) return EffectJudgment.Pend(CommercialEffectReasons.DeliveryRevenueDisabled, carrier);
         // Q10: the delivery type supplies the unbilled receivable account, the paired INVOICE type the receivable account; both must exist (S4a requires them; a legacy or inconsistent line fails closed)
-        // plan Q6 for a delivery: a discount that a gross mapping cannot post (no discount account) is not invented as a refusal here; the delivery stays Pending with the configuration code (the planner would refuse it the same way)
+        // plan Q6 for a delivery: a discount that a gross mapping cannot post (no discount account) is a deliberate divergence from plan Q6 (D-353): Pending, not a refusal; the delivery stays Pending with the configuration code (the planner would refuse it the same way)
         if (delivery && input.DocumentHasDiscount && input.ThisLine is { DiscountPresentation: RecognitionTriggers.GrossWithDiscountAccount, DiscountAccountId: null }) return EffectJudgment.Pend(CommercialEventCarrierReasons.ConfigurationMissing, carrier);
         if (delivery && (input.ThisLine?.UnbilledReceivableAccountId is null || input.ThisLine.UnbilledReceivableAccountId == Guid.Empty || input.PairedLine is null || input.PairedLine.ReceivableAccountId == Guid.Empty))
             return EffectJudgment.Pend(CommercialEventCarrierReasons.ConfigurationMissing, carrier);
