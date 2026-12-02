@@ -36,7 +36,7 @@ Common rules:
 
 ## 3. Guard
 
-`numberPolicy.test.ts` flags any `toLocaleString(`, `toFixed(`, `toPrecision(` or `Intl.NumberFormat` in `apps/web/src` outside `format.ts` unless the file is in the allow-list, which records the EXACT occurrence count per file (a new use inside a listed file fails). It also fails for a call of the legacy float-based `formatMoney(`/`formatNumber(` in any file but the four listed with exact counts. Both lists may only shrink (the test fails when they grow or an entry is stale), and the first names the migrating slice per file.
+`numberPolicy.test.ts` flags any `toLocaleString(`, `toFixed(`, `toPrecision(` or `Intl.NumberFormat` in `apps/web/src` outside `format.ts` unless the file is in the allow-list, which records the EXACT occurrence count per file (a new use inside a listed file fails). It also fails for any call of the legacy `formatMoney(`/`formatNumber(` (removed in slice 3, no allow-list). The allow-list may only shrink (the test fails when it grows or an entry is stale) and names the reason per file.
 
 ## 4. Inventory of private formatters and migration order
 
@@ -49,10 +49,12 @@ Common rules:
 | done (slice 2, D-343) | `pages/StockDocuments.tsx:24,30,377` (`money`, `trimNumber`, total preview) | `toLocaleString 2-6 digits, no grouping`, float `toFixed(10)` | Unit cost (values, see Q-6) / Quantity |
 | done (slice 2, D-343) | `pages/NegativeStock.tsx:14-15`, `NegativeExceptionPanel.tsx:14`, `StockAdjustmentPanel.tsx:14`, `StockBalances.tsx:17`, `Stocktakes.tsx:22,24`, `widgets/LowStockWidget.tsx:10` | `String(Number(n.toFixed(10)))` | Quantity (unit decimals), Unit cost |
 | blocked (Q-2a) | `pages/CommercialDocuments.tsx:21` | `toLocaleString 2-6 digits` | Money by policy `moneyDecimals` (Q-2, Q-2a), Unit cost by `priceDecimals` |
-| 3 | `pages/cashDocs.tsx:22` (`showMoney`), `pages/Home.tsx:72`, `previews/*` | `formatMoney`/`formatNumber` with JS numbers | Money / Count (string input) |
-| 3 | tax amounts: tax policy `moneyDecimals`; `pages/Taxes.tsx:76`, tax rate and discount tables, `pages/Pricing.tsx`, `pages/ExchangeRates.tsx` rate columns | raw numbers/strings | Percentage, Exchange rate, Unit cost |
-| 3 | `pages/AttachmentsPanel.tsx:21` | file size `toFixed(1)` | Count/size helper (not a monetary class) |
+| done (slice 3) | `pages/cashDocs.tsx` (`showMoney`), `pages/Home.tsx`, `previews/SalesInvoices.tsx`, `previews/Warehouses.tsx` | `formatMoney`/`formatNumber` with JS numbers | Money by the minor units of the voucher/transfer currency (configured `minorUnits` of the currencies the screen already reads, else the ISO table), code as a separate isolate; Count |
+| done (slice 3) | `pages/Taxes.tsx` (rates, policy decimals, rule priority), `pages/Pricing.tsx` (policy scales, priorities, entries, discounts, quote), `pages/ExchangeRates.tsx` (rate columns) | raw numbers/strings | Percentage, Count, Quantity (unit decimals of the loaded units), Unit cost (`priceDecimals` of the policy / of the quote snapshot), Exchange rate |
+| done (slice 3) | `pages/AttachmentsPanel.tsx` | file size `toFixed(1)` | `formatFileSizeText` (integer arithmetic, grouping, numerals; units B/KB/MB stay Latin; not a monetary class) |
 | later | `pages/Security.tsx:41`, `MfaPolicy.tsx:162`, `ExchangeRates.tsx:142` | date `toLocaleString` | Date policy (not numbers; separate slice) |
 | stays | `numberInput.ts:23` | input precision check | input parsing, not display |
 
-Legacy `formatMoney(number, code, f, minor)` and `formatNumber(number, f, decimals)` remain for the previews and cash documents until slice 3.
+The legacy float-based `formatMoney`/`formatNumber` were removed in slice 3; the guard now forbids them everywhere.
+
+Slice 3 limitations (recorded, no policy invented): (a) Q-2a still pending, so the pricing quote `lineNet` (money) is shown with grouping and all significant decimals only (no padding to a currency or policy scale), as `CommercialDocuments` stays untouched; unit prices use `priceDecimals` of the quote snapshot (class Unit cost, decided). (b) Q-6 unchanged: stock values stay in the Unit cost class (slice 2). (c) A cash voucher/transfer amount now follows the minor units of ITS currency (previously the base currency decimals): for a document in a currency different from the base, or when the caller cannot read the currencies (ISO table), the padding may differ from before (JOD shows 3 decimals); the amount INPUT still validates against the base currency decimals, unchanged (so with unreadable currencies a JOD document can show 3 decimals while the input accepts 2; recorded, decision D-344). The voucher total is an exact decimal sum. (d) The previews are sample content (SYP via the ISO table). (e) Dates (`toLocaleString`) remain for the date-policy slice.

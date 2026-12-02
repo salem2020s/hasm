@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../auth";
 
 import { currencyName } from "../countries";
-import { formatDateTime, formatNumber } from "../format";
+import { formatCountText, formatDateTime } from "../format";
 import { navigate } from "../router";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { DashboardCard, EmptyState, MetricCard, ModuleHero, QuickActionCard } from "../visual";
@@ -69,7 +69,7 @@ export function HomePage() {
         <MetricCard testId="metric-company" icon={<CompanyIcon />} label={t("dash.company")} value={<bdi>{auth.companyName ?? t("home.welcome")}</bdi>} />
         {setupIncomplete && (
           <MetricCard testId="metric-setup" tone="gold" icon={<SettingsIcon />} label={t("dash.setup_status")}
-            value={<span className="ltr-value">{formatNumber(doneCount, format)} / {formatNumber(known.length, format)}</span>}
+            value={<span className="ltr-value">{formatCountText(doneCount, format)} / {formatCountText(known.length, format)}</span>}
             hint={t("dash.setup_incomplete")} />
         )}
         {currencies && (

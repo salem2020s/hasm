@@ -121,7 +121,7 @@ export function CashTransfersPage() {
                   <td><bdi dir="ltr">{showDate(v.transferDate, format)}</bdi></td>
                   <td><bdi>{labels.account(v.fromAccountId)}</bdi></td>
                   <td><bdi>{labels.account(v.toAccountId)}</bdi></td>
-                  <td className="num"><bdi dir="ltr">{showMoney(v.amount, v.currency, format, lookups.minor)}</bdi></td>
+                  <td className="num">{showMoney(v.amount, v.currency, format, lookups)}</td>
                   <td>{v.reference ? <bdi>{v.reference}</bdi> : "—"}</td>
                   <td><StatusChip status={v.status} /></td>
                   <td><button type="button" onClick={() => openEditor({ mode: "open", transfer: v })}>{v.status === "draft" && auth.canOnBranch(`${P}.update`, v.branchId) ? t("cashd.edit") : t("cashd.view")}</button></td>

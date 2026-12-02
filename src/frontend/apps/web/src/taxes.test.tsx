@@ -62,6 +62,7 @@ describe("tax configuration screen", () => {
 
     await userEvent.click(within(await screen.findByTestId("tax-row-VAT")).getByRole("button", { name: A("tax.rates") }));
     expect(await screen.findByTestId("tax-rates-table")).toBeInTheDocument();
+    expect(within(screen.getByTestId("tax-rates-table")).getByText("15")).toBeInTheDocument();   // bare value: the column label carries the % sign (number policy)
     await userEvent.type(screen.getByLabelText(new RegExp(`^${A("tax.rate_percent")}`)), "16");
     fireEvent.change(screen.getByLabelText(new RegExp(`^${A("tax.effective_from")}`)), { target: { value: "2027-01-01" } });
     await userEvent.click(screen.getByRole("button", { name: A("tax.add_rate") }));

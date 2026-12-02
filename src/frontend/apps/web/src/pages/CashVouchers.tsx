@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { localName } from "../ledgerCommon";
@@ -71,7 +72,6 @@ export function CashVouchersPage() {
 
   const creatable = creatableAccounts(lookups, auth.canOnBranch);
   const canNew = auth.canAny(`${P}.create`);
-  const minor = lookups.minor;
 
   function openEditor(next: Editor) { guard(() => { setNotice(null); setEditor(next); }); }
   function changed(v: CashVoucher) { setItems((cur) => (cur ?? []).some((c) => c.id === v.id) ? (cur ?? []).map((c) => (c.id === v.id ? v : c)) : [v, ...(cur ?? [])]); }
@@ -132,7 +132,7 @@ export function CashVouchersPage() {
                   <td>{t(`cashv.kind.${v.kind}`)}</td>
                   <td><bdi>{labels.account(v.cashAccountId)}</bdi></td>
                   <td>{v.reference ? <bdi>{v.reference}</bdi> : "—"}</td>
-                  <td className="num"><bdi dir="ltr">{showMoney(v.total, v.currency, format, minor)}</bdi></td>
+                  <td className="num">{showMoney(v.total, v.currency, format, lookups)}</td>
                   <td><StatusChip status={v.status} /></td>
                   <td><button type="button" onClick={() => openEditor({ mode: "open", voucher: v })}>{v.status === "draft" && auth.canOnBranch(`${P}.update`, v.branchId) ? t("cashd.edit") : t("cashd.view")}</button></td>
                 </tr>
@@ -205,7 +205,8 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const setField = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
   const setLine = (key: string, patch: Partial<LineForm>) => setForm((f) => ({ ...f, lines: f.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }));
   const parsedLines = form.lines.map((l) => parsePositiveDecimal(l.amount, minor));
-  const total = parsedLines.reduce((n, a) => n + (Number.isFinite(a) ? a : 0), 0);
+  // exact decimal sum (no float addition) of the valid lines, for the displayed total only
+  const total = sumDecimalText(parsedLines.filter((a) => Number.isFinite(a))) ?? "0";
 
   function validate(): Record<string, string> {
     const v: Record<string, string> = {};
@@ -335,7 +336,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
         </table>
       </div>
       {canEdit && <div className="actions"><button type="button" disabled={form.lines.length >= MAX_LINES} onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, blankLine()] }))}>{t("cashv.add_line")}</button></div>}
-      <p data-testid="cv-total"><strong>{t("cashv.total")}:</strong> <bdi dir="ltr">{showMoney(total, currency, format, minor)}</bdi></p>
+      <p data-testid="cv-total"><strong>{t("cashv.total")}:</strong> {showMoney(total, currency, format, lookups)}</p>
     </div>
   );
 
