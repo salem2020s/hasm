@@ -234,3 +234,58 @@ Shape 2 permutations net K, R and C correctly; nothing is double-reclassed (late
 | D-M1 | Fixed. OQ-2 consequences rewritten consistently with the selection rule: C equal to the company K stays equal (no journal in shape 1, timing refusal in shape 2); the transition rule and the re-approval sequence are dropped (not needed); the D-325 sentence and the test item are aligned. |
 | D-L1 | Fixed. The final-return K residual is exempt from the proportional comparison; the T-versus-attributed-cost check stays. |
 | D-L2 | Fixed. C differing with KC not set: company K as pass-through, valid in shape 1 only; shape 2 refused. |
+
+# Delta confirmation of ec7936d1
+
+Reviewer: independent agent (separate session, not the author's context), model family Claude Opus (claude-opus-5-5). Read-only. Input: FULL diff `origin/main...origin/docs/phase-3-13-s4d3-cogs-clearing-design` at ec7936d1 (2 files, +335), plus the delta 476446ba..ec7936d1. Accounting re-derived end to end for both shapes, return permutations, cross-type and version-change cases.
+
+## Re-derivation (delta-relevant rows)
+
+| Case | Journals | Net | Result |
+|---|---|---|---|
+| Shape 1, differing C, KC set (direct invoice / delivery-based revenue) | Dr KC / Cr Inv; Dr C / Cr KC (same tx, same date) | KC 0, C = cost | OK |
+| Shape 1, differing C, KC not set | Dr K / Cr Inv; Dr C / Cr K pass-through | K 0 | OK (D-L2 fixed) |
+| Shape 2, (differing, differing) pairing | Dr KC at delivery; Dr C / Cr KC at invoice per link, residual on final event | KC 0 on final lines | OK |
+| Shape 2, delivery C differs, invoice type none (static) | refused at commercial version approval (pairing consistency) | - | OK (D-H1 static) |
+| Shape 2, KC deliveries outstanding, later version removes C | invoice refused `cogs_account_changed`; KC stays, line not final, reported by clearing check; remedy: re-approve a differing C | not silent | OK (fail closed, remedy exists) |
+| Shape 2, company-K deliveries outstanding (approved under a no-C version or before KC set), later version gives (differing, differing) | invoice refused `cogs_revenue_timing_unproven` (reverse case) with NO remedy; reverting the version dead-ends the new KC deliveries instead (mixed population under one invoice type cannot all be invoiced) | not stranded in GL, but deliveries permanently uninvoiceable | E-H1 |
+| Shape 2, return 10 (all nyr, final, Dr R 100 / Cr KC 100), then I1 links 10 (G4 allows: invoiced <= executed, returns not counted) | per-link formula Dr C 100 / Cr KC 100 -> KC -100; or residual 0 -> no journal: unspecified | M2 invariant violated if per-link | E-M2 |
+| Final-return rounding (exec 3, cost 100, I1 33.33, I2 33.33, return final, T 33.33) | Dr R 33.33, Dr C 0.01 / Cr KC 33.34 | KC 0, R 0 | OK; proportional K comparison exempt on final return (D-L1 fixed) |
+| Return beyond uninvoiced (exec 10 cost 100, I1 8, return 4) | Dr R 40 / Cr KC 20, Cr C 20 (KC part = residual 20) | KC 0, C 60 | OK |
+
+All proposed journals balance; no double reclass (one key per revenue document, late links refused, residual taken once).
+
+## Previous findings
+
+| # | Status |
+|---|---|
+| D-H1 | Largely RESOLVED in OQ-2 (selection by the issue-carrying type, obligation follows the issue journal, `cogs_account_changed`, pairing consistency, reverse case named, KC on final line = `accounting_effect_inconsistent`; C4 mapping-change bullet, S4d3-5, tests). Residual: C4 "S4b interaction" bullet not aligned (E-M1); reverse-case remedy missing (E-H1). |
+| D-M1 | RESOLVED (equal C stays equal per S4a/D-322/D-325; no re-approval sequence; E test aligned). The new claim "NO transition rule ... needed" is however false for in-flight deliveries (E-H1). |
+| D-L1 | RESOLVED. |
+| D-L2 | RESOLVED. |
+
+## New findings
+
+| # | Severity | Location | Problem | Required resolution |
+|---|---|---|---|---|
+| E-H1 | High | OQ-2 REVERSE CASE and consequence (2); E tests | The reverse-case refusal (`cogs_revenue_timing_unproven`) is permanent and has no remedy. It is reached on the ordinary activation path: a company with uninvoiced deliveries posted to the company K (types without C, or before KC was set) approves a version giving the paired types a differing C; those deliveries can never be invoiced. Reverting the version instead dead-ends every KC delivery made meanwhile (`cogs_account_changed`). Consequence (2) tells the owner "NO transition rule ... is needed", so a one-round "yes" approves a workflow deadlock unknowingly. Also the pairing consistency is checked only at commercial version approval, not when a new inventory accounting version changes K (which flips equal/differing). | Make the obligation symmetric with "follows the issue journal": an attributed link whose issue debited the company K requires NO reclass (cost recognised at issue under the configuration then effective; recorded in the event record), with the mixed invoice handled per link; OR state an explicit transition rule (no differing-C version for a type pair while approved deliveries of it are not final; refusal code named) as an accepted consequence. Run the pairing consistency also on inventory accounting version approval. Tests: open company-K deliveries then differing C; mixed-link invoice; K change flips the pairing. |
+| E-M1 | Medium | C4 "S4b interaction" bullet; S4d3-4 row | Still says the `cogs` event is required "for a type whose effective line has a COGS account differing from K" (the fail-open wording D-H1 asked to replace); OQ-2 now says "whenever an attributed issue journal debited KC". S4d3-4 implements from C4. | Align C4 and the S4d3-4 row with OQ-2 (trigger = attributed issue journal debited KC, recorded K). |
+| E-M2 | Medium | C3 attribution/finality; OQ-3; E tests | G4 caps invoiced <= executed without counting returns, so an invoice link can arrive after the line is already final (e.g. full uninvoiced return, then invoice of the same quantity). The per-link formula then credits KC beyond what remains (KC negative, invariant M2), and the rule for events after finality (residual 0? refuse?) is not stated. Same gap when an invoice makes invoiced + returned > executed (residual < proportional: stated rule gives the residual, which is correct, but only implicitly). | State: any attribution to a final line, or beyond the line's remaining KC, takes min(proportional, remaining residual), i.e. 0 after finality (or refuse with a named code); test the "return all, then invoice" order. |
+| E-L1 | Low | OQ-2 consequence (3) vs selection rule | (3) says a differing C in shape 1 is judged against "the company K pass-through", but the selection rule puts a shape-1 issue on KC whenever KC is set. | Say "KC when set, otherwise the company K pass-through (shape 1 only)". |
+| E-L2 | Low | C4 effect-time re-check | Lists `cogs_timing_unproven`; everywhere else `cogs_revenue_timing_unproven`. | Use one code. |
+
+Refusal reachability: `cogs_account_changed` (mapping/chart change; KC obligation without differing C), `cogs_revenue_timing_unproven` (equal C shape 2; KC not set shape 2; reverse case), `accounting_effect_inconsistent` (derived: KC on final line, non-Posted issue, negative K), `cogs_return_value_mismatch` (T vs attributed beyond tolerance), `cogs_return_exceeds_executed` (cumulative returns) are all reachable and consistent across OQs, S4d3-5 and E, except E-M1 (C4/S4d3-4) and E-L2.
+
+* **Critical:** 0. **High:** 1 (E-H1). **Medium:** 2 (E-M1, E-M2). **Low:** 2.
+* **Status:** Part C remains PROPOSAL; no decision row, no migration, nothing activated. OQ-2 consistent with S4a/D-322/D-325. OQ one round: OQ-1, OQ-3 (after E-M2), OQ-4..OQ-7 yes; OQ-2 not yet (E-H1).
+* **Verdict:** NOT confirmed: request changes (docs only). D-H1 mostly, D-M1, D-L1, D-L2 resolved. Fix E-H1, E-M1, E-M2 (Lows fixed or recorded), then a further delta confirmation.
+
+## Author response to the delta confirmation of ec7936d1 (2026-12-02; design document revised, docs only)
+
+| # | Response |
+|---|---|
+| E-H1 | Fixed with option (a), the recommendation: a symmetric per-link rule. A link whose issue debited the company K (delivered before a differing C or KC was effective) needs no reclass, is recorded `issue_on_company_k`, and can always be invoiced; the exposure (its COGS stays at the issue date) is an owner-accepted consequence in OQ-2 and listed by a derived report. `cogs_revenue_timing_unproven` remains for new shape-2 issues with an equal C. The pairing-consistency check also runs when an inventory accounting version changes K or KC (`cogs_pairing_inconsistent`). Tests added. |
+| E-M1 | Fixed. C4 S4b bullet and S4d3-4 now require the `cogs` event whenever an attributed issue journal debited KC. |
+| E-M2 | Fixed. The COGS side refuses an invoice link above the delivery line's not-yet-recognised quantity (`cogs_invoice_exceeds_unrecognised`); test "return everything, then invoice" added. |
+| E-L1 | Fixed. Consequence (3): KC set means the issue debits KC; the company K pass-through applies only while KC is not set (shape 1). |
+| E-L2 | Fixed. `cogs_revenue_timing_unproven` used consistently. |
