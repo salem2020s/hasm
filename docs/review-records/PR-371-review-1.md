@@ -289,3 +289,60 @@ Refusal reachability: `cogs_account_changed` (mapping/chart change; KC obligatio
 | E-M2 | Fixed. The COGS side refuses an invoice link above the delivery line's not-yet-recognised quantity (`cogs_invoice_exceeds_unrecognised`); test "return everything, then invoice" added. |
 | E-L1 | Fixed. Consequence (3): KC set means the issue debits KC; the company K pass-through applies only while KC is not set (shape 1). |
 | E-L2 | Fixed. `cogs_revenue_timing_unproven` used consistently. |
+
+# Delta confirmation of 86118e8f
+
+Reviewer: independent agent (separate session, not the author's context), model family Claude Opus (claude-opus-5-5). Read-only. Input: FULL diff `origin/main...origin/docs/phase-3-13-s4d3-cogs-clearing-design` at 86118e8fc73ed57f24ebe0541bd49e504ae5d785 (2 files, +390), plus the delta ec7936d1..86118e8f. Part B spot-checked on origin/main (0049 guard codes, `CommercialAccountingEventKey` revenue-only read path in `CommercialAccountingPending`, `document_has_effects`/`document_has_links` in `CancelAsync`, `KeyOf` = `stock_document:<id>`, `invoice_source_must_be_executing`): still correct.
+
+## Re-derivation
+
+| Case | Journals | Net | Result |
+|---|---|---|---|
+| Shape 1, KC set | Dr KC / Cr Inv; Dr C / Cr KC same tx | KC 0 | OK |
+| Shape 1, KC not set (pass-through) | Dr K / Cr Inv; Dr C / Cr K same tx | K 0 while the reclass lives | OK; but see G-M2 (cancelled reclass undetected) |
+| Shape 2, KC deliveries, invoice per link + final residual | Dr C / Cr KC | KC 0 on final lines | OK (G-L2 rounding edge) |
+| Mixed invoice line: link A from KC delivery, link B from legacy company-K delivery | Dr C / Cr KC for A only; B recorded `issue_on_company_k` | KC 0, company K keeps B's cost (stated exposure) | OK, balanced |
+| Legacy company-K deliveries, then version with differing C | invoices accepted, no reclass for those links | no deadlock | E-H1 RESOLVED in OQ-2/C4 |
+| Return all (uninvoiced), then invoice same qty | refused `cogs_invoice_exceeds_unrecognised` | KC never negative | E-M2 RESOLVED |
+| KC deliveries open, later version removes C / K change makes C equal | invoice refused `cogs_account_changed`; remedy = new version | not permanent | OK (G-L3) |
+| Legacy company-K link invoiced, then returned (after S3f) | rule: invoiced qty is "recognised" -> Dr R / Cr C | C credited for cost never debited to C; company K never cleared | G-M3 |
+| Shape 1 delivery-based revenue, later invoice link | literal C3 guard: link qty > NYR (= 0 in shape 1) -> refused | would block every invoice | G-L1 (scope wording) |
+
+All proposed journals balance; no double reclass; KC non-negative except the rounding edge G-L2.
+
+## Previous findings
+
+| # | Status |
+|---|---|
+| E-H1 | RESOLVED in OQ-2, C4 S4b bullet, OQ-2 consequence (2) and the review record; exposure honestly stated as an owner-accepted consequence with a derived report. Residual stale text: G-M1. |
+| E-M1 | RESOLVED (C4, S4d3-4). Side effect: G-M2. |
+| E-M2 | RESOLVED (C3 guard, test). Scope wording: G-L1. |
+| E-L1, E-L2 | RESOLVED. |
+
+## New findings
+
+| # | Severity | Location | Problem | Required resolution |
+|---|---|---|---|---|
+| G-M1 | Medium | S4d3-5 row ("`cogs_revenue_timing_unproven` for the reverse case"); E "Review-driven additions" ("delivery on company K with an invoice type that has a differing C: refused (`cogs_revenue_timing_unproven`)") | Both still state the OLD reverse-case refusal that OQ-2 now replaces by `issue_on_company_k` (no refusal); the same E bullet also says the deadlock sequence "invoices without refusal": a direct contradiction the implementing slices follow. Also no slice owns the new items: the `cogs_pairing_inconsistent` re-check on INVENTORY accounting version approval (S4d3-5 only names the commercial-version check), the `cogs_invoice_exceeds_unrecognised` guard, the per-link `issue_on_company_k` record and the derived legacy-exposure report (S4d3-4). | Replace both stale sentences by the per-link rule; add the four items to S4d3-4/S4d3-5. |
+| G-M2 | Medium | C4 S4b interaction, OQ-2 ("`cogs` event required whenever an attributed issue journal debited KC"), S4d3-4, OQ-7 | The trigger misses the shape-1 KC-NOT-SET pass-through (issue on company K under a differing C, reclass Dr C / Cr K required). If that draft reclass is cancelled (journals are cancellable independently, B6; key freed, B7e) nothing is pending, the close is not blocked and the cost stays on company K (possibly asset class, B7b): fail open; OQ-7's premise "a cancelled reclass would sit as accounting_effect_failed" is false for it. | Require the `cogs` event whenever the RECORDED per-link choice says a reclass is required (issue debited KC, OR company-K pass-through under a differing C); `issue_on_company_k` only for links whose type had no differing C at the issue; derive from the record, not from the journal account alone. Test: cancel a shape-1 pass-through reclass -> pending, close blocked. |
+| G-M3 | Medium | C2 return rows, C3 return rule, OQ-3, OQ-4 | The return rule classifies by quantity (not-yet-recognised first, the excess is "recognised" -> Dr R / Cr C). For an `issue_on_company_k` link the invoiced quantity's cost is in company K, never in C, so its return credits C for cost never debited to C and leaves company K uncleared (K and C do not net; if K is asset class, asset overstated). OQ-3/OQ-4 would be approved with a rule that is wrong for the links OQ-2 introduces (second round). | State in C2/C3 and OQ-3/OQ-4: the return reclass credits the account where THAT link's cost sits per the per-link record (KC/C as today; company K for `issue_on_company_k` links, i.e. Dr R / Cr company K, or no journal when R = company K). Test after S3f. |
+| G-L1 | Low | C3 remaining-quantity guard | Not scoped: read literally it refuses every invoice link in shape-1 delivery-based revenue (NYR is always 0 there), a permanent refusal of ordinary invoicing. | Scope it to links whose invoice is the revenue event (shape 2); in shape 1 an invoice link adds no COGS step. |
+| G-L2 | Low | C3 per-link attribution, C1 invariant | Independently rounded non-final links can exceed the remaining cost (e.g. cost 0.02, executed 4, three links of 1 at 0.005 rounded half-up = 0.03): KC transiently negative and a negative final residual, contrary to "KC never negative". | Attribute cumulatively (round(cost x cumulative qty / executed) - already attributed) or min(proportional, remaining); planner test. |
+| G-L3 | Low | OQ-2 inventory-version re-check | `cogs_pairing_inconsistent` covers only pairing consistency; an inventory version that makes both paired C equal to the new K, or unsets KC, while a shape-2 differing-C version is effective is accepted, then new deliveries refuse `cogs_revenue_timing_unproven` and open KC links refuse `cogs_account_changed` at effect (recoverable by a new version, so not permanent). | Either also refuse such inventory versions (same check) or state the effect-time behavior as accepted; test. |
+
+Refusal codes: `cogs_account_changed`, `cogs_revenue_timing_unproven`, `cogs_pairing_inconsistent`, `cogs_invoice_exceeds_unrecognised`, `cogs_issue_source_unreadable`, `cogs_revenue_before_issue`, `cogs_return_exceeds_executed`, `cogs_return_value_mismatch`, `invoice_link_after_accounting`, `accounting_effect_inconsistent` are all reachable; none permanent (each has a version/configuration remedy) except as noted in G-L1 wording; usage consistent across C, OQ and E except G-M1.
+
+* **Critical:** 0. **High:** 0. **Medium:** 3 (G-M1, G-M2, G-M3). **Low:** 3.
+* **Status:** Part C remains PROPOSAL; no decision row, no migration, nothing activated. OQ one round: OQ-1, OQ-5, OQ-6, OQ-7 (after G-M2) yes; OQ-2 yes after G-M1/G-M2 text alignment; OQ-3/OQ-4 after G-M3.
+* **Verdict:** NOT confirmed: request changes (docs only). E-H1, E-M1, E-M2, E-L1, E-L2 resolved. Fix G-M1..G-M3 (Lows fixed or recorded), then a further delta confirmation.
+
+## Author response to the delta confirmation of 86118e8f (2026-12-02; design document revised, docs only)
+
+| # | Response |
+|---|---|
+| G-M1 | Fixed. The S4d3-5 row and the test plan now say a delivery issued on company K is invoiced without reclass and recorded `issue_on_company_k`; owning slices: `cogs_pairing_inconsistent` at inventory version approval and the per-link record in S4d3-5, `cogs_invoice_exceeds_unrecognised` in S4d3-3, the derived legacy-exposure report in S4d3-4. |
+| G-M2 | Fixed. The S4b `cogs` event and OQ-7 key on the recorded per-link `reclass_required` choice (KC and the shape-1 pass-through), so a cancelled pass-through reclass shows pending and blocks the close. |
+| G-M3 | Fixed in C3, OQ-3 and OQ-4. Returns of `issue_on_company_k` links credit the account that holds their cost (company K), never C; the per-link record stores the cost holder. |
+| G-L1 | Fixed. `cogs_invoice_exceeds_unrecognised` applies in shape 2 only. |
+| G-L2 | Fixed. Cumulative attribution per delivery line, capped at the remaining cost. |
+| G-L3 | Fixed. The K-change check also refuses a change that makes an effective C equal the new K, or unsets KC, while `reclass_required` links are open. |
