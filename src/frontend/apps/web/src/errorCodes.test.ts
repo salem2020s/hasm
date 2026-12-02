@@ -59,7 +59,7 @@ const serviceCodeFiles = (): Map<string, string[]> => {
   return found;
 };
 
-const SKIP_DIRS = /^(Backup|CompanyDatabase|SystemDatabase|Migrations|Audit|Encryption|Security|Runtime|Identity)\//;
+const SKIP_DIRS = /^(Backup|CompanyDatabase|SystemDatabase|Migrations|Audit|Encryption|Security|Runtime|Identity|Installer)\//;
 const SKIP_LINE = /(\b(SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|CREATE|ALTER|GRANT|JOIN|ORDER BY|RETURNING|COMMENT|VALUES|ON CONFLICT)\b|\$@?"|@"|Log[A-Z]\w*\(|\.Parameters|AddWithValue|GetOrdinal|nameof|AuditEvent|\bconst string\b|^\s*\/\/)/;
 const supersetLiterals = (): Map<string, string[]> => {
   const found = new Map<string, string[]>();
@@ -122,7 +122,7 @@ const INTERNAL_SERVICE_CODES: Record<string, string> = {
  * snake_case string literal in Hasm.Infrastructure (outside SKIP_DIRS and lines of SQL, interpolation, logging, parameters and constants) must have
  * (a) AR and EN text under `error.*`/`field.*`, or (b) a label text in both languages under some key ending in `.<code>` (a code that a screen renders as
  * a data label, for example a report line or a closing check), or (c) an entry below with the reason it is never shown as a refusal. Nothing is skipped
- * silently: a new literal fails until one of the three holds. SKIP_DIRS hold schema, audit, encryption-at-rest, identity/MFA and backup internals whose
+ * silently: a new literal fails until one of the three holds. SKIP_DIRS hold schema, audit, encryption-at-rest, identity/MFA, backup and installer-preflight (operator CLI with its own AR/EN text, D-329) internals whose
  * failures are operator-side.
  */
 const NOT_A_CLIENT_CODE: Record<string, string> = {
