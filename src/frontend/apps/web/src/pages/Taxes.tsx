@@ -2,7 +2,7 @@ import type { Tax, TaxClass, TaxClassesResponse, TaxPolicyResponse, TaxRule, Tax
 import { Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { localName, useRunner } from "../ledgerCommon";
 import { parseDecimalInput } from "../numberInput";
 import { useReportUnsaved } from "../unsaved";
@@ -38,7 +38,8 @@ export function TaxesPage() {
   }, [auth.api, auth.handleError]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
-  if (!data) return loadError ? <Banner kind="error" testId="tax-load-error">{loadError}</Banner> : <Loading />;
+  const retry = useLoadRetry(load, !!data);
+  if (!data) return loadError ? <ErrorState title={t("tax.title")} message={loadError} testId="tax-load-error" {...retry} /> : <Loading />;
   const configure = data.taxes.can.configure;
   const tabs: TabItem[] = [
     { id: "taxes", label: t("tax.tab.taxes"), dirty: dirty.taxes, content: <TaxesTab data={data} configure={configure} reload={load} onDirty={(v) => setTabDirty("taxes", v)} /> },

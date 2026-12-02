@@ -3,7 +3,7 @@ import { parseWholeNumber } from "../numberInput";
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { navigate } from "../router";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { blankToNull, invFieldErrors, invName } from "./inventoryCommon";
@@ -44,7 +44,8 @@ export function InventoryUnitsPage() {
   useEffect(() => { void load(); }, [load]);
 
   const sorted = useMemo(() => [...(units ?? [])].sort((a, b) => a.code.localeCompare(b.code)), [units]);
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!units && !!caps && !loadError);
+  if (loadError) return <ErrorState title={t("inv.units.title")} message={loadError} {...retry} />;
   if (!units || !caps) return <Loading />;
 
   async function toggle(u: InventoryUnit) {

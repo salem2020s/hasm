@@ -2,7 +2,7 @@ import type { Account, ExchangeRate, ExchangeRatesOverview, LedgerSettings } fro
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { isDecimal, localName, toLatinDigits, useRunner } from "../ledgerCommon";
 import { useReportUnsaved } from "../unsaved";
 import { formatDateTime } from "../format";
@@ -122,7 +122,8 @@ export function ExchangeRatesPage() {
   }, [auth.api, auth.handleError, filter]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
-  if (loadError) return <Banner kind="error" testId="fx-load-error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!data && !loadError);
+  if (loadError) return <ErrorState title={t("fx.title")} message={loadError} testId="fx-load-error" {...retry} />;
   if (!data) return <Loading />;
   return (
     <>

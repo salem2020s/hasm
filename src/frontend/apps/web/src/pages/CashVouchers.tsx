@@ -2,7 +2,7 @@ import { ApiError, type Account, type CashDocStatus, type CashVoucher, type Cash
 import { Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
+import { Banner, Card, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
@@ -65,7 +65,8 @@ export function CashVouchersPage() {
     } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "cashd.error.")); }
   }
 
-  if (loadError && !items) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!items && !loadError);
+  if (loadError && !items) return <ErrorState title={t("cashv.title")} message={loadError} {...retry} />;
   if (!items || !lookups) return <Loading />;
 
   const creatable = creatableAccounts(lookups, auth.canOnBranch);
