@@ -20,7 +20,6 @@ import { StockAdjustmentPanel } from "./StockAdjustmentPanel";
 const PAGE = 25;
 const STATUSES: StocktakeStatus[] = [1, 2, 3, 4, 5];
 const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
-/** Display of an exact decimal coming from the server or computed for a preview (trailing zeros and floating-point noise removed). */
 /** A counted quantity: zero is a valid count, so this is a non-negative decimal with at most 10 decimals (NaN when invalid). */
 const parseCount = (s: string): number => { const n = parseDecimalInput(s); return Number.isFinite(n) && n >= 0 && Number(n.toFixed(10)) === n ? n : Number.NaN; };
 

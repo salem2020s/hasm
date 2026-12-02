@@ -270,7 +270,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
     setErrors({}); setError(null); setDialog("post");
   }
   const postLines = () => (isReceipt && doc ? doc.lines.map((l) => ({ lineNo: l.lineNo, amount: Number(amounts[l.lineNo]) })) : undefined);
-  const previewTotal = isReceipt && doc ? sumDecimalText(doc.lines.map((l) => ((amounts[l.lineNo] ?? "").trim() && AMOUNT.test((amounts[l.lineNo] ?? "").trim()) ? (amounts[l.lineNo] ?? "").trim() : null))) : "0";
+  const previewTotal = isReceipt && doc ? (sumDecimalText(doc.lines.map((l) => (amounts[l.lineNo] ?? "").trim()).filter((a) => a !== "" && AMOUNT.test(a))) ?? "0") : "0";
   const canPost = !!doc && status === 3 && !posting && allDoc(caps.post);
   const canReverse = !!doc && !!posting && !posting.reversal && allDoc(caps.reverse);
 
@@ -333,7 +333,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                           {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
                         </Field>
                       </td>
-                      <td><bdi dir="ltr" data-testid={`base-${i}`}>{doc && !dirty && doc.lines[i] ? `${stockQty(doc.lines[i]!.baseQuantity, format)} ${doc.lines[i]!.baseUnitCode}` : preview}</bdi></td>
+                      <td><bdi dir="ltr" data-testid={`base-${i}`}>{doc && !dirty && doc.lines[i] ? `${stockQty(doc.lines[i]!.baseQuantity, format, l.item?.units.find((u) => u.isBase)?.decimals)} ${doc.lines[i]!.baseUnitCode}` : preview}</bdi></td>
                       <td><input aria-label={t("stock.line_notes")} value={l.notes} readOnly={!canEdit} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, notes: e.target.value } : r)) }))} /></td>
                       <td>{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("inv.item.remove")}</button>}</td>
                     </tr>
@@ -364,7 +364,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                       <tbody>
                         {doc.lines.map((l) => (
                           <tr key={l.lineNo} data-testid={`post-line-${l.lineNo}`}>
-                            <td>{l.lineNo}</td><td><bdi dir="ltr">{l.itemCode}</bdi> — <bdi>{invName({ code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn }, locale)}</bdi></td><td><bdi dir="ltr">{l.baseQuantity} {l.baseUnitCode}</bdi></td>
+                            <td>{l.lineNo}</td><td><bdi dir="ltr">{l.itemCode}</bdi> — <bdi>{invName({ code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn }, locale)}</bdi></td><td><bdi dir="ltr">{stockQty(l.baseQuantity, format)} {l.baseUnitCode}</bdi></td>
                             <td>
                               <Field id={`sd-amount-${l.lineNo}`} label={t("stock.posting.amount")}>
                                 {(aria) => <input {...aria} value={amounts[l.lineNo] ?? ""} inputMode="decimal" dir="ltr" readOnly={!canPost} onChange={(e) => setAmounts((a) => ({ ...a, [l.lineNo]: e.target.value }))} />}

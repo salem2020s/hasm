@@ -234,8 +234,10 @@ describe("exact decimal helpers for stock previews (no float arithmetic)", () =>
     expect(multiplyDecimalText(3, -1)).toBe("-3");
     expect(multiplyDecimalText("x", 2)).toBeNull();
   });
-  it("sums exactly, ignores non-decimals", () => {
-    expect(sumDecimalText(["0.1", "0.2", null, "x"])).toBe("0.3");
+  it("sums exactly, null on any invalid entry", () => {
+    expect(sumDecimalText(["0.1", "0.2"])).toBe("0.3");
+    expect(sumDecimalText(["0.1", null])).toBeNull();
+    expect(sumDecimalText(["0.1", "x"])).toBeNull();
     expect(sumDecimalText([0.3, "-0.1"])).toBe("0.2");
     expect(sumDecimalText([])).toBe("0");
     expect(sumDecimalText(["1.5", "-1.5"])).toBe("0");

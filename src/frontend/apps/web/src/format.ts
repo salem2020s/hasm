@@ -217,11 +217,13 @@ export function multiplyDecimalText(a: DecimalInput, b: DecimalInput): string | 
   return x && y ? scaledText(x.n * y.n, x.scale + y.scale) : null;
 }
 
-/** Exact sum of decimals as plain decimal text (BigInt); entries that are not plain decimals are ignored. */
-export function sumDecimalText(values: readonly DecimalInput[]): string {
-  const parts = values.map((v) => scaled(decimalString(v))).filter((p): p is { n: bigint; scale: number } => p !== null);
-  const scale = parts.reduce((m, p) => Math.max(m, p.scale), 0);
-  return scaledText(parts.reduce((sum, p) => sum + p.n * 10n ** BigInt(scale - p.scale), 0n), scale);
+/** Exact sum of decimals as plain decimal text (BigInt). Null when any entry is null, undefined or not a plain decimal: nothing is silently skipped, callers pass validated values. */
+export function sumDecimalText(values: readonly DecimalInput[]): string | null {
+  const parts = values.map((v) => scaled(decimalString(v)));
+  if (parts.some((p) => p === null)) return null;
+  const ok = parts as { n: bigint; scale: number }[];
+  const scale = ok.reduce((m, p) => Math.max(m, p.scale), 0);
+  return scaledText(ok.reduce((sum, p) => sum + p.n * 10n ** BigInt(scale - p.scale), 0n), scale);
 }
 
 /** Date-only text (yyyy-MM-dd) in the company date format. No time zone is applied: a calendar date never shifts. Other text is returned unchanged. */

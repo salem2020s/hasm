@@ -105,7 +105,7 @@ describe("stock adjustment", () => {
     await userEvent.click(within(panel).getByTestId("adj-post"));
     await waitFor(() => expect(client.postStockAdjustment).toHaveBeenCalledWith("a1", [{ lineNo: 2, amount: 21 }]));
     expect(await screen.findByTestId("adj-total")).toHaveValue("81.00");
-    expect(screen.getByTestId("adj-amount-1")).toHaveTextContent("60");
+    expect(screen.getByTestId("adj-amount-1")).toHaveTextContent(/^60\.00$/);
   });
 
   it("reverses a posted adjustment with a date and a reason when allowed", async () => {
