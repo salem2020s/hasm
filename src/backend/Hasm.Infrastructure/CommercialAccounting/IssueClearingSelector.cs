@@ -10,8 +10,6 @@ public static class IssueClearingRefusals
 {
     /// <summary>The delivery type and the invoice type paired with it do not both declare a differing COGS account, or neither (design OQ-2, `cogs_pairing_inconsistent`).</summary>
     public const string PairingInconsistent = "cogs_pairing_inconsistent";
-    /// <summary>The recorded cost holder or amount of an issued line cannot be read reliably (design C1/C3: a missing row after the recorded-line table, a row without its marker, an unreadable issue journal, the provisional-value variant).</summary>
-    public const string IssueSourceUnreadable = "cogs_issue_source_unreadable";
 }
 
 /// <summary>The shape of the revenue event relative to the issue (design C2; derived by the caller from mode and revenue trigger, never stored): Shape1 = the issue and the revenue event are the same approval; Shape2 = separate mode, invoice-based revenue; Unresolved = no reviewed shape applies.</summary>
@@ -61,19 +59,20 @@ public static class IssueCounterSelector
         if (!differs) return onK;
         var c = input.CogsAccountId!.Value;
         if (input.CommercialCounterId is not { } kc) return new IssueClearingChoice(k, CostHolderKind.CompanyCounter, true, null);   // shape-1 pass-through
+        // unreachable once the K-class rule is enforced (KC never equals a C); kept as a fail-closed guard
         if (kc == c) return IssueClearingChoice.Refuse(CogsClearingRefusals.AccountChanged);
         return new IssueClearingChoice(kc, CostHolderKind.CommercialCounter, true, null);
     }
 }
 
 /// <summary>What the K-class rule can find wrong with the commercial counter KC (the caller maps each to its own message or code; none is a new user-visible code here).</summary>
-public enum ClearingAccountViolation { NotFound = 1, NotPostable = 2, Inactive = 3, NotAsset = 4, CurrencyNotBase = 5, IsInventoryAccount = 6, EqualsCogsAccount = 7 }
+public enum ClearingAccountViolation { NotFound = 1, NotPostable = 2, Inactive = 3, NotAsset = 4, CurrencyNotBase = 5, IsInventoryAccount = 6, EqualsCogsAccount = 7, EqualsCompanyCounter = 8, EqualsVersionAccount = 9 }
 
 /// <summary>The facts of an account as the K-class rule needs them (same fields and meaning as the S4a mapping validation: group = not postable, currency policy Specific must equal the base currency).</summary>
 public sealed record ClearingAccountFacts(Guid Id, AccountType Type, bool IsGroup, bool IsActive, AccountCurrencyPolicy CurrencyPolicy, string? CurrencyCode);
 
-/// <summary>Input of the K-class rule: KC (null = not set, nothing to judge), its facts (null = the account was not found), the base currency code, the inventory accounts of the SAME inventory accounting version and every COGS account C of the effective commercial version.</summary>
-public sealed record ClearingAccountInput(Guid? CommercialCounterId, ClearingAccountFacts? Facts, string? BaseCurrencyCode, IReadOnlyCollection<Guid> InventoryAccountIds, IReadOnlyCollection<Guid> CogsAccountIds);
+/// <summary>Input of the K-class rule: KC (null = not set, nothing to judge), its facts (null = the account was not found), the base currency code, the company counter K of the version, the inventory accounts of the SAME inventory accounting version, the OTHER accounts configured on that version row (receipt counter and the rest, plan 5c (ii)) and every COGS account C of the effective commercial version.</summary>
+public sealed record ClearingAccountInput(Guid? CommercialCounterId, ClearingAccountFacts? Facts, string? BaseCurrencyCode, Guid? CompanyCounterId, IReadOnlyCollection<Guid> InventoryAccountIds, IReadOnlyCollection<Guid> OtherVersionAccountIds, IReadOnlyCollection<Guid> CogsAccountIds);
 
 /// <summary>The violations in the fixed enum order (empty = valid).</summary>
 public sealed record ClearingAccountResult(IReadOnlyList<ClearingAccountViolation> Violations)
@@ -81,37 +80,18 @@ public sealed record ClearingAccountResult(IReadOnlyList<ClearingAccountViolatio
     public bool IsValid => Violations.Count == 0;
 }
 
-/// <summary>The recorded line of the issue-line table (design C3): the cost holder H and <c>reclass_required</c>.</summary>
-public sealed record RecordedIssueLine(Guid HolderAccountId, bool ReclassRequired);
-
 /// <summary>
-/// Facts about one issued commercial line, all supplied by the caller from the database: the recorded row (null = no row), whether the stock posting carries the marker written by the database trigger of the recorded-line migration (the boundary is this DATABASE fact, never application time),
-/// the account the line's issue journal debited (null = none readable) and whether that issue journal carries the negative-stock provisional value.
-/// </summary>
-public sealed record IssueLineFacts(RecordedIssueLine? Row, bool PostingHasMarker, Guid? IssueJournalDebitAccountId, bool IssueHasProvisionalValue);
-
-public enum IssueLineOrigin { Recorded = 1, LegacyBeforeRecord = 2 }
-
-/// <summary>What the reader found: the holder, <c>reclass_required</c>, where it came from, or a refusal (then no holder).</summary>
-public sealed record IssueLineSource(Guid HolderAccountId, bool ReclassRequired, IssueLineOrigin Origin, string? Refusal)
-{
-    public bool IsRefused => Refusal is not null;
-    public bool IssueOnCompanyK => Refusal is null && !ReclassRequired;
-    internal static IssueLineSource Refuse() => new(Guid.Empty, false, IssueLineOrigin.Recorded, IssueClearingRefusals.IssueSourceUnreadable);
-}
-
-/// <summary>
-/// PURE judges of the issue-clearing design (S4d3-5a, unwired): the obligation-follows-the-issue rule, the KC balance on a final line, the pairing check, the K-class rule and the legacy-line reader rule. Each returns a stable code (null = fine) or a result; malformed input throws.
+/// PURE judges of the issue-clearing design (S4d3-5a, unwired): the obligation-follows-the-issue rule, the KC balance on a final line, the pairing check, the K-class rule and (the legacy-line reader is deliberately NOT part of 5a: slice e). Each returns a stable code (null = fine) or a result; malformed input throws.
 /// This delivers the pure K-class and pairing judges of S4d3-3 (plus the obligation and final-line judges its text names); the effect-time re-reads, the shape-2 guard wiring and every caller stay with later slices.
 /// </summary>
 public static class IssueClearingJudges
 {
-    /// <summary>THE OBLIGATION FOLLOWS THE ISSUE (OQ-2, C4): a line recorded as reclass-required must be reclassified, so the revenue-event mapping must declare a COGS account C that differs from the recorded holder H; otherwise <c>cogs_account_changed</c>. A line not reclass-required has no obligation (any C is fine here).</summary>
-    public static string? JudgeObligation(bool reclassRequired, Guid holderAccountId, Guid? revenueEventCogsAccountId)
+    /// <summary>THE OBLIGATION FOLLOWS THE ISSUE (OQ-2, C4): a line recorded as reclass-required must be reclassified, so the revenue-event mapping must declare a COGS account C that DIFFERS from the company counter K (a differing C) and from the recorded holder H; C null, C equal to K or C equal to H is <c>cogs_account_changed</c>. A line not reclass-required has no obligation (any C is fine here).</summary>
+    public static string? JudgeObligation(bool reclassRequired, Guid holderAccountId, Guid companyCounterId, Guid? revenueEventCogsAccountId)
     {
-        if (holderAccountId == Guid.Empty || revenueEventCogsAccountId == Guid.Empty) throw new ArgumentException("An account id must not be empty.");
+        if (holderAccountId == Guid.Empty || companyCounterId == Guid.Empty || revenueEventCogsAccountId == Guid.Empty) throw new ArgumentException("An account id must not be empty.");
         if (!reclassRequired) return null;
-        return revenueEventCogsAccountId is not { } c || c == holderAccountId ? CogsClearingRefusals.AccountChanged : null;
+        return revenueEventCogsAccountId is not { } c || c == companyCounterId || c == holderAccountId ? CogsClearingRefusals.AccountChanged : null;
     }
 
     /// <summary>The holder balance of a reclass-required line (issued cost minus the cost cleared from the holder): negative is always inconsistent (the holder would be credited beyond its issue, invariant C1), a remainder on a FINAL line is inconsistent (blocks the close); both are <c>accounting_effect_inconsistent</c>. A line not reclass-required keeps its cost in the company counter by design and is never judged.</summary>
@@ -131,12 +111,13 @@ public static class IssueClearingJudges
         return (deliveryCogsAccountId is { } d && d != k) == (invoiceCogsAccountId is { } i && i != k) ? null : IssueClearingRefusals.PairingInconsistent;
     }
 
-    /// <summary>The K-class rule for KC (OQ-2; judged by the same function from both sides: when a commercial version enables a differing C and when an inventory accounting version sets KC): KC exists, is postable, active, of asset class, in the base currency, is not an inventory account of the same version and is not equal to any C.
-    /// There is NO constraint on the company counter K itself. KC not set is valid.</summary>
+    /// <summary>The K-class rule for KC (OQ-2; judged by the same function from both sides: when a commercial version enables a differing C and when an inventory accounting version sets KC): KC exists, is postable, active, of asset class, in the base currency, is not an inventory account of the same version, is not the company counter K or any other account configured on the version row (receipt counter ...) and is not equal to any C.
+    /// These are constraints ON KC; there is NO constraint on the company counter K itself. KC not set is valid.</summary>
     public static ClearingAccountResult JudgeClearingAccount(ClearingAccountInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(input.InventoryAccountIds);
+        ArgumentNullException.ThrowIfNull(input.OtherVersionAccountIds);
         ArgumentNullException.ThrowIfNull(input.CogsAccountIds);
         var v = new List<ClearingAccountViolation>();
         if (input.CommercialCounterId is not { } kc) return new(v);
@@ -151,24 +132,8 @@ public static class IssueClearingJudges
         }
         if (input.InventoryAccountIds.Contains(kc)) v.Add(ClearingAccountViolation.IsInventoryAccount);
         if (input.CogsAccountIds.Contains(kc)) v.Add(ClearingAccountViolation.EqualsCogsAccount);
+        if (input.CompanyCounterId == kc) v.Add(ClearingAccountViolation.EqualsCompanyCounter);
+        if (input.OtherVersionAccountIds.Contains(kc)) v.Add(ClearingAccountViolation.EqualsVersionAccount);
         return new(v);
-    }
-
-    /// <summary>
-    /// THE LEGACY-LINE READER RULE (OQ-2, plan 5b): a row is read as recorded; no row and no marker on the posting = a line issued BEFORE the recorded-line table: <c>issue_on_company_k</c> with H taken from that line's issue journal (no reclass); no row WITH a marker = <c>cogs_issue_source_unreadable</c>;
-    /// a row WITHOUT a marker (impossible by construction), an empty recorded holder, an unreadable issue journal for a legacy line, and a reclass-required line whose issue carries the provisional value (C1) are likewise <c>cogs_issue_source_unreadable</c>. Nothing here reads time.
-    /// </summary>
-    public static IssueLineSource ReadIssueLine(IssueLineFacts facts)
-    {
-        ArgumentNullException.ThrowIfNull(facts);
-        if (facts.Row is { } row)
-        {
-            if (!facts.PostingHasMarker || row.HolderAccountId == Guid.Empty) return IssueLineSource.Refuse();
-            if (row.ReclassRequired && facts.IssueHasProvisionalValue) return IssueLineSource.Refuse();
-            return new(row.HolderAccountId, row.ReclassRequired, IssueLineOrigin.Recorded, null);
-        }
-        if (facts.PostingHasMarker) return IssueLineSource.Refuse();
-        if (facts.IssueJournalDebitAccountId is not { } h || h == Guid.Empty) return IssueLineSource.Refuse();
-        return new(h, false, IssueLineOrigin.LegacyBeforeRecord, null);
     }
 }

@@ -16,7 +16,6 @@ public class IssueClearingSelectorTests
     private const string Changed = "cogs_account_changed";
     private const string Unknown = "cogs_issue_counter_unknown";
     private const string Pairing = "cogs_pairing_inconsistent";
-    private const string Unreadable = "cogs_issue_source_unreadable";
     private const string Inconsistent = "accounting_effect_inconsistent";
 
     private static Guid? Acct(string s) => s switch { "none" => null, "K" => K, "X" => X, "KC" => KC, _ => throw new ArgumentException(s) };
@@ -105,20 +104,27 @@ public class IssueClearingSelectorTests
 
     // ---------- obligation follows the issue ----------
     [Theory]
-    [InlineData(true, "none", Changed)]      // issue debited KC / pass-through: a revenue event without any C is refused, never skipped
-    [InlineData(true, "H", Changed)]         // C equal to the recorded holder: nothing to clear
-    [InlineData(true, "X", null)]
-    [InlineData(false, "none", null)]        // issue_on_company_k: no obligation
-    [InlineData(false, "H", null)]
-    [InlineData(false, "X", null)]
-    public void Obligation_follows_the_recorded_issue(bool reclass, string c, string? expected)
-    {
-        Guid? cg = c == "none" ? null : c == "H" ? H : X;
-        Assert.Equal(expected, IssueClearingJudges.JudgeObligation(reclass, H, cg));
-    }
+    [InlineData(true, "KC", "none", Changed)]    // issue debited KC: a revenue event without any C is refused, never skipped
+    [InlineData(true, "KC", "K", Changed)]       // C equal to the company counter K is not a differing C: the cost would be reclassified Dr K / Cr KC
+    [InlineData(true, "KC", "KC", Changed)]      // C equal to the recorded holder: nothing to clear
+    [InlineData(true, "KC", "X", null)]
+    [InlineData(true, "K", "none", Changed)]     // shape-1 pass-through (H = K)
+    [InlineData(true, "K", "K", Changed)]
+    [InlineData(true, "K", "X", null)]
+    [InlineData(true, "K", "KC", null)]
+    [InlineData(false, "K", "none", null)]       // issue_on_company_k: no obligation
+    [InlineData(false, "K", "K", null)]
+    [InlineData(false, "K", "X", null)]
+    public void Obligation_follows_the_recorded_issue(bool reclass, string holder, string c, string? expected)
+        => Assert.Equal(expected, IssueClearingJudges.JudgeObligation(reclass, Acct(holder)!.Value, K, Acct(c)));
 
     [Fact]
-    public void Obligation_rejects_empty_ids() { Assert.Throws<ArgumentException>(() => IssueClearingJudges.JudgeObligation(true, Guid.Empty, X)); Assert.Throws<ArgumentException>(() => IssueClearingJudges.JudgeObligation(true, H, Guid.Empty)); }
+    public void Obligation_rejects_empty_ids()
+    {
+        Assert.Throws<ArgumentException>(() => IssueClearingJudges.JudgeObligation(true, Guid.Empty, K, X));
+        Assert.Throws<ArgumentException>(() => IssueClearingJudges.JudgeObligation(true, H, Guid.Empty, X));
+        Assert.Throws<ArgumentException>(() => IssueClearingJudges.JudgeObligation(true, H, K, Guid.Empty));
+    }
 
     // ---------- KC balance on a final line ----------
     [Theory]
@@ -159,14 +165,14 @@ public class IssueClearingSelectorTests
 
     // ---------- K-class rule (KC): hand-written single-fault cases ----------
     private static ClearingAccountFacts Good() => new(KC, AccountType.Asset, false, true, AccountCurrencyPolicy.Base, null);
-    private static ClearingAccountInput In(ClearingAccountFacts? f, Guid[]? inv = null, Guid[]? cogs = null, string? baseCur = "USD", Guid? kc = null)
-        => new(kc ?? KC, f, baseCur, inv ?? [], cogs ?? []);
+    private static ClearingAccountInput In(ClearingAccountFacts? f, Guid[]? inv = null, Guid[]? cogs = null, string? baseCur = "USD", Guid? kc = null, Guid? k = null, Guid[]? other = null)
+        => new(kc ?? KC, f, baseCur, k ?? K, inv ?? [], other ?? [], cogs ?? []);
 
     [Fact]
     public void KClass_valid_account_and_unset_KC()
     {
         Assert.True(IssueClearingJudges.JudgeClearingAccount(In(Good())).IsValid);
-        Assert.True(IssueClearingJudges.JudgeClearingAccount(new(null, null, "USD", [], [])).IsValid);   // KC not set: nothing to judge
+        Assert.True(IssueClearingJudges.JudgeClearingAccount(new(null, null, "USD", K, [], [], [])).IsValid);   // KC not set: nothing to judge
         Assert.True(IssueClearingJudges.JudgeClearingAccount(In(Good() with { CurrencyPolicy = AccountCurrencyPolicy.Any })).IsValid);
         Assert.True(IssueClearingJudges.JudgeClearingAccount(In(Good() with { CurrencyPolicy = AccountCurrencyPolicy.Specific, CurrencyCode = "USD" })).IsValid);
     }
@@ -184,15 +190,17 @@ public class IssueClearingSelectorTests
         Is(ClearingAccountViolation.CurrencyNotBase, In(Good() with { CurrencyPolicy = AccountCurrencyPolicy.Specific, CurrencyCode = null }));
         Is(ClearingAccountViolation.IsInventoryAccount, In(Good(), inv: [H, KC]));
         Is(ClearingAccountViolation.EqualsCogsAccount, In(Good(), cogs: [X, KC]));
-        Assert.True(IssueClearingJudges.JudgeClearingAccount(In(Good(), inv: [H], cogs: [X])).IsValid);   // other accounts in the sets do not matter
+        Is(ClearingAccountViolation.EqualsCompanyCounter, In(Good(), k: KC));
+        Is(ClearingAccountViolation.EqualsVersionAccount, In(Good(), other: [H, KC]));   // e.g. the receipt counter of the version
+        Assert.True(IssueClearingJudges.JudgeClearingAccount(In(Good(), inv: [H], cogs: [X], other: [H])).IsValid);   // other accounts in the sets do not matter
     }
 
     [Fact]
     public void KClass_has_no_constraint_on_the_company_counter()
     {
-        // the rule has no input for K at all: an expense, group or inactive company counter is never judged here
+        // K enters only as an account KC must differ from: its own class, status and currency are never judged here (no input carries them)
         var props = typeof(ClearingAccountInput).GetProperties().Select(p => p.Name).Order().ToList();
-        Assert.Equal(["BaseCurrencyCode", "CogsAccountIds", "CommercialCounterId", "Facts", "InventoryAccountIds"], props);
+        Assert.Equal(["BaseCurrencyCode", "CogsAccountIds", "CommercialCounterId", "CompanyCounterId", "Facts", "InventoryAccountIds", "OtherVersionAccountIds"], props);
     }
 
     [Fact]
@@ -202,9 +210,9 @@ public class IssueClearingSelectorTests
         foreach (var type in Enum.GetValues<AccountType>())
         foreach (var group in new[] { false, true }) foreach (var active in new[] { false, true })
         foreach (var policy in Enum.GetValues<AccountCurrencyPolicy>()) foreach (var cur in new[] { "USD", "EUR", null })
-        foreach (var inInv in new[] { false, true }) foreach (var inCogs in new[] { false, true })
+        foreach (var inInv in new[] { false, true }) foreach (var inCogs in new[] { false, true }) foreach (var isK in new[] { false, true }) foreach (var inOther in new[] { false, true })
         {
-            var r = IssueClearingJudges.JudgeClearingAccount(In(Good() with { Type = type, IsGroup = group, IsActive = active, CurrencyPolicy = policy, CurrencyCode = cur }, inv: inInv ? [KC] : [H], cogs: inCogs ? [KC] : [X]));
+            var r = IssueClearingJudges.JudgeClearingAccount(In(Good() with { Type = type, IsGroup = group, IsActive = active, CurrencyPolicy = policy, CurrencyCode = cur }, inv: inInv ? [KC] : [H], cogs: inCogs ? [KC] : [X], k: isK ? KC : K, other: inOther ? [KC] : [H]));
             var expected = new List<ClearingAccountViolation>();
             if (group) expected.Add(ClearingAccountViolation.NotPostable);
             if (!active) expected.Add(ClearingAccountViolation.Inactive);
@@ -212,74 +220,23 @@ public class IssueClearingSelectorTests
             if (policy == AccountCurrencyPolicy.Specific && cur != "USD") expected.Add(ClearingAccountViolation.CurrencyNotBase);
             if (inInv) expected.Add(ClearingAccountViolation.IsInventoryAccount);
             if (inCogs) expected.Add(ClearingAccountViolation.EqualsCogsAccount);
+            if (isK) expected.Add(ClearingAccountViolation.EqualsCompanyCounter);
+            if (inOther) expected.Add(ClearingAccountViolation.EqualsVersionAccount);
             Assert.Equal(expected, r.Violations);
             Assert.Equal(expected.Count == 0, r.IsValid);
             n++;
         }
-        Assert.Equal(5 * 2 * 2 * 3 * 3 * 2 * 2, n);
+        Assert.Equal(5 * 2 * 2 * 3 * 3 * 2 * 2 * 2 * 2, n);
     }
 
     [Fact]
     public void KClass_rejects_malformed_input()
     {
         Assert.Throws<ArgumentNullException>(() => IssueClearingJudges.JudgeClearingAccount(null!));
-        Assert.Throws<ArgumentNullException>(() => IssueClearingJudges.JudgeClearingAccount(new(KC, Good(), "USD", null!, [])));
-        Assert.Throws<ArgumentNullException>(() => IssueClearingJudges.JudgeClearingAccount(new(KC, Good(), "USD", [], null!)));
-        Assert.Throws<ArgumentException>(() => IssueClearingJudges.JudgeClearingAccount(new(Guid.Empty, Good(), "USD", [], [])));
-    }
-
-    // ---------- legacy-line reader rule ----------
-    public static IEnumerable<object[]> ReaderTable() =>
-    [
-        // row?, rowReclass, marker, journalDebit?, provisional, expected
-        [false, false, false, true,  false, "ok:legacy:J:none"],      // issued before the recorded-line table: issue_on_company_k, H from the issue journal
-        [false, false, false, true,  true,  "ok:legacy:J:none"],      // no reclass is read, so the provisional variant is irrelevant
-        [false, false, false, false, false, "refuse"],                // legacy line whose issue journal is unreadable
-        [false, false, true,  true,  false, "refuse"],                // missing row AFTER the table: inconsistency
-        [false, false, true,  false, false, "refuse"],
-        [true,  true,  true,  true,  false, "ok:recorded:R:reclass"],
-        [true,  false, true,  true,  false, "ok:recorded:R:none"],
-        [true,  false, true,  false, false, "ok:recorded:R:none"],    // the holder comes from the row, not from the journal
-        [true,  true,  true,  true,  true,  "refuse"],                // provisional value on a reclass-required line (C1)
-        [true,  false, true,  true,  true,  "ok:recorded:R:none"],
-        [true,  true,  false, true,  false, "refuse"],                // a row without its marker cannot exist
-        [true,  false, false, true,  false, "refuse"],
-        [true,  false, false, false, false, "refuse"],
-    ];
-
-    private static readonly Guid R = Guid.Parse("00000000-0000-0000-0000-0000000000b1");
-    private static readonly Guid J = Guid.Parse("00000000-0000-0000-0000-0000000000d1");
-
-    [Theory]
-    [MemberData(nameof(ReaderTable))]
-    public void Reader_follows_the_hand_written_table(bool row, bool rowReclass, bool marker, bool journal, bool provisional, string expected)
-    {
-        var s = IssueClearingJudges.ReadIssueLine(new(row ? new RecordedIssueLine(R, rowReclass) : null, marker, journal ? J : null, provisional));
-        var shown = s.IsRefused ? "refuse" : $"ok:{(s.Origin == IssueLineOrigin.Recorded ? "recorded" : "legacy")}:{(s.HolderAccountId == R ? "R" : s.HolderAccountId == J ? "J" : "?")}:{(s.ReclassRequired ? "reclass" : "none")}";
-        Assert.Equal(expected, shown);
-        if (s.IsRefused) { Assert.Equal(Unreadable, s.Refusal); Assert.Equal(Guid.Empty, s.HolderAccountId); }
-        Assert.Equal(!s.IsRefused && !s.ReclassRequired, s.IssueOnCompanyK);
-    }
-
-    [Fact]
-    public void Reader_table_is_complete_over_row_marker_and_journal_combinations()
-    {
-        // every (row, marker, journal) combination for non-provisional input has an expected row (the rows above), both ways
-        var rows = ReaderTable().Where(r => !(bool)r[4]).Select(r => ((bool)r[0], (bool)r[2], (bool)r[3])).ToHashSet();
-        foreach (var row in new[] { false, true }) foreach (var marker in new[] { false, true }) foreach (var j in new[] { false, true })
-            Assert.Contains((row, marker, j), rows);
-        Assert.Throws<ArgumentNullException>(() => IssueClearingJudges.ReadIssueLine(null!));
-        Assert.Equal(Unreadable, IssueClearingJudges.ReadIssueLine(new(new RecordedIssueLine(Guid.Empty, false), true, J, false)).Refusal);
-        Assert.Equal(Unreadable, IssueClearingJudges.ReadIssueLine(new(null, false, Guid.Empty, false)).Refusal);
-    }
-
-    [Fact]
-    public void Reader_has_no_time_input_and_is_deterministic()
-    {
-        // the boundary is a database fact supplied by the caller: the facts record carries no timestamp of any kind
-        Assert.DoesNotContain(typeof(IssueLineFacts).GetProperties(), p => p.PropertyType == typeof(DateTime) || p.PropertyType == typeof(DateTimeOffset) || p.PropertyType == typeof(DateOnly) || p.PropertyType == typeof(DateTime?) || p.PropertyType == typeof(DateTimeOffset?));
-        var f = new IssueLineFacts(null, false, J, false);
-        Assert.Equal(IssueClearingJudges.ReadIssueLine(f), IssueClearingJudges.ReadIssueLine(f));
+        Assert.Throws<ArgumentNullException>(() => IssueClearingJudges.JudgeClearingAccount(new(KC, Good(), "USD", K, null!, [], [])));
+        Assert.Throws<ArgumentNullException>(() => IssueClearingJudges.JudgeClearingAccount(new(KC, Good(), "USD", K, [], [], null!)));
+        Assert.Throws<ArgumentNullException>(() => IssueClearingJudges.JudgeClearingAccount(new(KC, Good(), "USD", K, [], null!, [])));
+        Assert.Throws<ArgumentException>(() => IssueClearingJudges.JudgeClearingAccount(new(Guid.Empty, Good(), "USD", K, [], [], [])));
     }
 
     // ---------- registries, flag, inertness ----------
@@ -291,9 +248,8 @@ public class IssueClearingSelectorTests
         Assert.Equal(Changed, CogsClearingRefusals.AccountChanged);
         Assert.Equal(Inconsistent, CommercialAccountingEffectCodes.EffectInconsistent);
         Assert.Equal(Pairing, IssueClearingRefusals.PairingInconsistent);
-        Assert.Equal(Unreadable, IssueClearingRefusals.IssueSourceUnreadable);
         var all = Sources();
-        foreach (var code in new[] { Timing, Unknown, Changed, Inconsistent, Pairing, Unreadable })
+        foreach (var code in new[] { Timing, Unknown, Changed, Inconsistent, Pairing })
         {
             var defs = all.Where(f => File.ReadAllLines(f).Any(l => l.Contains("const string") && l.Contains($"\"{code}\""))).Select(Rel).ToList();
             Assert.Single(defs);
@@ -327,7 +283,7 @@ public class IssueClearingSelectorTests
     {
         var own = NewFiles().Select(Rel).ToHashSet();
         Assert.Equal(["Hasm.Infrastructure/CommercialAccounting/CommercialClearingOptions.cs", "Hasm.Infrastructure/CommercialAccounting/IssueClearingSelector.cs"], own.Order().ToList());
-        string[] symbols = ["IssueCounterSelector", "IssueClearingJudges", "IssueClearingRefusals", "IssueClearingChoice", "IssueSelectorInput", "ClearingShape", "CostHolderKind", "ClearingAccountViolation", "ClearingAccountFacts", "ClearingAccountInput", "ClearingAccountResult", "RecordedIssueLine", "IssueLineFacts", "IssueLineSource", "IssueLineOrigin", "CommercialClearingOptions"];
+        string[] symbols = ["IssueCounterSelector", "IssueClearingJudges", "IssueClearingRefusals", "IssueClearingChoice", "IssueSelectorInput", "ClearingShape", "CostHolderKind", "ClearingAccountViolation", "ClearingAccountFacts", "ClearingAccountInput", "ClearingAccountResult", "CommercialClearingOptions"];
         foreach (var f in Sources().Where(f => !own.Contains(Rel(f))))
         {
             var text = File.ReadAllText(f);
