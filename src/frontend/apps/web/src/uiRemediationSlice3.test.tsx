@@ -70,7 +70,7 @@ describe("UI remediation slice 3 (F-004..F-007)", () => {
     await go("#/accounting/reports");
     await userEvent.click(await screen.findByRole("button", { name: A("rep.show") }));
     const cell = (await screen.findByTestId("rep-tb-1101")).querySelector("td")!;
-    expect(cell.getAttribute("style")).toContain("calc(var(--space-3) + 2.5rem)");
+    expect(cell.style.getPropertyValue("--lvl")).toBe("2");   // the indent is logical padding on the cell (reportDesign.css), capped on phones
     expect(cell.className).toBe("report-code");   // never breaks an identifier (reportDesign.css: nowrap)
     expect(cell.querySelector("bdi")!.getAttribute("style")).toBeNull();
   });
@@ -108,5 +108,29 @@ describe("UI remediation slice 3 (F-004..F-007)", () => {
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByTestId("accounts-load-error")).toBeNull());
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: A("accounts.title") })).toHaveFocus());
+  });
+
+  it("F-004 (L5): Retry is busy while loading (no double request), keeps focus, and a repeated failure is announced again", async () => {
+    let release!: (e: unknown) => void;
+    const pending = new Promise((_, reject) => { release = reject; });
+    const list = vi.fn().mockRejectedValueOnce(apiError(500, "internal_error")).mockReturnValueOnce(pending);
+    const client = signedIn({ listAccounts: list, getCurrencies: vi.fn().mockResolvedValue({ currencies: [] }) }, [...ALL_PERMISSIONS, "company.accounts.view"]);
+    renderApp(client);
+    await go("#/company/accounts");
+    const state = await screen.findByTestId("accounts-load-error");
+    const button = within(state).getByRole("button", { name: A("retry") });
+    const firstMessage = state.querySelector(".error-state-text")!;
+    button.focus();
+    await userEvent.click(button);
+    await waitFor(() => expect(button).toHaveAttribute("aria-busy", "true"));
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(button);                                  // ignored while busy
+    expect(list).toHaveBeenCalledTimes(2);
+    release(apiError(500, "internal_error"));
+    await waitFor(() => expect(button).toHaveAttribute("aria-busy", "false"));
+    const again = screen.getByTestId("accounts-load-error");
+    expect(again.querySelector(".error-state-text")).not.toBe(firstMessage);   // re-created: the alert announces the repeated failure
+    expect(within(again).getByRole("button", { name: A("retry") })).toBe(button);
+    expect(button).toHaveFocus();
   });
 });

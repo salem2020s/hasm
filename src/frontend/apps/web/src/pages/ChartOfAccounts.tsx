@@ -80,6 +80,8 @@ export function ChartOfAccountsPage() {
   useEffect(() => { void load(); }, [load]);
   /** After a successful Retry the error state (and its button) is gone: focus moves to the page heading so keyboard and screen-reader users stay oriented. */
   const retried = useRef(false);
+  const [retrying, setRetrying] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!retried.current || !data || loadError) return;
     retried.current = false;
@@ -127,7 +129,7 @@ export function ChartOfAccountsPage() {
     return () => clearTimeout(timer);
   }, [highlightId]);
 
-  if (loadError) return <ErrorState title={t("accounts.title")} message={loadError} testId="accounts-load-error" onRetry={() => { retried.current = true; void load(); }} />;
+  if (loadError) return <ErrorState title={t("accounts.title")} message={loadError} testId="accounts-load-error" busy={retrying} attempt={attempt} onRetry={() => { retried.current = true; setRetrying(true); void load().finally(() => { setRetrying(false); setAttempt((n) => n + 1); }); }} />;
   if (!data) return <Loading />;
 
   const can = data.can;

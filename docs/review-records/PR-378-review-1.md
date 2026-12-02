@@ -66,3 +66,68 @@
 * **L3 fixed:** Retry no longer unmounts the button before the result; on success focus moves to the page heading (`#page-title`, tabindex -1); test added.
 * **L2, L4:** recorded as F-032 and F-033 in `docs/QA/UI-AUDIT-BACKLOG.md` and as D-333 follow-ups; not fixed here.
 
+## Delta confirmation of c9e6059f
+
+* **Head confirmed:** c9e6059fcfbf95ee1cfc303c38274db3882c57b2 (base origin/main 14598d06). Delta reviewed: 0554e29d..c9e6059f. The FULL diff origin/main...head was re-read (12 files).
+* **Reviewer:** a separate reviewer agent (Claude, Opus model family), not the author's context. Read-only: scratch detached worktrees d378h, d378m and d378x (for mutations). Nothing was pushed or merged.
+* **Checks run at head:**
+  * `npm run typecheck`: exit 0.
+  * `npm test`: 88+3+12 files, 1721+107+221 tests passed. This is the same count as review 1: the new assertions sit in existing tests. The stylesheet-contract tests pass.
+  * `npm run build`: exit 0.
+  * Full e2e (`playwright test` with a temporary config pinning the chromium executablePath): **161 passed**.
+  * `mobile-auth`, `mobile-shell` and `mobile-forms` with wide fonts injected into index.html (DejaVu Sans plus 0.04em letter-spacing): **68 passed at head, 68 passed at main**. The injection was reverted afterwards.
+  * No protected file is touched.
+* **qa:screens (84 each), head vs main:** 68 byte-identical and 16 different. **All 16 pairs were opened:**
+  * chart-of-accounts--error (×4): the ErrorState, as in review 1.
+  * trial-balance--default (×4): the shared Tabs.
+  * trial-balance--with-data (×4): the AR child rows are indented from the right, and the AR period has the from-date first. EN is unchanged apart from the tabs and a 1 px shift.
+  * journal--empty (×4): 3 to 14 px of anti-aliasing noise in the top bar and tour banner, visually identical. The page is not touched by the diff; this is the same class as the coa--empty noise in review 1.
+* **Fix verification:**
+  * **Scope of the new rule:** `.report-table td.report-code` (specificity 0,2,1, placed after `td:not(.num)`, so it wins). The class is used ONLY on the TB code cell (LedgerReports.tsx:264).
+  * **The M1 symptom is fixed.** Custom harness (d378spec/code.spec.ts) on the real bundle with MockApi, using a 7-row tree to level 6. It was run at 320, 360, 390 and 1366 px, ar and en, with native and wide fonts, at head AND main:
+    * every code, including `110101` at level 3, renders on ONE line (`bdi.getClientRects().length == 1`);
+    * computed `white-space: nowrap; overflow-wrap: normal`;
+    * the document scrollWidth equals the viewport in every case: no page-level sideways scroll, and the table scrolls inside `.report-table-wrap` (overflow-x auto).
+  * **The calc indent is correct in RTL and LTR at every depth.** The measured inline-start offset of the bdi from the td edge is 12 + 20 × level px (12, 32, 52, 72, 92, 112, 132) in BOTH ar (measured from the right edge) and en (from the left edge). It is identical with wide fonts.
+  * **Focus after Retry:**
+    * The test is meaningful. Three mutants were each killed by the new assertion: removing `h.focus()`, removing `setAttribute("tabindex","-1")`, and not setting the `retried` flag.
+    * Re-adding `setLoadError(null)` to onRetry keeps the test green.
+    * a11y: the h1 receives tabindex -1, and the global `:focus-visible` outline shows only after a keyboard activation, which is standard. The h1 still names the page.
+  * **Docs:** F-032, F-033 and the D-333 "Review fixes / Follow-ups" text match the review-1 findings L2 and L4 and the code.
+* **Findings:**
+  * **M2 (Medium, introduced by the M1 fix): on phones the sticky code column can cover the whole table scroller.**
+    * **Cause:** `app.css` (Mobile web slice 3, `@media (max-width:48rem)`) makes `.data-table td:first-child` `position: sticky`, and the TB code cell is that first child. With `nowrap` and an uncapped indent (1.25rem per level), the sticky column is as wide as max(indent + code) over ALL rows.
+    * **Measured at head:**
+      * A 29-character code (`ACC-REV-2026-DOMESTIC-SALES01`; codes allow 30) gives a column of 333 px against a scroller of 270 px (320 vw) and 340 px (390 vw), ar and en. The names and ALL amount columns are hidden under the sticky cell at every scroll position. The screenshot d378-long.png was opened: head shows only the code column, and the code itself is clipped ("…DOMESTIC-SA").
+      * A level-6, 12-digit code gives a column of 257 of 270 px, leaving a 13 px window.
+      * The realistic level-4 tree (8 digits) gives 181 of 270 px, leaving an 89 px window: usable but tight.
+    * **Main and 0554e29d** kept the column at 98 to 158 px because codes could break. This trades "digits break" for "data unreachable" on phones.
+    * **Suggested fix (scoped to the TB report, no global rule):**
+      * Under 48rem, cap the indent, for example `min(calc(var(--space-3) + level*1.25rem), calc(var(--space-3) + 3rem))` or a smaller per-level step. Alternatively, pass the level as a CSS variable and compress it in the media query.
+      * Cap the code cell, for example an inline-block bdi with `max-inline-size: min(9rem, 40vw)`. Keep nowrap for normal-length numeric codes, and let only codes longer than the cap wrap at the cap.
+      * Add a mobile e2e that asserts the sticky code column is at most about 50% of the scroller, for a deep tree and a 30-character code, in ar and en.
+  * **L5 (Low), ChartOfAccounts Retry no longer clears `loadError`:**
+    * **Proved with a probe test:**
+      * During the retry, the error state stays and Retry stays enabled. There is no busy state, and double activation sends duplicate requests.
+      * A repeated failure renders the SAME alert node with the same text, so nothing visibly changes and nothing is re-announced: Retry appears to do nothing.
+      * Focus stays on Retry, which is good.
+    * With `setLoadError(null)` restored, a new alert is announced but focus falls to body, as in review 1.
+    * **Suggested:** keep the error and focus, but make Retry busy (disabled plus `aria-busy`) while loading, and re-announce on a repeated failure (for example, key the Banner per attempt).
+  * **Information:** `tabindex="-1"` stays on the h1 after use, which is harmless.
+* **NOT VERIFIED:**
+  * The Tauri build and the hosted CI on c9e6059f.
+  * Real CI runner fonts (only emulated).
+  * Screen-reader output (reasoned from the DOM).
+* **Verdict: MERGE: no.** M2 (Medium) must be fixed first. No Critical or High was found. L5 can be fixed or recorded. Every item verified in review 1 still holds.
+
+## Author response 2
+
+* **M2 fixed (trial-balance report only):**
+  * The indent is now `--lvl` on the cell and `padding-inline-start: calc(var(--space-3) + var(--lvl) * 1.25rem)` in `reportDesign.css`. Below 48rem it is capped at `var(--space-3) + 2rem`.
+  * Below 48rem the code `bdi` is an inline-block capped at `min(6rem, 28vw)` with `overflow-wrap: break-word` (not `anywhere`, which would shrink the column's min-content and break normal codes). Normal codes never break; only a code longer than the cap wraps inside it. Desktop is unchanged.
+  * New real e2e `e2e/mobile-reports.spec.ts` (12 cases: en/ar x 320/360/390 x native/wide fonts; a tree down to level 6, a 12-digit code and the 29-character code): the sticky first column is at most 60% of the scroll area, codes 1, 11, 1101 and 110101 stay on one line, and there is no page scroll. Mutation: removing the phone rules fails the test (column 413 px).
+  * Opened: wide-font renders of the report, en 320 and ar 390 (names and amounts are reachable, the 29-character code wraps inside its cap).
+* **L5 fixed:**
+  * `ErrorState` takes `busy` and `attempt`. While a retry runs the button is `aria-busy` and `aria-disabled` (it keeps focus; extra clicks are ignored). After each finished retry the message paragraph is re-created (key), so a repeated failure is announced again by the alert; the button element is stable, so focus stays on Retry on failure and moves to the page heading on success.
+  * Test "F-004 (L5)" fails if the busy guard is removed (a third request), if the error state is unmounted during Retry (the button identity and focus assertions), or if the message is not re-created.
+

@@ -1,7 +1,7 @@
 import { ApiError } from "@hasm/api-client";
 import type { Account, Branch, CostCenter, FiscalYear, GeneralLedgerResponse, ReconciliationResponse, ReportComparison, ReportDefinitionInfo, ReportFormat, ReportQuery, TrialBalanceResponse } from "@hasm/api-client";
 import { ColumnChooser, useColumnVisibility, Tabs, useI18n, type ColumnDef } from "@hasm/ui";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
 import { formatDateOnly, isoMinorUnits } from "../format";
@@ -261,7 +261,7 @@ function LedgerReportsScreen() {
               <tbody>
                 {rows.map((r) => (
                   <ReportRow key={r.accountId} testId={`rep-tb-${r.code}`} kind={r.isGroup ? "group" : "line"}>
-                    {tbCols.map((k) => k === "code" ? <td key={k} className="report-code" style={{ paddingInlineStart: `calc(var(--space-3) + ${r.level * 1.25}rem)` }}><bdi dir="ltr">{r.code}</bdi></td>
+                    {tbCols.map((k) => k === "code" ? <td key={k} className="report-code" style={{ "--lvl": r.level } as CSSProperties}><bdi dir="ltr">{r.code}</bdi></td>
                       : k === "name" ? <td key={k}>{localName(r, locale)}</td>
                       : k === "cmpClosing" ? <AmountCell key={k} value={r.comparative?.closing} minDecimals={mu} />
                       : k === "change" ? <AmountCell key={k} value={r.change} minDecimals={mu} />
