@@ -89,6 +89,9 @@ FROM (
         return (Of(PhysicalRole.ExecutesInDirectMode), Of(PhysicalRole.ExecutesAlways));
     }
 
+    /// <summary>Whether the registry declares at least one executing, non-purchase type: without one the derivation has nothing to judge and its section is VACUOUSLY empty (D-327 caution (1c)).</summary>
+    internal static bool HasExecutingTypes(ICommercialDocumentTypeRegistry types) { var t = TypesOf(types); return t.Role1.Length + t.Role2.Length > 0; }
+
     private static NpgsqlCommand Command(string sql, NpgsqlConnection conn, NpgsqlTransaction tx, (string[] Role1, string[] Role2) t, DateOnly? start, DateOnly? end)
     {
         var cmd = new NpgsqlCommand(sql, conn, tx);
