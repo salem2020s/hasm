@@ -42,10 +42,11 @@ public sealed record StockMovementAmounts(decimal OpeningQuantity, decimal Openi
 
 public sealed record StockMovementRow(Guid ItemId, string ItemCode, string? ItemNameAr, string? ItemNameEn, Guid GroupId, string GroupCode, Guid WarehouseId, string WarehouseCode, string? WarehouseNameAr, string? WarehouseNameEn, string BaseUnitCode, StockMovementAmounts Amounts);
 
-public sealed record StockMovementGroup(Guid GroupId, string Code, string? NameAr, string? NameEn, StockMovementAmounts Totals);
+/// <summary><paramref name="UnitCode"/> (unit-aware subtotals, D-328): the single base unit of every item contributing to the subtotal, or null when they differ; a quantity figure is meaningful only when it is not null (values are always meaningful).</summary>
+public sealed record StockMovementGroup(Guid GroupId, string Code, string? NameAr, string? NameEn, StockMovementAmounts Totals, string? UnitCode);
 
 /// <summary><see cref="Groups"/> and <see cref="Totals"/> cover ALL rows that match the filter (not only the page) and never include a warehouse the caller may not see. The detail of one row is the item ledger of the same range.</summary>
-public sealed record StockMovementPage(string From, string To, IReadOnlyList<StockMovementRow> Rows, long Total, IReadOnlyList<StockMovementGroup> Groups, StockMovementAmounts Totals);
+public sealed record StockMovementPage(string From, string To, IReadOnlyList<StockMovementRow> Rows, long Total, IReadOnlyList<StockMovementGroup> Groups, StockMovementAmounts Totals, string? TotalsUnitCode);
 
 public sealed record StockItemChoice(Guid Id, string Code, string? NameAr, string? NameEn);
 
@@ -140,16 +141,19 @@ public sealed class StockBalanceService(CompanyDatabaseResolver resolver)
         static StockMovementAmounts Read(NpgsqlDataReader r, int o) => new(r.GetDecimal(o), r.GetDecimal(o + 1), r.GetDecimal(o + 2), r.GetDecimal(o + 3), r.GetDecimal(o + 4), r.GetDecimal(o + 5), r.GetDecimal(o + 6), r.GetDecimal(o + 7));
         static StockMovementAmounts Zero() => new(0, 0, 0, 0, 0, 0, 0, 0);
 
-        long total = 0; var totals = Zero();
-        await using (var c = Cmd($"SELECT count(*), COALESCE(SUM(b.oq), 0), COALESCE(SUM(b.ov), 0), COALESCE(SUM(b.iq), 0), COALESCE(SUM(b.iv), 0), COALESCE(SUM(b.xq), 0), COALESCE(SUM(b.xv), 0), COALESCE(SUM(b.cq), 0), COALESCE(SUM(b.cv), 0) FROM ({baseSql}) b WHERE {nonZero}"))
-        await using (var r = await c.ExecuteReaderAsync(ct)) { await r.ReadAsync(ct); total = r.GetInt64(0); totals = Read(r, 1); }
+        // unit-aware subtotals (D-328): the unit code of a subtotal exists only when every contributing item has the same base unit
+        string unitOf(string alias) => $"CASE WHEN COUNT(DISTINCT {alias}.{I.BaseUnitId}) = 1 THEN MIN(bu.{U.Code}) END";
+        string unitJoin(string alias) => $"JOIN {U.Table} bu ON bu.{U.Id} = {alias}.{I.BaseUnitId}";
+        long total = 0; var totals = Zero(); string? totalsUnit = null;
+        await using (var c = Cmd($"SELECT count(*), COALESCE(SUM(b.oq), 0), COALESCE(SUM(b.ov), 0), COALESCE(SUM(b.iq), 0), COALESCE(SUM(b.iv), 0), COALESCE(SUM(b.xq), 0), COALESCE(SUM(b.xv), 0), COALESCE(SUM(b.cq), 0), COALESCE(SUM(b.cv), 0), {unitOf("i")} FROM ({baseSql}) b JOIN {I.Table} i ON i.{I.Id} = b.item {unitJoin("i")} WHERE {nonZero}"))
+        await using (var r = await c.ExecuteReaderAsync(ct)) { await r.ReadAsync(ct); total = r.GetInt64(0); totals = Read(r, 1); totalsUnit = S(r, 9); }
 
         var groups = new List<StockMovementGroup>();
         await using (var c = Cmd(
-            $"SELECT g.{G.Id}, g.{G.Code}, g.{G.NameAr}, g.{G.NameEn}, SUM(b.oq), SUM(b.ov), SUM(b.iq), SUM(b.iv), SUM(b.xq), SUM(b.xv), SUM(b.cq), SUM(b.cv) " +
-            $"FROM ({baseSql}) b JOIN {I.Table} i ON i.{I.Id} = b.item JOIN {G.Table} g ON g.{G.Id} = i.{I.GroupId} WHERE {nonZero} GROUP BY g.{G.Id}, g.{G.Code}, g.{G.NameAr}, g.{G.NameEn} ORDER BY g.{G.Code}, g.{G.Id}"))
+            $"SELECT g.{G.Id}, g.{G.Code}, g.{G.NameAr}, g.{G.NameEn}, SUM(b.oq), SUM(b.ov), SUM(b.iq), SUM(b.iv), SUM(b.xq), SUM(b.xv), SUM(b.cq), SUM(b.cv), {unitOf("i")} " +
+            $"FROM ({baseSql}) b JOIN {I.Table} i ON i.{I.Id} = b.item {unitJoin("i")} JOIN {G.Table} g ON g.{G.Id} = i.{I.GroupId} WHERE {nonZero} GROUP BY g.{G.Id}, g.{G.Code}, g.{G.NameAr}, g.{G.NameEn} ORDER BY g.{G.Code}, g.{G.Id}"))
         await using (var r = await c.ExecuteReaderAsync(ct))
-            while (await r.ReadAsync(ct)) groups.Add(new StockMovementGroup(r.GetGuid(0), r.GetString(1), S(r, 2), S(r, 3), Read(r, 4)));
+            while (await r.ReadAsync(ct)) groups.Add(new StockMovementGroup(r.GetGuid(0), r.GetString(1), S(r, 2), S(r, 3), Read(r, 4), S(r, 12)));
 
         var rows = new List<StockMovementRow>();
         await using (var c = Cmd(
@@ -163,7 +167,7 @@ public sealed class StockBalanceService(CompanyDatabaseResolver resolver)
             while (await r.ReadAsync(ct))
                 rows.Add(new StockMovementRow(r.GetGuid(0), r.GetString(1), S(r, 2), S(r, 3), r.GetGuid(4), r.GetString(5), r.GetGuid(6), r.GetString(7), S(r, 8), S(r, 9), r.GetString(10), Read(r, 11)));
         }
-        return new StockMovementPage(Iso(f.From), Iso(f.To), rows, total, groups, totals);
+        return new StockMovementPage(Iso(f.From), Iso(f.To), rows, total, groups, totals, totalsUnit);
     }
 
     /// <summary>The movements of one item in one warehouse in a date range with the opening and closing balance. The caller has already been authorized for that warehouse.</summary>
