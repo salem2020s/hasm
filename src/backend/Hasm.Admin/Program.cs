@@ -6,6 +6,7 @@ using Hasm.Infrastructure.Companies;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Configuration;
 using Hasm.Infrastructure.Identity;
+using Hasm.Infrastructure.Installer;
 using Hasm.Infrastructure.Security;
 using Hasm.Infrastructure.SystemDatabase;
 using Microsoft.Extensions.Configuration;
@@ -14,6 +15,7 @@ using Npgsql;
 // Explicit administrative tool. Never started by the API; uses the privileged database account.
 // Usage:
 //   Hasm.Admin init-system-db [--allow-superuser-for-development]  (also provision-company and migrate-companies: these three refuse a PostgreSQL superuser account unless the switch is given; development and tests only; logged)
+//   Hasm.Admin postgres-preflight [--lang en|ar]  (READ-ONLY check of an existing PostgreSQL server, Phase 4.5 E3: configuration, reachability, version, TLS, admin privileges, system database state; changes nothing; exit 0 = ready, 1 = a check failed)
 //   Hasm.Admin register-company              (registers a Pending company; prints its id only)
 //   Hasm.Admin bootstrap-admin <login> [display name]  (creates the FIRST identity administrator; refuses if one exists)
 //   Hasm.Admin provision-company <company-id> (creates + migrates its separate database; safe to repeat/resume)
@@ -111,6 +113,7 @@ var validUsage = command switch
     "audit-verify" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream)
         && (args.Length == 2 || (args.Length == 4 && args[2] == "--checkpoint-dir" && !string.IsNullOrWhiteSpace(checkpointDirOverride = args[3]))),
     "audit-readiness" => args.Length == 1,
+    "postgres-preflight" => args.Length == 1 || (args.Length == 3 && args[1] == "--lang" && args[2] is "en" or "ar"),
     "audit-anchor" => AuditStream.TryParse(args.Length > 1 ? args[1] : null, out auditStream) && (args.Length == 2 || (args.Length == 3 && args[2] == "--establish-baseline")),
     "backup-company" => args.Length == 3 && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty && Path.IsPathFullyQualified(args[2]),
     "trial-restore-company" => args.Length >= 4 && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty && Path.IsPathFullyQualified(args[1]) && Path.IsPathFullyQualified(args[3])
@@ -137,7 +140,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin init-system-db | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file>] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file>] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 
@@ -156,6 +159,20 @@ if (command == "audit-keygen")
     }
     catch (AuditConfigurationException ex) { Console.Error.WriteLine(ex.Message); return BadConfig; }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine("The key could not be created (it may already exist; existing keys are never overwritten)."); return Failed; }
+}
+
+if (command == "postgres-preflight")
+{
+    // Phase 4.5 E3: READ-ONLY. Read-only sessions only; nothing is created or changed; no credential, host or database name is printed.
+    var arabic = args.Length == 3 && args[2] == "ar";
+    PreflightFacts facts;
+    try { facts = await PostgresPreflight.ProbeAsync(HasmDatabaseOptions.FromConfiguration(configuration)); }
+    catch (DatabaseConfigurationException) { facts = new PreflightFacts { ConfigurationProblems = ["invalid"] }; }
+    var checks = PostgresPreflight.Evaluate(facts, MigrationScript.LoadEmbedded());
+    foreach (var c in checks) Console.WriteLine($"[{PreflightMessages.StatusLabel(c.Status, arabic)}] {c.Id}: {PreflightMessages.For(c.Code, arabic)}");
+    var ready = PostgresPreflight.Passed(checks);
+    Console.WriteLine(ready ? (arabic ? "النتيجة: الخادم جاهز (لم يتم تغيير أي شيء)." : "Result: ready (nothing was changed).") : (arabic ? "النتيجة: غير جاهز (لم يتم تغيير أي شيء)." : "Result: NOT ready (nothing was changed)."));
+    return ready ? Ok : Failed;
 }
 
 if (command is "backup-status" or "backup-retention-preview")
