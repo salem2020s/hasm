@@ -2,6 +2,8 @@
 
 One-time audit of the existing UI with the mock-based Visual QA layer. Format: `docs/QA/FINDING-FORMAT.md`. Companion: `docs/QA/DESIGN-SYSTEM-AUDIT.md`.
 
+Reconciliation of the external Visual QA Audit 001 (F-101..F-123) against current `main`: `docs/QA/AUDIT-001-RECONCILIATION.md`.
+
 ## Run header
 * Tested commit SHA: `ca63a867fff5d4576169b925a8b00046ccc21a27` (origin/main at audit time; this branch only adds documentation).
 * Agent and model: Claude Sonnet 5.5 (subagent, Claude Code), 2026-12-02.
@@ -354,6 +356,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Owner-visible effect: Users who click New account may not notice that a form appeared below the fold.
 - Expected: Form visible after the action (dialog, panel, or scroll to form with focus).
 - Recommended correction: Scroll and focus the form on open, or use the shared Dialog (DESIGN-SYSTEM-AUDIT.md step 4).
+- Status: FIXED by UI remediation slice 8 (D-361; Audit 001 F-101): New/Edit account is an Editor View like the journal entry (own page header with Back, heading focused, window at the top, list state and scroll restored on return); the screen state is now named `editor`, asserted inside the first viewport (`e2e-qa/screens.spec.ts`, `uiRemediationSlice8.test.tsx`). Also fixes F-020 / Audit 001 F-114 (one shared name message, group `Account name`, aria-describedby on both inputs) and the residual of F-003 / Audit 001 F-107 (the parent combobox takes the full row, so the placeholder is not ellipsized; asserted by scrollWidth). The Arabic «حسابات التسوية» wording is untouched (separate reviewed slice).
 - Confidence: medium (scroll after click may happen outside the capture)
 
 ### F-018 Row action is a button in one list and a text link in another ("View" vs "Open")

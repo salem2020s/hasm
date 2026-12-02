@@ -169,7 +169,7 @@ describe("Information panel (W2-S2)", () => {
     expect(c.listFiscalYears).not.toHaveBeenCalled();
     expect(c.getJournalEntry).not.toHaveBeenCalled();
   });
-  it("chart: a status change made from the tree while the editor is open updates the panel (freshest listed copy)", async () => {
+  it("chart: the panel follows the account open in the editor view and clears when the editor returns to the list", async () => {
     const can = { create: false, update: true, activate: true, recode: false, restructure: false, configure: false };
     const inactive = { ...accountsResp, can, accounts: [parent, account({ isActive: false, revision: 2 })] };
     const listAccounts = vi.fn().mockResolvedValueOnce({ ...accountsResp, can }).mockResolvedValue(inactive);
@@ -180,9 +180,9 @@ describe("Information panel (W2-S2)", () => {
     const row = screen.getByTestId("account-1100");
     await userEvent.click(within(row).getByRole("button", { name: "تعديل" }));
     expect(await screen.findByTestId("info-status")).toHaveTextContent("نشط");
-    await userEvent.click(within(screen.getByTestId("account-1100")).getByRole("button", { name: "إيقاف" }));
-    await userEvent.click(await screen.findByRole("button", { name: "تأكيد" }));
-    await waitFor(() => expect(screen.getByTestId("info-status")).toHaveTextContent("موقوف"));
+    expect(screen.queryByTestId("account-1100")).toBeNull();   // Editor View: the list is not shown under the editor
+    await userEvent.click(screen.getByTestId("account-back"));
+    expect(await screen.findByTestId("info-empty")).toBeInTheDocument();
   });
 
   it("journal: leaving the entry back to the list clears the panel (no stale entry)", async () => {

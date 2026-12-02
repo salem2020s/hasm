@@ -30,7 +30,7 @@ Optional environment variables: `QA_CHROMIUM_PATH` (absolute path of an already 
 | `dashboard` | default |
 | `shell-view-menu` | menu-open (shell with navigation and the View menu) |
 | `chart-of-accounts` | default, long-text-many-rows (62 rows, long bilingual names; full-page capture), empty, loading, error (HTTP 500) |
-| `chart-of-accounts-new-account` | dialog, validation (empty form submitted) |
+| `chart-of-accounts-new-account` | editor (the New account Editor View, heading focused and inside the first viewport; asserted), validation (empty form submitted; full-page capture; one shared name message asserted) |
 | `journal` | empty, long-text-many-rows (46 entries, long English and, in the Arabic locale, long Arabic descriptions; full-page capture) |
 | `journal-new-entry` | dialog, validation (amounts entered but no account chosen: the form lists "Choose an account for every line" and Save draft is disabled; a draft may itself be saved unbalanced, that is NOT what is shown) |
 | `trial-balance` | default (filters), with-data (4 synthetic rows and totals) |
