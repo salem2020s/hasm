@@ -2,7 +2,7 @@ import type { NumberingResponse, NumberingRule } from "@hasm/api-client";
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { toLatinDigits, useRunner } from "../ledgerCommon";
 import { useReportUnsaved } from "../unsaved";
 
@@ -83,7 +83,8 @@ export function NumberingPage() {
     catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "numbering.error.")); }
   }, [auth.api, auth.handleError]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!data && !loadError);
+  if (loadError) return <ErrorState title={t("numbering.title")} message={loadError} {...retry} />;
   if (!data) return <Loading />;
   return (
     <>

@@ -2,7 +2,7 @@ import { ApiError, type InventoryAccountingAccountRef, type InventoryAccountingR
 import { Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, useLoadRetry } from "../components";
 import { useReportUnsaved } from "../unsaved";
 import { blankToNull, groupTree, invName } from "./inventoryCommon";
 
@@ -36,7 +36,7 @@ export function InventoryAccountingPage() {
   const load = useCallback(async () => {
     try {
       const d = await auth.api.getInventoryAccounting();
-      setData(d);
+      setData(d); setError(null);
       const f = toForm(d.configuration);
       setForm(f); setBase(snapshot(f)); setErrors({}); setConflict(false);
       setVersions((await auth.api.listInventoryAccountingVersions()).versions);
@@ -45,7 +45,8 @@ export function InventoryAccountingPage() {
   useEffect(() => { void load(); }, [load]);
   const dirty = snapshot(form) !== base;
   useReportUnsaved("inventory-accounting", dirty, t("invacc.section"));
-  if (!data) return error ? <Banner kind="error">{error}</Banner> : <Loading />;
+  const retry = useLoadRetry(load, !!data);
+  if (!data) return error ? <ErrorState title={t("invacc.title")} message={error} {...retry} /> : <Loading />;
 
   const canEdit = data.canConfigure;
   const byId = new Map(data.accounts.map((a) => [a.id, a]));

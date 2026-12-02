@@ -2,7 +2,7 @@ import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeade
 import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, useLoadRetry } from "../components";
 import { amountErrorKey, formatAmount, isPositiveAmount, parseAmount } from "../amountInput";
 import { addDecimal, localName, toLatinDigits, useRunner, OPEN_JOURNAL_KEY } from "../ledgerCommon";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
@@ -165,7 +165,8 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
 
   const step = (fn: (e: JournalEntry) => Promise<JournalEntry>, message: string) => entry && runner.run(async () => { const r = await fn(entry); apply(r); return r; }, message);
 
-  if (loadError) return <Banner kind="error" testId="jrn-load-error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, (!id || !!entry) && !loadError);
+  if (loadError) return <ErrorState title={t("jrn.entry")} message={loadError} testId="jrn-load-error" {...retry} />;
   if (id && !entry) return <Loading />;
   const h = entry?.entry;
   // A role-bound stage is decided (approved OR rejected) only by a holder of its role for everything the entry touches: company-wide, or for the entry's branch and every line branch. A cost-center assignment of
@@ -361,7 +362,8 @@ export function JournalPage() {
     })();
   }, [auth.api]);
 
-  if (loadError) return <Banner kind="error" testId="jrn-load-error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!list && !!lookups && !loadError);
+  if (loadError) return <ErrorState title={t("jrn.title")} message={loadError} testId="jrn-load-error" {...retry} />;
   if (!list || !lookups) return <Loading />;
 
   if (screen.kind === "entry") {

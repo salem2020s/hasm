@@ -127,3 +127,8 @@ jobs:
         with:
           node-version: 24
       - run: node --test tools/verify/tests/*.test.js
+      # Visual/Localization QA static check (owner decision D-336 section 7, D-337)
+      - run: node tools/verify/check-qa.js
+      # session-rotation regression tests (throwaway local repos only; no network or credentials)
+      - run: python3 -m unittest discover -s scripts/session/tests -p 'test_*.py'
+      - run: bash scripts/session/tests/test_lock_deadlines.sh
