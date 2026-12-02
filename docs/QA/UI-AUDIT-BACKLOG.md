@@ -586,3 +586,9 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Severity: Low. Category: state / rtl-alignment. Pre-existing, found in the PR 378 review.
 - Observation: (a) FinancialStatements has no stale-response guard: a Show in flight while the user switches kind later renders the old kind's statement under the new tab. (b) `Journal.tsx` and `StockDocuments.tsx` filter summaries print `from .. to` without isolating each date (see F-006).
 - Recommended correction: (a) ignore a response whose kind no longer matches; (b) reuse `isolatedRange`. Not fixed in slice 3 (follow-ups of D-333).
+
+## Follow-ups from the review of PR 378 (UI slice 3)
+- **F-034 (Low)** Phones, trial balance: numeric account codes of 10 or more digits (12 digits at 360/390 px) wrap mid-number at the width cap. Recommended: accept (better than before) or widen the cap per breakpoint; owner-visible effect: none unless codes are that long.
+- **F-035 (Low)** Test gap: `e2e/mobile-reports.spec.ts` asserts a single line only for the four shortest codes; add a "fits its box" assertion and an 8-digit one-line case.
+- **F-036 (Low)** The busy Retry button (`aria-disabled`) has no visual cue; add a style for `[aria-disabled="true"]` on the shared button.
+- **F-037 (Low, pre-existing on main)** Phones, trial balance: the account name column shrinks to its narrowest width and names break mid-word ("Ass|ets"). Recommended: give the name column a min-inline-size and let the table scroll.
