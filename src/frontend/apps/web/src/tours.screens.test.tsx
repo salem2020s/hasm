@@ -230,7 +230,8 @@ describe("add-account walkthrough on the real screen", () => {
     expect(anchors()).toEqual(["account.new"]);
     await userEvent.click(screen.getByRole("button", { name: "حساب جديد" }));
     await screen.findByTestId("code-mode");
-    expect(anchors()).toEqual(["account.code", "account.currency-policy", "account.group", "account.name-ar", "account.name-en", "account.nature", "account.new", "account.parent", "account.save", "account.type"]);
+    // Editor View (UI slice 8): the editor replaces the list, so the list-only New anchor is gone while the form is open
+    expect(anchors()).toEqual(["account.code", "account.currency-policy", "account.group", "account.name-ar", "account.name-en", "account.nature", "account.parent", "account.save", "account.type"]);
   });
 
   it("walks the whole form tour in English without creating anything (A17)", async () => {
@@ -243,7 +244,7 @@ describe("add-account walkthrough on the real screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "English" }));
     await startTour("add-account");
     const seen = await titles();
-    expect(seen).toEqual(["New account", "Code", "Name (Arabic)", "Name (English)", "Parent account", "Type", "Normal balance", "Group or postable", "Currency policy", "Save account"]);
+    expect(seen).toEqual(["Code", "Name (Arabic)", "Name (English)", "Parent account", "Type", "Normal balance", "Group or postable", "Currency policy", "Save account"]);
     expect(client.createAccount).not.toHaveBeenCalled();
     expect(client.updateAccount).not.toHaveBeenCalled();
     expect(fetchSpy.mock.calls.filter(([, init]) => init?.method && init.method !== "GET")).toEqual([]);
@@ -267,10 +268,10 @@ describe("add-account walkthrough on the real screen", () => {
     expect(screen.getByTestId("tour-counter")).toHaveTextContent("Step 1 of 1");
     await userEvent.click(screen.getByRole("button", { name: "New account" }));
     await screen.findByTestId("code-mode");
-    await waitFor(() => expect(screen.getByTestId("tour-counter")).toHaveTextContent("Step 1 of 10"));
-    expect(screen.getByTestId("tour-popover").querySelector("h2")).toHaveTextContent("New account");
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(screen.getByTestId("tour-counter")).toHaveTextContent("Step 1 of 9"));
     expect(screen.getByTestId("tour-popover").querySelector("h2")).toHaveTextContent("Code");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByTestId("tour-popover").querySelector("h2")).toHaveTextContent("Name (Arabic)");
     await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getByTestId("help-menu-button"));
     expect(await screen.findByRole("menuitem", { name: /Restart walkthrough/ })).toBeInTheDocument();   // dismissed only now, by the user's Escape
