@@ -196,7 +196,7 @@ public class CommercialEventCarrierTests
         Assert.NotNull(dir);
         var sep = Path.DirectorySeparatorChar;
         var src = Directory.GetFiles(Path.Combine(dir!.FullName, "src", "backend"), "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.EndsWith("CommercialEventCarrier.cs", StringComparison.Ordinal) && !f.EndsWith("CommercialEffectJudge.cs", StringComparison.Ordinal) && !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}"));
+            .Where(f => !f.EndsWith("CommercialEventCarrier.cs", StringComparison.Ordinal) && Path.GetRelativePath(Path.Combine(dir.FullName, "src", "backend"), f).Replace('\\', '/') != "Hasm.Infrastructure/CommercialAccounting/CommercialEffectJudge.cs" && !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}"));
         Assert.DoesNotContain(src, f => File.ReadAllText(f).Contains("CommercialEventCarrier", StringComparison.Ordinal));
         var own = File.ReadAllText(Path.Combine(dir.FullName, "src", "backend", "Hasm.Infrastructure", "CommercialAccounting", "CommercialEventCarrier.cs"));
         Assert.DoesNotContain("System.IO", own); Assert.DoesNotContain("DateTime", own); Assert.DoesNotContain("Npgsql", own);

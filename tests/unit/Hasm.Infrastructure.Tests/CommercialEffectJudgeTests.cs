@@ -10,7 +10,7 @@ namespace Hasm.Infrastructure.Tests;
 /// </summary>
 public class CommercialEffectJudgeTests
 {
-    private const string Tim = "cogs_revenue_timing_unproven", Unr = "accounting_trigger_unresolved", Cfg = "accounting_configuration_missing", RM = "accounting_carrier_role_mode_unsupported", TX = "accounting_tax_carrier_unresolved", Inv = "accounting_carrier_input_invalid";
+    private const string Tim = "cogs_revenue_timing_unproven", Unr = "accounting_trigger_unresolved", Cfg = "accounting_configuration_missing", RM = "accounting_carrier_role_mode_unsupported", TX = "accounting_tax_carrier_unresolved", Dis = "accounting_delivery_revenue_disabled", Inv = "accounting_carrier_input_invalid";
     private static readonly Guid Cogs = Guid.Parse("00000000-0000-0000-0000-0000000000c1"), Other = Guid.Parse("00000000-0000-0000-0000-0000000000c2"), TaxA = Guid.Parse("00000000-0000-0000-0000-0000000000a1"), TaxB = Guid.Parse("00000000-0000-0000-0000-0000000000a2");
     private static readonly InventoryIssueCounterState Counter = new(true, Cogs);
     private static readonly TaxRecognitionSnapshot Untaxed = new(TaxRecognitionOperation.SalesOutput, true, [new(1, false, [])]);
@@ -26,11 +26,11 @@ public class CommercialEffectJudgeTests
         ["I/d/1/n"] = "OK", ["I/d/1/1"] = "OK", ["I/d/1/2"] = "OK",
         ["I/d/2/n"] = "PEND:" + Unr, ["I/d/2/1"] = "PEND:" + Unr, ["I/d/2/2"] = "PEND:" + Unr,
         ["I/s/1/n"] = "PEND:" + Cfg, ["I/s/1/1"] = "REF:" + Tim, ["I/s/1/2"] = "PEND:" + Unr,
-        ["I/s/2/n"] = "PEND:" + Cfg, ["I/s/2/1"] = "PEND:" + Unr, ["I/s/2/2"] = "OK",
+        ["I/s/2/n"] = "PEND:" + Cfg, ["I/s/2/1"] = "PEND:" + Unr, ["I/s/2/2"] = "PEND:" + Dis,
         ["D/d/1/n"] = "PEND:" + RM, ["D/d/1/1"] = "PEND:" + RM, ["D/d/1/2"] = "PEND:" + RM,
         ["D/d/2/n"] = "PEND:" + RM, ["D/d/2/1"] = "PEND:" + RM, ["D/d/2/2"] = "PEND:" + RM,
         ["D/s/1/n"] = "PEND:" + Cfg, ["D/s/1/1"] = "PEND:" + Unr, ["D/s/1/2"] = "PEND:" + Unr,
-        ["D/s/2/n"] = "PEND:" + Cfg, ["D/s/2/1"] = "PEND:" + Unr, ["D/s/2/2"] = "OK",
+        ["D/s/2/n"] = "PEND:" + Cfg, ["D/s/2/1"] = "PEND:" + Unr, ["D/s/2/2"] = "PEND:" + Dis,
     };
 
     [Fact]
@@ -64,8 +64,9 @@ public class CommercialEffectJudgeTests
         Assert.True(pending.IsPending); Assert.Equal(Unr, pending.Reason);
         // the SAME invoice type line: direct on trigger 1 is Ok, separate on the symmetric trigger-2 pair is Ok (revenue on the delivery, reconciliation only on the invoice)
         Assert.Equal(CarrierKind.ThisDocument, Run('I', 'd', 1, 2).Carrier!.Revenue.Kind);
-        Assert.Equal(CarrierKind.UnbilledReconciliation, Run('I', 's', 2, 2).Carrier!.Revenue.Kind);
-        Assert.Equal(CarrierKind.ThisDocument, Run('D', 's', 2, 2).Carrier!.Revenue.Kind);
+        // the symmetric trigger-2 pair resolves its carriers but is PENDING delivery-disabled (Q1/Q9/Q10 open): a resolved carrier is not permission to post
+        Assert.Equal(CarrierKind.UnbilledReconciliation, Run('I', 's', 2, 2).Carrier!.Revenue.Kind); Assert.Equal(Dis, Run('I', 's', 2, 2).Reason);
+        Assert.Equal(CarrierKind.ThisDocument, Run('D', 's', 2, 2).Carrier!.Revenue.Kind); Assert.Equal(Dis, Run('D', 's', 2, 2).Reason);
         // the delivery of an invoice-based pair is only pending (the paired invoice is the refused one)
         Assert.True(Run('D', 's', 1, 1).IsPending);
     }
@@ -99,19 +100,21 @@ public class CommercialEffectJudgeTests
     }
 
     [Fact]
-    public void Tax_triggers_are_refused_by_default_and_by_the_matrix_and_never_reach_ok()
+    public void Tax_matrix_codes_are_pending_not_refused_and_taxed_documents_never_reach_ok()
     {
-        // default confirmation: nothing confirmed. Revenue 1 + tax 1 and revenue 2 + tax 1/2 reach the confirmation check; revenue 1 + tax 2 is R2.
-        Assert.Equal("REF:tax_trigger_not_confirmed", Show(Run('I', 'd', 1, null, 1, snap: Standard((TaxA, "VAT")))));
-        Assert.Equal("REF:tax_trigger_requires_revenue_trigger", Show(Run('I', 'd', 1, null, 2, snap: Standard((TaxA, "VAT")))));
-        Assert.Equal("REF:tax_trigger_not_confirmed", Show(Run('D', 's', 2, 2, 1, snap: Standard((TaxA, "VAT")))));
-        Assert.Equal("REF:tax_trigger_not_confirmed", Show(Run('D', 's', 2, 2, 2, snap: Standard((TaxA, "VAT")))));
-        // tax trigger 0 with a taxed snapshot or no snapshot: refused (no approved policy)
-        Assert.Equal("REF:tax_scenario_unsupported", Show(Run('I', 'd', 1, null, 0, snap: Standard((TaxA, "VAT")))));
-        Assert.Equal("REF:tax_scenario_unsupported", Show(CommercialEffectJudge.Judge(new EffectJudgeInput(CarrierDocumentRole.Invoice, CarrierFlowMode.Direct, Line(1, 0), null, Counter, null))));
-        // a refusal beats a pending cell and the timing refusal comes before the tax judgments
-        Assert.Equal("REF:tax_trigger_not_confirmed", Show(Run('I', 'd', 2, null, 2, snap: Standard((TaxA, "VAT")))));   // unresolved revenue + unconfirmed tax: refused
+        // plan Q7 and S4d0 line 16: a taxed document stays PENDING with the matrix reason (never aborts the approval). Default confirmation: nothing confirmed.
+        Assert.Equal("PEND:tax_trigger_not_confirmed", Show(Run('I', 'd', 1, null, 1, snap: Standard((TaxA, "VAT")))));
+        Assert.Equal("PEND:tax_trigger_requires_revenue_trigger", Show(Run('I', 'd', 1, null, 2, snap: Standard((TaxA, "VAT")))));
+        // tax trigger 0 with a taxed snapshot or no snapshot: pending (no approved policy)
+        Assert.Equal("PEND:tax_scenario_unsupported", Show(Run('I', 'd', 1, null, 0, snap: Standard((TaxA, "VAT")))));
+        Assert.Equal("PEND:tax_scenario_unsupported", Show(CommercialEffectJudge.Judge(new EffectJudgeInput(CarrierDocumentRole.Invoice, CarrierFlowMode.Direct, Line(1, 0), null, Counter, null))));
+        // the carrier's unresolved revenue reason comes before the tax reasons
+        Assert.Equal("PEND:" + Unr, Show(Run('I', 'd', 2, null, 2, snap: Standard((TaxA, "VAT")))));
+        // delivery-based shapes: pending delivery-disabled first
+        Assert.Equal("PEND:" + Dis, Show(Run('D', 's', 2, 2, 1, snap: Standard((TaxA, "VAT")))));
+        // refusals still come first: timing, then COGS equality
         Assert.Equal("REF:" + Tim, Show(Run('I', 's', 1, 1, 1, snap: Standard((TaxA, "VAT")))));
+        Assert.Equal("REF:cogs_clearing_not_supported", Show(Run('I', 'd', 1, null, 1, Cogs, new InventoryIssueCounterState(true, Other), Standard((TaxA, "VAT")))));
     }
 
     [Fact]
@@ -119,18 +122,38 @@ public class CommercialEffectJudgeTests
     {
         var both = new TaxTriggerConfirmation(true, true);
         Assert.Equal("PEND:" + TX, Show(Run('I', 'd', 1, null, 1, snap: Standard((TaxA, "VAT")), conf: both)));
-        Assert.Equal("PEND:" + TX, Show(Run('D', 's', 2, 2, 2, snap: Standard((TaxA, "VAT")), conf: both)));
-        // confirmation of the other trigger only is not permission
-        Assert.Equal("REF:tax_trigger_not_confirmed", Show(Run('I', 'd', 1, null, 1, snap: Standard((TaxA, "VAT")), conf: new TaxTriggerConfirmation(false, true))));
-        // document-level matrix refusals under a confirmed trigger
-        Assert.Equal("REF:tax_multiple_codes_unsupported", Show(Run('I', 'd', 1, null, 1, snap: Standard((TaxA, "VAT"), (TaxB, "LUX")), conf: both)));
+        Assert.Equal("PEND:tax_trigger_not_confirmed", Show(Run('I', 'd', 1, null, 1, snap: Standard((TaxA, "VAT")), conf: new TaxTriggerConfirmation(false, true))));
+        Assert.Equal("PEND:tax_multiple_codes_unsupported", Show(Run('I', 'd', 1, null, 1, snap: Standard((TaxA, "VAT"), (TaxB, "LUX")), conf: both)));
         var compound = new TaxRecognitionSnapshot(TaxRecognitionOperation.SalesOutput, true, [new(1, false, [new(TaxA, "VAT", TaxTreatment.Standard, 10m, 5m, true)])]);
-        Assert.Equal("REF:tax_compound_unsupported", Show(Run('I', 'd', 1, null, 1, snap: compound, conf: both)));
+        Assert.Equal("PEND:tax_compound_unsupported", Show(Run('I', 'd', 1, null, 1, snap: compound, conf: both)));
         var foreign = new TaxRecognitionSnapshot(TaxRecognitionOperation.SalesOutput, false, [new(1, false, [])]);
-        Assert.Equal("REF:tax_scenario_unsupported", Show(Run('I', 'd', 1, null, 1, snap: foreign, conf: both)));
-        // asymmetric TAX triggers across a separate pair with tax 0 here: pending (carrier), not refused
+        Assert.Equal("PEND:tax_scenario_unsupported", Show(Run('I', 'd', 1, null, 1, snap: foreign, conf: both)));
+        // asymmetric TAX triggers across a separate pair (tax 0 here): the delivery-based shape is pending first
         var j = CommercialEffectJudge.Judge(new EffectJudgeInput(CarrierDocumentRole.Delivery, CarrierFlowMode.Separate, Line(2, 0), Line(2, 1), Counter, Untaxed));
-        Assert.Equal("PEND:" + TX, Show(j));
+        Assert.True(j.IsPending);
+    }
+
+    [Fact]
+    public void Every_refusal_code_has_an_arabic_and_an_english_ca_error_text()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var text = File.ReadAllText(Path.Combine(dir!.FullName, "src", "frontend", "apps", "web", "src", "messages.commercialaccounting.ts"));
+        var split = text.IndexOf("export const commercialAccountingEn", StringComparison.Ordinal);
+        Assert.True(split > 0);
+        var ar = text[..split]; var en = text[split..];
+        foreach (var code in CommercialEffectReasons.Refusals)
+        {
+            foreach (var part in new[] { ar, en })
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(part, $"\"ca\\.error\\.{code}\": \"([^\"]+)\"");
+                Assert.True(m.Success && m.Groups[1].Value.Length > 10, code);
+            }
+        }
+        // the tax codes the matrix can return as pending reasons also have texts for the wiring slices
+        foreach (var code in CommercialEffectReasons.Pendings.Where(c => c.StartsWith("tax_", StringComparison.Ordinal)))
+            Assert.True(ar.Contains($"\"ca.error.{code}\"") && en.Contains($"\"ca.error.{code}\""), code);
     }
 
     [Fact]
@@ -181,7 +204,8 @@ public class CommercialEffectJudgeTests
                         Assert.Equal(0, li!.TaxTrigger);                                   // a taxed type never reaches Ok before S4d-7
                         Assert.NotNull(s); Assert.True(s!.Lines.All(l => l.Components.Count == 0));
                         Assert.True(li.CogsAccountId is null || (ct.VersionExists && ct.IssueCounterAccountId == li.CogsAccountId));
-                        Assert.True(j.Carrier!.Revenue.Kind is CarrierKind.ThisDocument or CarrierKind.UnbilledReconciliation);
+                        Assert.Equal(CarrierDocumentRole.Invoice, role); Assert.Equal(CarrierFlowMode.Direct, mode);   // the only Ok shape: a direct-mode invoice on trigger 1
+                        Assert.Equal(CarrierKind.ThisDocument, j.Carrier!.Revenue.Kind); Assert.Equal(1, li.RevenueTrigger);
                         Assert.Equal(CarrierKind.NoEvent, j.Carrier.Tax.Kind);
                         break;
                     case EffectJudgmentKind.Pending: Assert.Contains(j.Reason!, CommercialEffectReasons.Pendings); seenPendings.Add(j.Reason!); break;
@@ -193,11 +217,13 @@ public class CommercialEffectJudgeTests
             }
         Assert.True(oks > 0); Assert.True(n > 10000);
         // completeness both ways: every listed code is reachable, none is outside the lists
-        Assert.True(seenPendings.SetEquals(CommercialEffectReasons.Pendings), string.Join(",", seenPendings));
-        Assert.True(seenRefusals.IsSubsetOf(CommercialEffectReasons.Refusals));
-        // the original-record refusal is only reachable for a return, which this judge never judges (isReturn is always false)
-        Assert.Equal(CommercialEffectReasons.Refusals.Where(r => r != "tax_original_recognition_missing").OrderBy(x => x), seenRefusals.OrderBy(x => x));
+        // every pending code is reachable except the return-only one (this judge never judges a return)
+        Assert.True(seenPendings.SetEquals(CommercialEffectReasons.Pendings.Where(c => c != "tax_original_recognition_missing")), string.Join(",", seenPendings));
+        Assert.True(seenRefusals.SetEquals(CommercialEffectReasons.Refusals), string.Join(",", seenRefusals));
+        Assert.True(seenPendings.IsSubsetOf(CommercialEffectReasons.Pendings));
         Assert.Equal(CommercialEffectReasons.Refusals.Count, CommercialEffectReasons.Refusals.Distinct().Count());
+        Assert.Equal(CommercialEffectReasons.Pendings.Count, CommercialEffectReasons.Pendings.Distinct().Count());
+        Assert.Empty(CommercialEffectReasons.Refusals.Intersect(CommercialEffectReasons.Pendings));
     }
 
     [Fact]
@@ -214,7 +240,13 @@ public class CommercialEffectJudgeTests
         Assert.Null(CommercialEffectJudge.EffectiveLine([V(1, b), V(2, a)], "delivery_note"));
         Assert.Null(CommercialEffectJudge.EffectiveLine([V(1, a), V(1, b)], "sales_invoice"));
         Assert.Null(CommercialEffectJudge.EffectiveLine([V(3, a), V(3, b)], "sales_invoice"));
+        Assert.Null(CommercialEffectJudge.EffectiveLine([V(1, a, a)], "sales_invoice"));   // two lines of one type in the highest version: ambiguous, no exception
     }
+
+    private static string Rel(string f) => Path.GetRelativePath(Root(), f).Replace('\\', '/');
+    private static string Root() { var d = new DirectoryInfo(AppContext.BaseDirectory); while (d is not null && !Directory.Exists(Path.Combine(d.FullName, "src", "backend"))) d = d.Parent; return Path.Combine(d!.FullName, "src", "backend"); }
+    private static bool IsJudge(string f) => Rel(f) == "Hasm.Infrastructure/CommercialAccounting/CommercialEffectJudge.cs";
+    private static bool IsService(string f) => Rel(f) == "Hasm.Infrastructure/CommercialAccounting/CommercialAccountingService.cs";
 
     [Fact]
     public void Timing_code_has_one_definition_and_the_judge_is_inert_pure_and_read_only()
@@ -234,16 +266,16 @@ public class CommercialEffectJudgeTests
         Assert.Equal("cogs_issue_counter_unknown", CommercialEffectReasons.CogsIssueCounterUnknown);
         Assert.Equal("cogs_clearing_not_supported", CommercialEffectReasons.CogsClearingNotSupported);
         // INERT: no production source other than the judge refers to it, except the S4a service, which uses only the shared equality
-        foreach (var f in all.Where(f => !f.EndsWith("CommercialEffectJudge.cs", StringComparison.Ordinal)))
+        foreach (var f in all.Where(f => !IsJudge(f)))
         {
             var text = File.ReadAllText(f);
             foreach (var sym in new[] { "CommercialEffectJudge.Judge(", "CommercialEffectJudge.EffectiveLine", "EffectJudgeInput", "EffectJudgment" })
                 Assert.False(text.Contains(sym, StringComparison.Ordinal), $"{f} refers to {sym}");
-            if (!f.EndsWith("CommercialAccountingService.cs", StringComparison.Ordinal)) Assert.DoesNotContain("CommercialEffectJudge", text);
+            if (!IsService(f)) Assert.DoesNotContain("CommercialEffectJudge", text);
         }
         var svc = File.ReadAllText(Path.Combine(dir.FullName, "src", "backend", "Hasm.Infrastructure", "CommercialAccounting", "CommercialAccountingService.cs"));
-        Assert.Equal(1, svc.Split("CommercialEffectJudge.JudgeCogsEquality(").Length - 1);
-        Assert.Equal(1, svc.Split("CommercialEffectJudge.").Length - 1);
+        Assert.Equal(1, svc.Split("CommercialEffectJudge").Length - 1);   // the identifier occurs exactly once in the service ...
+        Assert.Equal(1, svc.Split("CommercialEffectJudge.JudgeCogsEquality(").Length - 1);   // ... and that occurrence is the shared equality call
         Assert.Contains("CommercialEffectJudge.JudgeCogsEquality(", svc);
         // no approval or document service refers to the judge, the seam does not exist yet
         Assert.DoesNotContain(all, f => f.Contains("CommercialDocumentService", StringComparison.Ordinal) && File.ReadAllText(f).Contains("CommercialEffect", StringComparison.Ordinal));
