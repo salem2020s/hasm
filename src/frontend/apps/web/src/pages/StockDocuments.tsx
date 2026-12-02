@@ -1,13 +1,15 @@
 import {
   ApiError, type StockDocType, type StockDocument, type StockPosting, type StockDocumentCapabilities, type StockDocumentInput, type StockDocumentSummary, type StockItemRef, type StockWarehouseRef,
 } from "@hasm/api-client";
+import { multiplyDecimalText, sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
 import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
+import { useDisplayFormat } from "../useDisplayFormat";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
-import { blankToNull, invName } from "./inventoryCommon";
+import { blankToNull, invName, stockCost, stockQty } from "./inventoryCommon";
 import { NegativeExceptionPanel } from "./NegativeExceptionPanel";
 
 /**
@@ -20,14 +22,11 @@ const PAGE = 25;
 const TYPES: StockDocType[] = [1, 2, 3];
 /** The user's LOCAL calendar date (not the UTC date: near midnight the UTC date is another day and could pick the wrong fiscal period). */
 const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
-/** Amounts are shown with at least two decimals (exact, no floating point artefacts); the server enforces the scale of the base currency. */
-const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6, useGrouping: false });
 
 interface LineRow { key: number; item: StockItemRef | null; unitId: string; quantity: string; notes: string }
 interface Form { docType: StockDocType; source: string; target: string; date: string; reference: string; notes: string; lines: LineRow[] }
 let rowKey = 0;
 const snapshot = (f: Form) => JSON.stringify({ ...f, lines: f.lines.map((l) => [l.item?.id ?? "", l.unitId, l.quantity, l.notes]) });
-const trimNumber = (n: number) => String(Number(n.toFixed(10)));
 
 type Editor = { mode: "new"; docType: StockDocType } | { mode: "edit"; id: string };
 
@@ -160,6 +159,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   editor: Editor; caps: StockDocumentCapabilities; warehouses: StockWarehouseRef[]; onClose: () => void; onChanged: (m: string) => void; onSwitch: (id: string) => void;
 }) {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
   const auth = useAuth();
   const isNew = editor.mode === "new";
   const [doc, setDoc] = useState<StockDocument | null>(null);
@@ -270,7 +270,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
     setErrors({}); setError(null); setDialog("post");
   }
   const postLines = () => (isReceipt && doc ? doc.lines.map((l) => ({ lineNo: l.lineNo, amount: Number(amounts[l.lineNo]) })) : undefined);
-  const previewTotal = isReceipt && doc ? doc.lines.reduce((sum, l) => sum + (AMOUNT.test((amounts[l.lineNo] ?? "").trim()) ? Number(amounts[l.lineNo]) : 0), 0) : 0;
+  const previewTotal = isReceipt && doc ? sumDecimalText(doc.lines.map((l) => ((amounts[l.lineNo] ?? "").trim() && AMOUNT.test((amounts[l.lineNo] ?? "").trim()) ? (amounts[l.lineNo] ?? "").trim() : null))) : "0";
   const canPost = !!doc && status === 3 && !posting && allDoc(caps.post);
   const canReverse = !!doc && !!posting && !posting.reversal && allDoc(caps.reverse);
 
@@ -314,7 +314,8 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                 {form.lines.map((l, i) => {
                   const unit = unitOptions(l.item).find((u) => u.id === l.unitId);
                   const q = parsePositiveDecimal(l.quantity);
-                  const preview = unit && Number.isFinite(q) && q > 0 ? `${trimNumber(q * unit.factor)} ${unitOptions(l.item).find((u) => u.isBase)?.code ?? ""}` : "—";
+                  const baseQty = unit && Number.isFinite(q) && q > 0 ? multiplyDecimalText(q, unit.factor) : null;
+                  const preview = baseQty !== null ? `${stockQty(baseQty, format, unitOptions(l.item).find((u) => u.isBase)?.decimals)} ${unitOptions(l.item).find((u) => u.isBase)?.code ?? ""}` : "—";
                   return (
                     <tr key={l.key} data-testid={`line-${i}`}>
                       <td>{i + 1}</td>
@@ -332,7 +333,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                           {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
                         </Field>
                       </td>
-                      <td><bdi dir="ltr" data-testid={`base-${i}`}>{doc && !dirty && doc.lines[i] ? `${doc.lines[i]!.baseQuantity} ${doc.lines[i]!.baseUnitCode}` : preview}</bdi></td>
+                      <td><bdi dir="ltr" data-testid={`base-${i}`}>{doc && !dirty && doc.lines[i] ? `${stockQty(doc.lines[i]!.baseQuantity, format)} ${doc.lines[i]!.baseUnitCode}` : preview}</bdi></td>
                       <td><input aria-label={t("stock.line_notes")} value={l.notes} readOnly={!canEdit} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, notes: e.target.value } : r)) }))} /></td>
                       <td>{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("inv.item.remove")}</button>}</td>
                     </tr>
@@ -374,7 +375,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                       </tbody>
                     </table>
                   </div>
-                  <p data-testid="amount-total">{t("stock.posting.total_preview")}: <bdi dir="ltr">{money(Number(previewTotal.toFixed(6)))}</bdi></p>
+                  <p data-testid="amount-total">{t("stock.posting.total_preview")}: <bdi dir="ltr">{stockCost(previewTotal, format)}</bdi></p>
                 </div>
               ) : <p className="hint">{t("stock.posting.cost_computed")}</p>}
               {/* Phase 3.8B-3: the negative-stock exception of an approved, not executed issue document (shown only when a line exceeds the stock or approvals exist) */}
@@ -384,7 +385,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
             <div data-testid="posting-summary">
               <p><span className={`chip ${posting.accountingState === 3 || posting.accountingState === 2 ? "chip-ok" : posting.accountingState === 4 ? "chip-off" : ""}`} data-testid="accounting-state">{t(`stock.posting.state.${posting.accountingState}`)}</span></p>
               <dl className="details">
-                <dt>{t("stock.posting.total")}</dt><dd><bdi dir="ltr" data-testid="posting-total">{money(posting.totalValue)}</bdi></dd>
+                <dt>{t("stock.posting.total")}</dt><dd><bdi dir="ltr" data-testid="posting-total">{stockCost(posting.totalValue, format)}</bdi></dd>
                 <dt>{t("stock.posting.effective")}</dt><dd><bdi dir="ltr">{posting.effectiveDate}</bdi></dd>
                 <dt>{t("stock.posting.at")}</dt><dd><bdi dir="ltr">{posting.postedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd>
                 <dt>{t("stock.posting.journal")}</dt>
@@ -397,7 +398,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
                   <tbody>
                     {posting.lines.map((l) => {
                       const line = doc.lines.find((x) => x.lineNo === l.lineNo);
-                      return <tr key={l.lineNo}><td>{l.lineNo}</td><td><bdi dir="ltr">{line?.itemCode ?? l.itemId}</bdi></td><td><bdi dir="ltr">{l.baseQuantity}</bdi></td><td><bdi dir="ltr">{money(l.amount)}</bdi></td></tr>;
+                      return <tr key={l.lineNo}><td>{l.lineNo}</td><td><bdi dir="ltr">{line?.itemCode ?? l.itemId}</bdi></td><td><bdi dir="ltr">{stockQty(l.baseQuantity, format)}</bdi></td><td><bdi dir="ltr">{stockCost(l.amount, format)}</bdi></td></tr>;
                     })}
                   </tbody>
                 </table>

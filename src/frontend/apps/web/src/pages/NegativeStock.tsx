@@ -2,17 +2,16 @@ import { ApiError, type NegativeCloseReport, type NegativeItemFlag, type Negativ
 import { Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
+import { useDisplayFormat } from "../useDisplayFormat";
 import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
 import { useReportUnsaved } from "../unsaved";
-import { blankToNull, invName } from "./inventoryCommon";
+import { blankToNull, invName, stockCost, stockQty } from "./inventoryCommon";
 
 /**
  * The negative-stock exception (Phase 3.8B-3): ONE shared screen for Web and Desktop. Tabs by business meaning: the versioned company ENABLEMENT (off by default, optional second approver), the ELIGIBLE items (moving
  * average, untracked), the OBLIGATIONS (open or all, with their settlements) and the CLOSE REPORT of a period end (what blocks the Final Close and the reconciliation of the obligation and variance accounts). Every
  * rule is enforced by the server; this screen only shows and submits. The exception itself is approved on the issue document (stock documents screen).
  */
-const num = (n: number | null | undefined) => (n === null || n === undefined ? "—" : String(Number(n.toFixed(10))));
-const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6, useGrouping: false });
 const monthEnd = () => { const d = new Date(); const e = new Date(d.getFullYear(), d.getMonth() + 1, 0); const p = (n: number) => String(n).padStart(2, "0"); return `${e.getFullYear()}-${p(e.getMonth() + 1)}-${p(e.getDate())}`; };
 
 export function NegativeStockPage() {
@@ -144,6 +143,7 @@ function ItemsTab() {
 
 function ObligationRows({ obligations }: { obligations: NegativeObligation[] }) {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
   return (
     <div className="table-wrap">
       <table className="data-table" data-testid="neg-obligations">
@@ -156,15 +156,15 @@ function ObligationRows({ obligations }: { obligations: NegativeObligation[] }) 
               <td><bdi dir="ltr">{o.documentNumber ?? "—"}</bdi> / {o.lineNo}</td>
               <td><bdi dir="ltr">{o.itemCode}</bdi> <bdi>{invName({ nameAr: o.itemNameAr, nameEn: o.itemNameEn, code: o.itemCode }, locale)}</bdi></td>
               <td><bdi dir="ltr">{o.effectiveDate}</bdi></td>
-              <td><bdi dir="ltr">{num(o.originalQuantity)}</bdi></td><td><bdi dir="ltr">{money(o.provisionalTotal)}</bdi></td>
-              <td><bdi dir="ltr" data-testid="neg-open-qty">{num(o.openQuantity)}</bdi></td><td><bdi dir="ltr">{money(o.openProvisional)}</bdi></td>
+              <td><bdi dir="ltr">{stockQty(o.originalQuantity, format)}</bdi></td><td><bdi dir="ltr">{stockCost(o.provisionalTotal, format)}</bdi></td>
+              <td><bdi dir="ltr" data-testid="neg-open-qty">{stockQty(o.openQuantity, format)}</bdi></td><td><bdi dir="ltr">{stockCost(o.openProvisional, format)}</bdi></td>
               <td title={o.justification ?? undefined}>{t(`neg.source.${o.source}`)}</td><td>{o.ageDays}</td>
               <td><span className={`chip ${o.status === 2 ? "chip-ok" : o.status === 1 ? "chip-off" : ""}`}>{t(`neg.status.${o.status}`)}</span></td>
               <td>
                 {o.settlements.length === 0 ? (o.status === 1 ? <span className="hint">{t("neg.resolve")}</span> : "—") : (
                   <ul className="plain">
                     {o.settlements.map((s) => (
-                      <li key={s.id}><bdi dir="ltr">{s.receiptNumber ?? "—"} {s.effectiveDate}: {num(s.matchedQuantity)} × {money(s.provisionalAmount)} → {money(s.actualAmount)} ({t("neg.difference")} {money(s.difference)})</bdi>{s.reversed ? ` — ${t("neg.reversed")}` : ""}</li>
+                      <li key={s.id}><bdi dir="ltr">{s.receiptNumber ?? "—"} {s.effectiveDate}: {stockQty(s.matchedQuantity, format)} × {stockCost(s.provisionalAmount, format)} → {stockCost(s.actualAmount, format)} ({t("neg.difference")} {stockCost(s.difference, format)})</bdi>{s.reversed ? ` — ${t("neg.reversed")}` : ""}</li>
                     ))}
                   </ul>
                 )}
@@ -211,6 +211,7 @@ function ObligationsTab() {
 
 function CloseTab() {
   const { t } = useI18n();
+  const { format } = useDisplayFormat();
   const auth = useAuth();
   const [end, setEnd] = useState(monthEnd());
   const [report, setReport] = useState<NegativeCloseReport | null>(null);
@@ -238,10 +239,10 @@ function CloseTab() {
           <p><span className={`chip ${report.blocksFinalClose ? "chip-off" : "chip-ok"}`} data-testid="neg-blocks">{report.blocksFinalClose ? t("neg.blocks_final") : t("neg.final_ok")}</span>{" "}
             <span className={`chip ${report.reconciled ? "chip-ok" : "chip-off"}`} data-testid="neg-reconciled">{report.reconciled ? t("neg.reconciled") : t("neg.not_reconciled")}</span></p>
           <dl className="summary">
-            <dt>{t("neg.expected_o")}</dt><dd><bdi dir="ltr" data-testid="neg-expected">{money(report.expectedObligationBalance)}</bdi></dd>
-            <dt>{t("neg.ledger_o")}</dt><dd><bdi dir="ltr" data-testid="neg-ledger">{money(report.ledgerObligationBalance)}</bdi></dd>
-            <dt>{t("neg.differences")}</dt><dd><bdi dir="ltr">{money(report.settlementDifferences)}</bdi></dd>
-            <dt>{t("neg.ledger_v")}</dt><dd><bdi dir="ltr">{money(report.ledgerVariance)}</bdi></dd>
+            <dt>{t("neg.expected_o")}</dt><dd><bdi dir="ltr" data-testid="neg-expected">{stockCost(report.expectedObligationBalance, format)}</bdi></dd>
+            <dt>{t("neg.ledger_o")}</dt><dd><bdi dir="ltr" data-testid="neg-ledger">{stockCost(report.ledgerObligationBalance, format)}</bdi></dd>
+            <dt>{t("neg.differences")}</dt><dd><bdi dir="ltr">{stockCost(report.settlementDifferences, format)}</bdi></dd>
+            <dt>{t("neg.ledger_v")}</dt><dd><bdi dir="ltr">{stockCost(report.ledgerVariance, format)}</bdi></dd>
             <dt>{t("neg.failed_journals")}</dt><dd>{report.failedSettlementJournals}</dd>
           </dl>
           <ObligationRows obligations={report.open} />

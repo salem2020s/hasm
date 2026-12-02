@@ -194,6 +194,36 @@ export function formatCountText(value: DecimalInput, f: Numerals): string {
   return formatDecimalText(t, f, { minDecimals: 0, trimZeros: true });
 }
 
+/** Splits a plain decimal text into a scaled BigInt and its scale (exact; null for anything that is not a plain decimal). */
+function scaled(text: string | null): { n: bigint; scale: number } | null {
+  const m = /^(-)?(\d+)(?:\.(\d+))?$/.exec((text ?? "").trim());
+  if (!m) return null;
+  const frac = m[3] ?? "";
+  const n = BigInt(m[2]! + frac);
+  return { n: m[1] ? -n : n, scale: frac.length };
+}
+
+function scaledText(n: bigint, scale: number): string {
+  const neg = n < 0n;
+  const digits = (neg ? -n : n).toString().padStart(scale + 1, "0");
+  const int = digits.slice(0, digits.length - scale);
+  const frac = digits.slice(digits.length - scale).replace(/0+$/, "");
+  return (neg ? "-" : "") + int + (frac ? "." + frac : "");
+}
+
+/** Exact product of two decimals as plain decimal text (BigInt, no floating point; display previews only, the server computes the stored value). Null when an input is not a plain decimal. */
+export function multiplyDecimalText(a: DecimalInput, b: DecimalInput): string | null {
+  const x = scaled(decimalString(a)), y = scaled(decimalString(b));
+  return x && y ? scaledText(x.n * y.n, x.scale + y.scale) : null;
+}
+
+/** Exact sum of decimals as plain decimal text (BigInt); entries that are not plain decimals are ignored. */
+export function sumDecimalText(values: readonly DecimalInput[]): string {
+  const parts = values.map((v) => scaled(decimalString(v))).filter((p): p is { n: bigint; scale: number } => p !== null);
+  const scale = parts.reduce((m, p) => Math.max(m, p.scale), 0);
+  return scaledText(parts.reduce((sum, p) => sum + p.n * 10n ** BigInt(scale - p.scale), 0n), scale);
+}
+
 /** Date-only text (yyyy-MM-dd) in the company date format. No time zone is applied: a calendar date never shifts. Other text is returned unchanged. */
 export function formatDateOnly(ymd: string, f: DisplayFormat): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd);

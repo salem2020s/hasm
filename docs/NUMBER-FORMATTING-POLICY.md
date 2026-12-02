@@ -45,9 +45,9 @@ Common rules:
 | done (slice 1) | `infoPanel/InfoPanel.tsx` typed and server totals | `formatAmount minFraction 4` | Money |
 | done (slice 1) | `pages/LedgerReports.tsx` trial balance, general ledger / account statement | already `AmountCell` + `isoMinorUnits`; rate column raw | Money (unchanged), Exchange rate (`formatRateText`) |
 | done earlier | `pages/FinancialStatements.tsx`, `reportComponents.tsx` | `formatAmountText` | Money |
-| 2 | `pages/StockDocuments.tsx:24,30,377` (`money`, `trimNumber`, total preview) | `toLocaleString 2-6 digits, no grouping`, float `toFixed(10)` | Money / Unit cost / Quantity |
-| 2 | `pages/NegativeStock.tsx:14-15`, `NegativeExceptionPanel.tsx:14`, `StockAdjustmentPanel.tsx:14`, `StockBalances.tsx:17`, `Stocktakes.tsx:22,24`, `widgets/LowStockWidget.tsx:10` | `String(Number(n.toFixed(10)))` | Quantity (unit decimals), Unit cost |
-| 2 | `pages/CommercialDocuments.tsx:21` | `toLocaleString 2-6 digits` | Money by policy `moneyDecimals` (Q-2, Q-2a), Unit cost by `priceDecimals` |
+| done (slice 2, D-343) | `pages/StockDocuments.tsx:24,30,377` (`money`, `trimNumber`, total preview) | `toLocaleString 2-6 digits, no grouping`, float `toFixed(10)` | Money / Unit cost / Quantity |
+| done (slice 2, D-343) | `pages/NegativeStock.tsx:14-15`, `NegativeExceptionPanel.tsx:14`, `StockAdjustmentPanel.tsx:14`, `StockBalances.tsx:17`, `Stocktakes.tsx:22,24`, `widgets/LowStockWidget.tsx:10` | `String(Number(n.toFixed(10)))` | Quantity (unit decimals), Unit cost |
+| blocked (Q-2a) | `pages/CommercialDocuments.tsx:21` | `toLocaleString 2-6 digits` | Money by policy `moneyDecimals` (Q-2, Q-2a), Unit cost by `priceDecimals` |
 | 3 | `pages/cashDocs.tsx:22` (`showMoney`), `pages/Home.tsx:72`, `previews/*` | `formatMoney`/`formatNumber` with JS numbers | Money / Count (string input) |
 | 3 | tax amounts: tax policy `moneyDecimals`; `pages/Taxes.tsx:76`, tax rate and discount tables, `pages/Pricing.tsx`, `pages/ExchangeRates.tsx` rate columns | raw numbers/strings | Percentage, Exchange rate, Unit cost |
 | 3 | `pages/AttachmentsPanel.tsx:21` | file size `toFixed(1)` | Count/size helper (not a monetary class) |
