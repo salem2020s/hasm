@@ -5,7 +5,7 @@ import { Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
-import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
+import { Banner, Card, ConfirmDialog, ErrorState, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { blankToNull, invName, stockQty } from "./inventoryCommon";
 import { whName } from "./StockDocuments";
@@ -132,7 +132,7 @@ export function StocktakesPage() {
                   <td><bdi dir="ltr">{d.number ?? t("stk.unnumbered")}</bdi></td><td><bdi dir="ltr">{d.countDate}</bdi></td><td><bdi>{whName(whById.get(d.warehouseId), locale)}</bdi></td><td><bdi>{d.reference ?? ""}</bdi></td>
                   <td className="num">{t("stk.counted_of", { counted: String(d.countedLines), total: String(d.lineCount) })}</td><td className="num">{d.varianceLines}</td>
                   <td><span className={`chip ${d.status === 3 ? "chip-ok" : d.status >= 4 ? "chip-off" : ""}`}>{t(`stk.status.${d.status}`)}</span></td>
-                  <td><button type="button" onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("inv.view")}</button></td>
+                  <td><RowAction onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("inv.view")}</RowAction></td>
                 </tr>
               ))}
             </tbody>

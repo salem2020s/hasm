@@ -195,6 +195,25 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await go(page, "#/company/branches"); await go(page, "#/company/accounts");
       await expect(page.getByRole("alert").first()).toBeVisible();
       await shot("chart-of-accounts", "error");
+      // the error state while Retry runs (F-036: the busy button looks unavailable): the retry request is held, then answered 500 again
+      let releaseRetry!: () => void;
+      const retryGate = new Promise<void>((r) => { releaseRetry = r; });
+      await page.unroute(`${API}/api/v1/company/accounts`);
+      await page.route(`${API}/api/v1/company/accounts`, async (route) => { await retryGate; await route.fulfill({ status: 500, contentType: "application/json", headers: { "access-control-allow-origin": "http://127.0.0.1:4173", "access-control-allow-credentials": "true" }, body: JSON.stringify({ error: "internal_error" }) }); });
+      await page.getByTestId("error-retry").click();
+      await expect(page.getByTestId("error-retry")).toHaveAttribute("aria-busy", "true");
+      await shot("chart-of-accounts", "error-retrying", { busy: true });
+      releaseRetry();
+      // journal list while its first load is pending (F-014: the page header stays above the spinner)
+      await page.unroute(`${API}/api/v1/company/accounts`);
+      let releaseJournal!: () => void;
+      const journalGate = new Promise<void>((r) => { releaseJournal = r; });
+      await page.route(`${API}/api/v1/company/journal`, async (route) => { await journalGate; await route.fallback(); });
+      await go(page, "#/accounting/journal");
+      await expect(page.getByRole("heading", { level: 1, name: t("jrn.title") })).toBeVisible();
+      await expect(page.getByRole("status").filter({ hasText: t("loading") })).toBeVisible();
+      await shot("journal", "loading", { busy: true });
+      releaseJournal();
     });
   });
 }

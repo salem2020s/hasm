@@ -3,7 +3,7 @@ import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI1
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { useAuth } from "../auth";
 import { navigate } from "../router";
-import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { useInfoPublisher } from "../infoPanel/infoStore";
 import { ACCOUNTS_PAGE, type AccountInfo } from "../infoPanel/providers";
@@ -130,7 +130,7 @@ export function ChartOfAccountsPage() {
   }, [highlightId]);
 
   if (loadError) return <ErrorState title={t("accounts.title")} message={loadError} testId="accounts-load-error" busy={retrying} attempt={attempt} onRetry={() => { retried.current = true; setRetrying(true); void load().finally(() => { setRetrying(false); setAttempt((n) => n + 1); }); }} />;
-  if (!data) return <Loading />;
+  if (!data) return <Loading title={t("accounts.title")} />;
 
   const can = data.can;
   const anyAction = can.create || can.update || can.activate || can.recode || can.restructure || can.configure;
@@ -186,7 +186,7 @@ export function ChartOfAccountsPage() {
           <td><span className={`chip ${a.isActive ? "chip-ok" : "chip-off"}`}>{a.isActive ? t("accounts.active") : t("accounts.inactive")}</span></td>
           <td>
             <span className="row-actions">
-              <button type="button" disabled={busy} onClick={() => openEditor({ mode: "edit", account: a })}>{canUpdate ? t("accounts.edit") : t("accounts.view")}</button>
+              <RowAction disabled={busy} onClick={() => openEditor({ mode: "edit", account: a })}>{canUpdate ? t("accounts.edit") : t("accounts.view")}</RowAction>
               {can.create && a.isGroup && a.isActive && <button type="button" disabled={busy} onClick={() => openEditor({ mode: "new", parentId: a.id })}>{t("accounts.add_child")}</button>}
               {can.activate && a.isActive && <button type="button" disabled={busy} onClick={() => setDialog({ kind: "deactivate", account: a })}>{t("accounts.deactivate")}</button>}
               {can.activate && !a.isActive && <button type="button" disabled={busy} onClick={() => setDialog({ kind: "activate", account: a })}>{t("accounts.activate")}</button>}
@@ -233,7 +233,6 @@ export function ChartOfAccountsPage() {
           <button type="button" onClick={() => setExpanded(new Set(accounts.filter((a) => a.hasChildren).map((a) => a.id)))}>{t("accounts.expand_all")}</button>
           <button type="button" onClick={() => setExpanded(new Set())}>{t("accounts.collapse_all")}</button>
         </>}>
-        <div className="toolbar">
           <Field id="a-search" label={t("accounts.search")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />}
           </Field>
@@ -254,7 +253,6 @@ export function ChartOfAccountsPage() {
               </select>
             )}
           </Field>
-        </div>
         </CollapsibleFilters>
         <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(COA_COLUMN_LABEL[k] ?? k)} testId="coa-columns" /></div>
         <div className="table-wrap">

@@ -2,7 +2,7 @@ import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeade
 import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef, type ComboboxOption } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, useLoadRetry } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { isolatedRange } from "../reportComponents";
 import { amountErrorKey, formatAmount, isPositiveAmount, parseAmount } from "../amountInput";
 import { addDecimal, localName, toLatinDigits, useRunner, OPEN_JOURNAL_KEY } from "../ledgerCommon";
@@ -172,7 +172,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
 
   const retry = useLoadRetry(load, (!id || !!entry) && !loadError);
   if (loadError) return <ErrorState title={t("jrn.entry")} message={loadError} testId="jrn-load-error" {...retry} />;
-  if (id && !entry) return <Loading />;
+  if (id && !entry) return <Loading title={t("jrn.entry")} />;
   const h = entry?.entry;
   // A role-bound stage is decided (approved OR rejected) only by a holder of its role for everything the entry touches: company-wide, or for the entry's branch and every line branch. A cost-center assignment of
   // the role may also cover the entry; only the server can tell (tree and allocations), so the buttons stay when one exists. The server decides in every case.
@@ -370,7 +370,7 @@ export function JournalPage() {
 
   const retry = useLoadRetry(load, !!list && !!lookups && !loadError);
   if (loadError) return <ErrorState title={t("jrn.title")} message={loadError} testId="jrn-load-error" {...retry} />;
-  if (!list || !lookups) return <Loading />;
+  if (!list || !lookups) return <Loading title={t("jrn.title")} />;
 
   if (screen.kind === "entry") {
     return <EntryScreen key={`${screen.id}-${screen.adjustsId}`} id={screen.id} adjustsId={screen.adjustsId} lookups={lookups} can={list.can}
@@ -407,7 +407,7 @@ export function JournalPage() {
                   <td className="nowrap jrn-col-number">{h.number ? <bdi dir="ltr">{h.number}</bdi> : <><span aria-hidden="true" className="jrn-dash">—</span><span className="visually-hidden">{t("jrn.no_number")}</span></>}</td>{cols.isVisible("date") && <td className="nowrap"><bdi dir="ltr">{h.entryDate}</bdi></td>}{cols.isVisible("description") && <td>{nameOf(h)}</td>}{cols.isVisible("type") && <td className="nowrap jrn-col-type">{t(`jrn.type_${h.type}`)}</td>}
                   <td><span className={`chip ${STATUS_CHIP[h.status]}`}>{t(`jrn.status.${h.status}`)}</span></td>
                   <td className="nowrap"><bdi dir="ltr">{formatMoneyText(h.baseTotal, format, { code: h.baseCurrency, minorUnits: lookups?.minorUnits[h.baseCurrency] })} {h.baseCurrency}</bdi></td>
-                  <td><button type="button" className="ghost" onClick={() => setScreen({ kind: "entry", id: h.id, adjustsId: null })}>{t("jrn.open")}</button></td>
+                  <td><RowAction onClick={() => setScreen({ kind: "entry", id: h.id, adjustsId: null })}>{t("jrn.open")}</RowAction></td>
                 </tr>
               ))}
             </tbody>

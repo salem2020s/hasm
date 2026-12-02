@@ -8,7 +8,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormE
 import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { isolatedRange } from "../reportComponents";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
+import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { blankToNull, invName, stockCost, stockQty } from "./inventoryCommon";
 import { NegativeExceptionPanel } from "./NegativeExceptionPanel";
@@ -107,7 +107,6 @@ export function StockDocumentsPage() {
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("stock.list")}>
         <CollapsibleFilters persistId="stock.documents" summary={filterSummary}>
-        <div className="toolbar">
           <Field id="sd-search" label={t("stock.search")} hint={t("stock.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}</Field>
           <Field id="sd-type" label={t("stock.type")}>
             {(aria) => <select {...aria} value={type} onChange={(e) => { setOffset(0); setType(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{TYPES.map((x) => <option key={x} value={x}>{t(`stock.type.${x}`)}</option>)}</select>}
@@ -120,7 +119,6 @@ export function StockDocumentsPage() {
           </Field>
           <Field id="sd-from" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => { setOffset(0); setFrom(e.target.value); }} dir="ltr" />}</Field>
           <Field id="sd-to" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => { setOffset(0); setTo(e.target.value); }} dir="ltr" />}</Field>
-        </div>
         </CollapsibleFilters>
         <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(DOC_COLUMN_LABEL[k] ?? k)} testId="stockdocs-columns" /></div>
         <div className="table-wrap">
@@ -134,7 +132,7 @@ export function StockDocumentsPage() {
                   <td><bdi dir="ltr">{d.number ?? t("stock.unnumbered")}</bdi></td><td>{t(`stock.type.${d.docType}`)}</td><td><bdi dir="ltr">{d.documentDate}</bdi></td>{cols.isVisible("warehouse") && <td><bdi>{where(d)}</bdi></td>}
                   {cols.isVisible("reference") && <td><bdi>{d.reference ?? ""}</bdi></td>}{cols.isVisible("lines") && <td className="num">{d.lineCount}</td>}
                   <td><span className={`chip ${d.status === 3 ? "chip-ok" : d.status >= 4 ? "chip-off" : ""}`}>{t(`stock.status.${d.status}`)}</span></td>
-                  <td><button type="button" onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("inv.view")}</button></td>
+                  <td><RowAction onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("inv.view")}</RowAction></td>
                 </tr>
               ))}
             </tbody>
