@@ -36,26 +36,26 @@ public sealed record CarrierResolution(CarrierOutcome Revenue, CarrierOutcome Ta
 /// <summary>Stable reason codes of the carrier resolver (data, not error codes; INERT: no user sees them yet, so AR/EN texts join the ca.error.* parity set in the wiring slice).</summary>
 public static class CommercialEventCarrierReasons
 {
-    /// <summary>Existing S4b code: the pair is asymmetric, or no carrier exists (for example invoice-based document in direct mode with delivery-based revenue).</summary>
+    /// <summary>Existing S4b code: pending, blocks close. The pair is asymmetric, or no carrier exists (for example an invoice in direct mode with delivery-based revenue; a delivery whose paired invoice would carry timing-unproven revenue).</summary>
     public const string TriggerUnresolved = CommercialAccountingPendingReasons.TriggerUnresolved;
-    /// <summary>Existing S4b code: this type or the paired type has no line.</summary>
+    /// <summary>Existing S4b code: pending. This type has no line, or the paired type has no line in separate mode.</summary>
     public const string ConfigurationMissing = CommercialAccountingPendingReasons.ConfigurationMissing;
-    /// <summary>Existing S4a code: invoice-based revenue on a separate-mode pair (issue and revenue may fall in different periods, D-322 conflict).</summary>
+    /// <summary>Named in the design documents only (no definition in src yet; S4d-3 must re-point this to the single definition). Unlike the others it means REFUSED, not pending: it aborts the approval of a document, the plan's invoice-based separate-mode pair (1,1) until S4d3-3/-5.</summary>
     public const string CogsRevenueTimingUnproven = "cogs_revenue_timing_unproven";
     /// <summary>A role and mode combination the design does not define (a delivery in direct mode).</summary>
-    public const string RoleModeUnsupported = "carrier_role_mode_unsupported";
-    /// <summary>A tax trigger that differs from the revenue trigger, or from the paired type's tax trigger: not defined before S4d-7.</summary>
-    public const string TaxPairingUnsupported = "carrier_tax_pairing_unsupported";
+    public const string RoleModeUnsupported = "accounting_carrier_role_mode_unsupported";
+    /// <summary>Tax carrier not resolved before S4d-7: every tax trigger above 0 (the matrix judgment, R1/R2, stays with the tax-recognition matrix); also a paired type with a different tax trigger in separate mode. Neutral: not an accounting rule.</summary>
+    public const string TaxCarrierUnresolved = "accounting_tax_carrier_unresolved";
     /// <summary>Any input outside the closed sets (unknown role, mode or trigger).</summary>
-    public const string InputInvalid = "carrier_input_invalid";
+    public const string InputInvalid = "accounting_carrier_input_invalid";
 }
 
 /// <summary>
-/// The event-carrier (pairing) resolver (Phase 3.13 S4d-1; REVISED table of docs/PHASE-3.13-S4D-IMPLEMENTATION-PLAN.md section 4): a PURE function (no I/O, no clock, no state).
+/// The event-carrier (pairing) resolver (Phase 3.13 S4d-1; final table of docs/PHASE-3.13-S4D-IMPLEMENTATION-PLAN.md section 4): a PURE function (no I/O, no clock, no state).
 /// Inputs are per TYPE: this document's type line and the paired type's line (invoice type for a delivery, delivery type for an invoice; null when absent). INERT: nothing calls it. FAIL CLOSED: anything not explicitly listed is Unresolved with a stable reason.
-/// Revenue (separate): the pair is symmetric only when both lines declare the same trigger; (2,2): the delivery carries revenue and the invoice only the unbilled reconciliation; (1,1): refused (timing unproven); any asymmetric pair: unresolved (double revenue risk, D-322).
-/// Direct: only the invoice exists; trigger 1 carries, trigger 2 is unresolved, a delivery in direct mode is undefined; a paired delivery line declaring trigger 2 makes it asymmetric (unresolved).
-/// Tax: trigger 0 (with a paired tax of 0) has no event; a tax trigger equal to the revenue trigger follows the revenue outcome; a different one, or a paired type whose tax trigger differs (separate), is refused.
+/// Revenue, separate: the pair is symmetric only when both lines declare the same trigger; (2,2): the delivery carries revenue and the invoice only the unbilled reconciliation; invoice (1,1): refused (timing unproven); delivery (1,1): unresolved; any asymmetric pair: unresolved (double revenue risk, D-322).
+/// Revenue, direct: only the invoice exists, so the paired line is ignored (a both-mode company may hold invoice trigger 1 beside delivery trigger 2): trigger 1 carries, trigger 2 is unresolved; a delivery in direct mode is undefined.
+/// Tax: trigger 0 has no event (separate mode: only if the paired type also has 0); every tax trigger above 0 is Unresolved (S4d-7); tax never changes the carrier of revenue (the tax-recognition matrix judges R1/R2 elsewhere).
 /// </summary>
 public static class CommercialEventCarrier
 {
@@ -67,10 +67,9 @@ public static class CommercialEventCarrier
 
         var revenue = ResolveRevenue(role, mode, thisLine.RevenueTrigger, pairedLine?.RevenueTrigger);
         var asymmetricTax = mode == CarrierFlowMode.Separate && pairedLine is not null && pairedLine.TaxTrigger != thisLine.TaxTrigger;
-        var tax = asymmetricTax ? CarrierOutcome.Refuse(CommercialEventCarrierReasons.TaxPairingUnsupported)
-            : thisLine.TaxTrigger == RecognitionTriggers.NoTaxRecognition ? CarrierOutcome.Of(CarrierKind.NoEvent)
-            : thisLine.TaxTrigger == thisLine.RevenueTrigger ? revenue
-            : CarrierOutcome.Refuse(CommercialEventCarrierReasons.TaxPairingUnsupported);
+        var tax = asymmetricTax || thisLine.TaxTrigger != RecognitionTriggers.NoTaxRecognition
+            ? CarrierOutcome.Refuse(CommercialEventCarrierReasons.TaxCarrierUnresolved)
+            : CarrierOutcome.Of(CarrierKind.NoEvent);
         return new CarrierResolution(revenue, tax);
     }
 
@@ -81,16 +80,15 @@ public static class CommercialEventCarrier
 
     private static CarrierOutcome ResolveRevenue(CarrierDocumentRole role, CarrierFlowMode mode, int t, int? pair)
     {
-        const int Inv = RecognitionTriggers.InvoiceApproval, Del = RecognitionTriggers.DeliveryApproval;
+        const int Inv = RecognitionTriggers.InvoiceApproval;
         if (mode == CarrierFlowMode.Direct)
         {
             if (role != CarrierDocumentRole.Invoice) return CarrierOutcome.Refuse(CommercialEventCarrierReasons.RoleModeUnsupported);
-            if (t == Inv && pair != Del) return CarrierOutcome.Of(CarrierKind.ThisDocument);
-            return CarrierOutcome.Refuse(CommercialEventCarrierReasons.TriggerUnresolved);
+            return t == Inv ? CarrierOutcome.Of(CarrierKind.ThisDocument) : CarrierOutcome.Refuse(CommercialEventCarrierReasons.TriggerUnresolved);
         }
         if (pair is null) return CarrierOutcome.Refuse(CommercialEventCarrierReasons.ConfigurationMissing);
         if (t != pair) return CarrierOutcome.Refuse(CommercialEventCarrierReasons.TriggerUnresolved);
-        if (t == Inv) return CarrierOutcome.Refuse(CommercialEventCarrierReasons.CogsRevenueTimingUnproven);
+        if (t == Inv) return role == CarrierDocumentRole.Invoice ? CarrierOutcome.Refuse(CommercialEventCarrierReasons.CogsRevenueTimingUnproven) : CarrierOutcome.Refuse(CommercialEventCarrierReasons.TriggerUnresolved);
         return role == CarrierDocumentRole.Delivery ? CarrierOutcome.Of(CarrierKind.ThisDocument) : CarrierOutcome.Of(CarrierKind.UnbilledReconciliation);
     }
 }
