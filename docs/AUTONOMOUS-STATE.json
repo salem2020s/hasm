@@ -1,10 +1,10 @@
 {
   "schema": 2,
-  "updatedAt": "2026-11-30",
+  "updatedAt": "2026-12-02",
   "main": {
     "verifiedHead": null,
-    "head": "0a5ddfc739d5006fed81b95792113f605126787a",
-    "note": "End of session 2026-11-30 (written 19:50Z, updated about 22:30 Vienna): main = 0a5ddfc7 (PR 333; final Windows package run 46500916061 delivered). See docs/RESTART-HANDOFF.md section END OF SESSION 2026-11-30 (authoritative). Migrations system 0043 / company 0047 (next free 0044 / 0048); D-303 used, next free D-304; registry title 2086.",
+    "head": "90ea331c7c791f4fb2f037d0e707f4caadc94541",
+    "note": "End of session 2026-12-02: main = 90ea331c (PR 408); push-run CI in progress at writing, NOT VERIFIED. See docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-02 (authoritative). Next free D-362; registry 2256 (not re-verified).",
     "latestVerifiedGreenBackend": "31999168 (Backend success); a5c0204a Frontend/Desktop/Verification success, Backend in progress at writing"
   },
   "baseline": {
@@ -1052,11 +1052,25 @@
   },
   "openPullRequests": [
     {
-      "pr": 274,
-      "branch": "docs/state-after-273",
-      "head": "see PR (this refresh)",
-      "state": "end-of-session handoff refresh; Draft; docs only",
-      "nextAction": "independent review and merge of this refresh (docs-only); then the outgoing lead runs ready"
+      "pr": 406,
+      "branch": "feature/phase-3-13-s4d3-5a-issue-clearing-judges",
+      "head": "380a74c85d983cd22eec3accbc8f3a8c083d39bd",
+      "state": "Draft; review APPROVE; behind main; CI pending",
+      "nextAction": "merge main, exact-head CI, verify-head, merge"
+    },
+    {
+      "pr": 401,
+      "branch": "feature/phase-3-13-s4d-5-delivery-revenue",
+      "head": "e9a3141697bb5c0ed4407c47f7d3736454db6224",
+      "state": "Draft; review APPROVE; CI green but behind main",
+      "nextAction": "merge main, CI, merge"
+    },
+    {
+      "pr": 399,
+      "branch": "test/s4d-review-followups",
+      "head": "2b4fdb39ab0ad2d6f8f7861f522df607e2bb90bb",
+      "state": "Draft; review APPROVE; CI green but behind main",
+      "nextAction": "merge main, CI, merge"
     }
   ],
   "inertPullRequests": [],
@@ -1355,5 +1369,47 @@
       "company": "0048"
     },
     "nextFreeDecision": "D-304"
+  },
+  "session2026-12-02": {
+    "merged": [
+      384,
+      385,
+      386,
+      387,
+      388,
+      389,
+      390,
+      391,
+      392,
+      393,
+      394,
+      395,
+      396,
+      397,
+      398,
+      400,
+      402,
+      403,
+      404,
+      405,
+      407,
+      408
+    ],
+    "auditReconciliation": "docs/QA/AUDIT-001-RECONCILIATION.md (PR 407)",
+    "nextSlices": [
+      "UI B journal grid",
+      "UI C filters",
+      "UI D wording (review)",
+      "UI E dashboard",
+      "UI F layout patterns",
+      "S4d3-5a/5b/c/e/g/k",
+      "S4d-5b/6/7"
+    ],
+    "ownerItems": [
+      "OQ-A",
+      "export delegation acceptance items",
+      "manual GitHub runner/ruleset actions",
+      "F-120/F-122"
+    ]
   }
 }
