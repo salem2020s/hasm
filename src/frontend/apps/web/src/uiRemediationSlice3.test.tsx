@@ -70,7 +70,8 @@ describe("UI remediation slice 3 (F-004..F-007)", () => {
     await go("#/accounting/reports");
     await userEvent.click(await screen.findByRole("button", { name: A("rep.show") }));
     const cell = (await screen.findByTestId("rep-tb-1101")).querySelector("td")!;
-    expect(cell.style.paddingInlineStart).toBe("3.25rem");
+    expect(cell.getAttribute("style")).toContain("calc(var(--space-3) + 2.5rem)");
+    expect(cell.className).toBe("report-code");   // never breaks an identifier (reportDesign.css: nowrap)
     expect(cell.querySelector("bdi")!.getAttribute("style")).toBeNull();
   });
 
@@ -106,5 +107,6 @@ describe("UI remediation slice 3 (F-004..F-007)", () => {
     await userEvent.click(within(state).getByRole("button", { name: A("retry") }));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByTestId("accounts-load-error")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: A("accounts.title") })).toHaveFocus());
   });
 });

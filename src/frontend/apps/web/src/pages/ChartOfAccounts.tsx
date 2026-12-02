@@ -78,6 +78,15 @@ export function ChartOfAccountsPage() {
     }
   }, [auth.api, auth.handleError]);
   useEffect(() => { void load(); }, [load]);
+  /** After a successful Retry the error state (and its button) is gone: focus moves to the page heading so keyboard and screen-reader users stay oriented. */
+  const retried = useRef(false);
+  useEffect(() => {
+    if (!retried.current || !data || loadError) return;
+    retried.current = false;
+    const h = document.getElementById("page-title");
+    h?.setAttribute("tabindex", "-1");
+    h?.focus();
+  }, [data, loadError]);
 
   const accounts = data?.accounts ?? [];
   const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
@@ -118,7 +127,7 @@ export function ChartOfAccountsPage() {
     return () => clearTimeout(timer);
   }, [highlightId]);
 
-  if (loadError) return <ErrorState title={t("accounts.title")} message={loadError} testId="accounts-load-error" onRetry={() => { setLoadError(null); void load(); }} />;
+  if (loadError) return <ErrorState title={t("accounts.title")} message={loadError} testId="accounts-load-error" onRetry={() => { retried.current = true; void load(); }} />;
   if (!data) return <Loading />;
 
   const can = data.can;
