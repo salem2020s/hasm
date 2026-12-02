@@ -1,0 +1,29 @@
+using Hasm.Infrastructure.Commercial;
+using Hasm.Infrastructure.CommercialAccounting;
+using Hasm.Infrastructure.CompanyDatabase;
+
+namespace Hasm.Infrastructure.FlowMode;
+
+/// <summary>
+/// The AG-5 evidence provider (Phase 3.13 S4c, D-330; D-314 (6)): a policy that allows BOTH modes needs reconciliation reports that are EMPTY at the approval. EMPTY = the report is <c>Complete</c> and has zero findings in the
+/// <c>physical_track</c>, <c>stock_valuation</c> and <c>commercial_accounting</c> sections (<see cref="CommercialReconciliationReport.Clean"/>), evaluated by the SAME section definition as the report
+/// (<see cref="CommercialReconciliationService.SectionsAsync"/>), on the transaction of the policy submit or approval itself (so the evidence is never older than the decision; nothing is cached or stored), company-scoped by that transaction's
+/// connection, read statements only (no write, no audit row; the service owns the transaction). FAIL CLOSED, D-327 caution (1c): when the registry declares no executing, non-purchase type (production today) the
+/// <c>commercial_accounting</c> section is VACUOUSLY empty and is NOT accepted as evidence of a working track: the provider refuses. The check is company-wide (stricter than the flow it is asked for). The as-of date of the
+/// valuation section is today (UTC, the clock). The refusal texts here are internal; the client sees only <c>both_modes_requires_reconciliation_evidence</c>.
+/// </summary>
+public sealed class ReconciliationFlowModeEvidence(ICommercialPhysicalEffectRegistry effects, ICommercialDocumentTypeRegistry types, TimeProvider clock) : IFlowModeEvidence
+{
+    public const string VacuousCommercialTrack = "commercial_accounting_track_not_evidenced";
+    public const string IncompleteReport = "reconciliation_incomplete";
+
+    public async Task<string?> RefusalAsync(CompanyAuditedWork work, string flow, CancellationToken ct)
+    {
+        if (!CommercialAccountingPending.HasExecutingTypes(types)) return VacuousCommercialTrack;
+        var asOf = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var report = new CommercialReconciliationReport(asOf, await CommercialReconciliationService.SectionsAsync(work.CompanyId, asOf, work.Connection, work.Transaction, effects, types, ct));
+        if (report.Clean) return null;
+        if (!report.Complete) return IncompleteReport;
+        return "reconciliation_not_empty:" + string.Join(",", report.Sections.Where(s => !s.IsEmpty).Select(s => s.Name));
+    }
+}

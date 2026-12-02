@@ -1,5 +1,6 @@
 using Hasm.Api.Access;
 using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.Commercial;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.FlowMode;
@@ -11,7 +12,8 @@ public static class FlowModePolicySetup
 {
     public static IServiceCollection AddHasmFlowModePolicy(this IServiceCollection services)
     {
-        services.AddSingleton(sp => new FlowModePolicyService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<IFlowModeEvidence>()));   // none registered today: both-modes policies are refused (fail closed, AG-5)
+        services.AddSingleton(sp => new FlowModePolicyService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<IFlowModeEvidence>()));   // AG-5 evidence (S4c, D-330): the production registry has no executing sales type, so the provider refuses every both-modes policy (fail closed) until one exists and the reports are empty
+        services.AddSingleton<IFlowModeEvidence>(sp => new ReconciliationFlowModeEvidence(sp.GetRequiredService<ICommercialPhysicalEffectRegistry>(), sp.GetRequiredService<ICommercialDocumentTypeRegistry>(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new FlowModePolicyManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<FlowModePolicyService>()));
         return services;
     }

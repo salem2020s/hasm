@@ -52,17 +52,26 @@ public sealed class CommercialReconciliationService(AccessService access, Compan
         await using var conn = await resolver.OpenAsync(company, ct);
         await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         await using (var ro = new NpgsqlCommand("SET TRANSACTION READ ONLY", conn, tx)) await ro.ExecuteNonQueryAsync(ct);
+        var sections = await SectionsAsync(company, asOf, conn, tx, effects, types, ct);
+        await tx.RollbackAsync(ct);   // nothing was written; a rollback releases the snapshot
+        return ConfigResult<CommercialReconciliationReport>.Ok(new CommercialReconciliationReport(asOf, sections));
+    }
+
+    /// <summary>
+    /// The three sections on a caller-owned transaction (read statements only): the ONE definition behind the report and the AG-5 evidence provider (S4c, D-330), so they cannot disagree. The caller owns the transaction and its isolation.
+    /// </summary>
+    internal static async Task<IReadOnlyList<ReconciliationSection>> SectionsAsync(Guid company, DateOnly asOf, NpgsqlConnection conn, NpgsqlTransaction tx, ICommercialPhysicalEffectRegistry effects, ICommercialDocumentTypeRegistry types, CancellationToken ct)
+    {
         // the existing close probe as of the date; SoftClosed is the stricter reading (open negative-stock obligations also count)
         var period = new FiscalPeriodView(Guid.Empty, Guid.Empty, 0, asOf, asOf, FiscalPeriodState.SoftClosed, null, 0);
         var valuation = await new InventoryValuationPeriodCloseProbe().HasBlockersAsync(company, period, conn, tx, ct);
         var physical = await PhysicalTrackReconciliation.RunAsync(conn, tx, effects.PhysicalTypes, ct);
         var accounting = await CommercialAccountingPending.ReportAsync(conn, tx, types, ct);
-        await tx.RollbackAsync(ct);   // nothing was written; a rollback releases the snapshot
-        return ConfigResult<CommercialReconciliationReport>.Ok(new CommercialReconciliationReport(asOf,
+        return
         [
             new ReconciliationSection(CommercialReconciliationSections.StockValuation, true, [new ReconciliationFinding(CommercialReconciliationSections.ValuationDifferences, valuation ? 1 : 0, [])]),
             new ReconciliationSection(CommercialReconciliationSections.PhysicalTrack, true, physical),
             new ReconciliationSection(CommercialReconciliationSections.CommercialAccounting, true, accounting),
-        ]));
+        ];
     }
 }
