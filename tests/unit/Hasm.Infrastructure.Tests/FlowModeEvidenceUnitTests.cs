@@ -5,7 +5,7 @@ using Hasm.Infrastructure.Purchasing;
 
 namespace Hasm.Infrastructure.Tests;
 
-/// <summary>Phase 3.13 S4c (D-330): the pure parts of the AG-5 evidence provider (no database): a vacuous commercial track is refused before any statement runs, and the provider holds no write statement.</summary>
+/// <summary>Phase 3.13 S4c (D-331): the pure parts of the AG-5 evidence provider (no database): a vacuous commercial track is refused before any statement runs, and the provider holds no write statement.</summary>
 public class FlowModeEvidenceUnitTests
 {
     private static string BackendFile(params string[] parts)
@@ -16,7 +16,7 @@ public class FlowModeEvidenceUnitTests
         return File.ReadAllText(Path.Combine([dir!.FullName, "src", "backend", .. parts]));
     }
 
-    private static ReconciliationFlowModeEvidence Provider(ICommercialDocumentTypeRegistry types) => new(new CommercialPhysicalEffectRegistry([]), types, TimeProvider.System);
+    private static ReconciliationFlowModeEvidence Provider(ICommercialDocumentTypeRegistry types) => new(new CommercialPhysicalEffectRegistry([]), types);
 
     [Fact]
     public async Task A_registry_without_an_executing_sales_type_is_refused_as_vacuous_before_any_statement_runs()

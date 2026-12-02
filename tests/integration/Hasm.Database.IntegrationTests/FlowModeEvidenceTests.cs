@@ -15,7 +15,7 @@ using Pol = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyFlowModePol
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// Phase 3.13 slice S4c (D-330, no migration): the AG-5 evidence provider that lifts <c>both_modes_requires_reconciliation_evidence</c>. EMPTY = the reconciliation report is Complete with zero findings in the physical, stock valuation and commercial
+/// Phase 3.13 slice S4c (D-331, no migration): the AG-5 evidence provider that lifts <c>both_modes_requires_reconciliation_evidence</c>. EMPTY = the reconciliation report is Complete with zero findings in the physical, stock valuation and commercial
 /// sections, evaluated on the transaction of the policy submit or approval itself. A section that is only VACUOUSLY empty (no executing sales type registered, production today) is refused (D-327 caution). Real company database on the
 /// disposable cluster; tampering uses direct SQL as the owner with the user triggers switched off for one statement, then restores the row.
 /// </summary>
@@ -40,7 +40,7 @@ public class FlowModeEvidenceTests : ExecutionGatesBase
     private async Task Prepare(ICommercialDocumentTypeRegistry? registry = null)
     {
         await Setup2(stocked: 0m);
-        Evidence = new Capture(new ReconciliationFlowModeEvidence(new CommercialPhysicalEffectRegistry(RealEffects()), registry ?? Reg2(), TimeProvider.System));
+        Evidence = new Capture(new ReconciliationFlowModeEvidence(new CommercialPhysicalEffectRegistry(RealEffects()), registry ?? Reg2()));
         Policy = new FlowModePolicyService(Resolver, AuditedTx, Clock, Evidence);
         Mapping = new CommercialAccountingService(Resolver, AuditedTx, Reg2(), Clock);
         var chart = new ChartOfAccountsService(Resolver, AuditedTx, new AccountUsageGuard(), new FinancialHistoryGuard(), Clock);
@@ -133,7 +133,7 @@ public class FlowModeEvidenceTests : ExecutionGatesBase
         Assert.Equal(ReconciliationFlowModeEvidence.VacuousCommercialTrack, Evidence.Last);
         Assert.Equal(0L, await PolicyRows());
         // the SAME company and data with a registry that declares executing types: the vacuity was the only reason
-        var capture = new Capture(new ReconciliationFlowModeEvidence(new CommercialPhysicalEffectRegistry(RealEffects()), Reg2(), TimeProvider.System));
+        var capture = new Capture(new ReconciliationFlowModeEvidence(new CommercialPhysicalEffectRegistry(RealEffects()), Reg2()));
         var real = new FlowModePolicyService(Resolver, AuditedTx, Clock, capture);
         Assert.Equal(FlowModeDraftStatus.Submitted, V(await BothSubmit(real)).Status);
         Assert.Null(capture.Last);
@@ -210,5 +210,16 @@ public class FlowModeEvidenceTests : ExecutionGatesBase
         await PostAllDraftJournals();
         Assert.Equal("reconciliation_not_empty:stock_valuation", await EvidenceNow());
         Refused(await BothSubmit());
+        // review M1 of PR 376: a difference dated AFTER today is seen too (the valuation is open-ended, not as of the clock)
+        var manual = await Sql<string>($"SELECT {JE.Id}::text FROM {JE.Table} WHERE {JE.SourceKey} = 'evidence:valuation'");
+        var original = await Sql<string>($"SELECT {JE.Date}::text FROM {JE.Table} WHERE {JE.Id} = '{manual}'");
+        try
+        {
+            await Tamper(JE.Table, $"{JE.Date} = '2099-01-01'", $"{JE.Id} = '{manual}'", $"{JE.Date} = '{original}'");
+            Assert.Equal("reconciliation_not_empty:stock_valuation", await EvidenceNow());
+            Refused(await BothSubmit());
+        }
+        finally { await Restore(); }
+        Assert.Equal("reconciliation_not_empty:stock_valuation", await EvidenceNow());
     }
 }

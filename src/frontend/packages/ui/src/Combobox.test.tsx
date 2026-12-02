@@ -191,11 +191,13 @@ describe("Combobox (Arabic, RTL)", () => {
     expect(optionTexts()).toEqual(["1101الصندوق"]);
   });
 
-  it("renders in an RTL document with dir=auto text and works with the keyboard", async () => {
+  it("renders in an RTL document, inherits the page direction and works with the keyboard", async () => {
     const onChange = vi.fn();
     render(<Host options={ar} locale="ar" onChange={onChange} />);
     expect(document.documentElement.dir).toBe("rtl");
-    expect(input()).toHaveAttribute("dir", "auto");
+    // No dir="auto" on the input: it would resolve an empty (placeholder) input to LTR and put the caret space on the wrong side.
+    expect(input()).not.toHaveAttribute("dir");
+    expect(getComputedStyle(input()).direction).toBe("rtl");
     await userEvent.click(input());
     await userEvent.keyboard("الاردن{Enter}");
     expect(onChange).toHaveBeenCalledWith("JO");

@@ -390,7 +390,7 @@ export function JournalPage() {
         {list.entries.length === 0 ? <p data-testid="jrn-empty">{t("jrn.empty")}</p> : (
           <>
           <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(LIST_COLUMN_LABEL[k] ?? k)} testId="jrn-columns" /></div>
-          <table className="table" data-testid="jrn-table">
+          <div className="table-wrap"><table className="data-table" data-testid="jrn-table">
             <thead><tr>{cols.isVisible("number") && <th>{t("jrn.number")}</th>}{cols.isVisible("date") && <th>{t("jrn.date")}</th>}{cols.isVisible("description") && <th>{t("jrn.description")}</th>}{cols.isVisible("type") && <th>{t("jrn.type")}</th>}<th>{t("common.status")}</th><th>{t("jrn.base_total")}</th><th /></tr></thead>
             <tbody>
               {list.entries.map((h) => (
@@ -402,7 +402,7 @@ export function JournalPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           </>
         )}
       </Card>

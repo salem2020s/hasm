@@ -135,7 +135,7 @@ describe("journal entry grid (QA-17)", () => {
     expect(css).toMatch(/\.jrn-grid \.jrn-col-amt \{[^}]*min-width: 9rem/);
     expect(css).toMatch(/\.jrn-grid \.jrn-col-amt input \{[^}]*text-align: end/);
     expect(css).toMatch(/\.jrn-grid tfoot th:first-child \{[^}]*position: static/);          // the wide totals label must not pin over the totals
-    expect(css).toMatch(/\.jrn-grid tbody th:first-child \{[^}]*font-weight: var\(--weight-normal\)[^}]*text-transform: none/);
+    expect(css).toMatch(/\.jrn-grid tbody th:first-child \{[^}]*font-weight: var\(--weight-regular\)[^}]*text-transform: none/);
     expect(css).toMatch(/\.jrn-grid tbody tr:hover th:first-child \{/);
     expect(css.indexOf(".jrn-grid tfoot th:first-child")).toBeLessThan(css.indexOf("/* ---- Mobile web slice 3"));
     expect(css).toMatch(/\.table-wrap \{[^}]*overflow-x: auto/);

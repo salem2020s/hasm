@@ -58,7 +58,7 @@ public sealed class CommercialReconciliationService(AccessService access, Compan
     }
 
     /// <summary>
-    /// The three sections on a caller-owned transaction (read statements only): the ONE definition behind the report and the AG-5 evidence provider (S4c, D-330), so they cannot disagree. The caller owns the transaction and its isolation.
+    /// The three sections on a caller-owned transaction (read statements only): the ONE definition behind the report and the AG-5 evidence provider (S4c, D-331), so they cannot disagree. The caller owns the transaction and its isolation.
     /// </summary>
     internal static async Task<IReadOnlyList<ReconciliationSection>> SectionsAsync(Guid company, DateOnly asOf, NpgsqlConnection conn, NpgsqlTransaction tx, ICommercialPhysicalEffectRegistry effects, ICommercialDocumentTypeRegistry types, CancellationToken ct)
     {
