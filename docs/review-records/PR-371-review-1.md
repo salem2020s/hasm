@@ -182,3 +182,55 @@ Shape 2 permutations net K, R and C correctly; nothing is double-reclassed (late
 | F-L1 | Fixed (row text aligned with OQ-4). |
 | F-L2 | Fixed. The re-approval sequence and the end of the equal-account allowance for such a company are stated in OQ-2. |
 | F-L3 | Fixed. `cogs_return_exceeds_executed` COGS-side refusal added (C3) with a test. |
+
+# Delta confirmation of 476446ba
+
+* **PR / head:** #371, head 476446ba6d3ad668af6c0fb75beaf40b184f6e2d (confirmed by `git fetch` + `git rev-parse`). FULL diff `git diff origin/main...origin/docs/phase-3-13-s4d3-cogs-clearing-design`: 2 files, +283 (design doc +99, review record +184); delta vs 6c42ce5f read line by line. Read only; nothing pushed or merged.
+* **Reviewer:** separate agent (Claude Code subagent), not the author's context. Model family: Claude Opus (claude-opus-5-5). Prompt: "Independent CRITICAL delta confirmation (accounting design) of PR 371 ... re-check the accounting end to end for BOTH shapes and every permutation (delivery, partial invoices, returns before/after invoicing, return larger than the not-yet-recognised quantity, final return rounding 33.34 vs 33.33, a type without COGS account, a company that switches mapping versions mid-life with the re-approval sequence) ... verify against code on origin/main ... OQ-1..OQ-7 one round; classify."
+* **Code re-read on origin/main:** 0045 G4 (kind 2 from an executing line: invoiced + new + returned <= executed; kind 3 uncapped; executed = physical event kinds 1,2) VERIFIED; `StockPosting.PlanJournal` (StockPosting.cs:324) VERIFIED; `CommercialAccountingPending.Derived`: the mapping is read PER DocType of the document itself (delivery role 2 and invoice role 1 are DIFFERENT types with their own line, trigger and COGS account) from the LATEST version.
+
+## Permutations re-run (delivery line executed 10, cost 100)
+
+| Case | Journals | K / R / C | Result |
+|---|---|---|---|
+| Shape 1 direct invoice, return 3 (nyr = 0) | Dr C 100/Cr K 100 at issue; return Dr R 30/Cr C 30 | K 0, R 0 | OK (F-H1 fixed) |
+| Shape 1 delivery revenue, later invoice link, return 3 | same; invoice carries no COGS key, no late-link refusal (it has no reclass) | K 0 | OK |
+| Shape 2 I6, R3, I1 / R3, I6, I1 / I8, R5 / all returned | as round 3 (nyr formula = executed - invoiced - earlier nyr returns) | 0 / 0 | OK; `cogs_return_exceeds_executed` also caps the recognised part at invoiced - earlier recognised returns (derived) |
+| Final return rounding (exec 3, cost 100, I1 33.33, I2 33.33, return 1 final, T 33.33) | Dr R 33.33, Dr C 0.01 / Cr K 33.34 | K 0, R 0, C 66.67 = inventory -66.67 | OK (F-M1 fixed, balances) |
+| Type without C (static) | issue on company K, no reclass | KC untouched | OK (F-H2 static case) |
+| Delivery type has differing C (issue -> KC), invoice type has no C, or a later version removes C before invoicing | issue Dr KC; invoice: no differing C, no `cogs` event, no reclass | KC stranded, no finding | FAIL: D-H1 |
+| Delivery type no C (issue -> company K), invoice type differing C | reclass Cr company K, or refused by the K-class re-check forever | not stranded; undetermined | D-H1 |
+| Re-approval sequence, re-approved C = company K | selection keeps company K (equal, no journal) | - | contradicts OQ-2 consequence (2) and the F-L2 sentence: D-M1 |
+
+## Previous findings
+
+| # | Status |
+|---|---|
+| F-H1 | RESOLVED (recognition-based rule, shape 1 = 0, in C2, C3, OQ-3, OQ-4; tests). |
+| F-H2 | RESOLVED for the static case only; the selection is judged at the ISSUE on the issuing document's type/version while the reclass is judged at the REVENUE event on the invoice's type/version: D-H1. |
+| F-M1 | RESOLVED (R = T as read, K part proportional/residual, C = T - K part; balances; stated inside OQ-4). Tolerance wording: D-L1. |
+| F-L1, F-L3 | RESOLVED. |
+| F-L2 | Text added, but now contradicts the F-H2 selection rule: D-M1. |
+
+## New findings
+
+| # | Severity | Location | Problem | Required resolution |
+|---|---|---|---|---|
+| D-H1 | High | OQ-2 selection rule, C4 S4b interaction, C4 "Mapping change between issue and revenue event", S4d3-5 | Shape 2: the stock posting chooses KC from "the effective mapping of the document's type" at the DELIVERY (the delivery type's line, that version), but the reclass and the S4b `cogs` event are required only "for a type whose effective line has a COGS account differing from K" at the INVOICE (invoice type, version at the revenue event). Delivery and invoice are different DocTypes with independent lines (verified in `CommercialAccountingPending`). If the delivery type has a differing C and the invoice type has none, or a new commercial version removes C before invoicing, the issued cost is parked in the asset KC, no reclass runs, no `cogs` event is required and no finding is raised: the round-1 H1 balance-sheet defect returns silently (fail open). The reverse mismatch (delivery on company K, invoice with differing C) either reclasses out of company K across periods or is refused forever by the K-class re-check; neither is stated. | Pin in OQ-2/C4 that the obligation follows the ISSUE JOURNAL, not the current mapping: a delivery line whose issue journal debited KC REQUIRES the reclass at its revenue event; the revenue-event approval is refused (`cogs_account_changed`) when no differing C is effective for it; the S4b `cogs` event is required by "an attributed issue journal debited KC" and any KC balance on a final line is `accounting_effect_inconsistent`; name which type's line drives the selection in shape 2 (tie it to the S4d pairing rule) and state the reverse case (company-K issue + differing C at the invoice: refused, or no reclass). Tests: delivery-type C / invoice-type no C; C removed by a later version before invoicing; reverse case. |
+| D-M1 | Medium | OQ-2 consequence (2), transition rule, F-L2 sentence | With the new selection rule a C equal to the company K keeps the issue on the company K (equal, no journal), so "every S4a-approved mapping with C = company K counts as DIFFERING", the transition refusal, the intermediate version without C and "the equal-account allowance of OQ-1 no longer applies (every shape-1 type with a C reclasses)" no longer follow and contradict the rule the owner is asked to approve; an owner "yes" approves contradictory consequences (second round). | Rewrite consequence (2) consistently: C = company K stays equal (shape 1 no journal; shape 2 `cogs_revenue_timing_unproven`); keep the transition rule only if still needed (it is not, with the selection rule) and drop the re-approval sequence or say why it remains; align the D-325 equality sentence and the E test "existing equal-account mappings at the commercial-counter transition". |
+| D-L1 | Low | OQ-4 tolerance | "K part differs from its proportional value beyond the tolerance -> refused" can refuse a legitimate FINAL return whose K residual has accumulated per-link rounding over many partial invoices (up to n x half a unit), blocking the return. | Exempt the final-return residual from that comparison (the residual is correct by construction) or define the tolerance per attributed link; keep the T-vs-attributed-cost check. |
+| D-L2 | Low | OQ-2 selection rule vs OQ-1 order (shape 1 first) | Behaviour when the commercial counter column is NOT set and C differs (shape 1 built before OQ-2): fallback to company K as a pass-through, with shape 2 refused, is implied but not stated. | State it in OQ-2. |
+
+* **Critical:** 0. **High:** 1 (D-H1). **Medium:** 1 (D-M1). **Low:** 2.
+* **Accounting:** every proposed journal balances; K, R and C net to zero in shape 1, all shape-2 permutations and the final-return rounding case; nothing double-reclassed (one key per revenue document, late links refused, residual taken once). Code citations (G4, PlanJournal, 0008 partial index, DocumentLink kinds 2/3, per-DocType mapping) correct. Part C remains PROPOSAL; no decision row; migration claims truthful.
+* **OQ one round:** OQ-1, OQ-3, OQ-4, OQ-5, OQ-6, OQ-7 yes; OQ-2 not yet (D-H1, D-M1).
+* **Verdict:** NOT confirmed: request changes (docs only). F-H1, F-M1, F-L1, F-L3 resolved; F-H2 only for the static case. Fix D-H1 and D-M1 (Lows fixed or recorded), then a further delta confirmation.
+
+## Author response to the delta confirmation (2026-12-02; design document revised, docs only)
+
+| # | Response |
+|---|---|
+| D-H1 | Fixed in OQ-2, C4 and S4d3-5. The reclass obligation follows the ISSUE JOURNAL: a line whose issue debited KC must be reclassified at its revenue event; the revenue-event approval is refused (`cogs_account_changed`) when no differing C is effective for its type; the S4b `cogs` event is required whenever an attributed issue journal debited KC; a KC balance on a final line is `accounting_effect_inconsistent`. The type that drives the selection is the type of the document that carries the issue; the pairing rule validates C consistency between paired delivery and invoice types. The reverse case (issue on company K, revenue type with a differing C) is refused (`cogs_revenue_timing_unproven`). Tests added for both. |
+| D-M1 | Fixed. OQ-2 consequences rewritten consistently with the selection rule: C equal to the company K stays equal (no journal in shape 1, timing refusal in shape 2); the transition rule and the re-approval sequence are dropped (not needed); the D-325 sentence and the test item are aligned. |
+| D-L1 | Fixed. The final-return K residual is exempt from the proportional comparison; the T-versus-attributed-cost check stays. |
+| D-L2 | Fixed. C differing with KC not set: company K as pass-through, valid in shape 1 only; shape 2 refused. |
