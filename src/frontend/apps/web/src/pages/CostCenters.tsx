@@ -126,7 +126,7 @@ export function CostCentersPage() {
       {editor && <Form key={`${editor.mode}-${"item" in editor ? editor.item.id : "new"}`} editor={editor} data={data} branches={branches} reload={load} onDone={() => guard(() => setEditor(null))} />}
       <Card>
         {rows.length === 0 ? <p data-testid="cc-empty">{t("cc.empty")}</p> : (
-          <table className="table" data-testid="cc-table">
+          <div className="table-wrap"><table className="data-table" data-testid="cc-table">
             <thead><tr><th>{t("cc.code")}</th><th>{t("cc.name")}</th><th>{t("cc.kind")}</th><th>{t("common.status")}</th><th>{t("common.actions")}</th></tr></thead>
             <tbody>
               {rows.map(({ c, level }) => (
@@ -147,7 +147,7 @@ export function CostCentersPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Card>
     </>

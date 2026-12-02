@@ -90,6 +90,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Confidence: high
 
 ### F-002 Journal list: dates wrap onto two lines (2026-03- / 10)
+- Note (slice 2, D-332): fixed in the journal list (nowrap + LTR date and base total); screenshots compared before and after in ar and en, 1366x768 and 1920x1080.
 - Note (PR 374, D-330): the journal list now uses `data-table`, which adds cell padding, so the Arabic base total (`125.5000 JOD`) also wraps. The planned F-002 correction (`.ltr-value` plus `white-space: nowrap` on date and amount cells) covers it.
 - Commit SHA: ca63a867fff5d4576169b925a8b00046ccc21a27
 - Severity: High
@@ -251,6 +252,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Confidence: medium (scroll behaviour not exercised)
 
 ### F-012 Chart of accounts many rows: kind badge and type wrap to two lines while the name column is over-wide
+- Note (slice 2, D-332): fixed by `white-space: nowrap` on the shared `.chip` and the type cell.
 - Commit SHA: ca63a867fff5d4576169b925a8b00046ccc21a27
 - Severity: Medium
 - Category: clipping-overflow
@@ -507,6 +509,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Confidence: low (first-visit state)
 
 ### F-028 Journal list table has no header band, unlike the chart-of-accounts table
+- Note (slice 2, D-332): the remaining 27 `className="table"` tables now use table-wrap + data-table; guarded by `tableStyle.test.ts`.
 - Commit SHA: ca63a867fff5d4576169b925a8b00046ccc21a27
 - Severity: Medium
 - Category: component-inconsistency

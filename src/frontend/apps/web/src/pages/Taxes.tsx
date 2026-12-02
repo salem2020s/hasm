@@ -102,7 +102,7 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
     <div data-testid="tax-tab-taxes">
       <Notices runner={runner} id="tax" />
       {data.taxes.taxes.length === 0 ? <p data-testid="tax-empty">{t("tax.taxes_empty")}</p> : (
-        <table className="table" data-testid="tax-table">
+        <div className="table-wrap"><table className="data-table" data-testid="tax-table">
           <thead><tr><th>{t("tax.code")}</th><th>{t("tax.name_ar")}</th><th>{t("tax.current_rate")}</th><th>{t("tax.status")}</th><th>{t("tax.actions")}</th></tr></thead>
           <tbody>
             {data.taxes.taxes.map((x) => (
@@ -118,7 +118,7 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       {configure && (
         <fieldset disabled={runner.busy} data-testid="tax-create">
@@ -134,10 +134,10 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
         <div data-testid="tax-rates">
           <p className="hint">{t("tax.rates_hint")}</p>
           {tax.rates.length === 0 ? <p>{t("tax.rates_empty")}</p> : (
-            <table className="table" data-testid="tax-rates-table">
+            <div className="table-wrap"><table className="data-table" data-testid="tax-rates-table">
               <thead><tr><th>{t("tax.effective_from")}</th><th>{t("tax.treatment")}</th><th>{t("tax.rate_percent")}</th></tr></thead>
               <tbody>{tax.rates.map((r) => <tr key={r.effectiveFrom}><td><bdi dir="ltr">{r.effectiveFrom}</bdi></td><td>{t(`tax.treatment.${r.treatment}`)}</td><td><bdi dir="ltr">{r.ratePercent}</bdi></td></tr>)}</tbody>
-            </table>
+            </table></div>
           )}
           {configure && (
             <fieldset disabled={runner.busy} data-testid="tax-add-rate">
@@ -176,7 +176,7 @@ function ClassesTab({ data, configure, reload, onDirty }: TabProps) {
       <Notices runner={runner} id="tax-class" />
       <p className="hint">{t("tax.classes_hint")}</p>
       {data.classes.classes.length === 0 ? <p data-testid="tax-classes-empty">{t("tax.classes_empty")}</p> : (
-        <table className="table" data-testid="tax-classes-table">
+        <div className="table-wrap"><table className="data-table" data-testid="tax-classes-table">
           <thead><tr><th>{t("tax.class_kind")}</th><th>{t("tax.code")}</th><th>{t("tax.name_ar")}</th><th>{t("tax.status")}</th><th>{t("tax.actions")}</th></tr></thead>
           <tbody>
             {data.classes.classes.map((c) => (
@@ -186,7 +186,7 @@ function ClassesTab({ data, configure, reload, onDirty }: TabProps) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       {configure && (
         <fieldset disabled={runner.busy} data-testid="tax-class-create">
@@ -237,7 +237,7 @@ function RulesTab({ data, configure, reload, onDirty }: TabProps) {
       <Notices runner={runner} id="tax-rule" />
       <p className="hint">{t("tax.rules_hint")}</p>
       {data.rules.rules.length === 0 ? <p data-testid="tax-rules-empty">{t("tax.rules_empty")}</p> : (
-        <table className="table" data-testid="tax-rules-table">
+        <div className="table-wrap"><table className="data-table" data-testid="tax-rules-table">
           <thead><tr><th>{t("tax.rule.document_type")}</th><th>{t("tax.rule.operation")}</th><th>{t("tax.rule.tax")}</th><th>{t("tax.rule.item_class")}</th><th>{t("tax.rule.party_class")}</th><th>{t("tax.rule.priority")}</th><th>{t("tax.rule.valid_from")}</th><th>{t("tax.rule.valid_to")}</th><th>{t("tax.status")}</th><th>{t("tax.actions")}</th></tr></thead>
           <tbody>
             {data.rules.rules.map((r) => (
@@ -249,7 +249,7 @@ function RulesTab({ data, configure, reload, onDirty }: TabProps) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       {configure && (
         <fieldset disabled={runner.busy} data-testid="tax-rule-create">

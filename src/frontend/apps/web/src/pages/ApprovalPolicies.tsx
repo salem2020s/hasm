@@ -140,7 +140,7 @@ export function ApprovalPoliciesPage() {
       {editor && <Form key={editor.mode === "edit" ? editor.policy.id : "new"} editor={editor} docTypes={data.documentTypes} branches={branches} reload={load} onDone={() => guard(() => setEditor(null))} />}
       <Card>
         {data.policies.length === 0 ? <p data-testid="pol-empty">{t("pol.empty")}</p> : (
-          <table className="table" data-testid="pol-table">
+          <div className="table-wrap"><table className="data-table" data-testid="pol-table">
             <thead><tr><th>{t("cc.name")}</th><th>{t("pol.doc_type")}</th><th>{t("pol.source")}</th><th>{t("pol.branch")}</th><th>{t("pol.min_amount")}</th><th>{t("pol.required")}</th><th>{t("pol.conditions")}</th><th>{t("common.status")}</th><th>{t("common.actions")}</th></tr></thead>
             <tbody>
               {data.policies.map((p) => (
@@ -162,7 +162,7 @@ export function ApprovalPoliciesPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Card>
     </>

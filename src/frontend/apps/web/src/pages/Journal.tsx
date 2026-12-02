@@ -395,9 +395,9 @@ export function JournalPage() {
             <tbody>
               {list.entries.map((h) => (
                 <tr key={h.id} data-testid={`jrn-row-${h.id}`}>
-                  <td><bdi dir="ltr">{h.number ?? "—"}</bdi></td>{cols.isVisible("date") && <td>{h.entryDate}</td>}{cols.isVisible("description") && <td>{nameOf(h)}</td>}{cols.isVisible("type") && <td>{t(`jrn.type_${h.type}`)}</td>}
+                  <td><bdi dir="ltr">{h.number ?? "—"}</bdi></td>{cols.isVisible("date") && <td className="nowrap"><bdi dir="ltr">{h.entryDate}</bdi></td>}{cols.isVisible("description") && <td>{nameOf(h)}</td>}{cols.isVisible("type") && <td>{t(`jrn.type_${h.type}`)}</td>}
                   <td><span className={`badge badge-${h.status}`}>{t(`jrn.status.${h.status}`)}</span></td>
-                  <td><bdi dir="ltr">{h.baseTotal} {h.baseCurrency}</bdi></td>
+                  <td className="nowrap"><bdi dir="ltr">{h.baseTotal} {h.baseCurrency}</bdi></td>
                   <td><button type="button" className="ghost" onClick={() => setScreen({ kind: "entry", id: h.id, adjustsId: null })}>{t("jrn.open")}</button></td>
                 </tr>
               ))}

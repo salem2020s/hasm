@@ -64,7 +64,7 @@ export function AttachmentsPanel({ kind, subjectId }: { kind: AttachmentSubjectK
       {runner.conflict && <Banner kind="warning" testId="att-conflict">{t("common.conflict")}</Banner>}
       {runner.notice && <Banner kind="success">{runner.notice}</Banner>}
       {data.items.length === 0 ? <p data-testid="att-empty">{t("att.empty")}</p> : (
-        <table className="table" data-testid="att-table">
+        <div className="table-wrap"><table className="data-table" data-testid="att-table">
           <thead><tr><th>{t("att.name")}</th><th>{t("att.type")}</th><th>{t("att.size")}</th><th>{t("att.added")}</th><th>{t("att.actions")}</th></tr></thead>
           <tbody>
             {data.items.map((a) => (
@@ -78,7 +78,7 @@ export function AttachmentsPanel({ kind, subjectId }: { kind: AttachmentSubjectK
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       {data.can.upload && (
         <fieldset disabled={runner.busy} data-testid="att-upload">

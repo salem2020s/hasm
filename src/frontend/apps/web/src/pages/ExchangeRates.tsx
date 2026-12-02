@@ -130,7 +130,7 @@ export function ExchangeRatesPage() {
       <Banner kind="info">{t("fx.direction_note").replace("{base}", data.baseCurrency)}</Banner>
       {data.currencies.length === 0 ? <Banner kind="warning" testId="fx-none">{t("fx.no_foreign")}</Banner> : (
         <Card title={t("fx.latest")}>
-          <table className="table" data-testid="fx-table">
+          <div className="table-wrap"><table className="data-table" data-testid="fx-table">
             <thead><tr><th>{t("fx.currency")}</th><th>{t("fx.rate")}</th><th>{t("fx.valid_from")}</th><th>{t("fx.entered")}</th></tr></thead>
             <tbody>
               {data.currencies.map((c) => (
@@ -142,7 +142,7 @@ export function ExchangeRatesPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Card>
       )}
       {data.can.create && data.currencies.length > 0 && <RateForm overview={data} onSaved={load} />}
@@ -152,7 +152,7 @@ export function ExchangeRatesPage() {
         <Field id="fx-filter" label={t("fx.filter_currency")}>
           {(a) => <select {...a} value={filter} onChange={(e) => setFilter(e.target.value)}><option value="">{t("common.all")}</option>{data.currencies.map((c) => <option key={c.currencyCode} value={c.currencyCode}>{c.currencyCode}</option>)}</select>}
         </Field>
-        <table className="table" data-testid="fx-history">
+        <div className="table-wrap"><table className="data-table" data-testid="fx-history">
           <thead><tr><th>{t("fx.currency")}</th><th>{t("fx.rate")}</th><th>{t("fx.valid_from")}</th><th>{t("fx.entered")}</th><th>{t("fx.note")}</th></tr></thead>
           <tbody>
             {history.map((r) => (
@@ -163,7 +163,7 @@ export function ExchangeRatesPage() {
             ))}
             {history.length === 0 && <tr><td colSpan={5}>{t("fx.history_empty")}</td></tr>}
           </tbody>
-        </table>
+        </table></div>
       </Card>
     </>
   );
