@@ -2,7 +2,7 @@ import type { Attachment, AttachmentSubjectKind, AttachmentsResponse } from "@ha
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, ConfirmDialog, errorText, Field, Loading } from "../components";
+import { Banner, ConfirmDialog, errorText, Field, Loading, saveBlob } from "../components";
 import { useRunner } from "../ledgerCommon";
 import { useReportUnsaved } from "../unsaved";
 
@@ -11,13 +11,6 @@ import { useReportUnsaved } from "../unsaved";
  * downloads through the authorized API (a download is always saved as a file, never rendered inline). Upload, removal and the sensitive option follow the server's capabilities; a removal needs a reason.
  * An unsaved choice of file is reported to the shared unsaved-changes guard.
  */
-function saveBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 export function AttachmentsPanel({ kind, subjectId }: { kind: AttachmentSubjectKind; subjectId: string }) {

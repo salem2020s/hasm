@@ -107,14 +107,70 @@ public sealed class StockBalanceService(CompanyDatabaseResolver resolver)
     /// <summary>
     /// The inventory movement report (RR-1): per item and warehouse the opening quantity and value, the incoming and outgoing movements of the inclusive date range and the closing figures, with group subtotals and a grand total.
     /// Read-only over the append-only costing entries by EFFECTIVE date (never today's stock); the warehouse restriction is inside the query, so an unauthorized warehouse contributes to no row, count or total.
+    /// All statements of one call read ONE repeatable-read snapshot, so the rows, the subtotals and the grand total always agree.
     /// </summary>
-    public async Task<StockMovementPage> MovementAsync(Guid companyId, StockMovementFilter f, CancellationToken ct = default, int maxPageSize = 200)
+    public async Task<StockMovementPage> MovementAsync(Guid companyId, StockMovementFilter f, CancellationToken ct = default)
     {
-        await using var conn = await resolver.OpenAsync(companyId, ct);
-        var where = new List<string> { $"e.{CE.WarehouseId} = ANY(@vis)", $"e.{CE.EffectiveDate} <= @to" };
-        NpgsqlCommand Cmd(string sql)
+        await using var snap = await OpenMovementAsync(companyId, f, ct);
+        var rows = new List<StockMovementRow>();
+        await foreach (var r in snap.RowsAsync(Math.Clamp(f.Limit, 1, 200), Math.Max(0, f.Offset), ct)) rows.Add(r);
+        return new StockMovementPage(Iso(f.From), Iso(f.To), rows, snap.Total, snap.Groups, snap.Totals, snap.TotalsUnitCode);
+    }
+
+    /// <summary>
+    /// The movement report as an open snapshot for an export (Phase 3.8E): the count, the group subtotals and the grand total are read first (so a limit can refuse the export BEFORE any row is read), and the rows are
+    /// then STREAMED from the same snapshot, never held in memory. The caller disposes it (releasing the connection).
+    /// </summary>
+    public Task<MovementSnapshot> OpenMovementAsync(Guid companyId, StockMovementFilter f, CancellationToken ct = default) => MovementSnapshot.OpenAsync(resolver, companyId, f, ct);
+
+    /// <summary>An open read-only repeatable-read snapshot of the movement report: aggregates already read, rows streamed on demand (in the report's order, optionally paged).</summary>
+    public sealed class MovementSnapshot : IAsyncDisposable
+    {
+        private readonly NpgsqlConnection conn;
+        private readonly NpgsqlTransaction tx;
+        private readonly StockMovementFilter f;
+        private readonly string baseSql;
+        private const string NonZero = "(@zero OR b.oq <> 0 OR b.ov <> 0 OR b.iq <> 0 OR b.iv <> 0 OR b.xq <> 0 OR b.xv <> 0 OR b.cq <> 0 OR b.cv <> 0)";
+
+        public long Total { get; private set; }
+        public StockMovementAmounts Totals { get; private set; } = new(0, 0, 0, 0, 0, 0, 0, 0);
+        public string? TotalsUnitCode { get; private set; }
+        public IReadOnlyList<StockMovementGroup> Groups { get; private set; } = [];
+
+        private MovementSnapshot(NpgsqlConnection conn, NpgsqlTransaction tx, StockMovementFilter f)
         {
-            var cmd = new NpgsqlCommand(sql, conn);
+            this.conn = conn; this.tx = tx; this.f = f;
+            var where = new List<string> { $"e.{CE.WarehouseId} = ANY(@vis)", $"e.{CE.EffectiveDate} <= @to" };
+            if (f.ItemId is not null) where.Add($"e.{CE.ItemId} = @item");
+            if (f.WarehouseId is not null) where.Add($"e.{CE.WarehouseId} = @wh");
+            if (f.GroupId is not null) where.Add($"i.{I.GroupId} = @grp");
+            if (!string.IsNullOrWhiteSpace(f.Search)) where.Add($"(i.{I.Code} ILIKE @q OR i.{I.NameAr} ILIKE @q OR i.{I.NameEn} ILIKE @q)");
+            var dir = $"e.{CE.Direction}"; var qty = $"e.{CE.Quantity}"; var amt = $"e.{CE.Amount}"; var date = $"e.{CE.EffectiveDate}";
+            baseSql =
+                $"SELECT e.{CE.ItemId} AS item, e.{CE.WarehouseId} AS wh, " +
+                $"COALESCE(SUM({dir} * {qty}) FILTER (WHERE {date} < @from), 0) AS oq, COALESCE(SUM({dir} * {amt}) FILTER (WHERE {date} < @from), 0) AS ov, " +
+                $"COALESCE(SUM({qty}) FILTER (WHERE {date} >= @from AND {dir} > 0), 0) AS iq, COALESCE(SUM({amt}) FILTER (WHERE {date} >= @from AND {dir} > 0), 0) AS iv, " +
+                $"COALESCE(SUM({qty}) FILTER (WHERE {date} >= @from AND {dir} < 0), 0) AS xq, COALESCE(SUM({amt}) FILTER (WHERE {date} >= @from AND {dir} < 0), 0) AS xv, " +
+                $"COALESCE(SUM({dir} * {qty}), 0) AS cq, COALESCE(SUM({dir} * {amt}), 0) AS cv " +
+                $"FROM {CE.Table} e JOIN {I.Table} i ON i.{I.Id} = e.{CE.ItemId} WHERE {string.Join(" AND ", where)} GROUP BY e.{CE.ItemId}, e.{CE.WarehouseId}";
+        }
+
+        internal static async Task<MovementSnapshot> OpenAsync(CompanyDatabaseResolver resolver, Guid companyId, StockMovementFilter f, CancellationToken ct)
+        {
+            var conn = await resolver.OpenAsync(companyId, ct);
+            try
+            {
+                var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+                var s = new MovementSnapshot(conn, tx, f);
+                await s.ReadAggregatesAsync(ct);
+                return s;
+            }
+            catch { await conn.DisposeAsync(); throw; }
+        }
+
+        private NpgsqlCommand Cmd(string sql)
+        {
+            var cmd = new NpgsqlCommand(sql, conn, tx);
             cmd.Parameters.Add(Ids("vis", f.VisibleWarehouses));
             cmd.Parameters.Add(new NpgsqlParameter("from", NpgsqlDbType.Date) { Value = f.From.ToDateTime(TimeOnly.MinValue) });
             cmd.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.Date) { Value = f.To.ToDateTime(TimeOnly.MinValue) });
@@ -125,49 +181,43 @@ public sealed class StockBalanceService(CompanyDatabaseResolver resolver)
             if (!string.IsNullOrWhiteSpace(f.Search)) cmd.Parameters.AddWithValue("q", "%" + f.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%");
             return cmd;
         }
-        if (f.ItemId is not null) where.Add($"e.{CE.ItemId} = @item");
-        if (f.WarehouseId is not null) where.Add($"e.{CE.WarehouseId} = @wh");
-        if (f.GroupId is not null) where.Add($"i.{I.GroupId} = @grp");
-        if (!string.IsNullOrWhiteSpace(f.Search)) where.Add($"(i.{I.Code} ILIKE @q OR i.{I.NameAr} ILIKE @q OR i.{I.NameEn} ILIKE @q)");
-        var dir = $"e.{CE.Direction}"; var qty = $"e.{CE.Quantity}"; var amt = $"e.{CE.Amount}"; var date = $"e.{CE.EffectiveDate}";
-        var baseSql =
-            $"SELECT e.{CE.ItemId} AS item, e.{CE.WarehouseId} AS wh, " +
-            $"COALESCE(SUM({dir} * {qty}) FILTER (WHERE {date} < @from), 0) AS oq, COALESCE(SUM({dir} * {amt}) FILTER (WHERE {date} < @from), 0) AS ov, " +
-            $"COALESCE(SUM({qty}) FILTER (WHERE {date} >= @from AND {dir} > 0), 0) AS iq, COALESCE(SUM({amt}) FILTER (WHERE {date} >= @from AND {dir} > 0), 0) AS iv, " +
-            $"COALESCE(SUM({qty}) FILTER (WHERE {date} >= @from AND {dir} < 0), 0) AS xq, COALESCE(SUM({amt}) FILTER (WHERE {date} >= @from AND {dir} < 0), 0) AS xv, " +
-            $"COALESCE(SUM({dir} * {qty}), 0) AS cq, COALESCE(SUM({dir} * {amt}), 0) AS cv " +
-            $"FROM {CE.Table} e JOIN {I.Table} i ON i.{I.Id} = e.{CE.ItemId} WHERE {string.Join(" AND ", where)} GROUP BY e.{CE.ItemId}, e.{CE.WarehouseId}";
-        const string nonZero = "(@zero OR b.oq <> 0 OR b.ov <> 0 OR b.iq <> 0 OR b.iv <> 0 OR b.xq <> 0 OR b.xv <> 0 OR b.cq <> 0 OR b.cv <> 0)";
-        static StockMovementAmounts Read(NpgsqlDataReader r, int o) => new(r.GetDecimal(o), r.GetDecimal(o + 1), r.GetDecimal(o + 2), r.GetDecimal(o + 3), r.GetDecimal(o + 4), r.GetDecimal(o + 5), r.GetDecimal(o + 6), r.GetDecimal(o + 7));
-        static StockMovementAmounts Zero() => new(0, 0, 0, 0, 0, 0, 0, 0);
 
-        // unit-aware subtotals (D-328): the unit code of a subtotal exists only when every contributing item has the same base unit
-        string unitOf(string alias) => $"CASE WHEN COUNT(DISTINCT {alias}.{I.BaseUnitId}) = 1 THEN MIN(bu.{U.Code}) END";
-        string unitJoin(string alias) => $"JOIN {U.Table} bu ON bu.{U.Id} = {alias}.{I.BaseUnitId}";
-        long total = 0; var totals = Zero(); string? totalsUnit = null;
-        await using (var c = Cmd($"SELECT count(*), COALESCE(SUM(b.oq), 0), COALESCE(SUM(b.ov), 0), COALESCE(SUM(b.iq), 0), COALESCE(SUM(b.iv), 0), COALESCE(SUM(b.xq), 0), COALESCE(SUM(b.xv), 0), COALESCE(SUM(b.cq), 0), COALESCE(SUM(b.cv), 0), {unitOf("i")} FROM ({baseSql}) b JOIN {I.Table} i ON i.{I.Id} = b.item {unitJoin("i")} WHERE {nonZero}"))
-        await using (var r = await c.ExecuteReaderAsync(ct)) { await r.ReadAsync(ct); total = r.GetInt64(0); totals = Read(r, 1); totalsUnit = S(r, 9); }
+        private static StockMovementAmounts Read(NpgsqlDataReader r, int o) => new(r.GetDecimal(o), r.GetDecimal(o + 1), r.GetDecimal(o + 2), r.GetDecimal(o + 3), r.GetDecimal(o + 4), r.GetDecimal(o + 5), r.GetDecimal(o + 6), r.GetDecimal(o + 7));
 
-        var groups = new List<StockMovementGroup>();
-        await using (var c = Cmd(
-            $"SELECT g.{G.Id}, g.{G.Code}, g.{G.NameAr}, g.{G.NameEn}, SUM(b.oq), SUM(b.ov), SUM(b.iq), SUM(b.iv), SUM(b.xq), SUM(b.xv), SUM(b.cq), SUM(b.cv), {unitOf("i")} " +
-            $"FROM ({baseSql}) b JOIN {I.Table} i ON i.{I.Id} = b.item {unitJoin("i")} JOIN {G.Table} g ON g.{G.Id} = i.{I.GroupId} WHERE {nonZero} GROUP BY g.{G.Id}, g.{G.Code}, g.{G.NameAr}, g.{G.NameEn} ORDER BY g.{G.Code}, g.{G.Id}"))
-        await using (var r = await c.ExecuteReaderAsync(ct))
-            while (await r.ReadAsync(ct)) groups.Add(new StockMovementGroup(r.GetGuid(0), r.GetString(1), S(r, 2), S(r, 3), Read(r, 4), S(r, 12)));
-
-        var rows = new List<StockMovementRow>();
-        await using (var c = Cmd(
-            $"SELECT b.item, i.{I.Code}, i.{I.NameAr}, i.{I.NameEn}, i.{I.GroupId}, g.{G.Code}, b.wh, w.{W.Code}, w.{W.NameAr}, w.{W.NameEn}, bu.{U.Code}, b.oq, b.ov, b.iq, b.iv, b.xq, b.xv, b.cq, b.cv " +
-            $"FROM ({baseSql}) b JOIN {I.Table} i ON i.{I.Id} = b.item JOIN {G.Table} g ON g.{G.Id} = i.{I.GroupId} JOIN {W.Table} w ON w.{W.Id} = b.wh JOIN {U.Table} bu ON bu.{U.Id} = i.{I.BaseUnitId} " +
-            $"WHERE {nonZero} ORDER BY g.{G.Code}, i.{I.Code}, w.{W.Code}, b.item, b.wh LIMIT @lim OFFSET @off"))
+        private async Task ReadAggregatesAsync(CancellationToken ct)
         {
-            c.Parameters.AddWithValue("lim", Math.Clamp(f.Limit, 1, maxPageSize));
-            c.Parameters.AddWithValue("off", Math.Max(0, f.Offset));
+            // unit-aware subtotals (D-328): the unit code of a subtotal exists only when every contributing item has the same base unit
+            string unitOf(string alias) => $"CASE WHEN COUNT(DISTINCT {alias}.{I.BaseUnitId}) = 1 THEN MIN(bu.{U.Code}) END";
+            string unitJoin(string alias) => $"JOIN {U.Table} bu ON bu.{U.Id} = {alias}.{I.BaseUnitId}";
+            await using (var c = Cmd($"SELECT count(*), COALESCE(SUM(b.oq), 0), COALESCE(SUM(b.ov), 0), COALESCE(SUM(b.iq), 0), COALESCE(SUM(b.iv), 0), COALESCE(SUM(b.xq), 0), COALESCE(SUM(b.xv), 0), COALESCE(SUM(b.cq), 0), COALESCE(SUM(b.cv), 0), {unitOf("i")} FROM ({baseSql}) b JOIN {I.Table} i ON i.{I.Id} = b.item {unitJoin("i")} WHERE {NonZero}"))
+            await using (var r = await c.ExecuteReaderAsync(ct)) { await r.ReadAsync(ct); Total = r.GetInt64(0); Totals = Read(r, 1); TotalsUnitCode = S(r, 9); }
+            var groups = new List<StockMovementGroup>();
+            await using (var c = Cmd(
+                $"SELECT g.{G.Id}, g.{G.Code}, g.{G.NameAr}, g.{G.NameEn}, SUM(b.oq), SUM(b.ov), SUM(b.iq), SUM(b.iv), SUM(b.xq), SUM(b.xv), SUM(b.cq), SUM(b.cv), {unitOf("i")} " +
+                $"FROM ({baseSql}) b JOIN {I.Table} i ON i.{I.Id} = b.item {unitJoin("i")} JOIN {G.Table} g ON g.{G.Id} = i.{I.GroupId} WHERE {NonZero} GROUP BY g.{G.Id}, g.{G.Code}, g.{G.NameAr}, g.{G.NameEn} ORDER BY g.{G.Code}, g.{G.Id}"))
+            await using (var r = await c.ExecuteReaderAsync(ct))
+                while (await r.ReadAsync(ct)) groups.Add(new StockMovementGroup(r.GetGuid(0), r.GetString(1), S(r, 2), S(r, 3), Read(r, 4), S(r, 12)));
+            Groups = groups;
+        }
+
+        /// <summary>The rows in the report's order; <paramref name="limit"/> null streams every row.</summary>
+        public async IAsyncEnumerable<StockMovementRow> RowsAsync(int? limit, int offset, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+        {
+            await using var c = Cmd(
+                $"SELECT b.item, i.{I.Code}, i.{I.NameAr}, i.{I.NameEn}, i.{I.GroupId}, g.{G.Code}, b.wh, w.{W.Code}, w.{W.NameAr}, w.{W.NameEn}, bu.{U.Code}, b.oq, b.ov, b.iq, b.iv, b.xq, b.xv, b.cq, b.cv " +
+                $"FROM ({baseSql}) b JOIN {I.Table} i ON i.{I.Id} = b.item JOIN {G.Table} g ON g.{G.Id} = i.{I.GroupId} JOIN {W.Table} w ON w.{W.Id} = b.wh JOIN {U.Table} bu ON bu.{U.Id} = i.{I.BaseUnitId} " +
+                $"WHERE {NonZero} ORDER BY g.{G.Code}, i.{I.Code}, w.{W.Code}, b.item, b.wh" + (limit is null ? "" : " LIMIT @lim OFFSET @off"));
+            if (limit is not null) { c.Parameters.AddWithValue("lim", limit.Value); c.Parameters.AddWithValue("off", offset); }
             await using var r = await c.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
-                rows.Add(new StockMovementRow(r.GetGuid(0), r.GetString(1), S(r, 2), S(r, 3), r.GetGuid(4), r.GetString(5), r.GetGuid(6), r.GetString(7), S(r, 8), S(r, 9), r.GetString(10), Read(r, 11)));
+                yield return new StockMovementRow(r.GetGuid(0), r.GetString(1), S(r, 2), S(r, 3), r.GetGuid(4), r.GetString(5), r.GetGuid(6), r.GetString(7), S(r, 8), S(r, 9), r.GetString(10), Read(r, 11));
         }
-        return new StockMovementPage(Iso(f.From), Iso(f.To), rows, total, groups, totals, totalsUnit);
+
+        public async ValueTask DisposeAsync()
+        {
+            await tx.DisposeAsync();
+            await conn.DisposeAsync();
+        }
     }
 
     /// <summary>The movements of one item in one warehouse in a date range with the opening and closing balance. The caller has already been authorized for that warehouse.</summary>
@@ -286,20 +336,20 @@ public sealed class StockBalanceManagementService(AccessService access, StockDoc
     }
 
     /// <summary>
-    /// The export document of the inventory movement report (Phase 3.8E, owner decision 2026-12-02 section 4, D-339): the COMPLETE result of the SAME query as the screen (<see cref="StockBalanceService.MovementAsync"/>, never a parallel one),
-    /// restricted to the warehouses where the caller holds BOTH <c>company.stockbalance.view</c> AND <c>company.stockbalance.export</c> (inside the query, before every row, count, subtotal and total). No such warehouse: forbidden.
-    /// An export above <paramref name="maxRows"/> rows is refused by the shared export service (the page read is capped one row above it, so the count stays the true one).
+    /// The export document of the inventory movement report (Phase 3.8E, owner decision 2026-12-02 section 4, D-339): the COMPLETE result of the SAME query as the screen (<see cref="StockBalanceService.MovementAsync"/>'s snapshot,
+    /// never a parallel one), restricted to the warehouses the caller may SEE (<see cref="VisibleAsync"/>, so every restriction of the screen applies) AND may export (<c>company.stockbalance.export</c>), inside the query. No such
+    /// warehouse: forbidden. The row count is known before any row is read (the shared export service refuses an oversized export from it), and the rows are streamed from one repeatable-read snapshot, never held in memory;
+    /// the document owns the snapshot and releases it when disposed.
     /// </summary>
-    public async Task<ConfigResult<Hasm.Infrastructure.Reporting.ReportDocument>> MovementExportAsync(Guid user, Guid company, StockMovementFilter filter, int maxRows, CancellationToken ct = default)
+    public async Task<ConfigResult<Hasm.Infrastructure.Reporting.ReportDocument>> MovementExportAsync(Guid user, Guid company, StockMovementFilter filter, CancellationToken ct = default)
     {
         if (filter.From > filter.To) return ConfigResult<Hasm.Infrastructure.Reporting.ReportDocument>.Invalid([new("to", "invalid_range")]);
         var eff = await access.GetEffectivePermissionsAsync(user, company, ct);
-        var all = await documents.ListWarehousesAsync(company, ct);
-        var allowed = all.Where(w => eff.Has(PermissionCatalog.Codes.StockBalanceView, ScopeTarget.Warehouse(w.Id)) && eff.Has(PermissionCatalog.Codes.StockBalanceExport, ScopeTarget.Warehouse(w.Id))).ToList();
+        var (visible, _) = await VisibleAsync(user, company, ct);
+        var allowed = visible.Where(w => eff.Has(PermissionCatalog.Codes.StockBalanceExport, ScopeTarget.Warehouse(w.Id))).ToList();
         if (allowed.Count == 0) return Denied<Hasm.Infrastructure.Reporting.ReportDocument>();
-        var cap = (int)Math.Min(int.MaxValue - 1L, (long)Math.Max(1, maxRows) + 1);
-        var page = await balances.MovementAsync(company, filter with { VisibleWarehouses = [.. allowed.Select(w => w.Id)], Offset = 0, Limit = cap }, ct, cap);
-        return ConfigResult<Hasm.Infrastructure.Reporting.ReportDocument>.Ok(StockMovementDocument.From(page, filter));
+        var snap = await balances.OpenMovementAsync(company, filter with { VisibleWarehouses = [.. allowed.Select(w => w.Id)], Offset = 0 }, ct);
+        return ConfigResult<Hasm.Infrastructure.Reporting.ReportDocument>.Ok(StockMovementDocument.From(snap, filter));
     }
 
     public async Task<ConfigResult<StockLedgerPage>> LedgerAsync(Guid user, Guid company, Guid itemId, Guid warehouseId, DateOnly? from, DateOnly? to, int offset, int limit, CancellationToken ct = default)

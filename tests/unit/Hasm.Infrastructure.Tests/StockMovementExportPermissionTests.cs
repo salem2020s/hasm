@@ -70,18 +70,41 @@ public class StockMovementExportPermissionTests
     }
 
     [Fact]
-    public async Task The_shared_csv_renderer_prints_the_document_with_exact_figures_and_no_rounding_of_quantities()
+    public async Task Quantities_and_values_with_more_than_four_decimals_are_exact_in_csv_xlsx_and_pdf()
     {
-        var row = new StockMovementRow(Guid.NewGuid(), "I1", "ن", "N", Guid.NewGuid(), "G1", Guid.NewGuid(), "W1", null, null, "KG", A(0, 0, 1.2345m, 12.3456m, 0, 0));
+        // a quantity has up to ten decimals and a costing value six: nothing may be rounded to four
+        var row = new StockMovementRow(Guid.NewGuid(), "I1", "ن", "N", Guid.NewGuid(), "G1", Guid.NewGuid(), "W1", null, null, "KG", A(0, 0, 0.1234567891m, 12.345678m, 0, 0));
         var g = new StockMovementGroup(row.GroupId, "G1", null, null, row.Amounts, "KG");
         var page = new StockMovementPage("2026-03-01", "2026-03-31", [row], 1, [g], row.Amounts, "KG");
         var doc = StockMovementDocument.From(page, new StockMovementFilter(new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31), null, null, null, null, false, [], 0, 50));
-        using var ms = new MemoryStream();
         var all = Enumerable.Range(0, doc.Columns.Count).ToList();
-        await new CsvReportRenderer().RenderAsync(doc, all, ms, CancellationToken.None, "en");
-        var text = Encoding.UTF8.GetString(ms.ToArray());
-        Assert.Contains("1.2345", text);
-        Assert.Contains("12.3456", text);
-        Assert.Equal(1 + 3, text.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);       // header, detail, subtotal, total
+
+        using var csvStream = new MemoryStream();
+        await new CsvReportRenderer().RenderAsync(doc, all, csvStream, CancellationToken.None, "en");
+        var csv = Encoding.UTF8.GetString(csvStream.ToArray());
+        Assert.Contains(",0.1234567891,", csv);
+        Assert.Contains(",12.345678,", csv);
+        Assert.DoesNotContain("0.1235", csv);
+        Assert.Equal(1 + 3, csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);       // header, detail, subtotal, total
+
+        using var xlsxStream = new MemoryStream();
+        await new XlsxReportRenderer().RenderAsync(doc, all, xlsxStream, CancellationToken.None, "en");
+        xlsxStream.Position = 0;
+        using var zip = new System.IO.Compression.ZipArchive(xlsxStream, System.IO.Compression.ZipArchiveMode.Read);
+        string Entry(Func<string, bool> pick) { using var r = new StreamReader(zip.Entries.Single(e => pick(e.FullName)).Open()); return r.ReadToEnd(); }
+        var sheet = Entry(n => n.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal));
+        Assert.Contains("<x:v>0.1234567891</x:v>", sheet.Replace("<v>", "<x:v>").Replace("</v>", "</x:v>"));      // the cell VALUE is exact
+        Assert.Contains("<x:v>12.345678</x:v>", sheet.Replace("<v>", "<x:v>").Replace("</v>", "</x:v>"));
+        var styles = Entry(n => n == "xl/styles.xml");
+        Assert.Contains("#,##0.00########", styles);                                                      // the DISPLAY format shows every significant decimal (up to ten)
+
+        using var pdfStream = new MemoryStream();
+        var some = new[] { "itemCode", "unit", "inQuantity", "inValue" }.Select(k => doc.Columns.ToList().FindIndex(c => c.Key == k)).ToList();
+        await new PdfReportRenderer().RenderAsync(doc, some, pdfStream, CancellationToken.None, "en");
+        pdfStream.Position = 0;
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(pdfStream);
+        var text = string.Join(" ", pdf.GetPages().SelectMany(pg => pg.GetWords()).Select(w => w.Text));
+        Assert.Contains("0.1234567891", text);
+        Assert.Contains("12.345678", text);
     }
 }

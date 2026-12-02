@@ -45,8 +45,8 @@ public sealed class XlsxReportRenderer : IReportRenderer
 
     // ------------------------------------------------------------------------------------------------------------------------------------ styles
     private enum Kind { Normal, Bold, Total }
-    private static readonly ReportColumnType[] Types = [ReportColumnType.Text, ReportColumnType.Code, ReportColumnType.Money, ReportColumnType.Date, ReportColumnType.Integer, ReportColumnType.Percent, ReportColumnType.Rate, ReportColumnType.Boolean];
-    private const uint DateFmt = 164, MoneyFmt = 165, RateFmt = 166, PctFmt = 167;
+    private static readonly ReportColumnType[] Types = [ReportColumnType.Text, ReportColumnType.Code, ReportColumnType.Money, ReportColumnType.Date, ReportColumnType.Integer, ReportColumnType.Percent, ReportColumnType.Rate, ReportColumnType.Boolean, ReportColumnType.Exact];
+    private const uint DateFmt = 164, MoneyFmt = 165, RateFmt = 166, PctFmt = 167, ExactFmt = 168;
     private const int Indents = 4;
     private const uint TitleStyle = 1, HeaderStyle = 2, LabelStyle = 3, NoticeStyle = 4, FirstDataStyle = 5;
 
@@ -67,7 +67,8 @@ public sealed class XlsxReportRenderer : IReportRenderer
             new NumberingFormat { NumberFormatId = DateFmt, FormatCode = "yyyy\\-mm\\-dd" },
             new NumberingFormat { NumberFormatId = MoneyFmt, FormatCode = MoneyFormat(minDecimals) },
             new NumberingFormat { NumberFormatId = RateFmt, FormatCode = "0.0000000000" },
-            new NumberingFormat { NumberFormatId = PctFmt, FormatCode = "0.00" });
+            new NumberingFormat { NumberFormatId = PctFmt, FormatCode = "0.00" },
+            new NumberingFormat { NumberFormatId = ExactFmt, FormatCode = "#,##0.00########;\\-#,##0.00########" });
         var fonts = new Fonts(
             new Font(new FontSize { Val = 11 }, new FontName { Val = "Arial" }),
             new Font(new Bold(), new FontSize { Val = 11 }, new FontName { Val = "Arial" }),
@@ -91,8 +92,8 @@ public sealed class XlsxReportRenderer : IReportRenderer
             foreach (var type in Types)
                 for (var indent = 0; indent < Indents; indent++)
                 {
-                    var numFmt = type switch { ReportColumnType.Code => 49u, ReportColumnType.Money => MoneyFmt, ReportColumnType.Date => DateFmt, ReportColumnType.Integer => 1u, ReportColumnType.Percent => PctFmt, ReportColumnType.Rate => RateFmt, _ => 0u };
-                    var numeric = type is ReportColumnType.Money or ReportColumnType.Integer or ReportColumnType.Percent or ReportColumnType.Rate;
+                    var numFmt = type switch { ReportColumnType.Code => 49u, ReportColumnType.Money => MoneyFmt, ReportColumnType.Date => DateFmt, ReportColumnType.Integer => 1u, ReportColumnType.Percent => PctFmt, ReportColumnType.Rate => RateFmt, ReportColumnType.Exact => ExactFmt, _ => 0u };
+                    var numeric = type is ReportColumnType.Money or ReportColumnType.Integer or ReportColumnType.Percent or ReportColumnType.Rate or ReportColumnType.Exact;
                     formats.Append(new CellFormat
                     {
                         NumberFormatId = numFmt, FontId = kind == Kind.Normal ? 0u : 1u, FillId = kind == Kind.Total ? 3u : 0u, BorderId = kind == Kind.Total ? 2u : 0u,
@@ -198,7 +199,7 @@ public sealed class XlsxReportRenderer : IReportRenderer
                         switch (v)
                         {
                             case null: w.WriteElement(new Cell { CellReference = Ref(i + 1, row), StyleIndex = style }); break;
-                            case decimal d when col.Type is ReportColumnType.Money or ReportColumnType.Percent or ReportColumnType.Rate or ReportColumnType.Integer:
+                            case decimal d when col.Type is ReportColumnType.Money or ReportColumnType.Percent or ReportColumnType.Rate or ReportColumnType.Integer or ReportColumnType.Exact:
                                 if (FitsExcel(d)) Number(w, i + 1, row, Canonical(d).ToString(CultureInfo.InvariantCulture), style);
                                 else { textFallback++; Text(w, i + 1, row, Canonical(d).ToString(CultureInfo.InvariantCulture), StyleOf(kind, ReportColumnType.Code, 0)); }
                                 break;

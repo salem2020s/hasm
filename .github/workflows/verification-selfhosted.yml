@@ -133,3 +133,5 @@ jobs:
         with:
           node-version: 24
       - run: node --test tools/verify/tests/*.test.js
+      # Visual/Localization QA static check (node-only; the session-rotation python/bash tests run only in the hosted twin, D-337)
+      - run: node tools/verify/check-qa.js

@@ -3,7 +3,7 @@ import type { Account, Branch, CostCenter, FiscalYear, GeneralLedgerResponse, Re
 import { ColumnChooser, useColumnVisibility, Tabs, useI18n, type ColumnDef } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
 import { formatDateOnly, isoMinorUnits } from "../format";
 import { localName, OPEN_JOURNAL_KEY } from "../ledgerCommon";
 import { allZero, Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isolatedRange, ReportFormatProvider, ReportRow, ReportShell, ReportTable, useReportFormat } from "../reportComponents";
@@ -18,14 +18,6 @@ import { allZero, Amount, AmountCell, CollapsibleFilters, HideEmptyToggle, isola
 type Tab = "tb" | "gl";
 type Mode = "custom" | "year" | "period";
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-
-function saveBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 const TB_COLUMNS = ["code", "name", "opening", "debit", "credit", "closing"] as const;
 const TB_CMP_COLUMNS = ["cmpClosing", "change"] as const;

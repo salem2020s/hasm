@@ -81,14 +81,14 @@ public class StockMovementExportTests : StockExportTestBase
         var viewOnly = await Holder(View, [], ScopeKind.Company, null);
         var exportOnly = await Holder([], Export, ScopeKind.Company, null);
         var both = await Holder(View, Export, ScopeKind.Company, null);
-        Fails(await BalMgmt.MovementExportAsync(Admin.Id, Company.Id, M(), 1000), ConfigStatus.Forbidden, "forbidden");        // the preset holds the view code and NOT the export code
-        Fails(await BalMgmt.MovementExportAsync(viewOnly.Id, Company.Id, M(), 1000), ConfigStatus.Forbidden, "forbidden");
-        Fails(await BalMgmt.MovementExportAsync(exportOnly.Id, Company.Id, M(), 1000), ConfigStatus.Forbidden, "forbidden");
-        await using var doc = Ok(await BalMgmt.MovementExportAsync(both.Id, Company.Id, M(), 1000));
+        Fails(await BalMgmt.MovementExportAsync(Admin.Id, Company.Id, M()), ConfigStatus.Forbidden, "forbidden");        // the preset holds the view code and NOT the export code
+        Fails(await BalMgmt.MovementExportAsync(viewOnly.Id, Company.Id, M()), ConfigStatus.Forbidden, "forbidden");
+        Fails(await BalMgmt.MovementExportAsync(exportOnly.Id, Company.Id, M()), ConfigStatus.Forbidden, "forbidden");
+        await using var doc = Ok(await BalMgmt.MovementExportAsync(both.Id, Company.Id, M()));
         // the view stays available to those who hold only the view permission (the export permission changes nothing on screen)
         Assert.Equal(2L, Ok(await BalMgmt.MovementAsync(viewOnly.Id, Company.Id, M())).Total);
         Assert.Equal(2L + 1 + 1, doc.RowCount);                                                                                  // two rows, one group subtotal, the grand total
-        Invalid(await BalMgmt.MovementExportAsync(both.Id, Company.Id, M("2026-03-31", "2026-03-01"), 1000), "to", "invalid_range");
+        Invalid(await BalMgmt.MovementExportAsync(both.Id, Company.Id, M("2026-03-31", "2026-03-01")), "to", "invalid_range");
     }
 
     [PostgresFact]
@@ -98,7 +98,7 @@ public class StockMovementExportTests : StockExportTestBase
         // view on every warehouse, export on W1 only: the export holds W1 alone, the screen still shows both
         var user = await Holder(View, [], ScopeKind.Company, null);
         await AddOfflineRole(user, Export, ScopeKind.Warehouse, W1.Id);
-        await using var doc = Ok(await BalMgmt.MovementExportAsync(user.Id, Company.Id, M(), 1000));
+        await using var doc = Ok(await BalMgmt.MovementExportAsync(user.Id, Company.Id, M()));
         var rows = await Rows(doc);
         var detail = rows.Where(r => r.Kind == ReportRowKind.Detail).ToList();
         var whCol = doc.Columns.ToList().FindIndex(c => c.Key == "warehouseCode");
@@ -108,16 +108,16 @@ public class StockMovementExportTests : StockExportTestBase
         Assert.Equal(100m, rows.Single(r => r.Kind == ReportRowKind.Subtotal).Cells[closing]);
         Assert.Equal(2L, Ok(await BalMgmt.MovementAsync(user.Id, Company.Id, M())).Total);
         // asking for the warehouse that is not exportable reveals nothing
-        await using var asked = Ok(await BalMgmt.MovementExportAsync(user.Id, Company.Id, M(wh: W2.Id), 1000));
+        await using var asked = Ok(await BalMgmt.MovementExportAsync(user.Id, Company.Id, M(wh: W2.Id)));
         Assert.Equal([ReportRowKind.Total], (await Rows(asked)).Select(r => r.Kind));
         // view on W1 and export on W2: no warehouse holds both, so there is nothing to export
         var split = await Holder(View, [], ScopeKind.Warehouse, W1.Id);
         await AddOfflineRole(split, Export, ScopeKind.Warehouse, W2.Id);
-        Fails(await BalMgmt.MovementExportAsync(split.Id, Company.Id, M(), 1000), ConfigStatus.Forbidden, "forbidden");
+        Fails(await BalMgmt.MovementExportAsync(split.Id, Company.Id, M()), ConfigStatus.Forbidden, "forbidden");
         // the export document equals the screen for a full-rights member: same rows, same subtotals, same grand total
         var full = await Holder(View, Export, ScopeKind.Company, null);
         var page = Ok(await BalMgmt.MovementAsync(full.Id, Company.Id, M()));
-        await using var fullDoc = Ok(await BalMgmt.MovementExportAsync(full.Id, Company.Id, M(), 1000));
+        await using var fullDoc = Ok(await BalMgmt.MovementExportAsync(full.Id, Company.Id, M()));
         var fullRows = await Rows(fullDoc);
         Assert.Equal(StockMovementDocument.RowCountOf(page), fullDoc.RowCount);
         Assert.Equal(page.Totals.ClosingValue, fullRows.Last().Cells[closing]);
@@ -130,11 +130,25 @@ public class StockMovementExportTests : StockExportTestBase
         await SeedTwoWarehouses();
         var full = await Holder(View, Export, ScopeKind.Company, null);
         var before = await Counts();
-        await using var doc = Ok(await BalMgmt.MovementExportAsync(full.Id, Company.Id, M(), 1));                               // two rows exist; the cap reads one more than the limit
-        Assert.Equal(2L + 1 + 1, doc.RowCount);                                                                                  // the TRUE count, so the shared service refuses it
+        await using var real = Ok(await BalMgmt.MovementExportAsync(full.Id, Company.Id, M()));
+        Assert.Equal(2L + 1 + 1, real.RowCount);                                                                                 // the TRUE count (rows + group subtotal + total) is known before any row is read
+        // a spy over the row stream proves WHEN rows are read
+        var rowsRead = 0;
+        async IAsyncEnumerable<ReportRow> Spy([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            await foreach (var r in real.Rows(ct)) { rowsRead++; yield return r; }
+        }
+        var spied = new ReportDocument { ReportId = real.ReportId, TitleAr = real.TitleAr, TitleEn = real.TitleEn, Columns = real.Columns, RowCount = real.RowCount, Rows = Spy, FiltersSummary = real.FiltersSummary };
         var exporter = new ReportExportService(new Hasm.Infrastructure.CompanyDatabase.CompanyAuditedTransactions(Resolver, Audit, Clock), new ReportOptions { MaxExportRows = 3 }, [new CsvReportRenderer()]);
-        var refused = await exporter.ExportAsync(new ReportExportRequest(Company.Id, full.Id, doc, "csv", null, "m"));
+        var refused = await exporter.ExportAsync(new ReportExportRequest(Company.Id, full.Id, spied, "csv", null, "m"));
         Assert.Equal((ConfigStatus.Conflict, "export_too_large"), (refused.Status, refused.Code));
+        Assert.Equal(0, rowsRead);                                                                                               // refused from the count: not one row was read
+        // within the limit the rows are streamed once and the file holds exactly RowCount lines plus the header
+        var ok = new ReportExportService(new Hasm.Infrastructure.CompanyDatabase.CompanyAuditedTransactions(Resolver, Audit, Clock), new ReportOptions(), [new CsvReportRenderer()]);
+        await using var file = Ok(await ok.ExportAsync(new ReportExportRequest(Company.Id, full.Id, spied, "csv", null, "m")));
+        Assert.Equal(real.RowCount, rowsRead);
+        using var reader = new StreamReader(file.Content);
+        Assert.Equal(real.RowCount + 1, (await reader.ReadToEndAsync()).Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
         Assert.Equal(before, await Counts());
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
     }

@@ -28,8 +28,9 @@ public sealed class ReportOptions
     }
 }
 
+// <c>Exact</c> is a decimal printed exactly as stored (quantities with up to ten decimals, costing values with six): CSV writes the canonical decimal text, XLSX shows every significant decimal, PDF never rounds. Added for the stock reports (Phase 3.8E); the other types are unchanged.
 /// <summary>How a column's values are typed (and formatted by each renderer). <c>Code</c> values are text that must keep leading zeros; <c>Percent</c> holds percentage points (12.5 = 12.5 %); <c>Rate</c> is an exchange rate with ten decimals.</summary>
-public enum ReportColumnType { Text = 1, Code = 2, Date = 3, Money = 4, Integer = 5, Percent = 6, Boolean = 7, Rate = 8 }
+public enum ReportColumnType { Text = 1, Code = 2, Date = 3, Money = 4, Integer = 5, Percent = 6, Boolean = 7, Rate = 8, Exact = 9 }
 
 /// <summary>One column of a report definition. The key is stable (clients and the future designer refer to it); titles are bilingual.</summary>
 public sealed record ReportColumn(string Key, string TitleAr, string TitleEn, ReportColumnType Type, int Width = 14, bool Default = true);
