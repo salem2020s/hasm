@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useI18n } from "./i18n";
 
 /**
@@ -7,7 +7,7 @@ import { useI18n } from "./i18n";
  * - Keyboard: Left/Right (mirrored in RTL), Home, End move AND activate; disabled tabs are skipped; Tab leaves the tablist into the active panel.
  * - Every panel stays MOUNTED; inactive panels are `hidden` and `inert`, so form state is never reset by switching and hidden fields are unreachable.
  * - Indicators: `invalid` (error mark + text for assistive technology) and `dirty` (unsaved marker) per tab.
- * - Narrow windows: the tablist scrolls horizontally instead of wrapping or overflowing the page.
+ * - Narrow containers: the tablist scrolls horizontally and shows an edge-fade cue (data-more-start / data-more-end on the strip, logical so it is mirrored in RTL) on the side that has more tabs; the active tab is scrolled into view. On phones the CSS wraps the tabs instead (nothing is hidden).
  * Controlled (`value` + `onChange`) or uncontrolled (`defaultValue`).
  */
 export interface TabItem {
@@ -37,6 +37,39 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
   const listRef = useRef<HTMLDivElement>(null);
   const active = value ?? inner;
   const enabled = tabs.filter((x) => !x.disabled);
+  const tabKey = tabs.map((x) => x.id).join("\u0000");
+
+  // Overflow cue: which edge(s) of the strip hide further tabs. scrollLeft is negative in RTL, so the distance travelled is its absolute value (inline-start = 0).
+  const [more, setMore] = useState({ start: false, end: false });
+  const measure = useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const travelled = Math.abs(el.scrollLeft);
+    const max = el.scrollWidth - el.clientWidth;
+    const next = { start: travelled > 1, end: max > 1 && travelled < max - 1 };
+    setMore((m) => (m.start === next.start && m.end === next.end ? m : next));
+  }, []);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    Array.from(el.children).forEach((c) => ro?.observe(c)); // a tab whose label changes width (language switch, new indicator) changes the overflow too
+    window.addEventListener("resize", measure);
+    return () => { el.removeEventListener("scroll", measure); ro?.disconnect(); window.removeEventListener("resize", measure); };
+  }, [measure, tabKey]);
+  // Keep the active tab visible when the strip scrolls and it is clipped: only the tablist scrolls (never the window), sign-agnostic through bounding boxes (RTL included),
+  // and nothing happens when the strip is wrapped or fits, or the active tab is already fully visible (so opening a screen never moves the page).
+  useEffect(() => {
+    const list = listRef.current;
+    const tab = list?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(active)}"]`);
+    if (!list || !tab || list.scrollWidth <= list.clientWidth + 1) return;
+    const l = list.getBoundingClientRect(), r = tab.getBoundingClientRect();
+    if (r.left < l.left) list.scrollLeft -= l.left - r.left;
+    else if (r.right > l.right) list.scrollLeft += r.right - l.right;
+  }, [active]);
 
   const select = (id: string, focus: boolean) => {
     // Keyboard moves focus NOW, in the key event: every tab button is always mounted, and a button with tabindex -1 is focusable by script.
@@ -62,6 +95,7 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
 
   return (
     <div className="tabs-root" data-testid={testId}>
+      <div className="tabs-strip" data-more-start={more.start || undefined} data-more-end={more.end || undefined}>
       <div role="tablist" aria-label={label} className="tabs" ref={listRef}>
         {tabs.map((x) => (
           <button key={x.id} type="button" role="tab" id={`${base}-tab-${x.id}`} data-tab={x.id} aria-selected={active === x.id} aria-controls={`${base}-panel-${x.id}`}
@@ -72,6 +106,7 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
             {x.dirty && <><span className="tab-dot" aria-hidden="true" /><span className="visually-hidden"> ({t("tabs.unsaved")})</span></>}
           </button>
         ))}
+      </div>
       </div>
       {tabs.map((x) => (
         <div key={x.id} role="tabpanel" id={`${base}-panel-${x.id}`} aria-labelledby={`${base}-tab-${x.id}`} hidden={active !== x.id} inert={active !== x.id} className="tab-panel">
