@@ -10,12 +10,12 @@ Recorded once, from the owner's message of 2026-12-02 (live instruction in the r
 * Legacy timing exposures (`issue_on_company_k`) are reported explicitly by the derived report; never hidden, rewritten or retrospectively modified.
 * Manually recreating a cancelled reclass journal needs a separate permission and audit evidence (OQ-7).
 * Reversed journals need separately reviewed correction operations (no automatic correction).
-* Gates preserved: each migration of S4d3-5 (per-issued-line record, 0049 guard change, counter column, K-class rule) still needs its own approval; independent review of every slice; activation gates.
+* Gates preserved: each migration of S4d3-5 (every migration listed in row S4d3-5 and OQ-6 of the design: the per-issued-line record, the accounting event record, the 0049 guard change, the counter column, the K-class rule) still needs its own approval; independent review of every slice; activation gates.
 
 ## 2. S4d0, tax recognition (`docs/PHASE-3.13-S4D0-TAX-RECOGNITION-MATRIX.md`)
 * OQ-1, OQ-2, OQ-3, OQ-5, OQ-6 approved as recommended for the initial supported scope.
 * OQ-4: NO universal legal confirmation that invoice-based or delivery-based recognition is permissible everywhere. HASM is general purpose: both triggers are designed as technically supported, explicitly configured COMPANY-SPECIFIC capabilities subject to independently approved accounting and tax policies. Before activation an explicit AUDITED company-level confirmation by an appropriately authorized accounting administrator that the selected treatment is applicable is required. A trigger is never globally enabled while unconfirmed.
-* Unsupported scenarios stay fail closed. No automatic tax adjustment and no rounding tolerance without a separately reviewed accounting design (this also settles the D-327-era reconciliation alternative: refuse any mismatch).
+* Unsupported scenarios stay fail closed. No automatic tax adjustment and no rounding tolerance without a separately reviewed accounting design (CONSEQUENCE derived by the team, not owner text: approving S4d0 OQ-6 as recommended plus the owner's no-tolerance rule means any mismatch between delivery-based and invoice tax is refused, as in S4d0 R3/OQ-6).
 
 ## 3. D-323 (previous decisions)
 * O3-A, O5-A and O2-yes approved.
@@ -32,7 +32,7 @@ Recorded once, from the owner's message of 2026-12-02 (live instruction in the r
 
 ## 6. Arabic terminology (approved)
 HASM: حسم. Warehouses: المستودعات. Inventory: المخزون. Items: المواد. Settings: الإعدادات. Company Settings: إعدادات الشركة. Company Details & Settings: بيانات وإعدادات الشركة. Group Account: حساب رئيسي. Postable Account: حساب فرعي قابل للترحيل. Flow Mode Policy: سياسة سير المستندات. General Ledger: دفتر الأستاذ العام. Account Statement: كشف حساب. Trial Balance: ميزان المراجعة. Moving Weighted Average: المتوسط المرجح المتحرك. Landed Cost: التكلفة الإجمالية للوصول. Stock Movement: حركة المخزون. Stock Documents: مستندات حركة المخزون. Input Tax: ضريبة المدخلات. Output Tax: ضريبة المخرجات.
-* Confirm the actual meaning of each screen before applying a term; distinguish the general ledger from individual account statements; remove unused translation keys only after verifying they are obsolete. Further ordinary linguistic decisions are autonomous provided they do not change financial meaning or approved business rules. The glossary (`docs/QA/GLOSSARY.md`, `apps/web/src/qa/glossary.ts`) is updated from this list; the open terms it listed are closed accordingly.
+* Confirm the actual meaning of each screen before applying a term; distinguish the general ledger from individual account statements; remove unused translation keys only after verifying they are obsolete. Further ordinary linguistic decisions are autonomous provided they do not change financial meaning or approved business rules. The glossary (`docs/QA/GLOSSARY.md`, `apps/web/src/qa/glossary.ts`) is updated from this list; ONLY the open terms covered by the list are closed. Still open (not covered by the owner's list): `retention-and-attachments` and the tax code / tax group terms of `tax-terms`; removing the unused `nav.settings` key needs its own verification first.
 
 ## 7. Protected-file authorization (narrow)
 Authorized: add session-rotation regression tests and Visual/Localization QA checks to `verification.yml` and directly related verification infrastructure; add the permanent Visual and Localization QA policy reference to `CLAUDE.md`; apply the required `ci-change-approved` label where applicable; merge these scoped changes after mandatory independent review and green exact-head CI. Not authorized: unrelated workflow or security-policy changes; no weakening of any test, required check, accounting control or safeguard.
@@ -47,8 +47,8 @@ The owner synchronizes the stored routine prompt manually with the corrected rep
 ## 10. Autonomous execution
 Both roadmap workstreams continue; maximum three concurrent Claude agents including the lead; every accounting, database, security, independent-review and CI gate is preserved.
 
-## Dependent work (dependency-ready after this package; each as a separately reviewed slice)
-1. Protected-file slice: session-rotation tests job and QA checks in `verification.yml` (+ `required-checks.json` if the guards require), CLAUDE.md QA policy reference and visibility correction, label `ci-change-approved`.
+## Dependent work (the TEAM'S PLAN derived from the decisions above, not owner text; dependency-ready after this package; each as a separately reviewed slice)
+1. Protected-file slice: session-rotation tests job and QA checks in `verification.yml` (+ `required-checks.json`, only if the guards require it and only to add the NEW job names: the team's reading of 'directly related verification infrastructure'; no other change to that file), CLAUDE.md QA policy reference and visibility correction, label `ci-change-approved`.
 2. Terminology slice: apply section 6 to the Arabic catalogs after verifying each screen's meaning; glossary update; obsolete-key cleanup only after verification.
 3. Export-permission slice (Phase 3.8E): new permission code, enforced in the export endpoint, not in any preset.
 4. Number-formatting slice(s): central formatter policies (display only).
