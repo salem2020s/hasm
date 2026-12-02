@@ -49,3 +49,6 @@ Tests updated: `tours.screens.test.tsx`, `localization.test.tsx` (Arabic plural 
 | messages.base fiscal.error.period_close_blocked | Period close, not journal |
 | Synthetic mock text «(وصف طويل تجريبي)» in e2e-qa | Test data, not catalog text |
 | English catalog | No change required |
+
+## Follow-up after independent review (M-1)
+Journal-line wording aligned outside the editor: costCenters lesson (2), trialBalance lesson, exchangeRates lesson and `lset.hint` («لكل سطر أجنبي»), `ccp.accounts_hint`, `ccp.branches_hint` («لسطور فرعها»), `rep.subtitle` («على السطور»), account-statement glossary («مدين السطور»), costCenters step («سطر القيد»). Contexts: journal lines (القيد) only; cash vouchers, invoices, stock and pricing «بند» wording stays.

@@ -52,7 +52,7 @@ export const GLOSSARY: readonly GlossaryTerm[] = [
   { id: "general-ledger", term: { ar: "كشف حساب", en: "Account statement" },
     definition: { ar: "تقرير يعرض حركات حساب واحد من القيود المرحَّلة سطراً بسطر، مع الرصيد الافتتاحي والرصيد الجاري والرصيد الختامي.", en: "A report listing one account's movements from posted entries line by line, with the opening, running and closing balances." } },
   { id: "running-balance", term: { ar: "الرصيد الجاري", en: "Running balance" },
-    definition: { ar: "في كشف الحساب: الرصيد الافتتاحي مضافاً إليه مدين البنود ومطروحاً منه دائنها حتى السطر الحالي.", en: "In the account statement: the opening balance plus the debits and minus the credits of the lines up to the current line." } },
+    definition: { ar: "في كشف الحساب: الرصيد الافتتاحي مضافاً إليه مدين السطور ومطروحاً منه دائنها حتى السطر الحالي.", en: "In the account statement: the opening balance plus the debits and minus the credits of the lines up to the current line." } },
   { id: "exchange-rate", term: { ar: "سعر الصرف", en: "Exchange rate" },
     definition: { ar: "عدد وحدات العملة الأساسية مقابل وحدة واحدة من العملة الأجنبية، ولكل سعر تاريخ سريان.", en: "The number of base-currency units for one unit of a foreign currency, with an effective date." } },
   { id: "cost-center", term: { ar: "مركز التكلفة", en: "Cost center" },
