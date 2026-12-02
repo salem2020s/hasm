@@ -6,7 +6,7 @@ import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { localName, useRunner } from "../ledgerCommon";
 import { parseDecimalInput, parseSignedDecimalInput } from "../numberInput";
-import { formatCountText, formatPercentText, formatQuantityText, formatUnitCostText } from "../format";
+import { formatCommercialMoneyText, formatCountText, formatPercentText, formatQuantityText, formatUnitCostText } from "../format";
 import { useReportUnsaved } from "../unsaved";
 import { useDisplayFormat } from "../useDisplayFormat";
 
@@ -17,7 +17,7 @@ import { useDisplayFormat } from "../useDisplayFormat";
  * Customer GROUPS (migration 0027): a tab manages the group master and the one-group-per-customer assignment; a price list or discount rule is scoped to a customer OR a group (the two selects exclude each other).
  */
 /** Loaded once with the page. Units, item groups and customer groups are the unchanged FULL lists (used for names in the tables); their pickers search the server (see LookupPicker). Customers are NOT preloaded: their names come from `useCustomerDirectory` (an ids lookup). */
-interface Preloaded { units: InventoryUnit[]; groups: InventoryGroup[]; items: InventoryItem[]; customerGroups: CustomerGroup[]; assignments: CustomerGroupAssignment[]; baseCurrency: string; currencyFailed: boolean; itemsFailed: boolean; unitsForbidden: boolean; groupsForbidden: boolean; customerGroupsForbidden: boolean; failed: boolean }
+interface Preloaded { units: InventoryUnit[]; groups: InventoryGroup[]; items: InventoryItem[]; customerGroups: CustomerGroup[]; assignments: CustomerGroupAssignment[]; baseCurrency: string; minorUnits: Record<string, number>; currencyFailed: boolean; itemsFailed: boolean; unitsForbidden: boolean; groupsForbidden: boolean; customerGroupsForbidden: boolean; failed: boolean }
 interface Pickers extends Preloaded { customers: PartyRole[]; customersFailed: boolean; rememberCustomer: (c: PartyRole | null) => void; markCustomersForbidden: () => void }
 interface Loaded { policy: PricingPolicyResponse; lists: PriceListsResponse; discounts: DiscountRulesResponse; pickers: Preloaded }
 const PICKER_LIMIT = 500;
@@ -47,6 +47,7 @@ export function PricingPage() {
       // pickers need the inventory and party-role view permissions: a user without them still sees the configuration (the pickers are then empty)
       let failed = false;
       let currencyFailed = false;
+      const minorUnits: Record<string, number> = {};
       let itemsFailed = false;
       let unitsForbidden = false;
       let groupsForbidden = false;
@@ -58,9 +59,9 @@ export function PricingPage() {
         soft(auth.api.listInventoryItems({ limit: PICKER_LIMIT }).then((r) => r.items).catch((e) => { itemsFailed = true; throw e; })),
         soft(auth.api.listCustomerGroups().then((r) => r.customerGroups).catch((e) => { if (is403(e)) customerGroupsForbidden = true; throw e; })), soft(auth.api.listCustomerGroupAssignments().then((r) => r.assignments)),
         // the default currency of a new list/quote is the company base currency when the user may read it; otherwise it stays empty (never guessed). Not counted as a failed helper list: it needs its own permission.
-        auth.api.getCurrencies().then((r) => r.baseCurrency ?? "").catch((e) => { if (!auth.handleError(e)) currencyFailed = true; return ""; }),
+        auth.api.getCurrencies().then((r) => { for (const c of r.currencies) if (c.minorUnits !== null) minorUnits[c.code] = c.minorUnits; return r.baseCurrency ?? ""; }).catch((e) => { if (!auth.handleError(e)) currencyFailed = true; return ""; }),
       ]);
-      setLoaded({ policy, lists, discounts, pickers: { units, groups, items, customerGroups, assignments, baseCurrency, currencyFailed, itemsFailed, unitsForbidden, groupsForbidden, customerGroupsForbidden, failed } }); setLoadError(null);
+      setLoaded({ policy, lists, discounts, pickers: { units, groups, items, customerGroups, assignments, baseCurrency, minorUnits, currencyFailed, itemsFailed, unitsForbidden, groupsForbidden, customerGroupsForbidden, failed } }); setLoadError(null);
     } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "pricing.error.")); }
   }, [auth.api, auth.handleError]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
@@ -610,6 +611,7 @@ function QuoteTab({ data, onDirty }: { data: Data; onDirty: (v: boolean) => void
   const auth = useAuth();
   const [form, setForm] = useState({ date: today(), currency: data.pickers.baseCurrency, itemId: "", unitId: "", quantity: "1", customerId: "", unitCost: "", overridePrice: "", overrideDiscount: "", overrideReason: "" });
   const [quote, setQuote] = useState<PricingQuote | null>(null);
+  const [quoteCurrency, setQuoteCurrency] = useState("");   // the currency the shown quote was requested in (the response does not echo it)
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { onDirty(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps    (a preview holds no business data to lose)
@@ -621,9 +623,11 @@ function QuoteTab({ data, onDirty }: { data: Data; onDirty: (v: boolean) => void
   async function run() {
     setBusy(true); setError(null);
     try {
-      setQuote(await auth.api.quotePrice({ date: form.date, currency: form.currency, itemId: form.itemId, itemGroupId: item?.groupId ?? null, unitId: form.unitId, quantity: num(form.quantity), customerId: blank(form.customerId),
+      const asked = form.currency.trim().toUpperCase();
+      const result = await auth.api.quotePrice({ date: form.date, currency: form.currency, itemId: form.itemId, itemGroupId: item?.groupId ?? null, unitId: form.unitId, quantity: num(form.quantity), customerId: blank(form.customerId),
         unitCost: form.unitCost.trim() === "" ? null : num(form.unitCost),
-        override: wantsOverride ? { unitPrice: form.overridePrice.trim() === "" ? null : num(form.overridePrice), discountPercent: form.overrideDiscount.trim() === "" ? null : num(form.overrideDiscount), reason: form.overrideReason } : null }));
+        override: wantsOverride ? { unitPrice: form.overridePrice.trim() === "" ? null : num(form.overridePrice), discountPercent: form.overrideDiscount.trim() === "" ? null : num(form.overrideDiscount), reason: form.overrideReason } : null });
+      setQuote(result); setQuoteCurrency(asked);
     } catch (e) {
       setQuote(null);
       if (!auth.handleError(e)) {
@@ -660,7 +664,7 @@ function QuoteTab({ data, onDirty }: { data: Data; onDirty: (v: boolean) => void
               <tr><th scope="row" className="row-label">{t("pricing.quote.list_price")}</th><td><bdi dir="ltr">{formatUnitCostText(r.listUnitPrice, format, quote.policy.priceDecimals)}</bdi></td></tr>
               <tr><th scope="row" className="row-label">{t("pricing.quote.discount")}</th><td><bdi dir="ltr">{formatPercentText(r.discountPercent, format)}</bdi></td></tr>
               <tr><th scope="row" className="row-label">{t("pricing.quote.net_unit")}</th><td data-testid="pricing-quote-net"><bdi dir="ltr">{formatUnitCostText(r.netUnitPrice, format, quote.policy.priceDecimals)}</bdi></td></tr>
-              <tr><th scope="row" className="row-label">{t("pricing.quote.line_net")}</th><td data-testid="pricing-quote-line"><bdi dir="ltr">{formatCountText(r.lineNet, format) /* Q-2a pending: grouping and every significant decimal, no padding */}</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.line_net")}</th><td data-testid="pricing-quote-line"><bdi dir="ltr">{formatCommercialMoneyText(r.lineNet, format, { code: quoteCurrency, minorUnits: data.pickers.minorUnits[quoteCurrency] }, quote.policy.moneyDecimals) /* Q-2a, D-352: max(currency minor units, the quote snapshot moneyDecimals); never rounded */}</bdi></td></tr>
               <tr><th scope="row" className="row-label">{t("pricing.quote.margin")}</th><td><bdi dir="ltr">{r.marginPercent === null ? t("pricing.none") : formatPercentText(r.marginPercent, format)}</bdi> · {t(`pricing.margin_status.${r.margin}`)}{r.requiresApproval ? ` · ${t("pricing.quote.requires_approval")}` : ""}</td></tr>
               {r.overridden && <tr><th scope="row" className="row-label">{t("pricing.quote.overridden")}</th><td><bdi dir="auto">{r.overrideReason}</bdi></td></tr>}
               <tr><th scope="row" className="row-label">{t("pricing.quote.rule")}</th><td><bdi dir="ltr">{r.priceRuleRef}</bdi>{r.discountRuleRef ? <> · <bdi dir="ltr">{r.discountRuleRef}</bdi></> : null}</td></tr>
