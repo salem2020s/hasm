@@ -21,14 +21,6 @@ public static class TaxRecognitionReasons
     public const string ReconciliationMismatch = "tax_reconciliation_mismatch";
 }
 
-/// <summary>The recognition triggers of the mapping row (<c>TaxTrigger</c> of S4a): 0 no policy, 1 invoice approval, 2 delivery approval.</summary>
-public static class TaxRecognitionTriggers
-{
-    public const int None = 0;
-    public const int InvoiceApproval = 1;
-    public const int DeliveryApproval = 2;
-}
-
 /// <summary>
 /// OQ-4 (D-336), a PURE INPUT: which tax triggers the company has confirmed through an audited, administrator-made confirmation. This slice stores nothing and reads nothing: the caller of a later slice supplies it.
 /// The default (<see cref="NotConfirmed"/>) confirms nothing, so every trigger is refused.
@@ -36,7 +28,7 @@ public static class TaxRecognitionTriggers
 public sealed record TaxTriggerConfirmation(bool InvoiceApprovalConfirmed, bool DeliveryApprovalConfirmed)
 {
     public static TaxTriggerConfirmation NotConfirmed { get; } = new(false, false);
-    internal bool Confirms(int trigger) => trigger switch { TaxRecognitionTriggers.InvoiceApproval => InvoiceApprovalConfirmed, TaxRecognitionTriggers.DeliveryApproval => DeliveryApprovalConfirmed, _ => false };
+    internal bool Confirms(int trigger) => trigger switch { RecognitionTriggers.InvoiceApproval => InvoiceApprovalConfirmed, RecognitionTriggers.DeliveryApproval => DeliveryApprovalConfirmed, _ => false };
 }
 
 /// <summary>The operation of the taxed document. Only <see cref="SalesOutput"/> is in scope (purchase input tax is S4e).</summary>
@@ -63,39 +55,42 @@ public sealed record TaxRecognitionVerdict(bool Supported, string? Reason)
 
 /// <summary>
 /// The tax-recognition rule matrix (Phase 3.13 S4d0, first slice; <c>docs/PHASE-3.13-S4D0-TAX-RECOGNITION-MATRIX.md</c> B2/B4, owner answers D-336): a code-owned CLOSED table with two PURE functions (no I/O, no clock, no state).
-/// INERT: nothing calls it; S4a still refuses every declared tax policy and its database guard is unchanged. FAIL CLOSED: anything not explicitly allowed is refused, unknown inputs included.
+/// Implemented as explicit guard clauses (a fail-closed if-chain), not a data table. INERT: nothing calls it; S4a still refuses every declared tax policy and its database guard is unchanged. FAIL CLOSED: anything not explicitly allowed is refused, unknown inputs included.
 /// </summary>
 public static class TaxRecognitionMatrix
 {
-    /// <summary>MAPPING level (no document): the trigger combination (R2) and the company confirmation (OQ-4). Tax trigger 0 declares no policy and is not judged here (it carries no tax). Delivery-based tax is supported only with delivery-based revenue; invoice-based tax with either revenue trigger (R1, OQ-3).</summary>
+    /// <summary>MAPPING level (no document): the trigger combination (R2) and the company confirmation (OQ-4). Tax trigger 0 declares no policy and is not judged here (it carries no tax). The revenue trigger is validated only when tax trigger is above 0: <c>JudgeMapping(7, 0)</c> returns Ok (validating the revenue trigger itself stays with S4a). Delivery-based tax is supported only with delivery-based revenue; invoice-based tax with either revenue trigger (R1, OQ-3).</summary>
     public static TaxRecognitionVerdict JudgeMapping(int revenueTrigger, int taxTrigger, TaxTriggerConfirmation? confirmation = null)
     {
-        if (taxTrigger == TaxRecognitionTriggers.None) return TaxRecognitionVerdict.Ok;
-        if (taxTrigger is not (TaxRecognitionTriggers.InvoiceApproval or TaxRecognitionTriggers.DeliveryApproval)) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.ScenarioUnsupported);
+        if (taxTrigger == RecognitionTriggers.NoTaxRecognition) return TaxRecognitionVerdict.Ok;
+        if (taxTrigger is not (RecognitionTriggers.InvoiceApproval or RecognitionTriggers.DeliveryApproval)) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.ScenarioUnsupported);
         if (revenueTrigger is not (RecognitionTriggers.InvoiceApproval or RecognitionTriggers.DeliveryApproval)) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.ScenarioUnsupported);
-        if (taxTrigger == TaxRecognitionTriggers.DeliveryApproval && revenueTrigger != RecognitionTriggers.DeliveryApproval) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.RequiresRevenueTrigger);
+        if (taxTrigger == RecognitionTriggers.DeliveryApproval && revenueTrigger != RecognitionTriggers.DeliveryApproval) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.RequiresRevenueTrigger);
         if (!(confirmation ?? TaxTriggerConfirmation.NotConfirmed).Confirms(taxTrigger)) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.TriggerNotConfirmed);
         return TaxRecognitionVerdict.Ok;
     }
 
     /// <summary>
     /// DOCUMENT level, from the sealed snapshot values only. Not a return: <paramref name="taxTrigger"/> must be 1 or 2 and confirmed (a document carrying any tax component under trigger 0 has no approved policy and is refused; one without components has nothing to recognise).
-    /// Return (<paramref name="isReturn"/>): the trigger is the one recorded with the ORIGINAL effect (not re-judged, so <paramref name="taxTrigger"/> and the confirmation are ignored); a missing or empty record refuses; the snapshot elements are still judged.
+    /// Return (<paramref name="isReturn"/>): the trigger is the one recorded with the ORIGINAL effect (not re-judged, so <paramref name="taxTrigger"/> and the confirmation are ignored); a missing or empty record refuses a TAXED return, while a snapshot with no component at all (untaxed original) is accepted like an untaxed document; the snapshot elements are still judged. Zero-rated, exempt and not-applicable components under trigger 0 are refused too (the document carries tax elements without a policy).
+    /// R2 (delivery tax needs delivery revenue) is NOT re-judged here (no revenue trigger input): the wiring slice must call <see cref="JudgeMapping"/> at effect time as well.
     /// Judged per snapshot: sales output only, base currency, tax-exclusive prices, no compound component, treatment in the closed set, amounts consistent with the treatment (zero-rated, exempt and not-applicable carry no amount and no rate), at most one distinct non-zero Standard tax code.
     /// Cross-document consistency (one code per document TYPE, R4) is not judgeable from one snapshot and stays with the caller.
     /// </summary>
     public static TaxRecognitionVerdict JudgeDocument(int taxTrigger, TaxRecognitionSnapshot? snapshot, OriginalTaxRecognition? original = null, bool isReturn = false, TaxTriggerConfirmation? confirmation = null)
     {
         if (snapshot is null) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.ScenarioUnsupported);
+        // a snapshot with no tax component at all (an untaxed document) has nothing to recognise: the same rule for a document and for a return
+        var untaxed = snapshot.Lines is { } ls && ls.All(l => l is not null && l.Components is { Count: 0 });
         if (isReturn)
         {
-            if (original is null || original.Trigger is not (TaxRecognitionTriggers.InvoiceApproval or TaxRecognitionTriggers.DeliveryApproval)) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.OriginalRecognitionMissing);
+            if (!untaxed && (original is null || original.Trigger is not (RecognitionTriggers.InvoiceApproval or RecognitionTriggers.DeliveryApproval))) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.OriginalRecognitionMissing);
         }
         else
         {
-            if (taxTrigger is not (TaxRecognitionTriggers.InvoiceApproval or TaxRecognitionTriggers.DeliveryApproval) && !(taxTrigger == TaxRecognitionTriggers.None && snapshot.Lines is { } ls && ls.All(l => l is not null && l.Components is { Count: 0 })))
+            if (taxTrigger is not (RecognitionTriggers.InvoiceApproval or RecognitionTriggers.DeliveryApproval) && !(taxTrigger == RecognitionTriggers.NoTaxRecognition && untaxed))
                 return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.ScenarioUnsupported);
-            if (taxTrigger != TaxRecognitionTriggers.None && !(confirmation ?? TaxTriggerConfirmation.NotConfirmed).Confirms(taxTrigger)) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.TriggerNotConfirmed);
+            if (taxTrigger != RecognitionTriggers.NoTaxRecognition && !(confirmation ?? TaxTriggerConfirmation.NotConfirmed).Confirms(taxTrigger)) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.TriggerNotConfirmed);
         }
         if (snapshot.Operation != TaxRecognitionOperation.SalesOutput) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.ScenarioUnsupported);
         if (!snapshot.IsBaseCurrency) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.ScenarioUnsupported);
@@ -131,12 +126,7 @@ public static class TaxRecognitionMatrix
         return TaxRecognitionVerdict.Ok;
     }
 
-    /// <summary>
-    /// R3 / OQ-6 (D-336, no tolerance, no adjustment): under delivery-based tax the tax recognised at delivery must EQUAL the tax sealed on the invoice; any difference (one minor unit included) is refused so nothing is posted; an equal amount posts no tax again.
-    /// Returns the verdict and, when supported, the additional tax to post (always 0: no double recognition). Negative amounts are refused.
-    /// </summary>
-    public static (TaxRecognitionVerdict Verdict, decimal AdditionalTaxToPost) JudgeReconciliation(decimal recognisedAtDelivery, decimal invoiceTax) =>
-        recognisedAtDelivery >= 0 && invoiceTax >= 0 && recognisedAtDelivery == invoiceTax
-            ? (TaxRecognitionVerdict.Ok, 0m)
-            : (TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.ReconciliationMismatch), 0m);
+    /// <summary>R3 / OQ-6 (D-336, no tolerance, no adjustment): under delivery-based tax the tax recognised at delivery must EQUAL the tax sealed on the invoice; any difference (one minor unit included) is refused so nothing is posted; an equal amount posts no tax again (the caller posts nothing more). Negative amounts are refused.</summary>
+    public static TaxRecognitionVerdict JudgeReconciliation(decimal recognisedAtDelivery, decimal invoiceTax) =>
+        recognisedAtDelivery >= 0 && invoiceTax >= 0 && recognisedAtDelivery == invoiceTax ? TaxRecognitionVerdict.Ok : TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.ReconciliationMismatch);
 }

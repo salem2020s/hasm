@@ -131,9 +131,9 @@ public class TaxRecognitionMatrixTests
     }
 
     [Fact]
-    public void A_rate_change_after_sealing_does_not_matter_because_only_the_sealed_values_are_judged()
+    public void The_verdict_is_a_pure_function_of_the_sealed_values()
     {
-        // the judgment reads nothing but the sealed record: the same sealed values always give the same verdict, with no live tax reference in the input type
+        // determinism only: the input type holds sealed values and no live tax reference (rate-change behaviour belongs to the wiring slice)
         var sealedSnap = Snap(TaxTreatment.Standard, 10m, 5m);
         Assert.Equal(Of(TaxRecognitionMatrix.JudgeDocument(1, sealedSnap, null, false, Both)), Of(TaxRecognitionMatrix.JudgeDocument(1, sealedSnap, null, false, Both)));
     }
@@ -149,6 +149,11 @@ public class TaxRecognitionMatrixTests
             Assert.Equal(Ok, Of(TaxRecognitionMatrix.JudgeDocument(passedTrigger, Treated(TaxTreatment.Standard), new(original), true)));
             Assert.Equal(Ok, Of(TaxRecognitionMatrix.JudgeDocument(passedTrigger, Treated(TaxTreatment.ZeroRated), new(original), true)));
         }
+        // an untaxed original and return (no component at all) is accepted like an untaxed document, with or without a recorded recognition
+        var untaxed = new TaxRecognitionSnapshot(TaxRecognitionOperation.SalesOutput, true, [new(1, false, [])]);
+        Assert.Equal(Ok, Of(TaxRecognitionMatrix.JudgeDocument(0, untaxed, null, true)));
+        Assert.Equal(Ok, Of(TaxRecognitionMatrix.JudgeDocument(1, untaxed, new(0), true)));
+        Assert.Equal(Gen, Of(TaxRecognitionMatrix.JudgeDocument(0, untaxed with { IsBaseCurrency = false }, null, true)));
         foreach (var bad in new[] { 0, 3, -1 }) Assert.Equal(Orig, Of(TaxRecognitionMatrix.JudgeDocument(1, Treated(TaxTreatment.Standard), new(bad), true, Both)));
         Assert.Equal(Orig, Of(TaxRecognitionMatrix.JudgeDocument(1, Treated(TaxTreatment.Standard), null, true, Both)));
         // the snapshot elements of a return are still judged
@@ -163,30 +168,29 @@ public class TaxRecognitionMatrixTests
     [Fact]
     public void Reconciliation_posts_no_further_tax_when_equal_and_refuses_every_difference()
     {
-        var eq = TaxRecognitionMatrix.JudgeReconciliation(12.34m, 12.34m);
-        Assert.True(eq.Verdict.Supported); Assert.Equal(0m, eq.AdditionalTaxToPost);
-        Assert.True(TaxRecognitionMatrix.JudgeReconciliation(0m, 0m).Verdict.Supported);
+        Assert.True(TaxRecognitionMatrix.JudgeReconciliation(12.34m, 12.34m).Supported);
+        Assert.True(TaxRecognitionMatrix.JudgeReconciliation(0m, 0m).Supported);
         foreach (var (a, b) in new[] { (12.34m, 12.35m), (12.35m, 12.34m), (0m, 0.01m), (100m, 0m), (-1m, -1m), (-1m, 1m) })
         {
             var r = TaxRecognitionMatrix.JudgeReconciliation(a, b);
-            Assert.False(r.Verdict.Supported); Assert.Equal(Mis, r.Verdict.Reason); Assert.Equal(0m, r.AdditionalTaxToPost);
+            Assert.False(r.Supported); Assert.Equal(Mis, r.Reason);
         }
     }
 
     [Fact]
-    public void Partial_events_with_the_final_residual_reconcile_and_never_exceed_the_invoice_sum()
+    public void Reconciliation_judges_hand_computed_event_sums_only_C4_allocation_belongs_to_the_allocation_slice()
     {
         // hand computed: invoice tax 10.00 over three partial events of 1/3 each, half away from zero, residual on the final event (D-204 method)
         decimal[] events = [3.33m, 3.33m, 3.34m];
         Assert.Equal(10.00m, events.Sum());
         Assert.Equal(10.00m, new[] { 10.00m }.Sum());
         // equal totals reconcile; one minor unit more or less is refused; cumulative recognised never exceeds the invoice total at any prefix
-        Assert.True(TaxRecognitionMatrix.JudgeReconciliation(events.Sum(), 10.00m).Verdict.Supported);
-        Assert.False(TaxRecognitionMatrix.JudgeReconciliation(events.Sum() + 0.01m, 10.00m).Verdict.Supported);
-        Assert.False(TaxRecognitionMatrix.JudgeReconciliation(events.Sum() - 0.01m, 10.00m).Verdict.Supported);
+        Assert.True(TaxRecognitionMatrix.JudgeReconciliation(events.Sum(), 10.00m).Supported);
+        Assert.False(TaxRecognitionMatrix.JudgeReconciliation(events.Sum() + 0.01m, 10.00m).Supported);
+        Assert.False(TaxRecognitionMatrix.JudgeReconciliation(events.Sum() - 0.01m, 10.00m).Supported);
         decimal run = 0; foreach (var e in events) { run += e; Assert.True(run <= 10.00m); }
         // per-line rounding differing from per-document rounding: 3 lines of 0.005 tax each, half away from zero = 0.01 x 3 = 0.03 versus one rounded document total 0.02 (0.015 rounded half away from zero is 0.02): mismatch refused
-        Assert.False(TaxRecognitionMatrix.JudgeReconciliation(0.03m, 0.02m).Verdict.Supported);
+        Assert.False(TaxRecognitionMatrix.JudgeReconciliation(0.03m, 0.02m).Supported);
     }
 
     // ---- item 6 (pure part): fail closed, no hidden default ----
@@ -202,6 +206,8 @@ public class TaxRecognitionMatrixTests
         Assert.NotNull(dir);
         var src = Directory.GetFiles(Path.Combine(dir!.FullName, "src", "backend"), "*.cs", SearchOption.AllDirectories).Where(f => !f.EndsWith("TaxRecognitionMatrix.cs", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
         Assert.DoesNotContain(src, f => File.ReadAllText(f).Contains("TaxRecognitionMatrix", StringComparison.Ordinal));
-        Assert.Contains("tax_scenario_unsupported", File.ReadAllText(Path.Combine(dir.FullName, "src", "backend", "Hasm.Infrastructure", "CommercialAccounting", "CommercialAccountingService.cs")));
+        // the refusal itself is asserted by the S4a tests (CommercialAccountingMappingTests: taxTrigger 1 and 2 give tax_scenario_unsupported); here the service source must still hold the unconditional TaxTrigger > 0 refusal
+        Assert.Matches(@"l\.TaxTrigger > 0\) errors\.Add\(new\(F\(""taxTrigger""\), ""tax_scenario_unsupported""\)\)", File.ReadAllText(Path.Combine(dir.FullName, "src", "backend", "Hasm.Infrastructure", "CommercialAccounting", "CommercialAccountingService.cs")));
+        Assert.Equal(Ok, Of(TaxRecognitionMatrix.JudgeMapping(7, 0)));   // revenue trigger validation stays with S4a
     }
 }
