@@ -1,0 +1,170 @@
+import { expect, test, type Page } from "@playwright/test";
+import { catalog } from "../apps/web/src/messages";
+import { API, MockApi, PASSWORD } from "../e2e/mockApi";
+import { LOCALES, VIEWPORTS, makeDeterministic, recorder, type Locale, type Viewport } from "./capture";
+
+/**
+ * Visual QA capture (`npm run qa:screens`): the representative screens and states, in Arabic RTL and English LTR, at 1920x1080 and 1366x768, against the REAL production bundle and the
+ * synthetic mock API. This is evidence for a human or external reviewer to LOOK at; it asserts only that each screen reached the state it is named after, and approves nothing.
+ * Screens the mock cannot support are listed in docs/QA/SETUP.md.
+ */
+const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
+const REPORT_ROWS = [
+  { accountId: "a1", code: "1", nameAr: "الأصول", nameEn: "Assets", parentId: null, level: 0, isGroup: true, opening: "0.000", debit: "1500.000", credit: "300.000", closing: "1200.000" },
+  { accountId: "a2", code: "1101", nameAr: "الصندوق", nameEn: "Cash", parentId: "a1", level: 1, isGroup: false, opening: "0.000", debit: "1500.000", credit: "300.000", closing: "1200.000" },
+  { accountId: "a3", code: "4", nameAr: "الإيرادات", nameEn: "Revenue", parentId: null, level: 0, isGroup: true, opening: "0.000", debit: "0.000", credit: "1200.000", closing: "-1200.000" },
+  { accountId: "a4", code: "4101", nameAr: "المبيعات", nameEn: "Sales", parentId: "a3", level: 1, isGroup: false, opening: "0.000", debit: "0.000", credit: "1200.000", closing: "-1200.000" },
+];
+
+async function open(page: Page, locale: Locale) {
+  const api = new MockApi("web");
+  api.extraPermissions = ["company.ledgerreports.view"];
+  await makeDeterministic(page);
+  await api.install(page);
+  await page.goto("/");
+  await page.locator("input[name=login]").waitFor();
+  if (locale === "en") { await page.locator(".auth-lang button").click(); await expect(page.locator("html")).toHaveAttribute("lang", "en"); }
+  await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
+  return api;
+}
+async function login(page: Page, t: (k: string) => string, password = PASSWORD) {
+  await page.getByLabel(t("login.user")).fill("amal");
+  await page.getByLabel(t("login.password")).fill(password);
+  await page.getByRole("button", { name: t("login.submit") }).click();
+}
+async function enter(page: Page, locale: Locale, t: (k: string) => string) {
+  await login(page, t);
+  await page.getByRole("button", { name: COMPANY[locale] }).click();
+  await expect(page.getByTestId("company-name")).toContainText(COMPANY[locale]);
+}
+const go = (page: Page, hash: string) => page.evaluate((h) => { window.location.hash = h; }, hash);
+
+for (const locale of LOCALES) for (const vp of VIEWPORTS) {
+  const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
+  test.describe(`${locale} ${vp.name}`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
+    const prep = async (page: Page) => { const api = await open(page, locale); return { api, shot: recorder(page, api, locale, vp as Viewport) }; };
+
+    test("sign-in and company selection", async ({ page }) => {
+      const { shot } = await prep(page);
+      await shot("sign-in", "default");
+      await login(page, t, "wrong-password");
+      await expect(page.getByRole("alert")).toBeVisible();
+      await shot("sign-in", "error");
+      await login(page, t);
+      await expect(page.getByRole("heading", { name: t("companies.title") })).toBeVisible();
+      await shot("company-selection", "default");
+    });
+
+    test("shell, navigation and dashboard", async ({ page }) => {
+      const { shot } = await prep(page);
+      await enter(page, locale, t);
+      await shot("dashboard", "default");
+      await page.getByTestId("view-menu-button").click();
+      await shot("shell-view-menu", "menu-open");
+      await page.keyboard.press("Escape");
+    });
+
+    test("chart of accounts: list, dialog, validation, many rows, empty", async ({ page }) => {
+      const { api, shot } = await prep(page);
+      await enter(page, locale, t);
+      await go(page, "#/company/accounts");
+      await expect(page.getByRole("heading", { name: t("accounts.title"), level: 1 })).toBeVisible();
+      await shot("chart-of-accounts", "default");
+      await page.getByRole("button", { name: t("accounts.new") }).click();
+      await shot("chart-of-accounts-new-account", "dialog");
+      await page.getByRole("button", { name: t("accounts.save") }).click();
+      await shot("chart-of-accounts-new-account", "validation");
+      // many rows + long text: a fresh session whose list is seeded before the screen opens
+      await page.getByRole("button", { name: t("accounts.close_form") }).click();
+      api.seedManyAccounts(60);
+      await go(page, "#/company/branches"); await go(page, "#/company/accounts");
+      await expect(page.getByText("7059").first()).toBeVisible();
+      await expect.poll(() => page.locator("table tbody tr").count()).toBeGreaterThanOrEqual(40);
+      await shot("chart-of-accounts", "long-text-many-rows", { fullPage: true, evidence: [page.getByText("7059").first()] });
+      api.replaceAccounts([]);
+      await go(page, "#/company/branches"); await go(page, "#/company/accounts");
+      await expect(page.getByText("7059")).toHaveCount(0);
+      await shot("chart-of-accounts", "empty");
+    });
+
+    test("journal: list, new entry, validation, many rows, empty", async ({ page }) => {
+      const { api, shot } = await prep(page);
+      await enter(page, locale, t);
+      await go(page, "#/accounting/journal");
+      await expect(page.getByRole("button", { name: t("jrn.new") })).toBeVisible();
+      await shot("journal", "empty");
+      api.seedJournalEntry();
+      api.seedManyJournalEntries(45, (i) => (i % 4 === 0 ? (locale === "ar" ? "إيجار ومرافق ونظافة وصيانة وتأمين جميع الفروع والمستودعات والمكاتب الإدارية للربع الأول (وصف طويل تجريبي) (synthetic long description)" : "Quarterly rent, utilities, cleaning, maintenance and insurance of all branches, warehouses and administrative offices (synthetic long description)") : `Demonstration entry ${i + 1}`));
+      await go(page, "#/company/branches"); await go(page, "#/accounting/journal");
+      await expect(page.getByText("Rent March").first()).toBeVisible();
+      await expect.poll(() => page.locator("table tbody tr").count()).toBeGreaterThanOrEqual(40);
+      await shot("journal", "long-text-many-rows", { fullPage: true, evidence: [page.getByText("Rent March").first(), page.getByText("(synthetic long description)").first()] });
+      await page.getByRole("button", { name: t("jrn.new") }).click();
+      await expect(page.getByTestId("jrn-form")).toBeVisible();
+      await shot("journal-new-entry", "dialog");
+      await page.getByLabel(t("jrn.debit")).nth(0).fill("125.5");        // amounts entered but NO account chosen: the form lists the problem and keeps Save disabled (a draft itself may be saved unbalanced)
+      await page.getByLabel(t("jrn.credit")).nth(1).fill("100");
+      const save = page.getByRole("button", { name: t("jrn.save_draft") });
+      await expect(save).toBeDisabled();
+      await shot("journal-new-entry", "validation", { fullPage: true, evidence: [page.getByText(t("jrn.problem_account")), save] });
+    });
+
+    test("trial balance report", async ({ page }) => {
+      const { api, shot } = await prep(page);
+      api.trialBalanceRows = REPORT_ROWS;
+      await enter(page, locale, t);
+      await go(page, "#/accounting/reports");
+      await expect(page.getByRole("tab", { name: t("rep.trial_balance") })).toBeVisible();
+      await shot("trial-balance", "default");
+      await page.getByTestId("rep-form").getByRole("button", { name: t("rep.show") }).click();
+      await expect(page.getByText("1101").first()).toBeVisible();
+      await page.getByText("1101").first().scrollIntoViewIfNeeded();     // the filters fill a 768px viewport: bring the table into view
+      await shot("trial-balance", "with-data");
+    });
+
+    test("company settings", async ({ page }) => {
+      const { shot } = await prep(page);
+      await enter(page, locale, t);
+      await go(page, "#/company/details/general");
+      await expect(page.getByLabel(t("settings.date_format"))).toBeVisible();
+      await shot("company-settings", "default");
+    });
+
+    test("learning panel and walkthrough", async ({ page }) => {
+      const { shot } = await prep(page);
+      await enter(page, locale, t);
+      await go(page, "#/accounting/journal");
+      await page.getByTestId("view-menu-button").click();
+      await page.getByTestId("view-menu-learning").click();
+      await expect(page.getByTestId("learning-panel")).toHaveAttribute("data-page-id", "accounting.journal");
+      await shot("learning-panel", "default");
+      await page.getByTestId("view-menu-button").click();
+      await page.getByTestId("view-menu-learning").click();            // close the panel again so the walkthrough shot shows the tour alone
+      await go(page, "#/company/accounts");
+      await page.getByTestId("help-menu-button").click();
+      await page.getByTestId("help-menu").getByRole("menuitem").first().click();
+      await expect(page.getByTestId("tour-counter")).toBeVisible();
+      await shot("walkthrough", "step-1");
+    });
+
+    test("loading and error states", async ({ page }) => {
+      const { shot } = await prep(page);
+      await enter(page, locale, t);
+      // loading: the accounts request is held until the screenshot is taken (route handlers registered later run first; fallback() hands the request on to the mock)
+      let release!: () => void;
+      const gate = new Promise<void>((r) => { release = r; });
+      await page.route(`${API}/api/v1/company/accounts`, async (route) => { await gate; await route.fallback(); });
+      await go(page, "#/company/accounts");
+      await expect(page.getByRole("status").filter({ hasText: t("loading") })).toBeVisible();
+      await shot("chart-of-accounts", "loading", { busy: true });
+      release();
+      await page.unroute(`${API}/api/v1/company/accounts`);
+      // server error: the same request answered 500
+      await page.route(`${API}/api/v1/company/accounts`, (route) => route.fulfill({ status: 500, contentType: "application/json", headers: { "access-control-allow-origin": "http://127.0.0.1:4173", "access-control-allow-credentials": "true" }, body: JSON.stringify({ error: "internal_error" }) }));
+      await go(page, "#/company/branches"); await go(page, "#/company/accounts");
+      await expect(page.getByRole("alert").first()).toBeVisible();
+      await shot("chart-of-accounts", "error");
+    });
+  });
+}

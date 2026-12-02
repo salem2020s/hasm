@@ -13,11 +13,11 @@ One file per audit run: `docs/QA/findings/<yyyymmdd>-<agent>.md`. Every finding 
 - Screen: <screen name as in manifest.json>
 - Language: ar (RTL) | en (LTR)
 - Viewport: 1920x1080 | 1366x768
-- State: the state name used in manifest.json (default | error | dialog | validation | empty | loading | long-text-many-rows | with-data)
+- State: the state name used in manifest.json (default | error | dialog | validation | empty | loading | long-text-many-rows | with-data | menu-open | step-1)
 - Screenshot: <path under qa-artifacts/, referenced by its qa-artifacts path and manifest entry (screenshots are not committed; the lead regenerates them at the stated commit SHA)>
 - Reproduction steps: <numbered steps from a clean `npm run qa:screens` run, or the exact spec/state name>
 - Observation: <what you SEE in the screenshot>
-- Expected: <approved wording from docs/QA/GLOSSARY.md, the PHASE-UI-1 rule, or the consistent component>
+- Expected: <wording from docs/QA/GLOSSARY.md (shipped wording awaiting owner confirmation, unless the term is marked approved from the SRS), the PHASE-UI-1 rule, or the consistent component>
 - Recommended correction: <specific change; never "redesign">
 - Confidence: high | medium | low (and why if not high)
 ```

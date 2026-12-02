@@ -46,6 +46,30 @@ export class MockApi {
   readonly cashReveals: string[] = [];
   private entries: { entry: Record<string, unknown>; lines: unknown[] }[] = [];
 
+  /**
+   * Visual QA seams (synthetic demonstration data only; no business rule): extra permissions for THIS instance, a replaceable account list and journal list, and a canned trial balance.
+   * They exist so the screenshot run (e2e-qa/) can show empty, many-rows and long-text states; the parity tests never call them.
+   */
+  extraPermissions: string[] = [];
+  trialBalanceRows: Record<string, unknown>[] | null = null;
+  replaceAccounts(list: Record<string, unknown>[]): void { this.accounts = list; }
+  /** Synthetic accounts "7000".."7000+n-1" with long bilingual names on every 5th row. */
+  seedManyAccounts(n: number): void {
+    for (let i = 0; i < n; i++) {
+      const long = i % 5 === 0;
+      this.accounts.push({ ...baseAccount, id: `m${i}`, code: String(7000 + i), type: "expense", nature: "debit", statement: "profit_and_loss",
+        nameAr: long ? "مصروفات تشغيلية متنوعة ومتفرقة تخص الفروع والمستودعات والمكاتب الإدارية خلال الفترة" : `حساب تجريبي ${i + 1}`,
+        nameEn: long ? "Miscellaneous operating expenses of branches, warehouses and administrative offices during the period" : `Demonstration account ${i + 1}` });
+    }
+  }
+  seedManyJournalEntries(n: number, description: (i: number) => string): void {
+    for (let i = 0; i < n; i++) {
+      const id = `j${this.entries.length + 1}`;
+      const entry = { id, number: null, status: "draft", type: "normal", source: "manual", sourceKey: null, entryDate: `2026-03-${String(1 + (i % 28)).padStart(2, "0")}`, description: description(i), branchId: "b1", baseCurrency: "JOD", baseTotal: `${100 + i}.5000`, revision: 1, createdBy: "u1", createdAtUtc: "2026-03-10T00:00:00Z", updatedAtUtc: "2026-03-10T00:00:00Z", submittedBy: null, submittedAtUtc: null, postedBy: null, postedAtUtc: null, periodId: null, postedInSoftClosedPeriod: false, reversesId: null, adjustsId: null };
+      this.entries.push({ entry, lines: [] });
+    }
+  }
+
   /** Test seam (W1-S3): puts one listed journal entry (description "Rent March") into the stateful list so list screens have a row. */
   seedJournalEntry(): void {
     const id = `j${this.entries.length + 1}`;
@@ -93,6 +117,8 @@ export class MockApi {
 
   /** True while a session exists. The next authenticated call after expire() is answered 401, exactly like an expired or revoked session. */
   get signedIn(): boolean { return this.token !== null; }
+  /** Permissions the current session holds in the selected company (Visual QA manifest); empty before a company is chosen. */
+  get grantedPermissions(): string[] { const c = COMPANIES.find((x) => x.id === this.companyId); return c ? [...c.permissions, ...this.extraPermissions] : []; }
   expire(): void { this.token = null; this.companyId = null; }
 
   private startSession(route: Route) {
@@ -264,10 +290,10 @@ export class MockApi {
     }
     if (path === "/api/v1/session/company" && method === "DELETE") { this.companyId = null; return route.fulfill({ status: 204, headers: this.cors() }); }
     const company = COMPANIES.find((c) => c.id === this.companyId);
-    if (path === "/api/v1/access/me") return company ? this.json(route, 200, { companyId: company.id, grants: [{ roleId: "r", scope: "company", scopeId: null, permissions: company.permissions }] }) : this.json(route, 409, { error: "company_not_selected" });
+    if (path === "/api/v1/access/me") return company ? this.json(route, 200, { companyId: company.id, grants: [{ roleId: "r", scope: "company", scopeId: null, permissions: [...company.permissions, ...this.extraPermissions] }] }) : this.json(route, 409, { error: "company_not_selected" });
     if (!company) return this.json(route, 409, { error: "company_not_selected" });
 
-    const can = (p: string) => company.permissions.includes(p);
+    const can = (p: string) => company.permissions.includes(p) || this.extraPermissions.includes(p);
     if (path === "/api/v1/access/roles" && method === "GET") return this.json(route, 200, { roles: [{ id: "00000000-0000-0000-0000-0000000000a1", name: "Accountant", preset: false, presetKey: null, active: true, permissions: [] }] });
     if (path === "/api/v1/access/mfa-policy" && method === "GET") {
       if (!can("access.mfapolicy.view")) return this.json(route, 403, { error: "forbidden" });
@@ -352,6 +378,12 @@ export class MockApi {
       const lines = (input.lines ?? []).map((l, i) => ({ id: `${id}l${i + 1}`, lineNo: i + 1, accountId: l["accountId"], description: null, currency: "JOD", debit: l["debit"] ?? "0.0000", credit: l["credit"] ?? "0.0000", rate: "1.0000000000", rateId: null, rateOverrideReason: null, baseDebit: l["debit"] ?? "0.0000", baseCredit: l["credit"] ?? "0.0000", branchId: "b1", isRounding: false, reversesLineId: null, allocations: [] }));
       this.entries.push({ entry, lines }); this.created.journal.push(input);
       return this.json(route, 201, { entry, balanced: true, baseDebitTotal: "125.5000", baseCreditTotal: "125.5000", requiredApprovals: 1, lines, approvals: [], events: [{ id: 1, kind: "Created", actor: "u1", atUtc: "2026-03-10T00:00:00Z", revision: 1, detail: null }] });
+    }
+    if (path === "/api/v1/company/reports/definitions") return this.json(route, 200, { reports: [{ id: "trial-balance", titleAr: "ميزان المراجعة", titleEn: "Trial balance", canExport: false, formats: ["csv"], supportsComparison: false, supportsGrouping: false, parameters: [], columns: [] }, { id: "general-ledger", titleAr: "كشف حساب الأستاذ", titleEn: "General ledger", canExport: false, formats: ["csv"], supportsComparison: false, supportsGrouping: false, parameters: [], columns: [] }] });
+    if (path === "/api/v1/company/reports/trial-balance" && method === "GET") {
+      if (!can("company.ledgerreports.view")) return this.json(route, 403, { error: "forbidden" });
+      const rows = this.trialBalanceRows ?? [];
+      return this.json(route, 200, { from: url.searchParams.get("from") ?? "2026-01-01", to: url.searchParams.get("to") ?? "2026-03-31", baseCurrency: "JOD", balanced: true, totals: { opening: "0.000", debit: "1500.000", credit: "1500.000", closing: "0.000" }, rows });
     }
     // Anything the flows do not need (dashboard widgets and the like) is answered 404 and listed in `unhandled`, so a test can show that no flow depends on an endpoint the mock does not implement.
     this.unhandled.push(`${method} ${path}`);

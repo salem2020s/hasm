@@ -28,7 +28,7 @@ npm ci
 npx playwright install --with-deps chromium
 npm run qa:screens          # builds the bundle, serves it, captures all screens to src/frontend/qa-artifacts/
 ```
-`npm run qa:screens` is provided by the QA-infrastructure slice (see docs/QA/SETUP.md for the exact command once merged). Artifacts: `qa-artifacts/<locale>/<viewport>/<screen>--<state>.png` plus `manifest.json` (screen, state, locale, viewport, route, permissions used). Locales: `ar` (RTL) and `en` (LTR). Viewports: 1920x1080 and 1366x768. States: default, dialog open, validation error, empty, loading, long text/many rows where relevant.
+`npm run qa:screens` is provided by the QA-infrastructure slice (see docs/QA/SETUP.md for the exact command). Artifacts: `qa-artifacts/<locale>/<viewport>/<screen>--<state>.png` plus `manifest.json` (screen, state, locale, viewport, route, permissions used). Locales: `ar` (RTL) and `en` (LTR). Viewports: 1920x1080 and 1366x768. States: default, dialog open, validation error, empty, loading, long text/many rows where relevant.
 
 ## What to audit
 Visual consistency against `docs/PHASE-UI-1.md` and the design-system audit; layout (alignment, spacing, clipping, overflow, RTL mirroring); typography and colour; component consistency; navigation clarity; form and table usability; Arabic quality (spelling, terminology against `docs/QA/GLOSSARY.md`, mixed-language elements, untranslated strings, the product name must be «حسم» in Arabic and HASM in English).
