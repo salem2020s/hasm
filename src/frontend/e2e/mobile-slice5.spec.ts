@@ -97,3 +97,30 @@ for (const lang of ["en", "ar"] as const) {
     });
   }
 }
+
+for (const lang of ["en", "ar"] as const) {
+  test(`Tabs: opening a screen with tabs in a short window never scrolls the page, and the overflow cue is a mask, not a painted colour (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 120 });
+    const api = new MockApi("web");
+    api.extraPermissions = ["company.ledgerreports.view"];
+    await page.addInitScript(() => { (window as unknown as { __siv: number }).__siv = 0; const orig = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function (...a) { (window as unknown as { __siv: number }).__siv += 1; return orig.apply(this, a as []); }; });
+    await enter(page, lang, api, false, "#/accounting/reports");
+    await expect(page.getByRole("tab").first()).toBeVisible();
+    await page.waitForTimeout(300);
+    // the tab strip never uses scrollIntoView (it scrolls the page in a short window); other page-level scrolling (heading focus) is not this component's
+    expect(await page.evaluate(() => (window as unknown as { __siv: number }).__siv)).toBe(0);
+    await page.setViewportSize({ width: 1000, height: 700 });
+    const m = await page.evaluate(() => {
+      const strip = document.querySelector(".tabs-strip") as HTMLElement, list = strip.querySelector(".tabs") as HTMLElement;
+      list.style.maxWidth = "150px"; strip.style.maxWidth = "150px";
+      for (let i = 0; i < 4; i++) list.appendChild(list.querySelector("[role=tab]")!.cloneNode(true));
+      list.dispatchEvent(new Event("scroll"));
+      return new Promise<{ mask: string; before: string; after: string; end: boolean }>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve({
+        mask: getComputedStyle(list).maskImage, before: getComputedStyle(strip, "::before").content, after: getComputedStyle(strip, "::after").content, end: strip.hasAttribute("data-more-end") }))));
+    });
+    expect(m.mask).toContain("linear-gradient");
+    expect(m.before).toBe("none");
+    expect(m.after).toBe("none");
+    expect(m.end).toBe(true);
+  });
+}

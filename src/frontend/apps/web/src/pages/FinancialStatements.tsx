@@ -51,6 +51,7 @@ function FinancialStatementsScreen() {
   const [versions, setVersions] = useState<StatementMappingVersionInfo[]>([]);
   const [defs, setDefs] = useState<ReportDefinitionInfo[]>([]);
   const [data, setData] = useState<StatementResponse | null>(null);
+  const tabSeq = useRef(0); // bumped on a tab switch: an export still running for the old tab reports nothing under the new one
   const showSeq = useRef(0); // stale-response guard (F-033): a switched tab or a newer Show supersedes any report still loading
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,10 +88,10 @@ function FinancialStatementsScreen() {
   };
   const run = async (action: () => Promise<void>, stale: () => boolean = () => false) => {
     setBusy(true); setError(null);
-    try { await action(); } catch (err) { if (!stale() && !auth.handleError(err)) setError(statementError(tRef.current, err)); } finally { if (!stale()) setBusy(false); }
+    try { await action(); } catch (err) { if (!auth.handleError(err) && !stale()) setError(statementError(tRef.current, err)); } finally { if (!stale()) setBusy(false); }
   };
   const show = async (e?: FormEvent) => { e?.preventDefault(); if (!periodValid) return; const seq = ++showSeq.current; await run(async () => { const r = await auth.api.getStatement(kind, query()); if (seq === showSeq.current) setData(r); }, () => seq !== showSeq.current); };
-  const download = async (format: ReportFormat) => run(async () => saveBlob(await auth.api.exportStatement(kind, { ...query(), lang: locale === "ar" ? "ar" : "en" }, format), `${kind}-${f.mode === "custom" ? `${f.from}-${f.to}` : f.mode}.${format}`));
+  const download = async (format: ReportFormat) => { const tab = tabSeq.current; await run(async () => saveBlob(await auth.api.exportStatement(kind, { ...query(), lang: locale === "ar" ? "ar" : "en" }, format), `${kind}-${f.mode === "custom" ? `${f.from}-${f.to}` : f.mode}.${format}`), () => tab !== tabSeq.current); };
 
   const lineTitle = (key: string) => {
     const k = `st.line.${key}`;
@@ -214,7 +215,7 @@ function FinancialStatementsScreen() {
   return (
     <>
       <PageHeader title={t("st.title")} description={t("st.subtitle")} />
-      <Tabs label={t("st.title")} value={kind} onChange={(id) => { showSeq.current += 1; setKind(id as StatementKind); setData(null); setBusy(false); setError(null); }} testId="st-tabs"
+      <Tabs label={t("st.title")} value={kind} onChange={(id) => { showSeq.current += 1; tabSeq.current += 1; setKind(id as StatementKind); setData(null); setBusy(false); setError(null); }} testId="st-tabs"
         tabs={KINDS.map((k) => ({ id: k, label: t(`st.tab.${k}`), content: kind === k ? body : null }))} />
     </>
   );

@@ -261,11 +261,40 @@ describe("Tabs overflow cue (F-032)", () => {
     expect(screen.getByRole("tablist")).toBeInTheDocument();
   });
 
-  it("styles the cue as logical, mirrored fades that never intercept the pointer, and wraps on phones", () => {
+  it("fades the strip content with a mask (no painted colour, so any background and dark mode work), mirrored in RTL, and wraps without a mask on phones", () => {
     const css = readFileSync(join(__dirname, "../../../apps/web/src/app.css"), "utf8");
-    expect(css).toMatch(/\.tabs-strip::before, \.tabs-strip::after \{[^}]*pointer-events: none/);
-    expect(css).toMatch(/:root\[dir="rtl"\] \.tabs-strip::before/);
-    expect(css).toMatch(/\.tabs-strip\[data-more-start\]::before, \.tabs-strip\[data-more-end\]::after \{ opacity: 1/);
-    expect(css).toMatch(/@media \(max-width: 48rem\) \{ \.tabs \{ flex-wrap: wrap/);
+    expect(css).not.toMatch(/\.tabs-strip::(before|after)/);
+    expect(css).not.toMatch(/tabs-fade-bg/);
+    expect(css).toMatch(/\.tabs \{[^}]*mask-image: linear-gradient\(to var\(--tabs-mask-dir\)/);
+    expect(css).toMatch(/:root\[dir="rtl"\] \.tabs \{ --tabs-mask-dir: left; \}/);
+    expect(css).toMatch(/\.tabs-strip\[data-more-start\] \.tabs \{ --tabs-fade-start: 1\.75rem/);
+    expect(css).toMatch(/\.tabs-strip\[data-more-end\] \.tabs \{ --tabs-fade-end: 1\.75rem/);
+    expect(css).toMatch(/@media \(max-width: 48rem\) \{ \.tabs \{ flex-wrap: wrap[^}]*mask-image: none/);
+  });
+
+  it("scrolls only the tablist to reveal a clipped active tab, never the window or scrollIntoView", async () => {
+    metrics(600, 300);
+    const into = vi.fn();
+    (HTMLElement.prototype as unknown as { scrollIntoView: unknown }).scrollIntoView = into;
+    const spy = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    try {
+      setup("en");
+      const list = screen.getByRole("tablist");
+      const rect = (left: number, right: number) => ({ left, right, top: 0, bottom: 40, width: right - left, height: 40, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+      list.getBoundingClientRect = () => rect(0, 300);
+      tab("Tracking").getBoundingClientRect = () => rect(420, 520);
+      await userEvent.click(tab("Tracking"));
+      expect(list.scrollLeft).toBe(220);
+      expect(into).not.toHaveBeenCalled();
+      expect(spy).not.toHaveBeenCalled();
+    } finally { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollIntoView; spy.mockRestore(); }
+  });
+
+  it("does not scroll anything on mount or when the strip fits", () => {
+    metrics(300, 300);
+    const into = vi.fn();
+    (HTMLElement.prototype as unknown as { scrollIntoView: unknown }).scrollIntoView = into;
+    try { setup("en"); expect(screen.getByRole("tablist").scrollLeft).toBe(0); expect(into).not.toHaveBeenCalled(); }
+    finally { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollIntoView; }
   });
 });

@@ -37,6 +37,7 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
   const listRef = useRef<HTMLDivElement>(null);
   const active = value ?? inner;
   const enabled = tabs.filter((x) => !x.disabled);
+  const tabKey = tabs.map((x) => x.id).join("\u0000");
 
   // Overflow cue: which edge(s) of the strip hide further tabs. scrollLeft is negative in RTL, so the distance travelled is its absolute value (inline-start = 0).
   const [more, setMore] = useState({ start: false, end: false });
@@ -58,11 +59,16 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
     Array.from(el.children).forEach((c) => ro?.observe(c)); // a tab whose label changes width (language switch, new indicator) changes the overflow too
     window.addEventListener("resize", measure);
     return () => { el.removeEventListener("scroll", measure); ro?.disconnect(); window.removeEventListener("resize", measure); };
-  }, [measure, tabs.length]);
-  // Keep the active tab visible (also after a programmatic or keyboard change); never steals focus.
+  }, [measure, tabKey]);
+  // Keep the active tab visible when the strip scrolls and it is clipped: only the tablist scrolls (never the window), sign-agnostic through bounding boxes (RTL included),
+  // and nothing happens when the strip is wrapped or fits, or the active tab is already fully visible (so opening a screen never moves the page).
   useEffect(() => {
-    const el = listRef.current?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(active)}"]`);
-    el?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const list = listRef.current;
+    const tab = list?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(active)}"]`);
+    if (!list || !tab || list.scrollWidth <= list.clientWidth + 1) return;
+    const l = list.getBoundingClientRect(), r = tab.getBoundingClientRect();
+    if (r.left < l.left) list.scrollLeft -= l.left - r.left;
+    else if (r.right > l.right) list.scrollLeft += r.right - l.right;
   }, [active]);
 
   const select = (id: string, focus: boolean) => {

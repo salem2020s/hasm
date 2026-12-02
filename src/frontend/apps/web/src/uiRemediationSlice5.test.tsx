@@ -110,4 +110,24 @@ describe("F-033a stale statement guard (slice 5)", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByTestId("st-error")).not.toBeInTheDocument();
   });
+
+  it("does not show an export failure of the old tab under the new one", async () => {
+    let failExport!: (e: unknown) => void;
+    const getStatement = vi.fn().mockResolvedValue(stmt("profit-and-loss", "net_result"));
+    const client = signedIn({
+      listFiscalYears: vi.fn().mockResolvedValue({ years: [], today: "2026-06-01", checksImplemented: false, can: {} }),
+      listBranches: vi.fn().mockResolvedValue({ branches: [], limit: null, everCreated: null, can: {} }), listCostCenters: vi.fn().mockResolvedValue({ costCenters: [], can: {} }),
+      getReportDefinitions: vi.fn().mockResolvedValue({ reports: [{ id: "profit-and-loss", titleAr: "", titleEn: "", canExport: true, formats: ["csv"], supportsComparison: true, supportsGrouping: false, parameters: [], columns: [] }] }),
+      getStatement, exportStatement: vi.fn(() => new Promise((_, rej) => { failExport = rej; })),
+    }, [...ALL_PERMISSIONS, "company.accounts.view", "company.financialstatements.view", "company.financialstatements.export"]);
+    renderApp(client);
+    await go("#/accounting/statements");
+    await userEvent.click(await screen.findByRole("button", { name: A("rep.show") }));
+    await screen.findByTestId("st-line-net_result");
+    await userEvent.click(screen.getAllByRole("button", { name: /CSV/i })[0]!);
+    await userEvent.click(screen.getByRole("tab", { name: A("st.tab.balance-sheet") }));
+    failExport(new Error("boom"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByTestId("st-error")).not.toBeInTheDocument();
+  });
 });
