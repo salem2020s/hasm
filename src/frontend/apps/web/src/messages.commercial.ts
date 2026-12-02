@@ -57,7 +57,7 @@ export const commercialAr: Record<string, string> = {
   "commdoc.links.field.idempotency_key_invalid": "مفتاح الإرسال غير صالح.",
   "commdoc.links.error.document_not_approved": "لا يُربط إلا بمستندات معتمدة.", "commdoc.links.error.party_mismatch": "المستندان لطرفين مختلفين.", "commdoc.links.error.currency_mismatch": "المستندان بعملتين مختلفتين.",
   "commdoc.links.error.link_exists": "يوجد رابط من هذا النوع بين هذين السطرين.", "commdoc.links.error.over_fulfilment": "تتجاوز الكمية المتبقية في أحد السطرين.", "commdoc.links.error.idempotency_key_reused": "مفتاح الإرسال مستعمل لرابط آخر.",
-  "commdoc.links.field.link_item_mismatch": "السطران لصنفين مختلفين.", "commdoc.links.field.link_unit_mismatch": "السطران بوحدتين مختلفتين.", "commdoc.links.field.link_between_executing_documents": "لا يُربط مستندان منفذان معاً.",
+  "commdoc.links.field.link_item_mismatch": "السطران لمادتين مختلفين.", "commdoc.links.field.link_unit_mismatch": "السطران بوحدتين مختلفتين.", "commdoc.links.field.link_between_executing_documents": "لا يُربط مستندان منفذان معاً.",
   "commdoc.links.field.invoice_source_must_be_executing": "فاتورة المستند المنفصل تُغطّى بمستند منفّذ فقط.", "commdoc.links.field.return_source_not_executing": "المرتجع يشير إلى سطر منفَّذ ومستند مرتجع فقط.", "commdoc.links.field.idempotency_key_reserved": "مفتاح الإرسال محجوز للنظام.",
   "commdoc.links.error.quantity_already_executed": "الكمية المنفَّذة أو المفوترة تتجاوز المتاح.",
   "commdoc.error.source_changed_concurrently": "تغيّر المستند المصدر أثناء الحفظ؛ أعد المحاولة.", "commdoc.error.document_referenced_by_sources": "مسودة تشير إلى سطر من هذا المستند كمصدر فلا يمكن تعديله جوهرياً.",

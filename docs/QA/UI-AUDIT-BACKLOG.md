@@ -576,6 +576,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Expected: Owner-confirmed terms.
 - Recommended correction: Ask the owner; add the answers to the glossary once; no catalog change before that.
 - Confidence: low (terminology intent unknown)
+- Status: ANSWERED by the owner (docs/OWNER-DECISIONS-2026-12-02.md section 6) and applied by terminology slice 1 (D-338): «سياسة سير المستندات» for the flow mode policy; the page is «تقارير دفتر الأستاذ العام» and its account tab is «كشف حساب» (it shows one account's activity). Remaining owner question from this finding: the server still titles the per-account report «دفتر الأستاذ» / General ledger (backend slice).
 
 ### F-032 Shared Tabs strip scrolls sideways with no overflow cue on narrow screens
 - Severity: Low. Category: component-inconsistency. Screen: financial-statements (3 tabs), any screen with many tabs. Language: ar and en. Viewport: 320 to 390 px.

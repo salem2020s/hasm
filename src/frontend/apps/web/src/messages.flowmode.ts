@@ -1,11 +1,11 @@
 // Company mode policy per business flow (Phase 3.13 G7, D-314, D-317, D-321). Merged into the catalog by messages.ts. Keys are unique across every module (messagesUnique.test.ts).
 // Server refusals not worded in messages.errors.ts are scoped here as `fm.error.<code>` (looked up first by errorText); field wording is shared (`field.<code>`).
 export const flowModeAr: Record<string, string> = {
-  "nav.flow_mode": "سياسة طريقة المسار",
-  "fm.title": "سياسة طريقة المسار",
+  "nav.flow_mode": "سياسة سير المستندات",
+  "fm.title": "سياسة سير المستندات",
   "fm.subtitle": "اختيار الشركة لطريقة التعامل مع المخزون في كل مسار عمل (مباشر أو منفصل)، بمسودة تُقدَّم ويعتمدها شخص آخر.",
   "fm.inert": "حفظ السياسة أو اعتمادها لا يفعّل شيئاً: لم يُفعَّل أي مسار بعد، وتبقى كل المستندات كما هي. الخادم يتحقق من كل إجراء وصلاحيته.",
-  "fm.tabs_label": "أقسام سياسة طريقة المسار", "fm.tab.policies": "السياسات والمسودات", "fm.tab.history": "السجل",
+  "fm.tabs_label": "أقسام سياسة سير المستندات", "fm.tab.policies": "السياسات والمسودات", "fm.tab.history": "السجل",
   "fm.flow": "مسار العمل", "fm.flow.sales_outbound": "المبيعات (خروج البضاعة)", "fm.flow.purchase_inbound": "المشتريات (دخول البضاعة)",
   "fm.current": "السياسة السارية", "fm.current_none": "لا توجد سياسة معتمدة لهذا المسار بعد.",
   "fm.version": "الإصدار", "fm.modes": "الطرق المسموحة", "fm.reason": "السبب", "fm.ack": "الإقرار", "fm.approved_by": "المعتمِد", "fm.approved_at": "تاريخ الاعتماد", "fm.hash": "البصمة",
@@ -27,7 +27,7 @@ export const flowModeAr: Record<string, string> = {
   "fm.approve_title": "اعتماد السياسة", "fm.approve_message": "ستصبح هذه المسودة الإصدار التالي من سياسة المسار «{flow}» (الطرق: {modes}). لا يفعّل ذلك أي مسار.",
   "fm.reject_title": "رفض المسودة", "fm.reject_message": "اكتب سبب الرفض؛ يُحفظ مع المسودة.", "fm.reject_reason": "سبب الرفض",
   "fm.cancel_title": "إلغاء المسودة", "fm.cancel_message": "ستُلغى المسودة ولا تُحذف. لا يمكن إعادة فتحها.",
-  "fm.unsaved_label": "مسودة سياسة طريقة المسار",
+  "fm.unsaved_label": "مسودة سياسة سير المستندات",
   "fm.load_error": "تعذّر تحميل السياسات.",
   "fm.history_title": "الإصدارات المعتمدة", "fm.history_empty": "لا توجد إصدارات معتمدة بعد.", "fm.history_filter": "تصفية حسب المسار", "fm.history_all": "كل المسارات",
   "fm.error.approver_not_independent": "لا يعتمد المسودة من أنشأها أو عدّلها أو قدّمها؛ يلزم معتمِد آخر.",

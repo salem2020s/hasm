@@ -113,8 +113,8 @@ describe("development-only design previews", () => {
     expect(screen.getAllByText("بيانات تصميم توضيحية").length).toBeGreaterThan(3);
     for (const api of business) expect(api).not.toHaveBeenCalled();
     // action buttons are inert
-    await userEvent.click(screen.getByRole("button", { name: "إضافة صنف" }));
-    expect(screen.getByRole("button", { name: "إضافة صنف" })).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(screen.getByRole("button", { name: "إضافة مادة" }));
+    expect(screen.getByRole("button", { name: "إضافة مادة" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("menuitem", { name: /معاينات التصميم/ })).toBeInTheDocument();
   });
 

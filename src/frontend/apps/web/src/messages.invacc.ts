@@ -9,7 +9,7 @@ export const invaccAr: Record<string, string> = {
   "invacc.groups_hint": "اختر حساب مخزون خاصاً بمجموعة؛ المجموعات بلا حساب تستعمل حساب مجموعتها الأم، ثم الحساب الافتراضي. لا يمكن الترحيل لمجموعة لا يُحدَّد لها حساب.", "invacc.account": "الحساب",
   "invacc.version": "النسخة", "invacc.groups_count": "مجموعات", "invacc.current": "الحالية", "invacc.no_versions": "لم يُحفظ إعداد بعد.", "invacc.version_n": "النسخة {n}", "invacc.not_configured_yet": "غير مهيّأ",
   "invacc.saved": "تم حفظ إعداد الحسابات كنسخة جديدة.", "invacc.error.accounting_version_conflict": "تم تغيير الإعداد من مكان آخر.",
-  "invacc.field.account_not_found": "الحساب غير موجود.", "invacc.field.account_not_postable": "الحساب رئيسي (تجميعي) ولا يقبل القيد المباشر.", "invacc.field.account_inactive": "الحساب موقوف.", "invacc.field.inventory_account_must_be_asset": "حساب المخزون يجب أن يكون حساب أصول.",
+  "invacc.field.account_not_found": "الحساب غير موجود.", "invacc.field.account_not_postable": "الحساب رئيسي ولا يقبل القيد المباشر.", "invacc.field.account_inactive": "الحساب موقوف.", "invacc.field.inventory_account_must_be_asset": "حساب المخزون يجب أن يكون حساب أصول.",
   "invacc.field.account_currency_not_base": "الحساب مخصص لعملة غير عملة الشركة الأساسية؛ المخزون يُقيَّم بالعملة الأساسية.", "invacc.field.counter_equals_inventory_account": "الحساب المقابل لا يجوز أن يكون أحد حسابات المخزون.", "invacc.field.group_not_found": "المجموعة غير موجودة.", "invacc.field.duplicate_group": "المجموعة مكررة.", "invacc.field.too_long": "الملاحظة طويلة جداً.",
 };
 export const invaccEn: Record<string, string> = {
