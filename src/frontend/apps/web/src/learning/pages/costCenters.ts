@@ -9,7 +9,7 @@ export const costCentersAssistance: PageAssistance = {
   appliesFrom: "1.0.0",
   sources: ["docs/PHASE-3.2B.md (S3)", "D-285"],
   what: {
-    ar: "مراكز التكلفة: شجرة متعددة المستويات مستقلة عن الفروع، يُوزَّع عليها جزء من بنود القيود لمتابعة التكاليف.",
+    ar: "مراكز التكلفة: شجرة متعددة المستويات مستقلة عن الفروع، يُوزَّع عليها جزء من سطور القيود لمتابعة التكاليف.",
     en: "Cost centers: a multi-level tree separate from branches, to which part of entry lines is allocated so that costs can be followed.",
   },
   why: {
@@ -17,7 +17,7 @@ export const costCentersAssistance: PageAssistance = {
     en: "Allocation to active leaf centers only prevents any amount from being counted twice in reports, because parent (group) centers only organize.",
   },
   when: {
-    ar: "عند تنظيم الجهات التي تريد متابعة تكاليفها (قسم أو مشروع أو نشاط)، وقبل توزيع بنود القيود عليها.",
+    ar: "عند تنظيم الجهات التي تريد متابعة تكاليفها (قسم أو مشروع أو نشاط)، وقبل توزيع سطور القيود عليها.",
     en: "When you organize the units whose costs you want to follow (a department, project or activity), before allocating entry lines to them.",
   },
   how: {
@@ -27,7 +27,7 @@ export const costCentersAssistance: PageAssistance = {
       "فعّل «مركز رئيسي (مجموعة)» إن كان المركز لتنظيم مراكز تحته فقط؛ فلا يستقبل توزيعاً.",
       "اختر عند الحاجة فرعاً؛ الربط بالفرع معلوماتي فقط.",
       "من أزرار الصف استخدم «إضافة تحته» و«تعديل» و«تغيير الرمز» و«نقل» و«إيقاف» أو «تفعيل»، حسب صلاحياتك.",
-      "عند إدخال قيد يومية وزّع بند القيد على المراكز بمبلغ أو بنسبة من شاشة القيد.",
+      "عند إدخال قيد يومية وزّع سطر القيد على المراكز بمبلغ أو بنسبة من شاشة القيد.",
     ],
     en: [
       "Press \"New cost center\" and enter the code and the name in Arabic and/or English.",
