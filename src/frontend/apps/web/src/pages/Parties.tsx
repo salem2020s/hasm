@@ -2,7 +2,7 @@ import { ApiError, type LocalParty, type LocalPartyInput, type LocalPartySummary
 import { Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { AttachmentsPanel } from "./AttachmentsPanel";
 import { TaxClassPicker } from "./TaxClassPicker";
@@ -63,14 +63,19 @@ export function PartiesPage() {
   const [busy, setBusy] = useState(false);
   const [registryDown, setRegistryDown] = useState(false);
 
-  useEffect(() => { void auth.api.getPartyCapabilities().then(setCaps).catch((e) => { if (!auth.handleError(e)) setLoadError(errRef.current(e)); }); }, [auth.api, auth.handleError]);
+  const loadCaps = useCallback(async () => {
+    try { setCaps(await auth.api.getPartyCapabilities()); setLoadError(null); }
+    catch (e) { if (!auth.handleError(e)) setLoadError(errRef.current(e)); }
+  }, [auth.api, auth.handleError]);
+  useEffect(() => { void loadCaps(); }, [loadCaps]);
   const load = useCallback(async () => {
     try { const p = await auth.api.listParties({ search: search.trim() || undefined, offset, limit: PAGE }); setRows(p.parties); setTotal(p.total); setRegistryDown(!!p.registryUnavailable); setLoadError(null); }
     catch (e) { if (!auth.handleError(e)) setLoadError(errRef.current(e)); }
   }, [auth.api, auth.handleError, search, offset]);
   useEffect(() => { const h = setTimeout(() => void load(), 250); return () => clearTimeout(h); }, [load]);
 
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(() => Promise.all([loadCaps(), load()]), !!caps && !!rows && !loadError);
+  if (loadError) return <ErrorState title={t("pty.title")} message={loadError} {...retry} />;
   if (!caps || !rows) return <Loading />;
   if (editor) {
     return <PartyEditor key={editor.mode === "edit" ? editor.id : "new"} editor={editor} caps={caps} onClose={() => guard(() => { setEditor(null); void load(); })} onChanged={(m) => { setNotice(m); void load(); }} onSwitch={(id) => setEditor({ mode: "edit", id })} />;

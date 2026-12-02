@@ -3,7 +3,7 @@ import { parseDecimalInput } from "../numberInput";
 import { Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { blankToNull, invName } from "./inventoryCommon";
 import { whName } from "./StockDocuments";
@@ -87,7 +87,8 @@ export function StocktakesPage() {
   useEffect(() => { const h = setTimeout(() => void loadList(), 250); return () => clearTimeout(h); }, [loadList]);
 
   const whById = useMemo(() => new Map((warehouses ?? []).map((w) => [w.id, w])), [warehouses]);
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(() => Promise.all([loadRefs(), loadList()]), !!caps && !!warehouses && !!rows && !loadError);
+  if (loadError) return <ErrorState title={t("stk.title")} message={loadError} {...retry} />;
   if (!caps || !warehouses || !rows) return <Loading />;
 
   if (editor) {

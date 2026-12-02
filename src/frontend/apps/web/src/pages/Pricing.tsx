@@ -3,7 +3,7 @@ import { ApiError } from "@hasm/api-client";
 import { SearchPicker, Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { localName, useRunner } from "../ledgerCommon";
 import { parseDecimalInput, parseSignedDecimalInput } from "../numberInput";
 import { useReportUnsaved } from "../unsaved";
@@ -67,7 +67,8 @@ export function PricingPage() {
   const directory = useCustomerDirectory(customerIds);
   const data: Data | null = loaded && { ...loaded, pickers: { ...loaded.pickers, customers: directory.customers, customersFailed: directory.forbidden, rememberCustomer: directory.remember, markCustomersForbidden: directory.markForbidden } };
 
-  if (!data) return loadError ? <Banner kind="error" testId="pricing-load-error">{loadError}</Banner> : <Loading />;
+  const retry = useLoadRetry(load, !!data);
+  if (!data) return loadError ? <ErrorState title={t("pricing.title")} message={loadError} testId="pricing-load-error" {...retry} /> : <Loading />;
   const configure = data.policy.can.configure;
   const tabs: TabItem[] = [
     { id: "policy", label: t("pricing.tab.policy"), dirty: dirty.policy, content: <PolicyTab data={data} configure={configure} reload={load} onDirty={(v) => setTabDirty("policy", v)} /> },

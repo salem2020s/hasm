@@ -5,7 +5,7 @@ import { parsePositiveDecimal } from "../numberInput";
 import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { navigate } from "../router";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { AttachmentsPanel } from "./AttachmentsPanel";
@@ -86,7 +86,8 @@ export function InventoryItemsPage() {
   useEffect(() => { const h = setTimeout(() => void loadItems(), 250); return () => clearTimeout(h); }, [loadItems]);
 
   const groupOf = useMemo(() => new Map((groups ?? []).map((g) => [g.id, g])), [groups]);
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(() => Promise.all([loadRefs(), loadItems()]), !!caps && !!groups && !!units && !!items && !loadError);
+  if (loadError) return <ErrorState title={t("inv.items.title")} message={loadError} {...retry} />;
   if (!caps || !groups || !units || !items) return <Loading />;
   const method = (m: ValuationMethodCode | null) => (m === 1 ? t("inv.valuation.fifo") : m === 2 ? t("inv.valuation.average") : "—");
 

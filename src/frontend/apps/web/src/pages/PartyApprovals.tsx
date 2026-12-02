@@ -2,7 +2,7 @@ import { ApiError, type PartyProposal, type PartyProposalSummary, type SharedIde
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 
 /**
  * Central approval of shared party data (Phase 3.9A), for identity administrators only (the server checks it again inside the deciding transaction). ONE implementation for Web and Desktop.
@@ -59,8 +59,9 @@ export function PartyApprovalsPage() {
   }, [auth.api, auth.handleError, status, offset, errText, admin]);
   useEffect(() => { void load(); }, [load]);
 
+  const retry = useLoadRetry(load, !!rows && !error);
   if (!admin) return <Banner kind="error" testId="forbidden">{t("ppa.only_admins")}</Banner>;
-  if (error && !rows) return <Banner kind="error">{error}</Banner>;
+  if (error && !rows) return <ErrorState title={t("ppa.title")} message={error} {...retry} />;
   if (!rows) return <Loading />;
 
   async function act(run: () => Promise<PartyProposal>, message: string) {

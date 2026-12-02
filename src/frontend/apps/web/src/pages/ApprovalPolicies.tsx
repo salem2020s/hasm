@@ -2,7 +2,7 @@ import type { ApprovalPoliciesResponse, ApprovalPolicy, Branch, PolicyJournalTyp
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { blankToNull, isDecimal, localName, toLatinDigits, useRunner } from "../ledgerCommon";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 
@@ -127,7 +127,8 @@ export function ApprovalPoliciesPage() {
   useEffect(() => { void load(); }, [load]);
   const runner = useRunner("pol.error.", load);
 
-  if (loadError) return <Banner kind="error" testId="pol-load-error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!data && !loadError);
+  if (loadError) return <ErrorState title={t("pol.title")} message={loadError} testId="pol-load-error" {...retry} />;
   if (!data) return <Loading />;
   const open = (e: Editor) => guard(() => { runner.clear(); setEditor(e); });
   return (

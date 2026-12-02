@@ -3,7 +3,7 @@ import type { ImportAdapterInfo, ImportAdaptersResponse, ImportBatch, ImportDeci
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { localName } from "../ledgerCommon";
 
 /**
@@ -86,7 +86,8 @@ export function ImportsPage() {
   }, [auth.api, auth.handleError, filter]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
-  if (loadError) return <Banner kind="error" testId="imp-load-error">{loadError}</Banner>;
+  const retry = useLoadRetry(load, !!adapters && !!list && !loadError);
+  if (loadError) return <ErrorState title={t("imp.title")} message={loadError} testId="imp-load-error" {...retry} />;
   if (!adapters || !list) return <Loading />;
   return (
     <>
@@ -189,7 +190,8 @@ function BatchPanel({ id, adapters, onChanged, onClose }: { id: string; adapters
   useEffect(() => { void reload(); }, [reload]);
   const act = useAction(reload);
 
-  if (loadError) return <Banner kind="error" testId="imp-batch-error">{loadError}</Banner>;
+  const retry = useLoadRetry(reload, !!batch && !loadError);
+  if (loadError) return <ErrorState title={t("imp.title")} message={loadError} testId="imp-batch-error" {...retry} />;
   if (!batch) return <Loading />;
   const adapter = adapters.adapters.find((a) => a.code === batch.adapter);
   const canUpload = auth.can("company.imports.upload") && (adapter?.canUpload ?? false);

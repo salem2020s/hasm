@@ -2,7 +2,7 @@ import { ApiError, type Branch, type CommercialDocument, type CommercialApproval
 import { CollapsibleFilters, ColumnChooser, SearchPicker, Tabs, useColumnVisibility, useI18n, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { blankToNull, invName } from "./inventoryCommon";
@@ -67,12 +67,11 @@ export function CommercialDocumentsPage() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    void (async () => {
-      try { setTypes(await auth.api.listCommercialDocumentTypes()); } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "commdoc.error.")); }
-      try { setBranches((await auth.api.listBranches()).branches); } catch (e) { if (auth.handleError(e)) return; setBranches([]); }   // the branch names are a convenience: without the branch permission the code is shown short
-    })();
+  const loadRefs = useCallback(async () => {
+    try { setTypes(await auth.api.listCommercialDocumentTypes()); } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "commdoc.error.")); }
+    try { setBranches((await auth.api.listBranches()).branches); } catch (e) { if (auth.handleError(e)) return; setBranches([]); }   // the branch names are a convenience: without the branch permission the code is shown short
   }, [auth.api, auth.handleError]);
+  useEffect(() => { void loadRefs(); }, [loadRefs]);
 
   const loadDocs = useCallback(async () => {
     try {
@@ -87,7 +86,8 @@ export function CommercialDocumentsPage() {
   useEffect(() => { const h = setTimeout(() => void loadDocs(), 150); return () => clearTimeout(h); }, [loadDocs]);
 
   const branchById = useMemo(() => new Map(branches.map((b) => [b.id, b])), [branches]);
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(() => Promise.all([loadRefs(), loadDocs()]), !!types && !!docs && !loadError);
+  if (loadError) return <ErrorState title={t("commdoc.title")} message={loadError} {...retry} />;
   if (!types || !docs) return <Loading />;
 
   if (editor) {

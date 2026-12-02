@@ -5,7 +5,7 @@ import { parsePositiveDecimal } from "../numberInput";
 import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { blankToNull, invName } from "./inventoryCommon";
 import { NegativeExceptionPanel } from "./NegativeExceptionPanel";
@@ -79,7 +79,8 @@ export function StockDocumentsPage() {
   useEffect(() => { const h = setTimeout(() => void loadDocs(), 250); return () => clearTimeout(h); }, [loadDocs]);
 
   const whById = useMemo(() => new Map((warehouses ?? []).map((w) => [w.id, w])), [warehouses]);
-  if (loadError) return <Banner kind="error">{loadError}</Banner>;
+  const retry = useLoadRetry(() => Promise.all([loadRefs(), loadDocs()]), !!caps && !!warehouses && !!docs && !loadError);
+  if (loadError) return <ErrorState title={t("stock.title")} message={loadError} {...retry} />;
   if (!caps || !warehouses || !docs) return <Loading />;
 
   if (editor) {

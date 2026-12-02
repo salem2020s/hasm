@@ -3,7 +3,7 @@ import type { StatementMappingAccount, StatementMappingResponse, StatementMappin
 import { CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { formatDate, formatDateTime } from "../format";
 import { localName } from "../ledgerCommon";
 import { useDisplayFormat } from "../useDisplayFormat";
@@ -142,7 +142,8 @@ export function StatementMappingPage() {
     setNotice(t("sm.saved", { n: String(saved.version?.versionNo ?? 0) }));
   });
 
-  if (loadError) return <Banner kind="error" testId="sm-load-error">{loadError}</Banner>;
+  const retry = useLoadRetry(() => load(), !!data && !loadError);
+  if (loadError) return <ErrorState title={t("sm.title")} message={loadError} testId="sm-load-error" {...retry} />;
   if (!data) return <Loading />;
 
   const editable = canConfigure && current && !busy;

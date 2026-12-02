@@ -2,7 +2,7 @@ import type { HistoryEntry } from "@hasm/api-client";
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, errorText, Field, Loading, PageHeader } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, useLoadRetry } from "../components";
 import { formatDateTime } from "../format";
 import { useDisplayFormat } from "../useDisplayFormat";
 
@@ -30,7 +30,8 @@ export function HistoryPage() {
   }, [auth.api, auth.handleError, entity, t]);
   useEffect(() => { setEntries(null); void load(); }, [load]);
 
-  if (error) return <Banner kind="error">{error}</Banner>;
+  const retry = useLoadRetry(() => load(), !!entries && !error);
+  if (error) return <ErrorState title={t("history.title")} message={error} {...retry} />;
   const when = (iso: string) => formatDateTime(iso, format);
 
   return (
