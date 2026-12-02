@@ -207,7 +207,7 @@ export function Combobox({ id, label, options, value, onChange, clearable, disab
     <div className="combobox" data-testid={testId} data-open={open || undefined}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) reset(); }}>
       <div className="combobox-control">
-        <input ref={inputRef} id={inputId} type="text" role="combobox" dir="auto" autoComplete="off" spellCheck={false}
+        <input ref={inputRef} id={inputId} type="text" role="combobox" autoComplete="off" spellCheck={false}
           aria-label={label} aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId}
           aria-activedescendant={activeEntry ? optionId(activeEntry) : undefined} aria-invalid={invalid || undefined}
           aria-describedby={describedBy} aria-required={required || undefined}

@@ -90,6 +90,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Confidence: high
 
 ### F-002 Journal list: dates wrap onto two lines (2026-03- / 10)
+- Note (PR 374, D-330): the journal list now uses `data-table`, which adds cell padding, so the Arabic base total (`125.5000 JOD`) also wraps. The planned F-002 correction (`.ltr-value` plus `white-space: nowrap` on date and amount cells) covers it.
 - Commit SHA: ca63a867fff5d4576169b925a8b00046ccc21a27
 - Severity: High
 - Category: clipping-overflow
@@ -520,6 +521,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Expected: The same `.data-table` header treatment on every list.
 - Recommended correction: Give the journal list the shared table header style (the table uses `className="table"` at `Journal.tsx:393`, a class with no style rule, the same undefined class reported for `Pricing.tsx` in DESIGN-SYSTEM-AUDIT 2.2; it probably also explains the missing cell padding behind F-002 and F-010).
 - Confidence: high
+- Status (PR 374, D-330): fixed for `Journal.tsx` only. Next remediation slice: the undefined `className="table"` is still used by 27 tables in 11 files (`apps/web/src/pages`): Pricing 6, Taxes 4, Imports 4, FiscalClosing 3, ExchangeRates 2, PartyRoles 2, FlowModePolicy 2, ApprovalPolicies 1, CostCenterPolicies 1, AttachmentsPanel 1, CostCenters 1. Replace by `table-wrap` plus `data-table`.
 
 ### F-029 Journal line grid: the BRANCH column has no control in its cells
 - Commit SHA: ca63a867fff5d4576169b925a8b00046ccc21a27

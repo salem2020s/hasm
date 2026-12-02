@@ -247,7 +247,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .app-main { min-width: 0; display: flex; flex-direction: column; }
 .app-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: var(--header-height); padding-block: var(--space-2); padding-inline: var(--space-4); background: var(--color-card); border-block-end: 1px solid var(--color-border); box-shadow: var(--shadow-sm); }
 .app-topbar button { min-height: var(--touch-target); }
-.app-main .content { width: 100%; box-sizing: border-box; max-width: var(--content-max); margin-inline: 0; padding: var(--space-4); }
+.app-main .content { width: 100%; box-sizing: border-box; max-width: var(--content-max); margin-inline: auto; padding: var(--space-4); }
 
 /* QA-10: the sidebar menu scrolls inside itself (brand and the page header stay put); min-height:0 lets the flex child shrink below its content. */
 .cascading-menu-vertical { padding: var(--space-2) 0.375rem; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--color-sidebar-muted) transparent; }
@@ -346,7 +346,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .shell-root { display: contents; }
 .shell-root[hidden] { display: none !important; }
 @media print { .shell-root[hidden], .shell-root[hidden] * { display: none !important; visibility: hidden !important; } }
-.reauth { position: fixed; inset: 0; z-index: 60; overflow: auto; background: var(--color-bg, #fff); }
+.reauth { position: fixed; inset: 0; z-index: 60; overflow: auto; background: var(--color-card); }
 .reauth ~ .dialog-backdrop { z-index: 70; }   /* the window-close question asked while locked sits above the sign-in-again dialog */
 .reauth-discard { margin-block-start: var(--space-4); text-align: center; }
 
@@ -363,10 +363,10 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .jrn-grid .jrn-remove { padding-inline: var(--space-2); }
 .jrn-grid .line-extra > div { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-end: var(--space-2); }
 .jrn-grid tfoot th, .jrn-grid tfoot td { font-weight: var(--weight-bold); border-block-start: 2px solid var(--color-border-strong); }
-.jrn-grid tbody th:first-child { background: var(--color-card); color: var(--color-text); font-weight: var(--weight-normal); font-size: var(--text-ui); text-transform: none; letter-spacing: normal; }
+.jrn-grid tbody th:first-child { background: var(--color-card); color: var(--color-text); font-weight: var(--weight-regular); font-size: var(--text-ui); text-transform: none; letter-spacing: normal; }
 .jrn-grid tbody tr:hover th:first-child { background: var(--color-surface); }
 .jrn-grid tfoot th:first-child { position: static; border-inline-end: 0; background: transparent; }
-.jrn-grid-wrap:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 2px; }
+.jrn-grid-wrap:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
 /* ---- Fiscal years and periods (QA-15): collapsible year sections, jump list, compact period tables. ---- */
 .fiscal-toggle { background: none; border: 0; padding: 0; font: inherit; font-weight: var(--weight-bold); color: inherit; cursor: pointer; text-align: start; }
@@ -384,7 +384,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .tree-cell { display: inline-flex; align-items: center; gap: 0.25rem; }
 .tree-spacer { display: inline-block; width: 1.5rem; flex: none; }
 .icon-button { min-width: 1.5rem; min-height: 1.5rem; padding: 0 0.25rem; line-height: 1; flex: none; }
-.icon-button:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 2px; }
+.icon-button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .row-group > td { background: var(--color-surface); font-weight: var(--weight-bold); }
 .row-warning > td { background: var(--color-warning-soft); }
 .row-new > td { background: var(--color-success-soft); }
@@ -419,7 +419,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .workspace-splitter-v { inline-size: 0.375rem; cursor: col-resize; }
 .workspace-splitter-h { block-size: 0.375rem; cursor: row-resize; }
 .workspace-splitter:hover, .workspace-splitter.is-dragging { background: var(--color-primary); }
-.workspace-splitter:focus-visible { outline: 2px solid var(--color-focus, var(--color-primary)); outline-offset: -2px; }
+.workspace-splitter:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 :root { scroll-padding-block-end: var(--workspace-footer-height, auto); } /* set by WorkspaceFrame while the sticky footer is shown: focus and scrollIntoView keep targets above it */
 .workspace-footer { position: sticky; inset-block-end: 0; z-index: 20; flex: none; background: var(--color-card); }
 .workspace-status { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; min-block-size: 1.75rem; padding-block: var(--space-1); padding-inline: var(--space-4); background: var(--color-card); border-block-start: 1px solid var(--color-border); font-size: var(--text-ui); }
@@ -500,7 +500,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .widget-title { margin: 0; font-size: var(--text-heading); }
 .widget-actions { display: inline-flex; gap: var(--space-1); }
 .widget-toolbar { display: flex; justify-content: flex-end; }
-.calc-note { margin: 0; font-size: var(--text-small, 0.85rem); color: var(--color-text-muted, inherit); }
+.calc-note { margin: 0; font-size: var(--text-sm); color: var(--color-text-muted, inherit); }
 
 /* Personal notes (W2-S8): a list beside one editor; logical properties keep it mirrored in RTL. */
 .notes-layout { display: grid; grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr); gap: var(--space-3); align-items: start; }

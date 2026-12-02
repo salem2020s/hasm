@@ -85,6 +85,10 @@
   --sidebar-width: 15rem;
   --header-height: 3.25rem;
   --content-max: 72rem;
+
+  /* Focus ring colour for custom focus outlines (grids, icon buttons, splitter). */
+  --color-focus: var(--color-primary);
+  /* Set at run time, not here (each use has its own fallback): --region-size (WorkspaceFrame side/bottom region size) and --workspace-footer-height (WorkspaceFrame sticky footer height). */
 }
 
 /* Arabic: Tahoma is the proven fallback for clear Arabic glyphs on ordinary Windows machines. */
