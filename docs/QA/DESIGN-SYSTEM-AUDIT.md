@@ -92,4 +92,4 @@ Only one structural breakpoint (48rem). Not covered by captures: 1280x800, narro
 7. **Combobox/select RTL arrow** (remove the `dir="auto"` direction mismatch: reserve caret space on both sides, or inherit the page direction and isolate only the typed value) and top-bar item treatment (shared `TopBar` item variants; SVG caret icons instead of text glyphs).
 8. **Responsive coverage**: extend `qa:screens` (reviewed change) with 1280x800, narrow and 960x600, then verify the 48rem rules.
 
-Each slice follows `docs/VISUAL-LOCALIZATION-QA.md` section 2 (screenshots in both locales, opened and reviewed). Slices 1 and 2 carry no accounting behaviour; slice 6 touches number display only and needs the owner's decimals decision (see backlog F-008).
+Each slice follows `docs/VISUAL-LOCALIZATION-QA.md` section 2 (screenshots in both locales, opened and reviewed). Slices 1 and 2 carry no accounting behaviour; slice 6 touches number display only and needs the owner's decimals decision (see backlog F-009).

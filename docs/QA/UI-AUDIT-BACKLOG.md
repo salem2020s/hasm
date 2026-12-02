@@ -150,7 +150,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Observation: Parent rows (1, 4) and child rows (1101, 4101) have their codes flush at the same edge in Arabic; in English the child codes are indented. The tree levels cannot be read in Arabic (known defect verified).
 - Owner-visible effect: Arabic users cannot see which accounts are parents or children in the trial balance.
 - Expected: Same visible indentation in both directions.
-- Recommended correction: Indentation is a `padding-inline-start` on an inline `<bdi dir="ltr">` (`pages/LedgerReports.tsx:269`), which does not move text in an end-aligned cell. Apply the logical padding to the `td` (an element in the cell's own direction); making the bdi `display: inline-block` would not help because `dir="ltr"` keeps its start padding on the physical left.
+- Recommended correction: Indentation is a `padding-inline-start` on an inline `<bdi dir="ltr">` (`pages/LedgerReports.tsx:269`), which does not move text (the padding lands on the inline-end side of a start-aligned cell; padding on the `td` does). Apply the logical padding to the `td` (an element in the cell's own direction); making the bdi `display: inline-block` would not help because `dir="ltr"` keeps its start padding on the physical left.
 - Confidence: high
 
 ### F-006 Trial balance period is shown end-to-start in Arabic (2026-03-31 .. 2026-01-01)
@@ -518,7 +518,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Observation: The chart of accounts has a shaded header row with small capitals; the journal list header is plain text on white with the same weight as the rows, and its column labels are crowded ("Type Status Total (base)"). Seen first in the independent review of PR 370 and verified here.
 - Owner-visible effect: Journal list looks unfinished compared with other lists.
 - Expected: The same `.data-table` header treatment on every list.
-- Recommended correction: Give the journal list the shared table header style (it appears to bypass `.data-table th`).
+- Recommended correction: Give the journal list the shared table header style (the table uses `className="table"` at `Journal.tsx:393`, a class with no style rule, the same undefined class reported for `Pricing.tsx` in DESIGN-SYSTEM-AUDIT 2.2; it probably also explains the missing cell padding behind F-002 and F-010).
 - Confidence: high
 
 ### F-029 Journal line grid: the BRANCH column has no control in its cells
