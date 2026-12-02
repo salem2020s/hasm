@@ -174,6 +174,8 @@ public class CommercialAccountingEffectTests
         var text = File.ReadAllText(Backend("Hasm.Infrastructure", "CommercialAccounting", "CommercialRevenueAccountingEffect.cs"));
         foreach (var banned in new[] { "CommitAsync", "RollbackAsync", "BeginTransaction", "AppendAuditAsync", "INSERT ", "UPDATE ", "DELETE ", "DateTime.", "TimeProvider", "Guid.NewGuid" }) Assert.DoesNotContain(banned, text);
         Assert.Contains("journal.CreateInWorkAsync(", text);
+        Assert.DoesNotContain("catch (ArgumentException", text); Assert.DoesNotContain("catch (Exception", text);   // H1: malformed input is never swallowed, it aborts the approval
+        Assert.Equal(1, text.Split("catch (").Length - 1);   // the only catch is the journal service's own refusal
         Assert.Contains("DocumentSource.Automatic", text);
         Assert.Contains("document.DocumentDate", text);                                           // dated the DOCUMENT date
         Assert.Equal(1, text.Split("CommercialRevenuePlanner.Plan(").Length - 1);

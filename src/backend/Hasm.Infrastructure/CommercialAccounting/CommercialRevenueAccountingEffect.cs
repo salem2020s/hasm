@@ -15,7 +15,7 @@ namespace Hasm.Infrastructure.CommercialAccounting;
 /// INERT in production: registered only by a test composition (production registers no accounting effect until S4d-8). It invents no accounting rule: every step is the S4d-2 planner, the S4d-3 judge and the existing journal service.
 /// <para>Steps, all inside the caller's transaction: (1) a journal already under the event key <c>commdoc:&lt;id&gt;:accounting:revenue</c> (any state but Cancelled, which frees the key; a Reversed one keeps it) is a REPLAY: the same journal is returned and nothing is created; (2) the EFFECTIVE mapping version, the
 /// issue counter and the sealed quote are gathered (read only) and <see cref="CommercialEffectJudge.Judge"/> decides: a REFUSAL aborts the approval, a PENDING outcome writes nothing and does not abort (S4b keeps reporting the document pending), only Ok continues; (3) the sealed amounts are mapped to
-/// the planner's event lines (gross and discount DERIVED from the sealed list price and net, exact, never rounded: otherwise Pending <c>accounting_snapshot_not_representable</c>); (4) <see cref="CommercialRevenuePlanner"/> plans the lines (any planner refusal, and an all-zero event, leave the document Pending with the planner's stable code:
+/// the planner's event lines (gross and discount DERIVED from the sealed list price and net, exact, never rounded: otherwise Pending <c>accounting_snapshot_not_representable</c>); (4) <see cref="CommercialRevenuePlanner"/> plans the lines (any planner refusal, and an all-zero event, leave the document Pending with the planner's stable code; a malformed input THROWS and aborts the approval:
 /// fail closed, nothing posts); (5) the posting date is the DOCUMENT date and its period must be open (<see cref="FiscalPeriodGate"/>, the gate of the approval itself, repeated); (6) the journal is created as a DRAFT through <see cref="JournalService.CreateInWorkAsync"/> as an Automatic document under the event key
 /// (the pattern of the stock posting of 3.7B). It never commits, rolls back or audits on its own: the journal service writes the journal and its audit event in the caller's transaction.</para>
 /// </summary>
@@ -66,17 +66,13 @@ public sealed class CommercialRevenueAccountingEffect : ICommercialAccountingEff
         if (mapped.Lines is null) return AccountingEffectResult.Pending(mapped.Failure!);
 
         // (4) the plan; every planner refusal leaves the document pending, never an abort and never a guess
-        RevenuePlan plan;
-        try
-        {
-            plan = CommercialRevenuePlanner.Plan(RecognitionTriggers.InvoiceApproval, new RevenueMapping(thisLine.RevenueTrigger, thisLine.TaxTrigger, thisLine.DiscountPresentation, thisLine.RevenueAccountId, thisLine.ReceivableAccountId,
-                thisLine.UnbilledReceivableAccountId, thisLine.DiscountAccountId), quote.IsBaseCurrency, minor.Value, mapped.Lines);
-        }
-        catch (ArgumentException) { return AccountingEffectResult.Pending(CommercialAccountingEffectCodes.SnapshotNotRepresentable); }
+        // a malformed input (ArgumentException: a total above 10^15, duplicate or empty line keys, a quantity or amount the planner cannot parse) is a programming or data error, NEVER swallowed: it propagates and aborts the whole approval (D-346 "malformed input throws", PR 394 review L-a)
+        var plan = CommercialRevenuePlanner.Plan(RecognitionTriggers.InvoiceApproval, new RevenueMapping(thisLine.RevenueTrigger, thisLine.TaxTrigger, thisLine.DiscountPresentation, thisLine.RevenueAccountId, thisLine.ReceivableAccountId,
+            thisLine.UnbilledReceivableAccountId, thisLine.DiscountAccountId), quote.IsBaseCurrency, minor.Value, mapped.Lines);
         if (plan.IsRefused) return AccountingEffectResult.Pending(plan.Refusal!);
         if (plan.NoJournalRequired) return AccountingEffectResult.Pending(CommercialAccountingEffectCodes.ZeroValueEvent);
 
-        // (5) the posting date is the DOCUMENT date; its period must be open (the gate the approval itself ran, repeated at the point of posting)
+        // (5) the posting date is the DOCUMENT date; its period must be open (the gate the approval itself ran, repeated at the point of posting: DEFENCE IN DEPTH, the approval already holds the period row FOR SHARE, so this check cannot differ in practice)
         var gate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction!, document.DocumentDate, false, ct);
         if (!gate.Allowed) return AccountingEffectResult.Refused(gate.Reason!);
 

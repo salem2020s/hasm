@@ -209,6 +209,25 @@ public class CommercialRevenueEffectTests : RevenueEffectBase
         Assert.Equal(["accounting_effect_missing=2"], await Nonzero());   // the first document is now mapped on a valid trigger but has no journal; the taxed one has none either
     }
 
+    private async Task PendingAfterPrice(decimal price, bool discount, string stateCode)
+    {
+        await SetupRevenue(true, InvoiceType);
+        if (discount) Ok(await Pricing.CreateDiscountAsync(Admin.Id, Company.Id, new DiscountRuleInput("D10", "خصم", "Discount 10", 1, new DateOnly(2026, 1, 1), null, true, 10m, null, null, Item, null)));
+        Ok(await Pricing.UpdateEntryAsync(Admin.Id, Company.Id, Prices[Item].Entry, 1, new PriceEntryInput(Item, null, Unit, 0m, price, null)));
+        await ApproveMapping(Line(InvoiceType));
+        var inv = Ok(await Approve(await On(InvoiceType, 1, Day, 2m)));
+        Assert.Equal((CommercialStatus.Approved, 98m, 1L), (inv.Status, await OnHand(), await EventCount()));   // the approval commits and the stock moved
+        Assert.Empty(await KeyJournals(inv.Id));
+        Assert.Equal(0L, await AccountingJournals());
+        Assert.Equal([stateCode + "=1"], await Nonzero());                                                          // S4b keeps the document pending (it blocks the close)
+    }
+
+    [PostgresFact]
+    public Task A_gross_that_is_not_whole_minor_units_leaves_the_approved_invoice_pending_with_no_journal() => PendingAfterPrice(10.0004m, true, "accounting_effect_missing");   // 2 x 10.0004 = 20.0008 is not whole at 3 decimals: nothing is rounded
+
+    [PostgresFact]
+    public Task A_zero_value_invoice_posts_no_empty_journal_and_stays_pending() => PendingAfterPrice(0m, false, "accounting_effect_missing");
+
     [PostgresFact]
     public async Task A_version_approved_before_the_timing_refusal_existed_is_refused_at_effect_time_for_a_separate_invoice_while_its_delivery_stays_pending_and_nothing_is_left_behind()
     {
