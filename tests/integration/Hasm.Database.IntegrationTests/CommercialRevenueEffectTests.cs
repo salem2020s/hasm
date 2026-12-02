@@ -46,6 +46,17 @@ public abstract class RevenueEffectBase : ExecutionGatesBase
         Compose(physical, accountingTypes.Length == 0 ? [InvoiceType, DeliveryType] : accountingTypes);
     }
 
+    protected sealed class RecordingEffect(ICommercialAccountingEffect inner, List<(string DocType, AccountingEffectResult Result)> outcomes) : ICommercialAccountingEffect
+    {
+        public string DocType => inner.DocType;
+        public async Task<AccountingEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, SealedAccountingQuote quote, Guid approver, CancellationToken ct = default)
+        {
+            var r = await inner.ApplyAsync(work, document, quote, approver, ct);
+            outcomes.Add((inner.DocType, r));
+            return r;
+        }
+    }
+
     protected void Compose(bool physical, params string[] accountingTypes) => ComposeWith(physical, [.. accountingTypes.Select(t => (ICommercialAccountingEffect)new CommercialRevenueAccountingEffect(t, Reg2(), Journal))]);
 
     protected void ComposeWith(bool physical, IEnumerable<ICommercialAccountingEffect> effects)
@@ -424,17 +435,6 @@ public class CommercialRevenueEffectAtomicityTests : RevenueEffectBase
     [PostgresFact] public Task A_failure_inserting_the_revenue_journal_header_leaves_nothing() => Forced(JE.Table, $"WHEN (NEW.{JE.SourceKey} LIKE 'commdoc:%:accounting:%')");
     [PostgresFact] public Task A_failure_inserting_the_revenue_journal_lines_leaves_nothing() => Forced(JL.Table, "", inside: $"EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.Id} = NEW.{JL.Entry} AND j.{JE.SourceKey} LIKE 'commdoc:%:accounting:%')");
     [PostgresFact] public Task A_failure_of_the_audit_event_of_the_revenue_journal_leaves_nothing() => Forced(Audit_.Table, "", inside: $"NEW.{Audit_.EventType} = {LedgerAuditEvents.JournalCreated} AND EXISTS (SELECT 1 FROM {Audit_.Table} a WHERE a.{Audit_.EventType} = {LedgerAuditEvents.JournalCreated})");   // the second JournalCreated event of the approval (the first is the stock journal's)
-
-    private sealed class RecordingEffect(ICommercialAccountingEffect inner, List<(string DocType, AccountingEffectResult Result)> outcomes) : ICommercialAccountingEffect
-    {
-        public string DocType => inner.DocType;
-        public async Task<AccountingEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, SealedAccountingQuote quote, Guid approver, CancellationToken ct = default)
-        {
-            var r = await inner.ApplyAsync(work, document, quote, approver, ct);
-            outcomes.Add((inner.DocType, r));
-            return r;
-        }
-    }
 
     private sealed class FaultyEffect(ICommercialAccountingEffect inner, bool throwAfter, bool refuseAfter) : ICommercialAccountingEffect
     {
