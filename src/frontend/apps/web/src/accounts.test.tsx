@@ -204,7 +204,7 @@ describe("chart of accounts screen: create and edit", () => {
     await userEvent.click(await screen.findByRole("button", { name: "حساب جديد" }));
     await userEvent.click(screen.getByRole("button", { name: "حفظ الحساب" }));
     expect(screen.getByLabelText(/^النوع\s*\*?$/)).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getAllByText("أدخل اسم الحساب بالعربية أو بالإنجليزية (واحد على الأقل).")).toHaveLength(2);
+    expect(screen.getAllByText("أدخل اسم الحساب بالعربية أو بالإنجليزية (واحد على الأقل).")).toHaveLength(1);   // ONE shared message for the Arabic and English name fields (F-114)
     expect(client.createAccount).not.toHaveBeenCalled();
     await userEvent.selectOptions(screen.getByLabelText(/^النوع\s*\*?$/), "liability");
     await userEvent.type(screen.getByLabelText("الاسم بالعربية"), "الخصوم");

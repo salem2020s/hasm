@@ -116,6 +116,11 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 /* Fields flow into columns that collapse by themselves in narrow windows (no media query needed). */
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 var(--space-4); }
 .fields .field { margin-block-end: var(--space-2); }
+.fields > :is(.field-pair, .field-wide, .kind-line) { grid-column: 1 / -1; }   /* Editor View: the name pair and the parent combobox use the whole row (F-107: the parent placeholder was ellipsized in a third of the row) */
+fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; border: 0; }
+.name-group > legend { padding: 0; margin-block-end: var(--space-1); font-weight: 600; }
+.name-group > :is(.field-error, .hint) { margin-block-start: var(--space-1); }
+.kind-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-end: var(--space-2); }
 .form-grid { display: grid; gap: var(--space-3); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-start: var(--space-2); }
 .form-grid > .actions { margin: 0; padding-block-start: var(--space-3); border-block-start: 1px solid var(--color-border); }
