@@ -38,7 +38,7 @@ const OWNER_APPROVED: Record<string, readonly [string, string]> = {
   "group-account": ["حساب رئيسي", "Group account"], "postable-account": ["حساب فرعي قابل للترحيل", "Postable account"], "flow-mode-policy": ["سياسة سير المستندات", "Flow mode policy"],
   "general-ledger": ["دفتر الأستاذ العام", "General ledger"], "account-statement": ["كشف حساب", "Account statement"], "trial-balance": ["ميزان المراجعة", "Trial balance"],
   "moving-weighted-average": ["المتوسط المرجح المتحرك", "Moving weighted average"], "landed-cost": ["التكلفة الإجمالية للوصول", "Landed cost"], "stock-movement": ["حركة المخزون", "Stock movement"],
-  "stock-documents": ["مستندات حركة المخزون", "Stock documents"], "input-tax": ["ضريبة المدخلات", "Input tax"], "output-tax": ["ضريبة المخرجات", "Output tax"],
+  "stock-documents": ["مستندات حركة المخزون", "Stock documents"], "input-tax": ["ضريبة المدخلات", "Input tax"], attachments: ["المرفقات", "Attachments"], "retention-policy": ["سياسة الاحتفاظ", "Retention policy"], "retention-period": ["مدة الاحتفاظ", "Retention period"], "legal-hold": ["تعليق الإتلاف لأسباب قانونية", "Legal hold"], "tax-code": ["رمز الضريبة", "Tax code"], "tax-group": ["مجموعة الضرائب", "Tax group"], "contra-account": ["حساب مقابل", "Contra account"], "output-tax": ["ضريبة المخرجات", "Output tax"],
 };
 
 describe("QA glossary (machine-readable data of docs/QA/GLOSSARY.md)", () => {
@@ -135,10 +135,10 @@ describe("QA glossary (machine-readable data of docs/QA/GLOSSARY.md)", () => {
     expect(bad).toEqual([]);
   });
 
-  it("only the terms covered by the owner list are closed: retention and tax code/group stay open", () => {
+  it("the open terms are closed by the owner decisions (D-336 list, D-359): none remain, and the closed ids are approved terms", () => {
     const ids = OPEN_TERMS.map((o) => o.id);
-    expect(ids).toEqual(expect.arrayContaining(["retention-and-attachments", "tax-code-and-group"]));
-    for (const closed of ["group-vs-parent-account", "postable-account", "company-settings-label", "warehouse-wording", "average-cost", "landed-cost", "stock-movement", "tax-terms"]) expect(ids, closed).not.toContain(closed);
+    expect(ids).toEqual([]);
+    for (const closed of ["attachments", "retention-policy", "retention-period", "legal-hold", "tax-code", "tax-group", "contra-account"]) expect(GLOSSARY.find((t) => t.id === closed)?.status, closed).toBe("approved");
   });
 
   it("open terms are unique owner questions and never also approved terms", () => {

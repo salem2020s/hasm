@@ -54,3 +54,45 @@ Both roadmap workstreams continue; maximum three concurrent Claude agents includ
 4. Number-formatting slice(s): central formatter policies (display only).
 5. S4d3 slices not needing a migration (S4d3-1..4); S4d3-5 migrations each need their own approval. S4d0 implementation slices per the matrix.
 6. D-323 O3-A/O5-A: audited company policy confirmation flows (O3-A: original documented inventory cost from the costing ledger, deterministic residual allocation, refuse returns with unprovable cost or unsupported statutory treatment); S4e/S4f unblocked by design, still gated by independent review and migrations.
+
+## Addendum 2 2026-12-02 (evening, second message): migration authorization, export delegation, hosted CI, O-2/O-3, number formatting, glossary (D-354 to D-359)
+
+Recorded once from the owner's second evening message; the quoted text is the owner's words, nothing is added to it. Nothing here reopens the decisions above (D-336) or Addendum 2026-12-02 (evening) (D-350, D-351; that addendum is on PR 400 and merges first).
+
+### B1. Scoped migration approvals for S4d-6 and S4d3-5 (D-354; register row `OWNER-2026-12-02-MIGRATION-AUTH`)
+"I explicitly authorize the necessary additive company-database migrations for S4d-6 and S4d3-5, limited to the previously reviewed accounting designs: Recognized-amount and invoice-link records where reliable derivation from existing journals and links is not sufficient. Required cancellation and late-link database guards. Commercial issue clearing account configuration. Per-issued-line cost-holder and accounting-event records. Required mapping and account-class validation changes. Lifting existing COGS refusals only when the reviewed implementation and activation prerequisites are satisfied. This is scoped advance authorization for the listed migrations, not unrestricted migration approval. Record each migration individually against this authorization and retain the one-migration-PR-at-a-time rule. Require independent database-safety reviews, migration tests, concurrency tests, rollback or recovery planning, company isolation and green exact-head CI. Do not delete or silently rewrite historical accounting data. Do not activate incomplete functionality."
+
+Migration authorization ledger (each migration is recorded here individually when it is created; NO migration numbers are allocated by this decision):
+
+| Migration | Slice | Authorization item | PR | Status |
+|---|---|---|---|---|
+| (not allocated) | S4d-6 | Recognized-amount and invoice-link records, only where reliable derivation from existing journals and links is not sufficient | none | NOT STARTED |
+| (not allocated) | S4d-6 | Required cancellation and late-link database guards | none | NOT STARTED |
+| (not allocated) | S4d3-5 | Commercial issue clearing account configuration | none | NOT STARTED |
+| (not allocated) | S4d3-5 | Per-issued-line cost-holder and accounting-event records | none | NOT STARTED |
+| (not allocated) | the slice whose reviewed design requires it (S4d-6 or S4d3-5) | Required mapping and account-class validation changes | none | NOT STARTED |
+| (not allocated) | S4d3-5 | Lifting existing COGS refusals, only when the reviewed implementation and activation prerequisites are satisfied | none | NOT STARTED |
+
+### B2. Report export permission, RBAC gap of D-339: option C in its narrowest security-reviewed form (D-355; register row `OWNER-2026-12-02-EXPORT-RBAC`)
+"Approve option C only in its narrowest security-reviewed form. Preserve the general rule that users cannot grant permissions they do not possess. Introduce a strictly controlled, audited delegation mechanism for explicitly allowlisted assignment-only permissions, initially limited to company.stockbalance.export. Requirements: Only appropriately authorized company administrators may delegate this permission. No unrestricted permission-granting bypass. No cross-company, branch or warehouse scope escalation. No self-escalation or indirect escalation through role editing or assignment. No automatic grants to existing role presets. Export access must remain the intersection of view and export authorization. Server-side enforcement, audit records, revocation and adversarial authorization tests are mandatory. Independently review the security design before implementation. If the narrow design cannot satisfy these requirements, retain fail-closed behavior and propose a dedicated controlled role instead."
+* Consequence (team reading, not owner text): a written SECURITY DESIGN document and its independent review precede any implementation; until both are done the export stays fail-closed (offline grant only, as recorded in D-339).
+
+### B3. Public repository and CI runner (D-356; register row `OWNER-2026-12-02-PUBLIC-RUNNER`)
+"GitHub-hosted runners are the approved CI execution environment while HASM remains public. I will stop and deregister the existing self-hosted runner separately. The Windows vm-test machine remains available for manual application testing, but not for executing untrusted public-repository workflows. Keep the repository public for now. Preserve the existing hosted CI checks. Review the repository-side self-hosted configuration and recommend the smallest safe change necessary to establish a hosted-only posture. Do not silently remove or weaken any mandatory verification check. Do not assume GitHub-side settings have been verified. Report any remaining settings that require my manual action."
+* What this record does and does not do: `docs/CI-RUNNER.md` states the approved posture and what was verified by reading the repository; NO workflow, `tools/verify/**`, `required-checks.json` or other protected file is changed here. The repository-side recommendation is a separate review.
+
+### B4. Upstream O-2 / O-3 (D-357)
+"D-336 already approves O3-A, O5-A and O2-yes. Reconcile docs/PHASE-3.13.md and all other stale upstream references with the recorded owner decisions. Do not reopen the same questions. Implement the remaining technical prerequisites, including verified cost provenance and audited company-specific statutory policy confirmation. If you mean different O-2 or O-3 decisions from another document, identify their exact source and substantive difference."
+* Mapping verified by the team: D-336 section 3 (O3-A, O5-A, O2-yes) are the answer letters of `docs/OWNER-DECISION-PACKAGE-O3-O5.md` (questions O2, O3, O5), whose items are the O-2, O-3, O-5 rows of `docs/PHASE-3.13.md` section 7. Same decisions; no different O-2/O-3 exists. `docs/PHASE-3.13.md`, the S4 and S4d3 designs, the D272 design and the package were reconciled in this PR.
+* Pending implementation (not owner decisions): verified original-cost provenance from the costing ledger (the costing engine's exposure of the original line amount per base quantity is still an UNVERIFIED code fact); the audited company-specific statutory policy confirmation flow (O3-A). Returns stay refused with `return_cost_unprovable` until both exist.
+
+### B5. Number formatting Q-1, Q-3, Q-4, Q-5, Q-6 (D-358; `docs/NUMBER-FORMATTING-POLICY.md`)
+"Q-1: Use consistent locale-aware separators matching the selected numeral system, in both display and input. Preserve canonical internal numeric representations and unambiguous parsing. Q-3: Reports must use the configured company-currency minor units when available, consistently with journals. ISO currency metadata is the fallback. Q-4: Approve the two-decimal default minimum for unit prices and unit costs when no applicable configured precision exists. Preserve all significant stored digits. Q-5: Provide the minimum currency-formatting metadata needed by authorized screens without granting broader currency-management or financial-data permissions. Q-6: Monetary stock values, inventory totals and GL reconciliation amounts should use the applicable currency's monetary display formatting. Unit costs retain their independent precision. These are presentation policies only. Do not change stored amounts, accounting calculations, pricing calculations or tax-rounding contracts."
+
+### B6. Glossary terms (D-359; `docs/QA/GLOSSARY.md`)
+Approved exactly: Attachments: المرفقات; Retention Policy: سياسة الاحتفاظ; Retention Period: مدة الاحتفاظ; Legal Hold: تعليق الإتلاف لأسباب قانونية; Tax Code: رمز الضريبة; Tax Group: مجموعة الضرائب; Contra Account: حساب مقابل. For Contra Account the owner asks for a clear explanation that its normal balance is opposite to that of the related account, with accumulated depreciation as an example, and that contra accounts are distinguished from adjustment accounts. Ordinary linguistic and editorial improvements are autonomous provided they do not change financial meaning.
+
+### B7. Still needing the owner (manual action; listed once)
+* Stop and deregister the self-hosted runner (the owner said they will do it separately).
+* GitHub-side settings, all NOT VERIFIED by the agents: the checklist in `docs/CI-RUNNER.md` ("Owner manual checklist").
+* Team reading of B1 (not owner text): a migration outside the listed scope still needs its own owner approval.

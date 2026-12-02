@@ -1,6 +1,6 @@
 # Owner decision package: return valuation (O-3) and direct-mode purchase receipt valuation (O-5)
 
-Status: **TEAM PROPOSAL for the owner. Nothing here is decided.** Written 2026-12-01 on `origin/main` `e29ef7c5`. This is the ONE consolidated package for the open accounting items of `docs/PHASE-3.13.md` section 7 that `docs/PHASE-3.13-S4-ACCOUNTING-DESIGN.md` (U6) depends on: O-3, O-5 and the confirmation of how O-2 stands after D-313 (section 4). It asks three short questions and nothing else. Until they are answered the affected actions stay refused (fail-closed) and no accounting is activated.
+Status: **ANSWERED by the owner 2026-12-02: "O3-A, O5-A and O2-yes" (D-336 section 3, reconciled by D-357); the text below is the original TEAM PROPOSAL, kept as written.** Original status line: **TEAM PROPOSAL for the owner. Nothing here is decided.** Written 2026-12-01 on `origin/main` `e29ef7c5`. This is the ONE consolidated package for the open accounting items of `docs/PHASE-3.13.md` section 7 that `docs/PHASE-3.13-S4-ACCOUNTING-DESIGN.md` (U6) depends on: O-3, O-5 and the confirmation of how O-2 stands after D-313 (section 4). It asks three short questions and nothing else. Until they are answered the affected actions stay refused (fail-closed) and no accounting is activated.
 
 **How to answer:** reply "O3-A, O5-A, O2-yes" (or other letters). The decision sheet at the end lists all three.
 
