@@ -346,3 +346,54 @@ Refusal codes: `cogs_account_changed`, `cogs_revenue_timing_unproven`, `cogs_pai
 | G-L1 | Fixed. `cogs_invoice_exceeds_unrecognised` applies in shape 2 only. |
 | G-L2 | Fixed. Cumulative attribution per delivery line, capped at the remaining cost. |
 | G-L3 | Fixed. The K-change check also refuses a change that makes an effective C equal the new K, or unsets KC, while `reclass_required` links are open. |
+
+# Delta confirmation of 84a32b26
+
+Reviewer: independent agent, separate context, model family Claude Opus (claude-opus-5-5). Input: FULL diff `origin/main...origin/docs/phase-3-13-s4d3-cogs-clearing-design` at 84a32b262e5f8bd3380269b060a56072010999ec (2 files, docs only: design + review record). Read-only.
+
+## Re-derivation (end to end)
+
+| Scenario | Journals | Result |
+|---|---|---|
+| Shape 1, KC set | Dr KC / Cr Inv; Dr C / Cr KC (same tx) | balanced, KC 0, reclass_required |
+| Shape 1, KC unset (pass-through) | Dr K / Cr Inv; Dr C / Cr K | balanced, K 0; cancelled reclass -> pending via recorded reclass_required (G-M2) - but see H-M1 (record key) |
+| Shape 2 per link, partial + final residual (cumulative, capped) | Dr C / Cr KC per link | KC never negative for invoice links; residual on final event |
+| Mixed legacy company-K + KC links on one invoice | reclass only for KC links | correct; legacy link no journal, reported |
+| Return shape 2 uninvoiced / invoiced / legacy | Dr R / Cr KC; Dr R / Cr C; Dr R / Cr company K | nets (G-M3 fixed in C3, OQ-3, OQ-4); R = H/C zero journal unstated (H-L2) |
+| Return all, then invoice | invoice refused `cogs_invoice_exceeds_unrecognised` (shape 2 only, G-L1 fixed) | OK |
+| Invoice link after final / late link | G4 or unrecognised guard; `invoice_link_after_accounting` | OK |
+| Inventory version unsets KC while a never-final KC line is open | refused (G-L3 fix) with no remedy: lines may stay never-final by design, no write-off | H-M3 |
+| Direct mode | shape 1, no links | per-"link" record undefined (H-M1) |
+
+All journals balance; no double reclass; K/KC/R/C net to zero over full cycles.
+
+## Previous findings
+
+G-M1 RESOLVED (S4d3-5 and E text aligned; items owned by S4d3-4/-5). G-M2 RESOLVED in C4, C3, S4d3-4 and E, but OQ-2 still carries the old trigger (H-M2) and the record it relies on has no valid key (H-M1). G-M3 RESOLVED. G-L1, G-L2 RESOLVED (G-L2 not extended to returns: H-L1). G-L3 fixed but over-broad (H-M3).
+
+## New findings
+
+| # | Severity | Location | Problem | Required resolution |
+|---|---|---|---|---|
+| H-M1 | Medium | C3 "PER-LINK RECORD", C4 S4b interaction, S4d3-5 ("per-link record ... in the event record") | The record is stored "at the issue, for every link", but no link exists at the issue: in shape 2 the kind-2 link is written at the INVOICE approval, in direct mode there is none at all, in delivery-based revenue the invoice link comes later. S4d3-5 also puts it "in the event record", which C3 RECORD (M3) writes with the RECLASS, not the issue (shape 2: different transactions). G-M2's guarantee (pass-through reclass cancelled -> pending) depends on this record being keyed and written correctly. | Key the record per ISSUED LINE (delivery line, or the direct-mode invoice line), written in the issue's transaction (H, reclass_required, mapping version); links and the reclass record reference it. Align C3, C4, S4d3-4/-5, E. |
+| H-M2 | Medium | OQ-2 ("the S4b `cogs` event is required whenever an attributed issue journal debited KC") | Stale trigger left in the owner question; contradicts C4/C3 (recorded reclass_required, including the shape-1 pass-through). Owner would approve the fail-open version. | Replace by the recorded reclass_required rule. |
+| H-M3 | Medium | OQ-2 G-L3 clause, E ("a K change that would make C equal K or unset KC while links are open is refused"), C4 ("no differing C") | Refusing an inventory version that unsets KC (or makes C equal the new company K) "while reclass_required links are still open" can be PERMANENT: C3 accepts never-final lines (residual stays in K, never forced) and no write-off exists. It is also unnecessary: the reclass credits the K READ FROM THE ISSUE JOURNAL, so a later KC/K change affects only new issues (which fail closed); open links are only endangered because "differing C" at the revenue event is not defined relative to the recorded holder H. | Define the effect-time obligation check as "C effective, expense class, C != recorded H" (not != current company K); then drop the open-links refusal (or keep only the class/active checks on the still-recorded KC). Keep `cogs_pairing_inconsistent` for pairing only. Update E. |
+| H-L1 | Low | OQ-4 ("K part = proportional") vs C3 cumulative rule | Not-yet-recognised return K parts are rounded independently, so the G-L2 overrun can recur via returns (e.g. cost 0.02, executed 4, return 1, link 1, return 1). | Apply the cumulative, capped attribution to every K-consuming event (links and not-yet-recognised returns). |
+| H-L2 | Low | C2/C3 return rows | Dr R / Cr H (or Cr C) when R equals H (or C) is a self-cancelling journal; G-M3 asked for "no journal". | State: same account -> no journal. |
+| H-L3 | Low | D table; OQ-2 | Cumulative attribution listed under S4d3-3 (judgements) though it is planner arithmetic (S4d3-2 says "proportional plus residual"); S4d3-5 KC selection omits "and KC set"; garbled double parenthetical in OQ-2 G-L3 sentence. | Editorial. |
+
+Refusal codes: all reachable and slice-owned; none permanent except H-M3. OQ-1, OQ-3..OQ-7 answerable in one round; OQ-2 after H-M2/H-M3. Status stays PROPOSAL: no decision row, no migration, nothing activated (diff is two docs files).
+
+* **Critical:** 0. **High:** 0. **Medium:** 3 (H-M1, H-M2, H-M3). **Low:** 3.
+* **Verdict:** NOT confirmed: request changes (docs only). Fix H-M1..H-M3 (Lows fixed or recorded), then a further delta confirmation.
+
+## Author response to the delta confirmation of 84a32b26 (2026-12-02; design document revised, docs only)
+
+| # | Response |
+|---|---|
+| H-M1 | Fixed. The record is keyed per ISSUED LINE (delivery line, or direct-mode invoice line) and written in the issue's own transaction; links and the reclass record reference it; it is a company migration in S4d3-5, distinct from the reclass event record. |
+| H-M2 | Fixed. OQ-2 now uses the recorded per-issued-line `reclass_required` trigger, same as C4 (covers the shape-1 pass-through). |
+| H-M3 | Fixed. The open-links refusal is dropped; the effect-time check is "C effective, expense class, C different from the recorded cost holder H"; `cogs_pairing_inconsistent` stays for pairing only; a later K or KC change affects new issues only. |
+| H-L1 | Fixed. The cumulative capped rounding rule also governs the K part of returns. |
+| H-L2 | Fixed. When R equals the account to credit, no journal is posted for that part. |
+| H-L3 | Fixed. Cumulative attribution is in S4d3-2; KC selection says "when KC is set"; OQ-2 wording cleaned. |
