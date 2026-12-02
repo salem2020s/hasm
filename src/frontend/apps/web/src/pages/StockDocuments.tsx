@@ -4,9 +4,10 @@ import {
 import { multiplyDecimalText, sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
 import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
+import { isolatedRange } from "../reportComponents";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { blankToNull, invName, stockCost, stockQty } from "./inventoryCommon";
@@ -95,7 +96,8 @@ export function StockDocumentsPage() {
   const canCreate = caps.create.length > 0;
   const where = (d: StockDocumentSummary) => d.docType === 3 ? `${whName(whById.get(d.sourceWarehouseId!), locale)} ← ${whName(whById.get(d.targetWarehouseId!), locale)}` : whName(whById.get((d.sourceWarehouseId ?? d.targetWarehouseId)!), locale);
 
-  const filterSummary = [search.trim(), type ? t(`stock.type.${type}`) : "", status ? t(`stock.status.${status}`) : "", warehouse ? whName(warehouses.find((w) => w.id === warehouse), locale) : "", from || to ? `${from || "…"} .. ${to || "…"}` : ""].filter(Boolean).join(" · ") || t("inv.filter_all");
+  const summaryParts: ReactNode[] = [search.trim(), type ? t(`stock.type.${type}`) : "", status ? t(`stock.status.${status}`) : "", warehouse ? whName(warehouses.find((w) => w.id === warehouse), locale) : "", from || to ? isolatedRange(`${from || "…"} .. ${to || "…"}`) : ""].filter(Boolean);
+  const filterSummary: ReactNode = summaryParts.length ? summaryParts.map((x, i) => <Fragment key={i}>{i > 0 && " · "}{x}</Fragment>) : t("inv.filter_all");
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={t("stock.title")} description={t("stock.subtitle")}

@@ -223,6 +223,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Status (number-formatting slice 1, D-340): the journal, ledger report, statement, fiscal-closing and approval endpoints send 4-decimal strings (`ToString("0.0000")`) while cash, inventory and commercial endpoints send JSON numbers, so the mock was faithful for the journal; the journal list, entry totals and information panel now show the currency decimals like the trial balance. Remaining screens: `docs/NUMBER-FORMATTING-POLICY.md` section 4.
 
 ### F-010 Journal list columns are cramped: number column shows an em dash, type and status read as one phrase
+- Status: FIXED by UI remediation slice 5 (D-344): the status is a shared `.chip` in its own cell, the type cell has end padding, and a missing number is a quiet dash that is read out as "(no number yet)".
 - Commit SHA: ca63a867fff5d4576169b925a8b00046ccc21a27
 - Severity: Medium
 - Category: spacing
@@ -239,6 +240,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Confidence: high
 
 ### F-011 Journal line grid hides its last columns (Branch, Distribution) behind horizontal scroll at 1366
+- Status: FIXED by UI remediation slice 5 (D-344): minimum widths lowered so all eight columns fit a 1366 card (en and ar; e2e `mobile-slice5.spec.ts`), CSS scroll shadows and the existing focusable region on narrower cards; phones scroll inside the card with the last column reachable.
 - Commit SHA: ca63a867fff5d4576169b925a8b00046ccc21a27
 - Severity: Medium
 - Category: clipping-overflow
@@ -580,11 +582,13 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Status: ANSWERED by the owner (docs/OWNER-DECISIONS-2026-12-02.md section 6) and applied by terminology slice 1 (D-338): «سياسة سير المستندات» for the flow mode policy; the page is «تقارير دفتر الأستاذ العام» and its account tab is «كشف حساب» (it shows one account's activity). The server titles of the per-account report (Report Center card, PDF/XLSX/CSV) were aligned to «كشف حساب»/Account statement in the same slice (titles only).
 
 ### F-032 Shared Tabs strip scrolls sideways with no overflow cue on narrow screens
+- Status: FIXED by UI remediation slice 5 (D-344): the shared `Tabs` wraps on phones and shows a mirrored edge-fade cue with the active tab scrolled into view in narrow containers.
 - Severity: Low. Category: component-inconsistency. Screen: financial-statements (3 tabs), any screen with many tabs. Language: ar and en. Viewport: 320 to 390 px.
 - Observation: the shared `Tabs` list scrolls horizontally (by design); at 320 px (en, wide fonts) the third tab is not visible, and in ar 360 it is cut. The old hand-rolled strip wrapped.
 - Recommended correction: an overflow cue (edge fade or scroll affordance) in the shared `Tabs` component; do not fork the component. Not fixed in slice 3 (follow-up of D-333).
 
 ### F-033 Stale statement under a switched tab; unisolated filter-summary dates
+- Status: FIXED by UI remediation slice 5 (D-344): (a) request sequence guard in FinancialStatements, (b) `isolatedRange` in the Journal and StockDocuments filter summaries.
 - Severity: Low. Category: state / rtl-alignment. Pre-existing, found in the PR 378 review.
 - Observation: (a) FinancialStatements has no stale-response guard: a Show in flight while the user switches kind later renders the old kind's statement under the new tab. (b) `Journal.tsx` and `StockDocuments.tsx` filter summaries print `from .. to` without isolating each date (see F-006).
 - Recommended correction: (a) ignore a response whose kind no longer matches; (b) reuse `isolatedRange`. Not fixed in slice 3 (follow-ups of D-333).

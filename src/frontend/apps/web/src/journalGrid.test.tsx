@@ -131,8 +131,9 @@ describe("journal entry grid (QA-17)", () => {
 
   it("narrow-width stylesheet: columns have minimum widths, the scroll stays inside the table wrapper and the first column is sticky on the logical start edge", () => {
     const css = readFileSync(join(process.cwd(), "src", "app.css"), "utf8");
-    expect(css).toMatch(/\.jrn-grid \.jrn-col-acct \{[^}]*min-width: 16rem/);
-    expect(css).toMatch(/\.jrn-grid \.jrn-col-amt \{[^}]*min-width: 9rem/);
+    // F-011 (slice 5): the minimums were lowered (16rem to 12rem, 9rem to 7.5rem) so all eight columns fit a 1366 card; the mobile specs and uiRemediationSlice5 pin the fit.
+    expect(css).toMatch(/\.jrn-grid \.jrn-col-acct \{[^}]*min-width: 12rem/);
+    expect(css).toMatch(/\.jrn-grid \.jrn-col-amt \{[^}]*min-width: 7.5rem/);
     expect(css).toMatch(/\.jrn-grid \.jrn-col-amt input \{[^}]*text-align: end/);
     expect(css).toMatch(/\.jrn-grid tfoot th:first-child \{[^}]*position: static/);          // the wide totals label must not pin over the totals
     expect(css).toMatch(/\.jrn-grid tbody th:first-child \{[^}]*font-weight: var\(--weight-regular\)[^}]*text-transform: none/);

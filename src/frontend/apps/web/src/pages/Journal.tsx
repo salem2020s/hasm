@@ -1,8 +1,9 @@
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
 import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef, type ComboboxOption } from "@hasm/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, useLoadRetry } from "../components";
+import { isolatedRange } from "../reportComponents";
 import { amountErrorKey, formatAmount, isPositiveAmount, parseAmount } from "../amountInput";
 import { addDecimal, localName, toLatinDigits, useRunner, OPEN_JOURNAL_KEY } from "../ledgerCommon";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
@@ -18,6 +19,8 @@ import { JOURNAL_PAGE, type JournalInfo } from "../infoPanel/providers";
  * or hides controls from what the server reports the caller may do. Amounts stay exact decimal text.
  */
 
+/** Status chip variants (the shared chip, as on the chart of accounts): finished states are green, a draft or a pending approval is neutral or amber, dead states are muted. */
+const STATUS_CHIP: Record<JournalStatus, string> = { draft: "chip-off", pending_approval: "chip-warn", approved: "chip-ok", posted: "chip-ok", reversed: "chip-base", cancelled: "chip-off" };
 const STATUSES: JournalStatus[] = ["draft", "pending_approval", "approved", "posted", "reversed", "cancelled"];
 
 interface AllocDraft { costCenterId: string; amount: string }
@@ -375,7 +378,8 @@ export function JournalPage() {
       onOpen={(id) => { void load(); setScreen(id.startsWith("adjust:") ? { kind: "entry", id: null, adjustsId: id.slice(7) } : { kind: "entry", id, adjustsId: null }); }} />;
   }
   const nameOf = (h: JournalHeader) => h.description ?? "";
-  const summary = [applied.status ? t(`jrn.status.${applied.status}`) : "", applied.from || applied.to ? `${applied.from || "…"} .. ${applied.to || "…"}` : "", applied.text].filter(Boolean).join(" · ") || t("common.all");
+  const summaryParts: ReactNode[] = [applied.status ? t(`jrn.status.${applied.status}`) : "", applied.from || applied.to ? isolatedRange(`${applied.from || "…"} .. ${applied.to || "…"}`) : "", applied.text].filter(Boolean);
+  const summary: ReactNode = summaryParts.length ? summaryParts.map((x, i) => <Fragment key={i}>{i > 0 && " · "}{x}</Fragment>) : t("common.all");
   return (
     <>
       <PageHeader title={t("jrn.title")} description={t("jrn.subtitle")} actions={list.can.create ? <button type="button" className="primary" data-tour="journal.new" onClick={() => setScreen({ kind: "entry", id: null, adjustsId: null })}>{t("jrn.new")}</button> : undefined} />
@@ -400,8 +404,8 @@ export function JournalPage() {
             <tbody>
               {list.entries.map((h) => (
                 <tr key={h.id} data-testid={`jrn-row-${h.id}`}>
-                  <td><bdi dir="ltr">{h.number ?? "—"}</bdi></td>{cols.isVisible("date") && <td className="nowrap"><bdi dir="ltr">{h.entryDate}</bdi></td>}{cols.isVisible("description") && <td>{nameOf(h)}</td>}{cols.isVisible("type") && <td>{t(`jrn.type_${h.type}`)}</td>}
-                  <td><span className={`badge badge-${h.status}`}>{t(`jrn.status.${h.status}`)}</span></td>
+                  <td className="nowrap jrn-col-number">{h.number ? <bdi dir="ltr">{h.number}</bdi> : <><span aria-hidden="true" className="jrn-dash">—</span><span className="visually-hidden">{t("jrn.no_number")}</span></>}</td>{cols.isVisible("date") && <td className="nowrap"><bdi dir="ltr">{h.entryDate}</bdi></td>}{cols.isVisible("description") && <td>{nameOf(h)}</td>}{cols.isVisible("type") && <td className="nowrap jrn-col-type">{t(`jrn.type_${h.type}`)}</td>}
+                  <td><span className={`chip ${STATUS_CHIP[h.status]}`}>{t(`jrn.status.${h.status}`)}</span></td>
                   <td className="nowrap"><bdi dir="ltr">{formatMoneyText(h.baseTotal, format, { code: h.baseCurrency, minorUnits: lookups?.minorUnits[h.baseCurrency] })} {h.baseCurrency}</bdi></td>
                   <td><button type="button" className="ghost" onClick={() => setScreen({ kind: "entry", id: h.id, adjustsId: null })}>{t("jrn.open")}</button></td>
                 </tr>

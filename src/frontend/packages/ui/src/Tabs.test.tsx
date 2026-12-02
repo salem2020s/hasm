@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -211,5 +213,59 @@ describe("Tabs", () => {
         expect(raf).not.toHaveBeenCalled(); // Tabs schedules no frame at all, so there is nothing to cancel on unmount
       } finally { errors.mockRestore(); }
     });
+  });
+});
+
+describe("Tabs overflow cue (F-032)", () => {
+  const metrics = (scrollWidth: number, clientWidth: number) => {
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", { configurable: true, get: () => scrollWidth });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => clientWidth });
+  };
+  afterEach(() => { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth; delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth; });
+  const strip = () => document.querySelector(".tabs-strip") as HTMLElement;
+
+  it("marks the end edge when tabs are hidden, the start edge after scrolling, and nothing when everything fits", async () => {
+    metrics(600, 300);
+    setup("en");
+    await waitFor(() => expect(strip()).toHaveAttribute("data-more-end"));
+    expect(strip()).not.toHaveAttribute("data-more-start");
+    const list = screen.getByRole("tablist");
+    list.scrollLeft = 150;
+    fireEvent.scroll(list);
+    await waitFor(() => expect(strip()).toHaveAttribute("data-more-start"));
+    expect(strip()).toHaveAttribute("data-more-end");
+    list.scrollLeft = 300;
+    fireEvent.scroll(list);
+    await waitFor(() => expect(strip()).not.toHaveAttribute("data-more-end"));
+    expect(strip()).toHaveAttribute("data-more-start");
+  });
+
+  it("uses the distance travelled in RTL, where scrollLeft is negative (start = inline-start)", async () => {
+    metrics(600, 300);
+    setup("ar");
+    await waitFor(() => expect(strip()).toHaveAttribute("data-more-end"));
+    const list = screen.getByRole("tablist");
+    list.scrollLeft = -300;
+    fireEvent.scroll(list);
+    await waitFor(() => expect(strip()).not.toHaveAttribute("data-more-end"));
+    expect(strip()).toHaveAttribute("data-more-start");
+  });
+
+  it("shows no cue when the strip fits, and the cue never changes the tab semantics or reachability", async () => {
+    metrics(300, 300);
+    setup("en");
+    await userEvent.tab();
+    expect(strip()).not.toHaveAttribute("data-more-end");
+    expect(strip()).not.toHaveAttribute("data-more-start");
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    expect(screen.getByRole("tablist")).toBeInTheDocument();
+  });
+
+  it("styles the cue as logical, mirrored fades that never intercept the pointer, and wraps on phones", () => {
+    const css = readFileSync(join(__dirname, "../../../apps/web/src/app.css"), "utf8");
+    expect(css).toMatch(/\.tabs-strip::before, \.tabs-strip::after \{[^}]*pointer-events: none/);
+    expect(css).toMatch(/:root\[dir="rtl"\] \.tabs-strip::before/);
+    expect(css).toMatch(/\.tabs-strip\[data-more-start\]::before, \.tabs-strip\[data-more-end\]::after \{ opacity: 1/);
+    expect(css).toMatch(/@media \(max-width: 48rem\) \{ \.tabs \{ flex-wrap: wrap/);
   });
 });
