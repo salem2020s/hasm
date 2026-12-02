@@ -113,6 +113,13 @@ public class CommercialAccountingEffectTests
         Assert.Equal(R, Map(Doc(1m), [P(1e15m + 1m, 0m, 1e15m + 1m, 1e15m + 1m)], T((1e15m + 1m, 0m))).Failure);                          // one line above
         Assert.Equal(R, Map(Doc(1e15m + 1m), [P(0m, 0m, 0m, 0m)], T((0m, 0m))).Failure);                                                  // quantity above
         Assert.Equal(R, Map(Doc(1m), [P(1m, 0m, 1m, 1m)], T((1m, 1e15m + 1m))).Failure);                                                  // tax above
+        // PR 396 review 3 L7: the PER-LINE boundary is inclusive for every bounded input (a single line of exactly 10^15 is allowed, one minor unit above is refused)
+        Assert.Null(Map(Doc(1m), [P(1e15m, 0m, 1e15m, 1e15m)], T((1e15m, 0m))).Failure);                                                  // net = gross = 10^15
+        Assert.Equal(R, Map(Doc(1m), [P(1e15m + 0.001m, 0m, 1e15m + 0.001m, 1e15m + 0.001m)], T((1e15m + 0.001m, 0m))).Failure);
+        Assert.Null(Map(Doc(1e15m), [P(0m, 0m, 0m, 0m)], T((0m, 0m))).Failure);                                                            // quantity exactly 10^15
+        Assert.Null(Map(Doc(1m), [P(1m, 0m, 1m, 1m)], T((1m, 1e15m))).Failure);                                                            // tax exactly 10^15
+        Assert.Null(Map(Doc(1m), [P(1e15m, 50m, 5e14m, 5e14m)], T((5e14m, 0m))).Failure);                                                 // gross exactly 10^15 with a discount (net 5 x 10^14)
+        Assert.Equal(R, Map(Doc(1m), [P(1e15m + 0.001m, 50m, 5e14m, 5e14m)], T((5e14m, 0m))).Failure);                                    // gross just above, net within the bound
     }
 
     [Fact]

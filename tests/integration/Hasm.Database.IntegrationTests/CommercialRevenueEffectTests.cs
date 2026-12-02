@@ -46,6 +46,17 @@ public abstract class RevenueEffectBase : ExecutionGatesBase
         Compose(physical, accountingTypes.Length == 0 ? [InvoiceType, DeliveryType] : accountingTypes);
     }
 
+    protected sealed class RecordingEffect(ICommercialAccountingEffect inner, List<(string DocType, AccountingEffectResult Result)> outcomes) : ICommercialAccountingEffect
+    {
+        public string DocType => inner.DocType;
+        public async Task<AccountingEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, SealedAccountingQuote quote, Guid approver, CancellationToken ct = default)
+        {
+            var r = await inner.ApplyAsync(work, document, quote, approver, ct);
+            outcomes.Add((inner.DocType, r));
+            return r;
+        }
+    }
+
     protected void Compose(bool physical, params string[] accountingTypes) => ComposeWith(physical, [.. accountingTypes.Select(t => (ICommercialAccountingEffect)new CommercialRevenueAccountingEffect(t, Reg2(), Journal))]);
 
     protected void ComposeWith(bool physical, IEnumerable<ICommercialAccountingEffect> effects)
@@ -269,16 +280,20 @@ public class CommercialRevenueEffectTests : RevenueEffectBase
     }
 
     [PostgresFact]
-    public async Task A_symmetric_delivery_based_pair_approves_both_documents_pending_with_nothing_posted_because_its_accounting_rules_are_not_approved()
+    public async Task A_symmetric_delivery_based_pair_approves_both_documents_pending_with_nothing_posted_because_the_delivery_effect_is_not_wired_yet()
     {
         await SetupRevenue(true, InvoiceType, DeliveryType);
         await ApproveMapping(Line(InvoiceType, 2), Line(DeliveryType, 2));
+        var outcomes = new List<(string DocType, AccountingEffectResult Result)>();
+        ComposeWith(true, [.. new[] { InvoiceType, DeliveryType }.Select(t => (ICommercialAccountingEffect)new RecordingEffect(new CommercialRevenueAccountingEffect(t, Reg2(), Journal), outcomes))]);
         var order = await ApprovedOrder(10m);
         var delivery = Ok(await Approve(await Submitted(DeliveryType, 2, 4m, From(order, 4m))));
         var si = Ok(await Approve(await Submitted(InvoiceType, 2, 4m, From(delivery, 4m, kind: 2))));
         Assert.Equal((CommercialStatus.Approved, CommercialStatus.Approved), (delivery.Status, si.Status));
-        Assert.Equal(0L, await AccountingJournals());                                                               // delivery revenue (Q1, Q9, Q10 open) and the reconciliation are disabled: nothing posts
+        Assert.Equal(0L, await AccountingJournals());                                                               // S4d-5a: the delivery is judged Ok but this effect cannot derive the cumulative recognised state without a migration (S4d-6), so it stays pending; the reconciliation is disabled: nothing posts
         Assert.Equal(96m, await OnHand());
+        Assert.Contains(outcomes, o => o.DocType == DeliveryType && o.Result.IsPending && o.Result.Code == CommercialEffectReasons.DeliveryRevenueDisabled);   // L1: the guard in the effect itself returns this outcome for the delivery (removing it would return a different Pending code from the hard-coded invoice trigger)
+        Assert.Equal("accounting_delivery_revenue_disabled", CommercialEffectReasons.DeliveryRevenueDisabled);
     }
 
     [PostgresFact]
