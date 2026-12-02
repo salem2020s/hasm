@@ -65,3 +65,62 @@ No Critical finding. No invented rule presented as decided: Part C is consistent
 | L5 | Fixed. Own pre-lock of K, C and the issue journal accounts in C4. |
 
 A re-review of these fixes is expected before activation (S4d3-1).
+
+# Re-review of f077a631
+
+* **PR / head:** #371, head f077a6313a139fc890dd5ab8119ad49dd07cf415 (confirmed by `git fetch` + `git rev-parse`). FULL diff `git diff origin/main...origin/docs/phase-3-13-s4d3-cogs-clearing-design`: 2 files, +166 (design doc +99, review record +67). origin/main now cde94482 (design cites b2b4a9cf; the facts re-checked below hold on cde94482).
+* **Reviewer:** separate agent (Claude Code subagent), not the author's context. Model family: Claude Opus (claude-opus-5-5). Prompt: "Independent CRITICAL re-review (accounting design) of PR 371 ... verify H1-H3 / M1-M5 / L1-L5 resolved; build journals for shape 1, shape 2 with partial deliveries/invoices and per-link attribution, returns of invoiced and of delivered-not-invoiced goods, cancelled/reversed reclass; verify against origin/main (stock-in return credit R, sales issue counter vs 3.7A, 0008 source-key index, DocumentLink kind 2 write paths, invoice_link_after_accounting, S4b D-327, migration claims S4d3-3/-5); OQ-1..OQ-7 one round; classify."
+* **Code read on origin/main:** `StockPosting.cs` 378/411/424 (receipt doc credits ReceiptCounter, issue debits IssueCounter); `InventoryAccounting.cs` 177-225 (counter rules: no class rule); 0008 line 437 `k_f559dc87 ... WHERE ... AND c_4e4c6448 <> 6`; `CommercialDocumentModel.cs` (`CommercialLinkKind` Invoices=2, Returns=3; `CommercialStatus`); `DocumentLinkService.cs` 120-175 (public route, both APPROVED; Returns only from an executing line to a Return-role doc; G4 comment); `company-0045` G4 ("not fired by a return, so a return of goods already invoiced stays allowed"); `CommercialDocumentService.cs` 635-652 (CancelAsync).
+
+## Journals built
+
+(a) Shape 1 (same approval, x = issued cost): Dr K x / Cr Inv x; Dr C x / Cr K x. Balanced; K nets 0; one inventory credit. OK.
+(b) Shape 2: D1 line 10 units, cost 100: Dr K 100 / Cr Inv 100. I1 links 4: Dr C 40 / Cr K 40. I2 links 6 (invoiced 10 = executed, final): residual 60. K = 0. Two deliveries of different cost into one invoice line: per-link lines, aggregated per (C,K). OK. Period split: K carries 100 at end of P1, cleared in P2. OK (requires K asset: OQ-2).
+(c) Return of invoiced goods: Dr Inv y / Cr R y (R = receipt counter, verified: a stock Receipt credits `ReceiptCounterAccountId`); Dr R / Cr C. K, R, C, Inv all net to 0 over the full cycle ONLY when the return reclass amount equals y. Delivered-not-invoiced: Dr Inv y / Cr R y; Dr R / Cr K. Nets to 0 under the same condition. The C2 "Net: Dr Inventory / Cr C" sentence is the net of the return pair only (wording).
+(d) Cancelled reclass: key freed (0008 verified), pending `accounting_effect_failed`, OQ-7 re-create. OK. Reversed reclass: key kept; correction is a future op (fail closed: close blocked). OK. Issue journal cancelled/reversed independently after a posted reclass: K negative, caught by the C4 derived check. OK.
+All proposed journals balance (Dr = Cr). Stranding possible in the cases of RR-H1, RR-M1, RR-M2 below.
+
+## Previous findings
+
+| # | Status |
+|---|---|
+| H1 | RESOLVED (OQ-2 separate commercial issue counter; single-K asset rejected with its consequence). Residual consequence see RR-M3. |
+| H2 | RESOLVED. Public route verified (both docs APPROVED, `types.IsLinkAllowed`); refusing kind 2 to an approved shape-2 invoice closes the fail-open; shape-1 delivery-revenue + later invoice link has no COGS effect. Note RR-L2. |
+| H3 | RESOLVED in principle (R verified as the receipt counter if S3f uses 3.7B receipts; Dr R/Cr C and Dr R/Cr K balance). Amount source see RR-M1. |
+| M1 | RESOLVED (Cancelled frees, Reversed keeps; OQ-7). |
+| M2 | RESOLVED (invariant, posting precondition + derived finding, test). |
+| M3 | RESOLVED (pairing dependency explicit; recorded version and K). |
+| M4 | RESOLVED (shape derived; K rule both sides and at effect; migrations listed in S4d3-5). |
+| M5 | PARTLY: per-link attribution fixed; the "final" definition rests on a wrong G4 fact, see RR-H1. |
+| L1-L5 | RESOLVED. |
+
+## New findings
+
+| # | Severity | Location | Problem | Required resolution |
+|---|---|---|---|---|
+| RR-H1 | High | B7d, C3 link-based attribution, OQ-3, OQ-4 | Part B says "invoiced plus returned is capped at the executed quantity (G4)". FALSE as a cap: G4 is an insert-time rule fired only by INVOICING links; 0045 and `DocumentLinkService` say it is "not fired by a return, so a return of goods already invoiced stays allowed". Returns (kind 3) can only come from the EXECUTING line (the delivery), never from the invoice, so a return against a partly invoiced delivery line does not say whether it returns invoiced or uninvoiced goods. Consequences: (1) "final when invoiced + returned = executed" may never be hit (invoice 6, return 6 of 10 gives 12) or be hit by a RETURN, while the residual rule gives it only to "the last link"; rounding residual or a whole quantity's cost strands in K; (2) whether the return reclass credits C or K (and hence the amounts of later invoice reclasses: e.g. D 10/100, I1 6 = 60, return 3, I2 1 final: residual 10 if the return was uninvoiced, 40 if it was invoiced) is undetermined, so D-322 "returns deterministic" fails and OQ-3/OQ-4 answers need a second round. | Correct B7d. Pin ONE deterministic classification in the OQ-3/OQ-4 recommendation (e.g. a return consumes the uninvoiced quantity first, executed − invoiced − earlier returns, consistent with G4 counting returns against invoiceable quantity; only the excess is a return of invoiced goods), define finality as invoiced + returned >= executed, and let the finalizing EVENT (invoice link or return) take the residual. Add the order-permutation tests (invoice-then-return, return-then-invoice, return finalizes). |
+| RR-M1 | Medium | C2 return rows, C4 reversal bullet, OQ-4 | The return reclass is specified "at the ORIGINAL attributed unit cost, never recomputed" AND "clear whatever the return's stock-in credited (R)". These coincide only if O-3/D-323 values the stock-in at exactly that amount; D-323 option A has its own "final return takes the residual" rule (per return quantity), which can differ by rounding from this design's per-link residual. Any difference strands R. | State the amount source like C1: the return reclass amount is READ from the return stock-in journal's credit to R (not recomputed), and refuse when it differs from the attributed cost by more than the defined rounding; align the residual rule with D-323. |
+| RR-M2 | Medium | C4 "Reversal" bullet | "Reversing the revenue event reverses the reclass in the same transaction": no such path exists. Verified: `CancelAsync` refuses an APPROVED document with effects (`document_has_effects`, D-051) or links (`document_has_links`, D-075), and the stock reversal refuses commercial-owned stock documents. If a future revenue reversal reversed the reclass without the physical effect, K (an ASSET under OQ-2) would hold cost no event can clear (shape 1: a new direct invoice issues new stock). The NOT VERIFIED "cancellation path" can be replaced by this fact. Also `HasEffectsAsync` must count the new COGS event record. | Replace the bullet: no reversal of a revenue event exists (D-051); any future one reverses the reclass only together with the physical effect / return path, or is refused; the COGS event record is an effect for `HasEffectsAsync`. |
+| RR-M3 | Medium | OQ-2, C1, S4d3-5 | The separate commercial counter changes 3.7B `PlanJournal`'s account selection (it must know the stock document is commercial-owned); C1 says the issue journal is "never changed". Also, once the column is set, every S4a-approved mapping with C = company K becomes "differing" against the commercial counter at effect, so all existing equal-account configurations are re-judged (refused or become reclasses). Neither consequence is in OQ-2's answer or S4d3-5's content. | Add both to OQ-2's stated consequences and to S4d3-5 (StockPosting change, transition rule for existing versions) so OQ-2 is answered once. |
+| RR-M4 | Medium | OQ-1 recommended answer, C1, C4 | "Equal-account and unproven-timing configurations stay refused" / "C = K: no journal, the timing refusal applies" reads as refusing ALL equal-account configurations, including shape 1 (same event, same date, timing proven), which S4a allows today and D-322 explicitly permits (equal account: no journal). An owner "yes" would approve a new refusal. | Reword: equal account allowed where issue and revenue are the same approval (shape 1); refused (`cogs_revenue_timing_unproven`) only where they differ (shape-2 timing with equal account). |
+| RR-L1 | Low | C2 balance check | "Net: Dr Inventory / Cr C" is the net of the return pair only; over the full cycle all of Inv, K, R, C net to zero. | Say "net of the return pair". |
+| RR-L2 | Low | C3 late-link refusal | `invoice_link_after_accounting` is a service-only check; the 0045 PostgreSQL guards are the stated authority for every other link rule. | Note whether S4d3-5 adds the DB guard (it would be in the company migration) or why service-only suffices (only path). |
+| RR-L3 | Low | C3/OQ-7 | A Reversed reclass with no revenue reversal blocks the close until an un-designed "separate reviewed operation". Fail closed, acceptable; name it as a follow-up item, not an owner question. | Record as follow-up. |
+
+Accounting balance: every proposed journal balances; K and R net to zero in shapes 1 and 2 and in both return rows PROVIDED RR-H1 (classification/finality) and RR-M1 (amount source) are fixed. No invented rule presented as decided; Part C stays PROPOSAL; migration claims per slice are truthful (S4d3-3/-4 none; S4d3-5 three company migrations, each separately approved; 0049 guard verified). OQ-1..OQ-7 are one-round EXCEPT OQ-3/OQ-4 (RR-H1) and OQ-1 wording (RR-M4).
+
+* **Critical:** 0. **High:** 1 (RR-H1). **Medium:** 4. **Low:** 3.
+* **Verdict:** request changes (docs only): fix RR-H1 and RR-M1..M4 before the owner questions are sent; H1-H3, M1-M4, L1-L5 of review 1 are resolved; M5 partly (via RR-H1).
+
+## Author response to the re-review (2026-12-02; design document revised, docs only)
+
+| # | Response |
+|---|---|
+| RR-H1 | Fixed. B7 (d) corrected (G4 is an insert-time cap on invoicing links only; returns are not capped and link from the delivery line). ONE rule pinned in C3, OQ-3 and OQ-4: a return consumes the uninvoiced quantity first; finality is invoiced + returned >= executed; the finalizing event takes the residual; worked example and order-permutation tests added. |
+| RR-M1 | Fixed. The return reclass amount is READ from the return stock-in journal's credit to R, refused (`cogs_return_value_mismatch`) beyond currency rounding; alignment with D-323's residual rule when O-3 is answered. |
+| RR-M2 | Fixed. The reversal bullet now states that no reversal of a revenue event exists (D-051, D-075), ties any future one to the physical effect and return path, and counts the COGS event record in `HasEffectsAsync`; the cancellation NOT VERIFIED item is resolved (B7 g). |
+| RR-M3 | Fixed. OQ-2 now states both consequences (StockPosting account selection for commercial-owned issues; existing equal-account mappings become differing, with a transition rule) and S4d3-5 carries them. |
+| RR-M4 | Fixed. OQ-1 reworded: equal account stays allowed in shape 1; refused only where issue and revenue events differ. |
+| RR-L1 | Fixed ("net of the return pair"; full cycle nets to zero if the amount equals the stock-in credit). |
+| RR-L2 | Fixed. The late-link refusal is a service check; the DB link guard is recommended for S4d3-5 in the same migration. |
+| RR-L3 | Fixed. A reversed reclass's correction is a follow-up item, not an owner question. |
