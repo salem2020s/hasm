@@ -15,7 +15,7 @@ using Npgsql;
 // Explicit administrative tool. Never started by the API; uses the privileged database account.
 // Usage:
 //   Hasm.Admin init-system-db [--allow-superuser-for-development]  (also provision-company and migrate-companies: these three refuse a PostgreSQL superuser account unless the switch is given; development and tests only; logged)
-//   Hasm.Admin postgres-preflight [--lang en|ar]  (READ-ONLY check of an existing PostgreSQL server, Phase 4.5 E3: configuration, reachability, version, TLS, admin privileges, system database state; changes nothing; exit 0 = ready, 1 = a check failed)
+//   Hasm.Admin postgres-preflight [--lang en|ar]  (READ-ONLY check of an existing PostgreSQL server, Phase 4.5 E3: configuration, reachability, version, TLS, admin privileges, system database state; changes nothing; exit 0 = ready, 3 = settings invalid, 1 = another check failed)
 //   Hasm.Admin register-company              (registers a Pending company; prints its id only)
 //   Hasm.Admin bootstrap-admin <login> [display name]  (creates the FIRST identity administrator; refuses if one exists)
 //   Hasm.Admin provision-company <company-id> (creates + migrates its separate database; safe to repeat/resume)
@@ -163,16 +163,26 @@ if (command == "audit-keygen")
 
 if (command == "postgres-preflight")
 {
-    // Phase 4.5 E3: READ-ONLY. Read-only sessions only; nothing is created or changed; no credential, host or database name is printed.
+    // Phase 4.5 E3: READ-ONLY. Read-only sessions only; nothing is created or changed; no credential, host or database name is printed. Exit: 0 ready, 3 settings invalid, 1 any other failure.
     var arabic = args.Length == 3 && args[2] == "ar";
-    PreflightFacts facts;
-    try { facts = await PostgresPreflight.ProbeAsync(HasmDatabaseOptions.FromConfiguration(configuration)); }
-    catch (DatabaseConfigurationException) { facts = new PreflightFacts { ConfigurationProblems = ["invalid"] }; }
-    var checks = PostgresPreflight.Evaluate(facts, MigrationScript.LoadEmbedded());
-    foreach (var c in checks) Console.WriteLine($"[{PreflightMessages.StatusLabel(c.Status, arabic)}] {c.Id}: {PreflightMessages.For(c.Code, arabic)}");
-    var ready = PostgresPreflight.Passed(checks);
-    Console.WriteLine(ready ? (arabic ? "النتيجة: الخادم جاهز (لم يتم تغيير أي شيء)." : "Result: ready (nothing was changed).") : (arabic ? "النتيجة: غير جاهز (لم يتم تغيير أي شيء)." : "Result: NOT ready (nothing was changed)."));
-    return ready ? Ok : Failed;
+    PreflightConsole.EnsureUtf8();
+    try
+    {
+        PreflightFacts facts;
+        try { facts = await PostgresPreflight.ProbeAsync(HasmDatabaseOptions.FromConfiguration(configuration)); }
+        catch (DatabaseConfigurationException) { facts = new PreflightFacts { ConfigurationProblems = ["invalid"] }; }
+        var checks = PostgresPreflight.Evaluate(facts, MigrationScript.LoadEmbedded());
+        foreach (var c in checks) Console.WriteLine($"[{PreflightMessages.StatusLabel(c.Status, arabic)}] {c.Id}: {PreflightMessages.For(c.Code, arabic)}");
+        var ready = PostgresPreflight.Passed(checks);
+        Console.WriteLine(ready ? (arabic ? "النتيجة: الخادم جاهز (لم يتم تغيير أي شيء)." : "Result: ready (nothing was changed).") : (arabic ? "النتيجة: غير جاهز (لم يتم تغيير أي شيء)." : "Result: NOT ready (nothing was changed)."));
+        return PostgresPreflight.ExitCode(checks);
+    }
+    catch (Exception)
+    {
+        // Fail closed without a stack trace or any exception text (it could carry connection details).
+        Console.Error.WriteLine(arabic ? "فشل الفحص المسبق بخطأ غير متوقع؛ لم يتم تغيير أي شيء." : "The preflight failed with an unexpected error; nothing was changed.");
+        return Failed;
+    }
 }
 
 if (command is "backup-status" or "backup-retention-preview")

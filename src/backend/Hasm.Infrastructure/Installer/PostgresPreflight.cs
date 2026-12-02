@@ -11,8 +11,8 @@ public sealed record PreflightCheck(string Id, PreflightStatus Status, string Co
 
 public enum SystemDatabaseState { Unknown = 0, Absent, EmptyDatabase, HasJournal, NonEmptyWithoutJournal }
 
-/// <summary>What the read-only probe observed about one account. Null members mean "could not be read" and fail closed.</summary>
-public sealed record AccountFacts(bool? IsSuperuser, bool? CanCreateDb, bool? CanCreateRole, bool? Replication, bool? BypassRls);
+/// <summary>What the read-only probe observed about one account. Null members mean "could not be read" and fail closed. <c>ElevatedRoleMember</c>: member (direct or inherited) of a superuser role or any predefined <c>pg_*</c> role.</summary>
+public sealed record AccountFacts(bool? IsSuperuser, bool? CanCreateDb, bool? CanCreateRole, bool? Replication, bool? BypassRls, bool? ElevatedRoleMember);
 
 public sealed record JournalEntry(int Version, string Checksum);
 
@@ -23,6 +23,12 @@ public sealed record PreflightFacts
     public bool Reachable { get; init; }
     public int? ServerVersionNum { get; init; }
     public bool? ConnectionEncrypted { get; init; }
+    /// <summary>True only when the configured SslMode validates the server certificate (VerifyCA/VerifyFull). Default false: unverified transport never passes.</summary>
+    public bool TransportVerified { get; init; }
+    /// <summary>Whether the existing system database is owned by the administrative account (null: unknown, or the database is absent).</summary>
+    public bool? SystemDatabaseOwnedByAdmin { get; init; }
+    /// <summary>Whether PUBLIC holds privileges on the existing system database (init-system-db revokes them on creation).</summary>
+    public bool? SystemDatabasePublicAccess { get; init; }
     public AccountFacts? Admin { get; init; }
     /// <summary>Facts of the separate role-admin account; only meaningful when <see cref="RoleAdminConfigured"/>.</summary>
     public AccountFacts? RoleAdmin { get; init; }
@@ -69,7 +75,8 @@ public static class PostgresPreflight
         else if (v / 10000 >= MinimumMajorVersion) Add("server_version", PreflightStatus.Pass, "version_ok");
         else Add("server_version", PreflightStatus.Fail, "version_too_old");
 
-        if (f.ConnectionEncrypted == true) Add("tls", PreflightStatus.Pass, "tls_encrypted");
+        if (f.ConnectionEncrypted == true && f.TransportVerified) Add("tls", PreflightStatus.Pass, "tls_encrypted");
+        else if (f.ConnectionEncrypted == true) Add("tls", PreflightStatus.Fail, "tls_unverified");
         else if (f.ConnectionEncrypted == false) Add("tls", PreflightStatus.Fail, "tls_not_encrypted");
         else Add("tls", PreflightStatus.Fail, "tls_unknown");
 
@@ -78,14 +85,16 @@ public static class PostgresPreflight
 
         if (!f.RoleAdminConfigured)
         {
-            // The documented fallback: the admin account then needs CREATEROLE, which conflicts with the Q3 account profile. Reported, never silently accepted.
+            // Without a separate role-admin account, grant-company-runtime stops unless the database administrator pre-creates the company runtime roles.
             Add("role_admin_privileges", PreflightStatus.Warn, "role_admin_not_configured");
         }
         else
         {
             var a = f.RoleAdmin;
-            if (a is null || a.IsSuperuser is null || a.CanCreateRole is null) Add("role_admin_privileges", PreflightStatus.Fail, "privileges_unknown");
+            // docs/MIGRATION-GUARD.md: the role-admin account "holds only CREATEROLE".
+            if (a is null || a.IsSuperuser is null || a.CanCreateRole is null || a.CanCreateDb is null || a.Replication is null || a.BypassRls is null || a.ElevatedRoleMember is null) Add("role_admin_privileges", PreflightStatus.Fail, "privileges_unknown");
             else if (a.IsSuperuser == true) Add("role_admin_privileges", PreflightStatus.Fail, "role_admin_superuser");
+            else if (a.ElevatedRoleMember == true || a.CanCreateDb == true || a.Replication == true || a.BypassRls == true) Add("role_admin_privileges", PreflightStatus.Fail, "role_admin_too_privileged");
             else if (a.CanCreateRole != true) Add("role_admin_privileges", PreflightStatus.Fail, "role_admin_lacks_createrole");
             else Add("role_admin_privileges", PreflightStatus.Pass, "role_admin_ok");
         }
@@ -100,17 +109,30 @@ public static class PostgresPreflight
 
     private static (PreflightStatus, string) EvaluateAdmin(AccountFacts? a)
     {
-        if (a is null || a.IsSuperuser is null || a.CanCreateDb is null || a.CanCreateRole is null || a.Replication is null || a.BypassRls is null)
+        if (a is null || a.IsSuperuser is null || a.CanCreateDb is null || a.CanCreateRole is null || a.Replication is null || a.BypassRls is null || a.ElevatedRoleMember is null)
             return (PreflightStatus.Fail, "privileges_unknown");
         if (a.IsSuperuser == true) return (PreflightStatus.Fail, "admin_superuser");               // MigrationAccountPolicy (owner decision Q3)
+        if (a.ElevatedRoleMember == true) return (PreflightStatus.Fail, "admin_elevated_role");   // member of pg_read_all_data, pg_write_all_data or any other predefined (or superuser) role
         if (a.CanCreateDb != true) return (PreflightStatus.Fail, "admin_lacks_createdb");
+        if (a.CanCreateRole == true) return (PreflightStatus.Fail, "admin_has_createrole");        // Q3: no CREATEROLE on the administrative account (a separate role-admin account holds it)
         if (a.Replication == true) return (PreflightStatus.Fail, "admin_replication");
         if (a.BypassRls == true) return (PreflightStatus.Fail, "admin_bypassrls");
-        if (a.CanCreateRole == true) return (PreflightStatus.Warn, "admin_has_createrole");        // the Q3 profile is "no CREATEROLE"; tolerated only as the documented fallback
         return (PreflightStatus.Pass, "admin_ok");
     }
 
     private static (PreflightStatus, string) EvaluateDatabase(PreflightFacts f, IReadOnlyList<MigrationScript> shipped)
+    {
+        if (f.SystemDatabase == SystemDatabaseState.Absent) return (PreflightStatus.Pass, "database_absent");
+        // An existing database must be owned by the administrative account (Q3; otherwise init-system-db cannot migrate it).
+        if (f.SystemDatabaseOwnedByAdmin is null) return (PreflightStatus.Fail, "database_unreadable");
+        if (f.SystemDatabaseOwnedByAdmin == false) return (PreflightStatus.Fail, "database_not_owned");
+        var (status, code) = EvaluateExistingDatabase(f, shipped);
+        if (status != PreflightStatus.Pass) return (status, code);
+        if (f.SystemDatabasePublicAccess is null) return (PreflightStatus.Fail, "database_unreadable");
+        return f.SystemDatabasePublicAccess == true ? (PreflightStatus.Warn, "database_public_access") : (status, code);
+    }
+
+    private static (PreflightStatus, string) EvaluateExistingDatabase(PreflightFacts f, IReadOnlyList<MigrationScript> shipped)
     {
         switch (f.SystemDatabase)
         {
@@ -133,8 +155,12 @@ public static class PostgresPreflight
         return (PreflightStatus.Pass, applied.Count == shipped.Count ? "database_up_to_date" : "database_upgrade_pending");
     }
 
-    private static bool IsExpected(Exception ex) =>
-        ex is NpgsqlException or System.IO.IOException or TimeoutException or InvalidOperationException or System.Net.Sockets.SocketException or System.Security.Authentication.AuthenticationException or InvalidCastException;
+    /// <summary>Process exit code of the command: 0 ready, 3 (the tool's BadConfig) when the settings are incomplete or invalid, 1 for every other failure.</summary>
+    public static int ExitCode(IReadOnlyList<PreflightCheck> checks) =>
+        Passed(checks) ? 0 : checks.Any(c => c is { Id: "configuration", Status: PreflightStatus.Fail }) ? 3 : 1;
+
+    // Anything except cancellation is a failed fact, never an escaping exception (L5): the result carries no exception text.
+    private static bool IsExpected(Exception ex) => ex is not OperationCanceledException;
 
     /// <summary>
     /// Reads the facts with read-only sessions. Never throws for server or network problems (they become failed facts); never includes exception text in the result.
@@ -144,10 +170,10 @@ public static class PostgresPreflight
         var problems = options.Validate(requireAdmin: true).ToList();
         var roleAdminConfigured = options.RoleAdminUsername is not null || options.RoleAdminPassword is not null;
         if (roleAdminConfigured && (options.RoleAdminUsername is null) != (options.RoleAdminPassword is null))
-            problems.Add("RoleAdminUsername and RoleAdminPassword must be set together.");
+            problems.Add("RoleAdminUsername and RoleAdminPassword must both be given or both omitted.");
         if (problems.Count > 0) return new PreflightFacts { ConfigurationProblems = problems };
 
-        int? version = null; bool? encrypted = null; AccountFacts? admin = null, roleAdmin = null; var state = SystemDatabaseState.Unknown; var journal = new List<JournalEntry>();
+        int? version = null; bool? encrypted = null; AccountFacts? admin = null, roleAdmin = null; var state = new DatabaseFacts(SystemDatabaseState.Unknown, null, null); var journal = new List<JournalEntry>();
         var opened = false;
         try
         {
@@ -174,11 +200,12 @@ public static class PostgresPreflight
         return new PreflightFacts
         {
             Reachable = true, ServerVersionNum = version, ConnectionEncrypted = encrypted, Admin = admin, RoleAdmin = roleAdmin, RoleAdminConfigured = roleAdminConfigured,
-            SystemDatabase = state, Journal = journal,
+            TransportVerified = options.SslMode is SslMode.VerifyCA or SslMode.VerifyFull,
+            SystemDatabase = state.State, SystemDatabaseOwnedByAdmin = state.Owned, SystemDatabasePublicAccess = state.PublicAccess, Journal = journal,
         };
     }
 
-    private static async Task<NpgsqlConnection> OpenReadOnlyAsync(string connectionString, CancellationToken ct)
+    internal static async Task<NpgsqlConnection> OpenReadOnlyAsync(string connectionString, CancellationToken ct)
     {
         var b = new NpgsqlConnectionStringBuilder(connectionString) { Options = "-c default_transaction_read_only=on", Timeout = 8, CommandTimeout = 15, Pooling = false };
         var conn = new NpgsqlConnection(b.ConnectionString);
@@ -194,18 +221,31 @@ public static class PostgresPreflight
 
     private static async Task<AccountFacts?> ReadAccountAsync(NpgsqlConnection conn, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls FROM pg_catalog.pg_roles WHERE rolname = current_user", conn);
+        await using var cmd = new NpgsqlCommand("SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls, EXISTS (SELECT 1 FROM pg_catalog.pg_roles x WHERE x.rolname <> current_user AND (x.rolname LIKE 'pg\\_%' OR x.rolsuper) AND pg_catalog.pg_has_role(current_user, x.oid, 'MEMBER')) FROM pg_catalog.pg_roles WHERE rolname = current_user", conn);
         await using var rd = await cmd.ExecuteReaderAsync(ct);
         if (!await rd.ReadAsync(ct)) return null;
-        return new AccountFacts(rd.GetBoolean(0), rd.GetBoolean(1), rd.GetBoolean(2), rd.GetBoolean(3), rd.GetBoolean(4));
+        return new AccountFacts(rd.GetBoolean(0), rd.GetBoolean(1), rd.GetBoolean(2), rd.GetBoolean(3), rd.GetBoolean(4), rd.GetBoolean(5));
     }
 
-    private static async Task<SystemDatabaseState> ReadStateAsync(HasmDatabaseOptions options, NpgsqlConnection maintenance, List<JournalEntry> journal, CancellationToken ct)
+    internal sealed record DatabaseFacts(SystemDatabaseState State, bool? Owned, bool? PublicAccess);
+
+    private static async Task<DatabaseFacts> ReadStateAsync(HasmDatabaseOptions options, NpgsqlConnection maintenance, List<JournalEntry> journal, CancellationToken ct)
     {
-        await using (var exists = new NpgsqlCommand("SELECT 1 FROM pg_catalog.pg_database WHERE datname = @n", maintenance))
+        bool owned, publicAccess;
+        await using (var exists = new NpgsqlCommand(
+            "SELECT d.datdba = r.oid, EXISTS (SELECT 1 FROM pg_catalog.aclexplode(COALESCE(d.datacl, pg_catalog.acldefault('d', d.datdba))) a WHERE a.grantee = 0) " +
+            "FROM pg_catalog.pg_database d, pg_catalog.pg_roles r WHERE r.rolname = current_user AND d.datname = @n", maintenance))
         {
             exists.Parameters.AddWithValue("n", options.SystemDatabaseName!);
-            if (await exists.ExecuteScalarAsync(ct) is null) return SystemDatabaseState.Absent;
+            await using var rd = await exists.ExecuteReaderAsync(ct);
+            if (!await rd.ReadAsync(ct))
+            {
+                await rd.CloseAsync();
+                await using var any = new NpgsqlCommand("SELECT 1 FROM pg_catalog.pg_database WHERE datname = @n", maintenance);
+                any.Parameters.AddWithValue("n", options.SystemDatabaseName!);
+                return await any.ExecuteScalarAsync(ct) is null ? new DatabaseFacts(SystemDatabaseState.Absent, null, null) : new DatabaseFacts(SystemDatabaseState.Unknown, null, null);
+            }
+            owned = rd.GetBoolean(0); publicAccess = rd.GetBoolean(1);
         }
         try
         {
@@ -217,15 +257,18 @@ public static class PostgresPreflight
                     await using var q = new NpgsqlCommand($"SELECT version, checksum FROM public.{SystemSchema.MigrationJournalTable}", conn);
                     await using var rd = await q.ExecuteReaderAsync(ct);
                     while (await rd.ReadAsync(ct)) journal.Add(new JournalEntry(rd.GetInt32(0), rd.GetString(1)));
-                    return SystemDatabaseState.HasJournal;
+                    return new DatabaseFacts(SystemDatabaseState.HasJournal, owned, publicAccess);
                 }
             }
             await using var objs = new NpgsqlCommand(
-                "SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace " +
-                "WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\\_toast%' AND n.nspname NOT LIKE 'pg\\_temp%' AND c.relkind IN ('r','p','v','m','S','f')", conn);
-            return (long)(await objs.ExecuteScalarAsync(ct))! == 0 ? SystemDatabaseState.EmptyDatabase : SystemDatabaseState.NonEmptyWithoutJournal;
+                "SELECT (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace " +
+                "WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\\_toast%' AND n.nspname NOT LIKE 'pg\\_temp%' AND c.relkind IN ('r','p','v','m','S','f')) " +
+                "+ (SELECT count(*) FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')) " +
+                "+ (SELECT count(*) FROM pg_catalog.pg_namespace n WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'public') AND n.nspname NOT LIKE 'pg\\_toast%' AND n.nspname NOT LIKE 'pg\\_temp%') " +
+                "+ (SELECT count(*) FROM pg_catalog.pg_extension e WHERE e.extname <> 'plpgsql')", conn);
+            return new DatabaseFacts((long)(await objs.ExecuteScalarAsync(ct))! == 0 ? SystemDatabaseState.EmptyDatabase : SystemDatabaseState.NonEmptyWithoutJournal, owned, publicAccess);
         }
-        catch (Exception ex) when (IsExpected(ex)) { journal.Clear(); return SystemDatabaseState.Unknown; }
+        catch (Exception ex) when (IsExpected(ex)) { journal.Clear(); return new DatabaseFacts(SystemDatabaseState.Unknown, owned, publicAccess); }
     }
 }
 
@@ -235,24 +278,27 @@ public static class PreflightMessages
     private static readonly Dictionary<string, (string En, string Ar)> Text = new()
     {
         ["configuration_valid"] = ("Database settings are complete and valid.", "إعدادات قاعدة البيانات مكتملة وصحيحة."),
-        ["configuration_invalid"] = ("Database settings are missing or invalid (check the Hasm__Database__* variables; TLS must be VerifyCA or VerifyFull).", "إعدادات قاعدة البيانات ناقصة أو غير صحيحة (راجع متغيرات Hasm__Database__*؛ يجب أن يكون TLS بوضع VerifyCA أو VerifyFull)."),
+        ["configuration_invalid"] = ("Database settings are missing or invalid (check the Hasm__Database__* variables; SslMode must be VerifyCA or VerifyFull unless AllowInsecureTransport is enabled for a disposable test environment).", "إعدادات قاعدة البيانات ناقصة أو غير صحيحة (راجع متغيرات Hasm__Database__*؛ يجب أن يكون SslMode بوضع VerifyCA أو VerifyFull ما لم يُفعَّل AllowInsecureTransport لبيئة اختبار مؤقتة)."),
         ["not_checked"] = ("Not checked because an earlier check failed.", "لم يتم الفحص لأن فحصا سابقا فشل."),
         ["reachable"] = ("The PostgreSQL server accepted the administrative login.", "خادم PostgreSQL قبل تسجيل دخول المسؤول."),
         ["unreachable"] = ("The PostgreSQL server could not be reached or refused the login (host, port, certificate or credentials).", "تعذر الوصول إلى خادم PostgreSQL أو رفض تسجيل الدخول (العنوان أو المنفذ أو الشهادة أو بيانات الدخول)."),
         ["version_ok"] = ("The server version is supported.", "إصدار الخادم مدعوم."),
         ["version_too_old"] = ("The server version is older than the supported minimum (PostgreSQL 14).", "إصدار الخادم أقدم من الحد الأدنى المدعوم (PostgreSQL 14)."),
         ["version_unknown"] = ("The server version could not be determined.", "تعذر تحديد إصدار الخادم."),
-        ["tls_encrypted"] = ("The connection is encrypted.", "الاتصال مشفر."),
+        ["tls_encrypted"] = ("The connection is encrypted and the server certificate is validated.", "الاتصال مشفر وتتم المصادقة على شهادة الخادم."),
+        ["tls_unverified"] = ("The connection is encrypted but the server certificate is NOT validated (SslMode must be VerifyCA or VerifyFull); not acceptable beyond a disposable test environment.", "الاتصال مشفر لكن شهادة الخادم لا يتم التحقق منها (يجب أن يكون SslMode بوضع VerifyCA أو VerifyFull)؛ غير مقبول خارج بيئة اختبار مؤقتة."),
         ["tls_not_encrypted"] = ("The connection is not encrypted.", "الاتصال غير مشفر."),
         ["tls_unknown"] = ("The connection encryption state could not be determined.", "تعذر تحديد حالة تشفير الاتصال."),
         ["admin_ok"] = ("The administrative account has the required privileges (CREATEDB; no SUPERUSER, REPLICATION or BYPASSRLS).", "حساب المسؤول يملك الصلاحيات المطلوبة (CREATEDB بدون SUPERUSER أو REPLICATION أو BYPASSRLS)."),
-        ["admin_has_createrole"] = ("The administrative account also holds CREATEROLE; configure a separate role-admin account (RoleAdminUsername) to meet the approved account profile.", "حساب المسؤول يملك أيضا CREATEROLE؛ اضبط حساب إدارة أدوار منفصلا (RoleAdminUsername) ليتوافق مع الملف المعتمد."),
+        ["admin_has_createrole"] = ("The administrative account holds CREATEROLE, which the approved account profile forbids; give CREATEROLE only to a separate role-admin account (RoleAdminUsername).", "حساب المسؤول يملك CREATEROLE وهو ما يمنعه الملف المعتمد للحساب؛ امنح CREATEROLE لحساب إدارة أدوار منفصل فقط (RoleAdminUsername)."),
+        ["admin_elevated_role"] = ("The administrative account is a member of a superuser or predefined role (for example pg_read_all_data or pg_write_all_data), which is not allowed.", "حساب المسؤول عضو في دور متميز أو دور معرّف مسبقا (مثل pg_read_all_data أو pg_write_all_data) وهو غير مسموح."),
         ["admin_superuser"] = ("The administrative account is a PostgreSQL superuser; a dedicated non-superuser account is required.", "حساب المسؤول مستخدم متميز (superuser)؛ يلزم حساب مخصص بدون هذه الصلاحية."),
         ["admin_lacks_createdb"] = ("The administrative account lacks CREATEDB.", "حساب المسؤول لا يملك صلاحية CREATEDB."),
         ["admin_replication"] = ("The administrative account holds REPLICATION, which is not allowed.", "حساب المسؤول يملك REPLICATION وهو غير مسموح."),
         ["admin_bypassrls"] = ("The administrative account holds BYPASSRLS, which is not allowed.", "حساب المسؤول يملك BYPASSRLS وهو غير مسموح."),
         ["privileges_unknown"] = ("The account privileges could not be read.", "تعذرت قراءة صلاحيات الحساب."),
-        ["role_admin_not_configured"] = ("No separate role-admin account is configured; the administrative account would need CREATEROLE to create company runtime roles.", "لم يُضبط حساب إدارة أدوار منفصل؛ سيحتاج حساب المسؤول إلى CREATEROLE لإنشاء أدوار تشغيل الشركات."),
+        ["role_admin_not_configured"] = ("No separate role-admin account is configured: configure RoleAdminUsername and RoleAdminPassword, or have your database administrator create the company runtime roles beforehand; otherwise grant-company-runtime stops.", "لم يُضبط حساب إدارة أدوار منفصل: اضبط RoleAdminUsername وRoleAdminPassword أو اجعل مسؤول قاعدة البيانات ينشئ أدوار تشغيل الشركات مسبقا؛ وإلا سيتوقف grant-company-runtime."),
+        ["role_admin_too_privileged"] = ("The role-admin account must hold only CREATEROLE: it has CREATEDB, REPLICATION, BYPASSRLS or a superuser/predefined role membership.", "يجب أن يملك حساب إدارة الأدوار CREATEROLE فقط: لديه CREATEDB أو REPLICATION أو BYPASSRLS أو عضوية في دور متميز أو معرّف مسبقا."),
         ["role_admin_ok"] = ("The role-admin account can create roles and is not a superuser.", "حساب إدارة الأدوار يستطيع إنشاء الأدوار وليس مستخدما متميزا."),
         ["role_admin_superuser"] = ("The role-admin account is a superuser, which is not allowed.", "حساب إدارة الأدوار مستخدم متميز وهو غير مسموح."),
         ["role_admin_lacks_createrole"] = ("The role-admin account lacks CREATEROLE.", "حساب إدارة الأدوار لا يملك CREATEROLE."),
@@ -260,8 +306,10 @@ public static class PreflightMessages
         ["database_empty"] = ("The system database exists and is empty.", "قاعدة بيانات النظام موجودة وفارغة."),
         ["database_up_to_date"] = ("The system database carries exactly the shipped migration set.", "قاعدة بيانات النظام تحمل مجموعة الترحيلات المرفقة بالضبط."),
         ["database_upgrade_pending"] = ("The system database carries an earlier part of the shipped migration set; the remaining migrations are pending.", "قاعدة بيانات النظام تحمل جزءا سابقا من الترحيلات المرفقة؛ الترحيلات المتبقية بانتظار التطبيق."),
-        ["database_foreign_content"] = ("The system database is not empty and is not a HASM database.", "قاعدة بيانات النظام ليست فارغة وليست قاعدة HASM."),
-        ["database_journal_empty_but_present"] = ("The system database has an empty migration journal.", "قاعدة بيانات النظام تحوي سجل ترحيلات فارغا."),
+        ["database_foreign_content"] = ("The system database is not empty (tables, functions, schemas or extensions) and is not a HASM database.", "قاعدة بيانات النظام ليست فارغة وليست قاعدة HASM."),
+        ["database_journal_empty_but_present"] = ("The system database has an empty migration journal (an interrupted first initialization); running init-system-db again recovers it.", "قاعدة بيانات النظام تحوي سجل ترحيلات فارغا (تهيئة أولى متقطعة)؛ إعادة تشغيل init-system-db تعالج ذلك."),
+        ["database_not_owned"] = ("The system database exists but is not owned by the administrative account.", "قاعدة بيانات النظام موجودة لكن حساب المسؤول ليس مالكها."),
+        ["database_public_access"] = ("PUBLIC still holds privileges on the system database (init-system-db removes them when it creates the database); revoke them.", "ما زال PUBLIC يملك صلاحيات على قاعدة بيانات النظام (يزيلها init-system-db عند إنشائها)؛ قم بسحبها."),
         ["database_journal_invalid"] = ("The migration journal is inconsistent.", "سجل الترحيلات غير متسق."),
         ["database_newer_than_build"] = ("The system database is newer than this build.", "قاعدة بيانات النظام أحدث من هذا الإصدار."),
         ["database_not_a_prefix"] = ("The applied migrations are not a prefix of the shipped set.", "الترحيلات المطبقة ليست جزءا أوليا من المجموعة المرفقة."),
@@ -278,4 +326,10 @@ public static class PreflightMessages
         PreflightStatus.Fail => arabic ? "فشل" : "FAIL",
         _ => arabic ? "تخطي" : "SKIP",
     };
+}
+
+/// <summary>The command prints Arabic text: the console must be UTF-8 (the Windows default OEM code page would turn every Arabic character into a question mark).</summary>
+public static class PreflightConsole
+{
+    public static void EnsureUtf8() => Console.OutputEncoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 }
