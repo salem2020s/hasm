@@ -11,6 +11,8 @@ using SP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPosting;
 using SPE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPostingEvent;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using NO = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NegativeObligation;
+using PO = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostPosition;
+using AccT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Account;
 using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
 
 namespace Hasm.Database.IntegrationTests;
@@ -113,6 +115,7 @@ public class StockPostingIssueCounterOverrideTests : NegativeStockTestBase
         Assert.Equal(IssueClearingRefusals.IssueCounterOverrideInvalid, e.Message);
         await Assert.ThrowsAsync<ArgumentException>(() => PostIssue(doc, new IssueCounterOverride(Guid.Empty, "r")));
         await Assert.ThrowsAsync<ArgumentException>(() => PostIssue(doc, new IssueCounterOverride(KcAcc.Id, " ")));
+        foreach (var bad in new[] { "a b", "x=y", "a\nb", "ab\n", "UPPER", "" }) await Assert.ThrowsAsync<ArgumentException>(() => PostIssue(doc, new IssueCounterOverride(KcAcc.Id, bad)));
         await Assert.ThrowsAsync<ArgumentException>(() => PostIssue(doc, new IssueCounterOverride(KcAcc.Id, new string('x', IssueCounterOverride.MaxReasonLength + 1))));
         Assert.Equal(before, await Snapshot());
     }
@@ -185,5 +188,68 @@ public class StockPostingIssueCounterOverrideTests : NegativeStockTestBase
         var pos = await Pos(Fifo);
         Assert.Equal((5m, 50m), (pos.Quantity, pos.Value));
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+    }
+
+    [PostgresFact]
+    public async Task A_configuration_saved_while_the_posting_waits_on_a_position_lock_is_refused_not_booked_against_accounts_nobody_judged()
+    {
+        await PrepareOverride();
+        var doc = await Approved(Issue(W1, "2026-03-12", L(Fifo, Pcs, 4)));
+        var before = await Snapshot();
+        var version = (await Acc.GetAsync(Company.Id, null)).Version!.VersionNo;
+        await using var holder = new Npgsql.NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+        await holder.OpenAsync();
+        await using var htx = await holder.BeginTransactionAsync();
+        await using (var lk = new Npgsql.NpgsqlCommand($"SELECT 1 FROM {PO.Table} WHERE {PO.ItemId} = '{Fifo.Id}' AND {PO.WarehouseId} = '{W1.Id}' FOR UPDATE", holder, htx)) await lk.ExecuteNonQueryAsync();
+        var posting = Task.Run(() => PostIssue(doc, new IssueCounterOverride(KcAcc.Id, "r")));                  // validated against the current configuration, then blocked in costing on the position lock
+        for (var i = 0; i < 200 && await Sql<long>("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()") == 0; i++) await Task.Delay(100);
+        Assert.True(await Sql<long>("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()") > 0, "the posting never reached the position lock");
+        Assert.False(posting.IsCompleted);
+        // a new configuration makes the override account the inventory account: booking it would debit and credit the same account
+        Ok(await Acc.SaveAsync(Admin.Id, Company.Id, version, new InventoryAccountingInput(KcAcc.Id, GoodsAcc.Id, CogsAcc.Id, [], null, AdjAcc.Id, OblAcc.Id, VarAcc.Id)));
+        await htx.CommitAsync();
+        var e = await Assert.ThrowsAsync<StockDocumentService.Abort>(() => posting);
+        Assert.Equal("accounting_configuration_changed", e.Message);
+        var after = await Snapshot();
+        Assert.Equal(before with { Audit = after.Audit }, after);                                              // the configuration save audited itself; the posting left nothing
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.SourceKey} = '{StockPostingService.KeyOf(doc.Id)}'"));
+    }
+
+    [PostgresFact]
+    public async Task A_foreign_currency_override_account_is_refused_before_anything_is_written()
+    {
+        await PrepareOverride();
+        var id = Guid.NewGuid();
+        await Sql($"INSERT INTO {AccT.Table} ({AccT.Id}, {AccT.Code}, {AccT.NameEn}, {AccT.Type}, {AccT.Nature}, {AccT.Statement}, {AccT.IsGroup}, {AccT.IsActive}, {AccT.CurrencyPolicy}, {AccT.CurrencyCode}, {AccT.Revision}, {AccT.CreatedAtUtc}, {AccT.UpdatedAtUtc}) " +
+                  $"VALUES ('{id}', '1403', 'jpy only', 1, 1, 1, false, true, 3, 'JPY', 1, now(), now())");
+        var doc = await Approved(Issue(W1, "2026-03-12", L(Fifo, Pcs, 4)));
+        var before = await Snapshot();
+        Assert.Equal(IssueClearingRefusals.IssueCounterOverrideInvalid, await Refusal(doc, new IssueCounterOverride(id, "r")));
+        Assert.Equal(before, await Snapshot());
+    }
+
+    [PostgresFact]
+    public async Task A_closed_period_is_refused_with_an_override_exactly_as_without_and_writes_nothing()
+    {
+        await PrepareOverride();
+        var doc = await Approved(Issue(W1, "2026-04-05", L(Fifo, Pcs, 2)));
+        var p = (await Calendar.ListAsync(Company.Id)).Single().Periods.Single(x => x.StartDate == new DateOnly(2026, 4, 1));
+        Ok(await Calendar.SoftCloseAsync(Admin.Id, Company.Id, p.Id, p.Revision));
+        var before = await Snapshot();
+        Assert.Equal("fiscal_period_soft_closed", await Refusal(doc, new IssueCounterOverride(KcAcc.Id, "r")));
+        Assert.Equal(before, await Snapshot());
+    }
+
+    [PostgresFact]
+    public async Task A_override_account_that_requires_a_cost_center_gets_a_draft_journal_that_the_ordinary_submit_refuses()
+    {
+        await PrepareOverride();
+        var policy = new CostCenterPolicyService(Resolver, Tx, Clock);
+        Ok(await policy.SetAccountRuleAsync(Admin.Id, Company.Id, KcAcc.Id, 0, new AccountCostCenterRuleInput(true)));
+        var v = await PostIssue(await Approved(Issue(W1, "2026-03-12", L(Fifo, Pcs, 4))), new IssueCounterOverride(KcAcc.Id, "r"));
+        var j = (await Journal.GetAsync(Company.Id, v.JournalEntryId!.Value))!;
+        Assert.Equal(JournalStatus.Draft, j.Header.Status);                                                    // a draft needs no cost center (the existing rule) ...
+        var refused = await Journal.SubmitAsync(Admin.Id, Company.Id, j.Header.Id, j.Header.Revision);
+        Assert.Equal((ConfigStatus.Conflict, "cost_center_required"), (refused.Status, refused.Code));        // ... but the dimension rule still applies at submit: no bypass through the override
     }
 }

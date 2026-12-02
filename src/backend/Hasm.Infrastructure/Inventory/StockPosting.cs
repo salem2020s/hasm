@@ -51,7 +51,7 @@ internal sealed record IssueCounterOverride(Guid AccountId, string Reason)
     internal void EnsureWellFormed()
     {
         if (AccountId == Guid.Empty) throw new ArgumentException("The override account id must not be empty.", nameof(AccountId));
-        if (string.IsNullOrWhiteSpace(Reason) || Reason.Length > MaxReasonLength) throw new ArgumentException($"The override reason must be 1 to {MaxReasonLength} characters.", nameof(Reason));
+        if (Reason is null || !System.Text.RegularExpressions.Regex.IsMatch(Reason, @"\A[a-z0-9_]{1,64}\z")) throw new ArgumentException($"The override reason must be a token of 1 to {MaxReasonLength} characters of a-z, 0-9 and underscore.", nameof(Reason));
     }
 }
 
@@ -282,7 +282,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         // 2. accounts first (cheap and decisive): a receipt or issue with value needs the configuration; a transfer inside one inventory account and zero-value movements need none
         var groups = await ItemGroupsAsync(work, doc.Lines.Select(l => l.ItemId), ct);
         // S4d3-5b: the override (dormant) is validated and its account locked with the accounts of the posting BEFORE anything is costed; only an ordinary issue can carry it
-        if (issueCounter is not null) await ValidateIssueCounterOverrideAsync(work, type, groups, issueCounter, ct);
+        Guid? validatedVersion = issueCounter is null ? null : await ValidateIssueCounterOverrideAsync(work, type, groups, issueCounter, ct);
         IReadOnlyDictionary<Guid, ResolvedInventoryAccounts>? config = null;
         // 3. the stock and its valuation
         CostingResult result;
@@ -313,7 +313,12 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
             {
                 result = await costing.IssueAsync(work, actor, new CostingIssueRequest(key, date, source, [.. doc.Lines.Select(l => new CostingIssueLine(l.ItemId, warehouse, l.BaseQuantity))]), ct);
                 for (var i = 0; i < doc.Lines.Count; i++) postingLines.Add(new StockPostingLineView(doc.Lines[i].LineNo, doc.Lines[i].ItemId, warehouse, doc.Lines[i].BaseQuantity, result.Lines[i].Amount));
-                if (result.Lines.Sum(l => l.Amount) > 0) config = await EnsureConfiguredAsync(work, groups.Values.Distinct(), false, ct);
+                if (result.Lines.Sum(l => l.Amount) > 0)
+                {
+                    config = await EnsureConfiguredAsync(work, groups.Values.Distinct(), false, ct);
+                    // the validated accounts must be the booked accounts: a configuration saved while this posting waited (for example on a position lock) is a refusal, never a journal built from accounts nobody judged
+                    if (validatedVersion is { } v && config.Values.First().VersionId != v) throw Conflict("accounting_configuration_changed");
+                }
             }
             else
             {
@@ -385,9 +390,9 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     /// S4d3-5b: the checks of an issue-counter override, inside the posting transaction and before costing. The accounts of the posting (the inventory accounts of the item groups, the issue counter K of the version) and the override account are locked
     /// together, ONE statement, <c>FOR SHARE</c> in id order, after the branch-change advisory lock this posting already holds and after the physical positions the caller locked (the same set and order as the effect pre-lock extended by the override), so a concurrent
     /// chart change either committed before (and is seen here) or waits for this transaction. Judged by the pure K-class rule of S4d3-5a (<see cref="IssueClearingJudges.JudgeClearingAccount"/>: postable, active, asset class, base currency, not an inventory account of the
-    /// version, not K, not another account of the version row); the comparison with the COGS accounts C belongs to the selector that chose the override (it never picks KC equal to a C). Refusals are stable conflicts; nothing has been written yet.
+    /// version, not K, not another account of the version row); the version judged is returned and compared with the version the journal is built from. LOCK ORDER: here the account locks precede the position locks of costing (the documented order is positions, then accounts); the commercial caller pre-locks positions and then accounts in its PreLockAsync, so its order holds, and slice 5e MUST add the override account to that pre-lock set. The comparison with the COGS accounts C belongs to the selector that chose the override (it never picks KC equal to a C). Refusals are stable conflicts; nothing has been written yet.
     /// </summary>
-    private static async Task ValidateIssueCounterOverrideAsync(CompanyAuditedWork work, StockDocType type, IReadOnlyDictionary<Guid, Guid> groups, IssueCounterOverride issueCounter, CancellationToken ct)
+    private static async Task<Guid> ValidateIssueCounterOverrideAsync(CompanyAuditedWork work, StockDocType type, IReadOnlyDictionary<Guid, Guid> groups, IssueCounterOverride issueCounter, CancellationToken ct)
     {
         if (type != StockDocType.Issue) throw Conflict(IssueClearingRefusals.IssueCounterOverrideInvalid);
         var resolved = new List<ResolvedInventoryAccounts>();
@@ -415,6 +420,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         var others = resolved.SelectMany(r => new[] { r.ReceiptCounterAccountId, r.AdjustmentCounterAccountId, r.ObligationAccountId, r.VarianceAccountId }).Where(x => x is not null).Select(x => x!.Value).Distinct().ToList();
         var verdict = IssueClearingJudges.JudgeClearingAccount(new ClearingAccountInput(issueCounter.AccountId, facts, baseCurrency, k, inventory, others, []));
         if (!verdict.IsValid) throw Conflict(IssueClearingRefusals.IssueCounterOverrideInvalid);
+        return resolved[0].VersionId;
     }
 
     internal static async Task<Dictionary<Guid, Guid>> ItemGroupsAsync(CompanyAuditedWork work, IEnumerable<Guid> itemIds, CancellationToken ct)
