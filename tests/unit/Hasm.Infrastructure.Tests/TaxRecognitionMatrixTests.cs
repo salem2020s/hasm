@@ -156,6 +156,7 @@ public class TaxRecognitionMatrixTests
         Assert.Equal(Gen, Of(TaxRecognitionMatrix.JudgeDocument(0, untaxed with { IsBaseCurrency = false }, null, true)));
         foreach (var bad in new[] { 0, 3, -1 }) Assert.Equal(Orig, Of(TaxRecognitionMatrix.JudgeDocument(1, Treated(TaxTreatment.Standard), new(bad), true, Both)));
         Assert.Equal(Orig, Of(TaxRecognitionMatrix.JudgeDocument(1, Treated(TaxTreatment.Standard), null, true, Both)));
+        Assert.Equal(Orig, Of(TaxRecognitionMatrix.JudgeDocument(1, Treated(TaxTreatment.ZeroRated), null, true)));   // PR 386 review 2 N1: a ZeroRated-only return with no original is refused too
         // the snapshot elements of a return are still judged
         Assert.Equal(Comp, Of(TaxRecognitionMatrix.JudgeDocument(1, Snap(TaxTreatment.Standard, 10m, 5m, compound: true), new(1), true)));
         Assert.Equal(Gen, Of(TaxRecognitionMatrix.JudgeDocument(1, Treated(TaxTreatment.Standard) with { IsBaseCurrency = false }, new(2), true)));
