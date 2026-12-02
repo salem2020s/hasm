@@ -9,6 +9,8 @@ export interface JournalInfo {
   entry: JournalEntry | null;
   baseCurrency: string | null;
   entryDate: string;
+  /** Configured minor units per currency code (API company currencies), for the display precision of the amounts; the ISO table applies for a currency not listed. */
+  minorUnits?: Record<string, number | null>;
   /** Totals of the typed lines, per currency, exactly as the screen's footer shows them (draft figures: not a posted balance). */
   draftTotals: { currency: string; debit: string; credit: string }[];
 }

@@ -220,6 +220,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Expected: One display rule per currency (JOD has 3 minor units) across screens; the rule is a policy decision, not an agent decision.
 - Recommended correction: Route all amounts through one formatter driven by currency decimals (DESIGN-SYSTEM-AUDIT.md 2.2, step 6). Owner decision needed on the displayed precision.
 - Confidence: medium (journal strings come from the mock, trial balance from canned data)
+- Status (number-formatting slice 1, D-340): the journal, ledger report, statement, fiscal-closing and approval endpoints send 4-decimal strings (`ToString("0.0000")`) while cash, inventory and commercial endpoints send JSON numbers, so the mock was faithful for the journal; the journal list, entry totals and information panel now show the currency decimals like the trial balance. Remaining screens: `docs/NUMBER-FORMATTING-POLICY.md` section 4.
 
 ### F-010 Journal list columns are cramped: number column shows an em dash, type and status read as one phrase
 - Commit SHA: ca63a867fff5d4576169b925a8b00046ccc21a27
