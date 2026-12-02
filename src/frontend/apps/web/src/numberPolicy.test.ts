@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  currencyDecimals, DEFAULT_FORMAT, formatAmountText, formatCountText, formatMoneyText, formatPercentText, formatQuantityText, formatRateText, formatUnitCostText, MINUS,
+  currencyDecimals, DEFAULT_FORMAT, expandExponent, formatAmountText, formatCountText, formatMoneyText, formatPercentText, formatQuantityText, formatRateText, formatUnitCostText, MINUS,
 } from "./format";
 
 /** Number-formatting policy (docs/NUMBER-FORMATTING-POLICY.md, owner decision 2026-12-02 section 5): display only, exact text, never rounded. */
@@ -141,27 +141,75 @@ describe("amount text engine (existing contract preserved)", () => {
   });
 });
 
-/** Guard (docs/NUMBER-FORMATTING-POLICY.md section 8): no new private number formatting. The central module and the migrated screens are clean; the allow-list below only SHRINKS. */
+describe("JS number input: exponent forms are expanded as text, never rounded (M2)", () => {
+  it("expands by string manipulation, keeping every digit", () => {
+    expect(expandExponent("1e-21")).toBe("0.000000000000000000001");
+    expect(expandExponent("1.5e-25")).toBe("0.00000000000000000000000015");
+    expect(expandExponent("6.737725442511079e-7")).toBe("0.0000006737725442511079");
+    expect(expandExponent("1e+21")).toBe("1000000000000000000000");
+    expect(expandExponent("-1.2345e+25")).toBe("-12345000000000000000000000");
+    expect(expandExponent("5e-324")).toBe("0." + "0".repeat(323) + "5");
+    expect(expandExponent("123.45")).toBe("123.45");
+  });
+  it("property: every random double reads back to the exact shortest decimal text of the number", () => {
+    let seed = 987654321;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const samples: number[] = [Number.MIN_VALUE, 5e-324, 2.2250738585072014e-308, Number.MAX_VALUE, -Number.MAX_VALUE, 1e21, 1e-7, 1e-21, 6.737725442511079e-7, 123456789012345680000];
+    for (let i = 0; i < 20000; i++) samples.push((rnd() < 0.5 ? -1 : 1) * rnd() * 10 ** Math.floor((rnd() - 0.5) * 640));
+    for (const v of samples) {
+      if (!Number.isFinite(v)) continue;
+      const plain = expandExponent(String(v));
+      expect(/e/i.test(plain), String(v)).toBe(false);
+      // exact: the plain text parses back to the very same double, and no digit of the shortest text was lost
+      expect(Number(plain), String(v)).toBe(v);
+      const shown = formatRateText(v, en); // class with no trimming/padding: the digits are exactly the plain text
+      expect(parseBack(shown).replace(/^-0$/, "0")).toBe(plain.replace(/^-(0\.?0*)$/, "0"));
+    }
+  });
+});
+
+describe("precision arguments are bounded (L1) and null is consistent (L6)", () => {
+  it("never throws and falls back for Infinity, huge, negative or fractional precision", () => {
+    for (const bad of [Infinity, -Infinity, 1e9, -1, 1.5, Number.NaN, 7]) {
+      expect(() => formatQuantityText("1.5", en, bad)).not.toThrow();
+      expect(formatQuantityText("1.5", en, bad)).toBe("1.5");
+      expect(formatUnitCostText("1.5", en, bad)).toBe("1.50");
+      expect(formatPercentText("1.5", en, bad)).toBe("1.5%");
+      expect(formatAmountText("1.5", en, bad)).toBe("1.50");
+    }
+  });
+  it("formatAmountText returns empty text for null or undefined, like the typed functions", () => {
+    expect(formatAmountText(null, en)).toBe("");
+    expect(formatAmountText(undefined, en, 3)).toBe("");
+  });
+});
+
+/** Guard (docs/NUMBER-FORMATTING-POLICY.md section 3): no new private number formatting. The central module and the migrated screens are clean; the allow-lists below only SHRINK. */
 describe("guard: private number formatting is flagged", () => {
   const sources = import.meta.glob<string>(["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./format.ts"], { query: "?raw", import: "default", eager: true });
-  const PATTERN = /\.toLocaleString\(|\.toFixed\(|Intl\.NumberFormat/;
-  /** Files that still use a private formatter or a date `toLocaleString`, with the slice that migrates them. NEVER add an entry; remove it when the file is migrated. */
-  const ALLOW: Record<string, string> = {
-    "./numberInput.ts": "input parsing (toFixed precision check), stays",
-    "./pages/Security.tsx": "date toLocaleString (date policy)",
-    "./pages/MfaPolicy.tsx": "date toLocaleString (date policy)",
-    "./pages/ExchangeRates.tsx": "date toLocaleString (date policy)",
-    "./pages/AttachmentsPanel.tsx": "file size (slice 3)",
-    "./pages/StockDocuments.tsx": "slice 2 (stock documents)",
-    "./pages/NegativeStock.tsx": "slice 2",
-    "./pages/NegativeExceptionPanel.tsx": "slice 2",
-    "./pages/StockAdjustmentPanel.tsx": "slice 2",
-    "./pages/StockBalances.tsx": "slice 2",
-    "./pages/Stocktakes.tsx": "slice 2",
-    "./pages/CommercialDocuments.tsx": "slice 2 (commercial documents)",
-    "./widgets/LowStockWidget.tsx": "slice 2",
+  const count = (text: string, re: RegExp) => (text.match(re) ?? []).length;
+  const PRIVATE = /\.toLocaleString\(|\.toFixed\(|\.toPrecision\(|Intl\.NumberFormat/g;
+  const LEGACY = /\bformat(?:Money|Number)\(/g;
+  /** Files that still use a private formatter or a date `toLocaleString`: the EXACT number of occurrences and the slice that migrates them. NEVER add an entry or raise a count; lower it or remove the entry as a file is migrated. */
+  const ALLOW: Record<string, [number, string]> = {
+    "./numberInput.ts": [1, "input parsing (toFixed precision check), stays"],
+    "./pages/Security.tsx": [1, "date toLocaleString (date policy)"],
+    "./pages/MfaPolicy.tsx": [1, "date toLocaleString (date policy)"],
+    "./pages/ExchangeRates.tsx": [1, "date toLocaleString (date policy)"],
+    "./pages/AttachmentsPanel.tsx": [2, "file size (slice 3)"],
+    "./pages/StockDocuments.tsx": [3, "slice 2 (stock documents)"],
+    "./pages/NegativeStock.tsx": [2, "slice 2"],
+    "./pages/NegativeExceptionPanel.tsx": [1, "slice 2"],
+    "./pages/StockAdjustmentPanel.tsx": [1, "slice 2"],
+    "./pages/StockBalances.tsx": [1, "slice 2"],
+    "./pages/Stocktakes.tsx": [2, "slice 2"],
+    "./pages/CommercialDocuments.tsx": [1, "slice 2 (commercial documents)"],
+    "./widgets/LowStockWidget.tsx": [1, "slice 2"],
   };
-  const offenders = Object.entries(sources).filter(([, text]) => PATTERN.test(text)).map(([file]) => file).sort();
+  /** Files that still call the legacy float-based formatMoney/formatNumber (JS numbers): exact call counts, migrated in slice 3. New files must use the string-based policy functions. */
+  const LEGACY_ALLOW: Record<string, number> = { "./pages/Home.tsx": 2, "./pages/cashDocs.tsx": 1, "./previews/SalesInvoices.tsx": 1, "./previews/Warehouses.tsx": 6 };
+  const found = Object.entries(sources).map(([file, text]) => [file, count(text, PRIVATE), count(text, LEGACY)] as const);
+  const offenders = found.filter(([, n]) => n > 0).map(([file]) => file).sort();
 
   it("discovers the sources (guards against a glob that matches nothing)", () => {
     expect(Object.keys(sources).length).toBeGreaterThan(100);
@@ -169,11 +217,16 @@ describe("guard: private number formatting is flagged", () => {
   it("no file outside the central module and the allow-list formats numbers privately", () => {
     expect(offenders.filter((f) => !(f in ALLOW))).toEqual([]);
   });
-  it("the allow-list only shrinks: every entry still has a match, and it never grows", () => {
+  it("the allow-list only shrinks: counts match exactly (a new use inside a listed file fails), no stale entry, never more than 13 files", () => {
+    for (const [file, n] of found) if (file in ALLOW) expect(n, file).toBe(ALLOW[file]![0]);
     expect(Object.keys(ALLOW).filter((f) => !offenders.includes(f))).toEqual([]);
     expect(Object.keys(ALLOW).length).toBeLessThanOrEqual(13);
   });
-  it("the migrated screens (journal, trial balance and account statement) are clean", () => {
-    for (const f of ["./pages/Journal.tsx", "./pages/LedgerReports.tsx", "./pages/FinancialStatements.tsx", "./reportComponents.tsx"]) expect(offenders).not.toContain(f);
+  it("new files do not call the legacy float-based formatMoney/formatNumber; the legacy list only shrinks", () => {
+    for (const [file, , n] of found) expect(n, file).toBe(LEGACY_ALLOW[file] ?? 0);
+    expect(Object.keys(LEGACY_ALLOW).length).toBeLessThanOrEqual(4);
+  });
+  it("the migrated screens (journal, trial balance, account statement, information panel) are clean", () => {
+    for (const f of ["./pages/Journal.tsx", "./pages/LedgerReports.tsx", "./pages/FinancialStatements.tsx", "./reportComponents.tsx", "./infoPanel/InfoPanel.tsx"]) expect(offenders).not.toContain(f);
   });
 });

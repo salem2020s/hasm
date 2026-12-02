@@ -80,7 +80,7 @@ function JournalSections({ info }: { info: JournalInfo }) {
         <section className="info-section" data-testid="info-server-totals" aria-label={t("info.journal.server_totals")}>
           <h3>{t("info.journal.server_totals")}</h3>
           <p className={e.balanced ? "hint" : "field-error"} data-testid="info-balanced">{e.balanced ? t("jrn.balanced") : t("jrn.unbalanced")}</p>
-          <p><bdi dir="ltr" data-testid="info-base-totals">{money(e.baseDebitTotal, h?.baseCurrency)} / {money(e.baseCreditTotal, h?.baseCurrency)} {h?.baseCurrency}</bdi></p>
+          <p data-testid="info-base-totals"><bdi dir="ltr">{money(e.baseDebitTotal, h?.baseCurrency)}</bdi> / <bdi dir="ltr">{money(e.baseCreditTotal, h?.baseCurrency)}</bdi> <bdi dir="ltr">{h?.baseCurrency}</bdi></p>
         </section>
       )}
     </>

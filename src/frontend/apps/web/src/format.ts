@@ -113,16 +113,36 @@ function decimalString(v: DecimalInput): string | null {
   if (v === null || v === undefined) return null;
   if (typeof v === "string") return v;
   if (!Number.isFinite(v)) return null;
-  const s = String(v);
-  return /e/i.test(s) ? v.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 20 }) : s; // plain decimal text of a very small or very large number
+  return expandExponent(String(v));
+}
+
+/** Plain decimal text of a JS number's shortest text ("6.7e-7" -> "0.00000067", "1e+21" -> "1000000000000000000000"): string manipulation only, every digit kept (no float formatting, no rounding). */
+export function expandExponent(s: string): string {
+  const m = /^(-)?(\d+)(?:\.(\d+))?e([+-]?\d+)$/i.exec(s);
+  if (!m) return s;
+  const digits = m[2]! + (m[3] ?? "");
+  const point = m[2]!.length + Number(m[4]); // position of the decimal point within `digits`
+  let int: string, frac: string;
+  if (point <= 0) { int = "0"; frac = "0".repeat(-point) + digits; }
+  else if (point >= digits.length) { int = digits + "0".repeat(point - digits.length); frac = ""; }
+  else { int = digits.slice(0, point); frac = digits.slice(point); }
+  int = int.replace(/^0+(?=\d)/, "");
+  frac = frac.replace(/0+$/, "");
+  return (m[1] ?? "") + int + (frac ? "." + frac : "");
+}
+
+/** A precision argument kept to a safe integer range (0..6, the range of every server scale); anything else (NaN, Infinity, fraction, negative) falls back to `fallback`. */
+function safeDecimals(n: number | null | undefined, fallback: number): number {
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 6 ? n : fallback;
 }
 
 /**
  * MONEY (policy class 1): fraction digits = minor units of the CURRENCY. Display only. Example JOD (3): "125.5000" -> "125.500"; "1500" -> "1,500.000".
  * `minDecimals` is the currency's minor units (see currencyDecimals).
  */
-export function formatAmountText(text: string, f: Numerals, minDecimals = 2): string {
-  return formatDecimalText(text, f, { minDecimals, trimZeros: true });
+export function formatAmountText(text: string | null | undefined, f: Numerals, minDecimals = 2): string {
+  if (text === null || text === undefined) return "";
+  return formatDecimalText(text, f, { minDecimals: safeDecimals(minDecimals, 2), trimZeros: true });
 }
 
 /** The minor units that apply to a currency: the configured value of the company currency when known (API `minorUnits`), otherwise the ISO 4217 table. */
@@ -142,14 +162,14 @@ export function formatMoneyText(value: DecimalInput, f: Numerals, currency: { co
 export function formatQuantityText(value: DecimalInput, f: Numerals, unitDecimals?: number | null): string {
   const t = decimalString(value);
   if (t === null) return "";
-  return formatDecimalText(t, f, { minDecimals: typeof unitDecimals === "number" && unitDecimals >= 0 ? unitDecimals : 0, trimZeros: true });
+  return formatDecimalText(t, f, { minDecimals: safeDecimals(unitDecimals, 0), trimZeros: true });
 }
 
 /** UNIT COST / UNIT PRICE (policy class 3): own precision, independent of the currency: `decimals` is the configured price scale when known (default 2); every significant decimal is kept. */
 export function formatUnitCostText(value: DecimalInput, f: Numerals, decimals?: number | null): string {
   const t = decimalString(value);
   if (t === null) return "";
-  return formatDecimalText(t, f, { minDecimals: typeof decimals === "number" && decimals >= 0 ? decimals : 2, trimZeros: true });
+  return formatDecimalText(t, f, { minDecimals: safeDecimals(decimals, 2), trimZeros: true });
 }
 
 /** EXCHANGE RATE (policy class 4): the digits exactly as the server sent them (up to 10 decimals, never rounded or trimmed); only grouping, minus and numerals apply. */
@@ -163,7 +183,7 @@ export function formatRateText(value: DecimalInput, f: Numerals): string {
 export function formatPercentText(value: DecimalInput, f: Numerals, minDecimals = 0): string {
   const t = decimalString(value);
   if (t === null) return "";
-  const body = formatDecimalText(t, f, { minDecimals, trimZeros: true });
+  const body = formatDecimalText(t, f, { minDecimals: safeDecimals(minDecimals, 0), trimZeros: true });
   return AMOUNT.test(t.trim()) ? `${body}%` : body;
 }
 
