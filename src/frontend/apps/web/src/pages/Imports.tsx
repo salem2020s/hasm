@@ -3,7 +3,7 @@ import type { ImportAdapterInfo, ImportAdaptersResponse, ImportBatch, ImportDeci
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
+import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { localName } from "../ledgerCommon";
 
 /**
@@ -121,7 +121,7 @@ export function ImportsPage() {
                         <td>{b.rowCount}</td>
                         <td className="nowrap"><bdi dir="ltr">{b.createdAtUtc.slice(0, 10)}</bdi></td>
                         <td className="nowrap"><bdi dir="ltr">{b.expiresAtUtc.slice(0, 10)}</bdi></td>
-                        <td><button type="button" onClick={() => setOpenId(b.id)}>{t("imp.open")}</button></td>
+                        <td><RowAction onClick={() => setOpenId(b.id)}>{t("imp.open")}</RowAction></td>
                       </tr>
                     );
                   })}

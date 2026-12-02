@@ -81,7 +81,7 @@ for (const lang of ["en", "ar"] as const) {
       await page.getByTestId("rep-form").getByRole("button", { name: catalog[lang]["rep.show"]! }).click();
       await expect(page.getByTestId("rep-tb-1101")).toBeVisible();
       const m = await page.getByTestId("rep-tb-table").evaluate((table) => {
-        const cell = table.querySelector('tbody td:not(.num):not(.report-code)') as HTMLElement;
+        const cell = table.querySelector('tbody td.report-name') as HTMLElement;
         const r = document.createRange(); r.selectNodeContents(cell);
         return { width: cell.getBoundingClientRect().width, lines: new Set(Array.from(r.getClientRects()).map((x) => Math.round(x.top))).size, page: document.documentElement.scrollWidth - document.documentElement.clientWidth };
       });
@@ -125,10 +125,12 @@ for (const lang of ["en", "ar"] as const) {
     await expect(retry).toHaveCSS("opacity", "1");
     await retry.click();
     await expect(retry).toHaveAttribute("aria-busy", "true");
-    await expect(retry).toHaveCSS("opacity", "0.55");
+    await expect(retry).toHaveCSS("opacity", "1");     // slice 7: muted colours, not opacity (the focus ring stays at full strength)
+    await page.waitForTimeout(400);                                                                   // the colour transition (150ms) has finished (slice 7: the busy look is a colour change, not opacity)
     const before = await retry.evaluate((b) => getComputedStyle(b).backgroundColor);
     await page.mouse.move(0, 0);
     await retry.hover();
+    await page.waitForTimeout(400);
     expect(await retry.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe(before);      // no hover highlight while busy
     release2();
   });

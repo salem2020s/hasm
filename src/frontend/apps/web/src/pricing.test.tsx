@@ -206,6 +206,21 @@ describe("pricing administration screen", () => {
     expect(screen.getByTestId("pricing-quote-trace")).toHaveTextContent("policy: list-precedence:priority-then-scope");
   });
 
+  it("formats the quote line net with grouping and its real decimals, and the discount as a percent (PR-389 L6)", async () => {
+    const big = { ...quote, result: { ...quote.result, lineNet: 12345.5, discountPercent: 12.5 } };
+    render({ quotePrice: vi.fn().mockResolvedValue(big), getCurrencies: vi.fn().mockResolvedValue(baseCurrencyOf("JOD")) });
+    await go("#/company/pricing");
+    await userEvent.click(await screen.findByRole("tab", { name: label("pricing.tab.quote") }));
+    const form = within(await screen.findByTestId("pricing-quote-form"));
+    await userEvent.selectOptions(await pickItem(form, "pricing.kind_item"), "i1");
+    await pickFrom(form, "pricing.unit", /PCS/, "u1");
+    await userEvent.click(form.getByRole("button", { name: A("pricing.quote.run") }));
+    const line = await screen.findByTestId("pricing-quote-line");
+    expect(line).toHaveTextContent(/^12[,٬]345[.٫]5$/);                                    // grouped, every significant decimal, no padding (Q-2a)
+    const discountRow = within(screen.getByTestId("pricing-quote-result")).getByText(A("pricing.quote.discount")).closest("tr")!;
+    expect(discountRow).toHaveTextContent(/12[.٫]5\s?٪|12[.٫]5\s?%/);                     // a percent with its sign
+  });
+
   it("tells the user when a helper list could not be loaded instead of silently showing empty choices", async () => {
     render({ listInventoryUnits: vi.fn().mockRejectedValue(apiError(403, "forbidden")) });
     await go("#/company/pricing");

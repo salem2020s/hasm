@@ -370,7 +370,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Owner-visible effect: Users learn two ways to open a record, and the small link is harder to hit.
 - Expected: One row-action pattern.
 - Recommended correction: Use the same row-action component in both tables.
-- Status: FIXED by UI remediation slice 6 (D-349): one shared `RowAction` (plain outlined button); the journal list no longer uses the ghost button, and the chart, commercial documents, stock documents, parties, stocktakes and classification view buttons use it. Remaining view/open buttons in other lists (cash, imports, stock balances, party approvals) have the same look and move to `RowAction` when those screens are next revised.
+- Status: FIXED by UI remediation slice 6 (D-349): one shared `RowAction` (plain outlined button); the journal list no longer uses the ghost button, and the chart, commercial documents, stock documents, parties, stocktakes and classification view buttons use it. The remaining view/open buttons (cash vouchers, cash transfers, imports, stock balances, party approvals) moved to `RowAction` in UI remediation slice 7 (markup swap, same behaviour).
 - Confidence: high
 
 ### F-019 Level tag «م1» is cryptic in Arabic (L1 in English)
@@ -589,7 +589,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 - Status: FIXED by UI remediation slice 5 (D-345): the shared `Tabs` wraps on phones and shows a mirrored edge-fade cue with the active tab scrolled into view in narrow containers.
 - Severity: Low. Category: component-inconsistency. Screen: financial-statements (3 tabs), any screen with many tabs. Language: ar and en. Viewport: 320 to 390 px.
 - Observation: the shared `Tabs` list scrolls horizontally (by design); at 320 px (en, wide fonts) the third tab is not visible, and in ar 360 it is cut. The old hand-rolled strip wrapped.
-- Recommended correction: an overflow cue (edge fade or scroll affordance) in the shared `Tabs` component; do not fork the component. Not fixed in slice 3 (follow-up of D-333).
+- Recommended correction: an overflow cue (edge fade or scroll affordance) in the shared `Tabs` component; do not fork the component. Not fixed in slice 3 (follow-up of D-333). Slice 7 follow-up (PR-390 N-1) FIXED: the active tab is scrolled clear of the 1.75rem fade (tablist only, RTL-safe; `Tabs.test.tsx`, `e2e/mobile-slice7.spec.ts`).
 
 ### F-033 Stale statement under a switched tab; unisolated filter-summary dates
 - Status: FIXED by UI remediation slice 5 (D-345): (a) request sequence guard in FinancialStatements, (b) `isolatedRange` in the Journal and StockDocuments filter summaries.
@@ -600,5 +600,5 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 ## Follow-ups from the review of PR 378 (UI slice 3)
 - **F-034 (Low)** Phones, trial balance: numeric account codes of 10 or more digits (12 digits at 360/390 px) wrap mid-number at the width cap. Recommended: accept (better than before) or widen the cap per breakpoint; owner-visible effect: none unless codes are that long.
 - **F-035 (Low)** Test gap: `e2e/mobile-reports.spec.ts` asserts a single line only for the four shortest codes; add a "fits its box" assertion and an 8-digit one-line case. DONE (D-335).
-- **F-036 (Low)** The busy Retry button (`aria-disabled`) has no visual cue; add a style for `[aria-disabled="true"]` on the shared button. FIXED by UI remediation slice 6 (D-349): scoped to `[aria-busy=true][aria-disabled=true]` so menu items and other aria-disabled controls keep their rules; QA state `chart-of-accounts--error-retrying`.
-- **F-037 (Low, pre-existing on main)** Phones, trial balance: the account name column shrinks to its narrowest width and names break mid-word ("Ass|ets"). Recommended: give the name column a min-inline-size and let the table scroll. FIXED by UI remediation slice 6 (D-349): 7rem minimum on phones, only overlong words break.
+- **F-036 (Low)** The busy Retry button (`aria-disabled`) has no visual cue; add a style for `[aria-disabled="true"]` on the shared button. FIXED by UI remediation slice 6 (D-349; slice 7 follow-up PR-397 L1: the muted look is colour only, no opacity, so the focus ring the button keeps stays at full strength): scoped to `[aria-busy=true][aria-disabled=true]` so menu items and other aria-disabled controls keep their rules; QA state `chart-of-accounts--error-retrying`.
+- **F-037 (Low, pre-existing on main)** Phones, trial balance: the account name column shrinks to its narrowest width and names break mid-word ("Ass|ets"). Recommended: give the name column a min-inline-size and let the table scroll. FIXED by UI remediation slice 6 (D-349): 7rem minimum on phones, only overlong words break. Slice 7 follow-up (PR-397 L2): narrowed to the name/label cell (`td.report-name`: trial balance name, statement item); other text cells such as GL descriptions keep the base wrapping.

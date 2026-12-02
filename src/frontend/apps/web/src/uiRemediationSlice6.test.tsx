@@ -107,13 +107,13 @@ describe("F-018 one row action", () => {
 describe("F-036 / F-037 styles", () => {
   it("a busy aria-disabled button (the error-state Retry) looks unavailable and does not highlight on hover, base/primary/danger/ghost; the rule is scoped to busy buttons", () => {
     const c = css("app.css");
-    expect(c).toContain('button[aria-busy="true"][aria-disabled="true"] { opacity: 0.55; cursor: progress; }');
+    expect(c).toMatch(/button\[aria-busy="true"\]\[aria-disabled="true"\],\n/);   // slice 7 (PR-397 L1): muted fill/text, no opacity (the focus ring keeps full strength)
     for (const v of ["button", "button.primary", "button.danger", "button.ghost"]) expect(c).toContain(`${v}[aria-busy="true"][aria-disabled="true"]:hover`);
     expect(c).not.toMatch(/(^|\n)\s*(\[aria-disabled|button\[aria-disabled)/);          // no rule for every aria-disabled control: menu items and combobox options keep their own rules
   });
-  it("phones: report name cells keep a minimum width and break only overlong words (F-037); the code column rule is unchanged", () => {
+  it("phones: report name cells keep a minimum width and break only overlong words (F-037, narrowed to td.report-name in slice 7); the code column rule is unchanged", () => {
     const c = css("reportDesign.css");
-    expect(c).toMatch(/@media \(max-width: 48rem\) \{[^@]*\.report-table td:not\(\.num\):not\(\.report-code\) \{ min-inline-size: 7rem; overflow-wrap: break-word; \}/);
+    expect(c).toMatch(/@media \(max-width: 48rem\) \{[^@]*\.report-table td\.report-name \{ min-inline-size: 7rem; overflow-wrap: break-word; \}/);
     expect(c).toContain(".report-table td.report-code bdi { display: inline-block; max-inline-size: min(6rem, 28vw);");
   });
 });

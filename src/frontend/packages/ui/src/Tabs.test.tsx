@@ -284,10 +284,43 @@ describe("Tabs overflow cue (F-032)", () => {
       list.getBoundingClientRect = () => rect(0, 300);
       tab("Tracking").getBoundingClientRect = () => rect(420, 520);
       await userEvent.click(tab("Tracking"));
-      expect(list.scrollLeft).toBe(220);
+      expect(list.scrollLeft).toBe(248);   // 520 - (300 - 28): the tab ends clear of the 1.75rem end fade
       expect(into).not.toHaveBeenCalled();
       expect(spy).not.toHaveBeenCalled();
     } finally { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollIntoView; spy.mockRestore(); }
+  });
+
+  describe("active tab clear of the edge fade (PR-390 N-1)", () => {
+    const rect = (left: number, right: number) => ({ left, right, top: 0, bottom: 40, width: right - left, height: 40, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+    const run = async (locale: "en" | "ar", listRect: [number, number], tabRect: [number, number], start: number) => {
+      metrics(600, 300);
+      const into = vi.fn();
+      (HTMLElement.prototype as unknown as { scrollIntoView: unknown }).scrollIntoView = into;
+      const spy = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+      try {
+        setup(locale);
+        const list = screen.getByRole("tablist");
+        list.getBoundingClientRect = () => rect(...listRect);
+        tab("Barcodes").getBoundingClientRect = () => rect(...tabRect);
+        list.scrollLeft = start;
+        await userEvent.click(tab("Barcodes"));
+        expect(into).not.toHaveBeenCalled();
+        expect(spy).not.toHaveBeenCalled();
+        return list.scrollLeft;
+      } finally { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollIntoView; spy.mockRestore(); }
+    };
+    it("a fully visible tab inside the start fade zone is scrolled clear of it", async () => { expect(await run("en", [0, 300], [10, 90], 100)).toBe(100 - 18); });
+    it("a fully visible tab inside the end fade zone is scrolled clear of it", async () => { expect(await run("en", [0, 300], [220, 295], 0)).toBe(23); });
+    it("a tab already inside the unfaded zone does not move the strip", async () => { expect(await run("en", [0, 300], [60, 140], 50)).toBe(50); });
+    it("RTL (scrollLeft is negative, the rule is geometric): clear of the physical right edge", async () => { expect(await run("ar", [0, 300], [220, 295], -100)).toBe(-100 + 23); });
+    it("RTL: clear of the physical left edge", async () => { expect(await run("ar", [0, 300], [5, 85], -100)).toBe(-100 - 23); });
+    it("a tab wider than the unfaded zone is only brought into view, without padding", async () => { expect(await run("en", [0, 300], [-10, 290], 100)).toBe(90); });
+    it("the pad is the CSS fade width", () => {
+      const src = readFileSync(join(__dirname, "Tabs.tsx"), "utf8");
+      const css = readFileSync(join(__dirname, "../../../apps/web/src/app.css"), "utf8");
+      expect(src).toContain("const FADE_REM = 1.75;");
+      expect(css).toContain("--tabs-fade-start: 1.75rem");
+    });
   });
 
   it("does not scroll anything on mount or when the strip fits", () => {

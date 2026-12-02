@@ -189,7 +189,7 @@ function FinancialStatementsScreen() {
                       const kind = l.kind === "total" ? "total" : l.kind === "subtotal" ? "subtotal" : "line";
                       return (
                         <ReportRow key={`${l.key}-${l.accountId ?? i}-${i}`} kind={kind} testId={id}>
-                          <td>{l.accountId ? <><bdi dir="ltr">{l.code}</bdi> {label}</> : label}</td>
+                          <td className="report-name">{l.accountId ? <><bdi dir="ltr">{l.code}</bdi> {label}</> : label}</td>
                           <AmountCell value={l.current} minDecimals={mu} />
                           {showCmp && <AmountCell value={l.comparative} minDecimals={mu} />}{showChange && <AmountCell value={l.change} minDecimals={mu} />}
                         </ReportRow>
