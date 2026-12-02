@@ -131,7 +131,7 @@ export function CostCentersPage() {
             <tbody>
               {rows.map(({ c, level }) => (
                 <tr key={c.id} data-testid={`cc-row-${c.code}`}>
-                  <td><bdi dir="ltr" style={{ paddingInlineStart: `${level * 1.25}rem` }}>{c.code}</bdi></td>
+                  <td className="nowrap"><bdi dir="ltr" style={{ paddingInlineStart: `${level * 1.25}rem` }}>{c.code}</bdi></td>
                   <td>{localName(c, locale)}</td>
                   <td>{c.isGroup ? t("cc.group") : t("cc.leaf")}</td>
                   <td>{c.isActive ? t("common.active") : t("common.inactive")}</td>

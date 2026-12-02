@@ -135,10 +135,10 @@ export function ExchangeRatesPage() {
             <tbody>
               {data.currencies.map((c) => (
                 <tr key={c.currencyCode} data-testid={`fx-row-${c.currencyCode}`}>
-                  <td><bdi dir="ltr">{c.currencyCode}</bdi></td>
-                  <td><bdi dir="ltr">{c.latest?.rate ?? "—"}</bdi>{!c.latest && <span className="hint"> {t("fx.missing")}</span>}</td>
-                  <td>{c.latest?.validFrom ?? "—"}</td>
-                  <td>{c.latest ? new Date(c.latest.enteredAtUtc).toLocaleString() : "—"}</td>
+                  <td className="nowrap"><bdi dir="ltr">{c.currencyCode}</bdi></td>
+                  <td className="nowrap"><bdi dir="ltr">{c.latest?.rate ?? "—"}</bdi>{!c.latest && <span className="hint"> {t("fx.missing")}</span>}</td>
+                  <td className="nowrap">{c.latest?.validFrom ?? "—"}</td>
+                  <td className="nowrap">{c.latest ? new Date(c.latest.enteredAtUtc).toLocaleString() : "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -157,8 +157,8 @@ export function ExchangeRatesPage() {
           <tbody>
             {history.map((r) => (
               <tr key={r.id}>
-                <td><bdi dir="ltr">{r.currencyCode}</bdi></td><td><bdi dir="ltr">{r.rate}</bdi></td><td>{r.validFrom}</td>
-                <td><bdi dir="ltr">{formatDateTime(r.enteredAtUtc, format)}</bdi></td><td>{r.note ?? ""}</td>
+                <td className="nowrap"><bdi dir="ltr">{r.currencyCode}</bdi></td><td className="nowrap"><bdi dir="ltr">{r.rate}</bdi></td><td className="nowrap">{r.validFrom}</td>
+                <td className="nowrap"><bdi dir="ltr">{formatDateTime(r.enteredAtUtc, format)}</bdi></td><td>{r.note ?? ""}</td>
               </tr>
             ))}
             {history.length === 0 && <tr><td colSpan={5}>{t("fx.history_empty")}</td></tr>}

@@ -16,7 +16,7 @@ describe("shared table style", () => {
       for (const m of s.matchAll(/<table\b[^>]*>/g)) {
         if (!m[0].includes("data-table")) { bad.push(`${f}: ${m[0]}`); continue; }
         const before = s.slice(Math.max(0, m.index! - 200), m.index!);
-        if (!/table-wrap[^>]*>\s*$/.test(before) && !/table-wrap[^>]*>[\s\S]{0,160}$/.test(before)) bad.push(`${f}: no table-wrap before ${m[0]}`);
+        if (!/<div className="table-wrap[^"]*"[^>]*>\s*$/.test(before)) bad.push(`${f}: no table-wrap directly before ${m[0]}`);
       }
     }
     expect(bad).toEqual([]);

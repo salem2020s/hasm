@@ -510,6 +510,7 @@ Larger items (need a shared component, in the order of DESIGN-SYSTEM-AUDIT.md): 
 
 ### F-028 Journal list table has no header band, unlike the chart-of-accounts table
 - Note (slice 2, D-332): the remaining 27 `className="table"` tables now use table-wrap + data-table; guarded by `tableStyle.test.ts`.
+- Follow-up (slice 2 review): `.table-wrap` is not keyboard focusable; add `role="region"`, an accessible label and `tabIndex={0}` (pattern in `visual/cards.tsx`) with a label key per table.
 - Commit SHA: ca63a867fff5d4576169b925a8b00046ccc21a27
 - Severity: Medium
 - Category: component-inconsistency

@@ -70,7 +70,7 @@ export function AttachmentsPanel({ kind, subjectId }: { kind: AttachmentSubjectK
             {data.items.map((a) => (
               <tr key={a.id} data-testid={`att-${a.fileName}`}>
                 <td><bdi>{a.fileName}</bdi>{a.isSensitive && <> <span className="chip chip-off">{t("att.sensitive")}</span></>}</td>
-                <td><bdi dir="ltr">{a.contentType}</bdi></td><td><bdi dir="ltr">{size(a.sizeBytes)}</bdi></td><td><bdi dir="ltr">{a.createdAtUtc.slice(0, 10)}</bdi></td>
+                <td><bdi dir="ltr">{a.contentType}</bdi></td><td className="nowrap"><bdi dir="ltr">{size(a.sizeBytes)}</bdi></td><td className="nowrap"><bdi dir="ltr">{a.createdAtUtc.slice(0, 10)}</bdi></td>
                 <td>
                   <button type="button" className="ghost" disabled={runner.busy} onClick={() => void download(a)}>{t("att.download")}</button>
                   {data.can.delete && <button type="button" className="ghost" disabled={runner.busy} onClick={() => { setRemoving(a); setReason(""); }}>{t("att.remove")}</button>}

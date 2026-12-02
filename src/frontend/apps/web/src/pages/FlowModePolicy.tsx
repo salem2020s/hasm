@@ -167,7 +167,7 @@ function FlowModeScreen() {
 
   const policiesTab = (
     <div>
-      <div className="notes-layout">
+      <div className="notes-layout notes-layout-wide">
         <div>
           {FLOWS.map((f) => {
             const e = effective(f);
@@ -196,7 +196,7 @@ function FlowModeScreen() {
                       <td><button type="button" className="link" data-testid={`fm-draft-${d.id}`} onClick={() => open(d.id)}>{flowText(d.flow)}</button></td>
                       <td>{modesText(d)}</td>
                       <td>{t(`fm.status.${d.status}`)}</td>
-                      <td><bdi dir="ltr">{whenText(d.updatedAtUtc)}</bdi></td>
+                      <td className="nowrap"><bdi dir="ltr">{whenText(d.updatedAtUtc)}</bdi></td>
                     </tr>
                   ))}
                 </tbody>
@@ -278,7 +278,7 @@ function FlowModeScreen() {
           <tbody>
             {history.map((p) => (
               <tr key={p.id} data-testid={`fm-policy-${p.flow}-${p.version}`}>
-                <td>{flowText(p.flow)}</td><td><bdi dir="ltr">{p.version}</bdi></td><td>{modesText(p)}</td><td><bdi dir="auto">{p.reason}</bdi></td><td>{who(p.approvedBy)}</td><td><bdi dir="ltr">{whenText(p.approvedAtUtc)}</bdi></td>
+                <td>{flowText(p.flow)}</td><td className="nowrap"><bdi dir="ltr">{p.version}</bdi></td><td>{modesText(p)}</td><td><bdi dir="auto">{p.reason}</bdi></td><td>{who(p.approvedBy)}</td><td className="nowrap"><bdi dir="ltr">{whenText(p.approvedAtUtc)}</bdi></td>
               </tr>
             ))}
           </tbody>

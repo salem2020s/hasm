@@ -38,7 +38,7 @@ function RequiredAccounts({ data, accounts, reload }: { data: AccountCostCenterR
           <tbody>
             {data.accounts.map((a) => (
               <tr key={a.accountId} data-testid={`ccp-account-${a.code}`}>
-                <td><bdi dir="ltr">{a.code}</bdi> — {localName(a, locale)}</td>
+                <td><bdi dir="ltr" className="nowrap">{a.code}</bdi> — {localName(a, locale)}</td>
                 <td>{configure && <button type="button" className="ghost" disabled={runner.busy} onClick={() => void runner.run(() => auth.api.setAccountCostCenterRule(a.accountId, false, a.revision), t("ccp.saved"))}>{t("ccp.stop_requiring")}</button>}</td>
               </tr>
             ))}

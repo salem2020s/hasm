@@ -107,9 +107,9 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
           <tbody>
             {data.taxes.taxes.map((x) => (
               <tr key={x.id} data-testid={`tax-row-${x.code}`}>
-                <td><bdi dir="ltr">{x.code}</bdi></td>
+                <td className="nowrap"><bdi dir="ltr">{x.code}</bdi></td>
                 <td>{localName(x, locale)}</td>
-                <td><bdi dir="ltr">{rateText(t, x, today())}</bdi></td>
+                <td className="nowrap"><bdi dir="ltr">{rateText(t, x, today())}</bdi></td>
                 <td>{x.isActive ? t("tax.active") : t("tax.inactive")}</td>
                 <td>
                   <button type="button" className="ghost" onClick={() => { setSelected(x.id); setRate({ effectiveFrom: today(), treatment: "1", ratePercent: "" }); }}>{t("tax.rates")}</button>
@@ -136,7 +136,7 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
           {tax.rates.length === 0 ? <p>{t("tax.rates_empty")}</p> : (
             <div className="table-wrap"><table className="data-table" data-testid="tax-rates-table">
               <thead><tr><th>{t("tax.effective_from")}</th><th>{t("tax.treatment")}</th><th>{t("tax.rate_percent")}</th></tr></thead>
-              <tbody>{tax.rates.map((r) => <tr key={r.effectiveFrom}><td><bdi dir="ltr">{r.effectiveFrom}</bdi></td><td>{t(`tax.treatment.${r.treatment}`)}</td><td><bdi dir="ltr">{r.ratePercent}</bdi></td></tr>)}</tbody>
+              <tbody>{tax.rates.map((r) => <tr key={r.effectiveFrom}><td className="nowrap"><bdi dir="ltr">{r.effectiveFrom}</bdi></td><td>{t(`tax.treatment.${r.treatment}`)}</td><td className="nowrap"><bdi dir="ltr">{r.ratePercent}</bdi></td></tr>)}</tbody>
             </table></div>
           )}
           {configure && (
@@ -181,7 +181,7 @@ function ClassesTab({ data, configure, reload, onDirty }: TabProps) {
           <tbody>
             {data.classes.classes.map((c) => (
               <tr key={c.id} data-testid={`tax-class-${c.kind}-${c.code}`}>
-                <td>{t(`tax.kind.${c.kind}`)}</td><td><bdi dir="ltr">{c.code}</bdi></td><td>{localName(c, locale)}</td><td>{c.isActive ? t("tax.active") : t("tax.inactive")}</td>
+                <td>{t(`tax.kind.${c.kind}`)}</td><td className="nowrap"><bdi dir="ltr">{c.code}</bdi></td><td>{localName(c, locale)}</td><td>{c.isActive ? t("tax.active") : t("tax.inactive")}</td>
                 <td>{configure && <button type="button" className="ghost" disabled={runner.busy} onClick={() => toggle(c)}>{c.isActive ? t("tax.deactivate") : t("tax.activate")}</button>}</td>
               </tr>
             ))}
@@ -242,9 +242,9 @@ function RulesTab({ data, configure, reload, onDirty }: TabProps) {
           <tbody>
             {data.rules.rules.map((r) => (
               <tr key={r.id} data-testid={`tax-rule-${r.id}`}>
-                <td><bdi dir="ltr">{r.documentType}</bdi></td><td><bdi dir="ltr">{r.operation}</bdi></td><td>{taxName(r.taxId)}{r.treatmentOverride ? ` (${t(`tax.treatment.${r.treatmentOverride}`)})` : ""}</td>
+                <td className="nowrap"><bdi dir="ltr">{r.documentType}</bdi></td><td className="nowrap"><bdi dir="ltr">{r.operation}</bdi></td><td>{taxName(r.taxId)}{r.treatmentOverride ? ` (${t(`tax.treatment.${r.treatmentOverride}`)})` : ""}</td>
                 <td>{className(r.itemClassId)}</td><td>{className(r.partyClassId)}</td><td>{r.priority}</td>
-                <td><bdi dir="ltr">{r.validFrom}</bdi></td><td><bdi dir="ltr">{r.validTo ?? t("tax.rule.open_ended")}</bdi></td><td>{r.isActive ? t("tax.active") : t("tax.inactive")}</td>
+                <td className="nowrap"><bdi dir="ltr">{r.validFrom}</bdi></td><td className="nowrap"><bdi dir="ltr">{r.validTo ?? t("tax.rule.open_ended")}</bdi></td><td>{r.isActive ? t("tax.active") : t("tax.inactive")}</td>
                 <td>{configure && <button type="button" className="ghost" disabled={runner.busy} onClick={() => toggle(r)}>{r.isActive ? t("tax.deactivate") : t("tax.activate")}</button>}</td>
               </tr>
             ))}

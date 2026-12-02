@@ -118,8 +118,8 @@ export function ImportsPage() {
                         <td>{adapter ? localName(adapter, locale) : b.adapter}</td>
                         <td><Status status={b.status} /></td>
                         <td>{b.rowCount}</td>
-                        <td><bdi dir="ltr">{b.createdAtUtc.slice(0, 10)}</bdi></td>
-                        <td><bdi dir="ltr">{b.expiresAtUtc.slice(0, 10)}</bdi></td>
+                        <td className="nowrap"><bdi dir="ltr">{b.createdAtUtc.slice(0, 10)}</bdi></td>
+                        <td className="nowrap"><bdi dir="ltr">{b.expiresAtUtc.slice(0, 10)}</bdi></td>
                         <td><button type="button" onClick={() => setOpenId(b.id)}>{t("imp.open")}</button></td>
                       </tr>
                     );
@@ -650,7 +650,7 @@ function EventsCard({ id, revision }: { id: string; revision: number }) {
     <Card title={t("imp.events_title")}>
       <div className="table-wrap"><table className="data-table" data-testid="imp-events">
         <thead><tr><th>{t("imp.event.col.event")}</th><th>{t("imp.event.col.when")}</th></tr></thead>
-        <tbody>{events.map((e) => <tr key={e.id}><td><bdi dir="ltr">{e.kind}</bdi></td><td><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td></tr>)}</tbody>
+        <tbody>{events.map((e) => <tr key={e.id}><td className="nowrap"><bdi dir="ltr">{e.kind}</bdi></td><td className="nowrap"><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td></tr>)}</tbody>
       </table></div>
     </Card>
   );

@@ -156,6 +156,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .data-table th, .data-table td { border-block-end: 1px solid var(--color-border); padding: var(--table-pad-y) var(--space-3); text-align: start; vertical-align: middle; }
 .data-table td { line-height: 1.35; }
 .data-table .num { text-align: end; }
+.data-table .row-label { background: transparent; color: var(--color-text); font-size: inherit; font-weight: var(--weight-medium); text-transform: none; letter-spacing: normal; }
 .data-table tbody tr:hover { background: var(--color-surface); }
 .data-table button { min-height: 1.75rem; padding-inline: var(--space-2); }
 .change-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
@@ -504,6 +505,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 
 /* Personal notes (W2-S8): a list beside one editor; logical properties keep it mirrored in RTL. */
 .notes-layout { display: grid; grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+.notes-layout.notes-layout-wide { grid-template-columns: minmax(18rem, 32rem) minmax(0, 1fr); } /* a list column that holds a table (Flow mode drafts) */
 .notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); max-block-size: 60vh; overflow-y: auto; }
 .notes-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; inline-size: 100%; text-align: start; }
 .notes-item[aria-current="true"] { border-color: var(--color-primary); box-shadow: 0 0 0 2px rgb(15 118 110 / 0.2); }
@@ -511,7 +513,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .notes-item-meta { font-size: var(--text-xs); }
 .field textarea { inline-size: 100%; box-sizing: border-box; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-card); color: var(--color-text); font: inherit; resize: vertical; }
 .field textarea:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgb(15 118 110 / 0.2); outline: none; }
-@media (max-width: 48rem) { .notes-layout { grid-template-columns: minmax(0, 1fr); } .notes-list { max-block-size: 30vh; } }
+@media (max-width: 48rem) { .notes-layout, .notes-layout.notes-layout-wide { grid-template-columns: minmax(0, 1fr); } .notes-list { max-block-size: 30vh; } }
 
 /* Walkthroughs (W4-S1): a non-modal step popover, a static highlight ring that never takes pointer events, the Help menu and the optional offer. Logical properties only (mirrors in RTL); nothing animates. */
 .tour-ring { position: fixed; z-index: 60; pointer-events: none; box-sizing: border-box; border: 3px solid var(--color-primary); border-radius: var(--radius-sm); outline: 2px solid var(--color-card); }

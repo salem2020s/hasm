@@ -149,7 +149,7 @@ export function ApprovalPoliciesPage() {
                   <td>{t(`numbering.doc.${p.docType}`)}</td>
                   <td>{t(`pol.source_${p.source}`)}</td>
                   <td>{p.branchId ? localName(branches.find((b) => b.id === p.branchId) ?? { nameAr: null, nameEn: null, code: p.branchId.slice(0, 8) }, locale) : t("pol.all_branches")}</td>
-                  <td><bdi dir="ltr">{p.minAmount}</bdi></td>
+                  <td className="nowrap"><bdi dir="ltr">{p.minAmount}</bdi></td>
                   <td>{p.isStaged ? <span data-testid={`pol-stages-${p.id}`}>{(p.stages ?? []).map((s) => s.required).join(" › ")}</span> : p.requiredApprovals}</td>
                   <td>{[p.journalType && p.journalType !== "any" ? t(`pol.type_${p.journalType}`) : null, p.rateOverride === true ? t("pol.cond_rate_short") : p.rateOverride === false ? t("pol.cond_no_rate_short") : null, p.softClosed === true ? t("pol.cond_soft_short") : p.softClosed === false ? t("pol.cond_no_soft_short") : null, p.closingKind === "closing" || p.closingKind === "opening" ? t(`pol.closing_${p.closingKind}`) : null].filter(Boolean).join(" · ") || "—"}</td>
                   <td>{p.isActive ? t("common.active") : t("common.inactive")}</td>

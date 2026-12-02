@@ -94,7 +94,7 @@ export function FiscalClosingPage() {
     <>
       <div className="table-wrap"><table className="data-table" data-testid={testId}>
         <thead><tr><th>{t("fyc.account")}</th><th>{t("fyc.branch")}</th><th>{t("fyc.cost_center")}</th><th>{t("fyc.debit")}</th><th>{t("fyc.credit")}</th></tr></thead>
-        <tbody>{lines.slice(0, LINE_PREVIEW_LIMIT).map((l, i) => <tr key={i}><td>{accountName(l.accountId)}</td><td>{branchName(l.branchId)}</td><td>{ccName(l.costCenterId)}</td><td><bdi dir="ltr">{l.debit}</bdi></td><td><bdi dir="ltr">{l.credit}</bdi></td></tr>)}</tbody>
+        <tbody>{lines.slice(0, LINE_PREVIEW_LIMIT).map((l, i) => <tr key={i}><td>{accountName(l.accountId)}</td><td>{branchName(l.branchId)}</td><td>{ccName(l.costCenterId)}</td><td className="nowrap"><bdi dir="ltr">{l.debit}</bdi></td><td className="nowrap"><bdi dir="ltr">{l.credit}</bdi></td></tr>)}</tbody>
       </table></div>
       <p className="hint" data-testid={`${testId}-count`}>{lines.length > LINE_PREVIEW_LIMIT ? t("fyc.lines_shown", { shown: String(LINE_PREVIEW_LIMIT), n: String(lines.length) }) : t("fyc.lines_total", { n: String(lines.length) })}</p>
     </>

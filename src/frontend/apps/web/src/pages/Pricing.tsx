@@ -353,7 +353,7 @@ function GroupsTab({ data, configure, reload, onDirty }: TabProps) {
           <tbody>
             {data.pickers.customerGroups.map((g) => (
               <tr key={g.id} data-testid={`pricing-group-${g.code}`}>
-                <td><bdi dir="ltr">{g.code}</bdi></td>
+                <td className="nowrap"><bdi dir="ltr">{g.code}</bdi></td>
                 <td>{editing?.id === g.id ? <input aria-label={t("pricing.name_ar")} value={editing.nameAr} onChange={(e) => setEditing({ ...editing, nameAr: e.target.value })} /> : <bdi dir="auto">{g.nameAr}</bdi>}</td>
                 <td>{editing?.id === g.id ? <input aria-label={t("pricing.name_en")} dir="ltr" value={editing.nameEn} onChange={(e) => setEditing({ ...editing, nameEn: e.target.value })} /> : <bdi dir="ltr">{g.nameEn ?? ""}</bdi>}</td>
                 <td>{g.isActive ? t("pricing.active") : t("pricing.inactive")}</td>
@@ -459,10 +459,10 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
           <tbody>
             {data.lists.priceLists.map((l) => (
               <tr key={l.id} data-testid={`pricing-list-${l.code}`}>
-                <td><bdi dir="ltr">{l.code}</bdi></td><td>{localName(l, locale)}</td><td><bdi dir="ltr">{l.priority}</bdi></td><td><bdi dir="ltr">{l.currency}</bdi></td>
+                <td className="nowrap"><bdi dir="ltr">{l.code}</bdi></td><td>{localName(l, locale)}</td><td><bdi dir="ltr">{l.priority}</bdi></td><td><bdi dir="ltr">{l.currency}</bdi></td>
                 <td><bdi dir="ltr">{customerName(data.pickers, l.customerId, t("pricing.all_customers"))}</bdi></td>
                 <td><bdi dir="ltr">{groupName(data.pickers, l.customerGroupId, t("pricing.all_groups"))}</bdi></td>
-                <td><bdi dir="ltr">{l.validFrom} → {l.validTo ?? t("pricing.open_ended")}</bdi></td>
+                <td className="nowrap"><bdi dir="ltr">{l.validFrom} → {l.validTo ?? t("pricing.open_ended")}</bdi></td>
                 <td>{l.isActive ? t("pricing.active") : t("pricing.inactive")}</td>
                 <td>
                   <button type="button" className="ghost" onClick={() => setSelected(l.id)}>{t("pricing.entries")}</button>
@@ -562,8 +562,8 @@ function DiscountsTab({ data, configure, reload, onDirty }: TabProps) {
           <tbody>
             {data.discounts.discounts.map((d) => (
               <tr key={d.id} data-testid={`pricing-discount-${d.code}`}>
-                <td><bdi dir="ltr">{d.code}</bdi></td><td>{localName(d, locale)}</td><td><bdi dir="ltr">{d.percent}%</bdi></td><td><bdi dir="ltr">{d.minQuantity}</bdi></td><td><bdi dir="ltr">{d.priority}</bdi></td>
-                <td><bdi dir="auto">{scopeText(d)}</bdi></td><td><bdi dir="ltr">{d.validFrom} → {d.validTo ?? t("pricing.open_ended")}</bdi></td><td>{d.isActive ? t("pricing.active") : t("pricing.inactive")}</td>
+                <td className="nowrap"><bdi dir="ltr">{d.code}</bdi></td><td>{localName(d, locale)}</td><td className="nowrap"><bdi dir="ltr">{d.percent}%</bdi></td><td><bdi dir="ltr">{d.minQuantity}</bdi></td><td><bdi dir="ltr">{d.priority}</bdi></td>
+                <td><bdi dir="auto">{scopeText(d)}</bdi></td><td className="nowrap"><bdi dir="ltr">{d.validFrom} → {d.validTo ?? t("pricing.open_ended")}</bdi></td><td>{d.isActive ? t("pricing.active") : t("pricing.inactive")}</td>
                 <td>{configure && <button type="button" className="ghost" disabled={runner.busy} onClick={() => toggle(d)}>{d.isActive ? t("pricing.deactivate") : t("pricing.activate")}</button>}</td>
               </tr>
             ))}
@@ -650,14 +650,14 @@ function QuoteTab({ data, onDirty }: { data: Data; onDirty: (v: boolean) => void
           <h3>{t("pricing.quote.result")}</h3>
           <div className="table-wrap"><table className="data-table">
             <tbody>
-              <tr><th>{t("pricing.quote.list_price")}</th><td><bdi dir="ltr">{r.listUnitPrice}</bdi></td></tr>
-              <tr><th>{t("pricing.quote.discount")}</th><td><bdi dir="ltr">{r.discountPercent}%</bdi></td></tr>
-              <tr><th>{t("pricing.quote.net_unit")}</th><td data-testid="pricing-quote-net"><bdi dir="ltr">{r.netUnitPrice}</bdi></td></tr>
-              <tr><th>{t("pricing.quote.line_net")}</th><td data-testid="pricing-quote-line"><bdi dir="ltr">{r.lineNet}</bdi></td></tr>
-              <tr><th>{t("pricing.quote.margin")}</th><td><bdi dir="ltr">{r.marginPercent === null ? t("pricing.none") : `${r.marginPercent}%`}</bdi> · {t(`pricing.margin_status.${r.margin}`)}{r.requiresApproval ? ` · ${t("pricing.quote.requires_approval")}` : ""}</td></tr>
-              {r.overridden && <tr><th>{t("pricing.quote.overridden")}</th><td><bdi dir="auto">{r.overrideReason}</bdi></td></tr>}
-              <tr><th>{t("pricing.quote.rule")}</th><td><bdi dir="ltr">{r.priceRuleRef}</bdi>{r.discountRuleRef ? <> · <bdi dir="ltr">{r.discountRuleRef}</bdi></> : null}</td></tr>
-              <tr><th>{t("pricing.quote.snapshot")}</th><td><bdi dir="ltr">{quote.version}</bdi> · <bdi dir="ltr" data-testid="pricing-quote-hash">{quote.contentHash.slice(0, 16)}…</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.list_price")}</th><td><bdi dir="ltr">{r.listUnitPrice}</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.discount")}</th><td><bdi dir="ltr">{r.discountPercent}%</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.net_unit")}</th><td data-testid="pricing-quote-net"><bdi dir="ltr">{r.netUnitPrice}</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.line_net")}</th><td data-testid="pricing-quote-line"><bdi dir="ltr">{r.lineNet}</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.margin")}</th><td><bdi dir="ltr">{r.marginPercent === null ? t("pricing.none") : `${r.marginPercent}%`}</bdi> · {t(`pricing.margin_status.${r.margin}`)}{r.requiresApproval ? ` · ${t("pricing.quote.requires_approval")}` : ""}</td></tr>
+              {r.overridden && <tr><th scope="row" className="row-label">{t("pricing.quote.overridden")}</th><td><bdi dir="auto">{r.overrideReason}</bdi></td></tr>}
+              <tr><th scope="row" className="row-label">{t("pricing.quote.rule")}</th><td><bdi dir="ltr">{r.priceRuleRef}</bdi>{r.discountRuleRef ? <> · <bdi dir="ltr">{r.discountRuleRef}</bdi></> : null}</td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.snapshot")}</th><td><bdi dir="ltr">{quote.version}</bdi> · <bdi dir="ltr" data-testid="pricing-quote-hash">{quote.contentHash.slice(0, 16)}…</bdi></td></tr>
             </tbody>
           </table></div>
           <h4>{t("pricing.quote.trace")}</h4>

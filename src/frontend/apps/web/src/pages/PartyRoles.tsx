@@ -141,8 +141,8 @@ function RoleTab({ kind, resp, canSearchParties, accounts, reps, reload, onDirty
           <tbody>
             {resp.items.map((r) => (
               <tr key={r.id} data-testid={`pr-role-${r.partyCode}-${kind}`}>
-                <td><bdi dir="ltr">{r.partyCode}</bdi> — {r.partyName}</td><td>{t(`pr.mode.${r.paymentMode}`)}</td><td><bdi dir="ltr">{r.termDays}</bdi></td>
-                <td><bdi dir="ltr">{r.creditLimit === null ? t("pr.none") : r.creditLimit}</bdi></td><td><bdi dir="ltr">{r.controlAccountCode ?? t("pr.none")}</bdi></td>
+                <td><bdi dir="ltr" className="nowrap">{r.partyCode}</bdi> — {r.partyName}</td><td>{t(`pr.mode.${r.paymentMode}`)}</td><td><bdi dir="ltr">{r.termDays}</bdi></td>
+                <td className="nowrap"><bdi dir="ltr">{r.creditLimit === null ? t("pr.none") : r.creditLimit}</bdi></td><td className="nowrap"><bdi dir="ltr">{r.controlAccountCode ?? t("pr.none")}</bdi></td>
                 {kind === 1 && <td>{repName(r.representativeId)}</td>}
                 <td>{r.isActive ? t("pr.active") : t("pr.inactive")}</td>
                 <td>{configure && <>
@@ -203,7 +203,7 @@ function RepsTab({ resp, reload, onDirty }: { resp: SalesRepresentativesResponse
         <div className="table-wrap"><table className="data-table" data-testid="pr-reps-table">
           <thead><tr><th>{t("pr.code")}</th><th>{t("pr.name_ar")}</th><th>{t("pr.status")}</th><th>{t("pr.actions")}</th></tr></thead>
           <tbody>{resp.items.map((r) => (
-            <tr key={r.id} data-testid={`pr-rep-${r.code}`}><td><bdi dir="ltr">{r.code}</bdi></td><td>{localName(r, locale)}</td><td>{r.isActive ? t("pr.active") : t("pr.inactive")}</td>
+            <tr key={r.id} data-testid={`pr-rep-${r.code}`}><td className="nowrap"><bdi dir="ltr">{r.code}</bdi></td><td>{localName(r, locale)}</td><td>{r.isActive ? t("pr.active") : t("pr.inactive")}</td>
               <td>{configure && <button type="button" className="ghost" disabled={runner.busy} onClick={() => toggle(r)}>{r.isActive ? t("pr.deactivate") : t("pr.activate")}</button>}</td></tr>
           ))}</tbody>
         </table></div>
