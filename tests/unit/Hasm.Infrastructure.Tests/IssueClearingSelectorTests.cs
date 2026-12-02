@@ -241,7 +241,7 @@ public class IssueClearingSelectorTests
 
     // ---------- registries, flag, inertness ----------
     [Fact]
-    public void Codes_reuse_the_single_definitions_and_the_two_new_codes_have_one_definition_each()
+    public void Codes_reuse_the_single_definitions_and_the_new_code_has_one_definition()
     {
         Assert.Equal(Timing, CommercialEffectReasons.CogsRevenueTimingUnproven);
         Assert.Equal(Unknown, CommercialEffectReasons.CogsIssueCounterUnknown);

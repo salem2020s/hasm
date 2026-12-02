@@ -81,7 +81,7 @@ public sealed record ClearingAccountResult(IReadOnlyList<ClearingAccountViolatio
 }
 
 /// <summary>
-/// PURE judges of the issue-clearing design (S4d3-5a, unwired): the obligation-follows-the-issue rule, the KC balance on a final line, the pairing check, the K-class rule and (the legacy-line reader is deliberately NOT part of 5a: slice e). Each returns a stable code (null = fine) or a result; malformed input throws.
+/// PURE judges of the issue-clearing design (S4d3-5a, unwired): the obligation-follows-the-issue rule, the KC balance on a final line, the pairing check and the K-class rule (the legacy-line reader is deliberately NOT part of 5a: slice e). Each returns a stable code (null = fine) or a result; malformed input throws.
 /// This delivers the pure K-class and pairing judges of S4d3-3 (plus the obligation and final-line judges its text names); the effect-time re-reads, the shape-2 guard wiring and every caller stay with later slices.
 /// </summary>
 public static class IssueClearingJudges
