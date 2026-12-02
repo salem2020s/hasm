@@ -45,10 +45,10 @@ Reconciled with PAGINATION-1 (`docs/PAGINATION-ASSESSMENT.md`, PR 410, not yet o
 - **Permission-scoped counts:** totals use the identical scoped WHERE as the page query (journal cost-center/branch authorization), proven by restricted-user leak tests.
 - **Deterministic ordering:** every paged query ends with a unique key; one test per query; sort is an allow-list of columns, a change of sort or filter resets to the first page.
 - **Filtering, searching, sorting:** server-side, literal search (existing `ListPaging` rules), debounced input, state kept in the screen so navigation away and back can restore it.
-- **Financial totals and exports:** report totals, opening/closing balances and reconciliation lines are computed over the **full result**, never the visible page; page subtotals are labelled as page figures if shown. Exports ignore the page and follow filter, sort, chosen columns, export permission and row limits (500,000 XLSX/CSV, 50,000 PDF) unchanged.
+- **Financial totals and exports:** report totals, opening/closing balances and reconciliation lines are computed over the **full result**, never the visible page; page subtotals are labelled as page figures if shown. Exports ignore the page and follow filter, sort, chosen columns, export permission and row limits (500,000 XLSX/CSV, 50,000 PDF; limits taken from docs/PAGINATION-ASSESSMENT.md, NOT independently verified) unchanged.
 - **Page size is a per-user preference** (a new server-registry key, section 12) with an allow-list of sizes. The package prototype uses 10/25/50-style choices and a client-side demo; **[CONFLICT]** main clamps differ (500 `ListPaging`, 5,000 GL, 200 audit and company configuration, hardcoded 200 in LedgerReports): the allow-list and the maximum are an owner item (O-3), and no existing clamp is raised or lowered before that decision.
 - **Direction-aware arrows** (first/previous/next/last mirror in RTL), localized "page x of y" and "rows a-b of n" text (plural-aware), keyboard operable, live-region announcement of the new range; where the server gives no total yet (journal, cash voucher, cash transfer lists), the total is added by the backend slice before the control shows "of n".
-- Known limit: offset paging can shift under concurrent postings; a snapshot token stays an owner item (O-4 of the assessment).
+- Known limit: offset paging can shift under concurrent postings; a snapshot token stays an owner item (item O-4 of docs/PAGINATION-ASSESSMENT.md, not the O-4 below).
 
 ## 8. Professional Calculator redesign [APPROVED direction]
 
@@ -88,7 +88,7 @@ Rules: one setting never silently sets another; selecting a field or opening a d
 
 **Migration of existing keys (state of main):**
 - `workspace.tours` (`{dismissed: string[]}`, ids only, server key `tours`, set that only grows, max 20): preserved as is. A dismissed tour is never re-offered because the schema changed. It is the suppression record for setting 4.
-- `workspace.panels` (`{learning, info}` booleans): preserved. It stays the region-visibility choice. A user whose stored `learning: true` shows an **explicit existing opt-in to Learning Mode**: migration sets setting 1 to ON for that user (explicit value preserved) and leaves 2-4 at their defaults. A missing key means "never chosen": default OFF.
+- `workspace.panels` (`{learning, info}` booleans): preserved. It stays the region-visibility choice. A user whose stored `learning: true` shows an **explicit existing opt-in to Learning Mode**: [PROPOSAL, not approved; part of owner item O-1] migration would set setting 1 to ON for that user (explicit value preserved) and leave 2-4 at their defaults. A missing key means "never chosen": default OFF.
 - New keys, each its own versioned boolean with type validation and explicit migration defaults: `learning.mode`, `learning.guided`, `learning.fieldHelp`, `learning.firstVisit` (names are a proposal; final names are chosen in the preferences slice and recorded in the server registry).
 - **CONFLICT with current main defaults (owner item O-1):** today Learning Mode opens without any setting (the panel is shown whenever the secondary region is visible and `panels.info` is not exclusively chosen), and `TourOffer` is offered to every user for every not-dismissed tour (W4-S1 behavior, owner decision 2026-12-01: optional, "Not now" dismisses, only ids stored). The directive default OFF for new users therefore changes behavior for users who have no stored value. Resolution proposed: new users OFF; existing users with no stored choice are treated as OFF only after the owner confirms O-1; existing explicit values are never changed.
 - Enforcement points (APPROVED): subscription and delivery boundaries. Off or paused means detached event subscriptions, cancelled callbacks, removed highlights, no guide-event construction. Fields-only requires focus events only. A closed, folded or hidden region is inactive. Sign-out removes another user's cached state before a new session mounts (existing store behavior).
@@ -141,7 +141,7 @@ In **journal entries only**: «البيان» replaces «الوصف» for the en
 - O-1: default for existing users who have no stored Learning/TourOffer choice (section 11 conflict), and the final key names.
 - O-2: how "first-visit offer shown" is remembered without progress tracking (reuse `tours` dismissal semantics or a separate ids-only key).
 - O-3: allowed page sizes, default size, and a single maximum versus the existing clamps; whether a snapshot token is wanted.
-- O-4: whether year-end-close captions (`fyc.*`) follow the journal wording.
+- O-5 (was labelled O-4; distinct from the assessment snapshot-token item): whether year-end-close captions (`fyc.*`) follow the journal wording.
 - Package suggestions not yet decided: second journal layout, exact token deltas, quick "Learning preferences" entry in the View menu, example (rent) content choices, procedure list beyond the six in the package.
 
 ## 18. Explicit exclusions [APPROVED]
