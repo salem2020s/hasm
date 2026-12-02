@@ -32,7 +32,7 @@ Rule used: PHASE-UI-1 and `tokens.css` header ("Components must use these variab
 | `app.css:122-125` | Banner text colours `#7f1d1d`, `#065f46`, `#78350f`, `#1e3a8a` | `--color-*-text` per status |
 | `app.css:43,45,54,147,189,204,245,246,259` | `#fff` (on-primary / white tile) repeated | `--color-on-primary`, `--color-white` |
 | `app.css:183` | Auth gradient stop `#d9f3ee` | `--color-mint-strong` |
-| `app.css:93,189,236,244` | `rgb(15 118 110 / .2)` focus tint, shadows and borders as `rgb()` literals (16 occurrences) | `--focus-tint`, `--shadow-*`, `--color-on-dark-border` |
+| `app.css:93,189,236,244` | `rgb(15 118 110 / .2)` focus tint, shadows and borders as `rgb()` literals (15 occurrences) | `--focus-tint`, `--shadow-*`, `--color-on-dark-border` |
 | `app.css:349` | `var(--color-bg, #fff)`: `--color-bg` is not defined in tokens | use `--color-card` |
 | `app.css:475-476` | `var(--color-success, #15803d)` and `var(--color-danger, #b91c1c)` with fallbacks that differ from the tokens (`#047857`) | drop fallback |
 | `visual/visual.css:10,11,27,45-49,60` | Illustration and tone colours `#e9b44c`, `#eef1f8`, `#3f2a00`, `#fff` | tone tokens |
@@ -66,9 +66,9 @@ Rule used: PHASE-UI-1 and `tokens.css` header ("Components must use these variab
 | `app.css:12,20,223,253,255,384,386,392,393,452,461,508,545` | `rem` literals (0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 1.25, 1.5 rem) where `--space-1..5` exist; `--space-*` has no 0.625/0.375/1.25 step, so literals are partly structural |
 | `app.css:20` vs `app.css:250` | `.content` is defined twice with different max-width (60rem, then `--content-max` 72rem) and `margin-inline: auto` is overridden by `margin-inline: 0` at line 250: content hugs the sidebar side and leaves the rest empty at 1920 px (backlog F-001) |
 | `app.css:13,194,246` | Logo heights 32/48/34 px; `app.css:203,256,265,290` icon sizes 18/16/22 px literals; no `--icon-*` tokens |
-| `app.css:408,410,423` | `--region-size` and `--workspace-footer-height` used without a definition in the stylesheets (assumed set from JS; verify) |
+| `app.css:408,410,423` | `--region-size` has fallbacks at the point of use and is set from JS; `--workspace-footer-height` is set by `WorkspaceFrame` (per the comment at `app.css:423`). Both are JS-set, not missing; document them as such, nothing to add |
 | `app.css:369,387,422` | `--color-focus` used but not defined; fallback `currentColor`; two other focus styles exist (`app.css:52` 3 px outline, `:134` 2 px) |
-| `visual.css` and `app.css` | Inline `style=` in 7 places, all for computed tree indentation or progress width: `pages/ChartOfAccounts.tsx:163`, `StatementMapping.tsx:158`, `InventoryGroups.tsx:83`, `InventoryAccounting.tsx:124`, `LedgerReports.tsx:269`, `CostCenters.tsx:134`, `Home.tsx:86` (acceptable for data-driven values, but the indentation is applied to an inline `<bdi dir="ltr">` and does not indent in RTL: backlog F-005) |
+| `visual.css` and `app.css` | Inline `style=` in 7 places, all for computed tree indentation or progress width: `pages/ChartOfAccounts.tsx:163`, `StatementMapping.tsx:158`, `InventoryGroups.tsx:83`, `InventoryAccounting.tsx:124`, `LedgerReports.tsx:269`, `CostCenters.tsx:134`, `Home.tsx:86` (acceptable for data-driven values, but the indentation is applied to an inline `<bdi dir="ltr">`, whose logical start padding stays on the physical left and so does not indent in an end-aligned RTL cell: backlog F-005) |
 | Page width | `.table-wrap` tables overflow inside cards at 1366 px: journal line grid `min-width: 64rem` (`app.css:354`) hides the last columns |
 
 ### 2.5 Icons and mirroring
@@ -76,20 +76,20 @@ Rule used: PHASE-UI-1 and `tokens.css` header ("Components must use these variab
 |---|---|
 | `app.css:97` | Error glyph `⚠` injected by `content:` text, not the SVG icon set |
 | `AppViewMenu.tsx`, `favorites/Favorites.tsx:91`, `infoPanel` header | `▾`, `▸`, `×`, `☆` text glyphs for menu carets, panel collapse and close; the learning panel collapse glyph `▸` is not mirrored in RTL (`ar/1366x768/learning-panel--default.png`) |
-| `app.css:322` | Combobox input reserves `padding-inline-end: 1.6 * control-height` for the arrow, but in RTL the arrow is drawn over the placeholder (`ar/1366x768/journal-new-entry--dialog.png`): arrow placement uses a physical side while padding is logical |
+| `app.css:322,325`, `packages/ui/src/Combobox.tsx:209` | The caret already uses `inset-inline-end` and the input padding is logical, but the input has `dir="auto"`: an empty input (placeholder) or Latin text resolves to LTR, so its padding is on the physical right while the caret sits at the left of the RTL container and is drawn over the Arabic placeholder (`ar/1366x768/journal-new-entry--dialog.png`) |
 
 ### 2.6 Responsive behaviour
 Only one structural breakpoint (48rem). Not covered by captures: 1280x800, narrow, 960x600 (policy requires them for responsive screens). Source shows the shell collapses to a drawer below 48rem and tables scroll inside `.table-wrap`; unverified visually.
 
 ## 3. Proposed consolidation order (small reviewed slices; no wholesale redesign)
 
-1. **Tokens first** (no visual change): add missing tokens (`--color-on-primary`, status text colours, `--color-danger-strong`, focus tint, icon sizes, `--color-focus`, `--region-size` defaults, `--weight-normal`/`--text-small` aliases or fix the two typos) and replace literals in `app.css`/`visual.css`. Add a stylelint-style test that rejects new hex or `rgb()` literals outside `tokens.css`.
+1. **Tokens first** (no visual change): add missing tokens (`--color-on-primary`, status text colours, `--color-danger-strong`, focus tint, icon sizes, `--color-focus`, `--weight-normal`/`--text-small` aliases or fix the two typos; document the JS-set `--region-size` and `--workspace-footer-height`) and replace literals in `app.css`/`visual.css`. Add a stylelint-style test that rejects new hex or `rgb()` literals outside `tokens.css`.
 2. **Layout defect**: remove the duplicate `.content` rule so one max-width and one alignment apply (backlog F-001); decide centred or start-aligned and record it.
 3. **Move shared components to `packages/ui`**: `Banner`, `PageHeader`, `Card`, `Field`, `EmptyState`, `Loading`, then a new shared `ErrorState` (title, cause, retry) and `Button`. Keep import paths via re-exports to keep slices small.
 4. **Dialogs**: one `Dialog` primitive (focus trap, Escape, ids, backdrop) in `packages/ui`; migrate the five local dialogs and `ConfirmDialog` to it.
 5. **Tabs**: migrate `LedgerReports.tsx` and `FinancialStatements.tsx` to the shared `Tabs` (visible selected state, keyboard, mirrored arrows).
 6. **Tables and numbers**: one `DataTable` wrapper (`.table-wrap` + `.data-table`, ltr-value and no-wrap for dates and amounts, sticky header option); fix `Pricing.tsx` class; one `formatAmount(currency)` used by all pages (fraction digits per currency; decimal policy needs an owner answer, not an agent decision).
-7. **Combobox/select RTL arrow** and top-bar item treatment (shared `TopBar` item variants; SVG caret icons instead of text glyphs).
+7. **Combobox/select RTL arrow** (remove the `dir="auto"` direction mismatch: reserve caret space on both sides, or inherit the page direction and isolate only the typed value) and top-bar item treatment (shared `TopBar` item variants; SVG caret icons instead of text glyphs).
 8. **Responsive coverage**: extend `qa:screens` (reviewed change) with 1280x800, narrow and 960x600, then verify the 48rem rules.
 
 Each slice follows `docs/VISUAL-LOCALIZATION-QA.md` section 2 (screenshots in both locales, opened and reviewed). Slices 1 and 2 carry no accounting behaviour; slice 6 touches number display only and needs the owner's decimals decision (see backlog F-008).
