@@ -106,6 +106,13 @@ public class CommercialAccountingEffectTests
         Assert.Equal(F, Map(Doc(1m), [P(10m, 0m, 10m, 10m)], T((10m, 0m), (1m, 0m))).Failure);           // more tax lines than document lines
         Assert.Equal(F, Map(Doc(0m), [P(10m, 0m, 10m, 0m)], T((0m, 0m))).Failure);                       // a zero quantity
         Assert.Equal(F, Map(Doc(), [], T()).Failure);                                                    // no lines
+        // the planner's 10^15 bounds are a stable REFUSAL code, checked before any exactness test (a valid document can reach them)
+        const string R = CommercialAccountingEffectCodes.AmountOutOfRange;
+        Assert.Equal(R, Map(Doc(800m, 800m), [P(1e12m, 0m, 1e12m, 8e14m), P(1e12m, 0m, 1e12m, 8e14m)], T((8e14m, 0m), (8e14m, 0m))).Failure);   // two lines of 8 x 10^14: total 1.6 x 10^15
+        Assert.Null(Map(Doc(1m, 1m), [P(5e14m, 0m, 5e14m, 5e14m), P(5e14m, 0m, 5e14m, 5e14m)], T((5e14m, 0m), (5e14m, 0m))).Failure);          // exactly 10^15 is allowed
+        Assert.Equal(R, Map(Doc(1m), [P(1e15m + 1m, 0m, 1e15m + 1m, 1e15m + 1m)], T((1e15m + 1m, 0m))).Failure);                          // one line above
+        Assert.Equal(R, Map(Doc(1e15m + 1m), [P(0m, 0m, 0m, 0m)], T((0m, 0m))).Failure);                                                  // quantity above
+        Assert.Equal(R, Map(Doc(1m), [P(1m, 0m, 1m, 1m)], T((1m, 1e15m + 1m))).Failure);                                                  // tax above
     }
 
     [Fact]
@@ -188,11 +195,14 @@ public class CommercialAccountingEffectTests
     [Fact]
     public void The_planner_pending_codes_and_the_seam_codes_are_stable_and_distinct_from_the_judge_refusals()
     {
+        Assert.Equal("accounting_amount_out_of_range", CommercialAccountingEffectCodes.AmountOutOfRange);
+        var texts = File.ReadAllText(Backend("..", "frontend", "apps", "web", "src", "messages.commercialaccounting.ts"));
+        Assert.Equal(2, texts.Split("\"ca.error.accounting_amount_out_of_range\"").Length - 1);   // AR and EN
         Assert.Equal("accounting_effect_inconsistent", CommercialAccountingEffectCodes.EffectInconsistent);
         Assert.Equal("accounting_snapshot_not_representable", CommercialAccountingEffectCodes.SnapshotNotRepresentable);
         Assert.Equal("accounting_zero_value_event", CommercialAccountingEffectCodes.ZeroValueEvent);
-        string[] seam = [CommercialAccountingEffectCodes.EffectInconsistent, CommercialAccountingEffectCodes.SnapshotNotRepresentable, CommercialAccountingEffectCodes.ZeroValueEvent];
-        Assert.Equal(3, seam.Distinct().Count());
+        string[] seam = [CommercialAccountingEffectCodes.EffectInconsistent, CommercialAccountingEffectCodes.SnapshotNotRepresentable, CommercialAccountingEffectCodes.ZeroValueEvent, CommercialAccountingEffectCodes.AmountOutOfRange];
+        Assert.Equal(4, seam.Distinct().Count());
         Assert.Empty(seam.Intersect(CommercialEffectReasons.Refusals)); Assert.Empty(seam.Intersect(CommercialEffectReasons.Pendings));
         Assert.Empty(seam.Intersect(CommercialAccountingPendingReasons.All));
         Assert.Equal((AccountingEffectKind.None, false), (AccountingEffectResult.None.Kind, AccountingEffectResult.None.IsRefused));

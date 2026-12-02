@@ -35,6 +35,8 @@ public static class CommercialAccountingEffectCodes
     public const string EffectInconsistent = "accounting_effect_inconsistent";
     /// <summary>PENDING: the sealed amounts of the document cannot be expressed as whole minor units of the base currency, or gross, discount and net are not consistent (the gross and discount are DERIVED from the sealed list price and net, never rounded).</summary>
     public const string SnapshotNotRepresentable = "accounting_snapshot_not_representable";
+    /// <summary>REFUSED (aborts the approval): a line amount, quantity or tax, or the document total, is above 10^15, the bound of the planner. A VALID user document can reach it (lines each within the pricing, quantity and tax limits whose total exceeds 10^15), so it is a stable refusal, never an exception.</summary>
+    public const string AmountOutOfRange = "accounting_amount_out_of_range";
     /// <summary>PENDING: every amount of the event is zero, so the planner returns no lines; no empty journal is created and the document stays pending (how S4b should treat a zero-value document is an open point, plan S4d-4 report).</summary>
     public const string ZeroValueEvent = "accounting_zero_value_event";
 }

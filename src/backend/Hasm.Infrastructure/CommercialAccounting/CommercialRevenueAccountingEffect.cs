@@ -63,7 +63,7 @@ public sealed class CommercialRevenueAccountingEffect : ICommercialAccountingEff
         var minor = await BaseMinorUnitsAsync(work, ct);
         if (minor is not (>= 0 and <= 8)) return AccountingEffectResult.Pending(CommercialAccountingPendingReasons.ConfigurationMissing);
         var mapped = EventLines(document, quote, minor.Value);
-        if (mapped.Lines is null) return AccountingEffectResult.Pending(mapped.Failure!);
+        if (mapped.Lines is null) return mapped.Failure == CommercialAccountingEffectCodes.AmountOutOfRange ? AccountingEffectResult.Refused(mapped.Failure) : AccountingEffectResult.Pending(mapped.Failure!);
 
         // (4) the plan; every planner refusal leaves the document pending, never an abort and never a guess
         // a malformed input (ArgumentException: a total above 10^15, duplicate or empty line keys, a quantity or amount the planner cannot parse) is a programming or data error, NEVER swallowed: it propagates and aborts the whole approval (D-346 "malformed input throws", PR 394 review L-a)
@@ -114,20 +114,25 @@ public sealed class CommercialRevenueAccountingEffect : ICommercialAccountingEff
 
     /// <summary>
     /// The sealed quote as planner lines, or the stable failure. Per document line: net is the sealed line net; with a zero discount percent gross = net and discount = 0 (no derivation); with a discount gross = sealed list unit price x quantity (EXACT) and discount = gross - net. Every amount must be a whole
-    /// number of minor units of the base currency and 0 <= discount <= gross, and the tax snapshot must carry the same net for the line, else <see cref="CommercialAccountingEffectCodes.SnapshotNotRepresentable"/> (nothing is rounded: no rounding rule is invented). The event is the whole document (event quantity = line quantity).
+    /// number of minor units of the base currency and 0 <= discount <= gross, and the tax snapshot must carry the same net for the line, else <see cref="CommercialAccountingEffectCodes.SnapshotNotRepresentable"/> (nothing is rounded: no rounding rule is invented). A quantity, line amount, tax or the document total above 10^15 (the planner's bound; reachable by a valid document) is <see cref="CommercialAccountingEffectCodes.AmountOutOfRange"/>, a REFUSAL. The event is the whole document (event quantity = line quantity).
     /// </summary>
     internal static (IReadOnlyList<RevenueEventLine>? Lines, string? Failure) EventLines(CommercialDocumentView document, SealedAccountingQuote quote, int minorUnits)
     {
         const string Fail = CommercialAccountingEffectCodes.SnapshotNotRepresentable;
+        const decimal Max = 1_000_000_000_000_000m;   // the planner's bound (10^15) on every input and on the document total
         if (document.Lines.Count == 0 || quote.Pricing.Count != document.Lines.Count || quote.Tax.Result.Lines.Count != document.Lines.Count) return (null, Fail);
         bool Whole(decimal v) => v >= 0m && decimal.Round(v, minorUnits, MidpointRounding.AwayFromZero) == v;
         var lines = new List<RevenueEventLine>();
+        decimal total = 0m;
         for (var i = 0; i < document.Lines.Count; i++)
         {
             var p = quote.Pricing[i]; var t = quote.Tax.Result.Lines[i]; var q = document.Lines[i].Quantity;
             var net = p.LineNet;
             var gross = p.DiscountPercent > 0m ? p.ListUnitPrice * q : net;
             var discount = gross - net;
+            if (q > Max || net > Max || gross > Max || t.TaxTotal > Max) return (null, CommercialAccountingEffectCodes.AmountOutOfRange);   // before any exactness check: a stable refusal, not an exception
+            total += gross;
+            if (total > Max) return (null, CommercialAccountingEffectCodes.AmountOutOfRange);
             if (q <= 0m || t.Net != net || !Whole(net) || !Whole(gross) || !Whole(discount) || !Whole(t.TaxTotal) || discount > gross) return (null, Fail);
             lines.Add(new RevenueEventLine((i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), q, gross, discount, net, t.TaxTotal, q, 0m, 0m, 0m));
         }

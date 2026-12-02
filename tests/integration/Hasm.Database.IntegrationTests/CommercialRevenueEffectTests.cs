@@ -229,6 +229,27 @@ public class CommercialRevenueEffectTests : RevenueEffectBase
     public Task A_zero_value_invoice_posts_no_empty_journal_and_stays_pending() => PendingAfterPrice(0m, false, "accounting_effect_missing");
 
     [PostgresFact]
+    public async Task A_valid_document_whose_total_exceeds_the_planner_bound_is_refused_with_a_stable_code_and_everything_rolls_back()
+    {
+        await SetupRevenue(true, InvoiceType);
+        await Stock(Item, W1, 2000m, 20000m);                                                                       // enough stock: the refusal comes from the seam, AFTER the stock issue
+        Ok(await Pricing.UpdateEntryAsync(Admin.Id, Company.Id, Prices[Item].Entry, 1, new PriceEntryInput(Item, null, Unit, 0m, 1000000000000m, null)));
+        await ApproveMapping(Line(InvoiceType));
+        var input = new CommercialDocumentInput(InvoiceType, Branch, Party, "jod", Day, 1, null, "s4d4-bound", [new CommercialLineInput(Item, Unit, 800m, W1, null), new CommercialLineInput(Item, Unit, 800m, W1, null)]);   // 2 x 8 x 10^14 = 1.6 x 10^15
+        var d = Ok(await Docs.CreateAsync(Admin.Id, Company.Id, input));
+        var inv = Ok(await Docs.SubmitAsync(Submitter.Id, Company.Id, d.Id, d.Revision));
+        var before = await Everything2();
+        Refuses(await Approve(inv), "accounting_amount_out_of_range");
+        Assert.Equal(before, await Everything2());
+        var doc = await Reload(inv.Id);
+        Assert.Equal((CommercialStatus.Submitted, inv.Revision, (string?)null), (doc.Status, doc.Revision, doc.OfficialNumber));
+        Assert.Equal((2100m, 0L, 0L), (await OnHand(), await EventCount(), await AccountingJournals()));
+        Assert.Empty(await KeyJournals(inv.Id));
+        Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+        await AssertBusinessAuditSound();
+    }
+
+    [PostgresFact]
     public async Task A_version_approved_before_the_timing_refusal_existed_is_refused_at_effect_time_for_a_separate_invoice_while_its_delivery_stays_pending_and_nothing_is_left_behind()
     {
         await SetupRevenue(true, InvoiceType, DeliveryType);
