@@ -69,7 +69,7 @@ describe("journal history lifecycle text (QA-12 defect 2)", () => {
     await openEntry();
     const list = await screen.findByTestId("jrn-events");
     expect(document.documentElement.dir).toBe("rtl");
-    expect(list).toHaveTextContent("بندان");                       // Arabic dual for 2 lines
+    expect(list).toHaveTextContent("سطران");                       // Arabic dual for 2 lines
     expect(list).toHaveTextContent("معتمد: لا يلزم اعتماد");
     expect(list).not.toHaveTextContent(/2 lines|no approval required/);
     expect(list).toHaveTextContent("approved: because I say so");  // a user-entered rejection comment is never translated
@@ -97,7 +97,7 @@ describe("journalEventDetail", () => {
     const tp = (k: string, n: number, p?: Record<string, string | number>) => t(`${k}.${rules.select(n)}`, { count: n, ...p });
     return { t, tp };
   };
-  it.each([[1, "بند واحد"], [2, "بندان"], [3, "3 بنود"], [11, "11 بنداً"], [100, "100 بند"]])("Arabic plural of %s lines", (n, text) => {
+  it.each([[1, "سطر واحد"], [2, "سطران"], [3, "3 سطور"], [11, "11 سطراً"], [100, "100 سطر"]])("Arabic plural of %s lines", (n, text) => {
     const { t, tp } = mk("ar");
     expect(journalEventDetail("Created", `${n} lines`, t, tp)).toBe(text);
   });
