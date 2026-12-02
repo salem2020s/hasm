@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  currencyDecimals, DEFAULT_FORMAT, expandExponent, formatAmountText, formatCountText, formatMoneyText, formatPercentText, formatQuantityText, formatRateText, formatUnitCostText, MINUS, multiplyDecimalText, sumDecimalText,
+  commercialMinDecimals, currencyDecimals, DEFAULT_FORMAT, formatCommercialMoneyText, resolveCommercialScales, expandExponent, formatAmountText, formatCountText, formatMoneyText, formatPercentText, formatQuantityText, formatRateText, formatUnitCostText, MINUS, multiplyDecimalText, sumDecimalText,
 } from "./format";
 import { stockCost, stockQty } from "./pages/inventoryCommon";
 
@@ -198,7 +198,6 @@ describe("guard: private number formatting is flagged", () => {
     "./pages/MfaPolicy.tsx": [1, "date toLocaleString (date policy)"],
     "./pages/ExchangeRates.tsx": [1, "date toLocaleString (date policy)"],
     "./pages/Stocktakes.tsx": [1, "input parsing (parseCount toFixed precision check), stays"],
-    "./pages/CommercialDocuments.tsx": [1, "pending owner question Q-2a (commercial documents)"],
   };
   const found = Object.entries(sources).map(([file, text]) => [file, count(text, PRIVATE), count(text, LEGACY)] as const);
   const offenders = found.filter(([, n]) => n > 0).map(([file]) => file).sort();
@@ -209,16 +208,16 @@ describe("guard: private number formatting is flagged", () => {
   it("no file outside the central module and the allow-list formats numbers privately", () => {
     expect(offenders.filter((f) => !(f in ALLOW))).toEqual([]);
   });
-  it("the allow-list only shrinks: counts match exactly (a new use inside a listed file fails), no stale entry, never more than 6 files", () => {
+  it("the allow-list only shrinks: counts match exactly (a new use inside a listed file fails), no stale entry, never more than 5 files", () => {
     for (const [file, n] of found) if (file in ALLOW) expect(n, file).toBe(ALLOW[file]![0]);
     expect(Object.keys(ALLOW).filter((f) => !offenders.includes(f))).toEqual([]);
-    expect(Object.keys(ALLOW).length).toBeLessThanOrEqual(6);
+    expect(Object.keys(ALLOW).length).toBeLessThanOrEqual(5);
   });
   it("no file calls the legacy float-based formatMoney/formatNumber (removed)", () => {
     for (const [file, , n] of found) expect(n, file).toBe(0);
   });
   it("the migrated screens (journal, reports, information panel, cash documents, home, taxes, pricing, attachments, previews) are clean", () => {
-    for (const f of ["./pages/Journal.tsx", "./pages/LedgerReports.tsx", "./pages/FinancialStatements.tsx", "./reportComponents.tsx", "./infoPanel/InfoPanel.tsx", "./pages/cashDocs.tsx", "./pages/Home.tsx", "./pages/Taxes.tsx", "./pages/Pricing.tsx", "./pages/AttachmentsPanel.tsx", "./previews/SalesInvoices.tsx", "./previews/Warehouses.tsx"]) expect(offenders).not.toContain(f);
+    for (const f of ["./pages/Journal.tsx", "./pages/LedgerReports.tsx", "./pages/FinancialStatements.tsx", "./reportComponents.tsx", "./infoPanel/InfoPanel.tsx", "./pages/cashDocs.tsx", "./pages/Home.tsx", "./pages/Taxes.tsx", "./pages/Pricing.tsx", "./pages/CommercialDocuments.tsx", "./pages/AttachmentsPanel.tsx", "./previews/SalesInvoices.tsx", "./previews/Warehouses.tsx"]) expect(offenders).not.toContain(f);
   });
 });
 
@@ -246,5 +245,59 @@ describe("exact decimal helpers for stock previews (no float arithmetic)", () =>
     expect(stockCost(1234.5, DEFAULT_FORMAT)).toBe("1,234.50");
     expect(stockCost("12.345600", DEFAULT_FORMAT)).toBe("12.3456");
     expect(stockCost(1234.5, { ...DEFAULT_FORMAT, numeralSystem: "arabic-indic" })).toBe("١,٢٣٤.٥٠");
+  });
+});
+
+describe("commercial document money (owner decision Q-2a, D-352): max(currency minor units, policy scale), display only", () => {
+  const JOD = { code: "JOD", minorUnits: 3 }, USD = { code: "USD", minorUnits: 2 };
+  it("uses the larger of the two: currency 3 vs policy 2, and currency 2 vs policy 4", () => {
+    expect(commercialMinDecimals(JOD, 2)).toBe(3);
+    expect(commercialMinDecimals(USD, 4)).toBe(4);
+    expect(formatCommercialMoneyText("125.5", en, JOD, 2)).toBe("125.500");
+    expect(formatCommercialMoneyText("125.5", en, USD, 4)).toBe("125.5000");
+    expect(formatCommercialMoneyText("1234.5", en, { code: "JPY" }, 0)).toBe("1,234.5");   // JPY 0, policy 0: the significant digit stays
+    expect(formatCommercialMoneyText("100", en, { code: "JPY" }, 3)).toBe("100.000");
+  });
+  it("falls back to the currency alone when the policy scale is unknown, and to the ISO table when the currency has no configured units", () => {
+    expect(commercialMinDecimals(JOD, undefined)).toBe(3);
+    expect(commercialMinDecimals(USD, null)).toBe(2);
+    expect(commercialMinDecimals(USD, 99)).toBe(2);   // an unsafe scale is ignored, never trusted
+    expect(commercialMinDecimals({ code: "KWD" }, 2)).toBe(3);
+    expect(commercialMinDecimals("USD", 1)).toBe(2);
+    expect(commercialMinDecimals(null, undefined)).toBe(2);
+    expect(commercialMinDecimals({ code: "USD", minorUnits: 3 }, 2)).toBe(3);   // the configured units win over the ISO table
+  });
+  it("never rounds and never drops a significant stored digit, whatever the minimum is", () => {
+    expect(formatCommercialMoneyText("12.34567", en, USD, 2)).toBe("12.34567");
+    expect(formatCommercialMoneyText("0.000001", en, JOD, 3)).toBe("0.000001");
+    expect(formatCommercialMoneyText("999999999999999.1234567", en, USD, 2)).toBe("999,999,999,999,999.1234567");
+    expect(formatCommercialMoneyText("23.2000", en, USD, 4)).toBe("23.2000");
+    expect(formatCommercialMoneyText("23.2000", en, USD, 2)).toBe("23.20");   // only trailing zeros beyond the minimum go
+    expect(formatCommercialMoneyText("-1500", en, JOD, 2)).toBe(`${MINUS}1,500.000`);
+    expect(formatCommercialMoneyText("-0.000", en, JOD, 2)).toBe("0.000");
+    expect(formatCommercialMoneyText("x", en, JOD, 2)).toBe("x");
+    expect(formatCommercialMoneyText(null, en, JOD, 2)).toBe("");
+  });
+  it("is exact text for a JS number from the API (shortest decimal text, no float formatting) and follows the numeral preference", () => {
+    expect(formatCommercialMoneyText(23.2, en, JOD, 2)).toBe("23.200");
+    expect(formatCommercialMoneyText(0.1 + 0.2, en, USD, 2)).toBe("0.30000000000000004");   // a value already inexact is shown as received, never silently rounded
+    expect(formatCommercialMoneyText("1234.5", ar, JOD, 4)).toBe("١,٢٣٤.٥٠٠٠");
+  });
+  it("parsing the shown text back at the stored precision gives the stored value", () => {
+    for (const [v, c, p] of [["125.5", JOD, 2], ["7", USD, 4], ["12.34567", USD, 2], ["-0.5", JOD, 0]] as const) {
+      expect(sameValue(parseBack(formatCommercialMoneyText(v, en, c, p)), v)).toBe(true);
+    }
+  });
+  it("takes the SEALED snapshot scale first, per scale, else the current policy, else nothing", () => {
+    expect(resolveCommercialScales({ moneyDecimals: 4 }, { moneyDecimals: 2, taxMoneyDecimals: 3, priceDecimals: 5 })).toEqual({ moneyDecimals: 4, taxMoneyDecimals: 3, priceDecimals: 5 });
+    expect(resolveCommercialScales({ moneyDecimals: 0, taxMoneyDecimals: 1 }, { moneyDecimals: 2, taxMoneyDecimals: 3 })).toEqual({ moneyDecimals: 0, taxMoneyDecimals: 1, priceDecimals: null });
+    expect(resolveCommercialScales(undefined, { moneyDecimals: 2 })).toEqual({ moneyDecimals: 2, taxMoneyDecimals: null, priceDecimals: null });
+    expect(resolveCommercialScales(null, null)).toEqual({ moneyDecimals: null, taxMoneyDecimals: null, priceDecimals: null });
+    expect(resolveCommercialScales({ moneyDecimals: 99 }, { moneyDecimals: 2 }).moneyDecimals).toBe(2);   // an unsafe snapshot value is not used
+    // the snapshot, not the current policy, decides the historical document: sealed 4 vs current 2 on a USD document
+    const sealed = resolveCommercialScales({ moneyDecimals: 4 }, { moneyDecimals: 2 });
+    expect(formatCommercialMoneyText("10", en, USD, sealed.moneyDecimals)).toBe("10.0000");
+    const nowOnly = resolveCommercialScales(undefined, { moneyDecimals: 2 });
+    expect(formatCommercialMoneyText("10", en, USD, nowOnly.moneyDecimals)).toBe("10.00");
   });
 });

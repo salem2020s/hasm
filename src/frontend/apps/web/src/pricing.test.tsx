@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
@@ -216,9 +216,29 @@ describe("pricing administration screen", () => {
     await pickFrom(form, "pricing.unit", /PCS/, "u1");
     await userEvent.click(form.getByRole("button", { name: A("pricing.quote.run") }));
     const line = await screen.findByTestId("pricing-quote-line");
-    expect(line).toHaveTextContent(/^12[,٬]345[.٫]5$/);                                    // grouped, every significant decimal, no padding (Q-2a)
+    expect(line).toHaveTextContent(/^12[,٬]345[.٫]500$/);                                    // grouped; JOD ISO 3 vs snapshot moneyDecimals 2 (Q-2a, D-352)
     const discountRow = within(screen.getByTestId("pricing-quote-result")).getByText(A("pricing.quote.discount")).closest("tr")!;
     expect(discountRow).toHaveTextContent(/12[.٫]5\s?٪|12[.٫]5\s?%/);                     // a percent with its sign
+  });
+
+  it("quote line net: minimum precision = max(configured currency minor units, the quote snapshot moneyDecimals), never rounded (Q-2a, D-352)", async () => {
+    const run = async (moneyDecimals: number, minorUnits: number | null, lineNet: number) => {
+      const q = { ...quote, policy: { ...quote.policy, moneyDecimals }, result: { ...quote.result, lineNet } };
+      const currencies = { ...baseCurrencyOf("JOD"), currencies: [{ code: "JOD", nameEn: "Jordanian dinar", minorUnits, isBase: true, enabled: true, revision: 1 }] };
+      render({ quotePrice: vi.fn().mockResolvedValue(q), getCurrencies: vi.fn().mockResolvedValue(currencies) });
+      await go("#/company/pricing");
+      await userEvent.click(await screen.findByRole("tab", { name: label("pricing.tab.quote") }));
+      const form = within(await screen.findByTestId("pricing-quote-form"));
+      await userEvent.selectOptions(await pickItem(form, "pricing.kind_item"), "i1");
+      await pickFrom(form, "pricing.unit", /PCS/, "u1");
+      await userEvent.click(form.getByRole("button", { name: A("pricing.quote.run") }));
+      return (await screen.findByTestId("pricing-quote-line")).textContent;
+    };
+    expect(await run(4, 2, 17)).toMatch(/^17[.٫]0000$/);        // currency 2 vs snapshot 4
+    cleanup();
+    expect(await run(2, 3, 17)).toMatch(/^17[.٫]000$/);         // currency 3 vs snapshot 2
+    cleanup();
+    expect(await run(2, null, 17.12345)).toMatch(/^17[.٫]12345$/);   // ISO table (JOD 3); digits beyond the precision are all kept
   });
 
   it("tells the user when a helper list could not be loaded instead of silently showing empty choices", async () => {
