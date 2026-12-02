@@ -2,6 +2,7 @@ import type { Account, AccountsResponse } from "@hasm/api-client";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@hasm/api-client";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, renderApp, signedIn } from "./test-utils";
 import { fireEvent } from "@testing-library/react";
@@ -91,6 +92,7 @@ describe("account editor view (F-101)", () => {
     await screen.findByTestId("form-read-only");
     expect(screen.queryByRole("button", { name: A("accounts.save") })).toBeNull();
     expect(screen.getByLabelText(A("accounts.name_ar"))).toHaveAttribute("readonly");
+    expect(screen.getByRole("heading", { level: 1, name: A("accounts.view_account") })).toBeInTheDocument();
   });
 });
 
@@ -110,6 +112,39 @@ describe("one shared name message (F-114)", () => {
     }
     expect(screen.getByRole("group", { name: A("accounts.names") })).toContainElement(msg);
     expect(createAccount).not.toHaveBeenCalled();
+  });
+});
+
+describe("server name_required (F-114)", () => {
+  it("a server name_required error shows exactly one shared name message", async () => {
+    const createAccount = vi.fn().mockRejectedValue(new ApiError(400, "validation_failed", { fields: [{ field: "nameAr", code: "name_required" }, { field: "nameEn", code: "name_required" }] }));
+    render([root], {}, { createAccount });
+    await go("#/company/accounts");
+    await userEvent.click(within(await screen.findByTestId("account-1")).getByRole("button", { name: A("accounts.add_child") }));
+    await screen.findByTestId("account-editor");
+    await userEvent.type(screen.getByLabelText(A("accounts.name_ar")), "س");
+    await userEvent.click(await screen.findByRole("button", { name: A("accounts.save") }));
+    await waitFor(() => expect(createAccount).toHaveBeenCalled());
+    await screen.findByTestId("names-error");
+    expect(screen.getAllByText(A("accounts.name_required"))).toHaveLength(1);
+  });
+});
+
+describe("list scroll restore (L1)", () => {
+  it("Back restores the list scroll position recorded when the editor opened", async () => {
+    const scrollTo = vi.fn();
+    window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
+    Object.defineProperty(window, "scrollY", { value: 420, configurable: true });
+    render([root, cash]);
+    await go("#/company/accounts");
+    await screen.findByTestId("account-1101");
+    await userEvent.click(within(screen.getByTestId("account-1101")).getByRole("button", { name: A("accounts.edit") }));
+    await screen.findByTestId("account-back");
+    scrollTo.mockClear();
+    await userEvent.click(screen.getByTestId("account-back"));
+    await screen.findByTestId("account-1101");
+    expect(scrollTo).toHaveBeenCalledWith(0, 420);
+    Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
   });
 });
 

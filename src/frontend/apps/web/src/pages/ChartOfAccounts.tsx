@@ -243,7 +243,7 @@ export function ChartOfAccountsPage() {
       : parentOfNew ? `${t("accounts.parent")}: ${parentOfNew.code} — ${accountName(parentOfNew, locale)}` : t("accounts.parent_none");
     return (
       <section aria-labelledby="page-title">
-        <PageHeader title={editor.mode === "new" ? t("accounts.form_new") : can.update ? t("accounts.form_edit") : t("accounts.view")} description={description}
+        <PageHeader title={editor.mode === "new" ? t("accounts.form_new") : can.update ? t("accounts.form_edit") : t("accounts.view_account")} description={description}
           actions={<button type="button" data-testid="account-back" onClick={closeEditor}>{t("accounts.back")}</button>} />
         {banners}
         <AccountForm
