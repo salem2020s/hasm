@@ -190,19 +190,16 @@ describe("guard: private number formatting is flagged", () => {
   const sources = import.meta.glob<string>(["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./format.ts"], { query: "?raw", import: "default", eager: true });
   const count = (text: string, re: RegExp) => (text.match(re) ?? []).length;
   const PRIVATE = /\.toLocaleString\(|\.toFixed\(|\.toPrecision\(|Intl\.NumberFormat/g;
-  const LEGACY = /\bformat(?:Money|Number)\(/g;
+  const LEGACY = /\bformat(?:Money|Number)\(/g; // the legacy float-based functions: removed in slice 3, forbidden everywhere
   /** Files that still use a private formatter or a date `toLocaleString`: the EXACT number of occurrences and the slice that migrates them. NEVER add an entry or raise a count; lower it or remove the entry as a file is migrated. */
   const ALLOW: Record<string, [number, string]> = {
     "./numberInput.ts": [1, "input parsing (toFixed precision check), stays"],
     "./pages/Security.tsx": [1, "date toLocaleString (date policy)"],
     "./pages/MfaPolicy.tsx": [1, "date toLocaleString (date policy)"],
     "./pages/ExchangeRates.tsx": [1, "date toLocaleString (date policy)"],
-    "./pages/AttachmentsPanel.tsx": [2, "file size (slice 3)"],
     "./pages/Stocktakes.tsx": [1, "input parsing (parseCount toFixed precision check), stays"],
     "./pages/CommercialDocuments.tsx": [1, "pending owner question Q-2a (commercial documents)"],
   };
-  /** Files that still call the legacy float-based formatMoney/formatNumber (JS numbers): exact call counts, migrated in slice 3. New files must use the string-based policy functions. */
-  const LEGACY_ALLOW: Record<string, number> = { "./pages/Home.tsx": 2, "./pages/cashDocs.tsx": 1, "./previews/SalesInvoices.tsx": 1, "./previews/Warehouses.tsx": 6 };
   const found = Object.entries(sources).map(([file, text]) => [file, count(text, PRIVATE), count(text, LEGACY)] as const);
   const offenders = found.filter(([, n]) => n > 0).map(([file]) => file).sort();
 
@@ -217,12 +214,11 @@ describe("guard: private number formatting is flagged", () => {
     expect(Object.keys(ALLOW).filter((f) => !offenders.includes(f))).toEqual([]);
     expect(Object.keys(ALLOW).length).toBeLessThanOrEqual(8);
   });
-  it("new files do not call the legacy float-based formatMoney/formatNumber; the legacy list only shrinks", () => {
-    for (const [file, , n] of found) expect(n, file).toBe(LEGACY_ALLOW[file] ?? 0);
-    expect(Object.keys(LEGACY_ALLOW).length).toBeLessThanOrEqual(4);
+  it("no file calls the legacy float-based formatMoney/formatNumber (removed)", () => {
+    for (const [file, , n] of found) expect(n, file).toBe(0);
   });
-  it("the migrated screens (journal, trial balance, account statement, information panel) are clean", () => {
-    for (const f of ["./pages/Journal.tsx", "./pages/LedgerReports.tsx", "./pages/FinancialStatements.tsx", "./reportComponents.tsx", "./infoPanel/InfoPanel.tsx"]) expect(offenders).not.toContain(f);
+  it("the migrated screens (journal, reports, information panel, cash documents, home, taxes, pricing, attachments, previews) are clean", () => {
+    for (const f of ["./pages/Journal.tsx", "./pages/LedgerReports.tsx", "./pages/FinancialStatements.tsx", "./reportComponents.tsx", "./infoPanel/InfoPanel.tsx", "./pages/cashDocs.tsx", "./pages/Home.tsx", "./pages/Taxes.tsx", "./pages/Pricing.tsx", "./pages/AttachmentsPanel.tsx", "./previews/SalesInvoices.tsx", "./previews/Warehouses.tsx"]) expect(offenders).not.toContain(f);
   });
 });
 

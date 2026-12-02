@@ -135,7 +135,7 @@ describe("cash vouchers screen: list", () => {
     expect(within(row).getByText(A("cashv.kind.receipt"))).toBeInTheDocument();
     expect(within(row).getByText(/BOX1/)).toBeInTheDocument();
     expect(within(row).getByText("REF-1")).toBeInTheDocument();
-    expect(within(row).getByText(/150\.00 JOD/)).toBeInTheDocument();
+    expect(row).toHaveTextContent("150.000 JOD"); // JOD: 3 minor units from the ISO table (no configured currency in this mock)
     expect(within(row).getByText(A("cashd.status.draft"))).toBeInTheDocument();
     expect(within(screen.getByTestId("cv-v2")).getByText(A("cashd.status.submitted"))).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText(A("cashd.filter_status")), "submitted");
@@ -179,7 +179,7 @@ describe("cash vouchers screen: create", () => {
     await fillNewLine(1, "a1", "٢٥٫٥");
     await userEvent.click(form().getByRole("button", { name: A("cashv.add_line") }));
     await fillNewLine(2, "a2", "4.5");
-    expect(screen.getByTestId("cv-total")).toHaveTextContent(/30\.00 JOD/);
+    expect(screen.getByTestId("cv-total")).toHaveTextContent("30.000 JOD");
     await userEvent.click(form().getByRole("button", { name: A("cashd.save") }));
     await waitFor(() => expect(client.createCashVoucher).toHaveBeenCalledTimes(1));
     const body = (client.createCashVoucher as ReturnType<typeof vi.fn>).mock.calls[0]![0];

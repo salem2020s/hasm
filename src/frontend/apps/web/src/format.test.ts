@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_FORMAT, formatAmountText, formatDate, formatDateOnly, formatDateTime, formatMoney, formatNumber, isoMinorUnits, isZeroAmount } from "./format";
+import { DEFAULT_FORMAT, formatAmountText, formatDate, formatDateOnly, formatDateTime, formatCountText, formatFileSizeText, formatMoneyText, isoMinorUnits, isZeroAmount } from "./format";
 
 const iso = "2026-03-09T21:05:00Z";
 
@@ -26,19 +26,30 @@ describe("formatDateTime", () => {
   });
 });
 
-describe("formatDate / formatNumber / formatMoney", () => {
+describe("formatDate / formatCountText / formatMoneyText", () => {
   it("formats the date part only, in the company zone", () => {
     expect(formatDate("2026-03-09T21:05:00Z", { ...DEFAULT_FORMAT, dateFormat: "dd/MM/yyyy", timeZone: "Asia/Damascus" })).toBe("10/03/2026");
   });
   it("groups numbers and applies numerals without touching separators", () => {
-    expect(formatNumber(47350000, DEFAULT_FORMAT)).toBe("47,350,000");
-    expect(formatNumber(1234.5, DEFAULT_FORMAT, 2)).toBe("1,234.50");
-    expect(formatNumber(1234.5, { numeralSystem: "arabic-indic" }, 2)).toBe("١,٢٣٤.٥٠");
-    expect(formatNumber(NaN, DEFAULT_FORMAT)).toBe("");
+    expect(formatCountText(47350000, DEFAULT_FORMAT)).toBe("47,350,000");
+    expect(formatMoneyText(1234.5, DEFAULT_FORMAT, { minorUnits: 2 })).toBe("1,234.50");
+    expect(formatMoneyText(1234.5, { numeralSystem: "arabic-indic" }, { minorUnits: 2 })).toBe("١,٢٣٤.٥٠");
+    expect(formatCountText(NaN, DEFAULT_FORMAT)).toBe("");
   });
-  it("shows money with minor-unit precision and the ISO code", () => {
-    expect(formatMoney(12450, "SYP", DEFAULT_FORMAT)).toBe("12,450.00 SYP");
-    expect(formatMoney(12450, "JPY", DEFAULT_FORMAT, 0)).toBe("12,450 JPY");
+  it("shows money with minor-unit precision (the code is rendered separately)", () => {
+    expect(formatMoneyText(12450, DEFAULT_FORMAT, "SYP")).toBe("12,450.00");
+    expect(formatMoneyText(12450, DEFAULT_FORMAT, "JPY")).toBe("12,450");
+  });
+  it("formats file sizes with integer arithmetic, grouping and numerals", () => {
+    expect(formatFileSizeText(0, DEFAULT_FORMAT)).toBe("0 B");
+    expect(formatFileSizeText(1023, DEFAULT_FORMAT)).toBe("1,023 B");
+    expect(formatFileSizeText(1024, DEFAULT_FORMAT)).toBe("1.0 KB");
+    expect(formatFileSizeText(1536, DEFAULT_FORMAT)).toBe("1.5 KB");
+    expect(formatFileSizeText(1024 * 1024 - 1, DEFAULT_FORMAT)).toBe("1,024.0 KB");
+    expect(formatFileSizeText(5 * 1024 * 1024, DEFAULT_FORMAT)).toBe("5.0 MB");
+    expect(formatFileSizeText(1500 * 1024 * 1024, { numeralSystem: "arabic-indic" })).toBe("١,٥٠٠.٠ MB");
+    expect(formatFileSizeText(null, DEFAULT_FORMAT)).toBe("");
+    expect(formatFileSizeText(-1, DEFAULT_FORMAT)).toBe("");
   });
 });
 

@@ -5,7 +5,9 @@ import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { localName, useRunner } from "../ledgerCommon";
 import { parseDecimalInput } from "../numberInput";
+import { formatCountText, formatPercentText, type DisplayFormat } from "../format";
 import { useReportUnsaved } from "../unsaved";
+import { useDisplayFormat } from "../useDisplayFormat";
 
 /**
  * Tax configuration (Phase 3.10 slice 3): ONE shared screen for Web and Desktop. Tabs by business meaning: the TAXES with their dated rate versions, the item and party CLASSES, the
@@ -70,14 +72,15 @@ function Notices({ runner, id }: { runner: ReturnType<typeof useRunner>; id: str
   );
 }
 
-function rateText(t: (k: string) => string, tax: Tax, today_: string) {
+function rateText(t: (k: string) => string, tax: Tax, today_: string, f: DisplayFormat) {
   const current = [...tax.rates].filter((r) => r.effectiveFrom <= today_).sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
   if (!current) return t("tax.no_rate");
-  return current.treatment === 1 ? `${current.ratePercent}%` : t(`tax.treatment.${current.treatment}`);
+  return current.treatment === 1 ? formatPercentText(current.ratePercent, f) : t(`tax.treatment.${current.treatment}`);
 }
 
 function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
   const auth = useAuth();
   const runner = useRunner("tax.error.", reload);
   const [form, setForm] = useState({ code: "", nameAr: "", nameEn: "" });
@@ -110,7 +113,7 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
               <tr key={x.id} data-testid={`tax-row-${x.code}`}>
                 <td className="nowrap"><bdi dir="ltr">{x.code}</bdi></td>
                 <td>{localName(x, locale)}</td>
-                <td className="nowrap"><bdi dir="ltr">{rateText(t, x, today())}</bdi></td>
+                <td className="nowrap"><bdi dir="ltr">{rateText(t, x, today(), format)}</bdi></td>
                 <td>{x.isActive ? t("tax.active") : t("tax.inactive")}</td>
                 <td>
                   <button type="button" className="ghost" onClick={() => { setSelected(x.id); setRate({ effectiveFrom: today(), treatment: "1", ratePercent: "" }); }}>{t("tax.rates")}</button>
@@ -137,7 +140,7 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
           {tax.rates.length === 0 ? <p>{t("tax.rates_empty")}</p> : (
             <div className="table-wrap"><table className="data-table" data-testid="tax-rates-table">
               <thead><tr><th>{t("tax.effective_from")}</th><th>{t("tax.treatment")}</th><th>{t("tax.rate_percent")}</th></tr></thead>
-              <tbody>{tax.rates.map((r) => <tr key={r.effectiveFrom}><td className="nowrap"><bdi dir="ltr">{r.effectiveFrom}</bdi></td><td>{t(`tax.treatment.${r.treatment}`)}</td><td className="nowrap"><bdi dir="ltr">{r.ratePercent}</bdi></td></tr>)}</tbody>
+              <tbody>{tax.rates.map((r) => <tr key={r.effectiveFrom}><td className="nowrap"><bdi dir="ltr">{r.effectiveFrom}</bdi></td><td>{t(`tax.treatment.${r.treatment}`)}</td><td className="nowrap"><bdi dir="ltr">{formatPercentText(r.ratePercent, format)}</bdi></td></tr>)}</tbody>
             </table></div>
           )}
           {configure && (
@@ -212,6 +215,7 @@ const ruleInput = (r: TaxRule, over: Partial<TaxRule> = {}) => ({
 
 function RulesTab({ data, configure, reload, onDirty }: TabProps) {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
   const auth = useAuth();
   const runner = useRunner("tax.error.", reload);
   const blankForm = { documentType: "", operation: "", taxId: "", itemClassId: "", partyClassId: "", priority: "10", validFrom: today(), validTo: "", override: "", includes: [] as string[] };
@@ -244,7 +248,7 @@ function RulesTab({ data, configure, reload, onDirty }: TabProps) {
             {data.rules.rules.map((r) => (
               <tr key={r.id} data-testid={`tax-rule-${r.id}`}>
                 <td className="nowrap"><bdi dir="ltr">{r.documentType}</bdi></td><td className="nowrap"><bdi dir="ltr">{r.operation}</bdi></td><td>{taxName(r.taxId)}{r.treatmentOverride ? ` (${t(`tax.treatment.${r.treatmentOverride}`)})` : ""}</td>
-                <td>{className(r.itemClassId)}</td><td>{className(r.partyClassId)}</td><td>{r.priority}</td>
+                <td>{className(r.itemClassId)}</td><td>{className(r.partyClassId)}</td><td><bdi dir="ltr">{formatCountText(r.priority, format)}</bdi></td>
                 <td className="nowrap"><bdi dir="ltr">{r.validFrom}</bdi></td><td className="nowrap"><bdi dir="ltr">{r.validTo ?? t("tax.rule.open_ended")}</bdi></td><td>{r.isActive ? t("tax.active") : t("tax.inactive")}</td>
                 <td>{configure && <button type="button" className="ghost" disabled={runner.busy} onClick={() => toggle(r)}>{r.isActive ? t("tax.deactivate") : t("tax.activate")}</button>}</td>
               </tr>
@@ -287,6 +291,7 @@ function RulesTab({ data, configure, reload, onDirty }: TabProps) {
 
 function PolicyTab({ data, configure, reload, onDirty }: TabProps) {
   const { t } = useI18n();
+  const { format } = useDisplayFormat();
   const auth = useAuth();
   const runner = useRunner("tax.error.", reload);
   const p = data.policy.policy;
@@ -305,7 +310,7 @@ function PolicyTab({ data, configure, reload, onDirty }: TabProps) {
       {!p.configured ? <p data-testid="tax-policy-none">{t("tax.policy.not_configured")}</p> : (
         <div data-testid="tax-policy-current">
           <h3>{t("tax.policy.current")} — {t("tax.policy.version", { n: String(p.version) })}</h3>
-          <p>{t("tax.policy.decimals")}: <bdi dir="ltr">{p.moneyDecimals}</bdi> · {t("tax.policy.mode")}: {t(`tax.policy.mode.${p.mode}`)} · {t("tax.policy.level")}: {t(`tax.policy.level.${p.level}`)}</p>
+          <p>{t("tax.policy.decimals")}: <bdi dir="ltr">{formatCountText(p.moneyDecimals, format)}</bdi> · {t("tax.policy.mode")}: {t(`tax.policy.mode.${p.mode}`)} · {t("tax.policy.level")}: {t(`tax.policy.level.${p.level}`)}</p>
         </div>
       )}
       {configure && (

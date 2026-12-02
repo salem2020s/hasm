@@ -50,18 +50,6 @@ export function formatDate(iso: string, f: DisplayFormat): string {
   return applyNumerals(datePart(zonedParts(d, f.timeZone), f.dateFormat), f);
 }
 
-/** Grouped number with a fixed number of decimals (Latin grouping, then the company numeral preference). */
-export function formatNumber(value: number, f: Pick<DisplayFormat, "numeralSystem">, decimals = 0): string {
-  if (!Number.isFinite(value)) return "";
-  const text = new Intl.NumberFormat("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value);
-  return applyNumerals(text, f);
-}
-
-/** "12,450.00 SYP": amount in major units with the currency's minor-unit precision, then the ISO code. Display only. */
-export function formatMoney(amount: number, currencyCode: string, f: Pick<DisplayFormat, "numeralSystem">, minorUnits = 2): string {
-  return `${formatNumber(amount, f, minorUnits)} ${currencyCode}`;
-}
-
 /** The printed minus sign: a real U+2212 (the same as the PDF export), never a hyphen that looks like a dash or is lost in right-to-left text. */
 export const MINUS = "−";
 
@@ -192,6 +180,19 @@ export function formatCountText(value: DecimalInput, f: Numerals): string {
   const t = decimalString(value);
   if (t === null) return "";
   return formatDecimalText(t, f, { minDecimals: 0, trimZeros: true });
+}
+
+/**
+ * FILE SIZE (count class helper, not monetary): bytes below 1 KB are an exact integer ("512 B"); KB and MB show one decimal (units 1024, as before). The tenth is computed with integer arithmetic
+ * (round half up on whole tenths) and the integer part is grouped, numerals follow the company preference. The unit letters stay Latin. Display only.
+ */
+export function formatFileSizeText(bytes: number | null | undefined, f: Numerals): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "";
+  const n = Math.floor(bytes);
+  if (n < 1024) return `${formatCountText(n, f)} B`;
+  const unit = n < 1024 * 1024 ? 1024 : 1024 * 1024;
+  const tenths = Math.floor((n * 20 + unit) / (2 * unit)); // round(n * 10 / unit), half up, integers only
+  return `${formatDecimalText(`${Math.floor(tenths / 10)}.${tenths % 10}`, f, { minDecimals: 1, trimZeros: false })} ${unit === 1024 ? "KB" : "MB"}`;
 }
 
 /** Splits a plain decimal text into a scaled BigInt and its scale (exact; null for anything that is not a plain decimal). */

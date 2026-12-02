@@ -1,14 +1,14 @@
 import { SalesIcon } from "@hasm/ui";
-import { formatDate, formatMoney } from "../format";
+import { formatDate, formatMoneyText } from "../format";
 import { ModuleHero, ResponsiveTable } from "../visual";
 import { ExportI, FilterI, Pager, PlusI, PreviewBanner, PrintI, PvButton, SampleTag, SearchI, useSample } from "./shared";
 
 type Status = "paid" | "pending" | "cancelled";
-const INVOICES: { no: string; date: string; ar: string; en: string; total: number; status: Status }[] = [
-  { no: "INV-000128", date: "2026-11-11T09:00:00Z", ar: "شركة الأفق للتقنية", en: "Horizon Technology Co.", total: 12450000, status: "paid" },
-  { no: "INV-000127", date: "2026-11-10T09:00:00Z", ar: "مؤسسة الرمال", en: "Al Rimal Est.", total: 8275000, status: "paid" },
-  { no: "INV-000126", date: "2026-11-09T09:00:00Z", ar: "شركة النور التجارية", en: "Al Nour Trading", total: 15900000, status: "pending" },
-  { no: "INV-000125", date: "2026-11-08T09:00:00Z", ar: "مؤسسة الياسمين", en: "Al Yasmin Est.", total: 4320000, status: "cancelled" },
+const INVOICES: { no: string; date: string; ar: string; en: string; total: string; status: Status }[] = [
+  { no: "INV-000128", date: "2026-11-11T09:00:00Z", ar: "شركة الأفق للتقنية", en: "Horizon Technology Co.", total: "12450", status: "paid" },
+  { no: "INV-000127", date: "2026-11-10T09:00:00Z", ar: "مؤسسة الرمال", en: "Al Rimal Est.", total: "8275", status: "paid" },
+  { no: "INV-000126", date: "2026-11-09T09:00:00Z", ar: "شركة النور التجارية", en: "Al Nour Trading", total: "15900", status: "pending" },
+  { no: "INV-000125", date: "2026-11-08T09:00:00Z", ar: "مؤسسة الياسمين", en: "Al Yasmin Est.", total: "4320", status: "cancelled" },
 ];
 
 /** DEVELOPMENT-ONLY design preview of the future Sales Invoices module. Not functional; no posting, no accounting entries, sample content only. */
@@ -52,7 +52,7 @@ export default function SalesInvoicesPreview() {
                 <td><bdi className="ltr-value">{r.no}</bdi></td>
                 <td><span className="ltr-value">{formatDate(r.date, format)}</span></td>
                 <td>{locale === "ar" ? r.ar : r.en}</td>
-                <td className="num"><span className="ltr-value">{formatMoney(r.total / 1000, "SYP", format)}</span></td>
+                <td className="num"><span className="ltr-value">{formatMoneyText(r.total, format, "SYP")}</span> <span className="ltr-value">SYP</span></td>
                 <td><span className={`chip ${cls[r.status]}`}>{text[r.status]}</span></td>
               </tr>
             ))}

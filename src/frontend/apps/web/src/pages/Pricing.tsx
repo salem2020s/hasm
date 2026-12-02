@@ -6,7 +6,9 @@ import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
 import { localName, useRunner } from "../ledgerCommon";
 import { parseDecimalInput, parseSignedDecimalInput } from "../numberInput";
+import { formatCountText, formatMoneyText, formatPercentText, formatQuantityText, formatUnitCostText } from "../format";
 import { useReportUnsaved } from "../unsaved";
+import { useDisplayFormat } from "../useDisplayFormat";
 
 /**
  * Pricing administration (Phase 3.11 slice 2c): ONE shared screen for Web and Desktop. Tabs by business meaning: the company POLICY (scales, margin control and the configurable precedence of price lists and
@@ -243,6 +245,7 @@ function ItemGroupPicker({ id, value, onChange, pickers, error }: { id: string; 
 
 function PolicyTab({ data, configure, reload, onDirty }: TabProps) {
   const { t } = useI18n();
+  const { format } = useDisplayFormat();
   const auth = useAuth();
   const runner = useRunner("pricing.error.", reload);
   const p = data.policy.policy;
@@ -264,7 +267,7 @@ function PolicyTab({ data, configure, reload, onDirty }: TabProps) {
       <p className="hint">{t("pricing.policy.hint")}</p>
       <h3>{p.isDefault ? t("pricing.policy.default") : t("pricing.policy.version", { n: String(p.version) })}</h3>
       <p data-testid="pricing-policy-current">
-        {t("pricing.policy.price_decimals")}: <bdi dir="ltr">{p.priceDecimals}</bdi> · {t("pricing.policy.money_decimals")}: <bdi dir="ltr">{p.moneyDecimals}</bdi> · {t("pricing.policy.min_margin")}: <bdi dir="ltr">{p.minMarginPercent ?? t("pricing.none")}</bdi> ·
+        {t("pricing.policy.price_decimals")}: <bdi dir="ltr">{formatCountText(p.priceDecimals, format)}</bdi> · {t("pricing.policy.money_decimals")}: <bdi dir="ltr">{formatCountText(p.moneyDecimals, format)}</bdi> · {t("pricing.policy.min_margin")}: <bdi dir="ltr">{p.minMarginPercent === null ? t("pricing.none") : formatPercentText(p.minMarginPercent, format)}</bdi> ·
         {" "}{t("pricing.policy.margin_action")}: {t(`pricing.margin_action.${p.marginAction}`)} · {t("pricing.policy.list_precedence")}: {t(`pricing.list_precedence.${p.listPrecedence}`)} · {t("pricing.policy.discount_precedence")}: {t(`pricing.discount_precedence.${p.discountPrecedence}`)}
       </p>
       {configure && (
@@ -405,6 +408,7 @@ function GroupsTab({ data, configure, reload, onDirty }: TabProps) {
 
 function ListsTab({ data, configure, reload, onDirty }: TabProps) {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
   const auth = useAuth();
   const runner = useRunner("pricing.error.", reload);
   const [form, setForm] = useState({ code: "", nameAr: "", nameEn: "", priority: "10", currency: data.pickers.baseCurrency, validFrom: today(), validTo: "", customerId: "", customerGroupId: "" });
@@ -460,7 +464,7 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
           <tbody>
             {data.lists.priceLists.map((l) => (
               <tr key={l.id} data-testid={`pricing-list-${l.code}`}>
-                <td className="nowrap"><bdi dir="ltr">{l.code}</bdi></td><td>{localName(l, locale)}</td><td><bdi dir="ltr">{l.priority}</bdi></td><td><bdi dir="ltr">{l.currency}</bdi></td>
+                <td className="nowrap"><bdi dir="ltr">{l.code}</bdi></td><td>{localName(l, locale)}</td><td><bdi dir="ltr">{formatCountText(l.priority, format)}</bdi></td><td><bdi dir="ltr">{l.currency}</bdi></td>
                 <td><bdi dir="ltr">{customerName(data.pickers, l.customerId, t("pricing.all_customers"))}</bdi></td>
                 <td><bdi dir="ltr">{groupName(data.pickers, l.customerGroupId, t("pricing.all_groups"))}</bdi></td>
                 <td><bdi dir="ltr"><span className="nowrap">{l.validFrom}</span> → <span className="nowrap">{l.validTo ?? t("pricing.open_ended")}</span></bdi></td>
@@ -500,10 +504,10 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
               <tbody>
                 {entries.map((e) => (
                   <tr key={e.id} data-testid={`pricing-entry-${e.id}`}>
-                    <td><bdi dir="auto">{targetName(e)}</bdi></td><td><bdi dir="ltr">{unitName(e.unitId)}</bdi></td><td><bdi dir="ltr">{e.minQuantity}</bdi></td>
+                    <td><bdi dir="auto">{targetName(e)}</bdi></td><td><bdi dir="ltr">{unitName(e.unitId)}</bdi></td><td><bdi dir="ltr">{formatQuantityText(e.minQuantity, format, data.pickers.units.find((u) => u.id === e.unitId)?.decimals)}</bdi></td>
                     <td>{repricing?.id === e.id
                       ? <input aria-label={t("pricing.unit_price")} dir="ltr" inputMode="decimal" value={repricing.price} onChange={(ev) => setRepricing({ id: e.id, price: ev.target.value })} />
-                      : <bdi dir="ltr">{e.unitPrice}</bdi>}</td>
+                      : <bdi dir="ltr">{formatUnitCostText(e.unitPrice, format, data.policy.policy.priceDecimals)}</bdi>}</td>
                     <td>{e.isActive ? t("pricing.active") : t("pricing.inactive")}</td>
                     <td>{configure && (repricing?.id === e.id
                       ? <><button type="button" className="primary" disabled={entryRunner.busy || Number.isNaN(num(repricing.price))} onClick={() => void reprice()}>{t("pricing.save")}</button><button type="button" className="ghost" onClick={() => setRepricing(null)}>{t("pricing.cancel")}</button></>
@@ -536,6 +540,7 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
 
 function DiscountsTab({ data, configure, reload, onDirty }: TabProps) {
   const { t, locale } = useI18n();
+  const { format } = useDisplayFormat();
   const auth = useAuth();
   const runner = useRunner("pricing.error.", reload);
   const [form, setForm] = useState({ code: "", nameAr: "", nameEn: "", priority: "10", validFrom: today(), validTo: "", percent: "", minQuantity: "0", customerId: "", customerGroupId: "", scope: "all", targetId: "" });
@@ -563,7 +568,7 @@ function DiscountsTab({ data, configure, reload, onDirty }: TabProps) {
           <tbody>
             {data.discounts.discounts.map((d) => (
               <tr key={d.id} data-testid={`pricing-discount-${d.code}`}>
-                <td className="nowrap"><bdi dir="ltr">{d.code}</bdi></td><td>{localName(d, locale)}</td><td className="nowrap"><bdi dir="ltr">{d.percent}%</bdi></td><td><bdi dir="ltr">{d.minQuantity}</bdi></td><td><bdi dir="ltr">{d.priority}</bdi></td>
+                <td className="nowrap"><bdi dir="ltr">{d.code}</bdi></td><td>{localName(d, locale)}</td><td className="nowrap"><bdi dir="ltr">{formatPercentText(d.percent, format)}</bdi></td><td><bdi dir="ltr">{formatQuantityText(d.minQuantity, format)}</bdi></td><td><bdi dir="ltr">{formatCountText(d.priority, format)}</bdi></td>
                 <td><bdi dir="auto">{scopeText(d)}</bdi></td><td><bdi dir="ltr"><span className="nowrap">{d.validFrom}</span> → <span className="nowrap">{d.validTo ?? t("pricing.open_ended")}</span></bdi></td><td>{d.isActive ? t("pricing.active") : t("pricing.inactive")}</td>
                 <td>{configure && <button type="button" className="ghost" disabled={runner.busy} onClick={() => toggle(d)}>{d.isActive ? t("pricing.deactivate") : t("pricing.activate")}</button>}</td>
               </tr>
@@ -601,6 +606,7 @@ function DiscountsTab({ data, configure, reload, onDirty }: TabProps) {
 
 function QuoteTab({ data, onDirty }: { data: Data; onDirty: (v: boolean) => void }) {
   const { t } = useI18n();
+  const { format } = useDisplayFormat();
   const auth = useAuth();
   const [form, setForm] = useState({ date: today(), currency: data.pickers.baseCurrency, itemId: "", unitId: "", quantity: "1", customerId: "", unitCost: "", overridePrice: "", overrideDiscount: "", overrideReason: "" });
   const [quote, setQuote] = useState<PricingQuote | null>(null);
@@ -651,14 +657,14 @@ function QuoteTab({ data, onDirty }: { data: Data; onDirty: (v: boolean) => void
           <h3>{t("pricing.quote.result")}</h3>
           <div className="table-wrap"><table className="data-table">
             <tbody>
-              <tr><th scope="row" className="row-label">{t("pricing.quote.list_price")}</th><td><bdi dir="ltr">{r.listUnitPrice}</bdi></td></tr>
-              <tr><th scope="row" className="row-label">{t("pricing.quote.discount")}</th><td><bdi dir="ltr">{r.discountPercent}%</bdi></td></tr>
-              <tr><th scope="row" className="row-label">{t("pricing.quote.net_unit")}</th><td data-testid="pricing-quote-net"><bdi dir="ltr">{r.netUnitPrice}</bdi></td></tr>
-              <tr><th scope="row" className="row-label">{t("pricing.quote.line_net")}</th><td data-testid="pricing-quote-line"><bdi dir="ltr">{r.lineNet}</bdi></td></tr>
-              <tr><th scope="row" className="row-label">{t("pricing.quote.margin")}</th><td><bdi dir="ltr">{r.marginPercent === null ? t("pricing.none") : `${r.marginPercent}%`}</bdi> · {t(`pricing.margin_status.${r.margin}`)}{r.requiresApproval ? ` · ${t("pricing.quote.requires_approval")}` : ""}</td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.list_price")}</th><td><bdi dir="ltr">{formatUnitCostText(r.listUnitPrice, format, quote.policy.priceDecimals)}</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.discount")}</th><td><bdi dir="ltr">{formatPercentText(r.discountPercent, format)}</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.net_unit")}</th><td data-testid="pricing-quote-net"><bdi dir="ltr">{formatUnitCostText(r.netUnitPrice, format, quote.policy.priceDecimals)}</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.line_net")}</th><td data-testid="pricing-quote-line"><bdi dir="ltr">{formatMoneyText(r.lineNet, format, { minorUnits: 0 })}</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.margin")}</th><td><bdi dir="ltr">{r.marginPercent === null ? t("pricing.none") : formatPercentText(r.marginPercent, format)}</bdi> · {t(`pricing.margin_status.${r.margin}`)}{r.requiresApproval ? ` · ${t("pricing.quote.requires_approval")}` : ""}</td></tr>
               {r.overridden && <tr><th scope="row" className="row-label">{t("pricing.quote.overridden")}</th><td><bdi dir="auto">{r.overrideReason}</bdi></td></tr>}
               <tr><th scope="row" className="row-label">{t("pricing.quote.rule")}</th><td><bdi dir="ltr">{r.priceRuleRef}</bdi>{r.discountRuleRef ? <> · <bdi dir="ltr">{r.discountRuleRef}</bdi></> : null}</td></tr>
-              <tr><th scope="row" className="row-label">{t("pricing.quote.snapshot")}</th><td><bdi dir="ltr">{quote.version}</bdi> · <bdi dir="ltr" data-testid="pricing-quote-hash">{quote.contentHash.slice(0, 16)}…</bdi></td></tr>
+              <tr><th scope="row" className="row-label">{t("pricing.quote.snapshot")}</th><td><bdi dir="ltr">{formatCountText(quote.version, format)}</bdi> · <bdi dir="ltr" data-testid="pricing-quote-hash">{quote.contentHash.slice(0, 16)}…</bdi></td></tr>
             </tbody>
           </table></div>
           <h4>{t("pricing.quote.trace")}</h4>
