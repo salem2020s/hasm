@@ -36,7 +36,7 @@ export const jcan = (over: Partial<JournalListResponse["can"]> = {}): JournalLis
 export function journalClient(extra: Record<string, unknown> = {}, opts: { existing?: JournalEntry | null; can?: JournalListResponse["can"] } = {}) {
   const existing = opts.existing ?? null;
   return signedIn({
-    listJournal: vi.fn().mockResolvedValue({ entries: existing ? [existing.entry] : [], can: opts.can ?? jcan() } satisfies JournalListResponse),
+    listJournal: vi.fn().mockResolvedValue({ entries: existing ? [existing.entry] : [], total: (existing ? [existing.entry] : []).length, can: opts.can ?? jcan() } satisfies JournalListResponse),
     getJournalEntry: vi.fn().mockResolvedValue(existing ?? savedEntry(1)),
     listAccounts: vi.fn().mockResolvedValue({ accounts: ACCOUNTS, settings: null, templates: [], usageChecksImplemented: true, can: {} }),
     getCurrencies: vi.fn().mockResolvedValue({ currencies: [{ code: "JOD", nameEn: "Dinar", minorUnits: 3, isBase: true, enabled: true, revision: 1 }], baseCurrency: "JOD", baseCurrencySelected: true, baseCurrencyLock: { locked: false, checksImplemented: true, unimplementedDomains: [] } }),

@@ -1,5 +1,5 @@
 import { ApiError, type LocalParty, type LocalPartyInput, type LocalPartySummary, type PartyCapabilities, type PartyKind, type PartyReconciliation, type SharedIdentityInput } from "@hasm/api-client";
-import { Pagination, Tabs, useI18n, usePagination, type TabItem } from "@hasm/ui";
+import { Pagination, Tabs, useI18n, usePagination, useLatestRequest, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
@@ -55,6 +55,7 @@ export function PartiesPage() {
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
   const pager = usePagination([search]);
+  const begin = useLatestRequest();
   const [loadError, setLoadError] = useState<string | null>(null);
   /** A failed reference load (capabilities, warehouses, types...) is kept apart from the list's error: a later successful list load must not hide it, and a late reference success must not hide a list failure. */
   const [refError, setRefError] = useState<string | null>(null);
@@ -70,9 +71,10 @@ export function PartiesPage() {
   }, [auth.api, auth.handleError]);
   useEffect(() => { void loadCaps(); }, [loadCaps]);
   const load = useCallback(async () => {
-    try { const p = await auth.api.listParties({ search: search.trim() || undefined, offset: pager.offset, limit: pager.limit }); setRows(p.parties); setTotal(p.total); setRegistryDown(!!p.registryUnavailable); setLoadError(null); }
-    catch (e) { if (!auth.handleError(e)) setLoadError(errRef.current(e)); }
-  }, [auth.api, auth.handleError, search, pager.offset, pager.limit]);
+    const live = begin();
+    try { const p = await auth.api.listParties({ search: search.trim() || undefined, offset: pager.offset, limit: pager.limit }); if (!live()) return; setRows(p.parties); setTotal(p.total); setRegistryDown(!!p.registryUnavailable); setLoadError(null); }
+    catch (e) { if (!live()) return; if (!auth.handleError(e)) setLoadError(errRef.current(e)); }
+  }, [auth.api, auth.handleError, begin, search, pager.offset, pager.limit]);
   useEffect(() => { const h = setTimeout(() => void load(), 250); return () => clearTimeout(h); }, [load]);
 
   const shownError = loadError ?? refError;

@@ -89,7 +89,7 @@ describe("F-018 one row action", () => {
   it("the journal's Open renders as the shared outlined row button", async () => {
     const header = { id: "j1", number: "JV-1", type: "normal", status: "posted", entryDate: "2026-03-10", description: "Rent", baseCurrency: "JOD", baseTotal: "100.0000", branchId: null, isReversal: false, reversesId: null, reversedById: null, adjustsId: null, revision: 1 };
     renderApp(signedIn({
-      listJournal: vi.fn().mockResolvedValue({ entries: [header], can: { create: true, approve: false, post: false, reverse: false, rateOverride: false, postInSoftClosed: false } }),
+      listJournal: vi.fn().mockResolvedValue({ entries: [header], total: ([header]).length, can: { create: true, approve: false, post: false, reverse: false, rateOverride: false, postInSoftClosed: false } }),
       listAccounts: vi.fn().mockResolvedValue({ accounts: [], settings: null, templates: [], usageChecksImplemented: true, can: {} }),
       getCurrencies: vi.fn().mockResolvedValue({ currencies: [{ code: "JOD", nameEn: "Dinar", minorUnits: 3, isBase: true, enabled: true, revision: 1 }], baseCurrency: "JOD", baseCurrencySelected: true, baseCurrencyLocked: false, can: {} }),
       listBranches: vi.fn().mockResolvedValue({ branches: [], limit: null, everCreated: null, can: {} }), listAllocatableCostCenters: vi.fn().mockResolvedValue({ costCenters: [] }),

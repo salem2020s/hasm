@@ -38,7 +38,7 @@ const go = async (hash = "#/accounting/cash-transfers") => {
 
 function setup(list: CashTransfer[] = [transfer()], extra: Record<string, unknown> = {}, permissions: string[] = [...ALL_PERMISSIONS, ...ALL]) {
   const client = signedIn({
-    listCashTransfers: vi.fn().mockResolvedValue({ transfers: list }),
+    listCashTransfers: vi.fn().mockResolvedValue({ transfers: list, total: list.length }),
     getCashTransfer: vi.fn().mockResolvedValue(transfer({ revision: 5, reference: "SERVER" })),
     listCashAccounts: vi.fn().mockResolvedValue({ accounts: ACCOUNTS, branches: [BR1, BR2], can: { create: [], update: [], activate: [], revealNumber: [] } }),
     createCashTransfer: vi.fn().mockImplementation(async () => transfer({ id: "new-1", revision: 1, events: [] })),

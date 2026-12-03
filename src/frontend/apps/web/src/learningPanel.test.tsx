@@ -109,7 +109,7 @@ describe("Learning panel (W3-S2)", () => {
 
   it("keeps typed input on a page with content while the panel opens, switches language and closes", async () => {
     const client = signedIn({
-      listJournal: vi.fn().mockResolvedValue({ entries: [], can: { create: true, approve: true, post: true, reverse: true, rateOverride: false, postInSoftClosed: false } }),
+      listJournal: vi.fn().mockResolvedValue({ entries: [], total: ([]).length, can: { create: true, approve: true, post: true, reverse: true, rateOverride: false, postInSoftClosed: false } }),
       listAccounts: vi.fn().mockResolvedValue({ accounts: [], settings: null, templates: [], usageChecksImplemented: true, can: {} }),
       listBranches: vi.fn().mockResolvedValue({ branches: [{ id: "b1", code: "MAIN", nameAr: "الرئيسي", nameEn: "Main", isActive: true, isMain: true }], limit: null, everCreated: null, can: { create: false, activate: false, designate: false, update: [] } }),
       listAllocatableCostCenters: vi.fn().mockResolvedValue({ costCenters: [] }),

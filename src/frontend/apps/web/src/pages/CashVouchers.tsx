@@ -1,8 +1,8 @@
 import { ApiError, type Account, type CashDocStatus, type CashVoucher, type CashVoucherInput, type CashVoucherKind, type PartyRole } from "@hasm/api-client";
-import { Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { Pagination, Tabs, useI18n, usePagination, useLatestRequest, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
@@ -17,7 +17,6 @@ import { cashAccountName } from "./CashAccounts";
  * States: draft, submitted, cancelled ONLY. There is no approval, number, journal entry or balance here (D-214 keeps cash posting closed) and none is offered. A submitted voucher can only be cancelled, with a reason.
  */
 type Editor = { mode: "new" } | { mode: "open"; voucher: CashVoucher };
-const PAGE = 100;
 const MAX_LINES = 499;
 const P = "company.cashvouchers";
 
@@ -41,30 +40,29 @@ export function CashVouchersPage() {
   const labels = useCashLabels(lookups);
   const [items, setItems] = useState<CashVoucher[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(false);
+  const [total, setTotal] = useState(0);
   const [status, setStatus] = useState<"all" | CashDocStatus>("all");
   const [kind, setKind] = useState<"all" | CashVoucherKind>("all");
   const [account, setAccount] = useState("all");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const begin = useLatestRequest();
+  const pager = usePagination([status, kind, account]);
   const query = useMemo(() => ({ status: status === "all" ? undefined : status, kind: kind === "all" ? undefined : kind, cashAccountId: account === "all" ? undefined : account }), [status, kind, account]);
   const load = useCallback(async () => {
+    const live = begin();
     try {
-      const r = await auth.api.listCashVouchers({ ...query, limit: PAGE });
-      setItems(r.vouchers); setHasMore(r.vouchers.length >= PAGE); setLoadError(null);
+      const r = await auth.api.listCashVouchers({ ...query, offset: pager.offset, limit: pager.limit });
+      const total = requireTotal(r.total);
+      if (!live()) return;
+      setItems(r.vouchers); setTotal(total); setLoadError(null);
     } catch (e) {
+      if (!live()) return;
       if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "cashd.error."));
     }
-  }, [auth.api, auth.handleError, query]);
+  }, [auth.api, auth.handleError, begin, query, pager.offset, pager.limit]);
   useEffect(() => { void load(); }, [load]);
-
-  async function more() {
-    try {
-      const r = await auth.api.listCashVouchers({ ...query, limit: PAGE, offset: items?.length ?? 0 });
-      setItems((cur) => [...(cur ?? []), ...r.vouchers.filter((v) => !(cur ?? []).some((c) => c.id === v.id))]); setHasMore(r.vouchers.length >= PAGE);
-    } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "cashd.error.")); }
-  }
 
   const retry = useLoadRetry(load, !!items && !loadError);
   if (loadError && !items) return <ErrorState title={t("cashv.title")} message={loadError} {...retry} />;
@@ -74,7 +72,7 @@ export function CashVouchersPage() {
   const canNew = auth.canAny(`${P}.create`);
 
   function openEditor(next: Editor) { guard(() => { setNotice(null); setEditor(next); }); }
-  function changed(v: CashVoucher) { setItems((cur) => (cur ?? []).some((c) => c.id === v.id) ? (cur ?? []).map((c) => (c.id === v.id ? v : c)) : [v, ...(cur ?? [])]); }
+  function changed(v: CashVoucher) { if ((items ?? []).some((c) => c.id === v.id)) setItems((cur) => (cur ?? []).map((c) => (c.id === v.id ? v : c))); else void load(); }
 
   return (
     <section aria-labelledby="page-title">
@@ -140,7 +138,7 @@ export function CashVouchersPage() {
             </tbody>
           </table>
         </div>
-        {hasMore && <div className="actions"><button type="button" onClick={() => void more()}>{t("cashd.reload_more")}</button></div>}
+        <Pagination pager={pager} total={total} />
       </Card>
 
       {editor && (

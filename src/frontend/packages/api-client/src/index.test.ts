@@ -526,6 +526,22 @@ describe("ledger endpoints (Phase 3.2B)", () => {
     expect(call(fetchMock, 2).url).toBe("https://x/api/v1/company/reports/general-ledger?accountId=a%201&from=2026-01-01&to=2026-12-31&costCenterId=c1&limit=200&offset=200");
   });
 
+  it("sends the journal paging window (offset and limit) and cash list paging, and reads the server total", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => json({ entries: [], vouchers: [], transfers: [], total: 120, offset: 50, limit: 50, can: {} }));
+    const client = createApiClient("https://x", fetchMock as unknown as typeof fetch);
+    const j = await client.listJournal({ status: "posted", offset: 50, limit: 50 });
+    await client.listJournal({ limit: 200 });
+    const v = await client.listCashVouchers({ offset: 100, limit: 25 });
+    await client.listCashTransfers({ offset: 0, limit: 200 });
+    expect(j.total).toBe(120);
+    expect(v.total).toBe(120);
+    const urls = fetchMock.mock.calls.map((c) => String(c[0]));
+    expect(urls[0]).toBe("https://x/api/v1/company/journal?status=posted&offset=50&limit=50");
+    expect(urls[1]).toBe("https://x/api/v1/company/journal?limit=200");
+    expect(urls[2]).toBe("https://x/api/v1/company/cash-vouchers?offset=100&limit=25");
+    expect(urls[3]).toBe("https://x/api/v1/company/cash-transfers?offset=0&limit=200");
+  });
+
   it("downloads a CSV as a blob over the same transport rules and reports a failure with the server code", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(new Response("a,b", { headers: { "Content-Type": "text/csv" } })).mockResolvedValueOnce(json({ error: "forbidden" }, { status: 403 }));
     const client = createApiClient("https://x", fetchMock as unknown as typeof fetch);
