@@ -1,0 +1,29 @@
+HASM design lab · 2026-12-03
+Linux · Chromium 156.0.8078.79 · device scale factor 1 · Node 24.22.3
+Original archive SHA-256 verified before extraction. No production writes.
+
+Repository QA on a copy of c6328011968b19f32b4a307c7b7bff81cf13aa2c
+54 passed, 146 mock-backed screenshot states. All 146 reviewed at contact-sheet scale, selected journal, accounts and commercial examples inspected in more detail. These images supplement the separate main-based comparison at fd97876721a557155098e41975e18946dea44bf4.
+
+Verified owner archive, original tests run on an isolated duplicate
+qa/verify.py passed 126 journal combinations and generated 38 screenshots.
+qa/check_assistant.py passed in English and Arabic.
+qa/check_lessons.py passed eight lesson contexts, examples, disclosures, walkthrough and statement link.
+qa/check_preferences.py passed all 16 combinations, restart, cross-tab opt-out, user isolation, subscription lifecycle and draft identity.
+qa/check_placement.py passed at all three target sizes in both languages, including combined and resized states.
+70 supplied Revision 3 screenshots reviewed at contact-sheet scale.
+
+Enhancement checks
+check.py: 24 list/editor comparisons. Both languages, before/after, closed/combined tools, three viewports.
+interaction.py: bank draft, mirrored arrows, inactive error, direct focus, retained identity, cross-tab guide, resize, no implicit cash-account writes and explicit full-record mock save passed twice.
+fields_tabs.py: 20 field probes, six overflow comparisons. Extended labels stress the existing shared Tabs. Original-style wrapping took 84px; the fitted scrolling row took 40px EN and 42px AR.
+pagination.py: 12 original/enhanced pager cases. Next page, filter resetting page, sort and page size passed. Refined Clear restored search focus.
+density.py: six language/density cases. In each language the input heights were 38/38/44 px, row heights 37/45/53 px, and full visible rows 8/6/5. Collapsing and reopening retained filter values; explicit Clear reset them.
+Native Tauri, physical touch devices, human task timings, screen-reader announcements and real-backend permission or concurrency tests remain release acceptance work.
+
+Final reconciliation on a345d666c49e57691c14f7bb48c7a9b36cee6b62
+The new production source was exported read-only into a separate directory. Since that directory has no .git metadata, the upstream QA reporter printed "commit unknown". The inspected export came from git archive FETCH_HEAD after resolving FETCH_HEAD to the SHA above.
+Command: QA_CHROMIUM_PATH=/usr/bin/chromium npm run qa:screens -- e2e-qa/journalEditor.spec.ts e2e-qa/pagination.spec.ts e2e-qa/journalGuide.spec.ts
+66 passed; 186 screenshots. This is the current-head mock-backed QA layer.
+current_head.py recorded 24 current/further-refined geometry rows across both locales, three workspaces and two tool states. The field content survived each layout switch; sticky Save was already visible on current main.
+commercial.py passed four current/refined, English/Arabic cases. Gross remains −1,432.0200 USD on the Lines view in the refined version. The six-place line net remains −1,234,567.123456.
