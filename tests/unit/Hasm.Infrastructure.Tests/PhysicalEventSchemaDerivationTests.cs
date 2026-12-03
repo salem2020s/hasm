@@ -122,8 +122,8 @@ public class PhysicalEventSchemaDerivationTests
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")).ToList();
         Assert.Contains(sources, f => Rel(f) == effect);                                                              // the exemptions name files that exist
         Assert.Contains(sources, f => Rel(f) == model);
-        Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == reader))));
-        Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == recordReader))));   // the record reader is read-only as well          // the reader exemption is read-only: no INSERT, UPDATE, DELETE, MERGE or TRUNCATE in the file
+        Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == reader))));          // the reader exemption is read-only: no INSERT, UPDATE, DELETE, MERGE or TRUNCATE in the file
+        Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == recordReader))));   // the record reader is read-only as well: no INSERT, UPDATE, DELETE, MERGE or TRUNCATE in the file
         Assert.All(allowed, a => Assert.Contains(sources, f => Rel(f) == a));
         var offenders = sources.Where(f => !allowed.Contains(Rel(f)))
             .Where(f => File.ReadAllText(f).Contains("DocumentPhysicalEvent", StringComparison.Ordinal) || File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal))
