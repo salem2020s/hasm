@@ -1,6 +1,6 @@
 import { LEARNING_PREFERENCES, useI18n } from "@hasm/ui";
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
-import { useAuth } from "../auth";
+import { useReadOnlyAuth } from "../readOnlyAuth";
 import { useLearningSettings } from "./settings";
 
 const FOCUSABLE = "button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex='-1'])";
@@ -12,7 +12,7 @@ const FOCUSABLE = "button:not([disabled]), input:not([disabled]), [href], [tabin
  */
 export function UserPreferencesDialog() {
   const { t } = useI18n();
-  const auth = useAuth();
+  const auth = useReadOnlyAuth();
   const { settings, set, preferencesOpen, closePreferences } = useLearningSettings();
   const root = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
