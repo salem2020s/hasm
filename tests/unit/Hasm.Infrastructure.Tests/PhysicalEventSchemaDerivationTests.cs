@@ -117,13 +117,15 @@ public class PhysicalEventSchemaDerivationTests
         const string reader = "Hasm.Infrastructure/Commercial/PhysicalEventReader.cs";
         const string model = "Hasm.Infrastructure/Commercial/CommercialDocumentModel.cs";
         const string recordReader = "Hasm.Infrastructure/CommercialAccounting/IssueLineRecordReader.cs";   // S4d3-5e: the READ-ONLY reader of the per-issued-line record reads the outbound event lines of a document (a second reader, same rule)
-        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.PhysicalEvent.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", effect, reader, recordReader };   // the generated dictionary, the grant list, the ONE writer (3.13-S3c; S3d reuses it) and the READ-ONLY reader of the link service (3.13-S3d, review M1 of PR 271; asserted below to contain no write statement)
+        const string pendingReader = "Hasm.Infrastructure/CommercialAccounting/CommercialAccountingPending.cs";   // S4d3-4: the READ-ONLY derived S4b query reads the outbound event of a document to find its recorded reclass_required lines (a third reader, same rule)
+        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.PhysicalEvent.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", effect, reader, recordReader, pendingReader };   // the generated dictionary, the grant list, the ONE writer (3.13-S3c; S3d reuses it) and the READ-ONLY reader of the link service (3.13-S3d, review M1 of PR 271; asserted below to contain no write statement)
         var sources = Directory.EnumerateFiles(backend, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")).ToList();
         Assert.Contains(sources, f => Rel(f) == effect);                                                              // the exemptions name files that exist
         Assert.Contains(sources, f => Rel(f) == model);
         Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == reader))));          // the reader exemption is read-only: no INSERT, UPDATE, DELETE, MERGE or TRUNCATE in the file
         Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == recordReader))));   // the record reader is read-only as well: no INSERT, UPDATE, DELETE, MERGE or TRUNCATE in the file
+        Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == pendingReader))));   // the derived pending query is read-only as well
         Assert.All(allowed, a => Assert.Contains(sources, f => Rel(f) == a));
         var offenders = sources.Where(f => !allowed.Contains(Rel(f)))
             .Where(f => File.ReadAllText(f).Contains("DocumentPhysicalEvent", StringComparison.Ordinal) || File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal))
