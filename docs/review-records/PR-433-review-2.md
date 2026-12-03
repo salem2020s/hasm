@@ -1,0 +1,14 @@
+# Independent review record (delta confirmation)
+
+* **Pull request:** #433 (docs/session-watchdog-setup)
+* **Head SHA reviewed (full 40 characters):** 57ccece65d8c4c53fba554dedceb96f3bcc9f0ff
+* **Reviewer context:** same separate subagent as review 1 (Claude Opus 5.5, Anthropic model family), not the author's context; DELTA confirmation requested by the lead after fixes. It adds to, and does not replace, the full-diff review 1 (whose full diff covered everything except this delta).
+* **Scope read:** `git diff 51a6c601108b9b9f78b58a4b5080305e0f8b2ab5 57ccece6` (docs/SESSION-WATCHDOG-SETUP.md and docs/SESSION-WATCHDOG-PROMPT.md); scripts/session/session-lock.sh lines 1-30 (lock branch and remote handling).
+* **Checks run (commands and results):** the code block of SESSION-WATCHDOG-SETUP.md section 2 extracted with awk and diffed against SESSION-WATCHDOG-PROMPT.md from line 5: IDENTICAL. `grep 'push access'` on the setup doc: line 11 (configuration table) still says push access. session-lock.sh: `BR=${HASM_LOCK_BRANCH:-feature/session-coordination}`, state read with `git ls-remote`/`git fetch` from `origin`.
+* **Findings:** 0 High, 1 Medium, 2 Low. M1 RESOLVED (prompt texts byte-identical). M2 RESOLVED ("If there is no clone or the fetch fails"). M3 PARTLY RESOLVED, see new Medium N1. L2 RESOLVED (PR 432 dependency stated). L3 RESOLVED (`fire_trigger`, `get_session` NOT VERIFIED in Limits). L4/L5: clock handled by "compute every age in UTC"; double-firing noise still unstated (Low, accepted).
+  * Medium N1 (section 4 step 3 band test): as written it is not executable without reading the real lock. The prompt hard-codes `git fetch origin feature/session-coordination` and `session-lock.sh status`, which reads the branch from `origin` (GitHub) unless `HASM_LOCK_BRANCH` is set; a "throw-away lock branch" in a scratch clone is never read unless the clone's `origin` points to a local bare repository (or the branch is pushed to the public repository, which should not happen). The 21:00-21:45 silence case also needs a controlled clock (e.g. run inside the window or with a faked time). Fix: state the mechanism (scratch clone with `origin` = a local bare repo holding a test LOCK.json, or `HASM_LOCK_BRANCH` against such a remote), the prompt variant used for the test, and how the time is set; never push a test lock branch to GitHub.
+  * Low N2: the configuration table (section 1, Repository row) still says "with push access ... keep identical", contradicting section 5 "read access only (no push access)".
+  * Low N3: section 5 states the minimum cron interval is NOT VERIFIED twice (redundant sentence).
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** nothing was run on the platform; the band test itself was not executed by the reviewer.
+* **Verdict:** request changes
