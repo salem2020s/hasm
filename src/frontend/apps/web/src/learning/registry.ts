@@ -31,6 +31,9 @@ export function pageIdForRoute(path: string): PageId | undefined {
 /** The pages that have a bundled walkthrough (a static list, so the Help menu can be offered without loading any tour content; content.test.ts keeps it equal to the real tours). */
 export const TOUR_PAGE_IDS: readonly PageId[] = ["accounting.journal", "company.chart-of-accounts"];
 
+/** The pages that have field-level help content (static, so the panel never loads the help bundle for a page without it; `content.test.ts` keeps it equal to `fieldHelp.ts`). */
+export const FIELD_HELP_PAGE_IDS: readonly PageId[] = ["accounting.journal"];
+
 /** Feature map: implemented flag, first release, editions and the pages exposing the feature. */
 export const FEATURES: readonly FeatureDef[] = [
   { id: "journal-entries", implemented: true, minVersion: "1.0.0", editions: ["trial", "commercial"], pageIds: ["accounting.journal"] },

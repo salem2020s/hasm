@@ -1,5 +1,6 @@
 import { LEARNING_PREFERENCES, PREFERENCE_KEYS, isPreferenceSync, usePreferenceStore, usePreferenceVersion, type LearningSettingName, type PreferenceStore } from "@hasm/ui";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { assistantBus } from "./assistant/events";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 /**
  * The four independent per-user learning choices (UI slice 6a, D-368): Contextual Learning Mode, Interactive guided assistance, Field-level help and First-visit walkthrough suggestions.
@@ -71,8 +72,14 @@ export function LearningSettingsProvider({ children }: { children: ReactNode }) 
     const entry = LEARNING_PREFERENCES.find((e) => e[0] === name);
     if (!entry) return;
     try { store?.set(entry[1], value); } catch { /* best effort: the choice still applies in this session */ }
+    if (name === "guided" && !value) assistantBus.clear();   // switching Interactive guided assistance off ends every guided procedure, paused ones too
     setSettings((cur) => (cur[name] === value ? cur : { ...cur, [name]: value }));   // exactly this one choice changes
   }, [store]);
+  // Switching guided assistance off in ANY way (the user, or a preference sync from the server) ends every guided procedure, paused ones too.
+  const wasGuided = useRef(settings.guided);
+  useEffect(() => { if (wasGuided.current && !settings.guided) assistantBus.clear(); wasGuided.current = settings.guided; }, [settings.guided]);
+  // The provider lives as long as the shell: sign-out and a company switch replace the shell, and every guided procedure of the old session ends with it.
+  useEffect(() => () => { assistantBus.clear(); }, []);
   const openPreferences = useCallback(() => setOpen(true), []);
   const closePreferences = useCallback(() => setOpen(false), []);
   const value = useMemo<Api>(() => ({ settings, set, preferencesOpen, openPreferences, closePreferences }), [settings, set, preferencesOpen, openPreferences, closePreferences]);

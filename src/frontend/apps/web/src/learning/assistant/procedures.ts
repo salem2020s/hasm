@@ -1,4 +1,5 @@
+import { journalProcedure } from "./journalProcedure";
 import type { ProcedureDef } from "./procedure";
 
-/** The registered procedures. Empty in slice 7a-1 (engine only); the journal pilot adds the first one in slice 7b, defined against stable ids of `learning/tours/targets.ts`. */
-export const PROCEDURES: readonly ProcedureDef[] = [];
+/** The registered procedures. One procedure family so far: the journal pilot (UI slice 7b). Further modules adopt the same engine one at a time (roadmap slice 8). */
+export const PROCEDURES: readonly ProcedureDef[] = [journalProcedure];

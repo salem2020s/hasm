@@ -7,3 +7,10 @@ export const TOUR_TARGETS = [
   "account.new", "account.code", "account.name-ar", "account.name-en", "account.parent", "account.type", "account.nature", "account.group", "account.currency-policy", "account.save",
 ] as const;
 export type TourTargetId = (typeof TOUR_TARGETS)[number];
+
+/**
+ * Anchors carried by a `data-tour` attribute that only the guided procedures (UI slice 7b) point at: no walkthrough step uses them, so they are NOT part of `TOUR_TARGETS` (a test keeps every tour target in use).
+ * Same attribute, same lookup (`learning/assistant/highlight.ts`); `journalAssist.test.tsx` checks that the journal screen carries each one.
+ */
+export const ASSIST_TARGETS = ["journal.line-account", "journal.line-debit", "journal.line-credit", "journal.difference"] as const;
+export type AssistTargetId = (typeof ASSIST_TARGETS)[number];
