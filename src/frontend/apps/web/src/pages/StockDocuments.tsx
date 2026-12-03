@@ -3,12 +3,12 @@ import {
 } from "@hasm/api-client";
 import { multiplyDecimalText, sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
-import { CollapsibleFilters, ColumnChooser, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem } from "@hasm/ui";
+import { CollapsibleFilters, ColumnChooser, DataTable, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { isolatedRange } from "../reportComponents";
-import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
+import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { blankToNull, invName, stockCost, stockQty } from "./inventoryCommon";
 import { NegativeExceptionPanel } from "./NegativeExceptionPanel";
@@ -78,7 +78,8 @@ export function StockDocumentsPage() {
         search: search.trim() || undefined, offset: pager.offset, limit: pager.limit,
       });
       if (!live()) return;
-      setDocs(page.documents); setTotal(page.total); setLoadError(null);
+      const count = requireTotal(page.total); // fail closed: no exact server total, no "x of y" and no paging
+      setDocs(page.documents); setTotal(count); setLoadError(null);
     } catch (e) { if (!live()) return; if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "stock.error.")); }
   }, [auth.api, auth.handleError, begin, type, status, warehouse, from, to, search, pager.offset, pager.limit]);
   useEffect(() => { const h = setTimeout(() => void loadDocs(), 250); return () => clearTimeout(h); }, [loadDocs]);
@@ -123,23 +124,20 @@ export function StockDocumentsPage() {
           <Field id="sd-to" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => { setTo(e.target.value); }} dir="ltr" />}</Field>
         </CollapsibleFilters>
         <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(DOC_COLUMN_LABEL[k] ?? k)} testId="stockdocs-columns" /></div>
-        <div className="table-wrap">
-          <table className="data-table">
-            <caption className="visually-hidden">{t("stock.list")}</caption>
-            <thead><tr><th scope="col">{t("stock.number")}</th><th scope="col">{t("stock.type")}</th><th scope="col">{t("stock.date")}</th>{cols.isVisible("warehouse") && <th scope="col">{t("stock.warehouse")}</th>}{cols.isVisible("reference") && <th scope="col">{t("stock.reference")}</th>}{cols.isVisible("lines") && <th scope="col">{t("stock.lines_count")}</th>}<th scope="col">{t("stock.status")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
-            <tbody>
-              {docs.length === 0 && <tr><td colSpan={cols.visibleKeys.length + 1}>{total === 0 && !search && !type && !status && !warehouse && !from && !to ? t("stock.none") : t("stock.none_filtered")}</td></tr>}
-              {docs.map((d) => (
-                <tr key={d.id} data-testid={`doc-${d.id}`}>
-                  <td><bdi dir="ltr">{d.number ?? t("stock.unnumbered")}</bdi></td><td>{t(`stock.type.${d.docType}`)}</td><td><bdi dir="ltr">{d.documentDate}</bdi></td>{cols.isVisible("warehouse") && <td><bdi>{where(d)}</bdi></td>}
-                  {cols.isVisible("reference") && <td><bdi>{d.reference ?? ""}</bdi></td>}{cols.isVisible("lines") && <td className="num">{d.lineCount}</td>}
-                  <td><span className={`chip ${d.status === 3 ? "chip-ok" : d.status >= 4 ? "chip-off" : ""}`}>{t(`stock.status.${d.status}`)}</span></td>
-                  <td><RowAction onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("inv.view")}</RowAction></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable label={t("stock.list")} testId="stockdocs-table" density="compact" isEmpty={docs.length === 0} empty={total === 0 && !search && !type && !status && !warehouse && !from && !to ? t("stock.none") : t("stock.none_filtered")} columns={[
+          { key: "number", header: t("stock.number") }, { key: "type", header: t("stock.type") }, { key: "date", header: t("stock.date") },
+          ...(cols.isVisible("warehouse") ? [{ key: "warehouse", header: t("stock.warehouse") }] : []), ...(cols.isVisible("reference") ? [{ key: "reference", header: t("stock.reference") }] : []),
+          ...(cols.isVisible("lines") ? [{ key: "lines", header: t("stock.lines_count"), numeric: true }] : []), { key: "status", header: t("stock.status") }, { key: "actions", header: <span className="visually-hidden">{t("inv.actions")}</span> },
+        ]}>
+          {docs.map((d) => (
+            <tr key={d.id} data-testid={`doc-${d.id}`}>
+              <td className="nowrap"><bdi dir="ltr">{d.number ?? t("stock.unnumbered")}</bdi></td><td className="nowrap">{t(`stock.type.${d.docType}`)}</td><td className="nowrap"><bdi dir="ltr">{d.documentDate}</bdi></td>{cols.isVisible("warehouse") && <td><bdi>{where(d)}</bdi></td>}
+              {cols.isVisible("reference") && <td className="nowrap"><bdi>{d.reference ?? ""}</bdi></td>}{cols.isVisible("lines") && <td className="num">{d.lineCount}</td>}
+              <td><span className={`chip ${d.status === 3 ? "chip-ok" : d.status >= 4 ? "chip-off" : ""}`}>{t(`stock.status.${d.status}`)}</span></td>
+              <td><RowAction onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("inv.view")}</RowAction></td>
+            </tr>
+          ))}
+        </DataTable>
         <Pagination pager={pager} total={total} />
       </Card>
     </section>
