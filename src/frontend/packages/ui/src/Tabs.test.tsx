@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { I18nProvider, Tabs, type TabItem } from "./index";
+import { I18nProvider, Tabs, useI18n, type TabItem } from "./index";
 
 const catalog = {
   ar: { "tabs.unsaved": "تغييرات غير محفوظة", "tabs.has_errors": "يحتوي على أخطاء" },
@@ -402,6 +402,25 @@ describe("Tabs strip hardening (R4-6): 300 px fixture", () => {
     tab("B").getBoundingClientRect = () => rect(150, 330); // a longer label (or the dirty marker) pushes the tab past the end
     view.rerender(ui(true, "B with a longer label"));
     expect(strip.scrollLeft).toBe(330 - 272);
+  });
+
+  it("flipping the language direction re-reveals the selected tab (no label change, no resize event)", async () => {
+    metrics(600, 300);
+    localStorage.setItem("hasm.locale", "en");
+    function Flip() {
+      const { setLocale } = useI18n();
+      return <><button type="button" onClick={() => setLocale("ar")}>flip</button><Tabs label="X" value="b" tabs={[{ id: "a", label: "A", content: "a" }, { id: "b", label: "B", content: "b" }, { id: "c", label: "C", content: "c" }]} /></>;
+    }
+    render(<I18nProvider catalog={catalog}><Flip /></I18nProvider>);
+    const strip = screen.getByRole("tablist");
+    strip.getBoundingClientRect = () => rect(0, 300);
+    tab("B").getBoundingClientRect = () => rect(150, 230); // inside the unfaded zone: nothing moved on mount
+    strip.scrollLeft = 0;
+    expect(strip.scrollLeft).toBe(0);
+    tab("B").getBoundingClientRect = () => rect(5, 85); // after the flip the browser lays the strip out mirrored: B sits in the start fade zone
+    await userEvent.click(screen.getByRole("button", { name: "flip" }));
+    expect(document.documentElement.dir).toBe("rtl");
+    expect(strip.scrollLeft).toBe(-23);
   });
 
   it("a text-size change (a tab resizes) re-reveals the selected tab", async () => {

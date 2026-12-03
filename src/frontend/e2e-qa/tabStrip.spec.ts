@@ -66,6 +66,9 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const count = await tabs.count();
       expect(count).toBeGreaterThan(2);
       await page.addStyleTag({ content: ".tabs-root:has(> .tabs-strip) { max-width: 300px; }" });
+      await tabs.first().click();
+      const field = page.locator(".tab-panel:not([hidden]) textarea, .tab-panel:not([hidden]) input:not([readonly]):not([disabled])").first();
+      await field.fill("r46-typed");
       expect(await list.evaluate((el) => el.scrollWidth > el.clientWidth), "fixture really overflows").toBe(true);
       await tabs.first().focus();
       await page.keyboard.press("End");
@@ -93,6 +96,11 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await check("after shrinking to 220");
       await expect(last).toHaveAttribute("aria-selected", "true");
       expect(await list.locator('[role=tab][tabindex="0"]').count()).toBe(1);
+      await tabs.first().click();
+      await expect(field).toHaveValue("r46-typed"); // typed input survives tab switches and the resize
+      await tabs.first().focus();
+      await page.keyboard.press("End");
+      await expect(last).toBeFocused();
       expect(writes, "tab switches and resizes send nothing").toEqual([]);
       const fy = await page.evaluate(() => { const a = document.querySelector(".tab.is-active")!; const l = document.querySelector(".tabs")!; return a.getBoundingClientRect().bottom <= l.getBoundingClientRect().bottom + 1 && a.getBoundingClientRect().top >= l.getBoundingClientRect().top - 1; });
       expect(fy, "focus ring box lies inside the strip vertically").toBe(true);

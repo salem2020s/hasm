@@ -79,18 +79,16 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
     if (r.left < l.left + pad) list.scrollLeft -= l.left + pad - r.left;
     else if (r.right > l.right - pad) list.scrollLeft += r.right - (l.right - pad);
   }, []);
-  const revealRef = useRef(reveal);
-  revealRef.current = reveal;
   const geometryKey = tabs.map((x) => `${x.id}\u0001${x.label}\u0001${x.invalid ? 1 : 0}${x.dirty ? 1 : 0}`).join("\u0000");
   useEffect(() => { reveal(); }, [active, direction, geometryKey, reveal]);
   useEffect(() => {
     const el = listRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => { revealRef.current(); });
+    const ro = new ResizeObserver(reveal);
     ro.observe(el);
     Array.from(el.children).forEach((c) => ro.observe(c));
     return () => ro.disconnect();
-  }, [tabKey]);
+  }, [tabKey, reveal]);
 
   const select = (id: string, focus: boolean) => {
     // Keyboard moves focus NOW, in the key event: every tab button is always mounted, and a button with tabindex -1 is focusable by script.

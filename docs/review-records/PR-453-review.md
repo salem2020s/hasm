@@ -24,3 +24,11 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** hosted GitHub Actions on 796ab436 (GraphQL `gh pr checks` is unavailable from this session; the lead must verify with `verify-head.js`); Tauri desktop build/compile check (not run by this reviewer; the change is in the shared component and CSS only, with no platform adapter); screenshots at 1920x1080 were produced but not opened; manual browser zoom or OS text-size change in a real browser (covered only by the jsdom RO-fire unit test).
 * **Verdict:** request changes
+
+## Author response (to the review of 796ab436)
+
+* **M-1 fixed.** New unit test "flipping the language direction re-reveals the selected tab" flips en to ar through `setLocale` with no label change and no resize event and asserts the reveal (`scrollLeft` -23). Mutation: removing `direction` from the reveal effect dependencies now fails exactly that test (1 failed, 32 passed); restored afterwards. The e2e now types "r46-typed" into the first panel's field before End and the resize and asserts the value afterwards, in both locales at all three sizes.
+* **L-1, L-2 fixed (D-386 wording):** second observer named as such; the known limit now covers label/badge changes; `line-height` mentioned.
+* **L-3 fixed:** `revealRef` removed (the observer takes `reveal` directly); the app.css comment now states the R4-6 wrap exception.
+* **L-4 recorded** in D-386 and the tracker: `tabStrip.spec.ts` runs only through `qa:screens`; CI enforces the unit tests. No workflow was changed.
+* Re-run after the fixes: web `npm test` 132/2246, 3/108, 19/329 passed; `npm run typecheck` (with e2e) clean; build OK; `check-qa` OK; tabStrip e2e 12 passed. The whole smoke suite was not re-run (no change to anything it covers beyond the earlier 227-pass run); hosted CI and Tauri check remain NOT VERIFIED.
