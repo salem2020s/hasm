@@ -43,13 +43,30 @@ export function problemCode(messageKey: string): string {
 
 const SAFE_CODE = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 
-/** The assistant event a failed save answers with: a 412 is a revision conflict, another 4xx (except an expired session) a rejection with the SERVER code; anything else (network, 5xx) is no validation fact. */
+/** Field codes whose meaning depends on the field ("required" of the date, of the branch, of a line's account): the event code is then `<field>.<code>` with the line index removed (`lines.accountId.required`). */
+const FIELD_DEPENDENT = new Set(["required", "out_of_range", "too_many", "too_many_decimals"]);
+const SAFE_FIELD = /^[A-Za-z][A-Za-z0-9.]{0,63}$/;
+export function fieldFailureCode(field: string, code: string): string | null {
+  if (!SAFE_CODE.test(code)) return null;
+  if (!FIELD_DEPENDENT.has(code)) return code;
+  const f = field.replace(/\[\d+\]/g, "");
+  return SAFE_FIELD.test(f) ? `${f}.${code}` : null;
+}
+
+/**
+ * The assistant event a failed save answers with. The real API answers a refused draft save as HTTP 400 `validation_failed` and puts the specific problem in `fields[]` (`{field, code}`): the FIRST
+ * field code is the event code (a stable code, never the value). Other 4xx keep the top-level code (403 `rate_override_forbidden`, 409 `entry_not_draft`); a 412 is a revision conflict; a 401, a 5xx
+ * or a network error is no validation fact. The codes the status-transition triggers raise (`entry_needs_two_lines`, `base_currency_mismatch`, `cost_center_required`, ...) arrive only on submit,
+ * approve or post, which this procedure does not cover.
+ */
 export function failureBody(e: unknown): JournalEventBody | null {
   if (!(e instanceof ApiError) || e.status === 401) return null;
-  const code = SAFE_CODE.test(e.code) ? e.code : "unknown";
-  if (e.status === 412) return { type: "revisionConflict", code };
-  if (e.status >= 400 && e.status < 500) return { type: "validationRejected", target: "journal.save-draft", code };
-  return null;
+  const top = SAFE_CODE.test(e.code) ? e.code : "unknown";
+  if (e.status === 412) return { type: "revisionConflict", code: top };
+  if (e.status < 400 || e.status >= 500) return null;
+  let code = top;
+  if (top === "validation_failed") for (const f of e.details.fields ?? []) { const c = fieldFailureCode(f.field, f.code); if (c) { code = c; break; } }
+  return { type: "validationRejected", target: "journal.save-draft", code };
 }
 
 export interface JournalAssistInput {

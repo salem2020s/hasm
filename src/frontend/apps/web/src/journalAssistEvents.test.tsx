@@ -75,8 +75,8 @@ describe("the journal form publishes typed facts after its own validation", () =
     expect(JSON.stringify(seen)).not.toContain("1.2.3");
   });
 
-  it("a rejected save publishes the SERVER error code (never a success) and the screen shows its usual message", async () => {
-    const client = journalClient({ createJournalEntry: vi.fn().mockRejectedValue(apiError(422, "account_not_postable")) });
+  it("a rejected save publishes the field code the REAL 400 validation_failed body carries (never a success) and the screen shows its usual message", async () => {
+    const client = journalClient({ createJournalEntry: vi.fn().mockRejectedValue(apiError(400, "validation_failed", { fields: [{ field: "lines[0].accountId", code: "account_not_postable" }] })) });
     mountApp(client);
     await openNew();
     await pickAccount(0, "Rent"); await typeAmount("debit", 0, "10");
@@ -87,7 +87,8 @@ describe("the journal form publishes typed facts after its own validation", () =
     const rej = seen.find((e) => e.type === "validationRejected")!;
     expect(rej).toMatchObject({ target: "journal.save-draft", code: "account_not_postable" });
     expect(seen.some((e) => e.type === "draftSaveSucceeded")).toBe(false);
-    expect(await screen.findByTestId("jrn-error")).toHaveTextContent(A("jrn.error.account_not_postable"));   // the operational message is untouched
+    expect(await screen.findByTestId("jrn-error")).toHaveTextContent(A("jrn.error.validation_failed"));   // the operational message is untouched
+    expect(screen.getByText(/lines\[0\]\.accountId/)).toBeInTheDocument();                  // and so is the form's own field message
   });
 
   it("a revision conflict (412) on an existing draft publishes revisionConflict with the document's revision", async () => {
@@ -137,7 +138,7 @@ describe("the journal form publishes typed facts after its own validation", () =
 
 /** The same user flow under every combination of the four choices must send the byte-identical payload and show the same validation text; with guided assistance on the guide is STARTED and running. */
 describe("identical behaviour with assistance on or off (all 16 combinations)", () => {
-  let baseline: { payload: string; problem: string; validations: string } | undefined;
+  let baseline: { payload: string; problem: string } | undefined;
   it.each(COMBOS.map((c) => [label(c), c] as const))("%s", async (_l, combo) => {
     const client = journalClient();
     mountApp(client, combo);
@@ -160,7 +161,7 @@ describe("identical behaviour with assistance on or off (all 16 combinations)", 
     await waitFor(() => expect(client.createJournalEntry).toHaveBeenCalledTimes(1));
     const payload = JSON.stringify((client.createJournalEntry as ReturnType<typeof vi.fn>).mock.calls[0]);
     // the save is refused client-side with an incomplete form: same text again after a fresh entry with a bad amount
-    const now = { payload, problem, validations: "" };
+    const now = { payload, problem };
     if (!baseline) baseline = now;
     expect(now.payload).toBe(baseline.payload);                                          // byte-identical request payload
     expect(now.problem).toBe(baseline.problem);                                          // same validation message

@@ -121,7 +121,7 @@ describe("verified completion from the real form's events", () => {
   });
 
   it("a rejected save never advances: the step stays, the explanation is shown IN ADDITION to the form's own message", async () => {
-    const create = vi.fn().mockRejectedValueOnce(apiError(422, "account_not_postable")).mockResolvedValue(savedEntry(1));
+    const create = vi.fn().mockRejectedValueOnce(apiError(400, "validation_failed", { fields: [{ field: "lines[0].accountId", code: "account_not_postable" }] })).mockResolvedValue(savedEntry(1));
     const client = await begin(journalClient({ createJournalEntry: create }));
     await doDate(); await doDescription(); await doAccount(); await doAmount(); await doBalance();
     await clickSave(true);
@@ -129,7 +129,7 @@ describe("verified completion from the real form's events", () => {
     expect(explain).toHaveAttribute("data-code", "account_not_postable");
     expect(explain).toHaveTextContent("Amounts are recorded only on active, postable accounts");
     expect(explain).toHaveTextContent("How to correct it:");
-    expect(await screen.findByTestId("jrn-error")).toHaveTextContent(E("jrn.error.account_not_postable"));   // the operational message is untouched
+    expect(await screen.findByTestId("jrn-error")).toHaveTextContent(E("jrn.error.validation_failed"));   // the operational message is untouched
     expect(step()).toBe("save");
     expect(screen.getByTestId("guide-live")).not.toHaveTextContent("All steps were verified");
     await clickSave(true);                                                              // the user corrects and saves again
@@ -138,7 +138,7 @@ describe("verified completion from the real form's events", () => {
   });
 
   it("an unknown error code gets no explanation (the form's message stands alone) and the step stays", async () => {
-    await begin(journalClient({ createJournalEntry: vi.fn().mockRejectedValue(apiError(422, "some_future_code")) }));
+    await begin(journalClient({ createJournalEntry: vi.fn().mockRejectedValue(apiError(400, "validation_failed", { fields: [{ field: "lines[0].somethingNew", code: "some_future_code" }] })) }));
     await doDate(); await doDescription(); await doAccount(); await doAmount(); await doBalance();
     await clickSave(true);
     await waitFor(() => expect(screen.getByTestId("jrn-error")).toBeInTheDocument());

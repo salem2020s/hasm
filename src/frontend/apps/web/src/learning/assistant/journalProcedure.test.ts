@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { catalog } from "../../messages";
-import { problemCode } from "../../journalAssist";
+import { failureBody, problemCode } from "../../journalAssist";
+import { apiError } from "../../test-utils";
 import { ASSISTANCE, FEATURES, GLOSSARY, resolveTerms } from "../index";
 import { FIELD_HELP, FIELD_HELP_VERSION } from "../fieldHelp";
 import { FIELD_HELP_PAGE_IDS } from "../registry";
@@ -97,9 +98,51 @@ describe("known validation explanations", () => {
     for (const k of ["jrn.problem_account", "jrn.problem_side", "jrn.problem_amount", "amt.err.empty", "amt.err.negative", "amt.err.grouping", "amt.err.precision", "amt.err.too_large", "amt.err.invalid"]) expect(JOURNAL_EXPLANATIONS[problemCode(k)], k).toBeDefined();
     for (const c of CLIENT) expect(JOURNAL_EXPLANATIONS[c], c).toBeDefined();
   });
-  it("every server code explained is a code the journal screen already has an operational message for (the explanation is in ADDITION to it)", () => {
-    expect(SERVER.length).toBeGreaterThanOrEqual(10);
-    for (const c of SERVER) { expect(catalog.ar[`jrn.error.${c}`], `ar ${c}`).toBeTruthy(); expect(catalog.en[`jrn.error.${c}`], `en ${c}`).toBeTruthy(); }
+  // The REAL shapes of a refused draft save (JournalService.PrepareHeaderAsync / ComputeLinesAsync): HTTP 400 `validation_failed` with `fields: [{ field: "lines[0].accountId", code }]`; a few top-level 403/409 codes.
+  const real = (field: string, code: string) => failureBody(apiError(400, "validation_failed", { fields: [{ field, code }] }));
+  it("maps the field code inside a real 400 validation_failed body to the event code, with the line index removed for field-dependent codes", () => {
+    expect(real("lines[3].accountId", "account_not_postable")).toEqual({ type: "validationRejected", target: "journal.save-draft", code: "account_not_postable" });
+    expect(real("lines[0].accountId", "required")?.code).toBe("lines.accountId.required");
+    expect(real("entryDate", "required")?.code).toBe("entryDate.required");
+    expect(real("branchId", "required")?.code).toBe("branchId.required");
+    expect(real("lines", "too_many")?.code).toBe("lines.too_many");
+    expect(real("lines[12].debit", "too_many_decimals")?.code).toBe("lines.debit.too_many_decimals");
+    expect(failureBody(apiError(400, "validation_failed", { fields: [{ field: "x y", code: "required" }, { field: "branchId", code: "branch_inactive" }] }))?.code).toBe("branch_inactive");   // an unsafe field is skipped
+    expect(failureBody(apiError(400, "validation_failed"))?.code).toBe("validation_failed");                      // no field: only the top-level code
+    expect(failureBody(apiError(403, "rate_override_forbidden"))?.code).toBe("rate_override_forbidden");
+    expect(failureBody(apiError(409, "entry_not_draft"))?.code).toBe("entry_not_draft");
+    expect(failureBody(apiError(412, "revision_conflict"))?.type).toBe("revisionConflict");
+    expect(failureBody(apiError(401, "unauthorized"))).toBeNull();
+    expect(failureBody(apiError(500, "boom"))).toBeNull();
+    expect(failureBody(new Error("network"))).toBeNull();
+  });
+  it("every code family the draft save can answer has an explanation: header, line account, currency, branch, amount, cost center, and the top-level 403/409", () => {
+    const answered: [string, string][] = [
+      ["entryDate", "required"], ["entryDate", "out_of_range"], ["branchId", "required"], ["lines", "required"], ["lines", "too_many"],                      // header
+      ["lines[0].accountId", "required"], ["lines[0].accountId", "account_not_found"], ["lines[0].accountId", "account_not_postable"],                    // account
+      ["lines[0].currency", "currency_not_enabled"], ["lines[0].currency", "currency_policy_violation"],                                                  // currency
+      ["branchId", "branch_not_found"], ["branchId", "branch_inactive"], ["lines[0].branchId", "branch_inactive"],                                         // branch
+      ["lines[0].debit", "must_not_be_negative"], ["lines[0].credit", "debit_and_credit"], ["lines[0].debit", "amount_required"], ["lines[0].debit", "too_many_decimals"], ["lines[0].credit", "too_many_decimals"], ["lines[0].debit", "out_of_range"], ["lines[0].credit", "out_of_range"],   // amount
+      ["lines[0].allocations[0].costCenterId", "cost_center_not_allocatable"], ["lines[0].allocations[0].costCenterId", "cost_center_not_found"], ["lines[0].allocations", "duplicate_cost_center"], ["lines[0].allocations", "allocation_sum_mismatch"],   // cost center
+    ];
+    for (const [f, c] of answered) { const code = real(f, c)?.code as string; expect(JOURNAL_EXPLANATIONS[code], `${f} ${c} -> ${code}`).toBeDefined(); }
+    for (const c of ["rate_override_forbidden", "entry_not_draft"]) expect(JOURNAL_EXPLANATIONS[failureBody(apiError(c === "entry_not_draft" ? 409 : 403, c))!.code as string], c).toBeDefined();
+  });
+  it("carries no entry for a code that cannot reach the user on a draft save (the status-transition trigger codes arrive on submit, approve or post only)", () => {
+    for (const c of ["entry_needs_two_lines", "base_currency_mismatch", "cost_center_required", "cost_center_not_eligible", "validation_failed"]) expect(JOURNAL_EXPLANATIONS[c], c).toBeUndefined();
+  });
+  it("every explained field code has the form's own field message, and every top-level one its operational message (the explanation is in ADDITION to them)", () => {
+    expect(SERVER.length).toBeGreaterThanOrEqual(20);
+    for (const c of SERVER) {
+      const base = c.split(".").pop() as string;
+      const topLevel = c === "rate_override_forbidden" || c === "entry_not_draft";
+      const key = topLevel ? `jrn.error.${c}` : `field.${base}`;
+      expect(catalog.ar[key], `ar ${c}`).toBeTruthy(); expect(catalog.en[key], `en ${c}`).toBeTruthy();
+    }
+  });
+  it("the foreign-currency limit is stated in the balance step in both languages", () => {
+    expect(JOURNAL_GUIDE.steps.balance!.body.en).toContain("base currency");
+    expect(JOURNAL_GUIDE.steps.balance!.body.ar).toContain("العملة الأساسية");
   });
   it("is complete in both languages, in the right script, with a meaning and a correction", () => {
     for (const [code, e] of Object.entries(JOURNAL_EXPLANATIONS)) for (const part of [e.meaning, e.fix]) {

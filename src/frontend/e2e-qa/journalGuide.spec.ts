@@ -13,9 +13,12 @@ const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
 async function enter(page: Page, locale: Locale, t: (k: string) => string, reject = false) {
   const api = new MockApi("web");
   api.prefs.set("learningGuided|", { value: true, revision: 1 });          // the user's own opt-in (slice 6a)
+  // Synthetic chart for the office rent example: Rent expenses (debit) and Cash (credit). The mock's saved entry reports 125.500, so the example amount is 125.500 and the screenshot is consistent.
+  const acc = (id: string, code: string, nameAr: string, nameEn: string, type: string, nature: string, statement: string) => ({ id, code, nameAr, nameEn, type, nature, statement, isGroup: false, isActive: true, postable: true, hasChildren: false, currencyPolicy: "any", currencyCode: null, template: null, revision: 1, createdAtUtc: "2026-01-01T00:00:00Z", updatedAtUtc: "2026-01-01T00:00:00Z", parentId: null });
+  api.replaceAccounts([acc("a1", "1101", "الصندوق", "Cash", "asset", "debit", "balance_sheet"), acc("a5", "5101", "مصروف الإيجار", "Rent expenses", "expense", "debit", "profit_and_loss")]);
   await makeDeterministic(page);
   await api.install(page);
-  if (reject) await page.route("**/api/v1/company/journal", (route) => route.request().method() === "POST" ? route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error: "account_not_postable" }) }) : route.fallback());
+  if (reject) await page.route("**/api/v1/company/journal", (route) => route.request().method() === "POST" ? route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "validation_failed", fields: [{ field: "lines[0].accountId", code: "account_not_postable" }] }) }) : route.fallback());
   await page.goto("/");
   await page.locator("input[name=login]").waitFor();
   if (locale === "en") { await page.locator(".auth-lang button").click(); await expect(page.locator("html")).toHaveAttribute("lang", "en"); }
@@ -58,16 +61,16 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await expect(cell.getByRole("combobox")).toBeEnabled();              // the highlighted control stays editable
       await shot("journal-guide", "step-account", { evidence: [page.getByTestId("guide-step"), cell, page.getByRole("button", { name: t("jrn.save_draft") })] });
 
-      await account(page, t, 0, "Cash");
-      await page.getByLabel(t("jrn.debit")).first().fill("1999.875");
+      await account(page, t, 0, "Rent");
+      await page.getByLabel(t("jrn.debit")).first().fill("125.500");
       await page.keyboard.press("Tab");
       await expect(page.getByTestId("guide-step")).toHaveAttribute("data-step", "balance");
       await page.getByTestId("guide-primary").click();                       // Pause
       await expect(page.getByTestId("guide")).toHaveAttribute("data-phase", "paused");
       await shot("journal-guide", "paused", { evidence: [page.getByTestId("guide-live"), page.getByTestId("guide-primary")] });
       await page.getByTestId("guide-primary").click();                       // Resume
-      await account(page, t, 1, "Sales");
-      await page.getByLabel(t("jrn.credit")).nth(1).fill("1999.875");
+      await account(page, t, 1, "Cash");
+      await page.getByLabel(t("jrn.credit")).nth(1).fill("125.500");
       await expect(page.getByTestId("guide-step")).toHaveAttribute("data-step", "save");
       await page.getByRole("button", { name: t("jrn.save_draft") }).click();
       await expect(page.getByTestId("guide-live")).toHaveText(t("guide.completed"));
@@ -80,11 +83,11 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await page.getByTestId("guide-primary").click();
       await page.getByTestId("guide-skip").click();
       await page.getByTestId("guide-skip").click();
-      await account(page, t, 0, "Cash");
-      await page.getByLabel(t("jrn.debit")).first().fill("18.750");
+      await account(page, t, 0, "Rent");
+      await page.getByLabel(t("jrn.debit")).first().fill("125.500");
       await page.keyboard.press("Tab");
-      await account(page, t, 1, "Sales");
-      await page.getByLabel(t("jrn.credit")).nth(1).fill("18.750");
+      await account(page, t, 1, "Cash");
+      await page.getByLabel(t("jrn.credit")).nth(1).fill("125.500");
       await page.getByRole("button", { name: t("jrn.save_draft") }).click();
       await expect(page.getByTestId("guide-explain")).toHaveAttribute("data-code", "account_not_postable");
       await expect(page.getByTestId("jrn-error")).toBeVisible();

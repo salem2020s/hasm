@@ -62,7 +62,7 @@ export const JOURNAL_GUIDE: {
       title: { ar: "اختر حساباً في سطور القيد", en: "Choose an account on an entry line" },
       body: {
         ar: "في «سطور القيد» اختر حساباً يقبل الترحيل لكل طرف من العملية. عند دفع إيجار المكتب نقداً، يُسجَّل المبلغ مديناً في حساب مصروف الإيجار لأن المصروف يزيد، ودائناً في حساب الصندوق لأن النقدية تنخفض.",
-        en: "In the entry lines choose a postable account for each side of the transaction. When office rent is paid in cash, the amount is debited to Rent expense because the expense increases, and credited to Cash because the cash balance decreases.",
+        en: "In the entry lines choose a postable account for each side of the transaction. When office rent is paid in cash, the amount is debited to Rent expenses because the expense increases, and credited to Cash because the cash balance decreases.",
       },
     },
     amount: {
@@ -75,8 +75,8 @@ export const JOURNAL_GUIDE: {
     balance: {
       title: { ar: "قارن الفرق بين المدين والدائن", en: "Compare debits with credits" },
       body: {
-        ar: "تابع «الفرق» أسفل سطور القيد؛ يتوازن القيد عندما يساوي مجموع المدين مجموع الدائن (الفرق صفر). يمكنك حفظ مسودة غير متوازنة إلى حين إضافة السطر الناقص، لكن لا يُقدَّم القيد قبل أن يتوازن؛ تخطَّ هذه الخطوة إن أردت ذلك.",
-        en: "Watch the Difference below the entry lines; the entry is balanced when total debits equal total credits (the difference is zero). You can save an unbalanced draft while you add a missing line, but the entry cannot be submitted until it balances; skip this step if you want to do that.",
+        ar: "تابع «الفرق» أسفل سطور القيد؛ يتوازن القيد عندما يساوي مجموع المدين مجموع الدائن (الفرق صفر). يمكنك حفظ مسودة غير متوازنة إلى حين إضافة السطر الناقص، لكن لا يُقدَّم القيد قبل أن يتوازن؛ تخطَّ هذه الخطوة إن أردت ذلك. تظهر المقارنة للقيود التي تستخدم سطورها العملة الأساسية للشركة وحدها؛ فإن كان القيد بعملة أخرى فتخطَّ هذه الخطوة.",
+        en: "Watch the Difference below the entry lines; the entry is balanced when total debits equal total credits (the difference is zero). You can save an unbalanced draft while you add a missing line, but the entry cannot be submitted until it balances; skip this step if you want to do that. The comparison is shown for entries whose lines all use the company’s base currency; for an entry in another currency, skip this step.",
       },
     },
     save: {
@@ -100,25 +100,40 @@ export const JOURNAL_EXPLANATIONS: Readonly<Record<string, Explanation>> = {
   branch_missing: E("يُسجَّل كل قيد على فرع.", "Every entry is recorded on a branch.", "اختر الفرع من حقل «الفرع».", "Choose the branch in Branch."),
   lines_min_two: E("يسجّل القيد طرفي العملية، لذلك يحتاج إلى سطرين على الأقل.", "An entry records both sides of a transaction, so it needs at least two lines.", "أضف سطراً للطرف المقابل.", "Add a line for the other side."),
   line_account_missing: E("لكل سطر في سطور القيد حساب يُسجَّل عليه المبلغ.", "Every entry line records its amount on an account.", "اختر حساباً لكل سطر.", "Choose an account on every line."),
-  line_side_invalid: E("يحمل السطر مبلغاً في طرف واحد فقط: مدين أو دائن.", "A line carries an amount on one side only: debit or credit.", "اترك أحد الحقلين فارغاً وأدخل المبلغ في الآخر.", "Leave one of the two fields empty and enter the amount in the other."),
+  line_side_invalid: E("يحمل السطر مبلغاً في طرف واحد فقط: مدين أو دائن، ولا يخلو منهما.", "A line carries an amount on one side only: debit or credit, and never neither.", "أدخل المبلغ في «مدين» أو في «دائن» واترك الآخر فارغاً.", "Enter the amount in Debit or in Credit and leave the other empty."),
   amount_not_positive: E("المبلغ في القيد موجب دائماً؛ اتجاهه تحدده خانة المدين أو الدائن.", "An amount in an entry is always positive; its direction comes from the debit or credit column.", "أدخل مبلغاً أكبر من صفر.", "Enter an amount greater than zero."),
   amount_negative: E("لا تُكتب إشارة سالبة؛ اتجاه المبلغ تحدده خانة المدين أو الدائن.", "A negative sign is not entered; the direction comes from the debit or credit column.", "احذف الإشارة وضع المبلغ في الخانة الصحيحة.", "Remove the sign and put the amount in the right column."),
   amount_grouping: E("فواصل الآلاف في المبلغ غير مرتبة بصورة يمكن قراءتها بيقين.", "The thousands separators in the amount cannot be read with certainty.", "اكتب المبلغ بلا فواصل أو بفواصل ثلاثية منتظمة.", "Type the amount without separators, or with regular groups of three."),
   amount_too_precise: E("يقبل المبلغ عدداً محدداً من المنازل العشرية ولا يُقرَّب تلقائياً.", "The amount accepts a limited number of decimal places and is never rounded for you.", "احذف المنازل الزائدة بنفسك.", "Remove the extra decimal places yourself."),
   amount_too_large: E("المبلغ أكبر من الحد الأقصى المقبول.", "The amount is larger than the maximum accepted.", "تحقق من المبلغ وعدد أرقامه.", "Check the amount and its number of digits."),
   amount_invalid: E("تعذّرت قراءة المبلغ بيقين.", "The amount could not be read with certainty.", "اكتب أرقاماً فقط مع فاصلة عشرية واحدة عند الحاجة.", "Type digits only, with one decimal mark if needed."),
-  // ---- answers of the journal API when a draft is saved
-  entry_needs_two_lines: E("يسجّل القيد طرفي العملية، لذلك يحتاج إلى سطرين على الأقل.", "An entry records both sides of a transaction, so it needs at least two lines.", "أضف سطراً للطرف المقابل.", "Add a line for the other side."),
+  // ---- answers of the journal API when a draft is saved. The API answers 400 `validation_failed` and names the problem in `fields[]`: the event code is the FIRST field code (`lines.accountId.required` style
+  // for the codes whose meaning depends on the field). `rate_override_forbidden` (403) and `entry_not_draft` (409) arrive as top-level codes. The codes of the status-transition triggers
+  // (entry_needs_two_lines, base_currency_mismatch, cost_center_required, cost_center_not_eligible) arrive only on submit, approve or post, outside this procedure, so they have NO entry here.
+  "entryDate.required": E("لا يمكن حفظ قيد بلا تاريخ.", "An entry cannot be saved without a date.", "اختر تاريخ العملية في حقل «التاريخ».", "Choose the transaction date in Date."),
+  "entryDate.out_of_range": E("تاريخ القيد خارج المدى المقبول (من سنة 2000 إلى 2100).", "The entry date is outside the accepted range (the years 2000 to 2100).", "صحّح السنة في حقل «التاريخ».", "Correct the year in Date."),
+  "branchId.required": E("يُسجَّل كل قيد على فرع.", "Every entry is recorded on a branch.", "اختر الفرع من حقل «الفرع».", "Choose the branch in Branch."),
+  "lines.required": E("يسجّل القيد طرفي العملية، فلا يُحفظ بلا سطور.", "An entry records both sides of a transaction, so it cannot be saved without lines.", "أضف سطرين في «سطور القيد».", "Add two lines in the entry lines."),
+  "lines.too_many": E("عدد السطور في القيد تجاوز الحد المسموح.", "The entry has more lines than are allowed.", "قسّم العملية على أكثر من قيد.", "Split the transaction over more than one entry."),
+  "lines.accountId.required": E("لكل سطر في سطور القيد حساب يُسجَّل عليه المبلغ.", "Every entry line records its amount on an account.", "اختر حساباً لكل سطر.", "Choose an account on every line."),
+  "lines.debit.too_many_decimals": E("المبلغ فيه منازل عشرية أكثر مما تسمح به العملة، ولا يُقرَّب تلقائياً.", "The amount has more decimal places than the currency allows, and is never rounded for you.", "احذف المنازل الزائدة بنفسك.", "Remove the extra decimal places yourself."),
+  "lines.credit.too_many_decimals": E("المبلغ فيه منازل عشرية أكثر مما تسمح به العملة، ولا يُقرَّب تلقائياً.", "The amount has more decimal places than the currency allows, and is never rounded for you.", "احذف المنازل الزائدة بنفسك.", "Remove the extra decimal places yourself."),
+  "lines.debit.out_of_range": E("المبلغ أكبر من الحد الأقصى المقبول.", "The amount is larger than the maximum accepted.", "تحقق من المبلغ وعدد أرقامه.", "Check the amount and its number of digits."),
+  "lines.credit.out_of_range": E("المبلغ أكبر من الحد الأقصى المقبول.", "The amount is larger than the maximum accepted.", "تحقق من المبلغ وعدد أرقامه.", "Check the amount and its number of digits."),
+  account_not_found: E("الحساب المختار غير موجود في دليل حسابات الشركة.", "The chosen account is not in the company's chart of accounts.", "اختر الحساب من قائمة الحسابات.", "Choose the account from the account list."),
   account_not_postable: E("لا تُسجَّل المبالغ إلا على حسابات نشطة وقابلة للترحيل؛ أما الحساب الرئيسي فيجمع أرصدة الحسابات التابعة له.", "Amounts are recorded only on active, postable accounts; a group account only summarizes its child accounts.", "استبدل الحساب بحساب نشط يقبل الترحيل من قائمة الحسابات.", "Replace the account with an active postable account from the account list."),
   currency_not_enabled: E("يستخدم أحد السطور عملة غير مفعّلة للشركة.", "A line uses a currency that is not enabled for the company.", "اختر عملة مفعّلة لذلك السطر.", "Choose an enabled currency for that line."),
-  currency_policy_violation: E("عملة أحد السطور لا توافق سياسة العملة في حسابه.", "The currency of a line does not match the currency policy of its account.", "استخدم العملة التي تسمح بها سياسة الحساب أو اختر حساباً آخر.", "Use the currency the account’s policy allows, or choose another account."),
-  base_currency_mismatch: E("عملة القيد لا تطابق العملة الأساسية للشركة.", "The entry currency does not match the company’s base currency.", "راجع عملات السطور.", "Check the currencies of the lines."),
+  currency_policy_violation: E("عملة أحد السطور لا توافق سياسة العملة في حسابه.", "The currency of a line does not match the currency policy of its account.", "استخدم العملة التي تسمح بها سياسة الحساب أو اختر حساباً آخر.", "Use the currency the account's policy allows, or choose another account."),
+  branch_not_found: E("الفرع المختار غير موجود.", "The chosen branch does not exist.", "اختر فرعاً من القائمة.", "Choose a branch from the list."),
   branch_inactive: E("أحد الفروع المستخدمة في القيد موقوف.", "A branch used by the entry is inactive.", "اختر فرعاً نشطاً.", "Choose an active branch."),
+  must_not_be_negative: E("لا تُكتب إشارة سالبة؛ اتجاه المبلغ تحدده خانة المدين أو الدائن.", "A negative sign is not entered; the direction comes from the debit or credit column.", "احذف الإشارة وضع المبلغ في الخانة الصحيحة.", "Remove the sign and put the amount in the right column."),
+  debit_and_credit: E("يحمل السطر مبلغاً في طرف واحد فقط: مدين أو دائن.", "A line carries an amount on one side only: debit or credit.", "اترك أحد الحقلين فارغاً وأبقِ المبلغ في الآخر.", "Leave one of the two fields empty and keep the amount in the other."),
+  amount_required: E("لكل سطر مبلغ في المدين أو في الدائن.", "Every line has an amount in Debit or in Credit.", "أدخل المبلغ في «مدين» أو «دائن».", "Enter the amount in Debit or Credit."),
   cost_center_not_allocatable: E("يُوزَّع المبلغ على مراكز التكلفة الفرعية النشطة فقط.", "An amount is distributed only to active, lowest-level cost centers.", "اختر مركز تكلفة فرعياً نشطاً.", "Choose an active lowest-level cost center."),
-  cost_center_required: E("أحد الحسابات يتطلب توزيع مبلغه كاملاً على مراكز التكلفة.", "An account on the entry requires its whole amount to be distributed over cost centers.", "وزّع مبلغ السطر كاملاً على مراكز التكلفة.", "Distribute the whole line amount over cost centers."),
-  cost_center_not_eligible: E("مركز التكلفة غير مؤهل لفرع أحد السطور.", "A cost center is not eligible for the branch of one of the lines.", "اختر مركز تكلفة مؤهلاً لفرع السطر.", "Choose a cost center that is eligible for the branch of the line."),
+  cost_center_not_found: E("مركز التكلفة المختار غير موجود.", "The chosen cost center does not exist.", "اختر مركز تكلفة من القائمة.", "Choose a cost center from the list."),
+  duplicate_cost_center: E("تكرّر مركز التكلفة نفسه في توزيع سطر واحد.", "The same cost center appears twice in the distribution of one line.", "اجمع التوزيع على المركز نفسه في صف واحد.", "Put the distribution for that cost center on one row."),
+  allocation_sum_mismatch: E("مجموع التوزيع على مراكز التكلفة لا يساوي مبلغ السطر.", "The distribution over cost centers does not add up to the line amount.", "عدّل المبالغ حتى يساوي مجموعها مبلغ السطر تماماً.", "Adjust the amounts so they add up to the line amount exactly."),
   rate_override_forbidden: E("تجاوز سعر الصرف يتطلب صلاحية خاصة.", "Overriding an exchange rate requires a special permission.", "امسح سعر الصرف المُدخل أو اطلب ذلك ممن يملك الصلاحية.", "Clear the entered rate, or ask a user who holds the permission."),
-  validation_failed: E("رفض الخادم قيمة واحدة أو أكثر في سطور القيد.", "The server refused one or more values in the entry lines.", "راجع المبالغ والحسابات في كل سطر وفق رسالة السطر.", "Review the amounts and accounts of every line using the line message."),
   entry_not_draft: E("لا يُعدَّل إلا القيد في حالة مسودة؛ وقد تغيّرت حالة هذا القيد.", "Only a draft can be edited, and the status of this entry has changed.", "أعد تحميل القيد لتطّلع على حالته الحالية.", "Reload the entry to see its current status."),
 };
 

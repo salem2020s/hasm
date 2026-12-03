@@ -60,4 +60,12 @@ describe("the journal procedure never interacts with the form", () => {
     expect(session.held).toBe(0);
     expect(bus.subscriberCount).toBe(0);
   });
+
+  it("Locate respects modal ownership: with a modal dialog open it never moves focus out of it", () => {
+    document.body.innerHTML = FORM + '<div role="dialog" aria-modal="true"><input id="inside"/></div>';
+    const inside = document.getElementById("inside") as HTMLInputElement;
+    inside.focus();
+    expect(focusTarget("journal.date")).toBe(true);
+    expect(document.activeElement).toBe(inside);
+  });
 });

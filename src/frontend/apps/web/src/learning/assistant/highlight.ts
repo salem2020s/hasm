@@ -29,6 +29,9 @@ export function createDomHighlighter(root: ParentNode = document): (id: string |
 export function focusTarget(id: string, root: ParentNode = document): boolean {
   const el = find(root, id);
   if (!el) return false;
+  // Modal ownership (contract item 5): while a modal dialog is open, Locate never moves focus out of it.
+  const modal = document.querySelector('[aria-modal="true"]');
+  if (modal && !modal.contains(el)) return true;
   const control = el.matches("input, select, textarea, button") ? el : el.querySelector("input, select, textarea, button");
   const to = (control ?? el) as HTMLElement;
   try { to.focus({ preventScroll: false }); to.scrollIntoView?.({ block: "nearest" }); } catch { /* visual aid only */ }
