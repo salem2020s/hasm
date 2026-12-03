@@ -1,7 +1,12 @@
 import { useI18n } from "@hasm/ui";
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { LearningContent } from "./LearningMode";
+import { pageIdForRoute } from "./registry";
+import { useRoute } from "../router";
 import { useLearningSettings } from "./settings";
+
+// The procedure engine host is a lazy chunk requested ONLY while Interactive guided assistance is on (UI slice 7a-1).
+const GuidedHost = lazy(() => import("./assistant/GuidedHost"));
 
 /** The element attribute that marks a field as one that has help: `data-field-help="<stable field id>"`. Help content for fields arrives with the educational content slice (6b). */
 export const FIELD_HELP_ATTRIBUTE = "data-field-help";
@@ -44,6 +49,7 @@ function FieldHelp() {
 export function AssistanceContent({ active = true }: { active?: boolean }) {
   const { t } = useI18n();
   const { settings, openPreferences } = useLearningSettings();
+  const pageId = pageIdForRoute(useRoute());
   const none = !settings.mode && !settings.guided && !settings.fieldHelp;
   return (
     <div className="assist" data-testid="assistance-panel">
@@ -58,6 +64,7 @@ export function AssistanceContent({ active = true }: { active?: boolean }) {
         <section className="assist-section" data-testid="assist-guided" aria-labelledby="assist-guided-title">
           <h3 id="assist-guided-title">{t("assist.guided")}</h3>
           <p>{t("assist.guided_on")}</p>
+          <Suspense fallback={null}><GuidedHost pageId={pageId} /></Suspense>
         </section>
       )}
       {settings.mode && <LearningContent />}
