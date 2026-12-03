@@ -30,13 +30,26 @@ public static class ListParameters
         return true;
     }
 
-    /// <summary>Returns the name of the first bad parameter, or null when all are fine.</summary>
-    public static string? TryParse(string? search, string? offset, string? limit, out Parsed parsed)
+    /// <summary>
+    /// The unified, strict offset/limit validation (no silent coercion). An absent or blank value takes the default (offset 0, <paramref name="defaultLimit"/>); a non-integer, negative offset, limit below 1 or limit above
+    /// <paramref name="maxLimit"/> returns the name of the offending parameter (the caller answers <see cref="Invalid"/>). Surrounding whitespace is ignored; only invariant ASCII digits count.
+    /// </summary>
+    public static string? TryParsePage(string? offset, string? limit, int defaultLimit, int maxLimit, out int offsetValue, out int limitValue)
+    {
+        offsetValue = 0; limitValue = defaultLimit;
+        if (!TryInt(offset, out var o) || o is < 0) return "offset";
+        if (!TryInt(limit, out var l) || l is < 1 || l > maxLimit) return "limit";
+        offsetValue = o ?? 0; limitValue = l ?? defaultLimit;
+        return null;
+    }
+
+    /// <summary>Returns the name of the first bad parameter, or null when all are fine. A limit above <paramref name="maxLimit"/> (default <see cref="ListPaging.MaxLimit"/>) is refused, never clamped.</summary>
+    public static string? TryParse(string? search, string? offset, string? limit, out Parsed parsed, int maxLimit = ListPaging.MaxLimit)
     {
         parsed = new Parsed(search, null, null);
         if (!ListPaging.TryCleanSearch(search, out _)) return "search";
         if (!TryInt(offset, out var o) || o is < 0) return "offset";
-        if (!TryInt(limit, out var l) || l is < 1) return "limit";
+        if (!TryInt(limit, out var l) || l is < 1 || l > maxLimit) return "limit";
         parsed = new Parsed(search, o, l);
         return null;
     }

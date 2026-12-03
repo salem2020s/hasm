@@ -9,7 +9,17 @@ namespace Hasm.Infrastructure.CompanyConfiguration;
 public static class ListPaging
 {
     public const int DefaultLimit = 50;
+    /// <summary>The server-wide maximum page size (owner item O-3, D-048: default 50, UI sizes 25/50/100/200 later, server max 500).</summary>
     public const int MaxLimit = 500;
+    // Named per-endpoint maxima (never silent differences): an endpoint that needs another maximum names it here and passes it to the unified validator.
+    /// <summary>Stock balances, stock movement report and min-stock lists keep their historical 200 page cap.</summary>
+    public const int StockReportMaxLimit = 200;
+    /// <summary>The stock ledger keeps its historical 500 page cap.</summary>
+    public const int StockLedgerMaxLimit = 500;
+    /// <summary>The general ledger report keeps its 5000 clamp (documented; its endpoint is not changed in this slice).</summary>
+    public const int GeneralLedgerMaxLimit = 5000;
+    /// <summary>The audit trail keeps its 200 keyset page cap (documented; its endpoint is not changed in this slice).</summary>
+    public const int AuditMaxLimit = 200;
     public const int MaxSearchLength = 100;
     /// <summary>The most ids one lookup may name (the ids travel in the query string, which has a request-line limit).</summary>
     public const int MaxIds = 100;

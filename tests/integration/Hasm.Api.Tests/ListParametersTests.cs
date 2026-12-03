@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Hasm.Api.Company;
+using Hasm.Infrastructure.CompanyConfiguration;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -33,6 +34,63 @@ public class ListParametersTests
     [InlineData("a\nb", null, null, "search")]
     public void A_malformed_value_names_the_first_offending_parameter(string? search, string? offset, string? limit, string field)
         => Assert.Equal(field, ListParameters.TryParse(search, offset, limit, out _));
+
+    [Theory]
+    [InlineData(null, null, 0, 50)]
+    [InlineData("", "  ", 0, 50)]
+    [InlineData("0", "1", 0, 1)]
+    [InlineData(" 7 ", " 200 ", 7, 200)]                       // surrounding whitespace is ignored
+    [InlineData("2147483647", "200", int.MaxValue, 200)]       // the offset boundary: the largest int
+    public void The_unified_page_validator_applies_the_defaults_and_accepts_the_boundaries(string? offset, string? limit, int expectedOffset, int expectedLimit)
+    {
+        Assert.Null(ListParameters.TryParsePage(offset, limit, ListPaging.DefaultLimit, 200, out var o, out var l));
+        Assert.Equal((expectedOffset, expectedLimit), (o, l));
+    }
+
+    [Theory]
+    [InlineData("-1", null, "offset")]
+    [InlineData("2147483648", null, "offset")]                 // int overflow
+    [InlineData("99999999999999999999", null, "offset")]
+    [InlineData("1.0", null, "offset")]
+    [InlineData("1,000", null, "offset")]
+    [InlineData("0x10", null, "offset")]
+    [InlineData("١٢", null, "offset")]                         // Arabic-Indic digits are not accepted (invariant ASCII only)
+    [InlineData("１２", null, "offset")]                        // full-width digits neither
+    [InlineData("1 2", null, "offset")]                        // inner whitespace
+    [InlineData(null, "0", "limit")]
+    [InlineData(null, "-5", "limit")]
+    [InlineData(null, "201", "limit")]                         // over the endpoint maximum is refused, never clamped
+    [InlineData(null, "2147483648", "limit")]
+    [InlineData(null, "abc", "limit")]
+    [InlineData(null, "١٠", "limit")]
+    [InlineData("bad", "bad", "offset")]                       // the first bad parameter is named
+    public void The_unified_page_validator_refuses_bad_values_naming_the_field(string? offset, string? limit, string field)
+        => Assert.Equal(field, ListParameters.TryParsePage(offset, limit, ListPaging.DefaultLimit, 200, out _, out _));
+
+    [Fact]
+    public void The_named_endpoint_maxima_are_explicit_and_the_default_search_form_refuses_an_over_max_limit()
+    {
+        Assert.Equal((50, 500, 200, 500, 5000, 200), (ListPaging.DefaultLimit, ListPaging.MaxLimit, ListPaging.StockReportMaxLimit, ListPaging.StockLedgerMaxLimit, ListPaging.GeneralLedgerMaxLimit, ListPaging.AuditMaxLimit));
+        Assert.Null(ListParameters.TryParse(null, null, "500", out _));
+        Assert.Equal("limit", ListParameters.TryParse(null, null, "501", out _));
+        Assert.Null(ListParameters.TryParse(null, null, "5000", out _, ListPaging.GeneralLedgerMaxLimit));
+        Assert.Equal("limit", ListParameters.TryParse(null, null, "5001", out _, ListPaging.GeneralLedgerMaxLimit));
+    }
+
+    [Fact]
+    public void The_invalid_refusal_is_the_standard_400_invalid_request_naming_the_field()
+    {
+        var result = ListParameters.Invalid("limit");
+        var status = result.GetType().GetProperty("StatusCode")?.GetValue(result);
+        Assert.Equal(400, status);
+    }
+
+    [Fact]
+    public void The_paged_contract_serializes_items_total_offset_and_limit()
+    {
+        var json = JsonSerializer.Serialize(new Paged<int>([1, 2], 9, 2, 2), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal("{\"items\":[1,2],\"total\":9,\"offset\":2,\"limit\":2}", json);
+    }
 
     [Fact]
     public void An_over_long_search_names_search_and_the_first_bad_parameter_wins()
