@@ -6,6 +6,9 @@ using Npgsql;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using FP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalPeriod;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
+using IR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.IssueLineRecord;
+using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
+using PE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEvent;
 using Ver = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialAccountingVersion;
 using VL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialAccountingVersionLine;
 
@@ -19,6 +22,9 @@ public static class CommercialAccountingEventKey
 
     /// <summary>The unbilled-receivable reconciliation event of the separate-mode invoice of a (2,2) pair (S4d-6 design 3.1; the name is a routine choice). S4b only READS it; the effect is a later sub-slice.</summary>
     public const string Reconciliation = "reconciliation";
+
+    /// <summary>The COGS reclassification event (S4d3 design C4, S4d3-4): required by the RECORDED per-issued-line choice <c>reclass_required</c>. S4b only READS it; the effect is slice S4d3-5h.</summary>
+    public const string Cogs = "cogs";
 
     public static string Of(Guid documentId, string eventName)
     {
@@ -46,7 +52,9 @@ public static class CommercialAccountingPendingReasons
     public const string EffectPending = "accounting_effect_pending";
     /// <summary>The only journals under the key are Reversed or Cancelled (the journal states of D-216 mirrored by the physical track).</summary>
     public const string EffectFailed = "accounting_effect_failed";
-    public static IReadOnlyList<string> All { get; } = [ConfigurationMissing, TriggerUnresolved, PeriodClosed, PeriodMissing, EffectMissing, EffectPending, EffectFailed];
+    /// <summary>S4d3-4 (design C4 enforcement of the invariant, plan M-2): a reclass-required issue whose POSTED issue journal no longer debits exactly its cost holder for the recorded cost, or a POSTED reclass whose issue journal is not Posted. Blocks the close; direct SQL or an unchecked path is DETECTED here. Its OWN code, distinct from the D-348 approval refusal <c>accounting_effect_inconsistent</c> (the S4d-6 design precedent, review 2 L2-1; the seam-code distinctness test pins it; D-383).</summary>
+    public const string CogsInconsistent = "accounting_cogs_inconsistent";
+    public static IReadOnlyList<string> All { get; } = [ConfigurationMissing, TriggerUnresolved, PeriodClosed, PeriodMissing, EffectMissing, EffectPending, EffectFailed, CogsInconsistent];
 }
 
 /// <summary>
@@ -67,6 +75,7 @@ public static class CommercialAccountingPending
 SELECT x.id, x.dt, CASE
     WHEN x.ev = 0 THEN '{CommercialAccountingPendingReasons.TriggerUnresolved}'
     WHEN x.ev = -1 THEN '{CommercialAccountingPendingReasons.ConfigurationMissing}'
+    WHEN x.bad THEN '{CommercialAccountingPendingReasons.CogsInconsistent}'
     WHEN x.posted THEN NULL
     WHEN x.live THEN '{CommercialAccountingPendingReasons.EffectPending}'
     WHEN x.dead THEN '{CommercialAccountingPendingReasons.EffectFailed}'
@@ -74,10 +83,26 @@ SELECT x.id, x.dt, CASE
     WHEN x.pstate IS NULL THEN '{CommercialAccountingPendingReasons.PeriodMissing}'
     ELSE '{CommercialAccountingPendingReasons.EffectMissing}' END AS reason
 FROM (
-  SELECT m.id, m.dt, m.ev, m.pstate,
-    EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = m.ek AND j.{JE.Status} = 4) AS posted,
-    EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = m.ek AND j.{JE.Status} IN (1, 2, 3)) AS live,
-    EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = m.ek AND j.{JE.Status} IN (5, 6)) AS dead
+  SELECT y.id, y.dt, y.ev, y.pstate, y.bad,
+    EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = y.sk AND j.{JE.Status} = 4) AS posted,
+    EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = y.sk AND j.{JE.Status} IN (1, 2, 3)) AS live,
+    EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = y.sk AND j.{JE.Status} IN (5, 6)) AS dead
+  FROM (
+    -- S4d3-4: the COGS reclass (key :cogs) is a SECOND required event of a document that carries its own revenue (ev = 1) and has an issued line RECORDED reclass_required (the recorded choice, never the current mapping); lines with no row or reclass_required false
+    -- (issue_on_company_k) require none. The stage key sk is the revenue key until the revenue is Posted and then the cogs key, so the one reason per document is that of the first unfinished event. bad = accounting_cogs_inconsistent (plan M-2; D-383): only reclass-required rows are judged.
+    SELECT m.id, m.dt, m.ev, m.pstate, m.cr,
+      CASE WHEN m.cr AND EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = m.ek AND j.{JE.Status} = 4) THEN m.ck ELSE m.ek END AS sk,
+      (m.cr AND (
+        EXISTS (SELECT 1 FROM {IR.Table} r JOIN {PE.Table} pe ON pe.{PE.Id} = r.{IR.EventId} JOIN {JE.Table} ij ON ij.{JE.Id} = r.{IR.JournalEntryId}
+                WHERE pe.{PE.DocumentId} = m.id AND pe.{PE.Kind} = 1 AND r.{IR.ReclassRequired} AND ij.{JE.Status} = 4 AND (
+                  COALESCE((SELECT sum(jl.{JL.BaseDebit}) FROM {JL.Table} jl WHERE jl.{JL.Entry} = r.{IR.JournalEntryId} AND jl.{JL.Account} = r.{IR.HolderAccountId}), 0) <> (SELECT COALESCE(sum(r2.{IR.IssuedCost}), 0) FROM {IR.Table} r2 WHERE r2.{IR.StockDocumentId} = r.{IR.StockDocumentId})
+                  OR COALESCE((SELECT sum(jl.{JL.BaseDebit}) FROM {JL.Table} jl WHERE jl.{JL.Entry} = r.{IR.JournalEntryId} AND jl.{JL.Account} <> r.{IR.HolderAccountId}), 0) <> 0))
+        OR (EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = m.ck AND j.{JE.Status} = 4)
+            AND EXISTS (SELECT 1 FROM {IR.Table} r JOIN {PE.Table} pe ON pe.{PE.Id} = r.{IR.EventId} JOIN {JE.Table} ij ON ij.{JE.Id} = r.{IR.JournalEntryId}
+                        WHERE pe.{PE.DocumentId} = m.id AND pe.{PE.Kind} = 1 AND r.{IR.ReclassRequired} AND ij.{JE.Status} <> 4)))) AS bad
+    FROM (
+  SELECT e0.id, e0.dt, e0.ev, e0.pstate, e0.ek, 'commdoc:' || e0.id::text || ':accounting:{CommercialAccountingEventKey.Cogs}' AS ck,
+    (e0.ev = 1 AND EXISTS (SELECT 1 FROM {IR.Table} r JOIN {PE.Table} pe ON pe.{PE.Id} = r.{IR.EventId} WHERE pe.{PE.DocumentId} = e0.id AND pe.{PE.Kind} = 1 AND r.{IR.ReclassRequired})) AS cr
   FROM (
     SELECT e.id, e.dt, e.ev, e.pstate, 'commdoc:' || e.id::text || ':accounting:' || CASE WHEN e.ev = 2 THEN '{CommercialAccountingEventKey.Reconciliation}' ELSE '{CommercialAccountingEventKey.Revenue}' END AS ek
     FROM (
@@ -104,7 +129,9 @@ FROM (
         WHERE d.{CD.Status} = 3 AND d.{CD.DocType} = ANY(@t12) AND (@s::date IS NULL OR d.{CD.DocumentDate} BETWEEN @s AND @e)
       ) b
     ) e
-  ) m
+  ) e0
+    ) m
+  ) y
 ) x";
 
     /// <summary>
