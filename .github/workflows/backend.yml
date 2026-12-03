@@ -92,6 +92,10 @@ jobs:
         run: node tools/schema/company-0047-min-stock.cjs --check
       - name: Verify the company 0048 generated schema (company mode policy per business flow) is current
         run: node tools/schema/company-0048-flow-mode.cjs --check
+      - name: Verify the company 0049 generated schema (commercial accounting mapping and recognition policies) is current
+        run: node tools/schema/company-0049-commercial-accounting.cjs --check
+      - name: Verify the company 0050 generated schema (commercial issue counter KC and its K-class guard) is current
+        run: node tools/schema/company-0050-commercial-issue-counter.cjs --check
       - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
         run: node --test tools/loadtest/tests/smoke.test.js
       - run: dotnet restore src/backend/Hasm.slnx
@@ -277,7 +281,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2272 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (2288 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -503,6 +507,8 @@ jobs:
                 "MinStockTests": 9, "MinStockDatabaseTests": 2, "MinStockApiTests": 1, "MinStockReportParityTests": 2, "PagingStabilityTests": 2,
                 # Phase 3.13 G7 sub-slice 1 (D-317; company migration 0048): the company mode policy per business flow (anchor, type flow, draft, append-only policy, guards G7a and G7b, the single lock entry), the API and its constraint-matrix probe; INERT (no document type has a flow)
                 "FlowModeSchemaTests": 6, "FlowModeLifecycleTests": 3, "FlowModeEnforcementTests": 6, "FlowModeLockTests": 3, "FlowModeConcurrencyTests": 3, "FlowModeApiTests": 1, "FlowModeEvidenceTests": 4, "CommercialAccountingServiceTests": 11, "CommercialAccountingSchemaTests": 8, "CommercialAccountingApiTests": 1, "EndpointConstraintMatrixPart2FlowModeTests": 1, "EndpointConstraintMatrixPart2CommercialAccountingTests": 1,
+                # Phase 3.13 S4d3-5c (D-336, D-354; company migration 0050): the commercial issue counter column KC and its DEFERRED K-class guard (accept and refuse table, group rows written after the version row, deferred timing and share lock, append-only, concurrency), the pre-merge drill of fact 8 (populated 0049 database upgrades, rerun no-op, previous build refused) and the runtime-role test (role-capable cluster)
+                "IssueCounterGuardTests": 14, "IssueCounterMigrationDrillTests": 1, "IssueCounterRuntimeRoleTests": 1,
                 # Phase 3.8D executor slice E1b: the derived epoch content against the real engine (8 scenarios), the T2 column-pin test 4c (one PostgreSQL test and one pure test)
                 "EpochContentEngineOracleTests": 8, "EpochTextColumnPinTests": 2,
                 # Phase 3.13 S3h sub-slice 5 (D-312; no migration): the inventory-account part of the pre-lock phase with its deadlock test, and the property test with the short close and public link steps (own class, runs in parallel with the standard profile)
