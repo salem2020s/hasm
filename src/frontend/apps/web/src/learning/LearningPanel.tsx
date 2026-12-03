@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useI18n } from "@hasm/ui";
-import { useAuth } from "../auth";
+import { useReadOnlyAuth } from "../readOnlyAuth";
 import { navigate, useRoute } from "../router";
 import { ASSISTANCE, getAssistance, pageIdForRoute, resolveLinks, resolveTerms, text, type ContentLang, type PageAssistance } from "./index";
 
@@ -16,7 +16,7 @@ function List({ items }: { items: readonly string[] }) {
 
 function Entry({ a, lang }: { a: PageAssistance; lang: ContentLang }) {
   const { t } = useI18n();
-  const auth = useAuth();
+  const auth = useReadOnlyAuth();
   const links = resolveLinks(a);
   const terms = resolveTerms(a);
   const ex = a.example;
