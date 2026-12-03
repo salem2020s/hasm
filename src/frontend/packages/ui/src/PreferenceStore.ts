@@ -33,6 +33,8 @@ export const PREFERENCE_KEYS = {
   favorites: "workspace.favorites",
   /** Which panels share the bottom region (Calculator, Widgets): `{ calculator, widgets }` booleans (W2-S6). Device-local cache: no server registry key. */
   workspaceBottom: "workspace.bottom",
+  /** The calculator's window (UI slice 5): `{ mode: "docked" | "floating", end?, top? }` (px offsets of the floating window from the workspace's inline-end and top edges; absent = the default place). Device-local cache: no server registry key. */
+  calculator: "workspace.calculator",
   /** The widgets the user chose and their order (W2-S6): `{ ids: string[] }`; absent = the default (every available widget). Device-local cache: no server registry key. */
   workspaceWidgets: "workspace.widgets",
   /** Text size and density `{ textSize, density }` (W1-S5, D-309). Device-local cache: no server registry key yet (follow-up: registry entry `display`). */

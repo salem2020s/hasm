@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormE
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { isolatedRange } from "../reportComponents";
+import { calcInsertField } from "../calculator/insertTarget";
 import { amountErrorKey, formatAmount, isPositiveAmount, parseAmount } from "../amountInput";
 import { addDecimal, localName, toLatinDigits, useRunner, OPEN_JOURNAL_KEY } from "../ledgerCommon";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
@@ -201,8 +202,8 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             <select aria-label={t("jrn.currency")} value={l.currency || base || ""} onChange={(e) => setLine(l.key, { currency: e.target.value })}>{lookups.currencies.map((c) => <option key={c} value={c}>{c}</option>)}</select>
           ) : <bdi dir="ltr">{l.currency || base}</bdi>}
         </td>
-        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.debit")} inputMode="decimal" dir="ltr" value={l.debit} onBlur={() => blurAmount(l.key, "debit")} aria-invalid={amountInvalid(l.debit)} aria-describedby={amountInvalid(l.debit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{money(l.debit, l.currency || base)}</bdi>}</td>
-        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.credit")} inputMode="decimal" dir="ltr" value={l.credit} onBlur={() => blurAmount(l.key, "credit")} aria-invalid={amountInvalid(l.credit)} aria-describedby={amountInvalid(l.credit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{money(l.credit, l.currency || base)}</bdi>}</td>
+        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.debit")} data-calc-label={`${t("jrn.debit")} ${i + 1}`} {...calcInsertField} inputMode="decimal" dir="ltr" value={l.debit} onBlur={() => blurAmount(l.key, "debit")} aria-invalid={amountInvalid(l.debit)} aria-describedby={amountInvalid(l.debit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{money(l.debit, l.currency || base)}</bdi>}</td>
+        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.credit")} data-calc-label={`${t("jrn.credit")} ${i + 1}`} {...calcInsertField} inputMode="decimal" dir="ltr" value={l.credit} onBlur={() => blurAmount(l.key, "credit")} aria-invalid={amountInvalid(l.credit)} aria-describedby={amountInvalid(l.credit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{money(l.credit, l.currency || base)}</bdi>}</td>
         <td>
           {editable && lookups.branches.length > 1 ? (
             <select aria-label={t("jrn.branch")} value={l.branchId || branchId} onChange={(e) => setLine(l.key, { branchId: e.target.value })}>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>

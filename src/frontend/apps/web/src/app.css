@@ -533,16 +533,50 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 @container work (max-width: 68rem) { .pagebar { justify-content: flex-start; } }
 @media (max-width: 48rem) { .pagebar { justify-content: flex-start; } }
 .table-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-block-end: var(--space-2); }
-/* Calculator (W2-S5): bottom workspace region. Logical properties only, so Arabic RTL mirrors without overrides; digits and operators stay LTR (dir="ltr"). */
-.calc { display: grid; gap: var(--space-2); max-inline-size: 20rem; }
-.calc-trace { min-block-size: 1.25rem; color: var(--color-text-muted, inherit); text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.calc-display { inline-size: 100%; box-sizing: border-box; text-align: end; font-size: var(--text-2xl); font-variant-numeric: tabular-nums; padding: var(--space-2); }
-.calc-message { min-block-size: 1.25rem; }
+/* Calculator (W2-S5, redesigned in UI slice 5 on the approved Revision 3 package): compact, docked in the bottom region (two columns when wide) or a floating window. Logical properties only, so Arabic RTL mirrors
+   without overrides; the keypad, the figure and the trace stay left-to-right (dir="ltr" in the markup). */
+.calc { container: calc / inline-size; display: grid; gap: var(--space-2); max-inline-size: 48rem; }
+.calc-top { display: flex; align-items: center; gap: var(--space-2); }
+.calc-top .calc-trace { flex: 1 1 0; min-inline-size: 0; }
+.calc-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+@container calc (min-width: 28rem) { .calc-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: start; } }
+.calc-main { display: grid; gap: var(--space-1); align-content: start; min-inline-size: 0; }
+.calc-trace { min-block-size: 1.125rem; font-size: var(--text-xs); color: var(--color-text-muted); text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.calc-display { inline-size: 100%; box-sizing: border-box; text-align: end; font-size: var(--text-2xl); font-variant-numeric: tabular-nums; padding: var(--space-1) var(--space-2); background: var(--color-surface); color: var(--color-navy); }
+.calc-message { min-block-size: 1.125rem; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.calc-actions { display: flex; gap: var(--space-1); }
+.calc-actions .btn, .calc-actions button { flex: 1 1 0; min-inline-size: 0; }
+.calc-target { margin: 0; font-size: var(--text-xs); color: var(--color-text-muted); overflow-wrap: anywhere; }
 .calc-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-1); }
-.calc-key { min-block-size: var(--control-height-lg); font-size: var(--text-key); cursor: pointer; }
-.calc-key-equals { grid-column: span 2; }
-.calc-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
-.calc-precision { display: inline-flex; align-items: center; gap: var(--space-1); }
+.calc-key { min-block-size: 2rem; padding: 0.1875rem; font-size: var(--text-key); cursor: pointer; }
+.calc-key-op, .calc-key-percent { background: var(--color-mint); color: var(--color-primary-strong); }
+.calc-key-clear { background: var(--color-danger-soft); color: var(--color-danger); }
+.calc-key-equals { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.calc-key-equals:hover:not(:disabled) { background: var(--color-primary-strong); color: #fff; }
+.calc-bar-btn { min-block-size: 0; padding: 0.125rem 0.4375rem; font-size: var(--text-xs); line-height: 1.4; }
+.calc-bar-btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+.calc-bar-btn[aria-disabled="true"]:hover { background: var(--color-card); border-color: var(--color-border-strong); }
+.calc-more > summary { cursor: pointer; font-weight: 600; font-size: var(--text-sm); color: var(--color-primary-strong); }
+.calc-more-body { display: grid; gap: var(--space-2); padding-block-start: var(--space-2); }
+.calc-precision { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); }
+.calc-history-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.calc-history { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; max-block-size: 9rem; overflow-y: auto; font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
+.calc-history li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
+.calc-history .calc-history-text { overflow-wrap: anywhere; }
+.calc-history button { min-block-size: 0; padding: 0 var(--space-1); }
+/* The floating window: fixed inside the workspace (position set inline, clamped in script), above the editor and below menus, drawers and tours. */
+.calc-float { position: fixed; z-index: 44; box-sizing: border-box; inline-size: min(18rem, calc(100vw - 1rem)); max-block-size: calc(100dvh - var(--header-height) - var(--space-2)); overflow: auto; background: var(--color-card); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
+.calc-float .calc { padding: var(--space-2); }
+.calc-float-bar { position: sticky; inset-block-start: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); background: var(--color-sidebar); color: var(--color-sidebar-text); cursor: move; touch-action: none; user-select: none; }
+.calc-float-title { margin-inline-end: auto; font-size: var(--text-ui); }
+.calc-float-bar .calc-bar-btn { background: transparent; color: var(--color-sidebar-text); border-color: var(--color-sidebar-muted); }
+.calc-float-bar .calc-bar-btn:hover:not(:disabled) { background: var(--color-sidebar-hover); color: var(--color-sidebar-text); }
+.calc-float-bar .calc-grip { cursor: grab; }
+.calc-float-bar button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+/* Room beside the editor for a floating calculator at its default place (set by script only while the editor keeps its minimum width); the top bar keeps its full width. */
+.app-main { padding-inline-end: var(--calc-float-reserve, 0px); }
+.app-main > .app-topbar { margin-inline-end: calc(var(--calc-float-reserve, 0px) * -1); }
+@media (max-width: 48rem) { .calc-key { min-block-size: 2.5rem; } }
 /* ---- Bottom-panel widgets (W2-S6, D-307): logical properties only. ---- */
 .widgets { display: flex; flex-direction: column; gap: var(--space-3); }
 .widgets-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); }
