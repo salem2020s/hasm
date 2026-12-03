@@ -516,6 +516,8 @@ export interface JournalEntry {
 }
 export interface JournalListResponse {
   entries: JournalHeader[];
+  /** Rows matching the filter within the caller's permission scope (never counts hidden entries), plus the applied paging (additive, D-367). */
+  total?: number; offset?: number; limit?: number;
   can: { create: boolean; approve: boolean; post: boolean; reverse: boolean; rateOverride: boolean; postInSoftClosed: boolean };
 }
 /** Exactly one of amount / percent per allocation, and the same mode for every allocation of a line (percentages must total exactly 100; the server converts them deterministically). */
@@ -1196,13 +1198,13 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     revealCashAccountNumber: (id: string) => get<{ accountNumber: string }>(`/api/v1/company/cash-accounts/${enc(id)}/account-number`),
     listCashGlCandidates: (search: string, limit = 20) => get<CashGlCandidates>(`/api/v1/company/cash-accounts/gl-candidates?limit=${limit}${search.trim() ? `&search=${enc(search.trim())}` : ""}`),
     // Cash vouchers and cash transfers (Phase 3.14 S4a): no delete, approve, reject, number, journal or withdraw exists on the server (D-214). Changes carry the revision as If-Match; create carries an idempotency key.
-    listCashVouchers: (q: CashVoucherQuery = {}) => get<{ vouchers: CashVoucher[] }>(`/api/v1/company/cash-vouchers${cashDocQuery(q)}`),
+    listCashVouchers: (q: CashVoucherQuery = {}) => get<{ vouchers: CashVoucher[]; total?: number; offset?: number; limit?: number }>(`/api/v1/company/cash-vouchers${cashDocQuery(q)}`),
     getCashVoucher: (id: string) => get<CashVoucher>(`/api/v1/company/cash-vouchers/${enc(id)}`),
     createCashVoucher: (input: CashVoucherInput) => request<CashVoucher>("POST", "/api/v1/company/cash-vouchers", { body: input }),
     updateCashVoucher: (id: string, input: CashVoucherInput, revision: number) => request<CashVoucher>("PUT", `/api/v1/company/cash-vouchers/${enc(id)}`, { body: input, ifMatch: revision }),
     submitCashVoucher: (id: string, revision: number) => request<CashVoucher>("POST", `/api/v1/company/cash-vouchers/${enc(id)}/submit`, { ifMatch: revision }),
     cancelCashVoucher: (id: string, reason: string, revision: number) => request<CashVoucher>("POST", `/api/v1/company/cash-vouchers/${enc(id)}/cancel`, { body: { reason }, ifMatch: revision }),
-    listCashTransfers: (q: CashTransferQuery = {}) => get<{ transfers: CashTransfer[] }>(`/api/v1/company/cash-transfers${cashDocQuery(q)}`),
+    listCashTransfers: (q: CashTransferQuery = {}) => get<{ transfers: CashTransfer[]; total?: number; offset?: number; limit?: number }>(`/api/v1/company/cash-transfers${cashDocQuery(q)}`),
     getCashTransfer: (id: string) => get<CashTransfer>(`/api/v1/company/cash-transfers/${enc(id)}`),
     createCashTransfer: (input: CashTransferInput) => request<CashTransfer>("POST", "/api/v1/company/cash-transfers", { body: input }),
     updateCashTransfer: (id: string, input: CashTransferInput, revision: number) => request<CashTransfer>("PUT", `/api/v1/company/cash-transfers/${enc(id)}`, { body: input, ifMatch: revision }),

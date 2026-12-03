@@ -94,7 +94,7 @@ public class CashVoucherUnitTests
     [Fact]
     public void The_services_expose_exactly_the_operations_of_the_slice()
     {
-        string[] expected = ["CancelAsync", "CreateAsync", "GetAsync", "ListAsync", "SubmitAsync", "UpdateAsync"];   // no WithdrawAsync: the approved state machine has no submitted -> draft
+        string[] expected = ["CancelAsync", "CreateAsync", "GetAsync", "ListAsync", "ListPagedAsync", "SubmitAsync", "UpdateAsync"];   // no WithdrawAsync: the approved state machine has no submitted -> draft
         foreach (var type in new[] { typeof(CashVoucherService), typeof(CashVoucherManagementService) })
             Assert.Equal(expected, type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName).Select(m => m.Name).Distinct().Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(["Cancelled", "Draft", "Submitted"], Enum.GetNames<CashVoucherStatus>().Order(StringComparer.Ordinal).ToArray());
