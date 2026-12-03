@@ -178,6 +178,8 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const [form, setForm] = useState<Form>(() => toForm(initial));
   const [tab, setTab] = useState("details");
   const formRef = useRef<HTMLFormElement>(null);
+  const [summaryFocus, setSummaryFocus] = useState(0);
+  const fixErrors = () => { setError(t("form.fix_errors")); setSummaryFocus((n) => n + 1); };
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -238,7 +240,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
     if (err instanceof ApiError && err.status === 412) setConflict(true);
     else if (err instanceof ApiError && err.status === 400 && err.details.fields?.length) {
       const fe = fieldErrors(t, err, "cashd");
-      setErrors(fe); setError(t("form.fix_errors")); setTab(tabOf(fe));
+      setErrors(fe); fixErrors(); setTab(tabOf(fe));
     } else {
       if (err instanceof ApiError && err.code === "idempotency_key_reused") createKey.rotate();
       setError(errorText(t, err, "cashd.error."));
@@ -250,7 +252,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
     if (!canEdit) return;
     const v = validate();
     setErrors(v);
-    if (Object.keys(v).length > 0) { setError(t("form.fix_errors")); setTab(tabOf(v)); return; }
+    if (Object.keys(v).length > 0) { fixErrors(); setTab(tabOf(v)); return; }
     setBusy(true); setError(null); setConflict(false); onNotice(null);
     try {
       if (current === null) {
@@ -352,7 +354,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
       accountId: { id: (n) => `cv-l${n}-account`, label: t("cashv.line_account") }, amount: { id: (n) => `cv-l${n}-amount`, label: t("cashv.line_amount") },
       description: { id: (n) => `cv-l${n}-description`, label: t("cashv.line_description") },
     },
-    lineLabel: (n) => t("cashv.line_n", { n }),
+    lineLabel: (n) => t("form.error_summary.line", { n }),
   });
   const invalidTabs = errorTabs(errors, rules);
   const detailsErr = invalidTabs.has("details");
@@ -396,7 +398,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
           {branchId && <p className="hint" data-testid="cv-branch">{t("cashv.branch")}: <bdi>{labels.branch(branchId)}</bdi>{current && <> · {t("cashv.currency")}: <bdi dir="ltr">{current.currency}</bdi></>}</p>}
           {current && <p data-testid="cv-status">{t("cashd.status")}: <StatusChip status={current.status} /></p>}
         </div>
-        <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} />
+        <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         <Tabs label={t("cashv.tabs_label")} tabs={tabs} value={tab} onChange={setTab} testId="cv-tabs" />
         <p className="hint">{t("cashd.no_posting")}</p>
         <div className="actions">

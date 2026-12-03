@@ -138,3 +138,23 @@ describe("Arabic-Indic digits in counted quantities", () => {
     }), 2));
   });
 });
+
+describe("stocktake error summary links (R4-3)", () => {
+  it("an invalid counted quantity: the link reveals the Lines tab and focuses that line's own counted control", async () => {
+    const update = vi.fn();
+    setup({ updateStocktake: update });
+    await open();
+    await userEvent.click(tab("السطور"));
+    await userEvent.type(within(screen.getByTestId("stk-line-1")).getByLabelText("الكمية المعدودة"), "abc");
+    await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    const summary = await screen.findByTestId("error-summary");
+    expect(summary).toHaveFocus();
+    await userEvent.click(tab("التفاصيل"));
+    expect(tab("التفاصيل")).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(within(summary).getByRole("button", { name: /^السطر 2 — الكمية المعدودة:/ }));
+    expect(tab("السطور")).toHaveAttribute("aria-selected", "true");
+    expect(document.getElementById("stk-qty-1")).toHaveFocus();
+    expect(within(screen.getByTestId("stk-line-1")).getByLabelText("الكمية المعدودة")).toHaveValue("abc");
+    expect(update).not.toHaveBeenCalled();
+  });
+});

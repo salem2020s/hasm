@@ -35,6 +35,20 @@ async function enter(page: Page, locale: Locale, t: (k: string) => string) {
   return api;
 }
 
+test.describe("error summary on a touch device", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("every summary link is at least 44px high", async ({ page }) => {
+    const t = (k: string): string => catalog.en[k]!;
+    await enter(page, "en", t);
+    await page.getByRole("button", { name: t("cashv.new") }).click();
+    const form = page.getByRole("form", { name: t("cashv.form_section") });
+    await form.getByRole("button", { name: t("cashd.save") }).click();
+    const links = page.getByTestId("error-summary").getByRole("button");
+    await expect(links.first()).toBeVisible();
+    for (const box of await Promise.all((await links.all()).map((l) => l.boundingBox()))) expect(box!.height).toBeGreaterThanOrEqual(43.5);
+  });
+});
+
 for (const locale of LOCALES) for (const vp of VIEWS) {
   const t = (k: string, p: Record<string, string> = {}): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return Object.entries(p).reduce((s, [a, b]) => s.replace(`{${a}}`, b), v); };
   test.describe(`error targets ${locale} ${vp.name}`, () => {
@@ -52,6 +66,7 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await form.getByRole("button", { name: t("cashd.save") }).click();
       const summary = page.getByTestId("error-summary");
       await expect(summary).toBeVisible();
+      await expect(summary).toBeFocused();   // a failed Save hands the focus to the summary once
       await expect(form.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.details")}`) })).toHaveAttribute("aria-selected", "true");   // the failed Save revealed Details (the date)
       await expect(form.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.lines")}`) })).toHaveAttribute("aria-selected", "false");   // Lines is inactive and holds errors too
 

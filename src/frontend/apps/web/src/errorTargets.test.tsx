@@ -39,6 +39,7 @@ describe.each(["ar", "en"] as const)("cash voucher error links (%s)", (locale) =
     await userEvent.type(form.getByLabelText(new RegExp(`^${t("cashv.reference")}`)), "REF-77");
     await userEvent.click(form.getByRole("button", { name: t("cashd.save") }));
     const summary = await screen.findByTestId("error-summary");
+    expect(summary).toHaveFocus();   // a failed Save hands the focus to the summary once (the banner stays as it was)
     expect(create).not.toHaveBeenCalled();
     expect(within(summary).getAllByRole("button")).toHaveLength(4);   // account (header), date (Details), line account and amount (Lines)
 
@@ -50,7 +51,7 @@ describe.each(["ar", "en"] as const)("cash voucher error links (%s)", (locale) =
     expect(form.getByLabelText(new RegExp(t("cashv.date")))).toHaveAttribute("aria-invalid", "true");
 
     const amount = `${t("cashv.line_n", { n: "1" })} — ${t("cashv.line_amount")}`;
-    await userEvent.click(within(summary).getByRole("button", { name: new RegExp(amount) }));
+    await userEvent.click(within(summary).getByRole("button", { name: new RegExp(`^${t("form.error_summary.line", { n: "1" })} — ${t("cashv.line_amount")}`) }));   // the one line wording of every summary
     expect(form.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.lines")}`) })).toHaveAttribute("aria-selected", "true");
     expect(form.getByLabelText(amount)).toHaveFocus();
 

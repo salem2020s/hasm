@@ -295,6 +295,8 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
   }
   const rules = cdRules(t);
   const formRef = useRef<HTMLFormElement>(null);
+  const [summaryFocus, setSummaryFocus] = useState(0);
+  const fixErrors = () => { setError(t("form.fix_errors")); setSummaryFocus((n) => n + 1); };
   const toInput = (): CommercialDocumentInput => ({
     docType: form.docType, branchId: form.branchId, partyId: form.party!.id, currency: form.currency.trim().toUpperCase(), documentDate: form.date, mode: form.mode, note: blankToNull(form.note), idempotencyKey: key,
     lines: form.lines.map((l) => ({ itemId: l.item!.id, unitId: l.unitId, quantity: parsePositiveDecimal(l.quantity) })),
@@ -306,7 +308,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
     if (err instanceof ApiError && err.status === 400) {
       const out: Record<string, string> = {};
       for (const f of err.details.fields ?? []) { const k = `commdoc.field.${f.code}`; out[f.field] = t(k) === k ? t("field.invalid") : t(k); }
-      setErrors(out); setError(t("form.fix_errors"));
+      setErrors(out); fixErrors();
       const first = firstErrorTab(out, rules);
       if (first) setTab(first);
       return;
@@ -319,7 +321,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
     if (!canEdit) return;
     const v = validate();
     setErrors(v);
-    if (Object.keys(v).length > 0) { setError(t("form.fix_errors")); const first = firstErrorTab(v, rules); if (first) setTab(first); return; }
+    if (Object.keys(v).length > 0) { fixErrors(); const first = firstErrorTab(v, rules); if (first) setTab(first); return; }
     setBusy(true); setError(null); setConflict(false);
     try {
       if (editor.mode === "new") { const d = await auth.api.createCommercialDocument(toInput()); onChanged(t("commdoc.created")); setBase(snapshot(form)); onSwitch(d.id); }
@@ -449,7 +451,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
       {actionNotice && !error && <Banner kind="success" testId="action-notice">{actionNotice}</Banner>}
       <form onSubmit={save} noValidate ref={formRef}>
-        <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} />
+        <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         <Tabs label={t("commdoc.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="commercial-tabs" />
         <div className="actions" data-testid="commercial-actions">
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>

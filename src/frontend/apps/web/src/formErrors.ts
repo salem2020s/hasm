@@ -94,10 +94,10 @@ function usable(el: HTMLElement | null): el is HTMLElement {
 export function focusErrorTarget<Tab extends string>(root: ParentNode | null, target: { tab: Tab | null; id: string | null }, reveal: (tab: Tab) => void): void {
   if (target.tab) flushSync(() => reveal(target.tab!));
   const doc = (root as Node | null)?.ownerDocument ?? document;
-  const field = target.id ? doc.getElementById(target.id) : null;
+  const scope = root ?? doc;
+  const field = target.id ? scope.querySelector<HTMLElement>(`#${CSS.escape(target.id)}`) : null;
   if (usable(field)) { field.focus(); return; }
   if (target.tab) {
-    const scope = root ?? doc;
     scope.querySelector<HTMLElement>(`[role="tab"][data-tab="${CSS.escape(target.tab)}"]`)?.focus();
   }
 }

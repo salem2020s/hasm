@@ -37,7 +37,7 @@ describe("error target resolver", () => {
   });
 });
 
-function Editor({ errors, hideExtra = false, onSave = () => undefined }: { errors: Record<string, string>; hideExtra?: boolean; onSave?: () => void }) {
+function Editor({ errors, hideExtra = false, onSave = () => undefined, token = 0 }: { errors: Record<string, string>; hideExtra?: boolean; onSave?: () => void; token?: number }) {
   const [tab, setTab] = useState("main");
   const [name, setName] = useState("");
   const [qty, setQty] = useState("");
@@ -50,7 +50,7 @@ function Editor({ errors, hideExtra = false, onSave = () => undefined }: { error
   return (
     <form ref={formRef} onSubmit={(e) => { e.preventDefault(); onSave(); }}>
       <Field id="f-owner" label="Owner" error={errors.owner}>{(aria) => <input {...aria} />}</Field>
-      <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.map((x) => x.id))} reveal={setTab} rootRef={formRef} />
+      <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={token} />
       <Tabs label="Sections" tabs={tabs} value={tab} onChange={setTab} />
     </form>
   );
@@ -111,11 +111,11 @@ describe("error summary links", () => {
     expect(screen.getByRole("tab", { name: /^Extra/ })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("an error in a tab that is not offered is listed without a link and no tab is revealed (never an unauthorized section)", async () => {
+  it("an error in a tab that is not offered is listed without a link and no tab is revealed (a section that is absent is never revealed)", async () => {
     mount("en", <Editor errors={errs} hideExtra />);
     const summary = screen.getByTestId("error-summary");
     expect(within(summary).queryByRole("button", { name: /Secret/ })).toBeNull();
-    expect(within(summary).getByText(/Secret: Not allowed\. \(its section is not available to you\)/)).toBeInTheDocument();
+    expect(within(summary).getByText(/Secret: Not allowed\. \(its section is not shown here\)/)).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /^Extra/ })).toBeNull();
     expect(screen.getAllByRole("tab")).toHaveLength(2);
   });
@@ -142,6 +142,22 @@ describe("error summary links", () => {
     expect(screen.getByLabelText("Name")).toHaveValue("Acme");
     expect(within(screen.getByTestId("error-summary")).getAllByRole("button")).toHaveLength(4);
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("takes the focus once when the editor asks for it (a failed Save), and not again on later renders", () => {
+    const { rerender } = mount("en", <Editor errors={errs} token={0} />);
+    expect(screen.getByTestId("error-summary")).not.toHaveFocus();
+    rerender(<I18nProvider catalog={catalog}><Editor errors={errs} token={1} /></I18nProvider>);
+    expect(screen.getByTestId("error-summary")).toHaveFocus();
+    screen.getByLabelText("Name").focus();
+    rerender(<I18nProvider catalog={catalog}><Editor errors={{ ...errs, name: "Changed." }} token={1} /></I18nProvider>);
+    expect(screen.getByLabelText("Name")).toHaveFocus();
+  });
+
+  it("looks the control up inside the form, not document-wide: a same-id element elsewhere is not focused", async () => {
+    mount("en", <><input id="f-name" aria-label="Elsewhere" /><Editor errors={errs} /></>);
+    await userEvent.click(screen.getByRole("button", { name: "Name: Name is required." }));
+    expect(screen.getByLabelText("Elsewhere")).not.toHaveFocus();
   });
 
   it("renders nothing without errors and does not move the focus while the user types", async () => {

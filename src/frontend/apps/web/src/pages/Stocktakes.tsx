@@ -221,6 +221,8 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   }
   const rules = stkRules(t);
   const formRef = useRef<HTMLFormElement>(null);
+  const [summaryFocus, setSummaryFocus] = useState(0);
+  const fixErrors = () => { setError(t("form.fix_errors")); setSummaryFocus((n) => n + 1); };
   const toInput = (): StocktakeInput => ({
     warehouseId, countDate: form.countDate, reference: blankToNull(form.reference), notes: blankToNull(form.notes),
     lines: form.lines.map((l) => ({ itemId: l.item.id, unitId: l.unitId, countedQuantity: l.counted.trim() ? parseCount(l.counted) : null, reason: blankToNull(l.reason) })),
@@ -232,7 +234,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
     if (err instanceof ApiError && err.status === 400) {
       const out: Record<string, string> = {};
       for (const f of err.details.fields ?? []) out[f.field] = fieldText(t, f.code);
-      setErrors(out); setError(t("form.fix_errors"));
+      setErrors(out); fixErrors();
       const first = firstErrorTab(out, rules);
       if (first) setTab(first);
       return;
@@ -245,7 +247,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
     if (!canEdit) return;
     const v = validate();
     setErrors(v);
-    if (Object.keys(v).length > 0) { setError(t("form.fix_errors")); const first = firstErrorTab(v, rules); if (first) setTab(first); return; }
+    if (Object.keys(v).length > 0) { fixErrors(); const first = firstErrorTab(v, rules); if (first) setTab(first); return; }
     setBusy(true); setError(null); setConflict(false);
     try {
       if (editor.mode === "new") { const d = await auth.api.createStocktake(toInput()); onChanged(t("stk.created")); setBase(snap(form)); onSwitch(d.id); }
@@ -370,7 +372,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
       {conflict && <Banner kind="error" testId="form-conflict">{t("stk.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
       <form onSubmit={save} noValidate ref={formRef}>
-        <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} />
+        <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         <Tabs label={t("stk.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stk-tabs" />
         <div className="actions" data-testid="stk-actions">
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>

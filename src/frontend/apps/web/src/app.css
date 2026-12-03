@@ -178,6 +178,8 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .error-summary li { margin-block: var(--space-1); }
 .error-summary-link { all: unset; cursor: pointer; color: #7f1d1d; text-decoration: underline; text-underline-offset: 2px; }
 .error-summary-link:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; border-radius: 2px; }
+.error-summary:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+@media (pointer: coarse) and (hover: none) { .error-summary-link { display: inline-flex; align-items: center; min-block-size: 2.75rem; } }   /* 44px touch target; `all: unset` made the link inline, where a height does not apply */
 .chip { display: inline-block; padding: 0.1rem var(--space-3); border-radius: 999px; font-size: var(--text-xs); font-weight: var(--weight-bold); border: 1px solid transparent; }
 .chip-base { background: var(--color-navy); color: #fff; }
 .chip-ok { background: var(--color-success-soft); color: var(--color-success); border-color: var(--color-success); }
