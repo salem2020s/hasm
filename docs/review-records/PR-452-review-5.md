@@ -13,3 +13,9 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** behaviour in PostgreSQL (docs-only, no migration exists); dependency-scan result on be1443c5 (in progress at review time); whether registered delivery document types can carry non-goods lines (also NOT VERIFIED in the addendum).
 * **Verdict:** approve
+
+## Delta confirmation of Low L1 (same reviewer context, head c5749ef2a6ed958d45fe8930c0a4c33712b7f392)
+
+* Scope: `git diff ff82de4c c5749ef2` (addendum 5.1 and section 10, D-385 only; 3 lines) plus a text search of the addendum for "untouched", "not changed", "I8'", "S4d-4", "Owning slice". Checks at c5749ef2: `check-docs.js` passed, `check-qa.js` OK, `git merge-tree --write-tree origin/main c5749ef2` clean.
+* Low L1 CLOSED: 5.1, section 10 and D-385 now agree that the JOURNALED path of the merged S4d-4 effect is unchanged and only its zero-value Pending branch (D-348 (c)) is replaced by the outcome 2 record write; one owning slice, 5b (direct-invoice recognition, consistent with the first sentence of 5.1); the stale "I8'" reference is gone. No other leftover contradiction found; owner wording (section 1) untouched.
+* Delta verdict: approve (0 Critical, 0 High, 0 Medium, 0 Low open).
