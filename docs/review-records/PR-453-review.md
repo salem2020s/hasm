@@ -1,7 +1,7 @@
 # Independent review record
 
 * **Pull request:** #453 (Revision 4 slice R4-6, tab strip hardening, branch `feature/r4-6-tab-strip`)
-* **Head SHA reviewed (full 40 characters):** 796ab43653fa5a8e8a73fd29448050c73a3d2140
+* **Head SHA reviewed (full 40 characters):** 6aca3ed86ee6a894a0aea4444d417f28975180d3 (confirmation review of the full diff; the initial review below was of 796ab43653fa5a8e8a73fd29448050c73a3d2140)
 * **Reviewer context:** separate review agent (Claude Opus family, claude-opus-5-5), spawned by the lead with its own git worktree; it did not write the change and did not see the author's context. Prompt: "Independent full-diff review of PR 453 ... review `git diff origin/main...796ab436` in full; check the reveal callback (ResizeObserver loops, scroll jumps, RTL scrollLeft, manual-scroll fighting, roving tabindex, aria), CSS, non-vacuous tests (mutation), D-386 accuracy; re-run tests, typecheck, build, check-qa, e2e tabStrip spec; open and inspect AR and EN screenshots at 1366x768 and 960x600". Audit only: the reviewer changed no source file.
 * **Scope read:** the FULL diff `git diff origin/main...796ab436` (merge base 82316de1 = origin/main at review time; 6 files: `docs/DECISIONS.md` D-386, `IMPLEMENTATION-TRACKER.md` R4-6 row, `apps/web/src/app.css` `.tab` rule, `e2e-qa/tabStrip.spec.ts` (new), `packages/ui/src/Tabs.test.tsx`, `packages/ui/src/Tabs.tsx`), plus the whole of `Tabs.tsx` for context, the `.tab`/`.tabs` rules of `app.css` (lines 148-169 and the mobile override at 766, after the "Mobile web slice 3" marker at 756), `CLAUDE.md`, `docs/review-records/TEMPLATE.md`, the relevant parts of `docs/UI-UX-DESIGN-SPECIFICATION-v1.0.md` and `docs/VISUAL-LOCALIZATION-QA.md`, `playwright.qa.config.ts`, `playwright.config.ts`.
 * **Checks run (commands and results):**
@@ -23,7 +23,7 @@
   - Observation (no action): `.tab` now sets `line-height: var(--leading-tight)`, which D-386 does not mention. Single-line tabs keep their 2.5rem/2.75rem min-height, so the change is visible only on wrapped labels. A label wider than the unfaded zone still gets the edge fade at its far end when more tabs follow (seen on the long-label shots); this is by design (`pad = 0`) and the text stays readable.
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** hosted GitHub Actions on 796ab436 (GraphQL `gh pr checks` is unavailable from this session; the lead must verify with `verify-head.js`); Tauri desktop build/compile check (not run by this reviewer; the change is in the shared component and CSS only, with no platform adapter); screenshots at 1920x1080 were produced but not opened; manual browser zoom or OS text-size change in a real browser (covered only by the jsdom RO-fire unit test).
-* **Verdict:** request changes
+* **Initial verdict at 796ab436:** request changes (superseded by the confirmation below)
 
 ## Author response (to the review of 796ab436)
 
@@ -32,3 +32,24 @@
 * **L-3 fixed:** `revealRef` removed (the observer takes `reveal` directly); the app.css comment now states the R4-6 wrap exception.
 * **L-4 recorded** in D-386 and the tracker: `tabStrip.spec.ts` runs only through `qa:screens`; CI enforces the unit tests. No workflow was changed.
 * Re-run after the fixes: web `npm test` 132/2246, 3/108, 19/329 passed; `npm run typecheck` (with e2e) clean; build OK; `check-qa` OK; tabStrip e2e 12 passed. The whole smoke suite was not re-run (no change to anything it covers beyond the earlier 227-pass run); hosted CI and Tauri check remain NOT VERIFIED.
+
+## Reviewer confirmation at 6aca3ed86ee6a894a0aea4444d417f28975180d3
+
+* **Scope:** the FULL diff `git diff origin/main...6aca3ed8`, not just the delta: 7 files, namely the six reviewed before plus this record. The merge base is 82316de1, which equals `origin/main` at the time of the confirmation, so `main` is not ahead and nothing conflicts. Same separate reviewer agent and own worktree as above.
+* **Fixes checked:**
+  - M-1: the new unit test flips en to ar through `setLocale`, with no label change and no resize event, and asserts `scrollLeft` -23 (pad 28 minus left 5). Mutation re-run by the reviewer: with `direction` removed from the reveal effect's dependencies, exactly that test fails (1 failed, 32 passed); the file was restored afterwards and the tree is clean. The e2e test now fills a field in the first panel before End and the resize and asserts its value afterwards. The locator re-resolves to the same field once the first tab is active again, so a lost value would fail the test.
+  - L-1 and L-2: the D-386 wording is now accurate (it names the second observer, the label/badge known limit and the line-height).
+  - L-3: `revealRef` is removed. `new ResizeObserver(reveal)` is correct, because `reveal` ignores its arguments and is stable; the effect deps are `[tabKey, reveal]`. The app.css comment states the R4-6 exception.
+  - L-4: recorded in D-386 and the tracker; no workflow was changed.
+  - No new issue was found in the full diff.
+* **Checks re-run by the reviewer at 6aca3ed8:**
+  - `npm test`: 132/2246, 3/108 and 19/329 passed.
+  - `npm run typecheck`, including e2e: exit 0.
+  - `npm run build`: exit 0.
+  - `node tools/verify/check-qa.js`: OK.
+  - tabStrip e2e (`QA_CHROMIUM_PATH=/usr/bin/google-chrome`, QA config): 12 passed.
+  - Whole Playwright smoke suite (`E2E_CHANNEL=chrome`): 227 passed.
+* **Findings:** none open. M-1 and L-1 to L-4 are fixed in 6aca3ed8.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** hosted GitHub Actions on the final head (the lead verifies with `verify-head.js` from `main`); the Tauri build check; the new screenshots were not reopened (the fixes change no rendering beyond the earlier inspected state).
+* **Verdict:** approve
