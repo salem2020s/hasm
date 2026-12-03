@@ -37,11 +37,11 @@ export function PageHeader({ title, description, actions }: { title: string; des
 }
 
 /** A titled surface that groups related content. Renders a labelled group when it has a title. */
-export function Card({ title, hint, children, className = "" }: { title?: string; hint?: string; children: ReactNode; className?: string }) {
+export function Card({ title, hint, children, className = "", actions }: { title?: string; hint?: string; children: ReactNode; className?: string; actions?: ReactNode }) {
   const id = title ? `card-${title.replace(/\s+/g, "-")}` : undefined;
   return (
     <section className={`card ${className}`.trim()} aria-labelledby={id}>
-      {title && <h2 id={id} className="card-title">{title}</h2>}
+      {title && (actions ? <div className="card-head"><h2 id={id} className="card-title">{title}</h2><div className="card-actions">{actions}</div></div> : <h2 id={id} className="card-title">{title}</h2>)}
       {hint && <p className="hint card-hint">{hint}</p>}
       {children}
     </section>
