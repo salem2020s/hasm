@@ -1,6 +1,8 @@
 import { Tabs, PREFERENCE_KEYS, useI18n, usePreferenceStore, usePreferenceVersion, useWorkspace, useWorkspaceRegion, type TabItem, type ViewMenuItem } from "@hasm/ui";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useCalculatorContent } from "../calculator/Calculator";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CalculatorPanel, useCalculatorState } from "../calculator/Calculator";
+import { FloatingCalculator, useCalcWindow, useNarrowViewport } from "../calculator/calcWindow";
+import { useInsertTarget } from "../calculator/insertTarget";
 import { WidgetsPanel, useAvailableWidgets } from "./WidgetsPanel";
 
 /**
@@ -15,12 +17,22 @@ const readPanels = (raw: unknown): Panels => {
   return { calculator: o.calculator === true, widgets: o.widgets === true };   // a store is untrusted input: only literal booleans count
 };
 
-export function useBottomPanels(): [ViewMenuItem, ViewMenuItem | null] {
+/**
+ * Besides the two View menu entries it returns the floating calculator window (UI slice 5), or null: the calculator is docked in the region (default) or floats; the state (typed number, history,
+ * precision) lives here, so docking, floating, switching panels and hiding never lose it. The window is a portal, so it never moves or remounts the page.
+ */
+export function useBottomPanels(): [ViewMenuItem, ViewMenuItem | null, ReactNode] {
   const { t } = useI18n();
   const ws = useWorkspace();
   const store = usePreferenceStore();
   const version = usePreferenceVersion();
-  const calc = useCalculatorContent();
+  const { state: calcState, dispatch: calcDispatch } = useCalculatorState();
+  const calcTitle = t("calc.title");
+  const target = useInsertTarget();
+  const win = useCalcWindow();
+  const narrow = useNarrowViewport();
+  const floatingMode = win.mode === "floating" && !narrow;   // the phone keeps the docked drawer
+  const focusModeBtn = useRef(false);
   const hasWidgets = useAvailableWidgets().length > 0;
   const read = useCallback((): Panels => { try { return readPanels(store?.get(PREFERENCE_KEYS.workspaceBottom)); } catch { return readPanels(undefined); } }, [store]);
   const [panels, setPanels] = useState<Panels>(read);
@@ -33,14 +45,33 @@ export function useBottomPanels(): [ViewMenuItem, ViewMenuItem | null] {
 
   const visible = ws.layout.bottom.visible;
   const widgetsOn = visible && hasWidgets && panels.widgets;
-  const calcOn = visible && (panels.calculator || !widgetsOn);
-  const titles = { calculator: calc.title, widgets: t("widgets.title") };
+  const calcOn = !floatingMode && visible && (panels.calculator || !widgetsOn);   // docked in the region
+  const calcFloating = floatingMode && panels.calculator;                          // a floating window (hidden, state kept, in Focus Mode)
+  const calcSelected = floatingMode ? panels.calculator : calcOn;
+  const titles = { calculator: calcTitle, widgets: t("widgets.title") };
+
+  const switchMode = useCallback(() => {
+    focusModeBtn.current = true;
+    const next = floatingMode ? "docked" : "floating";
+    win.setMode(next);
+    if (next === "floating") { if (!widgetsOn && visible) ws.hide("bottom"); }
+    else if (!visible) ws.show("bottom");
+    save({ calculator: true, widgets: widgetsOn });
+    setTab("calculator");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- win methods are stable
+  }, [floatingMode, widgetsOn, visible, ws, save, win.setMode]);
+  const closeFloating = useCallback(() => save({ calculator: false, widgets: widgetsOn }), [save, widgetsOn]);
+
+  const calcContent = useMemo(
+    () => <CalculatorPanel state={calcState} dispatch={calcDispatch} mode="docked" onToggleMode={narrow ? undefined : switchMode} focusRef={focusModeBtn} target={target} />,
+    [calcState, calcDispatch, narrow, switchMode, target],
+  );
 
   const tabs = useMemo<TabItem[]>(() => [
-    ...(calcOn ? [{ id: "calculator", label: titles.calculator, content: calc.content }] : []),
+    ...(calcOn ? [{ id: "calculator", label: titles.calculator, content: calcContent }] : []),
     ...(widgetsOn ? [{ id: "widgets", label: titles.widgets, content: <WidgetsPanel /> }] : []),
   // eslint-disable-next-line react-hooks/exhaustive-deps -- titles derive from t and calc
-  ], [calcOn, widgetsOn, calc.content, t]);
+  ], [calcOn, widgetsOn, calcContent, t]);
   const active: PanelId = tabs.some((x) => x.id === tab) ? tab : (tabs[0]?.id as PanelId | undefined) ?? "calculator";
   const single = tabs.length === 1 ? tabs[0] : undefined;
   const content = useMemo(
@@ -50,23 +81,33 @@ export function useBottomPanels(): [ViewMenuItem, ViewMenuItem | null] {
   useWorkspaceRegion("bottom", { title: single ? single.label : t("workspace.bottom"), content });
 
   const toggle = useCallback((id: PanelId) => {
-    const on = id === "calculator" ? calcOn : widgetsOn;
+    const on = id === "calculator" ? calcSelected : widgetsOn;
     if (ws.focusMode) ws.setFocusMode(false);   // Focus Mode hides the region; choosing an entry leaves it so the screen matches the menu
     if (ws.focusMode && on) return;             // already part of the (hidden) layout: simply revealed
-    if (!visible) { save({ calculator: id === "calculator", widgets: id === "widgets" }); setTab(id); ws.show("bottom"); return; }
+    // A floating calculator is not part of the region: it only needs its own on/off flag (the region is left alone).
+    if (id === "calculator" && floatingMode) { save({ calculator: !on, widgets: widgetsOn }); return; }
+    // Does anything dock in the region afterwards? (the calculator only when it is not floating)
+    const keepsRegion = (n: Panels) => (!floatingMode && n.calculator) || n.widgets;
+    if (!visible) { save({ calculator: id === "calculator" || (floatingMode && panels.calculator), widgets: id === "widgets" }); setTab(id); ws.show("bottom"); return; }
     if (on) {
-      const next = { calculator: id === "calculator" ? false : calcOn, widgets: id === "widgets" ? false : widgetsOn };
+      const next = { calculator: id === "calculator" ? false : calcSelected, widgets: id === "widgets" ? false : widgetsOn };
       save(next);
-      if (!next.calculator && !next.widgets) ws.hide("bottom");
+      if (!keepsRegion(next)) ws.hide("bottom");
       return;
     }
-    save({ calculator: id === "calculator" || calcOn, widgets: id === "widgets" || widgetsOn });
+    save({ calculator: id === "calculator" || calcSelected, widgets: id === "widgets" || widgetsOn });
     setTab(id);
-  }, [ws, visible, calcOn, widgetsOn, save]);
+  }, [ws, visible, calcSelected, floatingMode, panels.calculator, widgetsOn, save]);
 
   const shown = (on: boolean) => on && !ws.focusMode;
+  const floating = calcFloating && !ws.focusMode ? (
+    <FloatingCalculator title={titles.calculator} pos={win.pos} onMove={win.setPos} onDock={switchMode} onClose={closeFloating} focusRef={focusModeBtn}>
+      <CalculatorPanel state={calcState} dispatch={calcDispatch} mode="floating" target={target} />
+    </FloatingCalculator>
+  ) : null;
   return [
-    { id: "calculator", label: titles.calculator, checked: shown(calcOn), region: "bottom", onSelect: () => toggle("calculator") },
+    { id: "calculator", label: titles.calculator, checked: shown(calcSelected), region: "bottom", onSelect: () => toggle("calculator") },
     hasWidgets ? { id: "widgets", label: titles.widgets, checked: shown(widgetsOn), region: "bottom", onSelect: () => toggle("widgets") } : null,
+    floating,
   ];
 }
