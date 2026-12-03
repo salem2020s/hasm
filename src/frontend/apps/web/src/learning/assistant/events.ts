@@ -136,8 +136,26 @@ export interface DocumentProjection {
   /** True when the signed-in user may edit this document right now (the screen's own server-derived decision; the server still authorizes every command). */
   readonly editable: boolean;
 }
+/**
+ * Where a guided target lives inside an editor that owns tabs (Revision 4, slice R4-4). Declared by the EDITOR beside its own tab ids, so the host never imports a screen. `tab` is the owning tab id,
+ * `disclosure` an optional path of collapsed sections to open (outermost first). `permitted` (the screen's own server-derived decision) and `available` (the control exists for this record, for example
+ * bank-kind only) are read-only predicates; the host answers an explicit Locate with a localized explanation instead of focusing when one of them is false.
+ */
+export interface LocateRoute {
+  readonly tab: string;
+  readonly disclosure?: readonly string[];
+  readonly permitted?: () => boolean;
+  readonly available?: () => boolean;
+}
+/** The editor's reveal contract: make the tab (and the disclosures) visible SYNCHRONOUSLY, so the panel is no longer hidden/inert when the host focuses. It only changes what is visible: never the draft, a value, a revision or a save. */
+export interface LocateSupport {
+  readonly routes: Readonly<Record<string, LocateRoute>>;
+  reveal(tab: string, disclosure: readonly string[]): void;
+}
 export interface OpenDocument {
   readonly doc: DocumentRef;
+  /** Optional: the owning tab of each guided target of this editor (absent for a screen without tabs). */
+  readonly locate?: LocateSupport;
   /** Stable page id the document belongs to (for example `accounting.journal`). */
   readonly pageId: string;
   projection(): DocumentProjection;
@@ -156,7 +174,7 @@ export function createDocumentRegistry(): DocumentRegistry {
   const notify = () => { for (const l of [...listeners]) { try { l(); } catch { /* isolated */ } } };
   return {
     register(d) {
-      const entry: OpenDocument = { doc: { companyId: d.doc.companyId, documentId: d.doc.documentId }, pageId: d.pageId, projection: d.projection };
+      const entry: OpenDocument = { doc: { companyId: d.doc.companyId, documentId: d.doc.documentId }, pageId: d.pageId, projection: d.projection, locate: d.locate };
       open.push(entry); notify();
       return () => { const i = open.indexOf(entry); if (i >= 0) { open.splice(i, 1); notify(); } };
     },

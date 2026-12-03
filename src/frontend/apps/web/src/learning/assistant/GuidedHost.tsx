@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { assistantBus, assistantDocuments, type OpenDocument } from "./events";
 import { END_TEXT, JOURNAL_EXPLANATIONS, JOURNAL_GUIDE, JOURNAL_GUIDE_VERSION, type Lang } from "./guideContent";
-import { createDomHighlighter, focusTarget, targetPresent } from "./highlight";
+import { createDomHighlighter, locateTarget, targetPresent, type LocateOutcome } from "./highlight";
 import { currentStep, type State } from "./procedure";
 import { PROCEDURES } from "./procedures";
 import { createSession, docKey, type Session } from "./session";
@@ -42,6 +42,7 @@ export default function GuidedHost({ pageId, t, lang, active = true }: Props) {
   const [view, setView] = useState<State | undefined>(() => shared.session?.state);
   const [last, setLastState] = useState(shared.last);
   const [startFailed, setStartFailed] = useState(false);
+  const [locateFailed, setLocateFailed] = useState<Exclude<LocateOutcome, "located"> | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const setLast = (v: Shared["last"]) => { shared.last = v; setLastState(v); };
 
@@ -67,6 +68,7 @@ export default function GuidedHost({ pageId, t, lang, active = true }: Props) {
   }, [docId]);
 
   const shown = view && docId !== null && docKey(view.doc) === docId ? view : undefined;
+  useEffect(() => { setLocateFailed(null); }, [shown?.cursor, shown?.phase]);   // an explanation belongs to the step it answered
 
   const start = useCallback(() => {
     if (!doc || !procedure) return;
@@ -149,11 +151,12 @@ export default function GuidedHost({ pageId, t, lang, active = true }: Props) {
           <p><strong>{t("guide.fix")}</strong> {pick(explanation.fix, lang)}</p>
         </div>
       )}
+      {locateFailed && phase === "active" && <p className="hint" role="status" data-testid="guide-locate-note" data-reason={locateFailed}>{t(locateFailed === "unauthorized" ? "guide.locate_unauthorized" : "guide.locate_unavailable")}</p>}
       {(primary || (running && shown)) && (
         <div className="guide-actions" role="group" aria-label={t("guide.controls")}>
           {primary && <button key="primary" type="button" className={offer ? "primary" : undefined} data-testid="guide-primary" onClick={primary.run}>{t(primary.label)}</button>}
           {phase === "active" && <button type="button" data-testid="guide-skip" onClick={() => session?.skip()}>{t("guide.skip")}</button>}
-          {phase === "active" && step && <button type="button" data-testid="guide-locate" onClick={() => focusTarget(step.target)}>{t("guide.locate")}</button>}
+          {phase === "active" && step && <button type="button" data-testid="guide-locate" onClick={() => { const r = locateTarget(step.target, doc); setLocateFailed(r === "located" ? null : r); }}>{t("guide.locate")}</button>}
           {running && <button type="button" data-testid="guide-restart" onClick={() => session?.restart()}>{t("guide.restart")}</button>}
           {running && <button type="button" data-testid="guide-dismiss" onClick={() => { session?.dismiss(); rootRef.current?.focus(); }}>{t("guide.dismiss")}</button>}
         </div>

@@ -2,6 +2,7 @@
  * The DOM side of the adapter (UI slice 7a-1): marks the current guidance target with `data-assist-target` and nothing else. It never clicks, types, dispatches an event, changes a value, moves
  * focus or scrolls; presentation (an outline) and any overlay belong to slice 7a-2 and must be `pointer-events: none` and never forward events. Targets are the registered `data-tour` ids.
  */
+import type { LocateSupport } from "./events";
 export const ASSIST_TARGET_ATTRIBUTE = "data-assist-target";
 const SAFE_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
 
@@ -36,4 +37,26 @@ export function focusTarget(id: string, root: ParentNode = document): boolean {
   const to = (control ?? el) as HTMLElement;
   try { to.focus({ preventScroll: false }); to.scrollIntoView?.({ block: "nearest" }); } catch { /* visual aid only */ }
   return true;
+}
+
+/** Result of an explicit Locate: focus moved (or a modal owns focus), or a reason for the localized explanation. */
+export type LocateOutcome = "located" | "unauthorized" | "unavailable";
+
+/**
+ * Explicit Locate across tabs (Revision 4, R4-4). When the open editor declares a route for the target, the order is: permission predicate, availability predicate, modal ownership, the editor's
+ * synchronous reveal of the owning tab (and disclosure path), then `focusTarget`. A target that is still hidden or inert afterwards, or absent, is "unavailable": nothing is focused, set or clicked.
+ */
+export function locateTarget(id: string, doc: { locate?: LocateSupport } | undefined, root: ParentNode = document): LocateOutcome {
+  const route = doc?.locate?.routes[id];
+  if (route) {
+    if (route.permitted && !route.permitted()) return "unauthorized";
+    if (route.available && !route.available()) return "unavailable";
+  }
+  const el = find(root, id);
+  if (!el) return "unavailable";
+  const modal = document.querySelector('[aria-modal="true"]');
+  if (modal && !modal.contains(el)) return "located";   // modal ownership: no tab is switched behind an open dialog
+  if (route && doc?.locate) { try { doc.locate.reveal(route.tab, route.disclosure ?? []); } catch { /* visual aid only */ } }
+  if (find(root, id)?.closest("[hidden], [inert]")) return "unavailable";
+  return focusTarget(id, root) ? "located" : "unavailable";
 }
