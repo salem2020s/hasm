@@ -1,8 +1,8 @@
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
-import { CollapsibleFilters, ColumnChooser, SearchPicker, Tabs, useColumnVisibility, useI18n, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
+import { CollapsibleFilters, ColumnChooser, DataTable, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
+import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { formatCommercialMoneyText, formatRateText, resolveCommercialScales, type CommercialScales, type DecimalInput, type DisplayFormat } from "../format";
@@ -17,7 +17,6 @@ import { blankToNull, invName } from "./inventoryCommon";
  * Lines, History); the document identity and the workflow actions stay visible on every tab and switching tabs never saves or resets input. Physical and accounting tabs belong to slices S3/S4 and the Links tab
  * to the S2 API after it merges; none is shown as a placeholder.
  */
-const PAGE = 25;
 const STATUSES: CommercialStatus[] = [1, 2, 3, 4, 5];
 const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
@@ -106,7 +105,9 @@ export function CommercialDocumentsPage() {
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
   const [branch, setBranch] = useState("");
-  const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
+  const begin = useLatestRequest();
+  const pager = usePagination([type, status, branch]);
   const cols = useColumnVisibility("commdocs", CD_COLUMNS);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -118,15 +119,19 @@ export function CommercialDocumentsPage() {
   useEffect(() => { void loadRefs(); }, [loadRefs]);
 
   const loadDocs = useCallback(async () => {
+    const live = begin();
     try {
-      const list = await auth.api.listCommercialDocuments({ status: status ? (Number(status) as CommercialStatus) : undefined, docType: type || undefined, branchId: branch || undefined, offset, limit: PAGE });
-      setDocs(list); setLoadError(null);
+      const page = await auth.api.listCommercialDocuments({ status: status ? (Number(status) as CommercialStatus) : undefined, docType: type || undefined, branchId: branch || undefined, offset: pager.offset, limit: pager.limit });
+      const count = requireTotal(page.total);
+      if (!live()) return;
+      const list = page.documents;
+      setDocs(list); setTotal(count); setLoadError(null);
       const ids = [...new Set(list.map((d) => d.partyId))];
       if (ids.length > 0) {
-        try { setParties(new Map((await auth.api.listPartyRoles(undefined, { ids })).items.map((r) => [r.partyId, r]))); } catch (e) { if (auth.handleError(e)) return; setParties(new Map()); }
+        try { const r = await auth.api.listPartyRoles(undefined, { ids }); if (!live()) return; setParties(new Map(r.items.map((x) => [x.partyId, x]))); } catch (e) { if (!live()) return; if (auth.handleError(e)) return; setParties(new Map()); }
       }
-    } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "commdoc.error.")); }
-  }, [auth.api, auth.handleError, status, type, branch, offset]);
+    } catch (e) { if (!live()) return; if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "commdoc.error.")); }
+  }, [auth.api, auth.handleError, begin, status, type, branch, pager.offset, pager.limit]);
   useEffect(() => { const h = setTimeout(() => void loadDocs(), 150); return () => clearTimeout(h); }, [loadDocs]);
 
   const branchById = useMemo(() => new Map(branches.map((b) => [b.id, b])), [branches]);
@@ -156,38 +161,31 @@ export function CommercialDocumentsPage() {
       <Card title={t("commdoc.list")}>
         <CollapsibleFilters persistId="commdocs" summary={filterSummary}>
           <Field id="cd-type" label={t("commdoc.type")}>
-            {(aria) => <select {...aria} value={type} onChange={(e) => { setOffset(0); setType(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{[...new Set([...types, ...docs.map((d) => d.docType)])].map((x) => <option key={x} value={x}>{x}</option>)}</select>}
+            {(aria) => <select {...aria} value={type} onChange={(e) => { setType(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{[...new Set([...types, ...docs.map((d) => d.docType)])].map((x) => <option key={x} value={x}>{x}</option>)}</select>}
           </Field>
           <Field id="cd-status" label={t("commdoc.status")}>
-            {(aria) => <select {...aria} value={status} onChange={(e) => { setOffset(0); setStatus(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{STATUSES.map((x) => <option key={x} value={x}>{t(`commdoc.status.${x}`)}</option>)}</select>}
+            {(aria) => <select {...aria} value={status} onChange={(e) => { setStatus(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{STATUSES.map((x) => <option key={x} value={x}>{t(`commdoc.status.${x}`)}</option>)}</select>}
           </Field>
           <Field id="cd-branch" label={t("commdoc.branch")}>
-            {(aria) => <select {...aria} value={branch} onChange={(e) => { setOffset(0); setBranch(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b, b.id, locale)}</option>)}</select>}
+            {(aria) => <select {...aria} value={branch} onChange={(e) => { setBranch(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b, b.id, locale)}</option>)}</select>}
           </Field>
         </CollapsibleFilters>
         <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(CD_COLUMN_LABEL[k] ?? k)} testId="commdocs-columns" /></div>
-        <div className="table-wrap">
-          <table className="data-table">
-            <caption className="visually-hidden">{t("commdoc.list")}</caption>
-            <thead><tr><th scope="col">{t("commdoc.number")}</th><th scope="col">{t("commdoc.type")}</th>{cols.isVisible("date") && <th scope="col">{t("commdoc.date")}</th>}{cols.isVisible("branch") && <th scope="col">{t("commdoc.branch")}</th>}{cols.isVisible("party") && <th scope="col">{t("commdoc.party")}</th>}<th scope="col">{t("commdoc.total_gross")}</th><th scope="col">{t("commdoc.status")}</th><th scope="col" /></tr></thead>
-            <tbody>
-              {docs.length === 0 && <tr><td colSpan={cols.visibleKeys.length + 1}>{!type && !status && !branch ? t("commdoc.none") : t("commdoc.none_filtered")}</td></tr>}
-              {docs.map((d) => (
-                <tr key={d.id} data-testid={`doc-${d.id}`}>
-                  <td><bdi dir="ltr">{d.officialNumber ?? t("commdoc.unnumbered")}</bdi></td><td><bdi dir="ltr">{d.docType}</bdi></td>{cols.isVisible("date") && <td><bdi dir="ltr">{d.documentDate}</bdi></td>}
-                  {cols.isVisible("branch") && <td><bdi>{branchLabel(branchById.get(d.branchId), d.branchId, locale)}</bdi></td>}{cols.isVisible("party") && <td><bdi>{partyName(d.partyId)}</bdi></td>}<td className="num">{showAmount(d.totalGross, d.currency, format, prec, "taxMoneyDecimals")}</td>
-                  <td><span className={statusChip(d.status)}>{t(`commdoc.status.${d.status}`)}</span></td>
-                  <td><RowAction onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("commdoc.view")}</RowAction></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="toolbar" data-testid="paging">
-          <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t("inv.items.previous")}</button>
-          <span aria-live="polite">{t("commdoc.paging", { from: String(docs.length === 0 ? 0 : offset + 1), to: String(offset + docs.length) })}</span>
-          <button type="button" disabled={docs.length < PAGE} onClick={() => setOffset(offset + PAGE)}>{t("inv.items.next")}</button>
-        </div>
+        <DataTable label={t("commdoc.list")} testId="commdocs-table" density="compact" isEmpty={docs.length === 0} empty={!type && !status && !branch ? t("commdoc.none") : t("commdoc.none_filtered")} columns={[
+          { key: "number", header: t("commdoc.number") }, { key: "type", header: t("commdoc.type") },
+          ...(cols.isVisible("date") ? [{ key: "date", header: t("commdoc.date") }] : []), ...(cols.isVisible("branch") ? [{ key: "branch", header: t("commdoc.branch") }] : []), ...(cols.isVisible("party") ? [{ key: "party", header: t("commdoc.party") }] : []),
+          { key: "total", header: t("commdoc.total_gross"), numeric: true }, { key: "status", header: t("commdoc.status") }, { key: "open", header: <span className="visually-hidden">{t("commdoc.view")}</span> },
+        ]}>
+          {docs.map((d) => (
+            <tr key={d.id} data-testid={`doc-${d.id}`}>
+              <td><bdi dir="ltr">{d.officialNumber ?? t("commdoc.unnumbered")}</bdi></td><td><bdi dir="ltr">{d.docType}</bdi></td>{cols.isVisible("date") && <td><bdi dir="ltr">{d.documentDate}</bdi></td>}
+              {cols.isVisible("branch") && <td><bdi>{branchLabel(branchById.get(d.branchId), d.branchId, locale)}</bdi></td>}{cols.isVisible("party") && <td><bdi>{partyName(d.partyId)}</bdi></td>}<td className="num">{showAmount(d.totalGross, d.currency, format, prec, "taxMoneyDecimals")}</td>
+              <td><span className={statusChip(d.status)}>{t(`commdoc.status.${d.status}`)}</span></td>
+              <td><RowAction onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("commdoc.view")}</RowAction></td>
+            </tr>
+          ))}
+        </DataTable>
+        <Pagination pager={pager} total={total} />
       </Card>
     </section>
   );
