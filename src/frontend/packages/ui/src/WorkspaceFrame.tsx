@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useI18n } from "./i18n";
+import type { SecondaryMode } from "./adaptiveLayout";
 import { REGION_LIMITS, clampRegionSize, useWorkspaceInternal, type WorkspaceRegionName } from "./WorkspaceLayout";
 
 const FOCUSABLE = "button, a[href], input:not([type='hidden']), select, textarea, summary, details > summary, [tabindex]:not([tabindex='-1']), [contenteditable='true']";
@@ -87,6 +88,8 @@ function Splitter({ name, value, label, controls, onChange, onDragStart, onDragE
 interface FrameProps {
   /** True below the narrow breakpoint: optional regions become drawers. */
   narrow: boolean;
+  /** Width-driven mode of the secondary panel (adaptive layout, slice 2). "drawer" = it does not fit beside the editor and opens as a modal drawer. Default: no width rule. */
+  secondaryMode?: SecondaryMode;
   /** Renders the top bar; `inert` is true while a region drawer is open. */
   topbar: (inert: boolean) => ReactNode;
   children: ReactNode;
@@ -97,18 +100,27 @@ interface FrameProps {
  * Without any visible optional region the wrappers use `display: contents`, so the page renders exactly as before the workspace layout existed.
  * Regions are siblings of the main content (never overlays) except drawer mode, which is a modal dialog with focus trap, Escape and backdrop.
  */
-export function WorkspaceFrame({ narrow, topbar, children }: FrameProps) {
+export function WorkspaceFrame({ narrow, secondaryMode, topbar, children }: FrameProps) {
   const { t } = useI18n();
   const ws = useWorkspaceInternal();
   const drawerEl = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  // The last focused element outside any drawer. A width-driven drawer makes the page inert, which can blur the focused field BEFORE the effect below runs,
+  // so document.activeElement alone may already be <body>: this is what focus returns to when the drawer closes.
+  const lastFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const on = (e: FocusEvent) => { const t = e.target; if (t instanceof HTMLElement && t !== document.body && !t.closest(".workspace-region.is-drawer, .app-sidebar.is-open")) lastFocus.current = t; };
+    document.addEventListener("focusin", on);
+    return () => document.removeEventListener("focusin", on);
+  }, []);
 
   const layout = ws?.layout;
   const focus = ws?.focusMode === true; // Focus Mode hides the optional regions without touching their state
+  const wideDrawer = !narrow && !!layout && !focus && layout.secondary.visible && !layout.secondary.collapsed && secondaryMode === "drawer";
   const drawer: WorkspaceRegionName | undefined = narrow && layout && !focus
     ? (ws!.order.find((n) => n !== "status" && layout[n].visible) ?? (["secondary", "bottom"] as const).find((n) => layout[n].visible))
-    : undefined;
-  const showSecondary = !focus && !!layout && layout.secondary.visible && (narrow ? drawer === "secondary" : true);
+    : wideDrawer ? "secondary" : undefined;
+  const showSecondary = !focus && !!layout && layout.secondary.visible && (narrow || wideDrawer ? drawer === "secondary" : true);
   const showBottom = !focus && !!layout && layout.bottom.visible && (narrow ? drawer === "bottom" : true);
   const showStatus = !focus && !!layout && layout.status.visible;
   const active = showSecondary || showBottom || showStatus;
@@ -116,7 +128,8 @@ export function WorkspaceFrame({ narrow, topbar, children }: FrameProps) {
   // Drawer focus management: move focus into the sheet when it opens, give it back to the previous element when it closes.
   useEffect(() => {
     if (!drawer) return;
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    opener.current = active ?? (lastFocus.current?.isConnected ? lastFocus.current : null);
     drawerEl.current?.querySelector<HTMLElement>(".workspace-close")?.focus();
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -148,9 +161,11 @@ export function WorkspaceFrame({ narrow, topbar, children }: FrameProps) {
   const { actions, specs } = ws;
   const modal = drawer !== undefined;
 
+  // A drawer forced by the phone layout closes the panel; a drawer forced only by the available width FOLDS it (state and content stay, the strip reopens it).
+  const dismiss = (name: WorkspaceRegionName) => (wideDrawer ? actions.collapse(name) : actions.hide(name));
   const onDrawerKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (!modal || !drawer) return;
-    if (e.key === "Escape") { if (e.defaultPrevented) return; e.preventDefault(); actions.hide(drawer); return; }
+    if (e.key === "Escape") { if (e.defaultPrevented) return; e.preventDefault(); dismiss(drawer); return; }
     if (e.key !== "Tab") return;
     const items = focusables(drawerEl.current);
     if (items.length === 0) return;
@@ -182,18 +197,18 @@ export function WorkspaceFrame({ narrow, topbar, children }: FrameProps) {
     const st = layout[name];
     const collapsed = st.collapsed && !narrow;
     const title = specs[name]?.title ?? t(`workspace.${name}`);
-    const asDrawer = narrow;
+    const asDrawer = drawer === name;
     return (
       <>
-        {!narrow && !collapsed && (
+        {!asDrawer && !collapsed && (
           <Splitter name={name} value={st.size} label={t(`workspace.resize_${name}`)} controls={`workspace-${name}`} onChange={(s) => actions.setSize(name, s)} onDragStart={actions.beginResize} onDragEnd={actions.endResize} />
         )}
         <section
           ref={asDrawer ? drawerEl : undefined}
           id={`workspace-${name}`}
-          className={`workspace-region workspace-${name}${collapsed ? " is-collapsed" : ""}${asDrawer ? " is-drawer" : ""}`}
+          className={`workspace-region workspace-${name}${collapsed ? " is-collapsed" : ""}${asDrawer ? " is-drawer" : ""}${asDrawer && wideDrawer ? " is-drawer-wide" : ""}`}
           data-testid={`workspace-${name}`}
-          style={asDrawer || collapsed ? undefined : { ["--region-size" as string]: `${st.size}px` }}
+          style={(asDrawer && !wideDrawer) || collapsed ? undefined : { ["--region-size" as string]: `${st.size}px` }}
           role={asDrawer ? "dialog" : name === "secondary" ? "complementary" : "region"}
           aria-modal={asDrawer || undefined}
           aria-label={title}
@@ -223,7 +238,7 @@ export function WorkspaceFrame({ narrow, topbar, children }: FrameProps) {
         )}
         {showBottom && narrow && region("bottom")}
       </div>
-      {modal && drawer && <div className="workspace-backdrop" data-testid="workspace-backdrop" aria-hidden="true" onClick={() => actions.hide(drawer)} />}
+      {modal && drawer && <div className="workspace-backdrop" data-testid="workspace-backdrop" aria-hidden="true" onClick={() => dismiss(drawer)} />}
     </>
   );
 }

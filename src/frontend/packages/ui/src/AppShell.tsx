@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { useI18n } from "./i18n";
 import { WorkspaceFrame } from "./WorkspaceFrame";
 import { useWorkspaceInternal } from "./WorkspaceLayout";
+import { computeAdaptiveLayout } from "./adaptiveLayout";
 
 interface Props {
   /** Brand block at the top of the sidebar. */
@@ -25,6 +26,21 @@ function useNarrow(): boolean {
   return useSyncExternalStore(subscribe, () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia(NARROW_QUERY).matches : false), () => false);
 }
 
+/** The shell's own inline size (what the layout really has, not the viewport). Null while unmeasured (no layout engine, e.g. jsdom): then nothing folds. */
+function useShellWidth(ref: React.RefObject<HTMLElement | null>): number | null {
+  const [width, setWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const read = () => { const w = el.getBoundingClientRect().width || el.clientWidth; setWidth(w > 0 ? Math.round(w) : null); };
+    read();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(read) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [ref]);
+  return width;
+}
+
 const FOCUSABLE = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex='-1'])";
 
 /**
@@ -41,12 +57,24 @@ export function AppShell({ brand, nav, header, children }: Props) {
   const { t } = useI18n();
   const narrow = useNarrow();
   // Focus Mode hides the sidebar by CSS only (no unmount: menu state is kept). Narrow windows already keep it in an off-canvas drawer.
-  const focus = useWorkspaceInternal()?.focusMode === true && !narrow;
+  const ws = useWorkspaceInternal();
+  const focus = ws?.focusMode === true && !narrow;
+  const shellRef = useRef<HTMLDivElement>(null);
+  const width = useShellWidth(shellRef);
+  const adaptive = computeAdaptiveLayout({
+    width, narrowViewport: narrow, focus: ws?.focusMode === true,
+    secondary: ws?.layout.secondary ?? { visible: false, collapsed: false, size: 0 },
+    bottom: { visible: ws?.layout.bottom.visible === true },
+  });
+  // Width-driven navigation (slice 2): the sidebar folds to an icon rail and opens as the same modal drawer the phone layout uses.
+  const compact = !narrow && !focus && adaptive.nav === "compact";
+  const navDrawerable = narrow || compact;
+  const panelDrawer = !narrow && adaptive.secondary === "drawer";
   const [open, setOpen] = useState(false);
   const drawerId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
   const aside = useRef<HTMLElement>(null);
-  const modal = narrow && open;
+  const modal = navDrawerable && open;
   const restoreFocus = useRef(false);
 
   const close = useCallback((returnFocus: boolean) => {
@@ -59,7 +87,7 @@ export function AppShell({ brand, nav, header, children }: Props) {
     });
   }, []);
 
-  useEffect(() => { if (!narrow) setOpen(false); }, [narrow]);
+  useEffect(() => { if (!navDrawerable) setOpen(false); }, [navDrawerable]);
   useEffect(() => { if (!open && restoreFocus.current) { restoreFocus.current = false; toggle.current?.focus(); } }, [open]);
 
   useEffect(() => {
@@ -94,7 +122,7 @@ export function AppShell({ brand, nav, header, children }: Props) {
   };
 
   return (
-    <div className={`${narrow ? "app-shell app-shell-narrow" : "app-shell"}${focus ? " is-focus" : ""}`} data-focus-mode={focus || undefined}>
+    <div ref={shellRef} className={`${narrow ? "app-shell app-shell-narrow" : "app-shell"}${focus ? " is-focus" : ""}${compact ? " is-compact-nav" : ""}`} data-focus-mode={focus || undefined} data-nav-mode={focus ? "hidden" : narrow ? "drawer" : adaptive.nav}>
       <aside
         ref={aside}
         id={drawerId}
@@ -103,20 +131,21 @@ export function AppShell({ brand, nav, header, children }: Props) {
         role={modal ? "dialog" : undefined}
         aria-modal={modal || undefined}
         aria-label={modal ? t("nav.menu") : undefined}
-        inert={(narrow && !open) || focus}
+        inert={(narrow && !open) || focus || panelDrawer}
         onKeyDown={onKeyDown}
         onClick={onClick}
+        onClickCapture={compact && !open ? (e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); } : undefined}
       >
         <div className="sidebar-brand">
           {brand}
-          {narrow && <button type="button" className="drawer-close" data-testid="drawer-close" aria-label={t("nav.close_menu")} onClick={() => close(true)}><span aria-hidden="true">×</span></button>}
+          {navDrawerable && <button type="button" className="drawer-close" data-testid="drawer-close" aria-label={t("nav.close_menu")} onClick={() => close(true)}><span aria-hidden="true">×</span></button>}
         </div>
         {nav}
       </aside>
       <div className="app-main" inert={modal}>
-        <WorkspaceFrame narrow={narrow} topbar={(inert) => (
+        <WorkspaceFrame narrow={narrow} secondaryMode={adaptive.secondary} topbar={(inert) => (
           <header className="app-topbar" inert={inert}>
-            {narrow && (
+            {navDrawerable && (
               <button ref={toggle} type="button" className="drawer-toggle" data-testid="drawer-toggle" aria-label={t("nav.menu")} aria-haspopup="dialog" aria-expanded={open} aria-controls={drawerId} onClick={() => setOpen(true)}>
                 <svg className="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
               </button>

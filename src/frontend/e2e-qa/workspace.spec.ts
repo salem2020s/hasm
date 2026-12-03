@@ -1,0 +1,67 @@
+import { expect, test, type Page } from "@playwright/test";
+import { catalog } from "../apps/web/src/messages";
+import { MockApi, PASSWORD } from "../e2e/mockApi";
+import { LOCALES, WORKSPACE_VIEWPORTS, makeDeterministic, recorder, type Locale } from "./capture";
+
+/**
+ * Adaptive Workspace visual QA (UI roadmap slice 2, docs/UI-SLICE-2-ADAPTIVE-WORKSPACE.md): the journal entry screen (the reference screen of the approved design package) with every
+ * tool combination, in Arabic RTL and English LTR at 1920x1080, 1366x768 and 960x600. Evidence for a reviewer to LOOK at; it asserts the layout mode each capture is named after
+ * (and that the unsaved input survives), and approves nothing. Existing screens and sizes of screens.spec.ts are unchanged.
+ */
+const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
+
+async function enterJournal(page: Page, locale: Locale, t: (k: string) => string) {
+  const api = new MockApi("web");
+  await makeDeterministic(page);
+  await api.install(page);
+  await page.goto("/");
+  await page.locator("input[name=login]").waitFor();
+  if (locale === "en") { await page.locator(".auth-lang button").click(); await expect(page.locator("html")).toHaveAttribute("lang", "en"); }
+  await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
+  await page.getByLabel(t("login.user")).fill("amal");
+  await page.getByLabel(t("login.password")).fill(PASSWORD);
+  await page.getByRole("button", { name: t("login.submit") }).click();
+  await page.getByRole("button", { name: COMPANY[locale] }).click();
+  await expect(page.getByTestId("company-name")).toContainText(COMPANY[locale]);
+  await page.evaluate(() => { window.location.hash = "#/accounting/journal"; });
+  return api;
+}
+
+for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
+  const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
+  test.describe(`workspace ${locale} ${vp.name}`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
+
+    test("journal entry with every tool combination keeps its unsaved filter", async ({ page }) => {
+      const api = await enterJournal(page, locale, t);
+      const shot = recorder(page, api, locale, vp);
+      const toggle = async (id: string) => { await page.getByTestId("view-menu-button").click(); await page.getByTestId(`view-menu-${id}`).click(); };
+      const firstInput = page.locator("#content input:not([type=hidden]):not([type=checkbox])").first();
+      await expect(firstInput).toBeVisible();
+      await firstInput.fill("2026-03-05");
+      const mode = () => page.locator(".app-shell").getAttribute("data-nav-mode");
+
+      await shot("workspace-journal", "closed");
+      await toggle("learning");
+      await expect(page.getByTestId("learning-panel")).toBeVisible();
+      await shot("workspace-journal", "learning");
+      await toggle("info");
+      await expect(page.getByTestId("secondary-tabs")).toBeVisible();
+      await shot("workspace-journal", "learning+info");
+      await toggle("calculator");
+      await expect(page.getByTestId("workspace-bottom")).toBeVisible();
+      await shot("workspace-journal", "combined");
+      // wide panel (640): at 960 it can only be a drawer, at 1366 it forces the rail, at 1920 it stays docked
+      const split = page.getByTestId("workspace-splitter-secondary");
+      if (await split.count()) { await split.focus(); await page.keyboard.press("End"); }
+      const asDrawer = (await page.getByTestId("workspace-backdrop").count()) > 0;
+      // A panel that no longer fits opens as a modal drawer and takes focus into itself (the capture below clears focus so runs are reproducible).
+      if (asDrawer) expect(await page.evaluate(() => document.getElementById("workspace-secondary")?.contains(document.activeElement) === true)).toBe(true);
+      await shot("workspace-journal", "wide");
+      expect(["full", "compact"]).toContain(await mode());
+      // Whatever the layout did, the document node kept the value; when the panel is a drawer, closing it by Escape folds it and gives focus back.
+      if (asDrawer) { await page.getByTestId("workspace-close-secondary").focus(); await page.keyboard.press("Escape"); await expect(page.getByTestId("workspace-backdrop")).toHaveCount(0); }
+      await expect(firstInput).toHaveValue("2026-03-05");
+    });
+  });
+}
