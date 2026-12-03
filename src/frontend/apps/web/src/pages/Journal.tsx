@@ -1,5 +1,5 @@
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
-import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef, type ComboboxOption } from "@hasm/ui";
+import { Combobox, CollapsibleFilters, ColumnChooser, DataTable, useColumnVisibility, useI18n, type ColumnDef, type ComboboxOption } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
@@ -81,6 +81,14 @@ function totals(lines: LineDraft[], base: string | null) {
     out.set(c, cur);
   }
   return out;
+}
+
+/** |debit - credit| of two exact decimal sums (scaled integers, display only: the server alone decides balance in the base currency). */
+function sumDifference(debit: string, credit: string): { text: string; zero: boolean } {
+  const scaled = (v: string) => { const [i, f = ""] = v.split("."); return BigInt(i || "0") * 10000n + BigInt((f + "0000").slice(0, 4)); };
+  const d = scaled(debit) - scaled(credit);
+  const abs = d < 0n ? -d : d;
+  return { text: `${abs / 10000n}.${(abs % 10000n).toString().padStart(4, "0")}`, zero: d === 0n };
 }
 
 function Prompt({ title, label, confirm, required, kind, onConfirm, onCancel }: { title: string; label: string; confirm: string; required: boolean; kind: "text" | "date"; onConfirm: (v: string) => void; onCancel: () => void }) {
@@ -261,8 +269,8 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
         </Card>
       )}
       <form onSubmit={save} noValidate data-testid="jrn-form">
-        <Card title={t("jrn.header")}>
-          <fieldset disabled={!editable || runner.busy}>
+        <Card title={t("jrn.header")} className="jrn-card-header" actions={<span className={`chip ${STATUS_CHIP[status ?? "draft"]}`} data-testid="jrn-status-chip">{t(`jrn.status.${status ?? "draft"}`)}</span>}>
+          <fieldset className="jrn-head-fields" disabled={!editable || runner.busy}>
             <Field id="jrn-date" tour="journal.date" label={t("jrn.date")} required error={runner.fields.entryDate}>{(a) => <input {...a} type="date" value={date} onChange={(e) => mark(() => setDate(e.target.value))} />}</Field>
             <Field id="jrn-branch" label={t("jrn.branch")} required error={runner.fields.branchId}>
               {(a) => <select {...a} value={branchId} onChange={(e) => mark(() => setBranchId(e.target.value))}>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>}
@@ -270,20 +278,29 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
             <Field id="jrn-desc" tour="journal.description" label={t("jrn.description")} error={runner.fields.description}>{(a) => <input {...a} maxLength={500} value={description} onChange={(e) => mark(() => setDescription(e.target.value))} />}</Field>
           </fieldset>
         </Card>
-        <Card title={t("jrn.lines")}>
-          <div className="table-wrap jrn-grid-wrap" data-tour="journal.lines" tabIndex={0} role="group" aria-label={t("jrn.lines")}>
-            <table className="data-table jrn-grid" data-testid="jrn-lines">
-              <thead><tr><th scope="col" className="jrn-col-no">{t("jrn.line_no")}</th><th scope="col">{t("jrn.account")}</th><th scope="col">{t("jrn.line_description")}</th><th scope="col">{t("jrn.currency")}</th><th scope="col" className="num">{t("jrn.debit")}</th><th scope="col" className="num">{t("jrn.credit")}</th><th scope="col">{t("jrn.branch")}</th><th scope="col">{t("jrn.extras")}</th></tr></thead>
-              <tbody>{lines.map(lineView)}</tbody>
-              <tfoot>
-                {[...sums.entries()].map(([cur, s]) => (
-                  <tr key={cur} data-testid={`jrn-total-${cur}`}><th scope="row" colSpan={4}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td className="num"><bdi dir="ltr">{money(s.debit, cur)}</bdi></td><td className="num"><bdi dir="ltr">{money(s.credit, cur)}</bdi></td><td colSpan={2} /></tr>
-                ))}
-              </tfoot>
-            </table>
-          </div>
+        <Card title={t("jrn.lines")} className="jrn-card-lines" actions={editable ? <button type="button" data-tour="journal.add-line" onClick={() => mark(() => setLines((ls) => [...ls, blankLine(base ?? "", branchId)]))}>{t("jrn.add_line")}</button> : undefined}>
+          <DataTable testId="jrn-lines" className="jrn-grid" wrapClassName="jrn-grid-wrap" tour="journal.lines" label={t("jrn.lines")} density="compact" columns={[
+            { key: "no", header: t("jrn.line_no"), className: "jrn-col-no" }, { key: "account", header: t("jrn.account") }, { key: "description", header: t("jrn.line_description") }, { key: "currency", header: t("jrn.currency") },
+            { key: "debit", header: t("jrn.debit"), numeric: true }, { key: "credit", header: t("jrn.credit"), numeric: true }, { key: "branch", header: t("jrn.branch") }, { key: "extras", header: t("jrn.extras") },
+          ]} footer={[...sums.entries()].map(([cur, s]) => (
+            <tr key={cur} data-testid={`jrn-total-${cur}`}><th scope="row" colSpan={4}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td className="num"><bdi dir="ltr">{money(s.debit, cur)}</bdi></td><td className="num"><bdi dir="ltr">{money(s.credit, cur)}</bdi></td><td colSpan={2} /></tr>
+          ))}>
+            {lines.map(lineView)}
+          </DataTable>
           {Object.entries(runner.fields).filter(([k]) => k.startsWith("lines")).map(([k, v]) => <p key={k} className="field-error">{k}: {v}</p>)}
-          {editable && <button type="button" data-tour="journal.add-line" onClick={() => mark(() => setLines((ls) => [...ls, blankLine(base ?? "", branchId)]))}>{t("jrn.add_line")}</button>}
+          {editable && (
+            <div className="jrn-metrics" data-testid="jrn-metrics">
+              {[...sums.entries()].map(([cur, s]) => {
+                const diff = sumDifference(s.debit, s.credit);
+                return (
+                  <span key={cur} className="jrn-metric" data-testid={`jrn-diff-${cur}`}>
+                    {sums.size > 1 && <bdi dir="ltr">{cur}</bdi>}{t("jrn.difference")}: <b><bdi dir="ltr">{money(diff.text, cur)}</bdi></b>
+                    {sums.size === 1 && (Number(s.debit) > 0 || Number(s.credit) > 0) && <span className={`chip ${diff.zero ? "chip-ok" : "chip-warn"}`} data-testid="jrn-diff-chip">{diff.zero ? t("jrn.diff_equal") : t("jrn.diff_unequal")}</span>}
+                  </span>
+                );
+              })}
+            </div>
+          )}
           {entry && (
             <p data-testid="jrn-balance" data-tour="journal.balance" className={entry.balanced ? "hint" : "field-error"}>
               {entry.balanced ? t("jrn.balanced") : t("jrn.unbalanced")} — {t("jrn.base_totals")}: <bdi dir="ltr">{money(entry.baseDebitTotal, h?.baseCurrency)}</bdi> / <bdi dir="ltr">{money(entry.baseCreditTotal, h?.baseCurrency)}</bdi> <bdi dir="ltr">{h?.baseCurrency}</bdi>
@@ -295,7 +312,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
         {runner.error && <Banner kind="error" testId="jrn-error">{runner.error}</Banner>}
         {runner.conflict && <Banner kind="warning" testId="jrn-conflict">{t("common.conflict")}</Banner>}
         {runner.notice && <Banner kind="success" testId="jrn-notice">{runner.notice}</Banner>}
-        <div className="actions">
+        <div className="actions jrn-actions">
           {editable && <button type="submit" className="primary" data-tour="journal.save-draft" disabled={!formOk || runner.busy}>{t("jrn.save_draft")}</button>}
           {entry && h && can.create && status === "draft" && !dirty && <button type="button" className="primary" data-tour="journal.submit" disabled={runner.busy} onClick={() => void step((e) => auth.api.submitJournalEntry(e.entry.id, e.entry.revision), t("jrn.submitted"))}>{t("jrn.submit")}</button>}
           {entry && h && (status === "pending_approval" || status === "approved") && can.create && <button type="button" disabled={runner.busy} onClick={() => void step((e) => auth.api.withdrawJournalEntry(e.entry.id, e.entry.revision), t("jrn.withdrawn"))}>{t("jrn.withdraw")}</button>}

@@ -16,3 +16,4 @@ export * from "./ViewPreferences";
 export * from "./ServerPreferenceStore";
 export * from "./DisplayPreferences";
 export * from "./Pagination";
+export * from "./DataTable";
