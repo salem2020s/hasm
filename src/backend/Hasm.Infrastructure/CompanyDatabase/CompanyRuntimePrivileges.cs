@@ -164,6 +164,8 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.CommercialAccountingVersion.Table, ["SELECT", "INSERT"]),   // S4a: approved versions, append-only
         (CompanySchema.CommercialAccountingVersionLine.Table, ["SELECT", "INSERT"]),   // S4a: their lines, append-only
         (CompanySchema.IssueLineRecord.Table, ["SELECT", "INSERT"]),   // S4d3-5e (company 0051): the per-issued-line record, append-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE); SELECT is also what the deferred completeness check on the physical event line table needs
+        (CompanySchema.AccountingEventRecord.Table, ["SELECT", "INSERT"]),   // S4d3-5g (company 0052): the accounting event record header, append-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE); SELECT is also what the late-link guard on the document link table needs, as the invoker
+        (CompanySchema.AccountingEventRecordLine.Table, ["SELECT", "INSERT"]),   // S4d3-5g (company 0052): its attribution lines, append-only, written only in the transaction of their header
         // Phase R slice R1 (company migration 0031): never DELETE or TRUNCATE (append-only guards in PostgreSQL as well). The rules of a version are written once with it.
         (CompanySchema.RetentionPolicy.Table, ["SELECT", "INSERT", "UPDATE"]),   // draft -> approved -> revoked or superseded
         (CompanySchema.RetentionRule.Table, ["SELECT", "INSERT"]),
