@@ -30,7 +30,7 @@ export const FIELD_HELP: Readonly<Record<PageId, Readonly<Record<string, FieldHe
     },
     "journal.description": {
       title: { ar: "البيان", en: "Description" },
-      text: { ar: "اكتب وصفاً مختصراً للعملية المالية، بحيث يسهل التعرّف على سبب تسجيل القيد ومراجعته لاحقاً. مثال: «دفع إيجار المكتب عن شهر نوفمبر 2026». حقل البيان اختياري، ويُستحسن تعبئته لتسهيل المراجعة المحاسبية.", en: "Write a short description that explains why the entry was recorded. For example, “Office rent paid for November 2026.” The description is optional and helps reviewers identify the transaction." },
+      text: { ar: "اكتب وصفاً مختصراً للعملية المالية، بحيث يسهل التعرّف على سبب تسجيل القيد ومراجعته لاحقاً. مثال: «دفع إيجار المكتب عن شهر نوفمبر 2026». حقل البيان اختياري، ويُستحسن تعبئته لتسهيل المراجعة المحاسبية.", en: "Write a short description of the financial transaction, so that the reason for the entry can be identified and reviewed later. For example, “Office rent paid for November 2026.” The description is optional, but filling it in is recommended because it makes the accounting review easier." },
     },
     "journal.line-account": {
       title: { ar: "الحساب", en: "Account" },

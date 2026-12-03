@@ -30,7 +30,7 @@ export const journalAssistance: PageAssistance = {
     ],
     en: [
       "Create a new entry, set the date and the branch, and write a Description if you want to identify the transaction.",
-      "In the entry lines add at least two lines; on each line choose an account and enter a debit or a credit amount (not both).",
+      "Under Lines, add at least two lines; on each line choose an account and enter a debit or a credit amount (not both).",
       "Save the draft; it can be saved unbalanced, but the entry cannot be submitted until total debits equal total credits.",
       "Submit the entry; where an approval policy applies the approvers decide, and a user with the post permission then posts it.",
     ],
@@ -38,13 +38,13 @@ export const journalAssistance: PageAssistance = {
   example: {
     title: { ar: "دفع إيجار نقداً", en: "Paying rent in cash" },
     story: {
-      ar: "دفعت الشركة إيجار المكتب نقداً بمبلغ 500.000 دينار أردني، وكان رصيد الصندوق قبل الدفع 2,000.000 دينار أردني.",
-      en: "The company pays office rent of 500.000 JOD in cash. The cash on hand was 2,000.000 JOD before the payment.",
+      ar: "دفعت الشركة إيجار المكتب نقداً بمبلغ 500.000 دينار أردني (خمسمئة دينار؛ المنازل الثلاث بعد الفاصلة عشرية)، وكان رصيد الصندوق قبل الدفع 2,000.000 دينار أردني.",
+      en: "The company pays office rent of 500.000 JOD (five hundred dinars; the three digits after the point are decimals) in cash. The cash balance was 2,000.000 JOD before the payment.",
     },
     currency: "JOD",
     lines: [
       { account: { ar: "مصروف الإيجار", en: "Rent expenses" }, debit: "500.000" },
-      { account: { ar: "النقدية في الصندوق", en: "Cash on hand" }, credit: "500.000" },
+      { account: { ar: "الصندوق", en: "Cash" }, credit: "500.000" },
     ],
     effect: {
       ar: "الفرق صفر: القيد متوازن. يزيد مصروف الإيجار بمقدار 500.000 وتنقص النقدية بالمقدار نفسه، فتنخفض من 2,000.000 إلى 1,500.000 دينار أردني.",

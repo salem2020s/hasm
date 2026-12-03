@@ -38,9 +38,9 @@ export const JOURNAL_GUIDE: {
   readonly intro: Bi<string>;
   readonly steps: Readonly<Record<string, StepText>>;
 } = {
-  title: { ar: "مسودة قيد يومية", en: "A journal entry draft" },
+  title: { ar: "مسودة قيد يومية", en: "Journal entry draft" },
   intro: {
-    ar: "سجّل دفع إيجار المكتب نقداً كمسودة قيد. تتحقق كل خطوة مما تفعله في النموذج نفسه؛ فلا يُدخل المساعد قيمة ولا يحفظ نيابةً عنك.",
+    ar: "سجّل دفع إيجار المكتب نقداً كمسودة قيد. تتحقق كل خطوة مما تفعله في النموذج نفسه؛ فلا يُدخل الإرشاد قيمة ولا يحفظ نيابةً عنك.",
     en: "Record an office rent payment in cash as a draft entry. Each step is verified from what you do in the form itself; the guide never enters a value or saves for you.",
   },
   steps: {
@@ -62,21 +62,21 @@ export const JOURNAL_GUIDE: {
       title: { ar: "اختر حساباً في سطور القيد", en: "Choose an account on an entry line" },
       body: {
         ar: "في «سطور القيد» اختر حساباً يقبل الترحيل لكل طرف من العملية. عند دفع إيجار المكتب نقداً، يُسجَّل المبلغ مديناً في حساب مصروف الإيجار لأن المصروف يزيد، ودائناً في حساب الصندوق لأن النقدية تنخفض.",
-        en: "In the entry lines choose a postable account for each side of the transaction. When office rent is paid in cash, the amount is debited to Rent expenses because the expense increases, and credited to Cash because the cash balance decreases.",
+        en: "In Lines, choose a postable account for each side of the transaction. When office rent is paid in cash, the amount is debited to Rent expenses because the expense increases, and credited to Cash because the cash balance decreases.",
       },
     },
     amount: {
       title: { ar: "أدخل مبلغاً موجباً في طرف واحد", en: "Enter a positive amount on one side" },
       body: {
-        ar: "أدخل مبلغاً موجباً في «مدين» أو «دائن» في السطر، وليس في الاثنين معاً، ثم سجّل المبلغ نفسه في سطر الحساب الآخر. تكتمل الخطوة عند مغادرة حقل المبلغ بمبلغ مقروء وموجب.",
-        en: "Enter a positive amount in Debit or Credit on the line, never in both, then enter the same amount on the other account’s line. The step completes when you leave the amount field with a readable, positive amount.",
+        ar: "أدخل مبلغاً موجباً في «مدين» أو «دائن» في السطر، وليس في الاثنين معاً، ثم سجّل المبلغ نفسه في سطر الحساب الآخر. تكتمل الخطوة عند مغادرة حقل المبلغ بمبلغ صحيح وموجب.",
+        en: "Enter a positive amount in Debit or Credit on the line, never in both, then enter the same amount on the other account’s line. The step completes when you leave the amount field with a valid, positive amount.",
       },
     },
     balance: {
       title: { ar: "قارن الفرق بين المدين والدائن", en: "Compare debits with credits" },
       body: {
-        ar: "تابع «الفرق» أسفل سطور القيد؛ يتوازن القيد عندما يساوي مجموع المدين مجموع الدائن (الفرق صفر). يمكنك حفظ مسودة غير متوازنة إلى حين إضافة السطر الناقص، لكن لا يُقدَّم القيد قبل أن يتوازن؛ تخطَّ هذه الخطوة إن أردت ذلك. تظهر المقارنة للقيود التي تستخدم سطورها العملة الأساسية للشركة وحدها؛ فإن كان القيد بعملة أخرى فتخطَّ هذه الخطوة.",
-        en: "Watch the Difference below the entry lines; the entry is balanced when total debits equal total credits (the difference is zero). You can save an unbalanced draft while you add a missing line, but the entry cannot be submitted until it balances; skip this step if you want to do that. The comparison is shown for entries whose lines all use the company’s base currency; for an entry in another currency, skip this step.",
+        ar: "تابع «الفرق» أسفل سطور القيد؛ يتوازن القيد عندما يساوي مجموع المدين مجموع الدائن (الفرق صفر). لحفظ المسودة قبل توازنها، تخطَّ هذه الخطوة. لا يُتحقق من هذه الخطوة إلا إذا كانت كل السطور بالعملة الأساسية للشركة؛ فإن كانت بعملة أخرى فتخطَّها.",
+        en: "Watch the Difference below the entry lines: the entry is balanced when total debits equal total credits (the difference is zero). To save the draft before it balances, skip this step. This step is verified only when all lines use the company’s base currency; for another currency, skip it.",
       },
     },
     save: {
@@ -100,20 +100,20 @@ export const JOURNAL_EXPLANATIONS: Readonly<Record<string, Explanation>> = {
   branch_missing: E("يُسجَّل كل قيد على فرع.", "Every entry is recorded on a branch.", "اختر الفرع من حقل «الفرع».", "Choose the branch in Branch."),
   lines_min_two: E("يسجّل القيد طرفي العملية، لذلك يحتاج إلى سطرين على الأقل.", "An entry records both sides of a transaction, so it needs at least two lines.", "أضف سطراً للطرف المقابل.", "Add a line for the other side."),
   line_account_missing: E("لكل سطر في سطور القيد حساب يُسجَّل عليه المبلغ.", "Every entry line records its amount on an account.", "اختر حساباً لكل سطر.", "Choose an account on every line."),
-  line_side_invalid: E("يحمل السطر مبلغاً في طرف واحد فقط: مدين أو دائن، ولا يخلو منهما.", "A line carries an amount on one side only: debit or credit, and never neither.", "أدخل المبلغ في «مدين» أو في «دائن» واترك الآخر فارغاً.", "Enter the amount in Debit or in Credit and leave the other empty."),
+  line_side_invalid: E("يحمل السطر مبلغاً في طرف واحد فقط: مدين أو دائن، ولا يخلو منهما.", "A line carries an amount on exactly one side: debit or credit.", "أدخل المبلغ في «مدين» أو في «دائن» واترك الآخر فارغاً.", "Enter the amount in Debit or in Credit and leave the other empty."),
   amount_not_positive: E("المبلغ في القيد موجب دائماً؛ اتجاهه تحدده خانة المدين أو الدائن.", "An amount in an entry is always positive; its direction comes from the debit or credit column.", "أدخل مبلغاً أكبر من صفر.", "Enter an amount greater than zero."),
   amount_negative: E("لا تُكتب إشارة سالبة؛ اتجاه المبلغ تحدده خانة المدين أو الدائن.", "A negative sign is not entered; the direction comes from the debit or credit column.", "احذف الإشارة وضع المبلغ في الخانة الصحيحة.", "Remove the sign and put the amount in the right column."),
-  amount_grouping: E("فواصل الآلاف في المبلغ غير مرتبة بصورة يمكن قراءتها بيقين.", "The thousands separators in the amount cannot be read with certainty.", "اكتب المبلغ بلا فواصل أو بفواصل ثلاثية منتظمة.", "Type the amount without separators, or with regular groups of three."),
+  amount_grouping: E("فواصل الآلاف في المبلغ غير مرتبة بصورة واضحة.", "The thousands separators in the amount are not clear.", "اكتب المبلغ بلا فواصل أو بفواصل ثلاثية منتظمة.", "Type the amount without separators, or with regular groups of three."),
   amount_too_precise: E("يقبل المبلغ عدداً محدداً من المنازل العشرية ولا يُقرَّب تلقائياً.", "The amount accepts a limited number of decimal places and is never rounded for you.", "احذف المنازل الزائدة بنفسك.", "Remove the extra decimal places yourself."),
   amount_too_large: E("المبلغ أكبر من الحد الأقصى المقبول.", "The amount is larger than the maximum accepted.", "تحقق من المبلغ وعدد أرقامه.", "Check the amount and its number of digits."),
-  amount_invalid: E("تعذّرت قراءة المبلغ بيقين.", "The amount could not be read with certainty.", "اكتب أرقاماً فقط مع فاصلة عشرية واحدة عند الحاجة.", "Type digits only, with one decimal mark if needed."),
+  amount_invalid: E("تعذّر فهم المبلغ.", "The amount could not be understood.", "اكتب أرقاماً فقط مع فاصلة عشرية واحدة عند الحاجة.", "Type digits only, with one decimal mark if needed."),
   // ---- answers of the journal API when a draft is saved. The API answers 400 `validation_failed` and names the problem in `fields[]`: the event code is the FIRST field code (`lines.accountId.required` style
   // for the codes whose meaning depends on the field). `rate_override_forbidden` (403) and `entry_not_draft` (409) arrive as top-level codes. The codes of the status-transition triggers
   // (entry_needs_two_lines, base_currency_mismatch, cost_center_required, cost_center_not_eligible) arrive only on submit, approve or post, outside this procedure, so they have NO entry here.
   "entryDate.required": E("لا يمكن حفظ قيد بلا تاريخ.", "An entry cannot be saved without a date.", "اختر تاريخ العملية في حقل «التاريخ».", "Choose the transaction date in Date."),
   "entryDate.out_of_range": E("تاريخ القيد خارج المدى المقبول (من سنة 2000 إلى 2100).", "The entry date is outside the accepted range (the years 2000 to 2100).", "صحّح السنة في حقل «التاريخ».", "Correct the year in Date."),
   "branchId.required": E("يُسجَّل كل قيد على فرع.", "Every entry is recorded on a branch.", "اختر الفرع من حقل «الفرع».", "Choose the branch in Branch."),
-  "lines.required": E("يسجّل القيد طرفي العملية، فلا يُحفظ بلا سطور.", "An entry records both sides of a transaction, so it cannot be saved without lines.", "أضف سطرين في «سطور القيد».", "Add two lines in the entry lines."),
+  "lines.required": E("يسجّل القيد طرفي العملية، فلا يُحفظ بلا سطور.", "An entry records both sides of a transaction, so it cannot be saved without lines.", "أضف سطرين في «سطور القيد».", "Add two lines under Lines."),
   "lines.too_many": E("عدد السطور في القيد تجاوز الحد المسموح.", "The entry has more lines than are allowed.", "قسّم العملية على أكثر من قيد.", "Split the transaction over more than one entry."),
   "lines.accountId.required": E("لكل سطر في سطور القيد حساب يُسجَّل عليه المبلغ.", "Every entry line records its amount on an account.", "اختر حساباً لكل سطر.", "Choose an account on every line."),
   "lines.debit.too_many_decimals": E("المبلغ فيه منازل عشرية أكثر مما تسمح به العملة، ولا يُقرَّب تلقائياً.", "The amount has more decimal places than the currency allows, and is never rounded for you.", "احذف المنازل الزائدة بنفسك.", "Remove the extra decimal places yourself."),
@@ -139,9 +139,9 @@ export const JOURNAL_EXPLANATIONS: Readonly<Record<string, Explanation>> = {
 
 /** Text of a procedure that ended without being finished or dismissed (`State.endReason`). */
 export const END_TEXT: Readonly<Record<string, Bi<string>>> = {
-  revision_conflict: { ar: "تغيّر هذا القيد في مكان آخر، فانتهى الإرشاد. أعدنا تحميل أحدث نسخة؛ يمكنك إعادة بدء الإرشاد.", en: "This entry was changed elsewhere, so the guide ended. The latest version was loaded; you can restart the guide." },
+  revision_conflict: { ar: "تغيّر هذا القيد في مكان آخر، فانتهى الإرشاد. وحُمّلت أحدث نسخة؛ يمكنك إعادة بدء الإرشاد.", en: "This entry was changed elsewhere, so the guide ended. The latest version was loaded; you can restart the guide." },
   status_not_applicable: { ar: "لم تعد حالة القيد مسودة، فانتهى الإرشاد؛ هذا الإجراء يخص المسودات.", en: "The entry is no longer a draft, so the guide ended; this procedure applies to drafts." },
-  target_missing: { ar: "العنصر المطلوب غير ظاهر الآن، فانتهى الإرشاد.", en: "The control to point at is not visible, so the guide ended." },
+  target_missing: { ar: "العنصر المطلوب غير ظاهر الآن، فانتهى الإرشاد.", en: "The field for this step is not visible, so the guide ended." },
   document_closed: { ar: "أُغلق القيد، فانتهى الإرشاد.", en: "The entry was closed, so the guide ended." },
   assistance_disabled: { ar: "عُطّلت المساعدة التفاعلية، فانتهى الإرشاد.", en: "Interactive assistance was turned off, so the guide ended." },
   scope_changed: { ar: "تغيّرت الشركة أو الجلسة، فانتهى الإرشاد.", en: "The company or session changed, so the guide ended." },

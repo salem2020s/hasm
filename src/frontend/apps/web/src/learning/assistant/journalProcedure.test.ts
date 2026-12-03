@@ -142,6 +142,8 @@ describe("known validation explanations", () => {
   });
   it("the foreign-currency limit is stated in the balance step in both languages", () => {
     expect(JOURNAL_GUIDE.steps.balance!.body.en).toContain("base currency");
+    expect(JOURNAL_GUIDE.steps.balance!.body.en).toContain("To save the draft before it balances, skip this step.");
+    expect(JOURNAL_GUIDE.steps.balance!.body.ar).toContain("لحفظ المسودة قبل توازنها، تخطَّ هذه الخطوة.");
     expect(JOURNAL_GUIDE.steps.balance!.body.ar).toContain("العملة الأساسية");
   });
   it("is complete in both languages, in the right script, with a meaning and a correction", () => {

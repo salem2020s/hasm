@@ -22,7 +22,7 @@ describe("field-level help on the journal", () => {
     expect(help()).toHaveAttribute("data-field", "journal.date");
     await userEvent.click(document.getElementById("jrn-desc") as HTMLElement);
     await waitFor(() => expect(help()).toHaveTextContent("Office rent paid for November 2026"));
-    expect(help()).toHaveTextContent("The description is optional");
+    expect(help()).toHaveTextContent("The description is optional, but filling it in is recommended");
     await userEvent.click(screen.getAllByLabelText(E("jrn.debit"))[0] as HTMLElement);
     await waitFor(() => expect(help()).toHaveTextContent("When rent is paid in cash, the debit increases rent expense"));
     await userEvent.click(screen.getAllByLabelText(E("jrn.credit"))[0] as HTMLElement);

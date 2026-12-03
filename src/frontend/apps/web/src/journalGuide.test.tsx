@@ -75,7 +75,7 @@ describe("offer and rendering", () => {
     toEnglish();
     await openExisting();
     await openPanel();
-    expect(await screen.findByTestId("guide-unavailable")).toHaveTextContent("You cannot edit this entry");
+    expect(await screen.findByTestId("guide-unavailable")).toHaveTextContent("You do not have permission to edit this entry");
     expect(screen.queryByTestId("guide-primary")).toBeNull();
   });
 
