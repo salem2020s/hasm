@@ -20,7 +20,7 @@ Optional environment variables: `QA_CHROMIUM_PATH` (absolute path of an already 
 
 ## Expected result
 * Runtime: about 1 minute in total after `npm ci`, build included (measured on a small container).
-* Console ends with `32 passed` and `qa:screens: 84 screenshots, manifest at .../qa-artifacts/manifest.json`.
+* Console ends with `N passed` (the count grows with the suite; 151 on 2026-12-03, including the 12 axe accessibility tests of `e2e-qa/axe.spec.ts`, docs/QA/AXE-BASELINE.md) and `qa:screens: 84 screenshots, manifest at .../qa-artifacts/manifest.json`.
 * Output (git-ignored; never committed; **no image is an approved baseline**): `src/frontend/qa-artifacts/<locale>/<viewport>/<screen>--<state>.png`, locales `ar` (RTL) and `en` (LTR), viewports `1920x1080` and `1366x768`: 21 screenshots per locale and viewport, 84 in total.
 
 | Screen | States captured |

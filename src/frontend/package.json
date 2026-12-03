@@ -16,6 +16,7 @@
     "e2e:fullstack": "playwright test -c playwright.fullstack.config.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.11.3",
     "@playwright/test": "^1.56.1",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",

@@ -465,3 +465,59 @@ describe("view preferences: filters and columns (W1-S4, D-295)", () => {
     expect(screen.getByTestId("report-filters-summary")).toBeInTheDocument();
   });
 });
+
+describe("stock document error summary links (R4-3)", () => {
+  const openNewReceipt = async () => {
+    const client = setup({}, caps());
+    await go("#/inventory/stock-documents");
+    await userEvent.click(await screen.findByRole("button", { name: "سند استلام جديد" }));
+    await screen.findByTestId("stock-editor");
+    return client;
+  };
+
+  it("Save errors: the link of a line quantity reveals the Lines tab and focuses that line's own control", async () => {
+    const client = await openNewReceipt();
+    await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    const summary = await screen.findByTestId("error-summary");
+    expect(summary).toHaveFocus();                                                                                      // a failed Save moves the focus to the summary once
+    expect(tab("معلومات عامة")).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(within(summary).getByRole("button", { name: /^السطر 1 — الكمية:/ }));
+    expect(tab("السطور")).toHaveAttribute("aria-selected", "true");
+    expect(document.getElementById("sd-qty-0")).toHaveFocus();
+    await userEvent.click(within(summary).getByRole("button", { name: /^إلى مستودع:/ }));
+    expect(tab("معلومات عامة")).toHaveAttribute("aria-selected", "true");
+    expect(document.getElementById("sd-target")).toHaveFocus();
+    expect(client.createStockDocument).not.toHaveBeenCalled();
+  });
+
+  it("a receipt amount that is missing: the link opens the POSTING tab and focuses that amount input, never the Lines tab", async () => {
+    const post = vi.fn();
+    setup({ postStockDocument: post, getStockPosting: vi.fn().mockResolvedValue(null) }, caps(), [summary({ status: 3 })], approvedDoc());
+    await openDoc();
+    await userEvent.click(screen.getByTestId("post"));
+    const sum = await screen.findByTestId("error-summary");
+    expect(tab("الترحيل")).toHaveAttribute("aria-selected", "true");
+    expect(tab("السطور")).not.toHaveTextContent("يحتوي على أخطاء");                                                     // the error is not the Lines tab's
+    await userEvent.click(tab("السطور"));
+    await userEvent.click(within(sum).getByRole("button", { name: /^المبلغ: أدخل مبلغاً لكل سطر/ }));
+    expect(tab("الترحيل")).toHaveAttribute("aria-selected", "true");
+    expect(document.getElementById("sd-amount-1")).toHaveFocus();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("a server refusal on reverse (effectiveDate) is listed with its label and opens the Posting tab", async () => {
+    const reverse = vi.fn().mockRejectedValue(apiError(400, "validation_failed", { fields: [{ field: "effectiveDate", code: "must_stay_in_posting_period" }] }));
+    setup({ reverseStockDocument: reverse, getStockPosting: vi.fn().mockResolvedValue(stockPosting()) }, caps(), [summary({ status: 3 })], approvedDoc());
+    await openDoc();
+    await userEvent.click(screen.getByRole("tab", { name: "الترحيل" }));
+    await userEvent.click(screen.getByTestId("reverse"));
+    const dlg = await screen.findByRole("dialog");
+    await userEvent.type(within(dlg).getByLabelText(/سبب العكس/), "خطأ في التاريخ");
+    await userEvent.click(within(dlg).getByRole("button", { name: "تأكيد" }));
+    const sum = await screen.findByTestId("error-summary");
+    await userEvent.click(tab("معلومات عامة"));
+    await userEvent.click(within(sum).getByRole("button", { name: /^[^:]+: يجب أن يبقى تاريخ العكس/ }));
+    expect(tab("الترحيل")).toHaveAttribute("aria-selected", "true");
+    expect(tab("الترحيل")).toHaveFocus();                                                                                // no control for this key: the tab button
+  });
+});

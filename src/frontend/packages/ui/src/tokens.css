@@ -82,6 +82,14 @@
   --control-height-lg: 2.5rem; /* login and company selection: kept comfortable */
   --transition: 120ms ease-out;
 
+  /* Field size roles (Revision 4, R4-1; min / preferred / max of the labelled wrapper, rem so the text-size preference applies). Mirrored by FIELD_SIZE_ROLES (fieldSizing.ts). */
+  --field-xs-min: 4.5rem; --field-xs-pref: 6rem; --field-xs-max: 8rem;
+  --field-s-min: 9rem; --field-s-pref: 10.5rem; --field-s-max: 13rem;
+  --field-m-min: 12rem; --field-m-pref: 16rem; --field-m-max: 22rem;
+  --field-l-min: 16rem; --field-l-pref: 23rem; --field-l-max: 30rem;
+  --field-xl-min: 20rem; --field-xl-pref: 32rem; --field-xl-max: 42rem;
+  --field-fluid-min: 16rem; --field-fluid-pref: 16rem; --field-fluid-max: 64rem;
+
   /* Layout */
   --sidebar-width: 15rem;
   --header-height: 3.25rem;
