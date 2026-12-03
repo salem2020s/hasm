@@ -30,7 +30,7 @@ public class CommercialIssueCounterSchemaDerivationTests
     public void Every_name_is_the_deterministic_derivation_of_its_logical_token_and_collides_with_nothing()
     {
         var entries = CompanySchema.Map.Where(kv => kv.Key.StartsWith("CommercialIssueCounter.", StringComparison.Ordinal)).ToList();
-        Assert.Equal(4, entries.Count);
+        Assert.Equal(6, entries.Count);
         foreach (var (token, physical) in entries) Assert.Equal(Derive(token), physical);
         var names = entries.Select(e => e.Value).ToList();
         Assert.Equal(names.Count, names.Distinct().Count());
@@ -46,8 +46,8 @@ public class CommercialIssueCounterSchemaDerivationTests
         Assert.Equal(2, Regex.Matches(sql, @"ALTER TABLE ").Count);   // exactly two ALTER TABLE statements: the column and its foreign key
         Assert.Contains($"ALTER TABLE {t} ADD COLUMN {CompanySchema.CommercialIssueCounter.AccountId} uuid NULL;", sql);
         Assert.Contains($"ADD CONSTRAINT {CompanySchema.CommercialIssueCounter.FkAccount} FOREIGN KEY ({CompanySchema.CommercialIssueCounter.AccountId}) REFERENCES {CompanySchema.Account.Table} ({CompanySchema.Account.Id});", sql);
-        Assert.Equal(1, Regex.Matches(sql, @"CREATE FUNCTION ").Count);
-        Assert.Equal(1, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);
+        Assert.Equal(2, Regex.Matches(sql, @"CREATE FUNCTION ").Count);
+        Assert.Equal(2, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);   // the version row and the group child row
         Assert.Equal(0, Regex.Matches(sql, @"CREATE TRIGGER ").Count);
         Assert.Equal(0, Regex.Matches(sql, @"CREATE TABLE ").Count);
         Assert.Contains("DEFERRABLE INITIALLY DEFERRED", sql);

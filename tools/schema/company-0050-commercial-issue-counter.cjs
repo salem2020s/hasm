@@ -29,7 +29,7 @@ const ext = (key) => { const v = EXISTING.get(key); if (!v) throw new Error("unk
 // NOTE (outside the SQL template, the generated SQL is unchanged by it): like the 0044, 0045 and 0049 functions, the trigger function is NOT SECURITY DEFINER and sets no search_path; its unqualified relation
 // names are safe only because the runtime role holds no CREATE and no TEMP privilege (CompanyRuntimePrivileges reports a violation otherwise). It uses no dynamic SQL.
 const TEMPLATE = `-- Migration ${MIGRATION}: the commercial issue counter account KC of the inventory accounting configuration (Phase 3.13 S4d3-5c, plan docs/PHASE-3.13-S4D3-5-IMPLEMENTATION-PLAN.md, owner decisions D-336 OQ-1 and D-354).
--- Forward-only and ADDITIVE: ONE added nullable column with its foreign key on the inventory accounting version table, ONE new function and ONE new DEFERRED constraint trigger. No existing function, trigger,
+-- Forward-only and ADDITIVE: ONE added nullable column with its foreign key on the inventory accounting version table, TWO new functions and TWO new DEFERRED constraint triggers (version row and group child row). No existing function, trigger,
 -- constraint, table or row is replaced, read or modified; nothing is seeded and no existing version is backfilled. NO application path reads the column yet (slice S4d3-5d reads it, behind its own composition flag).
 -- Opaque physical names (D-029) generated deterministically by tools/schema/company-0050-commercial-issue-counter.cjs (logical dictionary: CompanySchema.CommercialIssueCounter.cs). Do not edit by hand: re-run the generator.
 --
@@ -77,6 +77,18 @@ END;
 $$;
 CREATE CONSTRAINT TRIGGER {{CommercialIssueCounter.TrCommit}} AFTER INSERT ON [[InventoryAccountingVersion.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
     WHEN (NEW.{{CommercialIssueCounter.AccountId}} IS NOT NULL) EXECUTE FUNCTION {{CommercialIssueCounter.FnCommit}}();
+
+-- The SAME rule from the CHILD side: the child table blocks UPDATE and DELETE but allows INSERT, so a group row equal to KC could be added to an already committed version, or after an early SET CONSTRAINTS ALL IMMEDIATE of the
+-- version check. A DEFERRED constraint trigger AFTER INSERT on the child table refuses, at commit, a group inventory account equal to the KC of ITS version (when set); refusal code kc_equals_inventory_account.
+CREATE FUNCTION {{CommercialIssueCounter.FnChildCommit}}() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM [[InventoryAccountingVersion.Table]] v WHERE v.[[InventoryAccountingVersion.Id]] = NEW.[[InventoryAccountingGroup.VersionId]] AND v.{{CommercialIssueCounter.AccountId}} = NEW.[[InventoryAccountingGroup.AccountId]]) THEN
+        RAISE EXCEPTION 'kc_equals_inventory_account';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER {{CommercialIssueCounter.TrChildCommit}} AFTER INSERT ON [[InventoryAccountingGroup.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{CommercialIssueCounter.FnChildCommit}}();
 `;
 
 function prefixOf(token) {

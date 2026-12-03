@@ -11,6 +11,8 @@ public static partial class CompanySchema
         public const string FkAccount = "k_657372cc";
         public const string FnCommit = "f_b266320a";
         public const string TrCommit = "r_d7910816";
+        public const string FnChildCommit = "f_49451e8f";
+        public const string TrChildCommit = "r_77d6fdb1";
     }
 
     private static IReadOnlyDictionary<string, string> CommercialIssueCounterMap { get; } = new Dictionary<string, string>
@@ -19,5 +21,7 @@ public static partial class CompanySchema
         ["CommercialIssueCounter.FkAccount"] = CommercialIssueCounter.FkAccount,
         ["CommercialIssueCounter.FnCommit"] = CommercialIssueCounter.FnCommit,
         ["CommercialIssueCounter.TrCommit"] = CommercialIssueCounter.TrCommit,
+        ["CommercialIssueCounter.FnChildCommit"] = CommercialIssueCounter.FnChildCommit,
+        ["CommercialIssueCounter.TrChildCommit"] = CommercialIssueCounter.TrChildCommit,
     };
 }

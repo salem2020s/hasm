@@ -105,6 +105,7 @@ public class IssueCounterGuardTests : IssueCounterTestBase
         // the trigger set of the version table: the two append-only guards of 0015 plus exactly one new constraint trigger, DEFERRABLE INITIALLY DEFERRED, AFTER INSERT ROW, calling the new function
         Assert.Equal(3L, await InCompany<long>(Db, $"SELECT count(*) FROM pg_trigger WHERE tgrelid = '{Ver.Table}'::regclass AND NOT tgisinternal"));
         Assert.Equal(1L, await InCompany<long>(Db, $"SELECT count(*) FROM pg_trigger WHERE tgrelid = '{Ver.Table}'::regclass AND tgname = '{Kc.TrCommit}' AND tgconstraint <> 0 AND tgdeferrable AND tginitdeferred AND tgfoid = '{Kc.FnCommit}'::regproc AND (tgtype & 1) = 1 AND (tgtype & 4) = 4 AND (tgtype & 2) = 0"));
+        Assert.Equal(1L, await InCompany<long>(Db, $"SELECT count(*) FROM pg_trigger WHERE tgrelid = '{Grp.Table}'::regclass AND tgname = '{Kc.TrChildCommit}' AND tgconstraint <> 0 AND tgdeferrable AND tginitdeferred AND tgfoid = '{Kc.FnChildCommit}'::regproc AND (tgtype & 1) = 1 AND (tgtype & 4) = 4 AND (tgtype & 2) = 0"));
         Assert.Equal(1L, await InCompany<long>(Db, $"SELECT count(*) FROM pg_proc WHERE proname = '{Kc.FnCommit}' AND NOT prosecdef AND prolang = (SELECT oid FROM pg_language WHERE lanname = 'plpgsql') AND proconfig IS NULL"));
         Assert.Equal(2L, await InCompany<long>(Db, $"SELECT count(*) FROM pg_trigger WHERE tgrelid = '{Ver.Table}'::regclass AND tgname IN ('{Ver.GuardRow}', '{Ver.GuardTruncate}')"));   // the 0015 guards are intact...
         Assert.Equal(0L, await InCompany<long>(Db, $"SELECT count(*) FROM pg_trigger WHERE tgrelid = '{Ver.Table}'::regclass AND tgenabled <> 'O'"));                                       // ...and enabled
@@ -238,6 +239,60 @@ public class IssueCounterGuardTests : IssueCounterTestBase
         Assert.Equal("55P03", ex.SqlState);   // lock_not_available: the writer waits for the version transaction
         await txA.CommitAsync();
         Assert.Equal(1L, await InCompany<long>(Db, $"SELECT count(*) FROM {Acc.Table} WHERE {Acc.Id} = '{kc}' AND {Acc.IsActive}"));
+    }
+
+    [PostgresFact]
+    public async Task A_group_row_equal_to_KC_added_to_a_committed_version_in_a_later_transaction_is_refused_at_commit()
+    {
+        await PrepareIc();
+        var kc = await Acct(); var other = await Acct();
+        var v = Guid.NewGuid();
+        Assert.Equal((null, ""), await Tx(VerSql(v, 1, kc), ChildSql(v, await ItemGroup(), other)));
+        var r = await Tx(ChildSql(v, await ItemGroup(), kc));
+        Assert.Equal((Guard, "kc_equals_inventory_account"), (r.State, r.Message));
+        Assert.Equal((null, ""), await Tx(ChildSql(v, await ItemGroup(), await Acct())));   // a legitimate later child still works
+        Assert.Equal(2L, await InCompany<long>(Db, $"SELECT count(*) FROM {Grp.Table}"));
+    }
+
+    [PostgresFact]
+    public async Task A_group_row_equal_to_KC_inserted_after_an_early_SET_CONSTRAINTS_IMMEDIATE_in_the_same_transaction_is_refused_at_commit()
+    {
+        await PrepareIc();
+        var kc = await Acct();
+        var v = Guid.NewGuid();
+        var g = await ItemGroup();
+        var r = await Tx(VerSql(v, 1, kc), "SET CONSTRAINTS ALL IMMEDIATE", ChildSql(v, g, kc));
+        Assert.Equal((Guard, "kc_equals_inventory_account"), (r.State, r.Message));
+        Assert.Equal(0L, await InCompany<long>(Db, $"SELECT count(*) FROM {Ver.Table}"));
+        Assert.Equal(0L, await InCompany<long>(Db, $"SELECT count(*) FROM {Grp.Table}"));
+    }
+
+    [PostgresFact]
+    public async Task Child_rows_of_a_version_without_KC_and_child_rows_with_other_accounts_are_unaffected_by_the_child_guard()
+    {
+        await PrepareIc();
+        var v1 = Guid.NewGuid(); var v2 = Guid.NewGuid(); var shared = await Acct();
+        Assert.Equal((null, ""), await Tx(VerSql(v1, 1, null), ChildSql(v1, await ItemGroup(), shared)));
+        Assert.Equal((null, ""), await Tx(ChildSql(v1, await ItemGroup(), await Acct())));          // later child of a KC-less committed version
+        Assert.Equal((null, ""), await Tx(VerSql(v2, 2, await Acct()), ChildSql(v2, await ItemGroup(), shared)));
+        Assert.Equal(3L, await InCompany<long>(Db, $"SELECT count(*) FROM {Grp.Table}"));
+    }
+
+    [PostgresFact]
+    public async Task The_guard_is_per_company_a_KC_of_one_company_never_judges_or_blocks_another()
+    {
+        await PrepareIc();
+        var coA = Co;
+        var kcA = await Acct();
+        Assert.Equal((null, ""), await Save(kcA));
+        // a second company: its own database, its own accounts; a version there with KC = that company's issue counter is refused there, and A's rows are untouched
+        await PrepareIc();
+        var coB = Co;
+        Assert.NotEqual(coA.PhysicalDatabaseName, coB.PhysicalDatabaseName);
+        Assert.Equal(Guard, (await Save(I)).State);
+        Assert.Equal((null, ""), await Save(await Acct()));
+        Assert.Equal(1L, await InCompany<long>(coA.PhysicalDatabaseName, $"SELECT count(*) FROM {Ver.Table} WHERE {Kc.AccountId} = '{kcA}'"));
+        Assert.Equal(0L, await InCompany<long>(coB.PhysicalDatabaseName, $"SELECT count(*) FROM {Ver.Table} WHERE {Kc.AccountId} = '{kcA}'"));
     }
 
     [PostgresFact]
