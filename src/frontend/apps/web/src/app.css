@@ -490,7 +490,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .learning-section p, .learning-section ul, .learning-section ol, .learning-section dl { margin-block: 0 var(--space-2); }
 .learning-section ul, .learning-section ol { padding-inline-start: 1.25rem; }
 .learning-section dt { font-weight: 600; }
-/* WCAG 2.5.8 target size (axe target-size, D-378): each related-page link is a stand-alone list target of at least 24 CSS px; logical properties, so RTL mirrors. */
+/* WCAG 2.5.8 target size (axe target-size, D-379): each related-page link is a stand-alone list target of at least 24 CSS px; logical properties, so RTL mirrors. */
 .learning-section li > a { display: inline-block; min-block-size: 1.5rem; line-height: 1.5rem; }
 /* Information panel (W2-S2): logical properties only, so Arabic RTL and English LTR mirror with no extra rules. */
 .info-panel { overflow-wrap: anywhere; }

@@ -1,6 +1,6 @@
 # Automated accessibility scan (axe-core) and its baseline
 
-Decision D-378. Backlog item V-3 of `docs/VERIFICATION-BACKLOG.md` is **PARTIALLY AUTOMATED (axe scan); screen-reader testing NOT VERIFIED**. A clean axe run is not an accessibility approval.
+Decision D-379. Backlog item V-3 of `docs/VERIFICATION-BACKLOG.md` is **PARTIALLY AUTOMATED (axe scan); screen-reader testing NOT VERIFIED**. A clean axe run is not an accessibility approval.
 
 ## What runs
 * `src/frontend/e2e-qa/axe.spec.ts`, part of `npm run qa:screens` (same build, mock API and CI job path as the screenshots; produces no screenshots).

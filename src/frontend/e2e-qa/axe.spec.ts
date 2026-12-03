@@ -7,7 +7,7 @@ import { API, MockApi, PASSWORD } from "../e2e/mockApi";
 import { LOCALES, makeDeterministic, type Locale } from "./capture";
 
 /**
- * Automated accessibility scan (`npm run qa:screens`, decision D-378). Backlog item V-3 is only PARTIALLY automated by this file: it does NOT replace screen-reader testing with NVDA, JAWS,
+ * Automated accessibility scan (`npm run qa:screens`, decision D-379). Backlog item V-3 is only PARTIALLY automated by this file: it does NOT replace screen-reader testing with NVDA, JAWS,
  * VoiceOver or Narrator, which stays NOT VERIFIED. axe-core (through the pinned @axe-core/playwright) scans a representative set of screens at 1366x768 in Arabic RTL and English LTR against
  * the production bundle and the synthetic mock API. A serious or critical violation fails the test unless it is listed in the narrow, versioned `axe-baseline.json` (rule + screen + locale + reason).
  * A baseline entry that no longer matches a finding fails too, so the baseline can only shrink. Findings and reasons: docs/QA/AXE-BASELINE.md. Moderate and minor findings are reported, not failed.
