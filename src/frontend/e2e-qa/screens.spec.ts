@@ -157,7 +157,7 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       const ok = (route: import("@playwright/test").Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
       const voucher = (i: number, currency: string, total: number) => ({ id: `0000000${i}-2222-3333-4444-555555555555`, kind: "receipt", cashAccountId: "ca1", branchId: "b1", currency, voucherDate: "2026-03-05", partyId: null, reference: `REF-${i}`, note: null, status: "draft", total,
         submittedBy: null, updatedBy: "u1", revision: 1, createdBy: "u1", createdAtUtc: "2026-03-05T08:00:00Z", updatedAtUtc: "2026-03-05T09:00:00Z", replayed: false, lines: [], events: [] });
-      await page.route(`${API}/api/v1/company/cash-vouchers**`, (route) => ok(route, { vouchers: [voucher(1, "JOD", 1250.5), voucher(2, "USD", 1234567.5), voucher(3, "JPY", 98765), voucher(4, "JOD", 0.125)] }));
+      await page.route(`${API}/api/v1/company/cash-vouchers**`, (route) => ok(route, { vouchers: [voucher(1, "JOD", 1250.5), voucher(2, "USD", 1234567.5), voucher(3, "JPY", 98765), voucher(4, "JOD", 0.125)], total: 4, offset: 0, limit: 50 }));
       await page.route(`${API}/api/v1/company/cash-accounts`, (route) => ok(route, { accounts: [], branches: [], can: {} }));
       await enter(page, locale, t);
       await go(page, "#/accounting/cash-vouchers");

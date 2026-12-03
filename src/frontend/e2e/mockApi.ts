@@ -362,7 +362,7 @@ export class MockApi {
     if (path === "/api/v1/company/journal/cost-centers") return this.json(route, 200, { costCenters: [] });
     if (path === "/api/v1/company/journal" && method === "GET") {
       if (!can("company.journal.view")) return this.json(route, 403, { error: "forbidden" });
-      return this.json(route, 200, { entries: this.entries.map((e) => e.entry), can: { create: can("company.journal.create"), approve: false, post: false, reverse: false, rateOverride: false, postInSoftClosed: false } });
+      return this.json(route, 200, { entries: this.entries.map((e) => e.entry), total: this.entries.length, offset: 0, limit: 100, can: { create: can("company.journal.create"), approve: false, post: false, reverse: false, rateOverride: false, postInSoftClosed: false } });
     }
     const byId = /^\/api\/v1\/company\/journal\/(j\d+)$/.exec(path);
     if (byId && method === "GET") {

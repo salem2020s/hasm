@@ -1,5 +1,5 @@
 import { ApiError, type CashDocStatus, type CashTransfer, type CashTransferInput } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { Pagination, useI18n, usePagination } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
@@ -15,7 +15,6 @@ import { CancelDialog, DATE_SHAPE, EventsTable, StatusChip, blankToNull, showDat
  * ONLY: there is no approval, number, journal entry or balance (D-214) and none is offered. A submitted transfer can only be cancelled, with a reason. The screen is a simple form: no tabs.
  */
 type Editor = { mode: "new" } | { mode: "open"; transfer: CashTransfer };
-const PAGE = 100;
 const P = "company.cashtransfers";
 
 interface Form { fromAccountId: string; toAccountId: string; date: string; amount: string; reference: string; note: string }
@@ -41,29 +40,23 @@ export function CashTransfersPage() {
   const labels = useCashLabels(lookups);
   const [items, setItems] = useState<CashTransfer[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(false);
+  const [total, setTotal] = useState(0);
   const [status, setStatus] = useState<"all" | CashDocStatus>("all");
   const [account, setAccount] = useState("all");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const pager = usePagination([status, account]);
   const query = useMemo(() => ({ status: status === "all" ? undefined : status, cashAccountId: account === "all" ? undefined : account }), [status, account]);
   const load = useCallback(async () => {
     try {
-      const r = await auth.api.listCashTransfers({ ...query, limit: PAGE });
-      setItems(r.transfers); setHasMore(r.transfers.length >= PAGE); setLoadError(null);
+      const r = await auth.api.listCashTransfers({ ...query, offset: pager.offset, limit: pager.limit });
+      setItems(r.transfers); setTotal(typeof r.total === "number" ? r.total : pager.offset + r.transfers.length); setLoadError(null);
     } catch (e) {
       if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "cashd.error."));
     }
-  }, [auth.api, auth.handleError, query]);
+  }, [auth.api, auth.handleError, query, pager.offset, pager.limit]);
   useEffect(() => { void load(); }, [load]);
-
-  async function more() {
-    try {
-      const r = await auth.api.listCashTransfers({ ...query, limit: PAGE, offset: items?.length ?? 0 });
-      setItems((cur) => [...(cur ?? []), ...r.transfers.filter((v) => !(cur ?? []).some((c) => c.id === v.id))]); setHasMore(r.transfers.length >= PAGE);
-    } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "cashd.error.")); }
-  }
 
   const retry = useLoadRetry(load, !!items && !loadError);
   if (loadError && !items) return <ErrorState title={t("cashx.title")} message={loadError} {...retry} />;
@@ -73,7 +66,7 @@ export function CashTransfersPage() {
   const canNew = auth.canAny(`${P}.create`);
 
   function openEditor(next: Editor) { guard(() => { setNotice(null); setEditor(next); }); }
-  function changed(v: CashTransfer) { setItems((cur) => (cur ?? []).some((c) => c.id === v.id) ? (cur ?? []).map((c) => (c.id === v.id ? v : c)) : [v, ...(cur ?? [])]); }
+  function changed(v: CashTransfer) { if ((items ?? []).some((c) => c.id === v.id)) setItems((cur) => (cur ?? []).map((c) => (c.id === v.id ? v : c))); else void load(); }
 
   return (
     <section aria-labelledby="page-title">
@@ -130,7 +123,7 @@ export function CashTransfersPage() {
             </tbody>
           </table>
         </div>
-        {hasMore && <div className="actions"><button type="button" onClick={() => void more()}>{t("cashd.reload_more")}</button></div>}
+        <Pagination pager={pager} total={total} />
       </Card>
 
       {editor && (
