@@ -38,6 +38,8 @@ describe("chart of accounts: hierarchy and controls", () => {
     expect(screen.getByTestId("account-11")).toHaveAttribute("data-level", "2");
     expect(screen.getByTestId("account-1101")).toHaveAttribute("data-level", "3");
     expect(within(screen.getByTestId("account-1101")).getByText(A("accounts.level_short").replace("{n}", "3"))).toBeInTheDocument();
+    // F-115: the abbreviation is also exposed with its full text as the accessible name (not only a title tooltip)
+    expect(within(screen.getByTestId("account-1101")).getByLabelText(A("accounts.level").replace("{n}", "3"))).toHaveClass("level-tag");
     const cell = within(screen.getByTestId("account-1101")).getByText("1101").closest(".tree-cell") as HTMLElement;
     expect(cell.style.paddingInlineStart).toBe("3rem");
     expect(screen.getByTestId("account-1")).toHaveClass("row-group");

@@ -31,7 +31,21 @@ The package `tokens.css` was compared with the production file (full-file `diff`
 | sidebar-muted on sidebar | 5.74 | pass |
 | danger / success / warning / info on their soft fills | 5.91 / 5.21 / 4.84 / 6.16 | pass |
 
-Note: `--color-border-strong` on card is 1.85:1. It is a decorative/separator border and is identical in the package; control-boundary contrast (WCAG 1.4.11) is not changed by this slice and is left for a later review (recorded risk, not a regression).
+## Audit 001 F-108: control-boundary contrast (documented deviation from the package)
+
+WCAG 1.4.11 (non-text contrast) needs 3:1 for the boundary of a form control. Control borders used `--color-border-strong` (#b6c0c9, identical in the package) at only 1.85:1. A NEW token **`--color-control-border: #7f8c99`** is added and used ONLY for control boundaries; `--color-border-strong` keeps the package value #b6c0c9 for decorative rules, popovers, placeholders and the journal total rule, and `--color-border` and every text token are unchanged. The deviation from the owner baseline is therefore limited to control boundaries (same hue, darker).
+
+Selectors switched to `--color-control-border` (`app.css` unless noted): `button` (all buttons, including the combobox toggle), `.field input` / `.field select`, `.field textarea`, `.add-company-btn` and its `:hover`, `.calc-bar-btn[aria-disabled="true"]:hover` (disabled calculator button), and `.pv-search` (`previews/preview.css`, search box). Unchanged on `--color-border-strong`: `.loading-spinner`, `.chip-off`, `.change-base`, `.add-company-btn .company-badge`, `.combobox-list`, `.combobox-empty`, `.jrn-grid tfoot`, `.calc-float`, `.tour-popover`, `.help-menu-list`, `.empty-state`, and the report row rules.
+
+| Pair | Before | After | Need |
+|---|---|---|---|
+| control border on card #fff | 1.85 | 3.43 | 3.0 |
+| control border on surface #f3f6f8 | 1.70 | 3.16 | 3.0 |
+| control border on mint #e6f4f1 | 1.63 | 3.04 | 3.0 |
+| text-muted on surface (read-only value) | 6.96 | 6.96 | 4.5 (already AA) |
+| text-muted on card | 7.56 | 7.56 | 4.5 |
+
+Test: `apps/web/src/contrastTokens.test.ts` pins both tokens and the selector split. Needs an independent visual/accessibility review.
 
 ## Non-token difference found and applied
 

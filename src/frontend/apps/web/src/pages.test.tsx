@@ -297,3 +297,16 @@ describe("history screen", () => {
     expect(await screen.findByTestId("history-empty")).toBeInTheDocument();
   });
 });
+
+describe("F-112 numerals options isolate the digit range", () => {
+  it("Arabic and English option texts carry the LTR isolate around the range (U+2066 .. U+2069)", async () => {
+    renderApp(signedIn());
+    await go("#/company/settings");
+    const select = await screen.findByLabelText("نظام الأرقام");
+    const texts = () => Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
+    expect(texts()).toEqual(["لاتينية (\u20660-9\u2069)", "هندية عربية (\u2066\u0660-\u0669\u2069)"]);
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    const en = await screen.findByLabelText("Numeral system");
+    expect(Array.from(en.querySelectorAll("option")).map((o) => o.textContent)).toEqual(["Latin (\u20660-9\u2069)", "Arabic-Indic (\u2066\u0660-\u0669\u2069)"]);
+  });
+});

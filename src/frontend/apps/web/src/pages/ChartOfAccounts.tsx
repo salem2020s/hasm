@@ -183,7 +183,7 @@ export function ChartOfAccountsPage() {
                 ? <button type="button" className="icon-button" aria-expanded={isOpen} aria-label={`${isOpen ? t("accounts.collapse") : t("accounts.expand")} ${a.code}`} onClick={() => toggle(a.id)}>{isOpen ? "▾" : "▸"}</button>
                 : <span aria-hidden="true" className="tree-spacer" />}
               <bdi dir="ltr">{a.code}</bdi>
-              <span className="level-tag" title={t("accounts.level", { n: String(depth + 1) })}>{t("accounts.level_short", { n: String(depth + 1) })}</span>
+              <span className="level-tag" role="img" aria-label={t("accounts.level", { n: String(depth + 1) })} title={t("accounts.level", { n: String(depth + 1) })}>{t("accounts.level_short", { n: String(depth + 1) })}</span>
               {isNew && <span className="chip chip-ok" data-testid="new-account-badge">{t("accounts.new_badge")}</span>}
             </span>
           </td>

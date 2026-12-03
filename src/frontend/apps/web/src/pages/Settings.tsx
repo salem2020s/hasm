@@ -5,6 +5,7 @@ import { invalidateDisplayFormat } from "../useDisplayFormat";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader } from "../components";
 import { timeZoneOptions } from "../countries";
+import { isolateDigitRange } from "../format";
 
 /** `embedded`: rendered as a section of the unified Company Details & Settings page (no page header; reports unsaved edits to the parent). */
 export function SettingsPage({ embedded = false, onDirty }: { embedded?: boolean; onDirty?: (dirty: boolean) => void } = {}) {
@@ -76,7 +77,7 @@ export function SettingsPage({ embedded = false, onDirty }: { embedded?: boolean
     else void save();
   }
 
-  const optionLabel = (group: string, v: string) => t(`settings.${group}.${v}`);
+  const optionLabel = (group: string, v: string) => (group === "numerals" ? isolateDigitRange(t(`settings.${group}.${v}`)) : t(`settings.${group}.${v}`));
 
   const Root = embedded ? "div" : "section";
   return (
