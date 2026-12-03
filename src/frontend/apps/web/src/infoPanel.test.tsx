@@ -23,7 +23,7 @@ const client = (perms: string[], over: Record<string, unknown> = {}) => signedIn
   selectCompany: vi.fn().mockResolvedValue({ companyId: "c1" }),
   listAccounts: vi.fn().mockResolvedValue(accountsResp),
   getJournalEntry: vi.fn().mockResolvedValue(entry()),
-  listJournal: vi.fn().mockResolvedValue({ entries: [header()], can: { create: true, approve: false, post: false, reverse: false, rateOverride: false, postInSoftClosed: false } }),
+  listJournal: vi.fn().mockResolvedValue({ entries: [header()], total: ([header()]).length, can: { create: true, approve: false, post: false, reverse: false, rateOverride: false, postInSoftClosed: false } }),
   listFiscalYears: vi.fn().mockResolvedValue({ years: [year], today: "2026-11-09", closeChecksImplemented: false, can: {} }),
   ...over,
 }, [...ALL_PERMISSIONS, ...perms]);

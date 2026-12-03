@@ -172,6 +172,12 @@ export function ConfirmDialog({ idPrefix = "", title, message, confirmLabel, can
 }
 
 /** Maps a failed call to a translated message. Unknown codes fall back to a generic message by status; no server text is ever shown. */
+/** The server `total` of a paged list (D-367). A response without it is invalid (shown as an error with Retry): a client never estimates a total, and an understated one would hide rows. */
+export function requireTotal(total: unknown): number {
+  if (typeof total === "number" && Number.isFinite(total) && total >= 0) return total;
+  throw new ApiError(502, "invalid_paging_response");
+}
+
 export function errorText(t: (k: string) => string, e: unknown, keyPrefix = "error."): string {
   if (e instanceof ApiError) {
     const specific = `${keyPrefix}${e.code}`;

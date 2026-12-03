@@ -1,9 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  DEFAULT_PAGE_SIZE, I18nProvider, MAX_SERVER_PAGE_SIZE, PAGE_SIZES, Pagination, PreferenceStoreProvider, createMemoryPreferenceStore, normalizePageSize, pageCount, pageWindow, usePagination,
+  DEFAULT_PAGE_SIZE, I18nProvider, MAX_SERVER_PAGE_SIZE, PAGE_SIZES, Pagination, PreferenceStoreProvider, createMemoryPreferenceStore, normalizePageSize, pageCount, pageWindow, useLatestRequest, usePagination,
   PREFERENCE_KEYS, type PreferenceStore,
 } from "./index";
 
@@ -42,6 +42,24 @@ const mount = (ui: React.ReactElement, locale: "en" | "ar" = "en", store?: Prefe
 };
 const btn = (name: string) => screen.getByRole("button", { name });
 const range = () => screen.getByRole("status").textContent;
+
+describe("useLatestRequest (latest request wins)", () => {
+  it("only the newest request is live; an older one is superseded as soon as a newer one begins", () => {
+    const { result } = renderHook(() => useLatestRequest());
+    const first = result.current();
+    expect(first()).toBe(true);
+    const second = result.current();
+    expect(first()).toBe(false);
+    expect(second()).toBe(true);
+  });
+  it("no request is live after the screen unmounted", () => {
+    const { result, unmount } = renderHook(() => useLatestRequest());
+    const live = result.current();
+    expect(live()).toBe(true);
+    unmount();
+    expect(live()).toBe(false);
+  });
+});
 
 describe("pure helpers", () => {
   it("allow-lists sizes (25/50/100/200, default 50) and never exceeds the server maximum", () => {

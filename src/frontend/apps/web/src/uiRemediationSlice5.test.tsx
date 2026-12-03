@@ -18,7 +18,7 @@ const css = readFileSync(join(__dirname, "app.css"), "utf8");
 
 const header = (id: string, over: Record<string, unknown>) => ({ id, number: null, type: "normal", status: "draft", entryDate: "2026-03-10", description: "Rent", baseCurrency: "JOD", baseTotal: "100.0000", branchId: "b1", revision: 1, ...over });
 const journalClient = (entries: unknown[]) => signedIn({
-  listJournal: vi.fn().mockResolvedValue({ entries, can: { create: true, approve: false, post: false, reverse: false, rateOverride: false, postInSoftClosed: false } }),
+  listJournal: vi.fn().mockResolvedValue({ entries, total: entries.length, can: { create: true, approve: false, post: false, reverse: false, rateOverride: false, postInSoftClosed: false } }),
   listAccounts: vi.fn().mockResolvedValue({ accounts: [], settings: null, templates: [], usageChecksImplemented: true, can: {} }),
   getCurrencies: vi.fn().mockResolvedValue({ currencies: [{ code: "JOD", nameEn: "Dinar", minorUnits: 3, isBase: true, enabled: true, revision: 1 }], baseCurrency: "JOD", baseCurrencySelected: true, baseCurrencyLock: { locked: false, checksImplemented: true, unimplementedDomains: [] } }),
   listBranches: vi.fn().mockResolvedValue({ branches: [], limit: null, everCreated: null, can: {} }), listAllocatableCostCenters: vi.fn().mockResolvedValue({ costCenters: [] }),

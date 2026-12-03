@@ -1,8 +1,8 @@
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
-import { Combobox, CollapsibleFilters, ColumnChooser, DataTable, useColumnVisibility, useI18n, type ColumnDef, type ComboboxOption } from "@hasm/ui";
+import { Combobox, CollapsibleFilters, ColumnChooser, DataTable, Pagination, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type ComboboxOption } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
 import { isolatedRange } from "../reportComponents";
 import { calcInsertField } from "../calculator/insertTarget";
 import { amountErrorKey, formatAmount, isPositiveAmount, parseAmount } from "../amountInput";
@@ -394,6 +394,8 @@ export function JournalPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filters, setFilters] = useState<{ status: "" | JournalStatus; from: string; to: string; text: string }>({ status: "", from: "", to: "", text: "" });
   const [applied, setApplied] = useState(filters);
+  const pager = usePagination([applied]);
+  const begin = useLatestRequest();
   const cols = useColumnVisibility("journal.list", LIST_COLUMNS);
   const [screen, setScreen] = useState<{ kind: "list" } | { kind: "entry"; id: string | null; adjustsId: string | null }>(() => {
     // a drill-down from a report opens its entry straight away (the server still decides whether the caller may see it)
@@ -402,11 +404,14 @@ export function JournalPage() {
   });
 
   const load = useCallback(async () => {
+    const live = begin();
     try {
-      setList(await auth.api.listJournal({ status: applied.status || undefined, from: applied.from || undefined, to: applied.to || undefined, text: applied.text || undefined }));
-      setLoadError(null);
-    } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "jrn.error.")); }
-  }, [auth.api, auth.handleError, applied]); // eslint-disable-line react-hooks/exhaustive-deps
+      const r = await auth.api.listJournal({ status: applied.status || undefined, from: applied.from || undefined, to: applied.to || undefined, text: applied.text || undefined, offset: pager.offset, limit: pager.limit });
+      requireTotal(r.total);
+      if (!live()) return;
+      setList(r); setLoadError(null);
+    } catch (e) { if (!live()) return; if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "jrn.error.")); }
+  }, [auth.api, auth.handleError, begin, applied, pager.offset, pager.limit]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     void (async () => {
@@ -429,6 +434,7 @@ export function JournalPage() {
       onOpen={(id) => { void load(); setScreen(id.startsWith("adjust:") ? { kind: "entry", id: null, adjustsId: id.slice(7) } : { kind: "entry", id, adjustsId: null }); }} />;
   }
   const nameOf = (h: JournalHeader) => h.description ?? "";
+  const listTotal = requireTotal(list.total); // the server total of the filter (permission-scoped), validated when the page was loaded
   const summaryParts: ReactNode[] = [applied.status ? t(`jrn.status.${applied.status}`) : "", applied.from || applied.to ? isolatedRange(`${applied.from || "…"} .. ${applied.to || "…"}`) : "", applied.text].filter(Boolean);
   const summary: ReactNode = summaryParts.length ? summaryParts.map((x, i) => <Fragment key={i}>{i > 0 && " · "}{x}</Fragment>) : t("common.all");
   return (
@@ -447,7 +453,7 @@ export function JournalPage() {
         </form>
       </Card>
       <Card>
-        {list.entries.length === 0 ? <p data-testid="jrn-empty">{t("jrn.empty")}</p> : (
+        {listTotal === 0 ? <p data-testid="jrn-empty">{t("jrn.empty")}</p> : (
           <>
           <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(LIST_COLUMN_LABEL[k] ?? k)} testId="jrn-columns" /></div>
           <div className="table-wrap"><table className="data-table" data-testid="jrn-table">
@@ -465,6 +471,7 @@ export function JournalPage() {
           </table></div>
           </>
         )}
+        <Pagination pager={pager} total={listTotal} />
       </Card>
     </>
   );
