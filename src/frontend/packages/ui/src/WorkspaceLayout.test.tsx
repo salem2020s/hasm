@@ -528,3 +528,24 @@ describe("workspace regions: registrant stack, persistence timing, drawer keys",
     expect(api.layout.secondary.visible).toBe(false);
   });
 });
+
+describe("F-113 collapse arrow points to the pane edge in both directions", () => {
+  const glyph = () => screen.getByTestId("workspace-collapse-secondary").textContent;
+  beforeEach(() => { narrow = false; });
+  it("English LTR: pane on the right: collapse points right, expand points left", async () => {
+    const user = userEvent.setup();
+    setup("en");
+    act2(() => api.show("secondary"));
+    expect(glyph()).toBe("\u25B8");
+    await user.click(screen.getByTestId("workspace-collapse-secondary"));
+    expect(glyph()).toBe("\u25C2");
+  });
+  it("Arabic RTL: pane on the left: collapse points left, expand points right", async () => {
+    const user = userEvent.setup();
+    setup("ar");
+    act2(() => api.show("secondary"));
+    expect(glyph()).toBe("\u25C2");
+    await user.click(screen.getByTestId("workspace-collapse-secondary"));
+    expect(glyph()).toBe("\u25B8");
+  });
+});

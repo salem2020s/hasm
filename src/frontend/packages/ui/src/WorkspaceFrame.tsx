@@ -102,7 +102,7 @@ interface FrameProps {
  * Regions are siblings of the main content (never overlays) except drawer mode, which is a modal dialog with focus trap, Escape and backdrop.
  */
 export function WorkspaceFrame({ narrow, secondaryMode, topbar, children }: FrameProps) {
-  const { t } = useI18n();
+  const { t, direction } = useI18n();
   const ws = useWorkspaceInternal();
   const drawerEl = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -183,7 +183,8 @@ export function WorkspaceFrame({ narrow, secondaryMode, topbar, children }: Fram
           {!narrow && (
             <button type="button" className="ghost workspace-collapse" data-testid={`workspace-collapse-${name}`} aria-expanded={!st.collapsed} aria-controls={`workspace-${name}-body`}
               aria-label={st.collapsed ? t("workspace.expand") : t("workspace.collapse")} onClick={() => (st.collapsed ? actions.expand(name) : actions.collapse(name))}>
-              <span aria-hidden="true">{name === "bottom" ? (st.collapsed ? "▴" : "▾") : (st.collapsed ? "◂" : "▸")}</span>
+              {/* The side pane sits at the inline end (the right in LTR, the left in RTL): the collapse arrow points to that edge, the expand arrow inward (F-113). */}
+              <span aria-hidden="true">{name === "bottom" ? (st.collapsed ? "▴" : "▾") : (st.collapsed !== (direction === "rtl") ? "◂" : "▸")}</span>
             </button>
           )}
           <button type="button" className="ghost workspace-close" data-testid={`workspace-close-${name}`} aria-label={t("workspace.hide")} onClick={() => actions.hide(name)}><span aria-hidden="true">×</span></button>

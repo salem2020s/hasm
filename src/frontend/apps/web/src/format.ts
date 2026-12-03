@@ -264,3 +264,8 @@ export function formatDateOnly(ymd: string, f: DisplayFormat): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd);
   return m ? applyNumerals(datePart({ year: m[1]!, month: m[2]!, day: m[3]! }, f.dateFormat), f) : ymd;
 }
+
+/** F-112: a digit range in parentheses, such as "(0-9)", is isolated left-to-right (U+2066 .. U+2069) so that it keeps its order inside right-to-left text (otherwise Arabic shows "9-0"). Display only; the text is not otherwise changed. */
+export function isolateDigitRange(label: string): string {
+  return label.replace(/\(([0-9\u0660-\u0669]-[0-9\u0660-\u0669])\)/g, "(\u2066$1\u2069)");
+}

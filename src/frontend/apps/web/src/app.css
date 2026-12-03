@@ -30,7 +30,7 @@ button {
   min-height: var(--control-height);
   padding: 0 var(--space-3);
   font-size: var(--text-ui);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-control-border);
   border-radius: var(--radius-md);
   background: var(--color-card);
   color: var(--color-text);
@@ -96,7 +96,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
   min-height: var(--control-height);
   padding: 0 var(--space-3);
   font-size: var(--text-ui);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-control-border);
   border-radius: var(--radius-md);
   background: var(--color-card);
   color: var(--color-text);
@@ -236,8 +236,8 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .company-choice:hover:not(:disabled) .company-badge { background: var(--color-primary); color: #fff; }
 /* Add New Company: a dashed, quieter tile so it never reads as one of the real companies. Not operational (see CompanySelect.tsx). */
 .add-company { margin-block: calc(var(--space-2) * -1) var(--space-3); }
-.add-company-btn { width: 100%; display: flex; align-items: center; gap: var(--space-3); min-height: 3rem; padding: var(--space-2) var(--space-3); text-align: start; border: 1px dashed var(--color-border-strong); background: transparent; color: var(--color-text-muted); cursor: default; }
-.add-company-btn:hover:not(:disabled) { background: transparent; border-color: var(--color-border-strong); }
+.add-company-btn { width: 100%; display: flex; align-items: center; gap: var(--space-3); min-height: 3rem; padding: var(--space-2) var(--space-3); text-align: start; border: 1px dashed var(--color-control-border); background: transparent; color: var(--color-text-muted); cursor: default; }
+.add-company-btn:hover:not(:disabled) { background: transparent; border-color: var(--color-control-border); }
 .add-company-btn .company-badge { background: var(--color-surface); color: var(--color-text-muted); border-color: var(--color-border-strong); }
 .add-company-label { flex: 1 1 auto; font-weight: var(--weight-bold); }
 .add-company-note { margin-block-start: var(--space-2); display: grid; gap: var(--space-1); }
@@ -555,7 +555,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .calc-key-equals:hover:not(:disabled) { background: var(--color-primary-strong); color: #fff; }
 .calc-bar-btn { min-block-size: 0; padding: 0.125rem 0.4375rem; font-size: var(--text-xs); line-height: 1.4; }
 .calc-bar-btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
-.calc-bar-btn[aria-disabled="true"]:hover { background: var(--color-card); border-color: var(--color-border-strong); }
+.calc-bar-btn[aria-disabled="true"]:hover { background: var(--color-card); border-color: var(--color-control-border); }
 .calc-more > summary { cursor: pointer; font-weight: 600; font-size: var(--text-sm); color: var(--color-primary-strong); }
 .calc-more-body { display: grid; gap: var(--space-2); padding-block-start: var(--space-2); }
 .calc-precision { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); }
@@ -595,7 +595,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .notes-item[aria-current="true"] { border-color: var(--color-primary); box-shadow: 0 0 0 2px rgb(15 118 110 / 0.2); }
 .notes-item-title { font-weight: var(--weight-medium); overflow-wrap: anywhere; }
 .notes-item-meta { font-size: var(--text-xs); }
-.field textarea { inline-size: 100%; box-sizing: border-box; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-card); color: var(--color-text); font: inherit; resize: vertical; }
+.field textarea { inline-size: 100%; box-sizing: border-box; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-control-border); border-radius: var(--radius-md); background: var(--color-card); color: var(--color-text); font: inherit; resize: vertical; }
 .field textarea:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgb(15 118 110 / 0.2); outline: none; }
 @media (max-width: 48rem) { .notes-layout, .notes-layout.notes-layout-wide { grid-template-columns: minmax(0, 1fr); } .notes-layout .data-table td.nowrap { white-space: normal; } .notes-layout .data-table th, .notes-layout .data-table td { padding-inline: var(--space-1); } /* a list-column table must fit a phone: its dates may wrap there */ .notes-list { max-block-size: 30vh; } }
 
