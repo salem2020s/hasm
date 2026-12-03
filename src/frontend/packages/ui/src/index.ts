@@ -9,6 +9,7 @@ export * from "./SearchPicker";
 export * from "./Combobox";
 export * from "./searchNormalize";
 export * from "./WorkspaceLayout";
+export * from "./adaptiveLayout";
 export * from "./PreferenceStore";
 export * from "./ViewMenu";
 export * from "./ViewPreferences";
