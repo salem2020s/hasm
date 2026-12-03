@@ -730,6 +730,14 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .combobox[data-field-size="xl"], .search-picker[data-field-size="xl"] { --fs-pref: var(--field-xl-pref); --fs-max: var(--field-xl-max); }
 .combobox[data-field-size="fluid"], .search-picker[data-field-size="fluid"] { --fs-pref: var(--field-fluid-max); --fs-max: var(--field-fluid-max); }
 
+/* Stock documents list (slice 8b): Status and the row action stay pinned to the END edge (logical inset, mirrors in RTL) while other columns scroll beneath them in a narrow workspace (960x600). */
+.sd-pin-actions, .sd-pin-status { position: sticky; z-index: 1; background: var(--color-card); }
+thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--color-surface); }
+.sd-pin-actions { inset-inline-end: 0; inline-size: 4.5rem; min-inline-size: 4.5rem; box-sizing: border-box; }
+.sd-pin-status { inset-inline-end: 4.5rem; white-space: nowrap; }
+.data-table tbody tr:hover .sd-pin-actions, .data-table tbody tr:hover .sd-pin-status { background: var(--color-surface); }
+.sd-warehouse { min-inline-size: 7rem; }
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 
@@ -765,3 +773,4 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
   .dialog { box-sizing: border-box; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   .dialog .actions > button { flex: 1 1 8rem; }
 }
+

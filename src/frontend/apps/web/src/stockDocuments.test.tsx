@@ -87,6 +87,33 @@ describe("stock documents list", () => {
     expect(list.mock.calls.filter(([q]) => q.status === 2).every(([q]) => q.offset === 0)).toBe(true);
   });
 
+  it("renders the list in the shared DataTable (labelled focusable region, compact, numeric line count at the end edge) and fails closed without a total", async () => {
+    setup({}, caps(), [summary({ id: "d1", number: "SR-2026-000001", lineCount: 3 })]);
+    await go("#/inventory/stock-documents");
+    const row = await screen.findByTestId("doc-d1");
+    const region = screen.getByRole("group", { name: catalog.ar["stock.list"]! });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(region.className).toContain("dt-compact");
+    expect(region.className).toContain("sticky-head");
+    expect(screen.getByTestId("stockdocs-table")).toBeInTheDocument();
+    const th = [...row.closest("table")!.querySelectorAll("thead th")];
+    expect(th.find((h) => h.textContent === catalog.ar["stock.lines_count"])).toHaveClass("num");
+    expect(within(row).getByText("3").closest("td")).toHaveClass("num");
+    // The actions header is visually hidden text (still the column's accessible name) and the row action is a named button; status and actions are pinned to the end edge.
+    const actionsHeader = screen.getByRole("columnheader", { name: catalog.ar["inv.actions"]! });
+    expect(actionsHeader.querySelector(".visually-hidden")).toHaveTextContent(catalog.ar["inv.actions"]!);
+    expect(actionsHeader).toHaveClass("sd-pin-actions");
+    expect(within(row).getByRole("button", { name: catalog.ar["inv.view"]! }).closest("td")).toHaveClass("sd-pin-actions");
+    expect(within(row).getByText("مسودة").closest("td")).toHaveClass("sd-pin-status");
+  });
+
+  it("fails closed when the list response has no total (no guessed paging)", async () => {
+    setup({ listStockDocuments: vi.fn().mockResolvedValue({ documents: [summary({ id: "d1" })] }) }, caps());
+    await go("#/inventory/stock-documents");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByTestId("doc-d1")).toBeNull();
+  });
+
   it("hides the creation buttons from a user who cannot create, and disables transfers with a single usable warehouse", async () => {
     setup({}, caps({ create: [] }));
     await go("#/inventory/stock-documents");
