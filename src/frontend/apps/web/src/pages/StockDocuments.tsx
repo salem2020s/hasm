@@ -6,6 +6,8 @@ import { parsePositiveDecimal } from "../numberInput";
 import { CollapsibleFilters, ColumnChooser, DataTable, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
+import { ErrorSummary } from "../ErrorSummary";
+import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { isolatedRange } from "../reportComponents";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
@@ -149,7 +151,27 @@ const fromDoc = (d: StockDocument, items: Map<string, StockItemRef>): Form => ({
   docType: d.docType, source: d.sourceWarehouseId ?? "", target: d.targetWarehouseId ?? "", date: d.documentDate, reference: d.reference ?? "", notes: d.notes ?? "",
   lines: d.lines.map((l) => ({ key: ++rowKey, item: items.get(l.itemId) ?? { id: l.itemId, code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn, units: [{ id: l.unitId, code: l.unitCode, nameAr: null, nameEn: null, decimals: 10, factor: l.factor, isBase: l.factor === 1 }] }, unitId: l.unitId, quantity: String(l.quantity), notes: l.notes ?? "" })),
 });
-const TAB_OF = (field: string): "general" | "lines" => (field.startsWith("lines") ? "lines" : "general");
+type SdTab = "general" | "lines" | "posting";
+/** Field key to tab/control/label for the shared error summary (R4-3); the control ids are the ones of the Field components below. */
+const sdRules = (t: (k: string, p?: Record<string, string | number>) => string) => createErrorRules<SdTab>({
+  tabOrder: ["general", "lines"], fallbackTab: "general", lineTab: "lines",
+  fields: {
+    sourceWarehouseId: { tab: "general", id: "sd-source", label: t("stock.source") }, targetWarehouseId: { tab: "general", id: "sd-target", label: t("stock.target") },
+    documentDate: { tab: "general", id: "sd-date", label: t("stock.date") }, reference: { tab: "general", id: "sd-reference", label: t("stock.reference") },
+    notes: { tab: "general", id: "sd-notes", label: t("stock.notes") }, lines: { tab: "lines", id: null, label: t("stock.tab.lines") },
+  },
+  lineColumns: {
+    itemId: { id: (i) => `sd-item-${i}`, label: t("stock.item") }, unitId: { id: (i) => `sd-unit-${i}`, label: t("stock.unit") }, quantity: { id: (i) => `sd-qty-${i}`, label: t("stock.quantity") },
+  },
+  lineLabel: (n) => t("form.error_summary.line", { n }),
+});
+/** The Posting tab holds the receipt amounts and the post/reverse refusals: while its errors are shown, keys resolve here (`lines` = a missing amount: the first one is focused; `lines[i].amount` by line position). */
+const sdPostingRules = (t: (k: string, p?: Record<string, string | number>) => string, amountId: (index: number) => string, firstMissingAmountId: string | null) => createErrorRules<SdTab>({
+  tabOrder: ["posting"], fallbackTab: "posting", lineTab: "posting",
+  fields: { lines: { tab: "posting", id: firstMissingAmountId, label: t("stock.posting.amount") }, effectiveDate: { tab: "posting", id: null, label: t("stock.posting.effective") } },
+  lineColumns: { amount: { id: amountId, label: t("stock.posting.amount") } },
+  lineLabel: (n) => t("form.error_summary.line", { n }),
+});
 
 function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch }: {
   editor: Editor; caps: StockDocumentCapabilities; warehouses: StockWarehouseRef[]; onClose: () => void; onChanged: (m: string) => void; onSwitch: (id: string) => void;
@@ -213,7 +235,11 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
     });
     return v;
   }
-  const tabsWithErrors = (e: Record<string, string>) => new Set(Object.keys(e).map(TAB_OF));
+  const saveRules = sdRules(t);
+  const [postingErrors, setPostingErrors] = useState(false);   // the shown errors come from the Posting tab (amounts, post/reverse refusal), not from Save
+  const [summaryFocus, setSummaryFocus] = useState(0);
+  const fixErrors = () => { setError(t("form.fix_errors")); setSummaryFocus((n) => n + 1); };
+  const formRef = useRef<HTMLFormElement>(null);
   const toInput = (): StockDocumentInput => ({
     docType: form.docType, sourceWarehouseId: form.source || null, targetWarehouseId: form.target || null, documentDate: form.date, reference: blankToNull(form.reference), notes: blankToNull(form.notes),
     lines: form.lines.map((l) => ({ itemId: l.item!.id, unitId: l.unitId, quantity: parsePositiveDecimal(l.quantity), notes: blankToNull(l.notes) })),
@@ -225,9 +251,9 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
     if (err instanceof ApiError && err.status === 400) {
       const out: Record<string, string> = {};
       for (const f of err.details.fields ?? []) out[f.field] = t(`stock.field.${f.code}`) === `stock.field.${f.code}` ? (t(`field.${f.code}`) === `field.${f.code}` ? t("field.invalid") : t(`field.${f.code}`)) : t(`stock.field.${f.code}`);
-      setErrors(out); setError(t("form.fix_errors"));
+      setErrors(out); setPostingErrors(onPosting); fixErrors();
       if (onPosting) { setTab("posting"); return; }
-      const first = (["general", "lines"] as const).find((id) => tabsWithErrors(out).has(id));
+      const first = firstErrorTab(out, saveRules);
       if (first) setTab(first);
       return;
     }
@@ -238,8 +264,8 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
     e.preventDefault();
     if (!canEdit) return;
     const v = validate();
-    setErrors(v);
-    if (Object.keys(v).length > 0) { setError(t("form.fix_errors")); const first = (["general", "lines"] as const).find((id) => tabsWithErrors(v).has(id)); if (first) setTab(first); return; }
+    setErrors(v); setPostingErrors(false);
+    if (Object.keys(v).length > 0) { fixErrors(); const first = firstErrorTab(v, saveRules); if (first) setTab(first); return; }
     setBusy(true); setError(null); setConflict(false);
     try {
       if (editor.mode === "new") { const d = await auth.api.createStockDocument(toInput()); onChanged(t("stock.created")); setBase(snapshot(form)); onSwitch(d.id); }
@@ -255,13 +281,17 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
 
   const isReceipt = doc?.docType === 1;
   const AMOUNT = /^\d+(\.\d{1,6})?$/;
+  const firstMissing = doc?.lines.find((l) => !AMOUNT.test((amounts[l.lineNo] ?? "").trim()));
+  const rules = postingErrors && doc && status === 3
+    ? sdPostingRules(t, (i) => `sd-amount-${doc.lines[i]?.lineNo ?? i + 1}`, firstMissing ? `sd-amount-${firstMissing.lineNo}` : null)
+    : saveRules;
   /** The receipt amounts are validated here for a fast answer; the server validates them again (scale of the base currency, range). */
   function openPost() {
     if (!doc) return;
     if (isReceipt) {
       const v: Record<string, string> = {};
       if (doc.lines.some((l) => !AMOUNT.test((amounts[l.lineNo] ?? "").trim()))) v.lines = t("stock.field.amount_required_for_every_line");
-      if (v.lines) { setErrors(v); setTab("posting"); return; }
+      if (v.lines) { setErrors(v); setPostingErrors(true); fixErrors(); setTab("posting"); return; }
     }
     setErrors({}); setError(null); setDialog("post");
   }
@@ -271,7 +301,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const canReverse = !!doc && !!posting && !posting.reversal && allDoc(caps.reverse);
 
   if (loading) return <Loading />;
-  const invalid = tabsWithErrors(errors);
+  const invalid = errorTabs(errors, rules);
   const unitOptions = (item: StockItemRef | null) => item?.units ?? [];
   const tabs: TabItem[] = [
     {
@@ -433,7 +463,8 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       {!canEdit && status === 1 && !isNew && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}
       {conflict && <Banner kind="error" testId="form-conflict">{t("stock.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
-      <form onSubmit={save} noValidate>
+      <form onSubmit={save} noValidate ref={formRef}>
+        <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         <Tabs label={t("stock.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stock-tabs" />
         <div className="actions" data-testid="stock-actions">
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>

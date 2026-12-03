@@ -2,6 +2,8 @@ import { ApiError, type Branch, type CommercialDocument, type CommercialApproval
 import { CollapsibleFilters, ColumnChooser, DataTable, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
+import { ErrorSummary } from "../ErrorSummary";
+import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
@@ -192,7 +194,21 @@ export function CommercialDocumentsPage() {
 }
 
 const emptyForm = (docType: string): Form => ({ docType, branchId: "", party: null, currency: "", date: todayIso(), mode: 1, note: "", lines: [{ key: ++rowKey, item: null, unitId: "", quantity: "" }] });
-const TAB_OF = (field: string): "document" | "lines" => (field.startsWith("lines") ? "lines" : "document");
+type CdTab = "document" | "lines";
+/** Field key to tab/control/label for the shared error summary (R4-3); the control ids are the ones of the Field components below. */
+const cdRules = (t: (k: string, p?: Record<string, string | number>) => string) => createErrorRules<CdTab>({
+  tabOrder: ["document", "lines"], fallbackTab: "document", lineTab: "lines",
+  fields: {
+    docType: { tab: "document", id: "cd-doctype", label: t("commdoc.type") }, branchId: { tab: "document", id: "cd-branch", label: t("commdoc.branch") },
+    partyId: { tab: "document", id: "cd-party", label: t("commdoc.party") }, currency: { tab: "document", id: "cd-currency", label: t("commdoc.currency") },
+    documentDate: { tab: "document", id: "cd-date", label: t("commdoc.date") }, mode: { tab: "document", id: "cd-mode", label: t("commdoc.mode") },
+    note: { tab: "document", id: "cd-note", label: t("commdoc.note") }, lines: { tab: "lines", id: null, label: t("commdoc.tab.lines") },
+  },
+  lineColumns: {
+    itemId: { id: (i) => `cd-item-${i}`, label: t("commdoc.item") }, unitId: { id: (i) => `cd-unit-${i}`, label: t("commdoc.unit") }, quantity: { id: (i) => `cd-qty-${i}`, label: t("commdoc.quantity") },
+  },
+  lineLabel: (n) => t("form.error_summary.line", { n }),
+});
 
 function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onSwitch }: {
   editor: Editor; types: string[]; branches: Branch[]; prec: Precision; onClose: () => void; onChanged: (m: string) => void; onSwitch: (id: string) => void;
@@ -277,7 +293,10 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
     });
     return v;
   }
-  const tabsWithErrors = (e: Record<string, string>) => new Set(Object.keys(e).map(TAB_OF));
+  const rules = cdRules(t);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [summaryFocus, setSummaryFocus] = useState(0);
+  const fixErrors = () => { setError(t("form.fix_errors")); setSummaryFocus((n) => n + 1); };
   const toInput = (): CommercialDocumentInput => ({
     docType: form.docType, branchId: form.branchId, partyId: form.party!.id, currency: form.currency.trim().toUpperCase(), documentDate: form.date, mode: form.mode, note: blankToNull(form.note), idempotencyKey: key,
     lines: form.lines.map((l) => ({ itemId: l.item!.id, unitId: l.unitId, quantity: parsePositiveDecimal(l.quantity) })),
@@ -289,8 +308,8 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
     if (err instanceof ApiError && err.status === 400) {
       const out: Record<string, string> = {};
       for (const f of err.details.fields ?? []) { const k = `commdoc.field.${f.code}`; out[f.field] = t(k) === k ? t("field.invalid") : t(k); }
-      setErrors(out); setError(t("form.fix_errors"));
-      const first = (["document", "lines"] as const).find((id) => tabsWithErrors(out).has(id));
+      setErrors(out); fixErrors();
+      const first = firstErrorTab(out, rules);
       if (first) setTab(first);
       return;
     }
@@ -302,7 +321,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
     if (!canEdit) return;
     const v = validate();
     setErrors(v);
-    if (Object.keys(v).length > 0) { setError(t("form.fix_errors")); const first = (["document", "lines"] as const).find((id) => tabsWithErrors(v).has(id)); if (first) setTab(first); return; }
+    if (Object.keys(v).length > 0) { fixErrors(); const first = firstErrorTab(v, rules); if (first) setTab(first); return; }
     setBusy(true); setError(null); setConflict(false);
     try {
       if (editor.mode === "new") { const d = await auth.api.createCommercialDocument(toInput()); onChanged(t("commdoc.created")); setBase(snapshot(form)); onSwitch(d.id); }
@@ -316,7 +335,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
   }
 
   if (loading) return <Loading />;
-  const invalid = tabsWithErrors(errors);
+  const invalid = errorTabs(errors, rules);
   const rev = doc?.revision ?? 0;
   const sealed = !!doc && doc.totalGross !== null;
   const tabs: TabItem[] = [
@@ -431,7 +450,8 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       {conflict && <Banner kind="error" testId="form-conflict">{t("commdoc.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
       {actionNotice && !error && <Banner kind="success" testId="action-notice">{actionNotice}</Banner>}
-      <form onSubmit={save} noValidate>
+      <form onSubmit={save} noValidate ref={formRef}>
+        <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         <Tabs label={t("commdoc.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="commercial-tabs" />
         <div className="actions" data-testid="commercial-actions">
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>
