@@ -163,6 +163,7 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.CommercialAccountingDraftLine.Table, ["SELECT", "INSERT", "UPDATE", "DELETE"]),   // S4a: the lines of a draft, changed only while it is a draft (PostgreSQL refuses TRUNCATE and any change of a decided draft)
         (CompanySchema.CommercialAccountingVersion.Table, ["SELECT", "INSERT"]),   // S4a: approved versions, append-only
         (CompanySchema.CommercialAccountingVersionLine.Table, ["SELECT", "INSERT"]),   // S4a: their lines, append-only
+        (CompanySchema.IssueLineRecord.Table, ["SELECT", "INSERT"]),   // S4d3-5e (company 0051): the per-issued-line record, append-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE); SELECT is also what the deferred completeness check on the physical event line table needs
         // Phase R slice R1 (company migration 0031): never DELETE or TRUNCATE (append-only guards in PostgreSQL as well). The rules of a version are written once with it.
         (CompanySchema.RetentionPolicy.Table, ["SELECT", "INSERT", "UPDATE"]),   // draft -> approved -> revoked or superseded
         (CompanySchema.RetentionRule.Table, ["SELECT", "INSERT"]),
