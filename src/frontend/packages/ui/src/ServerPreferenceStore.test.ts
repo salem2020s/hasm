@@ -836,3 +836,52 @@ describe("server preference store: dismissed walkthroughs (W4-S1, D-324)", () =>
       expect(isValidServerPreference("tours", bad), JSON.stringify(bad)).toBe(false);
   });
 });
+
+describe("server preference store: page size (UI slice 4c, D-365)", () => {
+  const PS = PREFERENCE_KEYS.pageSize;
+  it("maps `user.pageSize` to the global server key `pageSize` (a string of the allow-list) and loads it as a number", async () => {
+    expect(serverPreferenceFor(PS)).toEqual(["pageSize", undefined]);
+    const srv = fakeServer([{ key: "pageSize", screen: null, value: "100", revision: 2 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    expect(store.get(PS)).toBe(100);
+  });
+  it("round trip: a local choice is written as a string; choosing the default deletes the row", async () => {
+    const srv = fakeServer();
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    store.set(PS, 25);
+    await vi.advanceTimersByTimeAsync(450);
+    expect(srv.rows.get(k("pageSize"))!.value).toBe("25");
+    store.remove(PS);
+    await vi.advanceTimersByTimeAsync(450);
+    expect(srv.rows.has(k("pageSize"))).toBe(false);
+  });
+  it("never sends a size outside the allow-list, and treats an invalid server value as unusable (default kept)", async () => {
+    const srv = fakeServer([{ key: "pageSize", screen: null, value: "10", revision: 1 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    expect(store.get(PS)).toBeUndefined();
+    store.set(PS, 500);
+    await vi.advanceTimersByTimeAsync(450);
+    expect(srv.puts()).toHaveLength(0);
+  });
+  it("a local choice made over a newer server row is written with the server's revision (no lost update)", async () => {
+    const srv = fakeServer([{ key: "pageSize", screen: null, value: "200", revision: 5 }]);
+    const store = createServerPreferenceStore(createMemoryPreferenceStore());
+    await store.attach(srv.t, "u1");
+    store.set(PS, 100);
+    await vi.advanceTimersByTimeAsync(450);
+    expect(srv.rows.get(k("pageSize"))).toEqual({ value: "100", revision: 6 });
+    expect(srv.puts().at(-1)!.revision).toBe(5);
+  });
+  it("validates exactly the allow-list as strings (same rule as the server registry)", () => {
+    for (const ok of ["25", "50", "100", "200"]) expect(isValidServerPreference("pageSize", ok), ok).toBe(true);
+    for (const bad of ["10", "500", "0", 50, null, true, { size: 50 }, ["50"], ""]) expect(isValidServerPreference("pageSize", bad), JSON.stringify(bad)).toBe(false);
+  });
+  it("sign-out cleanup removes the cached size from the device-local store", () => {
+    const local = createMemoryPreferenceStore({ [PS]: 100 });
+    clearWorkspacePreferences(local);
+    expect(PS in local.snapshot()).toBe(false);
+  });
+});

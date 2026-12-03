@@ -30,6 +30,8 @@ public static class UserPreferenceRegistry
         new("language", false, false, false, false, 16, new PEnum("ar", "en")),
         new("focusMode", false, false, false, false, 16, new PBool()),
         new("statusBar", false, false, false, false, 256, new PObject(Props(("visible", new PBool())), Req("visible"))),
+        // rows per page of paged lists (UI slice 4c, D-365): a string from the closed allow-list; the server maximum (500) stays a separate, unchanged request clamp
+        new("pageSize", false, false, false, false, 16, new PEnum("25", "50", "100", "200")),
         // per screen, optionally per company
         new("columns", true, false, true, true, 16384, new PObject(
             Props(("visible", new PArray(ColumnId, 100, Unique: true)), ("order", new PArray(ColumnId, 100, Unique: true)), ("widths", new PMap(IdentifierPattern, new PInt(24, 2000), 100))), Req())),

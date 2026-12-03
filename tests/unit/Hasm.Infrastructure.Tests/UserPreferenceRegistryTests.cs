@@ -12,7 +12,7 @@ public class UserPreferenceRegistryTests
     [Fact]
     public void The_registry_lists_exactly_the_approved_keys_with_their_scope_rules()
     {
-        Assert.Equal(["columns", "favorites", "filters", "focusMode", "language", "statusBar", "tours", "widgets"], UserPreferenceRegistry.All.Select(d => d.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["columns", "favorites", "filters", "focusMode", "language", "pageSize", "statusBar", "tours", "widgets"], UserPreferenceRegistry.All.Select(d => d.Key).Order(StringComparer.Ordinal));
         foreach (var d in UserPreferenceRegistry.All)
         {
             Assert.Matches("^[a-z][A-Za-z0-9]{0,63}$", d.Key);                       // the table's CHECK
@@ -69,6 +69,15 @@ public class UserPreferenceRegistryTests
     [InlineData("favorites", """{"items":[{"kind":"item"}]}""", false)]
     [InlineData("favorites", """{"items":[{"kind":"item","id":"1","note":"secret"}]}""", false)]
     [InlineData("favorites", """{}""", false)]
+    [InlineData("pageSize", "\"25\"", true)]
+    [InlineData("pageSize", "\"50\"", true)]
+    [InlineData("pageSize", "\"100\"", true)]
+    [InlineData("pageSize", "\"200\"", true)]
+    [InlineData("pageSize", "\"10\"", false)]
+    [InlineData("pageSize", "\"500\"", false)]
+    [InlineData("pageSize", "50", false)]
+    [InlineData("pageSize", "null", false)]
+    [InlineData("pageSize", """{"size":50}""", false)]
     [InlineData("tours", """{"dismissed":["journal.create-entry","chart.add-account"]}""", true)]
     [InlineData("tours", """{"dismissed":[]}""", true)]
     [InlineData("tours", """{"dismissed":["a","a"]}""", false)]

@@ -520,6 +520,18 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .column-chooser-panel { position: absolute; inset-block-start: 100%; inset-inline-start: 0; z-index: 40; min-inline-size: 13rem; max-inline-size: min(22rem, calc(100vw - 2rem)); padding: var(--space-2); background: var(--color-card); border: 1px solid var(--color-border); border-radius: var(--radius-md, 6px); box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: var(--space-1); }
 .column-chooser-panel.is-flipped { inset-inline-start: auto; inset-inline-end: 0; }
 .column-chooser-item { display: flex; align-items: center; gap: var(--space-1); min-block-size: 1.75rem; }
+/* Pagination (UI slice 4c): one control for every paged list. Logical properties only; the arrows are mirrored in RTL; at constrained widths (adaptive workspace container) the bar wraps and aligns to the start. */
+.pagebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--color-border); }
+.pagebar .pagekeys { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.pagebar .pg-btn { min-inline-size: 2rem; padding: 4px; display: inline-flex; align-items: center; justify-content: center; }
+.pagebar .pg-btn[aria-current="page"] { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.pagebar .pg-gap { padding-inline: 2px; color: var(--color-text-muted, inherit); }
+.pagebar .pg-progress { font-weight: 500; white-space: nowrap; }
+.pagebar .pg-range { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pagebar .pg-size { display: inline-flex; align-items: center; gap: var(--space-1); min-inline-size: 0; flex: none; }
+[dir="rtl"] .pagebar .pg-arrow { transform: scaleX(-1); }
+@container work (max-width: 68rem) { .pagebar { justify-content: flex-start; } }
+@media (max-width: 48rem) { .pagebar { justify-content: flex-start; } }
 .table-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-block-end: var(--space-2); }
 /* Calculator (W2-S5): bottom workspace region. Logical properties only, so Arabic RTL mirrors without overrides; digits and operators stay LTR (dir="ltr"). */
 .calc { display: grid; gap: var(--space-2); max-inline-size: 20rem; }

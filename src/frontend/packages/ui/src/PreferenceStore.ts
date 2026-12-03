@@ -39,6 +39,8 @@ export const PREFERENCE_KEYS = {
   workspaceDisplay: "workspace.display",
   /** Walkthroughs the user dismissed (W4-S1, owner decision 2026-12-01): `{ dismissed: string[] }` of tour ids only. NOT progress tracking: no completion, step, count or time is stored. A local cache of the server preference `tours` (global scope, a set that only grows). */
   tours: "workspace.tours",
+  /** Rows per page of paged lists (UI slice 4c, D-365): one of 25/50/100/200 (absent = 50). A local cache of the server preference `pageSize` (global scope). */
+  pageSize: "user.pageSize",
 } as const;
 
 /** Local marker: the user the cached values belong to (W1-S6). A different user signing in on the same device profile never inherits the cache. */

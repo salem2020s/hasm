@@ -3,7 +3,7 @@ import {
 } from "@hasm/api-client";
 import { multiplyDecimalText, sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
-import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
+import { CollapsibleFilters, ColumnChooser, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, type ColumnDef, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
@@ -19,7 +19,6 @@ import { NegativeExceptionPanel } from "./NegativeExceptionPanel";
  * PostgreSQL. These documents change NO stock quantity: nothing is posted, no balance exists and no accounting entry is created; a later slice posts approved documents. The editor uses the shared Tabs standard
  * (General, Lines, History); the document identity and the workflow actions stay visible on every tab and switching tabs never saves or resets input.
  */
-const PAGE = 25;
 const TYPES: StockDocType[] = [1, 2, 3];
 /** The user's LOCAL calendar date (not the UTC date: near midnight the UTC date is another day and could pick the wrong fiscal period). */
 const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
@@ -57,7 +56,7 @@ export function StockDocumentsPage() {
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
   const cols = useColumnVisibility("stock.documents", DOC_COLUMNS);
-  const [offset, setOffset] = useState(0);
+  const pager = usePagination([search, type, status, warehouse, from, to]);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -74,11 +73,11 @@ export function StockDocumentsPage() {
     try {
       const page = await auth.api.listStockDocuments({
         type: type ? (Number(type) as StockDocType) : undefined, status: status ? (Number(status) as 1) : undefined, warehouseId: warehouse || undefined, from: from || undefined, to: to || undefined,
-        search: search.trim() || undefined, offset, limit: PAGE,
+        search: search.trim() || undefined, offset: pager.offset, limit: pager.limit,
       });
       setDocs(page.documents); setTotal(page.total); setLoadError(null);
     } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "stock.error.")); }
-  }, [auth.api, auth.handleError, type, status, warehouse, from, to, search, offset]);
+  }, [auth.api, auth.handleError, type, status, warehouse, from, to, search, pager.offset, pager.limit]);
   useEffect(() => { const h = setTimeout(() => void loadDocs(), 250); return () => clearTimeout(h); }, [loadDocs]);
 
   const whById = useMemo(() => new Map((warehouses ?? []).map((w) => [w.id, w])), [warehouses]);
@@ -107,18 +106,18 @@ export function StockDocumentsPage() {
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("stock.list")}>
         <CollapsibleFilters persistId="stock.documents" summary={filterSummary}>
-          <Field id="sd-search" label={t("stock.search")} hint={t("stock.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}</Field>
+          <Field id="sd-search" label={t("stock.search")} hint={t("stock.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setSearch(e.target.value); }} autoComplete="off" />}</Field>
           <Field id="sd-type" label={t("stock.type")}>
-            {(aria) => <select {...aria} value={type} onChange={(e) => { setOffset(0); setType(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{TYPES.map((x) => <option key={x} value={x}>{t(`stock.type.${x}`)}</option>)}</select>}
+            {(aria) => <select {...aria} value={type} onChange={(e) => { setType(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{TYPES.map((x) => <option key={x} value={x}>{t(`stock.type.${x}`)}</option>)}</select>}
           </Field>
           <Field id="sd-status" label={t("stock.status")}>
-            {(aria) => <select {...aria} value={status} onChange={(e) => { setOffset(0); setStatus(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{[1, 2, 3, 4, 5].map((x) => <option key={x} value={x}>{t(`stock.status.${x}`)}</option>)}</select>}
+            {(aria) => <select {...aria} value={status} onChange={(e) => { setStatus(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{[1, 2, 3, 4, 5].map((x) => <option key={x} value={x}>{t(`stock.status.${x}`)}</option>)}</select>}
           </Field>
           <Field id="sd-warehouse" label={t("stock.warehouse")}>
-            {(aria) => <select {...aria} value={warehouse} onChange={(e) => { setOffset(0); setWarehouse(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
+            {(aria) => <select {...aria} value={warehouse} onChange={(e) => { setWarehouse(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
           </Field>
-          <Field id="sd-from" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => { setOffset(0); setFrom(e.target.value); }} dir="ltr" />}</Field>
-          <Field id="sd-to" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => { setOffset(0); setTo(e.target.value); }} dir="ltr" />}</Field>
+          <Field id="sd-from" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => { setFrom(e.target.value); }} dir="ltr" />}</Field>
+          <Field id="sd-to" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => { setTo(e.target.value); }} dir="ltr" />}</Field>
         </CollapsibleFilters>
         <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(DOC_COLUMN_LABEL[k] ?? k)} testId="stockdocs-columns" /></div>
         <div className="table-wrap">
@@ -138,11 +137,7 @@ export function StockDocumentsPage() {
             </tbody>
           </table>
         </div>
-        <div className="toolbar" data-testid="paging">
-          <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t("inv.items.previous")}</button>
-          <span aria-live="polite">{t("inv.items.paging", { from: String(total === 0 ? 0 : offset + 1), to: String(offset + docs.length), total: String(total) })}</span>
-          <button type="button" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>{t("inv.items.next")}</button>
-        </div>
+        <Pagination pager={pager} total={total} />
       </Card>
     </section>
   );
