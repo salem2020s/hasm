@@ -47,6 +47,8 @@ interface PanelProps {
   onToggleMode?: () => void;
   /** No free room beside the editor for the default floating place: Float is unavailable (aria-disabled) and says why, the calculator stays docked. */
   floatBlocked?: boolean;
+  /** Message key shown once when the panel appears (for example why the calculator was docked). */
+  notice?: string | null;
   /** When set, the Float button takes focus once (after a mode switch moved the panel). */
   focusRef?: MutableRefObject<boolean>;
   /** The opted-in numeric field the user last focused (tracked above the panel, so it is known when the panel opens), or null. */
@@ -58,7 +60,7 @@ interface PanelProps {
  * exact decimal arithmetic (BigInt, no floating point), keyboard / Numpad and keypad operable, copy, history and an EXPLICIT "Insert into field" for opted-in numeric fields (insertTarget.ts). It reads no
  * application data and never creates, posts or changes anything by itself; it makes no API call.
  */
-export function CalculatorPanel({ state, dispatch, mode, onToggleMode, floatBlocked, focusRef, target }: PanelProps) {
+export function CalculatorPanel({ state, dispatch, mode, onToggleMode, floatBlocked, notice, focusRef, target }: PanelProps) {
   const { t } = useI18n();
   const { format } = useDisplayFormat();
   const [note, setNote] = useState<Note>(null);
@@ -68,6 +70,7 @@ export function CalculatorPanel({ state, dispatch, mode, onToggleMode, floatBloc
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => { if (focusRef?.current && mode === "docked") { focusRef.current = false; modeRef.current?.focus(); } }, [focusRef, mode]);
 
+  useEffect(() => { if (notice) flash({ key: notice }); }, [notice]);   // eslint-disable-line react-hooks/exhaustive-deps
   const text = currentText(state);
   const copy = copyText(state);
   const insertValue = insertText(state);

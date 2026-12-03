@@ -92,3 +92,28 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
     });
   });
 }
+
+// Review 2 M1 in a real browser: a floating calculator that auto-docks when the window shrinks is closed by the bottom region's own close button and stays closed.
+for (const locale of LOCALES) {
+  const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
+  test.describe(`calculator auto-dock close ${locale}`, () => {
+    test.use({ viewport: { width: 1920, height: 1080 } });
+    test("shrinking docks the floating calculator; the region's close button closes it for good", async ({ page }) => {
+      await enterJournal(page, locale, t);
+      await page.getByTestId("view-menu-button").click(); await page.getByTestId("view-menu-calculator").click();
+      await page.getByTestId("calc-mode").click();
+      await expect(page.getByTestId("calc-float")).toBeVisible();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await expect(page.getByTestId("calc-float")).toHaveCount(0);
+      await expect(page.getByTestId("workspace-bottom")).toBeVisible();
+      await page.getByTestId("workspace-close-bottom").click();
+      await page.waitForTimeout(400);
+      await expect(page.getByTestId("workspace-bottom")).toHaveCount(0);
+      await expect(page.getByTestId("calculator")).toHaveCount(0);
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await page.waitForTimeout(400);
+      await expect(page.getByTestId("calc-float")).toHaveCount(0);
+      await expect(page.getByTestId("calculator")).toHaveCount(0);
+    });
+  });
+}

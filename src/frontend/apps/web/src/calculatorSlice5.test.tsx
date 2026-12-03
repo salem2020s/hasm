@@ -6,7 +6,9 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { checkInsert, calcInsertField, calcInsertFieldSigned, insertInto } from "./calculator/insertTarget";
-import { DEFAULT_POS, clampPos, readCalcWindow } from "./calculator/calcWindow";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DEFAULT_POS, clampPos, floatReserve, floatWidth, readCalcWindow } from "./calculator/calcWindow";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, chooseOption, signedIn } from "./test-utils";
 
@@ -14,6 +16,8 @@ import { ALL_PERMISSIONS, chooseOption, signedIn } from "./test-utils";
  * UI slice 5: the redesigned Professional Calculator on the real application. English LTR and Arabic RTL; keypad, keyboard / Numpad, history, copy, floating and docked
  * modes with a persisted position, the explicit insertion contract (opt-in fields only, through the field's own onChange and validation) and state preservation.
  */
+/** The real layout shrinks the editor by the floating reserve (padding on .app-main); the mocked geometry does the same. */
+const reserved = () => parseFloat(document.documentElement.style.getPropertyValue("--calc-float-reserve")) || 0;
 const A = (k: string) => catalog.ar[k]!;
 const E = (k: string) => catalog.en[k]!;
 let prefs = createMemoryPreferenceStore();
@@ -414,7 +418,7 @@ describe("safe default placement: no room beside the editor means docked, never 
   beforeEach(() => {
     editorWidth = 1800;
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      return this.classList.contains("app-main") ? ({ width: editorWidth, height: 800, top: 0, left: 0, right: editorWidth, bottom: 800, x: 0, y: 0, toJSON: () => ({}) } as DOMRect) : original.call(this);
+      return this.classList.contains("app-main") ? ({ width: editorWidth - reserved(), height: 800, top: 0, left: 0, right: editorWidth, bottom: 800, x: 0, y: 0, toJSON: () => ({}) } as DOMRect) : original.call(this);
     };
   });
   const restore = () => { HTMLElement.prototype.getBoundingClientRect = original; };
@@ -462,6 +466,80 @@ describe("safe default placement: no room beside the editor means docked, never 
       await resizeTo(1000);
       expect(screen.getByTestId("calc-float")).toBeInTheDocument();
       expect(Number(screen.getByTestId("calc-float").getAttribute("data-end"))).toBeGreaterThanOrEqual(0);
+    } finally { restore(); }
+  });
+});
+
+describe("review 2: closing the auto-docked calculator, one width for room and reserve, saved positions", () => {
+  let editorWidth = 1800;
+  let coverRects = false;
+  const original = HTMLElement.prototype.getBoundingClientRect;
+  const rect = (l: number, t: number, w: number, h: number) => ({ width: w, height: h, top: t, left: l, right: l + w, bottom: t + h, x: l, y: t, toJSON: () => ({}) }) as DOMRect;
+  beforeEach(() => {
+    editorWidth = 1800; coverRects = false;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.classList.contains("app-main")) return rect(0, 0, editorWidth - reserved(), 800);
+      if (coverRects && this.getAttribute("data-testid") === "calc-float") return rect(100, 100, 288, 400);
+      if (coverRects && this.getAttribute("data-testid") === "note-title") return rect(150, 150, 300, 30);
+      return original.call(this);
+    };
+  });
+  const restore = () => { HTMLElement.prototype.getBoundingClientRect = original; document.documentElement.style.fontSize = ""; };
+  const resizeTo = async (w: number) => { editorWidth = w; fireEvent(window, new Event("resize")); await new Promise((r) => setTimeout(r, 60)); };
+
+  it("after auto-dock the region's own close button closes the calculator for good: nothing reopens it, not even when the room returns", async () => {
+    try {
+      await openCalc("en");
+      await userEvent.click(screen.getByTestId("calc-mode"));
+      expect(await screen.findByTestId("calc-float")).toBeInTheDocument();
+      await resizeTo(1000);
+      await waitFor(() => expect(screen.getByTestId("workspace-bottom")).toBeInTheDocument());
+      await userEvent.click(screen.getByTestId("workspace-close-bottom"));
+      await new Promise((r) => setTimeout(r, 120));
+      expect(screen.queryByTestId("workspace-bottom")).toBeNull();
+      expect(screen.queryByTestId("calc-float")).toBeNull();
+      await userEvent.click(screen.getByTestId("view-menu-button"));
+      expect(screen.getByTestId("view-menu-calculator")).toHaveAttribute("aria-checked", "false");
+      await userEvent.keyboard("{Escape}");
+      await resizeTo(1800);
+      await new Promise((r) => setTimeout(r, 120));
+      expect(screen.queryByTestId("calc-float")).toBeNull();                 // closed means closed
+      expect(screen.queryByTestId("workspace-bottom")).toBeNull();
+    } finally { restore(); }
+  });
+
+  it("the room check and the reserved space use the same window width: a larger root font blocks Float where 16px allows it", async () => {
+    try {
+      editorWidth = 1330;                                                      // 1330 - (288 + 24) = 1018 >= 980 at 16px; 1330 - (360 + 24) = 946 < 980 at 20px
+      await openCalc("en");
+      expect(screen.getByTestId("calc-mode")).not.toHaveAttribute("aria-disabled");
+      document.documentElement.style.fontSize = "20px";
+      await resizeTo(1330);
+      await waitFor(() => expect(screen.getByTestId("calc-mode")).toHaveAttribute("aria-disabled", "true"));
+      expect(floatWidth()).toBe(360);
+      expect(floatReserve()).toBe(384);
+    } finally { restore(); }
+  });
+
+  it("the disabled Float button looks disabled", () => {
+    const css = readFileSync(join(process.cwd(), "src", "app.css"), "utf8");
+    expect(css).toMatch(/\.calc-bar-btn\[aria-disabled="true"\] \{[^}]*opacity: 0\.55[^}]*cursor: not-allowed/);
+  });
+
+  it("a SAVED position that would cover the form docks the calculator on load (with the reason) instead of floating over it", async () => {
+    try {
+      const store = createMemoryPreferenceStore({ [PREFERENCE_KEYS.calculator]: { mode: "floating", end: 12, top: 12 }, [PREFERENCE_KEYS.workspaceBottom]: { calculator: true, widgets: false } });
+      mount("en", "#/account/notes", {}, store);
+      await screen.findByTestId("view-menu-button");
+      await userEvent.click(await screen.findByTestId("notes-new"));
+      await screen.findByTestId("note-title");
+      expect(screen.getByTestId("calc-float")).toBeInTheDocument();            // nothing covered yet (no geometry): the saved position is kept
+      coverRects = true;
+      await resizeTo(1800);                                                    // re-validated on resize: the window now covers the note's title field
+      await waitFor(() => expect(screen.queryByTestId("calc-float")).toBeNull());
+      expect(screen.getByTestId("workspace-bottom")).toBeInTheDocument();
+      expect(screen.getByTestId("calc-message")).toHaveTextContent(E("calc.docked_unsafe"));
+      expect(store.get(PREFERENCE_KEYS.calculator)).toBeUndefined();          // the unsafe position is forgotten, docked
     } finally { restore(); }
   });
 });

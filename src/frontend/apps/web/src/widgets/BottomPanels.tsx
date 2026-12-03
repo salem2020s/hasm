@@ -56,6 +56,7 @@ export function useBottomPanels(): [ViewMenuItem, ViewMenuItem | null, ReactNode
 
   const switchMode = useCallback(() => {
     focusModeBtn.current = true;
+    setNotice(null);
     const next = floatingMode ? "docked" : "floating";
     win.setMode(next);
     if (next === "floating") { if (!widgetsOn && visible) ws.hide("bottom"); }
@@ -65,16 +66,35 @@ export function useBottomPanels(): [ViewMenuItem, ViewMenuItem | null, ReactNode
   // eslint-disable-next-line react-hooks/exhaustive-deps -- win methods are stable
   }, [floatingMode, widgetsOn, visible, ws, save, win.setMode]);
   // Keep the bottom region consistent with where the calculator is: a floating one leaves an empty region hidden; a floating preference that falls back to docked (no room) shows the region again.
+  // Entering the fallback (no room) shows the region ONCE; afterwards the region's own close button closes the docked calculator for good (it is then switched off, so it never reopens by itself).
+  const wasFallback = useRef(false);
+  const showPending = useRef(false);
   useEffect(() => {
-    if (!panels.calculator || ws.focusMode) return;
+    if (!panels.calculator) { wasFallback.current = false; showPending.current = false; return; }
+    if (ws.focusMode) return;
+    const fallback = prefFloating && !floatingMode;
     if (floatingMode && visible && !widgetsOn) ws.hide("bottom");
-    else if (prefFloating && !floatingMode && !visible) ws.show("bottom");
-  }, [panels.calculator, ws, floatingMode, prefFloating, visible, widgetsOn]);
+    else if (fallback) {
+      if (visible) showPending.current = false;
+      else if (!wasFallback.current) { showPending.current = true; ws.show("bottom"); }
+      else if (!showPending.current) save({ calculator: false, widgets: widgetsOn });
+    }
+    wasFallback.current = fallback;
+  }, [panels.calculator, ws, floatingMode, prefFloating, visible, widgetsOn, save]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const dockUnsafe = useCallback(() => {
+    setNotice("calc.docked_unsafe");
+    win.dock();
+    if (!visible) ws.show("bottom");
+    save({ calculator: true, widgets: widgetsOn });
+    setTab("calculator");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- win.dock is stable
+  }, [visible, ws, save, widgetsOn, win.dock]);
   const closeFloating = useCallback(() => save({ calculator: false, widgets: widgetsOn }), [save, widgetsOn]);
 
   const calcContent = useMemo(
-    () => <CalculatorPanel state={calcState} dispatch={calcDispatch} mode="docked" onToggleMode={narrow ? undefined : switchMode} floatBlocked={floatBlocked} focusRef={focusModeBtn} target={target} />,
-    [calcState, calcDispatch, narrow, switchMode, floatBlocked, target],
+    () => <CalculatorPanel state={calcState} dispatch={calcDispatch} mode="docked" onToggleMode={narrow ? undefined : switchMode} floatBlocked={floatBlocked} notice={notice} focusRef={focusModeBtn} target={target} />,
+    [calcState, calcDispatch, narrow, switchMode, floatBlocked, notice, target],
   );
 
   const tabs = useMemo<TabItem[]>(() => [
@@ -111,7 +131,7 @@ export function useBottomPanels(): [ViewMenuItem, ViewMenuItem | null, ReactNode
 
   const shown = (on: boolean) => on && !ws.focusMode;
   const floating = calcFloating && !ws.focusMode ? (
-    <FloatingCalculator title={titles.calculator} pos={win.pos} onMove={win.setPos} onDock={switchMode} onClose={closeFloating} focusRef={focusModeBtn}>
+    <FloatingCalculator title={titles.calculator} pos={win.pos} onMove={win.setPos} onUnsafe={dockUnsafe} onDock={switchMode} onClose={closeFloating} focusRef={focusModeBtn}>
       <CalculatorPanel state={calcState} dispatch={calcDispatch} mode="floating" target={target} />
     </FloatingCalculator>
   ) : null;
