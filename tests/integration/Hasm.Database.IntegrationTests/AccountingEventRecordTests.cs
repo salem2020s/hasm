@@ -74,9 +74,9 @@ public abstract class AccountingEventBase : IssueLineRecordSchemaBase
         Assert.Equal(JournalStatus.Reversed, (await Journal.GetAsync(Company.Id, id))!.Header.Status);
     }
 
-    protected string Head(Guid doc, int attempt, Guid journal, Guid? mapping = null, Guid? holder = null, Guid? clearing = null, string? key = null, int kind = 1, string txid = "txid_current()") =>
+    protected string Head(Guid doc, int attempt, Guid journal, Guid? mapping = null, Guid? holder = null, Guid? cogs = null, string? key = null, int kind = 1, string txid = "txid_current()") =>
         $"INSERT INTO {AER.Table} ({AER.DocumentId}, {AER.EventKind}, {AER.Attempt}, {AER.EventKey}, {AER.MappingVersionId}, {AER.HolderAccountId}, {AER.CogsAccountId}, {AER.JournalEntryId}, {AER.RecordedAtUtc}, {AER.TxId}) " +
-        $"VALUES ('{doc}', {kind}, {attempt}, '{key ?? KeyOf(doc)}', '{mapping ?? Mapping}', '{holder ?? K}', '{clearing ?? C}', '{journal}', now(), {txid})";
+        $"VALUES ('{doc}', {kind}, {attempt}, '{key ?? KeyOf(doc)}', '{mapping ?? Mapping}', '{holder ?? K}', '{cogs ?? C}', '{journal}', now(), {txid})";
 
     protected string Line(Guid doc, int attempt, int no, Guid ev, int evNo, Guid? link, decimal qty, decimal k, decimal other = 0m, bool final = false, int kind = 1, string txid = "txid_current()") =>
         $"INSERT INTO {AERL.Table} ({AERL.DocumentId}, {AERL.EventKind}, {AERL.Attempt}, {AERL.LineNo}, {AERL.EventId}, {AERL.EventLineNo}, {AERL.LinkId}, {AERL.Quantity}, {AERL.KAmount}, {AERL.OtherAmount}, {AERL.IsFinal}, {AERL.TxId}) " +
@@ -155,7 +155,7 @@ public class AccountingEventRecordGuardTests : AccountingEventBase
         Assert.Equal(Check, (await Rc(Head(f.Doc.Id, 1, j, kind: 2))).State);                                                                 // only the cost of goods sold event kind
         Assert.Equal(Fk, (await Rc(Head(f.Doc.Id, 1, j, mapping: Guid.NewGuid()))).State);
         Assert.Equal(Fk, (await Rc(Head(f.Doc.Id, 1, j, holder: Guid.NewGuid()))).State);
-        Assert.Equal(Fk, (await Rc(Head(f.Doc.Id, 1, j, clearing: Guid.NewGuid()))).State);
+        Assert.Equal(Fk, (await Rc(Head(f.Doc.Id, 1, j, cogs: Guid.NewGuid()))).State);
         // the commit-time check: lines, amounts, key, balance
         var none = await Rc(Head(f.Doc.Id, 1, j));
         Assert.Equal(Guard, none.State);
