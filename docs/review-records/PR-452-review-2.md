@@ -24,3 +24,9 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** behaviour in PostgreSQL (docs-only, no migration exists); the S4d-5b delivery prior-state derivation (not yet written); whether registered delivery types can carry non-goods lines (also NOT VERIFIED in the addendum); the 0044/0051 constraint names of OQ-7 were not re-read in this delta (verified in the first review); the owner's literal message.
 * **Verdict:** request changes
+
+## Author response to the delta review (fixes after head 59a1cafb)
+* M1: section 5.1 now states the S4d-4 direct-mode invoice effect also writes an outcome 1 kind-1 record with its journal, so `accounting_journal_without_record` fires only for journals written outside the approval; added to test 8.0.
+* M2: `zero_reason` 3 widened to "rounded share or zero remainder of a valued line, final or not"; the false residual sentence corrected; tests qty 2 / net 1 and qty 3 / net 2 added (final outcome 2, final flag true, cumulative equality).
+* M3: the NULL-event-line rule is a line trigger guard (not a CHECK) and a second guard refuses two live kind-1 lines for the same document line (plus the cumulative quantity bound); tests added.
+* L1: table CHECK now bounds `zero_reason IN (1,2,3)` and ties reason 2 to kind 2. L2: the deferred check reads a `presentation` column stored on the header. L3: precedence stated (3 when any line is a valued zero share or remainder, else 1).
