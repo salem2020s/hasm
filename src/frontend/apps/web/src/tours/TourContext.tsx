@@ -1,8 +1,9 @@
 import { PREFERENCE_KEYS, usePreferenceStore, usePreferenceVersion } from "@hasm/ui";
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "../auth";
-import { pageIdForRoute } from "../learning";
-import { TOURS as BUNDLED, type Tour } from "../learning/tours";
+import { pageIdForRoute, TOUR_PAGE_IDS } from "../learning/registry";
+import { useLearningSettings } from "../learning/settings";
+import type { Tour } from "../learning/tours";
 import { useRoute } from "../router";
 
 const TourOverlay = lazy(() => import("./TourOverlay"));
@@ -24,8 +25,14 @@ export function isShown(el: HTMLElement): boolean {
 export const findShownTarget = (id: string): HTMLElement | null => { const el = findTarget(id); return el && isShown(el) ? el : null; };
 
 interface TourApi {
-  /** Tours of the current page the user may take (a tour with no showable step is not listed). */
+  /** Tours of the current page the user may take (a tour with no showable step is not listed). Empty until the tour content is loaded. */
   available: readonly Tour[];
+  /** The Help menu is worth offering: the page has a walkthrough (known without loading any tour content) and, once the content is loaded, one can be shown now. */
+  hasTours: boolean;
+  /** The tour content is loaded (or was supplied). */
+  ready: boolean;
+  /** An explicit orientation request (the Help menu was opened): loads the tour content if it is not loaded yet. */
+  request(): void;
   /** Starts (or restarts) a tour from its first showable step. `returnFocus` is where focus goes when it ends. */
   start(id: string, returnFocus?: HTMLElement | null): void;
   isDismissed(id: string): boolean;
@@ -46,8 +53,22 @@ function readDismissed(v: unknown): string[] {
 /**
  * Walkthrough engine state (W4-S1), shared by Web and Tauri. The active tour lives in memory only and ends on a route change, a company switch or sign-out (the shell remounts).
  * The only thing stored is the list of dismissed tour ids (so a tour is not offered again); there is no progress, completion or usage record. The engine imports no API client.
+ * The tour CONTENT is a lazy chunk (UI slice 6a): it is requested only when First-visit suggestions are on or the user opens the Help menu; with both off nothing is loaded and no DOM observer runs.
+ * `tours` (tests) supplies the content directly.
  */
-export function TourProvider({ children, tours = BUNDLED }: { children: ReactNode; tours?: readonly Tour[] }) {
+export function TourProvider({ children, tours: supplied }: { children: ReactNode; tours?: readonly Tour[] }) {
+  const { settings } = useLearningSettings();
+  const [requested, setRequested] = useState(false);
+  const [loaded, setLoaded] = useState<readonly Tour[] | null>(null);
+  const wanted = supplied === undefined && (settings.firstVisit || requested);
+  useEffect(() => {
+    if (!wanted || loaded) return;
+    let live = true;
+    void import("../learning/tours").then((m) => { if (live) setLoaded(m.TOURS); }, () => undefined);
+    return () => { live = false; };
+  }, [wanted, loaded]);
+  const tours = useMemo<readonly Tour[]>(() => supplied ?? loaded ?? [], [supplied, loaded]);
+  const request = useCallback(() => setRequested(true), []);
   const auth = useAuth();
   const route = useRoute();
   const store = usePreferenceStore();
@@ -64,6 +85,7 @@ export function TourProvider({ children, tours = BUNDLED }: { children: ReactNod
   const showableNow = useCallback((): string => tours.filter((t) => t.pageId === pageId && t.steps.some((s) => (!s.requiresPermission || auth.can(s.requiresPermission)) && findShownTarget(s.target) !== null)).map((t) => t.id).join("|"), [tours, pageId, auth]);
   const [present, setPresent] = useState(showableNow);
   useEffect(() => {
+    if (tours.length === 0) { setPresent((cur) => (cur === "" ? cur : "")); return; }   // nothing loaded: no observer, nothing to look for
     let frame = 0;
     const refresh = () => { frame = 0; const next = showableNow(); setPresent((cur) => (cur === next ? cur : next)); };
     refresh();
@@ -71,7 +93,7 @@ export function TourProvider({ children, tours = BUNDLED }: { children: ReactNod
     const mo = new MutationObserver(schedule);
     mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "style", "class", "aria-hidden", "data-tour"] });
     return () => { mo.disconnect(); if (frame) clearTimeout(frame); };
-  }, [showableNow]);
+  }, [showableNow, tours]);
   const available = useMemo(() => tours.filter((t) => t.pageId === pageId && permitted(t) && present.split("|").includes(t.id)), [tours, pageId, permitted, present]);
 
   useEffect(() => { setActive(null); }, [route]);                                                // a tour ends when the page changes
@@ -91,7 +113,8 @@ export function TourProvider({ children, tours = BUNDLED }: { children: ReactNod
     setActive(id);
   }, [available]);
 
-  const api = useMemo<TourApi>(() => ({ available, start, isDismissed: (id) => dismissed.includes(id), dismiss, active }), [available, start, dismissed, dismiss, active]);
+  const hasTours = tours.length > 0 ? available.length > 0 : !!pageId && TOUR_PAGE_IDS.includes(pageId);
+  const api = useMemo<TourApi>(() => ({ available, hasTours, ready: tours.length > 0, request, start, isDismissed: (id) => dismissed.includes(id), dismiss, active }), [available, hasTours, tours, request, start, dismissed, dismiss, active]);
   const tour = active ? tours.find((t) => t.id === active && t.pageId === pageId && permitted(t)) : undefined;
   return (
     <Ctx.Provider value={api}>

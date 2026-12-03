@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
 import { toursAr, toursEn } from "./messages.tours";
 import type { Tour } from "./learning/tours";
+import { LearningSettingsProvider } from "./learning/settings";
 import { HelpMenu } from "./tours/HelpMenu";
 import { TourOffer } from "./tours/TourOffer";
 import { TourProvider } from "./tours/TourContext";
@@ -37,22 +38,27 @@ function Page() {
   );
 }
 function LangButton() { const { setLocale } = useI18n(); return <button type="button" data-testid="to-en" onClick={() => setLocale("en")}>en</button>; }
-function mount(opts: { locale?: Locale; extra?: React.ReactNode; tours?: Tour[]; store?: ReturnType<typeof createMemoryPreferenceStore>; page?: boolean } = {}) {
+function mount(opts: { locale?: Locale; extra?: React.ReactNode; tours?: Tour[]; store?: ReturnType<typeof createMemoryPreferenceStore>; page?: boolean; firstVisit?: boolean } = {}) {
   const store = opts.store ?? createMemoryPreferenceStore();
+  if (opts.firstVisit !== false && store.get(PREFERENCE_KEYS.learningFirstVisit) === undefined) store.set(PREFERENCE_KEYS.learningFirstVisit, true);   // the offer is the user's own opt-in (slice 6a)
   const ui = render(
     <I18nProvider catalog={catalog} defaultLocale={opts.locale ?? "en"}>
       <PreferenceStoreProvider store={store}>
-        <TourProvider tours={opts.tours ?? [tour]}>
-          <HelpMenu />
-          <TourOffer />
-          {opts.page === false ? null : <Page />}
-          {opts.extra}
-        </TourProvider>
+        <LearningSettingsProvider>
+          <TourProvider tours={opts.tours ?? [tour]}>
+            <HelpMenu />
+            <TourOffer />
+            {opts.page === false ? null : <Page />}
+            {opts.extra}
+          </TourProvider>
+        </LearningSettingsProvider>
       </PreferenceStoreProvider>
     </I18nProvider>,
   );
   return { store, ...ui };
 }
+/** What the walkthrough engine stored: everything except the learning choices themselves and the migration marker (those are the user's settings, not tour state). */
+const stored = (s: ReturnType<typeof createMemoryPreferenceStore>) => Object.fromEntries(Object.entries(s.snapshot()).filter(([k]) => !k.startsWith("learning.")));
 const open = async () => { await userEvent.click(screen.getByTestId("help-menu-button")); await userEvent.click(await screen.findByTestId("help-tour-t.journal")); return screen.findByTestId("tour-popover"); };
 
 beforeEach(() => { perms = new Set(["company.journal.post"]); clicked.mockClear(); localStorage.clear(); window.location.hash = "#/accounting/journal"; });
@@ -65,7 +71,7 @@ describe("walkthrough engine (W4-S1)", () => {
     expect(screen.queryByTestId("tour-popover")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(screen.queryByTestId("tour-offer")).toBeNull();
-    expect(store.snapshot()).toEqual({ [PREFERENCE_KEYS.tours]: { dismissed: ["t.journal"] } });   // no progress, step, count or time
+    expect(stored(store)).toEqual({ [PREFERENCE_KEYS.tours]: { dismissed: ["t.journal"] } });   // no progress, step, count or time
     expect(clicked).not.toHaveBeenCalled();
   });
 
@@ -203,7 +209,7 @@ describe("walkthrough engine (W4-S1)", () => {
     await open();
     ui.rerender(tree(2));                                                                                  // the shell epoch changed
     expect(screen.queryByTestId("tour-popover")).toBeNull();
-    expect(store.snapshot()).toEqual({});                                                                  // an interrupted tour recorded nothing
+    expect(stored(store)).toEqual({});                                                                     // an interrupted tour recorded nothing
   });
 
   it("is accessible as a non-modal dialog: named and described, buttons with names, polite live counter, no focus trap, language and direction set", async () => {

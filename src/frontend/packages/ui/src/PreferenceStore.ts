@@ -41,9 +41,28 @@ export const PREFERENCE_KEYS = {
   tours: "workspace.tours",
   /** Rows per page of paged lists (UI slice 4c, D-365): one of 25/50/100/200 (absent = 50). A local cache of the server preference `pageSize` (global scope). */
   pageSize: "user.pageSize",
+  /**
+   * The four independent per-user learning choices (UI slice 6a, D-368): plain booleans, each its own key, none implying another. Absent = never chosen = OFF. Local caches of the server preferences
+   * `learningMode`, `learningGuided`, `learningFieldHelp`, `learningFirstVisit` (global scope). Presentation consent only; never progress, never business input.
+   */
+  learningMode: "learning.mode",
+  learningGuided: "learning.guided",
+  learningFieldHelp: "learning.fieldHelp",
+  learningFirstVisit: "learning.firstVisit",
+  /** Device-local marker (no server key): the interim `workspace.panels.learning` opt-in was already considered for this signed-in user (D-368), so it is never read as an opt-in again. Wiped at sign-out with everything else. */
+  learningMigrated: "learning.migrated",
 } as const;
 
 /** Local marker: the user the cached values belong to (W1-S6). A different user signing in on the same device profile never inherits the cache. */
+/** The learning choices as [local cache key, server registry key] pairs, in the order shown to the user. */
+export const LEARNING_PREFERENCES = [
+  ["mode", PREFERENCE_KEYS.learningMode, "learningMode"],
+  ["guided", PREFERENCE_KEYS.learningGuided, "learningGuided"],
+  ["fieldHelp", PREFERENCE_KEYS.learningFieldHelp, "learningFieldHelp"],
+  ["firstVisit", PREFERENCE_KEYS.learningFirstVisit, "learningFirstVisit"],
+] as const;
+export type LearningSettingName = (typeof LEARNING_PREFERENCES)[number][0];
+
 export const PREFERENCE_OWNER_KEY = "__owner";
 /** Local list of cache keys whose last change the server has not acknowledged yet (W1-S6): re-applied at the next load instead of being replaced by the server value. */
 export const PREFERENCE_PENDING_KEY = "__pending";

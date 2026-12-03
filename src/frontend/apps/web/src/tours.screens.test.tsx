@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FEATURES, PAGES } from "./learning";
+import { TOUR_PAGE_IDS } from "./learning/registry";
 import { TOURS, TOUR_TARGETS } from "./learning/tours";
 import { ALL_PERMISSIONS, renderApp, signedIn } from "./test-utils";
 
@@ -22,6 +23,9 @@ describe("tour content (W4-S2, A29 checks)", () => {
   it("bundles exactly the two approved tours with unique ids", () => {
     expect(TOURS.map((t) => t.id)).toEqual(["journal-entry", "add-account"]);
     expect(new Set(TOURS.map((t) => t.id)).size).toBe(TOURS.length);
+  });
+  it("the static list of pages with a walkthrough (the Help entry is offered from it without loading any tour content) equals the pages of the real tours", () => {
+    expect([...TOUR_PAGE_IDS].sort()).toEqual([...new Set(TOURS.map((t) => t.pageId))].sort());
   });
   it("every tour points at an implemented feature and a registered page, with sources and a content version", () => {
     for (const t of TOURS) {
@@ -195,7 +199,9 @@ describe("journal walkthrough on the real screen", () => {
     journalClient(null, jcan({ create: false }), JOURNAL_PERMS.filter((p) => p !== "company.journal.create" && p !== "company.journal.post"));
     await go("#/accounting/journal");
     await screen.findByTestId("jrn-empty");
-    expect(screen.queryByTestId("help-menu-button")).toBeNull();
+    // The tour content is lazy (slice 6a): the Help entry is offered on a page that has a walkthrough and, once asked, says that none can be shown here.
+    await userEvent.click(await screen.findByTestId("help-menu-button"));
+    expect(await screen.findByTestId("help-menu-none")).toBeInTheDocument();
     expect(screen.queryByTestId("tour-offer")).toBeNull();
   });
 
@@ -255,7 +261,8 @@ describe("add-account walkthrough on the real screen", () => {
     await go("#/company/accounts");
     await screen.findByTestId("account-1");
     expect(anchors()).toEqual([]);
-    expect(screen.queryByTestId("help-menu-button")).toBeNull();
+    await userEvent.click(await screen.findByTestId("help-menu-button"));
+    expect(await screen.findByTestId("help-menu-none")).toBeInTheDocument();
     expect(screen.queryByTestId("tour-offer")).toBeNull();
   });
 
