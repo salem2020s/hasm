@@ -12,6 +12,7 @@ const A = (k: string) => catalog.ar[k]!;
 
 async function signedIn(page: Page) {
   const api = new MockApi("web");
+  api.prefs.set("learningMode|", { value: true, revision: 1 });   // lessons are the user's own opt-in since slice 6a (D-368)
   await api.install(page);
   await page.goto("/");
   await page.locator("input[name=login]").waitFor();

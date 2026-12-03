@@ -12,7 +12,7 @@ public class UserPreferenceRegistryTests
     [Fact]
     public void The_registry_lists_exactly_the_approved_keys_with_their_scope_rules()
     {
-        Assert.Equal(["columns", "favorites", "filters", "focusMode", "language", "pageSize", "statusBar", "tours", "widgets"], UserPreferenceRegistry.All.Select(d => d.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["columns", "favorites", "filters", "focusMode", "language", "learningFieldHelp", "learningFirstVisit", "learningGuided", "learningMode", "pageSize", "statusBar", "tours", "widgets"], UserPreferenceRegistry.All.Select(d => d.Key).Order(StringComparer.Ordinal));
         foreach (var d in UserPreferenceRegistry.All)
         {
             Assert.Matches("^[a-z][A-Za-z0-9]{0,63}$", d.Key);                       // the table's CHECK
@@ -47,6 +47,19 @@ public class UserPreferenceRegistryTests
     }
 
     [Theory]
+    [InlineData("learningMode")] [InlineData("learningGuided")] [InlineData("learningFieldHelp")] [InlineData("learningFirstVisit")]
+    public void The_learning_choices_are_global_independent_booleans_with_no_company_or_screen_scope(string key)
+    {
+        Assert.True(UserPreferenceRegistry.TryGet(key, out var d));
+        var company = Guid.NewGuid();
+        Assert.True(UserPreferenceRegistry.ScopeFits(d, null, ""));
+        Assert.False(UserPreferenceRegistry.ScopeFits(d, company, ""));
+        Assert.False(UserPreferenceRegistry.ScopeFits(d, null, "journal.list"));
+        Assert.Equal(16, d.MaxBytes);
+        Assert.IsType<PBool>(d.Schema);
+    }
+
+    [Theory]
     [InlineData("language", "\"ar\"", true)]
     [InlineData("language", "\"en\"", true)]
     [InlineData("language", "\"AR\"", false)]
@@ -78,6 +91,30 @@ public class UserPreferenceRegistryTests
     [InlineData("pageSize", "50", false)]
     [InlineData("pageSize", "null", false)]
     [InlineData("pageSize", """{"size":50}""", false)]
+    [InlineData("learningMode", "true", true)]
+    [InlineData("learningMode", "false", true)]
+    [InlineData("learningMode", "\"true\"", false)]
+    [InlineData("learningMode", "1", false)]
+    [InlineData("learningMode", "null", false)]
+    [InlineData("learningMode", """{"enabled":true}""", false)]
+    [InlineData("learningGuided", "true", true)]
+    [InlineData("learningGuided", "false", true)]
+    [InlineData("learningGuided", "\"true\"", false)]
+    [InlineData("learningGuided", "1", false)]
+    [InlineData("learningGuided", "null", false)]
+    [InlineData("learningGuided", """{"enabled":true}""", false)]
+    [InlineData("learningFieldHelp", "true", true)]
+    [InlineData("learningFieldHelp", "false", true)]
+    [InlineData("learningFieldHelp", "\"true\"", false)]
+    [InlineData("learningFieldHelp", "1", false)]
+    [InlineData("learningFieldHelp", "null", false)]
+    [InlineData("learningFieldHelp", """{"enabled":true}""", false)]
+    [InlineData("learningFirstVisit", "true", true)]
+    [InlineData("learningFirstVisit", "false", true)]
+    [InlineData("learningFirstVisit", "\"true\"", false)]
+    [InlineData("learningFirstVisit", "1", false)]
+    [InlineData("learningFirstVisit", "null", false)]
+    [InlineData("learningFirstVisit", """{"enabled":true}""", false)]
     [InlineData("tours", """{"dismissed":["journal.create-entry","chart.add-account"]}""", true)]
     [InlineData("tours", """{"dismissed":[]}""", true)]
     [InlineData("tours", """{"dismissed":["a","a"]}""", false)]
