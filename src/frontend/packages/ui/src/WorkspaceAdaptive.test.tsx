@@ -16,13 +16,14 @@ class FakeResizeObserver { cb: () => void; constructor(cb: () => void) { this.cb
 const resizeTo = (w: number) => act(() => { shellWidth = w; observers.forEach((cb) => cb()); });
 const originalRect = HTMLElement.prototype.getBoundingClientRect;
 let phone = false;
+const mqListeners = new Set<() => void>();
 beforeEach(() => {
-  shellWidth = 1366; observers.clear(); phone = false;
+  shellWidth = 1366; observers.clear(); mqListeners.clear(); phone = false;
   (window as unknown as { ResizeObserver: unknown }).ResizeObserver = FakeResizeObserver;
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
     return this.classList.contains("app-shell") ? ({ width: shellWidth, height: 800, top: 0, left: 0, right: shellWidth, bottom: 800, x: 0, y: 0, toJSON: () => ({}) } as DOMRect) : originalRect.call(this);
   };
-  window.matchMedia = ((q: string) => ({ matches: phone, media: q, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
+  window.matchMedia = ((q: string) => ({ matches: phone, media: q, onchange: null, addEventListener: (_: string, cb: () => void) => mqListeners.add(cb), removeEventListener: (_: string, cb: () => void) => mqListeners.delete(cb), addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
 });
 afterEach(() => { HTMLElement.prototype.getBoundingClientRect = originalRect; localStorage.clear(); document.body.style.overflow = ""; delete (window as unknown as { ResizeObserver?: unknown }).ResizeObserver; });
 
@@ -200,7 +201,7 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace (%s, 
   it("the folded navigation rail opens the full menu as a modal drawer without touching the document, and Escape returns focus to the menu button", async () => {
     const user = userEvent.setup();
     setup(loc);
-    resizeTo(800);
+    resizeTo(780);
     expect(navMode()).toBe("compact");
     const draft = screen.getByLabelText("draft") as HTMLInputElement;
     await user.type(draft, "x1");
@@ -277,12 +278,12 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace: coor
   it("closing the two drawers in either order never leaves the page scroll locked", async () => {
     const user = userEvent.setup();
     setup(loc);
-    resizeTo(800);
+    resizeTo(780);
     await user.click(screen.getByTestId("drawer-toggle"));
     expect(document.body.style.overflow).toBe("hidden");
     await user.keyboard("{Escape}");
     expect(document.body.style.overflow).toBe("");
-    act(() => api.show("secondary"));                            // 800: drawer
+    act(() => api.show("secondary"));                            // 780: drawer
     expect(document.body.style.overflow).toBe("hidden");
     act(() => api.hide("secondary"));
     expect(document.body.style.overflow).toBe("");
@@ -323,6 +324,17 @@ describe("adaptive workspace: unchanged where nothing is measured or on phones",
     act(() => api.show("secondary"));
     expect(navMode()).toBe("full");
     expect(drawerOpen()).toBe(false);
+    expect(shell()).not.toHaveClass("is-compact-nav");
+  });
+  it("tablet contract: leaving the phone breakpoint at 820px keeps the full sidebar even though the width state is stale for one render (no hysteresis from that render)", () => {
+    phone = true; shellWidth = 768;
+    setup("en");
+    expect(screen.getByTestId("drawer-toggle")).toBeInTheDocument();
+    phone = false; shellWidth = 820;
+    act(() => { mqListeners.forEach((cb) => cb()); });          // breakpoint flips first: the stored width is still 768
+    act(() => { observers.forEach((cb) => cb()); });            // then the ResizeObserver reports 820
+    expect(navMode()).toBe("full");
+    expect(screen.queryByTestId("drawer-toggle")).toBeNull();
     expect(shell()).not.toHaveClass("is-compact-nav");
   });
   it("phone viewport keeps the existing drawers whatever the width", () => {

@@ -3,7 +3,7 @@
  * the mode of every region comes out. No DOM, no React, no timers, so every width / panel / tool combination is unit-testable.
  *
  * The decision uses the width the shell ACTUALLY has (not the viewport breakpoint) and follows the approved folding order:
- *   1. navigation folds first: the 15rem sidebar becomes a 56px icon rail when the editor would get less than MIN_EDITOR_PREFERRED px;
+ *   1. navigation folds first: the 15rem sidebar becomes a 56px icon rail when the editor would get less than 620px beside a panel (560px with no panel);
  *   2. the secondary panel (Learning Mode / Information) folds next: if, even with the rail, the editor would get less than MIN_EDITOR px,
  *      the panel leaves the layout and becomes a modal drawer (a wide panel therefore never squeezes the editor);
  *   3. a panel the user folded stays a 44px strip; the bottom region (Calculator / Widgets) never takes width, it is docked under the editor.
@@ -72,7 +72,8 @@ export function computeAdaptiveLayout(i: AdaptiveInput): AdaptiveLayout {
     return { nav: "full", secondary: !wantsSecondary ? "none" : folded ? "folded" : "docked", bottom, secondaryWidth: asked, editorWidth: null };
   }
   const w = i.width;
-  const navNeed = L.minEditorPreferred + (i.previous?.nav === "compact" ? L.hysteresis : 0);
+  // With a panel the editor should keep the preferred width; with none the rail is only needed below the hard minimum, so tablets (820px) keep the full sidebar (mobile-shell contract).
+  const navNeed = (asked > 0 ? L.minEditorPreferred : L.minEditor) + (i.previous?.nav === "compact" ? L.hysteresis : 0);
   const nav: NavMode = w - L.navFull - asked >= navNeed ? "full" : "compact";
   const navW = nav === "full" ? L.navFull : L.navCompact;
   if (!wantsSecondary) return { nav, secondary: "none", bottom, secondaryWidth: 0, editorWidth: w - navW };

@@ -27,7 +27,7 @@ Not in scope, recorded: floating / side-docked calculator (package feature; need
 
 Input: measured shell width (ResizeObserver on `.app-shell`), phone flag, Focus Mode, secondary {visible, collapsed, size}, bottom {visible}. Output: modes of navigation, secondary and bottom. Constants mirror the package: editor preferred 620, minimum 560, folded strip 44, rail 56 (sidebar full is HASM's 15rem = 240).
 
-1. Navigation folds first: if `width - 240 - panel < 620` the sidebar becomes a 56px icon rail. A click on the rail or the top-bar menu button opens the full menu as the existing modal drawer (focus trap, Escape, focus return).
+1. Navigation folds first: if `width - 240 - panel < 620` with a panel docked, or `width - 240 < 560` with none (so tablets keep the full sidebar: the mobile-shell contract "768 portrait uses the drawer; 820 and landscape keep the desktop sidebar" is unchanged and pinned by `adaptiveLayout.test.ts` and `e2e/mobile-shell.spec.ts`; the package value 620 applies where a panel competes for width), the sidebar becomes a 56px icon rail. A click on the rail or the top-bar menu button opens the full menu as the existing modal drawer (focus trap, Escape, focus return).
 2. A docked panel becomes a modal drawer, at its chosen width (max 90vw), when `width - navWidth - panel < 560`. Escape or the backdrop folds it (collapsed strip, state and content kept); the close button hides it.
 3. A folded panel is a 44px strip and never a drawer. The bottom region is always docked under the editor (max 34vh) and never changes the nav/panel decision.
 4. Focus Mode hides navigation and panels (state untouched). Phone viewport (48rem) keeps the previous drawer behaviour unchanged. An unmeasured width (no layout engine, first paint) folds nothing.
@@ -46,12 +46,14 @@ Input: measured shell width (ResizeObserver on `.app-shell`), phone flag, Focus 
 | Drawer is at most 90vw wide (package: 80% of the shell) | The drawer is a viewport-level modal with a backdrop, so the visible strip of the dimmed page is measured against the window, and 640px must stay reachable at 960px. |
 | One content breakpoint (`@container work`, 48rem) instead of the package's 1080px and 850px steps | HASM screens already have one phone rule set; moving them to the container keeps their tested behaviour and only changes what they measure. The two package steps belong with the journal/table reflow slice. |
 | Bottom region is capped at 34vh also at 960x600 (about 204px) | Package rule; the region body scrolls, and the editor keeps two thirds of the height. The user can fold or close it. |
+| Preferred editor width is 620 only beside a panel (560 with none) | The existing tablet contract (820px keeps the sidebar) predates the package; its sidebar is 240px, not 182px, so 620 would have folded it at 820. |
 | Nav width 240px (package 182px) | HASM's existing sidebar token (`--sidebar-width: 15rem`). |
 
 ## 4a. Coordination and stability rules (review of PR 416)
 
 - One modal drawer owns the page at a time. If the window shrinks while the menu drawer is open and the panel becomes a drawer, the menu yields in the same render, so focus moves into the panel and Tab/Escape work. Page scroll is locked through one reference-counted lock (`scrollLock.ts`), so any close order unlocks it.
 - Hysteresis: once folded, the navigation and the panel need 24px more room to unfold (`ADAPTIVE_LIMITS.hysteresis`), so a scrollbar appearing or disappearing at the 560/620 boundary cannot make the layout flap. Folding is never delayed.
+- When the phone breakpoint flips, the render that still holds the previous width neither uses nor leaves hysteresis memory (otherwise 768 -> 820 stayed on the rail; caught by `e2e/mobile-shell.spec.ts`, pinned by a component test).
 - Folding a docked panel that holds focus moves focus to its fold button. After a drawer is dismissed, focus returns to the element that was focused when it opened; this was verified in real Chromium (the browser still reports the field as focused when the drawer effect runs, so no extra tracking is needed; an earlier `lastFocus` fallback was removed as dead code after mutation testing showed no test, jsdom or browser, needed it).
 
 ## 5. Verification

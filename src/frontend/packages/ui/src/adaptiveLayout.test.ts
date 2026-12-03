@@ -14,10 +14,13 @@ const run = (p: Partial<AdaptiveInput> & { sec?: Partial<AdaptiveInput["secondar
 describe("adaptive layout state machine", () => {
   it("nothing visible: the navigation is full while the editor keeps at least the preferred width, then folds to the rail", () => {
     expect(run({ width: 1920 }).nav).toBe("full");
-    expect(run({ width: L.navFull + L.minEditorPreferred }).nav).toBe("full");            // exactly enough
-    expect(run({ width: L.navFull + L.minEditorPreferred - 1 }).nav).toBe("compact");     // one pixel less: navigation folds first
-    expect(run({ width: 800 }).nav).toBe("compact");
-    expect(run({ width: 800 }).editorWidth).toBe(800 - L.navCompact);
+    expect(run({ width: L.navFull + L.minEditor }).nav).toBe("full");                     // exactly enough (no panel: the hard minimum)
+    expect(run({ width: L.navFull + L.minEditor - 1 }).nav).toBe("compact");              // one pixel less: navigation folds first
+    expect(run({ width: 820 }).nav).toBe("full");                                         // tablet contract (e2e mobile-shell): no panel, 820px keeps the sidebar
+    expect(run({ width: 1024 }).nav).toBe("full");                                        // landscape tablet
+    expect(run({ width: 780 }).nav).toBe("compact");
+    expect(run({ width: 780 }).editorWidth).toBe(780 - L.navCompact);
+    expect(run({ width: L.navFull + L.minEditorPreferred - 1, sec: { visible: true, size: 0 + 1 } }).nav).toBe("compact");   // with a panel the preferred 620 applies
   });
 
   it("a docked panel takes width from the editor and folds the navigation before it folds itself", () => {
@@ -106,7 +109,7 @@ describe("adaptive layout state machine", () => {
     expect(docked(edge + L.hysteresis - 1, { secondary: "drawer" })).toBe("drawer");
     expect(docked(edge + L.hysteresis, { secondary: "drawer" })).toBe("docked");
     expect(docked(edge - 1, { secondary: "docked" })).toBe("drawer");               // folding is not delayed
-    const navEdge = L.navFull + L.minEditorPreferred;
+    const navEdge = L.navFull + L.minEditor;
     expect(run({ width: navEdge, previous: { nav: "compact" } }).nav).toBe("compact");
     expect(run({ width: navEdge + L.hysteresis, previous: { nav: "compact" } }).nav).toBe("full");
   });

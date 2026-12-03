@@ -63,13 +63,17 @@ export function AppShell({ brand, nav, header, children }: Props) {
   const shellRef = useRef<HTMLDivElement>(null);
   const width = useShellWidth(shellRef);
   const prevModes = useRef<{ nav?: NavMode; secondary?: SecondaryMode }>({});
+  // When the phone breakpoint flips, the width in state is still the old one for one render (the ResizeObserver has not fired yet): that render must neither use nor leave hysteresis memory.
+  const lastNarrow = useRef(narrow);
+  const breakpointFlipped = lastNarrow.current !== narrow;
+  lastNarrow.current = narrow;
   const adaptive = computeAdaptiveLayout({
-    width, previous: prevModes.current, narrowViewport: narrow, focus: ws?.focusMode === true,
+    width, previous: breakpointFlipped ? {} : prevModes.current, narrowViewport: narrow, focus: ws?.focusMode === true,
     secondary: ws?.layout.secondary ?? { visible: false, collapsed: false, size: 0 },
     bottom: { visible: ws?.layout.bottom.visible === true },
   });
   // Width-driven navigation (slice 2): the sidebar folds to an icon rail and opens as the same modal drawer the phone layout uses.
-  prevModes.current = { nav: adaptive.nav, secondary: adaptive.secondary };
+  prevModes.current = breakpointFlipped ? {} : { nav: adaptive.nav, secondary: adaptive.secondary };
   const compact = !narrow && !focus && adaptive.nav === "compact";
   const navDrawerable = narrow || compact;
   const panelDrawer = !narrow && adaptive.secondary === "drawer";
