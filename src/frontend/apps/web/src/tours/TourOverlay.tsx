@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { useAuth } from "../auth";
 import type { Tour } from "../learning/tours";
 import { findShownTarget } from "./TourContext";
+import { placeCard } from "./placement";
 
 /**
  * The step popover of a walkthrough (W4-S1). Non-modal (`aria-modal="false"`, no focus trap, the page stays operable), a highlight ring that never captures pointer events,
@@ -20,6 +21,7 @@ export default function TourOverlay({ tour, onEnd }: { tour: Tour; onEnd: (dismi
   const [steps, setSteps] = useState(compute);
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const step = steps[index];
   const stepsRef = useRef(steps); stepsRef.current = steps;
@@ -64,7 +66,17 @@ export default function TourOverlay({ tour, onEnd }: { tour: Tour; onEnd: (dismi
     window.addEventListener("resize", schedule); window.addEventListener("scroll", schedule, true);
     return () => { mo.disconnect(); window.removeEventListener("resize", schedule); window.removeEventListener("scroll", schedule, true); if (frame) cancelAnimationFrame(frame); };
   }, [step]);
-  useEffect(() => { box.current?.focus(); }, [index]);                                          // focus moves to the popover on each step
+  // F-109: anchor the card to its target without covering it; with no target the CSS default applies (fixed, bottom end). Position only: focus behaviour is unchanged.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!rect || !el) { setPos(null); return; }
+    const width = Math.min(384, window.innerWidth - 32);
+    const prev = el.style.width; el.style.width = `${width}px`;
+    const height = el.offsetHeight; el.style.width = prev;
+    const p = placeCard(rect, { width, height }, { width: window.innerWidth, height: window.innerHeight }, rtl);
+    setPos((o) => (o && o.top === p.top && o.left === p.left && o.width === width ? o : { top: p.top, left: p.left, width }));
+  }, [rect, step, rtl]);
+  useEffect(() => { box.current?.focus(); }, [index]);                                         // focus moves to the popover on each step
   // Escape closes the tour wherever the focus is (the dialog is non-modal, so the user may be working in the page)
   useEffect(() => {
     const onDoc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) end(); };
@@ -85,7 +97,7 @@ export default function TourOverlay({ tour, onEnd }: { tour: Tour; onEnd: (dismi
   return (
     <>
       {rect && <div className="tour-ring" data-testid="tour-ring" aria-hidden="true" style={{ top: rect.top - 4, left: rect.left - 4, width: rect.width + 8, height: rect.height + 8 }} />}
-      <div ref={box} className="tour-popover" role="dialog" aria-modal="false" aria-labelledby={titleId} aria-describedby={bodyId} tabIndex={-1} lang={lang} dir={rtl ? "rtl" : "ltr"} data-testid="tour-popover" onKeyDown={onKey}>
+      <div ref={box} className="tour-popover" role="dialog" aria-modal="false" aria-labelledby={titleId} aria-describedby={bodyId} tabIndex={-1} lang={lang} dir={rtl ? "rtl" : "ltr"} data-testid="tour-popover" data-anchored={pos ? "true" : "false"} style={pos ? { top: pos.top, left: pos.left, width: pos.width, right: "auto", bottom: "auto" } : undefined} onKeyDown={onKey}>
         <h2 id={titleId}>{step.title[lang]}</h2>
         <p id={bodyId}>{step.body[lang]}</p>
         <p className="tour-counter" role="status" aria-live="polite" data-testid="tour-counter">{t("tour.step", { n: String(index + 1), total: String(steps.length) })}</p>
