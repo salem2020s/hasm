@@ -130,8 +130,14 @@ public sealed partial class CashVoucherService(CompanyDatabaseResolver resolver,
         return await LoadAsync(conn, null, id, false, true, ct);
     }
 
-    /// <summary>Headers with their total (no lines or events). <see cref="CashVoucherFilter.AllowedBranches"/> restricts the query itself, so paging only walks vouchers the caller may see.</summary>
-    public async Task<IReadOnlyList<CashVoucherView>> ListAsync(Guid companyId, CashVoucherFilter filter, CancellationToken ct = default)
+    /// <summary>Headers with their amount total (no lines or events). <see cref="CashVoucherFilter.AllowedBranches"/> restricts the query itself, so paging only walks vouchers the caller may see.</summary>
+    public async Task<IReadOnlyList<CashVoucherView>> ListAsync(Guid companyId, CashVoucherFilter filter, CancellationToken ct = default) => (await ListPagedAsync(companyId, filter, ct)).Items;
+
+    /// <summary>
+    /// <see cref="ListAsync"/> with the row count of the SAME filtered, permission-scoped set (PAGINATION-1 slice 4a-2, D-367). The count is <c>count(*) OVER ()</c> on the page query itself (one scan, the identical WHERE,
+    /// so branches the caller may not view are never counted). Only an offset beyond the last row returns no row to carry the window count: then the same WHERE is counted once (a rare edge case).
+    /// </summary>
+    public async Task<Paged<CashVoucherView>> ListPagedAsync(Guid companyId, CashVoucherFilter filter, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
         var where = new List<string>();
@@ -141,12 +147,21 @@ public sealed partial class CashVoucherService(CompanyDatabaseResolver resolver,
         if (filter.CashAccountId is { } a) { where.Add($"v.{CV.CashAccountId} = @a"); q.Parameters.AddWithValue("a", a); }
         if (filter.BranchId is { } b) { where.Add($"v.{CV.BranchId} = @br"); q.Parameters.AddWithValue("br", b); }
         if (filter.AllowedBranches is { } allowed) { where.Add($"v.{CV.BranchId} = ANY(@ab)"); q.Parameters.Add(new NpgsqlParameter("ab", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = allowed.ToArray() }); }
-        q.CommandText = $"SELECT {Cols}, {Total} FROM {CV.Table} v{(where.Count == 0 ? "" : " WHERE " + string.Join(" AND ", where))} ORDER BY v.{CV.CreatedAtUtc} DESC, v.{CV.Id} LIMIT @lim OFFSET @off";
-        q.Parameters.AddWithValue("lim", Math.Clamp(filter.Limit, 1, 200)); q.Parameters.AddWithValue("off", Math.Max(0, filter.Offset));
+        var whereSql = where.Count == 0 ? "" : " WHERE " + string.Join(" AND ", where);
+        var lim = Math.Clamp(filter.Limit, 1, 200); var off = Math.Max(0, filter.Offset);
+        q.CommandText = $"SELECT {Cols}, {Total}, count(*) OVER () FROM {CV.Table} v{whereSql} ORDER BY v.{CV.CreatedAtUtc} DESC, v.{CV.Id} LIMIT @lim OFFSET @off";
+        q.Parameters.AddWithValue("lim", lim); q.Parameters.AddWithValue("off", off);
         var rows = new List<CashVoucherView>();
-        await using var r = await q.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct)) rows.Add(ReadHeader(r, r.GetDecimal(17)).View);
-        return rows;
+        long total = 0;
+        await using (var r = await q.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct)) { rows.Add(ReadHeader(r, r.GetDecimal(17)).View); total = r.GetInt64(18); }
+        if (rows.Count == 0 && off > 0)
+        {
+            q.Parameters.RemoveAt("lim"); q.Parameters.RemoveAt("off");
+            q.CommandText = $"SELECT count(*) FROM {CV.Table} v{whereSql}";
+            total = (long)(await q.ExecuteScalarAsync(ct))!;
+        }
+        return new Paged<CashVoucherView>(rows, total, off, lim);
     }
 
     // ================================================================================================================ validation

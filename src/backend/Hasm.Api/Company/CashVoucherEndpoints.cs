@@ -66,8 +66,8 @@ public static class CashVoucherEndpoints
         if (status is not null && st is null) return CompanyConfigurationEndpoints.Error(400, "invalid_request");
         var k = CashVoucherRules.ParseKind(kind);
         if (kind is not null && k is null) return CompanyConfigurationEndpoints.Error(400, "invalid_request");
-        var r = await svc.ListAsync(actor!.UserId, actor.CompanyId, new CashVoucherFilter(st, k, cashAccountId, branchId, null, limit ?? 50, offset ?? 0), http.RequestAborted);
-        return CompanyConfigurationEndpoints.Map(r, v => new { vouchers = v.Select(Body) });
+        var r = await svc.ListPagedAsync(actor!.UserId, actor.CompanyId, new CashVoucherFilter(st, k, cashAccountId, branchId, null, limit ?? 50, offset ?? 0), http.RequestAborted);
+        return CompanyConfigurationEndpoints.Map(r, v => new { vouchers = v.Items.Select(Body), total = v.Total, offset = v.Offset, limit = v.Limit });
     }
 
     private static Task<IResult> Get(Guid id, HttpContext http, AccessService access, CashVoucherManagementService svc) =>

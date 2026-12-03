@@ -60,18 +60,26 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         return (bool)(await q.ExecuteScalarAsync(ct))!;
     }
 
-    public async Task<IReadOnlyList<JournalEntrySummary>> ListAsync(Guid companyId, JournalFilter filter, CancellationToken ct = default)
+    public async Task<IReadOnlyList<JournalEntrySummary>> ListAsync(Guid companyId, JournalFilter filter, CancellationToken ct = default) => (await ListPagedAsync(companyId, filter, ct)).Items;
+
+    /// <summary>
+    /// <see cref="ListAsync"/> with the row count of the SAME filtered, permission-scoped set (PAGINATION-1 slice 4a-2, D-367). The count is <c>count(*) OVER ()</c> on the page query: one scan, the identical WHERE
+    /// (status/date/branch/search AND the branch / cost-center authorization), so entries the caller may not view are never counted. Only an offset beyond the last row has no row to carry the window count;
+    /// then the same WHERE (the shared <c>whereSql</c>) is counted once.
+    /// </summary>
+    public async Task<Paged<JournalEntrySummary>> ListPagedAsync(Guid companyId, JournalFilter filter, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
-        await using var cmd = new NpgsqlCommand(
-            $"SELECT {HeaderColumns} FROM {JE.Table} e WHERE (@st::smallint IS NULL OR e.{JE.Status} = @st) AND (@f::date IS NULL OR e.{JE.Date} >= @f) AND (@t::date IS NULL OR e.{JE.Date} <= @t) " +
+        var whereSql =
+            $"WHERE (@st::smallint IS NULL OR e.{JE.Status} = @st) AND (@f::date IS NULL OR e.{JE.Date} >= @f) AND (@t::date IS NULL OR e.{JE.Date} <= @t) " +
             $"AND (@b::uuid IS NULL OR e.{JE.Branch} = @b) AND (@q::text IS NULL OR e.{JE.Number} ILIKE @q OR e.{JE.Desc} ILIKE @q) " +
             // Authorization is applied BEFORE ORDER/LIMIT/OFFSET (null @ab = company-wide, no restriction). An entry is visible through EITHER path (the same rule as opening it):
             // the branch path (the entry's branch and every line branch allowed) or the cost-center path (every line has allocations and all of them lie in the allowed cost centers, @ac = closure).
             $"AND (@ab::uuid[] IS NULL OR (e.{JE.Branch} = ANY(@ab) AND NOT EXISTS (SELECT 1 FROM {CompanySchema.JournalLine.Table} jl WHERE jl.{CompanySchema.JournalLine.Entry} = e.{JE.Id} AND jl.{CompanySchema.JournalLine.Branch} IS NOT NULL AND NOT (jl.{CompanySchema.JournalLine.Branch} = ANY(@ab)))) " +
             $"OR (@ac::uuid[] IS NOT NULL AND EXISTS (SELECT 1 FROM {CompanySchema.JournalLine.Table} jl WHERE jl.{CompanySchema.JournalLine.Entry} = e.{JE.Id}) AND NOT EXISTS (SELECT 1 FROM {CompanySchema.JournalLine.Table} jl WHERE jl.{CompanySchema.JournalLine.Entry} = e.{JE.Id} " +
             $"AND (NOT EXISTS (SELECT 1 FROM {CompanySchema.JournalAllocation.Table} ja WHERE ja.{CompanySchema.JournalAllocation.Line} = jl.{CompanySchema.JournalLine.Id}) OR EXISTS (SELECT 1 FROM {CompanySchema.JournalAllocation.Table} ja WHERE ja.{CompanySchema.JournalAllocation.Line} = jl.{CompanySchema.JournalLine.Id} AND NOT (ja.{CompanySchema.JournalAllocation.CC} = ANY(@ac))))))) " +
-            $"ORDER BY e.{JE.Date} DESC, e.{JE.CreatedAt} DESC, e.{JE.Id} LIMIT @l OFFSET @o", conn);
+            "";
+        await using var cmd = new NpgsqlCommand($"SELECT {HeaderColumns}, count(*) OVER () FROM {JE.Table} e {whereSql} ORDER BY e.{JE.Date} DESC, e.{JE.CreatedAt} DESC, e.{JE.Id} LIMIT @l OFFSET @o", conn);
         cmd.Parameters.Add(new NpgsqlParameter("st", NpgsqlDbType.Smallint) { Value = filter.Status is null ? DBNull.Value : (short)filter.Status });
         cmd.Parameters.Add(new NpgsqlParameter("f", NpgsqlDbType.Date) { Value = filter.From is null ? DBNull.Value : filter.From.Value.ToDateTime(TimeOnly.MinValue) });
         cmd.Parameters.Add(new NpgsqlParameter("t", NpgsqlDbType.Date) { Value = filter.To is null ? DBNull.Value : filter.To.Value.ToDateTime(TimeOnly.MinValue) });
@@ -80,12 +88,20 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         cmd.Parameters.Add(new NpgsqlParameter("q", NpgsqlDbType.Text) { Value = string.IsNullOrEmpty(q) ? DBNull.Value : "%" + q.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%" });
         cmd.Parameters.Add(new NpgsqlParameter("ab", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = filter.AllowedBranches is null ? DBNull.Value : filter.AllowedBranches.ToArray() });
         cmd.Parameters.Add(new NpgsqlParameter("ac", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = filter.AllowedCostCenters is null ? DBNull.Value : filter.AllowedCostCenters.ToArray() });
-        cmd.Parameters.AddWithValue("l", Math.Clamp(filter.Limit, 1, 500));
-        cmd.Parameters.AddWithValue("o", Math.Max(0, filter.Offset));
+        var lim = Math.Clamp(filter.Limit, 1, 500); var off = Math.Max(0, filter.Offset);
+        cmd.Parameters.AddWithValue("l", lim);
+        cmd.Parameters.AddWithValue("o", off);
         var list = new List<JournalEntrySummary>();
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct)) list.Add(ReadHeader(r));
-        return list;
+        long total = 0;
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct)) { list.Add(ReadHeader(r)); total = r.GetInt64(23); }
+        if (list.Count == 0 && off > 0)
+        {
+            cmd.Parameters.RemoveAt("l"); cmd.Parameters.RemoveAt("o");
+            cmd.CommandText = $"SELECT count(*) FROM {JE.Table} e {whereSql}";
+            total = (long)(await cmd.ExecuteScalarAsync(ct))!;
+        }
+        return new Paged<JournalEntrySummary>(list, total, off, lim);
     }
 
     /// <summary>The given cost centers and all their descendants (what a cost-center-scoped grant covers).</summary>

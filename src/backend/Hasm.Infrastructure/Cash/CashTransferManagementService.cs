@@ -34,14 +34,21 @@ public sealed class CashTransferManagementService(AccessService access, CashTran
     /// <summary>Lists the transfers of the branches the caller may view (the restriction runs inside the query, before paging).</summary>
     public async Task<ConfigResult<IReadOnlyList<CashTransferView>>> ListAsync(Guid userId, Guid companyId, CashTransferFilter filter, CancellationToken ct = default)
     {
+        var r = await ListPagedAsync(userId, companyId, filter, ct);
+        return r.IsOk ? ConfigResult<IReadOnlyList<CashTransferView>>.Ok(r.Value!.Items) : new ConfigResult<IReadOnlyList<CashTransferView>>(r.Status, r.Code, default, r.Fields, r.CurrentRevision);
+    }
+
+    /// <summary>The same list with its permission-scoped total, offset and limit (D-367).</summary>
+    public async Task<ConfigResult<Paged<CashTransferView>>> ListPagedAsync(Guid userId, Guid companyId, CashTransferFilter filter, CancellationToken ct = default)
+    {
         var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
         IReadOnlyList<Guid>? allowed = null;   // null = company-wide view
         if (!eff.Has(PermissionCatalog.Codes.CashTransfersView, ScopeTarget.Company))
         {
             allowed = [.. eff.Grants.Where(g => g.Scope == ScopeKind.Branch && g.ScopeId is not null && g.Permissions.Contains(PermissionCatalog.Codes.CashTransfersView)).Select(g => g.ScopeId!.Value).Distinct()];
-            if (allowed.Count == 0) return Denied<IReadOnlyList<CashTransferView>>();
+            if (allowed.Count == 0) return Denied<Paged<CashTransferView>>();
         }
-        return ConfigResult<IReadOnlyList<CashTransferView>>.Ok(await transfers.ListAsync(companyId, filter with { AllowedBranches = allowed }, ct));
+        return ConfigResult<Paged<CashTransferView>>.Ok(await transfers.ListPagedAsync(companyId, filter with { AllowedBranches = allowed }, ct));
     }
 
     public async Task<ConfigResult<CashTransferView>> CreateAsync(Guid userId, Guid companyId, CashTransferInput? input, CancellationToken ct = default)

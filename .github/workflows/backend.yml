@@ -281,7 +281,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2288 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (2293 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -345,7 +345,7 @@ jobs:
                 "ApprovalPolicyTests": 4, "ApprovalDecisionTests": 5, "ApprovalDatabaseGuardTests": 3, "ApprovalAccessTests": 2,
                 # slice S5 journal and posting engine (company migration 0008, system migration 0011); slice S6 ledger reports.
                 "JournalLifecycleTests": 9, "JournalPeriodTests": 2, "JournalMultiCurrencyTests": 5, "JournalAllocationTests": 4, "JournalApprovalTests": 7,
-                "JournalReversalTests": 4, "JournalDatabaseInvariantTests": 5, "JournalProbeTests": 6, "JournalAccessTests": 9, "JournalAuditIntegrityTests": 1, "LedgerReportTests": 9,
+                "JournalReversalTests": 4, "JournalDatabaseInvariantTests": 5, "JournalProbeTests": 6, "JournalAccessTests": 9, "JournalListTotalTests": 3, "CashVoucherListTotalTests": 1, "CashTransferListTotalTests": 1, "JournalAuditIntegrityTests": 1, "LedgerReportTests": 9,
                 # Phase 3.2C (company migration 0009, system migration 0012): slice S1 cost-center accounting policies and cost-center-scoped access.
                 "CostCenterPolicyTests": 8, "CostCenterScopeTests": 5,
                 # slice S2 risk-based and ordered approval policies; slice S3 fiscal-year closing and opening balances.

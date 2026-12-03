@@ -85,17 +85,24 @@ public sealed class JournalManagementService(AccessService access, JournalServic
     /// <summary>Lists the entries whose branch the caller may view (a branch-scoped viewer never sees other branches).</summary>
     public async Task<ConfigResult<IReadOnlyList<JournalEntrySummary>>> ListAsync(Guid userId, Guid companyId, JournalFilter filter, CancellationToken ct = default)
     {
+        var r = await ListPagedAsync(userId, companyId, filter, ct);
+        return r.IsOk ? ConfigResult<IReadOnlyList<JournalEntrySummary>>.Ok(r.Value!.Items) : new ConfigResult<IReadOnlyList<JournalEntrySummary>>(r.Status, r.Code, default, r.Fields, r.CurrentRevision);
+    }
+
+    /// <summary>The same list with its permission-scoped total, offset and limit (D-367).</summary>
+    public async Task<ConfigResult<Paged<JournalEntrySummary>>> ListPagedAsync(Guid userId, Guid companyId, JournalFilter filter, CancellationToken ct = default)
+    {
         var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
         IReadOnlyList<Guid>? allowed = null, closure = null; // null = company-wide view permission
         if (!eff.Has(PermissionCatalog.Codes.JournalView, ScopeTarget.Company))
         {
             allowed = eff.Grants.Where(g => g.Scope == ScopeKind.Branch && g.ScopeId is not null && g.Permissions.Contains(PermissionCatalog.Codes.JournalView)).Select(g => g.ScopeId!.Value).Distinct().ToList();
             var roots = CostCenterRoots(eff, PermissionCatalog.Codes.JournalView);
-            if (allowed.Count == 0 && roots.Count == 0) return Denied<IReadOnlyList<JournalEntrySummary>>();
+            if (allowed.Count == 0 && roots.Count == 0) return Denied<Paged<JournalEntrySummary>>();
             if (roots.Count > 0) closure = await journal.CostCenterClosureAsync(companyId, roots, ct);
         }
         // The restriction runs inside the query, before ORDER BY / LIMIT / OFFSET, so paging only ever walks entries the caller may see (same rule as opening an entry).
-        return ConfigResult<IReadOnlyList<JournalEntrySummary>>.Ok(await journal.ListAsync(companyId, filter with { AllowedBranches = allowed, AllowedCostCenters = closure }, ct));
+        return ConfigResult<Paged<JournalEntrySummary>>.Ok(await journal.ListPagedAsync(companyId, filter with { AllowedBranches = allowed, AllowedCostCenters = closure }, ct));
     }
 
     /// <summary>The cost centers the caller may allocate to (active leaves): all of them for company-wide or branch access, otherwise the granted subtrees. Needs a journal view/create/update permission.</summary>

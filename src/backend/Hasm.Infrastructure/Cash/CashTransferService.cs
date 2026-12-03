@@ -93,7 +93,13 @@ public sealed partial class CashTransferService(CompanyDatabaseResolver resolver
     }
 
     /// <summary>Headers (no events). <see cref="CashTransferFilter.AllowedBranches"/> restricts the query itself, so paging only walks transfers the caller may see.</summary>
-    public async Task<IReadOnlyList<CashTransferView>> ListAsync(Guid companyId, CashTransferFilter filter, CancellationToken ct = default)
+    public async Task<IReadOnlyList<CashTransferView>> ListAsync(Guid companyId, CashTransferFilter filter, CancellationToken ct = default) => (await ListPagedAsync(companyId, filter, ct)).Items;
+
+    /// <summary>
+    /// <see cref="ListAsync"/> with the row count of the SAME filtered, permission-scoped set (PAGINATION-1 slice 4a-2, D-367): <c>count(*) OVER ()</c> on the page query (one scan, identical WHERE, hidden branches never counted);
+    /// only an offset beyond the last row has no row to carry it, then the same WHERE is counted once.
+    /// </summary>
+    public async Task<Paged<CashTransferView>> ListPagedAsync(Guid companyId, CashTransferFilter filter, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
         var where = new List<string>();
@@ -102,12 +108,21 @@ public sealed partial class CashTransferService(CompanyDatabaseResolver resolver
         if (filter.CashAccountId is { } a) { where.Add($"(t.{CT.FromAccountId} = @a OR t.{CT.ToAccountId} = @a)"); q.Parameters.AddWithValue("a", a); }
         if (filter.BranchId is { } b) { where.Add($"t.{CT.BranchId} = @br"); q.Parameters.AddWithValue("br", b); }
         if (filter.AllowedBranches is { } allowed) { where.Add($"t.{CT.BranchId} = ANY(@ab)"); q.Parameters.Add(new NpgsqlParameter("ab", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = allowed.ToArray() }); }
-        q.CommandText = $"SELECT {Cols} FROM {CT.Table} t{(where.Count == 0 ? "" : " WHERE " + string.Join(" AND ", where))} ORDER BY t.{CT.CreatedAtUtc} DESC, t.{CT.Id} LIMIT @lim OFFSET @off";
-        q.Parameters.AddWithValue("lim", Math.Clamp(filter.Limit, 1, 200)); q.Parameters.AddWithValue("off", Math.Max(0, filter.Offset));
+        var whereSql = where.Count == 0 ? "" : " WHERE " + string.Join(" AND ", where);
+        var lim = Math.Clamp(filter.Limit, 1, 200); var off = Math.Max(0, filter.Offset);
+        q.CommandText = $"SELECT {Cols}, count(*) OVER () FROM {CT.Table} t{whereSql} ORDER BY t.{CT.CreatedAtUtc} DESC, t.{CT.Id} LIMIT @lim OFFSET @off";
+        q.Parameters.AddWithValue("lim", lim); q.Parameters.AddWithValue("off", off);
         var rows = new List<CashTransferView>();
-        await using var r = await q.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct)) rows.Add(ReadHeader(r));
-        return rows;
+        long total = 0;
+        await using (var r = await q.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct)) { rows.Add(ReadHeader(r)); total = r.GetInt64(16); }
+        if (rows.Count == 0 && off > 0)
+        {
+            q.Parameters.RemoveAt("lim"); q.Parameters.RemoveAt("off");
+            q.CommandText = $"SELECT count(*) FROM {CT.Table} t{whereSql}";
+            total = (long)(await q.ExecuteScalarAsync(ct))!;
+        }
+        return new Paged<CashTransferView>(rows, total, off, lim);
     }
 
     // ================================================================================================================ validation

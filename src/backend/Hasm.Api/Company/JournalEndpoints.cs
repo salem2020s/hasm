@@ -87,12 +87,13 @@ public static class JournalEndpoints
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         if (!string.IsNullOrWhiteSpace(status) && ParseStatus(status) is null) return CompanyConfigurationEndpoints.Error(400, "invalid_status");
-        var r = await svc.ListAsync(actor!.UserId, actor.CompanyId, new JournalFilter(ParseStatus(status), from, to, branchId, q, limit ?? 100, offset ?? 0), http.RequestAborted);
+        var r = await svc.ListPagedAsync(actor!.UserId, actor.CompanyId, new JournalFilter(ParseStatus(status), from, to, branchId, q, limit ?? 100, offset ?? 0), http.RequestAborted);
         if (!r.IsOk) return CompanyConfigurationEndpoints.Map(r, _ => new { });
         var eff = await access.GetEffectivePermissionsAsync(actor.UserId, actor.CompanyId, http.RequestAborted);
         return Results.Json(new
         {
-            entries = r.Value!.Select(Header),
+            entries = r.Value!.Items.Select(Header),
+            total = r.Value.Total, offset = r.Value.Offset, limit = r.Value.Limit,
             can = new
             {
                 create = eff.Grants.Any(x => x.Permissions.Contains(PermissionCatalog.Codes.JournalCreate)),

@@ -34,14 +34,21 @@ public sealed class CashVoucherManagementService(AccessService access, CashVouch
     /// <summary>Lists the vouchers of the branches the caller may view (the restriction runs inside the query, before paging).</summary>
     public async Task<ConfigResult<IReadOnlyList<CashVoucherView>>> ListAsync(Guid userId, Guid companyId, CashVoucherFilter filter, CancellationToken ct = default)
     {
+        var r = await ListPagedAsync(userId, companyId, filter, ct);
+        return r.IsOk ? ConfigResult<IReadOnlyList<CashVoucherView>>.Ok(r.Value!.Items) : new ConfigResult<IReadOnlyList<CashVoucherView>>(r.Status, r.Code, default, r.Fields, r.CurrentRevision);
+    }
+
+    /// <summary>The same list with its permission-scoped total, offset and limit (D-367).</summary>
+    public async Task<ConfigResult<Paged<CashVoucherView>>> ListPagedAsync(Guid userId, Guid companyId, CashVoucherFilter filter, CancellationToken ct = default)
+    {
         var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
         IReadOnlyList<Guid>? allowed = null;   // null = company-wide view
         if (!eff.Has(PermissionCatalog.Codes.CashVouchersView, ScopeTarget.Company))
         {
             allowed = [.. eff.Grants.Where(g => g.Scope == ScopeKind.Branch && g.ScopeId is not null && g.Permissions.Contains(PermissionCatalog.Codes.CashVouchersView)).Select(g => g.ScopeId!.Value).Distinct()];
-            if (allowed.Count == 0) return Denied<IReadOnlyList<CashVoucherView>>();
+            if (allowed.Count == 0) return Denied<Paged<CashVoucherView>>();
         }
-        return ConfigResult<IReadOnlyList<CashVoucherView>>.Ok(await vouchers.ListAsync(companyId, filter with { AllowedBranches = allowed }, ct));
+        return ConfigResult<Paged<CashVoucherView>>.Ok(await vouchers.ListPagedAsync(companyId, filter with { AllowedBranches = allowed }, ct));
     }
 
     public async Task<ConfigResult<CashVoucherView>> CreateAsync(Guid userId, Guid companyId, CashVoucherInput? input, CancellationToken ct = default)
