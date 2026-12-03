@@ -748,4 +748,5 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--color-surface); }
 .sd-pin-actions { inset-inline-end: 0; inline-size: 4.5rem; min-inline-size: 4.5rem; box-sizing: border-box; }
 .sd-pin-status { inset-inline-end: 4.5rem; white-space: nowrap; }
+.data-table tbody tr:hover .sd-pin-actions, .data-table tbody tr:hover .sd-pin-status { background: var(--color-surface); }
 .sd-warehouse { min-inline-size: 7rem; }
