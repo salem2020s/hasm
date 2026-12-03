@@ -248,8 +248,10 @@ public class IssueClearingSelectorTests
         Assert.Equal(Changed, CogsClearingRefusals.AccountChanged);
         Assert.Equal(Inconsistent, CommercialAccountingEffectCodes.EffectInconsistent);
         Assert.Equal(Pairing, IssueClearingRefusals.PairingInconsistent);
+        Assert.Equal("cogs_issue_source_unreadable", IssueClearingRefusals.IssueSourceUnreadable);
+        Assert.Equal("issue_counter_override_invalid", IssueClearingRefusals.IssueCounterOverrideInvalid);
         var all = Sources();
-        foreach (var code in new[] { Timing, Unknown, Changed, Inconsistent, Pairing })
+        foreach (var code in new[] { Timing, Unknown, Changed, Inconsistent, Pairing, "cogs_issue_source_unreadable", "issue_counter_override_invalid" })
         {
             var defs = all.Where(f => File.ReadAllLines(f).Any(l => l.Contains("const string") && l.Contains($"\"{code}\""))).Select(Rel).ToList();
             Assert.Single(defs);
@@ -284,11 +286,19 @@ public class IssueClearingSelectorTests
         var own = NewFiles().Select(Rel).ToHashSet();
         Assert.Equal(["Hasm.Infrastructure/CommercialAccounting/CommercialClearingOptions.cs", "Hasm.Infrastructure/CommercialAccounting/IssueClearingSelector.cs"], own.Order().ToList());
         string[] symbols = ["IssueCounterSelector", "IssueClearingJudges", "IssueClearingRefusals", "IssueClearingChoice", "IssueSelectorInput", "ClearingShape", "CostHolderKind", "ClearingAccountViolation", "ClearingAccountFacts", "ClearingAccountInput", "ClearingAccountResult", "CommercialClearingOptions"];
+        // S4d3-5b: StockPosting.cs is the ONE permitted referrer (the dormant issue-counter override of the posting): it may use exactly these four symbols and never the selector, the flag or the choice
+        const string StockPostingFile = "Hasm.Infrastructure/Inventory/StockPosting.cs";
+        string[] stockPostingMayUse = ["IssueClearingRefusals", "IssueClearingJudges", "ClearingAccountFacts", "ClearingAccountInput"];
         foreach (var f in Sources().Where(f => !own.Contains(Rel(f))))
         {
             var text = File.ReadAllText(f);
-            foreach (var s in symbols) Assert.False(System.Text.RegularExpressions.Regex.IsMatch(text, $@"\b{s}\b"), $"{Rel(f)} refers to {s}");
+            foreach (var s in symbols)
+            {
+                if (Rel(f) == StockPostingFile && stockPostingMayUse.Contains(s)) continue;
+                Assert.False(System.Text.RegularExpressions.Regex.IsMatch(text, $@"\b{s}\b"), $"{Rel(f)} refers to {s}");
+            }
         }
+        Assert.DoesNotContain("ClearingEnabled", File.ReadAllText(Sources().Single(f => Rel(f) == StockPostingFile)));
         foreach (var f in NewFiles())
         {
             var text = File.ReadAllText(f);
