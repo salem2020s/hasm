@@ -30,3 +30,10 @@
 * **Blocker or High findings open:** H1 (direct-mode invoice zero-value event not covered), H2 (non-final rounded-to-zero recognition and kind-1 prior derivation)
 * **NOT VERIFIED:** behaviour in PostgreSQL (docs-only; no migration exists); the S4d-5b delivery prior-state derivation (not yet written); whether delivery documents can carry non-goods lines in the registered types.
 * **Verdict:** request changes
+
+## Author response (fixes after the review, delta review follows)
+* H1: addendum section 2 defines kind 1 as the revenue recognition event of any carrier (direct-mode invoice or (2,2) delivery), key CHECK, line identity, effect wording in 5.1 and 6, test 8.0.
+* H2: third `zero_reason` (rounded partial share) in sections 2 and 3; section 4.3 sums kind-1 prior quantities and amounts over live headers of both outcomes; test 8.0 (qty 5 / net 1).
+* M1: 4.2 and 4.6: liveness uniqueness is a trigger guard under the document lock, tested both ways. M2: non-stock lines defined (section 2, I11 restricted to goods). M3: new finding `accounting_journal_without_record` (sections 3, 6). M4: citation notes (section 1, D-385).
+* L1: 5.2 repeats the period gate for outcome 2. L2: 5.6 counts outcome 2 in `HasEffectsAsync` and late-link refusal. L3: 4.5 gross comparison for GROSS presentation. L4: test 8.0 adds zero net with tax and gross-to-net mapping change.
+* OQ-1..OQ-8: recorded in section 9 as team proposals under D-048, not owner decisions (OQ-2 tax flagged for S4d-7, OQ-3 listed as an S4d-8 activation limit).
