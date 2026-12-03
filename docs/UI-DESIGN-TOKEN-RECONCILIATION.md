@@ -31,7 +31,19 @@ The package `tokens.css` was compared with the production file (full-file `diff`
 | sidebar-muted on sidebar | 5.74 | pass |
 | danger / success / warning / info on their soft fills | 5.91 / 5.21 / 4.84 / 6.16 | pass |
 
-Note: `--color-border-strong` on card is 1.85:1. It is a decorative/separator border and is identical in the package; control-boundary contrast (WCAG 1.4.11) is not changed by this slice and is left for a later review (recorded risk, not a regression).
+## Audit 001 F-108: control-boundary contrast (documented deviation from the package)
+
+WCAG 1.4.11 (non-text contrast) needs 3:1 for the boundary of a form control. `--color-border-strong` (the border of every button, input, select and combobox) was #b6c0c9, identical in the package, at only 1.85:1. It is changed to **#7f8c99** (one token, no screen CSS touched): the package look (a thin neutral grey-blue outline, same hue) is kept, only darker. The separator token `--color-border` (#d6dde3, decorative) and every text token are unchanged.
+
+| Pair | Before | After | Need |
+|---|---|---|---|
+| border-strong on card #fff | 1.85 | 3.43 | 3.0 |
+| border-strong on surface #f3f6f8 | 1.70 | 3.16 | 3.0 |
+| border-strong on mint #e6f4f1 | 1.63 | 3.04 | 3.0 |
+| text-muted on surface (read-only value) | 6.96 | 6.96 | 4.5 (already AA) |
+| text-muted on card | 7.56 | 7.56 | 4.5 |
+
+Side effect (reviewed in the screenshots): the same token also draws dashed placeholders, popover/combobox borders, the journal total rule and the spinner track, which become somewhat darker too; the layout is unchanged. Deviation from the owner baseline: the package keeps #b6c0c9; this is recorded here for the owner and an independent visual/accessibility review. Test: `apps/web/src/contrastTokens.test.ts`.
 
 ## Non-token difference found and applied
 
