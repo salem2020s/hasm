@@ -15,3 +15,9 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** behaviour in PostgreSQL (docs-only, no migration exists); the owner's literal message beyond the recorded rows; whether registered delivery document types can carry non-goods lines (also NOT VERIFIED in the addendum).
 * **Verdict:** request changes
+
+## Author response to round 4
+
+* **M1 (round 3 M1 not closed): fixed with the reviewer's recommended option (i).** The outcome 1 direct-invoice record is removed from addendum 5.1, section 10, test 8.0 and D-385 (including the A9 justification and the I8' claim). `accounting_journal_without_record` is scoped to the (2,2) delivery revenue key, the reconciliation key and outcome 2 direct invoices (sections 3 and 6): a journaled direct-mode invoice has no record and is derived by S4b from its journal; test 8.0 asserts it is not reported. The record remains only a noted option. OQ-9 is reclassified owner-reserved if ever pursued (D-354 migration-authorization scope, or its own ledger row), no longer "technical, D-048"; the section 9 intro and D-385 are updated consistently ("nine open questions" kept, OQ-9 marked). Remaining uses of the `presentation` column (gross comparison of outcome 1 delivery records, outcome 2 checks) and of the U NULL CHECK (outcome 2 direct-invoice records) are kept and re-worded in section 10.
+* **L1 (I8' versus 5.1): moot** after option (i); no I8' claim about a direct-invoice record remains.
+* Owner wording (section 1 and ANSWER row) untouched. Status line lists review-4. A further delta confirmation is pending.
