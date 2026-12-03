@@ -32,29 +32,35 @@ public class PagingStabilityTests : MinStockTestBase
     public async Task Stock_balances_and_the_min_stock_lists_page_without_gaps_or_repeats_in_one_stable_order()
     {
         await PrepareMinStock();
-        foreach (var item in new[] { Fifo, Avg, KgAvg })
-            foreach (var wh in new[] { W1, W2 })
+        // 5 items x 6 warehouses: every item ties on its own code across six warehouses, and the random ids are (all but certainly) in a different order than the codes,
+        // so removing the item-code or warehouse-code key of any ORDER BY below changes the order and fails the explicit expected order (verified by mutation, see the PR).
+        var whs = new List<WarehouseView> { W1, W2 };
+        foreach (var code in new[] { "W3", "W4", "W5", "W6" }) whs.Add(await NewWarehouse(code));
+        var items = new[] { Fifo, Fifo2, Avg, Avg2, KgAvg };
+        foreach (var item in items)
+            foreach (var wh in whs)
             {
                 await Receive(item, 5m, 50m, wh);
                 await SetMin(item, wh, 100m);                                          // every position is below its threshold: it is in the low-stock list too
             }
-        var visible = new[] { W1.Id, W2.Id };
+        var visible = whs.Select(w => w.Id).ToArray();
+        var expected = items.OrderBy(i => i.Code, StringComparer.Ordinal).SelectMany(i => whs.OrderBy(w => w.Data.Code, StringComparer.Ordinal).Select(w => (ItemCode: i.Code, WarehouseCode: w.Data.Code))).ToList();
+        Assert.Equal(30, expected.Count);
 
-        var allBalances = Ok(await BalMgmt.BalancesAsync(Admin.Id, Company.Id, F(visible, limit: 200))).Items.Select(r => (r.ItemId, r.WarehouseId)).ToList();
-        Assert.Equal(6, allBalances.Count);
-        Assert.Equal(6, allBalances.Distinct().Count());
+        var allBalances = Ok(await BalMgmt.BalancesAsync(Admin.Id, Company.Id, F(visible, limit: 200))).Items.Select(r => (r.ItemCode, r.WarehouseCode)).ToList();
+        Assert.Equal(expected, allBalances);
         foreach (var size in Sizes)
-            Assert.Equal(allBalances, (await Walk(size, async (o, l) => { var p = Ok(await BalMgmt.BalancesAsync(Admin.Id, Company.Id, F(visible, offset: o, limit: l))); return ((IReadOnlyList<StockBalanceRow>)p.Items, p.Total); })).Select(r => (r.ItemId, r.WarehouseId)).ToList());
+            Assert.Equal(expected, (await Walk(size, async (o, l) => { var p = Ok(await BalMgmt.BalancesAsync(Admin.Id, Company.Id, F(visible, offset: o, limit: l))); return ((IReadOnlyList<StockBalanceRow>)p.Items, p.Total); })).Select(r => (r.ItemCode, r.WarehouseCode)).ToList());
 
         var allMin = Ok(await MinMgmt.ListAsync(Admin.Id, Company.Id, null, null, 0, 200)).Items.Select(r => (r.ItemCode, r.WarehouseCode)).ToList();
-        Assert.Equal(allMin.OrderBy(x => x.ItemCode, StringComparer.Ordinal).ThenBy(x => x.WarehouseCode, StringComparer.Ordinal).ToList(), allMin);   // item code, then warehouse code
+        Assert.Equal(expected, allMin);
         foreach (var size in Sizes)
-            Assert.Equal(allMin, (await Walk(size, async (o, l) => { var p = Ok(await MinMgmt.ListAsync(Admin.Id, Company.Id, null, null, o, l)); return ((IReadOnlyList<MinStockView>)p.Items, p.Total); })).Select(r => (r.ItemCode, r.WarehouseCode)).ToList());
+            Assert.Equal(expected, (await Walk(size, async (o, l) => { var p = Ok(await MinMgmt.ListAsync(Admin.Id, Company.Id, null, null, o, l)); return ((IReadOnlyList<MinStockView>)p.Items, p.Total); })).Select(r => (r.ItemCode, r.WarehouseCode)).ToList());
 
-        var allLow = Ok(await MinMgmt.LowStockAsync(Admin.Id, Company.Id, null, 0, 200)).Items.Select(r => (r.ItemId, r.WarehouseId)).ToList();
-        Assert.Equal(6, allLow.Count);
+        var allLow = Ok(await MinMgmt.LowStockAsync(Admin.Id, Company.Id, null, 0, 200)).Items.Select(r => (r.ItemCode, r.WarehouseCode)).ToList();
+        Assert.Equal(expected, allLow);
         foreach (var size in Sizes)
-            Assert.Equal(allLow, (await Walk(size, async (o, l) => { var p = Ok(await MinMgmt.LowStockAsync(Admin.Id, Company.Id, null, o, l)); return ((IReadOnlyList<LowStockRow>)p.Items, p.Total); })).Select(r => (r.ItemId, r.WarehouseId)).ToList());
+            Assert.Equal(expected, (await Walk(size, async (o, l) => { var p = Ok(await MinMgmt.LowStockAsync(Admin.Id, Company.Id, null, o, l)); return ((IReadOnlyList<LowStockRow>)p.Items, p.Total); })).Select(r => (r.ItemCode, r.WarehouseCode)).ToList());
     }
 
     [PostgresFact]

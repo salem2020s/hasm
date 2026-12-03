@@ -25,7 +25,8 @@ public static class ListParameters
     {
         value = null;
         if (string.IsNullOrWhiteSpace(raw)) return true;                                   // absent
-        if (!int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var v)) return false;
+        // strict digits only (after trimming surrounding whitespace): no sign ("+5", "-1"), no separators, no exponent, no non-ASCII digits
+        if (!int.TryParse(raw.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v)) return false;
         value = v;
         return true;
     }

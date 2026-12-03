@@ -51,6 +51,8 @@ public class ListParametersTests
     [InlineData("-1", null, "offset")]
     [InlineData("2147483648", null, "offset")]                 // int overflow
     [InlineData("99999999999999999999", null, "offset")]
+    [InlineData("+5", null, "offset")]                         // a sign is not accepted: strict digits only
+    [InlineData(null, "+5", "limit")]
     [InlineData("1.0", null, "offset")]
     [InlineData("1,000", null, "offset")]
     [InlineData("0x10", null, "offset")]

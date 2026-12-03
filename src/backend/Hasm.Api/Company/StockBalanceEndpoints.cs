@@ -76,6 +76,7 @@ public static class StockBalanceEndpoints
         if (Date(q["from"]) is not { } from) return Bad("from", "invalid_date");
         if (Date(q["to"]) is not { } to) return Bad("to", "invalid_date");
         foreach (var name in new[] { "itemId", "groupId", "warehouseId" }) if (!string.IsNullOrEmpty(q[name]) && Id(q[name]) is null) return Bad(name, "invalid_guid");
+        // the paging parameters are validated even for an export (which ignores them): one contract, no parameter is silently accepted on one branch and refused on the other
         if (ListParameters.TryParsePage(q["offset"], q["limit"], ListPaging.DefaultLimit, ListPaging.StockReportMaxLimit, out var offset, out var limit) is { } badPage) return ListParameters.Invalid(badPage);
         var filter = new StockMovementFilter(from, to, Id(q["itemId"]), Id(q["groupId"]), Id(q["warehouseId"]), q["search"], q["includeZero"] == "true", [], offset, limit);
         // Export (Phase 3.8E, D-339): format=csv|xlsx|pdf downloads the COMPLETE result of this same query through the shared export engine. It needs company.stockbalance.export IN ADDITION to the view permission, per warehouse,
