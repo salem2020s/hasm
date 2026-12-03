@@ -33,8 +33,8 @@ export function useBottomPanels(): [ViewMenuItem, ViewMenuItem | null, ReactNode
   const narrow = useNarrowViewport();
   const room = useFloatRoom();
   const prefFloating = win.mode === "floating" && !narrow;   // the phone keeps the docked drawer
-  // Safe placement: at its DEFAULT place a floating window needs free room beside the editor. Without it (and with no position the user chose) the calculator is shown docked instead of over the form.
-  const floatBlocked = win.pos === null && !room;
+  // Safe placement: a floating window needs a free strip beside the editor (wherever it is moved within it). Without room the calculator is shown docked instead of over the form.
+  const floatBlocked = !room;   // the strip beside the editor must exist whatever the window's position
   const floatingMode = prefFloating && !floatBlocked;
   const focusModeBtn = useRef(false);
   const hasWidgets = useAvailableWidgets().length > 0;
@@ -83,6 +83,7 @@ export function useBottomPanels(): [ViewMenuItem, ViewMenuItem | null, ReactNode
   }, [panels.calculator, ws, floatingMode, prefFloating, visible, widgetsOn, save]);
   const [notice, setNotice] = useState<string | null>(null);
   const dockUnsafe = useCallback(() => {
+    focusModeBtn.current = true;
     setNotice("calc.docked_unsafe");
     win.dock();
     if (!visible) ws.show("bottom");

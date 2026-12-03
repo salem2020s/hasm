@@ -8,7 +8,7 @@ import { App } from "./App";
 import { checkInsert, calcInsertField, calcInsertFieldSigned, insertInto } from "./calculator/insertTarget";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_POS, clampPos, floatReserve, floatWidth, readCalcWindow } from "./calculator/calcWindow";
+import { DEFAULT_POS, clampPos, floatMinEditor, floatReserve, floatWidth, readCalcWindow } from "./calculator/calcWindow";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, chooseOption, signedIn } from "./test-utils";
 
@@ -426,7 +426,7 @@ describe("safe default placement: no room beside the editor means docked, never 
 
   it.each([["en", E], ["ar", A]] as const)("%s: with too little room Float is unavailable, says why and keeps the calculator docked", async (loc, T) => {
     try {
-      editorWidth = 1100;                                                       // 1100 - 312 < 980
+      editorWidth = 1100;                                                       // 1100 - 312 < 1120
       await openCalc(loc);
       const btn = screen.getByTestId("calc-mode");
       expect(btn).toHaveAttribute("aria-disabled", "true");
@@ -457,15 +457,30 @@ describe("safe default placement: no room beside the editor means docked, never 
     } finally { restore(); }
   });
 
-  it("a position the user chose is respected even without room (clamped, never negative)", async () => {
+  it("a position the user chose needs the same room: when it is lost the calculator docks (state kept), it is not left floating over the form", async () => {
     try {
       await openCalc("en");
       await userEvent.click(screen.getByTestId("calc-mode"));
       screen.getByTestId("calc-grip").focus();
       await userEvent.keyboard("{ArrowLeft}");
-      await resizeTo(1000);
       expect(screen.getByTestId("calc-float")).toBeInTheDocument();
-      expect(Number(screen.getByTestId("calc-float").getAttribute("data-end"))).toBeGreaterThanOrEqual(0);
+      await resizeTo(1000);
+      await waitFor(() => expect(screen.queryByTestId("calc-float")).toBeNull());
+      expect(screen.getByTestId("workspace-bottom")).toBeInTheDocument();
+    } finally { restore(); }
+  });
+
+  it("moving the window keeps the reserved strip and keeps floating (the geometry the checks look at does not change)", async () => {
+    try {
+      await openCalc("en");
+      await userEvent.click(screen.getByTestId("calc-mode"));
+      const root = document.documentElement.style;
+      await waitFor(() => expect(root.getPropertyValue("--calc-float-reserve")).toBe("312px"));
+      screen.getByTestId("calc-grip").focus();
+      await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowLeft}");
+      expect(root.getPropertyValue("--calc-float-reserve")).toBe("312px");
+      expect(screen.getByTestId("calc-float")).toBeInTheDocument();
+      expect(screen.getByTestId("calc-grip")).toHaveFocus();
     } finally { restore(); }
   });
 });
@@ -510,14 +525,28 @@ describe("review 2: closing the auto-docked calculator, one width for room and r
 
   it("the room check and the reserved space use the same window width: a larger root font blocks Float where 16px allows it", async () => {
     try {
-      editorWidth = 1330;                                                      // 1330 - (288 + 24) = 1018 >= 980 at 16px; 1330 - (360 + 24) = 946 < 980 at 20px
+      editorWidth = 1450;                                                      // 1450 - (288 + 24) = 1138 >= 1120 at 16px; 1450 - (360 + 24) = 1066 < 1400 at 20px
       await openCalc("en");
       expect(screen.getByTestId("calc-mode")).not.toHaveAttribute("aria-disabled");
       document.documentElement.style.fontSize = "20px";
-      await resizeTo(1330);
+      await resizeTo(1450);
       await waitFor(() => expect(screen.getByTestId("calc-mode")).toHaveAttribute("aria-disabled", "true"));
       expect(floatWidth()).toBe(360);
       expect(floatReserve()).toBe(384);
+    } finally { restore(); }
+  });
+
+  it("the minimum editor width scales with the font (rem), like the window: 20px root needs 1400px + 384px; 1800 floats, 1700 does not (16px: 1500 floats)", async () => {
+    try {
+      editorWidth = 1500;
+      await openCalc("en");
+      expect(screen.getByTestId("calc-mode")).not.toHaveAttribute("aria-disabled");
+      document.documentElement.style.fontSize = "20px";
+      await resizeTo(1700);
+      await waitFor(() => expect(screen.getByTestId("calc-mode")).toHaveAttribute("aria-disabled", "true"));
+      await resizeTo(1800);
+      await waitFor(() => expect(screen.getByTestId("calc-mode")).not.toHaveAttribute("aria-disabled"));
+      expect(floatMinEditor()).toBe(1400);
     } finally { restore(); }
   });
 

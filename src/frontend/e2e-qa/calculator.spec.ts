@@ -48,7 +48,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await expect(calc.locator(".calc-pad")).toHaveCSS("direction", "ltr");
       await shot("calculator-journal", "docked", { evidence: [calc] });
 
-      // Safe placement. With free room beside the editor (>= 980px after the window's width) Float opens the window beside the form; without it Float is unavailable and the calculator stays docked.
+      // Safe placement. With free room beside the editor (>= 70rem after the window's strip) Float opens the window beside the form; without it Float is unavailable and the calculator stays docked.
       // Either way nothing may be covered by default: asserted with bounding boxes against every field, total and button of the form, and the lines grid must not scroll sideways.
       const floatBtn = page.getByTestId("calc-mode");
       const canFloat = (await floatBtn.getAttribute("aria-disabled")) !== "true";
@@ -82,13 +82,19 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await shot("calculator-journal", canFloat ? "floating" : "docked-result", { evidence: [canFloat ? win : calc] });
 
       // Explicit insertion into the focused debit field (moved with the keyboard first when floating).
-      if (canFloat) { await page.getByTestId("calc-grip").focus(); for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowDown"); }
+      if (canFloat) {
+        await page.getByTestId("calc-grip").focus();
+        for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowDown");
+        await expect(win, "moving with the keyboard keeps the window floating").toBeVisible();
+        await expect(page.getByTestId("calc-grip")).toBeFocused();
+      }
       await debit.focus();
       await page.getByTestId("calc-display").focus();
       await expect(page.getByTestId("calc-insert")).toBeEnabled();
       await page.getByTestId("calc-insert").click();
       await expect(debit).toHaveValue("20");
-      await shot("calculator-journal", canFloat ? "floating-moved-inserted" : "docked-inserted", { evidence: [debit] });
+      await shot("calculator-journal", canFloat ? "floating-moved-inserted" : "docked-inserted", { evidence: canFloat ? [win, debit] : [debit] });
+      if (canFloat) await expect(win, "the floating-moved-inserted capture is of the FLOATING state").toBeVisible();
     });
   });
 }
@@ -114,6 +120,73 @@ for (const locale of LOCALES) {
       await page.waitForTimeout(400);
       await expect(page.getByTestId("calc-float")).toHaveCount(0);
       await expect(page.getByTestId("calculator")).toHaveCount(0);
+    });
+  });
+}
+
+// Review 3 H1: keyboard movement must keep the window floating and keep focus on the grip, and a move toward the form stops at the edge of the reserved strip (nothing is covered).
+async function coveredByWindow(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const w = document.querySelector("[data-testid=calc-float]")!.getBoundingClientRect();
+    const hit = (r: DOMRect) => r.width > 0 && r.height > 0 && r.left < w.right && r.right > w.left && r.top < w.bottom && r.bottom > w.top;
+    return Array.from(document.querySelectorAll<HTMLElement>("#content input:not([type=hidden]), #content select, #content textarea, #content button, #content tfoot th, #content tfoot td"))
+      .filter((el) => !el.closest("[data-calc-root]") && hit(el.getBoundingClientRect())).map((el) => el.getAttribute("aria-label") ?? el.getAttribute("data-testid") ?? el.tagName);
+  });
+}
+for (const locale of LOCALES) {
+  const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
+  test.describe(`calculator keyboard movement ${locale}`, () => {
+    test.use({ viewport: { width: 1920, height: 1080 } });
+    test("arrow keys keep it floating with focus on the grip and never cover the form; a move toward the form clamps at the strip", async ({ page }) => {
+      await enterJournal(page, locale, t);
+      await page.getByRole("button", { name: t("jrn.new") }).click();
+      await expect(page.getByTestId("jrn-lines")).toBeVisible();
+      await page.getByTestId("view-menu-button").click(); await page.getByTestId("view-menu-calculator").click();
+      await page.getByTestId("calc-mode").click();
+      const win = page.getByTestId("calc-float");
+      await expect(win).toBeVisible();
+      const grip = page.getByTestId("calc-grip");
+      await grip.focus();
+      const toForm = locale === "ar" ? "ArrowRight" : "ArrowLeft";
+      const away = locale === "ar" ? "ArrowLeft" : "ArrowRight";
+      for (const key of ["ArrowDown", "ArrowDown", "ArrowDown", "Shift+ArrowDown", away, "ArrowUp"]) {
+        await page.keyboard.press(key);
+        await page.waitForTimeout(80);
+        await expect(win, `still floating after ${key}`).toBeVisible();
+        await expect(grip, `focus stays on the grip after ${key}`).toBeFocused();
+        expect(await coveredByWindow(page)).toEqual([]);
+      }
+      for (let i = 0; i < 60; i++) await page.keyboard.press(toForm);
+      await page.waitForTimeout(150);
+      await expect(win, "a move toward the form stops at the strip: still floating").toBeVisible();
+      await expect(grip).toBeFocused();
+      expect(await coveredByWindow(page)).toEqual([]);
+      const stopped = await win.boundingBox();
+      for (let i = 0; i < 5; i++) await page.keyboard.press(toForm);
+      await page.waitForTimeout(100);
+      expect((await win.boundingBox())?.x, "it stopped at the edge of the form: more presses do not move it").toBe(stopped?.x);
+    });
+  });
+}
+
+// Review 3 M1: with a 20px root font the minimum editor width scales with the font: floating is offered only when the journal grid stays fully visible beside it (else docked).
+for (const width of [1700, 1800, 2200]) {
+  const t = (k: string): string => { const v = catalog.en[k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
+  test.describe(`calculator with a 20px root font at ${width}px`, () => {
+    test.use({ viewport: { width, height: 1000 } });
+    test("floats only when the lines grid does not scroll sideways, otherwise stays docked", async ({ page }) => {
+      await enterJournal(page, "en", t);
+      await page.getByRole("button", { name: t("jrn.new") }).click();
+      await expect(page.getByTestId("jrn-lines")).toBeVisible();
+      await page.evaluate(() => { document.documentElement.style.fontSize = "20px"; });
+      await page.getByTestId("view-menu-button").click(); await page.getByTestId("view-menu-calculator").click();
+      await page.getByTestId("calc-mode").click({ force: true });
+      await page.waitForTimeout(300);
+      const floating = (await page.getByTestId("calc-float").count()) > 0;
+      const sideways = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>("#content .table-wrap")).filter((el) => el.scrollWidth > el.clientWidth + 1).length);
+      if (floating) expect(sideways, "floating beside the grid must not push it into sideways scroll").toBe(0);
+      else await expect(page.getByTestId("workspace-bottom")).toBeVisible();
+      expect(floating, "1700 and 1800 do not have the room at a 20px font; 2200 does").toBe(width >= 2200);
     });
   });
 }

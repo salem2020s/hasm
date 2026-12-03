@@ -21,16 +21,18 @@ export function readCalcWindow(raw: unknown): CalcWindowPref {
 export const FLOAT_STEP = 12;
 export const DEFAULT_POS: CalcPos = { end: 12, top: 12 };
 /**
- * The editor keeps at least this much width when room is reserved beside it for a floating window at its default place. The adaptive layout's minimum (560px, slice 2) keeps a form usable but not the
- * widest grid (the journal lines table needs about a thousand pixels to show every column without scrolling), so the default floating place is offered only when the editor keeps this much.
+ * The editor keeps at least this much width beside a floating window: 70rem (1120px at the default 16px): the journal lines grid's natural width (64rem, measured) plus the card and page padding. The adaptive layout's minimum (560px, slice 2) keeps a form usable but not the widest grid, so floating is offered only when the editor keeps this much. In rem, like `floatWidth()`,
+ * so a larger text size raises the minimum together with the grid.
  */
-export const FLOAT_MIN_EDITOR = 980;
+export const FLOAT_MIN_EDITOR_REM = 70;
+const rootPx = (): number => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+export const floatMinEditor = (): number => FLOAT_MIN_EDITOR_REM * rootPx();
 /**
  * The floating window's width: 18rem (so it follows the browser's / the display preference's font size), never wider than the viewport minus a margin. ONE function feeds both the room check and
  * the space actually reserved, so they cannot disagree (a larger root font gives a wider window and a larger reserve in both).
  */
 export function floatWidth(): number {
-  const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const root = rootPx();
   const vw = document.documentElement.clientWidth;
   return vw > 16 ? Math.min(18 * root, vw - 16) : 18 * root;
 }
@@ -44,10 +46,10 @@ export function readEditorWidth(): number | null {
   const w = document.querySelector(".workspace-main")?.getBoundingClientRect().width || document.querySelector(".app-main")?.getBoundingClientRect().width || 0;
   return w > 0 ? w + applied : null;
 }
-/** True when a floating window at its default place would leave the editor at least FLOAT_MIN_EDITOR (unmeasured counts as room). */
+/** True when a floating window (with its reserved strip) would leave the editor at least `floatMinEditor()` (unmeasured counts as room). */
 export function hasFloatRoom(): boolean {
   const w = readEditorWidth();
-  return w === null || w - floatReserve() >= FLOAT_MIN_EDITOR;
+  return w === null || w - floatReserve() >= floatMinEditor();
 }
 /** Live version of `hasFloatRoom`, re-read on resize and when regions appear or disappear. */
 export function useFloatRoom(): boolean {
@@ -86,14 +88,14 @@ export function readBounds(): Bounds | null {
   return { left: Math.max(0, r.left), right: Math.min(document.documentElement.clientWidth, r.right), top: Math.max(0, barBottom), bottom: window.innerHeight - footer };
 }
 
-/** Does the window cover a field, a total or a button of the form (the main content), in its current place? Elements of the calculator itself are ignored. */
-export function coversForm(win: HTMLElement): boolean {
-  const w = win.getBoundingClientRect();
-  if (w.width <= 0 || w.height <= 0) return false;
+/** Does a window at `w` cover a field, a total or a button of the form (the main content)? Elements of the calculator itself are ignored. */
+export function coversRect(w: { left: number; right: number; top: number; bottom: number }): boolean {
+  if (w.right - w.left <= 0 || w.bottom - w.top <= 0) return false;
   const hit = (r: DOMRect) => r.width > 0 && r.height > 0 && r.left < w.right && r.right > w.left && r.top < w.bottom && r.bottom > w.top;
   return Array.from(document.querySelectorAll<HTMLElement>("#content input:not([type=hidden]), #content select, #content textarea, #content button, #content tfoot th, #content tfoot td"))
     .some((el) => !el.closest("[data-calc-root]") && hit(el.getBoundingClientRect()));
 }
+export const coversForm = (win: HTMLElement): boolean => coversRect(win.getBoundingClientRect());
 
 const NARROW = "(max-width: 48rem)";
 /** Phone width: the floating window is not offered (the bottom region is a drawer there and keeps its existing behaviour). */
@@ -194,28 +196,48 @@ export function FloatingCalculator({ title, pos, onMove, onUnsafe, onDock, onClo
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run on a new saved position only through the first check
   }, [pos === null]);
 
+  // If the window disappears while it holds focus (it docked because the room or its place became unsafe), focus goes to the docked calculator, never to the page body; a user-chosen Close restores focus itself.
+  const closing = useRef(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    return () => { if (!closing.current && el?.contains(document.activeElement)) focusRef.current = true; };
+  }, [focusRef]);
+
   useEffect(() => {
     if (!focusRef.current) return;
     focusRef.current = false;
     ref.current?.querySelector<HTMLElement>("[data-testid='calc-mode']")?.focus();
   }, [focusRef]);
 
-  // Room beside the editor at the default place (see above); released as soon as the user places the window or the editor would get too narrow.
+  // The strip beside the editor stays reserved for as long as the window floats, WHATEVER its position: moving the window must never change the geometry the room and cover checks look at.
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (pos !== null || !bounds) { root.style.removeProperty("--calc-float-reserve"); return; }
+    if (!bounds) { root.style.removeProperty("--calc-float-reserve"); return; }
     const reserve = floatReserve();
     const editor = readEditorWidth();   // measured with the reserve released (the cleanup below ran first)
-    if (editor === null || editor - reserve >= FLOAT_MIN_EDITOR) root.style.setProperty("--calc-float-reserve", `${reserve}px`); else root.style.removeProperty("--calc-float-reserve");
+    if (editor === null || editor - reserve >= floatMinEditor()) root.style.setProperty("--calc-float-reserve", `${reserve}px`); else root.style.removeProperty("--calc-float-reserve");
     return () => { root.style.removeProperty("--calc-float-reserve"); };
-  }, [pos, bounds]);
+  }, [bounds]);
 
   const effective = clampPos(live ?? pos ?? DEFAULT_POS, bounds, size);
   const vw = document.documentElement.clientWidth;
   const edge = bounds ? (rtl ? bounds.left : vw - bounds.right) : 0;
   const style = { insetInlineEnd: edge + effective.end, insetBlockStart: (bounds?.top ?? 0) + effective.top };
 
-  const commit = (next: CalcPos | null) => onMove(next ? clampPos(next, bounds, size) : null);
+  /** The rectangle the window would occupy at `p` (viewport px; offsets are from the inline-end edge). */
+  const rectAt = (p: CalcPos) => {
+    const top = (bounds?.top ?? 0) + p.top;
+    const start = rtl ? (bounds?.left ?? 0) + p.end : vw - (bounds?.right ?? vw) + p.end;
+    const left = rtl ? start : vw - start - size.w;
+    return { left, right: left + size.w, top, bottom: top + size.h };
+  };
+  // A move is applied only when the new place covers no field, total or action: a move toward the form stops at the edge of the reserved strip (the keyboard user keeps focus on the grip).
+  const safe = (p: CalcPos) => !bounds || !coversRect(rectAt(p));
+  const commit = (next: CalcPos | null) => {
+    if (!next) { onMove(null); return; }
+    const c = clampPos(next, bounds, size);
+    if (safe(c)) onMove(c);
+  };
   const onGripKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     const k = e.key, st = (e.shiftKey ? 4 : 1) * FLOAT_STEP;
     if (k === "Home") { e.preventDefault(); commit(null); return; }
@@ -239,11 +261,12 @@ export function FloatingCalculator({ title, pos, onMove, onUnsafe, onDock, onClo
   const onBarUp = () => {
     if (!drag.current) return;
     drag.current = null;
-    if (live) onMove(live);
+    if (live && safe(live)) onMove(live);   // dropped over the form: it snaps back to where it was
     setLive(null);
   };
 
   const close = () => {
+    closing.current = true;
     onClose();
     const back = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-testid='view-menu-button']");
     requestAnimationFrame(() => back?.focus());
