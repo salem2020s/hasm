@@ -8,7 +8,9 @@ export const FRAGMENTS = join(OUT, ".fragments");
 export type Locale = "ar" | "en";
 export const LOCALES: Locale[] = ["ar", "en"];
 export const VIEWPORTS = [{ name: "1920x1080", width: 1920, height: 1080 }, { name: "1366x768", width: 1366, height: 768 }] as const;
-export type Viewport = (typeof VIEWPORTS)[number];
+/** Adaptive Workspace screens (UI roadmap slice 2) are also captured at 960x600, the Tauri minimum window; every other screen keeps the two sizes above. */
+export const WORKSPACE_VIEWPORTS = [...VIEWPORTS, { name: "960x600", width: 960, height: 600 }] as const;
+export interface Viewport { readonly name: string; readonly width: number; readonly height: number }
 /** The clock every run uses, so dates ("today") are identical in every run. */
 export const FIXED_NOW = new Date("2026-03-31T09:00:00Z");
 
