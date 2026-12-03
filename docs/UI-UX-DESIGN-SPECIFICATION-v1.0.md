@@ -127,7 +127,7 @@ In **journal entries only**: «البيان» replaces «الوصف» for the en
 | R3 | Package stores preferences in browser localStorage (sample subjects A/B) | Prototype device only. Production uses authenticated per-user server preferences with cache, as the package itself requires. No conflict. |
 | R4 | Package calculator and pagination are prototype code (client-side) | Production reuses the existing exact calculator engine and builds server-side pagination; package code is behavior reference only. |
 | R5 | Pagination clamps/sizes: package choices vs main 500/5,000/200/200 and no total on some lists | Owner item O-3; no clamp changed before it. |
-| R6 | Package tour offer first-visit "records only stable tour key"; main records `workspace.tours.dismissed` | Compatible: reuse `tours` (ids only, set that only grows); an offer shown but not answered must not be recorded as dismissed unless the owner agrees (O-2: how "offered" is stored without progress tracking, since D-285 forbids progress tracking). |
+| R6 | Package tour offer first-visit "records only stable tour key"; main records `workspace.tours.dismissed` | Compatible: reuse `tours` (ids only, set that only grows); an offer shown but not answered must not be recorded as dismissed unless the owner agrees (O-2 DECIDED autonomously under D-048, D-368: an offer shown records nothing; only the stable tour id is stored through the existing `tours` dismissal mechanism, since D-285 forbids progress tracking; the owner may override). |
 | R7 | Package "Turning guided assistance off pauses procedures; re-enabling requires explicit Resume" | Adopted [APPROVED]. |
 | R8 | Package suggests a "Learning preferences" quick entry in View plus User preferences dialog | PROPOSAL; placement decided in the preferences slice (the View menu and a user-preferences screen both exist as extension points). |
 | R9 | Package token values vs existing UI-1 tokens | Compared in slice 1; changes only by editing existing tokens; contrast gate decides. |
@@ -139,7 +139,7 @@ In **journal entries only**: «البيان» replaces «الوصف» for the en
 ## 17. Owner items (none blocks slices 1 to 4)
 
 - O-1: DECIDED autonomously (D-368): existing users with no stored choice OFF; final key names `learningMode`, `learningGuided`, `learningFieldHelp`, `learningFirstVisit`. Owner may override.
-- O-2: how "first-visit offer shown" is remembered without progress tracking (reuse `tours` dismissal semantics or a separate ids-only key).
+- O-2: DECIDED autonomously (D-368): a shown offer records nothing; only the stable tour id is stored via the existing `tours` mechanism. Owner may override.
 - O-3: allowed page sizes, default size, and a single maximum versus the existing clamps; whether a snapshot token is wanted.
 - O-5 (was labelled O-4; distinct from the assessment snapshot-token item): whether year-end-close captions (`fyc.*`) follow the journal wording.
 - Package suggestions not yet decided: second journal layout, exact token deltas, quick "Learning preferences" entry in the View menu, example (rent) content choices, procedure list beyond the six in the package.

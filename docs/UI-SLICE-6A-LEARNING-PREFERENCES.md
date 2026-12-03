@@ -37,3 +37,6 @@ View menu: "Learning preferences…" and "User preferences…" open one modal di
 
 ## Tests (see the PR for counts)
 Backend `UserPreferenceRegistryTests`; `LearningPreferenceStore.test.ts` (mapping, validation, round trip, If-Match conflict, two users, offline); `learningCombinations.test.tsx` (all 16 combinations, migration, O-2); `learningLazy*.test.tsx` (one scenario per file: nothing requested when off; lessons only with Learning Mode; tours only with First-visit or Help); `learningPreferences.test.tsx` (dialog, independence, state preservation without remount, reset keeps choices, EN/AR, server store: sign-in, conflict, two users, offline); existing panel/tour tests now opt in explicitly; Playwright mock registry accepts the keys; QA screens `learning-preferences` (EN/AR at 1920x1080, 1366x768, 960x600).
+
+## Decision basis for existing users (O-1, O-2)
+Decided autonomously under the standing authorization D-048 and recorded as D-368 and in the owner-decision register entry OWNER-2026-12-02-DESIGN-R3-O1-O2 of docs/INTEGRATION-STATUS.md: routine, reversible, configurable, presentation-only default with no accounting effect. The owner may override at any time; the revert points are `read()` and `LEARNING_OFF` in settings.tsx and the gating in AssistancePanel.tsx and TourOffer.tsx. The question is not re-asked.
