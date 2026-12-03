@@ -21,3 +21,18 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** the owner's 2026-12-03 message itself (the reviewer saw only the lead's summary; items in the register row not in that summary, such as "the sidebar is retained" and "native OS window controls stay platform-owned", are consistent with the package but could not be checked against the owner's words); hosted CI on the PR head (not queried by this reviewer); the package's synthetic figures (not re-executed, as the tracker itself states).
 * **Verdict:** request changes
+
+## Author response
+
+Author: the lead's drafting agent (separate from the reviewer). All findings accepted and fixed; nothing disputed.
+
+* **M-1 fixed** (`OWNER-DECISION-PACKAGE-DATA-MIGRATION-2026-12-03.md`, intro paragraph and topic 8): D-215 is now stated as counting user-originated posted business transactions only; whether migrated opening items count is OPEN (ambiguity A-5) and owner-reserved; option B is labelled an explicit owner interpretation not implied by D-215 and notes the opening journal is a user-prepared draft through normal approval; the recommendation is limited to "applying stages need a paid licence", with no recommendation on counting.
+* **M-2 fixed** (topic 4): option A now says subledgers are not merely non-posting detail; AR/AP need an open-item record in the 3.17 model; opening stock needs a migration inventory movement (unauthorized, owner-reserved) and its design must state how its valuation reconciles with the single opening journal without double posting (two example shapes, choice left to the owner and independent reviewers); both added to Dependencies and to the closing "what the owner may reply" as owner-reserved parts.
+* **L-1 fixed** (tracker section 1): #459 (R4-5, draft) and #458 named; D-389 note now says it is used by #458 and #459 and the second to merge renumbers to the next free id after the then-current maximum (D-393 or later if this PR merges first).
+* **L-2 fixed** (tracker correction 1): Home card `dash.quick_access` (`Home.tsx:121`) recorded; R5-4a must use a distinct label and key.
+* **L-3 fixed** (R5-O5 evidence): calculator keys are scoped; only document-level listener is `TourOverlay.tsx:83` (plus the drawer-scoped `AppShell.tsx:108`).
+* **L-4 fixed** (R5-1a): language-switcher move marked a team proposal; one-step language access kept as an acceptance criterion.
+* **L-5 fixed** (Workstream B, R5-B1 row): live fixtures for all five adapters (CSV and spreadsheet (XLSX), encodings, malformed/oversized input, formulas, duplicates, mapping versions, permission changes) and two-company isolation named as Workstream B acceptance.
+* **L-6 fixed** (topic 9): fallback limited to the third-person acceptance duty in one-user companies; the submitter can never approve.
+* **L-7 fixed** (intro): SRS 14.1 and 14.2 cited separately.
+* Checks re-run after the fixes: `check-docs.js`, `check-qa.js`, `scan-secrets.js` (results in the PR). No protected file touched; vendor neutrality kept. Not merged.

@@ -8,7 +8,7 @@ Authorized: design refinement of the migration wizard and an isolated, READ-ONLY
 
 NOT authorized and NOT started: new financial import adapters, opening-balance posting, effective historical imports, replay, migration inventory movements, automatic posting, overwriting or merging existing records, production cutover. The registry holds exactly five master-data adapters (chart of accounts, parties, inventory units, inventory groups, inventory items); they are unchanged. Phase 3.27 (`docs/ROADMAP.md`, Critical risk, prerequisites 3.17, 3.8B, 3.9C) stays unimplemented until the answers below exist and each adapter is separately authorized.
 
-What is already approved (not re-asked): SRS 14.1 (spreadsheet (XLSX)/CSV import with column mapping, staging, dry run, duplicate and consistency checks; opening journals, receivables/payables and stock; opening balances only OR full history when data exists; mandatory authorized approval before the final import; no duplicated documents or balances); the existing independent-approver rule of the import framework (the submitter or creator cannot approve); encrypted temporary evidence with retention defaults; Trial limits of SRS 15.6 and D-215 (Trial counts posted business transactions; automatic entries are not counted).
+What is already approved (not re-asked): SRS 14.1 (spreadsheet (XLSX)/CSV import with column mapping, staging, dry run, duplicate and consistency checks; opening journals, receivables/payables and stock balances) and SRS 14.2 (opening balances only OR full history when data exists; mandatory authorized approval before the final import; no duplicated documents or balances); the existing independent-approver rule of the import framework (the submitter or creator cannot approve); encrypted temporary evidence with retention defaults; Trial limits of SRS 15 (100 posted business transactions) and D-215 (each user-originated posted business transaction counts; automatic entries are not counted); whether MIGRATED opening items count is NOT settled by D-215 (its ambiguity A-5 names no imports of opening data) and is open, see topic 8.
 
 Vendor neutrality: formats are described by neutral terms (spreadsheet (XLSX), CSV, "structured export of another system"); no other product is named and none is implied to be supported.
 
@@ -57,12 +57,12 @@ Terminology: "cutover date" = the date from which HASM is the book of record; "o
 **Issue.** How are opening amounts proven and kept consistent across the ledger and the subledgers so nothing is counted twice?
 **Practical example.** The trial balance shows Receivables control 48,250.000. The open-invoice list sums to 48,250.000. Stock valuation sums to 120,400.000 against an Inventory account of 120,400.000. If the AR adapter AND the general-ledger opening file both post the 48,250.000, the ledger would show 96,500.000.
 **Options.**
-- A. The opening journal is the single authoritative posting; subledgers (open items, stock quantity and value) load as non-posting detail that must reconcile to their control accounts; the stage cannot complete if any control account differs.
+- A. The opening journal (a user-prepared draft that goes through normal approval, per ROADMAP 3.27) is the single authoritative posting of each control-account amount; subledgers must reconcile to their control accounts and the stage cannot complete if any control account differs. Subledger loads are NOT merely "non-posting detail": (i) AR/AP open items need an open-item record in the Phase 3.17 model so later receipts and payments can be allocated against them (without a ledger effect of their own); (ii) opening stock needs quantity and cost layers, which in HASM are created by inventory movements, so it needs a MIGRATION INVENTORY MOVEMENT, which is NOT authorized and is owner-reserved. Its design must state how its valuation is reconciled with the single opening journal without double posting, for example a movement that creates layers with no ledger effect while the opening journal carries the inventory control amount, or a movement whose valuation posts to an opening/clearing account that the opening journal offsets; the choice is an accounting decision for the owner and the independent reviewers, not made here.
 - B. Subledger adapters post their own control-account effect and the ledger file excludes those accounts.
 - C. Independent loads reconciled afterwards.
 **Implications.** Accounting: A makes the control-account amount come from one place and turns subledger loading into a verification (difference = blocker); B spreads one opening across several postings and needs a rule for each control account; C allows a period where books disagree. Tolerance: none for amounts at posting precision; any residual needs a recorded owner policy and a reason (never hidden rounding), see topic 5. Security: the opening journal goes through the normal approval and posting path as a draft (roadmap: "draft journals through normal approval"); no direct posting.
-**Dependencies.** Opening-balance adapter (not built), AR/AP (3.17), stock valuation (3.8B), reconciliation reports per scope, account, currency and party.
-**RECOMMENDED (proposal): A**, with a mandatory reconciliation statement (control accounts versus subledger totals, by currency and branch where used) signed by a second person before the stage can apply.
+**Dependencies.** Opening-balance adapter (not built), AR/AP open-item record in the 3.17 model (to be designed), a migration inventory movement and its cost-layer and ledger-effect design (3.8B; not authorized, owner-reserved), reconciliation reports per scope, account, currency and party.
+**RECOMMENDED (proposal): A in intent (one authoritative control amount; a difference blocks)**, with the open-item record and the migration inventory movement design flagged here as OWNER-RESERVED parts of this decision, and with a mandatory reconciliation statement (control accounts versus subledger totals, by currency and branch where used) signed by a second person before the stage can apply.
 
 ## 5. Currency, precision and rounding
 
@@ -106,11 +106,11 @@ Terminology: "cutover date" = the date from which HASM is the book of record; "o
 **Practical example.** Trial allows 100 posted business transactions (D-215: automatic entries are not counted). A migration with 2,000 open invoices would exceed it if each counted.
 **Options.**
 - A. Migration is a paid-licence capability; Trial companies may run only the read-only analysis.
-- B. Opening-only loads do not count against the Trial limit (opening journals are automatic entries); effective history counts or is blocked.
+- B. Opening-only loads do not count against the Trial limit (an owner interpretation that the opening journal is treated like an automatic entry); effective history counts or is blocked. Note: topic 4 and ROADMAP 3.27 make the opening journal a user-prepared draft through normal approval, so this treatment is NOT implied by D-215; it would be an explicit owner choice.
 - C. Trial may migrate with a one-time allowance.
 **Implications.** Commercial/licensing: an owner-reserved area; the SRS fixes the Trial limits (company, users, branch, warehouse, 100 posted business transactions, basic modules, no multi-currency) and upgrade preserves data. Technically, the server must enforce the policy (never frontend-only). A migration that bypasses the Trial limit would be a licensing weakness.
 **Dependencies.** Licensing phase (Phase 4.x), D-215, entitlement checks in the import services.
-**RECOMMENDED (proposal): A**: the read-only analysis is available in Trial; any applying stage requires a paid licence that includes the capability; migrated opening items follow D-215 (automatic entries not counted). This is a commercial-scope decision and is the owner's.
+**RECOMMENDED (proposal), limited to: A**: the read-only analysis is available in Trial; any applying stage requires a paid licence that includes the capability. Whether migrated opening items count under D-215 is OPEN (ambiguity A-5) and OWNER-RESERVED; no recommendation is made on it. This is a commercial-scope decision and is the owner's.
 
 ## 9. Migration authorization and segregation of duties
 
@@ -122,7 +122,7 @@ Terminology: "cutover date" = the date from which HASM is the book of record; "o
 - C. Owner-only migration.
 **Implications.** Security/accounting: a single person controlling the whole chain can hide an error or fraud in an opening balance; small companies may not have three users, so a tested fallback (explicit owner sign-off recorded in audit) must exist instead of a silent bypass. New permissions (separate from `company.imports.*`) would be needed and must follow the permission catalog process.
 **Dependencies.** Permission catalog, approval policies, audit.
-**RECOMMENDED (proposal): A**, with the current independent-approver rule kept unchanged and a named owner role as the recorded fallback for one-user companies.
+**RECOMMENDED (proposal): A**, with the current independent-approver rule kept unchanged and, for one-user companies only, a named owner role as the recorded fallback for the third-person ACCEPTANCE duty. The fallback never applies to the independent-approver rule: the submitter or creator can never approve, in any company size.
 
 ## 10. Evidence retention and access
 
@@ -164,7 +164,7 @@ Terminology: "cutover date" = the date from which HASM is the book of record; "o
 
 ## What the owner may reply
 
-For each topic: accept the recommendation, choose another option, or defer. "Accept all recommendations" is sufficient for topics 1 to 12 together, except topics 6 and 8, which need the qualified tax reviewer and the commercial decision respectively and are marked as owner-reserved. Until answered:
+For each topic: accept the recommendation, choose another option, or defer. "Accept all recommendations" is sufficient for topics 1 to 12 together, except topics 6 and 8 (qualified tax reviewer; commercial and licensing counting) and the owner-reserved parts of topic 4 (open-item record, migration inventory movement), which need their own explicit answers. Until answered:
 - the read-only pilot and design refinement may continue;
 - no financial adapter, opening-balance posting, effective-history import, replay, migration inventory movement, automatic posting, overwrite or cutover is built or enabled (fail-closed);
 - File > Migrate stays disabled and unlisted;
