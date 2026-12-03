@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "./i18n";
+import { fieldSizeAttrs, type FieldSize } from "./fieldSizing";
 
 /**
  * Shared searchable, server-limited picker (recorded follow-up of the PR-69 review: pickers silently truncated at 500 items).
@@ -49,9 +50,11 @@ export interface SearchPickerProps<T> {
   /** Change to force a reload when the caller's filter changed (a new `load` identity alone does not). */
   reloadKey?: string | number;
   testId?: string;
+  /** Optional width role when the picker is used on its own (a picker inside a sized Field fills that Field instead). */
+  size?: FieldSize;
 }
 
-export function SearchPicker<T>({ label, value, onChange, load, getId, getLabel, selectedLabel, allowNone = true, noneLabel, searchDisabled, hideSearch, moreHint, disabled, debounceMs = 250, reloadKey, testId, id, invalid, describedBy, required }: SearchPickerProps<T>) {
+export function SearchPicker<T>({ label, value, onChange, load, getId, getLabel, selectedLabel, allowNone = true, noneLabel, searchDisabled, hideSearch, moreHint, disabled, debounceMs = 250, reloadKey, testId, id, invalid, describedBy, required, size }: SearchPickerProps<T>) {
   const { t } = useI18n();
   const generated = useId();
   const base = id ?? generated;
@@ -89,7 +92,7 @@ export function SearchPicker<T>({ label, value, onChange, load, getId, getLabel,
   const status = loading ? "" : failed ? "" : page !== null && shown.length === 0 ? t("picker.no_results") : more ? `${t("picker.showing", { shown: shown.length, total: page.total })} ${moreHint ?? t("picker.refine")}` : "";
 
   return (
-    <div className="search-picker" data-testid={testId}>
+    <div className="search-picker" data-testid={testId} {...fieldSizeAttrs(size)}>
       {!hideSearch && <input type="search" dir="auto" aria-label={`${label} — ${t("picker.search")}`} aria-controls={id ?? `${base}-list`} value={search} disabled={disabled || searchDisabled}
         onChange={(e) => setSearch(e.target.value)} />}
       <select id={id ?? `${base}-list`} aria-label={label} aria-invalid={invalid || undefined} aria-describedby={describedBy} aria-required={required || undefined} value={value} disabled={disabled}
