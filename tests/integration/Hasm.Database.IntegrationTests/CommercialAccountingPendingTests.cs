@@ -80,11 +80,11 @@ public class CommercialAccountingPendingTests : ExecutionGatesBase
     private async Task<string> Row(string table, string idColumn, Guid id, string column) => (await Sql<string>($"SELECT {column}::text FROM {table} WHERE {idColumn} = '{id}'"))!;
 
     /// <summary>The automatic journal under the event key of the document (a balanced entry between two chart accounts); it stays a draft until posted.</summary>
-    private async Task<Guid> KeyJournal(Guid document)
+    private async Task<Guid> KeyJournal(Guid document, string eventName = CommercialAccountingEventKey.Revenue)
     {
         var line = (Guid account, bool debit) => new JournalLineInput(account, null, "jod", debit ? 5m : null, debit ? null : 5m, Branch, null, null, null);
         var entry = new JournalInput(Day, "s4b", Branch, [line(Receivable, true), line(Revenue, false)], null);
-        return Ok(await Journal.CreateAutomaticAsync(Admin.Id, Company.Id, new AutomaticJournalInput(CommercialAccountingEventKey.Of(document, CommercialAccountingEventKey.Revenue), entry), false)).Header.Id;
+        return Ok(await Journal.CreateAutomaticAsync(Admin.Id, Company.Id, new AutomaticJournalInput(CommercialAccountingEventKey.Of(document, eventName), entry), false)).Header.Id;
     }
 
     private async Task Post(Guid journal)
@@ -115,9 +115,9 @@ public class CommercialAccountingPendingTests : ExecutionGatesBase
         Assert.Equal(new[] { invoice.Id, delivery.Id }.Order(), missing.Sample);
         Assert.Equal(before, await Footprint2());   // not one document, journal, number, audit or stock row was written
 
-        // V1: invoice-based revenue for the invoice, delivery-based for the delivery: the required events exist and have no journal yet
+        // V1: invoice-based revenue for the invoice, delivery-based for the delivery: the DIRECT invoice requires its revenue event; the separate delivery is paired with an invoice type of the other trigger (asymmetric, S4d-6b pairing), so it is unresolved
         Assert.Equal(1, (await Approve(Line(InvoiceType, 1), Line(DeliveryType, 2))).Version);
-        Assert.Equal(["accounting_effect_missing=2"], await Nonzero());
+        Assert.Equal(["accounting_effect_missing=1", "accounting_trigger_unresolved=1"], (await Nonzero()).Order());
         // V2 is the EFFECTIVE version (the highest): it maps the invoice only, so the delivery has no line
         Assert.Equal(2, (await Approve(Line(InvoiceType, 1))).Version);
         Assert.Equal(["accounting_configuration_missing=1", "accounting_effect_missing=1"], (await Nonzero()).Order());
@@ -157,11 +157,12 @@ public class CommercialAccountingPendingTests : ExecutionGatesBase
     {
         await Prepare();
         var invoice = await ApprovedOf(InvoiceType, 1, Item, Unit, 2m);
+        await Sql($"ALTER TABLE {CD.Table} DISABLE TRIGGER USER; UPDATE {CD.Table} SET {CD.Mode} = 2 WHERE {CD.Id} = '{invoice.Id}'; ALTER TABLE {CD.Table} ENABLE TRIGGER USER");   // a separate-mode invoice of a symmetric (2,2) pair: it requires the RECONCILIATION event (S4d-6b); an approved separate invoice without sources is not creatable through the service
         var delivery = await ApprovedOf(DeliveryType, 2, Item, Unit, 3m);
-        await Approve(Line(InvoiceType, 1), Line(DeliveryType, 2));
+        await Approve(Line(InvoiceType, 2), Line(DeliveryType, 2));
         Assert.Equal(["accounting_effect_missing=2"], await Nonzero());
         // a journal under ANOTHER key (the stock posting journals of the two approvals are drafts too) is never the event's journal
-        var journal = await KeyJournal(invoice.Id);
+        var journal = await KeyJournal(invoice.Id, CommercialAccountingEventKey.Reconciliation);
         Assert.Equal(["accounting_effect_missing=1", "accounting_effect_pending=1"], (await Nonzero()).Order());   // a draft journal: not posted, never labelled posted (D-216)
         var before = await Footprint2();
         Assert.Equal([invoice.Id], (await Findings()).Single(f => f.Check == CommercialAccountingPendingReasons.EffectPending).Sample);
@@ -190,7 +191,7 @@ public class CommercialAccountingPendingTests : ExecutionGatesBase
         // the same journal tampered to cancelled, then a NEW live journal under the same key (a cancelled one never blocks the key): the live one decides.
         // (the cancelled journal is deliberately NOT restored: two non-cancelled journals under one key are refused by the unique source key, so the end state is the real one)
         await Sql($"ALTER TABLE {JE.Table} DISABLE TRIGGER USER; UPDATE {JE.Table} SET {Unposted(6)} WHERE {where}; ALTER TABLE {JE.Table} ENABLE TRIGGER USER");
-        var second = await KeyJournal(invoice.Id);
+        var second = await KeyJournal(invoice.Id, CommercialAccountingEventKey.Reconciliation);
         Assert.NotEqual(journal, second);
         Assert.Equal(["accounting_effect_missing=1", "accounting_effect_pending=1"], (await Nonzero()).Order());
         await Post(second);
@@ -202,6 +203,7 @@ public class CommercialAccountingPendingTests : ExecutionGatesBase
     {
         await Prepare();
         var invoice = await ApprovedOf(InvoiceType, 1, Item, Unit, 2m);
+        await Sql($"ALTER TABLE {CD.Table} DISABLE TRIGGER USER; UPDATE {CD.Table} SET {CD.Mode} = 2 WHERE {CD.Id} = '{invoice.Id}'; ALTER TABLE {CD.Table} ENABLE TRIGGER USER");   // separate-mode invoice of a (2,2) pair: the reconciliation event
         var delivery = await ApprovedOf(DeliveryType, 2, Item, Unit, 3m);
         var start = await Sql<DateOnly>($"SELECT {FP.StartDate} FROM {FP.Table} WHERE DATE '{Day:yyyy-MM-dd}' BETWEEN {FP.StartDate} AND {FP.EndDate}");
         var end = await Sql<DateOnly>($"SELECT {FP.EndDate} FROM {FP.Table} WHERE DATE '{Day:yyyy-MM-dd}' BETWEEN {FP.StartDate} AND {FP.EndDate}");
@@ -210,7 +212,7 @@ public class CommercialAccountingPendingTests : ExecutionGatesBase
         Assert.True(await Probe(start, end));
         Assert.False(await Probe(end.AddDays(1), end.AddDays(31)));
         Assert.False(await Probe(start.AddDays(-31), start.AddDays(-1)));
-        await Approve(Line(InvoiceType, 1), Line(DeliveryType, 2));
+        await Approve(Line(InvoiceType, 2), Line(DeliveryType, 2));
         Assert.Equal(["accounting_effect_missing=2"], await Nonzero());
         Assert.True(await Probe(start, end));   // any reason blocks, not only a missing mapping
         // the boundaries: a document dated on the first day or on the last day is inside, the day outside is not
@@ -258,11 +260,106 @@ public class CommercialAccountingPendingTests : ExecutionGatesBase
         var calendar = new FiscalCalendarService(Resolver, AuditedTx, guard, new FinancialHistoryGuard(), Clock);
         Assert.Equal((ConfigStatus.Conflict, "period_close_blocked"), (await calendar.SoftCloseAsync(Admin.Id, Company.Id, periodId, revision) is var refused ? (refused.Status, refused.Code) : default));
         // the posted journal makes the invoice leave the list, the delivery still blocks until its own event is posted
-        await Post(await KeyJournal(invoice.Id));
+        await Post(await KeyJournal(invoice.Id, CommercialAccountingEventKey.Reconciliation));
         Assert.True(await Probe(start, end));
         await Post(await KeyJournal(delivery.Id));
         Assert.Empty(await Nonzero());
         Assert.False(await Probe(start, end));   // every required event is posted: the period can close
         Assert.Equal(FiscalPeriodState.SoftClosed, Ok(await calendar.SoftCloseAsync(Admin.Id, Company.Id, periodId, revision)).State);
+    }
+
+    /// <summary>
+    /// S4d-6b parity (design L3, invariant I7): the S4b derivation equals the carrier table. The expectation is a HAND-WRITTEN mapping from the carrier outcome of the REVENUE event to the S4b reason (ThisDocument: the revenue key is required; UnbilledReconciliation: the reconciliation key is required;
+    /// every Unresolved reason, including the codes S4b never uses, is accounting_trigger_unresolved, except accounting_configuration_missing, which is kept); the tax outcome is not compared. The carrier inputs are computed here independently of the production pairing code (paired type by hand per registry variant).
+    /// Full cross product: mapping lines of the invoice type and of the delivery type (absent, 1, 2) x stored mode of each document (1, 2) x the registry pairing (none, one, two candidates). The key is distinguished by journals: only drafts under the revenue key exist, then only drafts under the reconciliation key.
+    /// </summary>
+    [PostgresFact]
+    public async Task S4b_equals_the_carrier_table_over_the_full_cross_product_of_role_mode_trigger_paired_trigger_and_pairing_comparing_only_the_revenue_outcome()
+    {
+        await Prepare();
+        var invoice = await ApprovedOf(InvoiceType, 1, Item, Unit, 2m);
+        var delivery = await ApprovedOf(DeliveryType, 2, Item, Unit, 3m);
+        const string Invoice2 = "s4b_invoice_two", Delivery2 = "s4b_delivery_two";
+        ICommercialDocumentTypeRegistry Registry(string pairing)
+        {
+            var pairs = new List<(string, string, CommercialLinkKind)>();
+            if (pairing != "none") pairs.Add((DeliveryType, InvoiceType, CommercialLinkKind.Invoices));
+            if (pairing == "two") { pairs.Add((DeliveryType, Invoice2, CommercialLinkKind.Invoices)); pairs.Add((Delivery2, InvoiceType, CommercialLinkKind.Invoices)); }
+            return new CommercialDocumentTypeRegistry([DeliveryType, InvoiceType, Invoice2, Delivery2], pairs, null,
+                [(DeliveryType, PhysicalRole.ExecutesAlways), (InvoiceType, PhysicalRole.ExecutesInDirectMode), (Invoice2, PhysicalRole.ExecutesInDirectMode), (Delivery2, PhysicalRole.ExecutesAlways)]);
+        }
+        async Task<Dictionary<Guid, string>> ReasonsOf(ICommercialDocumentTypeRegistry registry)
+        {
+            await using var conn = await Resolver.OpenAsync(Company.Id);
+            await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
+            await using (var ro = new NpgsqlCommand("SET TRANSACTION READ ONLY", conn, tx)) await ro.ExecuteNonQueryAsync();
+            var findings = await CommercialAccountingPending.ReportAsync(conn, tx, registry, default);
+            await tx.RollbackAsync();
+            var map = new Dictionary<Guid, string>();
+            foreach (var f in findings) foreach (var id in f.Sample) map[id] = f.Check;
+            return map;
+        }
+        async Task SetMode(Guid id, int mode) => await Sql($"ALTER TABLE {CD.Table} DISABLE TRIGGER USER; UPDATE {CD.Table} SET {CD.Mode} = {mode} WHERE {CD.Id} = '{id}'; ALTER TABLE {CD.Table} ENABLE TRIGGER USER");
+
+        // HAND-WRITTEN mapping (never the production code): the carrier outcome -> the S4b reason, given the one event key that has a live (draft) journal
+        string deadKey = "";   // the key whose only journals are Cancelled (the existing rule: a dead journal is effect_failed)
+        string Required(string required, string liveKey) => required == liveKey ? CommercialAccountingPendingReasons.EffectPending : required == deadKey ? CommercialAccountingPendingReasons.EffectFailed : CommercialAccountingPendingReasons.EffectMissing;
+        string Expected(CarrierResolution r, string liveKey) => r.Revenue.Kind switch
+        {
+            CarrierKind.ThisDocument => Required(CommercialAccountingEventKey.Revenue, liveKey),
+            CarrierKind.UnbilledReconciliation => Required(CommercialAccountingEventKey.Reconciliation, liveKey),
+            CarrierKind.Unresolved => r.Revenue.Reason == CommercialAccountingPendingReasons.ConfigurationMissing ? CommercialAccountingPendingReasons.ConfigurationMissing : CommercialAccountingPendingReasons.TriggerUnresolved,
+            _ => throw new InvalidOperationException("the revenue outcome is never NoEvent")
+        };
+        // the pairing of each document type by hand, per registry variant: none -> no pair; one -> the other executing type; two -> ambiguous, treated as no pair
+        string? PairOf(string pairing, string type) => pairing == "one" ? (type == InvoiceType ? DeliveryType : InvoiceType) : null;
+
+        var live = new List<Guid>();
+        var combos = new (int? Invoice, int? Delivery)[] { (null, 1), (null, 2), (1, null), (2, null), (1, 1), (1, 2), (2, 1), (2, 2) };   // (invoice trigger, delivery trigger)
+        var checks = 0;
+        async Task CrossProduct(int? invoiceTrigger, int? deliveryTrigger, string liveKey)
+        {
+            CarrierLine? Line(int? t) => t is { } v ? new CarrierLine(v, RecognitionTriggers.NoTaxRecognition) : null;
+            var lines = new Dictionary<string, CarrierLine?> { [InvoiceType] = Line(invoiceTrigger), [DeliveryType] = Line(deliveryTrigger) };
+            foreach (var pairing in new[] { "none", "one", "two" })
+            {
+                var registry = Registry(pairing);
+                foreach (var invoiceMode in new[] { 1, 2 })
+                foreach (var deliveryMode in new[] { 2 })   // a delivery in direct mode cannot exist: the database refuses it (check constraint), so that carrier cell (role_mode_unsupported) is unreachable from stored data
+                {
+                    await SetMode(invoice.Id, invoiceMode); await SetMode(delivery.Id, deliveryMode);
+                    var got = await ReasonsOf(registry);
+                    foreach (var (doc, type, role, mode) in new[] { (invoice, InvoiceType, CarrierDocumentRole.Invoice, invoiceMode), (delivery, DeliveryType, CarrierDocumentRole.Delivery, deliveryMode) })
+                    {
+                        var pairedType = PairOf(pairing, type);
+                        var carrier = CommercialEventCarrier.Resolve(lines[type], pairedType is null ? null : lines[pairedType], role, mode == 1 ? CarrierFlowMode.Direct : CarrierFlowMode.Separate);
+                        var label = $"{type} lines=({invoiceTrigger},{deliveryTrigger}) pairing={pairing} modes=({invoiceMode},{deliveryMode}) liveKey={liveKey}";
+                        Assert.True(got.TryGetValue(doc.Id, out var reason), "no reason for " + label);
+                        Assert.Equal(Expected(carrier, liveKey), reason);
+                        checks++;
+                    }
+                }
+            }
+        }
+        async Task Journals(string key)
+        {
+            foreach (var j in live) await Sql($"ALTER TABLE {JE.Table} DISABLE TRIGGER USER; UPDATE {JE.Table} SET {JE.Status} = 6 WHERE {JE.Id} = '{j}'; ALTER TABLE {JE.Table} ENABLE TRIGGER USER");   // cancelled: frees the key
+            live.Clear();
+            live.Add(await KeyJournal(invoice.Id, key)); live.Add(await KeyJournal(delivery.Id, key));
+        }
+
+        // no approved version: nothing is mapped (the first cell of the product)
+        await CrossProduct(null, null, CommercialAccountingEventKey.Revenue);
+        foreach (var key in new[] { CommercialAccountingEventKey.Revenue, CommercialAccountingEventKey.Reconciliation })
+        {
+            await Journals(key);
+            deadKey = key == CommercialAccountingEventKey.Reconciliation ? CommercialAccountingEventKey.Revenue : "";
+            foreach (var (inv, del) in combos)
+            {
+                await Approve([.. new[] { inv is { } a ? Line(InvoiceType, a) : null, del is { } b ? Line(DeliveryType, b) : null }.OfType<MappingLineInput>()]);
+                await CrossProduct(inv, del, key);
+            }
+        }
+        Assert.Equal((1 + 2 * 8) * 3 * 2 * 2, checks);   // every cell of the product was compared
     }
 }
