@@ -18,7 +18,7 @@ Status: implemented on `feature/ui-pagination-adoption-journal-cash` (Draft PR; 
 - The journal editor (slice 3a) and the guide (slice 7b) are not modified.
 
 ## Deviations
-1. If an (older) server response lacks `total`, the screen falls back to `offset + rows received` instead of failing; the merged backend always sends it, so this is only a defensive default and never an estimate of more rows.
+1. A list response WITHOUT the server `total` is invalid: the screen shows the generic error with Retry (`requireTotal`, apps/web `components.tsx`); no total is ever estimated on the client (review L1; chosen over hiding "of n" because an understated count would hide rows). Existing test mocks of the journal and cash lists gained `total` (only that field).
 2. The cash lists keep their filter-aware "no rows" table row and also show the pagination bar (which then says "No records", controls disabled).
 3. Journal: the list keeps showing the previous page while the next one loads (no separate loading state), as for Parties.
 
@@ -27,3 +27,8 @@ Status: implemented on `feature/ui-pagination-adoption-journal-cash` (Draft PR; 
 - `packages/api-client/src/index.test.ts`: paging parameters of the three list calls.
 - Visual: `e2e-qa/pagination.spec.ts` now covers the three lists (AR and EN; 1920x1080, 1366x768, 960x600; first, middle, last page, size 25) and asserts the mirrored arrows; screenshots were opened and compared with the Revision 3 package `pagination` captures: same bar placement, range at the inline start, numbered group with the filled current page, "Page x of y", rows selector at the end, mirrored arrows in Arabic. Deviations from the package are those of slice 4c.
 - Not run: real-backend `e2e-fullstack` (no list paging scenario exists), Tauri compile check (Linux sandbox lacks the GTK/WebKit libraries; no Rust or Tauri configuration changed), PostgreSQL integration tests (no backend change).
+
+## Review 1 follow-ups (M1, L1, L2)
+- M1 latest-wins: `useLatestRequest()` (`packages/ui/src/Pagination.tsx`, one implementation). `const live = begin()` before a request and `if (!live()) return` after every await, before rows, total, error or notice state. A superseded response (older page, filter or reload, including the reload after a create) and any response after the screen was left are ignored, failures included. Applied to the journal, cash voucher, cash transfer, Parties and Stock documents lists. The api-client takes no AbortSignal, so this is a sequence guard only.
+- Tests: `paginationRaces.test.tsx` (25: stale page, stale filter, stale failure, response and a 401 after leaving the screen for all five lists; stale reload after a create for both cash lists; missing total for the three lists) and two hook tests in `Pagination.test.tsx`. Mutation: with the guard replaced by `() => true` all 22 race tests failed; restored.
+- L2: after a create the list reloads the CURRENT page (the new row may be on page 1; the existing "created" notice tells the user). Tested.

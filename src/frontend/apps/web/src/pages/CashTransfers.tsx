@@ -1,8 +1,8 @@
 import { ApiError, type CashDocStatus, type CashTransfer, type CashTransferInput } from "@hasm/api-client";
-import { Pagination, useI18n, usePagination } from "@hasm/ui";
+import { Pagination, useI18n, usePagination, useLatestRequest } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { useDisplayFormat } from "../useDisplayFormat";
@@ -46,16 +46,21 @@ export function CashTransfersPage() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const begin = useLatestRequest();
   const pager = usePagination([status, account]);
   const query = useMemo(() => ({ status: status === "all" ? undefined : status, cashAccountId: account === "all" ? undefined : account }), [status, account]);
   const load = useCallback(async () => {
+    const live = begin();
     try {
       const r = await auth.api.listCashTransfers({ ...query, offset: pager.offset, limit: pager.limit });
-      setItems(r.transfers); setTotal(typeof r.total === "number" ? r.total : pager.offset + r.transfers.length); setLoadError(null);
+      const total = requireTotal(r.total);
+      if (!live()) return;
+      setItems(r.transfers); setTotal(total); setLoadError(null);
     } catch (e) {
+      if (!live()) return;
       if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "cashd.error."));
     }
-  }, [auth.api, auth.handleError, query, pager.offset, pager.limit]);
+  }, [auth.api, auth.handleError, begin, query, pager.offset, pager.limit]);
   useEffect(() => { void load(); }, [load]);
 
   const retry = useLoadRetry(load, !!items && !loadError);

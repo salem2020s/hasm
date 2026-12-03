@@ -1,8 +1,8 @@
 import { ApiError, type Account, type CashDocStatus, type CashVoucher, type CashVoucherInput, type CashVoucherKind, type PartyRole } from "@hasm/api-client";
-import { Pagination, Tabs, useI18n, usePagination, type TabItem } from "@hasm/ui";
+import { Pagination, Tabs, useI18n, usePagination, useLatestRequest, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
@@ -47,16 +47,21 @@ export function CashVouchersPage() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const begin = useLatestRequest();
   const pager = usePagination([status, kind, account]);
   const query = useMemo(() => ({ status: status === "all" ? undefined : status, kind: kind === "all" ? undefined : kind, cashAccountId: account === "all" ? undefined : account }), [status, kind, account]);
   const load = useCallback(async () => {
+    const live = begin();
     try {
       const r = await auth.api.listCashVouchers({ ...query, offset: pager.offset, limit: pager.limit });
-      setItems(r.vouchers); setTotal(typeof r.total === "number" ? r.total : pager.offset + r.vouchers.length); setLoadError(null);
+      const total = requireTotal(r.total);
+      if (!live()) return;
+      setItems(r.vouchers); setTotal(total); setLoadError(null);
     } catch (e) {
+      if (!live()) return;
       if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "cashd.error."));
     }
-  }, [auth.api, auth.handleError, query, pager.offset, pager.limit]);
+  }, [auth.api, auth.handleError, begin, query, pager.offset, pager.limit]);
   useEffect(() => { void load(); }, [load]);
 
   const retry = useLoadRetry(load, !!items && !loadError);
