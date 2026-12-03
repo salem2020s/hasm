@@ -294,6 +294,12 @@ public class IssueClearingSelectorTests
         string[] inventoryAccountingMayUse = ["IssueClearingJudges", "ClearingAccountFacts", "ClearingAccountInput", "ClearingAccountViolation", "CommercialClearingOptions"];
         // S4d3-5d: the API registration may name the options type ONLY to pass the PRODUCTION value (never a constructed one), so production can never enable the clearing
         const string ApiRegistrationFile = "Hasm.Api/Company/InventoryAccountingEndpoints.cs";
+        // S4d3-5e: the commercial outbound effects and the issue line record writer are the THIRD and FOURTH permitted referrers (the always-on writer calls the selector with the flag from its own options; production passes none, so the flag stays false):
+        // the effect may use the selector and its input, choice, holder kind, shape and the options type; the record WRITER file may use the selector (flag off), its input, choice and the shape. Nothing else may.
+        string[] outboundEffectFiles = ["Hasm.Infrastructure/Commercial/CommercialDirectOutboundEffect.cs", "Hasm.Infrastructure/Commercial/CommercialSeparateOutboundEffect.cs"];
+        string[] outboundEffectMayUse = ["IssueCounterSelector", "IssueSelectorInput", "IssueClearingChoice", "CostHolderKind", "ClearingShape", "CommercialClearingOptions"];
+        const string IssueLineRecordFile = "Hasm.Infrastructure/CommercialAccounting/IssueLineRecordWriter.cs";
+        string[] issueLineRecordMayUse = ["IssueCounterSelector", "IssueSelectorInput", "IssueClearingChoice", "ClearingShape"];
         foreach (var f in Sources().Where(f => !own.Contains(Rel(f))))
         {
             var text = File.ReadAllText(f);
@@ -310,6 +316,8 @@ public class IssueClearingSelectorTests
                 if (Rel(f) == StockPostingFile && stockPostingMayUse.Contains(s)) continue;
                 if (Rel(f) == InventoryAccountingFile && inventoryAccountingMayUse.Contains(s)) continue;
                 if (Rel(f) == ApiRegistrationFile && s == "CommercialClearingOptions") continue;
+                if (outboundEffectFiles.Contains(Rel(f)) && outboundEffectMayUse.Contains(s)) continue;
+                if (Rel(f) == IssueLineRecordFile && issueLineRecordMayUse.Contains(s)) continue;
                 Assert.False(System.Text.RegularExpressions.Regex.IsMatch(text, $@"\b{s}\b"), $"{Rel(f)} refers to {s}");
             }
         }
