@@ -300,6 +300,9 @@ public class IssueClearingSelectorTests
         string[] outboundEffectMayUse = ["IssueCounterSelector", "IssueSelectorInput", "IssueClearingChoice", "CostHolderKind", "ClearingShape", "CommercialClearingOptions"];
         const string IssueLineRecordFile = "Hasm.Infrastructure/CommercialAccounting/IssueLineRecordWriter.cs";
         string[] issueLineRecordMayUse = ["IssueCounterSelector", "IssueSelectorInput", "IssueClearingChoice", "ClearingShape"];
+        // S4d3-3: the pure effect-time judge file is the FIFTH permitted referrer: it composes the 5a judges and reuses the account facts and refusal vocabulary; it may NOT use the selector, the choice, the shape-selection input or the options type
+        const string EffectJudgeFile = "Hasm.Infrastructure/CommercialAccounting/CogsClearingEffectJudge.cs";
+        string[] effectJudgeMayUse = ["IssueClearingJudges", "IssueClearingRefusals", "ClearingAccountFacts", "ClearingAccountInput", "ClearingAccountViolation", "ClearingShape"];
         foreach (var f in Sources().Where(f => !own.Contains(Rel(f))))
         {
             var text = File.ReadAllText(f);
@@ -318,6 +321,7 @@ public class IssueClearingSelectorTests
                 if (Rel(f) == ApiRegistrationFile && s == "CommercialClearingOptions") continue;
                 if (outboundEffectFiles.Contains(Rel(f)) && outboundEffectMayUse.Contains(s)) continue;
                 if (Rel(f) == IssueLineRecordFile && issueLineRecordMayUse.Contains(s)) continue;
+                if (Rel(f) == EffectJudgeFile && effectJudgeMayUse.Contains(s)) continue;
                 Assert.False(System.Text.RegularExpressions.Regex.IsMatch(text, $@"\b{s}\b"), $"{Rel(f)} refers to {s}");
             }
         }
