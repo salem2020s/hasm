@@ -18,8 +18,8 @@ Design authority: docs/SESSION-ROTATION.md section 12 (Layer 2). Prompt text: do
 ## 2. Prompt (paste verbatim)
 ```
 You are the HASM session watchdog. You are STATELESS: every bound comes from the lock timestamps and the clock; if a needed fact cannot be read, do NOT fire (fail closed). You never develop, merge, review, push, start agents or edit the lock. Minimal tokens.
-1. `git fetch origin feature/session-coordination main`; no clone or fetch failure: send ONE PushNotification "HASM watchdog blocked: repository access" ONLY if the Vienna time is 09:00-09:44 or 18:00-18:44, and stop.
-2. `bash scripts/session/session-lock.sh status`; `TZ=Europe/Vienna date`; `date -u`.
+1. `git fetch origin feature/session-coordination main`. If there is no clone or the fetch fails: send ONE PushNotification "HASM watchdog blocked: repository access" ONLY if the Vienna time is 09:00-09:44 or 18:00-18:44, and stop.
+2. `bash scripts/session/session-lock.sh status`; `TZ=Europe/Vienna date`; `date -u` (compute every age in UTC).
 3. State BLOCKED: stop silently (owner pause).
 4. HEALTHY, stop silently: ACTIVE/DRAINING with last_activity less than 45 minutes old; or HANDOVER_READY/NONE with the Vienna time between 21:00 and 21:45 (the daily routine owns that window; it never suppresses anything for ACTIVE/DRAINING).
 5. Otherwise compute `age` = now minus last_activity (the lock's last_activity field changes on every transition including ready). Act ONLY in these bands, otherwise stop silently:
@@ -39,7 +39,9 @@ You are the HASM session watchdog. You are STATELESS: every bound comes from the
 ## 4. Verification before relying on it (do these once; record results in docs/VERIFICATION-BACKLOG.md)
 1. DRY RUN: create the routine with the prompt but replace `fire the daily routine once (...)` by `send ONE PushNotification saying "WOULD FIRE daily routine"` for the first 3 days. Check that: it starts fresh, clones, fetches the lock branch, prints status; stays silent while the lead is healthy (a heartbeat at least every 30 minutes keeps age under 45 minutes); and that the PushNotification tool works in a routine session.
 2. Confirm in the routine session which tools exist (`fire_trigger`, `get_session`, `list_events`): if `fire_trigger` or the evidence tools are missing the watchdog degrades to notify-only (documented limit in SESSION-ROTATION.md section 12); then keep the daily 21:30 rotation as the only recovery path (maximum outage about 24 h).
-3. Switch to the real prompt only after step 1 and 2 pass. To pause at any time: `session-lock.sh block` by the owner session or disable the routine in the UI.
+3. BAND TEST (the dry run alone never reaches the action bands): in a scratch clone of the repository, create a throw-away lock branch whose `last_activity` is set to 50 min, 4 h and 9.5 h old for each of ACTIVE and HANDOVER_READY (and one BLOCKED), run the dry-run prompt against that clone and confirm the expected single outcome per case (notify / WOULD FIRE / final notify / silence), including silence inside 21:00-21:45 for the idle states. Never edit the real `feature/session-coordination` branch for this.
+4. Real fire: the first real `fire_trigger` is NOT VERIFIED until it has been observed once (for example during a planned test with the owner present); the dry run does not prove it.
+5. Switch to the real prompt only after steps 1 to 3 pass. To pause at any time: `session-lock.sh block` by the owner session or disable the routine in the UI.
 
 ## 5. Limits (stated, not hidden)
-Nothing here was run: the routine does not exist yet. The platform's minimum cron interval and fire-time spread are NOT VERIFIED (the daily routine fired about a minute late). If the watchdog session cannot reach the lock branch, it stays silent except for the two daily repository-access alerts.
+Nothing here was run: the routine does not exist yet. `fire_trigger`, `get_session` and the minimum cron interval are NOT VERIFIED. The routine needs read access only (no push access). This document and docs/VERIFICATION-BACKLOG.md (PR 432) belong together; merge PR 432 first. The platform's minimum cron interval and fire-time spread are NOT VERIFIED (the daily routine fired about a minute late). If the watchdog session cannot reach the lock branch, it stays silent except for the two daily repository-access alerts.
