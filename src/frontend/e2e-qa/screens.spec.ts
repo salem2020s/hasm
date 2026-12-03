@@ -224,7 +224,8 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
     });
 
     test("learning panel and walkthrough", async ({ page }) => {
-      const { shot } = await prep(page);
+      const { api, shot } = await prep(page);
+      api.prefs.set("learningMode|", { value: true, revision: 1 });   // lessons are the user's own opt-in since slice 6a (D-368)
       await enter(page, locale, t);
       await go(page, "#/accounting/journal");
       await page.getByTestId("view-menu-button").click();

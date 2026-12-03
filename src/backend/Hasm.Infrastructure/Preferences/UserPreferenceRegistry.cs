@@ -32,6 +32,12 @@ public static class UserPreferenceRegistry
         new("statusBar", false, false, false, false, 256, new PObject(Props(("visible", new PBool())), Req("visible"))),
         // rows per page of paged lists (UI slice 4c, D-365): a string from the closed allow-list; the server maximum (500) stays a separate, unchanged request clamp
         new("pageSize", false, false, false, false, 16, new PEnum("25", "50", "100", "200")),
+        // the four independent learning choices (UI slice 6a, D-368): one versioned boolean each, global, never implied by another; an absent row means "never chosen" (default OFF). The key names are
+        // camelCase because the table CHECK of migration 0043 allows letters and digits only (no dot). Presentation consent only: never authorization, never progress or telemetry.
+        new("learningMode", false, false, false, false, 16, new PBool()),
+        new("learningGuided", false, false, false, false, 16, new PBool()),
+        new("learningFieldHelp", false, false, false, false, 16, new PBool()),
+        new("learningFirstVisit", false, false, false, false, 16, new PBool()),
         // per screen, optionally per company
         new("columns", true, false, true, true, 16384, new PObject(
             Props(("visible", new PArray(ColumnId, 100, Unique: true)), ("order", new PArray(ColumnId, 100, Unique: true)), ("widths", new PMap(IdentifierPattern, new PInt(24, 2000), 100))), Req())),

@@ -10,8 +10,9 @@ import { LOCALES, WORKSPACE_VIEWPORTS, makeDeterministic, recorder, type Locale 
  */
 const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
 
-async function enterJournal(page: Page, locale: Locale, t: (k: string) => string) {
+async function enterJournal(page: Page, locale: Locale, t: (k: string) => string, learning = true) {
   const api = new MockApi("web");
+  if (learning) api.prefs.set("learningMode|", { value: true, revision: 1 });   // lessons are the user's own opt-in since slice 6a (D-368)
   await makeDeterministic(page);
   await api.install(page);
   await page.goto("/");
@@ -61,6 +62,46 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       expect(["full", "compact"]).toContain(await mode());
       // Whatever the layout did, the document node kept the value; when the panel is a drawer, closing it by Escape folds it and gives focus back.
       if (asDrawer) { await page.getByTestId("workspace-close-secondary").focus(); await page.keyboard.press("Escape"); await expect(page.getByTestId("workspace-backdrop")).toHaveCount(0); }
+      await expect(firstInput).toHaveValue("2026-03-05");
+    });
+  });
+}
+
+// Learning preferences (UI roadmap slice 6a, D-368): the dialog with the four native switches over the journal screen, every choice off (the default for a new user) and with choices on,
+// in Arabic RTL and English LTR at the three workspace sizes. Evidence for a reviewer to LOOK at against the approved package screenshots (preferences-en/ar.png); it approves nothing.
+for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
+  const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
+  test.describe(`learning preferences ${locale} ${vp.name}`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
+
+    test("the four switches: all off by default, then chosen; the page behind keeps its input", async ({ page }) => {
+      const api = await enterJournal(page, locale, t, false);
+      const shot = recorder(page, api, locale, vp);
+      const firstInput = page.locator("#content input:not([type=hidden]):not([type=checkbox])").first();
+      await expect(firstInput).toBeVisible();
+      await firstInput.fill("2026-03-05");
+      await page.getByTestId("view-menu-button").click();
+      await page.getByTestId("view-menu-learning-prefs").click();
+      const dialog = page.getByTestId("user-preferences");
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("switch")).toHaveCount(4);
+      for (const s of await dialog.getByRole("switch").all()) await expect(s).not.toBeChecked();
+      await expect(dialog.getByRole("switch", { name: t("pref.learning.mode") })).toBeVisible();
+      await shot("learning-preferences", "all-off", { evidence: [dialog] });
+      await dialog.getByTestId("learning-switch-mode").check();
+      await dialog.getByTestId("learning-switch-fieldHelp").check();
+      await expect(dialog.getByTestId("learning-switch-guided")).not.toBeChecked();
+      await expect(dialog.getByTestId("learning-switch-firstVisit")).not.toBeChecked();
+      await shot("learning-preferences", "mode-and-field-help", { evidence: [dialog] });
+      await dialog.getByTestId("user-preferences-close").click();
+      await expect(dialog).toHaveCount(0);
+      await expect(firstInput).toHaveValue("2026-03-05");
+      // the assistance panel now offers what was chosen (no first-visit offer: that choice stayed off)
+      await page.getByTestId("view-menu-button").click();
+      await page.getByTestId("view-menu-learning").click();
+      await expect(page.getByTestId("assist-field-help")).toBeVisible();
+      await expect(page.getByTestId("learning-panel")).toBeVisible();
+      await shot("learning-preferences", "panel-after-choice", { evidence: [page.getByTestId("assistance-panel")] });
       await expect(firstInput).toHaveValue("2026-03-05");
     });
   });

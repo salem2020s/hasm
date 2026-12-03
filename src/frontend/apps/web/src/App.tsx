@@ -57,6 +57,8 @@ import { HomePage } from "./pages/Home";
 import { LoginPage } from "./pages/Login";
 import { CompanyDetailsPage, DETAILS_PATH, GENERAL_PATH } from "./pages/CompanyDetails";
 import { AppViewMenu } from "./AppViewMenu";
+import { LearningSettingsProvider } from "./learning/settings";
+import { UserPreferencesDialog } from "./learning/UserPreferencesDialog";
 import { TourProvider } from "./tours/TourContext";
 import { HelpMenu } from "./tours/HelpMenu";
 import { TourOffer } from "./tours/TourOffer";
@@ -254,6 +256,7 @@ function Shell() {
     : def.element;
 
   return (
+    <LearningSettingsProvider>
     <TourProvider>
     <AppShell
       brand={<Brand />}
@@ -276,7 +279,9 @@ function Shell() {
     >
       <main id="content" className="content" tabIndex={-1}><TourOffer />{content}</main>
     </AppShell>
+    <UserPreferencesDialog />
     </TourProvider>
+    </LearningSettingsProvider>
   );
 }
 
