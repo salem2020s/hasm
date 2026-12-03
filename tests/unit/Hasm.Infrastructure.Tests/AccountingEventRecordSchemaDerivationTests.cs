@@ -10,7 +10,7 @@ using LL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.LateLinkGuard;
 namespace Hasm.Infrastructure.Tests;
 
 /// <summary>
-/// The accounting event record and the late-link guard (Phase 3.13 S4d3-5g, company migration 0052; plan docs/PHASE-3.13-S4D3-5-IMPLEMENTATION-PLAN.md, owner decisions D-336, D-354, D-371): the opaque names are DERIVED from their logical tokens, the
+/// The accounting event record and the late-link guard (Phase 3.13 S4d3-5g, company migration 0052; plan docs/PHASE-3.13-S4D3-5-IMPLEMENTATION-PLAN.md, owner decisions D-336, D-354, D-372): the opaque names are DERIVED from their logical tokens, the
 /// migration is additive (two tables, one unique index and two indexes, six new functions, four row/statement triggers on the new tables, two DEFERRED constraint triggers, ONE new BEFORE INSERT trigger on the document link table; no drop, no
 /// replacement, no dynamic SQL, no SECURITY DEFINER, no trigger switching, no row written), and the late-link trigger is the ONLY object attached to an existing table.
 /// </summary>
