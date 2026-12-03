@@ -6,6 +6,8 @@ import { parsePositiveDecimal } from "../numberInput";
 import { CollapsibleFilters, ColumnChooser, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
+import { ErrorSummary } from "../ErrorSummary";
+import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { isolatedRange } from "../reportComponents";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
@@ -151,7 +153,20 @@ const fromDoc = (d: StockDocument, items: Map<string, StockItemRef>): Form => ({
   docType: d.docType, source: d.sourceWarehouseId ?? "", target: d.targetWarehouseId ?? "", date: d.documentDate, reference: d.reference ?? "", notes: d.notes ?? "",
   lines: d.lines.map((l) => ({ key: ++rowKey, item: items.get(l.itemId) ?? { id: l.itemId, code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn, units: [{ id: l.unitId, code: l.unitCode, nameAr: null, nameEn: null, decimals: 10, factor: l.factor, isBase: l.factor === 1 }] }, unitId: l.unitId, quantity: String(l.quantity), notes: l.notes ?? "" })),
 });
-const TAB_OF = (field: string): "general" | "lines" => (field.startsWith("lines") ? "lines" : "general");
+type SdTab = "general" | "lines";
+/** Field key to tab/control/label for the shared error summary (R4-3); the control ids are the ones of the Field components below. */
+const sdRules = (t: (k: string, p?: Record<string, string | number>) => string) => createErrorRules<SdTab>({
+  tabOrder: ["general", "lines"], fallbackTab: "general", lineTab: "lines",
+  fields: {
+    sourceWarehouseId: { tab: "general", id: "sd-source", label: t("stock.source") }, targetWarehouseId: { tab: "general", id: "sd-target", label: t("stock.target") },
+    documentDate: { tab: "general", id: "sd-date", label: t("stock.date") }, reference: { tab: "general", id: "sd-reference", label: t("stock.reference") },
+    notes: { tab: "general", id: "sd-notes", label: t("stock.notes") }, lines: { tab: "lines", id: null, label: t("stock.tab.lines") },
+  },
+  lineColumns: {
+    itemId: { id: (i) => `sd-item-${i}`, label: t("stock.item") }, unitId: { id: (i) => `sd-unit-${i}`, label: t("stock.unit") }, quantity: { id: (i) => `sd-qty-${i}`, label: t("stock.quantity") },
+  },
+  lineLabel: (n) => t("form.error_summary.line", { n }),
+});
 
 function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch }: {
   editor: Editor; caps: StockDocumentCapabilities; warehouses: StockWarehouseRef[]; onClose: () => void; onChanged: (m: string) => void; onSwitch: (id: string) => void;
@@ -215,7 +230,8 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
     });
     return v;
   }
-  const tabsWithErrors = (e: Record<string, string>) => new Set(Object.keys(e).map(TAB_OF));
+  const rules = sdRules(t);
+  const formRef = useRef<HTMLFormElement>(null);
   const toInput = (): StockDocumentInput => ({
     docType: form.docType, sourceWarehouseId: form.source || null, targetWarehouseId: form.target || null, documentDate: form.date, reference: blankToNull(form.reference), notes: blankToNull(form.notes),
     lines: form.lines.map((l) => ({ itemId: l.item!.id, unitId: l.unitId, quantity: parsePositiveDecimal(l.quantity), notes: blankToNull(l.notes) })),
@@ -229,7 +245,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       for (const f of err.details.fields ?? []) out[f.field] = t(`stock.field.${f.code}`) === `stock.field.${f.code}` ? (t(`field.${f.code}`) === `field.${f.code}` ? t("field.invalid") : t(`field.${f.code}`)) : t(`stock.field.${f.code}`);
       setErrors(out); setError(t("form.fix_errors"));
       if (onPosting) { setTab("posting"); return; }
-      const first = (["general", "lines"] as const).find((id) => tabsWithErrors(out).has(id));
+      const first = firstErrorTab(out, rules);
       if (first) setTab(first);
       return;
     }
@@ -241,7 +257,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
     if (!canEdit) return;
     const v = validate();
     setErrors(v);
-    if (Object.keys(v).length > 0) { setError(t("form.fix_errors")); const first = (["general", "lines"] as const).find((id) => tabsWithErrors(v).has(id)); if (first) setTab(first); return; }
+    if (Object.keys(v).length > 0) { setError(t("form.fix_errors")); const first = firstErrorTab(v, rules); if (first) setTab(first); return; }
     setBusy(true); setError(null); setConflict(false);
     try {
       if (editor.mode === "new") { const d = await auth.api.createStockDocument(toInput()); onChanged(t("stock.created")); setBase(snapshot(form)); onSwitch(d.id); }
@@ -273,7 +289,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const canReverse = !!doc && !!posting && !posting.reversal && allDoc(caps.reverse);
 
   if (loading) return <Loading />;
-  const invalid = tabsWithErrors(errors);
+  const invalid = errorTabs(errors, rules);
   const unitOptions = (item: StockItemRef | null) => item?.units ?? [];
   const tabs: TabItem[] = [
     {
@@ -435,7 +451,8 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       {!canEdit && status === 1 && !isNew && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}
       {conflict && <Banner kind="error" testId="form-conflict">{t("stock.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
-      <form onSubmit={save} noValidate>
+      <form onSubmit={save} noValidate ref={formRef}>
+        <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} />
         <Tabs label={t("stock.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stock-tabs" />
         <div className="actions" data-testid="stock-actions">
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>

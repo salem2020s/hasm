@@ -104,6 +104,7 @@ export const baseAr: Record<string, string> = {
   "field.invalid": "القيمة غير صالحة.",
 
   "form.fix_errors": "صحّح الأخطاء المبيّنة ثم أعد الحفظ.",
+  "form.error_summary": "حقول تحتاج إلى تصحيح: {n}", "form.error_summary.line": "السطر {n}", "form.error_summary.unavailable": "قسمها غير متاح لك",
   "form.read_only": "لديك صلاحية العرض فقط؛ لا يمكنك التعديل.",
   "form.conflict": "تم تعديل هذه البيانات من جهة أخرى بعد تحميلها. لم يُحفظ تغييرك.",
   "form.reload_latest": "تحميل أحدث نسخة",
@@ -762,6 +763,7 @@ export const baseEn: Record<string, string> = {
   "field.invalid": "Invalid value.",
 
   "form.fix_errors": "Fix the errors shown and save again.",
+  "form.error_summary": "Fields to correct: {n}", "form.error_summary.line": "Line {n}", "form.error_summary.unavailable": "its section is not available to you",
   "form.read_only": "You have view-only access; you cannot make changes.",
   "form.conflict": "This data was changed by someone else after you loaded it. Your change was not saved.",
   "form.reload_latest": "Load the latest version",

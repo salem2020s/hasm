@@ -2,6 +2,8 @@ import { ApiError, type Account, type CashDocStatus, type CashVoucher, type Cash
 import { Pagination, Tabs, useI18n, usePagination, useLatestRequest, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
+import { ErrorSummary } from "../ErrorSummary";
+import { createErrorRules, tabsWithErrors as errorTabs } from "../formErrors";
 import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { sumDecimalText } from "../format";
@@ -175,6 +177,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const [baseline, setBaseline] = useState(() => signature(toForm(initial)));
   const [form, setForm] = useState<Form>(() => toForm(initial));
   const [tab, setTab] = useState("details");
+  const formRef = useRef<HTMLFormElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -338,8 +341,22 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
     </div>
   );
 
-  const detailsErr = ["voucherDate", "partyId", "reference", "note"].some((k) => errors[k]);
-  const linesErr = Object.keys(errors).some((k) => k.startsWith("lines"));
+  const rules = createErrorRules<"details" | "lines">({
+    tabOrder: ["details", "lines"], fallbackTab: "details", lineTab: "lines",
+    fields: {
+      cashAccountId: { tab: null, id: "cv-account", label: t("cashv.account_field") }, voucherDate: { tab: "details", id: "cv-date", label: t("cashv.date") },
+      partyId: { tab: "details", id: "cv-party", label: t("cashv.party") }, reference: { tab: "details", id: "cv-reference", label: t("cashv.reference") },
+      note: { tab: "details", id: "cv-note", label: t("cashv.note") }, lines: { tab: "lines", id: null, label: t("cashv.tab.lines") },
+    },
+    lineColumns: {
+      accountId: { id: (n) => `cv-l${n}-account`, label: t("cashv.line_account") }, amount: { id: (n) => `cv-l${n}-amount`, label: t("cashv.line_amount") },
+      description: { id: (n) => `cv-l${n}-description`, label: t("cashv.line_description") },
+    },
+    lineLabel: (n) => t("cashv.line_n", { n }),
+  });
+  const invalidTabs = errorTabs(errors, rules);
+  const detailsErr = invalidTabs.has("details");
+  const linesErr = invalidTabs.has("lines");
   const base = dirtyTabs(baseline, form);
   const tabs: TabItem[] = [
     { id: "details", label: t("cashv.tab.details"), content: detailsPanel, invalid: detailsErr, dirty: base.details },
@@ -358,7 +375,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
         </Banner>
       )}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
-      <form onSubmit={(e) => void save(e)} noValidate className="form-grid" aria-label={t("cashv.form_section")}>
+      <form onSubmit={(e) => void save(e)} noValidate className="form-grid" aria-label={t("cashv.form_section")} ref={formRef}>
         {/* the identity of the voucher stays visible whichever tab is open */}
         <div className="fields">
           <Field id="cv-kind" label={t("cashv.kind_field")}>
@@ -379,6 +396,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
           {branchId && <p className="hint" data-testid="cv-branch">{t("cashv.branch")}: <bdi>{labels.branch(branchId)}</bdi>{current && <> · {t("cashv.currency")}: <bdi dir="ltr">{current.currency}</bdi></>}</p>}
           {current && <p data-testid="cv-status">{t("cashd.status")}: <StatusChip status={current.status} /></p>}
         </div>
+        <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} />
         <Tabs label={t("cashv.tabs_label")} tabs={tabs} value={tab} onChange={setTab} testId="cv-tabs" />
         <p className="hint">{t("cashd.no_posting")}</p>
         <div className="actions">

@@ -243,7 +243,7 @@ describe("commercial document life cycle", () => {
     await userEvent.clear(screen.getByLabelText("الكمية"));
     await userEvent.type(screen.getByLabelText("الكمية"), "1,500");
     await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
-    expect(await screen.findByText(/كمية غير صالحة/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("الكمية")).toHaveAccessibleDescription(/كمية غير صالحة/));   // the message is also listed in the error summary (R4-3), so it is asserted on the field itself
     expect(update).not.toHaveBeenCalled();
     await userEvent.clear(screen.getByLabelText("الكمية"));
     await userEvent.type(screen.getByLabelText("الكمية"), "١٫٥");

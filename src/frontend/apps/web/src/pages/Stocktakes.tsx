@@ -4,6 +4,8 @@ import { parseDecimalInput } from "../numberInput";
 import { Tabs, useI18n, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
+import { ErrorSummary } from "../ErrorSummary";
+import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { Banner, Card, ConfirmDialog, ErrorState, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
@@ -154,7 +156,21 @@ const lineOf = (l: Stocktake["lines"][number], known: Map<string, StockItemRef>)
   item: { id: l.itemId, code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn, units: l.units?.length ? l.units : known.get(l.itemId)?.units ?? [{ id: l.unitId, code: l.unitCode, nameAr: null, nameEn: null, decimals: 10, factor: l.factor, isBase: l.factor === 1 }] },
 });
 const formOf = (d: Stocktake, known: Map<string, StockItemRef>): Form => ({ countDate: d.countDate, reference: d.reference ?? "", notes: d.notes ?? "", lines: d.lines.map((l) => lineOf(l, known)) });
-const TAB_OF = (field: string): "details" | "lines" => (field.startsWith("lines") || field === "itemIds" ? "lines" : "details");
+type StkTab = "details" | "lines";
+/** Field key to tab/control/label for the shared error summary (R4-3). A line's item error is shown on its counted-quantity control. */
+const stkRules = (t: (k: string, p?: Record<string, string | number>) => string) => createErrorRules<StkTab>({
+  tabOrder: ["details", "lines"], fallbackTab: "details", lineTab: "lines",
+  fields: {
+    warehouseId: { tab: "details", id: "stk-wh", label: t("stk.warehouse") }, countDate: { tab: "details", id: "stk-date", label: t("stk.count_date") },
+    reference: { tab: "details", id: "stk-ref", label: t("stk.reference") }, notes: { tab: "details", id: "stk-notes", label: t("stk.notes") },
+    lines: { tab: "lines", id: null, label: t("stk.tab.lines") }, itemIds: { tab: "lines", id: null, label: t("stk.tab.lines") },
+  },
+  lineColumns: {
+    itemId: { id: (i) => `stk-qty-${i}`, label: t("stk.counted") }, unitId: { id: (i) => `stk-unit-${i}`, label: t("stk.unit") },
+    countedQuantity: { id: (i) => `stk-qty-${i}`, label: t("stk.counted") }, reason: { id: (i) => `stk-reason-${i}`, label: t("stk.reason") },
+  },
+  lineLabel: (n) => t("form.error_summary.line", { n }),
+});
 
 function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch }: {
   editor: Editor; caps: StocktakeCapabilities; warehouses: StockWarehouseRef[]; onClose: () => void; onChanged: (m: string) => void; onSwitch: (id: string) => void;
@@ -203,7 +219,8 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
     form.lines.forEach((l, i) => { if (l.counted.trim() && Number.isNaN(parseCount(l.counted))) v[`lines[${i}].countedQuantity`] = fieldText(t, "invalid_quantity"); });
     return v;
   }
-  const invalidTabs = (e: Record<string, string>) => new Set(Object.keys(e).map(TAB_OF));
+  const rules = stkRules(t);
+  const formRef = useRef<HTMLFormElement>(null);
   const toInput = (): StocktakeInput => ({
     warehouseId, countDate: form.countDate, reference: blankToNull(form.reference), notes: blankToNull(form.notes),
     lines: form.lines.map((l) => ({ itemId: l.item.id, unitId: l.unitId, countedQuantity: l.counted.trim() ? parseCount(l.counted) : null, reason: blankToNull(l.reason) })),
@@ -216,7 +233,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
       const out: Record<string, string> = {};
       for (const f of err.details.fields ?? []) out[f.field] = fieldText(t, f.code);
       setErrors(out); setError(t("form.fix_errors"));
-      const first = (["details", "lines"] as const).find((id) => invalidTabs(out).has(id));
+      const first = firstErrorTab(out, rules);
       if (first) setTab(first);
       return;
     }
@@ -228,7 +245,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
     if (!canEdit) return;
     const v = validate();
     setErrors(v);
-    if (Object.keys(v).length > 0) { setError(t("form.fix_errors")); const first = (["details", "lines"] as const).find((id) => invalidTabs(v).has(id)); if (first) setTab(first); return; }
+    if (Object.keys(v).length > 0) { setError(t("form.fix_errors")); const first = firstErrorTab(v, rules); if (first) setTab(first); return; }
     setBusy(true); setError(null); setConflict(false);
     try {
       if (editor.mode === "new") { const d = await auth.api.createStocktake(toInput()); onChanged(t("stk.created")); setBase(snap(form)); onSwitch(d.id); }
@@ -243,7 +260,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   }
 
   if (loading) return <Loading />;
-  const invalid = invalidTabs(errors);
+  const invalid = errorTabs(errors, rules);
   const rev = doc?.revision ?? 0;
   const tabs: TabItem[] = [
     {
@@ -352,7 +369,8 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
       {doc?.stale && status <= 3 && <Banner kind="warning" testId="stk-stale">{t("stk.stale")}</Banner>}
       {conflict && <Banner kind="error" testId="form-conflict">{t("stk.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
-      <form onSubmit={save} noValidate>
+      <form onSubmit={save} noValidate ref={formRef}>
+        <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} />
         <Tabs label={t("stk.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stk-tabs" />
         <div className="actions" data-testid="stk-actions">
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>
