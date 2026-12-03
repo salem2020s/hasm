@@ -50,4 +50,11 @@ describe("tour card placement (F-109)", () => {
     const p = placeCard(box(100, 20, 300, 40), card, { width: 360, height: 640 }, false);
     expect(p.left).toBeGreaterThanOrEqual(16); expect(p.left + 328).toBeLessThanOrEqual(360 - 16);
   });
+  it("keeps the card fully visible when the target is scrolled above or below the viewport", () => {
+    for (const top of [2000, -900]) for (const rtl of [false, true]) {
+      const p = placeCard(box(top, 300, 200, 40), card, vp, rtl);
+      expect(p.top).toBeGreaterThanOrEqual(16); expect(p.top + card.height).toBeLessThanOrEqual(768 - 16);
+      expect(p.left).toBeGreaterThanOrEqual(16); expect(p.left + card.width).toBeLessThanOrEqual(1366 - 16);
+    }
+  });
 });

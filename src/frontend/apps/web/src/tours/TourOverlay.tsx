@@ -69,7 +69,7 @@ export default function TourOverlay({ tour, onEnd }: { tour: Tour; onEnd: (dismi
   // F-109: anchor the card to its target without covering it; with no target the CSS default applies (fixed, bottom end). Position only: focus behaviour is unchanged.
   useLayoutEffect(() => {
     const el = box.current;
-    if (!rect || !el) { setPos(null); return; }
+    if (!rect || !el || window.innerWidth <= 768) { setPos(null); return; }   // narrow screens (48rem) keep the full-width bottom card of the stylesheet
     const width = Math.min(384, window.innerWidth - 32);
     const prev = el.style.width; el.style.width = `${width}px`;
     const height = el.offsetHeight; el.style.width = prev;

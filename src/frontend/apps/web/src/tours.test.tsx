@@ -186,7 +186,9 @@ describe("walkthrough engine (W4-S1)", () => {
   });
 
   it("anchors the card to its target and does not cover it, keeping focus on the card (F-109)", async () => {
+    const oldW = window.innerWidth, oldH = window.innerHeight;
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1366 }); Object.defineProperty(window, "innerHeight", { configurable: true, value: 768 });
+    try {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       const r = this.getAttribute("data-tour") === "lines" ? { top: 100, left: 200, width: 700, height: 300 } : { top: 0, left: 0, width: 0, height: 0 };
       return { ...r, x: r.left, y: r.top, right: r.left + r.width, bottom: r.top + r.height, toJSON: () => ({}) } as DOMRect;
@@ -200,6 +202,19 @@ describe("walkthrough engine (W4-S1)", () => {
     const apart = top >= 100 + 300 + 4 || top + 180 <= 100 - 4 || left >= 200 + 700 + 4 || left + w <= 200 - 4;
     expect(apart).toBe(true);
     expect(pop).toHaveFocus();
+    } finally { Object.defineProperty(window, "innerWidth", { configurable: true, value: oldW }); Object.defineProperty(window, "innerHeight", { configurable: true, value: oldH }); }
+  });
+
+  it("narrow viewports (48rem or less) keep the stylesheet's full-width bottom card: no inline position (F-109)", async () => {
+    const oldW = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 600 });
+    try {
+      mount();
+      const pop = await open();
+      await userEvent.click(screen.getByRole("button", { name: "Next" }));
+      expect(pop).toHaveAttribute("data-anchored", "false");
+      expect(pop.getAttribute("style")).toBeNull();
+    } finally { Object.defineProperty(window, "innerWidth", { configurable: true, value: oldW }); }
   });
 
   it("keeps the current step when the language is switched and shows it in the new language", async () => {
