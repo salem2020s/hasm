@@ -93,14 +93,7 @@ public sealed class CommercialRevenueAccountingEffect : ICommercialAccountingEff
     /// The type paired with this one for the judge (the invoice type of a delivery, the delivery type of an invoice), from the registry's INVOICES link pairs whose other end declares the matching EXECUTING role (an order, role 0, is never the pair); null unless exactly one candidate
     /// exists (nothing is guessed: no pair means the judge reports the missing configuration as Pending). A direct-mode judgment ignores it.
     /// </summary>
-    private string? PairedType(CarrierDocumentRole role)
-    {
-        const short Invoices = (short)CommercialLinkKind.Invoices;
-        var wanted = role == CarrierDocumentRole.Invoice ? PhysicalRole.ExecutesAlways : PhysicalRole.ExecutesInDirectMode;
-        var candidates = types.LinkPairs.Where(p => p.Kind == Invoices && (role == CarrierDocumentRole.Invoice ? p.Target == DocType : p.Source == DocType))
-            .Select(p => role == CarrierDocumentRole.Invoice ? p.Source : p.Target).Where(t => t != DocType && types.RoleOf(t) == wanted).Distinct(StringComparer.Ordinal).Take(2).ToList();
-        return candidates.Count == 1 ? candidates[0] : null;
-    }
+    private string? PairedType(CarrierDocumentRole role) => CommercialAccountingPending.PairedTypeOf(types, DocType, role);
 
     private static async Task<Guid?> FindJournalAsync(CompanyAuditedWork work, string key, CancellationToken ct)
     {
