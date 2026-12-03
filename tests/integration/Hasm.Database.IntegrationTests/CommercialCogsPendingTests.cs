@@ -80,7 +80,7 @@ public class CommercialCogsPendingTests : IssueLineRecordTestBase
         Assert.Equal(["accounting_cogs_inconsistent=1"], await Nonzero());
         await Post(issue);                                                                      // the issue journal posts: the invariant holds, nothing pending
         Assert.Empty(await Nonzero());
-        await Raw(JE.Table, $"{JE.Status} = 5", $"{JE.Id} = '{cogs}'");                         // a Cancelled reclass reports failed (OQ-7 applies), restored afterwards
+        await Raw(JE.Table, $"{JE.Status} = 5", $"{JE.Id} = '{cogs}'");                         // a Reversed reclass (status 5; Cancelled is 6, same result) reports failed (OQ-7 applies), restored afterwards
         try { Assert.Equal(["accounting_effect_failed=1"], await Nonzero()); }
         finally { await Raw(JE.Table, $"{JE.Status} = 4", $"{JE.Id} = '{cogs}'"); }
         Assert.Empty(await Nonzero());

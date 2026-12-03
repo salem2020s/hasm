@@ -28,3 +28,14 @@
 * **NOT VERIFIED:** the FULL PostgreSQL project (only the 44-test subset above was run here; the author reports 2398/2398 and registry 2342/2342); hosted GitHub Actions on 5bcea44b (no check runs found at review time); exact-head gates after the required merge of `main` (the PR is currently `mergeable: false`, `dirty`); no human sign-off is claimed.
 * **Notes:** before merging, `main` must be merged into the branch (conflict), which changes the SHA: every exact-head gate is then repeated, and the delta must be confirmed to bring only main's changes.
 * **Verdict:** approve
+
+## Author response
+
+Verdict approve, no Critical/High/Medium. Lows after merging `origin/main` (head 5bcea44b plus main; new head recorded in the PR):
+* L1 fixed: SQL comment in `CommercialAccountingPending.cs` now names `accounting_cogs_inconsistent` (comment only, no behaviour change).
+* L2 fixed: test comment now says Reversed (status 5; Cancelled is 6, same result).
+* L3 fixed: RESTART-HANDOFF paragraph no longer contradicts itself (review done; exact-head CI pending).
+* L4 not fixed, recorded as follow-up in D-383 (independent tests for the three uncovered cases need new fixtures and belong with the S4d3-5h writer tests); the registry stays 2342 (main 2338 + 4), nothing lowered.
+* L5 fixed: D-383 states that `accounting_cogs_inconsistent` takes priority over the revenue stage.
+* L6 fixed: D-383 states the flag-off case is informational and produces nothing in this slice, and records the deferrals.
+Merge of main: conflict only in `docs/DECISIONS.md` (kept D-383, D-384, D-385); no other conflicts.

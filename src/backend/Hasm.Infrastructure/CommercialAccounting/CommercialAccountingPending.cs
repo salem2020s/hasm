@@ -89,7 +89,7 @@ FROM (
     EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = y.sk AND j.{JE.Status} IN (5, 6)) AS dead
   FROM (
     -- S4d3-4: the COGS reclass (key :cogs) is a SECOND required event of a document that carries its own revenue (ev = 1) and has an issued line RECORDED reclass_required (the recorded choice, never the current mapping); lines with no row or reclass_required false
-    -- (issue_on_company_k) require none. The stage key sk is the revenue key until the revenue is Posted and then the cogs key, so the one reason per document is that of the first unfinished event. bad = accounting_effect_inconsistent (plan M-2): only reclass-required rows are judged.
+    -- (issue_on_company_k) require none. The stage key sk is the revenue key until the revenue is Posted and then the cogs key, so the one reason per document is that of the first unfinished event. bad = accounting_cogs_inconsistent (plan M-2; D-383): only reclass-required rows are judged.
     SELECT m.id, m.dt, m.ev, m.pstate, m.cr,
       CASE WHEN m.cr AND EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = m.ek AND j.{JE.Status} = 4) THEN m.ck ELSE m.ek END AS sk,
       (m.cr AND (

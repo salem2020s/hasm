@@ -749,6 +749,10 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .data-table tbody tr:hover .sd-pin-actions, .data-table tbody tr:hover .sd-pin-status { background: var(--color-surface); }
 .sd-warehouse { min-inline-size: 7rem; }
 
+/* Sealed commercial totals (R4-2): the server-sealed net, tax and gross shown above the tabs, so they stay visible from Lines and every other tab; same metric bar as the journal (tokens only). */
+.sealed-summary { justify-content: flex-start; align-items: center; margin-block: var(--space-1); padding-block: var(--space-1); column-gap: var(--space-4); row-gap: 0; }
+.sealed-summary .hint { margin: 0; }
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 
