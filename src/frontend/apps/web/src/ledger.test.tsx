@@ -308,7 +308,7 @@ const jcan = (over: Partial<JournalListResponse["can"]> = {}): JournalListRespon
 describe("journal screen", () => {
   const render = (current: JournalEntry | null, can = jcan(), extra: Record<string, unknown> = {}, list: JournalHeader[] | null = null) => {
     const client = signedIn({
-      listJournal: vi.fn().mockResolvedValue({ entries: list ?? (current ? [current.entry] : []), can } satisfies JournalListResponse),
+      listJournal: vi.fn().mockResolvedValue({ entries: list ?? (current ? [current.entry] : []), total: (list ?? (current ? [current.entry] : [])).length, can } satisfies JournalListResponse),
       getJournalEntry: vi.fn().mockResolvedValue(current),
       listAccounts: vi.fn().mockResolvedValue({ accounts, settings: null, templates: [], usageChecksImplemented: true, can: {} }),
       getCurrencies: vi.fn().mockResolvedValue({ currencies: [{ code: "JOD", nameEn: "Dinar", minorUnits: 3, isBase: true, enabled: true, revision: 1 }, { code: "USD", nameEn: "Dollar", minorUnits: 2, isBase: false, enabled: true, revision: 1 }], baseCurrency: "JOD", baseCurrencySelected: true, baseCurrencyLock: { locked: false, checksImplemented: true, unimplementedDomains: [] } }),

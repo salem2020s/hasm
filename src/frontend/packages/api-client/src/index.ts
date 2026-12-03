@@ -1642,7 +1642,7 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     deactivateApprovalPolicy: (id: string, revision: number) => request<ApprovalPolicy>("POST", `/api/v1/company/approval-policies/${enc(id)}/deactivate`, { ifMatch: revision }),
     activateApprovalPolicy: (id: string, revision: number) => request<ApprovalPolicy>("POST", `/api/v1/company/approval-policies/${enc(id)}/activate`, { ifMatch: revision }),
     // Journal (Phase 3.2B). Every workflow step sends the entry revision as If-Match; posting, approval and period rules are enforced by the server and PostgreSQL.
-    listJournal: (q: { status?: JournalStatus; from?: string; to?: string; branchId?: string; text?: string; offset?: number } = {}) => {
+    listJournal: (q: { status?: JournalStatus; from?: string; to?: string; branchId?: string; text?: string; offset?: number; limit?: number } = {}) => {
       const p = new URLSearchParams();
       if (q.status) p.set("status", q.status);
       if (q.from) p.set("from", q.from);
@@ -1650,6 +1650,7 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       if (q.branchId) p.set("branchId", q.branchId);
       if (q.text) p.set("q", q.text);
       if (q.offset) p.set("offset", String(q.offset));
+      if (q.limit) p.set("limit", String(q.limit));
       const s = p.toString();
       return get<JournalListResponse>(`/api/v1/company/journal${s ? `?${s}` : ""}`);
     },

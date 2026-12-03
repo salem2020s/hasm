@@ -89,7 +89,7 @@ const JOURNAL_PERMS = [...ALL_PERMISSIONS, "company.journal.view", "company.jour
 
 const journalClient = (current: JournalEntry | null, can = jcan(), perms = JOURNAL_PERMS) => {
   const client = signedIn({
-    listJournal: vi.fn().mockResolvedValue({ entries: current ? [current.entry] : [], can } satisfies JournalListResponse),
+    listJournal: vi.fn().mockResolvedValue({ entries: current ? [current.entry] : [], total: (current ? [current.entry] : []).length, can } satisfies JournalListResponse),
     getJournalEntry: vi.fn().mockResolvedValue(current),
     listAccounts: vi.fn().mockResolvedValue({ accounts, settings: null, templates: [], usageChecksImplemented: true, can: {} }),
     getCurrencies: vi.fn().mockResolvedValue({ currencies: [{ code: "JOD", nameEn: "Dinar", minorUnits: 3, isBase: true, enabled: true, revision: 1 }], baseCurrency: "JOD", baseCurrencySelected: true, baseCurrencyLock: { locked: false, checksImplemented: true, unimplementedDomains: [] } }),
