@@ -21,3 +21,16 @@ export function createDomHighlighter(root: ParentNode = document): (id: string |
     if (el) { el.setAttribute(ASSIST_TARGET_ATTRIBUTE, ""); current = el; }
   };
 }
+
+/**
+ * "Locate" (explicit user action only): moves keyboard focus to the first focusable control inside the registered target and scrolls it into view. It reads nothing, types nothing and never activates the
+ * control; focus is the only thing that changes, and only when the user pressed Locate. Returns false when the target is absent.
+ */
+export function focusTarget(id: string, root: ParentNode = document): boolean {
+  const el = find(root, id);
+  if (!el) return false;
+  const control = el.matches("input, select, textarea, button") ? el : el.querySelector("input, select, textarea, button");
+  const to = (control ?? el) as HTMLElement;
+  try { to.focus({ preventScroll: false }); to.scrollIntoView?.({ block: "nearest" }); } catch { /* visual aid only */ }
+  return true;
+}

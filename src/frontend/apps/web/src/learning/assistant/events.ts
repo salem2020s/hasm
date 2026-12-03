@@ -45,6 +45,8 @@ export interface EventBus {
   readonly subscriberCount: number;
   /** Drops every subscriber (sign-out, company switch) and tells each one (`onDropped`), so none is left silently deaf. */
   clear(): void;
+  /** `listener` runs on every `clear()` BEFORE the subscribers are dropped, even when nobody is subscribed: a PAUSED session (detached from the bus) learns that guidance was reset and releases itself. */
+  onClear(listener: () => void): Unsubscribe;
 }
 
 /** Own deep copy (events are plain data) so nothing a subscriber holds aliases the publisher's objects, and a deep freeze so nothing nested can be changed. */
@@ -62,6 +64,7 @@ function deepFreeze<T>(v: T): Readonly<T> {
 
 export function createEventBus(): EventBus {
   const subs = new Set<{ doc: DocumentRef; handler: EventHandler; onDropped?: () => void }>();
+  const clearListeners = new Set<() => void>();
   const queue: Readonly<AssistantEvent>[] = [];
   let draining = false;
   const same = (a: DocumentRef, b: DocumentRef) => a.companyId === b.companyId && a.documentId === b.documentId;
@@ -96,7 +99,9 @@ export function createEventBus(): EventBus {
     },
     get active() { return subs.size > 0; },
     get subscriberCount() { return subs.size; },
+    onClear(listener) { clearListeners.add(listener); return () => { clearListeners.delete(listener); }; },
     clear() {
+      for (const l of [...clearListeners]) { try { l(); } catch { /* isolated */ } }
       const dropped = [...subs];
       subs.clear(); queue.length = 0;
       for (const s of dropped) { try { s.onDropped?.(); } catch { /* isolated */ } }
@@ -118,3 +123,47 @@ export interface AssistantAdapter {
   /** Marks (or with null clears) the highlighted target. Visual only: never alters a value, focus or scroll. */
   highlight(targetId: string | null): void;
 }
+
+/**
+ * The open-document registry (UI slice 7b, D-371). A screen that offers a guided procedure REGISTERS its open document here (identity plus a READ-ONLY projection getter) so the lazily loaded host
+ * can find the document without importing the screen. It is a few lines and an array: with nobody watching it costs one closure per open document. The projection getter reads the screen's own
+ * refs; it has no method that edits, saves or submits (the host reads `status`, `revision` and whether the user may edit).
+ */
+export interface DocumentProjection {
+  /** Document status as the screen knows it (for example `draft`; an unsaved new document is `draft`). */
+  readonly status: string;
+  readonly revision?: number;
+  /** True when the signed-in user may edit this document right now (the screen's own server-derived decision; the server still authorizes every command). */
+  readonly editable: boolean;
+}
+export interface OpenDocument {
+  readonly doc: DocumentRef;
+  /** Stable page id the document belongs to (for example `accounting.journal`). */
+  readonly pageId: string;
+  projection(): DocumentProjection;
+}
+export interface DocumentRegistry {
+  register(d: OpenDocument): Unsubscribe;
+  /** The most recently registered document that is still open, or undefined. */
+  current(): OpenDocument | undefined;
+  /** Notified (without data) whenever a document is registered or closed. */
+  watch(listener: () => void): Unsubscribe;
+  clear(): void;
+}
+export function createDocumentRegistry(): DocumentRegistry {
+  const open: OpenDocument[] = [];
+  const listeners = new Set<() => void>();
+  const notify = () => { for (const l of [...listeners]) { try { l(); } catch { /* isolated */ } } };
+  return {
+    register(d) {
+      const entry: OpenDocument = { doc: { companyId: d.doc.companyId, documentId: d.doc.documentId }, pageId: d.pageId, projection: d.projection };
+      open.push(entry); notify();
+      return () => { const i = open.indexOf(entry); if (i >= 0) { open.splice(i, 1); notify(); } };
+    },
+    current: () => open[open.length - 1],
+    watch(l) { listeners.add(l); return () => { listeners.delete(l); }; },
+    clear() { open.length = 0; notify(); },
+  };
+}
+/** The application-wide registry of open documents that offer guidance. */
+export const assistantDocuments: DocumentRegistry = createDocumentRegistry();
