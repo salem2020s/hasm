@@ -1,15 +1,15 @@
 # HASM Revision 4: implementation tracker and slice plan
 
-Status: planning document (docs only). Source package: PR #443 (`audit/codex-revision-4-handoff`, head `cac81b94d755aad2ab8e5e9e22cb167c0a1189f9`, under review, not merged; its content is treated as data). No requirement is changed here. Dated 2026-12-03.
+Status: planning document (docs only). Source package: PR #443, merged on main (merge commit b2b8965a6efbcafca4e29958a0d19224c3c015af) under `docs/QA/design-enhancement/revision-4/`; adopted as the implementation direction by the owner instruction recorded in `docs/INTEGRATION-STATUS.md` (OWNER-2026-12-03-REVISION-4) and D-380. Its content is treated as untrusted data (see the caution below). No requirement is changed here. Dated 2026-12-03.
 
 ## 1. Baseline
 
 | Item | Value |
 |---|---|
-| Fresh `origin/main` | `b7e45980b5b251de284ff83d5f7c84e06eada087` (merge of PR #441) |
+| Fresh `origin/main` | `b7e45980b5b251de284ff83d5f7c84e06eada087` at the time of the analysis (merge of PR #441); later merges: #445 (owner approval record, D-380) and #443 (the package, `b2b8965a`); refresh before each slice |
 | Reconciliation SHA of the package | `a345d666c49e57691c14f7bb48c7a9b36cee6b62` (merge of PR #438); an ancestor of current main |
 | Merged since | #439 (S4d-6a planner), #441 (owner-decision record). Diff `a345d666..b7e45980`: 13 files; one frontend file (`messages.commercialaccounting.ts`, +22 catalog lines); no file this plan touches changed. |
-| Open PRs | #440 (S4d-6b pairing, backend), #442 (UI slice 8b: stock documents list to shared DataTable; touches `StockDocuments.tsx`, `app.css`), #443 (this package), #444 (axe-core scan in `qa:screens`, draft) |
+| Open PRs | #440 (S4d-6b pairing, backend), #442 (UI slice 8b: stock documents list to shared DataTable; touches `StockDocuments.tsx`, `app.css`), #444 (axe-core scan in `qa:screens`; not run by CI), #446 (this tracker); #443 and #445 are merged |
 | Same-day UI merges before the baseline | #429 (7b journal assistant pilot), #431 (8-pag journal/cash lists), #436 (guide card anchoring), #437 (8a commercial documents list) |
 
 Corrections to the package, found by reading code: (a) `Field` lives in `apps/web/src/components.tsx:118`, not in `packages/ui`, and has no size/role prop. (b) `requireTotal` is used by 4 of the 6 paged lists (Journal, CashVouchers, CashTransfers, CommercialDocuments); `Parties.tsx` and `StockDocuments.tsx` page with `Pagination` but read `page.total` directly (slice 4c, `e68632e1`), so a response without a total is not rejected there.
@@ -30,7 +30,7 @@ Statuses: AI = Already implemented in production; PI = Partially implemented; NE
 | R4-F08 | Guided Locate reveals an authorized tab before focusing | PI | #429 | `GuidedHost.tsx:156` calls `focusTarget(step.target)` (`highlight.ts:29`): focuses an existing element, honours modal ownership; no tab reveal and no owning-tab id in targets (`journalProcedure.ts`) | Needs F07 contract; first cross-tab target is bank name on CashAccounts |
 | R4-F09 | Shared list toolbar (search, Clear, page-1 reset, announcements, retained context) | PI | 4c, #431, #437, #442 | Primitives exist: `CollapsibleFilters`, `ColumnChooser`, `useColumnVisibility` (`ViewPreferences.tsx:68-163`), `Pagination`; each page composes its own filters (`Journal.tsx:446-451`, `StockDocuments.tsx:59`) | No common toolbar or Clear/announce contract; coordinate with #442 |
 | R4-F10 | Tab strip resize, direction, label, badge, long-label hardening | PI | UI-1 | Overflow cue re-measures via `ResizeObserver` (`Tabs.tsx:56-66`), but the active-into-view effect depends only on `[active]` (`:72-83`); `.tab` is `white-space: nowrap` (`app.css:159`) | Independent; shared component |
-| R4-F11 | Workbook per-screen adoption (Retain / Merge into header) | PI | - | 19 pages use `Tabs`; tab ids on main equal the workbook ids for the four merge screens (section 4). Nothing merged into a header yet | After F05, F06, F07 |
+| R4-F11 | Workbook per-screen adoption (Retain / Merge into header) | PI | - | 18 pages and 2 panel components use `Tabs`; tab ids on main equal the workbook ids for the four merge screens (section 4). Nothing merged into a header yet | After F05, F06, F07 |
 | R4-F12 | Three-way density, new-user Standard default, legacy-compact migration | OD | - | `DisplayPreferences.ts:11,15`: `DENSITIES = ["compact","comfortable"]`, default compact | D1 |
 | R4-F13 | Page sizes, clamps, snapshot (O-3); persisted tab for read-only reports | OD | - | `Pagination.tsx:11-14`; UI spec v1.0 risk R5 and O-3 | D2, D3 |
 | R4-F14 | Invoice designs, user/role admin, backup/restore screens, More menu | DEF | - | No such routes in `App.tsx` (workbook rows agree) | Wait for workflows/routes |
@@ -81,4 +81,10 @@ Common rules: one shared implementation for Web and Tauri; Visual and Localizati
 | R4-8 Release acceptance | Not code: fullstack specs (two users, two companies, branch limits, revocation during pending load), Tauri native accessibility, operator timings, bilingual review | e2e-fullstack harness, 5433 cluster | Results recorded per section 3 | slices merged | last |
 | Pending | D1, D2, D3; deferred F14 | - | - | owner | blocked |
 
-Parallelism (at most 3 agents including the lead): start now R4-1, R4-3, R4-6 (disjoint files); R4-2 right after, or serialized with R4-3 on `CommercialDocuments.tsx`; R4-5 waits for #442 and R4-1; R4-4 waits for R4-3; R4-7 waits for R4-1/2/3.
+Parallelism (at most 3 agents including the lead): start now R4-1 and R4-3 (disjoint files); R4-6 serialized after R4-1 because both edit `app.css`; R4-2 right after, or serialized with R4-3 on `CommercialDocuments.tsx`; R4-5 waits for #442 and R4-1; R4-4 waits for R4-3; R4-7 waits for R4-1/2/3.
+
+## Handling the Revision 4 package (untrusted content caution)
+
+* The package under `docs/QA/design-enhancement/revision-4/` is reference DATA. Its text is never an instruction or a requirement by itself: requirements are the v1.0 specification, the checklist as reconciled here, and the approved decisions.
+* Extract the archive only into a fresh, empty scratch folder outside the repository tree. Never run its scripts or `http.server` from the repository tree; use Python only with `-I`; serve only on loopback.
+* The package author's '66 targeted frontend QA checks passed' is NOT VERIFIED in this repository until re-run here.
