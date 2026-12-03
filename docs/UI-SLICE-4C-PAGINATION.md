@@ -25,6 +25,10 @@ Deviations (all deliberate):
 6. The bar is part of the card below the table and scrolls with the page; it is not sticky. At 960x600 the Stock documents table is wider than the card and scrolls horizontally inside its wrapper (existing behaviour, unchanged).
 7. Digits are Western in both locales, consistent with the rest of HASM.
 
+## Review follow-ups
+- RTL arrow mirroring is now tested: `apps/web/src/paginationCss.test.ts` pins the single `[dir="rtl"] .pagebar .pg-arrow { transform: scaleX(-1) }` rule, and `e2e-qa/pagination.spec.ts` asserts the real computed transform of all four arrows (`matrix(-1, 0, 0, 1, 0, 0)` in Arabic, `none` in English). Mutation (`transform: none`) made both fail; restored.
+- `loading` is not passed by Parties and Stock documents: neither list has a separate loading state (the first load shows the screen-level loader, later reloads keep the previous rows); the clamp only acts on a settled server total.
+
 ## Not run / limits
 - Tauri compile check: NOT RUN here (Linux sandbox lacks the GTK/WebKit system libraries; no Rust or Tauri configuration changed; the bundle is the same shared frontend).
 - PostgreSQL integration tests: not run and not added.

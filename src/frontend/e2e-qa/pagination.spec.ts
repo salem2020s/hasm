@@ -57,6 +57,11 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
         const bar = page.getByRole("navigation", { name: t("pg.label") });
         await expect(bar.getByRole("status")).toContainText(`1–50 ${locale === "ar" ? "من" : "of"} ${TOTAL}`);
         await expect(bar.getByTestId("paging-progress")).toHaveText(t("pg.page_of").replace("{page}", "1").replace("{pages}", "3"));
+        // Direction-aware arrows: mirrored (scaleX(-1), matrix a = -1) in Arabic RTL, untouched in English LTR, for every arrow.
+        for (const label of [t("pg.previous"), t("pg.next"), t("pg.first"), t("pg.last")]) {
+          const tr = await bar.getByRole("button", { name: label }).locator("svg.pg-arrow").evaluate((el) => getComputedStyle(el).transform);
+          expect(tr, `${label} arrow transform in ${locale}`).toBe(locale === "ar" ? "matrix(-1, 0, 0, 1, 0, 0)" : "none");
+        }
         await shot(`pagination-${name}`, "first-page", { evidence: [bar] });
         await bar.getByRole("button", { name: t("pg.next") }).click();
         await expect(bar.getByRole("status")).toContainText(`51–100 ${locale === "ar" ? "من" : "of"} ${TOTAL}`);
