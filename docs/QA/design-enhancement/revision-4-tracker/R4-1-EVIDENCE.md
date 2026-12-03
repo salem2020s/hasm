@@ -1,6 +1,6 @@
 # R4-1 evidence: field size roles and journal header pilot
 
-Branch `feature/r4-1-field-size-roles` (not merged; no PR yet). Decision D-381. Measured with Playwright (Chrome, `qa:screens` setup, mock API with synthetic data, fixed clock, device pixel ratio 1, 16 px root) by `src/frontend/e2e-qa/fieldSizing.spec.ts`. BEFORE = `origin/main` at `b7e45980` (journal header was `repeat(auto-fit, minmax(11rem, 1fr))`, equal tracks); AFTER = this branch. Widths are the labelled wrappers (`.field`) in CSS px. "Rows visible" counts the two blank entry lines of a new entry that sit fully above the workspace footer. "Tools" = View menu: calculator docked, learning panel, or both.
+Branch `feature/r4-1-field-size-roles` (PR #447, not merged). Decision D-381. Measured with Playwright (Chrome, `qa:screens` setup, mock API with synthetic data, fixed clock, device pixel ratio 1, 16 px root) by `src/frontend/e2e-qa/fieldSizing.spec.ts`. BEFORE = `origin/main` at `b7e45980` (journal header was `repeat(auto-fit, minmax(11rem, 1fr))`, equal tracks); AFTER = this branch. Widths are the labelled wrappers (`.field`) in CSS px. "Rows visible" counts the two blank entry lines of a new entry that sit fully above the workspace footer. "Tools" = View menu: calculator docked, learning panel, or both.
 
 ## Measured geometry (before to after)
 
@@ -39,9 +39,14 @@ Reading the table:
 - With the learning panel open at 1366x768 the row is narrower: date 144, branch 192, description 374 (all inside the role bounds).
 - No horizontal page scroll in any of the 24 states (asserted).
 
+## Phone width (390x844)
+
+The journal row is 340 px wide (21 rem), below the 30 rem container threshold: every field fills its own line (non-Fluid fields `flex: 1 1 100%`, no max width), the same stacked full-width layout as on main. Measured, EN and AR: date, branch and description are each 340 px wide, aligned to the row edges, stacked in that order, no horizontal scroll (asserted by `fieldSizing.spec.ts`). Before this rule (review M1) the date sat alone at 144 px, the branch at 192 px and the description full width, which is ragged in RTL. Screenshots: `evidence/r4-1/phone-390x844-en-after.png`, `phone-390x844-ar-after.png` (both opened and inspected).
+
 ## Value and keyboard checks (all 6 locale/viewport combinations)
 
 - A 500-character description is inserted in 50-character steps: no wrapper width changes at any step (maximum delta 0 px), the full value is kept, and after removing one character (the existing `maxlength` 500 is unchanged and still applies) the value is edited at its end and at its start. Tab from the branch reaches the description.
+- The jsdom unit test cannot see layout; the e2e 500-character test above is the real no-width-change guarantee.
 - 18-integer/10-fraction stock quantity: covered by a component test in an M-role Field (`123456789012345678.1234567890`, typing appends, value never altered, no `maxlength`, no inline width). Stock screens themselves are not converted in this slice.
 
 ## Screenshots

@@ -40,13 +40,14 @@ describe("Field size roles (R4-1)", () => {
   });
   it("defines the role CSS before the media-query block, from tokens, with logical properties and no fixed width", () => {
     const raw = css.slice(css.indexOf("Field size roles (Revision 4"), css.indexOf("Mobile web slice 3"));
-    const block = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@container \(max-width: 48rem\)/, "");   // the one container threshold is a query condition, not a size
+    const block = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@container \(max-width: (48|30)rem\)/g, "");   // the one container threshold is a query condition, not a size
     expect(block.length).toBeGreaterThan(200);
     expect(block).toContain("--fs-pref: var(--field-m-pref)");   // M is the default of the role rule
     for (const r of ["xs", "s", "l", "xl", "fluid"]) expect(block).toContain(`[data-field-size="${r}"]`);
     expect(block).not.toMatch(/\b(width|min-width|max-width):/);
     expect(block).not.toMatch(/\d(px|rem)\b(?!\))/);   // every size comes from a token
     expect(block).not.toMatch(/@media/);
+    expect(raw).toMatch(/@container \(max-width: 30rem\) \{ \.field\[data-field-size\]:not\(\[data-field-size="fluid"\]\) \{ flex: 1 1 100%; max-inline-size: none; \} \}/);   // phone: stacked full width
   });
 });
 

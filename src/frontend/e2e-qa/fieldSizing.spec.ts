@@ -117,3 +117,30 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
     });
   });
 }
+
+// Phone width (review M1): every header field fills its own line, as before roles.
+for (const locale of LOCALES) {
+  const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
+  test.describe(`field sizing phone ${locale}`, () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+    test("date, branch and description stack at the full width of the row", async ({ page }) => {
+      const api = await enterJournal(page, locale, t);
+      await page.getByRole("button", { name: t("jrn.new") }).click();
+      await expect(page.getByTestId("jrn-lines")).toBeVisible();
+      await settle(page, api);
+      const g = await page.evaluate(() => {
+        const r = (id: string) => document.getElementById(id)!.closest(".field")!.getBoundingClientRect();
+        const row = document.getElementById("jrn-date")!.closest(".field-row")!.getBoundingClientRect();
+        const d = r("jrn-date"), b = r("jrn-branch"), c = r("jrn-desc");
+        return { row: { x: row.x, w: row.width }, d: { x: d.x, w: d.width, y: d.y }, b: { x: b.x, w: b.width, y: b.y }, c: { x: c.x, w: c.width, y: c.y }, scrollW: document.documentElement.scrollWidth };
+      });
+      mkdirSync(join(OUT, "r4-1"), { recursive: true });
+      writeFileSync(join(OUT, "r4-1", `phone-${locale}.json`), JSON.stringify(g));
+      await page.evaluate(() => { const a = document.activeElement; if (a instanceof HTMLElement && a !== document.body) a.blur(); });
+      await page.screenshot({ path: join(OUT, "r4-1", `phone-${locale}.png`), animations: "disabled", caret: "hide" });
+      for (const f of [g.d, g.b, g.c]) { expect(Math.abs(f.w - g.row.w), "full row width").toBeLessThanOrEqual(1); expect(Math.abs(f.x - g.row.x)).toBeLessThanOrEqual(1); }
+      expect(g.b.y).toBeGreaterThan(g.d.y); expect(g.c.y).toBeGreaterThan(g.b.y);
+      expect(g.scrollW).toBeLessThanOrEqual(390);
+    });
+  });
+}

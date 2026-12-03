@@ -708,11 +708,13 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .help-menu-none { display: block; padding: var(--space-2) var(--space-3); color: var(--color-text-muted); }
 
 /* ---- Field size roles (Revision 4, R4-1): the labelled wrapper carries the width, the control fills it, hint and error stay inside it. ----
-   A role resolves to min / preferred / max tokens (tokens.css). In a `.field-row` (wrapping flex row) the wrapper takes its preferred width, shrinks to its minimum,
-   then wraps onto a fresh row before narrowing further; Fluid takes the rest of the row. The row's own width decides (not the viewport), so side panels count. */
+   A role resolves to min / preferred / max tokens (tokens.css). In a `.field-row` (wrapping flex row) the wrapper takes its preferred width and a line breaks when the preferred widths no longer fit
+   (a wrapping flex row breaks at the flex-basis, which is why the container rules below exist); Fluid takes the rest of the row. The row's own width decides (not the viewport), so side panels count. */
 .field-row { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: var(--space-3); min-inline-size: 0; container-type: inline-size; }
 /* In a row narrower than 48rem (small window, side panels open) the fields wrap on their minimum instead of their preferred width, so a header that fitted one row before still does. */
 @container (max-width: 48rem) { .field[data-field-size]:not([data-field-size="fluid"]) { flex-basis: var(--fs-min); } }
+/* Phone width (row narrower than 30rem): every field fills its own line, the same stacked full-width layout as before roles (no ragged edges in RTL). Fluid already fills its line. */
+@container (max-width: 30rem) { .field[data-field-size]:not([data-field-size="fluid"]) { flex: 1 1 100%; max-inline-size: none; } }
 .field[data-field-size] { --fs-min: var(--field-m-min); --fs-pref: var(--field-m-pref); --fs-max: var(--field-m-max); flex: 0 1 var(--fs-pref); min-inline-size: min(100%, var(--fs-min)); max-inline-size: min(100%, var(--fs-max)); box-sizing: border-box; }
 .field[data-field-size="xs"] { --fs-min: var(--field-xs-min); --fs-pref: var(--field-xs-pref); --fs-max: var(--field-xs-max); }
 .field[data-field-size="s"] { --fs-min: var(--field-s-min); --fs-pref: var(--field-s-pref); --fs-max: var(--field-s-max); }
