@@ -137,6 +137,23 @@ public class IssueLineRecordGuardTests : IssueLineRecordSchemaBase
         Assert.Equal([20m, 10m], await SqlList<decimal>($"SELECT {IR.IssuedCost} FROM {IR.Table} ORDER BY {IR.PostingLineNo}"));
     }
 
+    /// <summary>The follow-up of the PR 426 review (L-1): the guard clauses that no test pinned (the append-only clause inside the inserting transaction, and the outbound-kind clause).</summary>
+    [PostgresFact]
+    public async Task A_row_cannot_be_changed_inside_its_own_transaction_and_a_row_on_a_non_outbound_event_is_refused()
+    {
+        await PrepareSchema();
+        var f = await Fix();
+        // the append-only clause (TG_OP): an UPDATE and a DELETE INSIDE the inserting transaction (the same-transaction rules alone would let them pass)
+        Assert.Equal(Guard, (await Try(f, e => [Rec(e, 1, f), Rec(e, 2, f), $"UPDATE {IR.Table} SET {IR.RecordedAtUtc} = now() WHERE {IR.EventId} = '{e}'"])).State);
+        Assert.Equal(Guard, (await Try(f, e => [Rec(e, 1, f), Rec(e, 2, f), $"DELETE FROM {IR.Table} WHERE {IR.EventId} = '{e}'"])).State);
+        // the outbound-kind clause: a row on an INBOUND (kind 2) event of the stock document, written in the same transaction as the event
+        var ev = Guid.NewGuid();
+        var inbound = await TxAt(System.Data.IsolationLevel.ReadCommitted, EventSql(ev, f.Doc.Id, 1, 2, f.Stock.DocumentId, 2), EventLineSql(ev, 1, f.Line1, "2"), EventLineSql(ev, 2, f.Line2, "1"), Rec(ev, 1, f), Rec(ev, 2, f));
+        Assert.Equal(Guard, inbound.State);
+        Assert.Contains("outbound event", inbound.Message);
+        Assert.Equal(0L, await Records());
+    }
+
     [PostgresFact]
     public async Task Recorded_rows_are_append_only_and_every_bypass_attempt_is_refused()
     {
@@ -273,14 +290,18 @@ public class IssueLineRecordMigrationDrillTests : IssueLineRecordSchemaBase
     private List<MigrationScript>? scripts;
     protected override IReadOnlyList<MigrationScript>? CompanyScripts => scripts ??= [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 50)];   // lazy (read during base construction); widened after the migration
     private static IReadOnlyList<MigrationScript> UpTo50 => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 50)];
+    private static IReadOnlyList<MigrationScript> UpTo51 => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 51)];   // the build of THIS slice: later migrations (0052) are applied by their own drill
 
     /// <summary>The runtime-access check of this build requires the table of the migration under test, so it exists as an EMPTY placeholder while the old data is written and is dropped again just before the migration (nothing writes to it).</summary>
     protected override async Task OnCompanyProvisioned(CompanyRecord company)
     {
         await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(company.PhysicalDatabaseName));
         await conn.OpenAsync();
-        await using var create = new NpgsqlCommand($"CREATE TABLE {IR.Table} (placeholder integer)", conn);
-        await create.ExecuteNonQueryAsync();
+        foreach (var table in new[] { IR.Table, CompanySchema.AccountingEventRecord.Table, CompanySchema.AccountingEventRecordLine.Table })   // the two tables of 0052 stay as empty placeholders (this drill migrates to 0051 only); only the 0051 table is dropped before the migration
+        {
+            await using var create = new NpgsqlCommand($"CREATE TABLE {table} (placeholder integer)", conn);
+            await create.ExecuteNonQueryAsync();
+        }
     }
 
     private async Task<string> Digest() => string.Join("|", await Task.WhenAll(new[] { PE.Table, PEL.Table, SP.Table, SPL.Table, JE.Table, JL.Table, SD.Table, CD.Table, A.Table }
@@ -305,7 +326,7 @@ public class IssueLineRecordMigrationDrillTests : IssueLineRecordSchemaBase
         var journalsBefore = await Sql<long>($"SELECT count(*) FROM {JE.Table}");
         Assert.Equal((null, ""), await Tx($"DROP TABLE {IR.Table}"));
 
-        var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Company.Id);
+        var outcome = Assert.Single(await new CompanyMigrator(Options, Registry, UpTo51).MigrateAsync(), o => o.CompanyId == Company.Id);
         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
         Assert.Equal([51], outcome.Applied);
         scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version == 51));                                                  // the SAME list the resolver holds
@@ -333,7 +354,7 @@ public class IssueLineRecordMigrationDrillTests : IssueLineRecordSchemaBase
         Assert.Equal(1L, await Records());
 
         // the rerun is a no-op with the same checksums
-        var second = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Company.Id);
+        var second = Assert.Single(await new CompanyMigrator(Options, Registry, UpTo51).MigrateAsync(), o => o.CompanyId == Company.Id);
         Assert.Equal(CompanyMigrationStatus.UpToDate, second.Status);
         Assert.Empty(second.Applied);
         Assert.Equal(checksums, await Sql<string>($"SELECT string_agg(checksum, ',' ORDER BY version) FROM {SystemSchema.MigrationJournalTable}"));
