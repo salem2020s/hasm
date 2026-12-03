@@ -1,5 +1,6 @@
 using System.Globalization;
 using Hasm.Infrastructure.Audit;
+using Hasm.Infrastructure.CommercialAccounting;
 using Hasm.Infrastructure.Costing;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Inventory;
@@ -42,14 +43,22 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
     private readonly ICommercialPhysicalEffectRegistry self;
 
     private readonly CommercialMode mode;
+    private readonly CommercialClearingOptions clearing;
+    private readonly IIssueClearingFactsProvider? clearingFacts;
 
-    public CommercialDirectOutboundEffect(string docType, CommercialStockAuthorityCheck authority, StockDocumentService stockDocuments, StockPostingService posting, IPostedBusinessTransactionCounter counter, TimeProvider clock)
-        : this(docType, authority, stockDocuments, posting, counter, clock, CommercialMode.Direct) { }
+    public CommercialDirectOutboundEffect(string docType, CommercialStockAuthorityCheck authority, StockDocumentService stockDocuments, StockPostingService posting, IPostedBusinessTransactionCounter counter, TimeProvider clock,
+        CommercialClearingOptions? clearing = null, IIssueClearingFactsProvider? clearingFacts = null)
+        : this(docType, authority, stockDocuments, posting, counter, clock, CommercialMode.Direct, clearing, clearingFacts) { }
 
-    /// <summary>The shared body (S3d): <paramref name="mode"/> is the mode of the documents this effect executes; Direct is S3c (an invoice), Separate is S3d (a delivery, see <see cref="CommercialSeparateOutboundEffect"/>).</summary>
-    protected CommercialDirectOutboundEffect(string docType, CommercialStockAuthorityCheck authority, StockDocumentService stockDocuments, StockPostingService posting, IPostedBusinessTransactionCounter counter, TimeProvider clock, CommercialMode mode)
+    /// <summary>The shared body (S3d): <paramref name="mode"/> is the mode of the documents this effect executes; Direct is S3c (an invoice), Separate is S3d (a delivery, see <see cref="CommercialSeparateOutboundEffect"/>).
+    /// S4d3-5e: <paramref name="clearing"/> defaults to the PRODUCTION options (flag off); a composition that turns the flag on MUST supply <paramref name="clearingFacts"/> (a flag-on effect without facts is refused at construction, fail closed).</summary>
+    protected CommercialDirectOutboundEffect(string docType, CommercialStockAuthorityCheck authority, StockDocumentService stockDocuments, StockPostingService posting, IPostedBusinessTransactionCounter counter, TimeProvider clock, CommercialMode mode,
+        CommercialClearingOptions? clearing = null, IIssueClearingFactsProvider? clearingFacts = null)
     {
         this.mode = mode;
+        this.clearing = clearing ?? CommercialClearingOptions.Production;
+        this.clearingFacts = clearingFacts;
+        if (this.clearing.ClearingEnabled && clearingFacts is null) throw new ArgumentException("A composition with the clearing enabled needs the clearing facts provider.", nameof(clearingFacts));
         ArgumentException.ThrowIfNullOrWhiteSpace(docType);
         DocType = docType;
         this.authority = authority ?? throw new ArgumentNullException(nameof(authority));
@@ -104,6 +113,9 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
             }
         }
         catch (InvalidOperationException e) when (e.Message is "inventory_accounting_not_configured" or "inventory_account_not_configured") { accounts.Clear(); }
+        // S4d3-5e (D-363: the override account joins the pre-lock set, so the posting's own account locks never run before the position locks): with the clearing ON the commercial counter KC of the current accounting version is locked with the others.
+        // With the flag off (production) nothing is added and the set is exactly what it was.
+        if (accounts.Count > 0 && clearing.ClearingEnabled && (await InventoryAccountingService.ReadAsync(work.Connection, work.Transaction, null, ct, withKc: true)).CommercialIssueCounterAccountId is { } kc) accounts.Add(kc);
         if (accounts.Count > 0) await Run($"SELECT 1 FROM {AC.Table} WHERE {AC.Id} = ANY(@ids) ORDER BY {AC.Id} FOR SHARE", ("ids", accounts.Order().ToArray()));
     }
 
@@ -124,6 +136,20 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
         var warehouse = mapped.Lines.Select(l => l.WarehouseId).Distinct().ToList();
         if (warehouse.Count != 1) return PhysicalEffectResult.Refused("multiple_warehouses_not_supported");
 
+        // S4d3-5e: the clearing decision exists only with the flag ON (a test composition): the selector chooses the account the issue journal debits, before anything is written. With the flag off (production) there is no decision here and the posting is untouched.
+        IssueClearingChoice? choice = null;
+        IssueCounterOverride? issueCounter = null;
+        IssueClearingFacts? facts = null;
+        InventoryAccountingView? cfg = null;
+        if (clearing.ClearingEnabled)
+        {
+            facts = await clearingFacts!.ReadAsync(work, document, ct);
+            cfg = await InventoryAccountingService.ReadAsync(work.Connection, work.Transaction, null, ct, withKc: true);
+            choice = IssueCounterSelector.Select(new IssueSelectorInput(true, facts.Shape, facts.CogsAccountId, cfg.IssueCounterAccountId, cfg.CommercialIssueCounterAccountId));
+            if (choice.IsRefused) return PhysicalEffectResult.Refused(choice.Refusal!);
+            if (choice.Holder == CostHolderKind.CommercialCounter) issueCounter = new IssueCounterOverride(choice.HolderAccountId, "commercial_issue_counter");
+        }
+
         var key = PhysicalEventKey.Of(document.Id, 1);
         StockPostingView posted;
         try
@@ -134,7 +160,7 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
             var created = await stockDocuments.CreateInWorkAsync(work, submitter, input, ct);
             var submitted = await stockDocuments.SubmitInWorkAsync(work, submitter, created.Id, created.Revision, ct);
             var approved = await stockDocuments.ApproveInWorkAsync(work, approver, created.Id, submitted.Revision, ct);
-            posted = await posting.PostInWorkAsync(work, approver, created.Id, approved.Revision, null, ct);
+            posted = await posting.PostInWorkAsync(work, approver, created.Id, approved.Revision, null, ct, issueCounter);
             if (posted.Replayed) return PhysicalEffectResult.Refused("physical_effect_inconsistent");   // a document created a moment ago cannot have been executed before
         }
         catch (StockDocumentService.Abort a) { return PhysicalEffectResult.Refused(a.Message); }
@@ -142,7 +168,11 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
         catch (JournalService.Abort j) { return PhysicalEffectResult.Refused(j.Message); }
         catch (InvalidOperationException e) when (e.Message is "inventory_accounting_not_configured" or "inventory_account_not_configured") { return PhysicalEffectResult.Refused(e.Message); }
 
-        await InsertEventAsync(work, document, approver, key, posted, mapped.Lines, ct);
+        // a configuration version saved between the decision and the posting would make the recorded holder differ from the booked account: refused, nothing persists
+        if (cfg is not null && posted.AccountingVersionId is { } postedVersion && cfg.Version?.Id != postedVersion) return PhysicalEffectResult.Refused("accounting_configuration_changed");
+        var eventId = await InsertEventAsync(work, document, approver, key, posted, mapped.Lines, ct);
+        // S4d3-5e: the ALWAYS-ON record of where the cost of every issued line went (a fact: it posts nothing and changes no journal), written in this same transaction after the event and its lines
+        await IssueLineRecordWriter.WriteAsync(work, eventId, posted, [.. mapped.Lines.Select(l => l.Quantity)], choice, facts?.MappingVersionId, clock.GetUtcNow(), ct);
         await work.AppendAuditAsync(new AuditEventData(CommercialAuditEvents.PhysicalEventRecorded, ActorUserId: approver, SubjectId: document.Id,
             Detail: $"physical event recorded key={key} kind=outbound mode={(mode == CommercialMode.Direct ? "direct" : "separate")} stock_document={posted.DocumentId:D} cost_operation={posted.CostOperationId:D} lines={mapped.Lines.Count}"), ct);
         if (mode == CommercialMode.Direct) await counter.RecordOnceAsync(work, CountingKind, document.Id, ct);   // S3d (separate mode) has NO call site: which of a delivery and its invoice counts is O-4
@@ -169,7 +199,7 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
         return map;
     }
 
-    private async Task InsertEventAsync(CompanyAuditedWork work, CommercialDocumentView document, Guid approver, string key, StockPostingView posted, IReadOnlyList<PhysicalIssueLine> lines, CancellationToken ct)
+    private async Task<Guid> InsertEventAsync(CompanyAuditedWork work, CommercialDocumentView document, Guid approver, string key, StockPostingView posted, IReadOnlyList<PhysicalIssueLine> lines, CancellationToken ct)
     {
         var lineIds = new Dictionary<int, Guid>();
         await using (var q = new NpgsqlCommand($"SELECT {CL.LineNo}, {CL.Id} FROM {CL.Table} WHERE {CL.DocumentId} = @d", work.Connection, work.Transaction))
@@ -193,5 +223,6 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
             ins.Parameters.AddWithValue("e", eventId); ins.Parameters.AddWithValue("n", i + 1); ins.Parameters.AddWithValue("l", lineIds[lines[i].SourceLineNo]); ins.Parameters.AddWithValue("q", lines[i].Quantity);
             await ins.ExecuteNonQueryAsync(ct);
         }
+        return eventId;
     }
 }

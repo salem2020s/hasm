@@ -116,12 +116,14 @@ public class PhysicalEventSchemaDerivationTests
         const string effect = "Hasm.Infrastructure/Commercial/CommercialDirectOutboundEffect.cs";
         const string reader = "Hasm.Infrastructure/Commercial/PhysicalEventReader.cs";
         const string model = "Hasm.Infrastructure/Commercial/CommercialDocumentModel.cs";
-        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.PhysicalEvent.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", effect, reader };   // the generated dictionary, the grant list, the ONE writer (3.13-S3c; S3d reuses it) and the READ-ONLY reader of the link service (3.13-S3d, review M1 of PR 271; asserted below to contain no write statement)
+        const string recordReader = "Hasm.Infrastructure/CommercialAccounting/IssueLineRecordReader.cs";   // S4d3-5e: the READ-ONLY reader of the per-issued-line record reads the outbound event lines of a document (a second reader, same rule)
+        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.PhysicalEvent.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", effect, reader, recordReader };   // the generated dictionary, the grant list, the ONE writer (3.13-S3c; S3d reuses it) and the READ-ONLY reader of the link service (3.13-S3d, review M1 of PR 271; asserted below to contain no write statement)
         var sources = Directory.EnumerateFiles(backend, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")).ToList();
         Assert.Contains(sources, f => Rel(f) == effect);                                                              // the exemptions name files that exist
         Assert.Contains(sources, f => Rel(f) == model);
-        Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == reader))));          // the reader exemption is read-only: no INSERT, UPDATE, DELETE, MERGE or TRUNCATE in the file
+        Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == reader))));
+        Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == recordReader))));   // the record reader is read-only as well          // the reader exemption is read-only: no INSERT, UPDATE, DELETE, MERGE or TRUNCATE in the file
         Assert.All(allowed, a => Assert.Contains(sources, f => Rel(f) == a));
         var offenders = sources.Where(f => !allowed.Contains(Rel(f)))
             .Where(f => File.ReadAllText(f).Contains("DocumentPhysicalEvent", StringComparison.Ordinal) || File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal))
