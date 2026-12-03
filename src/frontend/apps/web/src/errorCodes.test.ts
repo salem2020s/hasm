@@ -131,6 +131,9 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
     "will_be_created", "will_create", "exists_identical",
   ].map((c) => [c, "import adapter column / dry-run preview identifier (data of the preview, not a refusal)"])),
   ...Object.fromEntries([
+    "commercial_issue_counter",
+  ].map((c) => [c, "reason token of the issue-counter override, written only into the stock posting audit detail (S4d3-5e), never returned by an endpoint"])),
+  ...Object.fromEntries([
     "company_total_equals_entries", "entry_equals_consumptions", "fifo_layers_equal_position", "last_average_equals_last_stocked_entry",
     "layer_consumption_equals_outflow", "no_negative_balances", "position_equals_entries", "position_equals_last_entry", "transfer_value_conserved",
   ].map((c) => [c, "cost-position invariant names of the costing self-check (diagnostics, never returned by an endpoint)"])),

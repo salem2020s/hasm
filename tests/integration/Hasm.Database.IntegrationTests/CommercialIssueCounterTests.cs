@@ -346,6 +346,7 @@ public class IssueCounterGuardTests : IssueCounterTestBase
 public class IssueCounterMigrationDrillTests : IssueCounterTestBase
 {
     private static IReadOnlyList<MigrationScript> UpTo49 => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 49)];
+    private static IReadOnlyList<MigrationScript> UpTo50 => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 50)];   // the build of THIS slice: later migrations (0051) are applied by their own drill
 
     private string OldColumns => string.Join(", ", new[] { Ver.Id, Ver.VersionNo, Ver.CreatedBy, Ver.DefaultAccountId, Ver.ReceiptCounterAccountId, Ver.IssueCounterAccountId, Ver.GroupCount, Ver.ContentHash, Ver.AdjustmentCounterAccountId, Ver.ObligationAccountId, Ver.VarianceAccountId }
         .Select(c => $"COALESCE(v.{c}::text, '-')"));
@@ -364,7 +365,7 @@ public class IssueCounterMigrationDrillTests : IssueCounterTestBase
         var before = await Digest();
         var accountsBefore = await InCompany<long>(Db, $"SELECT count(*) FROM {Acc.Table}");
 
-        var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Co.Id);
+        var outcome = Assert.Single(await new CompanyMigrator(Options, Registry, UpTo50).MigrateAsync(), o => o.CompanyId == Co.Id);
 
         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
         Assert.Equal([50], outcome.Applied);
@@ -379,7 +380,7 @@ public class IssueCounterMigrationDrillTests : IssueCounterTestBase
         Assert.Equal(Guard, (await Save(I)).State);
 
         // rerun is a no-op
-        var second = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Co.Id);
+        var second = Assert.Single(await new CompanyMigrator(Options, Registry, UpTo50).MigrateAsync(), o => o.CompanyId == Co.Id);
         Assert.Equal(CompanyMigrationStatus.UpToDate, second.Status);
         Assert.Empty(second.Applied);
         Assert.Equal(checksums, await InCompany<string>(Db, $"SELECT string_agg(checksum, ',' ORDER BY version) FROM {SystemSchema.MigrationJournalTable}"));

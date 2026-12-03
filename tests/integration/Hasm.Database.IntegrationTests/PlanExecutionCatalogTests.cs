@@ -77,6 +77,7 @@ public class PlanExecutionCatalogTests : PlanExecutionTestBase
         "constraint t_6eec2227.k_2d8d01ee",
         "constraint t_8176e273.k_101d5d5c",
         "constraint t_91632385.k_5c6c576e",
+        "constraint t_9afd6699.k_7e6c2784",   // S4d3-5e (0051): the CHECK of the per-issued-line record (BETWEEN expanded by the restore)
         "constraint t_9ff18b1b.k_70ff0005",
         "constraint t_a8b39266.k_5d1e394e",
         "constraint t_b6491d4d.k_2e340a81",
