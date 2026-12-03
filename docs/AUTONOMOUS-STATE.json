@@ -1,10 +1,10 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-02",
+  "updatedAt": "2026-12-03",
   "main": {
-    "verifiedHead": null,
-    "head": "90ea331c7c791f4fb2f037d0e707f4caadc94541",
-    "note": "End of session 2026-12-02: main = 90ea331c (PR 408); push-run CI in progress at writing, NOT VERIFIED. See docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-02 (authoritative). Next free D-362; registry 2256 (not re-verified).",
+    "verifiedHead": "38f5c278da965c0d2e18ab21331c20a16bcd0f14",
+    "head": "15e8a47e1541940c27432bc41278ae4fe5de4a70",
+    "note": "End of session 2026-12-03: main = 15e8a47e (PR 444). Backend push runs: 38f5c278 and fde11788 success; 00a0f54c in progress and 15e8a47e pending at writing, NOT VERIFIED. See docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-03 (authoritative). Next free D-385 (D-383 reserved, D-377 reserved for 6c); registry 2338.",
     "latestVerifiedGreenBackend": "31999168 (Backend success); a5c0204a Frontend/Desktop/Verification success, Backend in progress at writing"
   },
   "baseline": {
