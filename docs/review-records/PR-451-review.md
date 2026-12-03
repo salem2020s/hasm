@@ -14,3 +14,9 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** the owner's literal message (not given to the reviewer; checked only against the lead's restatement); whether the owner intended the numbers D-332/D-334 or D-346/D-348 (assumed a carried-over mis-citation).
 * **Verdict:** request changes
+
+## Author response (fixes after the review, delta review follows)
+* M1: bracketed reviewer note added to the answer row (owner wording untouched): D-332 (6) / D-334 (c) as cited = DECISIONS D-346 item (6) and D-348 item (c).
+* L1: docs/RESTART-HANDOFF.md (critical-path paragraph and owner items) now say 6c is unblocked by the owner answer of 2026-12-03, addendum first, with the old text marked historical.
+* L2: the ANSWER row now has its third cell (effect while open).
+* L3: the original row's third cell is prefixed "(historical, see the ANSWER row below)".
