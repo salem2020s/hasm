@@ -21,8 +21,12 @@ export function UserPreferencesDialog() {
   useEffect(() => {
     if (!preferencesOpen) return;
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // The page behind a modal dialog is inert (no focus, pointer or keyboard), like the other modals; it is not touched otherwise (no remount, input and selection stay).
+    const shell = document.querySelector<HTMLElement>(".app-shell");
+    shell?.setAttribute("inert", "");
     root.current?.querySelector<HTMLElement>("input")?.focus();
-    return () => { const el = opener.current; opener.current = null; requestAnimationFrame(() => { if (el?.isConnected) el.focus(); }); };
+    return () => {
+      shell?.removeAttribute("inert"); const el = opener.current; opener.current = null; requestAnimationFrame(() => { if (el?.isConnected) el.focus(); }); };
   }, [preferencesOpen]);
   if (!preferencesOpen) return null;
   const onKey = (e: KeyboardEvent) => {

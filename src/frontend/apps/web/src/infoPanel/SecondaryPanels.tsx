@@ -33,10 +33,10 @@ export function useSecondaryPanels(): ViewMenuItem[] {
   const titles = { learning: t("learning.title"), info: t("info.title") };
 
   const tabs = useMemo<TabItem[]>(() => [
-    ...(learningOn ? [{ id: "learning", label: titles.learning, content: <AssistanceContent /> }] : []),
+    ...(learningOn ? [{ id: "learning", label: titles.learning, content: <AssistanceContent active={!infoOn || tab === "learning"} /> }] : []),
     ...(infoOn ? [{ id: "info", label: titles.info, content: <InfoPanel /> }] : []),
   // eslint-disable-next-line react-hooks/exhaustive-deps -- titles derive from t
-  ], [learningOn, infoOn, t]);
+  ], [learningOn, infoOn, tab, t]);
   const active: PanelId = tabs.some((x) => x.id === tab) ? tab : (tabs[0]?.id as PanelId | undefined) ?? "learning";
   const single = tabs.length === 1 ? tabs[0] : undefined;
   const content = useMemo(

@@ -1,4 +1,4 @@
-import { I18nProvider, PREFERENCE_KEYS, PreferenceStoreProvider, createMemoryPreferenceStore } from "@hasm/ui";
+import { I18nProvider, PREFERENCE_KEYS, PreferenceStoreProvider, type PreferenceStore } from "@hasm/ui";
 import { AssistanceContent } from "../learning/AssistancePanel";
 import { LearningSettingsProvider } from "../learning/settings";
 import type { Tour } from "../learning/tours";
@@ -17,7 +17,7 @@ export const seed = (c: Partial<Combo>) => Object.fromEntries(NAMES.filter((n) =
 
 const L = (ar: string, en: string) => ({ ar, en });
 export const tour: Tour = { id: "t.journal", pageId: "accounting.journal", featureId: "journal-entries", contentVersion: 1, appliesFrom: "1.0.0", sources: ["fixture"], title: L("إدخال قيد", "Journal entry"), steps: [{ target: "date", title: L("التاريخ", "Date"), body: L("اختر التاريخ", "Pick the date") }] };
-export function Harness({ store, tours }: { store: ReturnType<typeof createMemoryPreferenceStore>; tours?: Tour[] }) {
+export function Harness({ store, tours }: { store: PreferenceStore; tours?: Tour[] }) {
   return (
     <I18nProvider catalog={catalog} defaultLocale="en">
       <PreferenceStoreProvider store={store}>

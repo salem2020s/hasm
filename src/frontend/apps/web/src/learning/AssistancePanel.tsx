@@ -40,7 +40,8 @@ function FieldHelp() {
  * assistance state (the procedure engine arrives in slice 7a: nothing is subscribed here), and Field-level help (a focus subscription, only while on). With every choice off it only says so and offers the
  * preferences. It reads no business data and takes no part in saving, validation or permissions.
  */
-export function AssistanceContent() {
+/** `active`: this tab is the one shown. Field help listens to focus only while the panel is actually visible (a panel hidden behind another tab is inactive). */
+export function AssistanceContent({ active = true }: { active?: boolean }) {
   const { t } = useI18n();
   const { settings, openPreferences } = useLearningSettings();
   const none = !settings.mode && !settings.guided && !settings.fieldHelp;
@@ -52,7 +53,7 @@ export function AssistanceContent() {
           <button type="button" onClick={openPreferences} data-testid="assist-open-prefs">{t("assist.open_prefs")}</button>
         </div>
       )}
-      {settings.fieldHelp && <FieldHelp />}
+      {settings.fieldHelp && active && <FieldHelp />}
       {settings.guided && (
         <section className="assist-section" data-testid="assist-guided" aria-labelledby="assist-guided-title">
           <h3 id="assist-guided-title">{t("assist.guided")}</h3>

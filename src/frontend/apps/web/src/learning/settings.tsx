@@ -54,6 +54,17 @@ export function LearningSettingsProvider({ children }: { children: ReactNode }) 
   const version = usePreferenceVersion();
   const [settings, setSettings] = useState<LearningSettings>(() => { migrateLearningSettings(store); return read(store); });
   const [preferencesOpen, setOpen] = useState(false);
+  // A load that ends after the shell was shown (slow server) may change no cached value, so the store never notifies: until the migration has run, look again until the store reports "synced" (a bounded wait, then the next app start).
+  useEffect(() => {
+    if (!store || !isPreferenceSync(store) || store.get(PREFERENCE_KEYS.learningMigrated) === true) return;
+    let tries = 0;
+    const id = setInterval(() => {
+      tries++;
+      if (store.status === "synced") { clearInterval(id); migrateLearningSettings(store); setSettings(read(store)); }
+      else if (store.status === "local" || tries > 120) clearInterval(id);
+    }, 500);
+    return () => clearInterval(id);
+  }, [store]);
   // The store reported values from outside (the server answer after sign-in, another user's cache wiped): read again. A slow load that ended after the shell was shown also migrates here.
   useEffect(() => { if (version > 0) { migrateLearningSettings(store); setSettings(read(store)); } }, [version, store]);
   const set = useCallback((name: LearningSettingName, value: boolean) => {

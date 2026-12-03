@@ -53,7 +53,6 @@ export const PREFERENCE_KEYS = {
   learningMigrated: "learning.migrated",
 } as const;
 
-/** Local marker: the user the cached values belong to (W1-S6). A different user signing in on the same device profile never inherits the cache. */
 /** The learning choices as [local cache key, server registry key] pairs, in the order shown to the user. */
 export const LEARNING_PREFERENCES = [
   ["mode", PREFERENCE_KEYS.learningMode, "learningMode"],
@@ -63,6 +62,7 @@ export const LEARNING_PREFERENCES = [
 ] as const;
 export type LearningSettingName = (typeof LEARNING_PREFERENCES)[number][0];
 
+/** Local marker: the user the cached values belong to (W1-S6). A different user signing in on the same device profile never inherits the cache. */
 export const PREFERENCE_OWNER_KEY = "__owner";
 /** Local list of cache keys whose last change the server has not acknowledged yet (W1-S6): re-applied at the next load instead of being replaced by the server value. */
 export const PREFERENCE_PENDING_KEY = "__pending";

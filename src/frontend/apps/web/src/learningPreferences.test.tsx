@@ -220,6 +220,29 @@ describe("with the server-backed store (cache isolation, sign-out/in, conflict, 
     expect(rows.has(rid("learningFieldHelp"))).toBe(false);                                                 // nothing else was written
   });
 
+  it("migration through the synced store: an explicit panels.learning opt-in is PUT as learningMode true exactly once, nothing else, and never again at the next sign-in", async () => {
+    localStorage.setItem("hasm.pref.v1.__owner", JSON.stringify("u1"));
+    localStorage.setItem("hasm.pref.v1.workspace.panels", JSON.stringify({ learning: true, info: false }));
+    const rows: Rows = new Map();
+    const api = prefApi(rows);
+    shell(api, "u1");
+    await screen.findByTestId("view-menu-button");
+    await waitFor(() => expect(rows.get(rid("learningMode"))).toEqual({ value: true, revision: 1 }));
+    await openPrefs();
+    expect(sw("mode").checked).toBe(true);
+    for (const n of ["guided", "fieldHelp", "firstVisit"] as const) expect(sw(n).checked, n).toBe(false);
+    for (const k of ["learningGuided", "learningFieldHelp", "learningFirstVisit"]) expect(rows.has(rid(k))).toBe(false);
+    expect(api.putPreference.mock.calls.filter((c) => c[0] === "learningMode")).toHaveLength(1);
+  });
+
+  it("the dialog makes the page behind it inert while open and restores it on close", async () => {
+    await enter();
+    await openPrefs();
+    expect(document.querySelector(".app-shell")).toHaveAttribute("inert");
+    await userEvent.click(screen.getByTestId("user-preferences-close"));
+    expect(document.querySelector(".app-shell")).not.toHaveAttribute("inert");
+  });
+
   it("a second user on the same device never inherits the first user's choices, and the first user's cache is wiped at sign-out", async () => {
     const api = prefApi(new Map([[rid("learningMode"), { value: true, revision: 1 }], [rid("learningFirstVisit"), { value: true, revision: 1 }]]));
     shell(api, "u1");

@@ -1,6 +1,6 @@
 import { PREFERENCE_KEYS, createMemoryPreferenceStore, createServerPreferenceStore } from "@hasm/ui";
 import { COMBOS, Harness, KEY, NAMES, label, seed, tour } from "./fixtures/learningKit";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrateLearningSettings } from "./learning/settings";
@@ -62,6 +62,17 @@ describe("all 16 combinations of the four choices", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------------- migration
+describe("late load (slow server)", () => {
+  it("a load that ends after the shell was shown still migrates the explicit opt-in, once the store is synced", async () => {
+    const { PreferenceSyncStub } = await import("./fixtures/lateStore");
+    const { store, finishLoad } = PreferenceSyncStub({ [PREFERENCE_KEYS.workspacePanels]: { learning: true } });
+    render(<Harness store={store} tours={[tour]} />);
+    expect(store.get(KEY.mode)).toBeUndefined();
+    finishLoad();
+    await waitFor(() => expect(store.get(KEY.mode)).toBe(true), { timeout: 3000 });
+  });
+});
+
 describe("migration of the interim state (O-1, D-368)", () => {
   it("an explicit workspace.panels.learning opt-in becomes Learning Mode ON and nothing else", () => {
     const store = createMemoryPreferenceStore({ [PREFERENCE_KEYS.workspacePanels]: { learning: true, info: false } });
