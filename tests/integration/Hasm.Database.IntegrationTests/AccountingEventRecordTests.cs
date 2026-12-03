@@ -292,7 +292,7 @@ public class AccountingEventRecordGuardTests : AccountingEventBase
         var eg = await Issued(g);
         var jg = await NewJournal(g.Doc.Id);
         Assert.Equal(Guard, (await Rc([.. Std(g, eg, jg), $"UPDATE {AER.Table} SET {AER.RecordedAtUtc} = now() WHERE {AER.DocumentId} = '{g.Doc.Id}'"])).State);
-        Assert.Equal(Guard, (await Rc([.. Std(g, eg, jg), $"UPDATE {AERL.Table} SET {AERL.KAmount} = 20 WHERE {AERL.DocumentId} = '{g.Doc.Id}'"])).State);
+        Assert.Equal(Guard, (await Rc([.. Std(g, eg, jg), $"UPDATE {AERL.Table} SET {AERL.IsFinal} = true WHERE {AERL.DocumentId} = '{g.Doc.Id}'"])).State);   // a change no commit-time check would notice: only the append-only clause refuses it
         Assert.Equal(Guard, (await Rc([.. Std(g, eg, jg), $"DELETE FROM {AERL.Table} WHERE {AERL.DocumentId} = '{g.Doc.Id}'"])).State);
         Assert.Equal(Guard, (await Rc([.. Std(g, eg, jg), $"DELETE FROM {AER.Table} WHERE {AER.DocumentId} = '{g.Doc.Id}'"])).State);
         // a line in a LATER transaction than its header, even for a free line number, and the header's own key again
