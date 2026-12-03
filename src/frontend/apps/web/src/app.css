@@ -444,7 +444,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .workspace.has-regions .workspace-row { display: flex; flex: 1 1 auto; min-width: 0; align-items: stretch; }
 .workspace.has-regions .workspace-main { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
 .workspace-region { box-sizing: border-box; background: var(--color-card); color: var(--color-text); display: flex; flex-direction: column; min-width: 0; }
-.workspace-secondary { flex: 0 0 auto; inline-size: var(--region-size, 20rem); max-inline-size: 50%; border-inline-start: 1px solid var(--color-border); position: sticky; inset-block-start: 0; align-self: flex-start; max-block-size: 100vh; overflow: auto; }
+.workspace-secondary { flex: 0 0 auto; inline-size: var(--region-size, 20rem); max-inline-size: 50%; border-inline-start: 1px solid var(--color-border); position: sticky; inset-block-start: 0; align-self: flex-start; max-block-size: calc(100vh - var(--workspace-footer-height, 0px)); overflow: auto; }
 .workspace-secondary.is-collapsed { inline-size: 2.75rem; }
 .workspace-bottom { block-size: var(--region-size, 12.5rem); max-block-size: 34vh; border-block-start: 1px solid var(--color-border); overflow: hidden; }
 .workspace-bottom.is-collapsed { block-size: auto; }
@@ -699,8 +699,8 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .guide-explain { margin-block: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
 .guide-explain p { margin-block: 0 var(--space-1); }
 .guide-explain-head { font-weight: 600; }
-/* Sticky at the bottom of the (scrolling) region body: Pause, Restart and Dismiss stay reachable without scrolling at 960x600. */
-.guide-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-2) 0; padding-block: var(--space-2); position: sticky; inset-block-end: 0; background: var(--color-card); }
+/* The controls are part of the panel's own scroll flow (a sticky bar would sit under the docked calculator): every control is reached by scrolling the panel body. */
+.guide-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-2); }
 .guide-note { margin-block: var(--space-2) 0; color: var(--color-text-muted); font-size: 0.8125rem; }
 /* The control a procedure points at. A mark only: it never blocks, dims or disables the control, and nothing sits over it (no overlay, so no pointer events to forward). */
 [data-assist-target] { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }

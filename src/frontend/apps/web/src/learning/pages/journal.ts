@@ -88,7 +88,7 @@ export const journalAssistance: PageAssistance = {
       "A posted entry and its lines cannot be edited or deleted, which keeps the record intact and traceable. To correct it you create a reversing entry that cancels its effect, or an adjusting entry; the original stays on record and linked to them.",
       "A reversing entry is created as a draft and goes through the same workflow before it is posted.",
       "The date decides the fiscal period: a Final closed period never accepts posting, a Soft closed one only for a user with a special permission, and a date outside every period is refused. A multi-currency entry can also be refused if the effective exchange rate changed after the draft was saved.",
-      "Exact amounts matter: if the payment were 0.125 JOD instead of 500.000, cash on hand would fall from 2,000.000 to 1,999.875 JOD, and the entry would balance only with the same 0.125 on both lines. Amounts are entered as exact decimals and are never rounded for you.",
+      "Exact amounts matter: if the payment were 0.125 JOD instead of 500.000, the cash would fall from 2,000.000 to 1,999.875 JOD, and the entry would balance only with the same 0.125 on both lines. Amounts are entered as exact decimals and are never rounded for you.",
     ],
   },
 };

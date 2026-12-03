@@ -94,5 +94,38 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await expect(page.getByTestId("guide-step")).toHaveAttribute("data-step", /balance|save/);
       await shot("journal-guide", "explanation", { evidence: [page.getByTestId("guide-explain"), page.getByTestId("jrn-error")] });
     });
+
+    test("with the calculator docked every guide control is reachable and not covered, even with a long explanation", async ({ page }) => {
+      const api = await enter(page, locale, t, true);
+      const shot = recorder(page, api, locale, vp);
+      await page.getByTestId("view-menu-button").click();
+      await page.getByTestId("view-menu-calculator").click();
+      await expect(page.getByTestId("workspace-bottom")).toBeVisible();       // the calculator really is docked
+      await expect(page.getByTestId("guide")).toBeVisible();
+      await page.getByTestId("guide-primary").click();
+      await page.getByTestId("guide-skip").click();
+      await page.getByTestId("guide-skip").click();
+      await account(page, t, 0, "Rent");
+      await page.getByLabel(t("jrn.debit")).first().fill("125.500");
+      await page.keyboard.press("Tab");
+      await account(page, t, 1, "Cash");
+      await page.getByLabel(t("jrn.credit")).nth(1).fill("125.500");
+      await page.getByRole("button", { name: t("jrn.save_draft") }).click();
+      await expect(page.getByTestId("guide-explain")).toBeVisible();
+      // The side region stops above the docked calculator (and the status bar): its bottom edge never lies under the dock.
+      const edges = await page.evaluate(() => ({ region: document.getElementById('workspace-secondary')!.getBoundingClientRect().bottom, dock: document.querySelector('[data-testid=workspace-bottom]')!.getBoundingClientRect().top }));
+      expect(edges.region, 'side region ends above the dock').toBeLessThanOrEqual(edges.dock + 1);
+      for (const id of ["guide-primary", "guide-skip", "guide-locate", "guide-restart", "guide-dismiss"]) {
+        const c = page.getByTestId(id);
+        await c.scrollIntoViewIfNeeded();
+        const r = await c.evaluate((el) => {
+          const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, top = document.elementFromPoint(x, y);
+          return { inside: b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth, own: !!top && (top === el || el.contains(top)) };
+        });
+        expect(r.inside, `${id} inside the viewport`).toBe(true);
+        expect(r.own, `${id} not covered (elementFromPoint returns the control)`).toBe(true);
+      }
+      await shot("journal-guide", "calculator-docked", { evidence: [page.getByTestId("guide-dismiss")] });
+    });
   });
 }
