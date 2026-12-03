@@ -73,7 +73,7 @@ public class CashTransferUnitTests
     [Fact]
     public void The_services_expose_exactly_the_operations_of_the_slice()
     {
-        string[] expected = ["CancelAsync", "CreateAsync", "GetAsync", "ListAsync", "SubmitAsync", "UpdateAsync"];
+        string[] expected = ["CancelAsync", "CreateAsync", "GetAsync", "ListAsync", "ListPagedAsync", "SubmitAsync", "UpdateAsync"];
         foreach (var type in new[] { typeof(CashTransferService), typeof(CashTransferManagementService) })
             Assert.Equal(expected, type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName).Select(m => m.Name).Distinct().Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(["Cancelled", "Draft", "Submitted"], Enum.GetNames<CashTransferStatus>().Order(StringComparer.Ordinal).ToArray());

@@ -61,8 +61,8 @@ public static class CashTransferEndpoints
         if (failure is not null) return failure;
         CashTransferStatus? st = status switch { "draft" => CashTransferStatus.Draft, "submitted" => CashTransferStatus.Submitted, "cancelled" => CashTransferStatus.Cancelled, _ => null };
         if (status is not null && st is null) return CompanyConfigurationEndpoints.Error(400, "invalid_request");
-        var r = await svc.ListAsync(actor!.UserId, actor.CompanyId, new CashTransferFilter(st, cashAccountId, branchId, null, limit ?? 50, offset ?? 0), http.RequestAborted);
-        return CompanyConfigurationEndpoints.Map(r, v => new { transfers = v.Select(Body) });
+        var r = await svc.ListPagedAsync(actor!.UserId, actor.CompanyId, new CashTransferFilter(st, cashAccountId, branchId, null, limit ?? 50, offset ?? 0), http.RequestAborted);
+        return CompanyConfigurationEndpoints.Map(r, v => new { transfers = v.Items.Select(Body), total = v.Total, offset = v.Offset, limit = v.Limit });
     }
 
     private static Task<IResult> Get(Guid id, HttpContext http, AccessService access, CashTransferManagementService svc) =>
