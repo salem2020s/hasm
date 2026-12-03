@@ -480,3 +480,5 @@ Long-lived Draft pull request (details in the next section): #48 (`357d43a`; fin
 ## Next development tasks
 
 See "Next tasks" in the cloud-team handoff section above (one slice at a time, each with an independent full-diff review).
+
+- **S4d3-5 follow-ups (PR 426 review Lows, 2026-12-03):** add three refusal tests for the surviving guard mutations of migration 0051 (TG_OP append-only clause, outbound-kind clause, debit_other); correct the 0050 ledger row wording ("NOT MERGED"); fix one misplaced test comment and the plan sentence that says a negative-stock commercial issue "posts today". Also from PR 421: MUST-CLOSE before activation: concurrent mapping approval vs K change (D-366).
