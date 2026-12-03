@@ -24,3 +24,13 @@
 * **Blocker or High findings open:** H-1 (effect-time re-check judges the live company K instead of the recorded holder H). Mediums M-1 and M-2 must also be fixed under the per-task rule.
 * **NOT VERIFIED:** the full PostgreSQL suite (only the 88-test commercial-accounting / inventory-accounting / issue-line-record / revenue-effect subset was run; the PR changes no SQL, migration or production call site); hosted CI on bd7089ea was not complete at review time (`pg-shard (2)` in progress) and will be re-run on the head that carries this record; behaviour once wired (5h, 5i) cannot be tested now by design.
 * **Verdict:** request changes
+
+## Author response (implementer, after review of bd7089ea)
+
+* **H-1 FIXED.** `EffectIssuedLine` now carries the recorded holder kind and the live chart facts of H; `EffectClearingInput` no longer has company-K facts. `JudgeEffectTime` judges each reclass-required line's holder (found, active, postable; KC also asset class and base currency; no class rule on the company K) as `cogs_account_changed`; the company K stays only in `cogs_issue_counter_unknown` and the obligation. Reviewer answer (a) adopted. Tests: 8 new refusal rows (holder KC not found, wrong id, deactivated, group, not asset, foreign currency; pass-through holder K deactivated, not found), acceptance rows (company-K holder with expense class or foreign currency), and a test that a changed live K (neither C nor H) changes nothing.
+* **M-1 FIXED.** `JudgeInvoiceLinkGuard(shape, reclassRequired, cogsAccountDeclared, ...)` returns null for a line that is not reclass-required. The row that pinned a refusal with `declared: false` now expects null; new rows for legacy lines; the planner-agreement test also covers a non-reclass line (planner never refuses, guard agrees).
+* **M-2 FIXED.** The `InventoryVersion` side is dropped (5d owns it); a test pins that value 2 is not defined; D-388 (2) corrected.
+* **L-1 FIXED** (constant doc: only the date is judged). **L-2 FIXED** (D-388 states the reclass-required-only reading). **L-3 FIXED** (D-388 no longer claims a reproducible mutation count).
+* **Mutation checks of the fixes (each applied alone, source restored and diffed after each; all KILLED by `CogsClearingEffectJudgeTests`):** holder check removed (9 tests fail), KC asset-class check dropped, KC currency check dropped, class/currency imposed on a company-K holder, holder id comparison dropped, guard `reclassRequired` early return removed (4 fail), effect side gate widened.
+* The inertness allow-list of the judge file gained `CostHolderKind` (the holder kind it now reads); still excludes the selector, its input, the choice and the options type.
+* Merged origin/main (clean, no conflicts). No PostgreSQL test added; registry unchanged.
