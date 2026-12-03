@@ -1,4 +1,4 @@
-import { WorkspaceLayoutProvider, I18nProvider, createLocalPreferenceStore } from "@hasm/ui";
+import { WorkspaceLayoutProvider, I18nProvider, PreferenceStoreProvider, createLocalPreferenceStore, createMemoryPreferenceStore } from "@hasm/ui";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,8 +8,12 @@ import { ALL_PERMISSIONS, signedIn } from "./test-utils";
 
 const prefs = createLocalPreferenceStore();
 let persist = false;
-const renderWs = (client: ReturnType<typeof signedIn>) =>
-  render(<I18nProvider catalog={catalog}><WorkspaceLayoutProvider preferences={persist ? prefs : undefined}><App client={client} /></WorkspaceLayoutProvider></I18nProvider>);
+// Lessons are the user's own opt-in (UI slice 6a, D-368): these tests are about the panel itself, so Contextual Learning Mode is switched on in the store they run with.
+const renderWs = (client: ReturnType<typeof signedIn>) => {
+  const store = persist ? prefs : createMemoryPreferenceStore();
+  store.set("learning.mode", true);
+  return render(<I18nProvider catalog={catalog}><PreferenceStoreProvider store={store}><WorkspaceLayoutProvider preferences={persist ? prefs : undefined}><App client={client} /></WorkspaceLayoutProvider></PreferenceStoreProvider></I18nProvider>);
+};
 const withPerms = (...p: string[]) => signedIn({ selectCompany: vi.fn().mockResolvedValue({ companyId: "c1" }) }, [...ALL_PERMISSIONS, ...p]);
 
 async function enter(hash: string, client = withPerms("company.journal.view", "company.accounts.view")) {

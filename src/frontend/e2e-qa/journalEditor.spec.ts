@@ -45,5 +45,28 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
       await shot("journal-editor", "option-a", { evidence: [page.getByTestId("jrn-status-chip"), page.getByRole("button", { name: t("jrn.add_line") }), save] });
     });
+
+    test("keyboard Tab through the lines never leaves a focused input under the sticky Save bar", async ({ page }) => {
+      await enterJournal(page, locale, t);
+      await page.getByRole("button", { name: t("jrn.new") }).click();
+      await expect(page.getByTestId("jrn-lines")).toBeVisible();
+      for (let n = 0; n < 4; n++) await page.getByRole("button", { name: t("jrn.add_line") }).click();   // six lines: the later ones sit below the fold and need scrolling into view
+      await page.getByRole("combobox", { name: t("jrn.account") }).first().focus();
+      const bar = page.locator(".jrn-actions");
+      let checked = 0;
+      for (let i = 0; i < 36; i++) {
+        await page.keyboard.press("Tab");
+        const r = await page.evaluate(() => {
+          const a = document.activeElement as HTMLElement | null, bar = document.querySelector(".jrn-actions");
+          if (!a || !bar || !a.closest("[data-testid=jrn-lines]")) return null;
+          const f = a.getBoundingClientRect(), b = bar.getBoundingClientRect();
+          return { bottom: f.bottom, barTop: b.top };
+        });
+        if (r) checked++;
+        if (r) expect(r.bottom, "focused line control must end above the sticky bar").toBeLessThanOrEqual(r.barTop + 1);
+      }
+      expect(checked, "line controls were actually measured").toBeGreaterThanOrEqual(20);
+      await expect(bar).toBeVisible();
+    });
   });
 }

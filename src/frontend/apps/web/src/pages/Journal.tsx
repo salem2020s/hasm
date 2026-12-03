@@ -1,6 +1,6 @@
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
 import { Combobox, CollapsibleFilters, ColumnChooser, DataTable, useColumnVisibility, useI18n, type ColumnDef, type ComboboxOption } from "@hasm/ui";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { isolatedRange } from "../reportComponents";
@@ -143,6 +143,19 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   }, [auth.api, auth.handleError, id, apply]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
   const runner = useRunner("jrn.error.", load);
+  // The sticky action bar's height is added to the document's scroll padding while it is shown (see app.css), so keyboard focus never lands under it.
+  const barRef = useRef<HTMLDivElement>(null);
+  const barShown = !loadError && !(id && !entry);
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!barShown || !el) return;
+    const root = document.documentElement;
+    const apply = () => root.style.setProperty("--sticky-bar-height", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    apply();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(apply) : null;
+    ro?.observe(el);
+    return () => { ro?.disconnect(); root.style.removeProperty("--sticky-bar-height"); };
+  }, [barShown, entry]);
 
   const status = entry?.entry.status;
   const editable = !entry ? can.create : status === "draft" && entry.entry.type !== "reversal" && can.create;
@@ -294,8 +307,8 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
                 const diff = sumDifference(s.debit, s.credit);
                 return (
                   <span key={cur} className="jrn-metric" data-testid={`jrn-diff-${cur}`}>
-                    {sums.size > 1 && <bdi dir="ltr">{cur}</bdi>}{t("jrn.difference")}: <b><bdi dir="ltr">{money(diff.text, cur)}</bdi></b>
-                    {sums.size === 1 && (Number(s.debit) > 0 || Number(s.credit) > 0) && <span className={`chip ${diff.zero ? "chip-ok" : "chip-warn"}`} data-testid="jrn-diff-chip">{diff.zero ? t("jrn.diff_equal") : t("jrn.diff_unequal")}</span>}
+                    {(sums.size > 1 || cur !== base) && <bdi dir="ltr">{cur}</bdi>}{t("jrn.difference")}: <b><bdi dir="ltr">{money(diff.text, cur)}</bdi></b>
+                    {sums.size === 1 && cur === base && (Number(s.debit) > 0 || Number(s.credit) > 0) && <span className={`chip ${diff.zero ? "chip-ok" : "chip-warn"}`} data-testid="jrn-diff-chip">{diff.zero ? t("jrn.diff_equal") : t("jrn.diff_unequal")}</span>}
                   </span>
                 );
               })}
@@ -312,7 +325,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
         {runner.error && <Banner kind="error" testId="jrn-error">{runner.error}</Banner>}
         {runner.conflict && <Banner kind="warning" testId="jrn-conflict">{t("common.conflict")}</Banner>}
         {runner.notice && <Banner kind="success" testId="jrn-notice">{runner.notice}</Banner>}
-        <div className="actions jrn-actions">
+        <div className="actions jrn-actions" ref={barRef}>
           {editable && <button type="submit" className="primary" data-tour="journal.save-draft" disabled={!formOk || runner.busy}>{t("jrn.save_draft")}</button>}
           {entry && h && can.create && status === "draft" && !dirty && <button type="button" className="primary" data-tour="journal.submit" disabled={runner.busy} onClick={() => void step((e) => auth.api.submitJournalEntry(e.entry.id, e.entry.revision), t("jrn.submitted"))}>{t("jrn.submit")}</button>}
           {entry && h && (status === "pending_approval" || status === "approved") && can.create && <button type="button" disabled={runner.busy} onClick={() => void step((e) => auth.api.withdrawJournalEntry(e.entry.id, e.entry.revision), t("jrn.withdrawn"))}>{t("jrn.withdraw")}</button>}

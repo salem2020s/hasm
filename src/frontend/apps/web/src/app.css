@@ -671,7 +671,22 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .jrn-head-fields .field { margin-block-end: var(--space-1); }
 .jrn-metrics { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2) var(--space-5); margin-block: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--color-surface); border-radius: var(--radius-sm); font-variant-numeric: tabular-nums; }
 .jrn-metric { display: inline-flex; align-items: center; gap: var(--space-2); }
+/* The sticky editor bar's measured height (set by the editor while it is open) joins the workspace footer in the document's scroll padding, so a focused line input is never left under the bar. */
+:root { scroll-padding-block-end: calc(var(--workspace-footer-height, 0px) + var(--sticky-bar-height, 0px)); }
 .jrn-actions { position: sticky; inset-block-end: var(--workspace-footer-height, 0px); z-index: 4; padding-block: var(--space-2); background: var(--color-card); border-block-start: 1px solid var(--color-border); }
+/* Learning preferences dialog and assistance panel states (UI slice 6a). Tokens only; logical properties so Arabic RTL mirrors without overrides. */
+.prefs-dialog { max-width: 34rem; max-height: calc(100dvh - 2rem); overflow-y: auto; }
+.prefs-user { color: var(--color-text-muted); margin-block: 0 var(--space-3); }
+.prefs-group { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); margin: 0; min-inline-size: 0; }
+.prefs-group legend { padding-inline: var(--space-1); font-weight: 600; color: var(--color-navy); }
+.prefs-intro { margin-block: 0 var(--space-3); color: var(--color-text-muted); }
+.prefs-row + .prefs-row { margin-block-start: var(--space-3); }
+.prefs-switch { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; cursor: pointer; }
+.prefs-switch input { inline-size: 1.25rem; block-size: 1.25rem; flex: none; accent-color: var(--color-primary); }
+.prefs-hint { margin-block: var(--space-1) 0; margin-inline-start: calc(1.25rem + var(--space-2)); color: var(--color-text-muted); }
+.assist-section { margin-block-end: var(--space-4); }
+.assist-section h3 { margin-block: 0 var(--space-1); }
+.help-menu-none { display: block; padding: var(--space-2) var(--space-3); color: var(--color-text-muted); }
 
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */

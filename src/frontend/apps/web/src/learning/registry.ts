@@ -1,4 +1,4 @@
-import type { FeatureDef, PageDef } from "./types";
+import type { FeatureDef, PageDef, PageId } from "./types";
 
 /** Stable page ids -> route and permission. Verified against the real route table (App.tsx) by content.test.ts. */
 export const PAGES: readonly PageDef[] = [
@@ -21,6 +21,15 @@ export const PAGES: readonly PageDef[] = [
   { id: "inventory.units", route: "/inventory/units", permission: "company.items.view", assistanceRequired: true },
   { id: "inventory.stock-documents", route: "/inventory/stock-documents", permission: "company.stockdocs.view", anyScope: true, assistanceRequired: true },
 ];
+
+/** Stable page id for a route path (query and trailing slash ignored), or undefined when the route has no registered page. Lives here (not in the content index) so the shell never imports the lesson bundle. */
+export function pageIdForRoute(path: string): PageId | undefined {
+  const clean = (path.split(/[?#]/)[0] ?? "").replace(/\/+$/, "") || "/";
+  return PAGES.find((p) => p.route === clean)?.id;
+}
+
+/** The pages that have a bundled walkthrough (a static list, so the Help menu can be offered without loading any tour content; content.test.ts keeps it equal to the real tours). */
+export const TOUR_PAGE_IDS: readonly PageId[] = ["accounting.journal", "company.chart-of-accounts"];
 
 /** Feature map: implemented flag, first release, editions and the pages exposing the feature. */
 export const FEATURES: readonly FeatureDef[] = [

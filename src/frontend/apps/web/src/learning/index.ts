@@ -32,11 +32,7 @@ const pageDefs = new Map(PAGES.map((p) => [p.id, p]));
 const glossary = new Map(GLOSSARY.map((g) => [g.id, g]));
 const features = new Map(FEATURES.map((f) => [f.id, f]));
 
-/** Stable page id for a route path (query and trailing slash ignored), or undefined when the route has no registered page. */
-export function pageIdForRoute(path: string): PageId | undefined {
-  const clean = (path.split(/[?#]/)[0] ?? "").replace(/\/+$/, "") || "/";
-  return PAGES.find((p) => p.route === clean)?.id;
-}
+export { pageIdForRoute } from "./registry";
 
 export const pageDef = (id: PageId): PageDef | undefined => pageDefs.get(id);
 export const featureDef = (id: string): FeatureDef | undefined => features.get(id);

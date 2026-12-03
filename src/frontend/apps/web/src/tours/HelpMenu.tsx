@@ -19,10 +19,11 @@ export function HelpMenu() {
     document.addEventListener("mousedown", down);
     return () => document.removeEventListener("mousedown", down);
   }, [open]);
-  if (!tours || tours.available.length === 0) return null;
+  // The button is offered when the page has a walkthrough; it stays while the menu is open (the tour content loads on the first request).
+  if (!tours || (!open && !tours.hasTours)) return null;
   const lang = locale === "en" ? "en" : "ar";
   const items = () => Array.from(root.current?.querySelectorAll<HTMLElement>("[role='menuitem']") ?? []);
-  const openMenu = () => { setOpen(true); requestAnimationFrame(() => items()[0]?.focus()); };
+  const openMenu = () => { tours.request(); setOpen(true); requestAnimationFrame(() => items()[0]?.focus()); };
   const close = () => { setOpen(false); btn.current?.focus(); };
   const onKey = (e: KeyboardEvent) => {
     const list = items(); const i = list.indexOf(document.activeElement as HTMLElement);
@@ -40,6 +41,7 @@ export function HelpMenu() {
         onKeyDown={(e) => { if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); openMenu(); } }}>{t("tour.help")}</button>
       {open && (
         <div id={menuId} role="menu" aria-label={t("tour.menu_label")} className="help-menu-list" data-testid="help-menu">
+          {tours.available.length === 0 && <span role="menuitem" aria-disabled="true" tabIndex={-1} className="help-menu-none" data-testid="help-menu-none">{t(tours.ready ? "tour.none" : "learning.loading")}</span>}
           {tours.available.map((tour) => (
             <button key={tour.id} type="button" role="menuitem" tabIndex={-1} data-testid={`help-tour-${tour.id}`}
               onClick={() => { setOpen(false); tours.start(tour.id, btn.current); }}>{t(tours.isDismissed(tour.id) ? "tour.restart" : "tour.start", { title: tour.title[lang] })}</button>

@@ -30,6 +30,13 @@ Scope (bounded): (a) one shared table component in `packages/ui` used first by t
 5. Header card title keeps the existing glossary string (بيانات القيد / Entry details).
 6. The sticky header lives inside the wrapper (max height `min(65vh, 40rem)`), not the page, so a very long entry scrolls inside the grid.
 
+## Review round 1 fixes (PR 425 review)
+
+- Sticky bar vs keyboard focus: the editor measures the bar (`--sticky-bar-height`, removed on leaving) and `:root` scroll padding is footer height plus bar height. `e2e-qa/journalEditor.spec.ts` Tabs through six lines in EN/AR at every viewport and asserts no focused line control ends below the bar's top; the check was proven by mutation (removing the padding rule fails it at 960x600).
+- Docked calculator: the bar's offset is the measured workspace footer height, so it sits above the docked calculator region (checked in `calculator-journal--docked` at 960x600).
+- The equal/differs chip shows only for a single base-currency draft (the server's criterion); a foreign-currency draft lists its difference with the currency code and no verdict.
+- `journalStickyCss.test.ts` pins the sticky rule and the scroll-padding rule.
+
 ## Tests
 
 See the PR description for the commands and counts actually run.

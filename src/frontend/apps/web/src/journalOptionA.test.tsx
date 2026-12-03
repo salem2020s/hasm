@@ -1,5 +1,5 @@
 import type { Account, JournalEntry } from "@hasm/api-client";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
@@ -99,5 +99,23 @@ describe("journal editor Option A (UI roadmap 3a)", () => {
     expect(screen.queryByRole("button", { name: /Option B|B ·|منظم/ })).toBeNull();
     expect(screen.getByTestId("jrn-metrics")).toBeInTheDocument();
     expect(screen.getByTestId("jrn-status-chip")).toBeInTheDocument();
+  });
+
+  it("shows no equal/differs verdict when the lines are in a foreign currency (the server judges balance in the base currency)", async () => {
+    renderNew({ getCurrencies: vi.fn().mockResolvedValue({ currencies: [{ code: "JOD", nameEn: "Dinar", minorUnits: 3, isBase: true, enabled: true, revision: 1 }, { code: "USD", nameEn: "Dollar", minorUnits: 2, isBase: false, enabled: true, revision: 1 }], baseCurrency: "JOD", baseCurrencySelected: true, can: {} }) });
+    await openNew();
+    for (const sel of screen.getAllByRole("combobox", { name: A("jrn.currency") })) await userEvent.selectOptions(sel, "USD");
+    await userEvent.type(screen.getAllByLabelText(A("jrn.debit"))[0]!, "10");
+    await userEvent.type(screen.getAllByLabelText(A("jrn.credit"))[1]!, "10");
+    expect(screen.getByTestId("jrn-diff-USD")).toBeInTheDocument();
+    expect(screen.queryByTestId("jrn-diff-chip")).toBeNull();
+  });
+
+  it("measures the sticky action bar into the document scroll padding while open and removes it on leaving", async () => {
+    renderNew();
+    await openNew();
+    expect(document.documentElement.style.getPropertyValue("--sticky-bar-height")).toMatch(/^\d+px$/);
+    await userEvent.click(screen.getByRole("button", { name: A("jrn.back") }));
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue("--sticky-bar-height")).toBe(""));
   });
 });

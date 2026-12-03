@@ -227,7 +227,7 @@ describe("Information panel (W2-S2)", () => {
   });
 
   it("upgrade path: a stored visible secondary region with no recorded panel choice shows Learning Mode (no Information panel, no tabs)", async () => {
-    prefs = createMemoryPreferenceStore({ "workspace.layout": { secondary: { visible: true, collapsed: false, size: 320 } } });
+    prefs = createMemoryPreferenceStore({ "workspace.layout": { secondary: { visible: true, collapsed: false, size: 320 } }, "learning.mode": true });   // Learning Mode is the user's own opt-in since slice 6a (D-368)
     await enter("#/company/accounts", client(["company.accounts.view"]));
     expect(await screen.findByTestId("learning-panel")).toBeInTheDocument();
     expect(screen.queryByTestId("info-panel")).toBeNull();
