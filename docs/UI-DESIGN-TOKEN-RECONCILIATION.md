@@ -33,17 +33,19 @@ The package `tokens.css` was compared with the production file (full-file `diff`
 
 ## Audit 001 F-108: control-boundary contrast (documented deviation from the package)
 
-WCAG 1.4.11 (non-text contrast) needs 3:1 for the boundary of a form control. `--color-border-strong` (the border of every button, input, select and combobox) was #b6c0c9, identical in the package, at only 1.85:1. It is changed to **#7f8c99** (one token, no screen CSS touched): the package look (a thin neutral grey-blue outline, same hue) is kept, only darker. The separator token `--color-border` (#d6dde3, decorative) and every text token are unchanged.
+WCAG 1.4.11 (non-text contrast) needs 3:1 for the boundary of a form control. Control borders used `--color-border-strong` (#b6c0c9, identical in the package) at only 1.85:1. A NEW token **`--color-control-border: #7f8c99`** is added and used ONLY for control boundaries; `--color-border-strong` keeps the package value #b6c0c9 for decorative rules, popovers, placeholders and the journal total rule, and `--color-border` and every text token are unchanged. The deviation from the owner baseline is therefore limited to control boundaries (same hue, darker).
+
+Selectors switched to `--color-control-border` (`app.css` unless noted): `button` (all buttons, including the combobox toggle), `.field input` / `.field select`, `.field textarea`, `.add-company-btn` and its `:hover`, `.calc-bar-btn[aria-disabled="true"]:hover` (disabled calculator button), and `.pv-search` (`previews/preview.css`, search box). Unchanged on `--color-border-strong`: `.loading-spinner`, `.chip-off`, `.change-base`, `.add-company-btn .company-badge`, `.combobox-list`, `.combobox-empty`, `.jrn-grid tfoot`, `.calc-float`, `.tour-popover`, `.help-menu-list`, `.empty-state`, and the report row rules.
 
 | Pair | Before | After | Need |
 |---|---|---|---|
-| border-strong on card #fff | 1.85 | 3.43 | 3.0 |
-| border-strong on surface #f3f6f8 | 1.70 | 3.16 | 3.0 |
-| border-strong on mint #e6f4f1 | 1.63 | 3.04 | 3.0 |
+| control border on card #fff | 1.85 | 3.43 | 3.0 |
+| control border on surface #f3f6f8 | 1.70 | 3.16 | 3.0 |
+| control border on mint #e6f4f1 | 1.63 | 3.04 | 3.0 |
 | text-muted on surface (read-only value) | 6.96 | 6.96 | 4.5 (already AA) |
 | text-muted on card | 7.56 | 7.56 | 4.5 |
 
-Side effect (reviewed in the screenshots): the same token also draws dashed placeholders, popover/combobox borders, the journal total rule and the spinner track, which become somewhat darker too; the layout is unchanged. Deviation from the owner baseline: the package keeps #b6c0c9; this is recorded here for the owner and an independent visual/accessibility review. Test: `apps/web/src/contrastTokens.test.ts`.
+Test: `apps/web/src/contrastTokens.test.ts` pins both tokens and the selector split. Needs an independent visual/accessibility review.
 
 ## Non-token difference found and applied
 

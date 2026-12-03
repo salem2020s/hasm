@@ -23,7 +23,8 @@
   --color-text: #1f2937;
   --color-text-muted: #4b5563;
   --color-border: #d6dde3;
-  --color-border-strong: #7f8c99; /* WCAG 1.4.11: 3.43:1 on card, 3.16:1 on surface (was #b6c0c9, 1.85:1; package value, documented deviation in docs/UI-DESIGN-TOKEN-RECONCILIATION.md) */
+  --color-border-strong: #b6c0c9; /* decorative rules, popovers, placeholders: Revision 3 package value */
+  --color-control-border: #7f8c99; /* control boundaries (button, input, select, textarea, search): WCAG 1.4.11, 3.43:1 on card, 3.16:1 on surface; documented deviation, docs/UI-DESIGN-TOKEN-RECONCILIATION.md */
 
   /* Status */
   --color-danger: #b91c1c;

@@ -18,14 +18,27 @@ const lum = (hex: string): number => {
 const ratio = (a: string, b: string): number => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 
 describe("contrast of the design tokens (light theme)", () => {
-  it("control boundary --color-border-strong is at least 3:1 on card, surface and mint (WCAG 1.4.11)", () => {
-    const b = token("--color-border-strong");
+  it("control boundary --color-control-border is at least 3:1 on card, surface and mint (WCAG 1.4.11)", () => {
+    const b = token("--color-control-border");
     expect(b.toLowerCase()).toBe("#7f8c99");
     expect(ratio(b, token("--color-card"))).toBeGreaterThanOrEqual(3);
     expect(ratio(b, token("--color-surface"))).toBeGreaterThanOrEqual(3);
     expect(ratio(b, token("--color-mint"))).toBeGreaterThanOrEqual(3);
     expect(ratio(b, token("--color-card"))).toBeCloseTo(3.43, 2);
     expect(ratio(b, token("--color-surface"))).toBeCloseTo(3.16, 2);
+  });
+  it("the decorative --color-border-strong keeps the Revision 3 package value", () => {
+    expect(token("--color-border-strong").toLowerCase()).toBe("#b6c0c9");
+  });
+  it("only the control selectors use --color-control-border", () => {
+    const app = readFileSync(join(here, "app.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const preview = readFileSync(join(here, "previews/preview.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const sel = (css: string) => css.split("\n").filter((l) => l.includes("--color-control-border")).map((l) => l.trim().split("{")[0]!.trim()).filter(Boolean);
+    expect(sel(app).length).toBeGreaterThanOrEqual(5);
+    expect(app).toMatch(/\.tour-popover \{[^}]*--color-border-strong/);
+    expect(app).toMatch(/\.combobox-list \{[^}]*--color-border-strong/);
+    expect(app).toMatch(/\.jrn-grid tfoot th, \.jrn-grid tfoot td \{[^}]*--color-border-strong/);
+    expect(preview).toMatch(/\.pv-search \{[^}]*--color-control-border/);
   });
   it("read-only and disabled values (text-muted on surface) stay above AA 4.5:1", () => {
     expect(ratio(token("--color-text-muted"), token("--color-surface"))).toBeCloseTo(6.96, 2);
