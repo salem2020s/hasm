@@ -42,7 +42,7 @@ const go = async (hash = "#/accounting/cash-vouchers") => {
 
 function setup(list: CashVoucher[] = [voucher()], extra: Record<string, unknown> = {}, permissions: string[] = [...ALL_PERMISSIONS, ...ALL], accounts: CashAccount[] = [box(), north]) {
   const client = signedIn({
-    listCashVouchers: vi.fn().mockResolvedValue({ vouchers: list }),
+    listCashVouchers: vi.fn().mockResolvedValue({ vouchers: list, total: list.length }),
     getCashVoucher: vi.fn().mockResolvedValue(voucher({ revision: 5, reference: "SERVER" })),
     listCashAccounts: vi.fn().mockResolvedValue({ accounts, branches: [BR1, BR2], can: { create: [], update: [], activate: [], revealNumber: [] } }),
     listAccounts: vi.fn().mockResolvedValue({ accounts: COUNTERS, settings: null, templates: [], usageChecksImplemented: false, can: {} }),
@@ -85,7 +85,7 @@ describe("cash vouchers screen: permission gating (fails closed)", () => {
   });
 
   it("holding the view code through a single branch offers the screen in the menu", async () => {
-    const client = signedIn({ listCashVouchers: vi.fn().mockResolvedValue({ vouchers: [] }), listCashAccounts: vi.fn().mockResolvedValue({ accounts: [box()], branches: [BR1], can: {} }) }, ALL_PERMISSIONS);
+    const client = signedIn({ listCashVouchers: vi.fn().mockResolvedValue({ vouchers: [], total: 0 }), listCashAccounts: vi.fn().mockResolvedValue({ accounts: [box()], branches: [BR1], can: {} }) }, ALL_PERMISSIONS);
     (client as unknown as { accessMe: unknown }).accessMe = vi.fn().mockResolvedValue({ companyId: "c1", grants: [{ roleId: "r", scope: "branch", scopeId: "b1", permissions: VIEW }] });
     renderApp(client);
     await go();
@@ -105,7 +105,7 @@ describe("cash vouchers screen: permission gating (fails closed)", () => {
 
   it("create on another branch only: accounts of a branch the caller does not hold are not offered, and without any the new button is disabled", async () => {
     const client = signedIn({
-      listCashVouchers: vi.fn().mockResolvedValue({ vouchers: [] }),
+      listCashVouchers: vi.fn().mockResolvedValue({ vouchers: [], total: 0 }),
       listCashAccounts: vi.fn().mockResolvedValue({ accounts: [box(), north], branches: [BR1, BR2], can: {} }),
       listAccounts: vi.fn().mockResolvedValue({ accounts: COUNTERS }),
     }, ALL_PERMISSIONS);

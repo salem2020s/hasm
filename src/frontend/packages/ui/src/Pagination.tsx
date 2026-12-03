@@ -42,6 +42,17 @@ export function usePageSize(): [number, (size: number) => void] {
   return [size, setSize];
 }
 
+/**
+ * Latest-wins guard for a list's data loading (slice 8-pag review M1). `const live = begin()` at the start of a request; after every await, `if (!live()) return;` BEFORE touching rows, total,
+ * error or notice state: a response of a superseded request (older page, older filter, older reload) and any response arriving after the screen unmounted are ignored. The api-client takes
+ * no AbortSignal, so this is a sequence guard only. One implementation for every paged list.
+ */
+export function useLatestRequest(): () => () => boolean {
+  const seq = useRef(0);
+  useEffect(() => () => { seq.current += 1; }, []);
+  return useCallback(() => { const id = ++seq.current; return () => seq.current === id; }, []);
+}
+
 export interface Pager {
   /** Zero-based index of the first row requested. */
   offset: number;

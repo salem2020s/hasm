@@ -42,7 +42,7 @@ const entry = (status: JournalHeader["status"]): JournalEntry => ({
 
 const renderJournal = (current: JournalEntry, extra: Record<string, unknown> = {}, perms: string[] = ALL_PERMISSIONS) => {
   const client = signedIn({
-    listJournal: vi.fn().mockResolvedValue({ entries: [current.entry], can: { create: true, approve: true, post: true, reverse: true, rateOverride: false, postInSoftClosed: false } }),
+    listJournal: vi.fn().mockResolvedValue({ entries: [current.entry], total: ([current.entry]).length, can: { create: true, approve: true, post: true, reverse: true, rateOverride: false, postInSoftClosed: false } }),
     getJournalEntry: vi.fn().mockResolvedValue(current),
     listAccounts: vi.fn().mockResolvedValue({ accounts, settings: null, templates: [], usageChecksImplemented: true, can: {} }),
     getCurrencies: vi.fn().mockResolvedValue({ currencies: [{ code: "JOD", nameEn: "Dinar", minorUnits: 3, isBase: true, enabled: true, revision: 1 }], baseCurrency: "JOD", baseCurrencySelected: true, baseCurrencyLock: { locked: false, checksImplemented: true, unimplementedDomains: [] } }),

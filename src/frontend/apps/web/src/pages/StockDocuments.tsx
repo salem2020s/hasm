@@ -3,7 +3,7 @@ import {
 } from "@hasm/api-client";
 import { multiplyDecimalText, sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
-import { CollapsibleFilters, ColumnChooser, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, type ColumnDef, type TabItem } from "@hasm/ui";
+import { CollapsibleFilters, ColumnChooser, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { useDisplayFormat } from "../useDisplayFormat";
@@ -57,6 +57,7 @@ export function StockDocumentsPage() {
   const [search, setSearch] = useState("");
   const cols = useColumnVisibility("stock.documents", DOC_COLUMNS);
   const pager = usePagination([search, type, status, warehouse, from, to]);
+  const begin = useLatestRequest();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -70,14 +71,16 @@ export function StockDocumentsPage() {
   useEffect(() => { void loadRefs(); }, [loadRefs]);
 
   const loadDocs = useCallback(async () => {
+    const live = begin();
     try {
       const page = await auth.api.listStockDocuments({
         type: type ? (Number(type) as StockDocType) : undefined, status: status ? (Number(status) as 1) : undefined, warehouseId: warehouse || undefined, from: from || undefined, to: to || undefined,
         search: search.trim() || undefined, offset: pager.offset, limit: pager.limit,
       });
+      if (!live()) return;
       setDocs(page.documents); setTotal(page.total); setLoadError(null);
-    } catch (e) { if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "stock.error.")); }
-  }, [auth.api, auth.handleError, type, status, warehouse, from, to, search, pager.offset, pager.limit]);
+    } catch (e) { if (!live()) return; if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "stock.error.")); }
+  }, [auth.api, auth.handleError, begin, type, status, warehouse, from, to, search, pager.offset, pager.limit]);
   useEffect(() => { const h = setTimeout(() => void loadDocs(), 250); return () => clearTimeout(h); }, [loadDocs]);
 
   const whById = useMemo(() => new Map((warehouses ?? []).map((w) => [w.id, w])), [warehouses]);

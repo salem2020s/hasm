@@ -87,7 +87,7 @@ describe("View menu and the preferences dialog", () => {
 
   it("changing a choice never remounts the document or loses typed input, focus-independent state or the language", async () => {
     const client = signedIn({
-      listJournal: vi.fn().mockResolvedValue({ entries: [], can: { create: true, approve: true, post: true, reverse: true, rateOverride: false, postInSoftClosed: false } }),
+      listJournal: vi.fn().mockResolvedValue({ entries: [], total: ([]).length, can: { create: true, approve: true, post: true, reverse: true, rateOverride: false, postInSoftClosed: false } }),
       listAccounts: vi.fn().mockResolvedValue({ accounts: [], settings: null, templates: [], usageChecksImplemented: true, can: {} }),
       listBranches: vi.fn().mockResolvedValue({ branches: [{ id: "b1", code: "MAIN", nameAr: "الرئيسي", nameEn: "Main", isActive: true, isMain: true }], limit: null, everCreated: null, can: { create: false, activate: false, designate: false, update: [] } }),
       listAllocatableCostCenters: vi.fn().mockResolvedValue({ costCenters: [] }),
