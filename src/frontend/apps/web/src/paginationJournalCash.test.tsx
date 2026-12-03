@@ -173,6 +173,20 @@ describe.each(SCREENS)("$name list pagination", (s) => {
     s.filterKept();
   });
 
+  it("the shared toolbar's Clear returns to page 1 with no filter, is absent without one, and the paging size is kept (R4-5)", async () => {
+    const { list } = s.mount(120);
+    const bar = await open(s);
+    expect(screen.queryByRole("button", { name: A("lt.clear") })).toBeNull();
+    await userEvent.selectOptions(within(bar).getByLabelText(A("pg.rows")), "25");
+    await waitFor(() => expect(lastCall(list)).toMatchObject({ limit: 25, offset: 0 }));
+    await s.filter();
+    await userEvent.click(within(bar).getByRole("button", { name: A("pg.next") }));
+    await waitFor(() => expect(lastCall(list)).toMatchObject({ offset: 25 }));
+    await userEvent.click(screen.getByRole("button", { name: A("lt.clear") }));
+    await waitFor(() => expect(lastCall(list)).toMatchObject({ status: undefined, offset: 0, limit: 25 }));
+    expect(screen.queryByRole("button", { name: A("lt.clear") })).toBeNull();
+  });
+
   it("moves to the last existing page when the server total shrinks below the current page", async () => {
     const { list } = s.mount(120, { shrinkAtOffset: { offset: 100, total: 60 } });
     const bar = await open(s);

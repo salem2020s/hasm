@@ -1,5 +1,5 @@
 import { ApiError, type CashDocStatus, type CashTransfer, type CashTransferInput } from "@hasm/api-client";
-import { Pagination, useI18n, usePagination, useLatestRequest } from "@hasm/ui";
+import { ListToolbar, Pagination, useI18n, usePagination, useLatestRequest } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
@@ -85,7 +85,8 @@ export function CashTransfersPage() {
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
 
       <Card title={t("cashx.list")}>
-        <div className="toolbar">
+        <ListToolbar pager={pager} testId="cx-toolbar" dirty={status !== "all" || account !== "all"} onClear={() => { setStatus("all"); setAccount("all"); }}
+          filters={{ summary: [status !== "all" ? t(`cashd.status.${status}`) : "", account !== "all" ? labels.account(account) : ""].filter(Boolean).join(" · ") || t("cashd.filter_all"), children: <>
           <Field id="cx-f-status" label={t("cashd.filter_status")}>
             {(aria) => (
               <select {...aria} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
@@ -102,7 +103,7 @@ export function CashTransfersPage() {
               </select>
             )}
           </Field>
-        </div>
+          </> }} />
         <div className="table-wrap">
           <table className="data-table">
             <caption className="visually-hidden">{t("cashx.list")}</caption>

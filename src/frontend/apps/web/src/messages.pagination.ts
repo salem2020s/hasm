@@ -11,6 +11,7 @@ export const paginationAr: Record<string, string> = {
   "pg.next": "الصفحة التالية",
   "pg.last": "الصفحة الأخيرة",
   "pg.rows": "عدد الصفوف",
+  "lt.clear": "مسح البحث والمرشحات",
 };
 export const paginationEn: Record<string, string> = {
   "pg.label": "Pagination",
@@ -24,4 +25,5 @@ export const paginationEn: Record<string, string> = {
   "pg.next": "Next page",
   "pg.last": "Last page",
   "pg.rows": "Rows per page",
+  "lt.clear": "Clear search and filters",
 };
