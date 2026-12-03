@@ -918,11 +918,13 @@ export interface InventoryAccountingConfig {
   adjustmentCounterAccountId?: string | null;
   /** Phase 3.8B-3: the provisional obligation account O (a liability) and the settlement variance account V (null = the issue counter account). */
   obligationAccountId?: string | null; varianceAccountId?: string | null;
+  /** Phase 3.13 S4d3-5d: the commercial issue counter account KC of the COGS clearing (null until configured; settable only while the clearing is enabled). */
+  commercialIssueCounterAccountId?: string | null;
 }
 export interface InventoryAccountingAccountRef { id: string; code: string; nameAr: string | null; nameEn: string | null; type: number }
 export interface InventoryAccountingGroupRef { id: string; code: string; nameAr: string | null; nameEn: string | null; parentId: string | null }
-export interface InventoryAccountingResponse { configuration: InventoryAccountingConfig; canConfigure: boolean; accounts: InventoryAccountingAccountRef[]; groups: InventoryAccountingGroupRef[] }
-export interface InventoryAccountingInput { defaultInventoryAccountId: string | null; receiptCounterAccountId: string | null; issueCounterAccountId: string | null; adjustmentCounterAccountId?: string | null; obligationAccountId?: string | null; varianceAccountId?: string | null; groups: { groupId: string; accountId: string }[]; note: string | null }
+export interface InventoryAccountingResponse { configuration: InventoryAccountingConfig; canConfigure: boolean; /** S4d3-5d: whether the COGS clearing is composed in; false in production (the KC field is then not shown). */ clearingEnabled?: boolean; accounts: InventoryAccountingAccountRef[]; groups: InventoryAccountingGroupRef[] }
+export interface InventoryAccountingInput { defaultInventoryAccountId: string | null; receiptCounterAccountId: string | null; issueCounterAccountId: string | null; adjustmentCounterAccountId?: string | null; obligationAccountId?: string | null; varianceAccountId?: string | null; commercialIssueCounterAccountId?: string | null; groups: { groupId: string; accountId: string }[]; note: string | null }
 
 // ---- Negative-stock exception (Phase 3.8B-3): off by default; an eligible moving-average item may be issued above its stock by an explicit, segregated exception approval. The uncovered part is a provisional
 // obligation settled by later receipts; the cost position never goes negative. Every rule (eligibility, approval, provisional cost, settlement, reversal, close) is enforced by the server.

@@ -347,11 +347,17 @@ public class CommercialEffectJudgeTests
         {
             var text = File.ReadAllText(f);
             if (Rel(f) == "Hasm.Infrastructure/CommercialAccounting/CommercialRevenueAccountingEffect.cs") { referrers.Add(Rel(f)); continue; }
+            // S4d3-5d: the inventory accounting service reads the effective mapping line for the pairing check: it may use EffectiveLine ONLY (never the judge, its input or its result)
+            if (Rel(f) == "Hasm.Infrastructure/Inventory/InventoryAccounting.cs")
+            {
+                foreach (var sym in new[] { "CommercialEffectJudge.Judge(", "EffectJudgeInput", "EffectJudgment", "JudgeCogsEquality" }) Assert.False(text.Contains(sym, StringComparison.Ordinal), $"{f} refers to {sym}");
+                referrers.Add(Rel(f)); continue;
+            }
             foreach (var sym in new[] { "CommercialEffectJudge.Judge(", "CommercialEffectJudge.EffectiveLine", "EffectJudgeInput", "EffectJudgment" })
                 Assert.False(text.Contains(sym, StringComparison.Ordinal), $"{f} refers to {sym}");
             if (!IsService(f)) Assert.DoesNotContain("CommercialEffectJudge", text);
         }
-        Assert.Equal(["Hasm.Infrastructure/CommercialAccounting/CommercialRevenueAccountingEffect.cs"], referrers);
+        Assert.Equal(["Hasm.Infrastructure/CommercialAccounting/CommercialRevenueAccountingEffect.cs", "Hasm.Infrastructure/Inventory/InventoryAccounting.cs"], referrers.Order(StringComparer.Ordinal).ToList());
         var svc = File.ReadAllText(Path.Combine(dir.FullName, "src", "backend", "Hasm.Infrastructure", "CommercialAccounting", "CommercialAccountingService.cs"));
         Assert.Equal(1, svc.Split("CommercialEffectJudge").Length - 1);   // the identifier occurs exactly once in the service ...
         Assert.Equal(1, svc.Split("CommercialEffectJudge.JudgeCogsEquality(").Length - 1);   // ... and that occurrence is the shared equality call

@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Audit;
+using Hasm.Infrastructure.Commercial;
+using Hasm.Infrastructure.CommercialAccounting;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Npgsql;
@@ -13,6 +15,7 @@ using G = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemGroup;
 using CC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CompanyCurrency;
 using NO = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NegativeObligation;
 using NG = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NegativeStockGuard;
+using KC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialIssueCounter;
 
 namespace Hasm.Infrastructure.Inventory;
 
@@ -23,11 +26,12 @@ public sealed record InventoryAccountingGroupInput(Guid? GroupId, Guid? AccountI
 /// <summary>The complete configuration (every save is a full, immutable version). A null account means "not configured": nothing can be posted for it.
 /// Phase 3.8B-2: <see cref="AdjustmentCounterAccountId"/> takes the other side of stock adjustments (stocktake shortages and surpluses); optional, but nothing with value can be adjusted until it is set.</summary>
 /// Phase 3.8B-3: <see cref="ObligationAccountId"/> (O, a liability) holds negative-stock obligations until a receipt settles them and <see cref="VarianceAccountId"/> (V, optional; default the issue counter account) takes the settlement differences.
+/// Phase 3.13 S4d3-5d: <see cref="CommercialIssueCounterAccountId"/> (KC, optional) is the commercial issue counter account of the COGS clearing (D-336 OQ-2). Until the clearing is activated (<see cref="CommercialClearingOptions.ClearingEnabled"/>, false in production) the service REFUSES to set it (<c>cogs_clearing_not_supported</c>).
 public sealed record InventoryAccountingInput(Guid? DefaultInventoryAccountId, Guid? ReceiptCounterAccountId, Guid? IssueCounterAccountId, IReadOnlyList<InventoryAccountingGroupInput>? Groups, string? Note, Guid? AdjustmentCounterAccountId = null,
-    Guid? ObligationAccountId = null, Guid? VarianceAccountId = null);
+    Guid? ObligationAccountId = null, Guid? VarianceAccountId = null, Guid? CommercialIssueCounterAccountId = null);
 public sealed record InventoryAccountingVersionView(Guid Id, int VersionNo, DateTimeOffset CreatedAtUtc, Guid CreatedBy, string? Note, int GroupCount, string ContentHash);
 public sealed record InventoryAccountingView(InventoryAccountingVersionView? Version, Guid? DefaultInventoryAccountId, Guid? ReceiptCounterAccountId, Guid? IssueCounterAccountId, IReadOnlyDictionary<Guid, Guid> GroupAccounts, Guid? AdjustmentCounterAccountId = null,
-    Guid? ObligationAccountId = null, Guid? VarianceAccountId = null);
+    Guid? ObligationAccountId = null, Guid? VarianceAccountId = null, Guid? CommercialIssueCounterAccountId = null);
 public sealed record InventoryAccountRef(Guid Id, string Code, string? NameAr, string? NameEn, int Type);
 public sealed record InventoryAccountingLookups(IReadOnlyList<InventoryAccountRef> Accounts, IReadOnlyList<(Guid Id, string Code, string? NameAr, string? NameEn, Guid? ParentId)> Groups);
 
@@ -52,8 +56,13 @@ public static class InventoryAccountResolver
 /// Validation against the LIVE chart at save time: inventory accounts must be active, postable (not group) ASSET accounts; counter accounts active and postable and never an inventory account of the same version;
 /// no account may be limited to a foreign currency (stock is valued in the base currency). The posting slice validates again at posting time (the chart may have changed since).
 /// </summary>
-public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock)
+public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock, CommercialClearingOptions? clearing = null, ICommercialDocumentTypeRegistry? commercialTypes = null)
 {
+    private readonly CommercialClearingOptions clearingOptions = clearing ?? CommercialClearingOptions.Production;
+
+    /// <summary>Whether the COGS clearing is composed in (S4d3-5d). FALSE in production: KC cannot be set and the pairing check does not run.</summary>
+    public bool ClearingEnabled => clearingOptions.ClearingEnabled;
+
     internal const int LockKey1 = 0x48494143;   // "HIAC"
     internal const int LockKey2 = 1;
 
@@ -63,11 +72,11 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
     }
     private sealed class Unchanged(InventoryAccountingView view) : Exception("unchanged") { public InventoryAccountingView View { get; } = view; }
 
-    private static string Cols => $"{V.Id}, {V.VersionNo}, {V.CreatedAtUtc}, {V.CreatedBy}, {V.Note}, {V.DefaultAccountId}, {V.ReceiptCounterAccountId}, {V.IssueCounterAccountId}, {V.GroupCount}, {V.ContentHash}, {V.AdjustmentCounterAccountId}, {V.ObligationAccountId}, {V.VarianceAccountId}";
+    private static string Cols => $"{V.Id}, {V.VersionNo}, {V.CreatedAtUtc}, {V.CreatedBy}, {V.Note}, {V.DefaultAccountId}, {V.ReceiptCounterAccountId}, {V.IssueCounterAccountId}, {V.GroupCount}, {V.ContentHash}, {V.AdjustmentCounterAccountId}, {V.ObligationAccountId}, {V.VarianceAccountId}, {KC.AccountId}";
 
     public static async Task<InventoryAccountingView> ReadAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int? versionNo, CancellationToken ct)
     {
-        InventoryAccountingVersionView? version = null; Guid? def = null, receipt = null, issue = null, adjustment = null, obligation = null, variance = null;
+        InventoryAccountingVersionView? version = null; Guid? def = null, receipt = null, issue = null, adjustment = null, obligation = null, variance = null, commercial = null;
         await using (var cmd = new NpgsqlCommand($"SELECT {Cols} FROM {V.Table} " + (versionNo is null ? $"ORDER BY {V.VersionNo} DESC LIMIT 1" : $"WHERE {V.VersionNo} = @n"), conn, tx))
         {
             if (versionNo is not null) cmd.Parameters.AddWithValue("n", versionNo.Value);
@@ -76,7 +85,7 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
             {
                 version = new InventoryAccountingVersionView(r.GetGuid(0), r.GetInt32(1), new DateTimeOffset(r.GetDateTime(2), TimeSpan.Zero), r.GetGuid(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetInt32(8), r.GetString(9).Trim());
                 def = r.IsDBNull(5) ? null : r.GetGuid(5); receipt = r.IsDBNull(6) ? null : r.GetGuid(6); issue = r.IsDBNull(7) ? null : r.GetGuid(7); adjustment = r.IsDBNull(10) ? null : r.GetGuid(10);
-                obligation = r.IsDBNull(11) ? null : r.GetGuid(11); variance = r.IsDBNull(12) ? null : r.GetGuid(12);
+                obligation = r.IsDBNull(11) ? null : r.GetGuid(11); variance = r.IsDBNull(12) ? null : r.GetGuid(12); commercial = r.IsDBNull(13) ? null : r.GetGuid(13);
             }
         }
         var groups = new Dictionary<Guid, Guid>();
@@ -87,7 +96,7 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) groups[r.GetGuid(0)] = r.GetGuid(1);
         }
-        return new InventoryAccountingView(version, def, receipt, issue, groups, adjustment, obligation, variance);
+        return new InventoryAccountingView(version, def, receipt, issue, groups, adjustment, obligation, variance, commercial);
     }
 
     public async Task<InventoryAccountingView> GetAsync(Guid companyId, int? versionNo = null, CancellationToken ct = default)
@@ -124,7 +133,7 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
         return new InventoryAccountingLookups(accounts, groups);
     }
 
-    private sealed record AccountRow(Guid Id, int Type, bool IsGroup, bool IsActive, int Policy, string? Currency);
+    internal sealed record AccountRow(Guid Id, int Type, bool IsGroup, bool IsActive, int Policy, string? Currency);
 
     private static async Task<Dictionary<Guid, AccountRow>> AccountsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, IEnumerable<Guid> ids, CancellationToken ct)
     {
@@ -140,7 +149,8 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
     private static string Hash(InventoryAccountingInput n, IReadOnlyDictionary<Guid, Guid> groups) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{n.DefaultInventoryAccountId}|{n.ReceiptCounterAccountId}|{n.IssueCounterAccountId}|" + string.Join(";", groups.OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Value}"))
             + (n.AdjustmentCounterAccountId is { } adj ? $"|adjustment:{adj}" : "")
-            + (n.ObligationAccountId is { } obl ? $"|obligation:{obl}" : "") + (n.VarianceAccountId is { } vr ? $"|variance:{vr}" : "")))).ToLowerInvariant();
+            + (n.ObligationAccountId is { } obl ? $"|obligation:{obl}" : "") + (n.VarianceAccountId is { } vr ? $"|variance:{vr}" : "")
+            + (n.CommercialIssueCounterAccountId is { } kc ? $"|commercial-issue-counter:{kc}" : "")))).ToLowerInvariant();
 
     public async Task<ConfigResult<InventoryAccountingView>> SaveAsync(Guid actor, Guid companyId, long? expectedVersion, InventoryAccountingInput? input, CancellationToken ct = default)
     {
@@ -174,7 +184,7 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
                 // base currency: stock is valued in it, so no configured account may be limited to another currency
                 string? baseCurrency;
                 await using (var bq = new NpgsqlCommand($"SELECT {CC.Code} FROM {CC.Table} WHERE {CC.IsBase}", work.Connection, work.Transaction)) baseCurrency = (await bq.ExecuteScalarAsync(ct))?.ToString()?.Trim();
-                var allIds = groups.Values.Concat(new[] { input.DefaultInventoryAccountId, input.ReceiptCounterAccountId, input.IssueCounterAccountId, input.AdjustmentCounterAccountId, input.ObligationAccountId, input.VarianceAccountId }.Where(x => x is not null).Select(x => x!.Value)).ToList();
+                var allIds = groups.Values.Concat(new[] { input.DefaultInventoryAccountId, input.ReceiptCounterAccountId, input.IssueCounterAccountId, input.AdjustmentCounterAccountId, input.ObligationAccountId, input.VarianceAccountId, input.CommercialIssueCounterAccountId }.Where(x => x is not null).Select(x => x!.Value)).ToList();
                 var accounts = await AccountsAsync(work.Connection, work.Transaction, allIds, ct);
                 var fields = new List<FieldError>();
                 void Check(Guid? id, string field, bool inventory)
@@ -224,11 +234,13 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
                     q.Parameters.AddWithValue("g", liveG);
                     if ((bool)(await q.ExecuteScalarAsync(ct))!) fields.Add(new("receiptCounterAccountId", "receipt_counter_equals_open_obligation_account"));
                 }
+                // Phase 3.13 S4d3-5d (D-336 OQ-2): the commercial issue counter KC and the pairing consistency; BOTH inert while the clearing is not composed in (production)
+                await ValidateClearingAsync(work, input, groups, current, accounts, baseCurrency, fields, ct);
                 if (fields.Count > 0) throw new Abort(ConfigStatus.Invalid, "validation_failed", fields: fields);
                 var hash = Hash(input, groups);
                 if (current.Version is { } cv && cv.ContentHash == hash && (note is null || string.Equals(note, cv.Note, StringComparison.Ordinal))) throw new Unchanged(current);   // a new note on an identical mapping is still recorded as a version
                 var versionId = Guid.NewGuid(); var no = currentNo + 1; var now = clock.GetUtcNow().UtcDateTime;
-                await using (var ins = new NpgsqlCommand($"INSERT INTO {V.Table} ({V.Id}, {V.VersionNo}, {V.CreatedAtUtc}, {V.CreatedBy}, {V.Note}, {V.DefaultAccountId}, {V.ReceiptCounterAccountId}, {V.IssueCounterAccountId}, {V.GroupCount}, {V.ContentHash}, {V.AdjustmentCounterAccountId}, {V.ObligationAccountId}, {V.VarianceAccountId}) VALUES (@id, @no, @now, @by, @note, @d, @r, @i, @c, @h, @adj, @obl, @var)", work.Connection, work.Transaction))
+                await using (var ins = new NpgsqlCommand($"INSERT INTO {V.Table} ({V.Id}, {V.VersionNo}, {V.CreatedAtUtc}, {V.CreatedBy}, {V.Note}, {V.DefaultAccountId}, {V.ReceiptCounterAccountId}, {V.IssueCounterAccountId}, {V.GroupCount}, {V.ContentHash}, {V.AdjustmentCounterAccountId}, {V.ObligationAccountId}, {V.VarianceAccountId}, {KC.AccountId}) VALUES (@id, @no, @now, @by, @note, @d, @r, @i, @c, @h, @adj, @obl, @var, @kc)", work.Connection, work.Transaction))
                 {
                     ins.Parameters.AddWithValue("id", versionId); ins.Parameters.AddWithValue("no", no); ins.Parameters.AddWithValue("now", now); ins.Parameters.AddWithValue("by", actor);
                     ins.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Varchar) { Value = (object?)note ?? DBNull.Value });
@@ -237,6 +249,7 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
                     ins.Parameters.Add(new NpgsqlParameter("adj", NpgsqlDbType.Uuid) { Value = (object?)input.AdjustmentCounterAccountId ?? DBNull.Value });
                     ins.Parameters.Add(new NpgsqlParameter("obl", NpgsqlDbType.Uuid) { Value = (object?)input.ObligationAccountId ?? DBNull.Value });
                     ins.Parameters.Add(new NpgsqlParameter("var", NpgsqlDbType.Uuid) { Value = (object?)input.VarianceAccountId ?? DBNull.Value });
+                    ins.Parameters.Add(new NpgsqlParameter("kc", NpgsqlDbType.Uuid) { Value = (object?)input.CommercialIssueCounterAccountId ?? DBNull.Value });
                     await ins.ExecuteNonQueryAsync(ct);
                 }
                 foreach (var (gid, aid) in groups)
@@ -245,13 +258,68 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
                     g.Parameters.AddWithValue("v", versionId); g.Parameters.AddWithValue("g", gid); g.Parameters.AddWithValue("a", aid);
                     await g.ExecuteNonQueryAsync(ct);
                 }
-                await work.AppendAuditAsync(new AuditEventData(InventoryAccountingAuditEvents.Saved, ActorUserId: actor, SubjectId: versionId, Detail: $"inventory accounting v{no} groups={groups.Count} hash={hash[..16]}"), ct);
+                await work.AppendAuditAsync(new AuditEventData(InventoryAccountingAuditEvents.Saved, ActorUserId: actor, SubjectId: versionId, Detail: $"inventory accounting v{no} groups={groups.Count} hash={hash[..16]}" + (input.CommercialIssueCounterAccountId is { } kcAudit ? $" commercialIssueCounter={kcAudit}" : "")), ct);
                 return await ReadAsync(work.Connection, work.Transaction, no, ct);
             }, ct);
             return ConfigResult<InventoryAccountingView>.Ok(saved);
         }
         catch (Unchanged same) { return ConfigResult<InventoryAccountingView>.Ok(same.View); }
         catch (Abort abort) { return abort.To<InventoryAccountingView>(); }
+    }
+
+    private const string KcField = "commercialIssueCounterAccountId";
+
+    /// <summary>
+    /// S4d3-5d. (1) KC set while the clearing is not composed in: <c>cogs_clearing_not_supported</c> on the KC field (the same code as the S4a mapping refusal), nothing else judged. (2) With the clearing composed in: the K-class rule of <see cref="IssueClearingJudges.JudgeClearingAccount"/> with the SAME stable codes as the
+    /// database guard of migration 0050 (<see cref="KcRefusal"/>). (3) With the clearing composed in and K or KC changed against the current version: the pairing consistency (<c>cogs_pairing_inconsistent</c>, or <c>cogs_issue_counter_unknown</c>) of every registered delivery type and the invoice type paired with it, under the EFFECTIVE commercial accounting version.
+    /// Only the NEW version is judged; a later K or KC change never refuses a document (design). The refusals are field errors; nothing is written.
+    /// </summary>
+    private async Task ValidateClearingAsync(CompanyAuditedWork work, InventoryAccountingInput input, IReadOnlyDictionary<Guid, Guid> groups, InventoryAccountingView current, IReadOnlyDictionary<Guid, AccountRow> accounts, string? baseCurrency, List<FieldError> fields, CancellationToken ct)
+    {
+        if (!clearingOptions.ClearingEnabled)
+        {
+            if (input.CommercialIssueCounterAccountId is not null) fields.Add(new(KcField, CommercialEffectReasons.CogsClearingNotSupported));
+            return;
+        }
+        var versions = await CommercialAccountingService.ReadEffectiveVersionsAsync(work.Connection, work.Transaction, ct);
+        if (input.CommercialIssueCounterAccountId is { } kc)
+        {
+            var cogs = versions.SelectMany(v => v.Lines).Where(l => l.CogsAccountId is not null).Select(l => l.CogsAccountId!.Value).Distinct().ToList();
+            if (KcRefusal(input, kc, groups, accounts.TryGetValue(kc, out var row) ? row : null, baseCurrency, cogs) is { } code) fields.Add(new(KcField, code));
+        }
+        if (input.IssueCounterAccountId != current.IssueCounterAccountId || input.CommercialIssueCounterAccountId != current.CommercialIssueCounterAccountId)
+            if (commercialTypes is not null && PairingRefusal(commercialTypes, versions, input.IssueCounterAccountId) is { } pairing)
+                fields.Add(new(input.IssueCounterAccountId != current.IssueCounterAccountId ? "issueCounterAccountId" : KcField, pairing));
+    }
+
+    /// <summary>The K-class rule for KC as ONE stable code, in the order and with the codes of the database guard of migration 0050 (not postable / asset / base currency / equals the issue counter / the receipt counter / another configured account / a group inventory account), then, service only (design OQ-2: distinct from every C), <c>kc_equals_cogs_account</c>. Null = valid.</summary>
+    internal static string? KcRefusal(InventoryAccountingInput input, Guid kc, IReadOnlyDictionary<Guid, Guid> groups, AccountRow? row, string? baseCurrency, IReadOnlyCollection<Guid> cogsAccountIds)
+    {
+        if (kc == Guid.Empty) return "kc_account_not_postable";
+        var others = new[] { input.ReceiptCounterAccountId, input.DefaultInventoryAccountId, input.AdjustmentCounterAccountId, input.ObligationAccountId, input.VarianceAccountId }.Where(x => x is not null).Select(x => x!.Value).ToList();
+        var facts = row is null ? null : new ClearingAccountFacts(row.Id, (AccountType)row.Type, row.IsGroup, row.IsActive, (AccountCurrencyPolicy)row.Policy, row.Currency);
+        var v = IssueClearingJudges.JudgeClearingAccount(new ClearingAccountInput(kc, facts, baseCurrency, input.IssueCounterAccountId, [.. groups.Values], others, cogsAccountIds)).Violations;
+        if (v.Contains(ClearingAccountViolation.NotFound) || v.Contains(ClearingAccountViolation.NotPostable) || v.Contains(ClearingAccountViolation.Inactive)) return "kc_account_not_postable";
+        if (v.Contains(ClearingAccountViolation.NotAsset)) return "kc_account_not_asset";
+        if (v.Contains(ClearingAccountViolation.CurrencyNotBase)) return "kc_account_currency_not_base";
+        if (v.Contains(ClearingAccountViolation.EqualsCompanyCounter)) return "kc_equals_issue_counter";
+        if (input.ReceiptCounterAccountId == kc) return "kc_equals_receipt_counter";
+        if (v.Contains(ClearingAccountViolation.EqualsVersionAccount)) return "kc_equals_configured_account";
+        if (v.Contains(ClearingAccountViolation.IsInventoryAccount)) return "kc_equals_inventory_account";
+        if (v.Contains(ClearingAccountViolation.EqualsCogsAccount)) return "kc_equals_cogs_account";
+        return null;
+    }
+
+    /// <summary>The pairing consistency (<see cref="IssueClearingJudges.JudgePairing"/>) of every registered pair of an always-executing (delivery) type and the invoice-trigger type it invoices into (an <c>Invoices</c> link pair), each type's COGS account taken from the EFFECTIVE commercial accounting version, against the NEW company counter K. First refusal wins; null = consistent or nothing paired.</summary>
+    internal static string? PairingRefusal(ICommercialDocumentTypeRegistry types, IReadOnlyList<MappingVersionView> effectiveVersions, Guid? newCompanyCounter)
+    {
+        foreach (var p in types.LinkPairs.Where(p => p.Kind == (short)CommercialLinkKind.Invoices && types.RoleOf(p.Source) == PhysicalRole.ExecutesAlways && types.RoleOf(p.Target) == PhysicalRole.ExecutesInDirectMode))
+        {
+            var delivery = CommercialEffectJudge.EffectiveLine(effectiveVersions, p.Source)?.CogsAccountId;
+            var invoice = CommercialEffectJudge.EffectiveLine(effectiveVersions, p.Target)?.CogsAccountId;
+            if (IssueClearingJudges.JudgePairing(delivery, invoice, newCompanyCounter) is { } code) return code;
+        }
+        return null;
     }
 
     private static async Task<HashSet<Guid>> GroupIdsAsync(CompanyAuditedWork work, IEnumerable<Guid> ids, CancellationToken ct)
@@ -332,6 +400,9 @@ public sealed class InventoryAccountingManagementService(AccessService access, I
 
     public async Task<ConfigResult<InventoryAccountingView>> SaveAsync(Guid user, Guid company, long? expectedVersion, InventoryAccountingInput? input, CancellationToken ct = default) =>
         await Can(user, company, PermissionCatalog.Codes.InventoryAccountingConfigure, ct) ? await accounting.SaveAsync(user, company, expectedVersion, input, ct) : Denied<InventoryAccountingView>();
+
+    /// <summary>Whether the COGS clearing is composed in (the screen shows the KC field only then; always false in production).</summary>
+    public bool ClearingEnabled => accounting.ClearingEnabled;
 
     public async Task<bool> CanConfigureAsync(Guid user, Guid company, CancellationToken ct = default) => await Can(user, company, PermissionCatalog.Codes.InventoryAccountingConfigure, ct);
 }
