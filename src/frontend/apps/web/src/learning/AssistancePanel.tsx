@@ -84,7 +84,6 @@ export function AssistanceContent({ active = true }: { active?: boolean }) {
       {settings.guided && (
         <section className="assist-section" data-testid="assist-guided" aria-labelledby="assist-guided-title">
           <h3 id="assist-guided-title">{t("assist.guided")}</h3>
-          <p>{t("assist.guided_on")}</p>
           <GuidedSlot active={active} />
         </section>
       )}

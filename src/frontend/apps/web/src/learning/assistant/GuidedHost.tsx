@@ -141,7 +141,7 @@ export default function GuidedHost({ pageId, t, lang, active = true }: Props) {
           {shown.blocked === "target_missing" && <p className="field-error" data-testid="guide-blocked">{t("guide.blocked")}</p>}
         </div>
       )}
-      <p className="guide-status" role="status" aria-live="polite" data-testid="guide-live">{live}</p>
+      <p className={phase === "active" ? "guide-status visually-hidden" : "guide-status"} role="status" aria-live="polite" data-testid="guide-live">{live}</p>   {/* while a step is shown the visible heading says the same; the region still announces it */}
       {explanation && shown && (
         <div className="guide-explain" role="status" aria-live="polite" data-testid="guide-explain" data-code={shown.rejection?.code}>
           <p className="guide-explain-head">{t("guide.explain")}</p>

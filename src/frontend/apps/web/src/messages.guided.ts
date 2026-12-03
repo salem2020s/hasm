@@ -1,6 +1,6 @@
 // Interface strings of the guided-procedure panel (UI slice 7b, D-371). The bilingual TEXT of the procedure itself (steps, explanations) is data in learning/assistant/guideContent.ts.
 export const guidedAr: Record<string, string> = {
-  "guide.none_page": "لا يوجد إجراء موجّه لهذه الشاشة بعد.",
+  "guide.none_page": "الخيار مفعّل، ولا يوجد إجراء موجّه لهذه الشاشة بعد.",
   "guide.open_doc": "افتح قيداً أو أنشئ قيداً جديداً لتبدأ الإجراء الموجّه.",
   "guide.read_only": "لا تملك صلاحية تعديل هذا القيد، لذلك لا يُعرض إجراء موجّه له.",
   "guide.not_draft": "الإجراء الموجّه يخص القيود في حالة مسودة.",
@@ -24,7 +24,7 @@ export const guidedAr: Record<string, string> = {
   "guide.unreviewed": "هذا المحتوى لم يراجعه بعد محاسب مستقل ولا محرر لغوي.",
 };
 export const guidedEn: Record<string, string> = {
-  "guide.none_page": "There is no guided procedure for this page yet.",
+  "guide.none_page": "This choice is on, and there is no guided procedure for this page yet.",
   "guide.open_doc": "Open an entry or create a new one to start its guided procedure.",
   "guide.read_only": "You cannot edit this entry, so no guided procedure is offered for it.",
   "guide.not_draft": "The guided procedure applies to entries that are drafts.",

@@ -689,7 +689,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 /* Guided procedure (UI slice 7b). Tokens and logical properties only; the panel is a vertical flow that wraps at any region width, so it is compact in a narrow dock and mirrors in Arabic RTL. */
 .guide { min-inline-size: 0; overflow-wrap: anywhere; }
 .guide-title { margin-block: 0 var(--space-1); font-size: 1rem; }
-.guide-intro, .guide-status:empty { margin-block: 0 var(--space-2); }
+.guide-intro { margin-block: 0 var(--space-2); }
 .guide-step { border-inline-start: 3px solid var(--color-primary); padding-inline-start: var(--space-3); margin-block: var(--space-2); }
 .guide-progress { margin: 0; color: var(--color-text-muted); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 .guide-step-title { margin-block: var(--space-1) var(--space-1); font-size: 1rem; }
