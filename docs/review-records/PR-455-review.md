@@ -24,3 +24,10 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** Tauri desktop compilation (no `src-tauri` or platform-adapter change in the diff; the Desktop client loads the same web build, not run here). Screenshots at 1920x1080 were regenerated but not inspected (not requested). Hosted GitHub Actions status on the head SHA is not verified by this review. Screen-reader announcement of the note was not tested with an actual screen reader.
 * **Verdict:** approve
+
+## Author response
+* L1 fixed: the D-387 row now sits directly after D-386 in the decision table (origin/main had no newer decision id; no merge needed, branch not behind).
+* L2 recorded in D-387 as accepted: the `available` predicate is defense in depth and cannot be reached by a screen-level test (a cashbox renders neither the bank tab nor the field); covered in `locate.test.ts`.
+* L3 fixed: the comment in `tours/targets.ts` and the evidence file now name `locate.test.ts`; the check is strengthened to require `tour: "cash.bank-name"` on the field and the route `"cash.bank-name": { tab: "bank"` in the screen source.
+* L4 and L5 recorded in D-387 as accepted follow-ups.
+* Re-run after the changes: web npm test 134 files / 2260 passed (ui 329, api-client 108), typecheck 0 errors, check-qa OK, check-docs passed, guidedLocate e2e 6 passed; the strengthened anchor test fails when the route maps the target to another tab.

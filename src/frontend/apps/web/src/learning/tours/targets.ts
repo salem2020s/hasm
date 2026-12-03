@@ -17,6 +17,6 @@ export type AssistTargetId = (typeof ASSIST_TARGETS)[number];
 
 /**
  * Guided-procedure anchors that live inside a TAB of an editor (Revision 4, R4-4). The editor declares the owning tab beside the anchor (`OpenDocument.locate`), and Locate reveals that tab before focusing.
- * `cashAccountsLocate.test.tsx` checks that the screen carries each one.
+ * `learning/assistant/locate.test.ts` ("cross-tab anchors") checks that the screen source declares each one with its owning tab; `cashAccountsLocate.test.tsx` exercises the real reveal.
  */
 export const CROSS_TAB_TARGETS = ["cash.bank-name"] as const;

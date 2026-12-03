@@ -85,6 +85,6 @@ describe("locateTarget", () => {
 describe("cross-tab anchors", () => {
   it("the cash accounts screen carries every cross-tab anchor", () => {
     const src = readFileSync(join(process.cwd(), "src/pages/CashAccounts.tsx"), "utf8");
-    for (const id of CROSS_TAB_TARGETS) { expect(src).toContain(`"${id}"`); expect(src).toContain(`tab: "bank"`); }
+    for (const id of CROSS_TAB_TARGETS) { expect(src).toContain(`tour: "${id}"`); expect(src).toMatch(new RegExp(`"${id}": \\{ tab: "bank"`)); }
   });
 });
