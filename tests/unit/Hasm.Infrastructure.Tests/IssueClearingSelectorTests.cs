@@ -302,7 +302,7 @@ public class IssueClearingSelectorTests
         string[] issueLineRecordMayUse = ["IssueCounterSelector", "IssueSelectorInput", "IssueClearingChoice", "ClearingShape"];
         // S4d3-3: the pure effect-time judge file is the FIFTH permitted referrer: it composes the 5a judges and reuses the account facts and refusal vocabulary; it may NOT use the selector, the choice, the shape-selection input or the options type
         const string EffectJudgeFile = "Hasm.Infrastructure/CommercialAccounting/CogsClearingEffectJudge.cs";
-        string[] effectJudgeMayUse = ["IssueClearingJudges", "IssueClearingRefusals", "ClearingAccountFacts", "ClearingAccountInput", "ClearingAccountViolation", "ClearingShape"];
+        string[] effectJudgeMayUse = ["IssueClearingJudges", "IssueClearingRefusals", "ClearingAccountFacts", "ClearingAccountInput", "ClearingAccountViolation", "ClearingShape", "CostHolderKind"];
         foreach (var f in Sources().Where(f => !own.Contains(Rel(f))))
         {
             var text = File.ReadAllText(f);

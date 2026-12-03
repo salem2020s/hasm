@@ -17,19 +17,22 @@ public class CogsClearingEffectJudgeTests
     private static readonly DateOnly D2 = new(2026, 2, 10);
 
     private static ClearingAccountFacts Cf(Guid id, AccountType t = AccountType.Expense, bool group = false, bool active = true, AccountCurrencyPolicy p = AccountCurrencyPolicy.Base, string? cur = null) => new(id, t, group, active, p, cur);
-    private static EffectIssuedLine Line(bool reclass = true, Guid? holder = null, bool bad = false, DateOnly? date = null) => new(reclass, holder ?? H, bad, date ?? D1);
+    private static EffectIssuedLine Line(bool reclass = true, Guid? holder = null, bool bad = false, DateOnly? date = null, CostHolderKind kind = CostHolderKind.CommercialCounter, ClearingAccountFacts? facts = null, bool noFacts = false)
+    {
+        var id = holder ?? H;
+        return new(reclass, id, kind, noFacts ? null : facts ?? Cf(id, AccountType.Asset), bad, date ?? D1);
+    }
 
     private static EffectClearingInput Ok(Action<Builder>? tweak = null)
     {
         var b = new Builder();
         tweak?.Invoke(b);
-        return new EffectClearingInput(b.K, b.KFacts, b.C, b.CFacts, "USD", b.Date, b.Lines);
+        return new EffectClearingInput(b.K, b.C, b.CFacts, "USD", b.Date, b.Lines);
     }
 
     public sealed class Builder
     {
         public Guid? K = CogsClearingEffectJudgeTests.K;
-        public ClearingAccountFacts? KFacts = Cf(CogsClearingEffectJudgeTests.K, AccountType.Asset);
         public Guid? C = CogsClearingEffectJudgeTests.C;
         public ClearingAccountFacts? CFacts = Cf(CogsClearingEffectJudgeTests.C);
         public DateOnly Date = D2;
@@ -41,7 +44,7 @@ public class CogsClearingEffectJudgeTests
     {
         Assert.Null(CogsClearingEffectJudge.JudgeEffectTime(Ok()));
         // a legacy issue_on_company_k line has no obligation: C gone, K unknown, inactive accounts, cancelled journal, earlier date: nothing is judged
-        var legacy = new EffectClearingInput(null, null, null, null, "USD", D1, [new EffectIssuedLine(false, K, true, D2)]);
+        var legacy = new EffectClearingInput(null, null, null, "USD", D1, [new EffectIssuedLine(false, K, CostHolderKind.CompanyCounter, null, true, D2)]);
         Assert.Null(CogsClearingEffectJudge.JudgeEffectTime(legacy));
         Assert.Null(CogsClearingEffectJudge.JudgeEffectTime(Ok(b => b.Lines = [])));
     }
@@ -50,7 +53,7 @@ public class CogsClearingEffectJudgeTests
 
     public static IEnumerable<object[]> RefusalTable()
     {
-        yield return Row("K unknown", (b => { b.K = null; b.KFacts = null; }), "cogs_issue_counter_unknown");
+        yield return Row("K unknown", (b => b.K = null), "cogs_issue_counter_unknown");
         yield return Row("no effective C", b => { b.C = null; b.CFacts = null; }, "cogs_account_changed");
         yield return Row("C equals K", b => { b.C = K; b.CFacts = Cf(K); }, "cogs_account_changed");
         yield return Row("C equals recorded holder", b => b.Lines = [Line(holder: C)], "cogs_account_changed");
@@ -60,9 +63,14 @@ public class CogsClearingEffectJudgeTests
         yield return Row("C became a group", b => b.CFacts = Cf(C, group: true), "cogs_account_changed");
         yield return Row("C no longer expense", b => b.CFacts = Cf(C, AccountType.Asset), "cogs_account_changed");
         yield return Row("C in a foreign currency", b => b.CFacts = Cf(C, p: AccountCurrencyPolicy.Specific, cur: "EUR"), "cogs_account_changed");
-        yield return Row("K not found", b => b.KFacts = null, "cogs_account_changed");
-        yield return Row("K deactivated", b => b.KFacts = Cf(K, AccountType.Asset, active: false), "cogs_account_changed");
-        yield return Row("K became a group", b => b.KFacts = Cf(K, AccountType.Asset, group: true), "cogs_account_changed");
+        yield return Row("holder KC not found", b => b.Lines = [Line(noFacts: true)], "cogs_account_changed");
+        yield return Row("holder KC facts of another account", b => b.Lines = [Line(facts: Cf(C, AccountType.Asset))], "cogs_account_changed");
+        yield return Row("holder KC deactivated", b => b.Lines = [Line(facts: Cf(H, AccountType.Asset, active: false))], "cogs_account_changed");
+        yield return Row("holder KC became a group", b => b.Lines = [Line(facts: Cf(H, AccountType.Asset, group: true))], "cogs_account_changed");
+        yield return Row("holder KC no longer asset class", b => b.Lines = [Line(facts: Cf(H, AccountType.Expense))], "cogs_account_changed");
+        yield return Row("holder KC in a foreign currency", b => b.Lines = [Line(facts: Cf(H, AccountType.Asset, p: AccountCurrencyPolicy.Specific, cur: "EUR"))], "cogs_account_changed");
+        yield return Row("holder company K (pass-through) deactivated", b => b.Lines = [Line(holder: K, kind: CostHolderKind.CompanyCounter, facts: Cf(K, AccountType.Asset, active: false))], "cogs_account_changed");
+        yield return Row("holder company K (pass-through) not found", b => b.Lines = [Line(holder: K, kind: CostHolderKind.CompanyCounter, noFacts: true)], "cogs_account_changed");
         yield return Row("issue journal cancelled or reversed", b => b.Lines = [Line(), Line(bad: true)], "cogs_issue_source_unreadable");
         yield return Row("revenue before issue", b => b.Lines = [Line(), Line(date: D2.AddDays(1))], "cogs_revenue_before_issue");
     }
@@ -78,7 +86,8 @@ public class CogsClearingEffectJudgeTests
         Assert.Null(CogsClearingEffectJudge.JudgeEffectTime(Ok(b => b.Lines = [Line(date: D2)])));                                   // same day is not before
         Assert.Null(CogsClearingEffectJudge.JudgeEffectTime(Ok(b => b.CFacts = Cf(C, p: AccountCurrencyPolicy.Specific, cur: "USD"))));
         Assert.Null(CogsClearingEffectJudge.JudgeEffectTime(Ok(b => b.CFacts = Cf(C, p: AccountCurrencyPolicy.Any))));
-        Assert.Null(CogsClearingEffectJudge.JudgeEffectTime(Ok(b => b.KFacts = Cf(K, AccountType.Expense))));                        // no class rule on K (OQ-2)
+        Assert.Null(CogsClearingEffectJudge.JudgeEffectTime(Ok(b => b.Lines = [Line(holder: K, kind: CostHolderKind.CompanyCounter, facts: Cf(K, AccountType.Expense))])));   // no class rule on the company K as holder (plan OQ-D)
+        Assert.Null(CogsClearingEffectJudge.JudgeEffectTime(Ok(b => b.Lines = [Line(holder: K, kind: CostHolderKind.CompanyCounter, facts: Cf(K, AccountType.Asset, p: AccountCurrencyPolicy.Specific, cur: "EUR"))])));
         Assert.Null(CogsClearingEffectJudge.JudgeEffectTime(Ok(b => b.Lines = [Line(), Line(reclass: false, holder: K, bad: true, date: D2.AddDays(5))]))); // a non-reclass line never refuses
     }
 
@@ -90,7 +99,16 @@ public class CogsClearingEffectJudgeTests
         // obligation before chart facts before journal before date
         Assert.Equal("cogs_account_changed", CogsClearingEffectJudge.JudgeEffectTime(Ok(b => { b.C = K; b.CFacts = Cf(K, active: false); b.Lines = [Line(bad: true, date: D2.AddDays(1))]; })));
         Assert.Equal("cogs_account_changed", CogsClearingEffectJudge.JudgeEffectTime(Ok(b => { b.CFacts = Cf(C, active: false); b.Lines = [Line(bad: true, date: D2.AddDays(1))]; })));
+        Assert.Equal("cogs_account_changed", CogsClearingEffectJudge.JudgeEffectTime(Ok(b => b.Lines = [Line(facts: Cf(H, AccountType.Asset, active: false), bad: true, date: D2.AddDays(1))])));
         Assert.Equal("cogs_issue_source_unreadable", CogsClearingEffectJudge.JudgeEffectTime(Ok(b => b.Lines = [Line(bad: true, date: D2.AddDays(1))])));
+    }
+
+    [Fact]
+    public void Effect_time_never_re_judges_the_live_company_counter_beyond_the_obligation()
+    {
+        // OQ-2: a later K change affects new issues only; the live K has no facts input at all; a different K that is neither C nor H changes nothing
+        var other = Guid.Parse("00000000-0000-0000-0000-0000000000b2");
+        Assert.Null(CogsClearingEffectJudge.JudgeEffectTime(Ok(b => b.K = other)));
     }
 
     [Fact]
@@ -116,9 +134,8 @@ public class CogsClearingEffectJudgeTests
         // commercial side, every C equals K or none: not enabled, nothing judged even though KC is broken
         Assert.False(CogsClearingEffectJudge.JudgeConfiguration(new(ClearingJudgeSide.CommercialVersion, Acc(KC, null, K), K, K)).Applies);
         Assert.False(CogsClearingEffectJudge.JudgeConfiguration(new(ClearingJudgeSide.CommercialVersion, Acc(KC, null), null, null)).Applies);
-        // inventory side: applies when KC set (judged even with no differing C), not when KC unset
-        Assert.True(CogsClearingEffectJudge.JudgeConfiguration(new(ClearingJudgeSide.InventoryVersion, Acc(KC, null), null, null)).Applies);
-        Assert.False(CogsClearingEffectJudge.JudgeConfiguration(new(ClearingJudgeSide.InventoryVersion, Acc(null, null, C), C, C)).Applies);
+        // the inventory-version side is owned by S4d3-5d (InventoryAccounting.ValidateClearingAsync) and is not a side of this judge
+        Assert.False(Enum.IsDefined((ClearingJudgeSide)2));
         // effect side: only with a reclass-required line
         Assert.False(CogsClearingEffectJudge.JudgeConfiguration(new(ClearingJudgeSide.Effect, bad, C, C)).Applies);
         Assert.True(CogsClearingEffectJudge.JudgeConfiguration(new(ClearingJudgeSide.Effect, bad, C, C, HasReclassRequiredLine: true)).Applies);
@@ -127,7 +144,7 @@ public class CogsClearingEffectJudgeTests
     [Fact]
     public void Configuration_uses_the_same_k_class_and_pairing_rules_on_every_side()
     {
-        foreach (var side in new[] { ClearingJudgeSide.CommercialVersion, ClearingJudgeSide.InventoryVersion, ClearingJudgeSide.Effect })
+        foreach (var side in new[] { ClearingJudgeSide.CommercialVersion, ClearingJudgeSide.Effect })
         {
             var ok = CogsClearingEffectJudge.JudgeConfiguration(new(side, Acc(KC, Good, C), C, C, true));
             Assert.True(ok.Applies); Assert.True(ok.IsValid);
@@ -140,38 +157,44 @@ public class CogsClearingEffectJudgeTests
             var both = CogsClearingEffectJudge.JudgeConfiguration(new(side, Acc(KC, null, C), null, C, true));
             Assert.Equal("cogs_pairing_inconsistent", both.PairingRefusal); Assert.Equal([ClearingAccountViolation.NotFound], both.Violations);
         }
-        Assert.Throws<ArgumentOutOfRangeException>(() => CogsClearingEffectJudge.JudgeConfiguration(new((ClearingJudgeSide)9, Acc(KC, Good, C), C, C)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CogsClearingEffectJudge.JudgeConfiguration(new((ClearingJudgeSide)2, Acc(KC, Good, C), C, C)));
         Assert.Throws<ArgumentNullException>(() => CogsClearingEffectJudge.JudgeConfiguration(null!));
     }
 
     // ---- shape-2 invoice link guard ----
     [Theory]
-    [InlineData(ClearingShape.Shape1, true, 4, 4, 1, null)]                                   // shape 1 is never refused by it, even with nothing left
-    [InlineData(ClearingShape.Shape1, true, 4, 0, 4, null)]
-    [InlineData(ClearingShape.Shape2, true, 4, 0, 4, null)]                                   // the whole executed quantity is unrecognised
-    [InlineData(ClearingShape.Shape2, true, 4, 3, 1, null)]                                   // exactly the remainder
-    [InlineData(ClearingShape.Shape2, true, 4, 3, 2, "cogs_invoice_exceeds_unrecognised")]
-    [InlineData(ClearingShape.Shape2, true, 4, 4, 1, "cogs_invoice_exceeds_unrecognised")]    // return everything, then invoice the same quantity (K consumed by the returns)
-    [InlineData(ClearingShape.Shape2, false, 4, 4, 1, "cogs_invoice_exceeds_unrecognised")]
-    [InlineData(ClearingShape.Unresolved, true, 4, 0, 1, "cogs_revenue_timing_unproven")]
-    [InlineData(ClearingShape.Unresolved, false, 4, 0, 1, null)]
-    public void Shape2_invoice_link_guard_table(ClearingShape shape, bool declared, double exec, double consumed, double link, string? expected)
-        => Assert.Equal(expected, CogsClearingEffectJudge.JudgeInvoiceLinkGuard(shape, declared, (decimal)exec, (decimal)consumed, (decimal)link));
+    [InlineData(ClearingShape.Shape1, true, true, 4, 4, 1, null)]                             // shape 1 is never refused by it, even with nothing left
+    [InlineData(ClearingShape.Shape1, true, true, 4, 0, 4, null)]
+    [InlineData(ClearingShape.Shape2, true, true, 4, 0, 4, null)]                             // the whole executed quantity is unrecognised
+    [InlineData(ClearingShape.Shape2, true, true, 4, 3, 1, null)]                             // exactly the remainder
+    [InlineData(ClearingShape.Shape2, true, true, 4, 3, 2, "cogs_invoice_exceeds_unrecognised")]
+    [InlineData(ClearingShape.Shape2, true, true, 4, 4, 1, "cogs_invoice_exceeds_unrecognised")]    // return everything, then invoice the same quantity (K consumed by the returns)
+    [InlineData(ClearingShape.Shape2, false, false, 4, 4, 1, null)]                           // M-1: nothing held in a clearing account (no COGS account): the G4-permitted sequence is never refused
+    [InlineData(ClearingShape.Shape2, false, true, 4, 4, 1, null)]                            // M-1: legacy issue_on_company_k line: always invoiceable
+    [InlineData(ClearingShape.Unresolved, false, true, 4, 0, 1, null)]
+    [InlineData(ClearingShape.Unresolved, true, true, 4, 0, 1, "cogs_revenue_timing_unproven")]
+    [InlineData(ClearingShape.Unresolved, true, false, 4, 0, 1, null)]
+    public void Shape2_invoice_link_guard_table(ClearingShape shape, bool reclass, bool declared, double exec, double consumed, double link, string? expected)
+        => Assert.Equal(expected, CogsClearingEffectJudge.JudgeInvoiceLinkGuard(shape, reclass, declared, (decimal)exec, (decimal)consumed, (decimal)link));
 
     [Fact]
     public void Guard_rejects_malformed_quantities_and_agrees_with_the_planner()
     {
-        Assert.Throws<ArgumentException>(() => CogsClearingEffectJudge.JudgeInvoiceLinkGuard(ClearingShape.Shape2, true, 0m, 0m, 1m));
-        Assert.Throws<ArgumentException>(() => CogsClearingEffectJudge.JudgeInvoiceLinkGuard(ClearingShape.Shape2, true, 4m, 5m, 1m));
-        Assert.Throws<ArgumentException>(() => CogsClearingEffectJudge.JudgeInvoiceLinkGuard(ClearingShape.Shape2, true, 4m, 0m, 0m));
-        Assert.Throws<ArgumentOutOfRangeException>(() => CogsClearingEffectJudge.JudgeInvoiceLinkGuard((ClearingShape)7, true, 4m, 0m, 1m));
+        Assert.Throws<ArgumentException>(() => CogsClearingEffectJudge.JudgeInvoiceLinkGuard(ClearingShape.Shape2, true, true, 0m, 0m, 1m));
+        Assert.Throws<ArgumentException>(() => CogsClearingEffectJudge.JudgeInvoiceLinkGuard(ClearingShape.Shape2, true, true, 4m, 5m, 1m));
+        Assert.Throws<ArgumentException>(() => CogsClearingEffectJudge.JudgeInvoiceLinkGuard(ClearingShape.Shape2, true, true, 4m, 0m, 0m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CogsClearingEffectJudge.JudgeInvoiceLinkGuard((ClearingShape)7, true, true, 4m, 0m, 1m));
         // same code and same boundary as the planner's own arithmetic
         foreach (var (consumed, qty) in new[] { (0m, 4m), (3m, 1m), (3m, 2m), (4m, 1m) })
         {
             var line = new CogsDeliveryLineState("L", 100m, 4m, consumed, consumed * 25m, 0m, H, true);
             var plan = CogsClearingPlanner.PlanReclass([new CogsLinkInput("k", line, qty, C)], 2);
-            var guard = CogsClearingEffectJudge.JudgeInvoiceLinkGuard(ClearingShape.Shape2, true, 4m, consumed, qty);
+            var guard = CogsClearingEffectJudge.JudgeInvoiceLinkGuard(ClearingShape.Shape2, true, true, 4m, consumed, qty);
             Assert.Equal(plan.Refusal, guard);
+            // a line that is not reclass-required: the planner never refuses it and the guard agrees
+            var legacy = new CogsDeliveryLineState("L", 100m, 4m, consumed, consumed * 25m, 0m, K, false);
+            Assert.Null(CogsClearingPlanner.PlanReclass([new CogsLinkInput("k", legacy, qty, C)], 2).Refusal);
+            Assert.Null(CogsClearingEffectJudge.JudgeInvoiceLinkGuard(ClearingShape.Shape2, false, true, 4m, consumed, qty));
         }
     }
 

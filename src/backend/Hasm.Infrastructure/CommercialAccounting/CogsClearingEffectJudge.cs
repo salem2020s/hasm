@@ -8,7 +8,7 @@ namespace Hasm.Infrastructure.CommercialAccounting;
 /// </summary>
 public static class CogsEffectJudgeRefusals
 {
-    /// <summary>C4 (L3): the revenue-event document date is earlier than the delivery (issue) document date of an attributed line; judged by date as well as by absence of an issue.</summary>
+    /// <summary>C4 (L3): the revenue-event document date is earlier than the issue document date of a reclass-required issued line. Only the DATE is judged here; the absence of an issue is the caller's responsibility (5h/5i).</summary>
     public const string RevenueBeforeIssue = "cogs_revenue_before_issue";
 }
 
@@ -17,8 +17,7 @@ public enum ClearingJudgeSide
 {
     /// <summary>A commercial mapping version is approved: judged only when that version declares a COGS account C that differs from the company counter K (the version enables a clearing configuration).</summary>
     CommercialVersion = 1,
-    /// <summary>An inventory accounting version is approved (K, R or KC changes): judged only when KC is set.</summary>
-    InventoryVersion = 2,
+    // value 2 (inventory version approval) is deliberately NOT a side here: S4d3-5d already owns it (InventoryAccounting.ValidateClearingAsync, re-run whenever K or KC changes).
     /// <summary>At every effect (the approval transaction): judged only when the document has a reclass-required issued line.</summary>
     Effect = 3,
 }
@@ -32,14 +31,14 @@ public sealed record ClearingConfigurationResult(bool Applies, IReadOnlyList<Cle
     public bool IsValid => Violations.Count == 0 && PairingRefusal is null;
 }
 
-/// <summary>One issued line of the document being judged at effect time, as RECORDED at the issue (the per-issued-line record) and as the issue journal stands now.</summary>
-public sealed record EffectIssuedLine(bool ReclassRequired, Guid HolderAccountId, bool IssueJournalCancelledOrReversed, DateOnly IssueDocumentDate);
+/// <summary>One issued line of the document being judged at effect time, as RECORDED at the issue (the per-issued-line record: reclass flag, holder H and its kind), the live chart facts of H (null = not found) and the issue journal as it stands now.</summary>
+public sealed record EffectIssuedLine(bool ReclassRequired, Guid HolderAccountId, CostHolderKind Holder, ClearingAccountFacts? HolderFacts, bool IssueJournalCancelledOrReversed, DateOnly IssueDocumentDate);
 
 /// <summary>
-/// The live facts re-read at effect time under lock (design C4): C and its chart facts (null C = no effective differing mapping), the company counter K with its chart facts, the base currency, the revenue-event document date and the issued lines the event
+/// The live facts re-read at effect time under lock (design C4): C and its chart facts (null C = no effective differing mapping), the base currency, the revenue-event document date and the issued lines the event
 /// would clear. Everything is supplied by the caller; nothing is read here.
 /// </summary>
-public sealed record EffectClearingInput(Guid? CompanyCounterId, ClearingAccountFacts? CompanyCounterFacts, Guid? CogsAccountId, ClearingAccountFacts? CogsFacts, string? BaseCurrencyCode, DateOnly RevenueDocumentDate, IReadOnlyList<EffectIssuedLine> Lines);
+public sealed record EffectClearingInput(Guid? CompanyCounterId, Guid? CogsAccountId, ClearingAccountFacts? CogsFacts, string? BaseCurrencyCode, DateOnly RevenueDocumentDate, IReadOnlyList<EffectIssuedLine> Lines);
 
 /// <summary>
 /// PURE remaining judgments of S4d3-3 (Phase 3.13; no I/O, no clock, UNWIRED, no migration, nothing activated: nothing calls it, <c>ClearingEnabled</c> stays false). Reuses the 5a judges; adds only what they lack.
@@ -50,7 +49,7 @@ public static class CogsClearingEffectJudge
     /// <summary>
     /// Effect-time re-check of C, K and the issue (design C4 items (1)-(3), L3). Lines that are not reclass-required have no obligation and judge nothing (the legacy <c>issue_on_company_k</c> delivery is invoiced without a reclass). For reclass-required lines, in this order:
     /// (1) K unknown: <c>cogs_issue_counter_unknown</c>; (2) the obligation (<see cref="IssueClearingJudges.JudgeObligation"/>: no effective C, C equal to K or to the recorded holder): <c>cogs_account_changed</c>; (3) C re-read from the live chart (found, active, postable, expense class, base currency)
-    /// and K (found, active, postable): any mismatch is <c>cogs_account_changed</c>; (4) a Cancelled or Reversed issue journal (plan M-1; a Draft, Pending or Approved one never refuses): <c>cogs_issue_source_unreadable</c>; (5) the revenue date earlier than an issue date: <c>cogs_revenue_before_issue</c>.
+    /// and the RECORDED holder H of each line, the account the reclass credits (found, active, postable; a commercial-counter holder also asset class and base currency; NO class rule on the company K, plan OQ-D): any mismatch is <c>cogs_account_changed</c>; the live company K is never re-judged beyond the obligation (OQ-2: a later K change affects new issues only); (4) a Cancelled or Reversed issue journal (plan M-1; a Draft, Pending or Approved one never refuses): <c>cogs_issue_source_unreadable</c>; (5) the revenue date earlier than an issue date: <c>cogs_revenue_before_issue</c> (a reading of the design's "any attributed link": applied to reclass-required lines only).
     /// Returns null when nothing is wrong.
     /// </summary>
     public static string? JudgeEffectTime(EffectClearingInput input)
@@ -64,7 +63,8 @@ public static class CogsClearingEffectJudge
         foreach (var l in clearing)
             if (IssueClearingJudges.JudgeObligation(true, l.HolderAccountId, k, input.CogsAccountId) is { } obligation) return obligation;
         if (!CogsAccountUsable(input.CogsAccountId!.Value, input.CogsFacts, input.BaseCurrencyCode)) return CogsClearingRefusals.AccountChanged;
-        if (!CounterUsable(k, input.CompanyCounterFacts)) return CogsClearingRefusals.AccountChanged;
+        foreach (var l in clearing)
+            if (!HolderUsable(l, input.BaseCurrencyCode)) return CogsClearingRefusals.AccountChanged;
         if (clearing.Any(l => l.IssueJournalCancelledOrReversed)) return IssueClearingRefusals.IssueSourceUnreadable;
         if (clearing.Any(l => input.RevenueDocumentDate < l.IssueDocumentDate)) return CogsEffectJudgeRefusals.RevenueBeforeIssue;
         return null;
@@ -74,8 +74,13 @@ public static class CogsClearingEffectJudge
         => f is { } x && x.Id == c && !x.IsGroup && x.IsActive && x.Type == AccountType.Expense
            && !(x.CurrencyPolicy == AccountCurrencyPolicy.Specific && !string.Equals(x.CurrencyCode, baseCurrency, StringComparison.Ordinal));
 
-    // K: only found, active, postable. 3.7A has NO class rule for K and the design says "the class OQ-2 requires" without naming one (OQ-2: constraints are ON KC, none on K): not judged (open question recorded in D-388).
-    private static bool CounterUsable(Guid k, ClearingAccountFacts? f) => f is { } x && x.Id == k && !x.IsGroup && x.IsActive;
+    // H: found, active, postable; a commercial-counter holder (KC) also asset class and base currency (the KC facts of the K-class rule). The company K as holder has no class rule (plan OQ-D).
+    private static bool HolderUsable(EffectIssuedLine l, string? baseCurrency)
+    {
+        if (l.HolderFacts is not { } x || x.Id != l.HolderAccountId || x.IsGroup || !x.IsActive) return false;
+        if (l.Holder != CostHolderKind.CommercialCounter) return true;
+        return x.Type == AccountType.Asset && !(x.CurrencyPolicy == AccountCurrencyPolicy.Specific && !string.Equals(x.CurrencyCode, baseCurrency, StringComparison.Ordinal));
+    }
 
     /// <summary>
     /// The K-class rule and the pairing rule judged from BOTH sides and at effect (design C4 M4) by the SAME functions (<see cref="IssueClearingJudges.JudgeClearingAccount"/>, <see cref="IssueClearingJudges.JudgePairing"/>); the side only decides WHETHER they apply (see <see cref="ClearingJudgeSide"/>);
@@ -91,7 +96,6 @@ public static class CogsClearingEffectJudge
         var applies = input.Side switch
         {
             ClearingJudgeSide.CommercialVersion => anyDiffering,
-            ClearingJudgeSide.InventoryVersion => input.Account.CommercialCounterId is not null,
             _ => input.HasReclassRequiredLine,
         };
         if (!applies) return new(false, [], null);
@@ -102,12 +106,13 @@ public static class CogsClearingEffectJudge
 
     /// <summary>
     /// The shape-2 guard (design C3/C4, plan S4d3-3): an invoice link quantity above the not-yet-recognised quantity of its delivery line is <c>cogs_invoice_exceeds_unrecognised</c> in SHAPE 2 ONLY; a shape-1 link is never refused by it (in shape 1 the reclass cleared the cost at the issue);
-    /// an unresolved shape with a declared COGS account is <c>cogs_revenue_timing_unproven</c>. The quantity arithmetic is the planner's (<see cref="CogsClearingPlanner.PlanReclass"/> refuses with the same code); this is the shape-aware entry the posting slice calls first.
+    /// a line that is not reclass-required is never refused; an unresolved shape with a declared COGS account is <c>cogs_revenue_timing_unproven</c>. The quantity arithmetic is the planner's (<see cref="CogsClearingPlanner.PlanReclass"/> refuses with the same code); this is the shape-aware entry the posting slice calls first.
     /// </summary>
-    public static string? JudgeInvoiceLinkGuard(ClearingShape shape, bool cogsAccountDeclared, decimal executedQuantity, decimal kConsumedQuantity, decimal linkQuantity)
+    public static string? JudgeInvoiceLinkGuard(ClearingShape shape, bool reclassRequired, bool cogsAccountDeclared, decimal executedQuantity, decimal kConsumedQuantity, decimal linkQuantity)
     {
         if (!Enum.IsDefined(shape)) throw new ArgumentOutOfRangeException(nameof(shape));
         if (executedQuantity <= 0m || kConsumedQuantity < 0m || kConsumedQuantity > executedQuantity || linkQuantity <= 0m) throw new ArgumentException("Quantities are inconsistent.");
+        if (!reclassRequired) return null;   // a line holding nothing in a clearing account (issue_on_company_k, no COGS account) can always be invoiced; same as PlanReclass
         return shape switch
         {
             ClearingShape.Shape1 => null,
