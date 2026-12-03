@@ -126,15 +126,15 @@ export function StockDocumentsPage() {
         <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(DOC_COLUMN_LABEL[k] ?? k)} testId="stockdocs-columns" /></div>
         <DataTable label={t("stock.list")} testId="stockdocs-table" density="compact" isEmpty={docs.length === 0} empty={total === 0 && !search && !type && !status && !warehouse && !from && !to ? t("stock.none") : t("stock.none_filtered")} columns={[
           { key: "number", header: t("stock.number") }, { key: "type", header: t("stock.type") }, { key: "date", header: t("stock.date") },
-          ...(cols.isVisible("warehouse") ? [{ key: "warehouse", header: t("stock.warehouse") }] : []), ...(cols.isVisible("reference") ? [{ key: "reference", header: t("stock.reference") }] : []),
-          ...(cols.isVisible("lines") ? [{ key: "lines", header: t("stock.lines_count"), numeric: true }] : []), { key: "status", header: t("stock.status") }, { key: "actions", header: <span className="visually-hidden">{t("inv.actions")}</span> },
+          ...(cols.isVisible("warehouse") ? [{ key: "warehouse", header: t("stock.warehouse"), className: "sd-warehouse" }] : []), ...(cols.isVisible("reference") ? [{ key: "reference", header: t("stock.reference") }] : []),
+          ...(cols.isVisible("lines") ? [{ key: "lines", header: t("stock.lines_count"), numeric: true }] : []), { key: "status", header: t("stock.status"), className: "sd-pin-status" }, { key: "actions", header: <span className="visually-hidden">{t("inv.actions")}</span>, className: "sd-pin-actions" },
         ]}>
           {docs.map((d) => (
             <tr key={d.id} data-testid={`doc-${d.id}`}>
-              <td className="nowrap"><bdi dir="ltr">{d.number ?? t("stock.unnumbered")}</bdi></td><td className="nowrap">{t(`stock.type.${d.docType}`)}</td><td className="nowrap"><bdi dir="ltr">{d.documentDate}</bdi></td>{cols.isVisible("warehouse") && <td><bdi>{where(d)}</bdi></td>}
+              <td className="nowrap"><bdi dir="ltr">{d.number ?? t("stock.unnumbered")}</bdi></td><td className="nowrap">{t(`stock.type.${d.docType}`)}</td><td className="nowrap"><bdi dir="ltr">{d.documentDate}</bdi></td>{cols.isVisible("warehouse") && <td className="sd-warehouse"><bdi>{where(d)}</bdi></td>}
               {cols.isVisible("reference") && <td className="nowrap"><bdi>{d.reference ?? ""}</bdi></td>}{cols.isVisible("lines") && <td className="num">{d.lineCount}</td>}
-              <td><span className={`chip ${d.status === 3 ? "chip-ok" : d.status >= 4 ? "chip-off" : ""}`}>{t(`stock.status.${d.status}`)}</span></td>
-              <td><RowAction onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("inv.view")}</RowAction></td>
+              <td className="sd-pin-status"><span className={`chip ${d.status === 3 ? "chip-ok" : d.status >= 4 ? "chip-off" : ""}`}>{t(`stock.status.${d.status}`)}</span></td>
+              <td className="sd-pin-actions"><RowAction onClick={() => guard(() => { setNotice(null); setEditor({ mode: "edit", id: d.id }); })}>{t("inv.view")}</RowAction></td>
             </tr>
           ))}
         </DataTable>

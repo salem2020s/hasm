@@ -99,6 +99,12 @@ describe("stock documents list", () => {
     const th = [...row.closest("table")!.querySelectorAll("thead th")];
     expect(th.find((h) => h.textContent === catalog.ar["stock.lines_count"])).toHaveClass("num");
     expect(within(row).getByText("3").closest("td")).toHaveClass("num");
+    // The actions header is visually hidden text (still the column's accessible name) and the row action is a named button; status and actions are pinned to the end edge.
+    const actionsHeader = screen.getByRole("columnheader", { name: catalog.ar["inv.actions"]! });
+    expect(actionsHeader.querySelector(".visually-hidden")).toHaveTextContent(catalog.ar["inv.actions"]!);
+    expect(actionsHeader).toHaveClass("sd-pin-actions");
+    expect(within(row).getByRole("button", { name: catalog.ar["inv.view"]! }).closest("td")).toHaveClass("sd-pin-actions");
+    expect(within(row).getByText("مسودة").closest("td")).toHaveClass("sd-pin-status");
   });
 
   it("fails closed when the list response has no total (no guessed paging)", async () => {
