@@ -127,8 +127,8 @@ public class PhysicalEventSchemaTests : PhysicalEventTestBase
         Assert.Equal(Guard, (await Tx($"DELETE FROM {PL.Table}")).State);
         // never truncated: the line table by itself, the event table only together with its line table (PostgreSQL refuses a lone truncate of a referenced table before any trigger)
         // S4d3-5e (0051): the line table is now ALSO referenced by the issue line record, so a lone truncate of it is refused by PostgreSQL before any trigger (like the event table); the whole set is refused by the guard
-        Assert.NotNull((await Tx($"TRUNCATE {PL.Table}")).State);
-        Assert.NotNull((await Tx($"TRUNCATE {PE.Table}")).State);
+        Assert.Equal("0A000", (await Tx($"TRUNCATE {PL.Table}")).State);
+        Assert.Equal("0A000", (await Tx($"TRUNCATE {PE.Table}")).State);
         Assert.Equal(Guard, (await Tx($"TRUNCATE {PE.Table}, {PL.Table}, {CompanySchema.IssueLineRecord.Table}, {CompanySchema.AccountingEventRecordLine.Table}")).State);   // S4d3-5g (0052): the attribution lines also reference the event line table
         Assert.Contains("append-only", (await Tx($"UPDATE {PE.Table} SET {PE.Kind} = 2")).Message);
 

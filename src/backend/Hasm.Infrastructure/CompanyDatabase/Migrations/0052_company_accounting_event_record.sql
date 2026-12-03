@@ -35,7 +35,7 @@ CREATE TABLE t_00ad82e5 (
     c_c75bc7c5 varchar(100) NOT NULL,
     c_3312e12f uuid NOT NULL,
     c_5b89f5a6 uuid NOT NULL,
-    c_a3f8a3fe uuid NOT NULL,
+    c_b4722f70 uuid NOT NULL,
     c_0f124fb2 uuid NOT NULL,
     c_b2f8f384 timestamptz NOT NULL,
     c_5efe67e5 bigint NOT NULL DEFAULT txid_current(),
@@ -44,11 +44,11 @@ CREATE TABLE t_00ad82e5 (
     CONSTRAINT k_61b0db2b FOREIGN KEY (c_0560809f) REFERENCES t_04d17dc0 (c_cceb8d4c),
     CONSTRAINT k_b21fdb88 FOREIGN KEY (c_3312e12f) REFERENCES t_a783eb36 (c_e2afaeeb),
     CONSTRAINT k_b3ab3a0d FOREIGN KEY (c_5b89f5a6) REFERENCES t_11d107a9 (c_29a86598),
-    CONSTRAINT k_d402a1ac FOREIGN KEY (c_a3f8a3fe) REFERENCES t_11d107a9 (c_29a86598),
+    CONSTRAINT k_7ee3c791 FOREIGN KEY (c_b4722f70) REFERENCES t_11d107a9 (c_29a86598),
     CONSTRAINT k_3f5da13a FOREIGN KEY (c_0f124fb2) REFERENCES t_f3158869 (c_14f317c6),
     CONSTRAINT k_bea09997 CHECK (
         c_53c6d71d = 1 AND c_6ee2c8f7 >= 1
-        AND c_5b89f5a6 <> c_a3f8a3fe
+        AND c_5b89f5a6 <> c_b4722f70
         AND c_c75bc7c5 = 'commdoc:' || c_0560809f::text || ':accounting:cogs'
     )
 );

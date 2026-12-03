@@ -42,7 +42,7 @@ public class AccountingEventRecordRuntimeRoleTests : IssueCounterTestBase
         }
 
         // INSERTs as the role reach the structural guards (P0001): an unknown document for a header, a header that was not written in this transaction for a line
-        var header = $"INSERT INTO {AER.Table} ({AER.DocumentId}, {AER.EventKind}, {AER.Attempt}, {AER.EventKey}, {AER.MappingVersionId}, {AER.HolderAccountId}, {AER.ClearingAccountId}, {AER.JournalEntryId}, {AER.RecordedAtUtc}) " +
+        var header = $"INSERT INTO {AER.Table} ({AER.DocumentId}, {AER.EventKind}, {AER.Attempt}, {AER.EventKey}, {AER.MappingVersionId}, {AER.HolderAccountId}, {AER.CogsAccountId}, {AER.JournalEntryId}, {AER.RecordedAtUtc}) " +
                      "VALUES (gen_random_uuid(), 1, 1, 'k', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), now())";
         var line = $"INSERT INTO {AERL.Table} ({AERL.DocumentId}, {AERL.EventKind}, {AERL.Attempt}, {AERL.LineNo}, {AERL.EventId}, {AERL.EventLineNo}, {AERL.Quantity}, {AERL.KAmount}, {AERL.OtherAmount}, {AERL.IsFinal}) " +
                    "VALUES (gen_random_uuid(), 1, 1, 1, gen_random_uuid(), 1, 1, 0, 0, false)";
@@ -56,7 +56,7 @@ public class AccountingEventRecordRuntimeRoleTests : IssueCounterTestBase
         // COPY as the role: refused by the same guards
         var copyHeader = await Assert.ThrowsAsync<PostgresException>(async () =>
         {
-            await using var importer = await rt.BeginBinaryImportAsync($"COPY {AER.Table} ({AER.DocumentId}, {AER.EventKind}, {AER.Attempt}, {AER.EventKey}, {AER.MappingVersionId}, {AER.HolderAccountId}, {AER.ClearingAccountId}, {AER.JournalEntryId}, {AER.RecordedAtUtc}) FROM STDIN (FORMAT BINARY)");
+            await using var importer = await rt.BeginBinaryImportAsync($"COPY {AER.Table} ({AER.DocumentId}, {AER.EventKind}, {AER.Attempt}, {AER.EventKey}, {AER.MappingVersionId}, {AER.HolderAccountId}, {AER.CogsAccountId}, {AER.JournalEntryId}, {AER.RecordedAtUtc}) FROM STDIN (FORMAT BINARY)");
             await importer.StartRowAsync();
             await importer.WriteAsync(Guid.NewGuid(), NpgsqlDbType.Uuid); await importer.WriteAsync((short)1, NpgsqlDbType.Smallint); await importer.WriteAsync(1, NpgsqlDbType.Integer); await importer.WriteAsync("k", NpgsqlDbType.Varchar);
             await importer.WriteAsync(Guid.NewGuid(), NpgsqlDbType.Uuid); await importer.WriteAsync(Guid.NewGuid(), NpgsqlDbType.Uuid); await importer.WriteAsync(Guid.NewGuid(), NpgsqlDbType.Uuid); await importer.WriteAsync(Guid.NewGuid(), NpgsqlDbType.Uuid); await importer.WriteAsync(DateTime.UtcNow, NpgsqlDbType.TimestampTz);

@@ -14,7 +14,7 @@ public static partial class CompanySchema
         public const string EventKey = "c_c75bc7c5";
         public const string MappingVersionId = "c_3312e12f";
         public const string HolderAccountId = "c_5b89f5a6";
-        public const string ClearingAccountId = "c_a3f8a3fe";
+        public const string CogsAccountId = "c_b4722f70";
         public const string JournalEntryId = "c_0f124fb2";
         public const string RecordedAtUtc = "c_b2f8f384";
         public const string TxId = "c_5efe67e5";
@@ -23,7 +23,7 @@ public static partial class CompanySchema
         public const string FkDocument = "k_61b0db2b";
         public const string FkMappingVersion = "k_b21fdb88";
         public const string FkHolder = "k_b3ab3a0d";
-        public const string FkClearing = "k_d402a1ac";
+        public const string FkCogs = "k_7ee3c791";
         public const string FkJournal = "k_3f5da13a";
         public const string CkValues = "k_bea09997";
         public const string FnGuard = "f_dd07c6ca";
@@ -79,7 +79,7 @@ public static partial class CompanySchema
         ["AccountingEventRecord.EventKey"] = AccountingEventRecord.EventKey,
         ["AccountingEventRecord.MappingVersionId"] = AccountingEventRecord.MappingVersionId,
         ["AccountingEventRecord.HolderAccountId"] = AccountingEventRecord.HolderAccountId,
-        ["AccountingEventRecord.ClearingAccountId"] = AccountingEventRecord.ClearingAccountId,
+        ["AccountingEventRecord.CogsAccountId"] = AccountingEventRecord.CogsAccountId,
         ["AccountingEventRecord.JournalEntryId"] = AccountingEventRecord.JournalEntryId,
         ["AccountingEventRecord.RecordedAtUtc"] = AccountingEventRecord.RecordedAtUtc,
         ["AccountingEventRecord.TxId"] = AccountingEventRecord.TxId,
@@ -88,7 +88,7 @@ public static partial class CompanySchema
         ["AccountingEventRecord.FkDocument"] = AccountingEventRecord.FkDocument,
         ["AccountingEventRecord.FkMappingVersion"] = AccountingEventRecord.FkMappingVersion,
         ["AccountingEventRecord.FkHolder"] = AccountingEventRecord.FkHolder,
-        ["AccountingEventRecord.FkClearing"] = AccountingEventRecord.FkClearing,
+        ["AccountingEventRecord.FkCogs"] = AccountingEventRecord.FkCogs,
         ["AccountingEventRecord.FkJournal"] = AccountingEventRecord.FkJournal,
         ["AccountingEventRecord.CkValues"] = AccountingEventRecord.CkValues,
         ["AccountingEventRecordLine"] = AccountingEventRecordLine.Table,

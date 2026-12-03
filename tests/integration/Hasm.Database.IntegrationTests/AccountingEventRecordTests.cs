@@ -75,7 +75,7 @@ public abstract class AccountingEventBase : IssueLineRecordSchemaBase
     }
 
     protected string Head(Guid doc, int attempt, Guid journal, Guid? mapping = null, Guid? holder = null, Guid? clearing = null, string? key = null, int kind = 1, string txid = "txid_current()") =>
-        $"INSERT INTO {AER.Table} ({AER.DocumentId}, {AER.EventKind}, {AER.Attempt}, {AER.EventKey}, {AER.MappingVersionId}, {AER.HolderAccountId}, {AER.ClearingAccountId}, {AER.JournalEntryId}, {AER.RecordedAtUtc}, {AER.TxId}) " +
+        $"INSERT INTO {AER.Table} ({AER.DocumentId}, {AER.EventKind}, {AER.Attempt}, {AER.EventKey}, {AER.MappingVersionId}, {AER.HolderAccountId}, {AER.CogsAccountId}, {AER.JournalEntryId}, {AER.RecordedAtUtc}, {AER.TxId}) " +
         $"VALUES ('{doc}', {kind}, {attempt}, '{key ?? KeyOf(doc)}', '{mapping ?? Mapping}', '{holder ?? K}', '{clearing ?? C}', '{journal}', now(), {txid})";
 
     protected string Line(Guid doc, int attempt, int no, Guid ev, int evNo, Guid? link, decimal qty, decimal k, decimal other = 0m, bool final = false, int kind = 1, string txid = "txid_current()") =>
@@ -310,7 +310,7 @@ public class AccountingEventRecordGuardTests : AccountingEventBase
             await conn.OpenAsync();
             var header = await Assert.ThrowsAsync<PostgresException>(async () =>
             {
-                await using var importer = await conn.BeginBinaryImportAsync($"COPY {AER.Table} ({AER.DocumentId}, {AER.EventKind}, {AER.Attempt}, {AER.EventKey}, {AER.MappingVersionId}, {AER.HolderAccountId}, {AER.ClearingAccountId}, {AER.JournalEntryId}, {AER.RecordedAtUtc}) FROM STDIN (FORMAT BINARY)");
+                await using var importer = await conn.BeginBinaryImportAsync($"COPY {AER.Table} ({AER.DocumentId}, {AER.EventKind}, {AER.Attempt}, {AER.EventKey}, {AER.MappingVersionId}, {AER.HolderAccountId}, {AER.CogsAccountId}, {AER.JournalEntryId}, {AER.RecordedAtUtc}) FROM STDIN (FORMAT BINARY)");
                 await importer.StartRowAsync();
                 await importer.WriteAsync(f.Doc.Id, NpgsqlDbType.Uuid); await importer.WriteAsync((short)1, NpgsqlDbType.Smallint); await importer.WriteAsync(2, NpgsqlDbType.Integer); await importer.WriteAsync(KeyOf(f.Doc.Id), NpgsqlDbType.Varchar);
                 await importer.WriteAsync(Mapping, NpgsqlDbType.Uuid); await importer.WriteAsync(K, NpgsqlDbType.Uuid); await importer.WriteAsync(C, NpgsqlDbType.Uuid); await importer.WriteAsync(j, NpgsqlDbType.Uuid); await importer.WriteAsync(DateTime.UtcNow, NpgsqlDbType.TimestampTz);

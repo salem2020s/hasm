@@ -67,7 +67,7 @@ CREATE TABLE {{AccountingEventRecord}} (
     {{AccountingEventRecord.EventKey}} varchar(100) NOT NULL,
     {{AccountingEventRecord.MappingVersionId}} uuid NOT NULL,
     {{AccountingEventRecord.HolderAccountId}} uuid NOT NULL,
-    {{AccountingEventRecord.ClearingAccountId}} uuid NOT NULL,
+    {{AccountingEventRecord.CogsAccountId}} uuid NOT NULL,
     {{AccountingEventRecord.JournalEntryId}} uuid NOT NULL,
     {{AccountingEventRecord.RecordedAtUtc}} timestamptz NOT NULL,
     {{AccountingEventRecord.TxId}} bigint NOT NULL DEFAULT txid_current(),
@@ -76,11 +76,11 @@ CREATE TABLE {{AccountingEventRecord}} (
     CONSTRAINT {{AccountingEventRecord.FkDocument}} FOREIGN KEY ({{AccountingEventRecord.DocumentId}}) REFERENCES [[CommercialDocument.Table]] ([[CommercialDocument.Id]]),
     CONSTRAINT {{AccountingEventRecord.FkMappingVersion}} FOREIGN KEY ({{AccountingEventRecord.MappingVersionId}}) REFERENCES [[CommercialAccountingVersion.Table]] ([[CommercialAccountingVersion.Id]]),
     CONSTRAINT {{AccountingEventRecord.FkHolder}} FOREIGN KEY ({{AccountingEventRecord.HolderAccountId}}) REFERENCES [[Account.Table]] ([[Account.Id]]),
-    CONSTRAINT {{AccountingEventRecord.FkClearing}} FOREIGN KEY ({{AccountingEventRecord.ClearingAccountId}}) REFERENCES [[Account.Table]] ([[Account.Id]]),
+    CONSTRAINT {{AccountingEventRecord.FkCogs}} FOREIGN KEY ({{AccountingEventRecord.CogsAccountId}}) REFERENCES [[Account.Table]] ([[Account.Id]]),
     CONSTRAINT {{AccountingEventRecord.FkJournal}} FOREIGN KEY ({{AccountingEventRecord.JournalEntryId}}) REFERENCES [[JournalEntry.Table]] ([[JournalEntry.Id]]),
     CONSTRAINT {{AccountingEventRecord.CkValues}} CHECK (
         {{AccountingEventRecord.EventKind}} = 1 AND {{AccountingEventRecord.Attempt}} >= 1
-        AND {{AccountingEventRecord.HolderAccountId}} <> {{AccountingEventRecord.ClearingAccountId}}
+        AND {{AccountingEventRecord.HolderAccountId}} <> {{AccountingEventRecord.CogsAccountId}}
         AND {{AccountingEventRecord.EventKey}} = 'commdoc:' || {{AccountingEventRecord.DocumentId}}::text || ':accounting:cogs'
     )
 );
