@@ -39,7 +39,9 @@ describe("Field size roles (R4-1)", () => {
     expect(wrapper.hasAttribute("style")).toBe(false);   // typing never writes a width
   });
   it("defines the role CSS before the media-query block, from tokens, with logical properties and no fixed width", () => {
-    const raw = css.slice(css.indexOf("Field size roles (Revision 4"), css.indexOf("Mobile web slice 3"));
+    const start = css.indexOf("Field size roles (Revision 4");
+    const end = Math.min(...["Stock documents list (slice 8b)", "Mobile web slice 3"].map((m) => css.indexOf(m)).filter((i) => i > start));   // the role block ends where the next page-scoped block or the media-query block begins
+    const raw = css.slice(start, end);
     const block = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@container \(max-width: (48|30)rem\)/g, "");   // the one container threshold is a query condition, not a size
     expect(block.length).toBeGreaterThan(200);
     expect(block).toContain("--fs-pref: var(--field-m-pref)");   // M is the default of the role rule
