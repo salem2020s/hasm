@@ -1,6 +1,6 @@
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
 import { CollapsibleFilters, ColumnChooser, DataTable, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
@@ -307,6 +307,12 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
     ro?.observe(el);
     return () => { ro?.disconnect(); root.style.removeProperty("--sticky-bar-height"); };
   }, [loading]);
+  // Keyboard focus is kept out from under the sticky action row: the browser's own focus scroll ignores the bar when the field is already inside the viewport (docked calculator at 1366x768), so scroll it into the padded scrollport (scroll-padding includes the bar height).
+  const keepFocusAboveBar = (e: FocusEvent<HTMLFormElement>) => {
+    const target = e.target as HTMLElement;
+    if (barRef.current?.contains(target) || typeof target.scrollIntoView !== "function") return;
+    target.scrollIntoView({ block: "nearest" });
+  };
   const [summaryFocus, setSummaryFocus] = useState(0);
   const fixErrors = () => { setError(t("form.fix_errors")); setSummaryFocus((n) => n + 1); };
   const toInput = (): CommercialDocumentInput => ({
@@ -458,7 +464,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       {conflict && <Banner kind="error" testId="form-conflict">{t("commdoc.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
       {actionNotice && !error && <Banner kind="success" testId="action-notice">{actionNotice}</Banner>}
-      <form onSubmit={save} noValidate ref={formRef}>
+      <form onSubmit={save} noValidate ref={formRef} onFocus={keepFocusAboveBar}>
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         {doc && sealed && (
           <section className="jrn-metrics sealed-summary" data-testid="totals" aria-label={t("commdoc.totals")}>

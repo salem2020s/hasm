@@ -87,5 +87,24 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await expect(page.getByTestId("total-gross")).toHaveText(`${MINUS}1,432.0200`);
       expect(writes, "tab switches send no write").toEqual([]);
     });
+
+    test("M3: with the calculator docked, Tab from Document date to Note leaves the focused Note above the sticky Save/Cancel row", async ({ page }) => {
+      const writes: string[] = [];
+      await enter(page, locale, t, writes);
+      await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).first().click();
+      await expect(page.getByTestId("totals")).toBeVisible();
+      await page.getByTestId("view-menu-button").click();
+      await page.getByTestId("view-menu-calculator").click();
+      await expect(page.getByTestId("calculator")).toBeVisible();
+      await page.locator("#cd-date").focus();
+      for (let i = 0; i < 6 && (await page.evaluate(() => document.activeElement?.id)) !== "cd-note"; i++) await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe("cd-note");
+      const r = await page.evaluate(() => {
+        const f = document.activeElement!.getBoundingClientRect(), b = document.querySelector("[data-testid=commercial-actions]")!.getBoundingClientRect();
+        return { bottom: f.bottom, barTop: b.top };
+      });
+      expect(r.bottom, "focused Note must end above the sticky action row").toBeLessThanOrEqual(r.barTop + 1);
+      await expect(page.getByTestId("commercial-actions").getByRole("button", { name: t("inv.cancel") })).toBeInViewport();
+    });
   });
 }
