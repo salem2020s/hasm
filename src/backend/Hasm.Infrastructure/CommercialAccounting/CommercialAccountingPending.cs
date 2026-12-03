@@ -17,6 +17,9 @@ public static class CommercialAccountingEventKey
     /// <summary>The revenue and receivable event of D-322 (the only event S4b derives: tax recognition cannot be declared before S4d0, and an equal COGS account posts no extra journal).</summary>
     public const string Revenue = "revenue";
 
+    /// <summary>The unbilled-receivable reconciliation event of the separate-mode invoice of a (2,2) pair (S4d-6 design 3.1; the name is a routine choice). S4b only READS it; the effect is a later sub-slice.</summary>
+    public const string Reconciliation = "reconciliation";
+
     public static string Of(Guid documentId, string eventName)
     {
         if (documentId == Guid.Empty) throw new ArgumentException("A document id is required.", nameof(documentId));
@@ -50,9 +53,8 @@ public static class CommercialAccountingPendingReasons
 /// The DERIVED pending state of the commercial accounting track (Phase 3.13 S4b, no migration, nothing stored, nothing written): the ONE SQL definition behind both the S4-R1 <c>commercial_accounting</c> section and the period-close probe.
 /// RULE (an approved document of a type that requires event E and has no posted journal with its key): the documents considered are APPROVED documents of the registry types whose declared physical role is executing (role 1 direct-mode
 /// executing = the invoice, role 2 executes always = the delivery) and that are not purchase types (S4e). Types of role 0 (quote, order) never are events, and returns (role 3) have no accounting policy before S4d. The EFFECTIVE mapping
-/// is the highest approved version (D-325). A considered document whose type has no line there is pending <c>accounting_configuration_missing</c>. A mapped document REQUIRES the revenue event only when its own approval is the trigger the line
-/// declares (revenue trigger 1 invoice approval for a role-1 type, 2 delivery approval for a role-2 type); a document whose own approval is NOT the declared trigger is pending <c>accounting_trigger_unresolved</c> (fail closed, review M1 of PR 366: S4d defines the pairing).
-/// The required event is judged by the journal under <see cref="CommercialAccountingEventKey.Of"/>: a Posted one means done (not listed); Draft, Pending approval or Approved is <c>accounting_effect_pending</c>; only Reversed or Cancelled is <c>accounting_effect_failed</c>;
+/// is the highest approved version (D-325). A considered document whose type has no line there is pending <c>accounting_configuration_missing</c>. Since S4d-6b (design 3.6, no migration) the carrier is resolved exactly as the event-carrier resolver of S4d-1 (the pairing, A5) from this type's line, the paired type's line (the unique Invoices link pair with the matching executing role) and the document's stored mode: a direct invoice with trigger 1 and the (2,2) separate delivery REQUIRE the revenue key,
+/// the (2,2) separate invoice requires the reconciliation key, every other cell (asymmetric pair, separate (1,1), delivery in direct mode, invalid input) is pending <c>accounting_trigger_unresolved</c> (fail closed), and a type or separate-mode pair without a line is <c>accounting_configuration_missing</c>. Tax is not part of the outcome. The required event is judged by the journal under <see cref="CommercialAccountingEventKey.Of"/>: a Posted one means done (not listed); Draft, Pending approval or Approved is <c>accounting_effect_pending</c>; only Reversed or Cancelled is <c>accounting_effect_failed</c>;
 /// none is <c>accounting_period_closed</c> (period Final Closed), <c>accounting_period_missing</c> (no period) or <c>accounting_effect_missing</c>. The date of an item is the DOCUMENT date (the date its posting would carry). Dormant in production: no
 /// executing sales type is registered there, so the type set is empty and no statement runs. This file is read only (a unit test asserts it contains no write statement). The caller owns the transaction.
 /// </summary>
@@ -63,8 +65,8 @@ public static class CommercialAccountingPending
     /// <summary>The derived (document id, document date, reason) rows. <c>@t1</c> are the registry types of role 1, <c>@t2</c> those of role 2; <c>@s</c>/<c>@e</c> optionally bound the document date (the probe).</summary>
     internal static readonly string Derived = $@"
 SELECT x.id, x.dt, CASE
-    WHEN NOT x.mapped THEN '{CommercialAccountingPendingReasons.ConfigurationMissing}'
-    WHEN NOT ((x.trig = 1 AND x.isrole1) OR (x.trig = 2 AND NOT x.isrole1)) THEN '{CommercialAccountingPendingReasons.TriggerUnresolved}'
+    WHEN x.ev = 0 THEN '{CommercialAccountingPendingReasons.TriggerUnresolved}'
+    WHEN x.ev = -1 THEN '{CommercialAccountingPendingReasons.ConfigurationMissing}'
     WHEN x.posted THEN NULL
     WHEN x.live THEN '{CommercialAccountingPendingReasons.EffectPending}'
     WHEN x.dead THEN '{CommercialAccountingPendingReasons.EffectFailed}'
@@ -72,15 +74,59 @@ SELECT x.id, x.dt, CASE
     WHEN x.pstate IS NULL THEN '{CommercialAccountingPendingReasons.PeriodMissing}'
     ELSE '{CommercialAccountingPendingReasons.EffectMissing}' END AS reason
 FROM (
-  SELECT d.{CD.Id} AS id, d.{CD.DocumentDate} AS dt, l.{VL.VersionId} IS NOT NULL AS mapped, l.{VL.RevenueTrigger} AS trig, (d.{CD.DocType} = ANY(@t1)) AS isrole1,
-    EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = 'commdoc:' || d.{CD.Id}::text || ':accounting:{CommercialAccountingEventKey.Revenue}' AND j.{JE.Status} = 4) AS posted,
-    EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = 'commdoc:' || d.{CD.Id}::text || ':accounting:{CommercialAccountingEventKey.Revenue}' AND j.{JE.Status} IN (1, 2, 3)) AS live,
-    EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = 'commdoc:' || d.{CD.Id}::text || ':accounting:{CommercialAccountingEventKey.Revenue}' AND j.{JE.Status} IN (5, 6)) AS dead,
-    (SELECT p.{FP.Status} FROM {FP.Table} p WHERE d.{CD.DocumentDate} BETWEEN p.{FP.StartDate} AND p.{FP.EndDate} LIMIT 1) AS pstate
-  FROM {CD.Table} d
-  LEFT JOIN {VL.Table} l ON l.{VL.VersionId} = (SELECT v.{Ver.Id} FROM {Ver.Table} v ORDER BY v.{Ver.Version} DESC LIMIT 1) AND l.{VL.DocType} = d.{CD.DocType}
-  WHERE d.{CD.Status} = 3 AND d.{CD.DocType} = ANY(@t12) AND (@s::date IS NULL OR d.{CD.DocumentDate} BETWEEN @s AND @e)
+  SELECT m.id, m.dt, m.ev, m.pstate,
+    EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = m.ek AND j.{JE.Status} = 4) AS posted,
+    EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = m.ek AND j.{JE.Status} IN (1, 2, 3)) AS live,
+    EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = m.ek AND j.{JE.Status} IN (5, 6)) AS dead
+  FROM (
+    SELECT e.id, e.dt, e.ev, e.pstate, 'commdoc:' || e.id::text || ':accounting:' || CASE WHEN e.ev = 2 THEN '{CommercialAccountingEventKey.Reconciliation}' ELSE '{CommercialAccountingEventKey.Revenue}' END AS ek
+    FROM (
+      -- the carrier outcome of the REVENUE event (the event-carrier table, A5), written as SQL: 1 this document carries it (revenue key), 2 the invoice carries only the reconciliation (reconciliation key),
+      -- 0 unresolved (every carrier refusal other than a missing configuration), -1 configuration missing (this type has no line, or a separate-mode pair has no paired line). Order as the carrier: invalid input first.
+      SELECT b.id, b.dt, b.pstate, CASE
+          WHEN NOT COALESCE(b.mode IN (1, 2), false) OR (b.mapped AND NOT (b.trig IN (1, 2) AND b.ttax IN (0, 1, 2))) OR (b.haspl AND NOT (b.ptrig IN (1, 2) AND b.ptax IN (0, 1, 2))) THEN 0
+          WHEN NOT b.mapped THEN -1
+          WHEN b.mode = 1 THEN CASE WHEN b.isrole1 AND b.trig = 1 THEN 1 ELSE 0 END
+          WHEN NOT b.haspl THEN -1
+          WHEN b.trig <> b.ptrig THEN 0
+          WHEN b.trig = 1 THEN 0
+          WHEN b.isrole1 THEN 2
+          ELSE 1 END AS ev
+      FROM (
+        SELECT d.{CD.Id} AS id, d.{CD.DocumentDate} AS dt, d.{CD.Mode} AS mode, (d.{CD.DocType} = ANY(@t1)) AS isrole1,
+          l.{VL.VersionId} IS NOT NULL AS mapped, l.{VL.RevenueTrigger} AS trig, l.{VL.TaxTrigger} AS ttax,
+          pl.{VL.VersionId} IS NOT NULL AS haspl, pl.{VL.RevenueTrigger} AS ptrig, pl.{VL.TaxTrigger} AS ptax,
+          (SELECT p.{FP.Status} FROM {FP.Table} p WHERE d.{CD.DocumentDate} BETWEEN p.{FP.StartDate} AND p.{FP.EndDate} LIMIT 1) AS pstate
+        FROM {CD.Table} d
+        LEFT JOIN unnest(@pd, @pp) AS pm(dt, pt) ON pm.dt = d.{CD.DocType}
+        LEFT JOIN {VL.Table} l ON l.{VL.VersionId} = (SELECT v.{Ver.Id} FROM {Ver.Table} v ORDER BY v.{Ver.Version} DESC LIMIT 1) AND l.{VL.DocType} = d.{CD.DocType}
+        LEFT JOIN {VL.Table} pl ON pl.{VL.VersionId} = (SELECT v.{Ver.Id} FROM {Ver.Table} v ORDER BY v.{Ver.Version} DESC LIMIT 1) AND pl.{VL.DocType} = pm.pt
+        WHERE d.{CD.Status} = 3 AND d.{CD.DocType} = ANY(@t12) AND (@s::date IS NULL OR d.{CD.DocumentDate} BETWEEN @s AND @e)
+      ) b
+    ) e
+  ) m
 ) x";
+
+    /// <summary>
+    /// The type paired with <paramref name="docType"/> (the invoice type of a delivery, the delivery type of an invoice), from the registry's INVOICES link pairs whose other end declares the matching EXECUTING role (an order, role 0, is never the pair); null unless exactly one candidate exists
+    /// (nothing is guessed). The one definition shared with the revenue effect.
+    /// </summary>
+    internal static string? PairedTypeOf(ICommercialDocumentTypeRegistry types, string docType, CarrierDocumentRole role)
+    {
+        const short Invoices = (short)CommercialLinkKind.Invoices;
+        var wanted = role == CarrierDocumentRole.Invoice ? PhysicalRole.ExecutesAlways : PhysicalRole.ExecutesInDirectMode;
+        var candidates = types.LinkPairs.Where(p => p.Kind == Invoices && (role == CarrierDocumentRole.Invoice ? p.Target == docType : p.Source == docType))
+            .Select(p => role == CarrierDocumentRole.Invoice ? p.Source : p.Target).Where(t => t != docType && types.RoleOf(t) == wanted).Distinct(StringComparer.Ordinal).Take(2).ToList();
+        return candidates.Count == 1 ? candidates[0] : null;
+    }
+
+    /// <summary>The (document type, paired type or null) rows of every considered type, as two parallel arrays for the query.</summary>
+    internal static (string[] Docs, string?[] Pairs) PairsOf(ICommercialDocumentTypeRegistry types)
+    {
+        var t = TypesOf(types);
+        var rows = t.Role1.Select(x => (Doc: x, Pair: PairedTypeOf(types, x, CarrierDocumentRole.Invoice))).Concat(t.Role2.Select(x => (Doc: x, Pair: PairedTypeOf(types, x, CarrierDocumentRole.Delivery)))).ToList();
+        return ([.. rows.Select(r => r.Doc)], [.. rows.Select(r => r.Pair)]);
+    }
 
     /// <summary>The registry types the derivation considers, by declared role (static registry data): executing roles only, never a purchase type.</summary>
     internal static (string[] Role1, string[] Role2) TypesOf(ICommercialDocumentTypeRegistry types)
@@ -92,11 +138,14 @@ FROM (
     /// <summary>Whether the registry declares at least one executing, non-purchase type: without one the derivation has nothing to judge and its section is VACUOUSLY empty (D-327 caution (1c)).</summary>
     internal static bool HasExecutingTypes(ICommercialDocumentTypeRegistry types) { var t = TypesOf(types); return t.Role1.Length + t.Role2.Length > 0; }
 
-    private static NpgsqlCommand Command(string sql, NpgsqlConnection conn, NpgsqlTransaction tx, (string[] Role1, string[] Role2) t, DateOnly? start, DateOnly? end)
+    private static NpgsqlCommand Command(string sql, NpgsqlConnection conn, NpgsqlTransaction tx, ICommercialDocumentTypeRegistry types, (string[] Role1, string[] Role2) t, DateOnly? start, DateOnly? end)
     {
         var cmd = new NpgsqlCommand(sql, conn, tx);
         void Arr(string name, string[] v) => cmd.Parameters.Add(new NpgsqlParameter(name, NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Text) { Value = v });
         Arr("t1", t.Role1); Arr("t2", t.Role2); Arr("t12", [.. t.Role1, .. t.Role2]);
+        var pairs = PairsOf(types);
+        cmd.Parameters.Add(new NpgsqlParameter("pd", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Text) { Value = pairs.Docs });
+        cmd.Parameters.Add(new NpgsqlParameter("pp", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Text) { Value = pairs.Pairs });
         cmd.Parameters.Add(new NpgsqlParameter("s", NpgsqlTypes.NpgsqlDbType.Date) { Value = start is { } s ? s : DBNull.Value });
         cmd.Parameters.Add(new NpgsqlParameter("e", NpgsqlTypes.NpgsqlDbType.Date) { Value = end is { } e ? e : DBNull.Value });
         return cmd;
@@ -110,7 +159,7 @@ FROM (
         if (t.Role1.Length + t.Role2.Length > 0)
         {
             // ONE pass: the derivation is evaluated once and grouped by reason (total plus the first ids in order)
-            await using var q = Command($"SELECT z.reason, count(*), (array_agg(z.id ORDER BY z.id))[1:{SampleSize}] FROM ({Derived}) z WHERE z.reason IS NOT NULL GROUP BY z.reason", conn, tx, t, null, null);
+            await using var q = Command($"SELECT z.reason, count(*), (array_agg(z.id ORDER BY z.id))[1:{SampleSize}] FROM ({Derived}) z WHERE z.reason IS NOT NULL GROUP BY z.reason", conn, tx, types, t, null, null);
             await using var r = await q.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) byReason[r.GetString(0)] = (r.GetInt64(1), r.GetFieldValue<Guid[]>(2));
         }
@@ -139,7 +188,7 @@ FROM (
     {
         var t = TypesOf(types);
         if (t.Role1.Length + t.Role2.Length == 0) return false;
-        await using var q = Command($"SELECT EXISTS (SELECT 1 FROM ({Derived}) z WHERE z.reason IS NOT NULL)", conn, tx, t, start, end);
+        await using var q = Command($"SELECT EXISTS (SELECT 1 FROM ({Derived}) z WHERE z.reason IS NOT NULL)", conn, tx, types, t, start, end);
         return (bool)(await q.ExecuteScalarAsync(ct))!;
     }
 }
