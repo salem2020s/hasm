@@ -29,6 +29,12 @@ export function useFocusedHelpField(enabled: boolean): string | null {
   return field;
 }
 
+/** Lives inside the guided section only, so the route is read (and the chunk requested) only while guided assistance is on. */
+function GuidedSlot() {
+  const pageId = pageIdForRoute(useRoute());
+  return <Suspense fallback={null}><GuidedHost pageId={pageId} /></Suspense>;
+}
+
 function FieldHelp() {
   const { t } = useI18n();
   const field = useFocusedHelpField(true);
@@ -49,7 +55,6 @@ function FieldHelp() {
 export function AssistanceContent({ active = true }: { active?: boolean }) {
   const { t } = useI18n();
   const { settings, openPreferences } = useLearningSettings();
-  const pageId = pageIdForRoute(useRoute());
   const none = !settings.mode && !settings.guided && !settings.fieldHelp;
   return (
     <div className="assist" data-testid="assistance-panel">
@@ -64,7 +69,7 @@ export function AssistanceContent({ active = true }: { active?: boolean }) {
         <section className="assist-section" data-testid="assist-guided" aria-labelledby="assist-guided-title">
           <h3 id="assist-guided-title">{t("assist.guided")}</h3>
           <p>{t("assist.guided_on")}</p>
-          <Suspense fallback={null}><GuidedHost pageId={pageId} /></Suspense>
+          <GuidedSlot />
         </section>
       )}
       {settings.mode && <LearningContent />}

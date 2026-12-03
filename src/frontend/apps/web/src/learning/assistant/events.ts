@@ -1,5 +1,5 @@
 /**
- * The typed assistance event bus (UI slice 7a-1, D-369). TINY and dependency-free on purpose: it is the only part of the assistant a business screen may import (to PUBLISH), so it
+ * The typed assistance event bus (UI slice 7a-1, D-370). TINY and dependency-free on purpose: it is the only part of the assistant a business screen may import (to PUBLISH), so it
  * must stay in the shell chunk and cost nothing when assistance is off.
  *
  * Contract (owner mandate, ASSISTANT-CONTRACT items 3 and 5):
@@ -38,17 +38,28 @@ export type EventHandler = (event: Readonly<AssistantEvent>) => void;
 
 export interface EventBus {
   /** Delivers to `handler` every event of this document (company + document id match); events of any other document are never handed over. */
-  subscribe(doc: DocumentRef, handler: EventHandler): Unsubscribe;
+  subscribe(doc: DocumentRef, handler: EventHandler, onDropped?: () => void): Unsubscribe;
   /** `build` runs only when somebody listens (to `scope`'s document when given). */
   publish(build: () => AssistantEvent, scope?: DocumentRef): void;
   readonly active: boolean;
   readonly subscriberCount: number;
-  /** Drops every subscriber (sign-out, company switch). */
+  /** Drops every subscriber (sign-out, company switch) and tells each one (`onDropped`), so none is left silently deaf. */
   clear(): void;
 }
 
+/** Own deep copy (events are plain data) so nothing a subscriber holds aliases the publisher's objects, and a deep freeze so nothing nested can be changed. */
+function structuredCopy<T>(v: T): T {
+  if (v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map(structuredCopy) as unknown as T;
+  return Object.fromEntries(Object.entries(v as object).map(([k, x]) => [k, structuredCopy(x)])) as T;
+}
+function deepFreeze<T>(v: T): Readonly<T> {
+  if (v !== null && typeof v === "object") { for (const x of Object.values(v as object)) deepFreeze(x); Object.freeze(v); }
+  return v;
+}
+
 export function createEventBus(): EventBus {
-  const subs = new Set<{ doc: DocumentRef; handler: EventHandler }>();
+  const subs = new Set<{ doc: DocumentRef; handler: EventHandler; onDropped?: () => void }>();
   const queue: Readonly<AssistantEvent>[] = [];
   let draining = false;
   const same = (a: DocumentRef, b: DocumentRef) => a.companyId === b.companyId && a.documentId === b.documentId;
@@ -68,8 +79,8 @@ export function createEventBus(): EventBus {
   }
 
   return {
-    subscribe(doc, handler) {
-      const entry = { doc: { companyId: doc.companyId, documentId: doc.documentId }, handler };
+    subscribe(doc, handler, onDropped) {
+      const entry = { doc: { companyId: doc.companyId, documentId: doc.documentId }, handler, onDropped };
       subs.add(entry);
       return () => { subs.delete(entry); };
     },
@@ -78,12 +89,16 @@ export function createEventBus(): EventBus {
       if (scope) { let any = false; for (const s of subs) if (same(s.doc, scope)) { any = true; break; } if (!any) return; }
       let e: AssistantEvent;
       try { e = build(); } catch { return; }
-      queue.push(Object.freeze({ ...e }));
+      queue.push(deepFreeze(structuredCopy(e)));
       drain();
     },
     get active() { return subs.size > 0; },
     get subscriberCount() { return subs.size; },
-    clear() { subs.clear(); queue.length = 0; },
+    clear() {
+      const dropped = [...subs];
+      subs.clear(); queue.length = 0;
+      for (const s of dropped) { try { s.onDropped?.(); } catch { /* isolated */ } }
+    },
   };
 }
 

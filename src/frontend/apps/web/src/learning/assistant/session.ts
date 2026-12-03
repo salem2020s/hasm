@@ -2,7 +2,7 @@ import type { AssistantAdapter, EventBus, Unsubscribe } from "./events";
 import { reduce, start, targetOf, type EndReason, type ProcedureDef, type Snapshot, type State } from "./procedure";
 
 /**
- * The guidance session (UI slice 7a-1, D-369): binds ONE procedure to ONE document through an adapter and the event bus, and owns every resource the assistant holds
+ * The guidance session (UI slice 7a-1, D-370): binds ONE procedure to ONE document through an adapter and the event bus, and owns every resource the assistant holds
  * (the bus subscription, the pending highlight callback, the highlight itself). Active = subscribed + highlighted; paused / finished / disposed = detached, no callback pending, no highlight.
  * It imports nothing that can mutate business data: it reads the adapter's projection and writes only the adapter's visual highlight.
  */
@@ -46,13 +46,14 @@ export function createSession(o: SessionOptions): Session {
   const snapshot = (): Snapshot => {
     const s = o.adapter.snapshot();
     // A document that is no longer open has no applicable status: the engine ends the procedure.
-    if (!s) return { status: "\u0000closed", targetPresent: false };
+    if (!s) return { status: "", targetPresent: false, closed: true };
     const step = state?.procedure.steps[state.cursor];
     return { status: s.status, revision: s.revision, targetPresent: step ? s.targetPresent(step.target) : true };
   };
   const setHighlight = (t: string | null) => { if (t !== highlighted) { highlighted = t; try { o.adapter.highlight(t); } catch { /* visual only */ } } };
   const detach = () => { unsub?.(); unsub = undefined; if (timer !== undefined) { clearTimeout(timer); timer = undefined; } setHighlight(null); };
-  const attach = () => { if (!unsub) unsub = o.bus.subscribe(o.adapter.doc, (event) => apply({ type: "event", event })); };
+  // If the bus is cleared from outside (`assistantBus.clear()`), this session is told and ends: a live session is never left deaf.
+  const attach = () => { if (!unsub) unsub = o.bus.subscribe(o.adapter.doc, (event) => apply({ type: "event", event }), () => { unsub = undefined; teardown("scope_changed"); }); };
 
   function sync(): void {
     const t = state ? targetOf(state) : null;
@@ -104,7 +105,7 @@ export function createSession(o: SessionOptions): Session {
       if (!state || disposed) return;
       const s = o.adapter.snapshot();
       const first = state.procedure.steps[0];
-      apply({ type: "restart", snapshot: s ? { status: s.status, revision: s.revision, targetPresent: first ? s.targetPresent(first.target) : false } : { status: "\u0000closed", targetPresent: false } });
+      apply({ type: "restart", snapshot: s ? { status: s.status, revision: s.revision, targetPresent: first ? s.targetPresent(first.target) : false } : { status: "", targetPresent: false, closed: true } });
     },
     dismiss() { apply({ type: "dismiss" }); },
     teardown,

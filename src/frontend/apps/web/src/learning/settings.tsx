@@ -75,6 +75,6 @@ export function LearningSettingsProvider({ children }: { children: ReactNode }) 
   }, [store]);
   const openPreferences = useCallback(() => setOpen(true), []);
   const closePreferences = useCallback(() => setOpen(false), []);
-  const api = useMemo<Api>(() => ({ settings, set, preferencesOpen, openPreferences, closePreferences }), [settings, set, preferencesOpen, openPreferences, closePreferences]);
-  return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
+  const value = useMemo<Api>(() => ({ settings, set, preferencesOpen, openPreferences, closePreferences }), [settings, set, preferencesOpen, openPreferences, closePreferences]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,7 +1,7 @@
 import type { AssistantEvent, DocumentRef } from "./events";
 
 /**
- * The pure procedure engine (UI slice 7a-1, D-369): a reducer with no timers, no DOM, no I/O. The session (`session.ts`) feeds it deterministic events and applies the result.
+ * The pure procedure engine (UI slice 7a-1, D-370): a reducer with no timers, no DOM, no I/O. The session (`session.ts`) feeds it deterministic events and applies the result.
  * Nothing here can save, submit, post or edit a document: it only decides which guidance step is current.
  */
 
@@ -26,7 +26,8 @@ export type EndReason = "status_not_applicable" | "revision_conflict" | "documen
 /** Why a paused procedure cannot continue yet (resume revalidated and found the target missing). */
 export type Blocked = "target_missing";
 
-export interface Snapshot { readonly status: string; readonly revision?: number; readonly targetPresent: boolean }
+/** `closed`: the document is no longer open (the adapter has no projection); resume and restart then END the procedure whatever the step statuses are. */
+export interface Snapshot { readonly status: string; readonly revision?: number; readonly targetPresent: boolean; readonly closed?: boolean }
 
 export interface State {
   readonly phase: Phase;
@@ -36,7 +37,7 @@ export interface State {
   readonly revision: number | undefined;
   readonly cursor: number;
   readonly outcomes: readonly StepOutcome[];
-  /** Request ids already applied (bounded), for duplicate detection. */
+  /** `type|requestId` keys already applied (bounded), for duplicate detection: the same id on a DIFFERENT kind of event (a rejection, a context change) is not a duplicate of the save success. */
   readonly seen: readonly string[];
   /** The last validation rejection of the CURRENT step (recovery guidance); cleared when the step changes. */
   readonly rejection: { readonly target: string | undefined; readonly code: string | undefined } | undefined;
@@ -85,9 +86,12 @@ function onEvent(s: State, e: Readonly<AssistantEvent>): State {
   // Only an ACTIVE procedure reacts: while paused, finished or dismissed every event is inert (hidden activity never completes a step).
   if (s.phase !== "active") return s;
   if (e.companyId !== s.doc.companyId || e.documentId !== s.doc.documentId) return s;            // wrong document
-  if (e.requestId !== undefined && s.seen.includes(e.requestId)) return s;                        // duplicate
+  const key = e.requestId === undefined ? undefined : `${e.type}|${e.requestId}`;
+  if (key !== undefined && s.seen.includes(key)) return s;                                        // duplicate (same kind, same request)
+  // Revision rule: an event WITH a revision older than the known one is stale and ignored; newer ones are accepted and raise the known revision. An event WITHOUT a revision is not
+  // stale-checked (it makes no revision claim) and leaves the known revision unchanged; the other guards (document, request id, status, kind) still apply.
   if (e.revision !== undefined && s.revision !== undefined && e.revision < s.revision) return s;  // stale / delayed
-  const seen = e.requestId === undefined ? s.seen : [...s.seen, e.requestId].slice(-SEEN_LIMIT);
+  const seen = key === undefined ? s.seen : [...s.seen, key].slice(-SEEN_LIMIT);
   const rev = e.revision !== undefined ? e.revision : s.revision;
   const step = s.procedure.steps[s.cursor] as StepDef;
 
@@ -117,7 +121,8 @@ export function reduce(s: State, a: Action): State {
     case "pause": return s.phase === "active" ? { ...s, phase: "paused", rejection: undefined } : s;
     case "resume": {
       if (s.phase !== "paused") return s;
-      // Revalidate before continuing: the document may have changed while paused.
+      // Revalidate before continuing: the document may have changed (or closed) while paused.
+      if (a.snapshot.closed) return { ...s, phase: "ended", endReason: "document_closed" };
       if (!applies(s.procedure.steps[s.cursor], a.snapshot.status)) return { ...s, phase: "ended", endReason: "status_not_applicable", status: a.snapshot.status };
       if (s.revision !== undefined && a.snapshot.revision !== undefined && a.snapshot.revision < s.revision) return s;
       if (!a.snapshot.targetPresent) return s.blocked === "target_missing" ? s : { ...s, blocked: "target_missing" };
@@ -127,10 +132,12 @@ export function reduce(s: State, a: Action): State {
     case "restart": {
       // Resets ONLY the guidance cursor; never replays a business operation. A dismissed procedure is not restarted (dismissal ends it for this document).
       if (s.phase === "dismissed") return s;
+      if (a.snapshot.closed) return { ...s, phase: "ended", endReason: "document_closed", rejection: undefined, blocked: undefined };
       if (!applies(s.procedure.steps[0], a.snapshot.status)) return { ...s, phase: "ended", endReason: "status_not_applicable", status: a.snapshot.status };
       return { ...s, phase: "active", status: a.snapshot.status, revision: a.snapshot.revision, cursor: 0, outcomes: fresh(s.procedure), seen: [], rejection: undefined, blocked: undefined, endReason: undefined };
     }
-    case "dismiss": return s.phase === "dismissed" ? s : { ...s, phase: "dismissed", rejection: undefined, blocked: undefined };
+    // A finished outcome (completed, completedWithSkips, ended) is never overwritten by a later dismiss.
+    case "dismiss": return s.phase !== "active" && s.phase !== "paused" ? s : { ...s, phase: "dismissed", rejection: undefined, blocked: undefined };
     case "end": return s.phase === "completed" || s.phase === "completedWithSkips" || s.phase === "dismissed" || s.phase === "ended" ? s : { ...s, phase: "ended", endReason: a.reason, rejection: undefined };
   }
 }
