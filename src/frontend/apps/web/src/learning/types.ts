@@ -84,6 +84,15 @@ export interface PageAssistance {
   related: readonly RelatedLink[];
   /** Optional expandable paragraphs. */
   details?: L<readonly string[]>;
+  /** Review record of the text (UI slice 7b). `UNREVIEWED` with EMPTY reviewer fields until an independent accounting-aware and bilingual editorial review is recorded; a name is never invented. */
+  review?: ContentReview;
+}
+
+export interface ContentReview {
+  status: "UNREVIEWED" | "REVIEWED";
+  accountingReviewer: string;
+  editorialReviewer: string;
+  reviewedOn: string;
 }
 
 /** Default-view text limits (characters). Enforced by the content checks. */

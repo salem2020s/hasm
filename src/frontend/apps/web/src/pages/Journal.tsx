@@ -10,6 +10,7 @@ import { addDecimal, localName, toLatinDigits, useRunner, OPEN_JOURNAL_KEY } fro
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { formatDateTime, formatMoneyText } from "../format";
 import { journalEventDetail } from "../journalEventDetail";
+import { balanceCode, failureBody, nextJournalRequestId, problemCode, useJournalAssist } from "../journalAssist";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { useInfoPublisher } from "../infoPanel/infoStore";
 import { JOURNAL_PAGE, type JournalInfo } from "../infoPanel/providers";
@@ -164,6 +165,9 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const problems = lines.map(lineProblem);
   const formOk = !!date && !!branchId && lines.length >= 2 && problems.every((p) => p === null);
   const sums = useMemo(() => totals(lines, base), [lines, base]);
+  const balance = useMemo(() => balanceCode(sums, base), [sums, base]);
+  // Interactive assistance (UI slice 7b): publishes typed facts about THIS entry and registers it as the open document; changes no value, payload, validation or focus.
+  const { emit } = useJournalAssist({ companyId: auth.companyId, id, status: entry ? entry.entry.status : id ? "loading" : "draft", revision: entry?.entry.revision, editable, dirty, balance });
   // Information panel (W2-S2): publishes the entry as the server returned it and the totals exactly as computed above; nothing is recomputed there.
   const infoData = useMemo<JournalInfo>(() => ({ entry, baseCurrency: base, entryDate: date, draftTotals: [...sums.entries()].map(([currency, s]) => ({ currency, debit: s.debit, credit: s.credit })), minorUnits: lookups.minorUnits }), [entry, base, date, sums, lookups.minorUnits]);
   useInfoPublisher(JOURNAL_PAGE, infoData);
@@ -175,15 +179,31 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
   const blurAmount = (key: string, side: "debit" | "credit") => {
     const line = lines.find((x) => x.key === key);
     const r = line && line[side].trim() ? parseAmount(line[side]) : null;
+    // Assistance facts (no amount is carried): a readable positive amount on one side, or the stable code of what the form itself refuses.
+    if (r) emit(() => (!r.ok ? { type: "validationRejected", target: "journal.line-amount", code: problemCode(amountErrorKey(r.error)) } : !isPositiveAmount(r.value) ? { type: "validationRejected", target: "journal.line-amount", code: "amount_not_positive" } : { type: "fieldCommitted", target: "journal.line-amount", code: side }));
     if (r?.ok && formatAmount(r.value, { minFraction: 0 }) !== line![side]) setLines((ls) => ls.map((x) => (x.key === key ? { ...x, [side]: formatAmount(r.value, { minFraction: 0 }) } : x)));
   };
 
   async function save(e?: FormEvent) {
     e?.preventDefault();
-    if (!formOk) return;
+    if (!formOk) {
+      emit(() => ({ type: "validationRejected", target: "journal.save-draft", code: !date ? "date_missing" : !branchId ? "branch_missing" : lines.length < 2 ? "lines_min_two" : problemCode(problems.find(Boolean) ?? "") }));
+      return;
+    }
     const input = toInput(date, description, branchId, lines, base, entry ? entry.entry.adjustsId : adjustsId);
+    const requestId = nextJournalRequestId();
     const saved = await runner.run(async () => {
-      const result = entry ? await auth.api.updateJournalEntry(entry.entry.id, input, entry.entry.revision) : await auth.api.createJournalEntry(input);
+      let result: JournalEntry;
+      try {
+        result = entry ? await auth.api.updateJournalEntry(entry.entry.id, input, entry.entry.revision) : await auth.api.createJournalEntry(input);
+      } catch (err) {
+        // The server's own answer is the fact (a rejection code or a revision conflict); the error then continues to the unchanged handling.
+        const body = failureBody(err);
+        if (body) emit(() => ({ ...body, requestId }));
+        throw err;
+      }
+      // Confirmed by the API: only now does the assistant learn of a save (with the new revision).
+      emit(() => ({ type: "draftSaveSucceeded", requestId, status: result.entry.status, revision: result.entry.revision }));
       apply(result);
       return result;
     }, t("jrn.saved"));
@@ -210,21 +230,21 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
           <span className="jrn-line-no" aria-hidden="true">{i + 1}</span>
           {editable && <button type="button" className="ghost jrn-remove" aria-label={t("jrn.remove_line_n", { n: String(i + 1) })} title={t("jrn.remove_line")} disabled={lines.length <= 2} onClick={() => mark(() => setLines((ls) => ls.filter((x) => x.key !== l.key)))}>×</button>}
         </th>
-        <td className="jrn-col-acct">
+        <td className="jrn-col-acct" data-field-help="journal.line-account" data-tour={i === 0 ? "journal.line-account" : undefined}>
           {editable ? (
             <Combobox label={t("jrn.account")} value={l.accountId} options={accountOptions} placeholder={t("jrn.choose_account")}
               selectedLabel={acc ? `${acc.code} — ${localName(acc, locale)}` : undefined} testId={`jrn-account-${i}`}
-              onChange={(v) => setLine(l.key, { accountId: v })} />
+              onChange={(v) => { setLine(l.key, { accountId: v }); if (v) emit(() => ({ type: "fieldCommitted", target: "journal.line-account" })); }} />
           ) : <span>{acc ? `${acc.code} — ${localName(acc, locale)}` : l.accountId}</span>}
         </td>
-        <td className="jrn-col-desc">{editable ? <input aria-label={t("jrn.line_description")} maxLength={500} value={l.description} onChange={(e) => setLine(l.key, { description: e.target.value })} /> : l.description}</td>
+        <td className="jrn-col-desc" data-field-help="journal.line-description">{editable ? <input aria-label={t("jrn.line_description")} maxLength={500} value={l.description} onChange={(e) => setLine(l.key, { description: e.target.value })} /> : l.description}</td>
         <td>
           {editable && lookups.currencies.length > 1 ? (
             <select aria-label={t("jrn.currency")} value={l.currency || base || ""} onChange={(e) => setLine(l.key, { currency: e.target.value })}>{lookups.currencies.map((c) => <option key={c} value={c}>{c}</option>)}</select>
           ) : <bdi dir="ltr">{l.currency || base}</bdi>}
         </td>
-        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.debit")} data-calc-label={`${t("jrn.debit")} ${i + 1}`} {...calcInsertField} inputMode="decimal" dir="ltr" value={l.debit} onBlur={() => blurAmount(l.key, "debit")} aria-invalid={amountInvalid(l.debit)} aria-describedby={amountInvalid(l.debit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{money(l.debit, l.currency || base)}</bdi>}</td>
-        <td className="jrn-col-amt num">{editable ? <input aria-label={t("jrn.credit")} data-calc-label={`${t("jrn.credit")} ${i + 1}`} {...calcInsertField} inputMode="decimal" dir="ltr" value={l.credit} onBlur={() => blurAmount(l.key, "credit")} aria-invalid={amountInvalid(l.credit)} aria-describedby={amountInvalid(l.credit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{money(l.credit, l.currency || base)}</bdi>}</td>
+        <td className="jrn-col-amt num" data-field-help="journal.line-debit" data-tour={i === 0 ? "journal.line-debit" : undefined}>{editable ? <input aria-label={t("jrn.debit")} data-calc-label={`${t("jrn.debit")} ${i + 1}`} {...calcInsertField} inputMode="decimal" dir="ltr" value={l.debit} onBlur={() => blurAmount(l.key, "debit")} aria-invalid={amountInvalid(l.debit)} aria-describedby={amountInvalid(l.debit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{money(l.debit, l.currency || base)}</bdi>}</td>
+        <td className="jrn-col-amt num" data-field-help="journal.line-credit" data-tour={i === 0 ? "journal.line-credit" : undefined}>{editable ? <input aria-label={t("jrn.credit")} data-calc-label={`${t("jrn.credit")} ${i + 1}`} {...calcInsertField} inputMode="decimal" dir="ltr" value={l.credit} onBlur={() => blurAmount(l.key, "credit")} aria-invalid={amountInvalid(l.credit)} aria-describedby={amountInvalid(l.credit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{money(l.credit, l.currency || base)}</bdi>}</td>
         <td>
           {editable && lookups.branches.length > 1 ? (
             <select aria-label={t("jrn.branch")} value={l.branchId || branchId} onChange={(e) => setLine(l.key, { branchId: e.target.value })}>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>
@@ -284,11 +304,11 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
       <form onSubmit={save} noValidate data-testid="jrn-form">
         <Card title={t("jrn.header")} className="jrn-card-header" actions={<span className={`chip ${STATUS_CHIP[status ?? "draft"]}`} data-testid="jrn-status-chip">{t(`jrn.status.${status ?? "draft"}`)}</span>}>
           <fieldset className="jrn-head-fields" disabled={!editable || runner.busy}>
-            <Field id="jrn-date" tour="journal.date" label={t("jrn.date")} required error={runner.fields.entryDate}>{(a) => <input {...a} type="date" value={date} onChange={(e) => mark(() => setDate(e.target.value))} />}</Field>
-            <Field id="jrn-branch" label={t("jrn.branch")} required error={runner.fields.branchId}>
+            <Field id="jrn-date" tour="journal.date" fieldHelp="journal.date" label={t("jrn.date")} required error={runner.fields.entryDate}>{(a) => <input {...a} type="date" value={date} onChange={(e) => { mark(() => setDate(e.target.value)); if (e.target.value) emit(() => ({ type: "fieldCommitted", target: "journal.date" })); }} />}</Field>
+            <Field id="jrn-branch" fieldHelp="journal.branch" label={t("jrn.branch")} required error={runner.fields.branchId}>
               {(a) => <select {...a} value={branchId} onChange={(e) => mark(() => setBranchId(e.target.value))}>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>}
             </Field>
-            <Field id="jrn-desc" tour="journal.description" label={t("jrn.description")} error={runner.fields.description}>{(a) => <input {...a} maxLength={500} value={description} onChange={(e) => mark(() => setDescription(e.target.value))} />}</Field>
+            <Field id="jrn-desc" tour="journal.description" fieldHelp="journal.description" label={t("jrn.description")} error={runner.fields.description}>{(a) => <input {...a} maxLength={500} value={description} onChange={(e) => mark(() => setDescription(e.target.value))} onBlur={(e) => emit(() => ({ type: "fieldCommitted", target: "journal.description", code: e.target.value.trim() ? "filled" : "empty" }))} />}</Field>
           </fieldset>
         </Card>
         <Card title={t("jrn.lines")} className="jrn-card-lines" actions={editable ? <button type="button" data-tour="journal.add-line" onClick={() => mark(() => setLines((ls) => [...ls, blankLine(base ?? "", branchId)]))}>{t("jrn.add_line")}</button> : undefined}>
@@ -302,7 +322,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
           </DataTable>
           {Object.entries(runner.fields).filter(([k]) => k.startsWith("lines")).map(([k, v]) => <p key={k} className="field-error">{k}: {v}</p>)}
           {editable && (
-            <div className="jrn-metrics" data-testid="jrn-metrics">
+            <div className="jrn-metrics" data-testid="jrn-metrics" data-tour="journal.difference">
               {[...sums.entries()].map(([cur, s]) => {
                 const diff = sumDifference(s.debit, s.credit);
                 return (
@@ -326,7 +346,7 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
         {runner.conflict && <Banner kind="warning" testId="jrn-conflict">{t("common.conflict")}</Banner>}
         {runner.notice && <Banner kind="success" testId="jrn-notice">{runner.notice}</Banner>}
         <div className="actions jrn-actions" ref={barRef}>
-          {editable && <button type="submit" className="primary" data-tour="journal.save-draft" disabled={!formOk || runner.busy}>{t("jrn.save_draft")}</button>}
+          {editable && <button type="submit" className="primary" data-tour="journal.save-draft" data-field-help="journal.save-draft" disabled={!formOk || runner.busy}>{t("jrn.save_draft")}</button>}
           {entry && h && can.create && status === "draft" && !dirty && <button type="button" className="primary" data-tour="journal.submit" disabled={runner.busy} onClick={() => void step((e) => auth.api.submitJournalEntry(e.entry.id, e.entry.revision), t("jrn.submitted"))}>{t("jrn.submit")}</button>}
           {entry && h && (status === "pending_approval" || status === "approved") && can.create && <button type="button" disabled={runner.busy} onClick={() => void step((e) => auth.api.withdrawJournalEntry(e.entry.id, e.entry.revision), t("jrn.withdrawn"))}>{t("jrn.withdraw")}</button>}
           {entry && h && status === "pending_approval" && can.approve && !stageRoleMissing && <><button type="button" className="primary" disabled={runner.busy} onClick={() => setPrompt("approve")}>{t("jrn.approve")}</button><button type="button" disabled={runner.busy} onClick={() => setPrompt("reject")}>{t("jrn.reject")}</button></>}

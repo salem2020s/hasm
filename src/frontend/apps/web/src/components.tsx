@@ -109,14 +109,16 @@ interface FieldProps {
   describedBy?: string;
   /** Optional walkthrough anchor (`data-tour`, W4-S2): an attribute only, no behaviour. */
   tour?: string;
+  /** Optional field-help id (`data-field-help`, UI slice 6a/7b): an attribute only; Field-level help reads it on focus. */
+  fieldHelp?: string;
   children: (aria: { id: string; "aria-invalid": boolean; "aria-describedby"?: string; "aria-required": boolean }) => ReactNode;
 }
 
 /** A labelled control with an associated, announced error message (WCAG: label, programmatic error, not colour alone). */
-export function Field({ id, label, error, hint, required, describedBy, tour, children }: FieldProps) {
+export function Field({ id, label, error, hint, required, describedBy, tour, fieldHelp, children }: FieldProps) {
   const described = [error ? `${id}-error` : null, hint ? `${id}-hint` : null, describedBy ?? null].filter(Boolean).join(" ") || undefined;
   return (
-    <div className={`field${error ? " field-invalid" : ""}`} data-tour={tour}>
+    <div className={`field${error ? " field-invalid" : ""}`} data-tour={tour} data-field-help={fieldHelp}>
       <label htmlFor={id}>{label}{required && <span aria-hidden="true" className="required"> *</span>}</label>
       {children({ id, "aria-invalid": !!error, "aria-describedby": described, "aria-required": !!required })}
       {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}

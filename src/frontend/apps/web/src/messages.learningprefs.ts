@@ -18,9 +18,9 @@ export const learningPrefsAr: Record<string, string> = {
   "assist.off": "المساعدة الاختيارية معطّلة. يمكنك تفعيل ما تحتاجه من تفضيلات التعلّم.",
   "assist.open_prefs": "تفضيلات التعلّم",
   "assist.guided": "المساعدة التفاعلية الموجّهة",
-  "assist.guided_on": "الخيار مفعّل. تظهر الإجراءات الموجّهة على المستندات التي توفّرها، ولا يوجد إجراء متاح في هذه الشاشة حالياً.",
   "assist.field": "تعليمات الحقل",
-  "assist.field_idle": "اختر حقلاً يدعم التعليمات لعرض شرحه هنا. لا تتوفر تعليمات للحقول في هذه الشاشة بعد.",
+  "assist.field_idle": "اختر حقلاً يدعم التعليمات لعرض شرحه هنا.",
+  "assist.field_none": "اختر حقلاً يدعم التعليمات لعرض شرحه هنا. لا تتوفر تعليمات للحقول في هذه الشاشة بعد.",
   "assist.field_now": "الحقل المحدّد: {field}",
   "tour.none": "لا توجد جولة متاحة في هذه الشاشة.",
 };
@@ -43,9 +43,9 @@ export const learningPrefsEn: Record<string, string> = {
   "assist.off": "Optional assistance is off. Turn on what you need in Learning preferences.",
   "assist.open_prefs": "Learning preferences",
   "assist.guided": "Interactive guided assistance",
-  "assist.guided_on": "This choice is on. Guided procedures appear on documents that offer one; none is available on this page yet.",
   "assist.field": "Field help",
-  "assist.field_idle": "Select a field that has help to see it here. No field on this page has help yet.",
+  "assist.field_idle": "Select a field that has help to see it here.",
+  "assist.field_none": "Select a field that has help to see it here. No field on this page has help yet.",
   "assist.field_now": "Selected field: {field}",
   "tour.none": "No walkthrough is available on this page.",
 };

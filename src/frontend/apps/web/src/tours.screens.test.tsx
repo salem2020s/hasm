@@ -124,7 +124,8 @@ describe("journal walkthrough on the real screen", () => {
     expect(anchors()).toEqual(["journal.new"]);
     await userEvent.click(screen.getByRole("button", { name: "قيد جديد" }));
     await screen.findByTestId("jrn-lines");
-    expect(anchors()).toEqual(["journal.add-line", "journal.date", "journal.description", "journal.lines", "journal.save-draft"]);
+    // the four guided-procedure anchors (ASSIST_TARGETS, slice 7b) sit beside the walkthrough anchors
+    expect(anchors()).toEqual(["journal.add-line", "journal.date", "journal.description", "journal.difference", "journal.line-account", "journal.line-credit", "journal.line-debit", "journal.lines", "journal.save-draft"]);
   });
 
   it("renders the balance and Submit anchors on a draft and the Post anchor only on an approved entry", async () => {

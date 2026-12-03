@@ -1,7 +1,8 @@
 import { useI18n } from "@hasm/ui";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { LearningContent } from "./LearningMode";
-import { pageIdForRoute } from "./registry";
+import { FIELD_HELP_PAGE_IDS, pageIdForRoute } from "./registry";
+import type { FieldHelpEntry } from "./fieldHelp";
 import { useRoute } from "../router";
 import { useLearningSettings } from "./settings";
 
@@ -30,18 +31,33 @@ export function useFocusedHelpField(enabled: boolean): string | null {
 }
 
 /** Lives inside the guided section only, so the route is read (and the chunk requested) only while guided assistance is on. */
-function GuidedSlot() {
+function GuidedSlot({ active }: { active: boolean }) {
+  const { t, locale } = useI18n();
   const pageId = pageIdForRoute(useRoute());
-  return <Suspense fallback={null}><GuidedHost pageId={pageId} /></Suspense>;
+  return <Suspense fallback={null}><GuidedHost pageId={pageId} t={t} lang={locale === "en" ? "en" : "ar"} active={active} /></Suspense>;
 }
 
+/** The field-help text of the focused field (UI slice 7b). The bilingual content is its own lazy module, requested the first time a field is focused while Field-level help is on. */
 function FieldHelp() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const pageId = pageIdForRoute(useRoute());
   const field = useFocusedHelpField(true);
+  const [content, setContent] = useState<typeof import("./fieldHelp") | null>(null);
+  useEffect(() => {
+    if (field === null || content) return;
+    let live = true;
+    void import("./fieldHelp").then((m) => { if (live) setContent(m); }, () => undefined);
+    return () => { live = false; };
+  }, [field, content]);
+  const lang = locale === "en" ? "en" : "ar";
+  const entry: FieldHelpEntry | undefined = content?.fieldHelpFor(pageId, field);
+  const hasHelp = !!pageId && FIELD_HELP_PAGE_IDS.includes(pageId);
   return (
     <section className="assist-section" data-testid="assist-field-help" aria-labelledby="assist-field-title">
       <h3 id="assist-field-title">{t("assist.field")}</h3>
-      <p role="status" data-testid="assist-field-state">{field ? t("assist.field_now", { field }) : t("assist.field_idle")}</p>
+      {entry
+        ? <div role="status" data-testid="assist-field-state" data-field={field ?? undefined} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}><p className="assist-field-name"><strong>{entry.title[lang]}</strong></p><p>{entry.text[lang]}</p></div>
+        : <p role="status" data-testid="assist-field-state">{hasHelp ? t("assist.field_idle") : t("assist.field_none")}</p>}
     </section>
   );
 }
@@ -68,8 +84,7 @@ export function AssistanceContent({ active = true }: { active?: boolean }) {
       {settings.guided && (
         <section className="assist-section" data-testid="assist-guided" aria-labelledby="assist-guided-title">
           <h3 id="assist-guided-title">{t("assist.guided")}</h3>
-          <p>{t("assist.guided_on")}</p>
-          <GuidedSlot />
+          <GuidedSlot active={active} />
         </section>
       )}
       {settings.mode && <LearningContent />}

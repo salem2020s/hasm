@@ -41,11 +41,12 @@ describe("all 16 combinations of the four choices", () => {
     expect(focusIn).toBe(c.fieldHelp ? 1 : 0);
     expect(focusListeners.mock.calls.some((a) => a[0] === "input" || a[0] === "change" || a[0] === "keydown")).toBe(false);
     if (c.fieldHelp) {
-      expect(screen.getByTestId("assist-field-state")).toHaveTextContent("No field on this page has help yet.");
+      expect(screen.getByTestId("assist-field-state")).toHaveTextContent("Select a field that has help to see it here.");
       fireEvent.focusIn(screen.getByLabelText("date"));
-      expect(screen.getByTestId("assist-field-state")).toHaveTextContent("Selected field: journal.date");
+      // the journal date has bilingual help (slice 7b): its text appears after the lazy help module has loaded
+      await waitFor(() => expect(screen.getByTestId("assist-field-state")).toHaveTextContent("The entry date decides the fiscal period"));
       fireEvent.focusIn(screen.getByLabelText("plain"));
-      expect(screen.getByTestId("assist-field-state")).toHaveTextContent("No field on this page has help yet.");
+      expect(screen.getByTestId("assist-field-state")).toHaveTextContent("Select a field that has help to see it here.");
     }
     // the Help menu (explicit request) is independent of every choice
     expect(screen.getByTestId("help-menu-button")).toBeInTheDocument();
