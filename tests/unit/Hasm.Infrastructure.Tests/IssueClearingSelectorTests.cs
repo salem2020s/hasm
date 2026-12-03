@@ -289,12 +289,27 @@ public class IssueClearingSelectorTests
         // S4d3-5b: StockPosting.cs is the ONE permitted referrer (the dormant issue-counter override of the posting): it may use exactly these four symbols and never the selector, the flag or the choice
         const string StockPostingFile = "Hasm.Infrastructure/Inventory/StockPosting.cs";
         string[] stockPostingMayUse = ["IssueClearingRefusals", "IssueClearingJudges", "ClearingAccountFacts", "ClearingAccountInput"];
+        // S4d3-5d: InventoryAccounting.cs is the SECOND permitted referrer (the KC service check, the flag and the pairing check of the inventory accounting version): it may use exactly these symbols and never the selector, the choice or the shape
+        const string InventoryAccountingFile = "Hasm.Infrastructure/Inventory/InventoryAccounting.cs";
+        string[] inventoryAccountingMayUse = ["IssueClearingJudges", "ClearingAccountFacts", "ClearingAccountInput", "ClearingAccountViolation", "CommercialClearingOptions"];
+        // S4d3-5d: the API registration may name the options type ONLY to pass the PRODUCTION value (never a constructed one), so production can never enable the clearing
+        const string ApiRegistrationFile = "Hasm.Api/Company/InventoryAccountingEndpoints.cs";
         foreach (var f in Sources().Where(f => !own.Contains(Rel(f))))
         {
             var text = File.ReadAllText(f);
+            if (Rel(f) == ApiRegistrationFile)
+            {
+                // the EXACT registration expressions, comments stripped: the only mentions of the type are these two lines, so no other expression (a constructed value, GetService fallbacks) can slip in
+                var code = System.Text.RegularExpressions.Regex.Replace(text, @"//[^\r\n]*", "");
+                Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(code, @"services\.AddSingleton\(CommercialClearingOptions\.Production\);").Count);
+                Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(code, @"sp\.GetRequiredService<CommercialClearingOptions>\(\)").Count);
+                Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(code, @"\bCommercialClearingOptions\b").Count);   // exactly the registration and its one resolution
+            }
             foreach (var s in symbols)
             {
                 if (Rel(f) == StockPostingFile && stockPostingMayUse.Contains(s)) continue;
+                if (Rel(f) == InventoryAccountingFile && inventoryAccountingMayUse.Contains(s)) continue;
+                if (Rel(f) == ApiRegistrationFile && s == "CommercialClearingOptions") continue;
                 Assert.False(System.Text.RegularExpressions.Regex.IsMatch(text, $@"\b{s}\b"), $"{Rel(f)} refers to {s}");
             }
         }

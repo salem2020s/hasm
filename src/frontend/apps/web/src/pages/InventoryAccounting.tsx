@@ -11,9 +11,9 @@ import { blankToNull, groupTree, invName } from "./inventoryCommon";
  * accounts of receipts and issues. Every save is a new immutable VERSION (so a later posting is traceable to the exact configuration it used); every rule (asset accounts for inventory, active postable accounts,
  * base-currency accounts, versioning, concurrency, audit, authorization) is enforced by the server. This screen posts nothing: it only prepares the accounts a later posting slice needs.
  */
-interface Form { def: string; receipt: string; issue: string; adjustment: string; obligation: string; variance: string; note: string; groups: Record<string, string> }
+interface Form { def: string; receipt: string; issue: string; adjustment: string; obligation: string; variance: string; commercial: string; note: string; groups: Record<string, string> }
 const toForm = (c: InventoryAccountingResponse["configuration"] | null): Form => ({
-  def: c?.defaultInventoryAccountId ?? "", receipt: c?.receiptCounterAccountId ?? "", issue: c?.issueCounterAccountId ?? "", adjustment: c?.adjustmentCounterAccountId ?? "", obligation: c?.obligationAccountId ?? "", variance: c?.varianceAccountId ?? "", note: "", groups: Object.fromEntries((c?.groups ?? []).map((g) => [g.groupId, g.accountId])),
+  def: c?.defaultInventoryAccountId ?? "", receipt: c?.receiptCounterAccountId ?? "", issue: c?.issueCounterAccountId ?? "", adjustment: c?.adjustmentCounterAccountId ?? "", obligation: c?.obligationAccountId ?? "", variance: c?.varianceAccountId ?? "", commercial: c?.commercialIssueCounterAccountId ?? "", note: "", groups: Object.fromEntries((c?.groups ?? []).map((g) => [g.groupId, g.accountId])),
 });
 const snapshot = (f: Form) => JSON.stringify({ ...f, groups: Object.entries(f.groups).sort() });
 
@@ -77,6 +77,8 @@ export function InventoryAccountingPage() {
         defaultInventoryAccountId: form.def || null, receiptCounterAccountId: form.receipt || null, issueCounterAccountId: form.issue || null, adjustmentCounterAccountId: form.adjustment || null, note: blankToNull(form.note),
         // Phase 3.8B-3: sent only when chosen (not sending one means "not configured", exactly like null)
         ...(form.obligation ? { obligationAccountId: form.obligation } : {}), ...(form.variance ? { varianceAccountId: form.variance } : {}),
+        // Phase 3.13 S4d3-5d: KC is sent only when the clearing is composed in and one is chosen (the server refuses it otherwise)
+        ...(data!.clearingEnabled && form.commercial ? { commercialIssueCounterAccountId: form.commercial } : {}),
         groups: Object.entries(form.groups).filter(([, a]) => a).map(([groupId, accountId]) => ({ groupId, accountId })),
       }, data!.configuration.versionNo);
       await load();
@@ -105,6 +107,8 @@ export function InventoryAccountingPage() {
           {/* Phase 3.8B-3: the accounts of the negative-stock exception (the obligation account O is a liability) */}
           {select("ia-obligation", t("invacc.obligation_account"), form.obligation, data.accounts.filter((a) => a.type === 2 || a.id === form.obligation), (v) => setForm((f) => ({ ...f, obligation: v })), errors.obligationAccountId, t("invacc.obligation_hint"))}
           {select("ia-variance", t("invacc.variance_account"), form.variance, data.accounts, (v) => setForm((f) => ({ ...f, variance: v })), errors.varianceAccountId, t("invacc.variance_hint"))}
+          {/* Phase 3.13 S4d3-5d: the commercial issue counter KC (asset class); HIDDEN until the COGS clearing is activated (production: never shown) */}
+          {data.clearingEnabled && select("ia-commercial", t("invacc.commercial_counter"), form.commercial, data.accounts.filter((a) => a.type === 1 || a.id === form.commercial), (v) => setForm((f) => ({ ...f, commercial: v })), errors.commercialIssueCounterAccountId, t("invacc.commercial_hint"))}
           <Field id="ia-note" label={t("invacc.note")}>{(aria) => <input {...aria} value={form.note} readOnly={!canEdit} maxLength={500} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />}</Field>
         </div>
       ),
