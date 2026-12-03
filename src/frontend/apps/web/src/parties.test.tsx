@@ -42,6 +42,19 @@ function setup(over: Record<string, unknown> = {}, c = caps(), user = USER) {
 const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(`^${name}`) });
 
 describe("parties", () => {
+  it("uses the shared pagination with the server total and keeps the search when paging; a new search returns to the first page", async () => {
+    const list = vi.fn().mockResolvedValue({ parties: [summary], total: 120 });
+    setup({ listParties: list });
+    await go("#/company/parties");
+    const bar = await screen.findByRole("navigation", { name: "ترقيم الصفحات" });
+    expect(within(bar).getByRole("status")).toHaveTextContent("1–50 من 120");
+    await userEvent.click(within(bar).getByRole("button", { name: "الصفحة التالية" }));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 50, limit: 50 })));
+    await userEvent.type(screen.getByLabelText(/^بحث/), "ن");
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ search: "ن", offset: 0, limit: 50 })));
+    expect(list.mock.calls.filter(([q]) => q.search === "ن").every(([q]) => q.offset === 0)).toBe(true);
+  });
+
   it("lists the local parties with their link state and states that the shared identity carries no balance", async () => {
     setup();
     await go("#/company/parties");

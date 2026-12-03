@@ -62,9 +62,29 @@ describe("stock documents list", () => {
     expect(within(screen.getByTestId("doc-d2")).getByText(/W1 — المستودع الأول ← W2 — المستودع الثاني/)).toBeInTheDocument();
     expect(screen.getByTestId("no-posting-note")).toHaveTextContent("الاعتماد لا يغيّر المخزون");
     await userEvent.selectOptions(screen.getByLabelText("الحالة"), "2");
-    await waitFor(() => expect(client.listStockDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2, offset: 0, limit: 25 })));
+    await waitFor(() => expect(client.listStockDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2, offset: 0, limit: 50 })));
     await userEvent.type(screen.getByLabelText("بحث"), "SR-2026");
     await waitFor(() => expect(client.listStockDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ search: "SR-2026" })));
+  });
+
+  it("uses the shared pagination: server total, next page, page size preference (stored), and a filter resets to the first page", async () => {
+    const rows = Array.from({ length: 50 }, (_, i) => summary({ id: `d${i}`, reference: `R-${i}` }));
+    const list = vi.fn().mockResolvedValue({ documents: rows, total: 120 });
+    const client = setup({ listStockDocuments: list }, caps(), rows);
+    await go("#/inventory/stock-documents");
+    const bar = await screen.findByRole("navigation", { name: "ترقيم الصفحات" });
+    expect(within(bar).getByRole("status")).toHaveTextContent("1–50 من 120");
+    expect(within(bar).getByText("صفحة 1 من 3")).toBeInTheDocument();
+    await userEvent.click(within(bar).getByRole("button", { name: "الصفحة التالية" }));
+    await waitFor(() => expect(client.listStockDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 50, limit: 50 })));
+    await userEvent.selectOptions(within(bar).getByRole("combobox"), "100");
+    await waitFor(() => expect(client.listStockDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0, limit: 100 })));
+    expect(prefs.get("user.pageSize")).toBe(100);
+    await userEvent.click(within(bar).getByRole("button", { name: "الصفحة التالية" }));
+    await waitFor(() => expect(client.listStockDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 100, limit: 100 })));
+    await userEvent.selectOptions(screen.getByLabelText("الحالة"), "2");
+    await waitFor(() => expect(client.listStockDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2, offset: 0, limit: 100 })));
+    expect(list.mock.calls.filter(([q]) => q.status === 2).every(([q]) => q.offset === 0)).toBe(true);
   });
 
   it("hides the creation buttons from a user who cannot create, and disables transfers with a single usable warehouse", async () => {

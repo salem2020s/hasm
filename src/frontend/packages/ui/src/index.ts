@@ -15,3 +15,4 @@ export * from "./ViewMenu";
 export * from "./ViewPreferences";
 export * from "./ServerPreferenceStore";
 export * from "./DisplayPreferences";
+export * from "./Pagination";

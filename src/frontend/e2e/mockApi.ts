@@ -146,7 +146,7 @@ export class MockApi {
     const noStore = { "cache-control": "no-store" };
     if (path === "/api/v1/me/preferences") return this.json(route, 200, { preferences: [...this.prefs].map(([k, r]) => view(k, r)) }, noStore);
     const key = decodeURIComponent(path.slice("/api/v1/me/preferences/".length));
-    if (!["language", "focusMode", "statusBar", "columns", "filters", "favorites", "widgets", "tours"].includes(key)) return this.json(route, 400, { error: "unknown_key" });
+    if (!["language", "focusMode", "statusBar", "columns", "filters", "favorites", "widgets", "tours", "pageSize"].includes(key)) return this.json(route, 400, { error: "unknown_key" });
     const screen = query.get("screen") ?? "";
     const id = `${key}|${screen}`;
     const cur = this.prefs.get(id);
