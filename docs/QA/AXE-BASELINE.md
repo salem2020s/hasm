@@ -3,7 +3,7 @@
 Decision D-379. Backlog item V-3 of `docs/VERIFICATION-BACKLOG.md` is **PARTIALLY AUTOMATED (axe scan); screen-reader testing NOT VERIFIED**. A clean axe run is not an accessibility approval.
 
 ## What runs
-* `src/frontend/e2e-qa/axe.spec.ts`, part of `npm run qa:screens` (same build, mock API and CI job path as the screenshots; produces no screenshots).
+* `src/frontend/e2e-qa/axe.spec.ts`, part of `npm run qa:screens` (same build and mock API as the screenshots; produces no screenshots). IMPORTANT: no GitHub Actions workflow currently runs `npm run qa:screens` (frontend.yml runs `npx playwright test` with the default `./e2e` config only), so this scan is a LOCAL / release-QA gate and cannot fail CI; wiring it into CI is a separate scope decision.
 * axe-core through `@axe-core/playwright` 4.11.3 (exact pin, frontend devDependency only). Tags: wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa. Viewport 1366x768, Arabic RTL and English LTR.
 * Screens and states: sign-in, company selection, dashboard, view menu open, journal list, journal new-entry form, the form with validation problems listed, commercial documents list, company settings form, learning panel, walkthrough overlay (step 1).
 * Serious and critical violations fail the test. Moderate and minor ones are recorded as test annotations and are not failed.
