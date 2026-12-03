@@ -1,0 +1,6 @@
+# Owner review and release acceptance
+
+- **A · Shell.** Commands are discoverable and consistent across authorized entry points. Keyboard navigation and focus return work in Arabic RTL and English LTR. Application and document navigation preserve draft data and scoped permissions. On matched fixtures, keep the 960 × 600 default shell target at or below 100 px outside lab controls, with the first usable business row and actions reachable.
+- **B · Existing imports.** Preserve parser limits, independent approvals, adapter permissions, idempotency, control totals and audit evidence. Prove that validation performs no destination writes, and safe retries do not duplicate outcomes.
+- **B · Migration pilot.** Approve cutover rules, supported formats, role boundaries and evidence policy. Reconcile source and destination by scope, account, currency, subledger, inventory and tax basis. Require reviewed exception policy, verified recovery readiness and independent acceptance before financial execution or cutover.
+- **Cross-cutting.** Use HASM identity and neutral import terminology. Retest real-backend journeys and native Windows/Tauri accessibility. Qualified accounting and tax acceptance stay open until individually signed off.
