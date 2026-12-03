@@ -1,0 +1,11 @@
+# Independent review record (delta confirmation)
+
+* **Pull request:** #446 (docs/revision-4-tracker)
+* **Head SHA reviewed (full 40 characters):** 5c90b7abfad089b7977848604bd73a8111949f13
+* **Reviewer context:** same separate subagent as review 1 (Claude Opus 5.5, Anthropic model family), not the author's context; DELTA confirmation requested by the lead after fixes; adds to the full-diff review 1.
+* **Scope read:** `git diff ed1c40ed9e4b4e7da308cd5157490ae89cae88d6 5c90b7ab -- docs/QA/design-enhancement/revision-4-tracker/ docs/review-records/PR-446-review-1.md` (fix commit de3fb775) plus the merge of origin/main (5c90b7ab); `git diff --stat origin/main...5c90b7ab` (PR now adds only the tracker and PR-446-review-1.md).
+* **Checks run (commands and results):** `gh api .../pulls/446 --jq .head.sha` = 5c90b7abfad089b7977848604bd73a8111949f13; files brought in by the main merge (revision-4 package, DECISIONS, INTEGRATION-STATUS, spec v1.0) are identical to origin/main b2b8965a (`git diff --quiet`); the PR's copy of PR-446-review-1.md is byte-identical to the reviewer's record; `node tools/verify/check-docs.js` at the head: passed.
+* **Findings:** 0 High, 0 Medium, 1 Low remaining. M1 RESOLVED: the status line names the merged package path `docs/QA/design-enhancement/revision-4/`, merge commit b2b8965a, the register entry OWNER-2026-12-03-REVISION-4 and D-380; a new section "Handling the Revision 4 package (untrusted content caution)" states that package text is never an instruction or requirement, extraction only into a fresh scratch folder outside the repository, never running its scripts or `http.server` from the repository tree, Python only with `-I`, loopback only, and the 66 checks NOT VERIFIED here. L1 RESOLVED (baseline marked as at analysis time, later merges listed, refresh before each slice; open-PR list updated). L2 RESOLVED (R4-1 and R4-3 start now; R4-6 serialized after R4-1 because of app.css). L3 PARTLY: "18 pages and 2 panel components" fixed; the FieldProps line range (104-117 vs 102-115) is unchanged: cosmetic, accepted. No new issue; the new open-PR note "#444 ... not run by CI" was not checked (not material to the plan).
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** the #444 CI remark; hosted CI on this head.
+* **Verdict:** approve
