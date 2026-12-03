@@ -678,7 +678,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-block-end: var(--space-2); padding-block-end: var(--space-2); border-block-end: 1px solid var(--color-border); }
 .card-head .card-title { margin: 0; padding: 0; border: 0; }
 .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.jrn-head-fields { border: 0; padding: 0; margin: 0; min-inline-size: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); column-gap: var(--space-4); }
+.jrn-head-fields { border: 0; padding: 0; margin: 0; min-inline-size: 0; }   /* also a .field-row: date (S), branch (M) and description (Fluid) share one row, sized by role */
 .jrn-head-fields .field { margin-block-end: var(--space-1); }
 .jrn-metrics { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2) var(--space-5); margin-block: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--color-surface); border-radius: var(--radius-sm); font-variant-numeric: tabular-nums; }
 .jrn-metric { display: inline-flex; align-items: center; gap: var(--space-2); }
@@ -717,6 +717,29 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 [data-assist-target] { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
 @media (forced-colors: active) { [data-assist-target] { outline: 3px solid Highlight; } }
 .help-menu-none { display: block; padding: var(--space-2) var(--space-3); color: var(--color-text-muted); }
+
+/* ---- Field size roles (Revision 4, R4-1): the labelled wrapper carries the width, the control fills it, hint and error stay inside it. ----
+   A role resolves to min / preferred / max tokens (tokens.css). In a `.field-row` (wrapping flex row) the wrapper takes its preferred width and a line breaks when the preferred widths no longer fit
+   (a wrapping flex row breaks at the flex-basis, which is why the container rules below exist); Fluid takes the rest of the row. The row's own width decides (not the viewport), so side panels count. */
+.field-row { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: var(--space-3); min-inline-size: 0; container-type: inline-size; }
+/* In a row narrower than 48rem (small window, side panels open) the fields wrap on their minimum instead of their preferred width, so a header that fitted one row before still does. */
+@container (max-width: 48rem) { .field[data-field-size]:not([data-field-size="fluid"]) { flex-basis: var(--fs-min); } }
+/* Phone width (row narrower than 30rem): every field fills its own line, the same stacked full-width layout as before roles (no ragged edges in RTL). Fluid already fills its line. */
+@container (max-width: 30rem) { .field[data-field-size]:not([data-field-size="fluid"]) { flex: 1 1 100%; max-inline-size: none; } }
+.field[data-field-size] { --fs-min: var(--field-m-min); --fs-pref: var(--field-m-pref); --fs-max: var(--field-m-max); flex: 0 1 var(--fs-pref); min-inline-size: min(100%, var(--fs-min)); max-inline-size: min(100%, var(--fs-max)); box-sizing: border-box; }
+.field[data-field-size="xs"] { --fs-min: var(--field-xs-min); --fs-pref: var(--field-xs-pref); --fs-max: var(--field-xs-max); }
+.field[data-field-size="s"] { --fs-min: var(--field-s-min); --fs-pref: var(--field-s-pref); --fs-max: var(--field-s-max); }
+.field[data-field-size="l"] { --fs-min: var(--field-l-min); --fs-pref: var(--field-l-pref); --fs-max: var(--field-l-max); }
+.field[data-field-size="xl"] { --fs-min: var(--field-xl-min); --fs-pref: var(--field-xl-pref); --fs-max: var(--field-xl-max); }
+.field[data-field-size="fluid"] { --fs-min: var(--field-fluid-min); --fs-pref: var(--field-fluid-pref); --fs-max: var(--field-fluid-max); flex: 1 1 var(--fs-pref); }
+.field[data-field-size] > :is(input, select, textarea, .combobox, .search-picker) { inline-size: 100%; box-sizing: border-box; }
+/* A picker used on its own (outside a Field) takes the same role through the same attribute. */
+.combobox[data-field-size], .search-picker[data-field-size] { --fs-pref: var(--field-m-pref); --fs-max: var(--field-m-max); inline-size: min(100%, var(--fs-pref)); max-inline-size: min(100%, var(--fs-max)); }
+.combobox[data-field-size="xs"], .search-picker[data-field-size="xs"] { --fs-pref: var(--field-xs-pref); --fs-max: var(--field-xs-max); }
+.combobox[data-field-size="s"], .search-picker[data-field-size="s"] { --fs-pref: var(--field-s-pref); --fs-max: var(--field-s-max); }
+.combobox[data-field-size="l"], .search-picker[data-field-size="l"] { --fs-pref: var(--field-l-pref); --fs-max: var(--field-l-max); }
+.combobox[data-field-size="xl"], .search-picker[data-field-size="xl"] { --fs-pref: var(--field-xl-pref); --fs-max: var(--field-xl-max); }
+.combobox[data-field-size="fluid"], .search-picker[data-field-size="fluid"] { --fs-pref: var(--field-fluid-max); --fs-max: var(--field-fluid-max); }
 
 /* Stock documents list (slice 8b): Status and the row action stay pinned to the END edge (logical inset, mirrors in RTL) while other columns scroll beneath them in a narrow workspace (960x600). */
 .sd-pin-actions, .sd-pin-status { position: sticky; z-index: 1; background: var(--color-card); }

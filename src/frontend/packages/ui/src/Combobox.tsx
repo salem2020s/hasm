@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useI18n } from "./i18n";
+import { fieldSizeAttrs, type FieldSize } from "./fieldSizing";
 import { normalizeSearch } from "./searchNormalize";
 
 /**
@@ -56,6 +57,8 @@ export interface ComboboxProps {
   /** Display text of a value that is not among the options (e.g. an inactive record). Never the raw value. */
   selectedLabel?: string;
   testId?: string;
+  /** Optional width role when the picker is used on its own (a picker inside a sized Field fills that Field instead). */
+  size?: FieldSize;
 }
 
 export const WINDOW_THRESHOLD = 100;
@@ -89,7 +92,7 @@ function coarseNow(): boolean {
   try { return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches; } catch { return false; }
 }
 
-export function Combobox({ id, label, options, value, onChange, clearable, disabled, required, invalid, describedBy, placeholder, emptyText, selectedLabel, testId }: ComboboxProps) {
+export function Combobox({ id, label, options, value, onChange, clearable, disabled, required, invalid, describedBy, placeholder, emptyText, selectedLabel, testId, size }: ComboboxProps) {
   const { t } = useI18n();
   const tr = (key: string, fallback: string, params?: Record<string, string | number>) => {
     const v = t(key, params);
@@ -204,7 +207,7 @@ export function Combobox({ id, label, options, value, onChange, clearable, disab
   const emptyMessage = emptyText ?? tr("combobox.empty", "No matches.");
 
   return (
-    <div className="combobox" data-testid={testId} data-open={open || undefined}
+    <div className="combobox" data-testid={testId} data-open={open || undefined} {...fieldSizeAttrs(size)}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) reset(); }}>
       <div className="combobox-control">
         <input ref={inputRef} id={inputId} type="text" role="combobox" autoComplete="off" spellCheck={false}

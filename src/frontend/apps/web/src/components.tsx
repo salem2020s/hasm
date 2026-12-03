@@ -1,5 +1,5 @@
 import { ApiError } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { fieldSizeAttrs, useI18n, type FieldSize } from "@hasm/ui";
 import { SHARED_SERVICE_ERRORS } from "./messages.errors";
 import { createContext, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
@@ -111,14 +111,16 @@ interface FieldProps {
   tour?: string;
   /** Optional field-help id (`data-field-help`, UI slice 6a/7b): an attribute only; Field-level help reads it on focus. */
   fieldHelp?: string;
+  /** Semantic width role of the labelled wrapper (XS/S/M/L/XL/Fluid, `fieldSizing.ts`). Omitted: the field keeps its current layout. The control fills the wrapper; width never limits the value. */
+  size?: FieldSize;
   children: (aria: { id: string; "aria-invalid": boolean; "aria-describedby"?: string; "aria-required": boolean }) => ReactNode;
 }
 
 /** A labelled control with an associated, announced error message (WCAG: label, programmatic error, not colour alone). */
-export function Field({ id, label, error, hint, required, describedBy, tour, fieldHelp, children }: FieldProps) {
+export function Field({ id, label, error, hint, required, describedBy, tour, fieldHelp, size, children }: FieldProps) {
   const described = [error ? `${id}-error` : null, hint ? `${id}-hint` : null, describedBy ?? null].filter(Boolean).join(" ") || undefined;
   return (
-    <div className={`field${error ? " field-invalid" : ""}`} data-tour={tour} data-field-help={fieldHelp}>
+    <div className={`field${error ? " field-invalid" : ""}`} data-tour={tour} data-field-help={fieldHelp} {...fieldSizeAttrs(size)}>
       <label htmlFor={id}>{label}{required && <span aria-hidden="true" className="required"> *</span>}</label>
       {children({ id, "aria-invalid": !!error, "aria-describedby": described, "aria-required": !!required })}
       {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
