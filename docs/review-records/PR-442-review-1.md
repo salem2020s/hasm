@@ -1,0 +1,24 @@
+# Independent review record
+
+* **Pull request:** #442 (UI slice 8b, stock documents list on the shared DataTable, D-378)
+* **Head SHA reviewed (full 40 characters):** 75099db20a6a005e075e718cac8934d0fde4017b
+* **Reviewer context:** separate agent session, not the author's context (model family: Claude Sonnet 5.5). Prompt: independent full-diff review of PR 442 with visual QA per docs/VISUAL-LOCALIZATION-QA.md, judge the 960x600 clipping against the design specification.
+* **Scope read:** the complete `git diff origin/main...75099db2` (4 files: StockDocuments.tsx, stockDocuments.test.tsx, docs/UI-SLICE-8b-STOCK-DOCUMENTS.md, docs/DECISIONS.md) plus DataTable.tsx for context. No protected file (CLAUDE.md, .github/**, tools/verify/**) is touched. Main has since moved (docs-only commits); `git merge-tree` with current origin/main is conflict-free.
+* **Checks run (commands and results):**
+  * `npm ci` in src/frontend: ok.
+  * `vitest run src/stockDocuments.test.tsx src/paginationRaces.test.tsx`: 2 files, 56 tests passed.
+  * `tsc --noEmit -p apps/web`: no errors.
+  * `E2E_CHANNEL=chrome QA_CHROMIUM_PATH=/usr/bin/google-chrome npx playwright test -c playwright.qa.config.ts pagination -g stock-documents`: 6 passed (AR and EN x 1920x1080, 1366x768, 960x600), 24 screenshots.
+  * Screenshots opened and inspected: first-page at 1366x768 and 960x600 in AR and EN (the other states and 1920x1080 were generated but not opened).
+  * D-378: absent on origin/main (last id there is D-372), so unique against main (other open PRs not checked).
+* **Visual observations:**
+  * 1366x768 EN and AR: all columns visible (Number, Type, Date, Warehouse, Reference, Lines, Status, View); header sticky and compact; Lines right-aligned in EN and left-aligned (end edge) in AR; View buttons present on every row; RTL column order mirrored correctly; Arabic text correct, numbers and references LTR. The last visible row is cut by the table's own scroll region (internal vertical scroll inside the wrapper, pager below), which is the intended sticky-header behaviour.
+  * 960x600 EN: columns Number to Lines fit, Status is cut ("STA", "D") and View is not visible without horizontal scroll; warehouse names wrap to 2-3 lines. 960x600 AR: Status visible, View is half clipped at the start edge; warehouse wraps to 3-4 words per line, rows are tall, only 5 rows visible.
+* **Findings:**
+  * Medium, StockDocuments.tsx (nowrap on number, type, date, reference cells; actions column last): at the Tauri minimum 960x600 the only row action (View) is clipped in EN and partly in AR, and Status is clipped in EN, until the user scrolls the focusable region horizontally. Nothing is lost (region is keyboard focusable and scrollable, the View button stays reachable, row content is not truncated), and the design specification (UI-UX-DESIGN-SPECIFICATION-v1.0.md) requires the 960x600 matrix but contains no rule forbidding horizontal scroll or requiring all columns visible; VISUAL-LOCALIZATION-QA.md asks for inspection, not zero scroll. Judged acceptable for merge, but it is the weakest point of the slice. Follow-up recommended: sticky/pinned actions column, or drop `nowrap` on the warehouse-adjacent cells and give Warehouse a min-width so it does not wrap to 4 lines, or default the Warehouse/Reference columns to hidden at narrow widths. Not fixed here.
+  * Low, tests: no automated assertion on the visually-hidden actions header or on row-action accessible names; behaviour preserved by code reading (RowAction unchanged, header text still `inv.actions` inside `visually-hidden` span, `th scope=col` provided by DataTable), but not asserted. Existing assertions (column chooser alignment, empty-row colspan equals thead th count) kept; no test weakened or removed; 2 tests added.
+  * Low, docs: UI-SLICE-8b states the Tauri compile check was not run; acceptable (no Rust change) but the CLAUDE.md per-feature list asks for it, so CI evidence must cover it.
+  * Verified without findings: page reset on filter change (usePagination dependency list untouched), stale-response guard (`live()` check precedes `requireTotal`, so a stale response cannot set the error), requireTotal fail-closed shows ErrorState with Retry and the new test asserts role=alert and no rows; column chooser kept; empty state moved to DataTable `empty` with the same filtered/unfiltered logic; no hard-coded strings added (reuses stock.list, inv.actions keys).
+* **Blocker or High findings open:** none (no Critical or High found).
+* **NOT VERIFIED:** hosted CI on this head; Tauri build; the full vitest suite (only the two affected files ran); screenshots of middle/last page and 1920x1080 were not opened; behaviour with real backend; whether other open PRs claim D-378.
+* **Verdict:** approve (Medium finding recorded with the follow-up above).
