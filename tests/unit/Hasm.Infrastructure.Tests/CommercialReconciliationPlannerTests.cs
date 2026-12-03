@@ -41,14 +41,12 @@ public class CommercialReconciliationPlannerTests(ITestOutputHelper output)
     [Fact]
     public void Revenue_is_never_credited_and_only_receivable_and_unbilled_accounts_appear()
     {
-        var revenue = Guid.Parse("00000000-0000-0000-0000-0000000000a1");
         for (var q = 1; q <= 6; q++)
             for (var parts = 1; parts <= Math.Min(3, q); parts++)
             {
                 var plans = PlanSequence(q, 7.35m, parts, 2);
                 foreach (var p in plans)
                 {
-                    Assert.DoesNotContain(p.Lines, l => l.AccountId == revenue);
                     Assert.All(p.Lines, l => Assert.Contains(l.AccountId, new[] { Rec, U1 }));
                     Assert.Equal(p.Lines.Sum(l => l.Debit), p.Lines.Sum(l => l.Credit));
                     Assert.All(p.Lines, l => Assert.True((l.Debit > 0m) ^ (l.Credit > 0m)));
@@ -258,8 +256,9 @@ public class CommercialReconciliationPlannerTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_zero_net_delivery_needs_no_journal_and_still_returns_its_attribution()
+    public void The_planner_alone_returns_no_journal_for_a_zero_total_release_the_zero_net_delivery_state_itself_is_an_open_6c_6d_item()
     {
+        // PLANNER-LEVEL ONLY: whether a zero-net delivery line can ever have a live Posted recognition, and what a zero-total reconciliation records, are OPEN 6c/6d items (design section 8); this test does not assert a reachable production state
         var p = CommercialReconciliationPlanner.Plan(Rec, true, 2, [Del("d1", 3m, 0m)], [Inv("i1", 0m, ("k1", "d1", 3m))]);
         Assert.Null(p.Refusal);
         Assert.True(p.NoJournalRequired);
@@ -387,6 +386,7 @@ public class CommercialReconciliationPlannerTests(ITestOutputHelper output)
         Assert.Equal((1_422_208, 3_161_213, 0, 0, 1_725_143), (r.Cumulative.ScenariosWithInvoiceMismatch, r.Cumulative.MismatchedInvoices, r.Cumulative.ScenariosWithOverRelease, r.Cumulative.ScenariosWithStrandedFinal, r.Cumulative.ScenariosWithZeroAmountLink));
         Assert.Equal((1_572_431, 3_127_340, 832_383, 909_812, 1_535_534), (r.PerLink.ScenariosWithInvoiceMismatch, r.PerLink.MismatchedInvoices, r.PerLink.ScenariosWithOverRelease, r.PerLink.ScenariosWithStrandedFinal, r.PerLink.ScenariosWithZeroAmountLink));
         Assert.Equal((5670, 399, 399), (r.DeliveryCompositions, r.DeliveryCompositionsRefused, r.DeliveryRefusedOnNonFinalEvent));
+        Assert.Equal((721_719, 332_177), (r.ScenariosSkippedDeliveryRefused, r.ScenariosSkippedInvoiceRefused));
         // I2: the production method never exceeds the recognised net and always ends exactly on it
         Assert.Equal(0, r.Cumulative.ScenariosWithOverRelease);
         Assert.Equal(0, r.Cumulative.ScenariosWithStrandedFinal);
@@ -400,6 +400,7 @@ public class CommercialReconciliationPlannerTests(ITestOutputHelper output)
         Assert.Equal((10_750_722, 24_907_353, 0, 0, 868_250), (band.Cumulative.ScenariosWithInvoiceMismatch, band.Cumulative.MismatchedInvoices, band.Cumulative.ScenariosWithOverRelease, band.Cumulative.ScenariosWithStrandedFinal, band.Cumulative.ScenariosWithZeroAmountLink));
         Assert.Equal((11_574_615, 24_538_265, 5_811_152, 6_345_680, 759_373), (band.PerLink.ScenariosWithInvoiceMismatch, band.PerLink.MismatchedInvoices, band.PerLink.ScenariosWithOverRelease, band.PerLink.ScenariosWithStrandedFinal, band.PerLink.ScenariosWithZeroAmountLink));
         Assert.Equal((25_830, 124, 124), (band.DeliveryCompositions, band.DeliveryCompositionsRefused, band.DeliveryRefusedOnNonFinalEvent));
+        Assert.Equal((246_504, 135_564), (band.ScenariosSkippedDeliveryRefused, band.ScenariosSkippedInvoiceRefused));
     }
 
     // ---- helpers ----
