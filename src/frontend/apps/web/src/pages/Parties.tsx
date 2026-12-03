@@ -1,5 +1,5 @@
 import { ApiError, type LocalParty, type LocalPartyInput, type LocalPartySummary, type PartyCapabilities, type PartyKind, type PartyReconciliation, type SharedIdentityInput } from "@hasm/api-client";
-import { Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { Pagination, Tabs, useI18n, usePagination, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
@@ -12,7 +12,6 @@ import { TaxClassPicker } from "./TaxClassPicker";
  * which enforces every rule (company-wide permissions, the session company only, central approval, idempotent delivery, audit). The shared identity is identifying data only: there is no balance on it.
  * The editor uses the shared Tabs standard (Local data, Shared identity, Requests); the identity and the actions stay outside the tabs, and switching tabs never saves or resets input.
  */
-const PAGE = 25;
 const blank = (s: string) => (s.trim() ? s.trim() : null);
 
 interface IdentityForm { kind: string; legalNameAr: string; legalNameEn: string; taxNumber: string; registrationNumber: string; status: string; note: string }
@@ -55,7 +54,7 @@ export function PartiesPage() {
   const [rows, setRows] = useState<LocalPartySummary[] | null>(null);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
-  const [offset, setOffset] = useState(0);
+  const pager = usePagination([search]);
   const [loadError, setLoadError] = useState<string | null>(null);
   /** A failed reference load (capabilities, warehouses, types...) is kept apart from the list's error: a later successful list load must not hide it, and a late reference success must not hide a list failure. */
   const [refError, setRefError] = useState<string | null>(null);
@@ -71,9 +70,9 @@ export function PartiesPage() {
   }, [auth.api, auth.handleError]);
   useEffect(() => { void loadCaps(); }, [loadCaps]);
   const load = useCallback(async () => {
-    try { const p = await auth.api.listParties({ search: search.trim() || undefined, offset, limit: PAGE }); setRows(p.parties); setTotal(p.total); setRegistryDown(!!p.registryUnavailable); setLoadError(null); }
+    try { const p = await auth.api.listParties({ search: search.trim() || undefined, offset: pager.offset, limit: pager.limit }); setRows(p.parties); setTotal(p.total); setRegistryDown(!!p.registryUnavailable); setLoadError(null); }
     catch (e) { if (!auth.handleError(e)) setLoadError(errRef.current(e)); }
-  }, [auth.api, auth.handleError, search, offset]);
+  }, [auth.api, auth.handleError, search, pager.offset, pager.limit]);
   useEffect(() => { const h = setTimeout(() => void load(), 250); return () => clearTimeout(h); }, [load]);
 
   const shownError = loadError ?? refError;
@@ -109,7 +108,7 @@ export function PartiesPage() {
       )}
       <Card title={t("pty.list")}>
         <div className="toolbar">
-          <Field id="pty-search" label={t("pty.search")} hint={t("pty.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}</Field>
+          <Field id="pty-search" label={t("pty.search")} hint={t("pty.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />}</Field>
         </div>
         <div className="table-wrap">
           <table className="data-table">
@@ -127,11 +126,7 @@ export function PartiesPage() {
             </tbody>
           </table>
         </div>
-        <div className="toolbar" data-testid="paging">
-          <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t("inv.items.previous")}</button>
-          <span aria-live="polite">{t("inv.items.paging", { from: String(total === 0 ? 0 : offset + 1), to: String(offset + rows.length), total: String(total) })}</span>
-          <button type="button" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>{t("inv.items.next")}</button>
-        </div>
+        <Pagination pager={pager} total={total} />
       </Card>
     </section>
   );
