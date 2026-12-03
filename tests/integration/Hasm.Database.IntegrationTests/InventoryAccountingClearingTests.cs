@@ -72,7 +72,7 @@ public class InventoryAccountingClearingServiceTests : InventoryAccountingCleari
         await PrepareKc();
         var kc = await Make("1390", "asset");
         var before = (await Versions(), await SavedEvents());
-        var production = new InventoryAccountingService(Resolver, Transactions, Clock);                       // exactly what the API registers: no options, no registry
+        var production = new InventoryAccountingService(Resolver, Transactions, Clock);                       // a service built without options: the same default as the production flag (false)
         Assert.False(production.ClearingEnabled);
         Assert.False(new InventoryAccountingService(Resolver, Transactions, Clock, CommercialClearingOptions.Production, Pairs).ClearingEnabled);
         foreach (var svc in new[] { Acc, production, new InventoryAccountingService(Resolver, Transactions, Clock, new CommercialClearingOptions(false), Pairs) })

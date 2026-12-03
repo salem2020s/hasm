@@ -297,7 +297,14 @@ public class IssueClearingSelectorTests
         foreach (var f in Sources().Where(f => !own.Contains(Rel(f))))
         {
             var text = File.ReadAllText(f);
-            if (Rel(f) == ApiRegistrationFile) { Assert.Contains("CommercialClearingOptions.Production", text); Assert.DoesNotContain("new CommercialClearingOptions", text); }
+            if (Rel(f) == ApiRegistrationFile)
+            {
+                // the EXACT registration expressions, comments stripped: the only mentions of the type are these two lines, so no other expression (a constructed value, GetService fallbacks) can slip in
+                var code = System.Text.RegularExpressions.Regex.Replace(text, @"//[^\r\n]*", "");
+                Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(code, @"services\.AddSingleton\(CommercialClearingOptions\.Production\);").Count);
+                Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(code, @"sp\.GetRequiredService<CommercialClearingOptions>\(\)").Count);
+                Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(code, @"\bCommercialClearingOptions\b").Count);   // exactly the registration and its one resolution
+            }
             foreach (var s in symbols)
             {
                 if (Rel(f) == StockPostingFile && stockPostingMayUse.Contains(s)) continue;

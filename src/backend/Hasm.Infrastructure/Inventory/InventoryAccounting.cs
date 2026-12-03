@@ -72,12 +72,12 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
     }
     private sealed class Unchanged(InventoryAccountingView view) : Exception("unchanged") { public InventoryAccountingView View { get; } = view; }
 
-    private static string Cols => $"{V.Id}, {V.VersionNo}, {V.CreatedAtUtc}, {V.CreatedBy}, {V.Note}, {V.DefaultAccountId}, {V.ReceiptCounterAccountId}, {V.IssueCounterAccountId}, {V.GroupCount}, {V.ContentHash}, {V.AdjustmentCounterAccountId}, {V.ObligationAccountId}, {V.VarianceAccountId}, {KC.AccountId}";
+    private static string Cols(bool withKc = false) => $"{V.Id}, {V.VersionNo}, {V.CreatedAtUtc}, {V.CreatedBy}, {V.Note}, {V.DefaultAccountId}, {V.ReceiptCounterAccountId}, {V.IssueCounterAccountId}, {V.GroupCount}, {V.ContentHash}, {V.AdjustmentCounterAccountId}, {V.ObligationAccountId}, {V.VarianceAccountId}" + (withKc ? $", {KC.AccountId}" : "");
 
-    public static async Task<InventoryAccountingView> ReadAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int? versionNo, CancellationToken ct)
+    public static async Task<InventoryAccountingView> ReadAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int? versionNo, CancellationToken ct, bool withKc = false)
     {
         InventoryAccountingVersionView? version = null; Guid? def = null, receipt = null, issue = null, adjustment = null, obligation = null, variance = null, commercial = null;
-        await using (var cmd = new NpgsqlCommand($"SELECT {Cols} FROM {V.Table} " + (versionNo is null ? $"ORDER BY {V.VersionNo} DESC LIMIT 1" : $"WHERE {V.VersionNo} = @n"), conn, tx))
+        await using (var cmd = new NpgsqlCommand($"SELECT {Cols(withKc)} FROM {V.Table} " + (versionNo is null ? $"ORDER BY {V.VersionNo} DESC LIMIT 1" : $"WHERE {V.VersionNo} = @n"), conn, tx))
         {
             if (versionNo is not null) cmd.Parameters.AddWithValue("n", versionNo.Value);
             await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -85,7 +85,7 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
             {
                 version = new InventoryAccountingVersionView(r.GetGuid(0), r.GetInt32(1), new DateTimeOffset(r.GetDateTime(2), TimeSpan.Zero), r.GetGuid(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetInt32(8), r.GetString(9).Trim());
                 def = r.IsDBNull(5) ? null : r.GetGuid(5); receipt = r.IsDBNull(6) ? null : r.GetGuid(6); issue = r.IsDBNull(7) ? null : r.GetGuid(7); adjustment = r.IsDBNull(10) ? null : r.GetGuid(10);
-                obligation = r.IsDBNull(11) ? null : r.GetGuid(11); variance = r.IsDBNull(12) ? null : r.GetGuid(12); commercial = r.IsDBNull(13) ? null : r.GetGuid(13);
+                obligation = r.IsDBNull(11) ? null : r.GetGuid(11); variance = r.IsDBNull(12) ? null : r.GetGuid(12); if (withKc) commercial = r.IsDBNull(13) ? null : r.GetGuid(13);
             }
         }
         var groups = new Dictionary<Guid, Guid>();
@@ -102,13 +102,13 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
     public async Task<InventoryAccountingView> GetAsync(Guid companyId, int? versionNo = null, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
-        return await ReadAsync(conn, null, versionNo, ct);
+        return await ReadAsync(conn, null, versionNo, ct, clearingOptions.ClearingEnabled);
     }
 
     public async Task<IReadOnlyList<InventoryAccountingVersionView>> ListVersionsAsync(Guid companyId, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
-        await using var cmd = new NpgsqlCommand($"SELECT {Cols} FROM {V.Table} ORDER BY {V.VersionNo} DESC", conn);
+        await using var cmd = new NpgsqlCommand($"SELECT {Cols()} FROM {V.Table} ORDER BY {V.VersionNo} DESC", conn);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var list = new List<InventoryAccountingVersionView>();
         while (await r.ReadAsync(ct)) list.Add(new InventoryAccountingVersionView(r.GetGuid(0), r.GetInt32(1), new DateTimeOffset(r.GetDateTime(2), TimeSpan.Zero), r.GetGuid(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetInt32(8), r.GetString(9).Trim()));
@@ -178,7 +178,7 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
                     lk.Parameters.AddWithValue("a", LockKey1); lk.Parameters.AddWithValue("b", LockKey2);
                     await lk.ExecuteNonQueryAsync(ct);
                 }
-                var current = await ReadAsync(work.Connection, work.Transaction, null, ct);
+                var current = await ReadAsync(work.Connection, work.Transaction, null, ct, clearingOptions.ClearingEnabled);
                 var currentNo = current.Version?.VersionNo ?? 0;
                 if (currentNo != expectedVersion) throw new Abort(ConfigStatus.PreconditionFailed, "accounting_version_conflict", currentNo);
                 // base currency: stock is valued in it, so no configured account may be limited to another currency
@@ -240,7 +240,9 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
                 var hash = Hash(input, groups);
                 if (current.Version is { } cv && cv.ContentHash == hash && (note is null || string.Equals(note, cv.Note, StringComparison.Ordinal))) throw new Unchanged(current);   // a new note on an identical mapping is still recorded as a version
                 var versionId = Guid.NewGuid(); var no = currentNo + 1; var now = clock.GetUtcNow().UtcDateTime;
-                await using (var ins = new NpgsqlCommand($"INSERT INTO {V.Table} ({V.Id}, {V.VersionNo}, {V.CreatedAtUtc}, {V.CreatedBy}, {V.Note}, {V.DefaultAccountId}, {V.ReceiptCounterAccountId}, {V.IssueCounterAccountId}, {V.GroupCount}, {V.ContentHash}, {V.AdjustmentCounterAccountId}, {V.ObligationAccountId}, {V.VarianceAccountId}, {KC.AccountId}) VALUES (@id, @no, @now, @by, @note, @d, @r, @i, @c, @h, @adj, @obl, @var, @kc)", work.Connection, work.Transaction))
+                // the KC column is named ONLY when KC is set (possible under the flag only): flag off, the statement is exactly the one before 0050
+                var kcCol = input.CommercialIssueCounterAccountId is null ? "" : $", {KC.AccountId}"; var kcVal = input.CommercialIssueCounterAccountId is null ? "" : ", @kc";
+                await using (var ins = new NpgsqlCommand($"INSERT INTO {V.Table} ({V.Id}, {V.VersionNo}, {V.CreatedAtUtc}, {V.CreatedBy}, {V.Note}, {V.DefaultAccountId}, {V.ReceiptCounterAccountId}, {V.IssueCounterAccountId}, {V.GroupCount}, {V.ContentHash}, {V.AdjustmentCounterAccountId}, {V.ObligationAccountId}, {V.VarianceAccountId}{kcCol}) VALUES (@id, @no, @now, @by, @note, @d, @r, @i, @c, @h, @adj, @obl, @var{kcVal})", work.Connection, work.Transaction))
                 {
                     ins.Parameters.AddWithValue("id", versionId); ins.Parameters.AddWithValue("no", no); ins.Parameters.AddWithValue("now", now); ins.Parameters.AddWithValue("by", actor);
                     ins.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Varchar) { Value = (object?)note ?? DBNull.Value });
@@ -249,7 +251,7 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
                     ins.Parameters.Add(new NpgsqlParameter("adj", NpgsqlDbType.Uuid) { Value = (object?)input.AdjustmentCounterAccountId ?? DBNull.Value });
                     ins.Parameters.Add(new NpgsqlParameter("obl", NpgsqlDbType.Uuid) { Value = (object?)input.ObligationAccountId ?? DBNull.Value });
                     ins.Parameters.Add(new NpgsqlParameter("var", NpgsqlDbType.Uuid) { Value = (object?)input.VarianceAccountId ?? DBNull.Value });
-                    ins.Parameters.Add(new NpgsqlParameter("kc", NpgsqlDbType.Uuid) { Value = (object?)input.CommercialIssueCounterAccountId ?? DBNull.Value });
+                    if (input.CommercialIssueCounterAccountId is { } kcValue) ins.Parameters.Add(new NpgsqlParameter("kc", NpgsqlDbType.Uuid) { Value = kcValue });
                     await ins.ExecuteNonQueryAsync(ct);
                 }
                 foreach (var (gid, aid) in groups)
@@ -259,7 +261,7 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
                     await g.ExecuteNonQueryAsync(ct);
                 }
                 await work.AppendAuditAsync(new AuditEventData(InventoryAccountingAuditEvents.Saved, ActorUserId: actor, SubjectId: versionId, Detail: $"inventory accounting v{no} groups={groups.Count} hash={hash[..16]}" + (input.CommercialIssueCounterAccountId is { } kcAudit ? $" commercialIssueCounter={kcAudit}" : "")), ct);
-                return await ReadAsync(work.Connection, work.Transaction, no, ct);
+                return await ReadAsync(work.Connection, work.Transaction, no, ct, clearingOptions.ClearingEnabled);
             }, ct);
             return ConfigResult<InventoryAccountingView>.Ok(saved);
         }

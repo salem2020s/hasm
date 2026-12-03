@@ -13,7 +13,8 @@ public static class InventoryAccountingSetup
 {
     public static IServiceCollection AddHasmInventoryAccounting(this IServiceCollection services)
     {
-        services.AddSingleton(sp => new InventoryAccountingService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>(), CommercialClearingOptions.Production, sp.GetService<ICommercialDocumentTypeRegistry>()));
+        services.AddSingleton(CommercialClearingOptions.Production);   // S4d3-5d: the ONE registration of the clearing flag (false); pinned exactly by IssueClearingSelectorTests and resolved by InventoryAccountingClearingCompositionTests
+        services.AddSingleton(sp => new InventoryAccountingService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<CommercialClearingOptions>(), sp.GetService<ICommercialDocumentTypeRegistry>()));
         services.AddSingleton(sp => new InventoryAccountingManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<InventoryAccountingService>()));
         return services;
     }
