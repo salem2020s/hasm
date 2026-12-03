@@ -2,6 +2,7 @@ import type { InventoryAccountingResponse } from "@hasm/api-client";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { catalog } from "./messages";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
 
 const go = async (hash: string) => {
@@ -136,5 +137,49 @@ describe("inventory accounting configuration", () => {
     await userEvent.selectOptions(adj, "a4");
     await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
     await waitFor(() => expect(client.putInventoryAccounting).toHaveBeenCalledWith(expect.objectContaining({ adjustmentCounterAccountId: "a4", issueCounterAccountId: "a4" }), 3));
+  });
+
+  // Phase 3.13 S4d3-5d: the commercial issue counter account KC is hidden until the COGS clearing is activated (production: never shown) and is never sent then
+  it("hides the commercial issue counter field and never sends it while the clearing is not enabled", async () => {
+    const client = setup(configured);                                                                              // clearingEnabled absent, exactly as production answers false
+    await go("#/inventory/accounting");
+    await screen.findByTestId("inventory-accounting");
+    expect(screen.queryByLabelText("حساب الإخراج التجاري")).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText("الحساب المقابل لتسويات الجرد"), "a4");
+    await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    await waitFor(() => expect(client.putInventoryAccounting).toHaveBeenCalled());
+    expect(vi.mocked(client.putInventoryAccounting).mock.calls[0][0]).not.toHaveProperty("commercialIssueCounterAccountId");
+  });
+
+  it("shows the field when the clearing is enabled, offers only asset accounts, sends KC and maps its refusal codes in Arabic", async () => {
+    const data = { ...configured, clearingEnabled: true };
+    const client = setup(data, { putInventoryAccounting: vi.fn().mockRejectedValue(apiError(400, "validation_failed", { fields: [{ field: "commercialIssueCounterAccountId", code: "kc_equals_issue_counter" }] })) });
+    await go("#/inventory/accounting");
+    await screen.findByTestId("inventory-accounting");
+    const kc = screen.getByLabelText("حساب الإخراج التجاري");
+    expect(within(kc).queryByRole("option", { name: /2101/ })).toBeNull();                                         // a liability is never offered
+    expect(within(kc).getByRole("option", { name: /1302/ })).toBeInTheDocument();
+    await userEvent.selectOptions(kc, "a2");
+    await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    await waitFor(() => expect(client.putInventoryAccounting).toHaveBeenCalledWith(expect.objectContaining({ commercialIssueCounterAccountId: "a2" }), 3));
+    expect((await screen.findAllByText("حساب الإخراج التجاري لا يجوز أن يكون الحساب المقابل للإخراج.")).length).toBeGreaterThan(0);
+    expect(tab("الحسابات الأساسية")).toHaveTextContent("يحتوي على أخطاء");
+    expect(screen.getByLabelText("حساب الإخراج التجاري")).toHaveValue("a2");                                      // the edit is kept
+  });
+
+  it("works in English (LTR) with the field and every new refusal code translated", async () => {
+    localStorage.setItem("hasm.locale", "en");
+    const codes = ["cogs_clearing_not_supported", "kc_account_not_postable", "kc_account_not_asset", "kc_account_currency_not_base", "kc_equals_issue_counter", "kc_equals_receipt_counter", "kc_equals_configured_account", "kc_equals_inventory_account", "kc_equals_cogs_account", "cogs_pairing_inconsistent", "cogs_issue_counter_unknown"];
+    const field = (c: string) => ({ field: c.startsWith("cogs_pairing") || c === "cogs_issue_counter_unknown" ? "issueCounterAccountId" : "commercialIssueCounterAccountId", code: c });
+    const put = vi.fn().mockRejectedValue(apiError(400, "validation_failed", { fields: codes.map(field) }));
+    setup({ ...configured, clearingEnabled: true }, { putInventoryAccounting: put });
+    await go("#/inventory/accounting");
+    expect(await screen.findByLabelText("Commercial issue counter account")).toHaveValue("");
+    expect(document.documentElement.dir).toBe("ltr");
+    await userEvent.selectOptions(screen.getByLabelText("Commercial issue counter account"), "a2");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findAllByText("The commercial issue counter account cannot be a cost of sales account of the commercial accounting configuration.")).length).toBeGreaterThan(0);   // one message per field (the last wins); the full set is checked below
+    for (const c of codes) expect(catalog.en[`invacc.field.${c}`], c).toBeTruthy();
+    for (const c of codes) expect(catalog.ar[`invacc.field.${c}`], c).toBeTruthy();
   });
 });
