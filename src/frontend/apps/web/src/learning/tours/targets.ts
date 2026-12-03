@@ -14,3 +14,9 @@ export type TourTargetId = (typeof TOUR_TARGETS)[number];
  */
 export const ASSIST_TARGETS = ["journal.line-account", "journal.line-debit", "journal.line-credit", "journal.difference"] as const;
 export type AssistTargetId = (typeof ASSIST_TARGETS)[number];
+
+/**
+ * Guided-procedure anchors that live inside a TAB of an editor (Revision 4, R4-4). The editor declares the owning tab beside the anchor (`OpenDocument.locate`), and Locate reveals that tab before focusing.
+ * `cashAccountsLocate.test.tsx` checks that the screen carries each one.
+ */
+export const CROSS_TAB_TARGETS = ["cash.bank-name"] as const;
