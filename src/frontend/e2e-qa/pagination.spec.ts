@@ -4,7 +4,7 @@ import { API, MockApi, PASSWORD } from "../e2e/mockApi";
 import { LOCALES, WORKSPACE_VIEWPORTS, makeDeterministic, recorder, type Locale } from "./capture";
 
 /**
- * Shared pagination visual QA (UI roadmap slice 4c, docs/UI-SLICE-4C-PAGINATION.md): the Parties and Stock documents lists (the two pilot screens) with 137 synthetic rows served by a
+ * Shared pagination visual QA (UI roadmap slice 4c, docs/UI-SLICE-4C-PAGINATION.md): the Parties and Stock documents lists (the two pilot screens) and, from slice 8-pag, the journal, cash voucher and cash transfer lists with 137 synthetic rows served by a
  * page-aware route, in Arabic RTL and English LTR at 1920x1080, 1366x768 and 960x600. Evidence for a reviewer to LOOK at; it asserts the state each capture is named after and approves nothing.
  */
 const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
@@ -13,7 +13,7 @@ const stamp = "2026-03-01T10:00:00Z";
 
 async function enter(page: Page, locale: Locale, t: (k: string) => string, hash: string) {
   const api = new MockApi("web");
-  api.extraPermissions = ["company.parties.view", "company.stockdocs.view"];
+  api.extraPermissions = ["company.parties.view", "company.stockdocs.view", "company.cashvouchers.view", "company.cashtransfers.view", "company.cashaccounts.view"];
   await makeDeterministic(page);
   await api.install(page);
   // Registered after the mock, so these win: server-side paging over synthetic rows (offset, limit and a literal search are honoured; total is the filtered count).
@@ -34,6 +34,19 @@ async function enter(page: Page, locale: Locale, t: (k: string) => string, hash:
     const all = Array.from({ length: TOTAL }, (_, i) => ({ id: `d${i}`, docType: 1 + (i % 3), status: 1, number: null, documentDate: "2026-03-10", branchId: "b", sourceWarehouseId: null, targetWarehouseId: "w1", reference: `REF-${i + 1}`, lineCount: 1, revision: 1, createdAtUtc: stamp, updatedAtUtc: stamp }));
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ documents: all.slice(off, off + lim), total: all.length }) });
   });
+  // Slice 8-pag: journal (server max 500), cash vouchers and cash transfers (server max 200): the same page-aware synthetic server.
+  const paged = async (route: import("@playwright/test").Route, key: string, make: (i: number) => unknown) => {
+    const u = new URL(route.request().url());
+    const off = Number(u.searchParams.get("offset") ?? 0), lim = Number(u.searchParams.get("limit") ?? 100);
+    const rows = Array.from({ length: Math.max(0, Math.min(lim, TOTAL - off)) }, (_, k) => make(off + k + 1));
+    const extra = key === "entries" ? { can: { create: true, approve: false, post: false, reverse: false, rateOverride: false, postInSoftClosed: false } } : {};
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ [key]: rows, total: TOTAL, offset: off, limit: lim, ...extra }) });
+  };
+  await page.route(`${API}/api/v1/company/journal?**`, (route) => paged(route, "entries", (i) => ({ id: `j${i}`, number: `JV-${String(i).padStart(5, "0")}`, status: i % 4 === 0 ? "draft" : "posted", type: "normal", source: "manual", sourceKey: null, entryDate: "2026-03-10", description: `${locale === "ar" ? "قيد تجريبي" : "Sample entry"} ${i}`, branchId: "b1", baseCurrency: "JOD", baseTotal: String(i * 10), revision: 1, createdBy: "u1", createdAtUtc: stamp, updatedAtUtc: stamp, submittedBy: null, submittedAtUtc: null, postedBy: null, postedAtUtc: null, periodId: null, postedInSoftClosedPeriod: false, reversesId: null, adjustsId: null })));
+  await page.route(`${API}/api/v1/company/cash-vouchers?**`, (route) => paged(route, "vouchers", (i) => ({ id: `v${i}`, kind: i % 2 ? "receipt" : "payment", cashAccountId: "ca1", branchId: "b1", currency: "JOD", voucherDate: "2026-03-05", partyId: null, reference: `REF-${i}`, note: null, status: "draft", total: i * 5, submittedBy: null, updatedBy: "u1", revision: 1, createdBy: "u1", createdAtUtc: stamp, updatedAtUtc: stamp, replayed: false, lines: [], events: [] })));
+  await page.route(`${API}/api/v1/company/cash-transfers?**`, (route) => paged(route, "transfers", (i) => ({ id: `t${i}`, fromAccountId: "ca1", toAccountId: "ca2", branchId: "b1", currency: "JOD", transferDate: "2026-03-05", amount: i * 3, reference: `TR-${i}`, note: null, status: "draft", submittedBy: null, updatedBy: "u1", revision: 1, createdBy: "u1", createdAtUtc: stamp, updatedAtUtc: stamp, replayed: false, events: [] })));
+  const cashAccount = (id: string, code: string) => ({ id, kind: "cashbox", code, nameAr: `صندوق ${code}`, nameEn: `Cashbox ${code}`, branchId: "b1", accountId: "g1", account: { id: "g1", code: "1101", nameAr: "الصندوق", nameEn: "Cash" }, currency: "JOD", bankName: null, bankBranchName: null, accountNumberMasked: null, hasAccountNumber: false, isActive: true, revision: 1, createdAtUtc: stamp, updatedAtUtc: stamp });
+  await page.route(`${API}/api/v1/company/cash-accounts`, json({ accounts: [cashAccount("ca1", "BOX1"), cashAccount("ca2", "BOX2")], branches: [{ id: "b1", code: "MAIN", nameAr: "الرئيسي", nameEn: "Main", isActive: true }], can: { create: [], update: [], activate: [], revealNumber: [] } }));
   await page.goto("/");
   await page.locator("input[name=login]").waitFor();
   if (locale === "en") { await page.locator(".auth-lang button").click(); await expect(page.locator("html")).toHaveAttribute("lang", "en"); }
@@ -50,7 +63,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
   const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
   test.describe(`pagination ${locale} ${vp.name}`, () => {
     test.use({ viewport: { width: vp.width, height: vp.height } });
-    for (const [name, hash] of [["parties", "#/company/parties"], ["stock-documents", "#/inventory/stock-documents"]] as const) {
+    for (const [name, hash] of [["parties", "#/company/parties"], ["stock-documents", "#/inventory/stock-documents"], ["journal", "#/accounting/journal"], ["cash-vouchers", "#/accounting/cash-vouchers"], ["cash-transfers", "#/accounting/cash-transfers"]] as const) {
       test(`${name}: first page, middle page, last page and page size`, async ({ page }) => {
         const api = await enter(page, locale, t, hash);
         const shot = recorder(page, api, locale, vp);
