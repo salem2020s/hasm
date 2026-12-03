@@ -154,7 +154,7 @@ const TWO: { name: string; hash: string; permission: string; titleKey: string; r
   { name: "stock documents", hash: "#/inventory/stock-documents", permission: "company.stockdocs.view", titleKey: "stock.title", refs: { getStockDocumentCapabilities: () => late({}), listStockWarehouses: () => late({ warehouses: [] }) }, list: "listStockDocuments", listOk: { documents: [], total: 0 } },
   { name: "stocktakes", hash: "#/inventory/stocktakes", permission: "company.stocktake.view", titleKey: "stk.title", refs: { getStocktakeCapabilities: () => late({}), listStocktakeWarehouses: () => late({ warehouses: [] }) }, list: "listStocktakes", listOk: { stocktakes: [], total: 0 } },
   { name: "inventory items", hash: "#/inventory/items", permission: "company.items.view", titleKey: "inv.items.title", refs: { getInventoryCapabilities: () => late({}), listInventoryGroups: () => late({ groups: [] }), listInventoryUnits: () => late({ units: [] }) }, list: "listInventoryItems", listOk: { items: [], total: 0 } },
-  { name: "commercial documents", hash: "#/commercial/documents", permission: "company.commercialdocs.view", titleKey: "commdoc.title", refs: { listCommercialDocumentTypes: () => late([]) }, list: "listCommercialDocuments", listOk: [] },
+  { name: "commercial documents", hash: "#/commercial/documents", permission: "company.commercialdocs.view", titleKey: "commdoc.title", refs: { listCommercialDocumentTypes: () => late([]) }, list: "listCommercialDocuments", listOk: { documents: [], total: 0 } },
 ];
 describe("F-004 rollout: reference loaders and list loaders keep separate errors", () => {
   it.each(TWO)("$name: the list fails fast and the references succeed late: the ErrorState stays", async ({ hash, permission, titleKey, refs, list }) => {

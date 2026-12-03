@@ -42,7 +42,7 @@ const approved = (over: Partial<CommercialDocument> = {}) => doc({
 function setup(over: Record<string, unknown> = {}, perms = PERMS, types = ["commercial_test"], docs: CommercialDocument[] = [doc()], current: CommercialDocument = doc()) {
   const client = signedIn({
     listCommercialDocumentTypes: vi.fn().mockResolvedValue(types),
-    listCommercialDocuments: vi.fn().mockResolvedValue(docs),
+    listCommercialDocuments: vi.fn().mockResolvedValue({ documents: docs, total: docs.length }),
     getCommercialDocument: vi.fn().mockResolvedValue(current),
     listBranches: vi.fn().mockResolvedValue({ branches: [branch], limit: null, everCreated: null, can: { create: false, activate: false, designate: false, update: [] } }),
     listPartyRoles: vi.fn().mockResolvedValue({ items: [customer], total: 1 }),
@@ -97,9 +97,29 @@ describe("commercial documents: types from the server registry and the list", ()
     expect(within(row).getByText("معتمد")).toBeInTheDocument();
     expect(within(screen.getByTestId("doc-d2")).getByText("بانتظار الاعتماد")).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("الحالة"), "2");
-    await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2, offset: 0, limit: 25 })));
+    await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2, offset: 0, limit: 50 })));
     await userEvent.selectOptions(screen.getByLabelText("الفرع"), "b1");
     await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: "b1" })));
+  });
+
+  it("pages the list with the shared Pagination and server total: next page, filter resets the offset, page size, DataTable region and sort-free headings", async () => {
+    const client = setup({ listCommercialDocuments: vi.fn().mockResolvedValue({ documents: [approved({ id: "d1" })], total: 120 }) });
+    await go("#/commercial/documents");
+    await screen.findByTestId("doc-d1");
+    expect(screen.getByRole("group", { name: "قائمة المستندات" })).toBeInTheDocument();
+    expect(screen.getByTestId("paging")).toBeInTheDocument();
+    expect(client.listCommercialDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0, limit: 50 }));
+    await userEvent.click(within(screen.getByTestId("paging")).getByRole("button", { name: /2/ }));
+    await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 50, limit: 50 })));
+    await userEvent.selectOptions(screen.getByLabelText("الحالة"), "2");
+    await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2, offset: 0 })));
+  });
+
+  it("fails closed when the list response has no total (no guessed paging)", async () => {
+    setup({ listCommercialDocuments: vi.fn().mockResolvedValue({ documents: [approved({ id: "d1" })] }) });
+    await go("#/commercial/documents");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByTestId("doc-d1")).toBeNull();
   });
 
   it("hides the creation button from a user without the create permission (the server still authorizes) and says it is read-only", async () => {

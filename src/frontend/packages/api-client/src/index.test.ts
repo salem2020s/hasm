@@ -706,7 +706,7 @@ describe("api client: commercial documents (S6)", () => {
     const page = await client.searchCommercialDocuments({ status: 3, branchId: "b", partyId: "p", currency: "JOD", docType: "t", search: "07 7", offset: 50, limit: 50 });
     expect(page.total).toBe(7);
     expect(call(fetchMock, 0).url).toBe("https://x/api/v1/company/commercial-documents?status=3&docType=t&branchId=b&partyId=p&currency=JOD&search=07+7&offset=50&limit=50");
-    expect(await client.listCommercialDocuments({ partyId: "p" })).toEqual([{ id: "d" }]);
+    expect(await client.listCommercialDocuments({ partyId: "p" })).toEqual({ documents: [{ id: "d" }], total: 7 });
     expect(call(fetchMock, 1).url).toBe("https://x/api/v1/company/commercial-documents?partyId=p");
   });
 

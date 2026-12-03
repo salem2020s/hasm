@@ -13,7 +13,7 @@ const stamp = "2026-03-01T10:00:00Z";
 
 async function enter(page: Page, locale: Locale, t: (k: string) => string, hash: string) {
   const api = new MockApi("web");
-  api.extraPermissions = ["company.parties.view", "company.stockdocs.view", "company.cashvouchers.view", "company.cashtransfers.view", "company.cashaccounts.view"];
+  api.extraPermissions = ["company.parties.view", "company.stockdocs.view", "company.cashvouchers.view", "company.cashtransfers.view", "company.cashaccounts.view", "company.commercialdocs.view"];
   await makeDeterministic(page);
   await api.install(page);
   // Registered after the mock, so these win: server-side paging over synthetic rows (offset, limit and a literal search are honoured; total is the filtered count).
@@ -47,6 +47,10 @@ async function enter(page: Page, locale: Locale, t: (k: string) => string, hash:
   await page.route(`${API}/api/v1/company/cash-transfers?**`, (route) => paged(route, "transfers", (i) => ({ id: `t${i}`, fromAccountId: "ca1", toAccountId: "ca2", branchId: "b1", currency: "JOD", transferDate: "2026-03-05", amount: i * 3, reference: `TR-${i}`, note: null, status: "draft", submittedBy: null, updatedBy: "u1", revision: 1, createdBy: "u1", createdAtUtc: stamp, updatedAtUtc: stamp, replayed: false, events: [] })));
   const cashAccount = (id: string, code: string) => ({ id, kind: "cashbox", code, nameAr: `صندوق ${code}`, nameEn: `Cashbox ${code}`, branchId: "b1", accountId: "g1", account: { id: "g1", code: "1101", nameAr: "الصندوق", nameEn: "Cash" }, currency: "JOD", bankName: null, bankBranchName: null, accountNumberMasked: null, hasAccountNumber: false, isActive: true, revision: 1, createdAtUtc: stamp, updatedAtUtc: stamp });
   await page.route(`${API}/api/v1/company/cash-accounts`, json({ accounts: [cashAccount("ca1", "BOX1"), cashAccount("ca2", "BOX2")], branches: [{ id: "b1", code: "MAIN", nameAr: "الرئيسي", nameEn: "Main", isActive: true }], can: { create: [], update: [], activate: [], revealNumber: [] } }));
+  // Slice 8a: commercial documents (the server list returns `documents` and the exact `total`).
+  await page.route(`${API}/api/v1/company/commercial-documents/types`, json({ types: ["commercial_test"], linkPairs: [], shortCloseTypes: [] }));
+  await page.route(`${API}/api/v1/company/commercial-documents?**`, (route) => paged(route, "documents", (i) => ({ id: `c${i}`, docType: "commercial_test", branchId: "b1", partyId: "p1", currency: "JOD", documentDate: "2026-03-10", mode: 1, status: 1 + (i % 5), note: null, submittedBy: null, officialNumber: i % 3 ? `2026-${String(i).padStart(6, "0")}` : null, approvedBy: null, approvedAtUtc: null, sealedAtUtc: null, exchangeRate: null, totalNet: null, totalTax: null, totalGross: i * 7.5, revision: 1, createdBy: "u1", lastEditedBy: "u1", createdAtUtc: stamp, updatedAtUtc: stamp, replayed: false, lines: [], events: [] })));
+  await page.route(`${API}/api/v1/company/party-roles?**`, json({ items: [], total: 0 }));
   await page.goto("/");
   await page.locator("input[name=login]").waitFor();
   if (locale === "en") { await page.locator(".auth-lang button").click(); await expect(page.locator("html")).toHaveAttribute("lang", "en"); }
@@ -63,7 +67,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
   const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
   test.describe(`pagination ${locale} ${vp.name}`, () => {
     test.use({ viewport: { width: vp.width, height: vp.height } });
-    for (const [name, hash] of [["parties", "#/company/parties"], ["stock-documents", "#/inventory/stock-documents"], ["journal", "#/accounting/journal"], ["cash-vouchers", "#/accounting/cash-vouchers"], ["cash-transfers", "#/accounting/cash-transfers"]] as const) {
+    for (const [name, hash] of [["parties", "#/company/parties"], ["stock-documents", "#/inventory/stock-documents"], ["journal", "#/accounting/journal"], ["cash-vouchers", "#/accounting/cash-vouchers"], ["cash-transfers", "#/accounting/cash-transfers"], ["commercial-documents", "#/commercial/documents"]] as const) {
       test(`${name}: first page, middle page, last page and page size`, async ({ page }) => {
         const api = await enter(page, locale, t, hash);
         const shot = recorder(page, api, locale, vp);
