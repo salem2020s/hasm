@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { I18nProvider, Tabs, type TabItem } from "./index";
+import { I18nProvider, Tabs, useI18n, type TabItem } from "./index";
 
 const catalog = {
   ar: { "tabs.unsaved": "تغييرات غير محفوظة", "tabs.has_errors": "يحتوي على أخطاء" },
@@ -330,5 +330,117 @@ describe("Tabs overflow cue (F-032)", () => {
     (HTMLElement.prototype as unknown as { scrollIntoView: unknown }).scrollIntoView = into;
     try { setup("en"); expect(screen.getByRole("tablist").scrollLeft).toBe(0); expect(into).not.toHaveBeenCalled(); }
     finally { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollIntoView; }
+  });
+});
+
+describe("Tabs strip hardening (R4-6): 300 px fixture", () => {
+  const rect = (left: number, right: number) => ({ left, right, top: 0, bottom: 40, width: right - left, height: 40, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+  const metrics = (scrollWidth: number, clientWidth: number) => {
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", { configurable: true, get: () => scrollWidth });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => clientWidth });
+  };
+  const resizeCallbacks: Array<() => void> = [];
+  beforeEach(() => {
+    localStorage.clear();
+    resizeCallbacks.length = 0;
+    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { resizeCallbacks.push(cb); } observe() {} unobserve() {} disconnect() {} });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+  });
+  const fire = () => resizeCallbacks.forEach((cb) => cb());
+
+  it("End selects the last tab and brings it (with its label) into the strip, in both directions", async () => {
+    for (const [locale, list, last, from, expected] of [["en", [0, 300], [420, 520], 0, 248], ["ar", [0, 300], [-120, -20], 0, -148]] as const) {
+      metrics(600, 300);
+      const view = setup(locale);
+      const strip = screen.getByRole("tablist");
+      strip.getBoundingClientRect = () => rect(list[0], list[1]);
+      tab("Tracking").getBoundingClientRect = () => rect(last[0], last[1]);
+      strip.scrollLeft = from;
+      tab("General").focus();
+      await userEvent.keyboard("{End}");
+      expect(tab("Tracking")).toHaveFocus();
+      expect(tab("Tracking")).toHaveAttribute("aria-selected", "true");
+      expect(strip.scrollLeft).toBe(expected);
+      view.unmount();
+      localStorage.clear();
+    }
+  });
+
+  it("re-reveals the selected tab when the strip width changes, without changing the selection", async () => {
+    metrics(600, 300);
+    setup("en");
+    const strip = screen.getByRole("tablist");
+    strip.getBoundingClientRect = () => rect(0, 300);
+    tab("Tracking").getBoundingClientRect = () => rect(420, 520);
+    await userEvent.click(tab("Tracking"));
+    expect(strip.scrollLeft).toBe(248);
+    strip.scrollLeft = 0; strip.getBoundingClientRect = () => rect(0, 260); // the window shrinks: the tab is clipped again
+    fire();
+    expect(strip.scrollLeft).toBe(520 - (260 - 28));
+    expect(tab("Tracking")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("tab").filter((x) => x.getAttribute("tabindex") === "0")).toHaveLength(1); // one roving stop per strip
+  });
+
+  it("re-reveals when a label or badge changes the geometry, and when the language direction flips", async () => {
+    metrics(600, 300);
+    localStorage.setItem("hasm.locale", "en");
+    const tabsFor = (dirty: boolean, label: string) => [
+      { id: "a", label: "A", content: "a" }, { id: "b", label, content: "b", dirty }, { id: "c", label: "C", content: "c" },
+    ];
+    const ui = (dirty: boolean, label: string) => <I18nProvider catalog={catalog}><Tabs label="X" value="b" tabs={tabsFor(dirty, label)} /></I18nProvider>;
+    const view = render(ui(false, "B"));
+    const strip = screen.getByRole("tablist");
+    strip.getBoundingClientRect = () => rect(0, 300);
+    tab("B").getBoundingClientRect = () => rect(150, 290);
+    strip.scrollLeft = 0;
+    view.rerender(ui(false, "B"));
+    expect(strip.scrollLeft).toBe(0); // inside the unfaded zone: nothing moves
+    tab("B").getBoundingClientRect = () => rect(150, 330); // a longer label (or the dirty marker) pushes the tab past the end
+    view.rerender(ui(true, "B with a longer label"));
+    expect(strip.scrollLeft).toBe(330 - 272);
+  });
+
+  it("flipping the language direction re-reveals the selected tab (no label change, no resize event)", async () => {
+    metrics(600, 300);
+    localStorage.setItem("hasm.locale", "en");
+    function Flip() {
+      const { setLocale } = useI18n();
+      return <><button type="button" onClick={() => setLocale("ar")}>flip</button><Tabs label="X" value="b" tabs={[{ id: "a", label: "A", content: "a" }, { id: "b", label: "B", content: "b" }, { id: "c", label: "C", content: "c" }]} /></>;
+    }
+    render(<I18nProvider catalog={catalog}><Flip /></I18nProvider>);
+    const strip = screen.getByRole("tablist");
+    strip.getBoundingClientRect = () => rect(0, 300);
+    tab("B").getBoundingClientRect = () => rect(150, 230); // inside the unfaded zone: nothing moved on mount
+    strip.scrollLeft = 0;
+    expect(strip.scrollLeft).toBe(0);
+    tab("B").getBoundingClientRect = () => rect(5, 85); // after the flip the browser lays the strip out mirrored: B sits in the start fade zone
+    await userEvent.click(screen.getByRole("button", { name: "flip" }));
+    expect(document.documentElement.dir).toBe("rtl");
+    expect(strip.scrollLeft).toBe(-23);
+  });
+
+  it("a text-size change (a tab resizes) re-reveals the selected tab", async () => {
+    metrics(600, 300);
+    setup("ar");
+    const strip = screen.getByRole("tablist");
+    strip.getBoundingClientRect = () => rect(0, 300);
+    tab("General").getBoundingClientRect = () => rect(10, 90);
+    strip.scrollLeft = -100;
+    fire();
+    expect(strip.scrollLeft).toBe(-100 - 18);
+  });
+
+  it("keeps the focus ring inside the tab (negative offset) and lets a long single label wrap inside the strip", () => {
+    const css = readFileSync(join(__dirname, "../../../apps/web/src/app.css"), "utf8");
+    const rule = css.match(/\n\.tab \{[^}]*\}/)![0];
+    expect(rule).toMatch(/max-width: 100%/);
+    expect(rule).toMatch(/white-space: normal/);
+    expect(rule).toMatch(/overflow-wrap: anywhere/);
+    expect(rule).not.toMatch(/nowrap/);
+    expect(css).toMatch(/\.tab:focus-visible \{ outline: 2px solid var\(--color-primary\); outline-offset: -2px; \}/);
   });
 });
