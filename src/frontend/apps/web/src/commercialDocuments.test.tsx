@@ -398,7 +398,7 @@ describe("sealed summary visible from Lines (R4-2)", () => {
     });
   }
 
-  it("keeps each currency's own precision and the server sign for JOD, USD and JPY, never rounding and never mixing currencies", async () => {
+  it("applies the company tax scale 4 over each currency's units and keeps the server sign for JOD, USD and JPY, never mixing currencies", async () => {
     for (const [code, net, tax, gross, expected] of [
       ["JOD", 10.5, 1.575, 12.075, ["10.5000", "1.5750", "12.0750"]],
       ["USD", 100, 0.1, 100.1, ["100.0000", "0.1000", "100.1000"]],
@@ -414,6 +414,35 @@ describe("sealed summary visible from Lines (R4-2)", () => {
       cleanup();
       window.location.hash = "";
     }
+  });
+
+  it("with no policy readable the currency's own minor units govern: JOD 3, USD 2, JPY 0; values and signs are the server's", async () => {
+    const denied = () => ({ getCurrencies: vi.fn().mockResolvedValue(currencies), getPricingPolicy: vi.fn().mockRejectedValue(apiError(403, "forbidden")), getTaxPolicy: vi.fn().mockRejectedValue(apiError(403, "forbidden")) });
+    for (const [code, net, tax, gross, expected] of [
+      ["JOD", 10.5, 1.575, 12.075, ["10.500", "1.575", "12.075"]],
+      ["USD", 100, 0.1, 100.1, ["100.00", "0.10", "100.10"]],
+      ["JPY", -5000, -500, -5500, ["\u22125,000", "\u2212500", "\u22125,500"]],
+    ] as const) {
+      const d = approved({ currency: code, totalNet: net, totalTax: tax, totalGross: gross });
+      setup(denied(), PERMS, ["commercial_test"], [d], d);
+      await openDoc();
+      await userEvent.click(tab("السطور"));
+      expect([text("total-net"), text("total-tax"), text("total-gross")]).toEqual(expected);
+      cleanup();
+      window.location.hash = "";
+    }
+  });
+
+  it("labels the bar as server-sealed totals and keeps the action row sticky and outside the tab panels, so Save is reachable from Lines", async () => {
+    const d = negUsd();
+    setup({ ...policies() }, PERMS, ["commercial_test"], [d], d);
+    await openDoc();
+    await userEvent.click(tab("السطور"));
+    expect(screen.getByTestId("totals-caption")).toHaveTextContent("المجاميع (من المنظومة)");
+    const actions = screen.getByTestId("commercial-actions");
+    expect(actions).toHaveClass("jrn-actions");
+    expect(screen.getByRole("tabpanel", { hidden: false }).contains(actions)).toBe(false);
+    expect(within(actions).getByRole("button", { name: "حفظ" })).toBeInTheDocument();
   });
 
   it("shows no summary when the server has not sealed the document", async () => {

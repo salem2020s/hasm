@@ -72,10 +72,13 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await expect(page.getByTestId("line-net-0")).toHaveText(`${MINUS}1,234,567.123456`);
       await expect(totals).toContainText("USD");
       await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
-      // the Cancel/Save row is not sticky in this editor (unchanged by R4-2): it is on screen at 1366x768 and below the fold at 960x600, which the evidence file records
-      const actions = page.getByTestId("commercial-actions").getByRole("button", { name: t("inv.cancel") });
-      if (vp.width >= 1366) await expect(actions).toBeInViewport();
-      console.log(`R4-2 ${locale} ${vp.name} actions-in-viewport=${await actions.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; })}`);
+      // the action row is sticky above the workspace footer (shared journal pattern): Save and Cancel are on screen from Lines at every size, next to the summary
+      const box = async (id: string) => page.getByTestId(id).boundingBox();
+      for (const name of [t("inv.cancel"), t("inv.save")]) await expect(page.getByTestId("commercial-actions").getByRole("button", { name })).toBeInViewport();
+      await expect(page.getByTestId("totals-caption")).toBeVisible();
+      const bar = (await box("totals"))!, actions = (await box("commercial-actions"))!;
+      console.log(`R4-2 ${locale} ${vp.name} summary-height=${Math.round(bar.height)} actions-bottom=${Math.round(actions.y + actions.height)} window=${vp.height}`);
+      expect(actions.y + actions.height).toBeLessThanOrEqual(vp.height);
       await settle(page, api);
       mkdirSync(OUT_DIR, { recursive: true });
       await page.screenshot({ path: join(OUT_DIR, `${locale}-${vp.name}.png`), animations: "disabled", caret: "hide" });

@@ -1,6 +1,6 @@
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
 import { CollapsibleFilters, ColumnChooser, DataTable, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
@@ -295,6 +295,18 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
   }
   const rules = cdRules(t);
   const formRef = useRef<HTMLFormElement>(null);
+  // The action row is sticky above the workspace footer (the journal's shared pattern, app.css .jrn-actions): Save/Cancel stay reachable on every tab. Its height joins the scroll padding while shown.
+  const barRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (loading || !el) return;
+    const root = document.documentElement;
+    const apply = () => root.style.setProperty("--sticky-bar-height", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    apply();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(apply) : null;
+    ro?.observe(el);
+    return () => { ro?.disconnect(); root.style.removeProperty("--sticky-bar-height"); };
+  }, [loading]);
   const [summaryFocus, setSummaryFocus] = useState(0);
   const fixErrors = () => { setError(t("form.fix_errors")); setSummaryFocus((n) => n + 1); };
   const toInput = (): CommercialDocumentInput => ({
@@ -450,13 +462,14 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         {doc && sealed && (
           <section className="jrn-metrics sealed-summary" data-testid="totals" aria-label={t("commdoc.totals")}>
+            <span className="hint" data-testid="totals-caption">{t("commdoc.totals")}</span>
             <span className="jrn-metric">{t("commdoc.total_net")}: <b>{showAmount(doc.totalNet, doc.currency, format, prec, "taxMoneyDecimals", "total-net")}</b></span>
             <span className="jrn-metric">{t("commdoc.total_tax")}: <b>{showAmount(doc.totalTax, doc.currency, format, prec, "taxMoneyDecimals", "total-tax")}</b></span>
             <span className="jrn-metric">{t("commdoc.total_gross")}: <b>{showAmount(doc.totalGross, doc.currency, format, prec, "taxMoneyDecimals", "total-gross")}</b></span>
           </section>
         )}
         <Tabs label={t("commdoc.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="commercial-tabs" />
-        <div className="actions" data-testid="commercial-actions">
+        <div className="actions jrn-actions" data-testid="commercial-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>
           {canEdit && <button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : t("inv.save")}</button>}
           {doc && status === 1 && can("company.commercialdocs.submit") && <button type="button" disabled={busy || dirty} title={dirty ? t("commdoc.save_first") : undefined} onClick={() => setConfirmSubmit(true)}>{t("commdoc.submit")}</button>}
