@@ -25,6 +25,6 @@ export default defineConfig({
     url: "http://127.0.0.1:4173",
     timeout: 240_000,
     reuseExistingServer: false,
-    env: { VITE_API_BASE_URL: "http://127.0.0.1:9", VITE_E2E_WORKSPACE: "1" },
+    env: { VITE_API_BASE_URL: "http://127.0.0.1:9", VITE_E2E_WORKSPACE: "1", VITE_E2E_LOCATE: "1" },
   },
 });

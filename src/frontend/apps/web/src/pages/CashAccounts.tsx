@@ -1,8 +1,10 @@
 import { ApiError, type CashAccount, type CashAccountGl, type CashAccountInput, type CashAccountKind, type CashAccountsResponse } from "@hasm/api-client";
 import { SearchPicker, Tabs, useI18n, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
+import { assistantDocuments } from "../learning/assistant/events";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { branchName } from "./Branches";
 
@@ -247,6 +249,19 @@ function CashAccountForm({ editor, branches, branchLabel, canEdit, canReveal, on
   // the session lock of D-236 keeps this screen MOUNTED (hidden and inert) to preserve unsaved input: the revealed number is dropped the moment the lock starts, not after its timer (review L1 of PR 206)
   useEffect(() => { if (auth.locked) hide(); }, [auth.locked, hide]);
 
+  // Guided Locate (R4-4): the open record and the owning tab of its guided targets, read-only for the lazy host. The reveal only switches the visible tab (synchronously); it never touches the draft or saves.
+  const live = useRef({ bank, canEdit, revision });
+  live.current = { bank, canEdit, revision };
+  const recordId = editor.mode === "edit" ? editor.account.id : "new";
+  useEffect(() => {
+    if (!auth.companyId) return undefined;
+    return assistantDocuments.register({
+      doc: { companyId: auth.companyId, documentId: recordId }, pageId: "company.cash-accounts",
+      projection: () => ({ status: "draft", revision: live.current.revision, editable: live.current.canEdit }),
+      locate: { routes: { "cash.bank-name": { tab: "bank", available: () => live.current.bank } }, reveal: (to) => flushSync(() => setTab(to)) },
+    });
+  }, [auth.companyId, recordId]);
+
   const set = (k: keyof Form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   function validate(): Record<string, string> {
@@ -335,8 +350,8 @@ function CashAccountForm({ editor, branches, branchLabel, canEdit, canReveal, on
     return { items: r.accounts, total: r.total };
   }, [auth.api]);
 
-  const text = (k: keyof Form, label: string, extra: { required?: boolean; dir?: "ltr" | "rtl"; hint?: string; readOnly?: boolean } = {}) => (
-    <Field id={`cash-${k}`} label={label} error={errors[k]} required={extra.required} hint={extra.hint}>
+  const text = (k: keyof Form, label: string, extra: { required?: boolean; dir?: "ltr" | "rtl"; hint?: string; readOnly?: boolean; tour?: string } = {}) => (
+    <Field id={`cash-${k}`} label={label} error={errors[k]} required={extra.required} hint={extra.hint} tour={extra.tour}>
       {(aria) => <input {...aria} name={k} value={form[k]} onChange={set(k)} readOnly={!canEdit || extra.readOnly} dir={extra.dir} type="text" autoComplete="off" />}
     </Field>
   );
@@ -373,7 +388,7 @@ function CashAccountForm({ editor, branches, branchLabel, canEdit, canReveal, on
 
   const bankPanel = (
     <div className="fields">
-      {text("bankName", t("cash.bank_name"))}
+      {text("bankName", t("cash.bank_name"), { tour: "cash.bank-name" })}
       {text("bankBranchName", t("cash.bank_branch"))}
       {!isNew && (
         <div className="field" data-testid="cash-number-current">
