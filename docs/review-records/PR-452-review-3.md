@@ -18,3 +18,12 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** behaviour in PostgreSQL (docs-only, no migration exists); the S4d-5b delivery prior-state derivation (not yet written); whether registered delivery types can carry non-goods lines (also NOT VERIFIED in the addendum); the exact owner wording of D-354 ledger row 1 (only its citation in design A9 was read); the 0044/0051 constraint names of OQ-7 were not re-read in this delta (verified in the first review); the owner's literal message.
 * **Verdict:** request changes
+
+## Author response to round 3
+
+Fixes in `docs/PHASE-3.13-S4D-6-ZERO-VALUE-ADDENDUM.md` and the D-385 row of `docs/DECISIONS.md`; owner wording (section 1) untouched. `origin/main` (PR 451 merged) merged into the branch without conflict.
+
+* **M1 (outcome 1 direct-invoice record vs design A9 / D-354):** 5.1 now states the A9 justification (the requirement is derivable from the journal, but its authorization is not, and `accounting_journal_without_record` needs that signal), records the review-2 alternative (scope the finding to keys where a record is mandatory, no outcome 1 direct record) as not chosen but applicable if the 6c database-safety reviewer finds the justification insufficient against the exact D-354 row 1 wording, adds OQ-9 to section 9, and names slice 6d as owner of the S4d-4 effect change (section 10). D-385 carries the same summary.
+* **L1:** 5.1 now says U is NULL exactly for the direct-mode revenue key (CHECK on the stored key mode) and the receivable account (not a line) is named.
+* **L2:** the 6c column list of section 10 now includes the `presentation` column and the outcome 1 direct-invoice record; D-385 states both and "nine open questions".
+* **L3:** the status line lists the three review records and says all findings of rounds 1 to 3 are addressed; section 1 says the owner row is on `main` (merged with PR 451).
