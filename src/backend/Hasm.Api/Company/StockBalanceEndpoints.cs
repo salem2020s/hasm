@@ -59,10 +59,10 @@ public static class StockBalanceEndpoints
         var q = http.Request.Query;
         if (!string.IsNullOrEmpty(q["asOf"]) && Date(q["asOf"]) is null) return Bad("asOf", "invalid_date");
         foreach (var name in new[] { "itemId", "groupId", "warehouseId" }) if (!string.IsNullOrEmpty(q[name]) && Id(q[name]) is null) return Bad(name, "invalid_guid");   // a mistyped filter is refused, never silently dropped
-        _ = int.TryParse(q["offset"], out var offset); var limit = int.TryParse(q["limit"], out var l) ? l : 50;
+        if (ListParameters.TryParsePage(q["offset"], q["limit"], ListPaging.DefaultLimit, ListPaging.StockReportMaxLimit, out var offset, out var limit) is { } badPage) return ListParameters.Invalid(badPage);
         var filter = new StockBalanceFilter(Id(q["itemId"]), Id(q["groupId"]), Id(q["warehouseId"]), q["search"], Date(q["asOf"]), q["includeZero"] == "true", [], offset, limit);
         return CompanyConfigurationEndpoints.Map(await svc.BalancesAsync(actor!.UserId, actor.CompanyId, filter, http.RequestAborted),
-            p => new { balances = p.Items.Select(r => new { itemId = r.ItemId, itemCode = r.ItemCode, itemNameAr = r.ItemNameAr, itemNameEn = r.ItemNameEn, groupId = r.GroupId, warehouseId = r.WarehouseId, warehouseCode = r.WarehouseCode, warehouseNameAr = r.WarehouseNameAr, warehouseNameEn = r.WarehouseNameEn, baseUnitCode = r.BaseUnitCode, method = r.Method, quantity = r.Quantity, value = r.Value, averageUnitCost = r.AverageUnitCost }), total = p.Total, totalValue = p.TotalValue, asOf = p.AsOf });
+            p => new { balances = p.Items.Select(r => new { itemId = r.ItemId, itemCode = r.ItemCode, itemNameAr = r.ItemNameAr, itemNameEn = r.ItemNameEn, groupId = r.GroupId, warehouseId = r.WarehouseId, warehouseCode = r.WarehouseCode, warehouseNameAr = r.WarehouseNameAr, warehouseNameEn = r.WarehouseNameEn, baseUnitCode = r.BaseUnitCode, method = r.Method, quantity = r.Quantity, value = r.Value, averageUnitCost = r.AverageUnitCost }), total = p.Total, totalValue = p.TotalValue, asOf = p.AsOf, offset, limit });
     }
 
     /// <summary>RR-1 inventory movement report (Phase 3.8E slice 1): opening, incoming, outgoing and closing quantity and value per item and warehouse for an inclusive date range, with group subtotals and a grand total.</summary>
@@ -76,7 +76,8 @@ public static class StockBalanceEndpoints
         if (Date(q["from"]) is not { } from) return Bad("from", "invalid_date");
         if (Date(q["to"]) is not { } to) return Bad("to", "invalid_date");
         foreach (var name in new[] { "itemId", "groupId", "warehouseId" }) if (!string.IsNullOrEmpty(q[name]) && Id(q[name]) is null) return Bad(name, "invalid_guid");
-        _ = int.TryParse(q["offset"], out var offset); var limit = int.TryParse(q["limit"], out var l) ? l : 50;
+        // the paging parameters are validated even for an export (which ignores them): one contract, no parameter is silently accepted on one branch and refused on the other
+        if (ListParameters.TryParsePage(q["offset"], q["limit"], ListPaging.DefaultLimit, ListPaging.StockReportMaxLimit, out var offset, out var limit) is { } badPage) return ListParameters.Invalid(badPage);
         var filter = new StockMovementFilter(from, to, Id(q["itemId"]), Id(q["groupId"]), Id(q["warehouseId"]), q["search"], q["includeZero"] == "true", [], offset, limit);
         // Export (Phase 3.8E, D-339): format=csv|xlsx|pdf downloads the COMPLETE result of this same query through the shared export engine. It needs company.stockbalance.export IN ADDITION to the view permission, per warehouse,
         // checked here on the server (the screen button is a convenience only); the paging parameters do not apply to an export.
@@ -87,7 +88,7 @@ public static class StockBalanceEndpoints
         return CompanyConfigurationEndpoints.Map(await svc.MovementAsync(actor!.UserId, actor.CompanyId, filter, http.RequestAborted),
             p => new
             {
-                from = p.From, to = p.To, total = p.Total, totals = A(p.Totals),
+                from = p.From, to = p.To, total = p.Total, offset, limit, totals = A(p.Totals),
                 rows = p.Rows.Select(r => new { itemId = r.ItemId, itemCode = r.ItemCode, itemNameAr = r.ItemNameAr, itemNameEn = r.ItemNameEn, groupId = r.GroupId, groupCode = r.GroupCode, warehouseId = r.WarehouseId, warehouseCode = r.WarehouseCode, warehouseNameAr = r.WarehouseNameAr, warehouseNameEn = r.WarehouseNameEn, baseUnitCode = r.BaseUnitCode, amounts = A(r.Amounts) }),
                 groups = p.Groups.Select(x => new { groupId = x.GroupId, code = x.Code, nameAr = x.NameAr, nameEn = x.NameEn, totals = A(x.Totals) }),
             });
@@ -102,9 +103,9 @@ public static class StockBalanceEndpoints
         if (Id(q["warehouseId"]) is not { } wh) return Bad("warehouseId", "required");
         if (!string.IsNullOrEmpty(q["from"]) && Date(q["from"]) is null) return Bad("from", "invalid_date");
         if (!string.IsNullOrEmpty(q["to"]) && Date(q["to"]) is null) return Bad("to", "invalid_date");
-        _ = int.TryParse(q["offset"], out var offset); var limit = int.TryParse(q["limit"], out var l) ? l : 100;
+        if (ListParameters.TryParsePage(q["offset"], q["limit"], 100, ListPaging.StockLedgerMaxLimit, out var offset, out var limit) is { } badPage) return ListParameters.Invalid(badPage);
         return CompanyConfigurationEndpoints.Map(await svc.LedgerAsync(actor!.UserId, actor.CompanyId, item, wh, Date(q["from"]), Date(q["to"]), offset, limit, http.RequestAborted),
-            p => new { itemId = p.ItemId, warehouseId = p.WarehouseId, openingQuantity = p.OpeningQuantity, openingValue = p.OpeningValue, closingQuantity = p.ClosingQuantity, closingValue = p.ClosingValue, total = p.Total,
+            p => new { itemId = p.ItemId, warehouseId = p.WarehouseId, openingQuantity = p.OpeningQuantity, openingValue = p.OpeningValue, closingQuantity = p.ClosingQuantity, closingValue = p.ClosingValue, total = p.Total, offset, limit,
                 rows = p.Rows.Select(r => new { seq = r.Seq, effectiveDate = r.EffectiveDate, kind = r.Kind, direction = r.Direction, quantity = r.Quantity, amount = r.Amount, quantityAfter = r.QuantityAfter, valueAfter = r.ValueAfter, sourceType = r.SourceType, sourceId = r.SourceId, sourceNumber = r.SourceNumber }) });
     }
 
