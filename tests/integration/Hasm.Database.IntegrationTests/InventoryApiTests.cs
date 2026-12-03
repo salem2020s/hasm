@@ -69,7 +69,11 @@ public class InventoryApiTests : InventoryTestBase
             Assert.Equal(2, page.Json.GetProperty(key).GetArrayLength());
             Assert.Equal(route == "units" ? "U2" : "G2", page.Json.GetProperty(key)[0].GetProperty("code").GetString());
             Assert.Equal(1L, (await Send(HttpMethod.Get, $"{Base}/{route}?search={(route == "units" ? "piece" : "g3")}", cookie: cookie)).Json.GetProperty("total").GetInt64());
-            Assert.Equal(3L, (await Send(HttpMethod.Get, $"{Base}/{route}?limit=1000", cookie: cookie)).Json.GetProperty("total").GetInt64());     // clamped, not refused
+            Assert.Equal(3L, (await Send(HttpMethod.Get, $"{Base}/{route}?limit=500", cookie: cookie)).Json.GetProperty("total").GetInt64());     // the server maximum is accepted
+            var over = await Send(HttpMethod.Get, $"{Base}/{route}?limit=1000", cookie: cookie);                                                    // above the maximum: refused, never clamped (D-365)
+            Assert.Equal(HttpStatusCode.BadRequest, over.Status);
+            Assert.Equal("invalid_request", over.Json.GetProperty("error").GetString());
+            Assert.Equal("limit", over.Json.GetProperty("fields")[0].GetProperty("field").GetString());
             foreach (var bad in new[] { "limit=0", "limit=-1", "offset=-1", "limit=abc", $"search={new string('x', 101)}" })
                 Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Get, $"{Base}/{route}?{bad}", cookie: cookie)).Status);
             // the permission is unchanged

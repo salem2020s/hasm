@@ -47,7 +47,7 @@ public static class MinStockEndpoints
         var q = http.Request.Query; error = null; offset = 0; limit = 50;
         item = Id(q["itemId"]); wh = Id(q["warehouseId"]);
         foreach (var name in new[] { "itemId", "warehouseId" }) if (!string.IsNullOrEmpty(q[name]) && Id(q[name]) is null) { error = Bad(name, "invalid_guid"); return false; }   // a mistyped filter is refused, never silently dropped
-        _ = int.TryParse(q["offset"], out offset); limit = int.TryParse(q["limit"], out var l) ? l : 50;
+        if (ListParameters.TryParsePage(q["offset"], q["limit"], ListPaging.DefaultLimit, ListPaging.StockReportMaxLimit, out offset, out limit) is { } badPage) { error = ListParameters.Invalid(badPage); return false; }
         return true;
     }
 
@@ -59,7 +59,7 @@ public static class MinStockEndpoints
         return CompanyConfigurationEndpoints.Map(await svc.LowStockAsync(actor!.UserId, actor.CompanyId, wh, offset, limit, http.RequestAborted),
             p => new
             {
-                total = p.Total,
+                total = p.Total, offset, limit,
                 items = p.Items.Select(r => new
                 {
                     itemId = r.ItemId, itemCode = r.ItemCode, itemNameAr = r.ItemNameAr, itemNameEn = r.ItemNameEn, warehouseId = r.WarehouseId, warehouseCode = r.WarehouseCode, warehouseNameAr = r.WarehouseNameAr, warehouseNameEn = r.WarehouseNameEn,
@@ -73,7 +73,7 @@ public static class MinStockEndpoints
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         if (!TryFilters(http, out var item, out var wh, out var offset, out var limit, out var error)) return error!;
-        return CompanyConfigurationEndpoints.Map(await svc.ListAsync(actor!.UserId, actor.CompanyId, item, wh, offset, limit, http.RequestAborted), p => new { total = p.Total, items = p.Items.Select(Body) });
+        return CompanyConfigurationEndpoints.Map(await svc.ListAsync(actor!.UserId, actor.CompanyId, item, wh, offset, limit, http.RequestAborted), p => new Paged<object>(p.Items.Select(Body).ToList(), p.Total, offset, limit));
     }
 
     private static async Task<IResult> Put(Guid itemId, Guid warehouseId, MinStockBody? body, HttpContext http, AccessService access, MinStockManagementService svc)

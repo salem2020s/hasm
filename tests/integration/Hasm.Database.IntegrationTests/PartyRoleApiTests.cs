@@ -128,7 +128,11 @@ public class PartyRoleApiTests : HttpApiTestBase
         Assert.Equal("A2", Assert.Single(page.Json.GetProperty("items").EnumerateArray()).GetProperty("partyCode").GetString());
         Assert.True(page.Json.GetProperty("can").GetProperty("configure").GetBoolean());
         Assert.Equal(0, (await Send(HttpMethod.Get, $"{Roles}?search=zzz", cookie: cookie)).Json.GetProperty("items").GetArrayLength());
-        Assert.Equal(3L, (await Send(HttpMethod.Get, $"{Roles}?limit=1000", cookie: cookie)).Json.GetProperty("total").GetInt64());      // the page size is clamped, not refused
+        Assert.Equal(3L, (await Send(HttpMethod.Get, $"{Roles}?limit=500", cookie: cookie)).Json.GetProperty("total").GetInt64());     // the server maximum is accepted
+        var over = await Send(HttpMethod.Get, $"{Roles}?limit=1000", cookie: cookie);                                                    // above the maximum: refused, never clamped (D-365)
+        Assert.Equal(HttpStatusCode.BadRequest, over.Status);
+        Assert.Equal("invalid_request", over.Json.GetProperty("error").GetString());
+        Assert.Equal("limit", over.Json.GetProperty("fields")[0].GetProperty("field").GetString());
         // malformed parameters are refused
         foreach (var bad in new[] { "limit=0", "limit=-1", "offset=-1", "limit=abc", "kind=7&limit=5", $"search={new string('x', 101)}" })
             Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Get, $"{Roles}?{bad}", cookie: cookie)).Status);
