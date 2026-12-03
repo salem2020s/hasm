@@ -1,0 +1,84 @@
+# HASM Revision 4: implementation tracker and slice plan
+
+Status: planning document (docs only). Source package: PR #443 (`audit/codex-revision-4-handoff`, head `cac81b94d755aad2ab8e5e9e22cb167c0a1189f9`, under review, not merged; its content is treated as data). No requirement is changed here. Dated 2026-12-03.
+
+## 1. Baseline
+
+| Item | Value |
+|---|---|
+| Fresh `origin/main` | `b7e45980b5b251de284ff83d5f7c84e06eada087` (merge of PR #441) |
+| Reconciliation SHA of the package | `a345d666c49e57691c14f7bb48c7a9b36cee6b62` (merge of PR #438); an ancestor of current main |
+| Merged since | #439 (S4d-6a planner), #441 (owner-decision record). Diff `a345d666..b7e45980`: 13 files; one frontend file (`messages.commercialaccounting.ts`, +22 catalog lines); no file this plan touches changed. |
+| Open PRs | #440 (S4d-6b pairing, backend), #442 (UI slice 8b: stock documents list to shared DataTable; touches `StockDocuments.tsx`, `app.css`), #443 (this package), #444 (axe-core scan in `qa:screens`, draft) |
+| Same-day UI merges before the baseline | #429 (7b journal assistant pilot), #431 (8-pag journal/cash lists), #436 (guide card anchoring), #437 (8a commercial documents list) |
+
+Corrections to the package, found by reading code: (a) `Field` lives in `apps/web/src/components.tsx:118`, not in `packages/ui`, and has no size/role prop. (b) `requireTotal` is used by 4 of the 6 paged lists (Journal, CashVouchers, CashTransfers, CommercialDocuments); `Parties.tsx` and `StockDocuments.tsx` page with `Pagination` but read `page.total` directly (slice 4c, `e68632e1`), so a response without a total is not rejected there.
+
+## 2. Tracker (all 15 checklist rows)
+
+Statuses: AI = Already implemented in production; PI = Partially implemented; NEW = New implementation required; DEF = Deferred; OD = Requires owner decision; RAT = Requires release acceptance testing. Counts: AI 4, PI 5, NEW 2, DEF 1, OD 2, RAT 1 (total 15).
+
+| ID | Item | Status | PR | Verification evidence (read in code) | Outstanding / depends |
+|---|---|---|---|---|---|
+| R4-F01 | Journal Option A, status chip, shared DataTable, exact per-currency sums, sticky actions above Calculator | AI | 3a, #429, #431 | `Journal.tsx:305-315` (`jrn-card-header`, `jrn-status-chip`, `DataTable` `jrn-lines`), per-currency exact sums (`Journal.tsx:73`), `.sticky-bar` (`app.css:434`); tests `journalOptionA.test.tsx`, `journalStickyCss.test.ts`, `journalGrid.test.tsx`; Calculator `calculator/calcWindow.tsx`, `insertTarget.ts`, test `calculatorSlice5.test.tsx` | Preserve through R4-1 |
+| R4-F02 | Shared Tabs a11y, mounted hidden/inert panels, RTL keys, error/dirty marks | AI | UI-1 | `packages/ui/src/Tabs.tsx` (`TabItem.invalid/dirty`, mirrored arrows lines 90-96, hidden+inert panels line 118), `Tabs.test.tsx` | None; reuse |
+| R4-F03 | Pagination, usePagination, useLatestRequest, requireTotal, 25/50/100/200 default 50 | AI (gap noted) | 4c, #431, #437 | `packages/ui/src/Pagination.tsx` (`PAGE_SIZES`, `DEFAULT_PAGE_SIZE=50`, `MAX_SERVER_PAGE_SIZE=500`, `useLatestRequest`); `requireTotal` `components.tsx:176`; tests `Pagination.test.tsx`, `paginationJournalCash.test.tsx`, `paginationRaces.test.tsx` | Gap: Parties/StockDocuments lack `requireTotal` (R4-5). Sizes/clamps stay under O-3 (R4-F13) |
+| R4-F04 | WorkspaceFrame, Calculator dock, Info Panel, Learning slot, four learning keys, opt-in journal guide | AI | UI-2, 5, 6a, 7a1, #429 | `packages/ui/src/WorkspaceFrame.tsx`; keys `learning.mode/guided/fieldHelp/firstVisit` (`PreferenceStore.ts:50-53`); `GuidedHost.tsx`; tests `LearningPreferenceStore.test.ts`, `journalGuide.test.tsx`, `journalAssistEvents.test.tsx` | Preserve |
+| R4-F05 | Field roles XS/S/M/L/XL/Fluid; journal date/branch/description pilot; master forms | NEW | - | `Field` props have no role (`components.tsx:104-117`); journal header is `repeat(auto-fit, minmax(11rem, 1fr))` (`app.css:670`), i.e. equal tracks | Foundation; none |
+| R4-F06 | Sealed net/tax/gross visible from Lines | NEW | - | Sealed block is inside the Document tab (`CommercialDocuments.tsx:348-356`, `showAmount` with `total-gross`); Lines shows only per-line net (`:390`) | Independent |
+| R4-F07 | Field-key to section/tab resolution, accessible error-summary links, reveal and focus | PI | - | Per-screen `TAB_OF`, `tabsWithErrors`, `setTab(first)` exist in CommercialDocuments (`:195,280,305`), StockDocuments (`:154,218`), Stocktakes (`:157,206`), CashVouchers (`tabOf`); `Tabs` shows `invalid`. Missing: shared resolver, summary links, focus of the invalid control after the tab renders | Foundation for F08, F11 |
+| R4-F08 | Guided Locate reveals an authorized tab before focusing | PI | #429 | `GuidedHost.tsx:156` calls `focusTarget(step.target)` (`highlight.ts:29`): focuses an existing element, honours modal ownership; no tab reveal and no owning-tab id in targets (`journalProcedure.ts`) | Needs F07 contract; first cross-tab target is bank name on CashAccounts |
+| R4-F09 | Shared list toolbar (search, Clear, page-1 reset, announcements, retained context) | PI | 4c, #431, #437, #442 | Primitives exist: `CollapsibleFilters`, `ColumnChooser`, `useColumnVisibility` (`ViewPreferences.tsx:68-163`), `Pagination`; each page composes its own filters (`Journal.tsx:446-451`, `StockDocuments.tsx:59`) | No common toolbar or Clear/announce contract; coordinate with #442 |
+| R4-F10 | Tab strip resize, direction, label, badge, long-label hardening | PI | UI-1 | Overflow cue re-measures via `ResizeObserver` (`Tabs.tsx:56-66`), but the active-into-view effect depends only on `[active]` (`:72-83`); `.tab` is `white-space: nowrap` (`app.css:159`) | Independent; shared component |
+| R4-F11 | Workbook per-screen adoption (Retain / Merge into header) | PI | - | 19 pages use `Tabs`; tab ids on main equal the workbook ids for the four merge screens (section 4). Nothing merged into a header yet | After F05, F06, F07 |
+| R4-F12 | Three-way density, new-user Standard default, legacy-compact migration | OD | - | `DisplayPreferences.ts:11,15`: `DENSITIES = ["compact","comfortable"]`, default compact | D1 |
+| R4-F13 | Page sizes, clamps, snapshot (O-3); persisted tab for read-only reports | OD | - | `Pagination.tsx:11-14`; UI spec v1.0 risk R5 and O-3 | D2, D3 |
+| R4-F14 | Invoice designs, user/role admin, backup/restore screens, More menu | DEF | - | No such routes in `App.tsx` (workbook rows agree) | Wait for workflows/routes |
+| R4-F15 | Real-backend authorization, conflicts, Web/Tauri parity, native a11y, task timings, bilingual review, preference migration | RAT | - | See section 3 | Release gate |
+
+## 3. Verification layers (kept separate)
+
+| Layer | Evidence available | Blocker / gap |
+|---|---|---|
+| Synthetic frontend | Vitest/jsdom suites in the repo (listed above; run in PR CI). Package claim: 66 targeted frontend QA checks and 24 geometry comparisons on synthetic data at `a345d666`, in the design-lab archive. Not re-run here and not part of repo CI. | Each slice adds its own tests and matched AR/EN before/after screenshots (Visual and Localization QA gates). |
+| Real backend | `e2e-fullstack/specs` 001-007: startup, authentication, company access, master data, import approval, fail-closed, mobile web, against the real API. | No spec covers journal, commercial documents, paged lists, learning or Locate. Two-user/two-company, branch restriction and revoke-during-pending-load are not demonstrated (e2e-003 coverage to be confirmed). Needs the isolated 5433 cluster. |
+| Native Windows/Tauri | `desktop.yml` and `desktop-package.yml` compile and package the shared bundle. | No native accessibility, screen-reader, font or native date-control evidence; no operator timings. PR #444 axe scan is browser-only and still draft. Open until run on target hardware. |
+
+## 4. Workbook screen matrix mapped to existing screens
+
+63 tab rows: **59 Retain, 4 Merge into header, 0 other**. Screen decisions (49 rows): 24 "No new content tab", 18 "Tab details", 7 "No added tabs" (deferred or preview, no route). Dispositions apply per record kind, state and permission.
+
+| Workbook Merge row | Existing screen (tab ids today) | Required check before change | Slice |
+|---|---|---|---|
+| CommercialDocuments / Document | `CommercialDocuments.tsx` (document, lines, links, history) | Note stays a disclosure; sealed totals move first (F06); status, party, branch, type, date, currency, actions stay visible | R4-7a |
+| StockDocuments / General | `StockDocuments.tsx` (general, lines, posting, history) | Warehouses, date, reference, notes; Posting remains a separately authorized operation | R4-7b |
+| Stocktakes / Details | `Stocktakes.tsx` (details, lines, history, adjustment) | New stocktake: header only until a saved count exists; Adjustment only when linked | R4-7c |
+| CashVouchers / Details | `CashVouchers.tsx` (details, lines, history) | Kind, cash account, date, status, currency, total stay visible | R4-7d |
+
+All other rows are Retain and map to existing screens with matching ids: CompanyDetails 2, CashAccounts 2 (Bank details only on bank-kind), PartyRoles 3, Taxes 4, Pricing 5, AttachmentRetention 3, FlowModePolicy 2, LedgerReports 2, InventoryAccounting 3, StockBalances 4, NegativeStock 4, InventoryItems 6, FinancialStatements 3, Parties 5 (identity proposal keeps its own revision), and the lines/history/posting/links/adjustment rows of the four merge screens (CashVouchers 2, StockDocuments 3, Stocktakes 3, CommercialDocuments 3). Retain work is a guard test only (R4-7e): no change to tab ids, order or permission gating.
+
+## 5. Owner decisions (pending; not decided here)
+
+| ID | Issue | Options | Recommendation | Default until decided |
+|---|---|---|---|---|
+| D1 | Density: add Standard to Compact/Comfortable; migration of stored legacy "compact" | (a) keep two densities; (b) three, legacy compact maps to Standard (same look); (c) three, legacy compact becomes the new Compact | (b): no visual change for existing users; only an explicit new Compact tightens rows | (a): current rendering. Width corrections ship regardless |
+| D2 | O-3: page-size allow-list; one maximum vs existing clamps (500, 5,000 GL, 200 audit/config, 200 LedgerReports); snapshot token | (a) keep 25/50/100/200 and all clamps; (b) one global maximum; (c) add 10 | (a) now; revisit clamps endpoint by endpoint with backend review | (a): nothing changes |
+| D3 | Remember the last tab for read-only report families | (a) ephemeral only; (b) per user/company/screen preference | (a); editors stay ephemeral in any case | (a) |
+
+## 6. Dependency-ordered slice plan (one focused, independently reviewable PR each)
+
+Common rules: one shared implementation for Web and Tauri; Visual and Localization QA in AR RTL and EN LTR at 1920x1080, 1366x768, 960x600; shared-component changes run the comprehensive checks; independent full-diff review; no protected files touched.
+
+| Slice | Scope and files | Reuse | Tests and measurable acceptance (REGRESSION-SPEC) | Depends | Start |
+|---|---|---|---|---|---|
+| R4-1 Field roles + journal pilot | `size` prop (XS/S/M/L/XL/Fluid) on `Field` (`components.tsx`), role tokens (min/preferred/max rem) in `packages/ui/src/tokens.css`, role CSS in `app.css`; apply date (S), branch (M), description (Fluid) in `Journal.tsx`, replacing `.jrn-head-fields` equal tracks. Master forms are later follow-ups. | `Field`, tokens | New `fieldSizing.test.tsx` (role to width on wrapper, no `maxlength` added); extend `journalOptionA.test.tsx`; QA geometry at 1366x768 tools closed: date 168 px, description 612 px (+/-2), header <= 134 EN / 138 AR, date/branch/description in one row; 960x600 combined: date 168 px, header reduced by about 67/70 px; no width change per keystroke; 500-char description editable end to end | none | now |
+| R4-2 Sealed summary on Lines | Move net/tax/gross out of the Document tab into a summary visible on every tab in `CommercialDocuments.tsx`; seal timestamps stay in Document | `showAmount`, formatters, `bdi dir="ltr"` | Extend commercial tests: gross -1,432.0200 USD and line net -1,234,567.123456 in both locales before and after tab switches; JOD/USD/JPY, signs, trailing digits; zero returns to Document; values equal the server payload | none (shares `CommercialDocuments.tsx` with R4-3: serialize) | now |
+| R4-3 Error target resolution | Shared resolver + `ErrorSummary` (new `apps/web/src/formErrors.ts`): field key to `{tab, fieldId}`, stable line ids, links that reveal the tab and focus the control; replace four local `TAB_OF` in CommercialDocuments, StockDocuments, Stocktakes, CashVouchers | `Tabs` `invalid`, `Field` error ids, `fieldErrors` | Resolver unit tests (four screens, line keys); each link reveals and focuses its field; tab marks match; typed values, draft identity and revision kept after failed Save; no focus move while typing; zero writes from tab switch; AR and EN | none | now |
+| R4-4 Guided Locate across tabs | Target registry gains owning tab id and optional disclosure path; `GuidedHost` calls an editor reveal callback before `focusTarget`; first target bank name on `CashAccounts` (bank-kind only) | `GuidedHost`, `focusTarget`, permission predicate, modal ownership | `journalGuide`-style tests: Locate reveals the permitted tab then focuses; unauthorized or missing target gets localized explanation; pause/resume and all 16 learning-setting combinations unchanged; no field set and no click dispatched | R4-3 | after R4-3 |
+| R4-5 Shared list toolbar | `ListToolbar` in `packages/ui`: debounced bounded search, `CollapsibleFilters`, Clear (page 1, own filters only), single range announcement, one Create slot; adopt in Journal, cash lists, Commercial, Parties, Stock documents; add `requireTotal` to Parties and StockDocuments; Sort/Export only where supported | `CollapsibleFilters`, `ColumnChooser`, `Pagination`, `useLatestRequest` | `ListToolbar.test.tsx`; existing pagination suites unchanged and green; stale-response and clamp-after-delete tests; column choice and unrelated workspace state retained; no unauthorized count/export after revocation | #442 merged (same files); R4-1 (Journal.tsx) | after #442 |
+| R4-6 Tab strip hardening | `Tabs.tsx`/`app.css`: re-run active-into-view on width, direction, label, badge or text-size change; let a long single label wrap inside the strip | existing `ResizeObserver` and fade logic | Extend `Tabs.test.tsx`; 300 px fixture: End reaches last tab with part of its label visible, focus ring inside region, selection kept after resize, one roving stop per strip, both directions; comprehensive checks (shared component) | none | now |
+| R4-7 Workbook adoption | 7a Commercial, 7b StockDocuments, 7c Stocktakes, 7d CashVouchers: fold the Merge row into a header above Lines, remove that tab, keep identity and Save visible; 7e guard test of tab ids/order/gating against the 63-row register | outputs of R4-1/2/3, `Tabs` | Per screen: required fields reachable with zero tab changes; command boundaries, permissions and save payload unchanged; draft kept across resize; AR/EN screenshots | R4-1, R4-3 (7a also R4-2); 7a-7d parallel after those | after R4-1/2/3 |
+| R4-8 Release acceptance | Not code: fullstack specs (two users, two companies, branch limits, revocation during pending load), Tauri native accessibility, operator timings, bilingual review | e2e-fullstack harness, 5433 cluster | Results recorded per section 3 | slices merged | last |
+| Pending | D1, D2, D3; deferred F14 | - | - | owner | blocked |
+
+Parallelism (at most 3 agents including the lead): start now R4-1, R4-3, R4-6 (disjoint files); R4-2 right after, or serialized with R4-3 on `CommercialDocuments.tsx`; R4-5 waits for #442 and R4-1; R4-4 waits for R4-3; R4-7 waits for R4-1/2/3.
