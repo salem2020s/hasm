@@ -20,8 +20,44 @@ export function readCalcWindow(raw: unknown): CalcWindowPref {
 
 export const FLOAT_STEP = 12;
 export const DEFAULT_POS: CalcPos = { end: 12, top: 12 };
-/** The editor keeps at least this much width when room is reserved beside it for a floating window at its default place (the adaptive layout's minimum editor width, slice 2). */
-const MIN_EDITOR = 560;
+/**
+ * The editor keeps at least this much width when room is reserved beside it for a floating window at its default place. The adaptive layout's minimum (560px, slice 2) keeps a form usable but not the
+ * widest grid (the journal lines table needs about a thousand pixels to show every column without scrolling), so the default floating place is offered only when the editor keeps this much.
+ */
+export const FLOAT_MIN_EDITOR = 980;
+/** Width of the floating window (18rem at the default text size) plus the gap on both sides. */
+export const FLOAT_RESERVE = 288 + 24;
+
+/** The editor column's width with no floating reserve applied (the reserve is added back when it is currently applied), or null while unmeasured (no layout engine). */
+export function readEditorWidth(): number | null {
+  const root = document.documentElement;
+  const applied = parseFloat(root.style.getPropertyValue("--calc-float-reserve")) || 0;
+  const w = document.querySelector(".workspace-main")?.getBoundingClientRect().width || document.querySelector(".app-main")?.getBoundingClientRect().width || 0;
+  return w > 0 ? w + applied : null;
+}
+/** True when a floating window at its default place would leave the editor at least FLOAT_MIN_EDITOR (unmeasured counts as room). */
+export function hasFloatRoom(): boolean {
+  const w = readEditorWidth();
+  return w === null || w - FLOAT_RESERVE >= FLOAT_MIN_EDITOR;
+}
+/** Live version of `hasFloatRoom`, re-read on resize and when regions appear or disappear. */
+export function useFloatRoom(): boolean {
+  const [room, setRoom] = useState(true);
+  useEffect(() => {
+    const read = () => setRoom(hasFloatRoom());
+    read();
+    let raf = 0;
+    const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; read(); }); };
+    window.addEventListener("resize", later);
+    const main = document.querySelector(".app-main");
+    const ro = typeof ResizeObserver !== "undefined" && main ? new ResizeObserver(later) : null;
+    if (ro && main) ro.observe(main);
+    const mo = typeof MutationObserver !== "undefined" && main ? new MutationObserver(later) : null;
+    if (mo && main) mo.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    return () => { window.removeEventListener("resize", later); ro?.disconnect(); mo?.disconnect(); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+  return room;
+}
 
 export interface Bounds { left: number; right: number; top: number; bottom: number }
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
@@ -133,9 +169,8 @@ export function FloatingCalculator({ title, pos, onMove, onDock, onClose, focusR
     const root = document.documentElement;
     if (pos !== null || !bounds) { root.style.removeProperty("--calc-float-reserve"); return; }
     const reserve = size.w + 2 * DEFAULT_POS.end;
-    const editor = document.querySelector(".workspace-main")?.getBoundingClientRect().width || 0;
-    const base = editor > 0 ? editor : bounds.right - bounds.left;   // measured with the reserve released (the cleanup below ran first)
-    if (base - reserve >= MIN_EDITOR) root.style.setProperty("--calc-float-reserve", `${reserve}px`); else root.style.removeProperty("--calc-float-reserve");
+    const editor = readEditorWidth();   // measured with the reserve released (the cleanup below ran first)
+    if (editor === null || editor - reserve >= FLOAT_MIN_EDITOR) root.style.setProperty("--calc-float-reserve", `${reserve}px`); else root.style.removeProperty("--calc-float-reserve");
     return () => { root.style.removeProperty("--calc-float-reserve"); };
   }, [pos, bounds, size.w]);
 

@@ -407,3 +407,61 @@ describe.each([["en", E], ["ar", A]] as const)("explicit insertion into the jour
     expect(screen.getByTestId("calc-message")).toHaveTextContent(T("calc.refused.read_only"));
   });
 });
+
+describe("safe default placement: no room beside the editor means docked, never over the form", () => {
+  let editorWidth = 1800;
+  const original = HTMLElement.prototype.getBoundingClientRect;
+  beforeEach(() => {
+    editorWidth = 1800;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      return this.classList.contains("app-main") ? ({ width: editorWidth, height: 800, top: 0, left: 0, right: editorWidth, bottom: 800, x: 0, y: 0, toJSON: () => ({}) } as DOMRect) : original.call(this);
+    };
+  });
+  const restore = () => { HTMLElement.prototype.getBoundingClientRect = original; };
+  const resizeTo = async (w: number) => { editorWidth = w; fireEvent(window, new Event("resize")); await new Promise((r) => setTimeout(r, 60)); };
+
+  it.each([["en", E], ["ar", A]] as const)("%s: with too little room Float is unavailable, says why and keeps the calculator docked", async (loc, T) => {
+    try {
+      editorWidth = 1100;                                                       // 1100 - 312 < 980
+      await openCalc(loc);
+      const btn = screen.getByTestId("calc-mode");
+      expect(btn).toHaveAttribute("aria-disabled", "true");
+      await userEvent.click(btn);
+      expect(screen.getByTestId("calc-message")).toHaveTextContent(T("calc.float_no_room"));
+      expect(screen.queryByTestId("calc-float")).toBeNull();
+      expect(screen.getByTestId("workspace-bottom")).toBeInTheDocument();
+      expect(prefs.get(PREFERENCE_KEYS.calculator)).toBeUndefined();
+    } finally { restore(); }
+  });
+
+  it("with room it floats; when the room disappears it docks (state kept) and floats again when it returns", async () => {
+    try {
+      await openCalc("en");
+      display().focus();
+      await userEvent.keyboard("12.5+");
+      await userEvent.click(screen.getByTestId("calc-mode"));
+      expect(await screen.findByTestId("calc-float")).toBeInTheDocument();
+      expect(screen.queryByTestId("workspace-bottom")).toBeNull();
+      await resizeTo(1000);
+      await waitFor(() => expect(screen.queryByTestId("calc-float")).toBeNull());
+      expect(screen.getByTestId("workspace-bottom")).toBeInTheDocument();
+      expect(screen.getByTestId("calc-trace")).toHaveTextContent("12.5 +");
+      await resizeTo(1800);
+      expect(await screen.findByTestId("calc-float")).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByTestId("workspace-bottom")).toBeNull());
+      expect(screen.getByTestId("calc-trace")).toHaveTextContent("12.5 +");
+    } finally { restore(); }
+  });
+
+  it("a position the user chose is respected even without room (clamped, never negative)", async () => {
+    try {
+      await openCalc("en");
+      await userEvent.click(screen.getByTestId("calc-mode"));
+      screen.getByTestId("calc-grip").focus();
+      await userEvent.keyboard("{ArrowLeft}");
+      await resizeTo(1000);
+      expect(screen.getByTestId("calc-float")).toBeInTheDocument();
+      expect(Number(screen.getByTestId("calc-float").getAttribute("data-end"))).toBeGreaterThanOrEqual(0);
+    } finally { restore(); }
+  });
+});

@@ -48,34 +48,47 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await expect(calc.locator(".calc-pad")).toHaveCSS("direction", "ltr");
       await shot("calculator-journal", "docked", { evidence: [calc] });
 
-      // Floating at its default place: it must cover no input, no total and no action of the form.
-      await page.getByTestId("calc-mode").click();
+      // Safe placement. With free room beside the editor (>= 980px after the window's width) Float opens the window beside the form; without it Float is unavailable and the calculator stays docked.
+      // Either way nothing may be covered by default: asserted with bounding boxes against every field, total and button of the form, and the lines grid must not scroll sideways.
+      const floatBtn = page.getByTestId("calc-mode");
+      const canFloat = (await floatBtn.getAttribute("aria-disabled")) !== "true";
+      expect(canFloat, "Float is offered exactly when the editor keeps its room (1920 yes; 1366 and 960 no)").toBe(vp.width >= 1920);
       const win = page.getByTestId("calc-float");
-      await expect(win).toBeVisible();
+      if (canFloat) { await floatBtn.click(); await expect(win).toBeVisible(); }
+      else { await floatBtn.click({ force: true }); await expect(page.getByTestId("calc-message")).toHaveText(t("calc.float_no_room")); await expect(win).toHaveCount(0); await shot("calculator-journal", "float-unavailable-docked", { evidence: [calc] }); }
       await page.getByTestId("calc-display").focus();
       await page.keyboard.type("12.5+7.5");
       await page.keyboard.press("Enter");
       await expect(page.getByTestId("calc-display")).toHaveValue("20");
       await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
-      const overlap = await page.evaluate(() => {
-        const w = document.querySelector("[data-testid=calc-float]")!.getBoundingClientRect();
+      const geometry = await page.evaluate(() => {
+        const calcEl = document.querySelector("[data-testid=calc-float]") ?? document.querySelector("[data-testid=workspace-bottom]")!;
+        const w = calcEl.getBoundingClientRect();
+        const floating = calcEl.getAttribute("data-testid") === "calc-float";
         const hit = (r: DOMRect) => r.width > 0 && r.height > 0 && r.left < w.right && r.right > w.left && r.top < w.bottom && r.bottom > w.top;
-        const targets = Array.from(document.querySelectorAll<HTMLElement>("#content input:not([type=hidden]), #content select, #content textarea, #content button, #content tfoot, #content [data-testid=jrn-totals]"));
-        return targets.filter((el) => !el.closest("[data-calc-root]") && hit(el.getBoundingClientRect())).map((el) => el.getAttribute("aria-label") ?? el.getAttribute("data-testid") ?? el.tagName);
+        const targets = Array.from(document.querySelectorAll<HTMLElement>("#content input:not([type=hidden]), #content select, #content textarea, #content button, #content tfoot th, #content tfoot td, #content [data-testid=jrn-totals]"));
+        const wraps = Array.from(document.querySelectorAll<HTMLElement>("#content .table-wrap"));
+        return {
+          floating,
+          overlap: floating ? targets.filter((el) => !el.closest("[data-calc-root]") && hit(el.getBoundingClientRect())).map((el) => el.getAttribute("aria-label") ?? el.getAttribute("data-testid") ?? el.tagName) : [],
+          sideways: wraps.filter((el) => el.scrollWidth > el.clientWidth + 1).length,
+          saveChecked: targets.length,
+        };
       });
-      await shot("calculator-journal", "floating", { evidence: [win] });
-      test.info().annotations.push({ type: "default-overlap", description: overlap.join(",") || "none" });
-      if (vp.width >= 1366) expect(overlap, "the floating calculator at its default place must cover no field, total or action").toEqual([]);
+      expect(geometry.saveChecked).toBeGreaterThan(5);
+      expect(geometry.floating).toBe(canFloat);
+      expect(geometry.overlap, "the calculator at its default place must cover no field, total or action").toEqual([]);
+      if (canFloat) expect(geometry.sideways, "the journal lines grid must stay fully visible beside the floating calculator").toBe(0);
+      await shot("calculator-journal", canFloat ? "floating" : "docked-result", { evidence: [canFloat ? win : calc] });
 
-      // Moved with the keyboard, then an explicit insertion into the focused debit field.
-      await page.getByTestId("calc-grip").focus();
-      for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowDown");
+      // Explicit insertion into the focused debit field (moved with the keyboard first when floating).
+      if (canFloat) { await page.getByTestId("calc-grip").focus(); for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowDown"); }
       await debit.focus();
       await page.getByTestId("calc-display").focus();
       await expect(page.getByTestId("calc-insert")).toBeEnabled();
       await page.getByTestId("calc-insert").click();
       await expect(debit).toHaveValue("20");
-      await shot("calculator-journal", "floating-moved-inserted", { evidence: [win, debit] });
+      await shot("calculator-journal", canFloat ? "floating-moved-inserted" : "docked-inserted", { evidence: [debit] });
     });
   });
 }

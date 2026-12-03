@@ -45,6 +45,8 @@ interface PanelProps {
   /** Where the panel lives. The Float button is shown only when docked (the floating window has its own title bar with Dock). */
   mode: CalcMode;
   onToggleMode?: () => void;
+  /** No free room beside the editor for the default floating place: Float is unavailable (aria-disabled) and says why, the calculator stays docked. */
+  floatBlocked?: boolean;
   /** When set, the Float button takes focus once (after a mode switch moved the panel). */
   focusRef?: MutableRefObject<boolean>;
   /** The opted-in numeric field the user last focused (tracked above the panel, so it is known when the panel opens), or null. */
@@ -56,7 +58,7 @@ interface PanelProps {
  * exact decimal arithmetic (BigInt, no floating point), keyboard / Numpad and keypad operable, copy, history and an EXPLICIT "Insert into field" for opted-in numeric fields (insertTarget.ts). It reads no
  * application data and never creates, posts or changes anything by itself; it makes no API call.
  */
-export function CalculatorPanel({ state, dispatch, mode, onToggleMode, focusRef, target }: PanelProps) {
+export function CalculatorPanel({ state, dispatch, mode, onToggleMode, floatBlocked, focusRef, target }: PanelProps) {
   const { t } = useI18n();
   const { format } = useDisplayFormat();
   const [note, setNote] = useState<Note>(null);
@@ -151,7 +153,7 @@ export function CalculatorPanel({ state, dispatch, mode, onToggleMode, focusRef,
       <div className="calc-body">
         <div className="calc-main">
           <div className="calc-top">
-            {mode === "docked" && onToggleMode && <button type="button" ref={modeRef} className="calc-bar-btn" data-testid="calc-mode" onClick={onToggleMode}>{t("calc.float")}</button>}
+            {mode === "docked" && onToggleMode && <button type="button" ref={modeRef} className="calc-bar-btn" data-testid="calc-mode" aria-disabled={floatBlocked || undefined} title={floatBlocked ? t("calc.float_no_room") : undefined} onClick={floatBlocked ? () => flash({ key: "calc.float_no_room" }) : onToggleMode}>{t("calc.float")}</button>}
             <div className="calc-trace" data-testid="calc-trace" dir="ltr" aria-hidden={pending ? undefined : true}>{pending || " "}</div>
           </div>
           <input

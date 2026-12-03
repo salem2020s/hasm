@@ -1,7 +1,7 @@
 import { Tabs, PREFERENCE_KEYS, useI18n, usePreferenceStore, usePreferenceVersion, useWorkspace, useWorkspaceRegion, type TabItem, type ViewMenuItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CalculatorPanel, useCalculatorState } from "../calculator/Calculator";
-import { FloatingCalculator, useCalcWindow, useNarrowViewport } from "../calculator/calcWindow";
+import { FloatingCalculator, useCalcWindow, useFloatRoom, useNarrowViewport } from "../calculator/calcWindow";
 import { useInsertTarget } from "../calculator/insertTarget";
 import { WidgetsPanel, useAvailableWidgets } from "./WidgetsPanel";
 
@@ -31,7 +31,11 @@ export function useBottomPanels(): [ViewMenuItem, ViewMenuItem | null, ReactNode
   const target = useInsertTarget();
   const win = useCalcWindow();
   const narrow = useNarrowViewport();
-  const floatingMode = win.mode === "floating" && !narrow;   // the phone keeps the docked drawer
+  const room = useFloatRoom();
+  const prefFloating = win.mode === "floating" && !narrow;   // the phone keeps the docked drawer
+  // Safe placement: at its DEFAULT place a floating window needs free room beside the editor. Without it (and with no position the user chose) the calculator is shown docked instead of over the form.
+  const floatBlocked = win.pos === null && !room;
+  const floatingMode = prefFloating && !floatBlocked;
   const focusModeBtn = useRef(false);
   const hasWidgets = useAvailableWidgets().length > 0;
   const read = useCallback((): Panels => { try { return readPanels(store?.get(PREFERENCE_KEYS.workspaceBottom)); } catch { return readPanels(undefined); } }, [store]);
@@ -60,11 +64,17 @@ export function useBottomPanels(): [ViewMenuItem, ViewMenuItem | null, ReactNode
     setTab("calculator");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- win methods are stable
   }, [floatingMode, widgetsOn, visible, ws, save, win.setMode]);
+  // Keep the bottom region consistent with where the calculator is: a floating one leaves an empty region hidden; a floating preference that falls back to docked (no room) shows the region again.
+  useEffect(() => {
+    if (!panels.calculator || ws.focusMode) return;
+    if (floatingMode && visible && !widgetsOn) ws.hide("bottom");
+    else if (prefFloating && !floatingMode && !visible) ws.show("bottom");
+  }, [panels.calculator, ws, floatingMode, prefFloating, visible, widgetsOn]);
   const closeFloating = useCallback(() => save({ calculator: false, widgets: widgetsOn }), [save, widgetsOn]);
 
   const calcContent = useMemo(
-    () => <CalculatorPanel state={calcState} dispatch={calcDispatch} mode="docked" onToggleMode={narrow ? undefined : switchMode} focusRef={focusModeBtn} target={target} />,
-    [calcState, calcDispatch, narrow, switchMode, target],
+    () => <CalculatorPanel state={calcState} dispatch={calcDispatch} mode="docked" onToggleMode={narrow ? undefined : switchMode} floatBlocked={floatBlocked} focusRef={focusModeBtn} target={target} />,
+    [calcState, calcDispatch, narrow, switchMode, floatBlocked, target],
   );
 
   const tabs = useMemo<TabItem[]>(() => [

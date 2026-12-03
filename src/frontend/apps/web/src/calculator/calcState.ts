@@ -1,4 +1,4 @@
-import { DecimalError, MAX_ENTRY_DIGITS, add, div, mul, neg, parseDec, sub, toDisplayText, toText, type CalcError, type Dec } from "./decimal";
+import { DecimalError, MAX_ENTRY_DIGITS, MAX_SCALE, add, div, mul, neg, parseDec, sub, toDisplayText, toText, type CalcError, type Dec } from "./decimal";
 
 export type Op = "+" | "-" | "*" | "/";
 export const DEFAULT_PRECISION = 4;
@@ -84,13 +84,14 @@ export function calcReducer(s: CalcState, a: CalcAction): CalcState {
       return { ...base, acc: s.fresh && s.op === null ? null : base.acc, trace: s.fresh && s.op === null ? "" : base.trace, last: s.fresh && s.op === null ? null : base.last, entry: text };
     }
     case "percent": {
-      // The shown value divided by 100 (exact: the decimal point moves two places, nothing is rounded), placed back as the number being typed. Refused (overflow) when it cannot be typed.
+      // The shown value divided by 100 (exact: the decimal point moves two places, nothing is rounded), placed back as the number being typed (package semantics: with an operator pending and nothing typed
+      // yet, the running value is the one percented, so "200 x %" makes the operand 2 and "=" gives 400). A very small result keeps every digit (leading zeros do not count against the typing limit);
+      // it is refused only when it cannot be held exactly (more than MAX_SCALE fraction digits).
       if (s.error) return s;
-      const src = s.entry !== "" ? entryValue(s.entry) : s.acc !== null && s.op === null ? s.acc : null;
+      const src = s.entry !== "" ? entryValue(s.entry) : s.acc;
       if (src === null) return s;
-      let text: string;
-      text = toText(parseDec(toText({ n: src.n, s: src.s + 2 })));   // exact: dividing by 100 only moves the decimal point (re-parsed to drop trailing zeros)
-      if (digitCount(text) > MAX_ENTRY_DIGITS) return { ...s, error: "overflow", entry: "", acc: null, op: null, fresh: true, trace: "", last: null };
+      if (src.s + 2 > MAX_SCALE) return { ...s, error: "overflow", entry: "", acc: null, op: null, fresh: true, trace: "", last: null };
+      const text = toText(parseDec(toText({ n: src.n, s: src.s + 2 })));   // exact; re-parsed to drop trailing zeros
       const newNumber = s.entry === "" && s.op === null;
       return { ...base, entry: text, acc: newNumber ? null : base.acc, trace: newNumber ? "" : base.trace, last: newNumber ? null : base.last, fresh: false };
     }
@@ -117,7 +118,7 @@ export function calcReducer(s: CalcState, a: CalcAction): CalcState {
         if (s.op === null && s.fresh && s.acc !== null && s.last) {
           let acc: Dec;
           try { acc = OPS[s.last.op](s.acc, s.last.operand); } catch (e) { if (e instanceof DecimalError) return fail(e.code); throw e; }
-          const expr = `${toDisplayText(s.acc, s.precision)} ${OP_SIGN[s.last.op]} ${toText(s.last.operand)}`;
+          const expr = `${toText(s.acc)} ${OP_SIGN[s.last.op]} ${toText(s.last.operand)}`;
           return { ...s, acc, history: record(s, expr, acc) };
         }
         return s;
@@ -128,13 +129,14 @@ export function calcReducer(s: CalcState, a: CalcAction): CalcState {
       return {
         ...s, acc: r.acc, op: null, entry: "", fresh: true, trace: "",
         last: pending ? { op: s.op!, operand: v } : null,
-        history: pending ? record(s, `${toDisplayText(s.acc!, s.precision)} ${OP_SIGN[s.op!]} ${toText(v)}`, r.acc) : s.history,
+        history: pending ? record(s, `${toText(s.acc!)} ${OP_SIGN[s.op!]} ${toText(v)}`, r.acc) : s.history,
       };
     }
   }
 }
 
-const record = (s: CalcState, expr: string, result: Dec): HistoryRow[] => [{ expr, result: toDisplayText(result, s.precision) }, ...s.history].slice(0, HISTORY_MAX);
+/** History keeps the EXACT operands and result (the display precision only affects the main figure); its Copy copies the exact result. */
+const record = (s: CalcState, expr: string, result: Dec): HistoryRow[] => [{ expr, result: toText(result) }, ...s.history].slice(0, HISTORY_MAX);
 
 /** Canonical text shown as the current figure: the typed entry, else the running value rounded to the display precision, else "0". */
 export function currentText(s: CalcState): string {
