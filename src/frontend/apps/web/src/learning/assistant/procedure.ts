@@ -22,7 +22,7 @@ export interface ProcedureDef { readonly id: string; readonly pageId: string; re
 
 export type StepOutcome = "pending" | "verified" | "skipped";
 export type Phase = "active" | "paused" | "completed" | "completedWithSkips" | "dismissed" | "ended";
-export type EndReason = "status_not_applicable" | "revision_conflict" | "document_closed" | "assistance_disabled" | "scope_changed";
+export type EndReason = "target_missing" | "status_not_applicable" | "revision_conflict" | "document_closed" | "assistance_disabled" | "scope_changed";
 /** Why a paused procedure cannot continue yet (resume revalidated and found the target missing). */
 export type Blocked = "target_missing";
 
@@ -66,7 +66,7 @@ const fresh = (procedure: ProcedureDef): StepOutcome[] => procedure.steps.map(()
 
 /** Starts a procedure for a document. Returns undefined when it has no step or the first step does not apply in this status (nothing to guide). */
 export function start(procedure: ProcedureDef, doc: DocumentRef, snap: Snapshot): State | undefined {
-  if (procedure.steps.length === 0 || !applies(procedure.steps[0], snap.status)) return undefined;
+  if (procedure.steps.length === 0 || !applies(procedure.steps[0], snap.status) || !snap.targetPresent) return undefined;
   return { phase: "active", procedure, doc: { companyId: doc.companyId, documentId: doc.documentId }, status: snap.status, revision: snap.revision, cursor: 0,
     outcomes: fresh(procedure), seen: [], rejection: undefined, blocked: undefined, endReason: undefined };
 }
@@ -134,6 +134,8 @@ export function reduce(s: State, a: Action): State {
       if (s.phase === "dismissed") return s;
       if (a.snapshot.closed) return { ...s, phase: "ended", endReason: "document_closed", rejection: undefined, blocked: undefined };
       if (!applies(s.procedure.steps[0], a.snapshot.status)) return { ...s, phase: "ended", endReason: "status_not_applicable", status: a.snapshot.status };
+      // The first target must be on the screen: otherwise the procedure ends (it never restarts pointing at nothing).
+      if (!a.snapshot.targetPresent) return { ...s, phase: "ended", endReason: "target_missing", status: a.snapshot.status, rejection: undefined, blocked: undefined };
       return { ...s, phase: "active", status: a.snapshot.status, revision: a.snapshot.revision, cursor: 0, outcomes: fresh(s.procedure), seen: [], rejection: undefined, blocked: undefined, endReason: undefined };
     }
     // A finished outcome (completed, completedWithSkips, ended) is never overwritten by a later dismiss.

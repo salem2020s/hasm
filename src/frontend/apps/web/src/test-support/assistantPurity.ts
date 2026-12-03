@@ -10,14 +10,21 @@
  * 4. No network, form-submission or dynamic-code identifier appears in code, even aliased or unused (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `eval`, `Function(`,
  *    `.submit`, `.requestSubmit`); no `api`/`client` identifier (the auth hook exposes the API client as `api`: a learning file must never touch it); no string-keyed access to a write verb
  *    (`x["post"]`) and no `window[`/`globalThis[`/`self[` computed access.
- * Residual limit (documented): a COMPUTED, non-literal member key on an object obtained from an allowed hook cannot be proven statically; the boundary members are read-only projections
- * (`useAuth` is the one hook that exposes `api`, which rule 4 forbids by name, so it can only be reached through a computed key; review of this file must refuse such code).
+ * 5. The session is reached only through `useReadOnlyAuth` (can, canAny, identity, companyId); `useAuth`, `AuthContext`, `attachUnsaved`, `discardLocked` and reflection over objects
+ *    (`Object.values/entries/keys/getOwn*`, `Reflect`, `Proxy`, `.prototype`) are banned in learning code.
+ * 6. Guidance may not press, type into or dispatch on a host control: `.click()`, `dispatchEvent`, `new *Event`, `createEvent`, `execCommand`, and assignments to `.value/.checked/.innerHTML/...`
+ *    are banned. ALLOWED DOM API (explicit list): `document.querySelector(All)`, `closest`, `getAttribute`/`setAttribute`/`removeAttribute` of `data-assist-*` marks, `focus`, `scrollIntoView`,
+ *    `classList` and `addEventListener`/`removeEventListener` for OBSERVING (focusin, resize).
+ * HONEST LIMIT: a static scanner cannot be complete against deliberate obfuscation (for example a computed member key built at run time, or code loaded from a boundary module). Defense in depth:
+ * (a) the allowlist keeps every reachable module small and named; (b) `readOnlyAuth` removes the dangerous objects from reach; (c) a runtime test (`assistantNoInteraction.test.tsx`) runs a full
+ * procedure and fails if any click, submit or input event reaches a host control; (d) the highlight layer only sets a `data-assist-target` mark (the later overlay must be `pointer-events: none`
+ * and never forward events); (e) the code review rule: any change under `src/learning/**` is reviewed against this list.
  */
 export interface Violation { file: string; line: number; rule: string; text: string }
 
 /** Documented boundary modules outside `learning/` (path relative to src, no extension) and the members a learning file may import from them. Read-only consumption only. */
 export const BOUNDARY: Readonly<Record<string, readonly string[]>> = {
-  auth: ["useAuth"],      // permission checks and the signed-in display name; the `api` member is forbidden by rule 4
+  readOnlyAuth: ["useReadOnlyAuth"],   // `src/readOnlyAuth.ts`: can, canAny, user id + display name, companyId. The full `useAuth` (api client, attachUnsaved, discardLocked, session functions) is NOT reachable
   router: ["navigate", "useRoute"],   // page navigation and the current path (no business mutation)
 };
 export const BARE_ALLOWED: readonly string[] = ["react", "@hasm/ui"];
@@ -86,9 +93,15 @@ const IDENT_RULES: readonly { rule: string; re: RegExp }[] = [
   { rule: "dynamic-code", re: /\beval\b|\bFunction\s*\(|\bnew\s+Function\b/ },
   { rule: "form-submit", re: /\.\s*(submit|requestSubmit)\b/ },
   { rule: "api-identifier", re: /\b(api|client|apiClient)\b/ },
+  { rule: "full-auth", re: /\b(useAuth|AuthContext|AuthProvider|attachUnsaved|discardLocked|adoptEnrolledSession)\b/ },
+  // Reflection over objects (could walk any object, including a hook value, to its API client or safeguards).
+  { rule: "reflection", re: /\bReflect\b|\bProxy\b|\bObject\s*\.\s*(values|entries|keys|getOwn\w+|getPrototypeOf|setPrototypeOf|defineProperty|defineProperties)\b|\.prototype\b|\b__proto__\b|\bconstructor\s*\[/ },
+  // Pressing, typing or dispatching on a host control (review 427-2 M6): guidance may only focus, scroll and mark.
+  { rule: "synthetic-input", re: /\.\s*click\s*\(|\bdispatchEvent\b|\bcreateEvent\b|\binitEvent\b|\bexecCommand\b|\bnew\s+\w*Event\b|\.\s*(setRangeText|stepUp|stepDown|showPicker|insertAdjacentHTML)\s*\(|\bdocument\s*\.\s*write\b/ },
+  { rule: "value-write", re: /\.\s*(value|checked|selected|innerHTML|outerHTML|textContent|innerText|files|selectedIndex)\s*=(?!=)/ },
   { rule: "global-computed", re: /\b(window|globalThis|self|document)\s*\[/ },
 ];
-const WRITE_KEY = /\[\s*(["'`])\s*(post|put|patch|delete|create|update|save|submit|requestSubmit|approve|remove|api|client)\w*\s*\1\s*\]/i;
+const WRITE_KEY = /\[\s*(["'`])\s*(post|put|patch|delete|create|update|save|submit|requestSubmit|approve|remove|api|client|click|dispatchEvent)\w*\s*\1\s*\]/i;
 
 export interface Files { [path: string]: string }
 

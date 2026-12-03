@@ -4,3 +4,4 @@ export type { Session, SessionOptions } from "./session";
 export { reduce, start, targetOf, currentStep, isFinished, SEEN_LIMIT } from "./procedure";
 export type { Action, ProcedureDef, State, StepDef, Snapshot, Phase, EndReason } from "./procedure";
 export { PROCEDURES } from "./procedures";
+export { createDomHighlighter, targetPresent, ASSIST_TARGET_ATTRIBUTE } from "./highlight";

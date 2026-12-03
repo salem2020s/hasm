@@ -1,0 +1,23 @@
+/**
+ * The DOM side of the adapter (UI slice 7a-1): marks the current guidance target with `data-assist-target` and nothing else. It never clicks, types, dispatches an event, changes a value, moves
+ * focus or scrolls; presentation (an outline) and any overlay belong to slice 7a-2 and must be `pointer-events: none` and never forward events. Targets are the registered `data-tour` ids.
+ */
+export const ASSIST_TARGET_ATTRIBUTE = "data-assist-target";
+const SAFE_ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
+
+function find(root: ParentNode, id: string): Element | null {
+  return SAFE_ID.test(id) ? root.querySelector(`[data-tour="${id}"]`) : null;
+}
+
+/** True when the registered target is currently on the screen. */
+export const targetPresent = (id: string, root: ParentNode = document): boolean => find(root, id) !== null;
+
+/** Returns a `highlight(id | null)` function: marks the target, clears the previous mark; `null` clears. Idempotent. */
+export function createDomHighlighter(root: ParentNode = document): (id: string | null) => void {
+  let current: Element | null = null;
+  return (id) => {
+    if (current) { current.removeAttribute(ASSIST_TARGET_ATTRIBUTE); current = null; }
+    const el = id === null ? null : find(root, id);
+    if (el) { el.setAttribute(ASSIST_TARGET_ATTRIBUTE, ""); current = el; }
+  };
+}

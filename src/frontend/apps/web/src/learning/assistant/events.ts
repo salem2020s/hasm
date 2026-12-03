@@ -51,10 +51,12 @@ export interface EventBus {
 function structuredCopy<T>(v: T): T {
   if (v === null || typeof v !== "object") return v;
   if (Array.isArray(v)) return v.map(structuredCopy) as unknown as T;
-  return Object.fromEntries(Object.entries(v as object).map(([k, x]) => [k, structuredCopy(x)])) as T;
+  const out: Record<string, unknown> = {};
+  for (const k in v as Record<string, unknown>) if (Object.hasOwn(v as object, k)) out[k] = structuredCopy((v as Record<string, unknown>)[k]);
+  return out as T;
 }
 function deepFreeze<T>(v: T): Readonly<T> {
-  if (v !== null && typeof v === "object") { for (const x of Object.values(v as object)) deepFreeze(x); Object.freeze(v); }
+  if (v !== null && typeof v === "object") { for (const k in v as Record<string, unknown>) deepFreeze((v as Record<string, unknown>)[k]); Object.freeze(v); }
   return v;
 }
 

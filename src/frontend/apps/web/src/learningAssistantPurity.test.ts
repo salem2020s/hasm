@@ -67,11 +67,28 @@ describe("the scanner fails under mutation", () => {
     expect(rules("new XMLHttpRequest();")).toContain("network");
     expect(rules("eval('1');")).toContain("dynamic-code");
   });
-  it("bypass 7: the auth hook's api member and unlisted boundary members", () => {
-    expect(rules('import { useAuth } from "../auth";\nconst { api } = useAuth();')).toContain("api-identifier");
-    expect(rules('import { AuthProvider } from "../auth";')).toContain("boundary-member");
-    expect(rules('import * as auth from "../auth";')).toContain("boundary-member");
-    expect(rules('import auth from "../auth";')).toContain("boundary-member");
+  it("bypass 7: the full auth hook, its api, attachUnsaved(null), discardLocked() and unlisted members", () => {
+    expect(rules('import { useAuth } from "../auth";')).toContain("import-not-allowed");
+    expect(rules('import { useReadOnlyAuth } from "../readOnlyAuth";\nconst { api } = useReadOnlyAuth();')).toContain("api-identifier");
+    expect(rules('import { useReadOnlyAuth } from "../readOnlyAuth";')).toEqual([]);
+    expect(rules('import { AuthProvider } from "../auth";')).toContain("import-not-allowed");
+    expect(rules('import { useReadOnlyAuth, other } from "../readOnlyAuth";')).toContain("boundary-member");
+    expect(rules('import * as a from "../readOnlyAuth";')).toContain("boundary-member");
+    expect(rules("useAuth().attachUnsaved(null);")).toContain("full-auth");
+    expect(rules("auth.attachUnsaved(null);")).toContain("full-auth");
+    expect(rules("await auth.discardLocked();")).toContain("full-auth");
+  });
+  it("bypass 7b: reflection over an object to reach hidden members", () => {
+    for (const s of ["Object.values(auth).find((v) => v && v.get);", "Object.entries(auth);", "Object.keys(auth);", "Object.getOwnPropertyNames(auth);", "Reflect.get(auth, k);", "Reflect.ownKeys(auth);", "new Proxy(a, {});", "a.constructor['x'];", "Foo.prototype.click.call(b);"])
+      expect(rules(s), s).toContain("reflection");
+  });
+  it("M6: pressing, typing or dispatching on host controls fails", () => {
+    for (const s of ["btn.click();", "el?.click ();", "el.dispatchEvent(e);", "new MouseEvent('click');", "new KeyboardEvent('keydown');", "new Event('submit');", "new CustomEvent('x');", "document.createEvent('x');", "document.execCommand('insertText');", "HTMLElement.prototype.click.call(b);", "f.requestSubmit();", "f.submit();", "b['click']();", "el['dispatchEvent'](e);"])
+      expect(rules(s), s).not.toEqual([]);
+    for (const s of ["input.value = 'x';", "box.checked = true;", "el.innerHTML = 'x';", "el.textContent = 'x';"]) expect(rules(s), s).toContain("value-write");
+  });
+  it("M6: the explicit allowed DOM API passes (focus, scroll, marks, observation, comparison)", () => {
+    expect(rules("el.focus(); el.scrollIntoView(); el.setAttribute('data-assist-target', ''); el.removeAttribute('data-assist-target'); el.classList.add('x'); document.addEventListener('focusin', h); if (a.value === b) {}")).toEqual([]);
   });
   it("bypass 8: a barrel re-export that reaches a forbidden module is followed", () => {
     const files: Files = { "learning/barrel.ts": 'export * from "./deep";', "learning/deep.ts": 'import { ApiClient } from "@hasm/api-client"; export const a = 1;' };
@@ -86,7 +103,7 @@ describe("the scanner fails under mutation", () => {
   });
   it("the assistant folder is stricter: only react and its own files", () => {
     expect(strictRules('import { useI18n } from "@hasm/ui";')).toContain("import-not-allowed");
-    expect(strictRules('import { useAuth } from "../../auth";')).toContain("import-not-allowed");
+    expect(strictRules('import { useReadOnlyAuth } from "../../readOnlyAuth";')).toContain("import-not-allowed");
     expect(strictRules('import { x } from "../types";', { "learning/types.ts": "export const x = 1;" })).toContain("import-not-allowed");
     expect(strictRules('import { useState } from "react";\nimport { y } from "./y";', { "learning/assistant/y.ts": "export const y = 1;" })).toEqual([]);
   });
@@ -95,6 +112,6 @@ describe("the scanner fails under mutation", () => {
     expect(rules('const m = await import("./ok");', { "learning/ok.ts": "export const q = 1;" })).toEqual([]);
     expect(rules('// import { ApiClient } from "@hasm/api-client";\nconst a = 1;')).toEqual([]);
     expect(rules('/* fetch("/x") */ const t = "fetch(\'x\') and form.submit() and api";')).toEqual([]);
-    expect(rules('import { useI18n } from "@hasm/ui";\nimport { useAuth } from "../auth";\nimport { navigate, useRoute } from "../router";')).toEqual([]);
+    expect(rules('import { useI18n } from "@hasm/ui";\nimport { useReadOnlyAuth } from "../readOnlyAuth";\nimport { navigate, useRoute } from "../router";')).toEqual([]);
   });
 });
