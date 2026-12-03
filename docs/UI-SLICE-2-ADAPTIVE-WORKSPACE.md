@@ -43,7 +43,16 @@ Input: measured shell width (ResizeObserver on `.app-shell`), phone flag, Focus 
 | Drawer is a full-height modal with backdrop and the top bar inert; package keeps the header active | One consistent modal pattern with the phone drawers; the close/fold controls are in the drawer. |
 | Rail click opens the menu drawer (package expands the sidebar in place) | Expanding in place would squeeze the editor below the minimum the rule protects. |
 | No persisted "collapse navigation" toggle | Needs a new preference key and server whitelist (backend); recorded as follow-up. |
+| Drawer is at most 90vw wide (package: 80% of the shell) | The drawer is a viewport-level modal with a backdrop, so the visible strip of the dimmed page is measured against the window, and 640px must stay reachable at 960px. |
+| One content breakpoint (`@container work`, 48rem) instead of the package's 1080px and 850px steps | HASM screens already have one phone rule set; moving them to the container keeps their tested behaviour and only changes what they measure. The two package steps belong with the journal/table reflow slice. |
+| Bottom region is capped at 34vh also at 960x600 (about 204px) | Package rule; the region body scrolls, and the editor keeps two thirds of the height. The user can fold or close it. |
 | Nav width 240px (package 182px) | HASM's existing sidebar token (`--sidebar-width: 15rem`). |
+
+## 4a. Coordination and stability rules (review of PR 416)
+
+- One modal drawer owns the page at a time. If the window shrinks while the menu drawer is open and the panel becomes a drawer, the menu yields in the same render, so focus moves into the panel and Tab/Escape work. Page scroll is locked through one reference-counted lock (`scrollLock.ts`), so any close order unlocks it.
+- Hysteresis: once folded, the navigation and the panel need 24px more room to unfold (`ADAPTIVE_LIMITS.hysteresis`), so a scrollbar appearing or disappearing at the 560/620 boundary cannot make the layout flap. Folding is never delayed.
+- Folding a docked panel that holds focus moves focus to its fold button. After a drawer is dismissed, focus returns to the element that was focused when it opened; this was verified in real Chromium (the browser still reports the field as focused when the drawer effect runs, so no extra tracking is needed; an earlier `lastFocus` fallback was removed as dead code after mutation testing showed no test, jsdom or browser, needed it).
 
 ## 5. Verification
 

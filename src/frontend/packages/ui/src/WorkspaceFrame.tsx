@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useI18n } from "./i18n";
 import type { SecondaryMode } from "./adaptiveLayout";
+import { lockBodyScroll } from "./scrollLock";
 import { REGION_LIMITS, clampRegionSize, useWorkspaceInternal, type WorkspaceRegionName } from "./WorkspaceLayout";
 
 const FOCUSABLE = "button, a[href], input:not([type='hidden']), select, textarea, summary, details > summary, [tabindex]:not([tabindex='-1']), [contenteditable='true']";
@@ -105,14 +106,6 @@ export function WorkspaceFrame({ narrow, secondaryMode, topbar, children }: Fram
   const ws = useWorkspaceInternal();
   const drawerEl = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
-  // The last focused element outside any drawer. A width-driven drawer makes the page inert, which can blur the focused field BEFORE the effect below runs,
-  // so document.activeElement alone may already be <body>: this is what focus returns to when the drawer closes.
-  const lastFocus = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const on = (e: FocusEvent) => { const t = e.target; if (t instanceof HTMLElement && t !== document.body && !t.closest(".workspace-region.is-drawer, .app-sidebar.is-open")) lastFocus.current = t; };
-    document.addEventListener("focusin", on);
-    return () => document.removeEventListener("focusin", on);
-  }, []);
 
   const layout = ws?.layout;
   const focus = ws?.focusMode === true; // Focus Mode hides the optional regions without touching their state
@@ -128,17 +121,23 @@ export function WorkspaceFrame({ narrow, secondaryMode, topbar, children }: Fram
   // Drawer focus management: move focus into the sheet when it opens, give it back to the previous element when it closes.
   useEffect(() => {
     if (!drawer) return;
-    const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-    opener.current = active ?? (lastFocus.current?.isConnected ? lastFocus.current : null);
+    opener.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     drawerEl.current?.querySelector<HTMLElement>(".workspace-close")?.focus();
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const release = lockBodyScroll();
     return () => {
-      document.body.style.overflow = prev;
+      release();
       const el = opener.current;
       if (el && el.isConnected) requestAnimationFrame(() => el.focus());
     };
   }, [drawer]);
+
+  // A docked panel that held focus and is then folded hides the element focus was in: keep it on the region's fold/unfold button instead of losing it to <body>.
+  const secondaryFolded = layout?.secondary.collapsed === true;
+  useEffect(() => {
+    if (!secondaryFolded || wideDrawer) return;
+    const a = document.activeElement;
+    if (!a || a === document.body || document.getElementById("workspace-secondary-body")?.contains(a)) document.querySelector<HTMLElement>("[data-testid='workspace-collapse-secondary']")?.focus();
+  }, [secondaryFolded, wideDrawer]);
 
   const hasFooter = (showBottom && !narrow) || showStatus;
   const footerEl = useRef<HTMLDivElement>(null);

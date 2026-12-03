@@ -20,6 +20,8 @@ export const ADAPTIVE_LIMITS = {
   minEditorPreferred: 620,
   /** Below this editor width a docked secondary panel becomes a drawer. */
   minEditor: 560,
+  /** Extra room required to UNFOLD (compact -> full navigation, drawer -> docked panel); about one classic scrollbar plus margin. */
+  hysteresis: 24,
 } as const;
 
 export type NavMode = "full" | "compact" | "drawer" | "hidden";
@@ -35,6 +37,8 @@ export interface AdaptiveInput {
   focus: boolean;
   secondary: { visible: boolean; collapsed: boolean; size: number };
   bottom: { visible: boolean };
+  /** Modes decided on the previous measurement: gives the 560/620 boundaries a small hysteresis so a scrollbar appearing or disappearing cannot make the layout flap. */
+  previous?: { nav?: NavMode; secondary?: SecondaryMode };
 }
 
 export interface AdaptiveLayout {
@@ -68,10 +72,12 @@ export function computeAdaptiveLayout(i: AdaptiveInput): AdaptiveLayout {
     return { nav: "full", secondary: !wantsSecondary ? "none" : folded ? "folded" : "docked", bottom, secondaryWidth: asked, editorWidth: null };
   }
   const w = i.width;
-  const nav: NavMode = w - L.navFull - asked >= L.minEditorPreferred ? "full" : "compact";
+  const navNeed = L.minEditorPreferred + (i.previous?.nav === "compact" ? L.hysteresis : 0);
+  const nav: NavMode = w - L.navFull - asked >= navNeed ? "full" : "compact";
   const navW = nav === "full" ? L.navFull : L.navCompact;
   if (!wantsSecondary) return { nav, secondary: "none", bottom, secondaryWidth: 0, editorWidth: w - navW };
   if (folded) return { nav, secondary: "folded", bottom, secondaryWidth: L.foldedStrip, editorWidth: w - navW - L.foldedStrip };
-  if (w - navW - asked < L.minEditor) return { nav, secondary: "drawer", bottom, secondaryWidth: 0, editorWidth: w - navW };
+  const panelNeed = L.minEditor + (i.previous?.secondary === "drawer" ? L.hysteresis : 0);
+  if (w - navW - asked < panelNeed) return { nav, secondary: "drawer", bottom, secondaryWidth: 0, editorWidth: w - navW };
   return { nav, secondary: "docked", bottom, secondaryWidth: asked, editorWidth: w - navW - asked };
 }

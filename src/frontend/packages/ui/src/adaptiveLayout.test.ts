@@ -96,4 +96,18 @@ describe("adaptive layout state machine", () => {
     const input = { width: 1234, sec: { visible: true, size: 400 }, bottom: { visible: true } };
     expect(run(input)).toEqual(run(input));
   });
+
+  it("hysteresis: once folded, the panel and the navigation need 24px more room to unfold, so a scrollbar flap cannot make them flip", () => {
+    const edge = L.navCompact + 320 + L.minEditor;
+    const docked = (width: number, previous?: AdaptiveInput["previous"]) => run({ width, sec: { visible: true }, previous }).secondary;
+    expect(docked(edge)).toBe("docked");
+    expect(docked(edge - 1)).toBe("drawer");
+    expect(docked(edge, { secondary: "drawer" })).toBe("drawer");                   // was a drawer: stays one at the boundary
+    expect(docked(edge + L.hysteresis - 1, { secondary: "drawer" })).toBe("drawer");
+    expect(docked(edge + L.hysteresis, { secondary: "drawer" })).toBe("docked");
+    expect(docked(edge - 1, { secondary: "docked" })).toBe("drawer");               // folding is not delayed
+    const navEdge = L.navFull + L.minEditorPreferred;
+    expect(run({ width: navEdge, previous: { nav: "compact" } }).nav).toBe("compact");
+    expect(run({ width: navEdge + L.hysteresis, previous: { nav: "compact" } }).nav).toBe("full");
+  });
 });

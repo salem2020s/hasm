@@ -2,7 +2,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { useI18n } from "./i18n";
 import { WorkspaceFrame } from "./WorkspaceFrame";
 import { useWorkspaceInternal } from "./WorkspaceLayout";
-import { computeAdaptiveLayout } from "./adaptiveLayout";
+import { computeAdaptiveLayout, type NavMode, type SecondaryMode } from "./adaptiveLayout";
+import { lockBodyScroll } from "./scrollLock";
 
 interface Props {
   /** Brand block at the top of the sidebar. */
@@ -61,12 +62,14 @@ export function AppShell({ brand, nav, header, children }: Props) {
   const focus = ws?.focusMode === true && !narrow;
   const shellRef = useRef<HTMLDivElement>(null);
   const width = useShellWidth(shellRef);
+  const prevModes = useRef<{ nav?: NavMode; secondary?: SecondaryMode }>({});
   const adaptive = computeAdaptiveLayout({
-    width, narrowViewport: narrow, focus: ws?.focusMode === true,
+    width, previous: prevModes.current, narrowViewport: narrow, focus: ws?.focusMode === true,
     secondary: ws?.layout.secondary ?? { visible: false, collapsed: false, size: 0 },
     bottom: { visible: ws?.layout.bottom.visible === true },
   });
   // Width-driven navigation (slice 2): the sidebar folds to an icon rail and opens as the same modal drawer the phone layout uses.
+  prevModes.current = { nav: adaptive.nav, secondary: adaptive.secondary };
   const compact = !narrow && !focus && adaptive.nav === "compact";
   const navDrawerable = narrow || compact;
   const panelDrawer = !narrow && adaptive.secondary === "drawer";
@@ -74,7 +77,9 @@ export function AppShell({ brand, nav, header, children }: Props) {
   const drawerId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
   const aside = useRef<HTMLElement>(null);
-  const modal = navDrawerable && open;
+  // One modal drawer owns the page at a time: when the panel becomes a drawer (window shrank) the menu drawer yields at once (same render, so focus can move into the panel).
+  const modal = navDrawerable && open && !panelDrawer;
+  useEffect(() => { if (panelDrawer && open) setOpen(false); }, [panelDrawer, open]);
   const restoreFocus = useRef(false);
 
   const close = useCallback((returnFocus: boolean) => {
@@ -93,9 +98,7 @@ export function AppShell({ brand, nav, header, children }: Props) {
   useEffect(() => {
     if (!modal) return;
     aside.current?.querySelector<HTMLElement>(".drawer-close")?.focus();
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
+    return lockBodyScroll();
   }, [modal]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
@@ -131,10 +134,10 @@ export function AppShell({ brand, nav, header, children }: Props) {
         role={modal ? "dialog" : undefined}
         aria-modal={modal || undefined}
         aria-label={modal ? t("nav.menu") : undefined}
-        inert={(narrow && !open) || focus || panelDrawer}
+        inert={(narrow && !modal) || focus || panelDrawer}
         onKeyDown={onKeyDown}
         onClick={onClick}
-        onClickCapture={compact && !open ? (e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); } : undefined}
+        onClickCapture={compact && !modal ? (e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); } : undefined}
       >
         <div className="sidebar-brand">
           {brand}
@@ -146,7 +149,7 @@ export function AppShell({ brand, nav, header, children }: Props) {
         <WorkspaceFrame narrow={narrow} secondaryMode={adaptive.secondary} topbar={(inert) => (
           <header className="app-topbar" inert={inert}>
             {navDrawerable && (
-              <button ref={toggle} type="button" className="drawer-toggle" data-testid="drawer-toggle" aria-label={t("nav.menu")} aria-haspopup="dialog" aria-expanded={open} aria-controls={drawerId} onClick={() => setOpen(true)}>
+              <button ref={toggle} type="button" className="drawer-toggle" data-testid="drawer-toggle" aria-label={t("nav.menu")} aria-haspopup="dialog" aria-expanded={modal} aria-controls={drawerId} onClick={() => setOpen(true)}>
                 <svg className="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
               </button>
             )}

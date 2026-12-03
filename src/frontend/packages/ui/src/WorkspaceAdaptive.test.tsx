@@ -234,6 +234,88 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace (%s, 
   });
 });
 
+/** jsdom does not blur a focused element when an ancestor becomes inert; browsers do. This emulates it at the moment React sets the attribute (before effects run). */
+function emulateInertBlur() {
+  const orig = Element.prototype.setAttribute;
+  const state = { blurs: 0 };
+  Element.prototype.setAttribute = function (this: Element, name: string, value: string) {
+    orig.call(this, name, value);
+    if (name === "inert" && document.activeElement && document.activeElement !== document.body && this.contains(document.activeElement)) { state.blurs++; (document.activeElement as HTMLElement).blur(); }
+  };
+  return Object.assign(state, { restore: () => { Element.prototype.setAttribute = orig; } });
+}
+
+describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace: coordinated drawers and focus (%s, %s)", (loc, _dir) => {
+  it("menu drawer open, then the window shrinks so the panel becomes a drawer: one modal owns the page, focus is inside it, Tab traps, Escape folds the panel, scroll unlocks", async () => {
+    const user = userEvent.setup();
+    setup(loc);
+    resizeTo(1100);                                              // nav rail
+    act(() => api.show("secondary"));                            // 1100-56-320 = 724: docked
+    expect(navMode()).toBe("compact");
+    await user.click(screen.getByTestId("drawer-toggle"));
+    expect(screen.getByTestId("sidebar")).toHaveAttribute("role", "dialog");
+    expect(document.body.style.overflow).toBe("hidden");
+    resizeTo(900);                                               // panel now a drawer while the menu was open
+    expect(drawerOpen()).toBe(true);
+    expect(screen.getByTestId("sidebar")).not.toHaveAttribute("role", "dialog");   // the menu yielded
+    expect(screen.queryByTestId("drawer-backdrop")).toBeNull();
+    const panel = screen.getByTestId("workspace-secondary");
+    expect(panel).not.toHaveAttribute("inert");
+    expect(document.querySelector(".app-main")).not.toHaveAttribute("inert");
+    expect(panel.contains(document.activeElement)).toBe(true);   // focus did not drop to <body>
+    const items = Array.from(panel.querySelectorAll<HTMLElement>("button, input"));
+    items[items.length - 1]!.focus();
+    await user.tab();
+    expect(panel.contains(document.activeElement)).toBe(true);   // Tab is trapped in the panel
+    await user.keyboard("{Escape}");
+    expect(drawerOpen()).toBe(false);
+    expect(api.layout.secondary.collapsed).toBe(true);
+    expect(document.body.style.overflow).toBe("");               // every lock released
+    expect(screen.getByTestId("sidebar")).not.toHaveAttribute("inert");
+  });
+
+  it("closing the two drawers in either order never leaves the page scroll locked", async () => {
+    const user = userEvent.setup();
+    setup(loc);
+    resizeTo(800);
+    await user.click(screen.getByTestId("drawer-toggle"));
+    expect(document.body.style.overflow).toBe("hidden");
+    await user.keyboard("{Escape}");
+    expect(document.body.style.overflow).toBe("");
+    act(() => api.show("secondary"));                            // 800: drawer
+    expect(document.body.style.overflow).toBe("hidden");
+    act(() => api.hide("secondary"));
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("focus returns to the field the user was typing in even when the browser blurred it (inert) before the drawer opened", async () => {
+    const inertBlur = emulateInertBlur();
+    try {
+      const user = userEvent.setup();
+      setup(loc);
+      act(() => api.show("secondary"));
+      const draft = screen.getByLabelText("draft") as HTMLInputElement;
+      await user.type(draft, "kept");
+      expect(document.activeElement).toBe(draft);
+      resizeTo(900);                                             // main becomes inert: the emulated browser blurs the field first
+      expect(drawerOpen()).toBe(true);
+      expect(inertBlur.blurs).toBeGreaterThan(0);                // the emulation really blurred the field
+      await user.keyboard("{Escape}");
+      await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))); });
+      expect(document.activeElement).toBe(draft);                // fails without the lastFocus fallback
+      expect(draft.value).toBe("kept");
+    } finally { inertBlur.restore(); }
+  });
+
+  it("folding a docked panel while focus is inside it keeps focus on the fold button, not <body>", () => {
+    setup(loc);
+    act(() => api.show("secondary"));
+    screen.getByLabelText("side-note").focus();
+    act(() => api.collapse("secondary"));
+    expect(document.activeElement).toBe(screen.getByTestId("workspace-collapse-secondary"));
+  });
+});
+
 describe("adaptive workspace: unchanged where nothing is measured or on phones", () => {
   it("without a measurable width (no layout engine) nothing folds", () => {
     shellWidth = 0;

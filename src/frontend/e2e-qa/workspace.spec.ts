@@ -65,3 +65,42 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
     });
   });
 }
+
+// Width changes while input has focus or a drawer is open (review PR 416 M1/M2): real Chromium, where `inert` really blurs the focused element.
+for (const locale of LOCALES) {
+  const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
+  test.describe(`workspace resize ${locale}`, () => {
+    test.use({ viewport: { width: 1100, height: 700 } });
+    const openPanel = async (page: Page) => { await page.getByTestId("view-menu-button").click(); await page.getByTestId("view-menu-learning").click(); await expect(page.getByTestId("learning-panel")).toBeVisible(); };
+
+    test("focus returns to the field after a resize-driven drawer is dismissed", async ({ page }) => {
+      await enterJournal(page, locale, t);
+      await openPanel(page);                                          // 1100: rail + docked panel
+      const input = page.locator("#content input:not([type=hidden]):not([type=checkbox])").first();
+      await input.fill("2026-03-05");
+      await input.focus();
+      await page.setViewportSize({ width: 900, height: 700 });        // the panel no longer fits: modal drawer, the page becomes inert
+      await expect(page.getByTestId("workspace-backdrop")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("workspace-backdrop")).toHaveCount(0);
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue("2026-03-05");
+    });
+
+    test("menu drawer open then shrink: the panel drawer takes over, focus stays inside, Escape works, scroll unlocks", async ({ page }) => {
+      await enterJournal(page, locale, t);
+      await openPanel(page);
+      await page.getByTestId("drawer-toggle").click();
+      await expect(page.getByTestId("sidebar")).toHaveAttribute("role", "dialog");
+      await page.setViewportSize({ width: 900, height: 700 });
+      await expect(page.getByTestId("workspace-backdrop")).toBeVisible();
+      await expect(page.getByTestId("sidebar")).not.toHaveAttribute("role", "dialog");
+      expect(await page.evaluate(() => document.getElementById("workspace-secondary")?.contains(document.activeElement) === true)).toBe(true);
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => document.getElementById("workspace-secondary")?.contains(document.activeElement) === true)).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("workspace-backdrop")).toHaveCount(0);
+      expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
+    });
+  });
+}
