@@ -7,7 +7,7 @@ import { useI18n } from "./i18n";
  * - Keyboard: Left/Right (mirrored in RTL), Home, End move AND activate; disabled tabs are skipped; Tab leaves the tablist into the active panel.
  * - Every panel stays MOUNTED; inactive panels are `hidden` and `inert`, so form state is never reset by switching and hidden fields are unreachable.
  * - Indicators: `invalid` (error mark + text for assistive technology) and `dirty` (unsaved marker) per tab.
- * - Narrow containers: the tablist scrolls horizontally and shows an edge-fade cue (data-more-start / data-more-end on the strip, logical so it is mirrored in RTL) on the side that has more tabs; the active tab is scrolled into view. On phones the CSS wraps the tabs instead (nothing is hidden).
+ * - Narrow containers: a single label longer than the strip wraps inside it (never wider than the strip); otherwise the tablist scrolls horizontally and shows an edge-fade cue (data-more-start / data-more-end on the strip, logical so it is mirrored in RTL) on the side that has more tabs; the active tab is scrolled into view again whenever width, direction, a label, a badge or the text size changes. On phones the CSS wraps the tabs instead (nothing is hidden).
  * Controlled (`value` + `onChange`) or uncontrolled (`defaultValue`).
  */
 export interface TabItem {
@@ -66,16 +66,31 @@ export function Tabs({ tabs, label, value, defaultValue, onChange, testId }: Tab
   // Keep the active tab visible AND clear of the edge fade: only the tablist scrolls (never the window), sign-agnostic through bounding boxes (RTL included),
   // and nothing happens when the strip is wrapped or fits, or the active tab already sits inside the unfaded zone (so opening a screen never moves the page).
   // The fade (FADE_REM, the same 1.75rem as app.css) shows only on a side that hides further tabs; the browser clamps the scroll at the ends, where there is no fade.
-  useEffect(() => {
+  // R4-6: it re-runs whenever the geometry can have changed (strip width, any tab's width through a label, badge or text-size change, direction), not only when the selection changes.
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const reveal = useCallback(() => {
     const list = listRef.current;
-    const tab = list?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(active)}"]`);
+    const tab = list?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(activeRef.current)}"]`);
     if (!list || !tab || list.scrollWidth <= list.clientWidth + 1) return;
     const l = list.getBoundingClientRect(), r = tab.getBoundingClientRect();
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const pad = r.width + 2 * FADE_REM * rem <= l.width ? FADE_REM * rem : 0; // a tab wider than the unfaded zone is only brought into view
     if (r.left < l.left + pad) list.scrollLeft -= l.left + pad - r.left;
     else if (r.right > l.right - pad) list.scrollLeft += r.right - (l.right - pad);
-  }, [active]);
+  }, []);
+  const revealRef = useRef(reveal);
+  revealRef.current = reveal;
+  const geometryKey = tabs.map((x) => `${x.id}\u0001${x.label}\u0001${x.invalid ? 1 : 0}${x.dirty ? 1 : 0}`).join("\u0000");
+  useEffect(() => { reveal(); }, [active, direction, geometryKey, reveal]);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => { revealRef.current(); });
+    ro.observe(el);
+    Array.from(el.children).forEach((c) => ro.observe(c));
+    return () => ro.disconnect();
+  }, [tabKey]);
 
   const select = (id: string, focus: boolean) => {
     // Keyboard moves focus NOW, in the key event: every tab button is always mounted, and a button with tabindex -1 is focusable by script.
