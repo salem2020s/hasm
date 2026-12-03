@@ -40,6 +40,24 @@ public class CommercialAccountingPendingUnitTests
     }
 
     [Fact]
+    public void The_paired_type_is_the_unique_invoices_pair_with_the_matching_executing_role_and_the_reconciliation_key_is_stable()
+    {
+        var id = Guid.Parse("11111111-2222-3333-4444-555555555555");
+        Assert.Equal("commdoc:11111111-2222-3333-4444-555555555555:accounting:reconciliation", CommercialAccountingEventKey.Of(id, CommercialAccountingEventKey.Reconciliation));
+        PhysicalRole[] roles = [PhysicalRole.ExecutesInDirectMode, PhysicalRole.ExecutesAlways, PhysicalRole.None];
+        CommercialDocumentTypeRegistry Reg(params (string, string, CommercialLinkKind)[] pairs) => new(["inv", "inv2", "del", "ord"], pairs, null, [("inv", roles[0]), ("inv2", roles[0]), ("del", roles[1]), ("ord", roles[2])]);
+        var one = Reg(("del", "inv", CommercialLinkKind.Invoices), ("ord", "inv", CommercialLinkKind.Invoices), ("del", "ord", CommercialLinkKind.Invoices), ("del", "inv", CommercialLinkKind.Fulfils));
+        Assert.Equal("del", CommercialAccountingPending.PairedTypeOf(one, "inv", CarrierDocumentRole.Invoice));   // the order (role 0) is never the pair
+        Assert.Equal("inv", CommercialAccountingPending.PairedTypeOf(one, "del", CarrierDocumentRole.Delivery));
+        var two = Reg(("del", "inv", CommercialLinkKind.Invoices), ("del", "inv2", CommercialLinkKind.Invoices));
+        Assert.Null(CommercialAccountingPending.PairedTypeOf(two, "del", CarrierDocumentRole.Delivery));   // several candidates: nothing is guessed
+        Assert.Null(CommercialAccountingPending.PairedTypeOf(Reg(), "inv", CarrierDocumentRole.Invoice));   // none
+        var (docs, pairs) = CommercialAccountingPending.PairsOf(one);
+        Assert.Equal(["inv", "inv2", "del"], docs);
+        Assert.Equal(["del", null, "inv"], pairs);
+    }
+
+    [Fact]
     public async Task Production_registers_no_executing_sales_type_so_the_probe_never_blocks_and_never_touches_the_database()
     {
         var production = new CommercialDocumentTypeRegistry([PurchaseDocumentTypes.PurchaseOrder], null, null, [(PurchaseDocumentTypes.PurchaseOrder, PhysicalRole.None)]);
