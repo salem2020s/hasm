@@ -365,11 +365,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
               <Field id="cd-number" label={t("commdoc.number")}>{(aria) => <input {...aria} readOnly dir="ltr" value={doc.officialNumber ?? t("commdoc.unnumbered")} />}</Field>
               {doc.officialNumber === null && <p className="hint">{t("commdoc.not_numbered_yet")}</p>}
               {sealed && (
-                <dl className="details" data-testid="totals">
-                  <dt>{t("commdoc.totals")}</dt><dd />
-                  <dt>{t("commdoc.total_net")}</dt><dd>{showAmount(doc.totalNet, doc.currency, format, prec, "taxMoneyDecimals")}</dd>
-                  <dt>{t("commdoc.total_tax")}</dt><dd>{showAmount(doc.totalTax, doc.currency, format, prec, "taxMoneyDecimals")}</dd>
-                  <dt>{t("commdoc.total_gross")}</dt><dd>{showAmount(doc.totalGross, doc.currency, format, prec, "taxMoneyDecimals", "total-gross")}</dd>
+                <dl className="details" data-testid="seal-meta">
                   <dt>{t("commdoc.exchange_rate")}</dt><dd><bdi dir="ltr">{doc.exchangeRate === null ? "—" : formatRateText(doc.exchangeRate, format)}</bdi></dd>
                   {doc.approvedAtUtc && <><dt>{t("commdoc.approved_at")}</dt><dd><bdi dir="ltr">{doc.approvedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></>}
                   {doc.sealedAtUtc && <><dt>{t("commdoc.sealed_at")}</dt><dd><bdi dir="ltr">{doc.sealedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></>}
@@ -452,6 +448,13 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       {actionNotice && !error && <Banner kind="success" testId="action-notice">{actionNotice}</Banner>}
       <form onSubmit={save} noValidate ref={formRef}>
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
+        {doc && sealed && (
+          <section className="jrn-metrics sealed-summary" data-testid="totals" aria-label={t("commdoc.totals")}>
+            <span className="jrn-metric">{t("commdoc.total_net")}: <b>{showAmount(doc.totalNet, doc.currency, format, prec, "taxMoneyDecimals", "total-net")}</b></span>
+            <span className="jrn-metric">{t("commdoc.total_tax")}: <b>{showAmount(doc.totalTax, doc.currency, format, prec, "taxMoneyDecimals", "total-tax")}</b></span>
+            <span className="jrn-metric">{t("commdoc.total_gross")}: <b>{showAmount(doc.totalGross, doc.currency, format, prec, "taxMoneyDecimals", "total-gross")}</b></span>
+          </section>
+        )}
         <Tabs label={t("commdoc.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="commercial-tabs" />
         <div className="actions" data-testid="commercial-actions">
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>

@@ -1,5 +1,5 @@
 import type { CommercialDocument, InventoryItem, PartyRole } from "@hasm/api-client";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
@@ -355,6 +355,73 @@ describe("commercial document life cycle", () => {
     expect(rows).toHaveLength(3);
     expect(within(rows[2]!).getByText("اعتُمد")).toBeInTheDocument();
     expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["المستند", "السطور", "الروابط", "السجل"]);
+  });
+});
+
+describe("sealed summary visible from Lines (R4-2)", () => {
+  const cur = (code: string, minorUnits: number) => ({ code, nameEn: code, minorUnits, isBase: false, enabled: true, revision: 1 });
+  const currencies = { currencies: [cur("USD", 2), cur("JOD", 3), cur("JPY", 0)], baseCurrency: "JOD", baseCurrencySelected: true, baseCurrencyLock: { locked: false, checksImplemented: false, unimplementedDomains: [] } };
+  const policies = () => ({
+    getCurrencies: vi.fn().mockResolvedValue(currencies),
+    getPricingPolicy: vi.fn().mockResolvedValue({ policy: { version: 1, isDefault: false, priceDecimals: 4, moneyDecimals: 4, minMarginPercent: null, marginAction: 1, listPrecedence: 1, discountPrecedence: 1, createdAtUtc: null }, can: { configure: false } }),
+    getTaxPolicy: vi.fn().mockResolvedValue({ policy: { configured: true, version: 1, moneyDecimals: 4, mode: 1, level: 1 }, can: { configure: false } }),
+  });
+  const line = (net: number) => [{ lineNo: 1, itemId: "i1", unitId: "u-box", quantity: 2, warehouseId: null, lineNet: net, pricingHash: "a".repeat(64) }];
+  const negUsd = () => approved({ currency: "USD", totalNet: -1200, totalTax: -232.02, totalGross: -1432.02, lines: line(-1234567.123456) });
+  const text = (id: string) => screen.getByTestId(id).textContent;
+
+  for (const [loc, linesTab, docTab, view] of [["ar", "السطور", "المستند", "عرض"], ["en", "Lines", "Document", "View"]] as const) {
+    it(`shows the sealed net, tax and gross exactly as sealed from Lines, with no write on tab switches (${loc})`, async () => {
+      localStorage.setItem("hasm.locale", loc);
+      const update = vi.fn();
+      const d = negUsd();
+      const client = setup({ ...policies(), updateCommercialDocument: update }, PERMS, ["commercial_test"], [d], d);
+      await go("#/commercial/documents");
+      await userEvent.click(await screen.findByRole("button", { name: view }));
+      await screen.findByTestId("commercial-editor");
+      const grab = () => [text("total-net"), text("total-tax"), text("total-gross")];
+      const before = grab();
+      expect(before).toEqual(["−1,200.0000", "−232.0200", "−1,432.0200"]);
+      expect(screen.getByTestId("totals")).toHaveTextContent("USD");
+      await userEvent.click(tab(linesTab));
+      expect(screen.getByRole("tab", { selected: true }).textContent).toMatch(new RegExp(`^${linesTab}`));
+      expect(screen.getByTestId("totals")).toBeVisible();                         // summary on Lines: no return trip to the Document tab
+      expect(grab()).toEqual(before);
+      expect(text("line-net-0")).toBe("−1,234,567.123456");                         // all server digits kept
+      for (const id of ["total-net", "total-tax", "total-gross", "line-net-0"]) expect(screen.getByTestId(id).closest("bdi")).toHaveAttribute("dir", "ltr");
+      await userEvent.click(tab(docTab)); await userEvent.click(tab(linesTab)); await userEvent.click(tab(docTab));
+      expect(grab()).toEqual(before);
+      expect(screen.getByTestId("seal-meta")).toHaveTextContent("2026-03-01 10:00:00");   // seal metadata stays in Document
+      expect(within(screen.getByTestId("seal-meta")).queryByTestId("total-gross")).toBeNull();
+      expect(update).not.toHaveBeenCalled();
+      expect(client.getCommercialDocument).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  it("keeps each currency's own precision and the server sign for JOD, USD and JPY, never rounding and never mixing currencies", async () => {
+    for (const [code, net, tax, gross, expected] of [
+      ["JOD", 10.5, 1.575, 12.075, ["10.5000", "1.5750", "12.0750"]],
+      ["USD", 100, 0.1, 100.1, ["100.0000", "0.1000", "100.1000"]],
+      ["JPY", -5000, -500, -5500, ["−5,000.0000", "−500.0000", "−5,500.0000"]],
+    ] as const) {
+      const d = approved({ currency: code, totalNet: net, totalTax: tax, totalGross: gross });
+      setup({ ...policies() }, PERMS, ["commercial_test"], [d], d);
+      await openDoc();
+      await userEvent.click(tab("السطور"));
+      expect([text("total-net"), text("total-tax"), text("total-gross")]).toEqual(expected);
+      expect(screen.getByTestId("totals")).toHaveTextContent(code);
+      for (const other of ["JOD", "USD", "JPY"].filter((x) => x !== code)) expect(screen.getByTestId("totals")).not.toHaveTextContent(other);
+      cleanup();
+      window.location.hash = "";
+    }
+  });
+
+  it("shows no summary when the server has not sealed the document", async () => {
+    setup({ ...policies() }, PERMS, ["commercial_test"], [doc()], doc());
+    await openDoc();
+    await userEvent.click(tab("السطور"));
+    expect(screen.queryByTestId("totals")).toBeNull();
+    expect(screen.queryByTestId("seal-meta")).toBeNull();
   });
 });
 
