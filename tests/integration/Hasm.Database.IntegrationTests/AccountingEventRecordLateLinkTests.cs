@@ -209,6 +209,7 @@ public class AccountingEventRecordMigrationDrillTests : AccountingEventBase
 {
     private List<MigrationScript>? scripts;
     protected override IReadOnlyList<MigrationScript>? CompanyScripts => scripts ??= [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 51)];   // lazy (read during base construction); widened after the migration
+    private static IReadOnlyList<MigrationScript> UpTo52 => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 52)];   // the build of THIS slice: later migrations (0053) are applied by their own drill
     private static IReadOnlyList<MigrationScript> UpTo51 => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 51)];
 
     /// <summary>The runtime-access check of this build requires the tables of the migration under test, so they exist as EMPTY placeholders while the old data is written and are dropped again just before the migration (nothing writes to them).</summary>
@@ -216,7 +217,7 @@ public class AccountingEventRecordMigrationDrillTests : AccountingEventBase
     {
         await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(company.PhysicalDatabaseName));
         await conn.OpenAsync();
-        foreach (var table in new[] { AER.Table, AERL.Table })
+        foreach (var table in new[] { AER.Table, AERL.Table, CompanySchema.RevenueRecognitionRecord.Table, CompanySchema.RevenueRecognitionRecordLine.Table })   // the tables of 0053 stay as placeholders: this drill migrates to 0052 only
         {
             await using var create = new NpgsqlCommand($"CREATE TABLE {table} (placeholder integer)", conn);
             await create.ExecuteNonQueryAsync();
@@ -246,7 +247,7 @@ public class AccountingEventRecordMigrationDrillTests : AccountingEventBase
         var linksBefore = await Sql<long>($"SELECT count(*) FROM {DL.Table}");
         Assert.Equal((null, ""), await Tx($"DROP TABLE {AER.Table}", $"DROP TABLE {AERL.Table}"));
 
-        var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Company.Id);
+        var outcome = Assert.Single(await new CompanyMigrator(Options, Registry, UpTo52).MigrateAsync(), o => o.CompanyId == Company.Id);
         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
         Assert.Equal([52], outcome.Applied);
         scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version == 52));                                                  // the SAME list the resolver holds
@@ -262,7 +263,7 @@ public class AccountingEventRecordMigrationDrillTests : AccountingEventBase
         Assert.Equal((null, ""), await Rc(LinkSql(pair.Delivery.Doc.Id, pair.Delivery.Line1, pair.Invoice.Id, await LineId(pair.Invoice.Id, 1), 1, "1")));   // an old-style kind-1 link is still accepted
 
         // the rerun is a no-op with the same checksums
-        var second = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Company.Id);
+        var second = Assert.Single(await new CompanyMigrator(Options, Registry, UpTo52).MigrateAsync(), o => o.CompanyId == Company.Id);
         Assert.Equal(CompanyMigrationStatus.UpToDate, second.Status);
         Assert.Empty(second.Applied);
         Assert.Equal(checksums, await Sql<string>($"SELECT string_agg(checksum, ',' ORDER BY version) FROM {SystemSchema.MigrationJournalTable}"));
