@@ -10,33 +10,28 @@ using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
 
 namespace Hasm.Database.IntegrationTests;
 
-/// <summary>
-/// Phase 3.13 S4d3-5h part 2 (no migration, nothing registered in production, <c>ClearingEnabled</c> false there): the shape-1 cost of goods sold reclassification effect against real PostgreSQL. The issued lines are REAL (a posted stock issue, its commercial physical event and its per-issued-line
-/// records of migration 0051 with the clearing flag on). The FACTS (a COGS account C that differs from the issue counter, and the mapping version that declares it) are supplied through the facts seam, because the database cannot yet hold such a mapping: the 0049 guard still refuses a COGS account
-/// different from the issue counter until migration 4 (S4d3-5k), and this slice does not touch that guard. What waits for 5k is therefore the END-TO-END path through a real approval with a real differing-C mapping; everything else (judge, planner, period gate, journal, record, commit-time check, audit,
-/// rollback) runs here for real. Expectations are hand-written. Disposable cluster only.
-/// </summary>
-public class CogsReclassEffectTests : AccountingEventBase
+/// <summary>Shared fixture of the S4d3-5h/5j classes: a direct-mode invoice with a REAL posted issue recorded with the clearing flag on, the facts seam and the effect runner.</summary>
+public abstract class CogsReclassBase : AccountingEventBase
 {
-    private sealed class Facts(Func<CogsReclassFacts, CogsReclassFacts> change, ICogsReclassFactsReader? real = null) : ICogsReclassFactsReader
+    protected sealed class Facts(Func<CogsReclassFacts, CogsReclassFacts> change, ICogsReclassFactsReader? real = null) : ICogsReclassFactsReader
     {
         public CogsReclassFacts? Base;
         public int Reads;
         public async Task<CogsReclassFacts> ReadAsync(CompanyAuditedWork work, CommercialDocumentView document, string docType, CancellationToken ct) { Reads++; return real is null ? change(Base!) : await real.ReadAsync(work, document, docType, ct); }
     }
 
-    private sealed class Stub(AccountingEffectResult result, string docType) : ICommercialAccountingEffect
+    protected sealed class Stub(AccountingEffectResult result, string docType) : ICommercialAccountingEffect
     {
         public string DocType => docType;
         public Task<AccountingEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, SealedAccountingQuote quote, Guid approver, CancellationToken ct = default) => Task.FromResult(result);
     }
 
-    private Guid Kc;
-    private Fixture F = null!;
-    private Guid Ev;
+    protected Guid Kc;
+    protected Fixture F = null!;
+    protected Guid Ev;
 
     /// <summary>A direct-mode invoice with a REAL posted issue of two lines (2 and 1 units) recorded with the clearing flag on (holder = the company counter that the issue journal debited, mapping version).</summary>
-    private async Task Issue(bool clearing = true)
+    protected async Task Issue(bool clearing = true)
     {
         await PrepareEvent();
         Kc = K;                                                                                                                           // the holder the issue journal debited (the schema accepts reclass_required with the company counter as holder, the consistent pass-through)
@@ -47,7 +42,7 @@ public class CogsReclassEffectTests : AccountingEventBase
         Assert.Equal((null, ""), await TxAt(System.Data.IsolationLevel.ReadCommitted, [.. EventSqls(Ev, F), Rec(Ev, 1, F, holder: clearing ? Kc : K, reclass: clearing, mapping: clearing ? Mapping : null), Rec(Ev, 2, F, holder: clearing ? Kc : K, reclass: clearing, mapping: clearing ? Mapping : null)]));
     }
 
-    private async Task<CogsReclassFacts> BaseFacts(Func<CogsReclassFacts, CogsReclassFacts>? change = null)
+    protected async Task<CogsReclassFacts> BaseFacts(Func<CogsReclassFacts, CogsReclassFacts>? change = null)
     {
         var code = await Sql<string>($"SELECT trim({CompanySchema.CompanyCurrency.Code}) FROM {CompanySchema.CompanyCurrency.Table} WHERE {CompanySchema.CompanyCurrency.IsBase}");
         var issueDate = await Sql<DateOnly>($"SELECT {CompanySchema.StockDocument.DocumentDate} FROM {CompanySchema.StockDocument.Table} WHERE {CompanySchema.StockDocument.Id} = '{F.Stock.DocumentId}'");
@@ -58,7 +53,7 @@ public class CogsReclassEffectTests : AccountingEventBase
         return change is null ? f : change(f);
     }
 
-    private async Task<(AccountingEffectResult Result, Facts Reader)> Run(Func<CogsReclassFacts, CogsReclassFacts>? change = null, bool clearing = true, bool failAfter = false, AccountingEffectResult? innerResult = null, ICogsReclassFactsReader? real = null)
+    protected async Task<(AccountingEffectResult Result, Facts Reader)> Run(Func<CogsReclassFacts, CogsReclassFacts>? change = null, bool clearing = true, bool failAfter = false, AccountingEffectResult? innerResult = null, ICogsReclassFactsReader? real = null)
     {
         var reader = new Facts(f => f, real) { Base = real is null ? await BaseFacts(change) : null };
         var effect = new CommercialCogsReclassEffect(new Stub(innerResult ?? AccountingEffectResult.Journaled("x", Guid.NewGuid(), false), F.Doc.DocType), Journal, reader, new CommercialClearingOptions(clearing));
@@ -77,8 +72,17 @@ public class CogsReclassEffectTests : AccountingEventBase
         return (r, reader);
     }
 
-    private async Task<string> State() => string.Join("|", await Headers(), await Lines(), await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.SourceKey} = '{KeyOf(F.Doc.Id)}'"), await Sql<long>($"SELECT count(*) FROM {Audit_.Table} WHERE {Audit_.EventType} = {CommercialAccountingAuditEvents.CogsReclassed}"));
+    protected async Task<string> State() => string.Join("|", await Headers(), await Lines(), await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.SourceKey} = '{KeyOf(F.Doc.Id)}'"), await Sql<long>($"SELECT count(*) FROM {Audit_.Table} WHERE {Audit_.EventType} = {CommercialAccountingAuditEvents.CogsReclassed}"));
+}
 
+/// <summary>
+/// Phase 3.13 S4d3-5h part 2 (no migration, nothing registered in production, <c>ClearingEnabled</c> false there): the shape-1 cost of goods sold reclassification effect against real PostgreSQL. The issued lines are REAL (a posted stock issue, its commercial physical event and its per-issued-line
+/// records of migration 0051 with the clearing flag on). The FACTS (a COGS account C that differs from the issue counter, and the mapping version that declares it) are supplied through the facts seam, because the database cannot yet hold such a mapping: the 0049 guard still refuses a COGS account
+/// different from the issue counter until migration 4 (S4d3-5k), and this slice does not touch that guard. What waits for 5k is therefore the END-TO-END path through a real approval with a real differing-C mapping; everything else (judge, planner, period gate, journal, record, commit-time check, audit,
+/// rollback) runs here for real. Expectations are hand-written. Disposable cluster only.
+/// </summary>
+public class CogsReclassEffectTests : CogsReclassBase
+{
     [PostgresFact]
     public async Task A_reclass_required_issue_is_reclassified_into_a_draft_journal_with_its_record_and_audit_and_the_commit_time_check_passes()
     {
