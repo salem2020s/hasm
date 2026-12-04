@@ -97,4 +97,18 @@ public class CogsRecordServiceGuardTests : AccountingEventBase
         var r3 = await Docs.CancelAsync(Admin.Id, Company.Id, pair.Invoice.Id, pair.Invoice.Revision, "links remain");
         Assert.Equal((ConfigStatus.Conflict, "document_has_links"), (r3.Status, r3.Code));                       // no longer an effect, still linked
     }
+
+    [PostgresFact]
+    public async Task A_direct_mode_invoice_with_a_live_revenue_journal_and_no_record_is_still_linkable_because_clause_2_judges_the_separate_mode_only()
+    {
+        await PrepareEvent();
+        var order = await Approved(1, 0, (Item, Unit, 10m));
+        var direct = await Approved(1, 1, (Item, Unit, 10m));
+        JournalLineInput L(Guid account, bool debit) => new(account, null, "jod", debit ? 5m : null, debit ? null : 5m, Branch, null, null, null);
+        var receivable = await Make("asset"); var revenue = await Make("revenue");
+        Ok(await Journal.CreateAutomaticAsync(Admin.Id, Company.Id, new AutomaticJournalInput($"commdoc:{direct.Id:D}:accounting:revenue", new JournalInput(Day, "revenue", Branch, [L(receivable, true), L(revenue, false)], null)), false));   // a live revenue journal on a DIRECT-mode invoice: its own revenue, not a shape-2 invoice
+        var link = Ok(await Links.CreateAsync(Admin.Id, Company.Id, new DocumentLinkInput(order.Id, 1, direct.Id, 1, 2, 1m, "direct-" + Guid.NewGuid().ToString("N"))));
+        Assert.Equal(1L, await LinkCount());
+        Assert.NotEqual(Guid.Empty, link.Id);
+    }
 }
