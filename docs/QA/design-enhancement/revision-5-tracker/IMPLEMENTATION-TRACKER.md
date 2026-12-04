@@ -117,7 +117,7 @@ Authorized now: design refinement and an isolated, read-only pilot. NOT authoriz
 | ID | Item | Status | Note |
 |---|---|---|---|
 | R5-C1 | Owner-decision package (12 topics) | PREPARED (this PR) | `docs/OWNER-DECISION-PACKAGE-DATA-MIGRATION-2026-12-03.md`; answers are owner-only |
-| R5-C2 | Design refinement of the wizard and reconciliation presentation | NOT STARTED | Docs only; no code |
+| R5-C2 | Design refinement of the wizard and reconciliation presentation | DESIGN DRAFTED in branch `docs/migration-wizard-design-pilot` (Draft PR; NOT merged, NOT independently reviewed) | `docs/DATA-MIGRATION-WIZARD-DESIGN-PILOT.md`; docs only; owner topics T6 and T8 not decided |
 | R5-C3 | Isolated read-only pilot (structure analysis of a supplied file, source-format fingerprint, dependency and gap report, no destination write) | NOT STARTED | Its own implementation plan before code (CLAUDE.md); PROPOSAL: reuse the existing bounded readers and the existing staged-upload evidence rules, add no adapter, no table and no posting path; any schema change needs explicit approval |
 | R5-C4 | Opening-balance adapters, AR/AP and stock opening, effective history, cutover reconciliation | DEFERRED | Phase 3.27 scope; gated on package answers, individual adapter authorization, source reconciliation, tested recovery and an independent reviewer |
 | R5-C5 | Workstream A independent of migration | DONE as a rule | Workstream A slices must not import or reference migration code; the File > Migrate command stays disabled and unlisted from search until a capability is approved |
