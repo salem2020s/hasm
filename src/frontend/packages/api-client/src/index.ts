@@ -383,7 +383,7 @@ export interface ChartTemplateInfo { key: string; nameAr: string; nameEn: string
 export interface AccountsResponse {
   accounts: Account[];
   settings: ChartSettings | null;
-  /** Only the generic template exists; business-type templates and Excel import are outstanding Release 1 requirements. */
+  /** Only the generic template exists; business-type templates and spreadsheet import are outstanding Release 1 requirements. */
   templates: ChartTemplateInfo[];
   /** False until the General Ledger exists: whether an account has postings cannot be checked yet, and the UI must not present "no history" as verified. */
   usageChecksImplemented: boolean;

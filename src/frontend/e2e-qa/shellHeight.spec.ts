@@ -42,11 +42,11 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       const rowTop = async () => Math.round(await page.locator("#content").evaluate((el) => el.getBoundingClientRect().top));
       await expect(page.locator("#content")).toBeVisible();
       const closed = await height();
-      // R5-1a/R5-1b: the header tools (company, Change company, Favorites, menu bar Go + View + Help, language, user group) stay on ONE row at every size, closed and combined.
+      // R5-1a/R5-1b: the header tools (company, Change company, Favorites, menu bar View + Go + Help, language, user group) stay on ONE row at every size, closed and combined.
       const rows = () => page.locator(".header-tools").evaluate((el) => new Set(Array.from(el.querySelectorAll(":scope > *:not(.app-menu-bar), .app-menu-bar > *")).map((c) => { const r = c.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 8); })).size);
       expect(await rows(), "header tools on one row (closed)").toBe(1);
       await shot("shell-height", "closed");
-      // R5-1b: the menu bar (Go, View, Help) sits inside that row; the Go menu offers the five read-only destinations. Evidence capture with the Go menu open.
+      // R5-1b: the menu bar (View, Go, Help) sits inside that row; the Go menu offers the five read-only destinations. Evidence capture with the Go menu open.
       await page.getByTestId("go-menu-button").click();
       await expect(page.getByTestId("go-menu")).toBeVisible();
       await expect(page.getByTestId("go-menu").getByRole("menuitem")).toHaveCount(5);

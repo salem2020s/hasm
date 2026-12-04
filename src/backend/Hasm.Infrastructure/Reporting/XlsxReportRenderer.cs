@@ -214,7 +214,7 @@ public sealed class XlsxReportRenderer : IReportRenderer
                 });
             }
             if (textFallback > 0)
-                Row(() => Text(w, 1, row, L(ar, $"Note: {textFallback} amount(s) have more than 15 significant digits, which Excel cannot hold exactly as numbers; they are written as exact text.", $"ملاحظة: {textFallback} مبلغ(ات) تتجاوز 15 خانة معنوية ولا يستطيع Excel حفظها كأرقام بدقة؛ كُتبت كنص دقيق."), NoticeStyle));
+                Row(() => Text(w, 1, row, L(ar, $"Note: {textFallback} amount(s) have more than 15 significant digits, which a spreadsheet cannot hold exactly as numbers; they are written as exact text.", $"ملاحظة: {textFallback} مبلغ(ات) تتجاوز 15 خانة معنوية ولا يستطيع جدول البيانات حفظها كأرقام بدقة؛ كُتبت كنص دقيق."), NoticeStyle));
             foreach (var n in document.Notices) Row(() => Text(w, 1, row, ar ? n.TextAr : n.TextEn, NoticeStyle));
             w.WriteEndElement();                                                                                    // SheetData
             w.WriteElement(new PageMargins { Left = 0.5, Right = 0.5, Top = 0.6, Bottom = 0.6, Header = 0.3, Footer = 0.3 });

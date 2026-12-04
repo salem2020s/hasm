@@ -73,3 +73,9 @@ At `1612dbdc`, required before merge: fix F1 and re-measure; fix or justify F2 a
 * **Blocker or High findings open:** none.
 * **NOT VERIFIED:** hosted CI on `176d154b` (no runs listed yet); Tauri/Windows WebView, NVDA, large text, long names, real phones; `e2e-fullstack` locally. `origin/main` has moved to `93fbe4d4` since the head: merge clean, but the exact-head gates must be repeated after main is merged.
 * **Verdict at 176d154b:** request changes. F3 (Medium) must be fixed, or its real cost recorded with corrected figures, and N1 updated. A delta re-check is enough for that change; the merge gate still needs exact-head CI.
+
+## Author response (to the re-review of 176d154b)
+
+* **F3 fixed.** Cause: only the home page was compared; pages with the Help menu are wider. Fix (option 1 of the reviewer): `.app-topbar .header-tools` column gap `--space-1` and `.app-menu-bar` column gap 0 at every width (the bar buttons keep 44 px height). Measured on `origin/main` (worktree, after PRs 458/463/464/465) and on this head with the same spec, 390x844 `.app-topbar`: AR home 146 / 146, AR journal and chart of accounts 198 / 198, EN home, journal and chart of accounts 144 / 144. D-398 phone figures corrected (they previously compared a Help page with home). New `e2e/mobile-header.spec.ts` asserts the ceilings for home, journal and chart of accounts, AR and EN; with the phone gap rule restricted to 48.01rem again, the two EN Help pages fail (mutation checked), restored.
+* **N1 fixed.** The old order in `app.css` (two comments), `shellHeight.spec.ts` and `goMenu.test.tsx` comments now reads View, Go, Help.
+* `origin/main` merged: conflict only in `docs/DECISIONS.md`; all rows kept (D-394 to D-398 present once each; D-399 belongs to PR 467 and is not here).

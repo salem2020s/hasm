@@ -148,7 +148,7 @@ describe("commercial document editor (drafts)", () => {
     await go("#/commercial/documents");
     await userEvent.click(await screen.findByRole("button", { name: "مستند جديد" }));
     await screen.findByTestId("commercial-editor");
-    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["المستند", "السطور"]);       // no Physical or Accounting tab and no placeholder
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["السطور"]);       // the header is not a tab (R4-7a); no Physical or Accounting tab and no placeholder
     await userEvent.selectOptions(screen.getByLabelText(/^الفرع/), "b1");
     await userEvent.type(screen.getByLabelText(/^ابحث عن عميل أو مورد/), "امل");
     await userEvent.selectOptions(await screen.findByLabelText("اختر الطرف"), "p1");
@@ -178,16 +178,22 @@ describe("commercial document editor (drafts)", () => {
     expect(await screen.findByTestId("form-error")).toHaveTextContent("صحّح");
     expect(create).not.toHaveBeenCalled();
     expect(screen.getAllByText("هذا الحقل مطلوب.").length).toBeGreaterThan(0);
-    expect(tab("المستند")).toHaveAttribute("aria-selected", "true");
+    expect(tab("السطور")).toHaveAttribute("aria-selected", "true");                                       // the header fields are on screen already: no tab change is needed to reach them
+    expect(within(screen.getByTestId("error-summary")).getByRole("button", { name: /^الفرع/ })).toBeInTheDocument();
+    expect(screen.getByLabelText(/^الفرع/)).toHaveAttribute("aria-invalid", "true");
   });
 
   it("switching tabs keeps the input and offers submit only after the draft is saved", async () => {
     setup();
     await openDoc();
+    await userEvent.click(within(screen.getByTestId("note-disclosure")).getByText("ملاحظة", { selector: "summary" }));
     await userEvent.type(screen.getByLabelText("ملاحظة"), "ملاحظة تجريبية");
+    await userEvent.clear(screen.getByLabelText("الكمية")); await userEvent.type(screen.getByLabelText("الكمية"), "7");
+    await userEvent.click(tab("السجل"));
+    expect(screen.getByLabelText("ملاحظة")).toBeVisible();                                                 // the header stays on screen from every tab
     await userEvent.click(tab("السطور"));
-    await userEvent.click(tab("المستند"));
     expect(screen.getByLabelText("ملاحظة")).toHaveValue("ملاحظة تجريبية");
+    expect(screen.getByLabelText("الكمية")).toHaveValue("7");                                              // a Lines-panel input survives the tab round trip (the panel stays mounted)
     expect(screen.getByRole("button", { name: "إرسال للاعتماد" })).toBeDisabled();
   });
 
@@ -355,7 +361,7 @@ describe("commercial document life cycle", () => {
     const rows = within(screen.getByTestId("history")).getAllByRole("row");
     expect(rows).toHaveLength(3);
     expect(within(rows[2]!).getByText("اعتُمد")).toBeInTheDocument();
-    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["المستند", "السطور", "الروابط", "السجل"]);
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["السطور", "الروابط", "السجل"]);
   });
 });
 
@@ -371,7 +377,7 @@ describe("sealed summary visible from Lines (R4-2)", () => {
   const negUsd = () => approved({ currency: "USD", totalNet: -1200, totalTax: -232.02, totalGross: -1432.02, lines: line(-1234567.123456) });
   const text = (id: string) => screen.getByTestId(id).textContent;
 
-  for (const [loc, linesTab, docTab, view] of [["ar", "السطور", "المستند", "عرض"], ["en", "Lines", "Document", "View"]] as const) {
+  for (const [loc, linesTab, histTab, view] of [["ar", "السطور", "السجل", "عرض"], ["en", "Lines", "History", "View"]] as const) {
     it(`shows the sealed net, tax and gross exactly as sealed from Lines, with no write on tab switches (${loc})`, async () => {
       localStorage.setItem("hasm.locale", loc);
       const update = vi.fn();
@@ -390,9 +396,10 @@ describe("sealed summary visible from Lines (R4-2)", () => {
       expect(grab()).toEqual(before);
       expect(text("line-net-0")).toBe("−1,234,567.123456");                         // all server digits kept
       for (const id of ["total-net", "total-tax", "total-gross", "line-net-0"]) expect(screen.getByTestId(id).closest("bdi")).toHaveAttribute("dir", "ltr");
-      await userEvent.click(tab(docTab)); await userEvent.click(tab(linesTab)); await userEvent.click(tab(docTab));
+      await userEvent.click(tab(histTab)); await userEvent.click(tab(linesTab)); await userEvent.click(tab(histTab));
       expect(grab()).toEqual(before);
-      expect(screen.getByTestId("seal-meta")).toHaveTextContent("2026-03-01 10:00:00");   // seal metadata stays in Document
+      expect(screen.getByTestId("seal-meta")).toBeVisible();                       // the header (identity and seal metadata) stays on every tab
+      expect(screen.getByTestId("seal-meta")).toHaveTextContent("2026-03-01 10:00:00");   // seal metadata lives in the header above the tabs
       expect(within(screen.getByTestId("seal-meta")).queryByTestId("total-gross")).toBeNull();
       expect(update).not.toHaveBeenCalled();
       expect(client.getCommercialDocument).toHaveBeenCalledTimes(1);
@@ -462,11 +469,11 @@ describe("commercial documents in English and the Tauri shell", () => {
     await go("#/commercial/documents");
     await userEvent.click(await screen.findByRole("button", { name: "View" }));
     await screen.findByTestId("commercial-editor");
-    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["Document", "Lines", "Links", "History"]);
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["Lines", "Links", "History"]);
     expect(document.documentElement.dir).toBe("ltr");
-    screen.getByRole("tab", { name: /^Document/ }).focus();
+    screen.getByRole("tab", { name: /^Lines/ }).focus();
     await userEvent.keyboard("{ArrowRight}");
-    await waitFor(() => expect(screen.getByRole("tab", { name: /^Lines/ })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("tab", { name: /^Links/ })).toHaveFocus());
   });
 
   it("shows the empty production state in English", async () => {
@@ -481,10 +488,13 @@ describe("commercial documents in English and the Tauri shell", () => {
     try {
       setup();
       await openDoc();
+      await userEvent.click(within(screen.getByTestId("note-disclosure")).getByText("ملاحظة", { selector: "summary" }));
       await userEvent.type(screen.getByLabelText("ملاحظة"), "T");
+      await userEvent.clear(screen.getByLabelText("الكمية")); await userEvent.type(screen.getByLabelText("الكمية"), "9");
+      await userEvent.click(tab("السجل"));
       await userEvent.click(tab("السطور"));
-      await userEvent.click(tab("المستند"));
       expect(screen.getByLabelText("ملاحظة")).toHaveValue("T");
+      expect(screen.getByLabelText("الكمية")).toHaveValue("9");
     } finally { delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__; }
   });
 });
@@ -1053,5 +1063,144 @@ describe("commercial documents: shared list toolbar (R4-5)", () => {
     await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith({ status: undefined, docType: undefined, branchId: undefined, offset: 0, limit: 50 }));
     expect(screen.getByLabelText("الحالة")).toHaveValue("");
     expect(screen.getByTestId("commdocs-columns")).toBeInTheDocument();
+  });
+});
+
+describe("document header above the tabs (R4-7a, workbook Merge into header)", () => {
+  const enView = async () => { await go("#/commercial/documents"); await userEvent.click(await screen.findByRole("button", { name: "View" })); await screen.findByTestId("commercial-editor"); };
+  const REQUIRED = ["cd-doctype", "cd-branch", "cd-currency", "cd-date", "cd-mode", "cd-number"];
+  const panels = () => screen.getAllByRole("tabpanel", { hidden: true });
+
+  for (const [loc, tabs] of [["ar", ["السطور", "الروابط", "السجل"]], ["en", ["Lines", "Links", "History"]]] as const) {
+    it(`keeps the identity fields, the seal metadata and Save visible from every tab with zero tab changes and no tab named Document (${loc})`, async () => {
+      if (loc === "en") localStorage.setItem("hasm.locale", "en");
+      const d = approved({ note: "n" });
+      setup({}, PERMS, ["commercial_test"], [d], d);
+      if (loc === "en") await enView(); else await openDoc();
+      const head = screen.getByTestId("doc-header");
+      expect(screen.queryByRole("tab", { name: /^(المستند|Document)$/ })).toBeNull();
+      for (const id of REQUIRED) { const el = document.getElementById(id)!; expect(head.contains(el)).toBe(true); expect(panels().some((p) => p.contains(el))).toBe(false); }
+      expect(panels().some((p) => p.contains(head))).toBe(false);
+      expect(screen.getByRole("tab", { selected: true }).textContent).toMatch(new RegExp(`^${tabs[0]}`));    // Lines is the first and default tab
+      for (const name of tabs) {
+        await userEvent.click(tab(name));
+        for (const id of REQUIRED) expect(document.getElementById(id)).toBeVisible();
+        expect(screen.getByTestId("doc-status")).toBeVisible();
+        expect(screen.getByTestId("seal-meta")).toBeVisible();
+        expect(within(screen.getByTestId("commercial-actions")).getByRole("button", { name: loc === "ar" ? "حفظ" : "Save" })).toBeVisible();
+        expect(screen.getByTestId("party-chosen")).toHaveTextContent("شركة الأمل");
+      }
+    });
+  }
+
+  it("sizes the header fields by role in one shared field row (type M, branch M, party L, currency S, date S, mode M, number S)", async () => {
+    const d = approved();
+    setup({}, PERMS, ["commercial_test"], [d], d);
+    await openDoc();
+    const wrap = (id: string) => document.getElementById(id)!.closest("[data-field-size]") as HTMLElement;
+    const row = screen.getByTestId("doc-header").querySelector(".field-row")!;
+    const sizes = Object.fromEntries(["cd-doctype", "cd-branch", "cd-currency", "cd-date", "cd-mode", "cd-number"].map((id) => [id, wrap(id).dataset.fieldSize]));
+    expect(sizes).toEqual({ "cd-doctype": "m", "cd-branch": "m", "cd-currency": "s", "cd-date": "s", "cd-mode": "m", "cd-number": "s" });
+    for (const id of Object.keys(sizes)) expect(wrap(id).parentElement).toBe(row);
+    expect(screen.getByTestId("party-chosen").closest("[data-field-size]")).toHaveAttribute("data-field-size", "l");
+    expect(screen.getByTestId("party-chosen").closest("[data-field-size]")!.parentElement).toBe(row);
+    expect(document.getElementById("cd-currency")).not.toHaveAttribute("size");
+  });
+
+  it("saves from the History tab exactly the same payload and revision as before: only the edited field differs", async () => {
+    const update = vi.fn().mockResolvedValue(doc({ revision: 2 }));
+    setup({ updateCommercialDocument: update });
+    await openDoc();
+    await userEvent.click(tab("السجل"));
+    const cur = screen.getByLabelText(/^العملة/);
+    await userEvent.clear(cur); await userEvent.type(cur, "usd");
+    await userEvent.click(within(screen.getByTestId("commercial-actions")).getByRole("button", { name: "حفظ" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0]![0]).toBe("d1");
+    expect(update.mock.calls[0]![2]).toBe(1);                       // the revision the screen read
+    expect(update.mock.calls[0]![1]).toEqual({
+      docType: "commercial_test", branchId: "b1", partyId: "p1", currency: "USD", documentDate: "2026-03-10", mode: 1, note: null, idempotencyKey: expect.stringMatching(/.{8,}/),
+      lines: [{ itemId: "i1", unitId: "u-box", quantity: 2 }],
+    });
+  });
+
+  it("opens the Note disclosure only when it holds text or an error, lets the user close it, and keeps typed text across tab switches", async () => {
+    setup({}, PERMS, ["commercial_test"], [doc({ note: "ملاحظة" })], doc({ note: "ملاحظة" }));
+    await openDoc();
+    const box = screen.getByTestId("note-disclosure") as HTMLDetailsElement;
+    expect(box.open).toBe(true);                                      // a stored note is never hidden
+    await userEvent.click(within(box).getByText("ملاحظة", { selector: "summary" }));
+    expect(box.open).toBe(false);                                     // and the user can still collapse it
+    await userEvent.click(tab("السجل")); await userEvent.click(tab("السطور"));
+    expect(box.open).toBe(false);
+    cleanup(); window.location.hash = "";
+    setup();
+    await openDoc();
+    expect((screen.getByTestId("note-disclosure") as HTMLDetailsElement).open).toBe(false);   // an empty note starts closed
+  });
+
+  it("a server error on the Note opens the disclosure and its summary link focuses the textarea, with no tab change", async () => {
+    const update = vi.fn().mockRejectedValue(apiError(400, "invalid_request", { fields: [{ field: "note", code: "too_long" }] }));
+    setup({ updateCommercialDocument: update });
+    await openDoc();
+    await userEvent.click(tab("السجل"));
+    await userEvent.click(within(screen.getByTestId("commercial-actions")).getByRole("button", { name: "حفظ" }));
+    const summary = await screen.findByTestId("error-summary");
+    expect((screen.getByTestId("note-disclosure") as HTMLDetailsElement).open).toBe(true);
+    await userEvent.click(within(summary).getByRole("button", { name: /^ملاحظة/ }));
+    expect(screen.getByLabelText("ملاحظة")).toHaveFocus();
+    expect(screen.getByLabelText("ملاحظة")).toHaveAttribute("aria-invalid", "true");
+    expect(tab("السجل")).toHaveAttribute("aria-selected", "true");   // a header target never switches the tab
+  });
+
+  it("a read-only document shows the party under a caption and no editable controls in the header, in English", async () => {
+    localStorage.setItem("hasm.locale", "en");
+    const d = approved();
+    setup({}, [...ALL_PERMISSIONS, VIEW, "company.partyroles.view", "company.items.view", "company.branches.view"], ["commercial_test"], [d], d);
+    await enView();
+    const chosen = screen.getByTestId("party-chosen");
+    expect(chosen).toHaveAccessibleName("Party");
+    expect(document.documentElement.dir).toBe("ltr");
+    expect(screen.getByLabelText(/^Currency/)).toHaveAttribute("readonly");
+    expect(screen.getByLabelText(/^Document date/)).toHaveAttribute("readonly");
+  });
+
+  it("keeps the currency and mode hints VISIBLE and as accessible descriptions (the mode lock and the currency format are not tooltip-only)", async () => {
+    setup();
+    await openDoc();
+    for (const [label, key, id] of [[/^العملة/, "commdoc.currency_hint", "cd-currency"], [/^طريقة التنفيذ/, "commdoc.mode_hint", "cd-mode"]] as const) {
+      const text = catalog.ar[key]!;
+      const control = screen.getByLabelText(label);
+      expect(control).toHaveAccessibleDescription(text);
+      expect(document.getElementById(`${id}-hint`)).toBeVisible();
+      expect(document.getElementById(`${id}-hint`)).toHaveTextContent(text);
+      expect(control).not.toHaveAttribute("title");
+    }
+  });
+
+  it("a server error on an unknown field is plain text in the summary, never a dead link", async () => {
+    const update = vi.fn().mockRejectedValue(apiError(400, "invalid_request", { fields: [{ field: "warehouseId", code: "required" }] }));
+    setup({ updateCommercialDocument: update });
+    await openDoc();
+    await userEvent.click(within(screen.getByTestId("commercial-actions")).getByRole("button", { name: "حفظ" }));
+    const summary = await screen.findByTestId("error-summary");
+    const entry = summary.querySelector("[data-error-key=warehouseId]")!;
+    expect(entry).not.toBeNull();
+    expect(within(entry as HTMLElement).queryByRole("button")).toBeNull();
+  });
+
+  it("the Note summary link reopens a disclosure the user closed after the error and focuses the textarea", async () => {
+    const update = vi.fn().mockRejectedValue(apiError(400, "invalid_request", { fields: [{ field: "note", code: "too_long" }] }));
+    setup({ updateCommercialDocument: update });
+    await openDoc();
+    await userEvent.click(within(screen.getByTestId("commercial-actions")).getByRole("button", { name: "حفظ" }));
+    const summary = await screen.findByTestId("error-summary");
+    const box = screen.getByTestId("note-disclosure") as HTMLDetailsElement;
+    expect(box.open).toBe(true);
+    await userEvent.click(within(box).getByText("ملاحظة", { selector: "summary" }));
+    expect(box.open).toBe(false);
+    await userEvent.click(within(summary).getByRole("button", { name: /^ملاحظة/ }));
+    expect(box.open).toBe(true);
+    expect(screen.getByLabelText("ملاحظة")).toHaveFocus();
   });
 });

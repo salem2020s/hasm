@@ -10,7 +10,7 @@ import { ApiError } from "@hasm/api-client";
 import { signedIn } from "./test-utils";
 
 /**
- * Revision 5, slice R5-1b: the application menu bar (Go, View, Help). Go lists five read-only routes of the existing route table, gated by the same permission-filtered navigation as the
+ * Revision 5, slice R5-1b: the application menu bar (View, Go, Help). Go lists five read-only routes of the existing route table, gated by the same permission-filtered navigation as the
  * sidebar; choosing runs the guarded navigation. No shortcut, no palette, no mutating command.
  */
 const A = (k: string) => catalog.ar[k] ?? k;
