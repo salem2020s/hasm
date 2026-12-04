@@ -7,13 +7,14 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
 
 permissions:
   contents: read
 
 concurrency:
-  group: verification-${{ github.ref }}
+  group: verification-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -46,8 +47,10 @@ jobs:
           CI_CHANGE_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'ci-change-approved') && '1' || '0' }}
         run: |
           if git cat-file -e "${BASE_REF}:tools/verify/ci-guard.js" 2>/dev/null; then
-            git show "${BASE_REF}:tools/verify/ci-guard.js" > "$RUNNER_TEMP/ci-guard.js"
-            node "$RUNNER_TEMP/ci-guard.js" --base "${BASE_REF}"
+            # the whole BASE tools/verify directory is extracted (the guard requires sibling modules such as workflow-triggers.js)
+            mkdir -p "$RUNNER_TEMP/base-verify"
+            git archive "${BASE_REF}" tools/verify | tar -x -C "$RUNNER_TEMP/base-verify"
+            node "$RUNNER_TEMP/base-verify/tools/verify/ci-guard.js" --base "${BASE_REF}"
           else
             echo "Base has no guard yet (introducing change); running the head copy"
             node tools/verify/ci-guard.js --base "${BASE_REF}"

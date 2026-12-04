@@ -8,6 +8,7 @@ using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using FP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalPeriod;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using Ver = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialAccountingVersion;
+using RR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RevenueRecognitionRecord;
 using VL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialAccountingVersionLine;
 
 namespace Hasm.Database.IntegrationTests;
@@ -84,7 +85,18 @@ public class CommercialAccountingPendingTests : ExecutionGatesBase
     {
         var line = (Guid account, bool debit) => new JournalLineInput(account, null, "jod", debit ? 5m : null, debit ? null : 5m, Branch, null, null, null);
         var entry = new JournalInput(Day, "s4b", Branch, [line(Receivable, true), line(Revenue, false)], null);
-        return Ok(await Journal.CreateAutomaticAsync(Admin.Id, Company.Id, new AutomaticJournalInput(CommercialAccountingEventKey.Of(document, eventName), entry), false)).Header.Id;
+        var id = Ok(await Journal.CreateAutomaticAsync(Admin.Id, Company.Id, new AutomaticJournalInput(CommercialAccountingEventKey.Of(document, eventName), entry), false)).Header.Id;
+        if (eventName == CommercialAccountingEventKey.Reconciliation) await PlantRecordHeader(document, id);
+        return id;
+    }
+
+    /// <summary>S4d-6d: a reconciliation-key journal is the event's journal only through the record header that names it (the approval writes both together; a journal without a header is the stray finding accounting_journal_without_record). These S4b fixtures test the derivation, not the writer, so the outcome 1 header (no lines: the S4b derivation reads the header) is planted by direct SQL with the user triggers of the record table off.</summary>
+    private async Task PlantRecordHeader(Guid document, Guid journal)
+    {
+        var attempt = await Sql<int>($"SELECT COALESCE(max({RR.Attempt}), 0) + 1 FROM {RR.Table} WHERE {RR.DocumentId} = '{document}' AND {RR.EventKind} = 2");
+        var version = await Sql<Guid>($"SELECT {Ver.Id} FROM {Ver.Table} ORDER BY {Ver.Version} DESC LIMIT 1");
+        await Sql($"ALTER TABLE {RR.Table} DISABLE TRIGGER USER; INSERT INTO {RR.Table} ({RR.DocumentId}, {RR.EventKind}, {RR.Attempt}, {RR.EventKey}, {RR.Outcome}, {RR.ZeroReason}, {RR.Mode}, {RR.Presentation}, {RR.MappingVersionId}, {RR.ReceivableAccountId}, {RR.UnbilledAccountId}, {RR.JournalEntryId}, {RR.CreatedBy}, {RR.RecordedAtUtc}) " +
+                  $"VALUES ('{document}', 2, {attempt}, '{CommercialAccountingEventKey.Of(document, CommercialAccountingEventKey.Reconciliation)}', 1, NULL, 2, 2, '{version}', '{Receivable}', NULL, '{journal}', '{Admin.Id}', now()); ALTER TABLE {RR.Table} ENABLE TRIGGER USER");
     }
 
     private async Task Post(Guid journal)

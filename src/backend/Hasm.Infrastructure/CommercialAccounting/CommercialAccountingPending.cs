@@ -9,6 +9,9 @@ using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using IR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.IssueLineRecord;
 using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
 using PE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEvent;
+using DLK = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentLink;
+using RR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RevenueRecognitionRecord;
+using RRL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RevenueRecognitionRecordLine;
 using Ver = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialAccountingVersion;
 using VL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialAccountingVersionLine;
 
@@ -54,7 +57,13 @@ public static class CommercialAccountingPendingReasons
     public const string EffectFailed = "accounting_effect_failed";
     /// <summary>S4d3-4 (design C4 enforcement of the invariant, plan M-2): a reclass-required issue whose POSTED issue journal no longer debits exactly its cost holder for the recorded cost, or a POSTED reclass whose issue journal is not Posted. Blocks the close; direct SQL or an unchecked path is DETECTED here. Its OWN code, distinct from the D-348 approval refusal <c>accounting_effect_inconsistent</c> (the S4d-6 design precedent, review 2 L2-1; the seam-code distinctness test pins it; D-383).</summary>
     public const string CogsInconsistent = "accounting_cogs_inconsistent";
-    public static IReadOnlyList<string> All { get; } = [ConfigurationMissing, TriggerUnresolved, PeriodClosed, PeriodMissing, EffectMissing, EffectPending, EffectFailed, CogsInconsistent];
+    /// <summary>S4d-6d (design 3.5a backstop, addendum 6, review PR 458 L-4): a delivery line whose LIVE reconciliation exceeds its recognition, or references a recognition that is neither a live Posted unreversed journaled record nor a live zero-value record; or an invoice with a live reconciliation that leaves an Invoices link without a live reconciliation line (under-reconciliation strands the unbilled balance). Blocks the close; direct SQL is DETECTED here, not prevented. The same code as the approval refusal of the pure judge, its finding text is its own.</summary>
+    public const string UnbilledInconsistent = "accounting_unbilled_inconsistent";
+    /// <summary>S4d-6d (addendum 6): a LIVE zero-value (outcome 2) record AND a journal that is not Cancelled under its event key: a zero event cannot have a journal. Blocks the close.</summary>
+    public const string RecordJournalConflict = RevenueJournalProtectionCodes.RecordJournalConflict;
+    /// <summary>S4d-6d (addendum 6): a journal that is not Cancelled under a RECONCILIATION key with NO record header naming it: written outside the approval. Blocks the close and never satisfies the requirement.</summary>
+    public const string JournalWithoutRecord = "accounting_journal_without_record";
+    public static IReadOnlyList<string> All { get; } = [ConfigurationMissing, TriggerUnresolved, PeriodClosed, PeriodMissing, EffectMissing, EffectPending, EffectFailed, CogsInconsistent, UnbilledInconsistent, RecordJournalConflict, JournalWithoutRecord];
 }
 
 /// <summary>
@@ -75,7 +84,11 @@ public static class CommercialAccountingPending
 SELECT x.id, x.dt, CASE
     WHEN x.ev = 0 THEN '{CommercialAccountingPendingReasons.TriggerUnresolved}'
     WHEN x.ev = -1 THEN '{CommercialAccountingPendingReasons.ConfigurationMissing}'
+    WHEN x.rj THEN '{CommercialAccountingPendingReasons.RecordJournalConflict}'
+    WHEN x.jw THEN '{CommercialAccountingPendingReasons.JournalWithoutRecord}'
+    WHEN x.ub THEN '{CommercialAccountingPendingReasons.UnbilledInconsistent}'
     WHEN x.bad THEN '{CommercialAccountingPendingReasons.CogsInconsistent}'
+    WHEN x.zv AND NOT x.cr THEN NULL
     WHEN x.posted THEN NULL
     WHEN x.live THEN '{CommercialAccountingPendingReasons.EffectPending}'
     WHEN x.dead THEN '{CommercialAccountingPendingReasons.EffectFailed}'
@@ -83,15 +96,15 @@ SELECT x.id, x.dt, CASE
     WHEN x.pstate IS NULL THEN '{CommercialAccountingPendingReasons.PeriodMissing}'
     ELSE '{CommercialAccountingPendingReasons.EffectMissing}' END AS reason
 FROM (
-  SELECT y.id, y.dt, y.ev, y.pstate, y.bad,
+  SELECT y.id, y.dt, y.ev, y.pstate, y.bad, y.cr, y.zv, y.rj, y.jw, y.ub,
     EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = y.sk AND j.{JE.Status} = 4) AS posted,
     EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = y.sk AND j.{JE.Status} IN (1, 2, 3)) AS live,
     EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = y.sk AND j.{JE.Status} IN (5, 6)) AS dead
   FROM (
     -- S4d3-4: the COGS reclass (key :cogs) is a SECOND required event of a document that carries its own revenue (ev = 1) and has an issued line RECORDED reclass_required (the recorded choice, never the current mapping); lines with no row or reclass_required false
     -- (issue_on_company_k) require none. The stage key sk is the revenue key until the revenue is Posted and then the cogs key, so the one reason per document is that of the first unfinished event. bad = accounting_cogs_inconsistent (plan M-2; D-383): only reclass-required rows are judged.
-    SELECT m.id, m.dt, m.ev, m.pstate, m.cr,
-      CASE WHEN m.cr AND EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = m.ek AND j.{JE.Status} = 4) THEN m.ck ELSE m.ek END AS sk,
+    SELECT m.id, m.dt, m.ev, m.pstate, m.cr, m.zv, m.rj, m.jw, m.ub,
+      CASE WHEN m.cr AND (m.zv OR EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = m.ek AND j.{JE.Status} = 4)) THEN m.ck ELSE m.ek END AS sk,
       (m.cr AND (
         EXISTS (SELECT 1 FROM {IR.Table} r JOIN {PE.Table} pe ON pe.{PE.Id} = r.{IR.EventId} JOIN {JE.Table} ij ON ij.{JE.Id} = r.{IR.JournalEntryId}
                 WHERE pe.{PE.DocumentId} = m.id AND pe.{PE.Kind} = 1 AND r.{IR.ReclassRequired} AND ij.{JE.Status} = 4 AND (
@@ -102,13 +115,33 @@ FROM (
                         WHERE pe.{PE.DocumentId} = m.id AND pe.{PE.Kind} = 1 AND r.{IR.ReclassRequired} AND ij.{JE.Status} <> 4)))) AS bad
     FROM (
   SELECT e0.id, e0.dt, e0.ev, e0.pstate, e0.ek, 'commdoc:' || e0.id::text || ':accounting:{CommercialAccountingEventKey.Cogs}' AS ck,
-    (e0.ev = 1 AND EXISTS (SELECT 1 FROM {IR.Table} r JOIN {PE.Table} pe ON pe.{PE.Id} = r.{IR.EventId} WHERE pe.{PE.DocumentId} = e0.id AND pe.{PE.Kind} = 1 AND r.{IR.ReclassRequired})) AS cr
+    (e0.ev = 1 AND EXISTS (SELECT 1 FROM {IR.Table} r JOIN {PE.Table} pe ON pe.{PE.Id} = r.{IR.EventId} WHERE pe.{PE.DocumentId} = e0.id AND pe.{PE.Kind} = 1 AND r.{IR.ReclassRequired})) AS cr,
+    -- S4d-6d (zero-value addendum 6): the required event (the unbilled RECONCILIATION, kind 2, when ev = 2; the revenue RECOGNITION, kind 1, when ev = 1) is also satisfied by a live zero-value (outcome 2) record of the matching kind: a positive, stored fact, never inferred from the absence of a journal (outcome 2 is never superseded, so it is live for good)
+    (e0.ev IN (1, 2) AND EXISTS (SELECT 1 FROM {RR.Table} h WHERE h.{RR.DocumentId} = e0.id AND h.{RR.EventKind} = CASE WHEN e0.ev = 2 THEN 2 ELSE 1 END AND h.{RR.Outcome} = 2)) AS zv,
+    -- a zero-value record of EITHER kind with a journal that is not Cancelled under its event key: a zero event cannot have a journal
+    EXISTS (SELECT 1 FROM {RR.Table} h WHERE h.{RR.DocumentId} = e0.id AND h.{RR.Outcome} = 2 AND EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = h.{RR.EventKey} AND j.{JE.Status} <> 6)) AS rj,
+    -- a journal that is not Cancelled under the RECONCILIATION key that no record header names: written outside the approval (the delivery revenue key and the kind 1 side belong to slice 5b)
+    (e0.ev = 2 AND EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.SourceKey} = 'commdoc:' || e0.id::text || ':accounting:{CommercialAccountingEventKey.Reconciliation}' AND j.{JE.Status} <> 6
+                           AND NOT EXISTS (SELECT 1 FROM {RR.Table} h WHERE h.{RR.JournalEntryId} = j.{JE.Id}))) AS jw,
+    -- the backstop of design 3.5a and the completeness of review PR 458 L-4
+    ((e0.ev = 1 AND NOT e0.isrole1 AND EXISTS (
+        SELECT 1 FROM {RRL.Table} r JOIN {RR.Table} h1 ON h1.{RR.DocumentId} = r.{RRL.DocumentId} AND h1.{RR.EventKind} = r.{RRL.EventKind} AND h1.{RR.Attempt} = r.{RRL.Attempt} LEFT JOIN {JE.Table} j1 ON j1.{JE.Id} = h1.{RR.JournalEntryId}
+        CROSS JOIN LATERAL (SELECT count(*) AS n, COALESCE(sum(l2.{RRL.Quantity}), 0) AS sq, COALESCE(sum(l2.{RRL.Amount}), 0) AS sa
+                            FROM {RRL.Table} l2 JOIN {RR.Table} h2 ON h2.{RR.DocumentId} = l2.{RRL.DocumentId} AND h2.{RR.EventKind} = l2.{RRL.EventKind} AND h2.{RR.Attempt} = l2.{RRL.Attempt} LEFT JOIN {JE.Table} j2 ON j2.{JE.Id} = h2.{RR.JournalEntryId}
+                            WHERE l2.{RRL.EventKind} = 2 AND l2.{RRL.RecDocumentId} = r.{RRL.DocumentId} AND l2.{RRL.RecEventKind} = 1 AND l2.{RRL.RecAttempt} = r.{RRL.Attempt} AND l2.{RRL.RecLineNo} = r.{RRL.LineNo} AND (h2.{RR.Outcome} = 2 OR j2.{JE.Status} <> 6)) s
+        WHERE r.{RRL.DocumentId} = e0.id AND r.{RRL.EventKind} = 1 AND (h1.{RR.Outcome} = 2 OR j1.{JE.Status} <> 6) AND s.n > 0
+          AND (NOT (h1.{RR.Outcome} = 2 OR (j1.{JE.Status} = 4 AND NOT EXISTS (SELECT 1 FROM {JE.Table} rj WHERE rj.{JE.Reverses} = h1.{RR.JournalEntryId} AND rj.{JE.Status} <> 6)))
+               OR s.sq > r.{RRL.Quantity} OR s.sa > r.{RRL.Amount})))
+      OR (e0.ev = 2 AND EXISTS (SELECT 1 FROM {RR.Table} h LEFT JOIN {JE.Table} jh ON jh.{JE.Id} = h.{RR.JournalEntryId} WHERE h.{RR.DocumentId} = e0.id AND h.{RR.EventKind} = 2 AND (h.{RR.Outcome} = 2 OR jh.{JE.Status} <> 6))
+          AND EXISTS (SELECT 1 FROM {DLK.Table} k WHERE k.{DLK.ToDocumentId} = e0.id AND k.{DLK.Kind} = 2
+                      AND NOT EXISTS (SELECT 1 FROM {RRL.Table} l JOIN {RR.Table} h3 ON h3.{RR.DocumentId} = l.{RRL.DocumentId} AND h3.{RR.EventKind} = l.{RRL.EventKind} AND h3.{RR.Attempt} = l.{RRL.Attempt} LEFT JOIN {JE.Table} j3 ON j3.{JE.Id} = h3.{RR.JournalEntryId}
+                                      WHERE l.{RRL.EventKind} = 2 AND l.{RRL.LinkId} = k.{DLK.Id} AND (h3.{RR.Outcome} = 2 OR j3.{JE.Status} <> 6))))) AS ub
   FROM (
-    SELECT e.id, e.dt, e.ev, e.pstate, 'commdoc:' || e.id::text || ':accounting:' || CASE WHEN e.ev = 2 THEN '{CommercialAccountingEventKey.Reconciliation}' ELSE '{CommercialAccountingEventKey.Revenue}' END AS ek
+    SELECT e.id, e.dt, e.ev, e.pstate, e.isrole1, 'commdoc:' || e.id::text || ':accounting:' || CASE WHEN e.ev = 2 THEN '{CommercialAccountingEventKey.Reconciliation}' ELSE '{CommercialAccountingEventKey.Revenue}' END AS ek
     FROM (
       -- the carrier outcome of the REVENUE event (the event-carrier table, A5), written as SQL: 1 this document carries it (revenue key), 2 the invoice carries only the reconciliation (reconciliation key),
       -- 0 unresolved (every carrier refusal other than a missing configuration), -1 configuration missing (this type has no line, or a separate-mode pair has no paired line). Order as the carrier: invalid input first.
-      SELECT b.id, b.dt, b.pstate, CASE
+      SELECT b.id, b.dt, b.pstate, b.isrole1, CASE
           WHEN NOT COALESCE(b.mode IN (1, 2), false) OR (b.mapped AND NOT (b.trig IN (1, 2) AND b.ttax IN (0, 1, 2))) OR (b.haspl AND NOT (b.ptrig IN (1, 2) AND b.ptax IN (0, 1, 2))) THEN 0
           WHEN NOT b.mapped THEN -1
           WHEN b.mode = 1 THEN CASE WHEN b.isrole1 AND b.trig = 1 THEN 1 ELSE 0 END
