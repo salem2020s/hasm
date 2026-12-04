@@ -1,10 +1,10 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-03",
+  "updatedAt": "2026-12-04",
   "main": {
-    "verifiedHead": "38f5c278da965c0d2e18ab21331c20a16bcd0f14",
-    "head": "15e8a47e1541940c27432bc41278ae4fe5de4a70",
-    "note": "End of session 2026-12-03: main = 15e8a47e (PR 444). Backend push runs: 38f5c278 and fde11788 success; 00a0f54c in progress and 15e8a47e pending at writing, NOT VERIFIED. See docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-03 (authoritative). Next free D-385 (D-383 reserved, D-377 reserved for 6c); registry 2338.",
+    "verifiedHead": "161935d95a23393c5ef48d73480011d769b67397",
+    "head": "e6f420377c1d2acf58b22e3b8e533444937ffcd9",
+    "note": "End of session 2026-12-04: main = e6f42037 (PR 494). Push runs verified green for 769c0b4a, 6cdfc4f1, 161935d9; 4653c70a failed (Frontend errorCodes gap fixed by PR 495; picomatch npm test not separately root-caused); e6f42037 NOT VERIFIED at writing. See docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-04 (authoritative). Next free D-424; registry 2390.",
     "latestVerifiedGreenBackend": "31999168 (Backend success); a5c0204a Frontend/Desktop/Verification success, Backend in progress at writing"
   },
   "baseline": {
@@ -1052,25 +1052,32 @@
   },
   "openPullRequests": [
     {
-      "pr": 406,
-      "branch": "feature/phase-3-13-s4d3-5a-issue-clearing-judges",
-      "head": "380a74c85d983cd22eec3accbc8f3a8c083d39bd",
-      "state": "Draft; review APPROVE; behind main; CI pending",
-      "nextAction": "merge main, exact-head CI, verify-head, merge"
+      "pr": 497,
+      "branch": "feature/phase-3-13-s4d3-5h",
+      "head": "2e3176b2c8339f16f1f04ea965d5655b1f45f119",
+      "state": "APPROVE at code head 64d75ab2; conflicts with main in backend.yml and DECISIONS.md",
+      "nextAction": "merge main, re-pin registry from sum, exact-head CI, merge"
     },
     {
-      "pr": 401,
-      "branch": "feature/phase-3-13-s4d-5-delivery-revenue",
-      "head": "e9a3141697bb5c0ed4407c47f7d3736454db6224",
-      "state": "Draft; review APPROVE; CI green but behind main",
-      "nextAction": "merge main, CI, merge"
+      "pr": 488,
+      "branch": "feature/phase-3-12-quota-scan",
+      "head": "68c33cd9293448a434447983c2e43a93bf46333d",
+      "state": "APPROVE at code head 4de8cfa7; conflicts with main in backend.yml and DECISIONS.md",
+      "nextAction": "merge main, re-pin registry, exact-head CI, merge"
     },
     {
-      "pr": 399,
-      "branch": "test/s4d-review-followups",
-      "head": "2b4fdb39ab0ad2d6f8f7861f522df607e2bb90bb",
-      "state": "Draft; review APPROVE; CI green but behind main",
-      "nextAction": "merge main, CI, merge"
+      "pr": 498,
+      "branch": "feature/qa08-cash-comboboxes",
+      "head": "a5c235182bcd599db0fffaff57a63703253215fc",
+      "state": "APPROVE at code head c3913db3; conflicts with main in DECISIONS.md only",
+      "nextAction": "merge main, exact-head CI, merge"
+    },
+    {
+      "pr": "475/476/486",
+      "branch": "drafts",
+      "head": "see GitHub",
+      "state": "conflict with main (update-branch 422)",
+      "nextAction": "authors merge main locally"
     }
   ],
   "inertPullRequests": [],
@@ -1095,7 +1102,33 @@
     48,
     188
   ],
-  "wipBranches": [],
+  "wipBranches": [
+    {
+      "branch": "feature/phase-3-13-s3e-inbound",
+      "head": "af10fcbb",
+      "state": "WIP checkpoint, NOT verified; mutations M2-M15 unrun; see docs/S3E-MUTATION-PROCEDURE.md"
+    },
+    {
+      "branch": "feature/phase-3-13-s4d3-5h-effect",
+      "head": "79726270",
+      "state": "WIP, unreviewed"
+    },
+    {
+      "branch": "feature/phase-3-13-s4d3-5j-post-guard",
+      "head": "58f5f5ba",
+      "state": "WIP, unreviewed"
+    },
+    {
+      "branch": "feature/qa08-cash-accounts-cost-centers",
+      "head": "d2464d36",
+      "state": "stacked on 498, no PR, unreviewed"
+    },
+    {
+      "branch": "feature/qa08-warehouses-branches-fx",
+      "head": "01098101",
+      "state": "stacked, no PR, unreviewed"
+    }
+  ],
   "closedWithoutMerging": [
     {
       "pr": 51,
