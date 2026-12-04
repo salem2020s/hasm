@@ -7,13 +7,14 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
     paths: ["src/backend/**", "tests/**", ".github/workflows/backend.yml", ".github/workflows/backend-selfhosted.yml"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: backend-vm-${{ github.ref }}
+  group: backend-vm-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
