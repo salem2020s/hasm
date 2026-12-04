@@ -8,6 +8,8 @@ const path = require("path");
 const { execFileSync, spawnSync } = require("child_process");
 const guard = require("../ci-guard.js");
 const head = require("../verify-head.js");
+// the hardened evaluate() requires a full expected SHA and the base-containment fact; these legacy cases state both as satisfied (the new rules are tested in verify-head.test.js)
+const evalH = o => head.evaluate({ expectSha: o.headSha, defaultBranch: "main", base: { ref: "main", tipSha: "f".repeat(40), behindBy: 0 }, ...o });
 const docs = require("../check-docs.js");
 
 // Every temporary directory this file creates is registered here and removed by after(), so cleanup also runs when an assertion throws.
@@ -126,8 +128,8 @@ test("ignored and explicit tests count as skips", () => {
 test("head verification: a run created by another app does not satisfy a requirement", () => {
   const manifest = { checks: [{ name: "ci-guard", count: 1, paths: ["**"], workflows: [".github/workflows/verification.yml"] }] };
   const forged = { name: "ci-guard", status: "completed", conclusion: "success", headSha: "a".repeat(40), appId: 99999, workflowPath: ".github/workflows/verification.yml", runRepo: "o/r", runHeadSha: "a".repeat(40), runEvent: "pull_request", jobOk: true };
-  assert.ok(head.evaluate({ repo: "o/r", headSha: "a".repeat(40), files: ["x"], manifest, checkRuns: [forged] }).some(x => /expected 1 run/.test(x)));
-  assert.deepStrictEqual(head.evaluate({ repo: "o/r", headSha: "a".repeat(40), files: ["x"], manifest, checkRuns: [{ ...forged, appId: head.GITHUB_ACTIONS_APP_ID }] }), []);
+  assert.ok(evalH({ repo: "o/r", headSha: "a".repeat(40), files: ["x"], manifest, checkRuns: [forged] }).some(x => /expected 1 run/.test(x)));
+  assert.deepStrictEqual(evalH({ repo: "o/r", headSha: "a".repeat(40), files: ["x"], manifest, checkRuns: [{ ...forged, appId: head.GITHUB_ACTIONS_APP_ID }] }), []);
 });
 
 test("documentation check: a manifest that drifts from the workflow path filters is refused", () => {
