@@ -76,3 +76,21 @@ for (const width of [360, 390, 412, 600]) for (const lang of ["ar", "en"] as con
     expect(withBar, "header with the File menu vs the header without it (main), same page, same fonts").toBeLessThanOrEqual(withoutFile + 1);
   });
 }
+
+test("phone header menu caret cue stays visible in forced-colors mode", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ forcedColors: "active" });
+  const api = new MockApi("web");
+  await api.install(page);
+  await page.goto("/");
+  await page.locator(".auth-lang button").click();
+  await page.getByLabel(catalog.en["login.user"]!).fill("amal");
+  await page.getByLabel(catalog.en["login.password"]!).fill(PASSWORD);
+  await page.getByRole("button", { name: catalog.en["login.submit"]! }).click();
+  await page.getByRole("button", { name: "Amal Co" }).click();
+  await expect(page.getByTestId("company-name")).toBeVisible();
+  const bg = await page.getByTestId("view-menu-button").evaluate((el) => getComputedStyle(el, "::after").backgroundColor);
+  const page_bg = await page.locator(".app-topbar").evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(bg, "cue is painted, not forced to the canvas colour").not.toBe(page_bg);
+  expect(bg).not.toBe("rgba(0, 0, 0, 0)");
+});
