@@ -44,9 +44,11 @@ public sealed record InventoryIssueCounterState(bool VersionExists, Guid? IssueC
 /// <summary>
 /// Everything the effect-time judge needs for ONE document, all supplied by the caller (nothing is read here): the document's role and MODE (known only on the document), the EFFECTIVE mapping line of this document's type and of the paired type
 /// (null when absent), the latest issue counter, the sealed tax snapshot, the original-effect tax record (carried for the matrix contract; ignored for a non-return) and the OQ-4 confirmation (default: nothing confirmed).
+/// <c>ReconciliationEnabled</c> (S4d-6d, default FALSE, fail closed) lifts <c>accounting_delivery_revenue_disabled</c> for the INVOICE side of a symmetric separate pair ONLY (the unbilled reconciliation); it is set by exactly one caller, the reconciliation effect, which a test composition alone constructs with the flag on (production registers no accounting effect until S4d-8).
 /// </summary>
 public sealed record EffectJudgeInput(CarrierDocumentRole Role, CarrierFlowMode Mode, MappingLineView? ThisLine, MappingLineView? PairedLine, InventoryIssueCounterState IssueCounter,
-    TaxRecognitionSnapshot? TaxSnapshot, OriginalTaxRecognition? OriginalTaxRecognition = null, TaxTriggerConfirmation? Confirmation = null, bool DocumentHasDiscount = false);
+    TaxRecognitionSnapshot? TaxSnapshot, OriginalTaxRecognition? OriginalTaxRecognition = null, TaxTriggerConfirmation? Confirmation = null, bool DocumentHasDiscount = false,
+    bool ReconciliationEnabled = false);
 
 /// <summary>The combined judgment: its kind, a stable reason (null only for Ok) and the resolved event carrier (null only when the input itself was null).</summary>
 public sealed record EffectJudgment(EffectJudgmentKind Kind, string? Reason, CarrierResolution? Carrier)
@@ -104,11 +106,16 @@ public static class CommercialEffectJudge
         var directInvoice = carrier.Revenue.Kind == CarrierKind.ThisDocument && input.Role == CarrierDocumentRole.Invoice && input.Mode == CarrierFlowMode.Direct;
         // S4d-5 (D-350 Q9/Q10): the DELIVERY event of a symmetric (2,2) pair is judged like the direct invoice; the INVOICE side of a separate pair (the unbilled reconciliation, Q1) stays Pending/disabled until S4d-6
         var delivery = carrier.Revenue.Kind == CarrierKind.ThisDocument && input.Role == CarrierDocumentRole.Delivery && input.Mode == CarrierFlowMode.Separate;
-        if (!directInvoice && !delivery) return EffectJudgment.Pend(CommercialEffectReasons.DeliveryRevenueDisabled, carrier);
+        // S4d-6d: the invoice side of the pair (the unbilled reconciliation) is judged only when the caller says so (default false: still Pending/disabled)
+        var reconciliation = input.ReconciliationEnabled && carrier.Revenue.Kind == CarrierKind.UnbilledReconciliation && input.Role == CarrierDocumentRole.Invoice && input.Mode == CarrierFlowMode.Separate;
+        if (!directInvoice && !delivery && !reconciliation) return EffectJudgment.Pend(CommercialEffectReasons.DeliveryRevenueDisabled, carrier);
         // Q10: the delivery type supplies the unbilled receivable account, the paired INVOICE type the receivable account; both must exist (S4a requires them; a legacy or inconsistent line fails closed)
         // plan Q6 for a delivery: a discount that a gross mapping cannot post (no discount account) is a deliberate divergence from plan Q6 (D-353): Pending, not a refusal; the delivery stays Pending with the configuration code (the planner would refuse it the same way)
         if (delivery && input.DocumentHasDiscount && input.ThisLine is { DiscountPresentation: RecognitionTriggers.GrossWithDiscountAccount, DiscountAccountId: null }) return EffectJudgment.Pend(CommercialEventCarrierReasons.ConfigurationMissing, carrier);
         if (delivery && (input.ThisLine?.UnbilledReceivableAccountId is null || input.ThisLine.UnbilledReceivableAccountId == Guid.Empty || input.PairedLine is null || input.PairedLine.ReceivableAccountId == Guid.Empty))
+            return EffectJudgment.Pend(CommercialEventCarrierReasons.ConfigurationMissing, carrier);
+        // Q10 for the reconciliation: the invoice type supplies the receivable account (checked against the one recorded at delivery by the planner), the paired DELIVERY type the unbilled account (compared with the recorded one); both must exist
+        if (reconciliation && (input.ThisLine is null || input.ThisLine.ReceivableAccountId == Guid.Empty || input.PairedLine?.UnbilledReceivableAccountId is null || input.PairedLine.UnbilledReceivableAccountId == Guid.Empty))
             return EffectJudgment.Pend(CommercialEventCarrierReasons.ConfigurationMissing, carrier);
         if (input.ThisLine is { } l2)
         {
