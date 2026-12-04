@@ -7,8 +7,9 @@ import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
 import { useDisplayFormat } from "../useDisplayFormat";
-import { Banner, Card, ConfirmDialog, ErrorState, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
+import { Banner, Card, ConfirmDialog, ErrorState, Field, Loading, PageHeader, RecordHead, RecordNote, RowAction, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
+import { useStickyActionBar } from "../useStickyActionBar";
 import { blankToNull, invName, stockQty } from "./inventoryCommon";
 import { whName } from "./StockDocuments";
 import { StockAdjustmentPanel } from "./StockAdjustmentPanel";
@@ -16,7 +17,8 @@ import { StockAdjustmentPanel } from "./StockAdjustmentPanel";
 /**
  * Stocktake (Phase 3.8B-1): the count sheet of one warehouse with the book quantity of the costing ledger as of the count date and the exact variance per item, from draft to approval. ONE implementation for
  * Web and Windows Desktop; the screen only drives the server, which enforces every rule (warehouse-scoped permissions, separation of duties, exact conversion, numbering, fiscal period, life cycle, audit).
- * A stocktake changes NO stock and creates NO journal entry. The editor uses the shared Tabs standard (Details, Lines, History); the identity and the workflow actions stay outside the tabs, and switching tabs
+ * A stocktake changes NO stock and creates NO journal entry. The editor uses the shared Tabs standard (Lines, History, Adjustment) under the shared record header (R4-7c, D-404: warehouse, count date, reference, notes and the decision note are a header above the tabs, no Details tab);
+ * a NEW stocktake shows the header only until a saved count exists, the Adjustment tab only when an adjustment is linked. The identity and the workflow actions stay outside the tabs, and switching tabs
  * never saves or resets input.
  */
 const PAGE = 25;
@@ -156,13 +158,14 @@ const lineOf = (l: Stocktake["lines"][number], known: Map<string, StockItemRef>)
   item: { id: l.itemId, code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn, units: l.units?.length ? l.units : known.get(l.itemId)?.units ?? [{ id: l.unitId, code: l.unitCode, nameAr: null, nameEn: null, decimals: 10, factor: l.factor, isBase: l.factor === 1 }] },
 });
 const formOf = (d: Stocktake, known: Map<string, StockItemRef>): Form => ({ countDate: d.countDate, reference: d.reference ?? "", notes: d.notes ?? "", lines: d.lines.map((l) => lineOf(l, known)) });
-type StkTab = "details" | "lines";
+type StkTab = "lines";
 /** Field key to tab/control/label for the shared error summary (R4-3). A line's item error is shown on its counted-quantity control. */
 const stkRules = (t: (k: string, p?: Record<string, string | number>) => string) => createErrorRules<StkTab>({
-  tabOrder: ["details", "lines"], fallbackTab: "details", lineTab: "lines",
+  // the record header (warehouse, date, reference, notes) sits above the tabs (R4-7c): its controls belong to no tab, so the summary links focus them with no tab change
+  tabOrder: ["lines"], fallbackTab: null, lineTab: "lines",
   fields: {
-    warehouseId: { tab: "details", id: "stk-wh", label: t("stk.warehouse") }, countDate: { tab: "details", id: "stk-date", label: t("stk.count_date") },
-    reference: { tab: "details", id: "stk-ref", label: t("stk.reference") }, notes: { tab: "details", id: "stk-notes", label: t("stk.notes") },
+    warehouseId: { tab: null, id: "stk-wh", label: t("stk.warehouse") }, countDate: { tab: null, id: "stk-date", label: t("stk.count_date") },
+    reference: { tab: null, id: "stk-ref", label: t("stk.reference") }, notes: { tab: null, id: "stk-notes", label: t("stk.notes") },
     lines: { tab: "lines", id: null, label: t("stk.tab.lines") }, itemIds: { tab: "lines", id: null, label: t("stk.tab.lines") },
   },
   lineColumns: {
@@ -190,7 +193,8 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState("details");
+  const [tab, setTab] = useState("lines");
+  const [noteOpen, setNoteOpen] = useState(false);   // the Notes are a disclosure: closed until they hold text or an error
   const [dialog, setDialog] = useState<null | "submit" | "reject" | "cancel" | "adjust">(null);
   const [reason, setReason] = useState("");
 
@@ -199,7 +203,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
     try {
       const d = await auth.api.getStocktake(editor.id);
       const f = formOf(d, known);
-      setDoc(d); setWarehouseId(d.warehouseId); setForm(f); setBase(snap(f)); setErrors({}); setConflict(false); setLoading(false);
+      setDoc(d); setWarehouseId(d.warehouseId); setForm(f); setBase(snap(f)); setNoteOpen((o) => o || f.notes !== ""); setErrors({}); setConflict(false); setLoading(false);
     } catch (e) { if (!auth.handleError(e)) { setError(errText(e)); setLoading(false); } }
   }, [auth.api, auth.handleError, editor, errText, known]);
   useEffect(() => { void load(); }, [load]);
@@ -221,6 +225,9 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   }
   const rules = stkRules(t);
   const formRef = useRef<HTMLFormElement>(null);
+  const notesError = errors.notes;
+  useEffect(() => { if (notesError) setNoteOpen(true); }, [notesError]);   // an error on the Notes opens its disclosure so the summary link can focus it
+  const { barRef, keepFocusAboveBar } = useStickyActionBar(!loading);   // Save/Cancel stay reachable on every tab (shared with the commercial and stock editors)
   const [summaryFocus, setSummaryFocus] = useState(0);
   const fixErrors = () => { setError(t("form.fix_errors")); setSummaryFocus((n) => n + 1); };
   const toInput = (): StocktakeInput => ({
@@ -265,23 +272,6 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   const invalid = errorTabs(errors, rules);
   const rev = doc?.revision ?? 0;
   const tabs: TabItem[] = [
-    {
-      id: "details", label: t("stk.tab.details"), invalid: invalid.has("details"),
-      content: (
-        <div className="fields">
-          <Field id="stk-wh" label={t("stk.warehouse")} error={errors.warehouseId} required={isNew} hint={t("stk.warehouse_hint")}>
-            {(aria) => isNew
-              ? <select {...aria} value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}><option value="">{t("form.select")}</option>{warehouses.filter((w) => w.isActive && caps.create.includes(w.id)).map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>
-              : <input {...aria} readOnly value={whName(warehouses.find((w) => w.id === warehouseId), locale)} />}
-          </Field>
-          <Field id="stk-date" label={t("stk.count_date")} error={errors.countDate} required hint={t("stk.count_date_hint")}>{(aria) => <input {...aria} type="date" value={form.countDate} readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, countDate: e.target.value }))} dir="ltr" />}</Field>
-          <Field id="stk-ref" label={t("stk.reference")} error={errors.reference}>{(aria) => <input {...aria} value={form.reference} readOnly={!canEdit} maxLength={100} onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} autoComplete="off" />}</Field>
-          <Field id="stk-notes" label={t("stk.notes")} error={errors.notes}>{(aria) => <textarea {...aria} value={form.notes} readOnly={!canEdit} rows={3} maxLength={1000} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />}</Field>
-          {doc && <Field id="stk-snap" label={t("stk.snapshot_at")}>{(aria) => <input {...aria} readOnly dir="ltr" value={doc.snapshotAtUtc.slice(0, 19).replace("T", " ")} />}</Field>}
-          {doc && (doc.decisionNote || doc.cancelReason) && <Field id="stk-decision" label={doc.cancelReason ? t("stk.cancel_reason") : t("stk.decision_note")}>{(aria) => <input {...aria} readOnly value={doc.cancelReason ?? doc.decisionNote ?? ""} />}</Field>}
-        </div>
-      ),
-    },
     ...(doc ? [{
       id: "lines", label: t("stk.tab.lines"), invalid: invalid.has("lines"),
       content: (
@@ -361,7 +351,27 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
       content: <StockAdjustmentPanel id={doc.adjustmentId} canPost={on(caps.post ?? [])} canReverse={on(caps.reverse ?? [])} onChanged={onChanged} />,
     } as TabItem] : []),
   ];
-  const activeTab = tabs.some((x) => x.id === tab) ? tab : "details";
+  const activeTab = tabs.some((x) => x.id === tab) ? tab : "lines";
+  const whLabel = whName(warehouses.find((w) => w.id === warehouseId), locale);
+  const headerSummary = [whLabel, form.countDate, form.reference].filter((x) => !!x).join(" · ");
+  const header = (
+    <RecordHead label={t("stk.header_label")} summary={headerSummary} forceOpen={Object.keys(errors).length > 0} testId="stk-header">
+      <div className="field-row">
+        <Field id="stk-wh" size="M" label={t("stk.warehouse")} error={errors.warehouseId} required={isNew} hint={isNew ? t("stk.warehouse_hint") : undefined} help={isNew ? undefined : t("stk.warehouse_hint")}>
+          {(aria) => isNew
+            ? <select {...aria} value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}><option value="">{t("form.select")}</option>{warehouses.filter((w) => w.isActive && caps.create.includes(w.id)).map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>
+            : <input {...aria} readOnly value={whName(warehouses.find((w) => w.id === warehouseId), locale)} />}
+        </Field>
+        <Field id="stk-date" size="S" label={t("stk.count_date")} error={errors.countDate} required help={t("stk.count_date_hint")}>{(aria) => <input {...aria} type="date" value={form.countDate} readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, countDate: e.target.value }))} dir="ltr" />}</Field>
+        <Field id="stk-ref" size="S" label={t("stk.reference")} error={errors.reference}>{(aria) => <input {...aria} value={form.reference} readOnly={!canEdit} maxLength={100} onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} autoComplete="off" />}</Field>
+        {doc && <Field id="stk-snap" size="L" label={t("stk.snapshot_at")}>{(aria) => <input {...aria} readOnly dir="ltr" value={doc.snapshotAtUtc.slice(0, 19).replace("T", " ")} />}</Field>}
+        {doc && (doc.decisionNote || doc.cancelReason) && <Field id="stk-decision" size="L" label={doc.cancelReason ? t("stk.cancel_reason") : t("stk.decision_note")}>{(aria) => <input {...aria} readOnly value={doc.cancelReason ?? doc.decisionNote ?? ""} />}</Field>}
+      </div>
+      <RecordNote label={t("stk.notes")} open={noteOpen} onOpenChange={setNoteOpen}>
+        <Field id="stk-notes" size="Fluid" label={t("stk.notes")} labelHidden error={errors.notes}>{(aria) => <textarea {...aria} value={form.notes} readOnly={!canEdit} rows={2} maxLength={1000} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />}</Field>
+      </RecordNote>
+    </RecordHead>
+  );
 
   return (
     <section aria-labelledby="page-title" data-testid="stk-editor">
@@ -371,10 +381,11 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
       {doc?.stale && status <= 3 && <Banner kind="warning" testId="stk-stale">{t("stk.stale")}</Banner>}
       {conflict && <Banner kind="error" testId="form-conflict">{t("stk.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
-      <form onSubmit={save} noValidate ref={formRef}>
+      <form onSubmit={save} noValidate ref={formRef} onFocus={keepFocusAboveBar}>
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
-        <Tabs label={t("stk.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stk-tabs" />
-        <div className="actions" data-testid="stk-actions">
+        {header}
+        {tabs.length > 0 && <Tabs label={t("stk.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stk-tabs" />}   {/* a NEW stocktake: the header only, no placeholder tab, until a saved count exists */}
+        <div className="actions jrn-actions" data-testid="stk-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>
           {canEdit && <button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : isNew ? t("stk.create") : t("inv.save")}</button>}
           {doc && status === 1 && on(caps.submit) && <button type="button" disabled={busy || dirty} title={dirty ? t("stk.save_first") : undefined} onClick={() => setDialog("submit")}>{t("stk.submit")}</button>}
