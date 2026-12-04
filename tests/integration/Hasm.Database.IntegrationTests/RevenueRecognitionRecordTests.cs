@@ -268,6 +268,14 @@ public class RevenueRecognitionRecordGuardTests : RevenueRecordBase
         Assert.Equal((2L, 2L), (await Sql<long>($"SELECT count(*) FROM {RR.Table} WHERE {RR.Outcome} = 1"), await Sql<long>($"SELECT count(*) FROM {RR.Table} WHERE {RR.Outcome} = 2")));
     }
 
+    /// <summary>A Draft journal under the key planted by DIRECT SQL (created under another key, then re-keyed with the user triggers of the journal table off): the journal service itself now refuses to create a journal beside an outcome 2 record (S4d-6d, addendum 6), so the 0053 database guard is what this test proves.</summary>
+    private async Task<Guid> PlantKeyJournal(Guid doc, decimal amount, string key)
+    {
+        var id = await NewJournal(doc, amount, key + ":planted");
+        await Sql($"ALTER TABLE {JE.Table} DISABLE TRIGGER USER; UPDATE {JE.Table} SET {JE.SourceKey} = '{key}' WHERE {JE.Id} = '{id}'; ALTER TABLE {JE.Table} ENABLE TRIGGER USER");
+        return id;
+    }
+
     [PostgresFact]
     public async Task The_attempts_follow_the_journal_a_cancelled_journal_frees_the_key_an_outcome_2_record_is_never_superseded_and_the_outcome_may_flip_between_attempts()
     {
@@ -298,7 +306,7 @@ public class RevenueRecognitionRecordGuardTests : RevenueRecordBase
         Assert.Equal((null, ""), await Rc(RHead(f.Doc.Id, 1, 1, 1, 2, jf, null, 1), RLine1(f.Doc.Id, 1, 1, f.Line, f.Event, 1, 2m, 5m, 5m)));   // gross presentation: debit total = gross 5
         await CancelJournal(jf);
         Assert.Equal((null, ""), await Rc(RHead(f.Doc.Id, 1, 2, 2, 2, null, 1, 2), RLine1(f.Doc.Id, 2, 1, f.Line, f.Event, 1, 2m, 5m, 5m)));
-        var superseded = await Rc(RHead(f.Doc.Id, 1, 3, 1, 2, await NewJournal(f.Doc.Id, 5m, RevKey(f.Doc.Id))), RLine1(f.Doc.Id, 3, 1, f.Line, f.Event, 1, 2m, 5m, 0m));
+        var superseded = await Rc(RHead(f.Doc.Id, 1, 3, 1, 2, await PlantKeyJournal(f.Doc.Id, 5m, RevKey(f.Doc.Id))), RLine1(f.Doc.Id, 3, 1, f.Line, f.Event, 1, 2m, 5m, 0m));
         Assert.Equal(Guard, superseded.State);
         await Expect(Guard, RHead(f.Doc.Id, 1, 3, 2, 2, null, 1), RLine1(f.Doc.Id, 3, 1, f.Line, f.Event, 1, 2m, 5m, 5m));
         Assert.Equal(2L, await Sql<long>($"SELECT count(*) FROM {RR.Table} WHERE {RR.DocumentId} = '{f.Doc.Id}'"));
