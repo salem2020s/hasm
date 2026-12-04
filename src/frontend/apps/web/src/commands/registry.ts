@@ -79,7 +79,12 @@ export function createCommandRegistry(defs: readonly CommandDefinition[], catalo
       seen.add(a);
       need(def.id, a, "alias");
     }
-    byId.set(def.id, Object.freeze({ ...def, access: Object.freeze({ ...def.access }) }));
+    // Frozen deep copies: mutating the caller's objects afterwards cannot change what was validated.
+    const access = Object.freeze({ ...def.access, ...(def.access.anyOf ? { anyOf: Object.freeze([...def.access.anyOf]) } : {}) });
+    byId.set(def.id, Object.freeze({
+      ...def, access, effect: Object.freeze({ ...def.effect }) as CommandDefinition["effect"],
+      ...(def.aliasKeys ? { aliasKeys: Object.freeze([...def.aliasKeys]) } : {}),
+    }));
     orders.add(`${def.menu}:${def.order}`);
   }
   const commands = Object.freeze([...byId.values()]);
@@ -144,7 +149,7 @@ function refusalFor(def: CommandDefinition, ctx: CommandContext, presentedFor: E
  * Runs a command through the EXISTING handlers only. Expected refusals are returned as values (never thrown):
  * refused-stale (unknown, no longer available, other company or shell instance, locked, no handler), refused-permission (not authorized now), refused-guard
  * (the unsaved-changes guard asked the user first; nothing has run yet). Navigation always goes through `ports.guard`; if the guard defers the action the
- * decision is re-made against `options.recheck()` when it finally runs and reported through `options.onDeferred`. The command never receives, changes or
+ * decision is re-made against `options.recheck()` when it finally runs and reported through `options.onDeferred` (both required for the late run; otherwise it refuses as context-changed and never navigates). The command never receives, changes or
  * discards a document's company, date, period, revision or posting scope: its effect is a plain path or a View toggle.
  */
 export function executeCommand(registry: CommandRegistry, id: string, ctx: CommandContext, ports: CommandPorts, options: ExecuteOptions = {}): CommandResult {
@@ -168,12 +173,14 @@ export function executeCommand(registry: CommandRegistry, id: string, ctx: Comma
     if (used) return;
     used = true;
     if (immediate) { ports.navigate(path); box.result = { kind: "executed", id: def.id }; return; }
-    // The user decided later: decide again on what is true NOW (fail closed), then run.
-    const now = options.recheck ? options.recheck() : ctx;
+    // The user decided later: decide again on what is true NOW (fail closed). Without a way to read the current context, or without a way to report the
+    // outcome, nothing may run (a snapshot taken before the question cannot prove permission, company or session are unchanged).
+    const now = options.recheck?.();
+    if (!now || !options.onDeferred) { options.onDeferred?.(stale(def.id, "context-changed")); return; }
     const late = refusalFor(def, now, options.presentedFor);
-    if (late) { options.onDeferred?.(late); return; }
+    if (late) { options.onDeferred(late); return; }
     ports.navigate(path);
-    options.onDeferred?.({ kind: "executed", id: def.id });
+    options.onDeferred({ kind: "executed", id: def.id });
   });
   immediate = false;
   return box.result ?? { kind: "refused-guard", id: def.id, reason: "unsaved-pending", messageKey: REASON_MESSAGE_KEYS["unsaved-pending"] };

@@ -106,13 +106,14 @@ export interface CommandPorts {
   guard(action: () => void): void;
 }
 
-export interface ExecuteOptions {
+interface ExecuteOptionsBase {
   /** The company and shell instance the command was presented under; a different current company or epoch refuses as stale. */
   readonly presentedFor?: { readonly companyId: string | null; readonly epoch: number };
-  /**
-   * Reads the CURRENT context. When the unsaved guard defers the action until the user decides, the decision is made against this fresh context
-   * (fail closed); the outcome of that late attempt is reported through `onDeferred`. Without it the original snapshot is used (the R5-2b contract refines this).
-   */
-  readonly recheck?: () => CommandContext;
-  readonly onDeferred?: (result: CommandResult) => void;
 }
+/**
+ * Without `recheck` a deferred guard decision (Stay/Discard question) cannot be validated, so the late action fails closed: it refuses as `context-changed`
+ * and never navigates. With `recheck` (reads the CURRENT context) the late decision is made on fresh state and MUST be reported, so `onDeferred` is required.
+ */
+export type ExecuteOptions =
+  | (ExecuteOptionsBase & { readonly recheck?: undefined; readonly onDeferred?: (result: CommandResult) => void })
+  | (ExecuteOptionsBase & { readonly recheck: () => CommandContext; readonly onDeferred: (result: CommandResult) => void });

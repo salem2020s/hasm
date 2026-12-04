@@ -3,13 +3,37 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { catalog } from "../messages";
 import { readRoutes } from "../screenHarness";
-import { COMMAND_MENUS, MENU_LABEL_KEYS, REASON_MESSAGE_KEYS, commandContextFromAuth, createCommandRegistry, executeCommand, listCommands, PILOT_COMMANDS } from "./index";
+import { COMMAND_MENUS, isAccessGranted, MENU_LABEL_KEYS, REASON_MESSAGE_KEYS, commandContextFromAuth, createCommandRegistry, executeCommand, listCommands, PILOT_COMMANDS } from "./index";
 import { makeCtx, makePorts } from "./testKit";
 
 const registry = createCommandRegistry(PILOT_COMMANDS, catalog);
 const routes = readRoutes();
 const appSource = readFileSync(join(__dirname, "..", "App.tsx"), "utf8");
+/** The real gate of App.tsx (the expression between `: ` and ` ? <Banner kind="error" testId="forbidden">`), pinned and executed, not retyped. */
+const PINNED_GATE = '(def.permission && !auth.can(def.permission)) || (def.anyOf && !def.anyOf.some((p) => auth.can(p))) || (def.anyScope && !auth.canAny(def.anyScope)) || (def.centralAdmin && !auth.user?.isIdentityAdministrator)';
+const gateLine = /^\s*: (\(def\.permission.*?) \? <Banner kind="error" testId="forbidden">/m.exec(appSource)?.[1];
+const appGate = new Function("def", "auth", `return !!(${gateLine});`) as (def: object, auth: object) => boolean;
 const ARABIC = /[؀-ۿ]/;
+
+describe("route gate pinned", () => {
+  it("App.tsx still contains exactly the pinned gate expression (a change fails here and forces a review of the registry gate)", () => {
+    expect(gateLine).toBe(PINNED_GATE);
+  });
+  it("registry gate equals the real App.tsx gate for all combinations of every condition including centralAdmin", () => {
+    const perms = ["p.one", "p.two", "p.three", "p.scope"];
+    let rows = 0;
+    for (const rule of [{ permission: "p.one" }, { anyOf: ["p.two", "p.three"] }, { anyScope: "p.scope" }, { centralAdmin: true }, { permission: "p.one", anyOf: ["p.two", "p.three"], anyScope: "p.scope", centralAdmin: true }, {}])
+      for (let m = 0; m < 16; m++) for (let s = 0; s < 16; s++) for (const admin of [false, true]) {
+        const company = perms.filter((_, i) => m & (1 << i));
+        const scoped = [...company, ...perms.filter((_, i) => s & (1 << i))];
+        const ctx = makeCtx({ perms: company, anyScope: scoped, admin });
+        const forbidden = appGate(rule, { can: ctx.permissions.can, canAny: ctx.permissions.canAny, user: { isIdentityAdministrator: admin } });
+        expect(isAccessGranted(rule, ctx), JSON.stringify({ rule, company, scoped, admin })).toBe(!forbidden);
+        rows++;
+      }
+    expect(rows).toBe(6 * 16 * 16 * 2);
+  });
+});
 
 describe("pilot set", () => {
   it("registers (ids, labels, aliases, catalog keys all validate) with the expected ids", () => {
@@ -50,8 +74,7 @@ describe("pilot set", () => {
       for (const c of navs) {
         const path = (c.effect as { path: string }).path;
         const def = routes.find((r) => r.path === path)!;
-        // The gate expression of the route table (App.tsx content = ...), written out here.
-        const forbidden = (def.permission && !ctx.permissions.can(def.permission)) || (def.anyOf && !def.anyOf.some((p) => ctx.permissions.can(p))) || (def.anyScope && !ctx.permissions.canAny(def.anyScope));
+        const forbidden = appGate(def, { can: ctx.permissions.can, canAny: ctx.permissions.canAny, user: { isIdentityAdministrator: false } });
         expect(shown.has(c.id), `${c.id} ${company} / ${scoped}`).toBe(!forbidden);
         const r = executeCommand(registry, c.id, ctx, makePorts("now").ports);
         expect(r.kind, c.id).toBe(forbidden ? "refused-permission" : "executed");

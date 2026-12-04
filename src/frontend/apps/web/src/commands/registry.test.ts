@@ -66,6 +66,30 @@ describe("registration validation", () => {
   });
 });
 
+describe("registration stores frozen copies", () => {
+  it("mutating the original definition, effect, aliases or access afterwards changes nothing", () => {
+    const effect = { type: "navigate", path: "/alpha" } as { type: "navigate"; path: string };
+    const access = { anyOf: ["p.a"] } as { anyOf: string[] };
+    const aliasKeys = ["a.alias"];
+    const def = nav({ effect, access, aliasKeys }) as { -readonly [K in keyof CommandDefinition]: CommandDefinition[K] };
+    const reg = createCommandRegistry([def], catalogs);
+    effect.path = "//evil.example/x?company=2";
+    access.anyOf.push("p.free");
+    access.anyOf[0] = "p.free";
+    aliasKeys.push("missing.alias");
+    def.labelKey = "b.l";
+    const k = makePorts("now");
+    expect(executeCommand(reg, "go.alpha", makeCtx({ perms: ["p.free"] }), k.ports).kind).toBe("refused-permission");
+    expect(executeCommand(reg, "go.alpha", makeCtx({ perms: ["p.a"] }), k.ports).kind).toBe("executed");
+    expect(k.navigated).toEqual([["/alpha"]]);
+    const stored = reg.get("go.alpha")!;
+    expect(stored.aliasKeys).toEqual(["a.alias"]);
+    expect(stored.labelKey).toBe("a.l");
+    expect(Object.isFrozen(stored) && Object.isFrozen(stored.effect) && Object.isFrozen(stored.aliasKeys) && Object.isFrozen(stored.access.anyOf)).toBe(true);
+    expect(() => { (stored.effect as { path: string }).path = "/x"; }).toThrow();
+  });
+});
+
 describe("access gate: exhaustive truth table", () => {
   // Rule with every condition at once; reference answer is written out independently of the implementation.
   const rule = { permission: "p.one", anyOf: ["p.two", "p.three"], anyScope: "p.scope", centralAdmin: true } as const;
@@ -242,6 +266,46 @@ describe("executeCommand", () => {
       expect(k.navigated, name).toEqual([]);
       expect(seen.mock.calls[0]![0].kind, name).toBe(kind);
     }
+  });
+
+  it("a deferred decision WITHOUT recheck fails closed: it never navigates, whatever changed, and reports context-changed when it can", () => {
+    // Without recheck the outcome is the same whatever changed meanwhile (the snapshot cannot prove anything).
+    for (const name of ["unchanged", "permission revoked", "company switched", "new epoch"]) {
+      const k = makePorts("defer");
+      const seen = vi.fn();
+      const first = executeCommand(reg, "go.secret", makeCtx({ perms: ["p.secret"] }), k.ports, { presentedFor: { companyId: "c1", epoch: 1 }, onDeferred: seen });
+      expect(first.kind, name).toBe("refused-guard");
+      k.release();
+      expect(k.navigated, name).toEqual([]);
+      expect(seen).toHaveBeenCalledTimes(1);
+      expect(seen.mock.calls[0]![0], name).toMatchObject({ kind: "refused-stale", reason: "context-changed" });
+    }
+    // No callback at all: still nothing runs and nothing throws.
+    const k = makePorts("defer");
+    executeCommand(reg, "go.open", makeCtx(), k.ports);
+    expect(() => k.release()).not.toThrow();
+    expect(k.navigated).toEqual([]);
+  });
+
+  it("a deferred decision with recheck but WITHOUT onDeferred cannot run silently: nothing navigates (and the type forbids the combination)", () => {
+    const k = makePorts("defer");
+    // @ts-expect-error recheck requires onDeferred
+    executeCommand(reg, "go.open", makeCtx(), k.ports, { recheck: () => makeCtx() });
+    expect(() => k.release()).not.toThrow();
+    expect(k.navigated).toEqual([]);
+  });
+
+  it("refusal order: locked comes first, before not-signed-in and before another company", () => {
+    const k = makePorts("now");
+    const presented = { presentedFor: { companyId: "c1", epoch: 1 } };
+    expect(executeCommand(reg, "go.open", makeCtx({ locked: true, signedIn: false }), k.ports)).toMatchObject({ kind: "refused-stale", reason: "session-locked" });
+    expect(executeCommand(reg, "go.open", makeCtx({ locked: true, companyId: "c2" }), k.ports, presented)).toMatchObject({ kind: "refused-stale", reason: "session-locked" });
+    expect(executeCommand(reg, "go.secret", makeCtx({ locked: true }), k.ports)).toMatchObject({ kind: "refused-stale", reason: "session-locked" });
+    // Not signed in comes before another company; another company comes before permission and availability.
+    expect(executeCommand(reg, "go.open", makeCtx({ signedIn: false, companyId: "c2" }), k.ports, presented).kind).toBe("refused-permission");
+    expect(executeCommand(reg, "go.secret", makeCtx({ companyId: "c2" }), k.ports, presented)).toMatchObject({ kind: "refused-stale", reason: "context-changed" });
+    expect(executeCommand(reg, "go.caps", makeCtx({ companyId: "c2" }), k.ports, presented)).toMatchObject({ reason: "context-changed" });
+    expect(k.navigated).toEqual([]);
   });
 
   it("a guard that calls its action twice still navigates once", () => {

@@ -26,3 +26,15 @@
 * **Verdict:** request changes
 
 Required before merge: fix F1 (Mediums are fixed per the Per-task rule); fix or record F2 to F5. A re-review of the full diff at the new head is required.
+
+## Author response (to the review of head 7ba5bc44)
+
+Merged `origin/main` (PR 458 migration 0053 and others; D-399 unchanged, merged cleanly). All five findings addressed; each fix was checked with a mutation (revert of the fix is caught by a test).
+
+* **F1 (Medium), fixed.** `ExecuteOptions` is now a union: `recheck` requires `onDeferred`. In the deferred path, no `recheck` or no `onDeferred` means the late action never navigates and reports `refused-stale` / `context-changed` through `onDeferred` when present. Tests: deferred without recheck for unchanged, revoked permission, switched company and new epoch (no navigation, one `context-changed` report); no callback at all (nothing runs, nothing throws); `recheck` without `onDeferred` (nothing navigates; `@ts-expect-error` pins the type rule). Mutations killed: fall back to the snapshot, drop the `onDeferred` requirement, drop the report.
+* **F2 (Low), fixed.** The pilot test now pins the exact gate expression text of `App.tsx` and EXECUTES the real expression (`new Function`), no retyped copy; `centralAdmin` is modelled (6 rules x 16 x 16 permission sets x admin flag = 3072 rows) and the pilot rows use the same function. Mutation `canAny` -> `can` in `App.tsx` is caught (3 tests); restored.
+* **F3 (Low), fixed.** Registration stores frozen copies of `effect`, `aliasKeys` and `access.anyOf`; test mutates the originals after registration (path, anyOf, aliases, label) and nothing changes, stored objects are frozen. Three mutations (shared effect, anyOf, aliasKeys) killed.
+* **F4 (Low), fixed.** Tests pin the order: locked before not-signed-in and before another company, not-signed-in before another company, another company before permission and availability. Two mutations killed.
+* **F5 (Low), fixed.** Tracker row: the Depends column now reads "R5-1b (dependency satisfied by data compatibility, not by merge order ...)" followed by a separate STATUS sentence. D-399 text updated for F1 and F3.
+
+Results after the fixes: `npm test` (all workspaces), typecheck (+e2e), build, check-qa and check-docs passed locally: web 139 files / 2352 tests, api-client 108, ui 355. A re-review of the full diff at the new head is still required (not self-merged).
