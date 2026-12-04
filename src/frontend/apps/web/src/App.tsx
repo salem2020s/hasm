@@ -1,5 +1,5 @@
 import { createApiClient, type ApiClient, type SessionGate } from "@hasm/api-client";
-import { AccountingIcon, ActionMenu, AppShell, CascadingMenu, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, isPreferenceSync, useI18n, usePreferenceStore, type MenuItem } from "@hasm/ui";
+import { AccountingIcon, ActionMenu, AppShell, CascadingMenu, MenuBar, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, isPreferenceSync, useI18n, usePreferenceStore, type MenuItem } from "@hasm/ui";
 import "@hasm/ui/src/tokens.css";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // Official branding assets, used unmodified (see assets/branding/BRANDING.md).
@@ -57,6 +57,7 @@ import { HomePage } from "./pages/Home";
 import { LoginPage } from "./pages/Login";
 import { CompanyDetailsPage, DETAILS_PATH, GENERAL_PATH } from "./pages/CompanyDetails";
 import { AppViewMenu } from "./AppViewMenu";
+import { GoMenu } from "./GoMenu";
 import { LearningSettingsProvider } from "./learning/settings";
 import { UserPreferencesDialog } from "./learning/UserPreferencesDialog";
 import { TourProvider } from "./tours/TourContext";
@@ -154,6 +155,9 @@ function Shell() {
   const auth = useAuth();
   const route = useRoute();
   const { guard } = useUnsaved();
+  // A Go entry that stopped being available between drawing the menu and choosing it opens nothing and says so (cleared on the next navigation).
+  const [goRefused, setGoRefused] = useState<string | null>(null);
+  useEffect(() => { setGoRefused(null); }, [route]);
 
   const menu: MenuItem[] = useMemo(() => {
     const company: MenuItem[] = [
@@ -267,8 +271,12 @@ function Shell() {
           {auth.companyName && <span className="company-name" data-testid="company-name"><bdi>{auth.companyName}</bdi></span>}
           <button type="button" className="ghost" onClick={() => guard(() => void auth.changeCompany())}>{t("nav.change_company")}</button>
           <FavoritesControl route={route} pages={pages} onOpen={navigate} />
-          <HelpMenu />
-          <AppViewMenu />
+          {/* Application menu bar (R5-1b): Go (five read-only destinations), View and Help, the existing menus hosted in one group; no command changes. */}
+          <MenuBar label={t("go.bar")}>
+            <GoMenu route={route} pages={pages} onOpen={navigate} onUnavailable={setGoRefused} />
+            <AppViewMenu />
+            <HelpMenu />
+          </MenuBar>
           <LanguageSwitcher />
           {/* One user group (R5-1a): the name opens personal notes, account security and sign out. Same routes, same guards as the separate buttons it replaced; language stays one step away. */}
           <ActionMenu testId="user-menu" label={<span className="user-name">{auth.user?.displayName}</span>} ariaLabel={t("nav.account_menu", { name: auth.user?.displayName ?? "" })} items={[
@@ -279,7 +287,7 @@ function Shell() {
         </div>
       }
     >
-      <main id="content" className="content" tabIndex={-1}><TourOffer />{content}</main>
+      <main id="content" className="content" tabIndex={-1}><TourOffer />{goRefused && <Banner kind="error" testId="go-unavailable">{t("go.unavailable")}</Banner>}{content}</main>
     </AppShell>
     <UserPreferencesDialog />
     </TourProvider>

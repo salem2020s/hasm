@@ -1,6 +1,9 @@
 /** View menu strings (W1-S2). */
 export const viewAr: Record<string, string> = {
   "view.menu": "عرض",
+  "go.menu": "انتقال",
+  "go.bar": "قوائم التطبيق",
+  "go.unavailable": "لم يعد هذا الموضع متاحاً لك، لذلك لم يُفتح شيء.",
   "view.focus": "وضع التركيز",
   "view.reset": "إعادة ضبط تخطيط مساحة العمل",
   "display.text_size": "حجم النص",
@@ -27,6 +30,9 @@ export const viewAr: Record<string, string> = {
 };
 export const viewEn: Record<string, string> = {
   "view.menu": "View",
+  "go.menu": "Go",
+  "go.bar": "Application menus",
+  "go.unavailable": "That page is no longer available to you, so nothing was opened.",
   "view.focus": "Focus Mode",
   "view.reset": "Reset Workspace Layout",
   "display.text_size": "Text size",

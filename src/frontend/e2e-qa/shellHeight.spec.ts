@@ -13,6 +13,7 @@ const CEILING_960 = 100;
 
 async function enterJournal(page: Page, locale: Locale, t: (k: string) => string) {
   const api = new MockApi("web");
+  api.extraPermissions = ["company.items.view", "company.ledgerreports.view"];   // all five Go destinations are offered
   api.prefs.set("learningMode|", { value: true, revision: 1 });
   await makeDeterministic(page);
   await api.install(page);
@@ -41,10 +42,19 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       const rowTop = async () => Math.round(await page.locator("#content").evaluate((el) => el.getBoundingClientRect().top));
       await expect(page.locator("#content")).toBeVisible();
       const closed = await height();
-      // R5-1a: the header tools (company, Change company, Favorites, Help, View, language, user group) stay on ONE row at every size, closed and combined.
-      const rows = () => page.locator(".header-tools").evaluate((el) => new Set(Array.from(el.children).map((c) => { const r = c.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 8); })).size);
+      // R5-1a/R5-1b: the header tools (company, Change company, Favorites, menu bar Go + View + Help, language, user group) stay on ONE row at every size, closed and combined.
+      const rows = () => page.locator(".header-tools").evaluate((el) => new Set(Array.from(el.querySelectorAll(":scope > *:not(.menu-bar), .menu-bar > *")).map((c) => { const r = c.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 8); })).size);
       expect(await rows(), "header tools on one row (closed)").toBe(1);
       await shot("shell-height", "closed");
+      // R5-1b: the menu bar (Go, View, Help) sits inside that row; the Go menu offers the five read-only destinations. Evidence capture with the Go menu open.
+      await page.getByTestId("go-menu-button").click();
+      await expect(page.getByTestId("go-menu")).toBeVisible();
+      await expect(page.getByTestId("go-menu").getByRole("menuitem")).toHaveCount(5);
+      await shot("shell-height", "go-menu-open", { evidence: [page.getByTestId("go-menu")] });
+      await page.getByTestId("go-menu").getByRole("menuitem").first().focus();
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("go-menu")).toHaveCount(0);
+      await expect(page.getByTestId("go-menu-button")).toBeFocused();
       // The user group (notes, account security, sign out) is one menu; language stays one step away. Evidence capture with the menu open.
       const userBtn = page.getByTestId("user-menu-button");
       await userBtn.click();
