@@ -3,21 +3,28 @@ import { catalog } from "../apps/web/src/messages";
 import { MockApi, PASSWORD } from "./mockApi";
 
 /**
- * Revision 5 slice R5-1b (reviews F3 of PR 466): the phone header must not be taller than it was on main before the menu bar, at the documented mobile widths (360, 390, 412 px; docs/MOBILE-WEB.md), in
- * Arabic and English, on a page without the Help menu (home) and on pages with it (journal, chart of accounts: the widest header). Baselines measured on origin/main (`.app-topbar`, mock fixture, px):
- * 360 AR 146 (home) / 198 (Help), 360 EN 196, 390 AR 146 / 198, 390 EN 144, 412 AR 146 (both), 412 EN 144. The ceilings are the baseline plus 1 px of rounding. Browser emulation in Chromium, not a real phone.
+ * Revision 5 slice R5-1b (reviews F3 of PR 466): at the documented mobile widths (360, 390, 412 px; docs/MOBILE-WEB.md), in Arabic and English, on a page without the Help menu (home) and on pages
+ * with it (journal, chart of accounts: the widest header), the phone header must not be taller than it was before the menu bar.
+ *
+ * The comparison is RELATIVE and made in the same run on the same page, so it does not depend on the fonts of the machine (the first version used fixed pixel ceilings measured with local fonts and
+ * failed on the hosted runner, whose fallback fonts are wider). The baseline is the header as it was before the bar: the Go menu removed, View and Help back as direct header items with their
+ * former padding and gaps (injected CSS, `display: contents` on the bar). The test is run with the page fonts and again with a wide font (DejaVu Sans) to cover hosts with wider fallbacks.
+ * Browser emulation in Chromium, not a real phone.
  */
 const { defaultBrowserType: _ignored, ...pixel } = devices["Pixel 7"]!;
 test.use({ ...pixel });
-type Hash = "" | "#/accounting/journal" | "#/company/accounts";
-const CEILING: Record<number, Record<"ar" | "en", Record<Hash, number>>> = {
-  360: { ar: { "": 147, "#/accounting/journal": 199, "#/company/accounts": 199 }, en: { "": 197, "#/accounting/journal": 197, "#/company/accounts": 197 } },
-  390: { ar: { "": 147, "#/accounting/journal": 199, "#/company/accounts": 199 }, en: { "": 145, "#/accounting/journal": 145, "#/company/accounts": 145 } },
-  412: { ar: { "": 147, "#/accounting/journal": 147, "#/company/accounts": 147 }, en: { "": 145, "#/accounting/journal": 145, "#/company/accounts": 145 } },
-};
 
+const BEFORE_THE_BAR = `
+  .app-menu-bar { display: contents !important; }
+  .app-menu-bar > .action-menu { display: none !important; }
+  .app-menu-bar > .view-menu > button, .app-menu-bar > .help-menu > button { padding-inline: var(--space-3) !important; }
+  .app-topbar .header-tools { column-gap: var(--space-3) !important; }
+`;
+const WIDE_FONT = `* { font-family: "DejaVu Sans", Verdana, sans-serif !important; }`;
+
+for (const font of ["page fonts", "wide font"] as const)
 for (const width of [360, 390, 412]) for (const lang of ["ar", "en"] as const) for (const hash of ["", "#/accounting/journal", "#/company/accounts"] as const) {
-  test(`phone header height ${width}px ${lang} ${hash || "home"} is not taller than before the menu bar`, async ({ page }) => {
+  test(`phone header ${width}px ${lang} ${hash || "home"} (${font}) is not taller than before the menu bar`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     const L = (k: string) => catalog[lang][k]!;
     const api = new MockApi("web");
@@ -33,7 +40,15 @@ for (const width of [360, 390, 412]) for (const lang of ["ar", "en"] as const) f
       await page.evaluate((h) => { window.location.hash = h; }, hash);
       await expect(page.getByTestId("help-menu-button")).toBeVisible();     // these pages carry the Help menu: the widest header
     }
-    expect((await page.locator(".app-topbar").boundingBox())!.height).toBeLessThanOrEqual(CEILING[width]![lang][hash]);
+    if (font === "wide font") await page.addStyleTag({ content: WIDE_FONT });
+    const height = async () => (await page.locator(".app-topbar").boundingBox())!.height;
+    const withBar = await height();
     for (const b of await page.locator(".app-menu-bar button[aria-haspopup='menu']").all()) expect((await b.boundingBox())!.height, "bar button keeps the control height").toBeGreaterThanOrEqual(44);
+    await page.addStyleTag({ content: BEFORE_THE_BAR });
+    await expect(page.getByTestId("go-menu-button")).toBeHidden();
+    const before = await height();
+    // eslint-disable-next-line no-console
+    console.log(`PHONE-HEADER ${font} ${width} ${lang} ${hash || "home"} withBar=${withBar} before=${before}`);
+    expect(withBar, "header with the menu bar vs the header before it, same page, same fonts").toBeLessThanOrEqual(before + 1);
   });
 }
