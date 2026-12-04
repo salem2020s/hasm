@@ -24,8 +24,8 @@ export interface ErrorRulesConfig<Tab extends string> {
   /** Column name (`quantity`) to the control id of line `index` and its label. */
   lineColumns: Record<string, { id: (index: number) => string; label: string }>;
   lineLabel: (lineNumber: number) => string;
-  /** Tab of a key the editor does not know (a server-reported field): the first/main tab. */
-  fallbackTab: Tab;
+  /** Tab of a key the editor does not know (a server-reported field): the first/main tab, or null when the editor has a header outside every tab. */
+  fallbackTab: Tab | null;
 }
 
 export interface ErrorRules<Tab extends string> {

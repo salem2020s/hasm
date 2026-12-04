@@ -67,7 +67,7 @@ describe.each(["ar", "en"] as const)("cash voucher error links (%s)", (locale) =
 });
 
 describe("commercial document error links (Arabic)", () => {
-  it("lists a line error from the Document tab and reveals Lines with the quantity focused; typed values stay and no save is made", async () => {
+  it("lists header and line errors, focuses a header field with no tab change and reveals Lines with the quantity focused; typed values stay and no save is made", async () => {
     const t = L("ar");
     const create = vi.fn();
     const client = signedIn({
@@ -83,7 +83,7 @@ describe("commercial document error links (Arabic)", () => {
     await userEvent.click(screen.getByRole("button", { name: t("inv.save") }));
     const summary = await screen.findByTestId("error-summary");
     expect(create).not.toHaveBeenCalled();
-    expect(screen.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.document")}`) })).toHaveAttribute("aria-selected", "true");   // the failed save revealed the first tab with an error
+    expect(screen.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) })).toHaveAttribute("aria-selected", "true");   // the header is above the tabs: only Lines can be revealed
 
     const qty = `${t("form.error_summary.line", { n: "1" })} — ${t("commdoc.quantity")}`;
     await userEvent.click(within(summary).getByRole("button", { name: new RegExp(qty) }));

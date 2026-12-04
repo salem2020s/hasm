@@ -1,5 +1,5 @@
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
-import { ColumnChooser, DataTable, ListToolbar, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
+import { ColumnChooser, DataTable, fieldSizeAttrs, ListToolbar, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
@@ -195,15 +195,16 @@ export function CommercialDocumentsPage() {
 }
 
 const emptyForm = (docType: string): Form => ({ docType, branchId: "", party: null, currency: "", date: todayIso(), mode: 1, note: "", lines: [{ key: ++rowKey, item: null, unitId: "", quantity: "" }] });
-type CdTab = "document" | "lines";
+type CdTab = "lines";
 /** Field key to tab/control/label for the shared error summary (R4-3); the control ids are the ones of the Field components below. */
 const cdRules = (t: (k: string, p?: Record<string, string | number>) => string) => createErrorRules<CdTab>({
-  tabOrder: ["document", "lines"], fallbackTab: "document", lineTab: "lines",
+  // The document header (type, branch, party, currency, date, mode, note) sits above the tabs (R4-7a): its controls belong to no tab, so the summary links focus them with no tab change.
+  tabOrder: ["lines"], fallbackTab: null, lineTab: "lines",
   fields: {
-    docType: { tab: "document", id: "cd-doctype", label: t("commdoc.type") }, branchId: { tab: "document", id: "cd-branch", label: t("commdoc.branch") },
-    partyId: { tab: "document", id: "cd-party", label: t("commdoc.party") }, currency: { tab: "document", id: "cd-currency", label: t("commdoc.currency") },
-    documentDate: { tab: "document", id: "cd-date", label: t("commdoc.date") }, mode: { tab: "document", id: "cd-mode", label: t("commdoc.mode") },
-    note: { tab: "document", id: "cd-note", label: t("commdoc.note") }, lines: { tab: "lines", id: null, label: t("commdoc.tab.lines") },
+    docType: { tab: null, id: "cd-doctype", label: t("commdoc.type") }, branchId: { tab: null, id: "cd-branch", label: t("commdoc.branch") },
+    partyId: { tab: null, id: "cd-party", label: t("commdoc.party") }, currency: { tab: null, id: "cd-currency", label: t("commdoc.currency") },
+    documentDate: { tab: null, id: "cd-date", label: t("commdoc.date") }, mode: { tab: null, id: "cd-mode", label: t("commdoc.mode") },
+    note: { tab: null, id: "cd-note", label: t("commdoc.note") }, lines: { tab: "lines", id: null, label: t("commdoc.tab.lines") },
   },
   lineColumns: {
     itemId: { id: (i) => `cd-item-${i}`, label: t("commdoc.item") }, unitId: { id: (i) => `cd-unit-${i}`, label: t("commdoc.unit") }, quantity: { id: (i) => `cd-qty-${i}`, label: t("commdoc.quantity") },
@@ -227,7 +228,8 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState("document");
+  const [tab, setTab] = useState<string>("lines");
+  const [noteOpen, setNoteOpen] = useState(false);   // the Note is a disclosure: closed until it holds text or an error
   const [dialog, setDialog] = useState<null | "reject" | "cancel">(null);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
@@ -251,7 +253,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
         docType: d.docType, branchId: d.branchId, party, currency: d.currency, date: d.documentDate, mode: d.mode, note: d.note ?? "",
         lines: d.lines.map((l) => ({ key: ++rowKey, item: items.get(l.itemId) ?? { id: l.itemId, code: shortId(l.itemId), nameAr: null, nameEn: null, units: [{ id: l.unitId, code: shortId(l.unitId) }], defaultUnitId: l.unitId }, unitId: l.unitId, quantity: String(l.quantity) })),
       };
-      setPartyNames(new Map([[party.id, party.name]]));
+      setPartyNames(new Map([[party.id, party.name]])); setNoteOpen((o) => o || f.note !== "");
       let progress: CommercialApprovals | null = null;
       if (d.status === 2) { try { progress = await auth.api.getCommercialApprovals(d.id); } catch (e) { if (auth.handleError(e)) return; } }   // a refusal only hides the progress; the actions stay server-authorized
       setApprovals(progress);
@@ -259,6 +261,8 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
     } catch (e) { if (!auth.handleError(e)) { setError(errorText(t, e, "commdoc.error.")); setLoading(false); } }
   }, [auth.api, auth.handleError, editor, t]);
   useEffect(() => { void load(); }, [load]);
+  const noteError = errors.note;
+  useEffect(() => { if (noteError) setNoteOpen(true); }, [noteError]);   // an error on the Note opens its disclosure so the summary link can focus it
 
   const dirty = snapshot(form) !== base;
   useReportUnsaved("commercial-document-form", dirty, t("commdoc.form_section"));
@@ -359,43 +363,6 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
   const sealed = !!doc && doc.totalGross !== null;
   const tabs: TabItem[] = [
     {
-      id: "document", label: t("commdoc.tab.document"), invalid: invalid.has("document"),
-      content: (
-        <div className="fields">
-          <Field id="cd-doctype" label={t("commdoc.type")} error={errors.docType} required>
-            {(aria) => isNew
-              ? <select {...aria} value={form.docType} disabled={!canEdit} onChange={(e) => set("docType", e.target.value)}>{types.map((x) => <option key={x} value={x}>{x}</option>)}</select>
-              : <input {...aria} readOnly value={form.docType} dir="ltr" />}
-          </Field>
-          <Field id="cd-branch" label={t("commdoc.branch")} error={errors.branchId} required>
-            {(aria) => <select {...aria} value={form.branchId} disabled={!canEdit || !isNew} onChange={(e) => set("branchId", e.target.value)}><option value="">{t("form.select")}</option>{activeBranches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b, b.id, locale)}</option>)}</select>}
-          </Field>
-          <PartyPicker value={form.party} error={errors.partyId} disabled={!canEdit} onPick={(p) => { set("party", p); setPartyNames((m) => new Map(m).set(p.id, p.name)); }} />
-          <Field id="cd-currency" label={t("commdoc.currency")} error={errors.currency} required hint={t("commdoc.currency_hint")}>
-            {(aria) => <input {...aria} value={form.currency} readOnly={!canEdit} maxLength={3} dir="ltr" autoComplete="off" onChange={(e) => set("currency", e.target.value.toUpperCase())} />}
-          </Field>
-          <Field id="cd-date" label={t("commdoc.date")} error={errors.documentDate} required>{(aria) => <input {...aria} type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => set("date", e.target.value)} />}</Field>
-          <Field id="cd-mode" label={t("commdoc.mode")} error={errors.mode} hint={t("commdoc.mode_hint")}>
-            {(aria) => <select {...aria} value={form.mode} disabled={!canEdit || (!!doc && doc.officialNumber !== null)} onChange={(e) => set("mode", Number(e.target.value) as 1 | 2)}><option value={1}>{t("commdoc.mode.1")}</option><option value={2}>{t("commdoc.mode.2")}</option></select>}
-          </Field>
-          <Field id="cd-note" label={t("commdoc.note")} error={errors.note}>{(aria) => <textarea {...aria} value={form.note} readOnly={!canEdit} rows={3} maxLength={500} onChange={(e) => set("note", e.target.value)} />}</Field>
-          {doc && (
-            <div data-testid="approval-panel">
-              <Field id="cd-number" label={t("commdoc.number")}>{(aria) => <input {...aria} readOnly dir="ltr" value={doc.officialNumber ?? t("commdoc.unnumbered")} />}</Field>
-              {doc.officialNumber === null && <p className="hint">{t("commdoc.not_numbered_yet")}</p>}
-              {sealed && (
-                <dl className="details" data-testid="seal-meta">
-                  <dt>{t("commdoc.exchange_rate")}</dt><dd><bdi dir="ltr">{doc.exchangeRate === null ? "—" : formatRateText(doc.exchangeRate, format)}</bdi></dd>
-                  {doc.approvedAtUtc && <><dt>{t("commdoc.approved_at")}</dt><dd><bdi dir="ltr">{doc.approvedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></>}
-                  {doc.sealedAtUtc && <><dt>{t("commdoc.sealed_at")}</dt><dd><bdi dir="ltr">{doc.sealedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></>}
-                </dl>
-              )}
-            </div>
-          )}
-        </div>
-      ),
-    },
-    {
       id: "lines", label: t("commdoc.tab.lines"), invalid: invalid.has("lines"),
       content: (
         <div>
@@ -452,7 +419,45 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       ),
     } as TabItem] : []),
   ];
-  const activeTab = tabs.some((x) => x.id === tab) ? tab : "document";
+  const header = (
+    <section className="record-head" aria-label={t("commdoc.header_label")} data-testid="doc-header">
+      <div className="field-row">
+        <Field id="cd-doctype" size="M" label={t("commdoc.type")} error={errors.docType} required>
+          {(aria) => isNew
+            ? <select {...aria} value={form.docType} disabled={!canEdit} onChange={(e) => set("docType", e.target.value)}>{types.map((x) => <option key={x} value={x}>{x}</option>)}</select>
+            : <input {...aria} readOnly value={form.docType} dir="ltr" />}
+        </Field>
+        <Field id="cd-branch" size="M" label={t("commdoc.branch")} error={errors.branchId} required>
+          {(aria) => <select {...aria} value={form.branchId} disabled={!canEdit || !isNew} onChange={(e) => set("branchId", e.target.value)}><option value="">{t("form.select")}</option>{activeBranches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b, b.id, locale)}</option>)}</select>}
+        </Field>
+        <PartyPicker value={form.party} error={errors.partyId} disabled={!canEdit} onPick={(p) => { set("party", p); setPartyNames((m) => new Map(m).set(p.id, p.name)); }} />
+        <Field id="cd-currency" size="S" label={t("commdoc.currency")} error={errors.currency} required describedBy="cd-currency-hint">
+          {(aria) => <input {...aria} value={form.currency} readOnly={!canEdit} maxLength={3} dir="ltr" autoComplete="off" title={t("commdoc.currency_hint")} onChange={(e) => set("currency", e.target.value.toUpperCase())} />}
+        </Field>
+        <Field id="cd-date" size="S" label={t("commdoc.date")} error={errors.documentDate} required>{(aria) => <input {...aria} type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => set("date", e.target.value)} />}</Field>
+        <Field id="cd-mode" size="S" label={t("commdoc.mode")} error={errors.mode} describedBy="cd-mode-hint">
+          {(aria) => <select {...aria} title={t("commdoc.mode_hint")} value={form.mode} disabled={!canEdit || (!!doc && doc.officialNumber !== null)} onChange={(e) => set("mode", Number(e.target.value) as 1 | 2)}><option value={1}>{t("commdoc.mode.1")}</option><option value={2}>{t("commdoc.mode.2")}</option></select>}
+        </Field>
+        <span id="cd-currency-hint" className="visually-hidden">{t("commdoc.currency_hint")}</span>
+        <span id="cd-mode-hint" className="visually-hidden">{t("commdoc.mode_hint")}</span>
+        {doc && (
+          <Field id="cd-number" size="S" label={t("commdoc.number")} hint={doc.officialNumber === null ? t("commdoc.not_numbered_yet") : undefined}>{(aria) => <input {...aria} readOnly dir="ltr" value={doc.officialNumber ?? t("commdoc.unnumbered")} />}</Field>
+        )}
+      </div>
+      {sealed && doc && (
+        <dl className="details" data-testid="seal-meta">
+          <dt>{t("commdoc.exchange_rate")}</dt><dd><bdi dir="ltr">{doc.exchangeRate === null ? "—" : formatRateText(doc.exchangeRate, format)}</bdi></dd>
+          {doc.approvedAtUtc && <><dt>{t("commdoc.approved_at")}</dt><dd><bdi dir="ltr">{doc.approvedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></>}
+          {doc.sealedAtUtc && <><dt>{t("commdoc.sealed_at")}</dt><dd><bdi dir="ltr">{doc.sealedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></>}
+        </dl>
+      )}
+      <details className="record-note" data-testid="note-disclosure" open={noteOpen} onToggle={(e) => setNoteOpen(e.currentTarget.open)}>
+        <summary>{t("commdoc.note")}</summary>
+        <Field id="cd-note" size="Fluid" label={t("commdoc.note")} error={errors.note}>{(aria) => <textarea {...aria} value={form.note} readOnly={!canEdit} rows={2} maxLength={500} onChange={(e) => set("note", e.target.value)} />}</Field>
+      </details>
+    </section>
+  );
+  const activeTab = tabs.some((x) => x.id === tab) ? tab : "lines";
 
   return (
     <section aria-labelledby="page-title" data-testid="commercial-editor">
@@ -467,6 +472,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       {actionNotice && !error && <Banner kind="success" testId="action-notice">{actionNotice}</Banner>}
       <form onSubmit={save} noValidate ref={formRef} onFocus={keepFocusAboveBar}>
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
+        {header}
         {doc && sealed && (
           <section className="jrn-metrics sealed-summary" data-testid="totals" aria-label={t("commdoc.totals")}>
             <span className="hint" data-testid="totals-caption">{t("commdoc.totals")}</span>
@@ -525,8 +531,9 @@ function PartyPicker({ value, error, disabled, onPick }: { value: PartyRef | nul
     return () => clearTimeout(h);
   }, [term, auth.api]);
   return (
-    <div>
-      {value && <div data-testid="party-chosen"><bdi dir="ltr">{value.code}</bdi> — <bdi>{value.name}</bdi></div>}
+    <div className="field" {...fieldSizeAttrs("L")}>
+      {disabled && <p className="hint" id="cd-party-caption">{t("commdoc.party")}</p>}
+      {value && <div data-testid="party-chosen" aria-labelledby={disabled ? "cd-party-caption" : undefined} role={disabled ? "group" : undefined}><bdi dir="ltr">{value.code}</bdi> — <bdi>{value.name}</bdi></div>}
       {!disabled && (
         <Field id="cd-party" label={t("commdoc.select_party")} error={error} required>
           {(aria) => <input {...aria} type="search" value={term} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}

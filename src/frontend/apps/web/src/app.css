@@ -766,6 +766,18 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .lt-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .lt-create { display: flex; gap: var(--space-2); }
 
+/* ---- Record header above the tabs (Revision 4, R4-7a; shared by the workbook "Merge into header" screens) ----
+   The required identity fields of a record sit in one sized `.field-row` above the Tabs, so they are reachable from every tab with no tab change; the Note is a disclosure below them. Sizes come from the field roles. */
+.record-head { margin-block-end: var(--space-2); min-inline-size: 0; }
+.record-head .field { margin-block-end: var(--space-1); }
+.record-head .field .field { margin-block-end: 0; }   /* a picker that wraps its own Field */
+.record-head > dl.details { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); margin-block: 0 var(--space-1); font-size: var(--text-label); }   /* seal metadata as one wrapping line of label/value pairs */
+.record-head > dl.details > dt { color: var(--color-text-muted); }
+.record-head > dl.details > dd { margin: 0; margin-inline-end: var(--space-4); }
+.record-note { margin-block-end: var(--space-1); }
+.record-note > summary { cursor: pointer; font-size: var(--text-label); font-weight: var(--weight-medium); padding-block: var(--space-1); }
+.record-note > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 
