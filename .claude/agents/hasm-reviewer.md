@@ -30,3 +30,6 @@ Merge or approve a merge, edit the code under review, change protected files, we
 
 ## Report (short)
 Verdict, the finding list with severities and locations, the record path and pushed commit SHA, and what is NOT VERIFIED.
+
+## UI pull requests
+For frontend changes, additionally verify the "UI preflight" list of `.claude/agents/hasm-implementer.md` (shared Combobox and Pagination, RTL/LTR at the approved sizes, keyboard access, shared tokens): a violation of an already approved requirement is at least a Medium finding.
