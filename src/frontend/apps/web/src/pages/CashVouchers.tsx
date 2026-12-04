@@ -1,5 +1,5 @@
 import { ApiError, type Account, type CashDocStatus, type CashVoucher, type CashVoucherInput, type CashVoucherKind, type PartyRole } from "@hasm/api-client";
-import { ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type TabItem } from "@hasm/ui";
+import { Combobox, ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type ComboboxOption, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
@@ -110,10 +110,8 @@ export function CashVouchersPage() {
           </Field>
           <Field id="cv-f-account" label={t("cashd.filter_account")}>
             {(aria) => (
-              <select {...aria} value={account} onChange={(e) => setAccount(e.target.value)}>
-                <option value="all">{t("cashd.filter_account_all")}</option>
-                {lookups.accounts.map((a) => <option key={a.id} value={a.id}>{labels.account(a.id)}</option>)}
-              </select>
+              <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={account} onChange={setAccount}
+                options={[{ value: "all", label: t("cashd.filter_account_all") }, ...lookups.accounts.map((a): ComboboxOption => ({ value: a.id, label: labels.account(a.id) }))]} />
             )}
           </Field>
           </> }} />
@@ -282,16 +280,8 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
     try { apply(await auth.api.getCashVoucher(current.id)); } catch (err) { if (!auth.handleError(err)) setError(errorText(t, err, "cashd.error.")); }
   }
 
-  const counterOptions = (selected: string) => {
-    const list = counter?.accounts ?? [];
-    return (
-      <>
-        <option value="">{t("cashv.select_account")}</option>
-        {list.map((a) => <option key={a.id} value={a.id}>{a.code} — {localName(a, locale)}</option>)}
-        {selected && !list.some((a) => a.id === selected) && <option value={selected}>{shortId(selected)}</option>}
-      </>
-    );
-  };
+  // The counter-account list is dynamic and can be long: the shared searchable Combobox (QA-08); code and localized name, searched by either.
+  const counterOptions: ComboboxOption[] = useMemo(() => (counter?.accounts ?? []).map((a) => ({ value: a.id, code: a.code, label: localName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn })), [counter, locale]);
 
   const linesPanel = (
     <div data-testid="cv-lines">
@@ -308,7 +298,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
                 <td>{n + 1}</td>
                 <td>
                   <Field id={`cv-l${n}-account`} label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_account")}`} error={errors[`lines[${n}].accountId`]}>
-                    {(aria) => <select {...aria} value={l.accountId} disabled={!canEdit} onChange={(e) => setLine(l.key, { accountId: e.target.value })}>{counterOptions(l.accountId)}</select>}
+                    {(aria) => <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={l.accountId} disabled={!canEdit} clearable placeholder={t("cashv.select_account")} options={counterOptions} selectedLabel={l.accountId ? shortId(l.accountId) : undefined} onChange={(v) => setLine(l.key, { accountId: v })} />}
                   </Field>
                 </td>
                 <td>
@@ -382,10 +372,9 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
             <Field id="cv-account" size="M" label={t("cashv.account_field")} error={errors.cashAccountId} required={isNew} hint={isNew ? (creatable.length === 0 ? t("cashv.no_account") : t("cashv.account_hint")) : undefined}>
               {(aria) => isNew
                 ? (
-                  <select {...aria} name="cashAccountId" value={form.cashAccountId} disabled={!canEdit} onChange={(e) => setField("cashAccountId", e.target.value)}>
-                    <option value="">{t("form.select")}</option>
-                    {creatable.map((a) => <option key={a.id} value={a.id}>{a.code} — {cashAccountName(a, locale)}</option>)}
-                  </select>
+                  <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} required={aria["aria-required"]} value={form.cashAccountId} disabled={!canEdit} placeholder={t("form.select")}
+                    options={creatable.map((a): ComboboxOption => ({ value: a.id, code: a.code, label: cashAccountName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn, searchText: a.bankName ?? undefined }))}
+                    onChange={(v) => setField("cashAccountId", v)} />
                 )
                 : <input {...aria} name="cashAccountId" value={labels.account(current.cashAccountId)} readOnly />}
             </Field>
