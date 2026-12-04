@@ -98,9 +98,9 @@ export function HideEmptyToggle({ checked, onChange, hiddenCount }: { checked: b
 }
 
 /** Scrolls horizontally inside itself on narrow windows (never the page); numeric columns use `className="num"` on th/td. */
-export function ReportTable({ children, testId, caption }: { children: ReactNode; testId?: string; caption?: string }) {
+export function ReportTable({ children, testId, caption, scrollLabel }: { children: ReactNode; testId?: string; caption?: string; /** When set, the scrolling wrapper is a keyboard-focusable named region (a table that scrolls horizontally must be scrollable without a pointer, even when no row holds a link). Opt-in: the other reports are unchanged (D-416 follow-up). */ scrollLabel?: string }) {
   return (
-    <div className="table-wrap report-table-wrap">
+    <div className="table-wrap report-table-wrap" {...(scrollLabel ? { tabIndex: 0, role: "region", "aria-label": scrollLabel } : {})}>
       <table className="data-table report-table" data-testid={testId}>
         {caption && <caption className="visually-hidden">{caption}</caption>}
         {children}
