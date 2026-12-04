@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
  * than before); every other tab id, its order and its visibility condition (permission, kind or record state) must stay exactly as registered. A static source guard is used on purpose: it
  * needs no screen mocks, so one failing line names the screen and the tab, and it fails on a renamed, reordered, added, removed or ungated/re-gated tab. Changing a row here is a design decision
  * of the register, never a side effect of a screen edit. The behaviour of each tab strip is covered by the screen's own test file (tab switching keeps input, error indicators).
+ * Limits: tabs are found by the `id: "x", label: t(` shape (a completeness count of `id: "...",` keys backs it for the screens with a single tab array); the strip-level gates of CashAccounts (bank kind) and Stocktakes (saved count) are pinned separately.
  * Gate text is the exact condition in the source, "" meaning always shown; a gate shared by consecutive tabs of one spread is listed on each of them.
  */
 const here = dirname(fileURLToPath(import.meta.url));
@@ -62,9 +63,17 @@ describe("R4-7e workbook tab register guard", () => {
       const found = tabsOf(src);
       expect(found.map((r) => r[0])).toEqual(rows.map((r) => r[0]));
       expect(found.map((r) => r[1])).toEqual(rows.map((r) => r[1]));
+      // completeness: every `id: "..."` object key in the tab-array region is recognised (a tab with a hyphenated id or a non-t() label would otherwise be invisible)
+      const idKeys = src.slice(Math.max(Math.min(...["const tabs", "tabs={["].map((k) => src.indexOf(k) < 0 ? Infinity : src.indexOf(k))), 0)).match(/\bid: "[^"]+",/g) ?? [];
+      expect(idKeys.length).toBe(rows.length);
       expect(src).not.toMatch(/id: "details", label: t\("(commdoc|stock|stk|cashv)\./); // the merged rows never come back as a tab
     });
   }
+
+  it("strip-level gates: no strip for a cashbox account or a new stocktake", () => {
+    expect(source("CashAccounts")).toMatch(/\{?bank\s*\? <Tabs label=\{t\("cash\.tabs_label"\)\}[^\n]*\n\s*: detailsPanel/);
+    expect(source("Stocktakes")).toMatch(/\{tabs\.length > 0 && <Tabs label=\{t\("stk\.tabs_label"\)\}/);
+  });
 
   it("FinancialStatements: the three statement tabs, in order", () => {
     const src = source("FinancialStatements");
@@ -75,7 +84,9 @@ describe("R4-7e workbook tab register guard", () => {
   it("the register totals 59 Retain-or-folded tabs, i.e. 63 workbook rows minus the 4 merged into headers", () => {
     const retained = Object.values(REGISTER).reduce((n, rows) => n + rows.length, 0) + STATEMENT_KINDS.length;
     expect(retained).toBe(59);
-    expect(retained + 4).toBe(63);
+    expect(Object.keys(REGISTER)).toHaveLength(17);
+    expect(["CommercialDocuments", "StockDocuments", "Stocktakes", "CashVouchers"].reduce((n, k) => n + REGISTER[k].length, 0)).toBe(11); // merged screens: 11 retained tabs, the 4 Details/General rows are headers
+    expect(retained - 11 + 4 + 11).toBe(63);
   });
 
   it("Merge screens keep their own strip test ids and a header above them", () => {
