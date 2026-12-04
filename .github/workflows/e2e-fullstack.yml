@@ -1,13 +1,15 @@
 name: E2E full-stack
 
 # Full-stack end-to-end tests: Browser -> React production bundle -> HTTPS API -> ASP.NET Core -> PostgreSQL, with NO mocked API response. A SEPARATE category from the fast mocked
-# Playwright smoke suite (frontend.yml, e2e-smoke) and NOT a required check (it is not listed in .github/required-checks.json). What it proves and how to run it locally:
+# Playwright smoke suite (frontend.yml, e2e-smoke). It IS a required check since 2026-12-04 (OWNER-2026-12-04-CI-GATE-HARDENING, finding F-4 of docs/review-records/CI-GATE-AUDIT-2026-12-04.md): it is listed in .github/required-checks.json for the paths below, so the merge-gate waits for it; it also runs on every push to main. What it proves and how to run it locally:
 # docs/E2E-FULLSTACK.md. The harness (scripts/e2e-fullstack/run.sh) creates every secret at run time, generates an ephemeral local CA for the HTTPS API and trusts it in the
 # browser's own trust store (no ignoreHTTPSErrors, no certificate bypass), provisions the databases only through the official administrative tool, and uploads screenshots,
 # traces and redacted logs of a FAILED run only.
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
   pull_request:
     paths: ["src/frontend/**", "src/backend/**", "scripts/e2e-fullstack/**", ".github/workflows/e2e-fullstack.yml"]
 

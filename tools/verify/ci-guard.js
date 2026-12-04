@@ -380,9 +380,41 @@ function requiredNameFindings(root, base, required) {
   }
   return out;
 }
+
+// ---- the mandatory merge gate (OWNER-2026-12-04-CI-GATE-HARDENING, docs/CI-GATE-HARDENING.md) ----
+// .github/workflows/merge-gate.yml must keep its shape: a single always-on job that checks out ONLY the base branch, runs the canonical verify-head command with a hard timeout, holds read-only permissions and uses no
+// condition, path or branch filter (a skipped required job counts as passing for GitHub), no secret, no pull_request_target and no step that could run pull-request code. Any deviation is a finding.
+const GATE_WF = ".github/workflows/merge-gate.yml";
+const GATE_RUN = /^node tools\/verify\/verify-head\.js --pr "\$PR_NUMBER" --expect-sha "\$HEAD_SHA" --wait ([1-9][0-9]{2,3}) --interval [0-9]{1,3} --grace [0-9]{1,4} --require-trusted-checkout$/;
+function mergeGateFindings(root) {
+  const f = path.join(root, GATE_WF); if (!fs.existsSync(f)) return [];
+  const out = []; const F = m => out.push(`${GATE_WF}: ${m}`);
+  const raw = fs.readFileSync(f, "utf8"); const bc = badChars(raw); if (bc) { F(`contains ${bc}: only printable ASCII, LF and CRLF are allowed`); return out; }
+  const text = norm(raw); const lines = text.split("\n").filter(l => l.trim());
+  const ids = jobNames(text); if (ids.length !== 1 || ids[0] !== "merge-gate") F(`the workflow must define exactly one job, merge-gate (found: ${ids.join(", ") || "none"})`);
+  if (/pull_request_target|workflow_run|workflow_dispatch|\bschedule\s*:|\bpush\s*:/.test(text)) F("the only trigger is pull_request (no pull_request_target, workflow_run, push, schedule or dispatch)");
+  if (!/^on:\s*\n  pull_request:\s*\n    types: \[opened, synchronize, reopened, ready_for_review, labeled, unlabeled\]\s*$/m.test(text)) F("the trigger must be exactly: pull_request with types [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]");
+  if (/^\s*(?:-\s+)?if\s*:/m.test(text) || /continue-on-error|\bpaths(?:-ignore)?\s*:|\bbranches(?:-ignore)?\s*:|\bsecrets\./.test(text)) F("no condition, continue-on-error, path or branch filter and no secret is allowed (a skipped or filtered required job counts as passing)");
+  if (/\bcontainer\s*:|\bservices\s*:|\bdefaults\s*:|\bshell\s*:|\bGITHUB_(?:ENV|PATH|OUTPUT)\b/.test(text)) F("no container, services, defaults, shell or GITHUB_ENV/PATH/OUTPUT write is allowed");
+  const perm = /^permissions:\s*\n((?:  \S.*\n?)+)/m.exec(text);
+  const permLines = perm ? perm[1].split("\n").filter(Boolean).map(x => x.trim()).sort().join("|") : "";
+  if (permLines !== ["actions: read", "checks: read", "contents: read", "pull-requests: read"].sort().join("|")) F("the permissions must be exactly: contents, actions, checks, pull-requests, all read");
+  if (!/^    runs-on: ubuntu-latest$/m.test(text)) F("the job must run on ubuntu-latest (a single self-hosted runner waiting for its own queue would deadlock)");
+  const uses = lines.filter(l => /^\s*(?:-\s+)?uses\s*:/.test(l)).map(l => l.replace(/^\s*(?:-\s+)?uses\s*:\s*/, "").trim());
+  if (uses.length !== 2 || uses[0] !== "actions/checkout@v4" || uses[1] !== "actions/setup-node@v4") F(`the job must use exactly actions/checkout@v4 then actions/setup-node@v4 (found: ${uses.join(", ")})`);
+  if (!/uses: actions\/checkout@v4\n        with:\n          ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}\n          persist-credentials: false\n/.test(text)) F("the checkout must be exactly the base branch (ref: github.event.pull_request.base.ref) with persist-credentials: false");
+  for (const m of text.matchAll(/\$\{\{([^}]*)\}\}/g)) { const e = m[1].trim(); if (!["github.event.pull_request.base.ref", "github.token", "github.event.pull_request.number", "github.event.pull_request.head.sha"].includes(e)) F(`an unexpected expression: ${e.slice(0, 60)} (only the base ref, token, pull-request number and head SHA are allowed)`); }
+  const runs = lines.filter(l => /^\s*(?:-\s+)?run\s*:/.test(l)).map(l => l.replace(/^\s*(?:-\s+)?run\s*:\s*/, "").trim());
+  const g = runs.length === 1 ? GATE_RUN.exec(runs[0]) : null;
+  if (!g) F("the job must have exactly one run line: node tools/verify/verify-head.js --pr \"$PR_NUMBER\" --expect-sha \"$HEAD_SHA\" --wait <seconds> --interval <s> --grace <s> --require-trusted-checkout");
+  const tm = /^    timeout-minutes:\s*(\d+)\s*$/m.exec(text);
+  if (!tm || (g && Number(tm[1]) * 60 < Number(g[1]) + 300) || (tm && Number(tm[1]) > 60)) F("timeout-minutes must be present, at most 60 and longer than the --wait seconds plus 5 minutes (a hard backstop)");
+  if (!/^          PR_NUMBER: \$\{\{ github\.event\.pull_request\.number \}\}$/m.test(text) || !/^          HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}$/m.test(text)) F("PR_NUMBER and HEAD_SHA must come from the pull_request event as env values");
+  return out;
+}
 const SKIPS = [/\[(?:Fact|Theory|PostgresFact|PostgresTheory)\s*\(\s*Skip\s*=/g, /\bSkip\s*=\s*"/g, /\b(?:it|test|describe)\.(?:skip|todo|fixme|skipIf|runIf)\s*\(/g, /\b(?:xit|xdescribe)\s*\(/g, /\.only\s*\(/g,
   /\[Ignore\b/g, /\[Explicit\b/g, /Assert\.Skip/g, /\[SkippableFact/g];
-const PROTECTED = [".github/required-checks.json", ".github/secret-scan-allow.json", ".github/workflows/verification.yml", ".github/CODEOWNERS"];
+const PROTECTED = [".github/required-checks.json", ".github/secret-scan-allow.json", ".github/workflows/verification.yml", ".github/workflows/merge-gate.yml", ".github/CODEOWNERS"];
 
 function jobNames(text) {
   const names = []; let inJobs = false;
@@ -448,6 +480,10 @@ function run(root, base, env = process.env) {
   }
   let baseRequired = []; try { baseRequired = JSON.parse(showBase(root, base, ".github/required-checks.json") || "{}").checks.map(c => c.name); } catch { /* base manifest unreadable: the head manifest still counts */ }
   findings.push(...requiredNameFindings(root, base, [...new Set([...required, ...baseRequired])]));
+  // the merge gate: only its own workflow may define the job merge-gate, and that workflow keeps its canonical shape; the manifest never lists the gate (circular wait)
+  for (const f of files) { const rel = `.github/workflows/${f}`; if (rel !== GATE_WF && jobNames(fs.readFileSync(path.join(wfDir, f), "utf8")).includes("merge-gate")) findings.push(`${rel}: defines a job named merge-gate, which only ${GATE_WF} may define`); }
+  if (required.includes("merge-gate")) findings.push(".github/required-checks.json: the manifest must not list merge-gate (the gate would wait for itself)");
+  findings.push(...mergeGateFindings(root));
   // 3. skipped tests and shrinking test inventory
   for (const f of changed) {
     if (!/(\.cs|\.tsx?|\.js)$/.test(f) || !/(test|spec|Tests)/i.test(f)) continue;
@@ -467,14 +503,14 @@ function run(root, base, env = process.env) {
     if (now < was && !approved) findings.push(`${label} decreased from ${was} to ${now} (a deliberate removal needs the owner approval flag)`);
   }
   // 4. protected files
-  const protectedChanged = changed.filter(f => PROTECTED.includes(f) || f.startsWith("tools/verify/") || /^\.github\/workflows\/[a-z-]+-selfhosted\.yml$/.test(f));
+  const protectedChanged = changed.filter(f => PROTECTED.includes(f) || f.startsWith("tools/verify/") || f.startsWith(".github/rulesets-proposed/") || /^\.github\/workflows\/[a-z-]+-selfhosted\.yml$/.test(f));
   const guardExistedOnBase = showBase(root, base, "tools/verify/ci-guard.js") !== null;   // the PR that introduces the guard cannot be judged by it
   if (guardExistedOnBase && protectedChanged.length && !approved)
     findings.push(`protected verification files changed without the owner approval flag (CI_CHANGE_APPROVED): ${protectedChanged.join(", ")}`);
   return findings;
 }
 
-module.exports = { pgJobsTemplate, GOLDEN_FILE, run, parseRegistry, jobNames, stripComment, pathFilters };
+module.exports = { mergeGateFindings, GATE_WF, pgJobsTemplate, GOLDEN_FILE, run, parseRegistry, jobNames, stripComment, pathFilters };
 
 if (require.main === module) {
   const a = process.argv.slice(2); const get = k => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : null; };
