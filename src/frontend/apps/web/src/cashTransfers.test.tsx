@@ -2,6 +2,7 @@ import { ApiError, type CashAccount, type CashTransfer } from "@hasm/api-client"
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { listboxOptions, offeredOptions, pickOption } from "./comboTestKit";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, renderApp, signedIn } from "./test-utils";
 
@@ -105,13 +106,14 @@ describe("cash transfers screen: list and create", () => {
     const client = setup([]);
     await go();
     await newTransfer();
-    await userEvent.selectOptions(form().getByLabelText(label("cashx.from")), "ca1");
+    await pickOption(form().getByLabelText(label("cashx.from")), /^BOX1/);
     const to = form().getByLabelText(label("cashx.to"));
-    expect(within(to).getByText(/BOX2/)).toBeInTheDocument();
-    expect(within(to).queryByText(/BOX1/)).toBeNull();
-    expect(within(to).queryByText(/NBOX/)).toBeNull();     // another branch
-    expect(within(to).queryByText(/OLD/)).toBeNull();      // inactive
-    await userEvent.selectOptions(to, "ca2");
+    const offered = await offeredOptions(to);
+    expect(offered.some((o) => /^BOX2/.test(o))).toBe(true);
+    expect(offered.some((o) => /^BOX1/.test(o))).toBe(false);    // never the source itself
+    expect(offered.some((o) => /^NBOX/.test(o))).toBe(false);    // another branch
+    expect(offered.some((o) => /^OLD/.test(o))).toBe(false);     // inactive
+    await pickOption(to, /^BOX2/);
     fireEvent.change(form().getByLabelText(label("cashx.date")), { target: { value: "2026-04-01" } });
     await userEvent.type(form().getByLabelText(label("cashx.amount")), "١٢٫٥");
     await userEvent.type(form().getByLabelText(A("cashx.reference")), "T-1");
@@ -133,8 +135,8 @@ describe("cash transfers screen: list and create", () => {
     expect(await form().findByText(A("cashx.from_required"))).toBeInTheDocument();
     expect(form().getByText(A("cashx.to_required"))).toBeInTheDocument();
     expect(form().getByText(A("cashx.amount_invalid"))).toBeInTheDocument();
-    await userEvent.selectOptions(form().getByLabelText(label("cashx.from")), "ca1");
-    await userEvent.selectOptions(form().getByLabelText(label("cashx.to")), "ca2");
+    await pickOption(form().getByLabelText(label("cashx.from")), /^BOX1/);
+    await pickOption(form().getByLabelText(label("cashx.to")), /^BOX2/);
     await userEvent.type(form().getByLabelText(label("cashx.amount")), "1.234");
     await userEvent.click(form().getByRole("button", { name: A("cashd.save") }));
     expect(form().getByText(A("cashx.amount_invalid"))).toBeInTheDocument();
@@ -149,8 +151,8 @@ describe("cash transfers screen: list and create", () => {
     setup([], { createCashTransfer: create });
     await go();
     await newTransfer();
-    await userEvent.selectOptions(form().getByLabelText(label("cashx.from")), "ca1");
-    await userEvent.selectOptions(form().getByLabelText(label("cashx.to")), "ca2");
+    await pickOption(form().getByLabelText(label("cashx.from")), /^BOX1/);
+    await pickOption(form().getByLabelText(label("cashx.to")), /^BOX2/);
     await userEvent.type(form().getByLabelText(label("cashx.amount")), "10");
     await userEvent.click(form().getByRole("button", { name: A("cashd.save") }));
     expect(await screen.findByTestId("form-error")).toHaveTextContent(A("error.generic"));
@@ -168,8 +170,8 @@ describe("cash transfers screen: list and create", () => {
     setup([], { createCashTransfer: vi.fn().mockResolvedValue(transfer({ replayed: true })) });
     await go();
     await newTransfer();
-    await userEvent.selectOptions(form().getByLabelText(label("cashx.from")), "ca1");
-    await userEvent.selectOptions(form().getByLabelText(label("cashx.to")), "ca2");
+    await pickOption(form().getByLabelText(label("cashx.from")), /^BOX1/);
+    await pickOption(form().getByLabelText(label("cashx.to")), /^BOX2/);
     await userEvent.type(form().getByLabelText(label("cashx.amount")), "10");
     await userEvent.click(form().getByRole("button", { name: A("cashd.save") }));
     expect(await screen.findByTestId("saved")).toHaveTextContent(A("cashx.replayed"));
@@ -283,5 +285,42 @@ describe("cash transfers screen: languages and storage", () => {
     await open();
     await userEvent.type(form().getByLabelText(A("cashx.note")), "سري");
     expect(setItem.mock.calls.map((c: unknown[]) => String(c[1])).join("|")).not.toMatch(/سري|TR-1/);
+  });
+});
+
+describe("QA-08: the account pickers are the shared searchable Combobox", () => {
+  it("the source and target pickers filter by typed code and the list filter by account has an All entry", async () => {
+    const client = setup([]);
+    await go();
+    await newTransfer();
+    const from = form().getByLabelText(label("cashx.from"));
+    expect(from).toHaveAttribute("role", "combobox");
+    expect(from).toHaveAttribute("aria-required", "true");
+    expect(form().getByLabelText(label("cashx.to"))).toHaveAttribute("aria-required", "true");
+    await userEvent.click(from);
+    await userEvent.type(from, "NBOX");
+    await waitFor(async () => expect(await listboxOptions()).toHaveLength(1));
+    await userEvent.keyboard("{Enter}");
+    expect((from as HTMLInputElement).value).toMatch(/^NBOX/);
+    await userEvent.clear(from);
+    await userEvent.type(from, "zzz-none");
+    await userEvent.keyboard("{Escape}");
+    expect((from as HTMLInputElement).value).toMatch(/^NBOX/);                      // free text is never an account
+    const filter = await screen.findByLabelText(A("cashd.filter_account"));
+    expect(filter).toHaveAttribute("role", "combobox");
+    expect((filter as HTMLInputElement).value).toBe(A("cashd.filter_account_all"));
+    await pickOption(filter, /BOX2/);
+    await waitFor(() => expect(client.listCashTransfers).toHaveBeenLastCalledWith(expect.objectContaining({ cashAccountId: "ca2" })));
+  });
+
+  it("changing the source clears the target (the target list depends on the source's branch)", async () => {
+    setup([]);
+    await go();
+    await newTransfer();
+    await pickOption(form().getByLabelText(label("cashx.from")), /^BOX1/);
+    await pickOption(form().getByLabelText(label("cashx.to")), /^BOX2/);
+    expect((form().getByLabelText(label("cashx.to")) as HTMLInputElement).value).toMatch(/^BOX2/);
+    await pickOption(form().getByLabelText(label("cashx.from")), /^BOX2/);
+    expect((form().getByLabelText(label("cashx.to")) as HTMLInputElement).value).toBe("");
   });
 });
