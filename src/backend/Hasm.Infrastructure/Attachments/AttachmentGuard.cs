@@ -100,7 +100,7 @@ public sealed class ClamdScanner(AttachmentScannerOptions options) : IMalwareSca
     }
 
     /// <summary>The signature name comes from the scanner (untrusted text for the audit trail): only a short safe subset is kept.</summary>
-    internal static string Signature(string raw)
+    public static string Signature(string raw)
     {
         var sb = new StringBuilder();
         foreach (var ch in raw) { if (sb.Length >= 80) break; if (char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-' or '/' or ':') sb.Append(ch); else if (ch == ' ') sb.Append('_'); }
