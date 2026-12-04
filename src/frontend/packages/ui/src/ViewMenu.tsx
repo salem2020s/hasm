@@ -43,7 +43,7 @@ export function ViewMenu({ items = [], display }: { items?: ViewMenuItem[]; disp
         {t("view.menu")}<span aria-hidden="true"> ▾</span>
       </button>
       {open && (
-        <div ref={list} id={menuId} role="menu" className="view-menu-list" data-testid="view-menu" aria-label={t("view.menu")} onKeyDown={onMenuKey}>
+        <div ref={list} id={menuId} role="menu" className="view-menu-list" data-testid="view-menu" aria-label={t("view.menu")} tabIndex={0} onKeyDown={onMenuKey}>
           {items.map((it) => (
             <button key={it.id} type="button" role={it.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={it.checked === undefined ? undefined : (it.region && focusMode ? false : it.checked)} className="view-menu-item" data-testid={`view-menu-${it.id}`} tabIndex={-1} onClick={() => chooseItem(it)}>
               <span className="view-menu-check" aria-hidden="true">{it.checked && !(it.region && focusMode) ? "✓" : ""}</span>{it.label}
