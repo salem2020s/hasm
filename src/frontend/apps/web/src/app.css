@@ -84,6 +84,8 @@ button.link:hover:not(:disabled) { background: none; }
 .skip-link:focus { inset-inline-start: 0.5rem; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .nowrap { white-space: nowrap; }
+/* A free-text table cell keeps a readable width and never breaks inside a word: a table that is too wide scrolls inside .table-wrap instead (Arabic RTL collapsed such a column to two or three letters, PR 495 review M2). */
+.data-table td.cell-text { min-inline-size: 12rem; overflow-wrap: normal; word-break: keep-all; }
 
 /* ---- Forms (QA-11) ----
    fieldset/legend: browsers draw a 2px inset border, a margin and a content-based min-width (that min-width is what pushed forms wider than their card and

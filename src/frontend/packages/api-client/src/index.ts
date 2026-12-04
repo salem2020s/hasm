@@ -683,6 +683,16 @@ export interface GeneralLedgerResponse {
   from: string; to: string; baseCurrency: string; accountId: string; includesDescendants: boolean; opening: string; totalDebit: string; totalCredit: string; closing: string;
   totalLines: number; offset: number; lines: GeneralLedgerLineInfo[];
 }
+/** Phase 3.14 S5 (RR-4): the movement of one cash or bank account, read from the ledger. The bank number is only ever the masked form. Every line is a non-voucher entry until voucher posting exists. */
+export interface CashMovementLine {
+  entryId: string; number: string; entryDate: string; entryType: string; entryDescription: string | null; lineDescription: string | null; source: "non_voucher" | string; currency: string;
+  debit: string; credit: string; rate: string; baseDebit: string; baseCredit: string; branchId: string; isRounding: boolean; runningBalance: string;
+}
+export interface CashMovementResponse {
+  from: string; to: string; baseCurrency: string;
+  cashAccount: { id: string; kind: CashAccountKind; code: string; nameAr: string | null; nameEn: string | null; branchId: string; accountId: string; bankName: string | null; bankBranchName: string | null; accountNumberMasked: string | null; isActive: boolean };
+  opening: string; totalDebit: string; totalCredit: string; closing: string; totalLines: number; offset: number; lines: CashMovementLine[];
+}
 /** What the caller selected: a fiscal period, a fiscal year, or a date range (the server accepts exactly one), plus the optional comparison and presentation options. */
 export type ReportComparison = "none" | "previous_period" | "previous_year";
 export interface ReportQuery {
@@ -1668,6 +1678,8 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
     getLedgerSettings: () => get<LedgerSettings>("/api/v1/company/ledger-settings"),
     putLedgerSettings: (roundingAccountId: string | null, revision: number) => request<LedgerSettings>("PUT", "/api/v1/company/ledger-settings", { body: { roundingAccountId }, ifMatch: revision }),
     // Reports (read-only, computed from posted entries). The CSV download needs the separate export permission.
+    getCashMovement: (cashAccountId: string, q: ReportQuery, offset = 0) => get<CashMovementResponse>(`/api/v1/company/reports/cash-movement?cashAccountId=${enc(cashAccountId)}&${reportQuery(q)}&limit=200&offset=${offset}`),
+    exportCashMovement: (cashAccountId: string, q: ReportQuery, format: ReportFormat) => download(`/api/v1/company/reports/cash-movement?cashAccountId=${enc(cashAccountId)}&${reportQuery(q)}&format=${format}`),
     getTrialBalance: (q: ReportQuery & { includeZero?: boolean }) => get<TrialBalanceResponse>(`/api/v1/company/reports/trial-balance?${reportQuery(q)}${q.includeZero ? "&includeZero=true" : ""}`),
     getGeneralLedger: (accountId: string, q: ReportQuery, offset = 0) => get<GeneralLedgerResponse>(`/api/v1/company/reports/general-ledger?accountId=${enc(accountId)}&${reportQuery(q)}&limit=200&offset=${offset}`),
     downloadTrialBalanceCsv: (q: ReportQuery & { includeZero?: boolean }) => download(`/api/v1/company/reports/trial-balance?${reportQuery(q)}${q.includeZero ? "&includeZero=true" : ""}&format=csv`),

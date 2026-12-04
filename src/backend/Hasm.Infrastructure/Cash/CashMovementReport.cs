@@ -59,7 +59,7 @@ public sealed class CashMovementReportService(AccessService access, CashAccountS
 /// <summary>Turns the streamed account statement into the cash movement document: its own title and identity, the cash account named in the header with the MASKED number only, and the non-voucher note.</summary>
 public static class CashMovementDocuments
 {
-    public const string ReportId = "cash-movement";
+    public const string ReportId = Hasm.Infrastructure.Reporting.ReportDefinitions.CashMovement;
 
     public static ReportDocument Decorate(ReportDocument statement, CashAccountView a)
     {

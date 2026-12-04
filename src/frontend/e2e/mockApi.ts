@@ -43,6 +43,12 @@ export class MockApi {
   /** Cash and bank accounts (stand-in for /company/cash-accounts, Phase 3.14 S1). The full number lives only here and is returned only by the reveal route; every list and record carries the masked form. */
   private cash: { id: string; kind: string; code: string; nameAr: string | null; nameEn: string | null; branchId: string; accountId: string; bankName: string | null; bankBranchName: string | null; number: string | null; isActive: boolean; revision: number }[] = [];
   readonly cashCreated: Record<string, unknown>[] = [];
+  /** Phase 3.14 S5: a seeded cash or bank account and the lines of its movement report (stand-in for GET /company/reports/cash-movement; the server computes the figures, the mock only returns what a test gave it). */
+  seedCashAccount(a: { id: string; kind: "cashbox" | "bank"; code: string; nameAr: string; nameEn: string; accountId: string; bankName?: string; bankBranchName?: string; number?: string }) {
+    this.cash.push({ id: a.id, kind: a.kind, code: a.code, nameAr: a.nameAr, nameEn: a.nameEn, branchId: "b1", accountId: a.accountId, bankName: a.bankName ?? null, bankBranchName: a.bankBranchName ?? null, number: a.number ?? null, isActive: true, revision: 1 });
+  }
+  cashMovementLines: { entryId: string; number: string; entryDate: string; description: string; debit: string; credit: string; running: string }[] = [];
+  cashMovementTotals = { opening: "0.0000", debit: "0.0000", credit: "0.0000", closing: "0.0000" };
   readonly cashReveals: string[] = [];
   private entries: { entry: Record<string, unknown>; lines: unknown[] }[] = [];
 
@@ -380,6 +386,15 @@ export class MockApi {
       return this.json(route, 201, { entry, balanced: true, baseDebitTotal: "125.5000", baseCreditTotal: "125.5000", requiredApprovals: 1, lines, approvals: [], events: [{ id: 1, kind: "Created", actor: "u1", atUtc: "2026-03-10T00:00:00Z", revision: 1, detail: null }] });
     }
     if (path === "/api/v1/company/reports/definitions") return this.json(route, 200, { reports: [{ id: "trial-balance", titleAr: "ميزان المراجعة", titleEn: "Trial balance", canExport: false, formats: ["csv"], supportsComparison: false, supportsGrouping: false, parameters: [], columns: [] }, { id: "general-ledger", titleAr: "كشف حساب", titleEn: "Account statement", canExport: false, formats: ["csv"], supportsComparison: false, supportsGrouping: false, parameters: [], columns: [] }] });
+    if (path === "/api/v1/company/reports/cash-movement" && method === "GET") {
+      if (!can("company.cashaccounts.view") || !can("company.ledgerreports.view")) return this.json(route, 403, { error: "forbidden" });
+      const c = this.cash.find((x) => x.id === url.searchParams.get("cashAccountId"));
+      if (!c) return this.json(route, 404, { error: "cash_account_not_found" });
+      return this.json(route, 200, { from: url.searchParams.get("from") ?? "2026-01-01", to: url.searchParams.get("to") ?? "2026-03-31", baseCurrency: "JOD",
+        cashAccount: { id: c.id, kind: c.kind, code: c.code, nameAr: c.nameAr, nameEn: c.nameEn, branchId: c.branchId, accountId: c.accountId, bankName: c.bankName, bankBranchName: c.bankBranchName, accountNumberMasked: c.number ? `****${c.number.slice(-4)}` : null, isActive: c.isActive },
+        opening: this.cashMovementTotals.opening, totalDebit: this.cashMovementTotals.debit, totalCredit: this.cashMovementTotals.credit, closing: this.cashMovementTotals.closing, totalLines: this.cashMovementLines.length, offset: 0,
+        lines: this.cashMovementLines.map((l) => ({ entryId: l.entryId, number: l.number, entryDate: l.entryDate, entryType: "normal", entryDescription: l.description, lineDescription: null, source: "non_voucher", currency: "JOD", debit: l.debit, credit: l.credit, rate: "1.0000000000", baseDebit: l.debit, baseCredit: l.credit, branchId: "b1", isRounding: false, runningBalance: l.running })) });
+    }
     if (path === "/api/v1/company/reports/trial-balance" && method === "GET") {
       if (!can("company.ledgerreports.view")) return this.json(route, 403, { error: "forbidden" });
       const rows = this.trialBalanceRows ?? [];

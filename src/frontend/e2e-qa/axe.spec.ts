@@ -8,12 +8,12 @@ import { LOCALES, makeDeterministic, type Locale } from "./capture";
 
 /**
  * Automated accessibility scan (`npm run qa:screens`, decision D-379). Backlog item V-3 is only PARTIALLY automated by this file: it does NOT replace screen-reader testing with NVDA, JAWS,
- * VoiceOver or Narrator, which stays NOT VERIFIED. axe-core (through the pinned @axe-core/playwright) scans a representative set of screens at 1366x768 in Arabic RTL and English LTR against
+ * VoiceOver or Narrator, which stays NOT VERIFIED. axe-core (through the pinned @axe-core/playwright) scans a representative set of screens at 1366x768 and 960x600 in Arabic RTL and English LTR against
  * the production bundle and the synthetic mock API. A serious or critical violation fails the test unless it is listed in the narrow, versioned `axe-baseline.json` (rule + screen + locale + reason).
  * A baseline entry that no longer matches a finding fails too, so the baseline can only shrink. Findings and reasons: docs/QA/AXE-BASELINE.md. Moderate and minor findings are reported, not failed.
  */
 const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
-const VIEWPORT = { width: 1366, height: 768 };
+const VIEWPORTS = [{ name: "1366x768", width: 1366, height: 768 }, { name: "960x600", width: 960, height: 600 }] as const;
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const BLOCKING = new Set(["serious", "critical"]);
 interface BaselineEntry { rule: string; screen: string; locale: Locale | "*"; reason: string; finding: string }
@@ -21,7 +21,7 @@ const baseline: { version: number; entries: BaselineEntry[] } = JSON.parse(readF
 
 async function open(page: Page, locale: Locale) {
   const api = new MockApi("web");
-  api.extraPermissions = ["company.commercialdocs.view", "company.commercialdocs.update", "company.ledgerreports.view"];
+  api.extraPermissions = ["company.commercialdocs.view", "company.commercialdocs.update", "company.ledgerreports.view", "company.imports.view", "company.imports.upload"];
   await makeDeterministic(page);
   await api.install(page);
   await page.goto("/");
@@ -48,10 +48,10 @@ async function scan(page: Page, locale: Locale, screen: string, testInfo: { anno
     expect(result.violations.some((v) => v.id === e.rule && BLOCKING.has(v.impact ?? "")), `stale baseline entry ${e.rule} on ${screen}: remove it from axe-baseline.json`).toBe(true);
 }
 
-for (const locale of LOCALES) {
+for (const locale of LOCALES) for (const vp of VIEWPORTS) {
   const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
-  test.describe(`axe ${locale} 1366x768`, () => {
-    test.use({ viewport: VIEWPORT });
+  test.describe(`axe ${locale} ${vp.name}`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
     const enter = async (page: Page) => {
       await page.getByLabel(t("login.user")).fill("amal");
       await page.getByLabel(t("login.password")).fill(PASSWORD);
@@ -140,6 +140,48 @@ for (const locale of LOCALES) {
       await page.getByTestId("help-menu").getByRole("menuitem").first().click();
       await expect(page.getByTestId("tour-counter")).toBeVisible();
       await scan(page, locale, "walkthrough", testInfo);
+    });
+
+    // V-3 extension (this slice): merged screens and menus that the first scan did not cover. Same rules; a serious or critical finding fails unless reasoned in axe-baseline.json.
+    test("chart of accounts: list, editor and validation", async ({ page }, testInfo) => {
+      await open(page, locale);
+      await enter(page);
+      await go(page, "#/company/accounts");
+      await expect(page.getByRole("heading", { name: t("accounts.title"), level: 1 })).toBeVisible();
+      await scan(page, locale, "chart-of-accounts", testInfo);
+      await page.getByRole("button", { name: t("accounts.new") }).click();
+      await expect(page.getByTestId("account-editor")).toBeVisible();
+      await scan(page, locale, "account-editor", testInfo);
+      await page.getByRole("button", { name: t("accounts.save") }).click();
+      await expect(page.getByTestId("names-error")).toHaveCount(1);
+      await scan(page, locale, "account-editor-validation", testInfo);
+    });
+
+    test("trial balance report", async ({ page }, testInfo) => {
+      const api = await open(page, locale);
+      api.trialBalanceRows = [
+        { accountId: "a1", code: "1", nameAr: "الأصول", nameEn: "Assets", parentId: null, level: 0, isGroup: true, opening: "0.000", debit: "1500.000", credit: "300.000", closing: "1200.000" },
+        { accountId: "a2", code: "1101", nameAr: "الصندوق", nameEn: "Cash", parentId: "a1", level: 1, isGroup: false, opening: "0.000", debit: "1500.000", credit: "300.000", closing: "1200.000" },
+      ];
+      await enter(page);
+      await go(page, "#/accounting/reports");
+      await expect(page.getByRole("tab", { name: t("rep.trial_balance") })).toBeVisible();
+      await scan(page, locale, "trial-balance-filters", testInfo);
+      await page.getByTestId("rep-form").getByRole("button", { name: t("rep.show") }).click();
+      await expect(page.getByText("1101").first()).toBeVisible();
+      await scan(page, locale, "trial-balance-data", testInfo);
+    });
+
+    test("File and Go menus open", async ({ page }, testInfo) => {
+      await open(page, locale);
+      await enter(page);
+      await page.getByTestId("file-menu-button").click();
+      await expect(page.getByTestId("file-import")).toBeVisible();
+      await scan(page, locale, "file-menu", testInfo);
+      await page.keyboard.press("Escape");
+      await page.getByTestId("go-menu-button").click();
+      await expect(page.getByTestId("go-menu")).toBeVisible();
+      await scan(page, locale, "go-menu", testInfo);
     });
   });
 }
