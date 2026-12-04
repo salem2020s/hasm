@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { catalog } from "./messages";
 
@@ -10,6 +12,11 @@ const banned: RegExp[] = [
   /[إا]كسل/, /[إا]كسيل/, /كويك\s?بوكس/, /مايكروسوفت/,
 ];
 
+const files = (dir: string, re: RegExp): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p, re) : re.test(f) && !/\.test\./.test(f) ? [p] : []; });
+const hitsIn = (text: string, label: string) => banned.filter((re) => re.test(text)).map((re) => `${label} matches ${re}`);
+const WEB = __dirname;
+const REPORTING = join(__dirname, "../../../../backend/Hasm.Infrastructure/Reporting");
+
 describe("neutral, vendor-independent wording", () => {
   it("no catalog text (Arabic or English) names a third-party product or trademark", () => {
     const hits: string[] = [];
@@ -21,5 +28,24 @@ describe("neutral, vendor-independent wording", () => {
   it("the scanned catalogs are not empty (the scan cannot pass vacuously)", () => {
     expect(Object.keys(catalog.en).length).toBeGreaterThan(1000);
     expect(Object.keys(catalog.ar).length).toBeGreaterThan(1000);
+  });
+
+  it("learning, assistant and preview sources (whole files) contain no banned name", () => {
+    const targets = [...files(join(WEB, "learning"), /\.tsx?$/), ...files(join(WEB, "previews"), /\.tsx?$/)];
+    expect(targets.length).toBeGreaterThan(20);
+    expect(targets.flatMap((f) => hitsIn(readFileSync(f, "utf8"), f))).toEqual([]);
+  });
+
+  it("text written into exported files (string literals of the report renderers) contains no banned name", () => {
+    const targets = files(REPORTING, /\.cs$/);
+    expect(targets.length).toBeGreaterThan(3);
+    const literals = (t: string) => (t.match(/"(?:[^"\\\n]|\\.)*"/g) ?? []).join("\n");
+    expect(targets.flatMap((f) => hitsIn(literals(readFileSync(f, "utf8")), f))).toEqual([]);
+  });
+
+  it("the scanners detect a banned name (mutation check)", () => {
+    expect(hitsIn("export to Excel", "x")).not.toEqual([]);
+    expect(hitsIn('Row(() => Text(w, 1, "Excel cannot hold"))', "x")).not.toEqual([]);
+    expect(hitsIn("export a spreadsheet (XLSX)", "x")).toEqual([]);
   });
 });

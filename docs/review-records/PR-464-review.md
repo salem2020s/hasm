@@ -21,3 +21,11 @@
 * **Verdict:** request changes
 
 The only required change is M-1 (move the D-397 row into the decision table). L-1 to L-3 may be fixed or recorded as follow-ups. A delta confirmation of the M-1 fix is sufficient for this reviewer.
+
+## Author response
+
+* **M-1 fixed:** the D-397 row now sits directly after the D-395 row inside the decision table (id order; PR 463's D-396 goes between them when it merges).
+* **L-1 fixed:** `neutralWording.test.ts` also scans whole files under `learning/` (field help, assistant guide content, page content, glossary, tours) and `previews/`, and the string literals of `Hasm.Infrastructure/Reporting/*.cs` (XLSX note, notices, PDF strings). The banned list stays inside the test. Mutation checks done by hand: a banned name added to `Reporting/ReportModel.cs` as a string literal and to `learning/glossary.ts` made both new tests fail; reverted. A built-in mutation test covers the matchers.
+* **L-2 fixed:** D-397 now says four code comments and one test title were reworded; `imp.file_hint` EN reads "Spreadsheet (XLSX, .xlsx) or CSV file".
+* **L-3 fixed (trivial):** `docs/WINDOWS-TEST-PACKAGE-NOTES.md` line 12 reworded to "PDF/spreadsheet (XLSX)/CSV"; D-397 records it.
+* Tracker row still says NOT independently reviewed until merge.

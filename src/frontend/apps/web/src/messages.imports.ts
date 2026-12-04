@@ -281,7 +281,7 @@ export const importsEn: Record<string, string> = {
   "imp.adapter": "Kind of data",
   "imp.choose_adapter": "Choose the kind of data",
   "imp.file": "File",
-  "imp.file_hint": "Spreadsheet (.xlsx) or CSV file, up to {mb} MB and {rows} rows.",
+  "imp.file_hint": "Spreadsheet (XLSX, .xlsx) or CSV file, up to {mb} MB and {rows} rows.",
   "imp.upload": "Upload file",
   "imp.uploaded": "The file was uploaded and encrypted. Continue by reading its content.",
   "imp.no_adapter": "No kind of data is available to you for import.",
