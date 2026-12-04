@@ -1,4 +1,5 @@
 import type { Branch, BranchesResponse } from "@hasm/api-client";
+import { offeredOptions, pickOption } from "./comboTestKit";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -268,9 +269,11 @@ describe("branches screen: main branch, activation and deactivation", () => {
     const confirm = within(dialog).getByRole("button", { name: "إيقاف" });
     expect(confirm).toBeDisabled();
     const select = within(dialog).getByLabelText(/الفرع الرئيسي الجديد/);
-    expect(within(select).queryByRole("option", { name: /OLD/ })).not.toBeInTheDocument();      // inactive branches are not candidates
-    expect(within(select).queryByRole("option", { name: /MAIN/ })).not.toBeInTheDocument();     // the branch itself is not a candidate
-    await userEvent.selectOptions(select, "b-north");
+    const offered = await offeredOptions(select);
+    expect(offered.some((o) => /^OLD/.test(o))).toBe(false);      // inactive branches are not candidates
+    expect(offered.some((o) => /^MAIN/.test(o))).toBe(false);     // the branch itself is not a candidate
+    expect(offered.some((o) => /^NORTH/.test(o))).toBe(true);
+    await pickOption(select, /^NORTH/);
     expect(confirm).toBeEnabled();
     await userEvent.click(confirm);
     await waitFor(() => expect(deactivateBranch).toHaveBeenCalledWith("b-main", 1, "b-north"));

@@ -1,4 +1,5 @@
 import type { Warehouse, WarehouseBranchRef, WarehousesResponse } from "@hasm/api-client";
+import { offeredOptions, pickOption } from "./comboTestKit";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -157,8 +158,10 @@ describe("warehouses screen: create and edit", () => {
     await go("#/company/warehouses");
     await userEvent.click(await screen.findByRole("button", { name: "مستودع جديد" }));
     const select = screen.getByLabelText(BRANCH_LABEL);
-    expect(within(select).queryByRole("option", { name: /OLD/ })).not.toBeInTheDocument();     // an inactive branch cannot host a new warehouse
-    await userEvent.selectOptions(select, "b-north");
+    const offered = await offeredOptions(select);
+    expect(offered.some((o) => /^OLD/.test(o))).toBe(false);     // an inactive branch cannot host a new warehouse
+    expect(offered.some((o) => /^MAIN/.test(o)) && offered.some((o) => /^NORTH/.test(o))).toBe(true);
+    await pickOption(select, /^NORTH/);
     await userEvent.type(screen.getByLabelText(CODE_LABEL), "west");
     await userEvent.type(screen.getByLabelText("الاسم بالإنجليزية"), "West");
     await userEvent.click(screen.getByRole("button", { name: "حفظ المستودع" }));
@@ -174,7 +177,7 @@ describe("warehouses screen: create and edit", () => {
     render(vi.fn().mockResolvedValue(response([wh()])), { createWarehouse });
     await go("#/company/warehouses");
     await userEvent.click(await screen.findByRole("button", { name: "مستودع جديد" }));
-    await userEvent.selectOptions(screen.getByLabelText(BRANCH_LABEL), "b-main");
+    await pickOption(screen.getByLabelText(BRANCH_LABEL), /^MAIN/);
     await userEvent.type(screen.getByLabelText(CODE_LABEL), "WH1");
     await userEvent.type(screen.getByLabelText("الاسم بالإنجليزية"), "Again");
     await userEvent.click(screen.getByRole("button", { name: "حفظ المستودع" }));
@@ -188,7 +191,7 @@ describe("warehouses screen: create and edit", () => {
     render(vi.fn().mockResolvedValue(response([])), { createWarehouse });
     await go("#/company/warehouses");
     await userEvent.click(await screen.findByRole("button", { name: "مستودع جديد" }));
-    await userEvent.selectOptions(screen.getByLabelText(BRANCH_LABEL), "b-main");
+    await pickOption(screen.getByLabelText(BRANCH_LABEL), /^MAIN/);
     await userEvent.type(screen.getByLabelText(CODE_LABEL), "EXTRA");
     await userEvent.type(screen.getByLabelText("الاسم بالعربية"), "مستودع");
     await userEvent.click(screen.getByRole("button", { name: "حفظ المستودع" }));
@@ -202,7 +205,7 @@ describe("warehouses screen: create and edit", () => {
     render(vi.fn().mockResolvedValue(response([])), { createWarehouse });
     await go("#/company/warehouses");
     await userEvent.click(await screen.findByRole("button", { name: "مستودع جديد" }));
-    await userEvent.selectOptions(screen.getByLabelText(BRANCH_LABEL), "b-main");
+    await pickOption(screen.getByLabelText(BRANCH_LABEL), /^MAIN/);
     await userEvent.type(screen.getByLabelText(CODE_LABEL), "OK1");
     await userEvent.type(screen.getByLabelText("الاسم بالإنجليزية"), "x");
     await userEvent.click(screen.getByRole("button", { name: "حفظ المستودع" }));
