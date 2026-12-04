@@ -1,0 +1,157 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { catalog } from "../apps/web/src/messages";
+import { MockApi, PASSWORD } from "../e2e/mockApi";
+import { LOCALES, makeDeterministic, settle, type Locale } from "./capture";
+import { expectChevronVertical, expectVisibleInForcedColors, expectFirstLineAboveBar, headerHeight } from "./workbookHeader";
+
+/**
+ * Workbook adoption of the cash voucher editor (Revision 4, slice R4-7d): the Details tab is folded into a header above the tabs, so kind, cash account, date, party, reference, the status, currency and total, the note and Save/Cancel are on screen from every tab with zero tab changes. Arabic RTL and English LTR at 1920x1080, 1366x768 and 960x600. Evidence for a reviewer to LOOK at; it approves nothing. Screenshots are written outside qa-artifacts (R47D_SHOTS overrides).
+ */
+const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
+const OUT_DIR = process.env.R47D_SHOTS ?? join(__dirname, "../qa-artifacts/r4-7d");
+const VIEWS = [{ name: "1920x1080", width: 1920, height: 1080 }, { name: "1366x768", width: 1366, height: 768 }, { name: "960x600", width: 960, height: 600 }] as const;
+const STAMP = "2026-03-05T08:00:00Z";
+const DOC_ID = "00000007-2222-3333-4444-555555555555";
+const ACCOUNT = { id: "ca1", kind: "cashbox", code: "BOX1", nameAr: "صندوق BOX1", nameEn: "Cashbox BOX1", branchId: "b1", accountId: "g1", account: { id: "g1", code: "1101", nameAr: "الصندوق", nameEn: "Cash" }, currency: "JOD", bankName: null, bankBranchName: null, accountNumberMasked: null, hasAccountNumber: false, isActive: true, revision: 1, createdAtUtc: STAMP, updatedAtUtc: STAMP };
+const DOC = { id: DOC_ID, kind: "receipt", cashAccountId: "ca1", branchId: "b1", currency: "JOD", voucherDate: "2026-03-05", partyId: null, reference: "RCT-2026-17", note: null, status: "draft", total: 150, submittedBy: null, updatedBy: "u1", revision: 2, createdBy: "u1", createdAtUtc: STAMP, updatedAtUtc: STAMP, replayed: false,
+  lines: [{ lineNo: 1, accountId: "a1", amount: 100, description: "Line one" }, { lineNo: 2, accountId: "a2", amount: 50, description: null }],
+  events: [{ kind: 1, fromStatus: null, toStatus: "draft", revision: 1, actorUserId: "aaaaaaaa-0000-0000-0000-000000000000", reason: null, atUtc: STAMP }] };
+
+async function enter(page: Page, locale: Locale, t: (k: string) => string, writes: string[]) {
+  const api = new MockApi("web");
+  api.extraPermissions = ["company.cashvouchers.view", "company.cashvouchers.create", "company.cashvouchers.update", "company.cashvouchers.submit", "company.cashvouchers.cancel", "company.cashaccounts.view"];
+  await makeDeterministic(page);
+  await api.install(page);
+  const cors = { "access-control-allow-origin": "http://127.0.0.1:4173", "access-control-allow-credentials": "true" };
+  const ok = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
+  await page.route((u) => u.pathname.startsWith("/api/v1/company/cash-vouchers"), (route) => {
+    const req = route.request();
+    if (req.method() !== "GET" && req.method() !== "OPTIONS") writes.push(`${req.method()} ${req.url()}`);
+    return new URL(req.url()).pathname.endsWith(DOC_ID) ? ok(route, DOC) : ok(route, { vouchers: [DOC], total: 1, offset: 0, limit: 50 });
+  });
+  await page.route((u) => u.pathname === "/api/v1/company/cash-accounts", (route) => ok(route, { accounts: [ACCOUNT], branches: [{ id: "b1", code: "MAIN", nameAr: "الرئيسي", nameEn: "Main", isActive: true }], can: { create: [], update: [], activate: [], revealNumber: [] } }));
+  await page.goto("/");
+  await page.locator("input[name=login]").waitFor();
+  if (locale === "en") { await page.locator(".auth-lang button").click(); await expect(page.locator("html")).toHaveAttribute("lang", "en"); }
+  await page.getByLabel(t("login.user")).fill("amal");
+  await page.getByLabel(t("login.password")).fill(PASSWORD);
+  await page.getByRole("button", { name: t("login.submit") }).click();
+  await page.getByRole("button", { name: COMPANY[locale] }).click();
+  await expect(page.getByTestId("company-name")).toContainText(COMPANY[locale]);
+  await page.evaluate(() => { window.location.hash = "#/accounting/cash-vouchers"; });
+  return api;
+}
+
+for (const locale of LOCALES) for (const vp of VIEWS) {
+  const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
+  const REQUIRED = ["cv-kind", "cv-account", "cv-date", "cv-reference"];
+  test.describe(`cash voucher header ${locale} ${vp.name}`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
+    const shot = async (page: Page, api: MockApi, name: string) => {
+      await settle(page, api);
+      mkdirSync(OUT_DIR, { recursive: true });
+      await page.screenshot({ path: join(OUT_DIR, `${locale}-${vp.name}-${name}.png`), animations: "disabled", caret: "hide" });
+    };
+    const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), "no horizontal page scroll").toBe(true);
+    const bar = (page: Page) => page.getByTestId("cv-actions");
+    const openSaved = async (page: Page) => { await page.getByTestId(`cv-${DOC_ID}`).getByRole("button").first().click(); await expect(page.getByTestId("cv-header")).toBeVisible(); };
+
+    test("saved voucher: the header fields, total and Save are on screen from every tab with zero tab changes; the first line row is complete above the bar", async ({ page }) => {
+      const writes: string[] = [];
+      const api = await enter(page, locale, t, writes);
+      await openSaved(page);
+      await expect(page.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.lines")}`) })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tab"), "Lines and History only: the Details tab is folded into the header").toHaveCount(2);
+      for (const name of [t("cashv.tab.lines"), t("cashd.tab.history")]) {
+        await page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
+        for (const f of REQUIRED) { await expect(page.locator(`#${f}`), `${f} on ${name}`).toBeVisible(); if (vp.height >= 768) await expect(page.locator(`#${f}`), `${f} on ${name}`).toBeInViewport(); }
+        await expect(page.getByTestId("cv-total"), `total on ${name}`).toBeVisible();
+        for (const label of [t("cashd.close_form"), t("cashd.save")]) await expect(bar(page).getByRole("button", { name: label, exact: true })).toBeInViewport();
+        await noOverflow(page);
+        console.log(`R4-7d cash voucher ${locale} ${vp.name} ${name} header-height=${await headerHeight(page, "cv-header")}`);
+        await shot(page, api, `saved-${name === t("cashv.tab.lines") ? "lines" : "history"}`);
+      }
+      await page.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.lines")}`) }).click();
+      if (vp.height >= 768) await expectFirstLineAboveBar(page, "cv-line-0", "cv-actions", `cash voucher ${locale} ${vp.name}`);
+      await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
+      expect(writes, "tab switches send nothing").toEqual([]);
+    });
+
+    test("collapsed header: one summary line, the lines come up, Save stays, the header comes back with its input", async ({ page }) => {
+      const writes: string[] = [];
+      const api = await enter(page, locale, t, writes);
+      await openSaved(page);
+      await page.locator("#cv-reference").fill("RCT-KEEP");
+      const before = await page.getByTestId("cv-line-0").boundingBox();
+      await expectChevronVertical(page, false, `cash voucher ${locale} ${vp.name} open`);
+      await expectVisibleInForcedColors(page, `cash voucher ${locale} ${vp.name} open`);
+      await page.getByTestId("record-head-toggle").click();
+      await expect(page.getByTestId("record-head-summary")).toBeVisible();
+      await expectChevronVertical(page, true, `cash voucher ${locale} ${vp.name} collapsed`);
+      await expect(page.locator("#cv-reference")).toBeHidden();
+      const after = await page.getByTestId("cv-line-0").boundingBox();
+      console.log(`R4-7d cash voucher ${locale} ${vp.name} collapsed header=${await headerHeight(page, "cv-header")} line-0 top ${Math.round(before!.y)} -> ${Math.round(after!.y)}`);
+      expect(after!.y, "collapsing moves the lines up").toBeLessThan(before!.y);
+      for (const label of [t("cashd.close_form"), t("cashd.save")]) await expect(bar(page).getByRole("button", { name: label, exact: true })).toBeInViewport();
+      await noOverflow(page);
+      await shot(page, api, "saved-collapsed");
+      await page.getByTestId("record-head-toggle").click();
+      await expect(page.locator("#cv-reference")).toHaveValue("RCT-KEEP");
+      expect(writes).toEqual([]);
+    });
+
+    test("all three tools docked (Learning Mode, Information Panel, Calculator): the header stays complete, Save/Cancel stay on screen, a focused line control is never under the bar", async ({ page }) => {
+      const writes: string[] = [];
+      const api = await enter(page, locale, t, writes);
+      await openSaved(page);
+      for (const id of ["learning", "info", "calculator"]) { await page.getByTestId("view-menu-button").click(); await page.getByTestId(`view-menu-${id}`).click(); }
+      await expect(page.getByTestId("calculator")).toBeVisible();
+      await page.getByTestId("cv-header").scrollIntoViewIfNeeded();   // the editor sits below the list (unchanged layout): docking the tools resets the scroll
+      for (const f of REQUIRED) await expect(page.locator(`#${f}`), f).toBeVisible();
+      for (const label of [t("cashd.close_form"), t("cashd.save")]) await expect(bar(page).getByRole("button", { name: label, exact: true })).toBeInViewport();
+      await noOverflow(page);
+      console.log(`R4-7d cash voucher ${locale} ${vp.name} tools-docked header-height=${await headerHeight(page, "cv-header")}`);
+      await page.locator("#cv-l0-amount").focus();
+      const r = await page.evaluate(() => {
+        const f = document.activeElement!.getBoundingClientRect(), b = document.querySelector("[data-testid=cv-actions]")!.getBoundingClientRect();
+        return { bottom: f.bottom, barTop: b.top };
+      });
+      expect(r.bottom, "the focused line control ends above the sticky action row").toBeLessThanOrEqual(r.barTop + 1);
+      await shot(page, api, "saved-tools");
+      expect(writes).toEqual([]);
+    });
+
+    test("new voucher: header and Lines; Save with nothing entered lists the header error, the link focuses the cash account with no tab change; the party help and the note open by keyboard", async ({ page }) => {
+      const writes: string[] = [];
+      const api = await enter(page, locale, t, writes);
+      await page.getByRole("button", { name: t("cashv.new"), exact: true }).click();
+      await expect(page.getByTestId("cv-header")).toBeVisible();
+      await expect(page.getByRole("tab"), "Lines only before a first save: no History, no placeholder tab").toHaveCount(1);
+      await page.getByTestId("cv-header").scrollIntoViewIfNeeded();   // the editor opens below the list (unchanged layout); bring it up, then every header field must fit with no tab change
+      for (const f of [...REQUIRED, "cv-party"]) await expect(page.locator(`#${f}`), f).toBeInViewport();
+      console.log(`R4-7d cash voucher ${locale} ${vp.name} new header-height=${await headerHeight(page, "cv-header")}`);
+      await shot(page, api, "new-empty");
+      await bar(page).getByRole("button", { name: t("cashd.save"), exact: true }).click();
+      const summary = page.getByTestId("error-summary");
+      await expect(summary).toBeVisible();
+      await summary.getByRole("button", { name: new RegExp(`^${t("cashv.account_field")}`) }).click();
+      await expect(page.locator("#cv-account")).toBeFocused();
+      await expect(page.locator("#cv-account")).toBeInViewport();
+      await noOverflow(page);
+      await shot(page, api, "new-errors");
+      await page.getByRole("button", { name: t("form.help_for").replace("{label}", t("cashv.party")) }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByTestId("cv-party-help")).toBeVisible();
+      await page.getByTestId("note-disclosure").locator("summary").focus();
+      await page.keyboard.press("Enter");
+      await page.locator("#cv-note").fill("typed note");
+      await shot(page, api, "new-note-open");
+      await page.emulateMedia({ forcedColors: "active" });
+      await shot(page, api, "new-forced-colors");
+      await page.emulateMedia({ forcedColors: "none" });
+      expect(writes, "no write without a successful Save").toEqual([]);
+    });
+  });
+}
