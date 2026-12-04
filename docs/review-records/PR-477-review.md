@@ -27,3 +27,26 @@ Honest: "DESIGN DRAFTED ... Draft PR; NOT merged, NOT independently reviewed" wa
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** hosted GitHub Actions status on the head; code facts were read, not executed (no tests run, which is correct for a docs-only change); no owner answers to T1 to T12 exist to check against.
 * **Verdict:** request changes (fix the four Medium findings per the Per-task rule; Lows fixed or recorded). No Critical or High.
+
+## Delta confirmation (head 2f953016e64863ec94cec152668d05a5089ff64b)
+
+* **Reviewer context:** same independent reviewer agent (Opus family), separate from the author. Prompt (summary): "delta-confirm the fixes of the 7 findings against the real import code, re-scan vendor names, rerun check-docs/check-qa/scan-secrets." This adds to the full-diff review above; it does not replace it.
+* **Scope read:** `git diff 6898dca5 2f953016` (one commit, `docs(r5-c2): address PR 477 review (M1-M4, L5-L7)`, design doc + tracker), re-checked against `ImportService.cs` (UploadAsync, StageAsync), `ImportService.DryRun.cs` (mapping update, plan/plan hash from `RowsHash` and stored mapping, resolutions update on staged rows), `ImportOptions.cs`, `ImportManagementService.cs`.
+* **Checks run:** `node tools/verify/check-docs.js` passed; `node tools/verify/check-qa.js` OK; `node tools/verify/scan-secrets.js` passed (2569 files, 2 documented allowances); vendor-name grep of the full diff vs `origin/main`: no product names (only the generic word "oracle" in "existence oracle").
+
+| Finding | Status | Evidence |
+|---|---|---|
+| M1 upload writes | Fixed | Section 4 now lists per-step writes (upload: filesystem ciphertext + batch row + Uploaded event/audit; stage: staged rows; mapping; dry run: analysis, plan, hash; resolutions), matching the code. |
+| M2 P1 needs a new path | Fixed | Section 2 states P1 needs ONE new read-only endpoint over the shared reader/adapter/plan functions with its own approved plan; step 5 and section 6 show the plan hash only where a persisted batch exists; P1 explicitly cannot show it. The audit-without-batch-subject point is flagged as to be confirmed, correctly. |
+| M3 P2 isolation | Fixed | P2 declared unsafe and disabled; a pilot-only marker is P3 (schema, owner approval). Default: pilot not built until approval. |
+| M4 licence | Fixed | States there is no entitlement check today; default is pilot disabled until T8 is answered; no part of the T8 recommendation adopted (Trial analysis no longer asserted). Genuinely fail-closed. |
+| L5 rate limit | Fixed | `ImportOptions` has no rate limit, stated. |
+| L6 forbidden vs not found | Fixed | Matches `ImportManagementService`. |
+| L7 tracker | Fixed | R5-C2 row records the review and that section 4 supersedes the R5-C3 staged-upload proposal; R5-C3 note no longer proposes P2. |
+
+New finding:
+- **Low, section 11 T10 row** still reads "P2 uses existing defaults" although P2 is now disabled (section 7 is already conditional on an approved P2/P3). Wording only; follow-up: align on the next edit. Not blocking.
+
+* **Blocker or High findings open:** none. Medium open: none.
+* **NOT VERIFIED:** hosted CI on 2f953016 or on the head that carries this record (not inspected by this reviewer).
+* **Verdict (delta):** approve. All 7 findings are fixed. One new Low is recorded above.
