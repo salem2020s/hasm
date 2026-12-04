@@ -5,6 +5,7 @@
 export const importsAr: Record<string, string> = {
   "nav.imports": "الاستيراد",
   "imp.title": "الاستيراد",
+  "imp.contextual": "استيراد من ملف",
   "imp.subtitle": "استيراد البيانات من ملف Excel أو CSV عبر مراحل: قراءة، تعيين الأعمدة، فحص تجريبي، اعتماد مستقل ثم تنفيذ. لا يُغيَّر أي سجل فعلي قبل الاعتماد.",
   "imp.retention_note": "يُحفظ الملف الأصلي مشفّراً ومؤقتاً، وتُحذف نسخته والصفوف المرحلية بعد فترة الاحتفاظ؛ تبقى البصمات وسجل التدقيق.",
   "imp.new_title": "استيراد جديد",
@@ -276,6 +277,7 @@ export const importsEn: Record<string, string> = {
   "imp.subtitle": "Import data from an Excel or CSV file in stages: read, map columns, dry run, independent approval, then apply. No real record changes before approval.",
   "imp.retention_note": "The original file is kept encrypted and temporarily; it and the staged rows are deleted after the retention period. Hashes and the audit trail stay.",
   "imp.new_title": "New import",
+  "imp.contextual": "Import from a file",
   "imp.adapter": "Kind of data",
   "imp.choose_adapter": "Choose the kind of data",
   "imp.file": "File",

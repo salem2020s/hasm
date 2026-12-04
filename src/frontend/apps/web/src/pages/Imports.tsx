@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { localName } from "../ledgerCommon";
+import { requestedAdapter } from "../importLinks";
+import { useRouteSearch } from "../router";
 
 /**
  * Imports (Phase 3.2D): ONE shared screen for the Web app and the Windows Desktop app. The screen only drives the server: it uploads the raw file, shows what the server found and records the user's
@@ -142,7 +144,10 @@ function UploadCard({ adapters, onUploaded }: { adapters: ImportAdaptersResponse
   const { t, locale } = useI18n();
   const auth = useAuth();
   const usable = adapters.adapters.filter((a) => a.canUpload && auth.can("company.imports.upload"));
-  const [adapter, setAdapter] = useState(usable[0]?.code ?? "");
+  // A deep link may preselect the adapter, but only one the server lists as usable for this user; anything else is ignored and the first usable adapter stays selected.
+  const wanted = requestedAdapter(useRouteSearch());
+  const [adapter, setAdapter] = useState(usable.find((u) => u.code === wanted)?.code ?? usable[0]?.code ?? "");
+  useEffect(() => { if (wanted && usable.some((u) => u.code === wanted)) setAdapter(wanted); }, [wanted]); // eslint-disable-line react-hooks/exhaustive-deps
   const [file, setFile] = useState<File | null>(null);
   const key = useRef<string>("");
   const noop = useCallback(async () => undefined, []);
