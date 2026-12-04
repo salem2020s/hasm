@@ -442,7 +442,7 @@ describe("journal screen", () => {
     expect(screen.getByRole("button", { name: A("jrn.save_draft") })).toBeDisabled();
   });
 
-  it("QA-03: pasted Excel text (NBSP, Arabic digits) is read, the field is shown grouped on blur and the totals add up exactly", async () => {
+  it("QA-03: pasted spreadsheet text (NBSP, Arabic digits) is read, the field is shown grouped on blur and the totals add up exactly", async () => {
     const client = render(null);
     await go("#/accounting/journal");
     await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));

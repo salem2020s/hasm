@@ -74,8 +74,8 @@ Derived from merged phases (`docs/ROADMAP.md`, `docs/INTEGRATION-STATUS.md`), th
 | Sign-in and security | Password + TOTP sign-in, logout (server-side revocation), company selection, Arabic RTL / English LTR | E2E-001..003 |
 | Company setup | Details/profile and settings, currencies, exchange rates, branches, warehouses, fiscal years and periods, document numbering, history | Phases 3.1A-3.1D |
 | Accounting setup | Chart of accounts (create group/account, business-type templates), cost centers and policies, approval policies, fiscal closing | 3.2A-3.2C; E2E-004 |
-| Imports | Import framework with chart-of-accounts Excel/CSV import: upload, map, dry run, submit; the import needs a second user holding the import-approver role (granted with `Hasm.Admin grant-import-approver`, not done by the script) to be approved | 3.2D; E2E-005 |
-| Ledger and reports | Journal entries (control view), general-ledger reports, report center, financial statements and statement mapping, Excel/PDF export | 3.2B, 3.3 |
+| Imports | Import framework with chart-of-accounts spreadsheet (XLSX)/CSV import: upload, map, dry run, submit; the import needs a second user holding the import-approver role (granted with `Hasm.Admin grant-import-approver`, not done by the script) to be approved | 3.2D; E2E-005 |
+| Ledger and reports | Journal entries (control view), general-ledger reports, report center, financial statements and statement mapping, spreadsheet (XLSX)/PDF export | 3.2B, 3.3 |
 | Inventory master data | Items, item groups, units, inventory-master-data import, inventory accounting configuration | 3.4, 3.7A |
 | Stock | Stock documents (to approval), stock balances and item ledger, stocktakes, adjustments, negative-stock exception | 3.5, 3.8A, 3.8B |
 | Parties and tax/pricing setup | Party registry and central approval of changes, party roles, taxes, pricing configuration | 3.9A, 3.10, 3.11 |
