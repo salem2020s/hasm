@@ -1,7 +1,8 @@
 # Independent review record
 
 * **Pull request:** #484 (read-only test-output summarizer `scripts/ops/test-summary.js`; Draft)
-* **Head SHA reviewed (full 40 characters):** 1bcbb748bf155a5640f389897d0093b67d96f3f1
+* **Head SHA reviewed (full 40 characters):** a67d129e28820d1d0080913497770b45157349e4
+* **Earlier delta head:** 1bcbb748bf155a5640f389897d0093b67d96f3f1
 * **Original review head:** 34db7a74c0c93ed689afb7946bebd4e8c0c2c256 (findings below; the delta confirmation at the end covers 1bcbb748)
 * **Reviewer context:** separate agent (Claude, Opus model family), not the author's context. Prompt from the coordinator, in summary: independent review; fail closed on empty, truncated, malformed and mismatched-count input, never green from partial input; parsers for .trx, vitest json and Playwright json against real samples (including a real small Playwright run if feasible); fixture tests mutation-checked; read-only; no injection through test names or error lines (untrusted text); sizes; severities Critical/High/Medium/Low (a false "passed" is High); do not merge.
 * **Scope read:** full diff `origin/main...34db7a74` (merge base = `origin/main` `631ddc60`): `scripts/ops/test-summary.js`, `scripts/ops/tests/test-summary.test.js`, `docs/TEST-OUTPUT-SUMMARY.md`, `.claude/skills/test-summary/SKILL.md`; PR body via `gh api`.
@@ -43,3 +44,13 @@ Same reviewer, prompt from the coordinator: re-attack the fixes (.trx outcome/Ru
   * L-D2: a repeated `--command-exit` keeps the last value (`--command-exit 1 --command-exit 0` gives PASS); refuse a repeated option.
   * L-D3: a stale result file from an earlier run plus a later command exit 0 (for example a build that never ran the tests) still gives PASS; the recipe's `mkdir -p out` does not clear old files. Recommend `rm -rf out && mkdir out` in the doc.
 * **Delta verdict:** approve at 1bcbb748; no Critical, High or Medium finding open.
+
+## Delta confirmation 2 (head a67d129e28820d1d0080913497770b45157349e4)
+
+Same reviewer; brief confirmation of the fixes for L-D1 to L-D3 (`git diff 8059c685..a67d129e`: tool, tests, doc, skill).
+
+* **Checks run:** `node --test scripts/ops/tests/test-summary.test.js` 16 pass, 0 fail; `check-review-record.js` on this record against a67d129e.
+* **L-D1 closed:** a byte-identical copy and a hard link of a green .trx alongside the original both give INVALID INPUT, exit 2 (dedupe by sha256 and size in addition to realpath).
+* **L-D2 closed:** `--command-exit 1 --command-exit 0` exits 2 ("given twice"); the same rule applies to `--started-at`.
+* **L-D3 closed:** with `--started-at` set after the file's modification time the file is refused as stale (exit 2); with an earlier start time it passes. The guard is opt-in, but the skill and the doc recipe now start from a clean output directory and always pass `--started-at`.
+* **Delta verdict:** approve at a67d129e; no Critical, High or Medium finding open.
