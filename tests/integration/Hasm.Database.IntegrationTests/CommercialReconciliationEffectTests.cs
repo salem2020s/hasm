@@ -6,6 +6,7 @@ using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Ledger;
 using Hasm.Infrastructure.Pricing;
 using Hasm.Infrastructure.Audit;
+using Hasm.Infrastructure.CompanyDatabase;
 using Npgsql;
 using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
@@ -231,6 +232,9 @@ public class CommercialReconciliationEffectTests : ReconciliationBase
         Assert.Contains(Outcomes, o => o.Result.Kind == AccountingEffectKind.ZeroValueRecorded && !o.Result.Replayed && o.Result.JournalId is null);
         Assert.Empty(await Nonzero());                                                                        // a legitimate zero event leaves the S4b pending set only through its record (never from the absence of a journal)
         Refuses(await Docs.CancelAsync(Admin.Id, Company.Id, a.Id, approvedA.Revision, "mistake"), "document_has_effects");   // an outcome 2 record is an effect too
+        var direct = await Tx($"UPDATE {CD.Table} SET {CD.Status} = 5, {CD.Revision} = {CD.Revision} + 1 WHERE {CD.Id} = '{a.Id}'");   // and the database refuses it for every other writer
+        Assert.NotNull(direct.State);
+        Assert.Equal(CommercialStatus.Approved, (await Reload(a.Id)).Status);
         var b = Ok(await Approve(await Invoice(d, 4m)));                                                      // net 0.0016 -> 0.002
         Assert.Equal(["1|0|True"], await Headers(b.Id));
         Assert.Equal([new Rel(4m, 0.002m, true)], await Lines2(b.Id));                                       // the final link releases the whole remainder: cumulative 0.002 = the recognised net
@@ -242,6 +246,47 @@ public class CommercialReconciliationEffectTests : ReconciliationBase
         var again = await ReplayProbe(approvedA);
         Assert.Equal((AccountingEffectKind.ZeroValueRecorded, true), (again.Kind, again.Replayed));
         Assert.Equal((rows, journals), (await RecordRows(), await AccountingJournals()));
+    }
+
+    [PostgresFact]
+    public async Task Cumulative_rounding_releases_the_hand_written_amounts_for_every_matching_split_with_zero_release_links_and_refuses_a_split_whose_invoice_amount_differs()
+    {
+        await Prepare();
+        await SetPolicy(4, 3);                                                                                // unit prices of 4 decimals, line amounts of 3: the recognised nets below are 1 to 3 minor units
+        // (quantity, unit price, recognised net, split of the quantity over invoices, the released amount of each link by cumulative rounding: round(net x c1 / qty) - round(net x c0 / qty), half away from zero)
+        var cases = new (decimal Qty, decimal Price, decimal Net, decimal[] Split, decimal[] Released)[]
+        {
+            (5m, 0.0002m, 0.001m, [1m, 4m], [0m, 0.001m]),                    // qty 5 / net 1: 0 then 1 (the first link is a zero release)
+            (5m, 0.0002m, 0.001m, [3m, 2m], [0.001m, 0m]),                    // 1 then 0: the FINAL link releases nothing and still ends exactly on the recognised net
+            (2m, 0.0005m, 0.001m, [2m], [0.001m]),                            // qty 2 / net 1 in one invoice
+            (3m, 0.0007m, 0.002m, [1m, 2m], [0.001m, 0.001m]),                // qty 3 / net 2: 1 then 1
+            (3m, 0.0007m, 0.002m, [2m, 1m], [0.001m, 0.001m]),
+            (5m, 0.0006m, 0.003m, [2m, 3m], [0.001m, 0.002m]),                // qty 5 / net 3: cumulative 1, 1, 2, 2, 3
+            (5m, 0.0006m, 0.003m, [3m, 2m], [0.002m, 0.001m]),
+        };
+        foreach (var c in cases)
+        {
+            await SetPrice(c.Price);
+            var d = await Delivered(c.Qty, c.Net);
+            for (var i = 0; i < c.Split.Length; i++)
+            {
+                var inv = Ok(await Approve(await Invoice(d, c.Split[i])));
+                var line = Assert.Single(await Lines2(inv.Id));
+                Assert.Equal((c.Split[i], c.Released[i], i == c.Split.Length - 1), (line.Quantity, line.Amount, line.Final));
+                Assert.Equal([c.Released[i] > 0m ? "1|0|True" : "2|2|False"], await Headers(inv.Id));      // a journal for an amount, none for a zero release
+            }
+            Assert.Equal(c.Net, await Sql<decimal>($"SELECT COALESCE(sum(l.{RRL.Amount}), 0) FROM {RRL.Table} l JOIN {RRL.Table} r ON r.{RRL.DocumentId} = l.{RRL.RecDocumentId} AND r.{RRL.EventKind} = 1 WHERE l.{RRL.EventKind} = 2 AND r.{RRL.DocumentLineId} = '{d.Line}'"));   // the whole recognised net, never more
+            Assert.Equal(1L, await MovementLines(d.Line));
+        }
+        // qty 5 / net 3 invoiced one unit at a time: the second unit is priced 0.001 but the cumulative method releases 0 for it: refused, never absorbed (no tolerance is invented)
+        await SetPrice(0.0006m);
+        var e = await Delivered(5m, 0.003m);
+        Ok(await Approve(await Invoice(e, 1m)));
+        var second = await Invoice(e, 1m);
+        var untouched = await Untouched();
+        Refuses(await Approve(second), "accounting_reconciliation_mismatch");
+        Assert.Equal(untouched, await Untouched());
+        Assert.Empty(await Cost.ReconcileAsync(Company.Id));
     }
 
     [PostgresFact]
@@ -421,6 +466,207 @@ public class CommercialReconciliationEffectTests : ReconciliationBase
     }
 
     private const string Dep = "accounting_journal_has_dependents";
+
+    private async Task<Hasm.Infrastructure.Identity.UserRecord> Poster() => (await Member([Hasm.Infrastructure.Access.PermissionCatalog.Codes.JournalView, Hasm.Infrastructure.Access.PermissionCatalog.Codes.JournalPost], Hasm.Infrastructure.Access.ScopeKind.Company, null)).User;
+
+    [PostgresFact]
+    public async Task A_drafted_reversal_of_the_recognition_in_flight_refuses_the_approval_until_it_is_cancelled_and_the_posted_reversal_refuses_it_for_good()
+    {
+        await Prepare();
+        var d = await Delivered(4m, 40m);
+        var inv = await Invoice(d, 4m);
+        var j = d.Journal!.Value;
+        // the recognition is Posted and live, and nothing reconciles it yet: the guard lets the reversal be DRAFTED
+        var reversal = Ok(await Journal.ReverseAsync(Admin.Id, Company.Id, j, (await Journal.GetAsync(Company.Id, j))!.Header.Revision, new ReversalInput(Day, "in flight"))).Header.Id;
+        Assert.Equal(JournalStatus.Posted, (await Journal.GetAsync(Company.Id, j))!.Header.Status);
+        var untouched = await Untouched();
+        Refuses(await Approve(inv), "accounting_recognition_not_posted");                                     // the reversal in flight (a journal that is not cancelled reverses it): not live, so nothing is reconciled against it
+        Assert.Equal(untouched, await Untouched());                                                           // the approval rolled back whole
+        Assert.Equal(CommercialStatus.Submitted, (await Reload(inv.Id)).Status);
+        // withdrawing the draft frees the recognition: the same invoice now approves and the reconciliation exists
+        var rd = (await Journal.GetAsync(Company.Id, reversal))!.Header;
+        Ok(await Journal.CancelAsync(Admin.Id, Company.Id, reversal, rd.Revision));
+        Ok(await Approve(inv));
+        Assert.Equal(["1|0|True"], await Headers(inv.Id));
+        // and once a reconciliation lives, the recognition can no longer be reversed (the guard), so the in-flight window cannot reopen
+        var head = (await Journal.GetAsync(Company.Id, j))!.Header;
+        var again = await Journal.ReverseAsync(Admin.Id, Company.Id, j, head.Revision, new ReversalInput(Day, "late"));
+        Assert.Equal((ConfigStatus.Conflict, Dep), (again.Status, again.Code));
+        // a POSTED reversal (no reconciliation yet) is a Reversed recognition: the approval is refused for good
+        var e = await Delivered(2m, 20m);
+        var einv = await Invoice(e, 2m);
+        var rev2 = Ok(await Journal.ReverseAsync(Admin.Id, Company.Id, e.Journal!.Value, (await Journal.GetAsync(Company.Id, e.Journal!.Value))!.Header.Revision, new ReversalInput(Day, "posted")));
+        await Post(rev2.Header.Id);
+        Assert.Equal(JournalStatus.Reversed, (await Journal.GetAsync(Company.Id, e.Journal!.Value))!.Header.Status);
+        var before = await Untouched();
+        Refuses(await Approve(einv), "accounting_recognition_not_posted");
+        Assert.Equal(before, await Untouched());
+        await AssertBusinessAuditSound();
+    }
+
+    [PostgresFact]
+    public async Task Approving_an_invoice_races_the_posting_cancelling_or_rejecting_of_a_drafted_reversal_with_one_consistent_outcome_and_no_deadlock()
+    {
+        await Prepare();
+        var poster = await Poster();
+        foreach (var path in new[] { "post", "cancel", "reject" })
+        for (var round = 0; round < 4; round++)
+        {
+            var d = await Delivered(2m, 20m);
+            var inv = await Invoice(d, 2m);
+            var j = d.Journal!.Value;
+            var reversal = Ok(await Journal.ReverseAsync(Admin.Id, Company.Id, j, (await Journal.GetAsync(Company.Id, j))!.Header.Revision, new ReversalInput(Day, "race"))).Header.Id;
+            var revision = (await Journal.GetAsync(Company.Id, reversal))!.Header.Revision;
+            if (path != "cancel") revision = Ok(await Journal.SubmitAsync(Admin.Id, Company.Id, reversal, revision)).Header.Revision;
+            Task<ConfigResult<CommercialDocumentView>> approve() => Approve(inv);
+            Task<(bool Ok, string? Code)> other() => path switch
+            {
+                "post" => Task.Run(async () => { var r = await Journal.PostAsync(poster.Id, Company.Id, reversal, revision, false); return (r.IsOk, r.Code); }),
+                "cancel" => Task.Run(async () => { var r = await Journal.CancelAsync(Admin.Id, Company.Id, reversal, revision); return (r.IsOk, r.Code); }),
+                _ => Task.Run(async () => { var r = await Journal.DecideAsync(Admin.Id, Company.Id, reversal, revision, new ApprovalDecisionInput(false, "no"), default, null); return (r.IsOk, r.Code); }),
+            };
+            Task<ConfigResult<CommercialDocumentView>> a; Task<(bool Ok, string? Code)> o;
+            if (round % 2 == 0) { a = Task.Run(approve); o = other(); } else { o = other(); a = Task.Run(approve); }
+            var finished = Task.WhenAll(a, o);
+            Assert.True(await Task.WhenAny(finished, Task.Delay(TimeSpan.FromSeconds(90))) == finished, "deadlock: neither path finished");
+            var approved = (await a).IsOk; var done = await o;
+            var recognition = (await Journal.GetAsync(Company.Id, j))!.Header.Status;
+            var reversalStatus = (await Journal.GetAsync(Company.Id, reversal))!.Header.Status;
+            if (path == "post")
+            {
+                Assert.True(approved ^ done.Ok, $"exactly one winner expected (approved {approved}, posted {done.Ok}, codes {(await a).Code}/{done.Code})");
+                if (approved) { Assert.Equal(Dep, done.Code); Assert.Equal(JournalStatus.Posted, recognition); Assert.NotEqual(JournalStatus.Posted, reversalStatus); }
+                else { Assert.Equal("accounting_recognition_not_posted", (await a).Code); Assert.Equal(JournalStatus.Reversed, recognition); }
+            }
+            else
+            {
+                // approval first: the reversal is in flight, the approval is refused and the cancel/reject then succeeds; the other way round the approval wins, and the guard has no say in the reversal (it can no longer be cancelled or rejected once a live reconciliation depends on the recognition)
+                if (approved) Assert.True(done.Ok || done.Code == Dep, $"unexpected code {done.Code}");
+                else Assert.Equal("accounting_recognition_not_posted", (await a).Code);
+                Assert.True(approved || done.Ok, "a refused approval means the reversal path was not yet applied");
+                Assert.Equal(JournalStatus.Posted, recognition);
+            }
+            Assert.Equal(approved ? 1L : 0L, await Sql<long>($"SELECT count(*) FROM {RR.Table} WHERE {RR.DocumentId} = '{inv.Id}' AND {RR.EventKind} = 2"));   // a refusal wrote nothing
+            Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+        }
+        await AssertBusinessAuditSound();
+    }
+
+    [PostgresFact]
+    public async Task The_period_gate_refuses_a_zero_value_event_without_a_journal_in_a_soft_or_final_closed_period_and_changes_nothing()
+    {
+        await Prepare();
+        await SetPrice(0m);
+        var zero = await Delivered(2m, 0m);
+        var may = await On(InvoiceType, 2, new DateOnly(2026, 5, 31), 2m, From(zero.Doc, 2m, kind: 2));       // a zero-net invoice dated in the adjacent period, submitted while it is open
+        var year = (await Calendar.ListAsync(Company.Id)).Single();
+        var pMay = year.Periods.Single(p => p.StartDate == new DateOnly(2026, 5, 1));
+        var soft = Ok(await Calendar.SoftCloseAsync(Admin.Id, Company.Id, pMay.Id, pMay.Revision));
+        var before = await Untouched();
+        Refuses(await Approve(may), "fiscal_period_soft_closed");
+        Assert.Equal(before, await Untouched());
+        Ok(await Calendar.FinalCloseAsync(Admin.Id, Company.Id, pMay.Id, soft.Revision));
+        before = await Untouched();
+        Refuses(await Approve(may), "fiscal_period_final_closed");
+        Assert.Equal(before, await Untouched());
+        Assert.Empty(await Headers(may.Id));                                                                  // no record, no journal: a zero event is gated like any other
+        Assert.Null(await RecJournal(may.Id));
+        Assert.Equal(CommercialStatus.Submitted, (await Reload(may.Id)).Status);
+    }
+
+    [PostgresFact]
+    public async Task The_judge_over_the_stored_history_refuses_a_further_invoice_when_the_stored_links_are_not_what_the_release_method_produces()
+    {
+        await Prepare();
+        var d = await Delivered(4m, 40m);
+        var first = Ok(await Approve(await Invoice(d, 1m)));
+        Assert.Equal([new Rel(1m, 10m, false)], await Lines2(first.Id));
+        // the stored history is tampered behind the writer's back (the user triggers off): the first link is flagged FINAL although a quarter of the quantity is released. The planner reads quantities and amounts only, so the pure judge over history is what stops it
+        await Raw(RRL.Table, $"UPDATE {RRL.Table} SET {RRL.IsFinal} = true WHERE {RRL.DocumentId} = '{first.Id}' AND {RRL.EventKind} = 2");
+        var second = await Invoice(d, 3m);
+        var before = await Untouched();
+        Refuses(await Approve(second), "accounting_unbilled_inconsistent");
+        Assert.Equal(before, await Untouched());
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {RR.Table} WHERE {RR.EventKind} = 2"));
+        // restored, the same invoice approves and the line ends exactly on the recognised net
+        await Raw(RRL.Table, $"UPDATE {RRL.Table} SET {RRL.IsFinal} = false WHERE {RRL.DocumentId} = '{first.Id}' AND {RRL.EventKind} = 2");
+        var ok = Ok(await Approve(second));
+        Assert.Equal([new Rel(3m, 30m, true)], await Lines2(ok.Id));
+    }
+
+    /// <summary>Runs the real effect and then fails (an exception, or a refusal), AFTER the effect has written its journal, its record and its audit event: the approval must roll all of it back.</summary>
+    private sealed class AfterEffect(ICommercialAccountingEffect inner, bool throwAfter) : ICommercialAccountingEffect
+    {
+        public string DocType => inner.DocType;
+        public async Task<AccountingEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, SealedAccountingQuote quote, Guid approver, CancellationToken ct = default)
+        {
+            var r = await inner.ApplyAsync(work, document, quote, approver, ct);
+            if (throwAfter) throw new InvalidOperationException("forced failure after the effect");
+            return AccountingEffectResult.Refused("forced_refusal");
+        }
+    }
+
+    private async Task FailsAt(CommercialDocumentView invoice, string table, string when, string? inside = null)
+    {
+        var before = await Untouched();
+        var function = inside is null ? FailFunction : $"CREATE FUNCTION zz_forced_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF {inside} THEN RAISE EXCEPTION 'forced failure' USING ERRCODE = 'P0001'; END IF; RETURN NEW; END $$;";
+        await Sql(function + $" CREATE TRIGGER zz_forced_failure BEFORE INSERT ON {table} FOR EACH ROW {when} EXECUTE FUNCTION zz_forced_failure();");
+        try
+        {
+            var r = await Approve(invoice);
+            Assert.Equal((ConfigStatus.Conflict, "invariant_violation"), (r.Status, r.Code));
+            await AssertUntouched(invoice, before);
+        }
+        finally { await Sql($"DROP TRIGGER zz_forced_failure ON {table}; DROP FUNCTION zz_forced_failure();"); }
+    }
+
+    private async Task AssertUntouched(CommercialDocumentView invoice, string before)
+    {
+        Assert.Equal(before, await Untouched());                                                              // approval, number, link, journal, record, stock, audit: nothing survives
+        var doc = await Reload(invoice.Id);
+        Assert.Equal((CommercialStatus.Submitted, invoice.Revision, (string?)null), (doc.Status, doc.Revision, doc.OfficialNumber));
+        await AssertBusinessAuditSound();
+    }
+
+    [PostgresFact]
+    public async Task A_failure_after_any_step_of_the_reconciliation_rolls_the_whole_approval_back_and_the_retry_succeeds_exactly_once()
+    {
+        await Prepare();
+        var d = await Delivered(4m, 40m);
+        var inv = await Invoice(d, 4m);
+        var before = await Untouched();
+        // the effect itself wrote everything, then the approval fails: an exception, a refusal
+        foreach (var throws in new[] { true, false })
+        {
+            ComposeWith(true, [new AfterEffect(new CommercialRevenueAccountingEffect(InvoiceType, Reg2(), Journal, true), throws)]);
+            if (throws) { try { await Docs.ApproveAsync(Approver.Id, Company.Id, inv.Id, inv.Revision); } catch (InvalidOperationException) { } }
+            else Refuses(await Docs.ApproveAsync(Approver.Id, Company.Id, inv.Id, inv.Revision), "forced_refusal");
+            await AssertUntouched(inv, before);
+        }
+        Effects(true);
+        // the database fails at each write of the reconciliation: the journal header, its lines, its audit event, the record header, the record line
+        await FailsAt(inv, JE.Table, $"WHEN (NEW.{JE.SourceKey} LIKE 'commdoc:%:accounting:reconciliation')");
+        await FailsAt(inv, JL.Table, "", inside: $"EXISTS (SELECT 1 FROM {JE.Table} j WHERE j.{JE.Id} = NEW.{JL.Entry} AND j.{JE.SourceKey} LIKE 'commdoc:%:accounting:reconciliation')");
+        await FailsAt(inv, Audit_.Table, $"WHEN (NEW.{Audit_.EventType} = {Hasm.Infrastructure.Ledger.LedgerAuditEvents.JournalCreated})");
+        await FailsAt(inv, RR.Table, "");
+        await FailsAt(inv, RRL.Table, "");
+        // the zero-value event: the audit event of the record fails after the record rows were written
+        await SetPrice(0m);
+        var zero = await Delivered(2m, 0m);
+        var zinv = await Invoice(zero, 2m);
+        var zeroBefore = await Untouched();
+        await FailsAt(zinv, Audit_.Table, $"WHEN (NEW.{Audit_.EventType} = {CommercialAccountingAuditEvents.ZeroValueRecorded})");
+        Assert.Equal(zeroBefore, await Untouched());
+        // each retry then succeeds exactly once
+        Ok(await Approve(inv));
+        Assert.Equal(["1|0|True"], await Headers(inv.Id));
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.SourceKey} = '{RecKey(inv.Id)}'"));
+        Ok(await Approve(zinv));
+        Assert.Equal(["2|2|False"], await Headers(zinv.Id));
+        Assert.Equal(1L, await MovementLines(d.Line));
+        Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+        await AssertBusinessAuditSound();
+    }
 
     [PostgresFact]
     public async Task A_late_link_into_a_reconciled_invoice_is_refused_by_the_service_and_a_second_company_holds_none_of_it()
