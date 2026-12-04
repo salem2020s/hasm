@@ -17,6 +17,8 @@ public static class CashAccountSetup
         services.AddSingleton(sp => new CashAccountService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(),
             sp.GetRequiredService<EnvelopeEncryptor>(), sp.GetRequiredService<ICashAccountUsageProbe>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger("Hasm.Cash")));
         services.AddSingleton(sp => new CashAccountManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<CashAccountService>()));
+        // Phase 3.14 S5 (RR-4): the read-only cash movement report over the ledger engine (route /api/v1/company/reports/cash-movement, mapped with the ledger reports)
+        services.AddSingleton(sp => new CashMovementReportService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<CashAccountService>(), sp.GetRequiredService<Hasm.Infrastructure.Ledger.LedgerReportManagementService>()));
         return services;
     }
 }

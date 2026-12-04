@@ -332,7 +332,7 @@ public class CommercialReconciliationPlannerTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void The_planner_and_judge_are_inert_pure_and_referenced_by_nothing_in_production()
+    public void The_planner_and_judge_are_inert_pure_and_referenced_in_production_only_by_the_reconciliation_effect()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
@@ -341,13 +341,17 @@ public class CommercialReconciliationPlannerTests(ITestOutputHelper output)
         var src = Directory.GetFiles(Path.Combine(dir!.FullName, "src", "backend"), "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}")).ToList();
         var own = src.Where(f => Path.GetFileName(f) is "CommercialReconciliationPlanner.cs" or "CommercialReconciliationJudge.cs").ToList();
         Assert.Equal(2, own.Count);
+        // S4d-6d: the reconciliation effect file is the ONE production referrer (the unbilled reconciliation behind the seam, reached only through CommercialRevenueAccountingEffect with reconcileSeparateInvoices: true; production registers no accounting effect until S4d-8)
+        var referrers = new List<string>();
         foreach (var f in src.Except(own))
         {
             var text = File.ReadAllText(f);
+            if (Path.GetFileName(f) == "CommercialReconciliationEffect.cs") { referrers.Add(Path.GetFileName(f)); continue; }
             Assert.DoesNotContain("CommercialReconciliationPlanner", text, StringComparison.Ordinal);
             Assert.DoesNotContain("CommercialReconciliationJudge", text, StringComparison.Ordinal);
             Assert.DoesNotContain("CommercialReconciliationRefusals", text, StringComparison.Ordinal);
         }
+        Assert.Equal(["CommercialReconciliationEffect.cs"], referrers);
         foreach (var f in own)
         {
             var text = File.ReadAllText(f);

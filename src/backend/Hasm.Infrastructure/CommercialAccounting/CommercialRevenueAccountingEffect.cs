@@ -23,13 +23,16 @@ public sealed class CommercialRevenueAccountingEffect : ICommercialAccountingEff
 {
     private readonly ICommercialDocumentTypeRegistry types;
     private readonly JournalService journal;
+    private readonly bool reconcileSeparateInvoices;
 
-    public CommercialRevenueAccountingEffect(string docType, ICommercialDocumentTypeRegistry types, JournalService journal)
+    /// <param name="reconcileSeparateInvoices">S4d-6d, default FALSE (fail closed): when true a SEPARATE-mode invoice of a symmetric (2,2) pair is reconciled against the recognition records of its delivery lines by <see cref="CommercialReconciliationEffect"/> (a journal and an outcome 1 record, or an outcome 2 record without a journal for a zero release). When false the invoice side stays Pending <c>accounting_delivery_revenue_disabled</c> exactly as before. Only a test composition passes true; production registers no accounting effect until S4d-8 (a test scans that no production source passes it).</param>
+    public CommercialRevenueAccountingEffect(string docType, ICommercialDocumentTypeRegistry types, JournalService journal, bool reconcileSeparateInvoices = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(docType);
         DocType = docType;
         this.types = types ?? throw new ArgumentNullException(nameof(types));
         this.journal = journal ?? throw new ArgumentNullException(nameof(journal));
+        this.reconcileSeparateInvoices = reconcileSeparateInvoices;
     }
 
     public string DocType { get; }
@@ -40,10 +43,13 @@ public sealed class CommercialRevenueAccountingEffect : ICommercialAccountingEff
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(quote);
         if (document.DocType != DocType) return AccountingEffectResult.None;
-        var key = CommercialAccountingEventKey.Of(document.Id, CommercialAccountingEventKey.Revenue);
+        // S4d-6d: the invoice side of a separate pair is the unbilled RECONCILIATION, only when the composition says so (its own key, replay, record and journal; the SAME judge call below, with the reconciliation lifted for this one case)
+        var reconciling = reconcileSeparateInvoices && types.RoleOf(DocType) == PhysicalRole.ExecutesInDirectMode && document.Mode == CommercialMode.Separate;
+        var key = CommercialAccountingEventKey.Of(document.Id, reconciling ? CommercialAccountingEventKey.Reconciliation : CommercialAccountingEventKey.Revenue);
 
         // (1) replay: the event key is unique among non-cancelled journals (the database index), so a second effect for the same document can never post twice
-        if (await FindJournalAsync(work, key, ct) is { } existing) return AccountingEffectResult.Journaled(key, existing, replayed: true);
+        if (reconciling) { if (await CommercialReconciliationEffect.ReplayAsync(work, document.Id, key, ct) is { } replay) return replay; }
+        else if (await FindJournalAsync(work, key, ct) is { } existing) return AccountingEffectResult.Journaled(key, existing, replayed: true);
 
         // (2) the judgment, from facts read in THIS transaction
         CarrierDocumentRole? role = types.RoleOf(DocType) switch { PhysicalRole.ExecutesInDirectMode => CarrierDocumentRole.Invoice, PhysicalRole.ExecutesAlways => CarrierDocumentRole.Delivery, _ => null };
@@ -54,10 +60,11 @@ public sealed class CommercialRevenueAccountingEffect : ICommercialAccountingEff
         var pairedLine = CommercialEffectJudge.EffectiveLine(versions, PairedType(role.Value));
         var counter = await CommercialAccountingService.ReadIssueCounterAsync(work.Connection, work.Transaction, ct);
         var judgment = CommercialEffectJudge.Judge(new EffectJudgeInput(role.Value, mode.Value, thisLine, pairedLine, counter, ToTaxRecognition(quote.Tax, quote.IsBaseCurrency), null, null,
-            DocumentHasDiscount: quote.Pricing.Any(p => p.DiscountPercent > 0m)));
+            DocumentHasDiscount: quote.Pricing.Any(p => p.DiscountPercent > 0m), ReconciliationEnabled: reconciling));
         if (judgment.IsRefused) return AccountingEffectResult.Refused(judgment.Reason!);
         if (judgment.IsPending) return AccountingEffectResult.Pending(judgment.Reason!);
         if (!judgment.IsOk || thisLine is null) return AccountingEffectResult.Refused(CommercialEffectReasons.InputInvalid);   // unreachable: Ok implies a line; fail closed
+        if (reconciling) return await CommercialReconciliationEffect.ApplyAsync(journal, work, document, quote, approver, thisLine, versions, t => CommercialEffectJudge.EffectiveLine(versions, t), judgment.Carrier?.Revenue.Kind ?? CarrierKind.Unresolved, key, ct);
         // S4d-5a: the judge now accepts the DELIVERY event of a symmetric pair, but this effect still posts only the direct-mode invoice. A delivery needs the cumulative recognised state per source line (prior gross and discount), which no approved record holds without a migration
         // (journals aggregate per account, not per line; S4d-6 design, separate owner migration approval), so the delivery stays Pending with the existing disabled code. Nothing posts, the approval continues.
         if (role.Value != CarrierDocumentRole.Invoice || mode.Value != CarrierFlowMode.Direct) return AccountingEffectResult.Pending(CommercialEffectReasons.DeliveryRevenueDisabled);
@@ -102,7 +109,7 @@ public sealed class CommercialRevenueAccountingEffect : ICommercialAccountingEff
         return await q.ExecuteScalarAsync(ct) as Guid?;
     }
 
-    private static async Task<int?> BaseMinorUnitsAsync(CompanyAuditedWork work, CancellationToken ct)
+    internal static async Task<int?> BaseMinorUnitsAsync(CompanyAuditedWork work, CancellationToken ct)
     {
         await using var q = new NpgsqlCommand($"SELECT cu.{CU.MinorUnits} FROM {CC.Table} cc JOIN {CU.Table} cu ON cu.{CU.Code} = cc.{CC.Code} WHERE cc.{CC.IsBase}", work.Connection, work.Transaction);
         return await q.ExecuteScalarAsync(ct) is short m ? m : null;

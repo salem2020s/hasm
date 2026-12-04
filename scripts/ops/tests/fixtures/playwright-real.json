@@ -1,0 +1,348 @@
+{
+  "config": {
+    "configFile": "/tmp/pwreal/playwright.config.js",
+    "rootDir": "/tmp/pwreal",
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "reporter": [
+      [
+        "json",
+        null
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "quiet": false,
+    "projects": [
+      {
+        "outputDir": "/tmp/pwreal/test-results",
+        "repeatEach": 1,
+        "retries": 1,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "/tmp/pwreal",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "shard": null,
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.56.1",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "a.spec.js",
+      "file": "a.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "passes",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 5,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T13:49:09.850Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "2addc3c3aecfedb30c84-f18921df322a87e23d05",
+          "file": "a.spec.js",
+          "line": 2,
+          "column": 1
+        },
+        {
+          "title": "fails",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 8,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m2\u001b[39m\nReceived: \u001b[31m1\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m2\u001b[39m\nReceived: \u001b[31m1\u001b[39m\n    at /tmp/pwreal/a.spec.js:3:39",
+                    "location": {
+                      "file": "/tmp/pwreal/a.spec.js",
+                      "column": 39,
+                      "line": 3
+                    },
+                    "snippet": "  1 | const { test, expect } = require(\"@playwright/test\");\n  2 | test(\"passes\", async () => { expect(1).toBe(1); });\n> 3 | test(\"fails\", async () => { expect(1).toBe(2); });\n    |                                       ^\n  4 | test.skip(\"skipped\", async () => {});\n  5 | let n = 0;\n  6 | test(\"flaky\", async () => { n++; expect(n).toBeGreaterThan(1); });"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/tmp/pwreal/a.spec.js",
+                        "column": 39,
+                        "line": 3
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m2\u001b[39m\nReceived: \u001b[31m1\u001b[39m\n\n  1 | const { test, expect } = require(\"@playwright/test\");\n  2 | test(\"passes\", async () => { expect(1).toBe(1); });\n> 3 | test(\"fails\", async () => { expect(1).toBe(2); });\n    |                                       ^\n  4 | test.skip(\"skipped\", async () => {});\n  5 | let n = 0;\n  6 | test(\"flaky\", async () => { n++; expect(n).toBeGreaterThan(1); });\n    at /tmp/pwreal/a.spec.js:3:39"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T13:49:09.887Z",
+                  "annotations": [],
+                  "attachments": [],
+                  "errorLocation": {
+                    "file": "/tmp/pwreal/a.spec.js",
+                    "column": 39,
+                    "line": 3
+                  }
+                },
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 15,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m2\u001b[39m\nReceived: \u001b[31m1\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m2\u001b[39m\nReceived: \u001b[31m1\u001b[39m\n    at /tmp/pwreal/a.spec.js:3:39",
+                    "location": {
+                      "file": "/tmp/pwreal/a.spec.js",
+                      "column": 39,
+                      "line": 3
+                    },
+                    "snippet": "  1 | const { test, expect } = require(\"@playwright/test\");\n  2 | test(\"passes\", async () => { expect(1).toBe(1); });\n> 3 | test(\"fails\", async () => { expect(1).toBe(2); });\n    |                                       ^\n  4 | test.skip(\"skipped\", async () => {});\n  5 | let n = 0;\n  6 | test(\"flaky\", async () => { n++; expect(n).toBeGreaterThan(1); });"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/tmp/pwreal/a.spec.js",
+                        "column": 39,
+                        "line": 3
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m2\u001b[39m\nReceived: \u001b[31m1\u001b[39m\n\n  1 | const { test, expect } = require(\"@playwright/test\");\n  2 | test(\"passes\", async () => { expect(1).toBe(1); });\n> 3 | test(\"fails\", async () => { expect(1).toBe(2); });\n    |                                       ^\n  4 | test.skip(\"skipped\", async () => {});\n  5 | let n = 0;\n  6 | test(\"flaky\", async () => { n++; expect(n).toBeGreaterThan(1); });\n    at /tmp/pwreal/a.spec.js:3:39"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 1,
+                  "startTime": "2026-12-04T13:49:10.426Z",
+                  "annotations": [],
+                  "attachments": [],
+                  "errorLocation": {
+                    "file": "/tmp/pwreal/a.spec.js",
+                    "column": 39,
+                    "line": 3
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "2addc3c3aecfedb30c84-4cb8ee4cd5b4c64f52fd",
+          "file": "a.spec.js",
+          "line": 3,
+          "column": 1
+        },
+        {
+          "title": "skipped",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [
+                {
+                  "type": "skip",
+                  "location": {
+                    "file": "/tmp/pwreal/a.spec.js",
+                    "line": 4,
+                    "column": 6
+                  }
+                }
+              ],
+              "expectedStatus": "skipped",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "skipped",
+                  "duration": 0,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T13:49:10.902Z",
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "location": {
+                        "file": "/tmp/pwreal/a.spec.js",
+                        "line": 4,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "id": "2addc3c3aecfedb30c84-11fdf9d0dce2cb219d97",
+          "file": "a.spec.js",
+          "line": 4,
+          "column": 6
+        },
+        {
+          "title": "flaky",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 6,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m1\u001b[39m\nReceived:   \u001b[31m1\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m1\u001b[39m\nReceived:   \u001b[31m1\u001b[39m\n    at /tmp/pwreal/a.spec.js:6:44",
+                    "location": {
+                      "file": "/tmp/pwreal/a.spec.js",
+                      "column": 44,
+                      "line": 6
+                    },
+                    "snippet": "  4 | test.skip(\"skipped\", async () => {});\n  5 | let n = 0;\n> 6 | test(\"flaky\", async () => { n++; expect(n).toBeGreaterThan(1); });\n    |                                            ^\n  7 |"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/tmp/pwreal/a.spec.js",
+                        "column": 44,
+                        "line": 6
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m1\u001b[39m\nReceived:   \u001b[31m1\u001b[39m\n\n  4 | test.skip(\"skipped\", async () => {});\n  5 | let n = 0;\n> 6 | test(\"flaky\", async () => { n++; expect(n).toBeGreaterThan(1); });\n    |                                            ^\n  7 |\n    at /tmp/pwreal/a.spec.js:6:44"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-04T13:49:10.903Z",
+                  "annotations": [],
+                  "attachments": [],
+                  "errorLocation": {
+                    "file": "/tmp/pwreal/a.spec.js",
+                    "column": 44,
+                    "line": 6
+                  }
+                },
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 4,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m1\u001b[39m\nReceived:   \u001b[31m1\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m1\u001b[39m\nReceived:   \u001b[31m1\u001b[39m\n    at /tmp/pwreal/a.spec.js:6:44",
+                    "location": {
+                      "file": "/tmp/pwreal/a.spec.js",
+                      "column": 44,
+                      "line": 6
+                    },
+                    "snippet": "  4 | test.skip(\"skipped\", async () => {});\n  5 | let n = 0;\n> 6 | test(\"flaky\", async () => { n++; expect(n).toBeGreaterThan(1); });\n    |                                            ^\n  7 |"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/tmp/pwreal/a.spec.js",
+                        "column": 44,
+                        "line": 6
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeGreaterThan\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: > \u001b[32m1\u001b[39m\nReceived:   \u001b[31m1\u001b[39m\n\n  4 | test.skip(\"skipped\", async () => {});\n  5 | let n = 0;\n> 6 | test(\"flaky\", async () => { n++; expect(n).toBeGreaterThan(1); });\n    |                                            ^\n  7 |\n    at /tmp/pwreal/a.spec.js:6:44"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 1,
+                  "startTime": "2026-12-04T13:49:11.311Z",
+                  "annotations": [],
+                  "attachments": [],
+                  "errorLocation": {
+                    "file": "/tmp/pwreal/a.spec.js",
+                    "column": 44,
+                    "line": 6
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "2addc3c3aecfedb30c84-36f8c994bc1bbe8765a4",
+          "file": "a.spec.js",
+          "line": 6,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-04T13:49:09.348Z",
+    "duration": 1993.281,
+    "expected": 1,
+    "skipped": 1,
+    "unexpected": 2,
+    "flaky": 0
+  }
+}

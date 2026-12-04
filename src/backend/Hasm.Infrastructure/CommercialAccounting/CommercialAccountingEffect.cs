@@ -11,8 +11,9 @@ namespace Hasm.Infrastructure.CommercialAccounting;
 /// </summary>
 public sealed record SealedAccountingQuote(IReadOnlyList<PricingResult> Pricing, TaxSnapshot Tax, bool IsBaseCurrency);
 
-/// <summary>What the accounting seam did: nothing (the document is not of this effect's type), a Draft journal created (or, on a replay, found), the document left PENDING (nothing posted, the approval continues) or a refusal (the caller aborts the whole approval).</summary>
-public enum AccountingEffectKind { None = 0, Journaled = 1, Pending = 2, Refused = 3 }
+/// <summary>What the accounting seam did: nothing (the document is not of this effect's type), a Draft journal created (or, on a replay, found), the document left PENDING (nothing posted, the approval continues), a refusal (the caller aborts the whole approval) or, since S4d-6d, a legitimate
+/// ZERO-VALUE event RECORDED without a journal (owner answer OWNER-S4D-6-ZERO-VALUE, option 2: an outcome 2 record, nothing owed to the ledger; never inferred from the absence of a journal).</summary>
+public enum AccountingEffectKind { None = 0, Journaled = 1, Pending = 2, Refused = 3, ZeroValueRecorded = 4 }
 
 /// <summary>
 /// The outcome of one accounting effect. <paramref name="Code"/> is the stable reason of a Pending or Refused outcome (null otherwise). <paramref name="EventKey"/> and <paramref name="JournalId"/> are set when a journal exists under the event key.
@@ -25,6 +26,9 @@ public sealed record AccountingEffectResult(AccountingEffectKind Kind, string? C
     public static AccountingEffectResult None { get; } = new(AccountingEffectKind.None, null, null, null, false);
     public static AccountingEffectResult Journaled(string eventKey, Guid journalId, bool replayed) => new(AccountingEffectKind.Journaled, null, eventKey, journalId, replayed);
     public static AccountingEffectResult Pending(string code) => new(AccountingEffectKind.Pending, code, null, null, false);
+    /// <summary>A zero-value event recorded WITHOUT a journal (outcome 2); <paramref name="replayed"/> is true when the record already existed (nothing was written).</summary>
+    public static AccountingEffectResult ZeroValue(string eventKey, bool replayed) => new(AccountingEffectKind.ZeroValueRecorded, null, eventKey, null, replayed);
+    public bool IsZeroValueRecorded => Kind == AccountingEffectKind.ZeroValueRecorded;
     public static AccountingEffectResult Refused(string code) => new(AccountingEffectKind.Refused, code, null, null, false);
 }
 
