@@ -1,4 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import userEvent from "@testing-library/user-event";
 import { I18nProvider, PreferenceStoreProvider, WorkspaceLayoutProvider, createMemoryPreferenceStore } from "@hasm/ui";
 import { useState } from "react";
@@ -118,6 +121,19 @@ describe("CommandPalette component", () => {
     expect(p.guardCalls()).toBe(1);
     expect(screen.queryByTestId("command-palette")).toBeNull();
     expect(document.querySelector(".app-shell")).not.toHaveAttribute("inert");
+    // a command that ran moves focus itself: the opener must NOT be refocused afterwards (mutation: always restore focus fails here)
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    expect(screen.getByTestId("opener")).not.toHaveFocus();
+  });
+
+  it("aria-expanded follows whether the list has results", async () => {
+    render(<Host perms={[IMPORT]} ports={makePorts().ports} />);
+    await userEvent.click(screen.getByTestId("opener"));
+    const input = screen.getByTestId("command-palette-input");
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    await userEvent.type(input, "zzzz");
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).not.toHaveAttribute("aria-activedescendant");
   });
 
   it("Escape closes, changes nothing and returns focus to the opener; the Close button too", async () => {
@@ -159,6 +175,7 @@ describe("CommandPalette component", () => {
     await userEvent.click(stale);                  // clicked from the old list
     expect(p.navigated).toEqual([]);
     expect(results).toEqual([expect.objectContaining({ kind: "refused-permission", messageKey: "cmd.reason.not_authorized" })]);
+    await waitFor(() => expect(screen.getByTestId("opener")).toHaveFocus());       // a refusal leaves the user where they were
     rerender(<Host perms={perms} ports={p.ports} ctx={ctx} onResult={() => {}} />);
   });
 
@@ -195,7 +212,7 @@ describe("CommandPalette component", () => {
 });
 
 describe("Command Palette in the shell", () => {
-  it.each(["ar", "en"] as const)("opens from the View menu (%s), opens the import screen by name and keeps the page behind it unchanged", async (locale) => {
+  it.each(["ar", "en"] as const)("opens from the View menu (%s), opens the import screen by name and closes", async (locale) => {
     const prefs = createMemoryPreferenceStore();
     localStorage.setItem("hasm.locale", locale);
     render(<I18nProvider catalog={catalog}><PreferenceStoreProvider store={prefs}><WorkspaceLayoutProvider preferences={prefs}><App client={signedIn({}, [IMPORT, "company.accounts.view"])} /></WorkspaceLayoutProvider></PreferenceStoreProvider></I18nProvider>);
@@ -211,5 +228,17 @@ describe("Command Palette in the shell", () => {
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(window.location.hash).toBe("#/company/imports"));
     expect(screen.queryByTestId("command-palette")).toBeNull();
+  });
+});
+
+describe("Command Palette sizes follow the shared tokens (D-309 text-size preference)", () => {
+  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "app.css"), "utf8");
+  const rules = css.split("\n").filter((l) => /^\.palette-/.test(l));
+  it("has palette rules and none hard-codes a font size or the option height", () => {
+    expect(rules.length).toBeGreaterThan(5);
+    for (const l of rules) expect(l, l).not.toMatch(/font-size:\s*[\d.]+(rem|px|em)/);
+    expect(rules.join("\n")).toMatch(/\.palette-option \{[^}]*min-block-size: var\(--touch-target\)/);
+    expect(rules.join("\n")).toMatch(/\.palette-option-group \{[^}]*font-size: var\(--text-sm\)/);
+    expect(rules.join("\n")).toMatch(/\.palette-label \{[^}]*font-size: var\(--text-ui\)/);
   });
 });

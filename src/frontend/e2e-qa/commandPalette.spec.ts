@@ -50,6 +50,24 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       expect(box.x + box.width, "dialog ends inside the window").toBeLessThanOrEqual(vp.width + 0.5);
       expect(box.y + box.height, "dialog ends inside the window").toBeLessThanOrEqual(vp.height + 0.5);
       await shot("command-palette", "open", { evidence: [dialog] });
+      // the user's text-size preference (D-309) must reach the palette: label, status, menu name and option height scale with the shared tokens
+      const measure = () => page.evaluate(() => {
+        const px = (sel: string) => { const el = document.querySelector(sel) as HTMLElement; const cs = getComputedStyle(el); return { font: parseFloat(cs.fontSize), height: el.getBoundingClientRect().height }; };
+        return { label: px(".palette-label"), status: px(".palette-status"), group: px(".palette-option-group"), option: px(".palette-option"), input: px(".palette-input") };
+      });
+      const normal = await measure();
+      await page.evaluate(() => document.documentElement.setAttribute("data-text-size", "xlarge"));
+      const big = await measure();
+      expect(big.label.font, "label scales").toBeGreaterThan(normal.label.font);
+      expect(big.status.font, "status scales").toBeGreaterThan(normal.status.font);
+      expect(big.group.font, "menu name scales").toBeGreaterThan(normal.group.font);
+      expect(big.option.height, "option height scales").toBeGreaterThan(normal.option.height);
+      expect(big.input.height, "input scales").toBeGreaterThanOrEqual(normal.input.height);
+      const bigBox = (await dialog.boundingBox())!;
+      expect(bigBox.y + bigBox.height, "still inside the window at xlarge").toBeLessThanOrEqual(vp.height + 0.5);
+      expect(bigBox.x + bigBox.width).toBeLessThanOrEqual(vp.width + 0.5);
+      await shot("command-palette", "open-xlarge", { evidence: [dialog] });
+      await page.evaluate(() => document.documentElement.removeAttribute("data-text-size"));
       await input.fill(t("cmd.file.import").slice(0, 4));
       await expect(page.getByRole("option")).toHaveCount(1);
       await shot("command-palette", "filtered", { evidence: [dialog] });

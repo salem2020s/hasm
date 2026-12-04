@@ -102,7 +102,7 @@ export function CommandPalette({ open, onClose, registry, readContext, ports, on
         <h2 id={title}>{t("cmd.palette.title")}</h2>
         <label className="palette-label" htmlFor={`${listId}-input`}>{t("cmd.palette.search")}</label>
         <input ref={input} id={`${listId}-input`} type="text" role="combobox" className="palette-input" data-testid="command-palette-input" autoComplete="off" spellCheck={false}
-          aria-expanded="true" aria-controls={listId} aria-autocomplete="list" aria-activedescendant={index >= 0 ? `${listId}-${index}` : undefined} aria-describedby={status}
+          aria-expanded={results.length > 0} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={index >= 0 ? `${listId}-${index}` : undefined} aria-describedby={status}
           placeholder={t("cmd.palette.placeholder")} value={query} onChange={(e) => { setQuery(e.currentTarget.value); setActive(0); }} />
         <div id={status} role="status" className="palette-status" data-testid="command-palette-status">{results.length === 0 ? t("cmd.palette.none") : tp("cmd.palette.count", results.length)}</div>
         <ul id={listId} role="listbox" className="palette-list" aria-label={t("cmd.palette.title")} data-testid="command-palette-list">

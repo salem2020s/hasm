@@ -276,16 +276,16 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .palette-backdrop { place-items: start center; padding-block-start: 12vh; }
 .palette-dialog { max-inline-size: 32rem; max-block-size: 76vh; display: flex; flex-direction: column; gap: var(--space-2); box-sizing: border-box; }
 .palette-dialog h2 { margin-block-end: 0; }
-.palette-label { font-weight: 600; font-size: 0.875rem; }
-.palette-input { inline-size: 100%; box-sizing: border-box; border: 1px solid var(--color-control-border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font: inherit; background: var(--color-card); color: var(--color-text); }
-.palette-status { color: var(--color-text-muted); font-size: 0.875rem; }
+.palette-label { font-weight: 600; font-size: var(--text-ui); }
+.palette-input { font-size: var(--text-ui); min-block-size: var(--control-height); inline-size: 100%; box-sizing: border-box; border: 1px solid var(--color-control-border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font: inherit; background: var(--color-card); color: var(--color-text); }
+.palette-status { color: var(--color-text-muted); font-size: var(--text-ui); }
 .palette-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-block-size: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .palette-list:empty { display: none; }
-.palette-option { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); cursor: pointer; min-block-size: 2.25rem; border-inline-start: 0.25rem solid transparent; }
+.palette-option { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); cursor: pointer; min-block-size: var(--touch-target); border-inline-start: 0.25rem solid transparent; }
 .palette-option + .palette-option { border-block-start: 1px solid var(--color-border); }
 .palette-option:hover { background: var(--color-mint); }
 .palette-option.active { background: var(--color-mint); border-inline-start-color: var(--color-primary); }
-.palette-option-group { color: var(--color-text-muted); font-size: 0.8125rem; white-space: nowrap; }
+.palette-option-group { color: var(--color-text-muted); font-size: var(--text-sm); white-space: nowrap; }
 @media (forced-colors: active) { .palette-option.active { outline: 2px solid Highlight; outline-offset: -2px; forced-color-adjust: none; background: Highlight; color: HighlightText; } .palette-option.active .palette-option-group { color: HighlightText; } }
 
 /* Cascading menu base rules (horizontal variant) */
