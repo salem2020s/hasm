@@ -21,3 +21,5 @@ export * from "./Pagination";
 export * from "./DataTable";
 export * from "./fieldSizing";
 export * from "./ListToolbar";
+export * from "./useMenuPopup";
+export * from "./MenuBar";

@@ -1,6 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useI18n } from "./i18n";
-import { useKeepInViewport } from "./useKeepInViewport";
+import { useMenuPopup } from "./useMenuPopup";
 import { TEXT_SIZES, DENSITIES, type DisplayControls } from "./DisplayPreferences";
 import { useWorkspaceInternal, type WorkspaceRegionName } from "./WorkspaceLayout";
 
@@ -23,38 +22,11 @@ export interface ViewMenuItem {
 export function ViewMenu({ items = [], display }: { items?: ViewMenuItem[]; display?: DisplayControls }) {
   const { t } = useI18n();
   const ws = useWorkspaceInternal();
-  const [open, setOpen] = useState(false);
-  const btn = useRef<HTMLButtonElement>(null);
-  const root = useRef<HTMLSpanElement>(null);
-  const menuId = useId();
-  const list = useRef<HTMLDivElement>(null);
-  // The menu never grows past the bottom of the viewport (large text and comfortable density make it tall): it scrolls inside itself, its entries stay keyboard reachable.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const fit = () => { const el = list.current; if (!el) return; el.style.maxBlockSize = ""; const top = el.getBoundingClientRect().top; el.style.maxBlockSize = `${Math.max(120, window.innerHeight - top - 8)}px`; };
-    fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, [open]);
-
-  useKeepInViewport(list, open);
-
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", down);
-    return () => document.removeEventListener("mousedown", down);
-  }, [open]);
+  const { open, menuId, btn, root, list, openMenu, close, onButtonKey, onMenuKey } = useMenuPopup("[role^='menuitem']:not([disabled])");
 
   if (!ws) return null;
   const { actions, focusMode, layout } = ws;
 
-  const entries = (): HTMLElement[] => Array.from(root.current?.querySelectorAll<HTMLElement>("[role^='menuitem']:not([disabled])") ?? []);
-  const openMenu = (focus: "first" | "last") => {
-    setOpen(true);
-    requestAnimationFrame(() => { const e = entries(); (focus === "first" ? e[0] : e[e.length - 1])?.focus(); });
-  };
-  const close = (returnFocus: boolean) => { setOpen(false); if (returnFocus) btn.current?.focus(); };
   const choose = (fn: () => void) => { close(true); fn(); };
   const chooseItem = (it: ViewMenuItem) => {
     if (it.region && focusMode) { // leave Focus Mode (the layout comes back as it was); a region already visible in that layout is then simply revealed
@@ -64,22 +36,6 @@ export function ViewMenu({ items = [], display }: { items?: ViewMenuItem[]; disp
     choose(it.onSelect);
   };
 
-  const onButtonKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); close(true); return; }
-    if (e.key === "ArrowDown") { e.preventDefault(); openMenu("first"); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); openMenu("last"); }
-  };
-  const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const list = entries();
-    const i = list.indexOf(document.activeElement as HTMLElement);
-    const go = (n: number) => { e.preventDefault(); list[(n + list.length) % list.length]?.focus(); };
-    if (e.key === "ArrowDown") go(i + 1);
-    else if (e.key === "ArrowUp") go(i - 1);
-    else if (e.key === "Home") go(0);
-    else if (e.key === "End") go(list.length - 1);
-    else if (e.key === "Tab") close(false);
-  };
-
   return (
     <span className="view-menu" ref={root}>
       <button ref={btn} type="button" className="ghost view-menu-button" data-testid="view-menu-button" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
@@ -87,7 +43,7 @@ export function ViewMenu({ items = [], display }: { items?: ViewMenuItem[]; disp
         {t("view.menu")}<span aria-hidden="true"> ▾</span>
       </button>
       {open && (
-        <div ref={list} id={menuId} role="menu" className="view-menu-list" data-testid="view-menu" aria-label={t("view.menu")} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); } else onMenuKey(e); }}>
+        <div ref={list} id={menuId} role="menu" className="view-menu-list" data-testid="view-menu" aria-label={t("view.menu")} onKeyDown={onMenuKey}>
           {items.map((it) => (
             <button key={it.id} type="button" role={it.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={it.checked === undefined ? undefined : (it.region && focusMode ? false : it.checked)} className="view-menu-item" data-testid={`view-menu-${it.id}`} tabIndex={-1} onClick={() => chooseItem(it)}>
               <span className="view-menu-check" aria-hidden="true">{it.checked && !(it.region && focusMode) ? "✓" : ""}</span>{it.label}

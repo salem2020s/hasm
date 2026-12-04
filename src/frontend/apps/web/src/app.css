@@ -22,8 +22,14 @@ body {
 .action-menu-button .user-name { color: inherit; }
 /* The header popups never exceed the window width (they are also shifted back inside by useKeepInViewport). */
 .view-menu-list, .help-menu-list { max-inline-size: calc(100vw - var(--space-4)); }
-/* Compact header (R5-1a): on windows wider than the phone layout the header buttons already carry their own inline padding, so the flex gap between them is tightened to keep the tools on one row at 960px. */
-@media (min-width: 48.01rem) { .app-topbar .header-tools { column-gap: var(--space-1); } }
+/* Compact header (R5-1a, extended to phone widths by R5-1b so pages with the Help menu keep the English phone header at its earlier height): the header buttons already carry their own inline padding, so the flex gap between them is tightened to keep the tools on one row at 960px. */
+.app-topbar .header-tools { column-gap: var(--space-1); }
+/* Application menu bar (R5-1b): View, Go and Help in one labelled group inside the header row; it adds no header row at 960px and wider and none at 360, 390 or 412 px compared with the header before the bar (see D-398). */
+.app-menu-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) 0; }
+/* The bar's buttons sit closer together than the other header controls (a menu strip): View + Go + Help stay in the same header row as before the bar at 960px and at every documented phone width (360, 390, 412 px; e2e/mobile-header.spec.ts). Height stays the 44 px control height. */
+.app-menu-bar > .view-menu > button, .app-menu-bar > .help-menu > button { padding-inline: var(--space-1); }
+/* Phone widths: the bar's buttons flow as direct items of the header row (as View and Help did before the bar), so a wider font wraps them one by one instead of moving the whole group to a new row. The toolbar role stays on the element (Chromium keeps the semantics of display: contents). */
+@media (max-width: 48rem) { .app-menu-bar { display: contents; } .app-topbar .header-tools { column-gap: 0; } .app-topbar .header-tools button { padding-inline: var(--space-2); } .app-menu-bar > .view-menu > button, .app-menu-bar > .help-menu > button { padding-inline: var(--space-1); } }
 
 .content { max-width: 60rem; margin-inline: auto; padding: 1.5rem 1rem 3rem; }
 .content:focus { outline: none; }

@@ -25,7 +25,7 @@ async function signedIn(page: Page, lang: "en" | "ar", company: string) {
 for (const width of [360, 412, 600]) for (const lang of ["ar", "en"] as const) {
   test.describe(`header menus ${lang} ${width}px`, () => {
     test.use({ viewport: { width, height: 800 } });
-    for (const [name, button, menu] of [["user menu", "user-menu-button", "user-menu"], ["View menu", "view-menu-button", "view-menu"], ["Favorites menu", "fav-button", "fav-menu"]] as const) {
+    for (const [name, button, menu] of [["user menu", "user-menu-button", "user-menu"], ["Go menu", "go-menu-button", "go-menu"], ["View menu", "view-menu-button", "view-menu"], ["Favorites menu", "fav-button", "fav-menu"]] as const) {
       test(`${name}: every entry is fully inside the window and focusable`, async ({ page }) => {
         await signedIn(page, lang, lang === "en" ? "Amal Co" : "شركة الأمل");
         await page.getByTestId(button).click();
