@@ -17,6 +17,8 @@ public sealed record AttachmentScannerOptions
     public int Port { get; init; } = 3310;
     public int TimeoutSeconds { get; init; } = 30;
     public ScannerUnavailablePolicy OnUnavailable { get; init; } = ScannerUnavailablePolicy.Reject;
+    /// <summary>Files travel to the scanner UNENCRYPTED over TCP (sensitive ones in plaintext, so the scanner can read them): only a loopback host is accepted unless this is set explicitly, accepting that risk (D-223: locally deployable).</summary>
+    public bool AllowRemoteHost { get; init; }
     public bool Enabled => Mode != ScannerMode.Off;
 }
 
@@ -89,14 +91,20 @@ public sealed class ClamdScanner(AttachmentScannerOptions options) : IMalwareSca
             await s.WriteAsync(new byte[4], linked.Token);
             await s.FlushAsync(linked.Token);
             var reply = await ReadReplyAsync(s, linked.Token);
-            if (reply.EndsWith(" OK", StringComparison.Ordinal) && reply.StartsWith("stream:", StringComparison.Ordinal)) return new ScanResult(ScanVerdict.Clean, null);
-            if (reply.EndsWith(" FOUND", StringComparison.Ordinal) && reply.StartsWith("stream: ", StringComparison.Ordinal))
-                return new ScanResult(ScanVerdict.Infected, Signature(reply["stream: ".Length..^" FOUND".Length]));
-            // ERROR replies (for example the daemon's size limit), an empty or unknown reply: the file is NOT known to be clean
-            return new ScanResult(ScanVerdict.Unavailable, "scanner_error");
+            return Interpret(reply);
         }
         catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException) { return new ScanResult(ScanVerdict.Unavailable, "scanner_unreachable"); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new ScanResult(ScanVerdict.Unavailable, "scanner_timeout"); }
+    }
+
+    /// <summary>Only the EXACT reply <c>stream: OK</c> is clean; <c>stream: &lt;signature&gt; FOUND</c> with a non-empty signature is infected; anything else (errors, empty or malformed replies, <c>stream: FOUND</c>) is unavailable, never clean.</summary>
+    public static ScanResult Interpret(string reply)
+    {
+        if (reply == "stream: OK") return new ScanResult(ScanVerdict.Clean, null);
+        const string prefix = "stream: ", suffix = " FOUND";
+        if (reply.Length > prefix.Length + suffix.Length && reply.StartsWith(prefix, StringComparison.Ordinal) && reply.EndsWith(suffix, StringComparison.Ordinal))
+            return new ScanResult(ScanVerdict.Infected, Signature(reply[prefix.Length..^suffix.Length]));
+        return new ScanResult(ScanVerdict.Unavailable, "scanner_error");
     }
 
     /// <summary>The signature name comes from the scanner (untrusted text for the audit trail): only a short safe subset is kept.</summary>

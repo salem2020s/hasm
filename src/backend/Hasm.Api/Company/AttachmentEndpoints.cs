@@ -202,11 +202,11 @@ public static class AttachmentEndpoints
         return Map(await svc.RewrapAsync(actor!.UserId, actor.CompanyId, http.RequestAborted), v => new { rewrapped = v.Rewrapped, skipped = v.Skipped, failed = v.Failed, retainedUnderOtherKeys = v.RetainedUnderOtherKeys, oldKeysMayBeRetired = v.OldKeysMayBeRetired });
     }
 
-    private static async Task<IResult> Usage(HttpContext http, AccessService access, AttachmentManagementService svc)
+    private static async Task<IResult> Usage(HttpContext http, AccessService access, AttachmentManagementService svc, bool? probe)
     {
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
-        return Map(await svc.UsageAsync(actor!.UserId, actor.CompanyId, http.RequestAborted), u => new
+        return Map(await svc.UsageAsync(actor!.UserId, actor.CompanyId, probe == true, http.RequestAborted), u => new
         {
             usedBytes = u.UsedBytes, activeBytes = u.ActiveBytes, removedBytes = u.RemovedBytes, fileCount = u.FileCount, quotaBytes = u.QuotaBytes, percent = u.Percent,
             level = u.Level.ToString().ToLowerInvariant(), scanner = new { mode = u.ScannerMode, policyWhenUnavailable = u.ScannerPolicy, reachable = u.ScannerReachable }, scanning = u.ScannerMode != "off",

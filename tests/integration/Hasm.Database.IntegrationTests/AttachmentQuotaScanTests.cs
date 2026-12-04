@@ -163,6 +163,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Assert.All(results.Where(r => !r.IsOk), r => Assert.Equal("quota_exceeded", r.Code));
         Assert.Equal((3L, Pdf.Length * 3L), (await Count(Company, AT.Table), await Svc.UsageBytesAsync(Company.Id, CancellationToken.None)));
         Assert.Equal(3, StoredFiles());                                                                      // the refused uploads left no file
+        Assert.Equal(5L, await Events(AttachmentAuditEvents.QuotaLevel) - await Sql<long>($"SELECT count(*) FROM {Audit_.Table} WHERE {Audit_.EventType} = {AttachmentAuditEvents.QuotaLevel} AND {Audit_.Detail} LIKE '%->%'"));   // EVERY refusal is audited, also a race lost inside the transaction
     }
 
     [PostgresFact]
@@ -183,7 +184,8 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         var large = Encoding.ASCII.GetBytes("%PDF-1.4 ").Concat(Enumerable.Repeat((byte)'x', 200_000)).ToArray();
         Ok(await Up(large, name: "big.pdf"));
         Assert.Equal(large, d.Received);
-        var usage = await Svc.UsageAsync(Company.Id);
+        var usage = await Svc.UsageAsync(Company.Id, probeScanner: true);
+        Assert.Null((await Svc.UsageAsync(Company.Id)).ScannerReachable);                                      // no probe unless asked: the page does not ping the scanner on every request
         Assert.Equal(("clamd", "reject", (bool?)true), (usage.ScannerMode, usage.ScannerPolicy, usage.ScannerReachable));
     }
 
@@ -199,7 +201,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Assert.Equal((0L, 0), (await Count(Company, AT.Table), StoredFiles()));                              // nothing attached, nothing in the attachment store
         var held = Quarantined();
         Assert.Equal(2, held.Length);
-        Assert.All(held, f => Assert.Equal(Pdf, File.ReadAllBytes(f)));
+        Assert.Single(held, f => File.ReadAllBytes(f).AsSpan().SequenceEqual(Pdf));                           // the normal file as is; the sensitive one is held ENCRYPTED (see the dedicated test)
         Assert.Equal(2L, await Events(AttachmentAuditEvents.Quarantined));
         var detail = await LastDetail(AttachmentAuditEvents.Quarantined);
         Assert.Contains("infected signature=Eicar-Test-Signature", detail);
@@ -216,7 +218,7 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Fails(await Up(), ConfigStatus.Conflict, "scan_unavailable");
         Assert.Equal((0L, 0, 0), (await Count(Company, AT.Table), StoredFiles(), Quarantined().Length));
         Assert.Contains("scan_unavailable reason=scanner_unreachable policy=reject", await LastDetail(AttachmentAuditEvents.Quarantined));
-        Assert.Equal((bool?)false, (await Svc.UsageAsync(Company.Id)).ScannerReachable);                      // the administrator sees that the scanner is down
+        Assert.Equal((bool?)false, (await Svc.UsageAsync(Company.Id, probeScanner: true)).ScannerReachable);                      // the administrator sees that the scanner is down
 
         var q = down with { OnUnavailable = ScannerUnavailablePolicy.Quarantine };
         Svc = new AttachmentService(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), Store, new EnvelopeEncryptor(new InMemoryKekRing("k1", TestIdentityKeys.Master)), Opts(scanner: q), Clock, new ClamdScanner(q));
@@ -237,6 +239,11 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Fails(await Up(), ConfigStatus.Conflict, "scan_unavailable");
         Assert.Contains("reason=scanner_error", await LastDetail(AttachmentAuditEvents.Quarantined));
         d.Reply = "stream: OK extra"; Fails(await Up(), ConfigStatus.Conflict, "scan_unavailable");           // only the exact OK reply is clean
+        d.Reply = "stream: whatever OK"; Fails(await Up(), ConfigStatus.Conflict, "scan_unavailable");
+        d.Reply = "stream: FOUND"; Fails(await Up(), ConfigStatus.Conflict, "scan_unavailable");              // no signature: an invalid reply, a typed refusal, never an exception or a 500
+        Assert.Equal(ScanVerdict.Unavailable, ClamdScanner.Interpret("stream: FOUND").Verdict);
+        Assert.Equal(ScanVerdict.Infected, ClamdScanner.Interpret("stream: X FOUND").Verdict);
+        Assert.Equal(ScanVerdict.Clean, ClamdScanner.Interpret("stream: OK").Verdict);
         d.Reply = "OK"; Fails(await Up(), ConfigStatus.Conflict, "scan_unavailable");
         d.Hang = true;
         var t = DateTime.UtcNow;
@@ -271,10 +278,53 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Assert.Throws<InvalidOperationException>(() => Cfg(("Scanner:OnUnavailable", "allow")));
         Assert.Throws<InvalidOperationException>(() => Cfg(($"Quota:Companies:{id}", "lots")));
         Assert.Throws<InvalidOperationException>(() => Cfg(("Quota:Companies:not-a-guid", "5")));
-        Assert.Equal(95, Cfg(("Quota:WarnPercent", "90"), ("Quota:CriticalPercent", "10")).QuotaCriticalPercent);   // critical must be above warn
+        // EVERY present but unreadable quota or scanner value stops startup (never a silently larger quota or a disabled scan); only an absent value takes its default
+        foreach (var bad in new (string, string)[] { ("Quota:DefaultBytes", "5GB"), ("Quota:DefaultBytes", "0"), ("Quota:DefaultBytes", "-5"), ("Quota:WarnPercent", "abc"), ("Quota:WarnPercent", "100"), ("Quota:CriticalPercent", "101"), ("Scanner:Port", "http"), ("Scanner:Port", "70000"), ("Scanner:TimeoutSeconds", "1"), ("Scanner:TimeoutSeconds", "soon"), ("Scanner:AllowRemoteHost", "maybe") })
+            Assert.Throws<InvalidOperationException>(() => Cfg(bad));
+        Assert.Throws<InvalidOperationException>(() => Cfg(("Quota:WarnPercent", "90"), ("Quota:CriticalPercent", "10")));   // critical must be above warn
+        // a remote scanner would receive files unencrypted: refused unless explicitly accepted
+        Assert.Throws<InvalidOperationException>(() => Cfg(("Scanner:Host", "scanner.example.org")));
+        Assert.Equal("scanner.example.org", Cfg(("Scanner:Host", "scanner.example.org"), ("Scanner:AllowRemoteHost", "true")).Scanner.Host);
+        Assert.Equal("localhost", Cfg(("Scanner:Host", "localhost")).Scanner.Host);
+        Assert.Equal("::1", Cfg(("Scanner:Host", "::1")).Scanner.Host);
         Assert.Equal("Eicar-Test_Sig.131m", ClamdScanner.Signature("Eicar-Test Sig.1\n\u001b[31m"));
         Assert.Equal(80, ClamdScanner.Signature(new string('a', 500)).Length);
         Assert.Equal("unnamed", ClamdScanner.Signature("\n\r"));
         await Task.CompletedTask;
+    }
+
+    [PostgresFact]
+    public async Task A_sensitive_file_never_reaches_the_quarantine_directory_in_plaintext_and_is_not_held_without_a_key()
+    {
+        var d = Daemon(); d.Reply = "stream: Eicar-Test-Signature FOUND";
+        var sc = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = d.Port, TimeoutSeconds = 5 };
+        await Prepare();
+        var ring = new InMemoryKekRing("k1", TestIdentityKeys.Master);
+        var enc = new EnvelopeEncryptor(ring);
+        AttachmentService Make(AttachmentScannerOptions o) => new(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), Store, enc, Opts(scanner: o), Clock, new ClamdScanner(o));
+        var secret = Encoding.ASCII.GetBytes("%PDF-1.4 TOPSECRET-PAYROLL-9931");
+        // infected AND sensitive: held encrypted, the plaintext appears nowhere in the quarantine directory
+        Svc = Make(sc);
+        Fails(await Up(secret, sensitive: true, name: "pay.pdf"), ConfigStatus.Conflict, "malware_detected");
+        var held = Quarantined();
+        Assert.Single(held);
+        Assert.DoesNotContain("TOPSECRET", Encoding.ASCII.GetString(File.ReadAllBytes(held[0])));
+        Assert.Equal(secret, enc.Decrypt(File.ReadAllBytes(held[0]), $"hasm-quarantine:{Company.Id:N}:{Path.GetFileNameWithoutExtension(held[0])[15..]}"));   // the administrator can recover it with the key
+        // scanner down under the Quarantine policy: a sensitive file is again held encrypted, a normal one as is
+        var downQ = new AttachmentScannerOptions { Mode = ScannerMode.Clamd, Port = ClosedPort(), TimeoutSeconds = 5, OnUnavailable = ScannerUnavailablePolicy.Quarantine };
+        Svc = Make(downQ);
+        Fails(await Up(secret, sensitive: true, name: "pay2.pdf"), ConfigStatus.Conflict, "scan_unavailable_quarantined");
+        Fails(await Up(name: "plain.pdf"), ConfigStatus.Conflict, "scan_unavailable_quarantined");
+        Assert.Equal(3, Quarantined().Length);
+        Assert.Single(Quarantined(), f => File.ReadAllBytes(f).AsSpan().SequenceEqual(Pdf));                  // only the NORMAL file is stored as is
+        foreach (var f in Quarantined()) Assert.DoesNotContain("TOPSECRET", Encoding.ASCII.GetString(File.ReadAllBytes(f)));
+        // no key: the sensitive file is refused and NOT held (never in plaintext), nothing attached
+        ring.Unavailable = true;
+        var before = Quarantined().Length;
+        var r = await Up(secret, sensitive: true, name: "pay3.pdf");
+        Assert.False(r.IsOk);
+        Assert.Equal(before, Quarantined().Length);
+        Assert.Equal(0L, await Count(Company, AT.Table));
+        foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories)) Assert.DoesNotContain("TOPSECRET", Encoding.ASCII.GetString(File.ReadAllBytes(f)));
     }
 }

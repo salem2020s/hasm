@@ -90,14 +90,15 @@ public class AttachmentQuotaScanApiTests : HttpApiTestBase
         Assert.Equal("malware_detected", bad.Error);
         daemon.Reply = "stream: OK";
         Assert.Equal(HttpStatusCode.OK, (await Upload(cookie, Pdf)).Status);
-        var usage = await Send(HttpMethod.Get, $"{Base}/usage", cookie: cookie);
+        var usage = await Send(HttpMethod.Get, $"{Base}/usage?probe=true", cookie: cookie);
         Assert.True(usage.Json.GetProperty("scanning").GetBoolean());
         Assert.True(usage.Json.GetProperty("scanner").GetProperty("reachable").GetBoolean());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, (await Send(HttpMethod.Get, $"{Base}/usage", cookie: cookie)).Json.GetProperty("scanner").GetProperty("reachable").ValueKind);   // no probe unless asked
         daemon.Dispose(); daemon = null;
         var down = await Upload(cookie, Pdf);
         Assert.Equal((HttpStatusCode)503, down.Status);
         Assert.Equal("scan_unavailable", down.Error);
-        var after = await Send(HttpMethod.Get, $"{Base}/usage", cookie: cookie);
+        var after = await Send(HttpMethod.Get, $"{Base}/usage?probe=true", cookie: cookie);
         Assert.Equal(1L, after.Json.GetProperty("fileCount").GetInt64());                                   // only the one clean upload exists
         Assert.False(after.Json.GetProperty("scanner").GetProperty("reachable").GetBoolean());
     }

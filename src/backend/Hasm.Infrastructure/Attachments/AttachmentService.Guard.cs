@@ -34,8 +34,8 @@ public sealed partial class AttachmentService
         return await SumAsync(conn, null, ct);
     }
 
-    /// <summary>Administrator view (D-223): usage against the quota, the level and the scanner status. The scanner is probed with a short ping, never trusted from configuration alone.</summary>
-    public async Task<AttachmentUsage> UsageAsync(Guid companyId, CancellationToken ct = default)
+    /// <summary>Administrator view (D-223): usage against the quota, the level and the scanner status. The scanner is pinged only when the caller asks for a probe (`probe=true`), so the page does not open a connection to the scanner on every request; without a probe `ScannerReachable` is null (unknown).</summary>
+    public async Task<AttachmentUsage> UsageAsync(Guid companyId, bool probeScanner = false, CancellationToken ct = default)
     {
         long used, active, count;
         await using (var conn = await resolver.OpenAsync(companyId, ct))
@@ -47,7 +47,7 @@ public sealed partial class AttachmentService
         }
         var quota = options.QuotaFor(companyId);
         bool? reachable = null;
-        if (options.Scanner.Enabled) reachable = scanner is not null && await scanner.PingAsync(ct);
+        if (options.Scanner.Enabled && probeScanner) reachable = scanner is not null && await scanner.PingAsync(ct);
         return new AttachmentUsage(used, active, used - active, count, quota, quota == 0 ? 100 : Math.Round(used * 100.0 / quota, 2), LevelOf(used, quota),
             options.Scanner.Mode.ToString().ToLowerInvariant(), options.Scanner.OnUnavailable.ToString().ToLowerInvariant(), reachable);
     }
@@ -94,7 +94,9 @@ public sealed partial class AttachmentService
         string? file = null;
         if (hold)
         {
-            try { file = store.Quarantine(companyId, id, Now, content); }
+            // D-031/D-032: a SENSITIVE file never reaches the disk in plaintext, not even in quarantine: it is held envelope-encrypted with the attachment key management (context bound to the company and the file);
+            // when no key is available it is refused and not held at all
+            try { file = store.Quarantine(companyId, id, Now, sensitive ? encryptor.Encrypt(content, $"hasm-quarantine:{companyId:N}:{id:N}") : content); }
             catch (EncryptionUnavailableException ex) { return new ScanOutcome("refused", ConfigResult<AttachmentView>.Fail(ConfigStatus.Conflict, ex.Code)); }
         }
         var why = infected ? $"infected signature={result.Detail}" : $"scan_unavailable reason={result.Detail} policy={options.Scanner.OnUnavailable.ToString().ToLowerInvariant()}";

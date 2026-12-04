@@ -61,25 +61,32 @@ public sealed class AttachmentOptions
         var concurrent = int.TryParse(Get("MaxConcurrentUploads"), out var c) && c is >= 1 and <= 32 ? c : defaults.MaxConcurrentUploads;
         var perUser = int.TryParse(Get("MaxConcurrentUploadsPerUser"), out var u) && u >= 1 ? Math.Min(u, concurrent) : Math.Min(defaults.MaxConcurrentUploadsPerUser, concurrent);
         var timeout = int.TryParse(Get("UploadTimeoutSeconds"), out var t) && t is >= 10 and <= 900 ? t : defaults.UploadTimeoutSeconds;
-        var quotaDefault = long.TryParse(Get("Quota:DefaultBytes"), out var qd) && qd > 0 ? qd : defaults.QuotaDefaultBytes;
+        // quota and scanner settings: a value that is PRESENT but unreadable stops the application with a clear message (a typo must never silently
+        // enlarge a quota or switch scanning off); only an ABSENT value takes its default
+        string Bad(string key) => $"{SectionName}:{key} is present but not usable; fix or remove it (the application does not start with an unreadable quota or scanner setting).";
+        long Long(string key, long fallback, long min, long maxV) { var v = Get(key); if (v is null) return fallback; return long.TryParse(v, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n >= min && n <= maxV ? n : throw new InvalidOperationException(Bad(key)); }
+        var quotaDefault = Long("Quota:DefaultBytes", defaults.QuotaDefaultBytes, 1, long.MaxValue / 2);
         var overrides = new Dictionary<Guid, long>();
         foreach (var child in configuration.GetSection($"{SectionName}:Quota:Companies").GetChildren())
         {
-            // a company override that cannot be read must not silently become the (larger) default: refuse to start
-            if (!Guid.TryParse(child.Key, out var cid) || !long.TryParse(child.Value?.Trim(), out var cq) || cq <= 0)
+            if (!Guid.TryParse(child.Key, out var cid) || !long.TryParse(child.Value?.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var cq) || cq <= 0)
                 throw new InvalidOperationException($"{SectionName}:Quota:Companies:{child.Key} must be a company id with a positive byte count.");
             overrides[cid] = cq;
         }
-        var warn = int.TryParse(Get("Quota:WarnPercent"), out var w) && w is >= 1 and <= 99 ? w : defaults.QuotaWarnPercent;
-        var critical = int.TryParse(Get("Quota:CriticalPercent"), out var cr) && cr is >= 2 and <= 100 && cr > warn ? cr : Math.Max(defaults.QuotaCriticalPercent, warn + 1);
-        // a scanner setting that cannot be understood must not silently switch scanning off
+        var warn = (int)Long("Quota:WarnPercent", defaults.QuotaWarnPercent, 1, 99);
+        var critical = (int)Long("Quota:CriticalPercent", Math.Max(defaults.QuotaCriticalPercent, warn + 1), 2, 100);
+        if (critical <= warn) throw new InvalidOperationException($"{SectionName}:Quota:CriticalPercent must be above Quota:WarnPercent.");
         var mode = Get("Scanner:Mode") is { } m2 ? (Enum.TryParse<ScannerMode>(m2, ignoreCase: true, out var sm) && Enum.IsDefined(sm) ? sm : throw new InvalidOperationException($"{SectionName}:Scanner:Mode must be Off or Clamd.")) : ScannerMode.Off;
         var policy = Get("Scanner:OnUnavailable") is { } p2 ? (Enum.TryParse<ScannerUnavailablePolicy>(p2, ignoreCase: true, out var sp) && Enum.IsDefined(sp) ? sp : throw new InvalidOperationException($"{SectionName}:Scanner:OnUnavailable must be Reject or Quarantine.")) : ScannerUnavailablePolicy.Reject;
+        var allowRemote = Get("Scanner:AllowRemoteHost") is { } ar ? (bool.TryParse(ar, out var arb) ? arb : throw new InvalidOperationException(Bad("Scanner:AllowRemoteHost"))) : false;
+        var host = Get("Scanner:Host") ?? "127.0.0.1";
+        var loopback = host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (System.Net.IPAddress.TryParse(host, out var ip) && System.Net.IPAddress.IsLoopback(ip));
+        if (!loopback && !allowRemote) throw new InvalidOperationException($"{SectionName}:Scanner:Host '{host}' is not a loopback address: files, sensitive ones in plaintext, would travel unencrypted over the network. Use a local scanner, or set {SectionName}:Scanner:AllowRemoteHost=true to accept that risk explicitly.");
         var scanner = new AttachmentScannerOptions
         {
-            Mode = mode, OnUnavailable = policy, Host = Get("Scanner:Host") ?? "127.0.0.1",
-            Port = int.TryParse(Get("Scanner:Port"), out var port) && port is >= 1 and <= 65535 ? port : 3310,
-            TimeoutSeconds = int.TryParse(Get("Scanner:TimeoutSeconds"), out var st) && st is >= 5 and <= 300 ? st : 30,
+            Mode = mode, OnUnavailable = policy, Host = host, AllowRemoteHost = allowRemote,
+            Port = (int)Long("Scanner:Port", 3310, 1, 65535),
+            TimeoutSeconds = (int)Long("Scanner:TimeoutSeconds", 30, 5, 300),
         };
         return new AttachmentOptions { StorageDirectory = Get("StorageDirectory"), MaxFileBytes = max, MaxConcurrentUploads = concurrent, MaxConcurrentUploadsPerUser = perUser, UploadTimeoutSeconds = timeout,
             QuotaDefaultBytes = quotaDefault, QuotaCompanies = overrides, QuotaWarnPercent = warn, QuotaCriticalPercent = critical, Scanner = scanner };
@@ -357,7 +364,12 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
                 await AppendQuotaLevelAsync(work, companyId, content.LongLength, ct);
                 return true;
             }, ct);
-            if (!r.IsOk) { await CleanupIfNoRow(companyId, id, storageName); return ConfigResult<AttachmentView>.Fail(r.Status, r.Code!) with { Fields = r.Fields }; }
+            if (!r.IsOk)
+            {
+                await CleanupIfNoRow(companyId, id, storageName);
+                if (r.Status == ConfigStatus.Conflict && r.Code == "quota_exceeded") return await QuotaRefusedAsync(actor, companyId, ct);   // a race lost inside the transaction is audited like the pre-check refusal
+                return ConfigResult<AttachmentView>.Fail(r.Status, r.Code!) with { Fields = r.Fields };
+            }
         }
         catch { await CleanupIfNoRow(companyId, id, storageName); throw; }
         return ConfigResult<AttachmentView>.Ok((await GetAsync(companyId, id, ct))!);
@@ -636,10 +648,10 @@ public sealed class AttachmentManagementService(AccessService access, Attachment
     }
 
     /// <summary>Administrator view of the company's attachment storage against its quota and the scanner status (D-223). Same permission as the key rotation.</summary>
-    public async Task<ConfigResult<AttachmentUsage>> UsageAsync(Guid user, Guid company, CancellationToken ct = default)
+    public async Task<ConfigResult<AttachmentUsage>> UsageAsync(Guid user, Guid company, bool probeScanner = false, CancellationToken ct = default)
     {
         if (!await Can(user, company, PermissionCatalog.Codes.AttachmentsSensitiveUpload, ct)) return Denied<AttachmentUsage>();
-        return ConfigResult<AttachmentUsage>.Ok(await attachments.UsageAsync(company, ct));
+        return ConfigResult<AttachmentUsage>.Ok(await attachments.UsageAsync(company, probeScanner, ct));
     }
 
     /// <summary>Removes stored files no row names (left by a crash between the file write and the commit). Same permission as the key rotation.</summary>
