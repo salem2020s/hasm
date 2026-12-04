@@ -6,6 +6,7 @@ import { App } from "./App";
 import { catalog } from "./messages";
 import { setPreferenceSettleTimeout } from "./PreferenceSync";
 import { ALL_PERMISSIONS, apiError, signedIn } from "./test-utils";
+import { chooseAccountItem } from "./accountMenu";
 
 /** W1-S6: server per-user preferences in the real shell. The api is a mock of /api/v1/me/preferences with the revision rules. */
 type Rows = Map<string, { value: unknown; revision: number }>;
@@ -57,7 +58,7 @@ describe("per-user language (plan 2.2a)", () => {
     const api = prefApi(new Map([["language|", { value: "en", revision: 3 }]]));
     await enter({ ...api });
     await waitFor(() => expect(lang()).toBe("en"));
-    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await chooseAccountItem("nav-logout");
     await waitFor(() => expect(lang()).toBe("ar"));
     expect(localStorage.getItem("hasm.locale")).toBeNull();
   });
@@ -96,7 +97,7 @@ describe("per-user language (plan 2.2a)", () => {
     await enter({ ...api, getSettings: vi.fn().mockResolvedValue(settings) });
     await waitFor(() => expect(lang()).toBe("en"));
     expect(localStorage.getItem("hasm.locale")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await chooseAccountItem("nav-logout");
     await waitFor(() => expect(document.querySelector("input[name=login]")).not.toBeNull());
     cleanup();
     document.documentElement.lang = "";
@@ -263,7 +264,7 @@ describe("workspace preferences on the server", () => {
     await userEvent.click(screen.getByTestId("view-menu-button"));
     await userEvent.click(await screen.findByTestId("view-menu-status"));
     expect(otherPuts(api.putPreference)).toEqual([]);           // still debouncing
-    await userEvent.click(screen.getByRole("button", { name: "تسجيل الخروج" }));
+    await chooseAccountItem("nav-logout");
     await waitFor(() => expect(api.putPreference).toHaveBeenCalledWith("statusBar", undefined, { visible: true }, 0));
     await waitFor(() => expect(store.status).toBe("idle"));
     expect(api.deletePreference).not.toHaveBeenCalled();

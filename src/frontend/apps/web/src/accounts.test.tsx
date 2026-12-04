@@ -6,6 +6,7 @@ import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
 import { createLocalPreferenceStore, type PreferenceStore } from "@hasm/ui";
 import { aligned, hideOptional, storedHidden } from "./viewTestKit";
 import { catalog } from "./messages";
+import { chooseAccountItem } from "./accountMenu";
 
 const go = async (hash: string) => {
   await screen.findByTestId("company-name");
@@ -437,7 +438,7 @@ describe("view preferences: filters and columns (W1-S4, D-295)", () => {
     expect(within(screen.getByTestId("account-1102")).getByText("موقوف")).toBeInTheDocument();   // the inactive state is never hideable
     aligned(table);
     expect(storedHidden(prefs, "coa")).toEqual(["type", "kind"]);
-    await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"] }));
+    await chooseAccountItem("nav-logout");
     await waitFor(() => expect(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.view."))).toEqual([]));
   });
 

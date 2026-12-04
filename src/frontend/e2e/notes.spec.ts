@@ -1,6 +1,7 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { MockApi, PASSWORD, type Mode } from "./mockApi";
+import { chooseAccountItem } from "./accountMenu";
 
 /**
  * Personal notes (W2-S8) through the REAL production bundle and the stateful mock of /api/v1/me/notes: create, edit (revision), reload, sign out and in again, delete, in Arabic RTL and English LTR, identically for the
@@ -35,7 +36,7 @@ for (const mode of ["web", "desktop"] as Mode[]) {
         const t = L(lang);
         const api = new MockApi(mode);
         await start(page, api, lang);
-        await page.getByTestId("nav-notes").click();
+        await chooseAccountItem(page, "nav-notes");
         await expect(page.getByRole("heading", { level: 1, name: t("notes.title") })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.dir)).toBe(lang === "ar" ? "rtl" : "ltr");
         await page.getByTestId("notes-new").click();
@@ -48,9 +49,9 @@ for (const mode of ["web", "desktop"] as Mode[]) {
         await page.getByTestId("note-save").click();
         await expect.poll(() => [...api.notes.values()][0]?.revision).toBe(2);
         // sign out and in again: the note is on the server, not in the browser
-        await page.getByRole("button", { name: t("nav.logout") }).click();
+        await chooseAccountItem(page, "nav-logout");
         await signIn(page, lang);
-        await page.getByTestId("nav-notes").click();
+        await chooseAccountItem(page, "nav-notes");
         await page.getByRole("button", { name: /Supplier call/ }).click();
         await expect(page.getByTestId("note-body")).toHaveValue("Ask about the delivery date.\nNew line");
         // every call carried the right credentials and the anti-CSRF header on changes
@@ -68,7 +69,7 @@ for (const mode of ["web", "desktop"] as Mode[]) {
         const t = L(lang);
         const api = new MockApi(mode);
         await start(page, api, lang);
-        await page.getByTestId("nav-notes").click();
+        await chooseAccountItem(page, "nav-notes");
         await page.getByTestId("notes-new").focus();
         await page.keyboard.press("Enter");
         await expect(page.getByTestId("note-title")).toBeFocused();                       // a new note puts the focus in the title
