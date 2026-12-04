@@ -20,3 +20,19 @@
 * **Blocker or High findings open:** none.
 * **NOT VERIFIED:** hosted GitHub Actions on this head (PR `mergeable_state` was `unstable` at review time; checks not inspected by this reviewer); Tauri build not run (no UI or production change, test-only diff); screenshots not needed (nothing rendered changed).
 * **Verdict:** approve after F1 is fixed (Medium, documentation accuracy); F2-F3 recommended, F4 optional. No Critical or High finding; the guard is faithful to all 17 screens and non-vacuous for ids, order and in-array gating.
+
+## Delta confirmation (head 9a5c31f36a5d264b6e1788cd50341f9275f467a1)
+
+* **Reviewer context:** the same independent agent session as above (Opus family), not the author's. Prompt: "Author fixed F1-F4 on PR 475; new head 9a5c31f3. Delta-confirm independently: verify each fix (re-run the mutations incl. the two strip-level gates and the hyphenated/non-t() tab; tracker wording against merged PR numbers; 63 computed not hardcoded), rerun typecheck, full web vitest, check-qa, check-docs." The delta reviewed is `git diff 0d5fe36f..9a5c31f3` (3 files: test, D-407, tracker). The full diff against `origin/main` was reviewed above and is unchanged apart from these edits.
+* **Checks run:** `workbookTabRegister.test.ts` 21/21 passed. Mutations re-run on the new head: the earlier 1-7, 9 and 11 still fail the guard. The former escapes now fail too: 8 (CashAccounts `{bank ?` to `{true ?`), 10 (Stocktakes `tabs.length > 0 &&` removed), 12 (Taxes tab with `label: "x"`), plus new 13 (Pricing tab with hyphenated id `x-y`) and 14 (inline CompanyDetails tab with a non-`t()` label). After each mutation the source was restored and `git status` was clean. `npm run typecheck`: exit 0. Full web vitest: 146 files, 2459 tests passed. `check-qa.js` OK. `check-docs.js` passed. Still no change under `pages/` or `packages/`.
+* **F1 (Medium): FIXED.** The tracker rows now read 7b merged #468, 7c merged #472, 7d merged #474 and 7a #463, which matches the merge commits on `origin/main` (7d7128c7, b196a320, 631ddc60). 7e: "PR #475 pending".
+* **F2 (Low): FIXED.** Both strip-level gates are pinned in a separate test (mutations 8 and 10 fail).
+* **F3 (Low): FIXED.** A completeness count of `id: "...",` keys from the tab array onward catches a non-`t()` label or a hyphenated id (mutations 12-14 fail).
+* **F4 (Low): PARTLY FIXED, accepted.** The register is now pinned to 17 screens and to 11 tabs on the merge screens. `retained - 11 + 4 + 11 === 63` is still `retained + 4` after the `retained === 59` assertion, which is harmless arithmetic documentation.
+* **New findings:**
+  * D1 (Low) The CashAccounts strip-gate regex `\{?bank\s*\? <Tabs` also matches an inverted `{!bank ? <Tabs`, so inverting the gate passes the guard. This is mitigated: `cashAccounts.test.tsx` fails on that mutation (10 tests fail). Optional fix: anchor the regex as `\{bank\s*\?`.
+  * D2 (Low) Tracker section 4 (Retain paragraph) still says R4-7e is "not independently reviewed yet". It is now reviewed (this record), so update the wording when convenient. The 7a row's "IMPLEMENTED on `feature/r4-7a-...`" wording predates this PR.
+  * D3 (Low) The completeness count scans from the first tab array to the end of the file. A later non-tab object with an `id: "...",` key would make it fail. That fails safe, not vacuously, and no such key exists today.
+* **Blocker or High findings open:** none. **Medium open:** none.
+* **NOT VERIFIED:** hosted GitHub Actions on the commit that carries this record. The Tauri build was not run because the change is test-only with no UI change.
+* **Verdict:** approve.
