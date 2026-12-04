@@ -295,6 +295,8 @@ describe("QA-08: the account pickers are the shared searchable Combobox", () => 
     await newTransfer();
     const from = form().getByLabelText(label("cashx.from"));
     expect(from).toHaveAttribute("role", "combobox");
+    expect(from).toHaveAttribute("aria-required", "true");
+    expect(form().getByLabelText(label("cashx.to"))).toHaveAttribute("aria-required", "true");
     await userEvent.click(from);
     await userEvent.type(from, "NBOX");
     await waitFor(async () => expect(await listboxOptions()).toHaveLength(1));

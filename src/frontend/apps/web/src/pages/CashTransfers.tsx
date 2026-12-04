@@ -241,7 +241,7 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
     <Field id={id} label={label} error={err} required={isNew} hint={isNew ? (creatable.length < 2 ? t("cashx.no_account") : hint) : undefined}>
       {(aria) => isNew
         ? (
-          <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={form[field]} disabled={!canEdit} placeholder={t("cashx.select_account")}
+          <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} required={aria["aria-required"]} value={form[field]} disabled={!canEdit} placeholder={t("cashx.select_account")}
             options={options.map((a): ComboboxOption => ({ value: a.id, code: a.code, label: cashAccountName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn, searchText: a.bankName ?? undefined }))}
             onChange={(v) => { set(field, v); if (field === "fromAccountId") set("toAccountId", ""); }} />
         )
