@@ -23,7 +23,7 @@ const BE = ["backend-build-test", "postgres-integration"];
 const green = names => names.map(n => run(n));
 const baseOk = { ref: "main", tipSha: TIP, behindBy: 0 };
 const feFiles = ["src/frontend/apps/web/src/pages/CashVouchers.tsx", "docs/DECISIONS.md"];
-const ev = (o) => head.evaluate({ repo, headSha: H, expectSha: H, base: baseOk, manifest, files: [], checkRuns: [], ...o });
+const ev = (o) => head.evaluate({ repo, headSha: H, expectSha: H, defaultBranch: "main", base: baseOk, manifest, files: [], checkRuns: [], ...o });
 const refused = (p, re, msg) => assert.ok(p.some(x => re.test(x)), (msg || String(re)) + "\n" + p.join("\n"));
 
 test("baseline: a frontend pull request with every applicable check green is accepted (PR 474 shape)", () => {
@@ -36,7 +36,7 @@ test("T1: e2e-fullstack FAILED on the head is refused (it is a mandatory check n
   refused(ev({ files: feFiles, checkRuns: [...green(VER), ...green(FE.slice(0, 5)), run("e2e-fullstack", "completed", "failure")] }), /e2e-fullstack: conclusion failure/);
 });
 test("T2: e2e-fullstack still in_progress is refused, and is waitable", () => {
-  const r = head.evaluateDetailed({ repo, headSha: H, expectSha: H, base: baseOk, manifest, files: feFiles, checkRuns: [...green(VER), ...green(FE.slice(0, 5)), run("e2e-fullstack", "in_progress")] });
+  const r = head.evaluateDetailed({ repo, headSha: H, expectSha: H, defaultBranch: "main", base: baseOk, manifest, files: feFiles, checkRuns: [...green(VER), ...green(FE.slice(0, 5)), run("e2e-fullstack", "in_progress")] });
   assert.ok(r.problems.some(p => /e2e-fullstack: still in_progress/.test(p.msg) && p.wait === true));
   assert.ok(manifest.checks.some(c => c.name === "e2e-fullstack" && c.workflows.join() === ".github/workflows/e2e-fullstack.yml"));
 });
@@ -146,7 +146,7 @@ test("duplicate names: two non-skipped runs of the same name from different work
 test("re-run after failure: the newest attempt decides, the failed one is a visible warning (an error with --strict-attempts)", () => {
   const R = 4242;
   const a1 = run("e2e-smoke", "completed", "failure", { runId: R, attempt: 1 }), a2 = run("e2e-smoke", "completed", "success", { runId: R, attempt: 2 });
-  const o = { repo, headSha: H, expectSha: H, base: baseOk, manifest, files: feFiles, checkRuns: [...green(VER), ...green(FE.filter(n => n !== "e2e-smoke")), a1, a2] };
+  const o = { repo, headSha: H, expectSha: H, defaultBranch: "main", base: baseOk, manifest, files: feFiles, checkRuns: [...green(VER), ...green(FE.filter(n => n !== "e2e-smoke")), a1, a2] };
   const r = head.evaluateDetailed(o);
   assert.deepStrictEqual(r.problems, []); assert.ok(r.warnings.some(w => /e2e-smoke: an earlier run 4242 attempt 1 ended completed\/failure and was superseded by run 4242 attempt 2/.test(w)), r.warnings.join());
   refused(head.evaluate({ ...o, strictAttempts: true }), /--strict-attempts/);
@@ -186,7 +186,7 @@ test("the committed manifest covers backend, PostgreSQL, frontend, e2e, desktop,
 
 // ---- the gate loop: wait, timeout, transitions, no indefinite wait ----
 const clock = () => { let t = 0; return { now: () => t, sleep: ms => { t += ms; }, get t() { return t; } }; };
-const feData = (checkRuns, extra = {}) => ({ repo, headSha: H, files: feFiles, changedFiles: 2, base: baseOk, state: "open", workflowRuns: [], checkRuns, ...extra });
+const feData = (checkRuns, extra = {}) => ({ repo, headSha: H, defaultBranch: "main", files: feFiles, changedFiles: 2, base: baseOk, state: "open", workflowRuns: [], checkRuns, ...extra });
 const gate = (seq, opts = {}) => { const c = clock(); let i = 0; const r = head.runGate({ collectFn: () => { const d = seq[Math.min(i++, seq.length - 1)]; if (d instanceof Error) throw d; return d; }, expectSha: H, manifest, waitSeconds: 600, intervalSeconds: 30, graceSeconds: 120, sleep: c.sleep, now: c.now, ...opts }); return { ...r, time: c.t, reads: i }; };
 test("gate: pending -> success returns 0 after polling", () => {
   const pend = feData([...green(VER), ...green(FE.slice(0, 5)), run("e2e-fullstack", "in_progress")]), ok = feData([...green(VER), ...green(FE)]);
@@ -249,6 +249,7 @@ function fakeGithub({ files, changed, behind = 0, checkRuns, jobsOf, runsInfo, w
   const api = e => {
     let m;
     if ((m = /^repos\/o\/r\/pulls\/7$/.exec(e))) return { state: prState, changed_files: changed, head: { sha: H }, base: { ref: "main" } };
+    if (e === "repos/o/r") return { default_branch: "main" };
     if (/^repos\/o\/r\/branches\/main$/.test(e)) return { commit: { sha: TIP } };
     if (/^repos\/o\/r\/compare\/[0-9a-f]{40}\.\.\.[0-9a-f]{40}$/.test(e)) return { status: behind ? "diverged" : "ahead", behind_by: behind };
     if (/check-runs\?filter=all&per_page=1$/.test(e)) return { total_count: totalOverride === undefined ? checkRuns.length : totalOverride };
@@ -297,7 +298,7 @@ test("collect: a behind base, a closed PR and a truncated check-run listing are 
 
 // ---- trusted checkout ----
 test("trusted checkout: the tool must live on the base branch, never at the pull-request head", () => {
-  const api = e => { if (/branches\/main$/.test(e)) return { commit: { sha: TIP } }; if (/compare\/(\w+)\.\.\.(\w+)$/.test(e)) return { status: e.includes(OLD) ? "ahead" : e.includes("a".repeat(40)) ? "diverged" : "behind" }; throw new Error("404"); };
+  const api = e => { if (e === "repos/o/r") return { default_branch: "main" }; if (/branches\/main$/.test(e)) return { commit: { sha: TIP } }; if (/compare\/(\w+)\.\.\.(\w+)$/.test(e)) return { status: e.includes(OLD) ? "ahead" : e.includes("a".repeat(40)) ? "diverged" : "behind" }; throw new Error("404"); };
   const t = (checkoutSha, headSha = H) => head.trustedCheckoutProblem({ api, repo: "o/r", baseRef: "main", checkoutSha, headSha });
   assert.strictEqual(t(TIP), null, "the base tip");
   assert.strictEqual(t(OLD), null, "an ancestor of the base tip");
@@ -305,4 +306,23 @@ test("trusted checkout: the tool must live on the base branch, never at the pull
   assert.match(t("a".repeat(40)), /not on main/);
   assert.match(t("b".repeat(40)), /not on main/, "behind or unrelated");
   assert.match(t(""), /no readable commit/);
+});
+
+test("H-1: a pull request whose base is not the default branch is refused (retarget trick), and an unknown default branch fails closed", () => {
+  refused(ev({ files: ["docs/X.md"], checkRuns: green(VER), base: { ref: "x", tipSha: TIP, behindBy: 0 } }), /targets "x", not the default branch "main"/);
+  refused(ev({ files: ["docs/X.md"], checkRuns: green(VER), defaultBranch: undefined }), /default branch of the repository is unknown/);
+  const api = e => (e === "repos/o/r" ? { default_branch: "main" } : { commit: { sha: TIP } });
+  assert.match(head.trustedCheckoutProblem({ api, repo: "o/r", baseRef: "x", checkoutSha: TIP, headSha: H }), /targets "x", not the default branch "main"/);
+  const gh = fakeGithub({ files: [{ filename: "a" }], changed: 1, checkRuns: [], jobsOf: {}, runsInfo: {} });
+  assert.strictEqual(head.collect({ ...gh, repo: "o/r", pr: "7", manifest: { checks: [] } }).defaultBranch, "main");
+});
+test("M-2: a run started by workflow_dispatch (or schedule) on the head is terminal at once with the remedy, not a 45-minute wait", () => {
+  const rest = [...green(VER), ...green(FE.filter(n => n !== "e2e-fullstack"))];
+  const disp = run("e2e-fullstack", "completed", "success", { runEvent: "workflow_dispatch" });
+  const r = head.evaluateDetailed({ repo, headSha: H, expectSha: H, defaultBranch: "main", base: baseOk, manifest, files: feFiles, checkRuns: [...rest, run("e2e-fullstack"), disp] });
+  assert.ok(r.problems.some(p => /started by the event workflow_dispatch/.test(p.msg) && /push a new commit/.test(p.msg) && p.wait === false), JSON.stringify(r.problems));
+  const g = gate([feData([...rest, run("e2e-fullstack"), disp])]); assert.strictEqual(g.code, 1); assert.strictEqual(g.polls, 1);
+  // an unreadable run (no event known) stays a waitable read race
+  const r2 = head.evaluateDetailed({ repo, headSha: H, expectSha: H, defaultBranch: "main", base: baseOk, manifest, files: feFiles, checkRuns: [...rest, run("e2e-fullstack"), { ...run("e2e-fullstack"), runEvent: undefined, jobOk: false }] });
+  assert.ok(r2.problems.some(p => /could not be proven/.test(p.msg) && p.wait === true));
 });

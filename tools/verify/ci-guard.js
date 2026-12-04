@@ -393,7 +393,7 @@ function mergeGateFindings(root) {
   const text = norm(raw); const lines = text.split("\n").filter(l => l.trim());
   const ids = jobNames(text); if (ids.length !== 1 || ids[0] !== "merge-gate") F(`the workflow must define exactly one job, merge-gate (found: ${ids.join(", ") || "none"})`);
   if (/pull_request_target|workflow_run|workflow_dispatch|\bschedule\s*:|\bpush\s*:/.test(text)) F("the only trigger is pull_request (no pull_request_target, workflow_run, push, schedule or dispatch)");
-  if (!/^on:\s*\n  pull_request:\s*\n    types: \[opened, synchronize, reopened, ready_for_review, labeled, unlabeled\]\s*$/m.test(text)) F("the trigger must be exactly: pull_request with types [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]");
+  if (!/^on:\s*\n  pull_request:\s*\n    types: \[opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited\]\s*$/m.test(text)) F("the trigger must be exactly: pull_request with types [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited]");
   if (/^\s*(?:-\s+)?if\s*:/m.test(text) || /continue-on-error|\bpaths(?:-ignore)?\s*:|\bbranches(?:-ignore)?\s*:|\bsecrets\./.test(text)) F("no condition, continue-on-error, path or branch filter and no secret is allowed (a skipped or filtered required job counts as passing)");
   if (/\bcontainer\s*:|\bservices\s*:|\bdefaults\s*:|\bshell\s*:|\bGITHUB_(?:ENV|PATH|OUTPUT)\b/.test(text)) F("no container, services, defaults, shell or GITHUB_ENV/PATH/OUTPUT write is allowed");
   const perm = /^permissions:\s*\n((?:  \S.*\n?)+)/m.exec(text);
@@ -500,7 +500,7 @@ function run(root, base, env = process.env) {
   let baseRequired = []; try { baseRequired = JSON.parse(showBase(root, base, ".github/required-checks.json") || "{}").checks.map(c => c.name); } catch { /* base manifest unreadable: the head manifest still counts */ }
   findings.push(...requiredNameFindings(root, base, [...new Set([...required, ...baseRequired])]));
   // the merge gate: only its own workflow may define the job merge-gate, and that workflow keeps its canonical shape; the manifest never lists the gate (circular wait)
-  for (const f of files) { const rel = `.github/workflows/${f}`; if (rel !== GATE_WF && jobNames(fs.readFileSync(path.join(wfDir, f), "utf8")).includes("merge-gate")) findings.push(`${rel}: defines a job named merge-gate, which only ${GATE_WF} may define`); }
+  for (const f of files) { const rel = `.github/workflows/${f}`; if (rel !== GATE_WF && (jobNames(fs.readFileSync(path.join(wfDir, f), "utf8")).includes("merge-gate") || /^    name\s*:\s*["']?merge-gate["']?\s*$/m.test(norm(fs.readFileSync(path.join(wfDir, f), "utf8"))))) findings.push(`${rel}: defines a job named merge-gate (job id or job-level name), which only ${GATE_WF} may define`); }
   if (required.includes("merge-gate")) findings.push(".github/required-checks.json: the manifest must not list merge-gate (the gate would wait for itself)");
   findings.push(...mergeGateFindings(root));
   // 3. skipped tests and shrinking test inventory

@@ -1,16 +1,17 @@
 name: Merge gate
 
-# The mandatory, always-on merge gate (OWNER-2026-12-04-CI-GATE-HARDENING, D-409, docs/CI-GATE-HARDENING.md). Its single job `merge-gate` is the one required status that makes GitHub enforce the whole exact-head rule:
+# The mandatory, always-on merge gate (OWNER-2026-12-04-CI-GATE-HARDENING, D-409, docs/CI-GATE-HARDENING.md). Its single job `merge-gate` is the one required status that makes GitHub enforce the exact-head rule:
 # it waits (bounded, hard timeout, fail closed) until EVERY mandatory check of .github/required-checks.json that applies to the files of the pull request is green on the exact head SHA, the head contains the current
-# base tip and the full affected-file list is known. It runs the verification logic of the BASE branch: the only checkout is the base branch (never the pull-request head, never the merge ref), so a pull request cannot
-# weaken the logic that judges it; the tool also refuses to run when its own checkout is not on the base branch. The pull-request head SHA and number reach the job only as environment values (no expression is
-# interpolated into a script). Read-only token, no secrets, no PR code executed. It never waits on itself (the manifest does not list it and verify-head ignores a check of this name), it has no self-hosted twin
-# (a single Windows runner waiting for its own queue would deadlock), and it has no path filter and no draft condition (a skipped required job would count as passing for GitHub).
-# After a manual re-run of a failed required job, re-run this job as well (or push); it is not triggered by check completion.
+# base tip, the pull request targets the default branch and the full affected-file list is known. The verification LOGIC comes from the default branch: the only checkout is that branch (never the pull-request head or merge ref).
+# WHAT THIS DOES NOT PROTECT: with the pull_request event the job DEFINITIONS (this file, verification.yml, ...) come from the pull request itself, so a deliberate edit of those workflow files in a PR by someone with write
+# access can still produce green checks. The gate stops accidental or premature merges and ordinary feature-PR weakening; it is not a defence against a deliberate circumvention (docs/CI-GATE-HARDENING.md section 2, owner question Q5).
+# Read-only token, no secrets, no PR code executed; PR head SHA and number reach the job only as environment values. It never waits on itself (the manifest does not list it and verify-head ignores a check of this name), it has
+# no self-hosted twin (a single Windows runner waiting for its own queue would deadlock), and it has no path filter and no draft condition (a skipped required job would count as passing for GitHub). `edited` re-runs it when the base
+# branch of a pull request is changed. After a manual re-run of a failed required job, re-run this job as well (or push); it is not triggered by check completion, so a required workflow re-run AFTER it went green is not seen (M-1).
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited]
 
 permissions:
   contents: read

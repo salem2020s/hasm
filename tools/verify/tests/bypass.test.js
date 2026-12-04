@@ -9,7 +9,7 @@ const { execFileSync, spawnSync } = require("child_process");
 const guard = require("../ci-guard.js");
 const head = require("../verify-head.js");
 // the hardened evaluate() requires a full expected SHA and the base-containment fact; these legacy cases state both as satisfied (the new rules are tested in verify-head.test.js)
-const evalH = o => head.evaluate({ expectSha: o.headSha, base: { ref: "main", tipSha: "f".repeat(40), behindBy: 0 }, ...o });
+const evalH = o => head.evaluate({ expectSha: o.headSha, defaultBranch: "main", base: { ref: "main", tipSha: "f".repeat(40), behindBy: 0 }, ...o });
 const docs = require("../check-docs.js");
 
 // Every temporary directory this file creates is registered here and removed by after(), so cleanup also runs when an assertion throws.

@@ -52,6 +52,7 @@ test("every deviation of the gate workflow is a finding", () => {
     "head sha from another expression": mut("HEAD_SHA: ${{ github.event.pull_request.head.sha }}", "HEAD_SHA: ${{ github.event.pull_request.head.ref }}"),
     "no expect-sha": mut(' --expect-sha "$HEAD_SHA"', ""),
     "no trusted checkout flag": mut(" --require-trusted-checkout", ""),
+    "no edited trigger": mut(", edited]", "]"),
     "no wait (single shot)": mut(" --wait 2700", ""),
     "tail ignores the result": mut("--require-trusted-checkout", "--require-trusted-checkout || true"),
     "second run line": mut("      - name: Wait", "      - run: echo hi\n      - name: Wait"),
@@ -81,6 +82,8 @@ test("ci-guard: the gate workflow and the proposed rulesets are protected files;
   }
   const other = guard.run(repoWith({ ".github/workflows/b.yml": "name: B\non: push\njobs:\n  merge-gate:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ok\n" }), "main", { CI_CHANGE_APPROVED: "1" });
   assert.ok(other.some(x => /b\.yml: defines a job named merge-gate/.test(x)), other.join("\n"));
+  const named = guard.run(repoWith({ ".github/workflows/c.yml": "name: C\non: push\njobs:\n  fake:\n    name: merge-gate\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ok\n" }), "main", { CI_CHANGE_APPROVED: "1" });
+  assert.ok(named.some(x => /c\.yml: defines a job named merge-gate/.test(x)), "L-1 job-level name\n" + named.join("\n"));
   const listed = guard.run(repoWith({ ".github/required-checks.json": JSON.stringify({ checks: [{ name: "merge-gate", count: 1, paths: ["**"], workflows: [".github/workflows/merge-gate.yml"] }] }) }), "main", { CI_CHANGE_APPROVED: "1" });
   assert.ok(listed.some(x => /must not list merge-gate/.test(x)), listed.join("\n"));
   const weakened = guard.run(repoWith({ ".github/workflows/merge-gate.yml": GATE.replace("--wait 2700", "--wait 0") }), "main", { CI_CHANGE_APPROVED: "1" });

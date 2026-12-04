@@ -70,6 +70,9 @@ function evaluateDetailed(o) {
   if (o.state !== undefined && o.state !== "open") P(`the pull request is ${o.state}, not open`);
   // the head must contain the CURRENT tip of the base branch: the checks then tested the tree that a merge produces (the merge ref equals the head tree)
   const b = o.base;
+  // the pull request must target the repository's DEFAULT branch: a pull request into an attacker-controlled branch (carrying its own verification logic) that is retargeted to main afterwards must not pass
+  if (typeof o.defaultBranch !== "string" || !o.defaultBranch) P("the default branch of the repository is unknown (fail closed)");
+  else if (!b || b.ref !== o.defaultBranch) P(`the pull request targets ${JSON.stringify(b && b.ref)}, not the default branch ${JSON.stringify(o.defaultBranch)} (fail closed)`);
   if (!b || typeof b.behindBy !== "number" || !Number.isFinite(b.behindBy)) P("could not determine whether the head contains the current base tip (fail closed)");
   else if (b.behindBy > 0) P(`head does not contain the current ${b.ref || "base"} tip ${String(b.tipSha || "").slice(0, 7)} (behind by ${b.behindBy}): merge the base branch into the pull request and re-run the checks`);
   // complete affected-file detection
@@ -98,7 +101,11 @@ function evaluateDetailed(o) {
     const runs = checkRuns.filter(r => r.name === c.name && proven(r));
     // a GitHub Actions run of a required name on THIS head that cannot be proven (unreadable run, completed between the two reads, deleted run, another workflow) is a problem of its own and is never silently ignored:
     // otherwise a failing or pending run could hide behind another proven success of the same name (verification workflows re-run on label events). It may be a read race, so it can clear by waiting.
-    for (const r of checkRuns) if (r.name === c.name && r.headSha === headSha && r.appId === GITHUB_ACTIONS_APP_ID && !proven(r)) P(`${c.name}: a GitHub Actions check run (${r.status}${r.conclusion ? "/" + r.conclusion : ""}) could not be proven to belong to a run of an allowed workflow for this head (fail closed)`, true);
+    for (const r of checkRuns) if (r.name === c.name && r.headSha === headSha && r.appId === GITHUB_ACTIONS_APP_ID && !proven(r)) {
+      // a run that was started by another event (workflow_dispatch, schedule, ...) can never become evidence: terminal at once, with the remedy, instead of a 45-minute wait
+      const foreign = r.runEvent && r.runEvent !== "pull_request" && r.runEvent !== "push";
+      P(foreign ? `${c.name}: a GitHub Actions check run (${r.status}${r.conclusion ? "/" + r.conclusion : ""}) of run ${r.runId || "?"} was started by the event ${r.runEvent} (not pull_request/push) on this head and can never count: push a new commit (a manual dispatch on a pull-request head poisons it)` : `${c.name}: a GitHub Actions check run (${r.status}${r.conclusion ? "/" + r.conclusion : ""}) could not be proven to belong to a run of an allowed workflow for this head (fail closed)`, !foreign);
+    }
     // runs of the workflows of this check on the head: tells "not started yet" (may still start) from "never started" and from "finished without the job"
     const wfOfCheck = wf ? wf.filter(w => c.workflows.includes(String(w.path || "").replace(/@.*$/, ""))) : null;
     const notCompleted = wfOfCheck ? wfOfCheck.some(w => w.status !== "completed") : false;
@@ -177,7 +184,7 @@ function collect({ api, pages, repo, pr, manifest }) {
   const workflowRuns = pages(`repos/${repo}/actions/runs?head_sha=${headSha}&per_page=100`, p => p.workflow_runs)
     .filter(w => w.head_sha === headSha && w.repository && w.repository.full_name === repo).map(w => ({ id: w.id, path: w.path, status: w.status, conclusion: w.conclusion, event: w.event, attempt: w.run_attempt }));
   const data = {
-    repo, headSha, state: prObj.state, changedFiles: prObj.changed_files, files, workflowRuns,
+    repo, headSha, defaultBranch: api(`repos/${repo}`).default_branch, state: prObj.state, changedFiles: prObj.changed_files, files, workflowRuns,
     base: { ref: baseRef, tipSha: tip, behindBy: cmp && Number.isInteger(cmp.behind_by) ? cmp.behind_by : undefined },
     checkRuns: bindRuns(raw.filter(r => wanted.has(r.name)), { repo, api, pages }),
   };
@@ -213,8 +220,10 @@ function runGate({ collectFn, expectSha, manifest, waitSeconds = 0, intervalSeco
   }
 }
 
-/** The checkout this script lives in must be the tip of the base branch or one of its ancestors (so it contains no pull-request code). api(endpoint) -> object. Returns a problem string or null. */
+/** The checkout this script lives in must be the tip of the DEFAULT branch (which must also be the pull request's base) or one of its ancestors (so it contains no pull-request code). api(endpoint) -> object. Returns a problem string or null. */
 function trustedCheckoutProblem({ api, repo, baseRef, checkoutSha, headSha }) {
+  const def = api(`repos/${repo}`).default_branch;
+  if (baseRef !== def) return `the pull request targets ${JSON.stringify(baseRef)}, not the default branch ${JSON.stringify(def)}: the checkout of a non-default branch is not trusted (fail closed)`;
   if (!SHA40.test(String(checkoutSha || ""))) return "the checkout of the verification tool has no readable commit (fail closed)";
   if (checkoutSha === headSha) return "the verification tool runs from the pull-request head, not from the base branch (fail closed)";
   const tip = api(`repos/${repo}/branches/${encodeURIComponent(baseRef)}`).commit.sha;
