@@ -27,4 +27,4 @@ Limits editable in the application and stored per company; a per-attachment scan
 
 ## Tests
 
-See the PR description for the exact counts (unit tests for the clamd protocol against an in-process fake daemon; PostgreSQL tests on the isolated 5433 cluster for quota, scanning policies, concurrency, audit and the usage endpoint).
+`AttachmentQuotaScanTests` (9 PostgreSQL tests: exact quota with removed files, level audit and permission, concurrency, clean and sensitive scanning with chunk framing, infected quarantine, unavailable scanner under both policies, error replies and timeout, scanner off, configuration and signature sanitizing) and `AttachmentQuotaScanApiTests` (2 HTTP tests: authentication, company, permission, 507, 422, 503), against an in-process fake clamd. Registry `.github/workflows/backend.yml`: 2360 to 2371. Run on the isolated 5433 cluster with `scripts/test-pg/run-isolated.sh`: 11 of 11 pass, and the 42 tests whose name contains Attachment pass. Mutations that were killed: removing the in-transaction quota check; treating an unavailable scanner as clean.
