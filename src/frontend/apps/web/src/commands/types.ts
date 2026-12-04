@@ -5,8 +5,8 @@
  * Security stays on the server: the access rule here is the same display gate the route table uses and never replaces a server check.
  */
 
-/** Menus that exist in this slice. File, Tools, Window and Help arrive with their own slices (R5-3a and later). */
-export type CommandMenu = "go" | "view";
+/** Menus that exist so far: Go and View (R5-2a) and File (R5-B2, the import entry only). Tools, Window and Help arrive with their own slices (R5-3a and later). */
+export type CommandMenu = "file" | "go" | "view";
 
 /** View actions that already exist in the shell (View menu): each only toggles or opens an existing surface. */
 export type ViewAction = "calculator" | "info" | "learning" | "status" | "preferences";

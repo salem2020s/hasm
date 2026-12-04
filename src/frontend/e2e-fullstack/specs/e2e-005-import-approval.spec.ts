@@ -36,7 +36,7 @@ async function submitThroughUi(page: Page, who: string, tag: string): Promise<st
   await openEnglish(page);
   await go(page, "#/company/imports");
   await expect(page.getByRole("heading", { name: E("imp.title"), level: 1 })).toBeVisible();
-  await page.getByLabel(new RegExp(`^${E("imp.file")}`)).setInputFiles({ name: `${tag}.csv`, mimeType: "text/csv", buffer: Buffer.from(csv(tag)) });
+  await page.getByLabel(new RegExp(`^${E("imp.file")}`)).and(page.locator("input[type=file]")).setInputFiles({ name: `${tag}.csv`, mimeType: "text/csv", buffer: Buffer.from(csv(tag)) });
   await page.getByRole("button", { name: E("imp.upload"), exact: true }).click();
   await expect(st(page)).toHaveText(E("imp.status.uploaded"));
   await page.getByTestId("imp-stage").click();

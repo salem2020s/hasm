@@ -4,9 +4,9 @@ import type { CommandDefinition } from "./types";
 import { makeCtx, makePorts } from "./testKit";
 
 const catalogs: CommandCatalogs = {
-  ar: { "cmd.menu.go": "انتقال", "view.menu": "عرض", "a.l": "ألف", "b.l": "باء", "c.l": "جيم", "a.alias": "اسم بديل", "dup.l": "ألف",
+  ar: { "cmd.menu.file": "ملف", "cmd.menu.go": "انتقال", "view.menu": "عرض", "a.l": "ألف", "b.l": "باء", "c.l": "جيم", "a.alias": "اسم بديل", "dup.l": "ألف",
     "cmd.reason.not_authorized": "x", "cmd.reason.unknown": "x", "cmd.reason.unavailable": "x", "cmd.reason.context_changed": "x", "cmd.reason.locked": "x", "cmd.reason.guard_pending": "x" },
-  en: { "cmd.menu.go": "Go", "view.menu": "View", "a.l": "Alpha", "b.l": "Beta", "c.l": "Gamma", "a.alias": "First", "dup.l": "alpha ",
+  en: { "cmd.menu.file": "File", "cmd.menu.go": "Go", "view.menu": "View", "a.l": "Alpha", "b.l": "Beta", "c.l": "Gamma", "a.alias": "First", "dup.l": "alpha ",
     "cmd.reason.not_authorized": "x", "cmd.reason.unknown": "x", "cmd.reason.unavailable": "x", "cmd.reason.context_changed": "x", "cmd.reason.locked": "x", "cmd.reason.guard_pending": "x" },
 };
 const nav = (over: Partial<CommandDefinition> = {}): CommandDefinition => ({ id: "go.alpha", menu: "go", order: 1, labelKey: "a.l", access: {}, effect: { type: "navigate", path: "/alpha" }, ...over });
