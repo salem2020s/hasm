@@ -30,3 +30,14 @@
 * **Verdict:** request changes
 
 Required before merge: fix F1 and re-measure; fix or justify F2 and F3 (Mediums are fixed per the Per-task rule); F4 to F7 fixed or recorded. A re-review of the full diff at the new head is required.
+
+## Author response (to the review of 1612dbdc)
+
+* **F1 (High) fixed.** The header bar class is now `app-menu-bar` (component, CSS, test id, `shellHeight` selector). The three existing sidebar rules keep `.menu-bar`. Guards: `appMenuBarCss.test.ts` (different classes; no `.menu-bar` rule sets `align-items`; `.app-menu-bar` rules never use the sidebar class) and an e2e geometry check in `go-menu.spec.ts` (every top-level sidebar entry as wide as its list, `align-items` not `center`). Mutation: restoring `className="menu-bar"` fails the CSS test; screenshots of the sidebar at 1366x768, 960x600 (AR, EN) and the 390 px drawer show full-width entries again.
+* **F2 fixed.** Order is View, Go, Help (package order for the categories that exist); D-398 explains where File, Tools and Window will go. Tests and e2e keyboard checks updated (View to Go, wrap).
+* **F3 fixed and recorded.** Tighter bar padding now applies at every width. Measured at 390x844: main AR 198, EN 144; now AR 146, EN 144 (no worse than main). D-398 says "no row at 960 px and wider"; the CSS comment matches.
+* **F4 fixed.** The dirty-draft test records `hashchange` events between choosing a Go entry and Stay and expects none; with `location.hash = r` in `App.tsx` two tests fail (mutation checked).
+* **F5 fixed.** The sidebar assertion now expands Accounting and checks the journal and GL report entries (a mutation that grants the permission makes it fail, so it is not vacuous).
+* **F6 recorded** in D-398 as a follow-up (bottom-fit untested; jsdom has no layout).
+* **F7 fixed.** AR `go.unavailable` uses "الصفحة"; the tracker `Depends` cell reads "R5-1a. STATUS: ..." (7 columns); the key is renamed `view.menu_bar`.
+* `origin/main` merged (clean). Re-run: ui 363 pass; web 138 files / 2325 tests pass; typecheck (+e2e), build, check-qa, check-docs OK; smoke suite 257 pass; `qa:screens` 280 pass (SHELL-HEIGHT 69 px at all sizes, AR and EN). Not run: Tauri build, e2e-fullstack, Windows WebView, NVDA, phones.

@@ -90,13 +90,13 @@ describe("GoMenu component", () => {
 describe.each([["ar", A], ["en", E]] as const)("menu bar in the application (%s)", (locale, L) => {
   const toLocale = async () => { if (locale === "en") await userEvent.click(within(header()).getByRole("button", { name: "English" })); };
 
-  it("hosts Go and View (and Help where the page has a walkthrough) in one labelled group inside the header row, Go first", async () => {
+  it("hosts View, Go (and Help where the page has a walkthrough) in one labelled group inside the header row, View first, then Go", async () => {
     renderApp(signedIn({}, PERMS));
     await screen.findByTestId("company-name");
     await toLocale();
-    const bar = within(header()).getByRole("toolbar", { name: L("go.bar") });
+    const bar = within(header()).getByRole("toolbar", { name: L("view.menu_bar") });
     const buttons = Array.from(bar.querySelectorAll("button[aria-haspopup='menu']")).map((b) => b.getAttribute("data-testid"));
-    expect(buttons.slice(0, 2)).toEqual(["go-menu-button", "view-menu-button"]);
+    expect(buttons.slice(0, 2)).toEqual(["view-menu-button", "go-menu-button"]);
     expect(within(bar).getByTestId("go-menu-button")).toHaveAccessibleName(L("go.menu"));
     expect(document.dir || document.documentElement.dir).toBe(locale === "ar" ? "rtl" : "ltr");
   });
@@ -122,7 +122,10 @@ describe.each([["ar", A], ["en", E]] as const)("menu bar in the application (%s)
     await userEvent.click(screen.getByTestId("go-menu-button"));
     const labels = within(screen.getByTestId("go-menu")).getAllByRole("menuitem").map((e) => e.textContent);
     expect(labels).toEqual([L("nav.home"), L("nav.accounts"), L("nav.inventory_items")]);
-    expect(screen.queryByTestId("sidebar") && within(screen.getByTestId("sidebar")).queryByText(L("nav.journal"))).toBeNull();
+    // The sidebar agrees: expand Accounting (it holds the journal when permitted) and check its children.
+    await userEvent.click(within(screen.getByTestId("sidebar")).getByRole("menuitem", { name: new RegExp(L("nav.accounting")) }));
+    expect(within(screen.getByTestId("sidebar")).queryByRole("menuitem", { name: L("nav.journal") })).toBeNull();
+    expect(within(screen.getByTestId("sidebar")).queryByRole("menuitem", { name: L("nav.gl_reports") })).toBeNull();
   });
 
   it("an unsaved draft is guarded: Go to another page asks first, Stay keeps the draft and the page, Discard goes", async () => {
@@ -135,10 +138,16 @@ describe.each([["ar", A], ["en", E]] as const)("menu bar in the application (%s)
     await userEvent.type(city, "X");
     await toLocale();
     await userEvent.click(screen.getByTestId("go-menu-button"));
+    const hashChanges: string[] = [];
+    const record = () => hashChanges.push(window.location.hash);
+    window.addEventListener("hashchange", record);
     await userEvent.click(screen.getByTestId("go-company-accounts"));
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).not.toContain("RiyadhX");
     await userEvent.click(within(dialog).getByRole("button", { name: L("unsaved.stay") }));
+    await new Promise((r) => setTimeout(r, 50));      // let any (wrong) raw hash assignment fire its event
+    window.removeEventListener("hashchange", record);
+    expect(hashChanges, "choosing a Go entry with a dirty draft must not touch the address before the decision").toEqual([]);
     expect(window.location.hash).toBe("#/company/details");
     expect(screen.getByDisplayValue("RiyadhX")).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("go-menu-button"));
@@ -153,19 +162,21 @@ describe.each([["ar", A], ["en", E]] as const)("menu bar in the application (%s)
     await toLocale();
     await userEvent.click(within(header()).getByRole("button", { name: L("nav.change_company") }));
     await waitFor(() => expect(screen.queryByTestId("go-menu-button")).toBeNull());
-    expect(screen.queryByTestId("menu-bar")).toBeNull();
+    expect(screen.queryByTestId("app-menu-bar")).toBeNull();
     expect(screen.queryByTestId("company-name")).toBeNull();
   });
 
-  it("keyboard: ArrowRight/ArrowLeft (mirrored in RTL) move from Go to View; ArrowDown opens, Escape returns focus to Go", async () => {
+  it("keyboard: ArrowRight/ArrowLeft (mirrored in RTL) move from View to Go; ArrowDown opens, Escape returns focus to Go", async () => {
     renderApp(signedIn({}, PERMS));
     await screen.findByTestId("company-name");
     await toLocale();
     const go = screen.getByTestId("go-menu-button");
-    go.focus();
+    screen.getByTestId("view-menu-button").focus();
     await userEvent.keyboard(locale === "ar" ? "{ArrowLeft}" : "{ArrowRight}");
-    expect(screen.getByTestId("view-menu-button")).toHaveFocus();
+    expect(go).toHaveFocus();
     await userEvent.keyboard(locale === "ar" ? "{ArrowRight}" : "{ArrowLeft}");
+    expect(screen.getByTestId("view-menu-button")).toHaveFocus();
+    await userEvent.keyboard(locale === "ar" ? "{ArrowLeft}" : "{ArrowRight}");
     expect(go).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(screen.getByTestId("go-home")).toHaveFocus());

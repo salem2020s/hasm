@@ -22,5 +22,5 @@ export function MenuBar({ label, children }: { label: string; children: ReactNod
     else if (e.key === "Home") go(0);
     else if (e.key === "End") go(buttons.length - 1);
   };
-  return <div ref={root} className="menu-bar" role="toolbar" aria-label={label} data-testid="menu-bar" onKeyDown={onKeyDown}>{children}</div>;
+  return <div ref={root} className="app-menu-bar" role="toolbar" aria-label={label} data-testid="app-menu-bar" onKeyDown={onKeyDown}>{children}</div>;
 }

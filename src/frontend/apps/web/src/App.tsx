@@ -271,10 +271,10 @@ function Shell() {
           {auth.companyName && <span className="company-name" data-testid="company-name"><bdi>{auth.companyName}</bdi></span>}
           <button type="button" className="ghost" onClick={() => guard(() => void auth.changeCompany())}>{t("nav.change_company")}</button>
           <FavoritesControl route={route} pages={pages} onOpen={navigate} />
-          {/* Application menu bar (R5-1b): Go (five read-only destinations), View and Help, the existing menus hosted in one group; no command changes. */}
-          <MenuBar label={t("go.bar")}>
-            <GoMenu route={route} pages={pages} onOpen={navigate} onUnavailable={setGoRefused} />
+          {/* Application menu bar (R5-1b): View, Go (five read-only destinations) and Help, the existing menus hosted in one group; no command changes. */}
+          <MenuBar label={t("view.menu_bar")}>
             <AppViewMenu />
+            <GoMenu route={route} pages={pages} onOpen={navigate} onUnavailable={setGoRefused} />
             <HelpMenu />
           </MenuBar>
           <LanguageSwitcher />

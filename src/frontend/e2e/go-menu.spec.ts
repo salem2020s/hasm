@@ -29,12 +29,27 @@ for (const lang of ["ar", "en"] as const) {
       await expect(page.getByTestId("go-accounting-journal")).toHaveAttribute("aria-current", "page");
     });
 
-    test("keyboard: the arrow in the reading direction moves from Go to View; ArrowDown opens Go; Escape returns focus", async ({ page }) => {
+    test("sidebar geometry is untouched by the header bar: every top-level entry is as wide as its list and not centred (review F1 of PR 466)", async ({ page }) => {
       await enter(page, lang);
-      await page.getByTestId("go-menu-button").focus();
+      const g = await page.locator(".cascading-menu-vertical > ul.menu-bar").evaluate((ul) => {
+        const l = ul.getBoundingClientRect();
+        const cs = getComputedStyle(ul);
+        return { alignItems: cs.alignItems, widths: Array.from(ul.children).map((c) => Math.round(c.getBoundingClientRect().width)), list: Math.round(l.width), headerBarClass: document.querySelector("[data-testid=app-menu-bar]")!.className };
+      });
+      expect(g.headerBarClass).toBe("app-menu-bar");
+      expect(g.alignItems).not.toBe("center");
+      expect(g.widths.length).toBeGreaterThan(3);
+      for (const w of g.widths) expect(w).toBe(g.list);
+    });
+
+    test("keyboard: the arrow in the reading direction moves from View to Go; ArrowDown opens Go; Escape returns focus", async ({ page }) => {
+      await enter(page, lang);
+      await page.getByTestId("view-menu-button").focus();
       await page.keyboard.press(lang === "ar" ? "ArrowLeft" : "ArrowRight");
-      await expect(page.getByTestId("view-menu-button")).toBeFocused();
+      await expect(page.getByTestId("go-menu-button")).toBeFocused();
       await page.keyboard.press(lang === "ar" ? "ArrowRight" : "ArrowLeft");
+      await expect(page.getByTestId("view-menu-button")).toBeFocused();
+      await page.keyboard.press(lang === "ar" ? "ArrowLeft" : "ArrowRight");
       await expect(page.getByTestId("go-menu-button")).toBeFocused();
       await page.keyboard.press("ArrowDown");
       await expect(page.getByTestId("go-home")).toBeFocused();

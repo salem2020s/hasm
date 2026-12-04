@@ -43,7 +43,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await expect(page.locator("#content")).toBeVisible();
       const closed = await height();
       // R5-1a/R5-1b: the header tools (company, Change company, Favorites, menu bar Go + View + Help, language, user group) stay on ONE row at every size, closed and combined.
-      const rows = () => page.locator(".header-tools").evaluate((el) => new Set(Array.from(el.querySelectorAll(":scope > *:not(.menu-bar), .menu-bar > *")).map((c) => { const r = c.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 8); })).size);
+      const rows = () => page.locator(".header-tools").evaluate((el) => new Set(Array.from(el.querySelectorAll(":scope > *:not(.app-menu-bar), .app-menu-bar > *")).map((c) => { const r = c.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 8); })).size);
       expect(await rows(), "header tools on one row (closed)").toBe(1);
       await shot("shell-height", "closed");
       // R5-1b: the menu bar (Go, View, Help) sits inside that row; the Go menu offers the five read-only destinations. Evidence capture with the Go menu open.
