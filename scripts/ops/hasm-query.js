@@ -33,7 +33,8 @@ function parseArgs(argv) {
 function makeCtx(opt) {
   const root = path.resolve(opt.root || process.env.HASM_QUERY_ROOT || REPO);
   const roadmap = path.resolve(opt.roadmap || path.join(REPO, "tools", "roadmap"));
-  { const r = path.relative(REPO, roadmap); if (r.startsWith("..") || path.isAbsolute(r)) fail("--roadmap must be a directory inside the repository (its JavaScript is loaded with require)"); }
+  const inRepo = (p) => { let r; try { r = path.relative(fs.realpathSync(REPO), fs.realpathSync(p)); } catch (e) { fail(`cannot resolve ${p}: ${e.code || e.message}`); } return !(r.startsWith("..") || path.isAbsolute(r)); };
+  if (!inRepo(roadmap)) fail("--roadmap must be a directory inside the repository after resolving symlinks (its JavaScript is loaded with require)");
   const used = [];
   const rel = (p) => path.relative(REPO, p).startsWith("..") ? p : path.relative(REPO, p).split(path.sep).join("/");
   function read(abs) {
@@ -45,6 +46,7 @@ function makeCtx(opt) {
   const doc = (name) => read(path.join(root, "docs", name));
   function roadmapData(name) {
     const abs = path.join(roadmap, name + ".js");
+    if (!inRepo(abs)) fail(`roadmap data file ${rel(abs)} resolves outside the repository`);
     read(abs); // records sha/bytes
     try { delete require.cache[require.resolve(abs)]; return require(abs); }
     catch (e) { fail(`cannot load roadmap data ${rel(abs)}: ${e.message}`); }
@@ -110,11 +112,11 @@ function parseDecisions(ctx) {
 // marker (excerpt returned); open = does not start with a closing word.
 const CLOSED_RE = /^(DECIDED|RESOLVED|ANSWERED|APPROVED|AUTHORIZED|CLOSED|RECONCILED|RECORDED|INFORMATION|DEPENDENCY|DONE|UNBLOCKED|OWNER INVARIANT|OWNER INSTRUCTION|Owner approves)\b/;
 const HISTORY_RE = /HISTORY\s*\(|Earlier text kept for the record/;
-const MARKER_RE = /\bOPEN\b|\bBLOCKED\b/;
+const MARKER_RE = /\bOPEN\b|\bBLOCKED\b|\bopen owner (?:item|question|decision)s?\b/i;
 function currentText(t) { const m = HISTORY_RE.exec(t); return m ? t.slice(0, m.index) : t; }
 function excerpt(t) {
   const wins = [];
-  for (const m of t.matchAll(/\bOPEN\b|\bBLOCKED\b/g)) {
+  for (const m of t.matchAll(new RegExp(MARKER_RE.source, "gi"))) {
     const lo = Math.max(0, m.index - 90), hi = Math.min(t.length, m.index + 90);
     if (wins.length && lo <= wins[wins.length - 1][1]) wins[wins.length - 1][1] = hi; else wins.push([lo, hi]);
     if (wins.length >= 6) break;
@@ -128,6 +130,8 @@ function expandIds(key) {
   const out = new Set();
   let prefix = "";
   toks.forEach((t, idx) => {
+    const dash = /^([A-Za-z]+)(\d+)-(?:\1)?(\d+)$/.exec(t);
+    if (dash) { const lo = +dash[2], hi = +dash[3]; if (hi >= lo && hi - lo < 100) for (let n = lo; n <= hi; n++) out.add(dash[1] + n); }
     const r = /^(.*?)(\d+)\.\.(?:.*?)(\d+)$/.exec(t);
     if (r) { const lo = +r[2], hi = +r[3]; if (hi >= lo && hi - lo < 100) for (let n = lo; n <= hi; n++) out.add(r[1] + n); prefix = r[1].replace(/[A-Za-z]*$/, ""); return; }
     if (idx === 0) { out.add(t); prefix = t.replace(/[A-Za-z]*\d+$/, ""); return; }
@@ -156,7 +160,7 @@ function parseOwner(ctx) {
     if (seen.has(key)) fail(`${where}: duplicate owner register id '${clip(key, 60)}' (first at line ${seen.get(key)})`);
     seen.set(key, j + 1);
     const startsClosed = /\b(ANSWERED|DECIDED|RESOLVED)\b/.test(key) || CLOSED_RE.test(c[1]);
-    const cur = currentText(c[1]);
+    const cur = currentText(c[1]) + (c[2] ? " ¶ " + currentText(c[2]) : ""); // whole row (Decision and Effect cells), HISTORY tails excluded
     const marked = MARKER_RE.test(cur);
     const tier = !startsClosed ? "open" : marked ? "needs_review" : "closed";
     rows.push({ key, token, ids: expandIds(key), decision: c[1], effect: c[2] === undefined ? null : c[2], line: j + 1, tier, marker_excerpt: tier === "needs_review" ? excerpt(cur) : null });

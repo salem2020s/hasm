@@ -52,6 +52,9 @@ const STATUS = `# Status
 | HX | DECIDED by the owner. HISTORY (superseded): OPEN with the owner | x |
 | 9.1-Q1..Q3, Q7 | DECIDED range | x |
 | CS | DECIDED with \`a|b\` pipes in a code span | x |
+| EF | DECIDED by the owner | Open owner items remain until O-4 |
+| LC | DECIDED by the owner; an open owner item O-9 remains | x |
+| X1-X8 | DECIDED range | x |
 | DUP | DECIDED one | x |
 | DUP2 | DECIDED two | y |
 
@@ -137,7 +140,7 @@ test("owner-open: tiers open / needs_review / closed; HISTORY tails ignored; exa
   const r = run(["owner-open"], root);
   assert.equal(r.code, 0);
   assert.deepEqual(r.json.open.map((x) => x.id), ["OD-2"]);
-  assert.deepEqual(r.json.needs_review.map((x) => x.id).sort(), ["OD-3", "RV"]);
+  assert.deepEqual(r.json.needs_review.map((x) => x.id).sort(), ["EF", "LC", "OD-3", "RV"]); // Effect cell and lower-case 'open owner item' count
   assert.match(r.json.needs_review.find((x) => x.id === "RV").excerpt, /still OPEN/);
   assert.equal(r.json.counts.open + r.json.counts.needs_review + r.json.counts.closed, r.json.register_rows);
   assert.equal(run(["owner", "HX"], root).json.items[0].tier, "closed");
@@ -153,6 +156,8 @@ test("owner: exact id, 2-cell rows, ranges and lists resolve, ambiguity exits 2 
   assert.equal(run(["owner", "ZV", "--all"], root).json.items.length, 2);
   for (const q of ["9.1-Q2", "9.1-Q7", "9.1-Q3,"]) assert.equal(run(["owner", q], root).json.items[0].key, "9.1-Q1..Q3, Q7", q);
   assert.equal(run(["owner", "9.1-Q4"], root).code, 1);
+  assert.equal(run(["owner", "X3"], root).json.items[0].key, "X1-X8"); // dash range
+  assert.equal(run(["owner", "X9"], root).code, 1);
   assert.equal(run(["owner", "CS"], root).json.items[0].tier, "closed"); // pipes inside a code span stay in the cell
 });
 
@@ -247,7 +252,6 @@ test("option and unexpected errors exit 2, never 1; --roadmap outside the repo i
   assert.equal(run(["decisions", "--topic"]).code, 2);
   assert.equal(run(["decisions", "--topic", "x", "--limit", "abc"]).code, 2);
   assert.equal(run(["decision", "D-1", "--bogus"]).code, 2);
-  assert.equal(run(["phase", "3.13", "--roadmap", os.tmpdir()]).code, 2);
   const dir = fs.mkdtempSync(path.join(REPO, "scripts", "ops", "tests", ".hq-roadmap-"));
   try {
     fs.writeFileSync(path.join(dir, "phases.js"), "module.exports=[{id:'A',title:'a'}];");
@@ -255,6 +259,25 @@ test("option and unexpected errors exit 2, never 1; --roadmap outside the repo i
     assert.equal(r.code, 2);
     assert.match(r.err, /unexpected error/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("--roadmap must resolve inside the repository (valid outside data, symlinked dir and symlinked file are refused)", () => {
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "hq-out-"));
+  const inside = fs.mkdtempSync(path.join(REPO, "scripts", "ops", "tests", ".hq-roadmap-"));
+  try {
+    const valid = `module.exports=[{id:"A",title:"a",pre:[],risk:"L",mig:"none",notes:"",state:"MERGED"}];`;
+    fs.writeFileSync(path.join(outside, "phases.js"), valid);
+    assert.equal(run(["phase", "A", "--roadmap", outside]).code, 2); // would succeed if the check were removed
+    fs.symlinkSync(outside, path.join(inside, "linkdir"));
+    assert.equal(run(["phase", "A", "--roadmap", path.join(inside, "linkdir")]).code, 2);
+    fs.symlinkSync(path.join(outside, "phases.js"), path.join(inside, "phases.js"));
+    const r = run(["phase", "A", "--roadmap", inside]);
+    assert.equal(r.code, 2);
+    assert.match(r.err, /outside the repository/);
+    fs.rmSync(path.join(inside, "phases.js"));
+    fs.writeFileSync(path.join(inside, "phases.js"), valid);
+    assert.equal(run(["phase", "A", "--roadmap", inside]).code, 0); // same data inside the repository is accepted
+  } finally { fs.rmSync(outside, { recursive: true, force: true }); fs.rmSync(inside, { recursive: true, force: true }); }
 });
 
 test("requirements: keyword search with a staleness warning; status legend matches generate.js", () => {
@@ -280,15 +303,21 @@ test("real docs: D-001, D-043, D-336 resolve; a lookup is fast", () => {
   assert.ok(Date.now() - t < 2000, "one lookup (process start included) should finish well under 2 s");
 });
 
-test("real docs: register is well-formed, tiers add up, rows with a current OPEN item are never 'closed'", () => {
+test("real docs: register is well-formed, tiers add up, no row with a current OPEN/BLOCKED marker is closed", () => {
   const o = run(["owner-open"]);
   assert.equal(o.code, 0);
   assert.equal(o.json.counts.open + o.json.counts.needs_review + o.json.counts.closed, o.json.register_rows);
   assert.ok(o.json.register_rows >= 90);
-  for (const id of ["OWNER-2026-12-02-DESIGN-R3", "3.8D-Q4"]) {
-    const r = run(["owner", id]);
-    assert.equal(r.code, 0, id);
-    assert.notEqual(r.json.items[0].tier, "closed", id + " still has an OPEN item in its current text");
-  }
-  assert.equal(run(["owner", "3.13-Q3"]).code, 0);
+  // independent re-check straight from the document: any row whose current text (HISTORY tails cut) has a marker must not be closed
+  const lines = fs.readFileSync(path.join(REPO, "docs", "INTEGRATION-STATUS.md"), "utf8").split(/\r?\n/);
+  const h = lines.findIndex((l) => /^##\s+Owner-decision register/.test(l));
+  const rows = [];
+  for (let i = h + 4; i < lines.length && lines[i].startsWith("|"); i++) rows.push(lines[i]);
+  assert.equal(rows.length, o.json.register_rows);
+  const flagged = new Set([...o.json.open, ...o.json.needs_review].map((x) => x.line));
+  rows.forEach((row, k) => {
+    const cur = row.split(/HISTORY\s*\(|Earlier text kept for the record/)[0];
+    if (/\bOPEN\b|\bBLOCKED\b|\bopen owner (item|question|decision)/i.test(cur)) assert.ok(flagged.has(h + 4 + k + 1), `register line ${h + 5 + k} has a marker but is reported closed`);
+  });
+  assert.equal(run(["owner", "3.13-Q3"]).code, 0); // range members resolve
 });
