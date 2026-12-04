@@ -88,7 +88,7 @@ Expansion factors convert each unit to code PRs:
 | 4 Release Candidate | 60 d (2027-02-02) | 105 d (2027-03-19) | 229 d (2027-07-21) |
 | 5 Official HASM 1.0 | 67 d (2027-02-09) | 119 d (2027-04-02) | 259 d (2027-08-20) |
 
-Of the expected 119 days to 1.0, 55 rest on measured or counted inputs (alpha), and 64 are judgement allowances (beta, RC and 1.0 additions).
+Of the expected 119 days to 1.0, 55 (alpha) combine measured throughput with judged inputs (the 6.0 expected rate, and 95 unplanned items estimated by analogy with a judged 2.6 expansion factor), and 64 are judgement allowances (beta, RC and 1.0 additions); none of the milestone dates is a purely measured figure.
 
 ## 6. Assumptions
 
