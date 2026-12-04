@@ -32,3 +32,12 @@
 * **NOT VERIFIED:** hosted CI on any head of this PR (none exists, conflict); behaviour after merging `main` (not yet done); a previous-build binary built separately (the drill uses the build's 0001-0052 script list, as the 0052 precedent); restore of a pre-0053 backup with the previous build; the future writers (5b, 6d) and the 3.5a journal-path code rule; deadlock freedom of direct-SQL writers that reconcile several delivery lines in different orders without the approval's pre-locks (fails as a deadlock error, safe).
 * **Required next steps:** fix M-1, merge `main` and resolve the D-id; then a delta review of the fix and the exact-head gates.
 * **Verdict:** request changes
+
+## Author response
+
+* **M-1 fixed:** the outcome 2 branch of the commit-time check (`f_074a98af`) now refuses when `netsum <> 0 OR recorded <> 0`, where `recorded` is the amount of the record's presentation (gross under gross presentation). A fully discounted gross-presentation line (gross 5, discount 5, net 0) recorded as outcome 2 without a journal is refused (direct-SQL test in `Every_structural_violation_of_a_header...`, plus the accepted genuine zero under gross presentation, gross 0). Mutation check: reverting to `netsum <> 0` fails `RevenueRecognitionRecordGuardTests`. Generator template changed, `--write` then `--check` run; no test method added, so the registry count is unchanged (2360).
+* **D-id:** `main` was merged into the branch (conflict in `docs/DECISIONS.md` resolved keeping both sides) and the decision renumbered D-389 to D-394 (D-389..D-393 are taken on `main`/open branches) in the SQL header (via the generator), the generator, the dictionary comment, the derivation test, the `backend.yml` comment, the DECISIONS row and the three ledger rows.
+* **L-1:** recorded in D-394 (e2): the material-field clauses of the cancellation function are defence in depth, only its status clauses decide.
+* **L-2:** recorded, not tightened: a CHECK forbidding outcome 1 for a direct-mode kind 1 record would pre-empt the owner-reserved OQ-9 permanently; a role 2 document in direct mode cannot exist (CHECK of 0045), so only the direct-mode invoice case remains; slice 5b writes none.
+* **L-3, L-4:** recorded in D-394 (e2) as constraints on 6d and S4b.
+* Re-run on the isolated 5433 cluster only: results are in the PR description and comment.
