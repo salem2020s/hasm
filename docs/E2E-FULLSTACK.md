@@ -1,6 +1,6 @@
 # Full-stack E2E (Browser -> React -> HTTPS API -> ASP.NET Core -> PostgreSQL)
 
-Status: PR A (harness and E2E-001..004) and PR C (E2E-005 and E2E-006, extending the harness incrementally) of the owner-authorized Workstream A. This is a SEPARATE test category from the fast mocked Playwright suite (`src/frontend/e2e`, `playwright.config.ts`, the `e2e-smoke` job), which is unchanged. Nothing here is a requirement of the SRS or a merge gate: the CI job is not listed in `.github/required-checks.json`.
+Status: PR A (harness and E2E-001..004) and PR C (E2E-005 and E2E-006, extending the harness incrementally) of the owner-authorized Workstream A. This is a SEPARATE test category from the fast mocked Playwright suite (`src/frontend/e2e`, `playwright.config.ts`, the `e2e-smoke` job), which is unchanged. Nothing here is a requirement of the SRS. Since 2026-12-04 (OWNER-2026-12-04-CI-GATE-HARDENING, D-409) the CI job IS a required merge check: it is listed in `.github/required-checks.json` for the paths of its filter and the `merge-gate` waits for it; it also runs on every push to `main`. In self-hosted runner mode the job is skipped (it has no twin), which the gate refuses: switching the mode needs an owner decision on this check (docs/CI-GATE-HARDENING.md section 9).
 
 ## What makes it "real"
 - The browser loads the production bundle (`vite build`, API address baked in) from an HTTPS static server and talks to the real `Hasm.Api` (Kestrel, HTTPS) with the real session cookie (`__Host-hasm_session`, Secure, SameSite=Strict). The specs never call `page.route`; there is no mock.
@@ -43,4 +43,4 @@ Why E2E-005 uses the chart-of-accounts import and not the commercial documents o
 - The PostgreSQL runtime role created by the harness lives in the disposable cluster and disappears with it (CI container, local cluster).
 - One worker: the database is shared and a TOTP step can be used once, so the scenarios wait up to 30 s per sign-in with the second factor.
 - E2E-003 does not yet cover one user who belongs to two companies (the company-selection list in the UI): it needs a second membership in the seed, planned for the next scenarios.
-- The workflow runs about 3 minutes on every pull request touching `src/frontend`, `src/backend`, `scripts/e2e-fullstack` or the workflow itself; it is not a required check. The e2e TypeScript is type-checked by `npm run typecheck` (`tsconfig.e2e.json`).
+- The workflow runs about 3 minutes on every pull request touching `src/frontend`, `src/backend`, `scripts/e2e-fullstack` or the workflow itself; it is a required check (see the status paragraph at the top). The e2e TypeScript is type-checked by `npm run typecheck` (`tsconfig.e2e.json`).
