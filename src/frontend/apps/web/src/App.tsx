@@ -1,7 +1,7 @@
 import { createApiClient, type ApiClient, type SessionGate } from "@hasm/api-client";
 import { AccountingIcon, ActionMenu, AppShell, CascadingMenu, MenuBar, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, isPreferenceSync, useI18n, usePreferenceStore, type MenuItem } from "@hasm/ui";
 import "@hasm/ui/src/tokens.css";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // Official branding assets, used unmodified (see assets/branding/BRANDING.md).
 import markUrl from "../../../../../assets/branding/hasm-mark.png";
 import { AuthProvider, createSessionBridge, useAuth, type SessionBridge } from "./auth";
@@ -156,7 +156,7 @@ function Brand() {
 /** The shared command registry of the shell: the read-only pilot commands (R5-2a) and the File menu (R5-B2). Built once; validation of ids, labels and catalogs happens here at load. */
 const APP_COMMANDS = createCommandRegistry([...PILOT_COMMANDS, ...FILE_COMMANDS], catalog);
 
-function Shell() {
+function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
   const { t, locale } = useI18n();
   const auth = useAuth();
   const route = useRoute();
@@ -285,7 +285,7 @@ function Shell() {
           <FavoritesControl route={route} pages={pages} onOpen={navigate} />
           {/* Application menu bar (R5-1b): View, Go (five read-only destinations) and Help, the existing menus hosted in one group; no command changes. */}
           <MenuBar label={t("view.menu_bar")}>
-            <FileMenu registry={APP_COMMANDS} readContext={() => commandContextFromAuth(latest.current.auth, { route: latest.current.route })} ports={filePorts}
+            <FileMenu registry={APP_COMMANDS} readContext={() => commandContextFromAuth(readAuth(), { route: latest.current.route })} ports={filePorts}
               onResult={(r: CommandResult) => setCommandRefused(r.kind === "executed" ? null : "messageKey" in r ? r.messageKey : null)} />
             <AppViewMenu />
             <GoMenu route={route} pages={pages} onOpen={navigate} onUnavailable={setGoRefused} />
@@ -354,6 +354,11 @@ function AuthLayout({ children, language = true }: { children: ReactNode; langua
 function Gate({ settledFor }: { settledFor: string | null }) {
   const { t } = useI18n();
   const auth = useAuth();
+  // The live session for command re-checks (R5-2b, PR 469 F3): this ref lives in the Gate, which outlives the epoch-keyed Shell, so a deferred command decision can never read the
+  // last snapshot of a Shell instance that has been replaced.
+  const liveAuth = useRef(auth);
+  liveAuth.current = auth;
+  const readAuth = useCallback(() => liveAuth.current, []);
   const prefs = usePreferenceStore();
   // The signed-in shell is shown once the user's preferences (language, layout) are applied, so nothing changes under the user's hands right after sign-in. Bounded (PreferenceSync).
   const waitingForPreferences = isPreferenceSync(prefs) && auth.phase === "ready" && !auth.locked && !!auth.user && settledFor !== auth.user.id;
@@ -375,7 +380,7 @@ function Gate({ settledFor }: { settledFor: string | null }) {
   // accessibility tree). The sign-in-again dialog is then the only content. `shellEpoch` makes a later shell a NEW instance, never this one.
   return (
     <>
-      <div className="shell-root" data-testid="shell-root" hidden={auth.locked} inert={auth.locked} aria-hidden={auth.locked || undefined}><Shell key={auth.shellEpoch} /></div>
+      <div className="shell-root" data-testid="shell-root" hidden={auth.locked} inert={auth.locked} aria-hidden={auth.locked || undefined}><Shell key={auth.shellEpoch} readAuth={readAuth} /></div>
       {auth.locked && <ReauthDialog frame={(children) => <AuthLayout>{children}</AuthLayout>} />}
     </>
   );

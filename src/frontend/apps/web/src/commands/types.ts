@@ -107,7 +107,7 @@ export interface CommandPorts {
 }
 
 interface ExecuteOptionsBase {
-  /** The company and shell instance the command was presented under; a different current company or epoch refuses as stale. */
+  /** The company and shell instance the command was presented under; a different current company or epoch refuses as stale. Defaults to the company and epoch of the invoking context. */
   readonly presentedFor?: { readonly companyId: string | null; readonly epoch: number };
 }
 /**
