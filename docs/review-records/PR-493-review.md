@@ -1,7 +1,7 @@
 # Independent review record
 
 * **Pull request:** #493 (`fix/ci-guard-base-copy` to `main`): corrective for the post-merge `ci-guard` MODULE_NOT_FOUND defect of PR 480
-* **Head SHA reviewed (full 40 characters):** 87318439809fded1114dae55392e8f0a3e961fe7
+* **Head SHA reviewed (full 40 characters):** 656278c43288dfe47e26388d2697f19d6361c88f (delta confirmation at the end; the initial review was of 87318439809fded1114dae55392e8f0a3e961fe7)
 * **Reviewer context:** separate subagent (Claude Opus 5.5, Anthropic model family), not the author of PR 493. It IS the reviewer that approved PR 480, so this record also states that reviewer's own miss (section "Why it was not seen"). Prompt from the coordinator, summarized: urgent review of PR 493; reproduce the defect from merged `main` by running exactly what the workflow step does; explain why the PR 480 review and CI missed it and which habit would have caught it; audit every place a `tools/verify` file is copied or run from another location; review both workflow fixes (quoting, exit codes, BASE_REF injection, ci-guard cwd/root assumptions), the new test and D-414; confirm the fix PR is judged correctly and that merging it creates no deadlock with the live ruleset; full suite and mutation check of the new test.
 * **Scope read:** `git diff origin/main...87318439` in full (`verification.yml`, `verification-selfhosted.yml`, `docs/DECISIONS.md` D-414, new `tools/verify/tests/ci-guard-base-copy.test.js`); head contains `main` ba512f89 (merge of PR 480). Also read: `ci-guard.js` entry point and requires, every `run:` line of every workflow that runs a `tools/verify` file, the live ruleset, the PR's check runs and the logs of job 145114710106 (validation PR 490) and of this PR's `ci-guard` and `merge-gate` jobs.
 
@@ -35,13 +35,31 @@ Only `ci-guard.js` (the BASE copy in the two verification workflows) is run outs
 
 ## Findings
 
-* **Findings:** Critical 0, High 0, Medium 1, Low 4.
+* Initial findings: Critical 0, High 0, Medium 1, Low 4.
 * **M-1 (Medium): the regression test does not pin the fix.** `ci-guard-base-copy.test.js` checks only that some `git archive ... tools/verify` text exists and that `git show ... ci-guard.js >` is absent. It does not detect (mutations survived): archiving only `tools/verify/ci-guard.js` (the same defect again), running the HEAD copy `node tools/verify/ci-guard.js` instead of the extracted base copy (the head would then judge itself, a silent weakening of the protected-file rule), or dropping the Windows archive exit check. Fix: assert the exact lines in both files (`git archive "${BASE_REF}" tools/verify | tar -x -C "$RUNNER_TEMP/base-verify"` followed by `node "$RUNNER_TEMP/base-verify/tools/verify/ci-guard.js" --base "${BASE_REF}"`; the PowerShell equivalents with `node (Join-Path $dir 'tools/verify/ci-guard.js')` and the `$LASTEXITCODE` check), or better, extract the Linux `run:` block from `verification.yml` and execute it with `bash -e` in a temporary git repository whose base ref holds the current `tools/verify` (that runs the component from exactly the copied location).
 * **L-1 (Low):** the second test asserts that a lone copy FAILS with MODULE_NOT_FOUND; a future refactor that removes the sibling dependency would break it for no reason. Assert only the positive case, or make the negative case conditional on `ci-guard.js` requiring a sibling.
 * **L-2 (Low):** the positive test copies the HEAD `tools/verify` files instead of reproducing `git archive <base> tools/verify`; it misses files `git archive` would treat differently (export-ignore attributes, subdirectories such as `golden/`, which the copy loop skips).
 * **L-3 (Low):** D-414 says the review and CI "could not see it"; for the review it should say "did not" (it could have, by running the head guard from a copied location). D-414 lists `docs/CI-GATE-HARDENING.md` under files although this PR does not change it.
 * **L-4 (Low):** Windows: check `Expand-Archive` success explicitly (`if (-not $?) { exit 1 }`) for a clearer failure message; behaviour is already fail-closed.
 
+* Initial review (87318439), High findings open: none
+* Initial review, not verified: the Windows (self-hosted) step was not executed (no Windows runner here; reviewed by reading, PowerShell 5.1 semantics); the PR's `ci-guard` with the owner label applied (not applied by this reviewer); the outcome of the still-running picomatch jobs on 87318439.
+* Initial verdict (87318439): request changes
+
+## Delta confirmation (head 656278c43288dfe47e26388d2697f19d6361c88f)
+
+* **Reviewer context:** the same separate Opus-family subagent (Claude Opus 5.5), not the author. Prompt from the coordinator, summarized: delta-confirm the fixes for M-1 and L-1..L-4 at 656278c4 (contains this record's commit 627563b4 and `main` ba512f89); rerun the suite and the reviewer's own mutations, including removal of the Windows exit-code check.
+* **Scope read:** `git diff 627563b4..656278c4` (`verification-selfhosted.yml` +1 line `if (-not $?) { exit 1 }` after `Expand-Archive`; `ci-guard-base-copy.test.js` rewritten; D-414 text) and the full PR diff against `origin/main` again.
+* **Checks run:** `node --test tools/verify/tests/*.test.js` 190 tests, 189 pass, 0 fail, 1 skipped. Mutations against `ci-guard-base-copy.test.js` + `ci-migration.test.js` (9): KILLED Linux single-file `git show` copy, Windows `cmd /c git show` copy, archive of `tools/verify/ci-guard.js` only, Linux step running the HEAD copy, Windows step running the HEAD copy, Windows archive exit check removed, Windows `Expand-Archive` check removed, Linux archive of `HEAD` instead of `${BASE_REF}`; SURVIVED: `|| true` appended to the Linux guard call (see L-5). Linux step replayed in this checkout: runs the extracted base guard, exit 1 for the missing label (3 protected files). `check-docs`, `check-qa`, `scan-secrets` pass. CI on 656278c4 at review time: docs-traceability, secret-scan, dependency-scan, guard-selftest green; `ci-guard` red (owner label missing, expected); `merge-gate` red (terminal because `ci-guard` failed, expected); both picomatch jobs running.
+
+| Finding | Status at 656278c4 |
+|---|---|
+| M-1 | FIXED: the test extracts the exact `run:` block of the Linux step and executes it with `bash -e` in a temporary repository whose base holds `tools/verify` and whose head carries a marked guard (the step must run the BASE copy and the siblings must be extracted); the Windows lines are pinned (archive of the whole directory, both exit checks, extracted-copy call, no head-copy call in the base branch) |
+| L-1, L-2 | FIXED (lone-copy assertion removed; the temporary repository uses `git archive` through the real step, including subdirectories) |
+| L-3 | FIXED (D-414: "did not see it", PR 493) |
+| L-4 | FIXED (`if (-not $?) { exit 1 }`) |
+
+* **Findings:** Critical 0, High 0, Medium 0, Low 2 new: L-5 (Low): the executable test runs only with the owner label (expects exit 0), so a step that swallows the guard's result (`|| true`) passes it; add a second run without `CI_CHANGE_APPROVED` that must exit non-zero for the protected-file change. L-6 (Low, NOT VERIFIED): the test spawns `bash` and uses `tar`; in self-hosted mode `guard-selftest` runs on the Windows runner, where `bash` may not be on PATH (Git for Windows usually provides it); verify before switching `HASM_RUNNER_MODE`.
 * **Blocker or High findings open:** none
-* **NOT VERIFIED:** the Windows (self-hosted) step was not executed (no Windows runner here; reviewed by reading, PowerShell 5.1 semantics); the PR's `ci-guard` with the owner label applied (not applied by this reviewer); the outcome of the still-running picomatch jobs on 87318439.
-* **Verdict:** request changes
+* **NOT VERIFIED:** the Windows step was not executed (no Windows runner); the PR's `ci-guard` after the owner applies `ci-change-approved`; the running picomatch jobs on 656278c4.
+* **Verdict:** approve
