@@ -9,6 +9,7 @@ import { AuthProvider, createSessionBridge, useAuth } from "./auth";
 import { catalog } from "./messages";
 import { createStepUpBridge } from "./stepUp";
 import { apiError, signedIn, USER } from "./test-utils";
+import { chooseAccountItem } from "./accountMenu";
 
 /**
  * Owner decision D-236 (SESSION-EXPIRY-UNSAVED): unsubmitted input is kept IN MEMORY ONLY while the session is expired, hidden from whoever is not signed in, restored
@@ -554,7 +555,7 @@ describe("session expiry with unsaved input (D-236)", () => {
     await userEvent.click(screen.getByRole("button", { name: "دخول" }));
     await screen.findByTestId("company-name");
     expect(gate.isOpen()).toBe(true);
-    await userEvent.click(screen.getByRole("button", { name: "تسجيل الخروج" }));
+    await chooseAccountItem("nav-logout");
     await screen.findByTestId("notice-logged-out");
     expect(gate.isOpen()).toBe(false);
   });

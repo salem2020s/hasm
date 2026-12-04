@@ -6,6 +6,7 @@ import { catalog } from "./messages";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
 import { createLocalPreferenceStore, type PreferenceStore } from "@hasm/ui";
 import { aligned, hideOptional, storedHidden } from "./viewTestKit";
+import { chooseAccountItem } from "./accountMenu";
 
 const go = async (hash: string) => {
   await screen.findByTestId("company-name");
@@ -514,7 +515,7 @@ describe("view preferences: filters and columns (W1-S4, D-295)", () => {
     expect(within(row).getByRole("button", { name: catalog.ar["inv.edit"]! })).toBeInTheDocument();
     aligned(table);
     expect(storedHidden(prefs, "inventory.items")).toEqual(["group", "type", "valuation"]);
-    await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"] }));
+    await chooseAccountItem("nav-logout");
     await waitFor(() => expect(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.view."))).toEqual([]));
   });
 

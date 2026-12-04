@@ -1,6 +1,7 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { MockApi, PASSWORD } from "./mockApi";
+import { chooseAccountItem } from "./accountMenu";
 
 /**
  * View menu and Focus Mode (W1-S2) in the REAL production CSS and layout: keyboard operation, Focus Mode hides the sidebar and the Learning panel and
@@ -251,7 +252,7 @@ test.describe("Compact filters and optional columns on the chart of accounts (W1
     await page.keyboard.press("Escape");
     const stored = await page.evaluate(() => localStorage.getItem("hasm.pref.v1.view.columns.coa"));
     expect(JSON.parse(stored!)).toEqual(["type", "kind"]);
-    await page.getByRole("button", { name: E("nav.logout") }).click();
+    await chooseAccountItem(page, "nav-logout");
     await expect(page.locator("input[name=login]")).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem("hasm.pref.v1.view.columns.coa"))).toBeNull();
   });

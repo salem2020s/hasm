@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
 import { AuthProvider, useAuth } from "./auth";
 import { ALL_PERMISSIONS, USER, apiError, fakeClient, renderApp, signedIn } from "./test-utils";
+import { chooseAccountItem } from "./accountMenu";
 
 /**
  * The user's own security settings (Phase 4.1 S3b-2a), shared by Web and Desktop: the two-step verification state and the VOLUNTARY enrolment (password, secret shown once as text, code, a new session). The server decides every
@@ -31,7 +32,7 @@ function setup(over: Record<string, unknown> = {}, first = status(NONE)) {
   return client;
 }
 const openSecurity = async () => {
-  await userEvent.click(await screen.findByTestId("nav-security"));
+  await chooseAccountItem("nav-security");
   await screen.findByRole("heading", { name: /^(الأمان|Security)$/, level: 1 });
 };
 const beginWith = async (password = "Correct-1") => {
@@ -44,6 +45,7 @@ describe("security settings screen", () => {
     setup();
     await openSecurity();
     expect(screen.getByTestId("sec-state-chip")).toHaveTextContent(A("sec.mfa.state.none"));
+    await userEvent.click(screen.getByTestId("user-menu-button"));
     expect(screen.getByTestId("nav-security")).toHaveAttribute("aria-current", "page");
     expect(screen.getByTestId("sec-enrol-begin")).toBeInTheDocument();
     expect(screen.queryByTestId("sec-required")).toBeNull();                                          // a server that does not report `required`: nothing is invented
@@ -179,7 +181,7 @@ describe("security settings screen", () => {
     await openSecurity();
     await beginWith();
     await screen.findByTestId("mfa-secret");
-    await userEvent.click(screen.getByRole("button", { name: A("nav.logout") }));
+    await chooseAccountItem("nav-logout");
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(new RegExp(A("sec.enrol.section")))).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: A("unsaved.stay") }));
@@ -210,7 +212,7 @@ describe("security settings screen", () => {
   it("a status read failure is a retryable message, not a broken page", async () => {
     const statusMock = vi.fn().mockResolvedValueOnce(status(NONE)).mockRejectedValueOnce(new TypeError("offline")).mockResolvedValue(status(NONE));
     setup({ status: statusMock });
-    await userEvent.click(await screen.findByTestId("nav-security"));
+    await chooseAccountItem("nav-security");
     expect(await screen.findByTestId("sec-load-error")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: A("picker.retry") }));
     expect(await screen.findByTestId("sec-state-chip")).toBeInTheDocument();
@@ -219,7 +221,7 @@ describe("security settings screen", () => {
   it("in English the screen is left to right and worded in English", async () => {
     localStorage.setItem("hasm.locale", "en");
     setup();
-    await userEvent.click(await screen.findByTestId("nav-security"));
+    await chooseAccountItem("nav-security");
     expect(await screen.findByRole("heading", { name: E("sec.title"), level: 1 })).toBeInTheDocument();
     expect(document.documentElement.dir).toBe("ltr");
     expect(screen.getByTestId("sec-state-chip")).toHaveTextContent(E("sec.mfa.state.none"));

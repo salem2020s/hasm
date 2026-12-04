@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, signedIn } from "./test-utils";
+import { chooseAccountItem } from "./accountMenu";
 
 const prefs = createLocalPreferenceStore();
 let persist = false;
@@ -142,7 +143,7 @@ describe("Learning panel (W3-S2)", () => {
     await screen.findByTestId("learning-panel");
     localStorage.setItem("hasm.locale", "ar");
     expect(localStorage.getItem("hasm.pref.v1.workspace.layout")).not.toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"]! }));
+    await chooseAccountItem("nav-logout");
     await waitFor(() => expect(localStorage.getItem("hasm.pref.v1.workspace.layout")).toBeNull());
     expect(localStorage.getItem("hasm.pref.v1.workspace.focus")).toBeNull();
     expect(localStorage.getItem("hasm.locale")).toBe("ar");
