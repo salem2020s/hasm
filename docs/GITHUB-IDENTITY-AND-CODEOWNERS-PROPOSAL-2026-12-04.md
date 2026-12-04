@@ -1,59 +1,65 @@
-# Development identity, protected paths and bootstrap: analysis and proposal (owner decision 2026-12-04)
+# Development identity, permission boundary and protected paths: analysis and proposal (owner decision and owner-verified permissions, 2026-12-04)
 
-Owner constraints: no second personal account, no organization transfer, no new subscription, no new infrastructure; no credential is exposed, created, revoked or replaced without explicit approval; prefer separating owner privileges from development privileges; keep the personal account as the administrative and protected-code approval identity if Claude works through a genuinely separate development identity. This document changes nothing; all steps are PROPOSALS for the owner.
+Owner constraints: no second personal account, no organization, no new subscription, no new infrastructure; no change to authentication, App permissions, credentials or rulesets by agents. This document changes nothing; every step is a PROPOSAL for the owner. It SUPERSEDES the earlier version of this file, which wrongly assumed the agent identity had repository administration (it does not, see section 1).
 
-## 1. What was verified (read-only probes, 2026-12-04; secrets never printed)
-| Fact | Evidence | Meaning |
+## 1. Owner-verified permissions of the installed Claude GitHub App (owner, 2026-12-04)
+Read-only: Dependabot alerts, **Administration**, Commit statuses, Merge queues, Metadata. Read and write: Actions, Checks, Code, Discussions, Issues, Pull requests, Repository creation, Repository hooks, **Workflows**. Not listed: Secrets, Environments. Repository access: selected repository `salem2020s/hasm` only.
+What GitHub therefore enforces for a token issued to this App (effective permission = the owner's role INTERSECTED with the App's grants): the agent identity CANNOT change rulesets, branch protection, collaborators, deploy keys or other repository settings (Administration is read-only), cannot read or write secrets or environments, and cannot post commit statuses. The earlier `permissions.admin: true` in the API output is the owner's ROLE, not the token's effective permission.
+
+## 2. Evidence about the session's credential (read-only probes; no secret printed)
+| Probe | Result | Reading |
 |---|---|---|
-| The session credential is a short-lived placeholder: `GH_TOKEN`/`GITHUB_TOKEN` are 14-character values starting `prox`; GitHub reports `Github-Authentication-Token-Expiration: 2026-12-04 15:16 UTC` | env length/prefix only; response header | The real GitHub credential never enters the sandbox: it is injected by the Claude Cloud proxy outside the session and is rotated about every 1-2 h. Nothing for an agent to leak or reuse later |
-| `GET /user` returns the owner's login (`salem2020s`); `GET .../installation` fails (JWT required); response header `X-Oauth-Scopes` is empty | API responses | The credential acts AS THE OWNER (a GitHub App user-to-server style token). An installation token could not call `/user` |
-| PRs are authored by `salem2020s` (type User); commits are authored by "Claude" | `pulls/480.user`, commit author | All agent PRs carry the owner's identity |
-| Reported repository permission is `admin` | `repos/...permissions`, `collaborators/salem2020s/permission` | This is the owner's ROLE. For an App user-to-server token the effective permission is the INTERSECTION of the owner's role and the permissions granted to the App installation. The App's granted set is NOT readable from the session |
-| Proxy policy: `hooks`, `keys`, `collaborators`, `invitations`, `environments`, `actions/secrets`, `actions/permissions` and `users/...` return 403 "not permitted through this proxy"; `rulesets` GET works | live probes | The session proxy denies admin-type read paths. Whether it also denies WRITES to `rulesets` was deliberately NOT tested (that would attempt an administrative change). The proxy and the auto-mode classifier are a policy layer, not a GitHub permission boundary |
-| Ruleset `ProtectMain`: `pull_request` rule with `require_code_owner_review: false`, `required_approving_review_count: 0`, `dismiss_stale_reviews_on_push: false`, `require_last_push_approval: false`, `require_extra_approval_for_unattributed_changes: true` | `rulesets/27403223` | No review is currently required; stale approvals are not dismissed |
+| `GH_TOKEN` / `GITHUB_TOKEN` | 14 characters, prefix `prox` (placeholder); `gh auth status` rejects it locally | The real credential never enters the sandbox: the Cloud proxy injects it outside the session |
+| Response headers | `Github-Authentication-Token-Expiration: 2026-12-04 15:16:37 UTC`, empty `X-Oauth-Scopes` | Short-lived token (hours), not a classic personal access token |
+| `GET /user` works and returns the owner's login; PRs are authored by `salem2020s` | | A user-to-server style token of the App: actions are attributed to the owner |
+| `~/.config/gh`, `~/.git-credentials`, `~/.netrc`: absent; `~/.ssh` empty; no `ghp_`/`github_pat_`/`ghs_`/`ghu_` values in the environment | | No alternative GitHub credential is stored in the sandbox |
+| Other credential-like environment names: `CLOUDSDK_AUTH_ACCESS_TOKEN`, `AWS_*`, `CLAUDE_SESSION_INGRESS_TOKEN_FILE` | | Non-GitHub (cloud tooling and the Claude session channel); not GitHub administration credentials |
+| Proxy policy: `hooks`, `keys`, `collaborators`, `invitations`, `environments`, `actions/secrets`, `actions/permissions`, `users/...` return 403 from the proxy; ruleset read works | | A second, policy-level layer on top of the App's grants |
+Conclusion (VERIFIED as far as the session can see): the session uses the App's permission boundary and holds no other GitHub credential. NOT verifiable from inside the session: that the proxy holds no other credential, and whether a ruleset WRITE would be refused by GitHub or by the proxy (not attempted). GitHub's own enforcement of Administration=read-only is documented behaviour, not tested here.
 
-## 2. Consequences
-1. **Self-approval is impossible.** GitHub does not let a pull request author approve their own PR. Because every agent PR is authored by `salem2020s`, a code-owner rule naming `salem2020s` would make every protected-path PR unmergeable (or force an administrative bypass). The owner's personal account CANNOT serve as the approver of agent-authored PRs unless the PRs are authored by a different principal.
-2. **The permission boundary that can exist today is the App installation's permission set**, enforced by GitHub for the user-to-server token (not by the proxy): the effective permission is the owner's role AND the App's grants. If the Claude App installation has no `Administration`, no `Environments`, no `Secrets` and no `Workflows` permission, then GitHub itself refuses ruleset/branch-protection/settings changes and refuses any push that creates or modifies `.github/workflows/**`. That is a real, free, owner-controlled separation of development privileges from owner privileges without a new identity.
-3. **A distinct bot AUTHOR identity** (PRs authored by an App bot rather than by the owner) would be required for owner approval to be meaningful. Whether Claude Code Cloud can be configured to use the App's installation token (author `claude[bot]`) for pushes and PRs is NOT documented in the sources found (user-filed issue reports describe App/OAuth installation states but not authorship); it must be asked of Anthropic/checked in the Claude Code settings. Fine-grained personal tokens do not help: they are still the owner's identity.
+## 3. Remaining risk surface of the GRANTED write permissions
+| Permission | What the agent identity can do | Mitigation / residual |
+|---|---|---|
+| Workflows (write) | Create and edit `.github/workflows/**`, including in a PR | A PR can weaken or replace the jobs that produce the required checks (finding H-1 of the CI-gate review). Mitigation: remove this permission (section 5), or accept as process risk |
+| Checks (write) | Post check runs as the Claude App, with any name | A forged check named like a required check must NOT count: every required check must be pinned to the trusted integration (GitHub Actions, `integration_id` 15368). The LIVE ruleset has `integration_id: null` on all five required checks, which is the forgeable state; the PR-480 proposal pins all six |
+| Actions (write) | Re-run, cancel, dispatch workflow runs; delete runs and logs | Cancelling `main` push runs is detected by `verify-head --main-push` (PR 480); deleting runs/logs is evidence tampering with no technical prevention: process risk |
+| Repository hooks (write) | Create webhooks | Possible event exfiltration/triggering on a public repository (low data sensitivity): owner may remove this permission if unused |
+| Code, Pull requests, Issues (write) | Push branches, open/merge PRs (the ruleset requires a PR, not an approval), labels | Ordinary development; the `ci-change-approved` label is settable by the agent identity (finding F-6) |
+| Repository creation (write) | Create repositories | Out of scope of this repo; note only |
+| Administration (read) | Read settings | No change possible |
+Bypass actors: live ruleset 27403223 has `bypass_actors: []` and enforcement `active`, target `~DEFAULT_BRANCH`; the PR-480 proposed ruleset also has `bypass_actors: []`. Verified by reading both. Nothing exempts the development identity from the ruleset.
 
-## 3. Proposal A: reduce the development identity's privileges (no new identity, no new cost)
-Owner actions, in the GitHub web UI (nothing is done by agents):
-1. Open `https://github.com/settings/installations` (or the organization/application page for the Claude GitHub App), open **Configure** for `salem2020s/hasm` and copy the list under **Permissions**. Report it (read-only step 0).
-2. Required for development: Contents (read and write), Pull requests (read and write), Issues (read and write; labels and comments), Metadata (read), Actions (read), Checks/Commit statuses (read). Everything else should be absent, in particular: **Administration, Environments, Secrets, Workflows, Repository security, Webhooks, Pages**.
-3. Removing **Workflows** means agents can no longer push changes to `.github/workflows/**` (GitHub rejects them). The CI-gate PR 480 already contains its workflow edits; later workflow changes then need the owner to push them or to re-grant the permission temporarily. This is the hard boundary for the most security-critical file class.
-4. Validation (safe, no administrative change): after the owner changes the permissions, ask the lead to (a) push a throwaway branch `perm-test/<date>` that touches a harmless line under `.github/workflows/` and confirm GitHub rejects the push (expected message mentions workflow scope/permission), (b) confirm a normal push and PR still work, then delete the throwaway branch. Do NOT test ruleset or settings writes.
-Residual risk: paths other than workflows (`tools/verify/**`, `CLAUDE.md`, `.github/CODEOWNERS`, `.claude/**`, `scripts/session/**`) have no path-based App permission. They stay protected by the `ci-guard` label gate, the independent-review rule and discipline (finding F-6 of the CI-gate audit) until an author/approver separation exists.
-
-## 4. Proposal B: CODEOWNERS (prepared; enable ONLY with a separate author identity)
-Proposed `.github/CODEOWNERS` (protected file: needs the owner's explicit instruction to change; owner = the existing personal account):
+## 4. Self-approval and CODEOWNERS
+GitHub does not allow a PR author to approve their own PR. All agent PRs are authored by `salem2020s`, so code-owner approval by the owner's account is impossible on agent PRs; a `require_code_owner_review` rule would block every protected-path PR (unless an administrative bypass is used, which the owner decided against). A CODEOWNERS file therefore gives NO independent control while the agent authors PRs as the owner. Proposed `.github/CODEOWNERS` (protected file; needs the owner's explicit instruction; prepared for the day PRs are authored by a distinct bot identity, e.g. if Cloud can push as the App's installation token):
 ```
-# Security-sensitive paths: owner approval (effective only when PR author != owner, see docs/GITHUB-IDENTITY-AND-CODEOWNERS-PROPOSAL-2026-12-04.md)
-/.github/                              @salem2020s
-/.github/CODEOWNERS                    @salem2020s
-/tools/verify/                         @salem2020s
-/tools/roadmap/                        @salem2020s
-/scripts/session/                      @salem2020s
-/scripts/ops/                          @salem2020s
-/.claude/                              @salem2020s
-/CLAUDE.md                             @salem2020s
-/docs/CLAUDE-OPERATIONS-REFERENCE.md   @salem2020s
-/docs/SRS.md                           @salem2020s
-/docs/DECISIONS.md                     @salem2020s
-/docs/review-records/TEMPLATE.md       @salem2020s
+/.github/ @salem2020s
+/.github/CODEOWNERS @salem2020s
+/tools/verify/ @salem2020s
+/tools/roadmap/ @salem2020s
+/scripts/session/ @salem2020s
+/scripts/ops/ @salem2020s
+/.claude/ @salem2020s
+/CLAUDE.md @salem2020s
+/docs/CLAUDE-OPERATIONS-REFERENCE.md @salem2020s
+/docs/SRS.md @salem2020s
 ```
-(`.github/rulesets-proposed/**` is covered by `/.github/`.) Ruleset settings to pair with it: `require_code_owner_review: true`; `dismiss_stale_reviews_on_push: true` and `require_last_push_approval: true` so an approval cannot survive a later push; `required_approving_review_count` stays 0 so ordinary PRs need no approval. Whether GitHub enforces the code-owner requirement when the required count is 0 is UNVERIFIED; GitHub documents that it applies only to PRs modifying owned files, so ordinary PRs should be unaffected. Note `docs/DECISIONS.md` is edited by almost every PR: owning it would put an approval on every PR; the audit finds it is CODEOWNER-listed today only because of the ruleset not enforcing review. Recommendation: do NOT own `DECISIONS.md` unless the owner wants to review every PR.
-Safe validation BEFORE touching `main` (owner, web UI): create a second ruleset `CodeOwnerTest` targeting branches `refs/heads/ruleset-test/**` only, with the proposed rules; open two throwaway PRs into a `ruleset-test/base` branch (one touching an owned path, one not); observe that the first is blocked pending code-owner review and the second is mergeable with count 0; delete the ruleset and branches. This changes nothing on `main`.
-Enabling it on `main` before a separate author identity exists would block every protected-path PR (the owner cannot approve own-authored PRs), which is also a safe-fail but stops all CI/tool maintenance.
+(Do not own `docs/DECISIONS.md`: almost every PR edits it.) Settings to pair with it then: `require_code_owner_review: true`, `dismiss_stale_reviews_on_push: true`, `require_last_push_approval: true` (an approval cannot survive a later push), `required_approving_review_count: 0` so ordinary PRs need no approval; whether GitHub enforces the code-owner rule at count 0 is UNVERIFIED and must be tested first on a throwaway ruleset targeting `refs/heads/ruleset-test/**`.
 
-## 5. Proposal C: minimum safe bootstrap sequence (for the owner's approval; merges stay frozen until step 6)
-1. Finish the independent review of PR 480 and the two documentation PRs (in progress).
-2. Owner step 0 above: report the Claude App permission list (read-only).
-3. Owner merges PR 480 (it modifies protected files: owner's explicit instruction, `ci-change-approved` label applied by the owner after reading the review record). Reason for doing this BEFORE removing the Workflows permission: the PR carries workflow edits.
-4. Owner applies `.github/rulesets-proposed/protect-main.json` (required checks pinned to the Actions app, strict up-to-date) via the web UI or API; the rollback file `protect-main.rollback-2026-12-04.json` stays available.
-5. Owner reduces the App permissions (Proposal A); validation procedure A.4.
-6. Verification on a throwaway PR (checks appear, merge-gate required, a deliberately red check blocks); then ordinary merges resume under the new protection, using `verify-head.js --main-push` after each merge.
-7. Later, if a distinct bot author identity becomes available (question for Anthropic: can Cloud push/open PRs as an App installation instead of as the user?), enable Proposal B.
+## 5. Simplest practical protection of sensitive workflow changes (recommendation)
+1. **Pin the required checks to GitHub Actions (integration 15368)** and add the always-on `merge-gate` (PR 480): forged checks by the Claude App then do not count. Cost: none.
+2. **Owner removes the App's Workflows permission** (GitHub UI: the App's installation settings, Permissions, Repository permissions, Workflows: No access). GitHub then refuses any push that creates or changes `.github/workflows/**` from the agent identity: workflow changes become rare owner-pushed changes, ordinary product PRs need no owner approval at all. This is the only GitHub-enforced path protection available without a second identity.
+3. **Make the gate jobs run the BASE branch's copy of `tools/verify/**`** where feasible (PR 480 does this for `merge-gate`; extending to the `ci-guard` and `guard-selftest` jobs would need workflow edits, which the owner would push once, before step 2). Without it, a PR can edit `tools/verify/**` and weaken the jobs that run its own copy.
+4. **Residual (state plainly):** `tools/verify/**`, `CLAUDE.md`, `CODEOWNERS`, `.claude/**` have no GitHub path protection against an agent acting as the owner; they rest on the `ci-guard` label (agent-settable), the independent-review rule and discipline. A same-head variant (a second PR for the same head into an attacker-controlled base branch) is only closed if the required workflows run for PRs into `main` only (`pull_request: branches: [main]`), which PR 480 is asked to do and to document as verified or unverified. Deliberate-bypass protection is NOT claimed complete until these are verified on a throwaway PR after the ruleset is applied.
 
-## 6. What must NOT be claimed
-Protection against DELIBERATE bypass by anyone able to change workflow definitions in a PR is not complete until the permission boundary of step 5 is verified, and protection of non-workflow protected paths needs an author/approver separation that does not exist yet. The `merge-gate` guards accidents and ordinary feature PRs only.
+## 6. Minimal safe owner bootstrap (merges stay frozen until step 7)
+1. (Done by the owner already) Permission list read; no change needed for Administration.
+2. Independent review of PR 480 is complete and CI is green on its exact final head (lead verifies).
+3. Owner merges PR 480 (protected files; the `ci-change-approved` label is applied by the owner after reading `docs/review-records/PR-480-review.md`). Reason for merging before removing Workflows: the PR carries workflow edits.
+4. Owner applies the ruleset: GitHub, `Settings` > `Rules` > `Rulesets` > `ProtectMain` > Edit: required status checks `merge-gate`, `ci-guard`, `secret-scan`, `dependency-scan`, `docs-traceability`, `guard-selftest`, each with source "GitHub Actions"; "Require branches to be up to date before merging" on; bypass list EMPTY; enforcement Active. (Exact JSON: `.github/rulesets-proposed/protect-main.json`; rollback: `protect-main.rollback-2026-12-04.json`.) The new required check `merge-gate` will report for PRs only after PR 480 is merged; applying the ruleset first would block everything.
+5. Owner removes the App's Workflows write permission (and optionally Repository hooks): `Settings` > `Applications` > installed GitHub Apps > Claude > Configure > repository permissions. Validation (lead, no admin change): push a throwaway branch `perm-test/<date>` touching a harmless line under `.github/workflows/`, expect GitHub to reject it; confirm an ordinary push and PR still work; check whether merging `main` into a feature branch that carries workflow changes is rejected (UNVERIFIED operational impact); delete the branch.
+6. Throwaway validation of the ruleset (lead, after the owner approves the test): a deliberately failing check on a throwaway PR blocks merging; a check run named like a required check posted by the Claude App does NOT satisfy the pinned required check.
+7. Ordinary merges resume; after every merge run `verify-head.js --main-push <merge-commit>`.
+Rollback at any step: re-apply the rollback ruleset JSON (owner); re-grant the App permission (owner).
+
+## 7. What must NOT be claimed
+Protection against DELIBERATE bypass is not complete and must not be claimed until step 6 is verified; protection of non-workflow protected paths needs an author/approver separation that does not exist (Cloud pushing as an App installation token would provide one: a question for Anthropic).
