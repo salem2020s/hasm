@@ -71,7 +71,7 @@ public sealed class DbCogsReclassFactsReader : ICogsReclassFactsReader
 }
 
 /// <summary>
-/// The cost of goods sold RECLASSIFICATION of a direct-mode invoice (Phase 3.13 S4d3-5h, shape 1; plan `docs/PHASE-3.13-S4D3-5-IMPLEMENTATION-PLAN.md`, design C3/C4; D-417 and D-418). A decorator over the revenue effect, composed in the TEST composition only (production registers no
+/// The cost of goods sold RECLASSIFICATION of a direct-mode invoice (Phase 3.13 S4d3-5h, shape 1; plan `docs/PHASE-3.13-S4D3-5-IMPLEMENTATION-PLAN.md`, design C3/C4; D-417 and D-419). A decorator over the revenue effect, composed in the TEST composition only (production registers no
 /// accounting effect and <see cref="CommercialClearingOptions.ClearingEnabled"/> is false there, so nothing here runs). After the inner effect: with clearing off, or when no issued line is reclass-required, NOTHING happens (the legacy <c>issue_on_company_k</c> path). Otherwise, in this transaction: the facts re-read
 /// under lock, the effect-time judge (<see cref="CogsClearingEffectJudge.JudgeEffectTime"/>, C, K, the holders, the issue journals, the date order), the planner (<see cref="CogsClearingPlanner.PlanReclass"/>, the whole executed quantity of every reclass-required line, cumulative with the residual), the period gate of
 /// the document date, a DRAFT journal Dr C / Cr holder under <c>commdoc:&lt;id&gt;:accounting:cogs</c>, the event record (header, attempt 1, and one attribution line per issued line, written outside any savepoint after the journal) and an audit event. Any refusal aborts the whole approval. A zero total cost
