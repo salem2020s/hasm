@@ -1,6 +1,7 @@
 /** View menu strings (W1-S2). */
 export const viewAr: Record<string, string> = {
   "view.menu": "عرض",
+  "nav.account_menu": "قائمة المستخدم: {name}",
   "view.focus": "وضع التركيز",
   "view.reset": "إعادة ضبط تخطيط مساحة العمل",
   "display.text_size": "حجم النص",
@@ -27,6 +28,7 @@ export const viewAr: Record<string, string> = {
 };
 export const viewEn: Record<string, string> = {
   "view.menu": "View",
+  "nav.account_menu": "User menu: {name}",
   "view.focus": "Focus Mode",
   "view.reset": "Reset Workspace Layout",
   "display.text_size": "Text size",

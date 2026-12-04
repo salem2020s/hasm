@@ -1,5 +1,5 @@
 import { createApiClient, type ApiClient, type SessionGate } from "@hasm/api-client";
-import { AccountingIcon, AppShell, CascadingMenu, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, isPreferenceSync, useI18n, usePreferenceStore, type MenuItem } from "@hasm/ui";
+import { AccountingIcon, ActionMenu, AppShell, CascadingMenu, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, isPreferenceSync, useI18n, usePreferenceStore, type MenuItem } from "@hasm/ui";
 import "@hasm/ui/src/tokens.css";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // Official branding assets, used unmodified (see assets/branding/BRANDING.md).
@@ -266,14 +266,16 @@ function Shell() {
           {/* <bdi> isolates the company name so its own text direction is never reordered by the page direction. */}
           {auth.companyName && <span className="company-name" data-testid="company-name"><bdi>{auth.companyName}</bdi></span>}
           <button type="button" className="ghost" onClick={() => guard(() => void auth.changeCompany())}>{t("nav.change_company")}</button>
-          <span className="user-name">{auth.user?.displayName}</span>
-          <button type="button" className="ghost" data-testid="nav-notes" aria-current={route === "/account/notes" ? "page" : undefined} onClick={() => navigate("/account/notes")}>{t("nav.notes")}</button>
-          <button type="button" className="ghost" data-testid="nav-security" aria-current={route === "/account/security" ? "page" : undefined} onClick={() => navigate("/account/security")}>{t("nav.security")}</button>
           <FavoritesControl route={route} pages={pages} onOpen={navigate} />
           <HelpMenu />
           <AppViewMenu />
           <LanguageSwitcher />
-          <button type="button" className="ghost" onClick={() => guard(() => void auth.logout())}>{t("nav.logout")}</button>
+          {/* One user group (R5-1a): the name opens personal notes, account security and sign out. Same routes, same guards as the separate buttons it replaced; language stays one step away. */}
+          <ActionMenu testId="user-menu" label={<span className="user-name">{auth.user?.displayName}</span>} ariaLabel={t("nav.account_menu", { name: auth.user?.displayName ?? "" })} items={[
+            { id: "notes", label: t("nav.notes"), testId: "nav-notes", current: route === "/account/notes", onSelect: () => navigate("/account/notes") },
+            { id: "security", label: t("nav.security"), testId: "nav-security", current: route === "/account/security", onSelect: () => navigate("/account/security") },
+            { id: "logout", label: t("nav.logout"), testId: "nav-logout", onSelect: () => guard(() => void auth.logout()) },
+          ]} />
         </div>
       }
     >

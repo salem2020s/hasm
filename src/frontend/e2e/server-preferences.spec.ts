@@ -1,6 +1,7 @@
 import { devices, expect, test, type Browser, type Page } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { MockApi, PASSWORD, type Mode } from "./mockApi";
+import { chooseAccountItem } from "./accountMenu";
 
 /**
  * Server per-user preferences (W1-S6) through the REAL production bundle and the stateful mock of /api/v1/me/preferences: workspace choices and the interface language persist
@@ -59,7 +60,7 @@ for (const mode of ["web", "desktop"] as Mode[]) {
       expect(api.prefWrites.every((w) => w.ifMatch !== undefined)).toBe(true);
 
       // sign out: the device cache goes, the server rows stay
-      await page.getByRole("button", { name: E("nav.logout") }).click();
+      await chooseAccountItem(page, "nav-logout");
       await page.locator("input[name=login]").waitFor();
       // only the non-user owner sentinel and the default layout (re-stored by the mounted provider) remain: none of the user's own choices
       const left = await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.")).map((k) => [k, localStorage.getItem(k)])));
@@ -100,7 +101,7 @@ for (const mode of ["web", "desktop"] as Mode[]) {
       await page.getByTestId("fav-toggle").click();
       await expect(page.getByTestId("fav-toggle")).toHaveAttribute("aria-pressed", "true");
       await expect.poll(() => row(api, "favorites|")).toEqual({ items: expect.arrayContaining([{ kind: "page", id: "accounting:journal" }]) });
-      await page.getByRole("button", { name: E("nav.logout") }).click();
+      await chooseAccountItem(page, "nav-logout");
       await page.locator("input[name=login]").waitFor();
       expect(await page.evaluate(() => localStorage.getItem("hasm.pref.v1.workspace.favorites"))).toBeNull();
       await signIn(page, "en");

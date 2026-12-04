@@ -6,6 +6,7 @@ import { catalog } from "./messages";
 import { ALL_PERMISSIONS, renderApp, signedIn } from "./test-utils";
 import { createLocalPreferenceStore, type PreferenceStore } from "@hasm/ui";
 import { aligned, hideOptional, storedHidden } from "./viewTestKit";
+import { chooseAccountItem } from "./accountMenu";
 
 /** QA-22 / QA-23: classification screen usability (search, filters, tree, direct vs inherited, counts, sticky regions) and the version history table. Shared by Web and Tauri. */
 const A = (k: string) => catalog.ar[k]!;
@@ -226,7 +227,7 @@ describe("view preferences: filters and columns (W1-S4, D-295)", () => {
     expect(screen.getByTestId("sm-count-unclassified")).toHaveTextContent("1");                   // counts and banners are unaffected
     aligned(table);
     expect(storedHidden(prefs, "classification")).toEqual(["type", "origin"]);
-    await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"] }));
+    await chooseAccountItem("nav-logout");
     await waitFor(() => expect(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.view."))).toEqual([]));
   });
 

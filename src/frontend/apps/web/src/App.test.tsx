@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiError, fakeClient, renderApp, signedIn, USER } from "./test-utils";
+import { chooseAccountItem } from "./accountMenu";
 
 beforeEach(() => {
   localStorage.clear();
@@ -196,7 +197,7 @@ describe("login, session and company selection", () => {
   it("signs out securely and shows the login form", async () => {
     const client = signedIn();
     renderApp(client);
-    await userEvent.click(await screen.findByRole("button", { name: "تسجيل الخروج" }));
+    await chooseAccountItem("nav-logout");
     expect(client.logout).toHaveBeenCalled();
     expect(await screen.findByTestId("notice-logged-out")).toBeInTheDocument();
     expect(screen.queryByTestId("company-name")).toBeNull();
@@ -250,7 +251,8 @@ describe("application shell", () => {
     expect(document.documentElement.dir).toBe("ltr");
     expect(document.documentElement.lang).toBe("en");
     expect(screen.getByTestId("company-name")).toHaveTextContent("Amal Co");
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("user-menu-button"));
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
   });
 
   it("places the sidebar at the inline-start edge and mirrors it immediately on language switch, keeping route and company", async () => {

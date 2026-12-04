@@ -116,6 +116,7 @@ describe("company MFA policy screen", () => {
     expect(within(banner).getByTestId("mfapolicy-security-link")).toHaveAttribute("href", "#/account/security");
     expect(screen.queryByTestId("mfapolicy-notice")).toBeNull();
     expect(kindRadio("all")).toBeChecked();    // the choice is kept for another try
+    await userEvent.click(screen.getByTestId("user-menu-button"));
     expect(screen.getByTestId("nav-security")).toBeInTheDocument();
   });
 
