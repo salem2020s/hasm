@@ -11,7 +11,7 @@ import { navigate } from "../router";
  * never by this screen. The visual Report Designer itself is a later deliverable.
  */
 
-const SCREEN: Record<string, string> = { "trial-balance": "/accounting/reports", "general-ledger": "/accounting/reports", "profit-and-loss": "/accounting/statements", "balance-sheet": "/accounting/statements", "trading-account": "/accounting/statements" };
+const SCREEN: Record<string, string> = { "trial-balance": "/accounting/reports", "general-ledger": "/accounting/reports", "profit-and-loss": "/accounting/statements", "balance-sheet": "/accounting/statements", "trading-account": "/accounting/statements", "cash-movement": "/accounting/cash-movement" };
 
 export function ReportCenterPage() {
   const { t, locale } = useI18n();
