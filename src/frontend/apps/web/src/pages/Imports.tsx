@@ -15,6 +15,7 @@ import { useRouteSearch } from "../router";
  */
 
 const STATUSES: ImportStatus[] = ["uploaded", "staged", "mapped", "validated", "submitted", "approved", "applying", "applied", "failed", "rejected", "cancelled", "expired"];
+const LIST_LIMIT = 100;
 const TERMINAL: ImportStatus[] = ["applied", "rejected", "cancelled", "expired"];
 const PAGE = 50;
 const STEPS = ["upload", "read", "map", "validate", "approve", "apply"] as const;
@@ -77,15 +78,19 @@ export function ImportsPage() {
   const [adapters, setAdapters] = useState<ImportAdaptersResponse | null>(null);
   const [list, setList] = useState<ImportBatch[] | null>(null);
   const [filter, setFilter] = useState<ImportStatus | "">("");
+  const [adapterFilter, setAdapterFilter] = useState("");
+  const loadSeq = useRef(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;   // a slower answer for an earlier filter must never replace the list of the current one
     try {
-      const [a, l] = await Promise.all([auth.api.importAdapters(), auth.api.listImports({ status: filter || undefined, limit: 100 })]);
+      const [a, l] = await Promise.all([auth.api.importAdapters(), auth.api.listImports({ status: filter || undefined, adapter: adapterFilter || undefined, limit: LIST_LIMIT })]);
+      if (seq !== loadSeq.current) return;
       setAdapters(a); setList(l.imports); setLoadError(null);
-    } catch (e) { if (!auth.handleError(e)) setLoadError(importError(tRef.current, e)); }
-  }, [auth.api, auth.handleError, filter]); // eslint-disable-line react-hooks/exhaustive-deps
+    } catch (e) { if (seq === loadSeq.current && !auth.handleError(e)) setLoadError(importError(tRef.current, e)); }
+  }, [auth.api, auth.handleError, filter, adapterFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
   const retry = useLoadRetry(load, !!adapters && !!list && !loadError);
@@ -101,15 +106,26 @@ export function ImportsPage() {
         <>
           <UploadCard adapters={adapters} onUploaded={async (b) => { await load(); setOpenId(b.id); }} />
           <Card title={t("imp.history_title")}>
-            <Field id="imp-filter" label={t("imp.filter_status")}>
-              {(a) => (
-                <select {...a} value={filter} onChange={(e) => setFilter(e.target.value as ImportStatus | "")}>
-                  <option value="">{t("imp.all_statuses")}</option>
-                  {STATUSES.map((s) => <option key={s} value={s}>{t(`imp.status.${s}`)}</option>)}
-                </select>
-              )}
-            </Field>
-            {list.length === 0 ? <p data-testid="imp-none">{t("imp.none")}</p> : (
+            <div className="toolbar" data-testid="imp-filters">
+              <Field id="imp-filter" label={t("imp.filter_status")}>
+                {(a) => (
+                  <select {...a} value={filter} onChange={(e) => setFilter(e.target.value as ImportStatus | "")}>
+                    <option value="">{t("imp.all_statuses")}</option>
+                    {STATUSES.map((s) => <option key={s} value={s}>{t(`imp.status.${s}`)}</option>)}
+                  </select>
+                )}
+              </Field>
+              <Field id="imp-filter-adapter" label={t("imp.col.adapter")}>
+                {(a) => (
+                  <select {...a} value={adapterFilter} onChange={(e) => setAdapterFilter(e.target.value)}>
+                    <option value="">{t("imp.all_adapters")}</option>
+                    {adapters.adapters.map((x) => <option key={x.code} value={x.code}>{localName(x, locale)}</option>)}
+                  </select>
+                )}
+              </Field>
+              {(filter || adapterFilter) && <button type="button" data-testid="imp-filter-clear" onClick={() => { setFilter(""); setAdapterFilter(""); }}>{t("imp.filter_clear")}</button>}
+            </div>
+            {list.length === 0 ? <p data-testid="imp-none">{filter || adapterFilter ? t("imp.none_filtered") : t("imp.none")}</p> : (
               <div className="table-wrap"><table className="data-table" data-testid="imp-list">
                 <thead><tr><th>{t("imp.col.file")}</th><th>{t("imp.col.adapter")}</th><th>{t("imp.col.status")}</th><th>{t("imp.col.rows")}</th><th>{t("imp.col.created")}</th><th>{t("imp.col.expires")}</th><th /></tr></thead>
                 <tbody>
@@ -130,6 +146,7 @@ export function ImportsPage() {
                 </tbody>
               </table></div>
             )}
+            {list.length >= LIST_LIMIT && <p className="hint" role="status" data-testid="imp-limit-note">{t("imp.list_limit", { n: String(LIST_LIMIT) })}</p>}
           </Card>
           <SettingsCard />
         </>
