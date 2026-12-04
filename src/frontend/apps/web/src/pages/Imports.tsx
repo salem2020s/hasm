@@ -79,6 +79,7 @@ export function ImportsPage() {
   const [list, setList] = useState<ImportBatch[] | null>(null);
   const [filter, setFilter] = useState<ImportStatus | "">("");
   const [adapterFilter, setAdapterFilter] = useState("");
+  const [more, setMore] = useState(false);   // the server holds more than the LIST_LIMIT rows shown (one extra row is requested to know)
   const loadSeq = useRef(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -86,9 +87,9 @@ export function ImportsPage() {
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;   // a slower answer for an earlier filter must never replace the list of the current one
     try {
-      const [a, l] = await Promise.all([auth.api.importAdapters(), auth.api.listImports({ status: filter || undefined, adapter: adapterFilter || undefined, limit: LIST_LIMIT })]);
+      const [a, l] = await Promise.all([auth.api.importAdapters(), auth.api.listImports({ status: filter || undefined, adapter: adapterFilter || undefined, limit: LIST_LIMIT + 1 })]);
       if (seq !== loadSeq.current) return;
-      setAdapters(a); setList(l.imports); setLoadError(null);
+      setAdapters(a); setMore(l.imports.length > LIST_LIMIT); setList(l.imports.slice(0, LIST_LIMIT)); setLoadError(null);
     } catch (e) { if (seq === loadSeq.current && !auth.handleError(e)) setLoadError(importError(tRef.current, e)); }
   }, [auth.api, auth.handleError, filter, adapterFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
@@ -123,9 +124,9 @@ export function ImportsPage() {
                   </select>
                 )}
               </Field>
-              {(filter || adapterFilter) && <button type="button" data-testid="imp-filter-clear" onClick={() => { setFilter(""); setAdapterFilter(""); }}>{t("imp.filter_clear")}</button>}
+              {(filter || adapterFilter) && <button type="button" data-testid="imp-filter-clear" onClick={() => { setFilter(""); setAdapterFilter(""); document.getElementById("imp-filter")?.focus(); }}>{t("imp.filter_clear")}</button>}
             </div>
-            {list.length === 0 ? <p data-testid="imp-none">{filter || adapterFilter ? t("imp.none_filtered") : t("imp.none")}</p> : (
+            {list.length === 0 ? <p role="status" data-testid="imp-none">{filter || adapterFilter ? t("imp.none_filtered") : t("imp.none")}</p> : (
               <div className="table-wrap"><table className="data-table" data-testid="imp-list">
                 <thead><tr><th>{t("imp.col.file")}</th><th>{t("imp.col.adapter")}</th><th>{t("imp.col.status")}</th><th>{t("imp.col.rows")}</th><th>{t("imp.col.created")}</th><th>{t("imp.col.expires")}</th><th /></tr></thead>
                 <tbody>
@@ -146,7 +147,7 @@ export function ImportsPage() {
                 </tbody>
               </table></div>
             )}
-            {list.length >= LIST_LIMIT && <p className="hint" role="status" data-testid="imp-limit-note">{t("imp.list_limit", { n: String(LIST_LIMIT) })}</p>}
+            {more && <p className="hint" role="status" data-testid="imp-limit-note">{t("imp.list_limit", { n: String(LIST_LIMIT) })}</p>}
           </Card>
           <SettingsCard />
         </>

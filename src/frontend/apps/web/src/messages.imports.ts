@@ -293,7 +293,7 @@ export const importsEn: Record<string, string> = {
   "imp.filter_status": "Status",
   "imp.all_statuses": "All statuses",
   "imp.none": "There are no imports.",
-  "imp.all_adapters": "All data types",
+  "imp.all_adapters": "All kinds",
   "imp.filter_clear": "Clear filters",
   "imp.none_filtered": "No imports match the filters.",
   "imp.list_limit": "Showing only the latest {n} imports; narrow the filters to see others.",

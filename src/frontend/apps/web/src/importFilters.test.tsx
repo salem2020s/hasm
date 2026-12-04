@@ -43,16 +43,17 @@ describe("import list filters (R5-B3)", () => {
     run(listImports);
     await go("#/company/imports");
     expect(await screen.findByTestId("imp-row-c-1")).toBeInTheDocument();
-    expect(listImports).toHaveBeenLastCalledWith({ status: undefined, adapter: undefined, limit: 100 });
+    expect(listImports).toHaveBeenLastCalledWith({ status: undefined, adapter: undefined, limit: 101 });
     await userEvent.selectOptions(screen.getByLabelText(catalog.ar["imp.col.adapter"]!), "parties");
     await waitFor(() => expect(screen.queryByTestId("imp-row-c-1")).toBeNull());
     expect(screen.getByTestId("imp-row-p-1")).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText(catalog.ar["imp.filter_status"]!), "validated");
-    await waitFor(() => expect(listImports).toHaveBeenLastCalledWith({ status: "validated", adapter: "parties", limit: 100 }));
+    await waitFor(() => expect(listImports).toHaveBeenLastCalledWith({ status: "validated", adapter: "parties", limit: 101 }));
     await userEvent.click(screen.getByTestId("imp-filter-clear"));
-    await waitFor(() => expect(listImports).toHaveBeenLastCalledWith({ status: undefined, adapter: undefined, limit: 100 }));
+    await waitFor(() => expect(listImports).toHaveBeenLastCalledWith({ status: undefined, adapter: undefined, limit: 101 }));
     expect(await screen.findByTestId("imp-row-c-1")).toBeInTheDocument();
     expect(screen.queryByTestId("imp-filter-clear")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText(catalog.ar["imp.filter_status"]!));   // the cleared button is gone: focus must not fall to the page body
   });
 
   it("English labels, and an empty filtered result says nothing matches instead of 'no imports' (EN)", async () => {
@@ -61,7 +62,8 @@ describe("import list filters (R5-B3)", () => {
     await go("#/company/imports");
     await screen.findByTestId("imp-row-c-1");
     await userEvent.selectOptions(screen.getByLabelText("Kind"), "parties");
-    expect(await screen.findByTestId("imp-none")).toHaveTextContent("No imports match the filters.");
+    expect(await screen.findByTestId("imp-none")).toHaveAttribute("role", "status");
+    expect(screen.getByTestId("imp-none")).toHaveTextContent("No imports match the filters.");
     expect(within(screen.getByLabelText("Kind")).getByRole("option", { name: "Parties" })).toBeInTheDocument();
   });
 
@@ -89,13 +91,24 @@ describe("import list filters (R5-B3)", () => {
     expect(screen.getByTestId("imp-row-c-1")).toBeInTheDocument();
   });
 
-  it("tells the user when the list is cut at the page size", async () => {
-    run(vi.fn().mockResolvedValue({ imports: Array.from({ length: 100 }, (_, i) => batch(`b-${i}`, "parties")) }));
+  it("tells the user when more than the page size exists, shows exactly 100, and says nothing at exactly 100", async () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => batch(`b-${i}`, "parties"));
+    run(vi.fn().mockResolvedValue({ imports: many(101) }));
     await go("#/company/imports");
     expect(await screen.findByTestId("imp-limit-note")).toBeInTheDocument();
+    expect(screen.getByTestId("imp-list").querySelectorAll("tbody tr")).toHaveLength(100);
   });
 
-  it("filters are native, labelled selects (keyboard operable) and both locales carry every new key", () => {
+  it("no note when exactly 100 rows exist (nothing is hidden)", async () => {
+    const listImports = vi.fn().mockResolvedValue({ imports: Array.from({ length: 100 }, (_, i) => batch(`b-${i}`, "parties")) });
+    run(listImports);
+    await go("#/company/imports");
+    await screen.findByTestId("imp-row-b-0");
+    expect(screen.queryByTestId("imp-limit-note")).toBeNull();
+    expect(listImports).toHaveBeenLastCalledWith({ status: undefined, adapter: undefined, limit: 101 });
+  });
+
+  it("both locales carry every new key", () => {
     for (const k of ["imp.all_adapters", "imp.filter_clear", "imp.none_filtered", "imp.list_limit"]) {
       expect(catalog.ar[k]?.trim()).toBeTruthy();
       expect(catalog.en[k]?.trim()).toBeTruthy();
