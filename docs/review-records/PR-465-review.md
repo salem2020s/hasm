@@ -1,7 +1,7 @@
 # Independent review record
 
 * **Pull request:** #465 (`fix/usermenu-test-flake`, test-only stabilisation of `userMenu.test.tsx`)
-* **Head SHA reviewed (full 40 characters):** 5fc5b292938b738f0433b96d6ba70324c53c5954
+* **Head SHA reviewed (full 40 characters):** da27d47e0a5febf9a3a5f07fb9bbfe743e9d6271 (delta confirmation; first review at 5fc5b292938b738f0433b96d6ba70324c53c5954 gave request changes, M-1, now resolved)
 * **Reviewer context:** separate review agent (Claude Sonnet 5.5, Anthropic model family) in its own context, not the author's; it used the existing worktree of the branch. Prompt from the lead: independent full-diff review of PR 465; verify the root-cause hypothesis (header re-mount after the company context loads) independently against `ActionMenu.tsx`, the `App.tsx` header, `test-utils` and the failing hosted job log (job 144790786320), decide whether product code is at fault; confirm no assertion is weakened; reproduce the original and fixed test under CPU load; list neighbouring tests with the same weakness; run web tests, typecheck, check-qa, check-docs.
 * **Scope read:** `git diff origin/main...HEAD` in full: ONE file, `src/frontend/apps/web/src/userMenu.test.tsx`, +2 lines (a comment and `await screen.findByTestId("company-name");`). Context read: `CLAUDE.md`, `docs/review-records/TEMPLATE.md`, `packages/ui/src/ActionMenu.tsx`, `apps/web/src/App.tsx` (Shell, Gate, header, route-focus effect), `packages/ui/src/AppShell.tsx`, `WorkspaceFrame.tsx`, `apps/web/src/auth.tsx` (phase/companies/shellEpoch), `PreferenceSync.tsx`, `test-utils.tsx`, the hosted failure log.
 * **Checks run (commands and results):**
@@ -16,6 +16,16 @@
   - **L-1 (Low), same weakness elsewhere (not fixed, reported):** tests that open the account menu by click right after `renderApp` without waiting for the shell to settle: `App.test.tsx:200` (sign-out), `security.test.tsx:35` (`openSecurity`) and `:215`. Mouse-click opening is more tolerant (the click focuses the button itself and `chooseAccountItem` retries with `findBy`), so the focus-theft race is much less likely there, but a click that lands before the effect can still be followed by a focus move. All other tests in `userMenu.test.tsx` already wait for `company-name`. A single fix in the shared helper `accountMenu.ts` (wait for focus on `#content` once before opening) would cover all callers. Also sampled: `accounts.test.tsx:441`, `inventory.test.tsx:518`, `stockBalances`, `stockDocuments`, `classificationUx`, `commercialDocuments` call `chooseAccountItem` only after long flows (settled), not a concern.
   - **L-2 (Low), the one-line fix cannot be called verified-stable:** the record of the claim "fixes the flake" should say "reduces", per the measurements above. No further action beyond M-1.
   - **Assertions (no finding):** none weakened or removed; the test is strictly the same plus one wait.
-* **Blocker or High findings open:** none
+* **Blocker or High findings open:** none (M-1 Medium resolved in da27d47e)
 * **NOT VERIFIED:** hosted GitHub Actions on the head (not queried here); the Tauri build (test-only change); behaviour on the real CI runner (4 vCPU, 136 parallel files), which was approximated with local busy loops and concurrent vitest processes; the Playwright suites (not affected by a unit-test-only change, not run).
-* **Verdict:** request changes
+* **Verdict:** approve
+
+## Delta confirmation (head da27d47e after the author applied M-1)
+
+* **Head SHA confirmed:** da27d47e (full diff `git diff origin/main...HEAD` re-read: `userMenu.test.tsx` +4 lines and this record; nothing else).
+* **Assertions:** none removed or weakened; the test still asserts first entry focused after ArrowDown, Escape closes, focus returns to the button. Two waits were added only (`company-name`, then focus on `#content`).
+* **Comment:** now correct (names the Shell focus move to `#content` on first display, and that a key sent after a late move goes to `<main>`); the wrong re-mount claim is gone. M-1 resolved.
+* **Reproduction on the final test:** 66 runs (11 rounds x 6 concurrent vitest processes + 8 busy loops, same stress that failed the original flow 4/72): 66 passed, 0 failed.
+* **Other checks:** `userMenu.test.tsx` passes alone; typecheck and `check-qa` clean.
+* **L-1 (other click-based callers, `accountMenu.ts` unchanged on purpose):** accepted as a recorded follow-up; the author's reason (a content-focus wait in the shared helper could hang callers whose focus has moved) is sound.
+* **Delta verdict:** approve (no Critical/High/Medium open). NOT VERIFIED: hosted CI on the final head.
