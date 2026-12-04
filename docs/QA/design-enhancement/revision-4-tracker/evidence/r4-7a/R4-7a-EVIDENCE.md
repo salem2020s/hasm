@@ -28,3 +28,7 @@ Header height: 394 px before the compaction fixes (stacked seal metadata, wrappe
 * Whole Playwright smoke suite (`npx playwright test`, private network namespace because port 4173 was busy): 227 passed. Whole QA suite (`playwright.qa.config.ts`, includes axe, R4-1..R4-6 specs and the new `workbookCommercial.spec.ts`): 262 passed.
 * Mutation checks (test fails when the production code is broken, restored afterwards): header moved into the tab panel (many failures), currency `size` dropped (sizing test), Note not opened on error (error-link test), Note disclosure forced open (disclosure test).
 * NOT run locally: Tauri build (`cargo check` cannot resolve crates offline); the Windows desktop CI job is the check. No platform adapter is touched.
+
+## Re-run after merging origin/main (includes PR 461, R5-1a shell)
+
+Full web Vitest 135 files, 2285 tests passed; whole QA suite 268 passed; whole smoke suite 245 passed; typecheck 0 errors; check-qa and check-docs pass. (The 227/262 figures above are from the tree before the merge.)
