@@ -71,8 +71,10 @@ describe("header user group (R5-1a)", () => {
 
   it("Escape closes the menu and returns focus to the user button; ArrowDown opens it on the first entry", async () => {
     renderApp(signedIn());
-    // wait for the signed-in shell to settle (like the other tests do): the header can re-mount once the company context has loaded, which would close a menu opened before that
+    // Settle first: on first display the Shell moves focus to #content (App.tsx, keyboard and screen-reader users land on the page). Under load that can run AFTER btn.focus() below and the key then goes to <main>,
+    // so the menu never opens. Wait for the shell (like the other tests do) and for that focus move, then focus the button.
     await screen.findByTestId("company-name");
+    await waitFor(() => expect(document.getElementById("content")).toHaveFocus());
     const btn = await userButton();
     btn.focus();
     await userEvent.keyboard("{ArrowDown}");
