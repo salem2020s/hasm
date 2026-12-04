@@ -2,11 +2,11 @@
 # Classify the files changed between a base and a ref into risk areas (deterministic, read-only, fails closed).
 # Usage: scripts/ops/classify-changes.sh [ref=HEAD] [base=origin/main]
 # Output: JSON {"files":N,"areas":{...},"security_sensitive":[...],"comprehensive_checks":bool}. Renames are counted under BOTH paths.
-# comprehensive_checks is FALSE only when every changed file is documentation or screen-level frontend (pages, messages, tests, e2e);
+# comprehensive_checks is FALSE only when every changed file is documentation (UI changes always need the full UI PR gates, incl. the whole Playwright smoke suite);
 # anything else, or any unclear case, is TRUE (CLAUDE.md "Change-aware testing": run the comprehensive checks when impact is unclear).
 # Exit 2 on an unreadable ref/base or git failure (never reports "0 files" on error).
 set -uo pipefail
-cd "$(git rev-parse --show-toplevel 2>/dev/null)" || { echo '{"error":"not a git repository"}'; exit 2; }
+top=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$top" ] && cd "$top" || { echo '{"error":"not a git repository"}'; exit 2; }
 REF="${1:-HEAD}"; BASE="${2:-origin/main}"
 git rev-parse --verify --quiet "$REF^{commit}" >/dev/null || { echo '{"error":"bad ref"}'; exit 2; }
 git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null || { echo '{"error":"bad base"}'; exit 2; }
@@ -29,6 +29,7 @@ SCREEN=re.compile(r"^src/frontend/apps/web/src/(pages/|messages[^/]*\.ts$|[^/]*\
 for f in files:
     if any(re.search(p,f) for p in S): sens.append(f)
     if f.startswith(".claude/"): areas["agent_infra"]+=1
+    elif f=="CLAUDE.md" or f.startswith(".github/"): areas["ci_tooling"]+=1
     elif f.startswith("docs/") or f.endswith(".md"): areas["docs"]+=1
     elif "/Migrations/" in f or f.startswith("tools/schema/"): areas["migration"]+=1
     elif f.startswith("src/frontend/packages/") or f.endswith("app.css"): areas["frontend_shared"]+=1
@@ -41,7 +42,7 @@ for f in files:
         else: areas["backend"]+=1
     elif f.startswith(".github/") or f.startswith("tools/") or f.startswith("scripts/"): areas["ci_tooling"]+=1
     else: areas["other"]+=1
-light=areas["docs"]+areas["frontend_screen"]
+light=areas["docs"]
 comp = len(files)==0 or light!=len(files)
 print(json.dumps({"files":len(files),"areas":areas,"security_sensitive":sens,"comprehensive_checks":comp}))
 PY

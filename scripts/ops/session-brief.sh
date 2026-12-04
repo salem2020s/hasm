@@ -3,7 +3,7 @@
 # Usage: scripts/ops/session-brief.sh <session-id> [owner/repo]
 # Any section that cannot be collected prints "ERROR: ..." and the script exits 2 (an empty section never means "nothing").
 set -uo pipefail
-cd "$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "ERROR: not a git repository"; exit 2; }
+top=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$top" ] && cd "$top" || { echo "ERROR: not a git repository"; exit 2; }
 SID="${1:-}"; REPO="${2:-salem2020s/hasm}"; rc=0
 [ -n "$SID" ] || { echo "usage: session-brief.sh <session-id> [owner/repo]"; exit 2; }
 [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "ERROR: bad repo"; exit 2; }
