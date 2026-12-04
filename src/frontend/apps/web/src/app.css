@@ -782,14 +782,25 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 
 /* ---- Record header above the tabs (Revision 4, R4-7a; shared by the workbook "Merge into header" screens) ----
    The required identity fields of a record sit in one sized `.field-row` above the Tabs, so they are reachable from every tab with no tab change; the Note is a disclosure below them. Sizes come from the field roles. */
-.record-head { margin-block-end: var(--space-2); min-inline-size: 0; }
+.record-head { position: relative; margin-block-end: var(--space-2); min-inline-size: 0; }
+.record-head .field-row, .record-head > .record-head-summary { padding-inline-end: var(--space-5); }   /* room for the collapse button (the corner of the first row); the seal line and the Note use the full width */
+.record-head-toggle { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: 1.5rem; block-size: 1.5rem; min-block-size: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.record-head-chevron { inline-size: 0.75rem; block-size: 0.5rem; background: currentColor; clip-path: polygon(0 20%, 12% 0, 50% 55%, 88% 0, 100% 20%, 50% 100%); }   /* open: a V pointing down. Left-right SYMMETRIC clip, so it never mirrors in RTL (an expand/collapse glyph is vertical) */
+.record-head-collapsed .record-head-chevron { transform: rotate(180deg); }   /* collapsed: points up, expand */
+@media (forced-colors: active) { .record-head-chevron { forced-color-adjust: none; background: ButtonText; } .record-head-toggle:disabled .record-head-chevron { background: GrayText; } }   /* the glyph is a background: forced colours would paint it Canvas and it would vanish */
+.record-head-summary { margin: 0; min-block-size: 1.75rem; display: flex; align-items: center; font-size: var(--text-label); color: var(--color-text-muted); overflow-wrap: anywhere; }
+.record-link-btn { background: none; border: 0; padding: 0 var(--space-1); min-block-size: 0; color: var(--color-primary); text-decoration: underline; cursor: pointer; font: inherit; }
+.field-label-row { display: flex; align-items: center; gap: var(--space-1); }
+.field-help-btn { inline-size: 1.25rem; block-size: 1.25rem; min-block-size: 0; padding: 0; border-radius: 50%; font-size: var(--text-label); line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
 .record-head .field { margin-block-end: var(--space-1); }
 .record-head .field .field { margin-block-end: 0; }   /* a picker that wraps its own Field */
-.record-head > dl.details { display: flex; flex-wrap: wrap; column-gap: var(--space-4); margin-block: 0 var(--space-1); font-size: var(--text-label); }   /* seal metadata: one wrapping line of label/value pairs */
-.record-head > dl.details > div { display: flex; gap: var(--space-2); align-items: baseline; white-space: nowrap; }   /* a pair never splits across lines */
-.record-head > dl.details dt { color: var(--color-text-muted); }
-.record-head > dl.details dd { margin: 0; }
+.record-head dl.details { display: flex; flex-wrap: wrap; column-gap: var(--space-4); margin-block: 0 var(--space-1); font-size: var(--text-label); }   /* seal metadata: one wrapping line of label/value pairs */
+.record-head dl.details > div { display: flex; gap: var(--space-2); align-items: baseline; white-space: nowrap; }   /* a pair never splits across lines */
+.record-head dl.details dt { color: var(--color-text-muted); }
+.record-head dl.details dd { margin: 0; }
 .record-note { margin-block-end: var(--space-1); }
+.record-foot { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); }   /* seal metadata and the Note summary share one line; an opened Note takes the full width below */
+.record-foot > .record-note[open] { flex: 1 0 100%; }
 .record-note > summary { cursor: pointer; font-size: var(--text-label); font-weight: var(--weight-medium); padding-block: var(--space-1); }
 .record-note > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 

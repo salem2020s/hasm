@@ -65,6 +65,8 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) }).click();
       await expect(page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) })).toHaveAttribute("aria-selected", "true");
       await expect(totals).toBeInViewport();
+      // R4-7b: the compacted header lets the page stay where it is when a tab is clicked, so at 600 px the first line row is below the fold until scrolled to (before, the taller header made the tab click scroll it up by accident); the summary above stays on screen
+      if (vp.height < 768) await page.getByTestId("line-net-0").scrollIntoViewIfNeeded();
       await expect(page.getByTestId("line-net-0")).toBeInViewport();
       await expect(page.getByTestId("total-net")).toHaveText(`${MINUS}1,234.5000`);
       await expect(page.getByTestId("total-tax")).toHaveText(`${MINUS}197.5200`);

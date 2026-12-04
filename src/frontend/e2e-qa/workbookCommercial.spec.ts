@@ -4,6 +4,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { API, MockApi, PASSWORD } from "../e2e/mockApi";
 import { LOCALES, makeDeterministic, settle, type Locale } from "./capture";
+import { expectFirstLineAboveBar, expectPairsOnOneLine, headerHeight } from "./workbookHeader";
 
 /**
  * Workbook adoption of the commercial document editor (Revision 4, slice R4-7a): the Document tab is folded into a header above the tabs, so the required fields, the seal metadata and Save/Cancel are on screen from every tab
@@ -74,15 +75,42 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
         // zero tab changes: the header is in the DOM above the tabs and shown on every tab; with a tall window it is also entirely on screen (a 600 px window scrolls the page, the sticky action row stays)
         for (const f of [...REQUIRED, "cd-number"]) { await expect(page.locator(`#${f}`), `${f} on ${id}`).toBeVisible(); if (vp.height >= 768) await expect(page.locator(`#${f}`), `${f} on ${id}`).toBeInViewport(); }
         await expect(page.getByTestId("seal-meta")).toBeVisible();
-        for (const h of ["cd-currency-hint", "cd-mode-hint"]) await expect(page.locator(`#${h}`), `${h} stays visible`).toBeVisible();
+        // R4-7b (D-400): the mode of an approved document is locked, so its hint is on-demand help like the currency format; both stay accessible descriptions
+        for (const h of ["cd-currency-help", "cd-mode-help"]) await expect(page.locator(`#${h}`), `${h} is not drawn until asked for`).toHaveClass(/visually-hidden/);
+        await expect(page.locator("#cd-currency")).toHaveAccessibleDescription(t("commdoc.currency_hint"));
+        await expect(page.getByTestId("party-change"), "a saved document shows its party on one line, the search box on demand").toBeVisible();
+        await expect(page.locator("#cd-party")).toHaveCount(0);
         for (const name of [t("inv.cancel"), t("inv.save")]) await expect(page.getByTestId("commercial-actions").getByRole("button", { name })).toBeInViewport();
         await noOverflow(page);
-        const h = await page.getByTestId("doc-header").boundingBox();
-        console.log(`R4-7a ${locale} ${vp.name} ${id} header-height=${Math.round(h!.height)} header-bottom=${Math.round(h!.y + h!.height)}`);
+        await expectPairsOnOneLine(page, "seal-meta", `${locale} ${vp.name} ${id}`);   // F11: each seal label shares a line with its value
+        console.log(`R4-7a ${locale} ${vp.name} ${id} header-height=${await headerHeight(page, "doc-header")}`);
         await shot(page, api, `saved-${id}`);
       }
+      await page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) }).click();
+      if (vp.height >= 768) await expectFirstLineAboveBar(page, "line-0", "commercial-actions", `commercial ${locale} ${vp.name}`);   // F9: a COMPLETE first line row, not a partial overlap
       await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
       expect(writes, "tab switches send nothing").toEqual([]);
+    });
+
+    test("all three tools docked (Learning Mode, Information Panel, Calculator): the header stays complete, Save/Cancel stay on screen, a focused line control is never under the bar", async ({ page }) => {
+      const writes: string[] = [];
+      const api = await enter(page, locale, t, writes);
+      await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).first().click();
+      await expect(page.getByTestId("doc-header")).toBeVisible();
+      for (const id of ["learning", "info", "calculator"]) { await page.getByTestId("view-menu-button").click(); await page.getByTestId(`view-menu-${id}`).click(); }
+      await expect(page.getByTestId("calculator")).toBeVisible();
+      for (const f of [...REQUIRED, "cd-number"]) await expect(page.locator(`#${f}`), f).toBeVisible();
+      for (const name of [t("inv.cancel"), t("inv.save")]) await expect(page.getByTestId("commercial-actions").getByRole("button", { name, exact: true })).toBeInViewport();
+      await noOverflow(page);
+      console.log(`R4-7b commercial ${locale} ${vp.name} tools-docked header-height=${await headerHeight(page, "doc-header")}`);
+      await page.locator("#cd-qty-0").focus();
+      const r = await page.evaluate(() => {
+        const f = document.activeElement!.getBoundingClientRect(), b = document.querySelector("[data-testid=commercial-actions]")!.getBoundingClientRect();
+        return { bottom: f.bottom, barTop: b.top };
+      });
+      expect(r.bottom, "the focused line control ends above the sticky action row").toBeLessThanOrEqual(r.barTop + 1);
+      await shot(page, api, "saved-tools");
+      expect(writes).toEqual([]);
     });
 
     test("new document: Save with nothing entered lists the header errors, the link focuses a header field with no tab change; the Note disclosure opens by keyboard", async ({ page }) => {
