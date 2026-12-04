@@ -50,12 +50,22 @@ for (const width of [360, 390, 412, 600]) for (const lang of ["ar", "en"] as con
     await expect(page.getByTestId("file-menu-button")).toBeVisible();
     const withBar = await height();
     // Same run, same page, same fonts: the header as it is on main (the bar without the File menu). The File menu must not make the phone header taller than that (review F1 of PR 469).
-    await page.addStyleTag({ content: "[data-testid=file-menu-button] { display: none !important; } .app-menu-bar > .view-menu:has([data-testid=file-menu-button]) { display: none !important; }" });
+    const hideFile = await page.addStyleTag({ content: "[data-testid=file-menu-button] { display: none !important; } .app-menu-bar > .view-menu:has([data-testid=file-menu-button]) { display: none !important; }" });
     await expect(page.getByTestId("file-menu-button")).toBeHidden();
     const withoutFile = await height();
-    await page.evaluate(() => { const s = document.querySelectorAll("style"); s[s.length - 1]!.remove(); });
+    await hideFile.evaluate((el) => el.remove());
     await expect(page.getByTestId("file-menu-button")).toBeVisible();
     for (const b of await page.locator(".app-menu-bar button[aria-haspopup='menu']").all()) expect((await b.boundingBox())!.height, "bar button keeps the control height").toBeGreaterThanOrEqual(44);
+    // PR 469 F6: below 48rem every header menu button still shows a dropdown cue (a caret drawn under the label, zero inline width) although the inline glyph is dropped.
+    const popupButtons = page.locator(".app-topbar .header-tools button[aria-haspopup='menu']");
+    expect(await popupButtons.count()).toBeGreaterThanOrEqual(5);
+    for (const b of await popupButtons.all()) {
+      const cue = await b.evaluate((el) => { const c = getComputedStyle(el, "::after"); return { content: c.content, w: parseFloat(c.width), h: parseFloat(c.height), pos: c.position, clip: c.clipPath }; });
+      expect(cue.content, "caret cue present").not.toBe("none");
+      expect(cue.pos).toBe("absolute");
+      expect(cue.w).toBeGreaterThanOrEqual(7);
+      expect(cue.h).toBeGreaterThanOrEqual(4);
+    }
     for (const b of await page.locator(".app-topbar .header-tools button").all()) expect((await b.boundingBox())!.width, "header button keeps at least the 24 CSS px minimum target width (WCAG 2.2 AA 2.5.8)").toBeGreaterThanOrEqual(24);
     await page.addStyleTag({ content: BEFORE_THE_BAR });
     await expect(page.getByTestId("go-menu-button")).toBeHidden();
