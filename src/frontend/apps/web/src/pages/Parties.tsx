@@ -2,6 +2,8 @@ import { ApiError, type LocalParty, type LocalPartyInput, type LocalPartySummary
 import { ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
+import { importPath } from "../importLinks";
+import { navigate } from "../router";
 import { Banner, Card, ErrorState, Field, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { AttachmentsPanel } from "./AttachmentsPanel";
@@ -96,6 +98,7 @@ export function PartiesPage() {
           {(caps.create || caps.submit || caps.configure) && <button type="button" disabled={busy} data-testid="pty-sync" onClick={() => void sync()}>{t("pty.sync")}</button>}
           {caps.configure && <button type="button" disabled={busy} data-testid="pty-reconcile" onClick={() => void reconcile(false)}>{t("pty.reconcile")}</button>}
           {caps.configure && <button type="button" disabled={busy} onClick={() => void reconcile(true)}>{t("pty.reconcile_repair")}</button>}
+          {auth.can("company.imports.upload") && auth.can("company.parties.create") && <button type="button" disabled={busy} data-testid="pty-import" onClick={() => guard(() => navigate(importPath("parties")))}>{t("imp.contextual")}</button>}
           {caps.create && <button type="button" className="primary" onClick={() => guard(() => { setNotice(null); setEditor({ mode: "new" }); })}>{t("pty.new")}</button>}
         </>} />
       <Banner kind="info" testId="pty-isolation">{t("pty.isolation_note")}</Banner>

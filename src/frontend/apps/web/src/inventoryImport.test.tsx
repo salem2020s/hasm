@@ -107,7 +107,7 @@ describe("inventory imports on the shared import screen", () => {
     renderApp(client);
     await go("#/inventory/items");
     await userEvent.click(await screen.findByRole("button", { name: "استيراد من ملف" }));
-    expect(window.location.hash).toBe("#/company/imports");
+    expect(window.location.hash).toBe("#/company/imports?adapter=inventory-items");
   });
 
   it("every inventory import message exists in both languages", () => {
