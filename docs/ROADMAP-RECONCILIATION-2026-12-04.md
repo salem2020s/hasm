@@ -12,7 +12,7 @@ Status: independent, evidence-based reconciliation (documentation only). It chan
 
 | Status | Meaning in this document |
 |---|---|
-| Not started | no production code for the item on `main` or in an open PR (a design document alone does not count) |
+| Not started | no production code for the item on `main` or in an open PR (a design document, a plan or test tooling such as a load-test harness alone does not count) |
 | In progress | some code merged or an open PR exists, and in-scope work remains |
 | Implemented but not independently verified | code exists but lacks the independent review or exact-head CI the merge gates require (applies only to unmerged work; every merged PR read here has a review record) |
 | Verified but not activated | merged under the merge gates (independent review recorded, exact-head CI green) but unreachable in the production composition: inert seam, flag false, no registered production type, or permission codes in no preset role |
@@ -23,12 +23,13 @@ Status: independent, evidence-based reconciliation (documentation only). It chan
 ## 3. Code baseline on `main` (read, not inferred)
 
 * **Migrations:** company 0001-0053 (latest 0053 `company_revenue_recognition_record`, PR 458, 2026-12-04), system 0001-0044 (latest 0044 `personal_note`, PR 338). Next free: company 0054, system 0045. Migrations merged in the last 7 days (2026-11-28 to 2026-12-04): 17; in the 8 days before (2026-11-20 to 2026-11-27): 36.
-* **Backend:** 41 company endpoint groups in `src/backend/Hasm.Api/Company` (no purchase, sales, receivable/payable, cheque, bank-reconciliation, licensing or update endpoints). Infrastructure modules include Commercial (20 files), CommercialAccounting (17), Purchasing (5), Cash (9), Costing (27), Backup (32), Identity (24), Installer (1: `PostgresPreflight.cs`).
+* **Backend:** 36 `*Endpoints.cs` files with 42 `MapGroup` calls in `src/backend/Hasm.Api/Company` (40 endpoint files in `Hasm.Api` overall) (no purchase, sales, receivable/payable, cheque, bank-reconciliation, licensing or update endpoints). Infrastructure modules include Commercial (20 files), CommercialAccounting (17), Purchasing (5), Cash (9), Costing (27), Backup (32), Identity (24), Installer (1: `PostgresPreflight.cs`).
 * **Absent from production code (non-test source search):** licensing or Trial enforcement, cheques, bank reconciliation, recurring documents, lots/serials/expiry, landed cost, inter-branch settlement, exchange-difference posting, report designer, print designer, signed updates, offline drafts, diagnostics bundle. Only "licence" UI words and a glossary exist.
-* **Activation switches read in code:** `CommercialClearingOptions.ClearingEnabled = false`; the production commercial composition registers ONE type, `purchase_order`, role 0, no physical or accounting effect (`CommercialComposition.cs:8`); the purchasing permission codes are in no preset role ("nobody can obtain these codes today", `PermissionCatalog.cs:184`); `BackupRetention.AutomaticDeletionActivated = false`; cash vouchers and transfers create no journal entry (D-214, `CashVoucherService.cs:47`); `ReconciliationEnabled` (default false) exists only on the open PR 471 branch.
+* **Activation switches read in code:** `CommercialClearingOptions.ClearingEnabled = false`; the cash voucher and cash transfer codes (`company.cashvouchers.*`, `company.cashtransfers.*`) are in no preset role and `CreateRoleAsync` cannot grant a code the creator lacks, so the voucher and transfer screens are unreachable (`PermissionCatalog.cs` 175-181, 424-427); the production commercial composition registers ONE type, `purchase_order`, role 0, no physical or accounting effect (`CommercialComposition.cs:8`); the purchasing permission codes are in no preset role ("nobody can obtain these codes today", `PermissionCatalog.cs:184`); `BackupRetention.AutomaticDeletionActivated = false`; cash vouchers and transfers create no journal entry (D-214, `CashVoucherService.cs:47`); `ReconciliationEnabled` (default false) exists only on the open PR 471 branch.
 * **Frontend:** 54 pages in `src/frontend/apps/web/src/pages`; no purchase, sales, receivables, cheque, bank-reconciliation, licensing, backup or update screen. The commercial documents screen offers Create only for registered types a user may use (none reachable today).
+* **Migration attribution (every file on `main`):** company 0001-0003 foundation (2.x/3.1A), 0004 3.1B, 0005 3.1C, 0006 3.1D, 0007 3.2A, 0008 3.2B, 0009 3.2C, 0010 3.2D, 0011 3.3, 0012 3.4, 0013 3.5, 0014 3.6, 0015 3.7A, 0016 3.7B, 0017 3.7C, 0018-0020 3.8B, 0021 3.9A, 0022 3.10, 0023 3.9B, 0024 3.12, 0025 3.9C, 0026-0027 3.11, 0028-0030 3.13 S1a/S1b/S2, 0031 Phase R (3.12), 0032 3.13 S5a, 0033 approval-policy identity for journal and commercial policies (PR 200, D-209), 0034 stock-period database guard (PR 204, D-220, inventory 3.8), 0035 3.14 S1, 0036 3.8D, 0037-0038 3.8D T2 A1-A2, 0039 3.13 short close, 0040-0041 3.14 S2a/S3a, 0042 audit-head link (PR 234, security hardening), 0043 3.8D T2 A3, 0044-0045 3.13 S3b/S3g, 0046 3.15 S1, 0047 minimum stock level (PR 327, owner item P3; feeds the W2-S6 low-stock widget), 0048-0053 3.13 (G7-1, S4a, S4d3-5c/5e/5g, S4d-6c). System 0001-0005 foundation (2.x), 0006 3.1A, 0007 3.1B, 0008 3.1C, 0009 3.1D, 0010 3.2A, 0011 3.2B, 0012 3.2C, 0013 3.2D, 0014 3.3, 0015 3.4, 0016 3.5, 0017 3.7A, 0018 3.7B, 0019 3.7C, 0020 3.8A, 0021-0022 3.8B, 0023 3.9A, 0024 3.10, 0025 3.9B, 0026 3.12, 0027 3.11, 0028-0029 3.13 S1a/S1b, 0030 Phase R, 0031 4.1 S1, 0032 4.3 slice 6, 0033-0035 4.1, 0036 3.14 X4 cash-account presets, 0037-0040 4.1 identity integrity, 0041 3.13 short close, 0042 audit-head link (PR 234), 0043 W1 per-user preferences, 0044 W2-S8 personal notes.
 * **Tests:** 437 backend test source files, 1,636 `[Fact]`/`[Theory]` attributes; PostgreSQL registry 2,360 tests (step title in `.github/workflows/backend.yml`); 170 frontend unit test files; 49 Playwright spec files (mocked smoke, `e2e-fullstack`, QA screens).
-* **CI on `main` (exact runs):** push run set of `631ddc60` all green (Backend 47329518938: build 3 min, four PostgreSQL shards 10-19 min, aggregator 2 min; Frontend, Desktop, Verification, Picomatch green). Backend push runs 2026-12-03 to 12-04: 47 successes, median 20.6 min, p75 23.4, max 34.1 (four-shard PostgreSQL since PR 345; before it a single job ran 45-70 min).
+* **CI on `main` (exact runs):** push run set of `631ddc60` all green (Backend 47329518938: build 3 min, four PostgreSQL shards 10-19 min, aggregator 2 min; Frontend, Desktop, Verification, Picomatch green). Backend workflow push runs on `main` 2026-12-03 to 12-04 (REST, whole-workflow wall time, not PostgreSQL alone): 60 runs, 54 successes, median 20.1 min, p75 23.4, max 34.1 (four PostgreSQL shards since PR 345; before it a single job ran 45-70 min). **Six of those push runs on `main` were cancelled on 2026-12-03** (47147121636 `2d8256fd`, 47147909353 `da58126f`, 47148703992 `d4c319ad`, 47159869612 `8da8e293`, 47174290912 `b2b8965a`, 47185554975 `bf3a6d7a`), which conflicts with the CLAUDE.md rule "push runs on `main` and release runs are never cancelled"; recorded as finding R-7 for the CI-gate remediation (protected workflow files are not edited here).
 * **Desktop / Windows:** `src/desktop/src-tauri` is a 13-line Tauri 2 shell (no secure storage, printing, offline drafts or native window integration yet). Last Windows package, hosted smoke and upgrade rehearsal: 2026-11-30 on `0a5ddfc7` (all three green; rehearsal after two failures). Nothing since includes migrations 0048-0053. Owner-VM verification WIN-002..008 and V-2: NOT VERIFIED.
 
 ## 4. Phase reconciliation (all 42 roadmap phases, plus the delivered foundation)
@@ -43,56 +44,57 @@ Critical path membership (CP) is defined in section 6. "Owner items" lists only 
 
 | Phase | Status | Evidence (PRs, migrations, code) | Remaining tasks | CP | Owner items open | Acceptance criteria status |
 |---|---|---|---|---|---|---|
-| 3.7A | Activated | PR 31; company 0015, system 0017 | none | no | none | met by its tests at merge |
-| 3.7B | Activated | PR 33; company 0016, system 0018 | none | no | none | met at merge |
-| 3.7C | Activated | PR 35; company 0017, system 0019 | none | no | none | met at merge |
-| 3.7D | Activated | PR 37 | none | no | none | met at merge |
-| 3.8A | Activated | PR 40; system 0020 | none | no | none | met at merge |
-| 3.8B | Activated | PRs 42, 43, 45; company 0018-0020 | none | no | none | met at merge |
-| 3.8C | Not started | design proposal only (PR 197, `PHASE-3.8C-DESIGN.md`, S1-S5); no lot/serial/expiry code anywhere | S1-S5; reservations (in scope, D-257) need their own stock-allocation contract | no | none (CQ-1..17 decided D-256) | not met |
-| 3.8D | In progress | PR 48 (company 0036, impact preview and plan storage), executor E1/E1b PRs 219/221 (pure), T2 A1-A3 PRs 233/236/238 (company 0037, 0038, 0043); replay, revaluation and conversion CLOSED by code gates | executor E2a, E2b, E2c, E3, E5; compensation and accounting integration; API and Web/Tauri; revaluation (contract D-255); method conversion (guard change needs protected-change approval, D-193) | no (prerequisite of 3.8E) | none open; execution gates are test/review gates (D-190/D-191 N1-N32 matrix) | not met (scenario 21.5 unproven) |
-| 3.8E | In progress | PRs 356, 368, 384 (movement report RR-1, quantity subtotals, separate export permission) | valuation as of a date, inventory/cost reports of SRS 13.1, cost-of-sales statement (OD-5/T-4) | no | none | partly met (RR-1) |
-| 3.9A | Activated | PR 46, follow-ups PR 53; company 0021, system 0023 | none | no | none | met at merge |
-| 3.9B | Activated | PR 56; company 0023, system 0025 | Medium follow-ups recorded in INTEGRATION-STATUS (user lookup API) | no | none | met at merge |
-| 3.9C | Activated | PRs 63, 64; company 0025 | none | no | none | met at merge |
-| 3.10 | Activated | PR 54 (company 0022, system 0024); Taxes screen | document tax wiring is 3.13 S4d-7 | no | none (OQ-4 decided D-336 as company confirmation) | engine criteria met; posting of tax pending S4d-7 |
-| 3.11 | Activated | PRs 58, 65, 68, 69, 75, 80, 84, 92, 93, 97, 103; company 0026, 0027 | margin control moved to 3.13 S5b (D-207) | no | none | met except margin control |
-| 3.12 | In progress | PRs 57, 66 (company 0024, system 0026); Phase R R1/R3 PRs 131, 139, 145-147 (company 0031, system 0030; purge disabled) | quota and malware-scanning slice (D-223); purge execution stays disabled | no | none | core met |
-| 3.13 | In progress | 55 code PRs (section 5); company 0028-0030, 0032, 0033, 0039, 0044, 0045, 0048-0053; nothing reachable in production | 13 sub-slices (section 5) and activation S4d-8 | **yes** | OQ-A (S4d3-5k body of `f_8b49ace7`), OQ-2 (unbilled release method and rounding, S4d-6) with D-332(6)/D-334(c), per RESTART-HANDOFF 2026-12-03, not re-verified as answered | not met (scenarios 21.1, 21.4 not proven on a production type) |
-| 3.14 | In progress | PRs 206, 211 (company 0035), 229 (system 0036), 247 (company 0040), 250 (company 0041), 252 | voucher and transfer posting (gate D-214: independent accounting and security review), allocation and scenario 21.6, S5 cash movement report RR-4, S6 close/reconciliation hardening | **yes** | none (D-214 is a review gate) | not met (no posting) |
-| 3.15 | In progress | PRs 301 (company 0046), 314; plan PR 253 | PW-A presets; S3, S4a, S4, S5-S12 (11 slices) | **yes** | none (D-313 answered Q-P1..) | not met |
-| 3.16 | Not started | no sales type registered; sales accounting groundwork sits in 3.13 S4d | plan, independent review, all slices | **yes** | none recorded (no plan yet) | not met |
-| 3.17 | Not started | no code | plan and all slices | **yes** | none recorded | not met |
-| 3.18 | Not started | no code | plan and all slices | yes (via 3.24) | none recorded | not met |
-| 3.19 | Not started | no code | plan (OD-13 policy settings) and all slices | **yes** | none recorded | not met |
-| 3.20 | Not started | no code | plan and all slices | **yes** | none recorded | not met |
-| 3.21 | Not started | no code | plan and all slices (scenario 21.7) | no | none recorded | not met |
-| 3.22 | Not started | no code | plan and all slices | no | none recorded | not met |
-| 3.23 | Not started | ledger reports of 3.3 exist; operational reports do not | plan and all slices | no | none recorded | not met |
-| 3.24 | Not started | no code | plan and all slices (aggregation only, D-217) | no | none | not met |
-| 3.25 | Not started | no code | plan and all slices | no | none recorded | not met |
-| 3.26 | Not started | no code | plan and all slices | yes (prerequisite of 4.8) | none recorded | not met |
-| 3.27 | Blocked | no code; design pilot docs PR 477 open (not reviewed) | owner answers, plan, adapters, cutover reconciliation | yes | R5-OD3, R5-OD4, R5-OD5 (`OWNER-DECISION-PACKAGE-DATA-MIGRATION-2026-12-03.md`) | not met |
-| 4.0 | In progress | PR 32; E2E harness PRs 259, 262 (E2E-001..006, not a required check); Windows smoke workflow; axe scan PR 444 (not in CI) | real-backend scenarios for journal, pagination, preferences, assistance (V-7); roadmap `--check` and axe in CI | no | none | partly met |
-| 4.1 | In progress | PRs 72, 133, 157, 166, 172, 178, 181, 185, 201, 210, 227, 235, 237, 239; system 0031, 0033-0035, 0037-0040 | S4 independent-approval framework, S5 recovery, S6 emergency account, S7 DR procedure, S8 approvals wiring (closes limitations D-099, D-118) | no (prerequisite of 4.5 and of the restore cutover) | none | partly met (MFA, policies) |
-| 4.2 | Not started | no licensing code | plan and all slices (OD-12/T-2 decided D-215; version entitlement D-233) | **yes** | none recorded | not met |
-| 4.3 | In progress | slices 1-6, 8a-8d1 (PRs 70, 78, 91, 94, 104, 128, 134, 156, 209, 213, 214, 224, 232, 241, 243; system 0032); admin tool commands `backup-*` | slice 7 live cutover, full-installation restore, deletion activation, V-4 restore of pre-0051/0052 backups | no (prerequisite of 4.4) | 4.3-ACT, CUTOVER-ACT (open since 2026-11-21) | partly met; REL-ACC (D-088) still blocks release acceptance |
-| 4.4 | Not started | plan only (PR 152, D-170..D-178) | implementation slices | yes (prerequisite of 4.5) | none | not met |
-| 4.5 | In progress | early-preview items E1 (PR 272) and E3 (PR 372) merged; unsigned internal package PRs 260, 280, 282-288, 329, 333 | E2, E4-E11 (service host, installer layout, key custody, wizard, PostgreSQL install, licensing step, signing and update, first-run dialog, uninstall); code-signing certificate | **yes** | none recorded; certificate procurement is an owner action not yet recorded | not met |
-| 4.6 | Not started | no code | plan and slices | no | none | not met |
-| 4.7 | Not started | no code (D-236 keeps unsaved input in memory only) | plan and slices | no | none | not met |
-| 4.8 | In progress | UI spec v1.0 and slices (PRs 412-447), Revision 4 and 5 slices (section 7), terminology slice 1 (PR 383), number formatting (PRs 385-402), workspace W1-W4 | Revision 4 R4-7e and R4-8; Revision 5 remainder; F-120/F-122/O-5; human terminology review V-5 | no | F-120, F-122, O-5 (defaults apply 2026-12-10); Revision 4 D1-D3 (defaults apply) | not met |
-| 5.1 | Not started | load-test harness stage 1 (PR 154, results NOT VERIFIED) | stage 2, reference environment run (SRS 18.1-18.3) | **yes** | none | not met |
-| 5.2 | Not started | per-PR security reviews only | phase-level security review and hardening | **yes** | protected-gate items (decision S, decision C) | not met |
-| 5.3 | Not started | none | final validation, RELEASE1-ACCEPTANCE A-J | **yes** | REL-ACC | not met |
+| 3.7A | Activated | PR 31; company 0015, system 0017 | none | no (done) | none | met by its tests at merge |
+| 3.7B | Activated | PR 33; company 0016, system 0018 | none | no (done) | none | met at merge |
+| 3.7C | Activated | PR 35; company 0017, system 0019 | none | no (done) | none | met at merge |
+| 3.7D | Activated | PR 37 | none | no (done) | none | met at merge |
+| 3.8A | Activated | PR 40; system 0020 | none | no (done) | none | met at merge |
+| 3.8B | Activated | PRs 42, 43, 45; company 0018-0020 | none | no (done) | none | met at merge |
+| 3.8C | Not started | design proposal only (PR 197, `PHASE-3.8C-DESIGN.md`, S1-S5); no lot/serial/expiry code anywhere | S1-S5; reservations (in scope, D-257) need their own stock-allocation contract | no (slack 38) | none (CQ-1..17 decided D-256) | not met |
+| 3.8D | In progress | PR 48 (company 0036, impact preview and plan storage), executor E1/E1b PRs 219/221 (pure), T2 A1-A3 PRs 233/236/238 (company 0037, 0038, 0043); replay, revaluation and conversion CLOSED by code gates | executor E2a, E2b, E2c, E3, E5; compensation and accounting integration; API and Web/Tauri; revaluation (contract D-255); method conversion (guard change needs protected-change approval, D-193) | no (slack 16) | none open; execution gates are test/review gates (D-190/D-191 N1-N32 matrix) | not met (scenario 21.5 unproven) |
+| 3.8E | In progress | PRs 356, 368, 384 (movement report RR-1, quantity subtotals, separate export permission) | valuation as of a date, inventory/cost reports of SRS 13.1, cost-of-sales statement (OD-5/T-4) | no (slack 16) | none | partly met (RR-1) |
+| 3.9A | Activated | PR 46, follow-ups PR 53; company 0021, system 0023 | none | no (done) | none | met at merge |
+| 3.9B | Activated | PR 56; company 0023, system 0025 | Medium follow-ups recorded in INTEGRATION-STATUS (user lookup API) | no (done) | none | met at merge |
+| 3.9C | Activated | PRs 63, 64; company 0025 | none | no (done) | none | met at merge |
+| 3.10 | Activated | PR 54 (company 0022, system 0024); Taxes screen | document tax wiring is 3.13 S4d-7 | no (done) | none (OQ-4 decided D-336 as company confirmation) | engine criteria met; posting of tax pending S4d-7 |
+| 3.11 | Activated | PRs 58, 65, 68, 69, 75, 80, 84, 92, 93, 97, 103; company 0026, 0027 | margin control moved to 3.13 S5b (D-207) | no (done) | none | met except margin control |
+| 3.12 | In progress | PRs 57, 66 (company 0024, system 0026); Phase R R1/R3 PRs 131, 139, 145-147 (company 0031, system 0030; purge disabled) | quota and malware-scanning slice (D-223); purge execution stays disabled | no (slack 23) | none | core met |
+| 3.13 | In progress | 55 code PRs (section 5); company 0028-0030, 0032, 0039, 0044, 0045, 0048-0053; nothing commercial reachable in production | 13 sub-slices (section 5: 11 not started incl. the S4d-8 activation, S4d-6d in progress, S4d3-5k blocked) | **yes** (slack 0) | OQ-A (S4d3-5k body of `f_8b49ace7`); "S4d-6 design OQ-2" (unbilled release method and invoice-vs-released rounding, `PHASE-3.13-S4D-6-DESIGN.md`; NOT the S4d0 OQ-2 that D-336 answered) with D-332(6)/D-334(c), per RESTART-HANDOFF 2026-12-03, not re-verified as answered | not met (scenarios 21.1, 21.4 not proven on a production type) |
+| 3.14 | In progress | PRs 206, 211 (company 0035), 229 (system 0036) activated; PRs 247 (company 0040), 250 (company 0041), 252 verified but not activated (codes in no preset) | voucher and transfer posting with allocation and scenario 21.6 (gate D-214: independent accounting and security review), voucher/transfer preset roles, S5 cash movement report RR-4, S6 close/reconciliation hardening | **yes** (slack 0) | none (D-214 is a review gate) | not met (no posting) |
+| 3.15 | In progress | PRs 301 (company 0046), 314; plan PR 253 | PW-A presets; S3, S4a, S4, S5-S12 (11 slices) | **yes** (slack 0) | none (D-313 answered Q-P1..) | not met |
+| 3.16 | Not started | no sales type registered; sales accounting groundwork sits in 3.13 S4d | plan, independent review, all slices | **yes** (slack 0) | none recorded (no plan yet) | not met |
+| 3.17 | Not started | no code | plan and all slices | **yes** (slack 0) | none recorded | not met |
+| 3.18 | Not started | no code | plan and all slices | near (slack 5) | none recorded | not met |
+| 3.19 | Not started | no code | plan (OD-13 policy settings) and all slices | near (slack 1) | none recorded | not met |
+| 3.20 | Not started | no code | plan and all slices | near (slack 1) | none recorded | not met |
+| 3.21 | Not started | no code | plan and all slices (scenario 21.7) | near (slack 7) | none recorded | not met |
+| 3.22 | Not started | no code | plan and all slices | near (slack 8) | none recorded | not met |
+| 3.23 | Not started | ledger reports of 3.3 exist; operational reports do not | plan and all slices | **yes** (slack 0) | none recorded | not met |
+| 3.24 | Not started | no code | plan and all slices (aggregation only, D-217) | near (slack 3) | none | not met |
+| 3.25 | Not started | no code | plan and all slices | **yes** (slack 0) | none recorded | not met |
+| 3.26 | Not started | no code | plan and all slices | no (slack 11) | none recorded | not met |
+| 3.27 | Blocked | no code; design pilot docs PR 477 open (not reviewed) | owner answers, plan, adapters, cutover reconciliation | near (slack 4) | R5-OD3, R5-OD4, R5-OD5 (`OWNER-DECISION-PACKAGE-DATA-MIGRATION-2026-12-03.md`) | not met |
+| 4.0 | In progress | PR 32; E2E harness PRs 259, 262 (E2E-001..006, not a required check); Windows smoke workflow; axe scan PR 444 (not in CI) | real-backend scenarios for journal, pagination, preferences, assistance (V-7); roadmap `--check` and axe in CI | no (slack 16) | none | partly met |
+| 4.1 | In progress | PRs 72, 133, 157, 166, 172, 178, 181, 185, 201, 210, 227, 235, 237, 239; system 0031, 0033-0035, 0037-0040 | S4 independent-approval framework, S5 recovery, S6 emergency account, S7 DR procedure, S8 approvals wiring (closes limitations D-099, D-118) | no (slack 31) | none | partly met (MFA, policies) |
+| 4.2 | Not started | no licensing code | plan and all slices (OD-12/T-2 decided D-215; version entitlement D-233) | near (slack 6) | none recorded | not met |
+| 4.3 | In progress | slices 1-6, 8a-8d1 (PRs 70, 78, 91, 94, 104, 128, 134, 156, 209, 213, 214, 224, 232, 241, 243; system 0032); admin tool commands `backup-*` | slice 7 live cutover, full-installation restore, deletion activation, V-4 restore of pre-0051/0052 backups | no (slack 23) | 4.3-ACT, CUTOVER-ACT (open since 2026-11-21) | partly met; REL-ACC (D-088) still blocks release acceptance |
+| 4.4 | Not started | plan only (PR 152, D-170..D-178) | implementation slices | no (slack 23) | none | not met |
+| 4.5 | In progress | early-preview items E1 (PR 272) and E3 (PR 372) merged; unsigned internal package PRs 260, 280, 282-288, 329, 333 | E2, E4-E11 (service host, installer layout, key custody, wizard, PostgreSQL install, licensing step, signing and update, first-run dialog, uninstall); code-signing certificate | no (slack 23) | none recorded; certificate procurement is an owner action not yet recorded | not met |
+| 4.6 | Not started | no code | plan and slices | no (slack 23) | none | not met |
+| 4.7 | Not started | no code (D-236 keeps unsaved input in memory only) | plan and slices | near (slack 8) | none | not met |
+| 4.8 | In progress | UI spec v1.0 and slices (PRs 412-447), Revision 4 and 5 slices (section 7), terminology slice 1 (PR 383), number formatting (PRs 385-402), workspace W1-W4 | Revision 4 R4-7e and R4-8; Revision 5 remainder; F-120/F-122/O-5; human terminology review V-5 | no (slack 11) | F-120, F-122, O-5 (defaults apply 2026-12-10); Revision 4 D1-D3 (defaults apply) | not met |
+| 5.1 | Not started | load-test harness stage 1 (PR 154, results NOT VERIFIED) | stage 2, reference environment run (SRS 18.1-18.3) | **yes** (slack 0) | none | not met |
+| 5.2 | Not started | per-PR security reviews only | phase-level security review and hardening | **yes** (slack 0) | protected-gate items (decision S, decision C) | not met |
+| 5.3 | Not started | none | final validation, RELEASE1-ACCEPTANCE A-J | **yes** (slack 0) | REL-ACC | not met |
 
 **Counts (42 roadmap phases):** Activated 11 (3.7A, 3.7B, 3.7C, 3.7D, 3.8A, 3.8B, 3.9A, 3.9B, 3.9C, 3.10, 3.11); In progress 11 (3.8D, 3.8E, 3.12, 3.13, 3.14, 3.15, 4.0, 4.1, 4.3, 4.5, 4.8); Not started 19 (3.8C, 3.16-3.26, 4.2, 4.4, 4.6, 4.7, 5.1, 5.2, 5.3); Blocked 1 (3.27); Verified but not activated 0; Implemented but not independently verified 0; Accepted 0.
 
-## 5. Phase 3.13 sub-slices (54 rows)
+## 5. Phase 3.13 sub-slices (54 rows; each row is about one PR: 41 merged rows took 55 code PRs, 1.34 per row)
 
 | Status | Sub-slices (PR) |
 |---|---|
-| Verified but not activated (41) | S1a (87), S1b (99), S2 links (108; no production pair registered), S5a approval policies and screen (136, 137), S6 screen and links (122, 126), duplicate policies (200), short close (244; no type registered), S3-0 (256), S3a (257), S3b (258, company 0044), S3c (261), S3d (271), S3g (284, company 0045), S3h-1..5 (332, 336, 340, 342, 343), G7-1 (350, company 0048), G7 screen (357), S4-R1 (353), S4a (362, company 0049), S4b (366), S4c (376), S4d0 (386), S4d-1..4 (393-396), S4d-5a (401), S4d-6a (439), S4d-6b (440), S4d-6c (458, company 0053), S4d3-2 (387), S4d3-3 (456), S4d3-4 (454), S4d3-5a (406), 5b (414), 5c (417, company 0050), 5d (421), 5e (426, company 0051), 5g (430, company 0052) |
+| Activated (1) | duplicate approval policies refused (200, company 0033): the shared `ApprovalPolicyService` rule also governs journal approval policies, whose screen is reachable with `company.approvalpolicies.*` (system 0011) |
+| Verified but not activated (40) | S1a (87), S1b (99), S2 links (108; no production pair registered), S5a approval policies and screen (136, 137), S6 screen and links (122, 126), short close (244; no type registered), S3-0 (256), S3a (257), S3b (258, company 0044), S3c (261), S3d (271), S3g (284, company 0045), S3h-1..5 (332, 336, 340, 342, 343), G7-1 (350, company 0048), G7 screen (357), S4-R1 (353), S4a (362, company 0049), S4b (366), S4c (376), S4d0 (386), S4d-1..4 (393-396), S4d-5a (401), S4d-6a (439), S4d-6b (440), S4d-6c (458, company 0053), S4d3-2 (387), S4d3-3 (456), S4d3-4 (454), S4d3-5a (406), 5b (414), 5c (417, company 0050), 5d (421), 5e (426, company 0051), 5g (430, company 0052) |
 | In progress (1) | S4d-6d unbilled reconciliation effect, `ReconciliationEnabled` false (open Draft PR 471, no migration) |
 | Not started (11) | S3e inbound, S3f1 returns quantity (migration), S3f2 returns valuation (migration), S5b cost/margin (D-207), S4d-5b, S4d3-5h, S4d3-5i, S4d3-5j, S4d-7 tax wiring (activation migration), Pending-document recovery path (D-351, design not written), S4d-8 activation |
 | Blocked (1) | S4d3-5k lift of the COGS refusals (migration 4; owner item OQ-A) |
@@ -101,7 +103,13 @@ Note: S1a-S6 are classed "not activated" because the only production type (`purc
 
 ## 6. Critical path and activation gates
 
-**Critical path to Release 1** (longest dependency chain, from `tools/roadmap/phases.js` prerequisites and the remaining slice counts): 3.13 (S3e/S3f, S4d-5b..S4d-8, S4d3-5h..k, S5b) → 3.14 posting (D-214 review gate) → 3.15 ∥ 3.16 → 3.17 → 3.19 → 3.20 (and 3.17 → 3.18 → 3.24; 3.17 → 4.2 → 4.5 E8; 3.17 → 3.27) → 3.26 → 4.8 → 5.1 ∥ 5.2 → 5.3. In parallel: 4.1 S4-S8 → 4.3 slice 7 → 4.4 → 4.5 → 4.6.
+**Critical path to Release 1 (method).** Longest path through the recorded prerequisites of `tools/roadmap/phases.js` (the same graph as `RELEASE1-DEPENDENCIES.md`; no edge is added), weighting each phase by its remaining slices from the forecast section 3 (3.13 in PR-sized sub-slices; the others in plan slices, mostly estimates). Phase 4.8 is weighted with only its 3 estimated completion slices, because its Revision 4/5 and W slices are already being delivered in parallel; 5.1-5.3 follow every phase and are excluded from the weights. Slack is in slices.
+
+**Critical path (slack 0, 49 slices):** 3.13 → 3.14 → 3.15 and 3.16 (both 12 slices, both prerequisites of 3.17) → 3.17 → 3.23 → 3.25 → 5.1 and 5.2 → 5.3.
+
+**Near-critical (slack ≤ 8 slices):** 3.17 → 3.19 → 3.20 (slack 1); 3.17 → 3.23 → 3.24, which also needs 3.18 (slack 3; 3.18 slack 5); 3.17 → 3.27 (slack 4); 3.17 → 4.2 (slack 6); 3.21 (7); 3.22 and 4.7 (8). Because most of these weights are estimates, the path can switch between 3.23 → 3.25 and 3.19 → 3.20 when 3.19-3.25 receive plans.
+
+**Off the critical path (slack):** 3.26 → 4.8 (11; 3.26 needs 3.15, 3.16, 3.12); 3.8D → 3.8E → 3.23 (16); 4.0 (16); 3.12 → 4.3 → 4.4 → 4.5 → 4.6 (23; 4.5 needs 4.1 and 4.4); 4.1 (31); 3.8C (38). The 4.x platform chain has slack in slices but depends on external inputs with no date (code-signing certificate, Windows VM), so it can still become the binding constraint for the beta.
 
 **Activation gates (each changes production behaviour; none has ever been opened, so no cycle time exists for them):**
 
@@ -111,7 +119,7 @@ Note: S1a-S6 are classed "not activated" because the only production type (`purc
 | `ClearingEnabled` false → true | `CommercialClearingOptions` | S4d3-5h..k merged, OQ-A answered, S4d-8 prerequisites |
 | `ReconciliationEnabled` false → true | PR 471 (open) | S4d-6d merged and the S4d-8 composition |
 | production document types beyond `purchase_order`; physical effect per type | `CommercialComposition` | D-274 (7) criteria; 3.15/3.16 slices |
-| purchasing presets (PW-A) | `PermissionCatalog` | D-313 PW-A implementation slice |
+| purchasing presets (PW-A) and cash voucher/transfer presets | `PermissionCatalog` (system migration per preset) | D-313 PW-A slice; a reviewed preset slice for cash vouchers and transfers (D-254 pattern), with D-214 for posting |
 | cash and bank posting | 3.14 | D-214 independent accounting and security review |
 | 3.8D replay, revaluation, method conversion | Costing | N1-N32 matrix tests and review (D-190/D-191), D-255 contract, D-193 protected change |
 | automatic backup deletion | `BackupRetention.AutomaticDeletionActivated` | owner item 4.3-ACT |
@@ -128,18 +136,20 @@ Note: S1a-S6 are classed "not activated" because the only production type (`purc
 | Revision 5 B (7) | R5-B1 (462), B1-W vendor-neutral wording (464), R5-B2 import entry (469) | R5-B3 (PR 476) | R5-B4, B5, B6 | none |
 | Revision 5 C and gate (5) | none | R5-C2 design (PR 477, docs only, not reviewed) | R5-C3 pilot code, R5-S8 acceptance | R5-C1 answers and R5-C4 (owner R5-OD3..OD5) |
 | Workspace W1-W4 (21) | W1-S1..S6, W2-S1, S2, S4, S5, S6, S8, W3-S1..S4, W4-S1, S2 | none | W2-S3, W2-S7, W2-S9 | none |
-| 3.14 (9) | S1, S2a, S3a, S4a, X4 presets | none | voucher posting, transfer posting, S5, S6 | none |
+| 3.14 (9) | S1 accounts (206, 211), X4 cash-account presets (229); S2a vouchers (247), S3a transfers (250) and S4a screens (252) are Verified but not activated (codes in no preset) | none | voucher posting, transfer posting, S5, S6 | none |
 | 3.15 (14) | none (S1, S2 are Verified but not activated) | none | PW-A, S3, S4a, S4, S5-S12 | none |
 | 4.1 (10) | S0, S1, S2, S3a, S3b | none | S4-S8 | none |
 | 4.5 early items (11) | E1, E3 | none | E2, E4-E11 | none |
 
-**Sub-phase totals (158 rows: 3.13, 3.14, 3.15, Revision 4, Revision 5, W1-W4, 4.1, 4.5 items):** Activated 47; Verified but not activated 43; In progress 4; Not started 61; Blocked 3; Implemented but not independently verified 0; Accepted 0.
+**Sub-phase totals (158 rows: 3.13, 3.14, 3.15, Revision 4, Revision 5, W1-W4, 4.1, 4.5 items):** Activated 45; Verified but not activated 45; In progress 4; Not started 61; Blocked 3; Implemented but not independently verified 0; Accepted 0.
 
 ## 8. Placeholders, prototypes and verification debt (do not count as done)
 
-* R-1 Inert by construction (merged, unreachable): the whole 3.13 physical and accounting track, 3.15 S1-S2, 3.8D executor parts, backup deletion, restore cutover.
+* R-1 Inert by construction (merged, unreachable): the whole 3.13 physical and accounting track, 3.14 cash vouchers and transfers, 3.15 S1-S2, 3.8D executor parts, backup deletion, restore cutover.
 * R-2 Prototype or internal only: the unsigned Windows package (NOT Phase 4.5; owner VM unverified), the E2E full-stack harness (not a required check), the axe scan (not in CI), the assistant journal pilot (content UNREVIEWED, PR 429), learning content (model-reviewed; V-5/V-6 human sign-off absent).
 * R-3 Traceability statuses in `requirements.js` were not re-derived; given section 4 they are likely stale for 3.9B-3.12 rows. A follow-up documentation slice should re-derive them from this table.
 * R-4 Verification backlog V-1..V-9: all open (V-3 partially automated).
 * R-5 Stale phase-document headers: `PHASE-3.10.md`, `PHASE-3.13.md`, `PHASE-4.1.md`, `INTEGRATION-STATUS.md` header (2026-11-29), `AUTONOMOUS-PROGRESS.md` (2026-11-30).
 * R-6 CI: the 2026-12-04 CI gate integrity audit (branch `docs/ci-gate-audit-2026-12-04`, not merged) found one formally unverified merge (PR 452, docs only); corrective patches touch protected files and need the owner.
+* R-7 Six Backend push runs on `main` were cancelled on 2026-12-03 (run ids in section 3), against the CLAUDE.md rule that push runs on `main` are never cancelled; the post-merge state of those commits was therefore never verified by their own run. For the CI-gate remediation (owner; protected workflow files, not changed here).
+* R-8 Load-test harness, E2E harness and QA tooling count as tooling, not as production code: a phase whose only artifact is tooling (5.1) is "Not started".

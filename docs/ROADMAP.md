@@ -2,7 +2,7 @@
 
 Status of this file: authoritative, dependency-ordered plan for all remaining approved Release 1 work, rebuilt by the roadmap audit (see `docs/RELEASE1-TRACEABILITY.md`, `docs/RELEASE1-DEPENDENCIES.md`, `docs/RELEASE1-ACCEPTANCE.md`). It adds phases and statuses; it does not change the approved SRS, ARCHITECTURE or DECISIONS, and it introduces no requirement outside them. Phases not listed under "Delivered" are **not implemented**.
 
-Status words: *merged* = on `main` with CI green on the pull request head (checked against GitHub); *built* = on a branch only; *planned* = nothing exists. "Verified" is reserved for Phase 5.3.
+Status words: *merged* = on `main` with CI green on the pull request head (checked against GitHub); *built* = on a branch only; *planned* = nothing exists. "Accepted" (final release acceptance) is reserved for Phase 5.3; "Verified but not activated" below means merged under the merge gates but unreachable in production.
 
 **Reconciled status (2026-12-04):** the status shown after each phase title in "Remaining phases" below is the evidence-based reconciliation of 2026-12-04 against `main` `631ddc60` and GitHub, using exactly one of: Not started, In progress, Implemented but not independently verified, Verified but not activated, Activated (reachable in the production composition; nothing is released), Accepted (Phase 5.3 only), Blocked (open owner decision). Evidence, sub-slices, critical path and activation gates: [ROADMAP-RECONCILIATION-2026-12-04.md](ROADMAP-RECONCILIATION-2026-12-04.md); forecast: [RELEASE-FORECAST-2026-12-04.md](RELEASE-FORECAST-2026-12-04.md). The "Delivered" table below is the historical record of 2026-11-17 and is not complete after Phase 3.9A.
 
@@ -53,8 +53,8 @@ Execution order is in `docs/RELEASE1-DEPENDENCIES.md`. Risk is the accounting an
 | 3.10 | Tax engine — **Activated (PR #54; company 0022, system 0024; document tax wiring is 3.13 S4d-7)** | Critical | 3.2B | company, system |
 | 3.11 | Pricing and discount engine — **Activated (PRs #58, #65, #68, #69, #75 and follow-ups; company 0026, 0027; margin control moved to 3.13 S5b, D-207)** | High | 3.4, 3.9B | company, system |
 | 3.12 | Attachments and key management — **In progress (PRs #57, #66 and Phase R #131, #139; purge disabled; quota and malware slice D-223 open)** | High | 3.2A | company |
-| 3.13 | Commercial document framework — **In progress (55 code PRs; 41 sub-slices merged but not activated, S4d-6d open as PR #471, 11 not started, S4d3-5k blocked on OQ-A; production registers only purchase_order with no effect)** | Critical | 3.7C, 3.9B, 3.10, 3.11 | company |
-| 3.14 | Cash and bank accounts, vouchers and transfers — **In progress (PRs #206, #229, #247, #250, #252: accounts, draft vouchers and transfers, screens; posting closed by D-214)** | High | 3.13 | company, system |
+| 3.13 | Commercial document framework — **In progress (55 code PRs; 40 sub-slices merged but not activated, 1 activated (PR #200 duplicate-policy rule, also for journal policies), S4d-6d open as PR #471, 11 not started, S4d3-5k blocked on OQ-A; production registers only purchase_order with no effect)** | Critical | 3.7C, 3.9B, 3.10, 3.11 | company |
+| 3.14 | Cash and bank accounts, vouchers and transfers — **In progress (accounts PR #206 and presets PR #229 activated; draft vouchers PR #247, transfers PR #250 and screens PR #252 verified but not activated, codes in no preset; posting closed by D-214)** | High | 3.13 | company, system |
 | 3.15 | Purchasing — **In progress (PRs #301 company 0046, #314: verified but not activated, purchasing codes in no preset; S3-S12 not started)** | Critical | 3.13, 3.14 | company, system |
 | 3.16 | Sales — **Not started** | Critical | 3.13, 3.14, 3.11 | company, system |
 | 3.17 | Receivables and payables — **Not started** | Critical | 3.15, 3.16 | company |
