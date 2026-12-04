@@ -431,24 +431,22 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
           {(aria) => <select {...aria} value={form.branchId} disabled={!canEdit || !isNew} onChange={(e) => set("branchId", e.target.value)}><option value="">{t("form.select")}</option>{activeBranches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b, b.id, locale)}</option>)}</select>}
         </Field>
         <PartyPicker value={form.party} error={errors.partyId} disabled={!canEdit} onPick={(p) => { set("party", p); setPartyNames((m) => new Map(m).set(p.id, p.name)); }} />
-        <Field id="cd-currency" size="S" label={t("commdoc.currency")} error={errors.currency} required describedBy="cd-currency-hint">
-          {(aria) => <input {...aria} value={form.currency} readOnly={!canEdit} maxLength={3} dir="ltr" autoComplete="off" title={t("commdoc.currency_hint")} onChange={(e) => set("currency", e.target.value.toUpperCase())} />}
+        <Field id="cd-currency" size="S" label={t("commdoc.currency")} error={errors.currency} required hint={t("commdoc.currency_hint")}>
+          {(aria) => <input {...aria} value={form.currency} readOnly={!canEdit} maxLength={3} dir="ltr" autoComplete="off" onChange={(e) => set("currency", e.target.value.toUpperCase())} />}
         </Field>
         <Field id="cd-date" size="S" label={t("commdoc.date")} error={errors.documentDate} required>{(aria) => <input {...aria} type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => set("date", e.target.value)} />}</Field>
-        <Field id="cd-mode" size="S" label={t("commdoc.mode")} error={errors.mode} describedBy="cd-mode-hint">
-          {(aria) => <select {...aria} title={t("commdoc.mode_hint")} value={form.mode} disabled={!canEdit || (!!doc && doc.officialNumber !== null)} onChange={(e) => set("mode", Number(e.target.value) as 1 | 2)}><option value={1}>{t("commdoc.mode.1")}</option><option value={2}>{t("commdoc.mode.2")}</option></select>}
+        <Field id="cd-mode" size="M" label={t("commdoc.mode")} error={errors.mode} hint={t("commdoc.mode_hint")}>
+          {(aria) => <select {...aria} value={form.mode} disabled={!canEdit || (!!doc && doc.officialNumber !== null)} onChange={(e) => set("mode", Number(e.target.value) as 1 | 2)}><option value={1}>{t("commdoc.mode.1")}</option><option value={2}>{t("commdoc.mode.2")}</option></select>}
         </Field>
-        <span id="cd-currency-hint" className="visually-hidden">{t("commdoc.currency_hint")}</span>
-        <span id="cd-mode-hint" className="visually-hidden">{t("commdoc.mode_hint")}</span>
         {doc && (
           <Field id="cd-number" size="S" label={t("commdoc.number")} hint={doc.officialNumber === null ? t("commdoc.not_numbered_yet") : undefined}>{(aria) => <input {...aria} readOnly dir="ltr" value={doc.officialNumber ?? t("commdoc.unnumbered")} />}</Field>
         )}
       </div>
       {sealed && doc && (
         <dl className="details" data-testid="seal-meta">
-          <dt>{t("commdoc.exchange_rate")}</dt><dd><bdi dir="ltr">{doc.exchangeRate === null ? "—" : formatRateText(doc.exchangeRate, format)}</bdi></dd>
-          {doc.approvedAtUtc && <><dt>{t("commdoc.approved_at")}</dt><dd><bdi dir="ltr">{doc.approvedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></>}
-          {doc.sealedAtUtc && <><dt>{t("commdoc.sealed_at")}</dt><dd><bdi dir="ltr">{doc.sealedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></>}
+          <div><dt>{t("commdoc.exchange_rate")}</dt><dd><bdi dir="ltr">{doc.exchangeRate === null ? "—" : formatRateText(doc.exchangeRate, format)}</bdi></dd></div>
+          {doc.approvedAtUtc && <div><dt>{t("commdoc.approved_at")}</dt><dd><bdi dir="ltr">{doc.approvedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></div>}
+          {doc.sealedAtUtc && <div><dt>{t("commdoc.sealed_at")}</dt><dd><bdi dir="ltr">{doc.sealedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></div>}
         </dl>
       )}
       <details className="record-note" data-testid="note-disclosure" open={noteOpen} onToggle={(e) => setNoteOpen(e.currentTarget.open)}>

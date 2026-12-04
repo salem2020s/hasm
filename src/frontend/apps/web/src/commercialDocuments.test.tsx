@@ -188,10 +188,12 @@ describe("commercial document editor (drafts)", () => {
     await openDoc();
     await userEvent.click(within(screen.getByTestId("note-disclosure")).getByText("ملاحظة", { selector: "summary" }));
     await userEvent.type(screen.getByLabelText("ملاحظة"), "ملاحظة تجريبية");
+    await userEvent.clear(screen.getByLabelText("الكمية")); await userEvent.type(screen.getByLabelText("الكمية"), "7");
     await userEvent.click(tab("السجل"));
     expect(screen.getByLabelText("ملاحظة")).toBeVisible();                                                 // the header stays on screen from every tab
     await userEvent.click(tab("السطور"));
     expect(screen.getByLabelText("ملاحظة")).toHaveValue("ملاحظة تجريبية");
+    expect(screen.getByLabelText("الكمية")).toHaveValue("7");                                              // a Lines-panel input survives the tab round trip (the panel stays mounted)
     expect(screen.getByRole("button", { name: "إرسال للاعتماد" })).toBeDisabled();
   });
 
@@ -486,10 +488,13 @@ describe("commercial documents in English and the Tauri shell", () => {
     try {
       setup();
       await openDoc();
+      await userEvent.click(within(screen.getByTestId("note-disclosure")).getByText("ملاحظة", { selector: "summary" }));
       await userEvent.type(screen.getByLabelText("ملاحظة"), "T");
+      await userEvent.clear(screen.getByLabelText("الكمية")); await userEvent.type(screen.getByLabelText("الكمية"), "9");
       await userEvent.click(tab("السجل"));
       await userEvent.click(tab("السطور"));
       expect(screen.getByLabelText("ملاحظة")).toHaveValue("T");
+      expect(screen.getByLabelText("الكمية")).toHaveValue("9");
     } finally { delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__; }
   });
 });
@@ -1088,14 +1093,14 @@ describe("document header above the tabs (R4-7a, workbook Merge into header)", (
     });
   }
 
-  it("sizes the header fields by role in one shared field row (type M, branch M, party L, currency S, date S, mode S, number S)", async () => {
+  it("sizes the header fields by role in one shared field row (type M, branch M, party L, currency S, date S, mode M, number S)", async () => {
     const d = approved();
     setup({}, PERMS, ["commercial_test"], [d], d);
     await openDoc();
     const wrap = (id: string) => document.getElementById(id)!.closest("[data-field-size]") as HTMLElement;
     const row = screen.getByTestId("doc-header").querySelector(".field-row")!;
     const sizes = Object.fromEntries(["cd-doctype", "cd-branch", "cd-currency", "cd-date", "cd-mode", "cd-number"].map((id) => [id, wrap(id).dataset.fieldSize]));
-    expect(sizes).toEqual({ "cd-doctype": "m", "cd-branch": "m", "cd-currency": "s", "cd-date": "s", "cd-mode": "s", "cd-number": "s" });
+    expect(sizes).toEqual({ "cd-doctype": "m", "cd-branch": "m", "cd-currency": "s", "cd-date": "s", "cd-mode": "m", "cd-number": "s" });
     for (const id of Object.keys(sizes)) expect(wrap(id).parentElement).toBe(row);
     expect(screen.getByTestId("party-chosen").closest("[data-field-size]")).toHaveAttribute("data-field-size", "l");
     expect(screen.getByTestId("party-chosen").closest("[data-field-size]")!.parentElement).toBe(row);
@@ -1158,5 +1163,44 @@ describe("document header above the tabs (R4-7a, workbook Merge into header)", (
     expect(document.documentElement.dir).toBe("ltr");
     expect(screen.getByLabelText(/^Currency/)).toHaveAttribute("readonly");
     expect(screen.getByLabelText(/^Document date/)).toHaveAttribute("readonly");
+  });
+
+  it("keeps the currency and mode hints VISIBLE and as accessible descriptions (the mode lock and the currency format are not tooltip-only)", async () => {
+    setup();
+    await openDoc();
+    for (const [label, key, id] of [[/^العملة/, "commdoc.currency_hint", "cd-currency"], [/^طريقة التنفيذ/, "commdoc.mode_hint", "cd-mode"]] as const) {
+      const text = catalog.ar[key]!;
+      const control = screen.getByLabelText(label);
+      expect(control).toHaveAccessibleDescription(text);
+      expect(document.getElementById(`${id}-hint`)).toBeVisible();
+      expect(document.getElementById(`${id}-hint`)).toHaveTextContent(text);
+      expect(control).not.toHaveAttribute("title");
+    }
+  });
+
+  it("a server error on an unknown field is plain text in the summary, never a dead link", async () => {
+    const update = vi.fn().mockRejectedValue(apiError(400, "invalid_request", { fields: [{ field: "warehouseId", code: "required" }] }));
+    setup({ updateCommercialDocument: update });
+    await openDoc();
+    await userEvent.click(within(screen.getByTestId("commercial-actions")).getByRole("button", { name: "حفظ" }));
+    const summary = await screen.findByTestId("error-summary");
+    const entry = summary.querySelector("[data-error-key=warehouseId]")!;
+    expect(entry).not.toBeNull();
+    expect(within(entry as HTMLElement).queryByRole("button")).toBeNull();
+  });
+
+  it("the Note summary link reopens a disclosure the user closed after the error and focuses the textarea", async () => {
+    const update = vi.fn().mockRejectedValue(apiError(400, "invalid_request", { fields: [{ field: "note", code: "too_long" }] }));
+    setup({ updateCommercialDocument: update });
+    await openDoc();
+    await userEvent.click(within(screen.getByTestId("commercial-actions")).getByRole("button", { name: "حفظ" }));
+    const summary = await screen.findByTestId("error-summary");
+    const box = screen.getByTestId("note-disclosure") as HTMLDetailsElement;
+    expect(box.open).toBe(true);
+    await userEvent.click(within(box).getByText("ملاحظة", { selector: "summary" }));
+    expect(box.open).toBe(false);
+    await userEvent.click(within(summary).getByRole("button", { name: /^ملاحظة/ }));
+    expect(box.open).toBe(true);
+    expect(screen.getByLabelText("ملاحظة")).toHaveFocus();
   });
 });

@@ -74,6 +74,7 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
         // zero tab changes: the header is in the DOM above the tabs and shown on every tab; with a tall window it is also entirely on screen (a 600 px window scrolls the page, the sticky action row stays)
         for (const f of [...REQUIRED, "cd-number"]) { await expect(page.locator(`#${f}`), `${f} on ${id}`).toBeVisible(); if (vp.height >= 768) await expect(page.locator(`#${f}`), `${f} on ${id}`).toBeInViewport(); }
         await expect(page.getByTestId("seal-meta")).toBeVisible();
+        for (const h of ["cd-currency-hint", "cd-mode-hint"]) await expect(page.locator(`#${h}`), `${h} stays visible`).toBeVisible();
         for (const name of [t("inv.cancel"), t("inv.save")]) await expect(page.getByTestId("commercial-actions").getByRole("button", { name })).toBeInViewport();
         await noOverflow(page);
         const h = await page.getByTestId("doc-header").boundingBox();

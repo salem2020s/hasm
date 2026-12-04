@@ -29,3 +29,15 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** Tauri/WebView2 rendering on Windows (only the hosted desktop-build compile); 960x600 with Learning Mode, Calculator and Information Panel open together; large text size; screen-reader output in a real AT (accessible description checked by computation only); ci-guard final result (in progress when read).
 * **Verdict:** request changes
+
+## Author response (to the review of 7bf3c70e)
+
+* **F1 (Medium) fixed.** The currency format hint and the mode lock hint are visible again under their fields (standard `Field` hint, which is also the accessible description); the tooltip and the hidden spans are removed. Mode is now size M so its hint fits on two lines at most; the visible hint sits beside "Invalid currency code." in the error state. Measured header height (Lines tab): EN 255 / AR 251 px at 1366x768 and 1920x1080 (was 394 px before the compaction, 215/225 with hidden hints), EN 258 / AR 272 px at 960x600. Tests: new "keeps the currency and mode hints VISIBLE and as accessible descriptions" (visible text, accessible description, no `title`); the e2e spec asserts both hints visible on every tab. Mutation: removing the mode hint fails it.
+* **F2 (Medium) fixed.** Renumbered to D-396 in `docs/DECISIONS.md`, the tracker and the evidence file (D-395 left for PR 462). `origin/main` was not ahead at this push. The rest of this record keeps the D-394 wording of the reviewed head.
+* **F3 fixed.** `ErrorSummary` renders an error with no tab and no control as plain text (no dead link). Test "a server error on an unknown field is plain text"; mutation (old rule) fails it.
+* **F4 fixed.** `focusErrorTarget` opens a closed `details` ancestor before focusing. Test "reopens a disclosure the user closed after the error and focuses the textarea"; mutation (line removed) fails it.
+* **F5 fixed.** Seal metadata pairs are `div`s inside the `dl` with `white-space: nowrap`; verified in the 960x600 EN and AR screenshots (labels stay with their values).
+* **F6 fixed.** Description pins added (see F1); removing `cd-mode-hint` support now fails a test.
+* **F7 fixed.** Evidence figures replaced by the new measured values (see F1).
+* **F8 fixed.** Both "switching tabs keeps input" tests also type a Lines quantity and assert it after the round trip; the Tauri variant opens the disclosure first (no reliance on a closed `details`).
+* **Re-run on the fixed tree:** full web Vitest 135 files; one unrelated load-dependent failure (`userMenu.test.tsx` Escape focus, R5-1a, not touched) passed 2x when rerun alone, no test weakened; typecheck (+e2e) 0 errors; build OK; check-qa OK; check-docs passed; whole QA suite and whole smoke suite results are in the PR description. Screenshots at 1366x768, 960x600 and 1920x1080 in both locales were reopened and inspected (saved lines, new errors, new empty).
