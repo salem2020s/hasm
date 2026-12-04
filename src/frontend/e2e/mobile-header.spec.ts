@@ -26,7 +26,7 @@ const WIDE_FONT = `* { font-family: "DejaVu Sans", Verdana, sans-serif !importan
 const LESS_ROOM = `.app-topbar .header-tools { padding-inline-end: 24px !important; }`;
 
 for (const font of ["page fonts", "wide font", "wide font and 24 px less room"] as const)
-for (const width of [360, 390, 412]) for (const lang of ["ar", "en"] as const) for (const hash of ["", "#/accounting/journal", "#/company/accounts"] as const) {
+for (const width of [360, 390, 412, 600]) for (const lang of ["ar", "en"] as const) for (const hash of ["", "#/accounting/journal", "#/company/accounts"] as const) {
   test(`phone header ${width}px ${lang} ${hash || "home"} (${font}) is not taller than before the menu bar`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     const L = (k: string) => catalog[lang][k]!;
@@ -49,12 +49,20 @@ for (const width of [360, 390, 412]) for (const lang of ["ar", "en"] as const) f
     const height = async () => (await page.locator(".app-topbar").boundingBox())!.height;
     await expect(page.getByTestId("file-menu-button")).toBeVisible();
     const withBar = await height();
+    // Same run, same page, same fonts: the header as it is on main (the bar without the File menu). The File menu must not make the phone header taller than that (review F1 of PR 469).
+    await page.addStyleTag({ content: "[data-testid=file-menu-button] { display: none !important; } .app-menu-bar > .view-menu:has([data-testid=file-menu-button]) { display: none !important; }" });
+    await expect(page.getByTestId("file-menu-button")).toBeHidden();
+    const withoutFile = await height();
+    await page.evaluate(() => { const s = document.querySelectorAll("style"); s[s.length - 1]!.remove(); });
+    await expect(page.getByTestId("file-menu-button")).toBeVisible();
     for (const b of await page.locator(".app-menu-bar button[aria-haspopup='menu']").all()) expect((await b.boundingBox())!.height, "bar button keeps the control height").toBeGreaterThanOrEqual(44);
+    for (const b of await page.locator(".app-topbar .header-tools button").all()) expect((await b.boundingBox())!.width, "header button keeps at least the 24 CSS px minimum target width (WCAG 2.2 AA 2.5.8)").toBeGreaterThanOrEqual(24);
     await page.addStyleTag({ content: BEFORE_THE_BAR });
     await expect(page.getByTestId("go-menu-button")).toBeHidden();
     const before = await height();
     // eslint-disable-next-line no-console
-    console.log(`PHONE-HEADER ${font} ${width} ${lang} ${hash || "home"} withBar=${withBar} before=${before}`);
+    console.log(`PHONE-HEADER ${font} ${width} ${lang} ${hash || "home"} withBar=${withBar} withoutFile=${withoutFile} before=${before}`);
     expect(withBar, "header with the menu bar vs the header before it, same page, same fonts").toBeLessThanOrEqual(before + 1);
+    expect(withBar, "header with the File menu vs the header without it (main), same page, same fonts").toBeLessThanOrEqual(withoutFile + 1);
   });
 }

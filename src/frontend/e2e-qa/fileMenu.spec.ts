@@ -5,7 +5,7 @@ import { LOCALES, WORKSPACE_VIEWPORTS, makeDeterministic, recorder, type Locale,
 
 /**
  * Revision 5, slice R5-B2 visual QA: the File menu (Import data) open in the application menu bar, and the shared import screen it opens, in Arabic RTL and English LTR at 1920x1080, 1366x768,
- * 960x600 and a 390 px phone. Evidence for a reviewer to LOOK at; it asserts the state each capture is named after (menu inside the window, header row not wrapped past the existing height) and approves nothing.
+ * 960x600 and a 390 px phone. Evidence for a reviewer to LOOK at; it asserts the state each capture is named after (menu inside the window, no horizontal scroll; the phone header height against main is asserted by e2e/mobile-header.spec.ts) and approves nothing.
  */
 const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
 const VIEWPORTS: readonly Viewport[] = [...WORKSPACE_VIEWPORTS, { name: "390x844", width: 390, height: 844 }];
