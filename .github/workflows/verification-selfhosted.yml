@@ -65,6 +65,7 @@ jobs:
             git archive --format=zip -o $zip $env:BASE_REF tools/verify
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             Expand-Archive -Force -Path $zip -DestinationPath $dir
+            if (-not $?) { exit 1 }
             node (Join-Path $dir 'tools/verify/ci-guard.js') --base $env:BASE_REF
           } else {
             Write-Host 'Base has no guard yet (introducing change); running the head copy'
