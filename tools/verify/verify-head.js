@@ -233,17 +233,40 @@ function trustedCheckoutProblem({ api, repo, baseRef, checkoutSha, headSha }) {
 }
 
 /**
+ * Does a workflow file run on a push to `branch`? {runs, unsure}: block `push:` with no `paths`/`paths-ignore`/`tags` filter and no `branches` filter (or one containing the branch) runs on every push; a path filter, a flow-style or
+ * scalar push trigger, or a branches filter that cannot be read exactly is `unsure` (fail closed).
+ */
+function pushWorkflowsOf(text, branch = "main") {
+  const top = String(text).replace(/\r\n/g, "\n").split("\n").map(l => l.replace(/(^|\s)#.*$/, "")).join("\n").split(/^jobs\s*:/m)[0];
+  if (/^on[ \t]*:[ \t]*(?:\[[^\]]*\bpush\b|\{[^}]*\bpush\b|push\b)/m.test(top) || /^  -\s*push\b/m.test(top)) return { runs: true, unsure: "flow-style or scalar push trigger" };
+  const m = /^  push[ \t]*:[ \t]*(.*)$/m.exec(top); if (!m) return { runs: false };
+  const lines = top.slice(m.index + m[0].length).split("\n").slice(1); const blk = [];
+  for (const l of lines) { if (l.trim() && !/^    /.test(l)) break; if (l.trim()) blk.push(l.trim()); }
+  if (m[1].trim() && !/^\{\s*\}$/.test(m[1].trim())) return { runs: true, unsure: "inline push value" };
+  if (blk.some(l => /^(paths|paths-ignore|tags|tags-ignore)\s*:/.test(l))) return { runs: true, unsure: "push has a path or tag filter" };
+  const b = blk.find(l => l.startsWith("branches:")); if (!b) return { runs: true };
+  const names = b.slice(9).trim().replace(/^\[|\]$/g, "").split(",").map(x => x.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+  if (!names.length) return { runs: true, unsure: "block-style branches list" };
+  return names.includes(branch) ? { runs: true } : (names.some(n => /[*]/.test(n)) ? { runs: true, unsure: "branch pattern" } : { runs: false });
+}
+
+/**
  * Post-merge signal for a push run set (owner instruction 2026-12-04): the push runs of ONE commit on the base branch (normally the merge commit). A run that was cancelled, failed, timed out, was never
  * allowed to run (action_required, stale, startup_failure) or neutral is a HARD failure: main is unhealthy, further merges are suspended until fixed (CLAUDE.md). Per workflow file the newest run decides
  * (a later successful re-run clears an earlier failure, which is then a warning). Runs not yet completed are pending (the merge counts as unverified). Returns {problems, pending, warnings, workflows}.
  * runs: [{id, path, status, conclusion, event, attempt}] of head_sha === sha.
  */
-function evaluateMainPush(runs, sha) {
+function evaluateMainPush(runs, sha, expected) {
   const problems = [], pending = [], warnings = [];
   if (!SHA40.test(String(sha))) return { problems: ["the commit SHA must be a full 40-character lowercase hex SHA"], pending, warnings, workflows: 0 };
   const by = new Map();
   for (const r of (runs || []).filter(r => r.event === "push")) (by.get(String(r.path || "").replace(/@.*$/, "")) || by.set(String(r.path || "").replace(/@.*$/, ""), []).get(String(r.path || "").replace(/@.*$/, ""))).push(r);
   if (!by.size) problems.push(`no push workflow run exists for ${sha.slice(0, 7)} (a push run that never started or was deleted is a failure signal)`);
+  // every workflow file of the commit that runs on push must have produced a run (a workflow whose run is missing was never started, deleted or silently replaced); `expected` is the list from pushWorkflowsOf over the files of that commit
+  for (const e of expected || []) {
+    if (e.unsure) problems.push(`${e.path}: its push trigger cannot be evaluated exactly (${e.unsure}); treated as unverified (fail closed)`);
+    else if (e.runs && !by.has(e.path)) problems.push(`${e.path}: runs on push but has NO push run for ${sha.slice(0, 7)} (never started, deleted or replaced): treat as unverified`);
+  }
   for (const [p, g] of by) {
     g.sort((x, y) => (y.id - x.id) || ((y.attempt || 1) - (x.attempt || 1)));
     const n = g[0], label = `${p.replace(/^\.github\/workflows\//, "")} run ${n.id}`;
@@ -262,8 +285,14 @@ function main() {
   if (has("--main-push")) {
     const sha = get("--main-push"); if (!SHA40.test(String(sha))) usage("--main-push needs a full 40-character lowercase hex SHA");
     const repo = process.env.GITHUB_REPOSITORY || gh(["api", "repos/{owner}/{repo}", "--jq", ".full_name"]).trim();
+    const api0 = e => JSON.parse(gh(["api", e]));
+    // the workflow files OF THAT COMMIT decide which push runs must exist
+    const def = api0(`repos/${repo}`).default_branch;
+    const tree = api0(`repos/${repo}/git/trees/${sha}?recursive=1`);
+    if (tree.truncated) { console.error("POST-MERGE VERIFICATION FAILED:\n - the file tree of the commit is truncated: the expected push workflows cannot be determined (fail closed)"); process.exit(1); }
+    const expected = tree.tree.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f.path)).map(f => ({ path: f.path, ...pushWorkflowsOf(Buffer.from(api0(`repos/${repo}/contents/${f.path}?ref=${sha}`).content, "base64").toString("utf8"), def) }));
     const runs = ghPages(`repos/${repo}/actions/runs?head_sha=${sha}&event=push&per_page=100`, p => p.workflow_runs).filter(w => w.head_sha === sha && w.repository && w.repository.full_name === repo).map(w => ({ id: w.id, path: w.path, status: w.status, conclusion: w.conclusion, event: w.event, attempt: w.run_attempt }));
-    const r = evaluateMainPush(runs, sha);
+    const r = evaluateMainPush(runs, sha, expected);
     for (const w of r.warnings) console.warn(`WARNING: ${w}`);
     if (r.problems.length) { console.error("POST-MERGE VERIFICATION FAILED (hard failure signal):\n - " + r.problems.join("\n - ")); process.exit(1); }
     if (r.pending.length) { console.log("PENDING (the merge counts as unverified):\n - " + r.pending.join("\n - ")); process.exit(3); }
@@ -301,5 +330,5 @@ function main() {
   if (result.code !== 0) { console.error("HEAD VERIFICATION FAILED:\n - " + result.problems.join("\n - ")); process.exit(1); }
   console.log(`All required checks are green on ${expectSha.slice(0, 7)} (${result.polls} evaluation${result.polls === 1 ? "" : "s"})`);
 }
-module.exports = { evaluateMainPush, evaluate, evaluateDetailed, bindRuns, collect, runGate, trustedCheckoutProblem, touchedNames, globToRe, touches, GITHUB_ACTIONS_APP_ID, GATE_NAME, FILE_CAP, SHA40 };
+module.exports = { pushWorkflowsOf, evaluateMainPush, evaluate, evaluateDetailed, bindRuns, collect, runGate, trustedCheckoutProblem, touchedNames, globToRe, touches, GITHUB_ACTIONS_APP_ID, GATE_NAME, FILE_CAP, SHA40 };
 if (require.main === module) main();

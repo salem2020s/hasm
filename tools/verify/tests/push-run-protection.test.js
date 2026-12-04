@@ -69,3 +69,27 @@ test("ci-guard end to end: a workflow with the old shared group is refused", () 
     assert.ok(guard.run(root, "main", { CI_CHANGE_APPROVED: "1" }).some(x => /a\.yml: the concurrency group/.test(x)));
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test("D-3: the concurrency guard also sees flow-style and list push triggers, and refuses a job-level concurrency block", () => {
+  const BADC = "concurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: false\n";
+  const wf = on => `name: X\n${on}\n\n${BADC}\njobs:\n  a:\n    runs-on: ubuntu-latest\n`;
+  for (const on of ["on: [push, pull_request]", "on: push", "on: { push: { branches: [main] } }", "on:\n  - push\n  - pull_request"]) assert.ok(guard.concurrencyFindings(wf(on), "x.yml").length > 0, on);
+  assert.deepStrictEqual(guard.concurrencyFindings(wf("on: [pull_request]"), "x.yml"), [], "no push trigger");
+  assert.ok(guard.concurrencyFindings(OK.replace("    runs-on: ubuntu-latest\n", "    concurrency:\n      group: j\n      cancel-in-progress: true\n    runs-on: ubuntu-latest\n"), "x.yml").some(x => /job-level concurrency/.test(x)));
+  assert.deepStrictEqual(guard.concurrencyFindings(OK, "x.yml"), []);
+});
+test("D-1: the verification workflows listen to `edited` so ci-guard recomputes against the NEW base after a retarget", () => {
+  for (const f of ["verification.yml", "verification-selfhosted.yml"]) assert.match(read(f), /types: \[opened, synchronize, reopened, labeled, unlabeled, edited\]/, f);
+});
+test("D-2: --main-push expects a run for every workflow of the commit that runs on push; unsure triggers fail closed", () => {
+  for (const f of files) { const r = head.pushWorkflowsOf(read(f)); const pushes = /^  push\s*:/m.test(read(f).split(/^jobs\s*:/m)[0]); assert.strictEqual(r.runs, pushes, f); assert.ok(!r.unsure, f + " " + r.unsure); }
+  assert.deepStrictEqual(head.pushWorkflowsOf("on:\n  push:\n    branches: [main]\njobs:\n"), { runs: true });
+  assert.deepStrictEqual(head.pushWorkflowsOf("on:\n  push:\n    branches: [dev]\njobs:\n"), { runs: false });
+  assert.deepStrictEqual(head.pushWorkflowsOf("on:\n  pull_request:\njobs:\n"), { runs: false });
+  for (const t of ["on:\n  push:\n    paths: [a]\njobs:\n", "on: [push]\njobs:\n", "on: push\njobs:\n", "on:\n  push:\n    branches:\n      - main\njobs:\n", "on:\n  push:\n    branches: [release/*]\njobs:\n", "on:\n  push:\n    tags: ['v*']\njobs:\n"]) assert.ok(head.pushWorkflowsOf(t).unsure, t);
+  const runs = [R(1, "backend", "completed", "success")];
+  const miss = head.evaluateMainPush(runs, S, [{ path: ".github/workflows/backend.yml", runs: true }, { path: ".github/workflows/frontend.yml", runs: true }, { path: ".github/workflows/merge-gate.yml", runs: false }]);
+  assert.strictEqual(miss.problems.length, 1); assert.match(miss.problems[0], /frontend\.yml: runs on push but has NO push run/);
+  assert.ok(head.evaluateMainPush(runs, S, [{ path: ".github/workflows/backend.yml", runs: true, unsure: "x" }]).problems.some(p => /fail closed/.test(p)));
+  assert.deepStrictEqual(head.evaluateMainPush(runs, S, [{ path: ".github/workflows/backend.yml", runs: true }]).problems, []);
+});

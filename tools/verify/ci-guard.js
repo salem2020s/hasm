@@ -419,10 +419,14 @@ function mergeGateFindings(root) {
 const CONC_GROUP = /^[a-z0-9-]+-\$\{\{ github\.event_name == 'pull_request' && github\.ref \|\| github\.run_id \}\}$/;
 const CONC_CANCEL = new Set(["false", "${{ github.event_name == 'pull_request' }}"]);
 function concurrencyFindings(text, rel) {
-  const t = norm(text); if (!/^  push\s*:/m.test(t.split(/^jobs\s*:/m)[0])) return [];
-  const out = []; const lines = t.split("\n"); const at = lines.findIndex(l => /^concurrency\s*:\s*$/.test(l));
+  const t = norm(text); const top = t.split(/^jobs\s*:/m)[0];
+  // a push trigger in any YAML form: block key, flow list or map, scalar, or a list item
+  if (!(/^  push\s*:/m.test(top) || /^on[ \t]*:[ \t]*(?:\[[^\]]*\bpush\b|\{[^}]*\bpush\b|push\b)/m.test(top) || /^  -\s*push\b/m.test(top))) return [];
+  const out = [];
+  // a job-level concurrency block is not allowed in such a workflow: it could group, queue or cancel push runs behind the guarded top-level rule
+  if (/^    concurrency\s*:/m.test(t.slice(t.search(/^jobs\s*:/m)))) out.push(`${rel}: a job-level concurrency block is not allowed in a workflow that runs on push (it could cancel or replace push runs)`); const lines = t.split("\n"); const at = lines.findIndex(l => /^concurrency\s*:\s*$/.test(l));
   if (/^concurrency[ \t]*:[ \t]*\S/m.test(t)) return [`${rel}: concurrency must be a plain block with group and cancel-in-progress (a push run could be cancelled or replaced)`];
-  if (at < 0) return [];   // no concurrency: every push run is independent
+  if (at < 0) return out;   // no top-level concurrency: every push run is independent
   const blk = []; for (const l of lines.slice(at + 1)) { if (l.trim() && !/^\s/.test(l)) break; if (l.trim()) blk.push(l.trim()); }
   const g = blk.find(l => l.startsWith("group:")), c = blk.find(l => l.startsWith("cancel-in-progress:"));
   if (!g || !CONC_GROUP.test(g.slice(6).trim())) out.push(`${rel}: the concurrency group of a workflow that runs on push must be <name>-\${{ github.event_name == 'pull_request' && github.ref || github.run_id }} (a shared group lets a newer push run cancel the pending one)`);
