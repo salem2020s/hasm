@@ -132,6 +132,12 @@ FROM (
         WHERE r.{RRL.DocumentId} = e0.id AND r.{RRL.EventKind} = 1 AND (h1.{RR.Outcome} = 2 OR j1.{JE.Status} <> 6) AND s.n > 0
           AND (NOT (h1.{RR.Outcome} = 2 OR (j1.{JE.Status} = 4 AND NOT EXISTS (SELECT 1 FROM {JE.Table} rj WHERE rj.{JE.Reverses} = h1.{RR.JournalEntryId} AND rj.{JE.Status} <> 6)))
                OR s.sq > r.{RRL.Quantity} OR s.sa > r.{RRL.Amount})))
+      -- S4d-6d follow-up (review PR 471 L-3): a recognition journal CANCELLED underneath a LIVE reconciliation (written outside the journal paths, which refuse it): the delivery is reported with this specific finding instead of only its generic effect failure
+      OR (e0.ev = 1 AND NOT e0.isrole1 AND EXISTS (
+        SELECT 1 FROM {RRL.Table} r9 JOIN {RR.Table} h9 ON h9.{RR.DocumentId} = r9.{RRL.DocumentId} AND h9.{RR.EventKind} = r9.{RRL.EventKind} AND h9.{RR.Attempt} = r9.{RRL.Attempt} JOIN {JE.Table} j9 ON j9.{JE.Id} = h9.{RR.JournalEntryId}
+        WHERE r9.{RRL.DocumentId} = e0.id AND r9.{RRL.EventKind} = 1 AND j9.{JE.Status} = 6
+          AND EXISTS (SELECT 1 FROM {RRL.Table} l8 JOIN {RR.Table} h8 ON h8.{RR.DocumentId} = l8.{RRL.DocumentId} AND h8.{RR.EventKind} = l8.{RRL.EventKind} AND h8.{RR.Attempt} = l8.{RRL.Attempt} LEFT JOIN {JE.Table} j8 ON j8.{JE.Id} = h8.{RR.JournalEntryId}
+                      WHERE l8.{RRL.EventKind} = 2 AND l8.{RRL.RecDocumentId} = r9.{RRL.DocumentId} AND l8.{RRL.RecEventKind} = 1 AND l8.{RRL.RecAttempt} = r9.{RRL.Attempt} AND l8.{RRL.RecLineNo} = r9.{RRL.LineNo} AND (h8.{RR.Outcome} = 2 OR j8.{JE.Status} <> 6))))
       OR (e0.ev = 2 AND EXISTS (SELECT 1 FROM {RR.Table} h LEFT JOIN {JE.Table} jh ON jh.{JE.Id} = h.{RR.JournalEntryId} WHERE h.{RR.DocumentId} = e0.id AND h.{RR.EventKind} = 2 AND (h.{RR.Outcome} = 2 OR jh.{JE.Status} <> 6))
           AND EXISTS (SELECT 1 FROM {DLK.Table} k WHERE k.{DLK.ToDocumentId} = e0.id AND k.{DLK.Kind} = 2
                       AND NOT EXISTS (SELECT 1 FROM {RRL.Table} l JOIN {RR.Table} h3 ON h3.{RR.DocumentId} = l.{RRL.DocumentId} AND h3.{RR.EventKind} = l.{RRL.EventKind} AND h3.{RR.Attempt} = l.{RRL.Attempt} LEFT JOIN {JE.Table} j3 ON j3.{JE.Id} = h3.{RR.JournalEntryId}
