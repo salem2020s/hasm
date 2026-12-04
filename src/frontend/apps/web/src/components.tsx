@@ -104,6 +104,10 @@ interface FieldProps {
   label: string;
   error?: string;
   hint?: string;
+  /** On-demand help (R4-7b, D-400): a short explanation behind a help button beside the label. It is always the accessible description; it is shown on click, and always while the field has an error. Use `hint` (always visible) for a consequence the user must see before choosing (irreversible). */
+  help?: string;
+  /** The label stays the control's accessible name but is not drawn (the surrounding heading or disclosure summary already names the field, R4-7b: no word twice). */
+  labelHidden?: boolean;
   required?: boolean;
   /** Id of a message about the whole form (a Banner) that applies to this control as well; appended to aria-describedby. */
   describedBy?: string;
@@ -117,15 +121,61 @@ interface FieldProps {
 }
 
 /** A labelled control with an associated, announced error message (WCAG: label, programmatic error, not colour alone). */
-export function Field({ id, label, error, hint, required, describedBy, tour, fieldHelp, size, children }: FieldProps) {
-  const described = [error ? `${id}-error` : null, hint ? `${id}-hint` : null, describedBy ?? null].filter(Boolean).join(" ") || undefined;
+export function Field({ id, label, error, hint, help, labelHidden, required, describedBy, tour, fieldHelp, size, children }: FieldProps) {
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpShown = !!help && (helpOpen || !!error);
+  const described = [error ? `${id}-error` : null, hint ? `${id}-hint` : null, help ? `${id}-help` : null, describedBy ?? null].filter(Boolean).join(" ") || undefined;
+  const labelEl = <label htmlFor={id} className={labelHidden ? "visually-hidden" : undefined}>{label}{required && <span aria-hidden="true" className="required"> *</span>}</label>;
   return (
     <div className={`field${error ? " field-invalid" : ""}`} data-tour={tour} data-field-help={fieldHelp} {...fieldSizeAttrs(size)}>
-      <label htmlFor={id}>{label}{required && <span aria-hidden="true" className="required"> *</span>}</label>
+      {help ? <span className="field-label-row">{labelEl}<FieldHelpButton id={id} label={label} shown={helpShown} open={helpOpen} onToggle={setHelpOpen} /></span> : labelEl}
       {children({ id, "aria-invalid": !!error, "aria-describedby": described, "aria-required": !!required })}
       {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
+      {help && <p id={`${id}-help`} className={helpShown ? "hint" : "visually-hidden"} data-testid={`${id}-help`}>{help}</p>}
       {error && <p id={`${id}-error`} className="field-error">{error}</p>}
     </div>
+  );
+}
+
+/** The `?` button of a Field with on-demand help (a separate component so a Field without help needs no translation context). Escape closes an opened help. */
+function FieldHelpButton({ id, label, shown, open, onToggle }: { id: string; label: string; shown: boolean; open: boolean; onToggle: (open: boolean) => void }) {
+  const { t } = useI18n();
+  const name = t("form.help_for", { label });
+  return (
+    <button type="button" className="field-help-btn" aria-expanded={shown} aria-controls={`${id}-help`} aria-label={name} title={name}
+      onClick={() => onToggle(!open)} onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); onToggle(false); } }}>?</button>
+  );
+}
+
+/**
+ * Record header above the tabs (R4-7a/7b; shared by every workbook "Merge into header" screen). The identity fields stay on screen from every tab; the header can be collapsed to a one-line `summary`
+ * to give the lines the room (D-400: a button, not a scroll trigger, so a scroll never moves a control under the pointer). The body stays mounted (`hidden`), so typed input is never lost, and it is
+ * forced open while the screen shows errors so the error summary can focus a header control.
+ */
+export function RecordHead({ label, summary, forceOpen, testId, children }: { label: string; summary: ReactNode; forceOpen?: boolean; testId?: string; children: ReactNode }) {
+  const { t } = useI18n();
+  const [collapsed, setCollapsed] = useState(false);
+  const open = !collapsed || !!forceOpen;
+  const bodyId = `${testId ?? "record-head"}-body`;
+  return (
+    <section className={`record-head${open ? "" : " record-head-collapsed"}`} aria-label={label} data-testid={testId}>
+      <button type="button" className="record-head-toggle" aria-expanded={open} aria-controls={bodyId} disabled={!!forceOpen}
+        aria-label={open ? t("form.header_collapse") : t("form.header_expand")} title={open ? t("form.header_collapse") : t("form.header_expand")} data-testid="record-head-toggle" onClick={() => setCollapsed((c) => !c)}>
+        <span aria-hidden="true" className="record-head-chevron" />
+      </button>
+      {!open && <p className="record-head-summary" data-testid="record-head-summary">{summary}</p>}
+      <div id={bodyId} hidden={!open}>{children}</div>
+    </section>
+  );
+}
+
+/** The Note of a record header: a disclosure whose summary names the field (the Field inside uses `labelHidden`, so the word is shown once). The caller keeps `open` (closed until the note has text or an error). */
+export function RecordNote({ label, open, onOpenChange, children }: { label: string; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }) {
+  return (
+    <details className="record-note" data-testid="note-disclosure" open={open} onToggle={(e) => onOpenChange(e.currentTarget.open)}>
+      <summary>{label}</summary>
+      {children}
+    </details>
   );
 }
 
