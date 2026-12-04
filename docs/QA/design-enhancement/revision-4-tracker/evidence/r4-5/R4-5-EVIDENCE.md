@@ -3,7 +3,7 @@
 Branch `feature/r4-5-list-toolbar` (from `origin/main` 91078659). Decision D-389. Measured or observed in this session only; nothing here is an approved visual baseline.
 
 ## What was built
-- `packages/ui/src/ListToolbar.tsx` (exported from `@hasm/ui`): one row with debounced bounded search (250 ms, Enter/blur apply at once, `maxLength` 100 plus a slice), Clear, tools (`ColumnChooser`) and an optional single Create slot, then the existing `CollapsibleFilters`. It owns no query, total or range.
+- `packages/ui/src/ListToolbar.tsx` (exported from `@hasm/ui`): search (with Clear on the input's own line) and tools, with debounced bounded search (250 ms, Enter/blur apply at once, `maxLength` 100 plus a slice), Clear, tools (`ColumnChooser`) and an optional single Create slot, then the existing `CollapsibleFilters`. It owns no query, total or range.
 - Adopted by Journal, Cash vouchers, Cash transfers, Commercial documents, Parties and Stock documents. Parties now uses `requireTotal` (Stock documents already did; the tracker row was out of date for it). The 250 ms load delay of Parties and Stock documents was removed (the toolbar debounces).
 - CSS: `.list-toolbar` block in `app.css` before the "Mobile web slice 3" marker; tokens only, logical properties. Messages: `lt.clear` (AR, EN) in `messages.pagination.ts`.
 

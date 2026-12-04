@@ -531,8 +531,12 @@ describe("stock documents: shared list toolbar (R4-5)", () => {
     await screen.findByTestId("doc-d1");
     expect(screen.queryByTestId("stockdocs-toolbar-clear")).toBeNull();
     await userEvent.selectOptions(screen.getByLabelText("الحالة"), "2");
+    await userEvent.selectOptions(screen.getByLabelText("النوع"), "1");
+    await userEvent.selectOptions(screen.getByLabelText("المستودع"), "w1");
+    fireEvent.change(screen.getByLabelText("من تاريخ"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("إلى تاريخ"), { target: { value: "2026-02-01" } });
     await userEvent.type(screen.getByLabelText("بحث"), "SR");
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2, search: "SR", offset: 0 })));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ type: 1, status: 2, warehouseId: "w1", from: "2026-01-01", to: "2026-02-01", search: "SR", offset: 0 })));
     await userEvent.click(screen.getByTestId("paging-next"));
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 50 })));
     await userEvent.click(screen.getByTestId("stockdocs-toolbar-clear"));

@@ -29,3 +29,13 @@
 * **Verdict:** request changes
 
 The verdict is "request changes" only because the Per-task rule requires every Medium fixed before merge: M-1 (D-389 text) and M-2 (search width) are small. No Critical or High finding; after M-1 and M-2 are fixed a delta confirmation is sufficient.
+
+## Author response (to the review at ffcf6bfb)
+
+* M-1 fixed: D-389 (c) rewritten to describe the real placement (input line, `.lt-row`, or the filters' title bar via the new optional `CollapsibleFilters` `barExtra` slot; never folds) and the rejected-alternatives sentence corrected.
+* M-2 fixed: the search input is capped at 16rem (`.lt-input-line input { flex: 0 1 16rem }`); stated in D-389.
+* L-1 fixed: on Journal, Cash vouchers and Cash transfers Clear now lives in the `CollapsibleFilters` title bar (no row added); Commercial keeps it in the always-present tools row; a unit test asserts no row is added.
+* L-2 fixed: Clear sits on the input's own line, so it aligns with the input, not the hint.
+* L-3 fixed: labels per list kind ('Clear search', 'Clear filters', 'Clear search and filters'; AR and EN).
+* L-4: added the external-value sync test (mutation-checked) and Stock documents Clear of every filter (type, status, warehouse, both dates, search) and Commercial type/status/branch; the request-count test for the removed double delay and the Cash vouchers kind/account Clear remain recorded follow-ups in D-389.
+* L-5 accepted as the review says. L-6: Stock date throttling recorded as a follow-up in D-389; `ListToolbarSearch.id` renamed `testId` (it is the `data-testid`).

@@ -111,7 +111,7 @@ export function StockDocumentsPage() {
       {!canCreate && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("stock.list")}>
-        <ListToolbar pager={pager} testId="stockdocs-toolbar" search={{ id: "sd-search", label: t("stock.search"), hint: t("stock.search_hint"), value: search, onChange: setSearch }}
+        <ListToolbar pager={pager} testId="stockdocs-toolbar" search={{ testId: "sd-search", label: t("stock.search"), hint: t("stock.search_hint"), value: search, onChange: setSearch }}
           dirty={!!(search || type || status || warehouse || from || to)} onClear={() => { setSearch(""); setType(""); setStatus(""); setWarehouse(""); setFrom(""); setTo(""); }}
           tools={<ColumnChooser visibility={cols} labelOf={(k) => t(DOC_COLUMN_LABEL[k] ?? k)} testId="stockdocs-columns" />}
           filters={{ persistId: "stock.documents", summary: filterSummary, children: <>

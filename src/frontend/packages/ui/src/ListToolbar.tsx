@@ -9,7 +9,8 @@ export const LIST_SEARCH_MAX_LENGTH = 100;
 export const LIST_SEARCH_DEBOUNCE_MS = 250;
 
 export interface ListToolbarSearch {
-  id: string;
+  /** Used as the input's `data-testid` (the DOM id is generated). */
+  testId?: string;
   label: string;
   hint?: string;
   /** The APPLIED search text (the screen's query state). The toolbar keeps the typed draft and commits it through `onChange` after the debounce. */
@@ -17,7 +18,6 @@ export interface ListToolbarSearch {
   onChange: (value: string) => void;
   maxLength?: number;
   debounceMs?: number;
-  testId?: string;
 }
 
 export interface ListToolbarFilters {
@@ -83,11 +83,16 @@ export function ListToolbar({ pager, search, filters, onClear, dirty = false, to
     // Clear disappears once nothing is applied: focus goes to the first control of the list instead of the document
     requestAnimationFrame(() => root.current?.querySelector<HTMLElement>("[data-lt-focus], .report-filters-toggle")?.focus());
   };
+  const clearKey = search && filters ? "lt.clear" : search ? "lt.clear_search" : "lt.clear_filters";
   const clearButton = onClear && dirty ? (
-    <button type="button" className="lt-clear" data-testid={`${testId}-clear`} onClick={clear}>{t("lt.clear")}</button>
+    <button type="button" className="lt-clear" data-testid={`${testId}-clear`} onClick={clear}>{t(clearKey)}</button>
   ) : null;
+  // Where Clear sits without ever adding a row: beside the search input (same line as the input), else in the always-present tools row, else in the filters' own title bar.
+  const clearInSearch = !!search;
+  const clearInBar = !search && !!filters && !(create || tools);
+  const clearInRow = !search && !clearInBar;
 
-  const hasRow = !!(search || create || tools || clearButton);
+  const hasRow = !!(search || create || tools || (clearButton && !clearInBar));
   return (
     <div ref={root} className="list-toolbar" data-testid={testId}>
       {hasRow && (
@@ -95,14 +100,17 @@ export function ListToolbar({ pager, search, filters, onClear, dirty = false, to
           {search && (
             <div className="field lt-search">
               <label htmlFor={`${searchId}-s`}>{search.label}</label>
-              <input id={`${searchId}-s`} data-lt-focus="" data-testid={search.testId ?? search.id} type="search" value={draft} maxLength={max} autoComplete="off" aria-describedby={search.hint ? `${searchId}-hint` : undefined}
+              <div className="lt-input-line">
+              <input id={`${searchId}-s`} data-lt-focus="" data-testid={search.testId} type="search" value={draft} maxLength={max} autoComplete="off" aria-describedby={search.hint ? `${searchId}-hint` : undefined}
                 onChange={(e) => { const v = e.target.value; setDraft(v); cancel(); timer.current = setTimeout(() => commit(v), wait); }}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(draft); } }}
                 onBlur={() => commit(draft)} />
+              {clearInSearch && clearButton}
+              </div>
               {search.hint && <p id={`${searchId}-hint`} className="hint">{search.hint}</p>}
             </div>
           )}
-          {clearButton}
+          {clearInRow && clearButton}
           {(tools || create) && (
             <div className="lt-end">
               {tools && <div className="lt-tools">{tools}</div>}
@@ -112,7 +120,7 @@ export function ListToolbar({ pager, search, filters, onClear, dirty = false, to
         </div>
       )}
       {filters && (
-        <CollapsibleFilters persistId={filters.persistId} summary={filters.summary} actions={filters.actions}>
+        <CollapsibleFilters persistId={filters.persistId} summary={filters.summary} actions={filters.actions} barExtra={clearInBar ? clearButton : undefined}>
           {filters.children}
         </CollapsibleFilters>
       )}

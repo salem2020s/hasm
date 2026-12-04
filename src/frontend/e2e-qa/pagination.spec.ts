@@ -107,7 +107,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
         const api = await enter(page, locale, t, hash);
         const shot = recorder(page, api, locale, vp);
         const bar = page.getByRole("navigation", { name: t("pg.label") });
-        const clear = page.getByRole("button", { name: t("lt.clear") });
+        const clear = page.getByRole("button", { name: t(name === "parties" ? "lt.clear_search" : name === "stock-documents" ? "lt.clear" : "lt.clear_filters") });
         const toolbar = page.locator(".list-toolbar").first();
         await expect(bar.getByRole("status")).toContainText(`1–50 ${locale === "ar" ? "من" : "of"} ${TOTAL}`);
         await expect(clear).toHaveCount(0);

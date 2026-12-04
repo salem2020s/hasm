@@ -1045,8 +1045,9 @@ describe("commercial documents: shared list toolbar (R4-5)", () => {
     await screen.findByTestId("doc-d1");
     expect(screen.queryByTestId("commdocs-toolbar-clear")).toBeNull();
     await userEvent.selectOptions(screen.getByLabelText("الحالة"), "2");
+    await userEvent.selectOptions(screen.getByLabelText("الفرع"), "b1");
     await userEvent.click(screen.getByTestId("paging-next"));
-    await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2, offset: 50 })));
+    await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2, branchId: "b1", offset: 50 })));
     await userEvent.click(screen.getByTestId("commdocs-toolbar-clear"));
     await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith({ status: undefined, docType: undefined, branchId: undefined, offset: 0, limit: 50 }));
     expect(screen.getByLabelText("الحالة")).toHaveValue("");

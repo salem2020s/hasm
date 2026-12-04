@@ -109,7 +109,7 @@ export function PartiesPage() {
         </Card>
       )}
       <Card title={t("pty.list")}>
-        <ListToolbar pager={pager} testId="pty-toolbar" search={{ id: "pty-search", label: t("pty.search"), hint: t("pty.search_hint"), value: search, onChange: setSearch }} dirty={search !== ""} onClear={() => setSearch("")} />
+        <ListToolbar pager={pager} testId="pty-toolbar" search={{ testId: "pty-search", label: t("pty.search"), hint: t("pty.search_hint"), value: search, onChange: setSearch }} dirty={search !== ""} onClear={() => setSearch("")} />
         <div className="table-wrap">
           <table className="data-table">
             <caption className="visually-hidden">{t("pty.list")}</caption>

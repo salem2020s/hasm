@@ -11,12 +11,12 @@ const catalog = {
   ar: {
     "pg.label": "ترقيم الصفحات", "pg.pages": "الصفحات", "pg.range": "{from}–{to} من {total}", "pg.none": "لا توجد سجلات", "pg.page_of": "صفحة {page} من {pages}", "pg.page_n": "صفحة {n}",
     "pg.first": "الصفحة الأولى", "pg.previous": "الصفحة السابقة", "pg.next": "الصفحة التالية", "pg.last": "الصفحة الأخيرة", "pg.rows": "عدد الصفوف",
-    "lt.clear": "مسح البحث والمرشحات", "rd.filters": "المرشحات", "rd.filters_hide": "إخفاء المرشحات", "rd.filters_show": "إظهار المرشحات",
+    "lt.clear": "مسح البحث والمرشحات", "lt.clear_filters": "مسح المرشحات", "lt.clear_search": "مسح البحث", "rd.filters": "المرشحات", "rd.filters_hide": "إخفاء المرشحات", "rd.filters_show": "إظهار المرشحات",
   },
   en: {
     "pg.label": "Pagination", "pg.pages": "Pages", "pg.range": "{from}–{to} of {total}", "pg.none": "No records", "pg.page_of": "Page {page} of {pages}", "pg.page_n": "Page {n}",
     "pg.first": "First page", "pg.previous": "Previous page", "pg.next": "Next page", "pg.last": "Last page", "pg.rows": "Rows per page",
-    "lt.clear": "Clear search and filters", "rd.filters": "Filters", "rd.filters_hide": "Hide filters", "rd.filters_show": "Show filters",
+    "lt.clear": "Clear search and filters", "lt.clear_filters": "Clear filters", "lt.clear_search": "Clear search", "rd.filters": "Filters", "rd.filters_hide": "Hide filters", "rd.filters_show": "Show filters",
   },
 };
 const COLUMNS: ColumnDef[] = [{ key: "name", required: true }, { key: "optcol" }];
@@ -40,7 +40,7 @@ function Screen({ requests, withCreate = false }: { requests: Req[]; withCreate?
   useEffect(() => { load(); }, [load]);
   return (
     <>
-      <ListToolbar pager={pager} testId="tb" search={{ id: "q", label: "Search", hint: "Name or code", value: search, onChange: setSearch }}
+      <ListToolbar pager={pager} testId="tb" search={{ testId: "q", label: "Search", hint: "Name or code", value: search, onChange: setSearch }}
         dirty={!!(search || status)} onClear={() => { setSearch(""); setStatus(""); }}
         tools={<ColumnChooser visibility={cols} labelOf={(k) => k} testId="cols" />}
         create={withCreate ? <button type="button">New</button> : undefined}
@@ -210,5 +210,49 @@ describe("ListToolbar", () => {
     expect(screen.getByTestId("off")).toHaveTextContent("50");
     await user.click(screen.getByTestId("d-clear"));
     expect(screen.getByTestId("off")).toHaveTextContent(/^0$/);
+  });
+
+  it("filter-only list: Clear sits in the filters' title bar, adds no row, and is labelled for filters", async () => {
+    const user = userEvent.setup();
+    function FilterOnly() {
+      const [status, setStatus] = useState("");
+      const pager = usePagination([status]);
+      return <ListToolbar pager={pager} testId="f" dirty={!!status} onClear={() => setStatus("")}
+        filters={{ summary: status || "all", children: <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">all</option><option value="draft">draft</option></select> }} />;
+    }
+    mount(<FilterOnly />);
+    const before = screen.getByTestId("f").children.length;
+    expect(screen.getByTestId("f").querySelector(".lt-row")).toBeNull();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "draft");
+    const clear = screen.getByRole("button", { name: "Clear filters" });
+    expect(clear.closest(".report-filters-bar")).not.toBeNull();
+    expect(screen.getByTestId("f").children.length).toBe(before); // no layout shift: no row added
+    expect(screen.getByTestId("f").querySelector(".lt-row")).toBeNull();
+    await user.click(clear);
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  it("search-only list: Clear is labelled for the search and sits on the input's own line", async () => {
+    function SearchOnly() {
+      const [q, setQ] = useState("");
+      const pager = usePagination([q]);
+      return <ListToolbar pager={pager} testId="s" search={{ testId: "q2", label: "Find", value: q, onChange: setQ }} dirty={!!q} onClear={() => setQ("")} />;
+    }
+    mount(<SearchOnly />);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "a" } });
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
+    const clear = await screen.findByRole("button", { name: "Clear search" });
+    expect(clear.closest(".lt-input-line")).toBe(screen.getByRole("searchbox").closest(".lt-input-line"));
+  });
+
+  it("follows an applied search that changed from outside (restored query)", async () => {
+    function Outside() {
+      const [q, setQ] = useState("");
+      const pager = usePagination([q]);
+      return <><ListToolbar pager={pager} testId="o" search={{ testId: "q3", label: "Find", value: q, onChange: setQ }} /><button type="button" onClick={() => setQ("restored")}>restore</button></>;
+    }
+    mount(<Outside />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "restore" }));
+    expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("restored");
   });
 });
