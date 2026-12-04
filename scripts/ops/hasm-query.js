@@ -13,15 +13,17 @@ class HqError extends Error {}
 const fail = (m) => { throw new HqError(m); };
 
 // ---------- args ----------
+const VALUED = new Set(["topic", "status", "limit", "root", "roadmap", "repo", "max-lines"]);
+const FLAGS = new Set(["text", "full", "all", "prs"]);
 function parseArgs(argv) {
   const pos = [], opt = {};
-  const valued = new Set(["topic", "status", "limit", "root", "roadmap", "repo", "max-lines"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith("--")) {
       const k = a.slice(2);
-      if (valued.has(k)) { if (i + 1 >= argv.length) fail(`option --${k} needs a value`); opt[k] = argv[++i]; }
-      else opt[k] = true;
+      if (VALUED.has(k)) { if (i + 1 >= argv.length) fail(`option --${k} needs a value`); opt[k] = argv[++i]; }
+      else if (FLAGS.has(k)) opt[k] = true;
+      else fail(`unknown option --${k}`);
     } else pos.push(a);
   }
   return { pos, opt };
@@ -31,6 +33,7 @@ function parseArgs(argv) {
 function makeCtx(opt) {
   const root = path.resolve(opt.root || process.env.HASM_QUERY_ROOT || REPO);
   const roadmap = path.resolve(opt.roadmap || path.join(REPO, "tools", "roadmap"));
+  { const r = path.relative(REPO, roadmap); if (r.startsWith("..") || path.isAbsolute(r)) fail("--roadmap must be a directory inside the repository (its JavaScript is loaded with require)"); }
   const used = [];
   const rel = (p) => path.relative(REPO, p).startsWith("..") ? p : path.relative(REPO, p).split(path.sep).join("/");
   function read(abs) {
@@ -102,55 +105,98 @@ function parseDecisions(ctx) {
 }
 
 // INTEGRATION-STATUS.md: section '## Owner-decision register', table `| ID | Decision | Effect while open |`.
+// Tiers (never a false 'closed'): closed = the row starts with a closing word AND its CURRENT text (before a 'HISTORY (' or
+// 'Earlier text kept for the record' tail) has no OPEN/BLOCKED marker; needs_review = starts closed but current text still has such a
+// marker (excerpt returned); open = does not start with a closing word.
 const CLOSED_RE = /^(DECIDED|RESOLVED|ANSWERED|APPROVED|AUTHORIZED|CLOSED|RECONCILED|RECORDED|INFORMATION|DEPENDENCY|DONE|UNBLOCKED|OWNER INVARIANT|OWNER INSTRUCTION|Owner approves)\b/;
-const PARTIAL_RE = /\b(?:marked OPEN|remains? OPEN|stays? OPEN|still OPEN|is OPEN|OPEN with the owner)\b/;
+const HISTORY_RE = /HISTORY\s*\(|Earlier text kept for the record/;
+const MARKER_RE = /\bOPEN\b|\bBLOCKED\b/;
+function currentText(t) { const m = HISTORY_RE.exec(t); return m ? t.slice(0, m.index) : t; }
+function excerpt(t) {
+  const wins = [];
+  for (const m of t.matchAll(/\bOPEN\b|\bBLOCKED\b/g)) {
+    const lo = Math.max(0, m.index - 90), hi = Math.min(t.length, m.index + 90);
+    if (wins.length && lo <= wins[wins.length - 1][1]) wins[wins.length - 1][1] = hi; else wins.push([lo, hi]);
+    if (wins.length >= 6) break;
+  }
+  return clip(wins.map(([lo, hi]) => oneLine(t.slice(lo, hi))).join(" … "), 900);
+}
+// ids covered by a key: 'A-Q1..Q5' -> A-Q1..A-Q5; '3.13-Q2, Q3' -> 3.13-Q2, 3.13-Q3; plain tokens as they are
+function expandIds(key) {
+  const head = key.split("(")[0].trim();
+  const toks = head.split(/[,\s]+/).filter(Boolean);
+  const out = new Set();
+  let prefix = "";
+  toks.forEach((t, idx) => {
+    const r = /^(.*?)(\d+)\.\.(?:.*?)(\d+)$/.exec(t);
+    if (r) { const lo = +r[2], hi = +r[3]; if (hi >= lo && hi - lo < 100) for (let n = lo; n <= hi; n++) out.add(r[1] + n); prefix = r[1].replace(/[A-Za-z]*$/, ""); return; }
+    if (idx === 0) { out.add(t); prefix = t.replace(/[A-Za-z]*\d+$/, ""); return; }
+    if (/^[A-Za-z]+\d+$/.test(t) && prefix) out.add(prefix + t); else out.add(t);
+  });
+  return [...out];
+}
 function parseOwner(ctx) {
   const lines = ctx.doc("INTEGRATION-STATUS.md").split(/\r?\n/);
   const h = lines.findIndex((l) => /^##\s+Owner-decision register/.test(l));
   if (h < 0) fail("docs/INTEGRATION-STATUS.md: section '## Owner-decision register' not found");
+  let end = lines.findIndex((l, i) => i > h && /^##\s/.test(l));
+  if (end < 0) end = lines.length;
   let i = h + 1;
-  while (i < lines.length && lines[i].trim() === "") i++;
+  while (i < end && lines[i].trim() === "") i++;
   const hdr = lines[i] && lines[i].startsWith("|") ? splitRow(lines[i], `docs/INTEGRATION-STATUS.md:${i + 1}`) : [];
   if (hdr.join("|") !== "ID|Decision|Effect while open") fail(`docs/INTEGRATION-STATUS.md:${i + 1}: owner register header not recognised (expected '| ID | Decision | Effect while open |')`);
   if (!lines[i + 1] || !isSep(lines[i + 1])) fail(`docs/INTEGRATION-STATUS.md:${i + 2}: owner register separator row missing`);
-  const rows = [];
-  for (let j = i + 2; j < lines.length && lines[j].startsWith("|"); j++) {
+  const rows = [], seen = new Map();
+  let j = i + 2;
+  for (; j < end && lines[j].startsWith("|"); j++) {
     const where = `docs/INTEGRATION-STATUS.md:${j + 1}`;
     const c = splitRow(lines[j], where);
     if (c.length < 2 || c.length > 3) fail(`${where}: owner register row has ${c.length} cells, expected 2 or 3`);
-    const key = c[0], token = key.split(/\s+/)[0];
-    const closedByKey = /\b(ANSWERED|DECIDED|RESOLVED)\b/.test(key);
-    const closed = closedByKey || CLOSED_RE.test(c[1]);
-    rows.push({ key, token, decision: c[1], effect: c[2] === undefined ? null : c[2], line: j + 1,
-      state: closed ? "closed" : "open", partially_open: closed && PARTIAL_RE.test(c[1]) });
+    const key = c[0], token = key.split(/\s+/)[0].replace(/[,;]+$/, "");
+    if (seen.has(key)) fail(`${where}: duplicate owner register id '${clip(key, 60)}' (first at line ${seen.get(key)})`);
+    seen.set(key, j + 1);
+    const startsClosed = /\b(ANSWERED|DECIDED|RESOLVED)\b/.test(key) || CLOSED_RE.test(c[1]);
+    const cur = currentText(c[1]);
+    const marked = MARKER_RE.test(cur);
+    const tier = !startsClosed ? "open" : marked ? "needs_review" : "closed";
+    rows.push({ key, token, ids: expandIds(key), decision: c[1], effect: c[2] === undefined ? null : c[2], line: j + 1, tier, marker_excerpt: tier === "needs_review" ? excerpt(cur) : null });
   }
+  for (let k = j; k < end; k++) if (lines[k].startsWith("|")) fail(`docs/INTEGRATION-STATUS.md:${k + 1}: table row after a break inside the owner register (blank or prose line inside the table?)`);
   if (rows.length === 0) fail("docs/INTEGRATION-STATUS.md: owner register has no rows");
   return rows;
 }
+const tierCounts = (rows) => ({ open: rows.filter((r) => r.tier === "open").length, needs_review: rows.filter((r) => r.tier === "needs_review").length, closed: rows.filter((r) => r.tier === "closed").length });
 
 // ---------- roadmap data ----------
+// requirements.js statuses (M/P/N/R/X/C) are hand-maintained and lag merged work; always returned with a warning.
 const REQ_STATUS = { M: "MERGED", P: "PARTIAL", N: "NOT STARTED", R: "IN REVIEW", X: "NOT MANDATORY (R1)", C: "CONSTRAINT" }; // checked against tools/roadmap/generate.js in tests
+const REQ_WARNING = "requirements.js statuses are hand-maintained and lag merged work (for example the tax engine, merged, can still read NOT STARTED); treat status as UNVERIFIED and confirm in docs/ROADMAP.md, docs/INTEGRATION-STATUS.md and GitHub.";
 const isMerged = (p) => typeof p.state === "string" && /^MERGED\b/.test(p.state);
+const stateCoverage = (P) => `${P.filter((p) => p.state).length} of ${P.length}`;
+const STATE_WARNING = (P) => `phases.js carries a machine-readable state for ${stateCoverage(P)} phases only (free text starting 'MERGED', set by S(...) lines), so completion of the others is UNKNOWN, not 'not done'. ready/blocked are refused until every phase has a state and every prerequisite is in the data (the reconciled phases.js of PR 478, branch docs/roadmap-reconciliation-2026-12-04, is the intended source once it is on main).`;
 function phaseFacts(P, p, full, ownerRows) {
   const byId = new Map(P.map((x) => [x.id, x]));
-  const prereqs = p.pre.map((id) => { const q = byId.get(id); return { id, in_roadmap_data: !!q, state: q ? (q.state || null) : null, complete: q ? isMerged(q) : null }; });
-  const incomplete = prereqs.filter((q) => q.complete === false).map((q) => q.id);
-  const unknown = prereqs.filter((q) => q.complete === null).map((q) => q.id);
+  // complete: true only for a MERGED state; null (unknown) otherwise. Never false, never inferred.
+  const prereqs = p.pre.map((id) => { const q = byId.get(id); return { id, in_roadmap_data: !!q, state: q ? (q.state || null) : null, complete: q && isMerged(q) ? true : null }; });
   const idRe = new RegExp(`(?<![\\w.])${p.id.replace(/\./g, "\\.")}(?![\\w.]*\\w)`);
   const out = {
     id: p.id, title: p.title, risk: p.risk, mig: p.mig, prereqs: p.pre,
-    state: p.state || null, state_machine_readable: !!p.state,
-    complete: isMerged(p), prereq_detail: prereqs,
-    ready_by_roadmap_data: !isMerged(p) && incomplete.length === 0,
-    blocked_by_prereqs: incomplete,
-    unverifiable_prereqs: unknown,
+    state: p.state || null, complete: isMerged(p) ? true : null,
+    prereq_detail: prereqs, prereqs_not_known_complete: prereqs.filter((q) => q.complete !== true).map((q) => q.id),
     notes: full ? p.notes : clip(oneLine(p.notes || ""), 300),
   };
   if (full) { out.deliver = p.deliver; out.accept = p.accept; out.tests = p.tests; out.srs = p.srs; }
-  if (ownerRows) out.owner_open_mentions = ownerRows.filter((r) => r.state === "open" && idRe.test(r.key + " " + r.decision)).map((r) => r.token);
+  if (ownerRows) out.owner_open_mentions = ownerRows.filter((r) => r.tier !== "closed" && idRe.test(r.key + " " + currentText(r.decision))).map((r) => ({ id: r.token, tier: r.tier }));
   return out;
 }
-const STATE_WARNING = (P) => `phases.js records a machine-readable state for ${P.filter((p) => p.state).length} of ${P.length} phases only (state is set via S(...) lines, vocabulary: free text starting 'MERGED'); ready/blocked are derived from that data alone and do NOT reflect docs/ROADMAP.md prose, INTEGRATION-STATUS.md or GitHub. Phases without state are reported as not complete, never guessed; prerequisites absent from phases.js are listed as unverifiable.`;
+// Derives ready/blocked only from COMPLETE data; otherwise refuses (exit 2).
+function readyBlocked(P, which) {
+  const missing = P.filter((p) => !p.state).length, absent = new Set();
+  P.forEach((p) => p.pre.forEach((q) => { if (!P.some((x) => x.id === q)) absent.add(q); }));
+  if (missing || absent.size) fail(`status data incomplete: ${missing} of ${P.length} phases have no state in tools/roadmap/phases.js and ${absent.size} prerequisite(s) are absent from it (${[...absent].join(", ") || "none"}); '${which}' would be a guess, so it is refused. ${STATE_WARNING(P)}`);
+  const complete = new Set(P.filter(isMerged).map((p) => p.id));
+  return P.filter((p) => !complete.has(p.id)).map((p) => ({ p, unmet: p.pre.filter((q) => !complete.has(q)) })).filter((x) => (which === "ready" ? x.unmet.length === 0 : x.unmet.length > 0));
+}
 
 // ---------- commands ----------
 const need = (cond, msg) => { if (!cond) fail(msg); };
@@ -161,53 +207,62 @@ const matchAll = (hay, ws) => { const h = hay.toLowerCase(); return ws.every((w)
 const commands = {
   decision(ctx, { pos, opt }) {
     need(pos.length === 1 && /^D-\d+$/i.test(pos[0]), "usage: decision <D-id> [--full]");
-    const id = "D-" + pos[0].slice(2).padStart(3, "0");
-    const row = parseDecisions(ctx).get(id) || parseDecisions(ctx).get(pos[0].toUpperCase());
+    const all = parseDecisions(ctx);
+    const row = all.get("D-" + pos[0].slice(2).padStart(3, "0")) || all.get(pos[0].toUpperCase());
     if (!row) return { found: false, id: pos[0] };
-    const data = { found: true, id: row.id, title: opt.full ? row.title : clip(row.title, 160), summary: opt.full ? row.body : clip(row.text, 300), status_words: row.status_words, line: row.line };
+    const data = { found: true, id: row.id, title: opt.full ? row.title : clip(row.title, 160), summary: opt.full ? row.body : clip(row.text, 300), status_keywords_first_700_chars: row.status_words, line: row.line };
     if (opt.full) data.row = row.raw;
     return { data, lines: [`${row.id} | ${data.title}`, data.summary] };
   },
   decisions(ctx, { opt }) {
-    need(typeof opt.topic === "string" && opt.topic.trim(), "usage: decisions --topic <text> [--status <word>] [--limit n]");
-    const ws = words(opt.topic), st = opt.status ? String(opt.status).toUpperCase() : null, n = cap(opt, 20);
-    const hits = [...parseDecisions(ctx).values()].filter((r) => matchAll(r.body, ws) && (!st || r.status_words.includes(st)));
-    const items = hits.slice(0, n).map((r) => ({ id: r.id, title: clip(r.title, 120), summary: clip(oneLine(r.text), 160), status_words: r.status_words }));
+    need(opt.status === undefined, "decisions has no --status filter (DECISIONS.md has no status field); use --topic words");
+    need(typeof opt.topic === "string" && opt.topic.trim(), "usage: decisions --topic <words> [--limit n]");
+    const ws = words(opt.topic), n = cap(opt, 20);
+    const hits = [...parseDecisions(ctx).values()].filter((r) => matchAll(r.body, ws));
+    const items = hits.slice(0, n).map((r) => ({ id: r.id, title: clip(r.title, 120), summary: clip(oneLine(r.text), 160) }));
     return { found: hits.length > 0, data: { found: hits.length > 0, total: hits.length, shown: items.length, items }, lines: [`total ${hits.length}, shown ${items.length}`, ...items.map((x) => `${x.id} | ${x.title} | ${x.summary}`)] };
   },
-  "owner-open"(ctx, { opt }) {
-    const rows = parseOwner(ctx), open = rows.filter((r) => r.state === "open"), part = rows.filter((r) => r.partially_open);
-    const m = (r) => ({ id: r.token, key: clip(r.key, 80), ask: clip(oneLine(r.decision), 200), line: r.line });
-    return { found: open.length > 0, data: { found: open.length > 0, register_rows: rows.length, open_count: open.length, open: open.map(m), partially_open_count: part.length, partially_open_heuristic: part.map((r) => ({ id: r.token, line: r.line })), note: "state is classified from the first words of each row (closed: DECIDED/RESOLVED/ANSWERED/APPROVED/AUTHORIZED/...); partially_open lists closed rows whose text also says OPEN; confirm with `owner <id>`" },
-      lines: [`open ${open.length} of ${rows.length}`, ...open.map((r) => `${r.token} | ${clip(oneLine(r.decision), 200)}`), `partially_open (heuristic): ${part.map((r) => r.token).join(", ") || "none"}`] };
+  "owner-open"(ctx) {
+    const rows = parseOwner(ctx), t = tierCounts(rows);
+    const open = rows.filter((r) => r.tier === "open"), rev = rows.filter((r) => r.tier === "needs_review");
+    const o = (r) => ({ id: r.token, key: clip(r.key, 80), ask: clip(oneLine(currentText(r.decision)), 200), line: r.line });
+    const v = (r) => ({ id: r.token, key: clip(r.key, 80), excerpt: r.marker_excerpt, line: r.line });
+    const found = open.length + rev.length > 0;
+    return { found, data: { found, register_rows: rows.length, counts: t, open: open.map(o), needs_review: rev.map(v), note: "open = row does not start with a closing word; needs_review = row starts closed but its CURRENT text (before any HISTORY tail) still contains OPEN/BLOCKED (excerpt given: a human must read the row, it may be an open item or a historical remark); closed = no marker. Confirm with `owner <id>`." },
+      lines: [`open ${t.open}, needs_review ${t.needs_review}, closed ${t.closed} of ${rows.length}`, ...open.map((r) => `OPEN ${r.token} | ${clip(oneLine(currentText(r.decision)), 200)}`), ...rev.map((r) => `REVIEW ${r.token} | ${r.marker_excerpt}`)] };
   },
   owner(ctx, { pos, opt }) {
     need(pos.length === 1, "usage: owner <id> [--full] [--all]");
-    const rows = parseOwner(ctx), q = pos[0];
-    const tiers = [(r) => r.key === q, (r) => r.token === q, (r) => r.key.toLowerCase() === q.toLowerCase() || r.token.toLowerCase() === q.toLowerCase(), (r) => r.key.toLowerCase().startsWith(q.toLowerCase())];
+    const rows = parseOwner(ctx), q = pos[0].replace(/[,;]+$/, ""), lq = q.toLowerCase();
+    const tiers = [(r) => r.key === q, (r) => r.token === q, (r) => r.key.toLowerCase() === lq || r.token.toLowerCase() === lq, (r) => r.ids.some((x) => x.toLowerCase() === lq), (r) => r.key.toLowerCase().startsWith(lq)];
     let hits = [];
     for (const t of tiers) { hits = rows.filter(t); if (hits.length) break; }
     if (!hits.length) return { found: false, id: q };
     if (hits.length > 1 && !opt.all) fail(`ambiguous owner id '${q}': ${hits.length} rows (${hits.map((r) => `line ${r.line}: ${clip(r.key, 50)}`).join("; ")}); use --all or the full id`);
-    const items = hits.map((r) => ({ id: r.token, key: clip(r.key, 120), state: r.state, partially_open: r.partially_open, decision: opt.full ? r.decision : clip(r.decision, 600), effect: r.effect === null ? null : opt.full ? r.effect : clip(r.effect, 300), line: r.line }));
-    return { data: { found: true, items }, lines: items.map((x) => `${x.id} [${x.state}] ${x.decision}\n  effect: ${x.effect}`) };
+    const items = hits.map((r) => ({ id: r.token, key: clip(r.key, 120), tier: r.tier, marker_excerpt: r.marker_excerpt, decision: opt.full ? r.decision : clip(r.decision, 600), effect: r.effect === null ? null : opt.full ? r.effect : clip(r.effect, 300), line: r.line }));
+    return { data: { found: true, items }, lines: items.map((x) => `${x.id} [${x.tier}] ${x.decision}\n  effect: ${x.effect}${x.marker_excerpt ? "\n  marker: " + x.marker_excerpt : ""}`) };
   },
   phase(ctx, { pos, opt }) {
     need(pos.length === 1, "usage: phase <id> [--full]");
     const P = ctx.roadmapData("phases"), p = P.find((x) => x.id === pos[0]);
     if (!p) return { found: false, id: pos[0] };
     const f = phaseFacts(P, p, opt.full, parseOwner(ctx));
-    f.warning = STATE_WARNING(P);
-    return { data: { found: true, ...f }, lines: [`${f.id} ${f.title} | risk ${f.risk} | pre ${f.prereqs.join(",") || "-"} | state ${f.state || "(none in phases.js)"} | ready_by_roadmap_data ${f.ready_by_roadmap_data} | blocked_by ${f.blocked_by_prereqs.join(",") || "-"}`] };
+    return { data: { found: true, ...f, warning: STATE_WARNING(P) }, lines: [`${f.id} ${f.title} | risk ${f.risk} | pre ${f.prereqs.join(",") || "-"} | state ${f.state || "(none in phases.js: UNKNOWN)"} | prereqs not known complete: ${f.prereqs_not_known_complete.join(",") || "-"}`, `owner mentions: ${f.owner_open_mentions.map((m) => m.id + "[" + m.tier + "]").join(", ") || "none"}`, "WARNING " + STATE_WARNING(P)] };
   },
   phases(ctx, { opt }) {
     const P = ctx.roadmapData("phases"), st = opt.status ? String(opt.status).toLowerCase() : "all", n = cap(opt, 60);
-    const sel = { all: () => true, merged: (f) => f.complete, unstated: (f) => !f.state_machine_readable, ready: (f) => f.ready_by_roadmap_data, blocked: (f) => !f.complete && f.blocked_by_prereqs.length > 0 };
-    need(sel[st], "--status must be one of: all, merged, unstated, ready, blocked");
+    need(opt.status === undefined || typeof opt.status === "string", "--status needs a value");
+    let sel;
+    if (st === "ready" || st === "blocked") {
+      const rb = readyBlocked(P, st).map((x) => x.p.id);
+      sel = (f) => rb.includes(f.id);
+    } else sel = { all: () => true, merged: (f) => f.complete === true, unstated: (f) => f.state === null }[st];
+    need(sel, "--status must be one of: all, merged, unstated, ready, blocked");
     const ownerRows = parseOwner(ctx);
-    const all = P.map((p) => phaseFacts(P, p, false, ownerRows)).filter(sel[st]);
-    const items = all.slice(0, n).map((f) => ({ id: f.id, title: clip(f.title, 70), risk: f.risk, state: f.state ? clip(f.state, 60) : null, prereqs: f.prereqs, blocked_by_prereqs: f.blocked_by_prereqs, unverifiable_prereqs: f.unverifiable_prereqs, owner_open_mentions: f.owner_open_mentions }));
-    return { found: all.length > 0, data: { found: all.length > 0, status: st, total: all.length, shown: items.length, items, warning: STATE_WARNING(P) }, lines: [`status ${st}: total ${all.length}`, ...items.map((x) => `${x.id} ${x.title} | pre ${x.prereqs.join(",") || "-"} | blocked_by ${x.blocked_by_prereqs.join(",") || "-"}`)] };
+    const all = P.map((p) => phaseFacts(P, p, false, ownerRows)).filter(sel);
+    const items = all.slice(0, n).map((f) => ({ id: f.id, title: clip(f.title, 70), risk: f.risk, state: f.state ? clip(f.state, 60) : null, prereqs: f.prereqs, prereqs_not_known_complete: f.prereqs_not_known_complete, owner_open_mentions: f.owner_open_mentions }));
+    const warning = STATE_WARNING(P);
+    return { found: all.length > 0, data: { found: all.length > 0, status: st, total: all.length, shown: items.length, items, warning }, lines: [`status ${st}: total ${all.length}`, ...items.map((x) => `${x.id} ${x.title} | pre ${x.prereqs.join(",") || "-"}`), "WARNING " + warning] };
   },
   status(ctx, { pos, opt }) {
     need(pos.length >= 1, "usage: status <pr-number|keyword> [--limit n]");
@@ -222,30 +277,32 @@ const commands = {
       if (isNum ? prRe.test(l) : matchAll(l, kw)) hits.push({ line: i + 1, section: clip(sec, 60), text: clip(oneLine(l), 300) });
     });
     const items = hits.slice(0, n);
-    return { found: hits.length > 0, data: { found: hits.length > 0, query: q, total: hits.length, shown: items.length, items }, lines: [`total ${hits.length}, shown ${items.length}`, ...items.map((x) => `L${x.line} [${x.section}] ${x.text}`)] };
+    const warning = "text search over INTEGRATION-STATUS.md, which can lag GitHub; absence here does not mean a PR does not exist";
+    return { found: hits.length > 0, data: { found: hits.length > 0, query: q, total: hits.length, shown: items.length, items, warning }, lines: [`total ${hits.length}, shown ${items.length}`, ...items.map((x) => `L${x.line} [${x.section}] ${x.text}`), "WARNING " + warning] };
   },
   handoff(ctx, { opt }) {
-    const text = ctx.doc("RESTART-HANDOFF.md"), lines = text.split(/\r?\n/);
+    const lines = ctx.doc("RESTART-HANDOFF.md").split(/\r?\n/);
     const title = lines.find((l) => /^#\s/.test(l));
     if (!title) fail("docs/RESTART-HANDOFF.md: no '# ' title line recognised");
     const secs = lines.map((l, i) => [l, i]).filter(([l]) => /^##\s/.test(l));
-    // The file keeps the NEWEST session section first ('## END OF SESSION <date>'); fall back to the first '##' section.
-    const newest = secs.find(([l]) => /^##\s+END OF SESSION/.test(l)) || secs[0];
-    const handover = lines.filter((l) => /^\*\*HANDOVER/.test(l)).slice(0, 3).map((l) => clip(oneLine(l), 700));
-    const maxLines = Number(opt["max-lines"] || 8);
-    let lastSection = null;
-    if (newest) { const [h, i] = newest; lastSection = { heading: h.replace(/^##\s*/, ""), line: i + 1, key_lines: lines.slice(i + 1).filter((l) => l.trim()).slice(0, maxLines).map((l) => clip(oneLine(l), 200)) }; }
-    const owner = parseOwner(ctx);
-    const data = { found: true, title: title.replace(/^#\s*/, ""), handover_lines: handover, sections: secs.map(([h]) => clip(h.replace(/^##\s*/, ""), 90)), newest_section: lastSection, owner_open_count: owner.filter((r) => r.state === "open").length };
+    // newest dated '## END OF SESSION YYYY-MM-DD' section by date comparison (not by position); fall back to the first '##'
+    const dated = secs.map(([l, i]) => [/^##\s+END OF SESSION (\d{4}-\d{2}-\d{2})/.exec(l), l, i]).filter(([m]) => m).sort((x, y) => (x[0][1] < y[0][1] ? 1 : x[0][1] > y[0][1] ? -1 : x[2] - y[2]));
+    const newest = dated.length ? [dated[0][1], dated[0][2]] : secs[0];
+    const maxLines = opt["max-lines"] === undefined ? 8 : Number(opt["max-lines"]);
+    need(Number.isInteger(maxLines) && maxLines > 0, "--max-lines must be a positive integer");
+    let newestSection = null;
+    if (newest) { const [h, i] = newest; newestSection = { heading: h.replace(/^##\s*/, ""), line: i + 1, key_lines: lines.slice(i + 1).filter((l) => l.trim()).slice(0, maxLines).map((l) => clip(oneLine(l), 200)) }; }
+    const rows = parseOwner(ctx), t = tierCounts(rows);
+    const data = { found: true, title: title.replace(/^#\s*/, ""), sections: secs.map(([h]) => clip(h.replace(/^##\s*/, ""), 90)), newest_section: newestSection, owner_counts: t };
     if (opt.prs) data.open_prs = openPrs(opt.repo || "salem2020s/hasm");
-    return { data, lines: [data.title, ...handover, `owner_open_count ${data.owner_open_count}`, `sections: ${data.sections.length}; newest: ${lastSection && lastSection.heading}`, ...(data.open_prs && data.open_prs.items ? data.open_prs.items.map((p) => `PR ${p.number} ${p.draft ? "draft" : "ready"} ${p.head_sha} ${p.title}`) : [])] };
+    return { data, lines: [data.title, `newest: ${newestSection && newestSection.heading}`, ...(newestSection ? newestSection.key_lines : []), `owner: open ${t.open}, needs_review ${t.needs_review}, closed ${t.closed}`, ...(data.open_prs && data.open_prs.items ? data.open_prs.items.map((p) => `PR ${p.number} ${p.draft ? "draft" : "ready"} ${p.head_sha} ${p.title}`) : [])] };
   },
   requirements(ctx, { pos, opt }) {
     need(pos.length >= 1, "usage: requirements <topic words> [--limit n]");
     const ws = words(pos.join(" ")), n = cap(opt, 25), R = ctx.roadmapData("requirements");
     const hits = R.filter((r) => matchAll(r.join(" "), ws));
-    const items = hits.slice(0, n).map((r) => ({ id: r[0], title: clip(r[1], 140), phases: r[2], status: REQ_STATUS[r[3]] || r[3] }));
-    return { found: hits.length > 0, data: { found: hits.length > 0, total: hits.length, shown: items.length, items, note: "status is the roadmap requirement vocabulary (M/P/N/R/X/C) from tools/roadmap/requirements.js" }, lines: [`total ${hits.length}, shown ${items.length}`, ...items.map((x) => `${x.id} | ${x.title} | phases ${x.phases.join(",")} | ${x.status}`)] };
+    const items = hits.slice(0, n).map((r) => ({ id: r[0], title: clip(r[1], 140), phases: r[2], roadmap_status_unverified: REQ_STATUS[r[3]] || r[3] }));
+    return { found: hits.length > 0, data: { found: hits.length > 0, total: hits.length, shown: items.length, items, warning: REQ_WARNING }, lines: [`total ${hits.length}, shown ${items.length}`, ...items.map((x) => `${x.id} | ${x.title} | phases ${x.phases.join(",")} | ${x.roadmap_status_unverified} (unverified)`), "WARNING " + REQ_WARNING] };
   },
 };
 commands.ready = (ctx, a) => commands.phases(ctx, { ...a, opt: { ...a.opt, status: "ready" } });
@@ -261,25 +318,23 @@ function openPrs(repo) {
 
 // ---------- main ----------
 function main(argv) {
-  const { pos, opt } = parseArgs(argv);
-  const cmd = pos.shift();
-  const emit = (obj, text) => process.stdout.write(opt.text && text ? text.join("\n") + "\n" : JSON.stringify(obj) + "\n");
-  if (!cmd || !commands[cmd]) {
-    process.stderr.write(JSON.stringify({ error: `unknown or missing subcommand; one of: ${Object.keys(commands).join(", ")}` }) + "\n");
-    return 2;
-  }
-  const ctx = makeCtx(opt);
+  let opt = {}, ctx = null;
   try {
-    const r = commands[cmd](ctx, { pos, opt });
+    const parsed = parseArgs(argv);
+    opt = parsed.opt;
+    const cmd = parsed.pos.shift();
+    if (!cmd || !Object.prototype.hasOwnProperty.call(commands, cmd)) fail(`unknown or missing subcommand; one of: ${Object.keys(commands).join(", ")}`);
+    ctx = makeCtx(opt);
+    const r = commands[cmd](ctx, { pos: parsed.pos, opt });
     const data = r.data || r;
     const found = r.found !== undefined ? r.found : data.found !== false;
     const out = { cmd, ...data, found, sources: ctx.sources() };
     const text = r.lines ? [...r.lines, ...ctx.sources().map((s) => `source ${s.source} sha256:${s.sha256} bytes:${s.bytes}`)] : null;
-    emit(out, text);
+    process.stdout.write(opt.text && text ? text.join("\n") + "\n" : JSON.stringify(out) + "\n");
     return found ? 0 : 1;
   } catch (e) {
-    if (!(e instanceof HqError)) throw e;
-    process.stderr.write(JSON.stringify({ cmd, error: e.message, sources: ctx.sources() }) + "\n");
+    const msg = e instanceof HqError ? e.message : `unexpected error: ${e && e.message}`;
+    process.stderr.write(JSON.stringify({ error: msg, sources: ctx ? ctx.sources() : [] }) + "\n");
     return 2;
   }
 }

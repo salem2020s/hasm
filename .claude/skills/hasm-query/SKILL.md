@@ -7,9 +7,9 @@ description: Look up HASM decisions, owner-decision register rows, roadmap phase
 
 Never read docs/DECISIONS.md (634 KB), docs/INTEGRATION-STATUS.md (244 KB), docs/RESTART-HANDOFF.md or docs/ROADMAP.md whole. Run `node scripts/ops/hasm-query.js <subcommand>` from the repo root; output is compact JSON (add `--text` for lines) with the source sha256 and bytes. Exit 0 found, 1 not found, 2 error: fail closed.
 
-- A decision by id: `decision D-336` (`--full` for the verbatim row). By topic: `decisions --topic "landed cost" [--status open]`.
-- What waits for the owner: `owner-open`, then `owner <id>` for one row.
-- Roadmap: `phase 3.13`, `ready`, `blocked`, `phases --status merged`. Only 9 phases carry a machine-readable state, so ready/blocked are by roadmap data only; verify real state with `status`.
+- A decision by id: `decision D-336` (`--full` for the verbatim row). By topic: `decisions --topic "landed cost"` (searches whole rows; no status filter).
+- What waits for the owner: `owner-open` (tiers open / needs_review / closed; read every needs_review excerpt), then `owner <id>` (ranges like `3.8D-Q4` resolve).
+- Roadmap: `phase 3.13`, `phases --status merged`. Only 8 phases carry a machine-readable state, so completion of the rest is UNKNOWN and `ready`/`blocked` exit 2 (refused) until the roadmap data is reconciled; use the roadmap prose and `status` instead. Requirement statuses are unverified (warning printed).
 - PR or merge records: `status 479` or `status "keyword"`.
 - Session start: `handoff [--prs]`.
 - Requirement ids for a topic: `requirements tax`.
