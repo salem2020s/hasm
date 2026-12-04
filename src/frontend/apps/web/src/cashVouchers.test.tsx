@@ -254,9 +254,7 @@ describe("cash vouchers screen: create", () => {
     await fillNewLine(1, "a2", "9");
     expect(form().getByRole("button", { name: A("cashd.save") })).toBeVisible();
     expect(form().getByLabelText(new RegExp(A("cashv.account_field")))).toHaveValue("ca1");
-    await userEvent.click(tabNamed(A("cashv.tab.details")));
-    expect(form().getByLabelText(A("cashv.reference"))).toHaveValue("KEEP-ME");
-    await openLines();
+    expect(form().getByLabelText(A("cashv.reference"))).toHaveValue("KEEP-ME");   // R4-7d: the header is on screen from the Lines tab, no tab change needed
     expect(form().getByLabelText(lineLabel(1, "cashv.line_amount"))).toHaveValue("9");
     expect(form().getByRole("button", { name: A("cashd.save") })).toBeVisible();
   });
@@ -426,10 +424,10 @@ describe("cash vouchers screen: languages, direction and no web storage", () => 
     setup();
     await go();
     await open();
-    const details = tabNamed(A("cashv.tab.details"));
-    details.focus();
+    const lines = tabNamed(A("cashv.tab.lines"));
+    lines.focus();
     await userEvent.keyboard("{ArrowLeft}");   // RTL: left moves to the next tab
-    expect(form().getByRole("tab", { selected: true })).toHaveTextContent(A("cashv.tab.lines"));
+    expect(form().getByRole("tab", { selected: true })).toHaveTextContent(A("cashd.tab.history"));
   });
 
   it("never writes voucher data to web storage", async () => {
@@ -438,5 +436,123 @@ describe("cash vouchers screen: languages, direction and no web storage", () => 
     await open();
     await userEvent.type(form().getByLabelText(A("cashv.note")), "سري");
     expect(setItem.mock.calls.map((c: unknown[]) => String(c[1])).join("|")).not.toMatch(/سري|REF-1/);
+  });
+});
+
+describe("cash voucher record header (R4-7d)", () => {
+  const tabs = () => form().getAllByRole("tab");
+  const actions = () => screen.getByTestId("cv-actions");
+
+  it("a saved voucher has the tabs Lines (default) and History, no Details tab; the header is on screen from every tab, Save/Cancel stay in the sticky row, and tab switches keep input and send nothing", async () => {
+    const update = vi.fn();
+    setup([voucher()], { updateCashVoucher: update });
+    await go();
+    await open();
+    expect(tabs().map((x) => x.textContent)).toEqual([A("cashv.tab.lines"), A("cashd.tab.history")]);
+    expect(tabNamed(A("cashv.tab.lines"))).toHaveAttribute("aria-selected", "true");
+    const header = screen.getByTestId("cv-header");
+    expect(screen.getByTestId("cv-tabs").contains(header)).toBe(false);
+    expect(screen.getByTestId("cv-tabs").contains(actions())).toBe(false);
+    expect(actions()).toHaveClass("jrn-actions");
+    await userEvent.clear(form().getByLabelText(A("cashv.reference")));
+    await userEvent.type(form().getByLabelText(A("cashv.reference")), "KEEP");
+    for (const name of [A("cashd.tab.history"), A("cashv.tab.lines")]) {
+      await userEvent.click(tabNamed(name));
+      for (const id of ["cv-kind", "cv-account", "cv-date", "cv-reference"]) expect(document.getElementById(id), `${id} on ${name}`).toBeVisible();
+      expect(screen.getByTestId("cv-status")).toBeVisible();
+      expect(screen.getByTestId("cv-total")).toHaveTextContent("150.000");   // the total stays visible from every tab
+      expect(within(actions()).getByRole("button", { name: A("cashd.save") })).toBeVisible();
+      expect(within(actions()).getByRole("button", { name: A("cashd.close_form") })).toBeVisible();
+      expect(form().getByLabelText(A("cashv.reference"))).toHaveValue("KEEP");
+    }
+    expect(update).not.toHaveBeenCalled();   // switching tabs never saves
+  });
+
+  it("a new voucher keeps its header, lines and Save in one screen (Lines only: no History before a first save)", async () => {
+    setup([]);
+    await go();
+    await newVoucher();
+    expect(tabs().map((x) => x.textContent)).toEqual([A("cashv.tab.lines")]);
+    for (const id of ["cv-kind", "cv-account", "cv-date", "cv-party", "cv-reference"]) expect(screen.getByTestId("cv-header").contains(document.getElementById(id))).toBe(true);
+    expect(within(actions()).getByRole("button", { name: A("cashd.save") })).toBeVisible();
+  });
+
+  it("field roles: kind S, cash account M, date S, party M, reference S in one sized field row; the note is Fluid inside its disclosure", async () => {
+    setup([voucher()]);
+    await go();
+    await open();
+    const wrap = (id: string) => document.getElementById(id)!.closest("[data-field-size]") as HTMLElement;
+    const row = wrap("cv-kind").parentElement!;
+    expect(row).toHaveClass("field-row");
+    for (const [id, role] of Object.entries({ "cv-kind": "s", "cv-account": "m", "cv-date": "s", "cv-reference": "s" })) { expect(wrap(id), id).toHaveAttribute("data-field-size", role); expect(wrap(id).parentElement, id).toBe(row); }
+    expect(wrap("cv-note")).toHaveAttribute("data-field-size", "fluid");
+  });
+
+  it("a header error: the summary link focuses the header control with NO tab change, the header is forced open, Save sends nothing, and the Lines tab is not marked for a header-only error", async () => {
+    const create = vi.fn();
+    setup([], { createCashVoucher: create });
+    await go();
+    await newVoucher();
+    await userEvent.click(screen.getByTestId("record-head-toggle"));
+    expect(document.getElementById("cv-account")).not.toBeVisible();
+    await userEvent.selectOptions(form().getByLabelText(lineLabel(1, "cashv.line_account")), "a1");   // a valid line, so the only errors are the header's
+    await userEvent.type(form().getByLabelText(lineLabel(1, "cashv.line_amount")), "5");
+    await userEvent.click(within(actions()).getByRole("button", { name: A("cashd.save") }));
+    const summary = await screen.findByTestId("error-summary");
+    expect(document.getElementById("cv-account")).toBeVisible();
+    expect(screen.getByTestId("record-head-toggle")).toBeDisabled();
+    expect(tabNamed(A("cashv.tab.lines"))).not.toHaveTextContent(A("tabs.has_errors"));
+    await userEvent.click(within(summary).getByRole("button", { name: new RegExp(`^${A("cashv.account_field")}`) }));
+    expect(document.getElementById("cv-account")).toHaveFocus();
+    expect(tabNamed(A("cashv.tab.lines"))).toHaveAttribute("aria-selected", "true");
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("a line error marks the Lines tab and reveals it from History; a server error on the Note opens the closed disclosure; the unsaved marker sits on Lines only for line edits", async () => {
+    const update = vi.fn().mockRejectedValue(apiErr(400, "validation_failed", { fields: [{ field: "note", code: "required" }] }));
+    setup([voucher({ note: null })], { updateCashVoucher: update });
+    await go();
+    await open();
+    expect(screen.getByTestId("note-disclosure")).not.toHaveAttribute("open");
+    await userEvent.click(tabNamed(A("cashd.tab.history")));
+    await userEvent.click(within(actions()).getByRole("button", { name: A("cashd.save") }));
+    await screen.findByTestId("error-summary");
+    await waitFor(() => expect(screen.getByTestId("note-disclosure")).toHaveAttribute("open"));
+    expect(tabNamed(A("cashv.tab.lines"))).not.toHaveTextContent(A("tabs.has_errors"));
+    expect(tabNamed(A("cashd.tab.history"))).toHaveAttribute("aria-selected", "true");   // header-only errors never move the tab
+    await userEvent.type(form().getByLabelText(A("cashv.note")), "x");   // a header edit: not a tab marker
+    expect(tabNamed(A("cashv.tab.lines"))).not.toHaveTextContent(A("tabs.unsaved"));
+    await userEvent.click(tabNamed(A("cashv.tab.lines")));
+    await userEvent.clear(form().getByLabelText(lineLabel(1, "cashv.line_amount")));
+    expect(tabNamed(A("cashv.tab.lines"))).toHaveTextContent(A("tabs.unsaved"));
+    await userEvent.click(tabNamed(A("cashd.tab.history")));
+    await userEvent.click(within(actions()).getByRole("button", { name: A("cashd.save") }));
+    await waitFor(() => expect(tabNamed(A("cashv.tab.lines"))).toHaveAttribute("aria-selected", "true"));   // a line error reveals Lines
+    expect(tabNamed(A("cashv.tab.lines"))).toHaveTextContent(A("tabs.has_errors"));
+  });
+
+  it("an existing note opens the disclosure, and the header collapses to a summary line without losing input while Save/Cancel stay", async () => {
+    setup([voucher()]);
+    await go();
+    await open();
+    expect(screen.getByTestId("note-disclosure")).toHaveAttribute("open");
+    await userEvent.type(form().getByLabelText(A("cashv.reference")), "X");
+    await userEvent.click(screen.getByTestId("record-head-toggle"));
+    expect(screen.getByTestId("record-head-summary")).toHaveTextContent("2026-03-05");
+    expect(form().getByLabelText(A("cashv.reference"))).not.toBeVisible();
+    expect(within(actions()).getByRole("button", { name: A("cashd.save") })).toBeVisible();
+    await userEvent.click(screen.getByTestId("record-head-toggle"));
+    expect(form().getByLabelText(A("cashv.reference"))).toHaveValue("REF-1X");
+  });
+
+  it("English LTR: the same header, tabs and sticky row", async () => {
+    localStorage.setItem("hasm.locale", "en");
+    setup([voucher()]);
+    await go();
+    await userEvent.click(within(await screen.findByTestId("cv-11111111-2222-3333-4444-555555555555")).getByRole("button"));
+    await screen.findByRole("form", { name: E("cashv.form_section") });
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual([E("cashv.tab.lines"), E("cashd.tab.history")]);
+    expect(screen.getByTestId("cv-header")).toHaveAttribute("aria-label", "Voucher details");
+    expect(screen.getByTestId("cv-actions")).toHaveClass("jrn-actions");
   });
 });

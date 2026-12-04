@@ -41,12 +41,11 @@ describe.each(["ar", "en"] as const)("cash voucher error links (%s)", (locale) =
     const summary = await screen.findByTestId("error-summary");
     expect(summary).toHaveFocus();   // a failed Save hands the focus to the summary once (the banner stays as it was)
     expect(create).not.toHaveBeenCalled();
-    expect(within(summary).getAllByRole("button")).toHaveLength(4);   // account (header), date (Details), line account and amount (Lines)
+    expect(within(summary).getAllByRole("button")).toHaveLength(4);   // account and date (header), line account and amount (Lines)
 
-    // the failed save revealed Details (it holds an error); open Lines by hand, then use the date link from there: Lines is the inactive tab at that moment
-    await userEvent.click(form.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.lines")}`) }));
+    // R4-7d: the header fields belong to no tab, so a header link focuses its control with NO tab change (Lines stays the open tab)
     await userEvent.click(within(summary).getByRole("button", { name: new RegExp(t("cashv.date")) }));
-    expect(form.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.details")}`) })).toHaveAttribute("aria-selected", "true");
+    expect(form.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.lines")}`) })).toHaveAttribute("aria-selected", "true");
     expect(form.getByLabelText(new RegExp(t("cashv.date")))).toHaveFocus();
     expect(form.getByLabelText(new RegExp(t("cashv.date")))).toHaveAttribute("aria-invalid", "true");
 
@@ -59,7 +58,6 @@ describe.each(["ar", "en"] as const)("cash voucher error links (%s)", (locale) =
     expect(form.getByLabelText(new RegExp(t("cashv.account_field")))).toHaveFocus();
     expect(form.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.lines")}`) })).toHaveAttribute("aria-selected", "true");
 
-    await userEvent.click(form.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.details")}`) }));
     expect(form.getByLabelText(new RegExp(`^${t("cashv.reference")}`))).toHaveValue("REF-77");   // the draft survived every reveal
     expect(create).not.toHaveBeenCalled();
     expect(client.updateCashVoucher).not.toHaveBeenCalled();

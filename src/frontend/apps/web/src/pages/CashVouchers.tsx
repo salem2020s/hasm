@@ -4,11 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, tabsWithErrors as errorTabs } from "../formErrors";
-import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
+import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RecordHead, RecordNote, RowAction, requireTotal, useLoadRetry } from "../components";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
+import { useStickyActionBar } from "../useStickyActionBar";
 import { localName } from "../ledgerCommon";
 import { CancelDialog, DATE_SHAPE, EventsTable, StatusChip, blankToNull, newKey, shortId, showDate, showMoney, todayIso, useCashLabels, useCashLookups, useCreateKey, type CashLookups } from "./cashDocs";
 import { cashAccountName } from "./CashAccounts";
@@ -177,7 +178,8 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const [current, setCurrent] = useState<CashVoucher | null>(initial);
   const [baseline, setBaseline] = useState(() => signature(toForm(initial)));
   const [form, setForm] = useState<Form>(() => toForm(initial));
-  const [tab, setTab] = useState("details");
+  const [tab, setTab] = useState("lines");
+  const [noteOpen, setNoteOpen] = useState(() => toForm(initial).note !== "");   // the Note is a disclosure: closed until it holds text or an error
   const formRef = useRef<HTMLFormElement>(null);
   const [summaryFocus, setSummaryFocus] = useState(0);
   const fixErrors = () => { setError(t("form.fix_errors")); setSummaryFocus((n) => n + 1); };
@@ -222,11 +224,12 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
     });
     return v;
   }
-  const tabOf = (errs: Record<string, string>) => (Object.keys(errs).some((k) => k.startsWith("lines")) && !Object.keys(errs).some((k) => !k.startsWith("lines") && k !== "cashAccountId") ? "lines" : "details");
+  /** A line error reveals the Lines tab (the header fields belong to no tab, so the summary link focuses them with no tab change). */
+  const revealLines = (errs: Record<string, string>) => { if (Object.keys(errs).some((k) => k.startsWith("lines"))) setTab("lines"); };
 
   function apply(v: CashVoucher) {
     const next = toForm(v);
-    setCurrent(v); setBaseline(signature(next)); setForm(next); setErrors({}); setConflict(false); onChanged(v);
+    setCurrent(v); setBaseline(signature(next)); setForm(next); setNoteOpen((o) => o || next.note !== ""); setErrors({}); setConflict(false); onChanged(v);
   }
 
   function body(): CashVoucherInput {
@@ -241,7 +244,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
     if (err instanceof ApiError && err.status === 412) setConflict(true);
     else if (err instanceof ApiError && err.status === 400 && err.details.fields?.length) {
       const fe = fieldErrors(t, err, "cashd");
-      setErrors(fe); fixErrors(); setTab(tabOf(fe));
+      setErrors(fe); fixErrors(); revealLines(fe);
     } else {
       if (err instanceof ApiError && err.code === "idempotency_key_reused") createKey.rotate();
       setError(errorText(t, err, "cashd.error."));
@@ -253,7 +256,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
     if (!canEdit) return;
     const v = validate();
     setErrors(v);
-    if (Object.keys(v).length > 0) { fixErrors(); setTab(tabOf(v)); return; }
+    if (Object.keys(v).length > 0) { fixErrors(); revealLines(v); return; }
     setBusy(true); setError(null); setConflict(false); onNotice(null);
     try {
       if (current === null) {
@@ -290,21 +293,6 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
     );
   };
 
-  const detailsPanel = (
-    <div className="fields">
-      <Field id="cv-date" label={t("cashv.date")} error={errors.voucherDate} required>
-        {(aria) => <input {...aria} name="voucherDate" type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => setField("date", e.target.value)} />}
-      </Field>
-      <PartyPicker value={form.party} error={errors.partyId} disabled={!canEdit} onPick={(p) => setField("party", p)} onClear={() => setField("party", null)} />
-      <Field id="cv-reference" label={t("cashv.reference")} error={errors.reference}>
-        {(aria) => <input {...aria} name="reference" type="text" value={form.reference} readOnly={!canEdit} maxLength={100} autoComplete="off" onChange={(e) => setField("reference", e.target.value)} />}
-      </Field>
-      <Field id="cv-note" label={t("cashv.note")} error={errors.note}>
-        {(aria) => <textarea {...aria} name="note" value={form.note} readOnly={!canEdit} rows={3} maxLength={500} onChange={(e) => setField("note", e.target.value)} />}
-      </Field>
-    </div>
-  );
-
   const linesPanel = (
     <div data-testid="cv-lines">
       <p className="hint">{t("cashv.lines_hint")}</p>
@@ -340,16 +328,16 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
         </table>
       </div>
       {canEdit && <div className="actions"><button type="button" disabled={form.lines.length >= MAX_LINES} onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, blankLine()] }))}>{t("cashv.add_line")}</button></div>}
-      <p data-testid="cv-total"><strong>{t("cashv.total")}:</strong> {showMoney(total, currency, format, lookups)}</p>
     </div>
   );
 
-  const rules = createErrorRules<"details" | "lines">({
-    tabOrder: ["details", "lines"], fallbackTab: "details", lineTab: "lines",
+  // the record header (kind, cash account, date, party, reference, note) sits above the tabs (R4-7d): its controls belong to no tab, so the summary links focus them with no tab change
+  const rules = createErrorRules<"lines">({
+    tabOrder: ["lines"], fallbackTab: null, lineTab: "lines",
     fields: {
-      cashAccountId: { tab: null, id: "cv-account", label: t("cashv.account_field") }, voucherDate: { tab: "details", id: "cv-date", label: t("cashv.date") },
-      partyId: { tab: "details", id: "cv-party", label: t("cashv.party") }, reference: { tab: "details", id: "cv-reference", label: t("cashv.reference") },
-      note: { tab: "details", id: "cv-note", label: t("cashv.note") }, lines: { tab: "lines", id: null, label: t("cashv.tab.lines") },
+      cashAccountId: { tab: null, id: "cv-account", label: t("cashv.account_field") }, voucherDate: { tab: null, id: "cv-date", label: t("cashv.date") },
+      partyId: { tab: null, id: "cv-party", label: t("cashv.party") }, reference: { tab: null, id: "cv-reference", label: t("cashv.reference") },
+      note: { tab: null, id: "cv-note", label: t("cashv.note") }, lines: { tab: "lines", id: null, label: t("cashv.tab.lines") },
     },
     lineColumns: {
       accountId: { id: (n) => `cv-l${n}-account`, label: t("cashv.line_account") }, amount: { id: (n) => `cv-l${n}-amount`, label: t("cashv.line_amount") },
@@ -358,14 +346,18 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
     lineLabel: (n) => t("form.error_summary.line", { n }),
   });
   const invalidTabs = errorTabs(errors, rules);
-  const detailsErr = invalidTabs.has("details");
   const linesErr = invalidTabs.has("lines");
-  const base = dirtyTabs(baseline, form);
+  const linesDirty = linesChanged(baseline, form);
+  const notesError = errors.note;
+  useEffect(() => { if (notesError) setNoteOpen(true); }, [notesError]);   // an error on the Note opens its disclosure so the summary link can focus it
+  const { barRef, keepFocusAboveBar } = useStickyActionBar(true);   // Save/Cancel stay reachable on every tab (shared with the commercial, stock and stocktake editors)
   const tabs: TabItem[] = [
-    { id: "details", label: t("cashv.tab.details"), content: detailsPanel, invalid: detailsErr, dirty: base.details },
-    { id: "lines", label: t("cashv.tab.lines"), content: linesPanel, invalid: linesErr, dirty: base.lines },
+    { id: "lines", label: t("cashv.tab.lines"), content: linesPanel, invalid: linesErr, dirty: linesDirty },
     ...(current ? [{ id: "history", label: t("cashd.tab.history"), content: <EventsTable events={current.events} format={format} /> } as TabItem] : []),
   ];
+
+  const accountLabel = isNew ? (() => { const a = creatable.find((x) => x.id === form.cashAccountId); return a ? `${a.code} — ${cashAccountName(a, locale)}` : ""; })() : labels.account(current.cashAccountId);
+  const headerSummary = [t(`cashv.kind.${form.kind}`), accountLabel, form.date, `${t("cashv.total")}: ${showMoney(total, currency, format, lookups)}`].filter((x) => !!x).join(" · ");
 
   return (
     <Card title={isNew ? t("cashv.form_new") : t("cashv.form_edit")}>
@@ -378,31 +370,48 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
         </Banner>
       )}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
-      <form onSubmit={(e) => void save(e)} noValidate className="form-grid" aria-label={t("cashv.form_section")} ref={formRef}>
-        {/* the identity of the voucher stays visible whichever tab is open */}
-        <div className="fields">
-          <Field id="cv-kind" label={t("cashv.kind_field")}>
-            {(aria) => isNew
-              ? <select {...aria} name="kind" value={form.kind} disabled={!canEdit} onChange={(e) => setField("kind", e.target.value as CashVoucherKind)}><option value="receipt">{t("cashv.kind.receipt")}</option><option value="payment">{t("cashv.kind.payment")}</option></select>
-              : <input {...aria} name="kind" value={t(`cashv.kind.${current.kind}`)} readOnly />}
-          </Field>
-          <Field id="cv-account" label={t("cashv.account_field")} error={errors.cashAccountId} required={isNew} hint={isNew ? (creatable.length === 0 ? t("cashv.no_account") : t("cashv.account_hint")) : undefined}>
-            {(aria) => isNew
-              ? (
-                <select {...aria} name="cashAccountId" value={form.cashAccountId} disabled={!canEdit} onChange={(e) => setField("cashAccountId", e.target.value)}>
-                  <option value="">{t("form.select")}</option>
-                  {creatable.map((a) => <option key={a.id} value={a.id}>{a.code} — {cashAccountName(a, locale)}</option>)}
-                </select>
-              )
-              : <input {...aria} name="cashAccountId" value={labels.account(current.cashAccountId)} readOnly />}
-          </Field>
-          {branchId && <p className="hint" data-testid="cv-branch">{t("cashv.branch")}: <bdi>{labels.branch(branchId)}</bdi>{current && <> · {t("cashv.currency")}: <bdi dir="ltr">{current.currency}</bdi></>}</p>}
-          {current && <p data-testid="cv-status">{t("cashd.status")}: <StatusChip status={current.status} /></p>}
-        </div>
+      <form onSubmit={(e) => void save(e)} noValidate aria-label={t("cashv.form_section")} ref={formRef} onFocus={keepFocusAboveBar}>
+        {/* the identity of the voucher stays visible whichever tab is open: the record header above the tabs (R4-7d, D-406) */}
+        <RecordHead label={t("cashv.header_label")} summary={headerSummary} forceOpen={Object.keys(errors).length > 0} testId="cv-header">
+          <div className="field-row">
+            <Field id="cv-kind" size="S" label={t("cashv.kind_field")}>
+              {(aria) => isNew
+                ? <select {...aria} name="kind" value={form.kind} disabled={!canEdit} onChange={(e) => setField("kind", e.target.value as CashVoucherKind)}><option value="receipt">{t("cashv.kind.receipt")}</option><option value="payment">{t("cashv.kind.payment")}</option></select>
+                : <input {...aria} name="kind" value={t(`cashv.kind.${current.kind}`)} readOnly />}
+            </Field>
+            <Field id="cv-account" size="M" label={t("cashv.account_field")} error={errors.cashAccountId} required={isNew} hint={isNew ? (creatable.length === 0 ? t("cashv.no_account") : t("cashv.account_hint")) : undefined}>
+              {(aria) => isNew
+                ? (
+                  <select {...aria} name="cashAccountId" value={form.cashAccountId} disabled={!canEdit} onChange={(e) => setField("cashAccountId", e.target.value)}>
+                    <option value="">{t("form.select")}</option>
+                    {creatable.map((a) => <option key={a.id} value={a.id}>{a.code} — {cashAccountName(a, locale)}</option>)}
+                  </select>
+                )
+                : <input {...aria} name="cashAccountId" value={labels.account(current.cashAccountId)} readOnly />}
+            </Field>
+            <Field id="cv-date" size="S" label={t("cashv.date")} error={errors.voucherDate} required>
+              {(aria) => <input {...aria} name="voucherDate" type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => setField("date", e.target.value)} />}
+            </Field>
+            <PartyPicker value={form.party} error={errors.partyId} disabled={!canEdit} onPick={(p) => setField("party", p)} onClear={() => setField("party", null)} />
+            <Field id="cv-reference" size="S" label={t("cashv.reference")} error={errors.reference}>
+              {(aria) => <input {...aria} name="reference" type="text" value={form.reference} readOnly={!canEdit} maxLength={100} autoComplete="off" onChange={(e) => setField("reference", e.target.value)} />}
+            </Field>
+          </div>
+          <p className="hint" data-testid="cv-meta">
+            {branchId && <span data-testid="cv-branch">{t("cashv.branch")}: <bdi>{labels.branch(branchId)}</bdi>{current && <> · {t("cashv.currency")}: <bdi dir="ltr">{current.currency}</bdi></>} · </span>}
+            {current && <span data-testid="cv-status">{t("cashd.status")}: <StatusChip status={current.status} /> · </span>}
+            <span data-testid="cv-total"><strong>{t("cashv.total")}:</strong> {showMoney(total, currency, format, lookups)}</span>
+          </p>
+          <RecordNote label={t("cashv.note")} open={noteOpen} onOpenChange={setNoteOpen}>
+            <Field id="cv-note" size="Fluid" label={t("cashv.note")} labelHidden error={errors.note}>
+              {(aria) => <textarea {...aria} name="note" value={form.note} readOnly={!canEdit} rows={2} maxLength={500} onChange={(e) => setField("note", e.target.value)} />}
+            </Field>
+          </RecordNote>
+        </RecordHead>
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         <Tabs label={t("cashv.tabs_label")} tabs={tabs} value={tab} onChange={setTab} testId="cv-tabs" />
         <p className="hint">{t("cashd.no_posting")}</p>
-        <div className="actions">
+        <div className="actions jrn-actions" data-testid="cv-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("cashd.close_form")}</button>
           {canEdit && <button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : t("cashd.save")}</button>}
           {canSubmit && <button type="button" disabled={busy || dirty} onClick={() => void act((v) => auth.api.submitCashVoucher(v.id, v.revision), t("cashv.submitted"))}>{t("cashd.submit")}</button>}
@@ -415,14 +424,11 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   );
 }
 
-/** Which tab holds unsaved edits: the lines tab when the line set differs from the saved one, the details tab for everything else. */
-function dirtyTabs(baseline: string, form: Form) {
-  const saved = JSON.parse(baseline) as { lines: unknown; date: string; party: string | null; reference: string; note: string };
+/** Whether the line set differs from the saved one (the Lines tab's unsaved indicator; the header fields are not a tab). */
+function linesChanged(baseline: string, form: Form) {
+  const saved = JSON.parse(baseline) as { lines: unknown };
   const now = JSON.parse(signature(form)) as typeof saved;
-  return {
-    lines: JSON.stringify(saved.lines) !== JSON.stringify(now.lines),
-    details: saved.date !== now.date || saved.party !== now.party || saved.reference !== now.reference || saved.note !== now.note,
-  };
+  return JSON.stringify(saved.lines) !== JSON.stringify(now.lines);
 }
 
 /** Searches customers and suppliers on the server (the caller needs the party-role view permission, otherwise the lookup is refused and says so). The party is optional. */
@@ -440,26 +446,27 @@ function PartyPicker({ value, error, disabled, onPick, onClear }: { value: { id:
     }, 250);
     return () => clearTimeout(h);
   }, [term, auth.api]);
+  if (disabled) return value ? <Field id="cv-party" size="M" label={t("cashv.party")}>{(aria) => <input {...aria} readOnly dir="auto" value={value.label} data-testid="party-chosen" />}</Field> : null;
   return (
-    <div>
-      {value && (
-        <div data-testid="party-chosen">
-          <bdi>{value.label}</bdi>{" "}
-          {!disabled && <button type="button" onClick={onClear}>{t("cashv.party_clear")}</button>}
-        </div>
+    <Field id="cv-party" size="M" label={t("cashv.party")} error={error} help={t("cashv.party_search")}>
+      {(aria) => (
+        <>
+          {value && (
+            <div data-testid="party-chosen">
+              <bdi>{value.label}</bdi>{" "}
+              <button type="button" onClick={onClear}>{t("cashv.party_clear")}</button>
+            </div>
+          )}
+          <input {...aria} type="search" value={term} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />
+          {denied && <p className="hint" data-testid="party-denied">{t("cashv.party_denied")}</p>}
+          {results.length > 0 && (
+            <select aria-label={t("cashv.party_pick")} value="" onChange={(e) => { const r = results.find((x) => x.partyId === e.target.value); if (r) { onPick({ id: r.partyId, label: `${r.partyCode} — ${r.partyName}` }); setTerm(""); setResults([]); } }}>
+              <option value="">{t("form.select")}</option>
+              {results.map((r) => <option key={r.id} value={r.partyId}>{r.partyCode} — {r.partyName}</option>)}
+            </select>
+          )}
+        </>
       )}
-      {!disabled && (
-        <Field id="cv-party" label={t("cashv.party")} error={error} hint={t("cashv.party_search")}>
-          {(aria) => <input {...aria} type="search" value={term} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}
-        </Field>
-      )}
-      {denied && <p className="hint" data-testid="party-denied">{t("cashv.party_denied")}</p>}
-      {!disabled && results.length > 0 && (
-        <select aria-label={t("cashv.party_pick")} value="" onChange={(e) => { const r = results.find((x) => x.partyId === e.target.value); if (r) { onPick({ id: r.partyId, label: `${r.partyCode} — ${r.partyName}` }); setTerm(""); setResults([]); } }}>
-          <option value="">{t("form.select")}</option>
-          {results.map((r) => <option key={r.id} value={r.partyId}>{r.partyCode} — {r.partyName}</option>)}
-        </select>
-      )}
-    </div>
+    </Field>
   );
 }

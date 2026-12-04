@@ -67,8 +67,9 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const summary = page.getByTestId("error-summary");
       await expect(summary).toBeVisible();
       await expect(summary).toBeFocused();   // a failed Save hands the focus to the summary once
-      await expect(form.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.details")}`) })).toHaveAttribute("aria-selected", "true");   // the failed Save revealed Details (the date)
-      await expect(form.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.lines")}`) })).toHaveAttribute("aria-selected", "false");   // Lines is inactive and holds errors too
+      await expect(form.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.lines")}`) })).toHaveAttribute("aria-selected", "true");   // R4-7d: the header (date) belongs to no tab; Lines is the open tab
+      await summary.getByRole("button", { name: new RegExp(t("cashv.date")) }).click();
+      await expect(form.getByLabel(new RegExp(t("cashv.date")))).toBeFocused();   // a header link focuses its control with no tab change
 
       const amount = `${t("cashv.line_n", { n: "1" })} — ${t("cashv.line_amount")}`;
       await summary.getByRole("button", { name: new RegExp(amount) }).click();
@@ -84,7 +85,6 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       mkdirSync(OUT_DIR, { recursive: true });
       await form.screenshot({ path: join(OUT_DIR, `${locale}-${vp.name}.png`), animations: "disabled", caret: "hide" });   // the form only: record identity, summary, tabs, focused field
 
-      await form.getByRole("tab", { name: new RegExp(`^${t("cashv.tab.details")}`) }).click();
       await expect(form.getByLabel(new RegExp(`^${t("cashv.reference")}`))).toHaveValue("REF-77");
       expect(posts, "no write is sent by tab switches or link activation").toEqual([]);
     });
