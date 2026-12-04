@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useKeepInViewport } from "./useKeepInViewport";
 
 /** One entry of an ActionMenu. `current` marks the page the entry opens (aria-current), it is not a checked state. */
 export interface ActionMenuItem {
@@ -39,6 +40,8 @@ export function ActionMenu({ label, ariaLabel, items, testId = "action-menu" }: 
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
   }, [open]);
+
+  useKeepInViewport(list, open);
 
   useEffect(() => {
     if (!open) return;

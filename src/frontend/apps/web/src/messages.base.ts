@@ -33,6 +33,7 @@ export const baseAr: Record<string, string> = {
   "nav.history": "سجل التغييرات",
   "nav.change_company": "تغيير الشركة",
   "nav.logout": "تسجيل الخروج",
+  "nav.account_menu": "قائمة المستخدم: {name}",
 
   "login.title": "تسجيل الدخول",
   "login.user": "اسم المستخدم",
@@ -692,6 +693,7 @@ export const baseEn: Record<string, string> = {
   "nav.history": "Change history",
   "nav.change_company": "Change company",
   "nav.logout": "Sign out",
+  "nav.account_menu": "User menu: {name}",
 
   "login.title": "Sign in",
   "login.user": "User name",

@@ -1,4 +1,4 @@
-import { PREFERENCE_KEYS, useI18n, usePreferenceStore, usePreferenceVersion } from "@hasm/ui";
+import { PREFERENCE_KEYS, useI18n, useKeepInViewport, usePreferenceStore, usePreferenceVersion } from "@hasm/ui";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { EMPTY_FAVORITES, MAX_FAVORITES, clearRecents, isEmptyFavorites, pageIdOf, pathOf, readFavorites, recordRecent, toggleFavorite, type FavoritesState } from "./favoritesModel";
 
@@ -59,6 +59,8 @@ export function FavoritesControl({ route, pages, onOpen }: { route: string; page
   const canSee = (id: string) => pages.has(pathOf(id));
   const full = !starred && state.favorites.length >= MAX_FAVORITES && state.favorites.every(canSee);
 
+  const list = useRef<HTMLDivElement>(null);
+  useKeepInViewport(list, open);
   const entries = (): HTMLElement[] => Array.from(root.current?.querySelectorAll<HTMLElement>("[role='menuitem']:not([aria-disabled='true'])") ?? []);
   const openMenu = (focus: "first" | "last") => { setOpen(true); requestAnimationFrame(() => { const e = entries(); (focus === "first" ? e[0] : e[e.length - 1])?.focus(); }); };
   const close = (returnFocus: boolean) => { setOpen(false); if (returnFocus) btn.current?.focus(); };
@@ -90,7 +92,7 @@ export function FavoritesControl({ route, pages, onOpen }: { route: string; page
       <button ref={btn} type="button" className="ghost view-menu-button" data-testid="fav-button" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
         onClick={() => (open ? close(false) : openMenu("first"))} onKeyDown={onButtonKey}>{t("fav.menu")}<span aria-hidden="true"> ▾</span></button>
       {open && (
-        <div id={menuId} role="menu" className="view-menu-list" data-testid="fav-menu" aria-label={t("fav.list")} onKeyDown={onMenuKey}>
+        <div ref={list} id={menuId} role="menu" className="view-menu-list" data-testid="fav-menu" aria-label={t("fav.list")} onKeyDown={onMenuKey}>
           <div role="group" aria-label={t("fav.favorites")}>
             <div className="fav-heading" aria-hidden="true">{t("fav.favorites")}</div>
             {show.favorites.length === 0 ? <div role="menuitem" aria-disabled="true" className="view-menu-item fav-empty" data-testid="fav-none">{t("fav.none")}</div> : show.favorites.map((x) => item(x, "page"))}

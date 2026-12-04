@@ -13,6 +13,7 @@ export * from "./adaptiveLayout";
 export * from "./PreferenceStore";
 export * from "./ViewMenu";
 export * from "./ActionMenu";
+export * from "./useKeepInViewport";
 export * from "./ViewPreferences";
 export * from "./ServerPreferenceStore";
 export * from "./DisplayPreferences";

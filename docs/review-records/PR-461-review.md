@@ -33,3 +33,13 @@
 * **Verdict:** request changes
 
 F1 (High) must be fixed and re-reviewed. F2 must be fixed or recorded as a follow-up. The Low findings must be recorded.
+
+## Author response (to the review of 421adcac)
+
+* **F1 (High) fixed.** New `useKeepInViewport` hook (`packages/ui/src/useKeepInViewport.ts`): after a header popup opens it measures the box and applies a physical `translateX` so it sits inside the window (8 px margin), re-run on resize; correct in RTL and LTR. Used by `ActionMenu`. CSS `max-inline-size: calc(100vw - var(--space-4))` added for `.view-menu-list` and `.help-menu-list`. New `e2e/mobile-menus.spec.ts` (AR and EN at 360, 412 and 600 px; user menu, View menu, Favorites menu): popup and every entry inside the window, every enabled entry focusable, no sideways page scroll; 18 pass. Mutation check: hook made a no-op, 5 of 18 fail, restored.
+* **F2 (Medium) fixed together:** the same hook is applied to `ViewMenu`, `FavoritesControl` and `HelpMenu` (shared popup positioning), covered by the same spec (View and Favorites menus; Help only appears on pages with a walkthrough and is not in the spec).
+* **F3 fixed:** tracker rows (R5-F001, R5-O1, R5-1a) and D-393 no longer say "not merged / review pending"; they point to PR 461 and this record for merge state.
+* **F4 recorded:** D-393 and the tracker now say the measured content top is the top of `#content` on the journal list and that the first business row and sticky bar were not re-measured (`journalEditor.spec.ts` passes unchanged).
+* **F5 recorded** as a follow-up in D-393 and the tracker (extract the shared open/close/keyboard logic when R5-1b builds the menu bar); not extracted here to keep this slice small.
+* **F6 fixed:** `nav.account_menu` moved to `messages.base.ts` beside `nav.logout`.
+* **Re-run on the new head:** typecheck (+e2e) OK; build OK; ui vitest 341 pass; web vitest 2269 pass (`--maxWorkers=3`; `errorCodes` superset and `journalAssistLatency` are load-flaky on main and were not weakened); smoke suite 245 pass (227 + 18 new); `qa:screens` 220 pass (incl. shellHeight); check-qa and check-docs OK. Screenshots inspected: AR and EN at 360 and 412 px with the user menu open (all three entries inside the window) and the View menu open (inside the window, in both locales); the AR/EN 960x600 and 1366x768 captures of the earlier run are unchanged by this fix (the hook only acts when a popup overflows).

@@ -20,6 +20,8 @@ body {
 .action-menu-button { max-inline-size: 14rem; display: inline-flex; align-items: center; gap: var(--space-1); }
 .action-menu-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .action-menu-button .user-name { color: inherit; }
+/* The header popups never exceed the window width (they are also shifted back inside by useKeepInViewport). */
+.view-menu-list, .help-menu-list { max-inline-size: calc(100vw - var(--space-4)); }
 /* Compact header (R5-1a): on windows wider than the phone layout the header buttons already carry their own inline padding, so the flex gap between them is tightened to keep the tools on one row at 960px. */
 @media (min-width: 48.01rem) { .app-topbar .header-tools { column-gap: var(--space-1); } }
 
