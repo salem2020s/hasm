@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn, USER } from "./test-utils";
+import { catalog } from "./messages";
 
 const go = async (hash: string) => {
   await screen.findByTestId("company-name");
@@ -69,7 +70,10 @@ describe("stocktake", () => {
     await go("#/inventory/stocktakes");
     await screen.findByTestId("stk-s1");
     await userEvent.click(screen.getByRole("button", { name: "جرد جديد" }));
-    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["التفاصيل"]);                                   // lines come after the draft exists
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);                                                                 // R4-7c: header only until a saved count exists (no placeholder tab)
+    expect(screen.queryByTestId("stk-tabs")).toBeNull();
+    for (const id of ["stk-wh", "stk-date", "stk-ref"]) expect(screen.getByTestId("stk-header").contains(document.getElementById(id))).toBe(true);
+    expect(within(screen.getByTestId("stk-actions")).getByRole("button", { name: "إنشاء الجرد" })).toBeVisible();
     await userEvent.selectOptions(screen.getByLabelText(/^المستودع/), "w1");
     await userEvent.click(screen.getByRole("button", { name: "إنشاء الجرد" }));
     await waitFor(() => expect(client.createStocktake).toHaveBeenCalledWith({ warehouseId: "w1", countDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), reference: null, notes: null, lines: [] }));
@@ -84,7 +88,7 @@ describe("stocktake", () => {
     await userEvent.type(within(screen.getByTestId("stk-line-1")).getByLabelText("الكمية المعدودة"), "2.505");
     expect(screen.getByTestId("stk-variance-1")).toHaveTextContent("0.005");                                                 // 2.505 - 2.5, no floating-point noise
     expect(screen.getByTestId("generate")).toBeDisabled();                                                                   // save first
-    await userEvent.click(tab("التفاصيل"));
+    await userEvent.click(tab("السجل"));
     await userEvent.click(tab("السطور"));
     expect(within(screen.getByTestId("stk-line-1")).getByLabelText("الكمية المعدودة")).toHaveValue("2.505");                // switching tabs keeps the input
     await userEvent.type(within(screen.getByTestId("stk-line-1")).getByLabelText("السبب"), "scale");
@@ -149,12 +153,119 @@ describe("stocktake error summary links (R4-3)", () => {
     await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
     const summary = await screen.findByTestId("error-summary");
     expect(summary).toHaveFocus();
-    await userEvent.click(tab("التفاصيل"));
-    expect(tab("التفاصيل")).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(tab("السجل"));
+    expect(tab("السجل")).toHaveAttribute("aria-selected", "true");
     await userEvent.click(within(summary).getByRole("button", { name: /^السطر 2 — الكمية المعدودة:/ }));
     expect(tab("السطور")).toHaveAttribute("aria-selected", "true");
     expect(document.getElementById("stk-qty-1")).toHaveFocus();
     expect(within(screen.getByTestId("stk-line-1")).getByLabelText("الكمية المعدودة")).toHaveValue("abc");
     expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe("stocktake record header (R4-7c)", () => {
+  it("a saved stocktake has the tabs Lines (default) and History, no Details tab; the header is on screen from every tab and Save/Cancel stay in the sticky row", async () => {
+    const update = vi.fn().mockResolvedValue(take());
+    setup({ updateStocktake: update });
+    await open();
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["السطور", "السجل"]);
+    expect(tab("السطور")).toHaveAttribute("aria-selected", "true");
+    const header = screen.getByTestId("stk-header");
+    expect(screen.getByTestId("stk-tabs").contains(header)).toBe(false);
+    const actions = screen.getByTestId("stk-actions");
+    expect(actions).toHaveClass("jrn-actions");
+    expect(screen.getByTestId("stk-tabs").contains(actions)).toBe(false);
+    await userEvent.clear(screen.getByLabelText(/^المرجع/));
+    await userEvent.type(screen.getByLabelText(/^المرجع/), "KEEP");
+    for (const name of ["السجل", "السطور"]) {
+      await userEvent.click(tab(name));
+      for (const id of ["stk-wh", "stk-date", "stk-ref", "stk-snap"]) expect(document.getElementById(id), `${id} on ${name}`).toBeVisible();
+      expect(within(actions).getByRole("button", { name: "حفظ" })).toBeVisible();
+      expect(within(actions).getByRole("button", { name: "إلغاء" })).toBeVisible();
+      expect(screen.getByLabelText(/^المرجع/)).toHaveValue("KEEP");
+    }
+    expect(update).not.toHaveBeenCalled();                                                                                  // switching tabs never saves
+  });
+
+  it("header field roles: warehouse M, date S, reference S, snapshot L, notes Fluid, in one sized field row; the count-date rule is on-demand help", async () => {
+    setup();
+    await open();
+    const wrap = (id: string) => document.getElementById(id)!.closest("[data-field-size]") as HTMLElement;
+    const row = wrap("stk-wh").parentElement!;
+    expect(row).toHaveClass("field-row");
+    for (const [id, role] of Object.entries({ "stk-wh": "m", "stk-date": "s", "stk-ref": "s", "stk-snap": "l" })) { expect(wrap(id), id).toHaveAttribute("data-field-size", role); expect(wrap(id).parentElement, id).toBe(row); }
+    await userEvent.click(screen.getByTestId("note-disclosure").querySelector("summary")!);
+    expect(wrap("stk-notes")).toHaveAttribute("data-field-size", "fluid");
+    expect(screen.getByLabelText(/^تاريخ الجرد/)).toHaveAccessibleDescription(catalog.ar["stk.count_date_hint"]!);
+    expect(document.getElementById("stk-date-hint")).toBeNull();
+    const help = screen.getByRole("button", { name: "مساعدة: تاريخ الجرد" });
+    expect(help).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(help);
+    expect(screen.getByTestId("stk-date-help")).toBeVisible();
+  });
+
+  it("the warehouse rule stays VISIBLE on a new stocktake (irreversible choice) and the Notes word is drawn once", async () => {
+    setup();
+    await go("#/inventory/stocktakes");
+    await screen.findByTestId("stk-s1");
+    await userEvent.click(screen.getByRole("button", { name: "جرد جديد" }));
+    expect(document.getElementById("stk-wh-hint")).toHaveTextContent(catalog.ar["stk.warehouse_hint"]!);
+    const disclosure = screen.getByTestId("note-disclosure");
+    await userEvent.click(disclosure.querySelector("summary")!);
+    expect(Array.from(disclosure.querySelectorAll("summary, label")).filter((el) => !el.classList.contains("visually-hidden") && el.textContent === "ملاحظات")).toHaveLength(1);
+  });
+
+  it("a header error: the summary link focuses the header control with NO tab change, the header is forced open, and Save sends nothing", async () => {
+    const create = vi.fn();
+    setup({ createStocktake: create });
+    await go("#/inventory/stocktakes");
+    await screen.findByTestId("stk-s1");
+    await userEvent.click(screen.getByRole("button", { name: "جرد جديد" }));
+    await userEvent.click(screen.getByTestId("record-head-toggle"));
+    expect(document.getElementById("stk-wh")).not.toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "إنشاء الجرد" }));
+    const summary = await screen.findByTestId("error-summary");
+    expect(document.getElementById("stk-wh")).toBeVisible();
+    expect(screen.getByTestId("record-head-toggle")).toBeDisabled();
+    await userEvent.click(within(summary).getByRole("button", { name: /^المستودع:/ }));
+    expect(document.getElementById("stk-wh")).toHaveFocus();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("header-only errors do not mark the Lines tab, and a server error on the Notes opens the closed disclosure", async () => {
+    const update = vi.fn().mockRejectedValue(apiError(400, "validation_failed", { fields: [{ field: "notes", code: "required" }] }));
+    setup({ updateStocktake: update });
+    await open();
+    expect(screen.getByTestId("note-disclosure")).not.toHaveAttribute("open");
+    await userEvent.click(within(screen.getByTestId("stk-actions")).getByRole("button", { name: "حفظ" }));
+    await screen.findByTestId("error-summary");
+    await waitFor(() => expect(screen.getByTestId("note-disclosure")).toHaveAttribute("open"));
+    expect(tab("السطور")).not.toHaveTextContent("يحتوي على أخطاء");
+    expect(tab("السطور")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("existing notes open the disclosure, and the header collapses to a summary line without losing input while Save/Cancel stay", async () => {
+    setup({}, caps(), take({ notes: "ملاحظة محفوظة" }));
+    await open();
+    expect(screen.getByTestId("note-disclosure")).toHaveAttribute("open");
+    await userEvent.type(screen.getByLabelText(/^المرجع/), "X");
+    await userEvent.click(screen.getByTestId("record-head-toggle"));
+    expect(screen.getByTestId("record-head-summary")).toHaveTextContent("R1X");
+    expect(screen.getByLabelText(/^المرجع/)).not.toBeVisible();
+    expect(within(screen.getByTestId("stk-actions")).getByRole("button", { name: "حفظ" })).toBeVisible();
+    await userEvent.click(screen.getByTestId("record-head-toggle"));
+    expect(screen.getByLabelText(/^المرجع/)).toHaveValue("R1X");
+  });
+
+  it("English LTR: the same header, tabs and sticky row", async () => {
+    localStorage.setItem("hasm.locale", "en");
+    setup();
+    await go("#/inventory/stocktakes");
+    await userEvent.click(await screen.findByRole("button", { name: "View" }));
+    await screen.findByTestId("stk-editor");
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["Lines", "History"]);
+    expect(screen.getByTestId("stk-header")).toHaveAttribute("aria-label", "Stocktake details");
+    expect(screen.getByRole("button", { name: "Help: Count date" })).toBeInTheDocument();
+    expect(screen.getByTestId("stk-actions")).toHaveClass("jrn-actions");
   });
 });

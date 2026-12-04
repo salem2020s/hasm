@@ -58,6 +58,9 @@ import { LoginPage } from "./pages/Login";
 import { CompanyDetailsPage, DETAILS_PATH, GENERAL_PATH } from "./pages/CompanyDetails";
 import { AppViewMenu } from "./AppViewMenu";
 import { GoMenu } from "./GoMenu";
+import { FileMenu } from "./FileMenu";
+import { catalog } from "./messages";
+import { FILE_COMMANDS, PILOT_COMMANDS, commandContextFromAuth, createCommandRegistry, type CommandResult } from "./commands";
 import { LearningSettingsProvider } from "./learning/settings";
 import { UserPreferencesDialog } from "./learning/UserPreferencesDialog";
 import { TourProvider } from "./tours/TourContext";
@@ -150,6 +153,9 @@ function Brand() {
   );
 }
 
+/** The shared command registry of the shell: the read-only pilot commands (R5-2a) and the File menu (R5-B2). Built once; validation of ids, labels and catalogs happens here at load. */
+const APP_COMMANDS = createCommandRegistry([...PILOT_COMMANDS, ...FILE_COMMANDS], catalog);
+
 function Shell() {
   const { t, locale } = useI18n();
   const auth = useAuth();
@@ -158,6 +164,12 @@ function Shell() {
   // A Go entry that stopped being available between drawing the menu and choosing it opens nothing and says so (cleared on the next navigation).
   const [goRefused, setGoRefused] = useState<string | null>(null);
   useEffect(() => { setGoRefused(null); }, [route]);
+  // A File command that was refused (stale, no longer permitted, locked) opens nothing and says why; cleared on the next navigation. Command context is read at call time through a ref.
+  const [commandRefused, setCommandRefused] = useState<string | null>(null);
+  useEffect(() => { setCommandRefused(null); }, [route]);
+  const latest = useRef({ auth, route });
+  latest.current = { auth, route };
+  const filePorts = useMemo(() => ({ navigate, guard }), [guard]);
 
   const menu: MenuItem[] = useMemo(() => {
     const company: MenuItem[] = [
@@ -273,6 +285,8 @@ function Shell() {
           <FavoritesControl route={route} pages={pages} onOpen={navigate} />
           {/* Application menu bar (R5-1b): View, Go (five read-only destinations) and Help, the existing menus hosted in one group; no command changes. */}
           <MenuBar label={t("view.menu_bar")}>
+            <FileMenu registry={APP_COMMANDS} readContext={() => commandContextFromAuth(latest.current.auth, { route: latest.current.route })} ports={filePorts}
+              onResult={(r: CommandResult) => setCommandRefused(r.kind === "executed" ? null : "messageKey" in r ? r.messageKey : null)} />
             <AppViewMenu />
             <GoMenu route={route} pages={pages} onOpen={navigate} onUnavailable={setGoRefused} />
             <HelpMenu />
@@ -287,7 +301,7 @@ function Shell() {
         </div>
       }
     >
-      <main id="content" className="content" tabIndex={-1}><TourOffer />{goRefused && <Banner kind="error" testId="go-unavailable">{t("go.unavailable")}</Banner>}{content}</main>
+      <main id="content" className="content" tabIndex={-1}><TourOffer />{goRefused && <Banner kind="error" testId="go-unavailable">{t("go.unavailable")}</Banner>}{commandRefused && <Banner kind="error" testId="command-refused">{t(commandRefused)}</Banner>}{content}</main>
     </AppShell>
     <UserPreferencesDialog />
     </TourProvider>
