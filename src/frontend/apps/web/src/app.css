@@ -29,7 +29,7 @@ body {
 /* The bar's buttons sit closer together than the other header controls (a menu strip): View + Go + Help stay in the same header row as before the bar at 960px and at every documented phone width (360, 390, 412 px; e2e/mobile-header.spec.ts). Height stays the 44 px control height. */
 .app-menu-bar > .view-menu > button, .app-menu-bar > .help-menu > button { padding-inline: var(--space-1); }
 /* Phone widths: the bar's buttons flow as direct items of the header row (as View and Help did before the bar), so a wider font wraps them one by one instead of moving the whole group to a new row. The toolbar role stays on the element (Chromium keeps the semantics of display: contents). */
-@media (max-width: 48rem) { .app-menu-bar { display: contents; } }
+@media (max-width: 48rem) { .app-menu-bar { display: contents; } .app-topbar .header-tools { column-gap: 0; } .app-topbar .header-tools button { padding-inline: var(--space-2); } .app-menu-bar > .view-menu > button, .app-menu-bar > .help-menu > button { padding-inline: var(--space-1); } }
 
 .content { max-width: 60rem; margin-inline: auto; padding: 1.5rem 1rem 3rem; }
 .content:focus { outline: none; }

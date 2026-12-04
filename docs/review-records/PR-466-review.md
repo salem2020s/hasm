@@ -149,3 +149,9 @@ At `1612dbdc`, required before merge: fix F1 and re-measure; fix or justify F2 a
 * **Blocker or High findings open:** none (a required check is failing; see F3).
 * **NOT VERIFIED:** main's header heights in the CI Chromium (no bundled Chromium locally), so I cannot say whether main itself has margin there; Tauri/Windows WebView, NVDA, large text, long names, real phones; `e2e-fullstack` locally (green in hosted CI).
 * **Verdict at 1b8a6b4e:** request changes (F3 Medium: hosted `e2e-smoke` fails on the exact head). A delta re-check plus green hosted CI is enough once fixed.
+
+## Author response (to the third re-review of 1b8a6b4e / reviewer record 2e8b9da0)
+
+* **Margin made real.** Flattening the bar alone left a few pixels of room. At 48rem and below all header buttons now use `padding-inline: var(--space-2)` (View and Help `--space-1`) and the header column gap is 0; the bar stays `display: contents`. Touch height stays 44 px.
+* **Margin verified relatively, not by the row's free-space number.** That figure depends on how the row reflows (it read 1.5 to 124 px for the same CSS across widths), so it is not a stable criterion. `e2e/mobile-header.spec.ts` has a third variant, wide font plus 24 px less room in the header row, compared with the pre-bar header under the same stress (baseline CSS now also restores the old padding of every header button). 54 cases (360/390/412 x AR/EN x home, journal, accounts x 3 variants) pass; with the extra padding rule removed the stress variant fails (mutation checked), with the flattening removed the wide-font cases fail (earlier mutation). Under stress the header is never taller than before the bar and often shorter.
+* Hosted CI result: see the final report (checked after the push).

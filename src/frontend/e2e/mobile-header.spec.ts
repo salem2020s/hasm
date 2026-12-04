@@ -8,7 +8,7 @@ import { MockApi, PASSWORD } from "./mockApi";
  *
  * The comparison is RELATIVE and made in the same run on the same page, so it does not depend on the fonts of the machine (the first version used fixed pixel ceilings measured with local fonts and
  * failed on the hosted runner, whose fallback fonts are wider). The baseline is the header as it was before the bar: the Go menu removed, View and Help back as direct header items with their
- * former padding and gaps (injected CSS, `display: contents` on the bar). The test is run with the page fonts and again with a wide font (DejaVu Sans) to cover hosts with wider fallbacks.
+ * former padding and gaps (injected CSS, `display: contents` on the bar). The test is run with the page fonts, with a wide font (DejaVu Sans) to cover hosts with wider fallbacks, and with the wide font plus 24 px less room in the header row (a real margin, not a few pixels).
  * Browser emulation in Chromium, not a real phone.
  */
 const { defaultBrowserType: _ignored, ...pixel } = devices["Pixel 7"]!;
@@ -19,10 +19,13 @@ const BEFORE_THE_BAR = `
   .app-menu-bar > .action-menu { display: none !important; }
   .app-menu-bar > .view-menu > button, .app-menu-bar > .help-menu > button { padding-inline: var(--space-3) !important; }
   .app-topbar .header-tools { column-gap: var(--space-3) !important; }
+  .app-topbar .header-tools button { padding-inline: var(--space-3) !important; }
 `;
 const WIDE_FONT = `* { font-family: "DejaVu Sans", Verdana, sans-serif !important; }`;
+/** 24 px less room in the header row: proves there is a real margin (about one narrow button), not a few pixels that another host's fonts would eat (review of PR 466, hosted CI). */
+const LESS_ROOM = `.app-topbar .header-tools { padding-inline-end: 24px !important; }`;
 
-for (const font of ["page fonts", "wide font"] as const)
+for (const font of ["page fonts", "wide font", "wide font and 24 px less room"] as const)
 for (const width of [360, 390, 412]) for (const lang of ["ar", "en"] as const) for (const hash of ["", "#/accounting/journal", "#/company/accounts"] as const) {
   test(`phone header ${width}px ${lang} ${hash || "home"} (${font}) is not taller than before the menu bar`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -40,7 +43,8 @@ for (const width of [360, 390, 412]) for (const lang of ["ar", "en"] as const) f
       await page.evaluate((h) => { window.location.hash = h; }, hash);
       await expect(page.getByTestId("help-menu-button")).toBeVisible();     // these pages carry the Help menu: the widest header
     }
-    if (font === "wide font") await page.addStyleTag({ content: WIDE_FONT });
+    if (font !== "page fonts") await page.addStyleTag({ content: WIDE_FONT });
+    if (font === "wide font and 24 px less room") await page.addStyleTag({ content: LESS_ROOM });
     const height = async () => (await page.locator(".app-topbar").boundingBox())!.height;
     const withBar = await height();
     for (const b of await page.locator(".app-menu-bar button[aria-haspopup='menu']").all()) expect((await b.boundingBox())!.height, "bar button keeps the control height").toBeGreaterThanOrEqual(44);
