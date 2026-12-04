@@ -85,3 +85,30 @@
 * **Blocker or High findings open:** H1, H2 (also M1 and M2, which must be fixed before merge under the per-task rule)
 * **NOT VERIFIED:** hosted CI on this head was not inspected by this reviewer. The CODEOWNERS change for H2 needs the owner.
 * **Verdict:** request changes
+
+## Delta confirmation (head 932b419dc0a5d04dc2fa7fca4a6bde3247170b8e)
+
+* **Reviewer context:** the same independent subagent (Claude Opus family, `claude-opus-5-5`), not the author's context. Lead prompt: delta-confirm the fixes for H1, H2, M1, M2, L1 and L4; rerun the coverage script and the sentence-level check; confirm the size and that nothing else in CLAUDE.md changed; rerun the verification tools.
+* **Scope read:** `git diff 057bea43..932b419d` for `CLAUDE.md` and `docs/CLAUDE-OPERATIONS-REFERENCE.md`. Commit 932b419d touches only these two files.
+* **Checks run:**
+  * Coverage script: 82 lines, 4 changed.
+  * `difflib` opcodes for each of the 4 changed lines, old against new: insertions only, no deletion or replacement. The inserted text is:
+    * never-self-merged list: ` or docs/CLAUDE-OPERATIONS-REFERENCE.md (text moved out of CLAUDE.md that stays binding)`
+    * "Only these need the owner" list: ` and docs/CLAUDE-OPERATIONS-REFERENCE.md`
+    * CI-changes protected list: ` and docs/CLAUDE-OPERATIONS-REFERENCE.md`
+    * UI/UX heading: the pointer, now ending "binding for every UI or assistance-content change"
+  * Sentence-level check: 293 fragments, 4 not found verbatim. These are exactly the 4 lines above, which only gained text. No sentence was lost.
+  * `wc -c CLAUDE.md`: 26,080 bytes, as claimed.
+  * The other hunks are the CI-bullet pointer (", binding for every PR and CI repair") and two restored UI bullets. The educational and assistance content sentence is restored verbatim. The Codex baseline, "never substitute personal design preferences" and the adaptive-workspace sentence with "preserves unsaved input, selection, filters and focus" are restored with the original meaning; their verbatim originals stay in the reference.
+  * The reference header now explains that "below"/"above" refer to CLAUDE.md sections, and declares the file protected.
+  * Results: `check-docs` passed; `check-qa` OK; `scan-secrets` passed (2570 files); `ci-guard --base origin/main` found no weakening.
+* **Findings resolution:**
+  * H1 fixed in 932b419d.
+  * H2 fixed in 932b419d for the agent-side rules: the reference file is now on the never-self-merged list, the "Only these need the owner" list and the CI-changes protected list. The CODEOWNERS entry remains an owner action and is recorded as a follow-up.
+  * M1, M2, L1 and L4 fixed in 932b419d.
+  * L2 and L3 are accepted: those items are pointer only, the pointer is binding, and the reference is now protected.
+  * L5 (coverage script checks lines, not sentences) is accepted. This review's sentence-level check covered the gap.
+  * **New L6 (Low):** the reference header says the file is "protected exactly like CLAUDE.md", which is not yet true. CLAUDE.md has a CODEOWNERS entry and the reference does not. This should be corrected when the owner adds the CODEOWNERS line, or reworded now.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** hosted CI on 932b419d. The CODEOWNERS change (owner action).
+* **Verdict:** approve. This approves the content only. Merging still needs the owner's explicit instruction, because the PR changes CLAUDE.md, plus the exact-head CI gates.
