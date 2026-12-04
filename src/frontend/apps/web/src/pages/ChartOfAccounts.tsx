@@ -3,6 +3,7 @@ import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI1
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { useAuth } from "../auth";
 import { navigate } from "../router";
+import { importPath } from "../importLinks";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { useInfoPublisher } from "../infoPanel/infoStore";
@@ -284,7 +285,10 @@ export function ChartOfAccountsPage() {
       <PageHeader
         title={t("accounts.title")}
         description={t("accounts.subtitle")}
-        actions={can.create && <button type="button" className="primary" data-tour="account.new" disabled={busy} onClick={() => openEditor({ mode: "new", parentId: null })}>{t("accounts.new")}</button>}
+        actions={<>
+          {auth.can("company.imports.upload") && auth.can("company.accounts.create") && <button type="button" disabled={busy} data-testid="accounts-import" onClick={() => guard(() => navigate(importPath("chart-of-accounts")))}>{t("imp.contextual")}</button>}
+          {can.create && <button type="button" className="primary" data-tour="account.new" disabled={busy} onClick={() => openEditor({ mode: "new", parentId: null })}>{t("accounts.new")}</button>}
+        </>}
       />
       {!anyAction && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       <div className="notices">
