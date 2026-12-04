@@ -412,6 +412,24 @@ function mergeGateFindings(root) {
   if (!/^          PR_NUMBER: \$\{\{ github\.event\.pull_request\.number \}\}$/m.test(text) || !/^          HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}$/m.test(text)) F("PR_NUMBER and HEAD_SHA must come from the pull_request event as env values");
   return out;
 }
+// ---- push runs on main are never cancelled or replaced (CLAUDE.md; owner instruction 2026-12-04, docs/CI-GATE-HARDENING.md section 11) ----
+// GitHub keeps at most ONE running and ONE pending run per concurrency group: a newer run silently CANCELS the pending one even with cancel-in-progress false (evidence: the cancelled Backend push runs of main).
+// So a workflow that runs on push must not share a group between pushes: the group is per pull-request ref for pull_request events and the unique run id for every other event, and cancel-in-progress may only
+// be false or the pull_request-only expression.
+const CONC_GROUP = /^[a-z0-9-]+-\$\{\{ github\.event_name == 'pull_request' && github\.ref \|\| github\.run_id \}\}$/;
+const CONC_CANCEL = new Set(["false", "${{ github.event_name == 'pull_request' }}"]);
+function concurrencyFindings(text, rel) {
+  const t = norm(text); if (!/^  push\s*:/m.test(t.split(/^jobs\s*:/m)[0])) return [];
+  const out = []; const lines = t.split("\n"); const at = lines.findIndex(l => /^concurrency\s*:\s*$/.test(l));
+  if (/^concurrency[ \t]*:[ \t]*\S/m.test(t)) return [`${rel}: concurrency must be a plain block with group and cancel-in-progress (a push run could be cancelled or replaced)`];
+  if (at < 0) return [];   // no concurrency: every push run is independent
+  const blk = []; for (const l of lines.slice(at + 1)) { if (l.trim() && !/^\s/.test(l)) break; if (l.trim()) blk.push(l.trim()); }
+  const g = blk.find(l => l.startsWith("group:")), c = blk.find(l => l.startsWith("cancel-in-progress:"));
+  if (!g || !CONC_GROUP.test(g.slice(6).trim())) out.push(`${rel}: the concurrency group of a workflow that runs on push must be <name>-\${{ github.event_name == 'pull_request' && github.ref || github.run_id }} (a shared group lets a newer push run cancel the pending one)`);
+  if (!c || !CONC_CANCEL.has(c.slice(19).trim())) out.push(`${rel}: cancel-in-progress must be false or \${{ github.event_name == 'pull_request' }} in a workflow that runs on push`);
+  if (blk.some(l => !/^(group|cancel-in-progress):/.test(l))) out.push(`${rel}: unexpected keys in concurrency`);
+  return out;
+}
 const SKIPS = [/\[(?:Fact|Theory|PostgresFact|PostgresTheory)\s*\(\s*Skip\s*=/g, /\bSkip\s*=\s*"/g, /\b(?:it|test|describe)\.(?:skip|todo|fixme|skipIf|runIf)\s*\(/g, /\b(?:xit|xdescribe)\s*\(/g, /\.only\s*\(/g,
   /\[Ignore\b/g, /\[Explicit\b/g, /Assert\.Skip/g, /\[SkippableFact/g];
 const PROTECTED = [".github/required-checks.json", ".github/secret-scan-allow.json", ".github/workflows/verification.yml", ".github/workflows/merge-gate.yml", ".github/CODEOWNERS"];
@@ -466,6 +484,7 @@ function run(root, base, env = process.env) {
     const old = showBase(root, base, rel) || "";
     for (const [re, label] of WEAKENERS) if (occurrences(stripSanctioned(text, rel), re) > occurrences(stripSanctioned(old, rel), re)) findings.push(`${rel}: added ${label}`);
     findings.push(...workflowNameFindings(text, rel));
+    findings.push(...concurrencyFindings(text, rel));
     if (rel === BACKEND_WF) {
       findings.push(...shardStructure(root, text));
       // the strict structure is opt-in by its own text: once the BASE has the sharded suite the head must have it (otherwise removing pg-shard.js and the pg-shard job would skip every rule)
@@ -510,7 +529,7 @@ function run(root, base, env = process.env) {
   return findings;
 }
 
-module.exports = { mergeGateFindings, GATE_WF, pgJobsTemplate, GOLDEN_FILE, run, parseRegistry, jobNames, stripComment, pathFilters };
+module.exports = { concurrencyFindings, mergeGateFindings, GATE_WF, pgJobsTemplate, GOLDEN_FILE, run, parseRegistry, jobNames, stripComment, pathFilters };
 
 if (require.main === module) {
   const a = process.argv.slice(2); const get = k => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : null; };

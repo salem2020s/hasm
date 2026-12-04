@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: backend-${{ github.ref }}
+  group: backend-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 #### pg-shard
   pg-shard:

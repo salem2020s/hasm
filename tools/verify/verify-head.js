@@ -10,6 +10,7 @@
 //   --grace        seconds a required check whose workflow has not started at all may stay missing before it counts as never started (default 300).
 //   --strict-attempts   refuse (instead of warn about) a superseded failed attempt or run of a required check on the same head.
 //   --require-trusted-checkout   the checkout this script lives in must be the base branch tip or one of its ancestors (the gate never runs code of the pull request).
+//   --main-push <sha>   post-merge mode (no --pr, no --expect-sha): every push run of that commit on the base branch must be completed and successful; a CANCELLED or failed one is a hard failure (exit 1), unfinished runs exit 3.
 //   --manifest     default: the required-checks.json NEXT TO THIS SCRIPT (the trusted checkout), never the current directory; the path and its sha256 are printed.
 // Required checks come from the manifest; a check is required for a PR when the PR touches one of its paths (the manifest mirrors the workflow path filters; check-docs verifies that).
 // A renamed file counts under BOTH its old and new name, a deleted file under its old name; a pull request listing 3000 files or more (the REST limit) or fewer files than it declares is refused.
@@ -222,11 +223,43 @@ function trustedCheckoutProblem({ api, repo, baseRef, checkoutSha, headSha }) {
   return cmp && (cmp.status === "ahead" || cmp.status === "identical") ? null : `the verification tool's checkout ${checkoutSha.slice(0, 7)} is not on ${baseRef} (compare says ${cmp && cmp.status}): refusing to run untrusted verification logic`;
 }
 
+/**
+ * Post-merge signal for a push run set (owner instruction 2026-12-04): the push runs of ONE commit on the base branch (normally the merge commit). A run that was cancelled, failed, timed out, was never
+ * allowed to run (action_required, stale, startup_failure) or neutral is a HARD failure: main is unhealthy, further merges are suspended until fixed (CLAUDE.md). Per workflow file the newest run decides
+ * (a later successful re-run clears an earlier failure, which is then a warning). Runs not yet completed are pending (the merge counts as unverified). Returns {problems, pending, warnings, workflows}.
+ * runs: [{id, path, status, conclusion, event, attempt}] of head_sha === sha.
+ */
+function evaluateMainPush(runs, sha) {
+  const problems = [], pending = [], warnings = [];
+  if (!SHA40.test(String(sha))) return { problems: ["the commit SHA must be a full 40-character lowercase hex SHA"], pending, warnings, workflows: 0 };
+  const by = new Map();
+  for (const r of (runs || []).filter(r => r.event === "push")) (by.get(String(r.path || "").replace(/@.*$/, "")) || by.set(String(r.path || "").replace(/@.*$/, ""), []).get(String(r.path || "").replace(/@.*$/, ""))).push(r);
+  if (!by.size) problems.push(`no push workflow run exists for ${sha.slice(0, 7)} (a push run that never started or was deleted is a failure signal)`);
+  for (const [p, g] of by) {
+    g.sort((x, y) => (y.id - x.id) || ((y.attempt || 1) - (x.attempt || 1)));
+    const n = g[0], label = `${p.replace(/^\.github\/workflows\//, "")} run ${n.id}`;
+    if (n.status !== "completed") pending.push(`${label} is ${n.status}`);
+    else if (n.conclusion !== "success" && n.conclusion !== "skipped") problems.push(`${label} concluded ${n.conclusion} on the push to ${sha.slice(0, 7)}: main CI is unhealthy, suspend merges and fix main first`);
+    for (const o of g.slice(1)) if (o.status === "completed" && o.conclusion !== "success" && o.conclusion !== "skipped") warnings.push(`${label}: an earlier run ${o.id} concluded ${o.conclusion}`);
+  }
+  return { problems, pending, warnings, workflows: by.size };
+}
+
 function usage(msg) { console.error(`verify-head: ${msg}\nusage: node tools/verify/verify-head.js --pr <n> --expect-sha <40 hex> [--wait <s>] [--interval <s>] [--grace <s>] [--strict-attempts] [--require-trusted-checkout] [--manifest <file>] [--input <json>]`); process.exit(2); }
 
 function main() {
   const a = process.argv.slice(2); const get = k => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : null; };
   const has = k => a.includes(k);
+  if (has("--main-push")) {
+    const sha = get("--main-push"); if (!SHA40.test(String(sha))) usage("--main-push needs a full 40-character lowercase hex SHA");
+    const repo = process.env.GITHUB_REPOSITORY || gh(["api", "repos/{owner}/{repo}", "--jq", ".full_name"]).trim();
+    const runs = ghPages(`repos/${repo}/actions/runs?head_sha=${sha}&event=push&per_page=100`, p => p.workflow_runs).filter(w => w.head_sha === sha && w.repository && w.repository.full_name === repo).map(w => ({ id: w.id, path: w.path, status: w.status, conclusion: w.conclusion, event: w.event, attempt: w.run_attempt }));
+    const r = evaluateMainPush(runs, sha);
+    for (const w of r.warnings) console.warn(`WARNING: ${w}`);
+    if (r.problems.length) { console.error("POST-MERGE VERIFICATION FAILED (hard failure signal):\n - " + r.problems.join("\n - ")); process.exit(1); }
+    if (r.pending.length) { console.log("PENDING (the merge counts as unverified):\n - " + r.pending.join("\n - ")); process.exit(3); }
+    console.log(`All ${r.workflows} push workflow run(s) of ${sha.slice(0, 7)} completed successfully`); return;
+  }
   const expectSha = get("--expect-sha");
   if (expectSha === null || expectSha === undefined || expectSha.startsWith("--")) usage("--expect-sha <full 40-character SHA> is mandatory");
   if (!SHA40.test(expectSha)) usage(`--expect-sha must be a full 40-character lowercase hex SHA (got ${JSON.stringify(expectSha)})`);
@@ -259,5 +292,5 @@ function main() {
   if (result.code !== 0) { console.error("HEAD VERIFICATION FAILED:\n - " + result.problems.join("\n - ")); process.exit(1); }
   console.log(`All required checks are green on ${expectSha.slice(0, 7)} (${result.polls} evaluation${result.polls === 1 ? "" : "s"})`);
 }
-module.exports = { evaluate, evaluateDetailed, bindRuns, collect, runGate, trustedCheckoutProblem, touchedNames, globToRe, touches, GITHUB_ACTIONS_APP_ID, GATE_NAME, FILE_CAP, SHA40 };
+module.exports = { evaluateMainPush, evaluate, evaluateDetailed, bindRuns, collect, runGate, trustedCheckoutProblem, touchedNames, globToRe, touches, GITHUB_ACTIONS_APP_ID, GATE_NAME, FILE_CAP, SHA40 };
 if (require.main === module) main();
