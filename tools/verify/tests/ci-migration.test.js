@@ -100,6 +100,14 @@ test("the workflows use only the intended runner labels, never pull_request_targ
     assert.ok(!/^    name:/m.test(text.slice(text.indexOf("\njobs:\n"))), `${f}: a job-level name would rename a check`);
     for (const m of text.matchAll(/^\s*runs-on\s*:\s*(.+)$/gm)) assert.ok(/^(\[self-hosted, Windows, X64\]|ubuntu-24\.04|ubuntu-latest|windows-latest)\s*$/.test(m[1]), `${f}: unexpected runs-on ${m[1]}`);
     if (f === "linux-verification.yml") continue;
+    if (f === "merge-gate.yml") {
+      // the merge gate is the ONE hosted job with no runner-mode gate and no self-hosted twin: it only polls the GitHub API, a single self-hosted runner waiting for its own queue would deadlock, and a skipped required
+      // job would count as passing. Its shape is pinned by ci-guard (mergeGateFindings) and tested in merge-gate-guard.test.js.
+      assert.ok(!fs.existsSync(path.join(dir, "merge-gate-selfhosted.yml")), "no self-hosted twin of the merge gate");
+      assert.deepStrictEqual(jobsOf(text).map(j => j.id), ["merge-gate"]);
+      assert.ok(/^    runs-on: ubuntu-latest$/m.test(text) && !/HASM_RUNNER_MODE/.test(text.replace(/^#.*$/gm, "")), "the merge gate is hosted and not mode-gated");
+      continue;
+    }
     const selfHostedFile = f.endsWith("-selfhosted.yml");
     for (const job of jobsOf(text)) {
       if (selfHostedFile) {

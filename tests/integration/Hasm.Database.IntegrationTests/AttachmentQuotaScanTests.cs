@@ -327,4 +327,31 @@ public class AttachmentQuotaScanTests : InventoryTestBase
         Assert.Equal(0L, await Count(Company, AT.Table));
         foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories)) Assert.DoesNotContain("TOPSECRET", Encoding.ASCII.GetString(File.ReadAllBytes(f)));
     }
+
+    private static AttachmentOptions Cfg(params (string, string)[] kv) => AttachmentOptions.FromConfiguration(new ConfigurationBuilder().AddInMemoryCollection(kv.Select(x => new KeyValuePair<string, string?>("Hasm:Attachments:" + x.Item1, x.Item2))).Build());
+
+    [PostgresFact]
+    public async Task An_empty_or_whitespace_only_quota_or_scanner_value_is_present_and_invalid_and_only_an_absent_setting_takes_its_default()
+    {
+        foreach (var key in new[] { "Quota:DefaultBytes", "Quota:WarnPercent", "Quota:CriticalPercent", "Scanner:Mode", "Scanner:OnUnavailable", "Scanner:Host", "Scanner:Port", "Scanner:TimeoutSeconds", "Scanner:AllowRemoteHost" })
+            foreach (var blank in new[] { "", " ", "\t" })
+                Assert.True(Assert.Throws<InvalidOperationException>(() => Cfg((key, blank))).Message.Contains(key.Split(':')[^1]), $"{key} = '{blank}' must stop the start");
+        Assert.Throws<InvalidOperationException>(() => Cfg(($"Quota:Companies:{Guid.NewGuid()}", "")));
+        // absent: the defaults; a trimmed real value is still accepted
+        Assert.Equal((10L * 1024 * 1024 * 1024, ScannerMode.Off), (Cfg().QuotaDefaultBytes, Cfg().Scanner.Mode));
+        Assert.Equal(ScannerMode.Clamd, Cfg(("Scanner:Mode", " clamd ")).Scanner.Mode);
+        await Task.CompletedTask;
+    }
+
+    [PostgresFact]
+    public async Task The_scanner_mode_and_policy_accept_only_their_names_never_a_number_or_a_comma_combination()
+    {
+        foreach (var bad in new[] { "0", "1", "2", "-1", "Off,Clamd", "Off, Clamd", "Clamd,", "1,0", "99", "Clamd Off" })
+            Assert.Throws<InvalidOperationException>(() => Cfg(("Scanner:Mode", bad)));
+        foreach (var bad in new[] { "0", "1", "2", "Reject,Quarantine", "Reject, Quarantine", "99" })
+            Assert.Throws<InvalidOperationException>(() => Cfg(("Scanner:OnUnavailable", bad)));
+        Assert.Equal((ScannerMode.Clamd, ScannerUnavailablePolicy.Quarantine), (Cfg(("Scanner:Mode", "CLAMD")).Scanner.Mode, Cfg(("Scanner:OnUnavailable", "quarantine")).Scanner.OnUnavailable));
+        Assert.Equal((ScannerMode.Off, ScannerUnavailablePolicy.Reject), (Cfg(("Scanner:Mode", "Off")).Scanner.Mode, Cfg(("Scanner:OnUnavailable", "Reject")).Scanner.OnUnavailable));
+        await Task.CompletedTask;
+    }
 }

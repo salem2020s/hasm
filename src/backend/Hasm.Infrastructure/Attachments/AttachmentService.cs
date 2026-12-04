@@ -64,7 +64,11 @@ public sealed class AttachmentOptions
         // quota and scanner settings: a value that is PRESENT but unreadable stops the application with a clear message (a typo must never silently
         // enlarge a quota or switch scanning off); only an ABSENT value takes its default
         string Bad(string key) => $"{SectionName}:{key} is present but not usable; fix or remove it (the application does not start with an unreadable quota or scanner setting).";
-        long Long(string key, long fallback, long min, long maxV) { var v = Get(key); if (v is null) return fallback; return long.TryParse(v, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n >= min && n <= maxV ? n : throw new InvalidOperationException(Bad(key)); }
+        // PRESENT means the key exists, even with an empty or whitespace-only value (an empty environment variable or an empty JSON string is a typo, not "unset"): such a value is INVALID. Only an ABSENT key takes its default.
+        string? Raw(string key) => configuration[$"{SectionName}:{key}"];
+        long Long(string key, long fallback, long min, long maxV) { var v = Raw(key); if (v is null) return fallback; return long.TryParse(v.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n >= min && n <= maxV ? n : throw new InvalidOperationException(Bad(key)); }
+        // an enum setting accepts only its NAMES (case-insensitive): never a number or a comma-separated combination, which Enum.TryParse would accept
+        T Named<T>(string key, T fallback) where T : struct, Enum { var v = Raw(key); if (v is null) return fallback; var name = Enum.GetNames<T>().FirstOrDefault(x => x.Equals(v.Trim(), StringComparison.OrdinalIgnoreCase)); return name is not null ? Enum.Parse<T>(name) : throw new InvalidOperationException($"{SectionName}:{key} must be one of: {string.Join(", ", Enum.GetNames<T>())}."); }
         var quotaDefault = Long("Quota:DefaultBytes", defaults.QuotaDefaultBytes, 1, long.MaxValue / 2);
         var overrides = new Dictionary<Guid, long>();
         foreach (var child in configuration.GetSection($"{SectionName}:Quota:Companies").GetChildren())
@@ -76,10 +80,10 @@ public sealed class AttachmentOptions
         var warn = (int)Long("Quota:WarnPercent", defaults.QuotaWarnPercent, 1, 99);
         var critical = (int)Long("Quota:CriticalPercent", Math.Max(defaults.QuotaCriticalPercent, warn + 1), 2, 100);
         if (critical <= warn) throw new InvalidOperationException($"{SectionName}:Quota:CriticalPercent must be above Quota:WarnPercent.");
-        var mode = Get("Scanner:Mode") is { } m2 ? (Enum.TryParse<ScannerMode>(m2, ignoreCase: true, out var sm) && Enum.IsDefined(sm) ? sm : throw new InvalidOperationException($"{SectionName}:Scanner:Mode must be Off or Clamd.")) : ScannerMode.Off;
-        var policy = Get("Scanner:OnUnavailable") is { } p2 ? (Enum.TryParse<ScannerUnavailablePolicy>(p2, ignoreCase: true, out var sp) && Enum.IsDefined(sp) ? sp : throw new InvalidOperationException($"{SectionName}:Scanner:OnUnavailable must be Reject or Quarantine.")) : ScannerUnavailablePolicy.Reject;
-        var allowRemote = Get("Scanner:AllowRemoteHost") is { } ar ? (bool.TryParse(ar, out var arb) ? arb : throw new InvalidOperationException(Bad("Scanner:AllowRemoteHost"))) : false;
-        var host = Get("Scanner:Host") ?? "127.0.0.1";
+        var mode = Named("Scanner:Mode", ScannerMode.Off);
+        var policy = Named("Scanner:OnUnavailable", ScannerUnavailablePolicy.Reject);
+        var allowRemote = Raw("Scanner:AllowRemoteHost") is { } ar ? (bool.TryParse(ar.Trim(), out var arb) ? arb : throw new InvalidOperationException(Bad("Scanner:AllowRemoteHost"))) : false;
+        var host = Raw("Scanner:Host") is { } hv ? (string.IsNullOrWhiteSpace(hv) ? throw new InvalidOperationException(Bad("Scanner:Host")) : hv.Trim()) : "127.0.0.1";
         var loopback = host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (System.Net.IPAddress.TryParse(host, out var ip) && System.Net.IPAddress.IsLoopback(ip));
         if (!loopback && !allowRemote) throw new InvalidOperationException($"{SectionName}:Scanner:Host '{host}' is not a loopback address: files, sensitive ones in plaintext, would travel unencrypted over the network. Use a local scanner, or set {SectionName}:Scanner:AllowRemoteHost=true to accept that risk explicitly.");
         var scanner = new AttachmentScannerOptions
