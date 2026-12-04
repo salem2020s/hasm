@@ -1,6 +1,6 @@
 import { ApiError } from "@hasm/api-client";
 import type { CashAccount, CashMovementResponse, ReportFormat, ReportQuery } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
@@ -74,6 +74,11 @@ function CashMovementScreen() {
   const openEntry = (entryId: string) => { try { sessionStorage.setItem(OPEN_JOURNAL_KEY, entryId); } catch { /* the journal simply opens its list */ } };
 
   if (accounts === null) return <Loading />;
+  // The picker is a shared searchable Combobox (QA-08: the list is dynamic): "code — name (kind)", searched by code, either language's name, the kind and the bank name.
+  const options: ComboboxOption[] = accounts.map((x) => ({
+    value: x.id, code: x.code, label: `${localName(x, locale)} (${t(x.kind === "bank" ? "cashmov.kind_bank" : "cashmov.kind_cashbox")})${x.isActive ? "" : ` ${t("cashmov.inactive")}`}`,
+    labelAr: x.nameAr, labelEn: x.nameEn, searchText: [x.bankName ?? "", x.bankBranchName ?? ""].filter((v) => v !== ""),
+  }));
   if (!canLedger) return <><PageHeader title={t("cashmov.title")} description={t("cashmov.subtitle")} /><Banner kind="error" testId="cashmov-needs-ledger">{t("cashmov.needs_ledger")}</Banner></>;
 
   const range = (from: string, to: string) => `${formatDateOnly(from, fmt)} .. ${formatDateOnly(to, fmt)}`;
@@ -95,12 +100,7 @@ function CashMovementScreen() {
             <fieldset disabled={busy}>
               <CollapsibleFilters summary={isolatedRange(`${formatDateOnly(f.from, fmt)} .. ${formatDateOnly(f.to, fmt)}`)} actions={actions}>
                 <Field id="cashmov-account" label={t("cashmov.account")} required>
-                  {(a) => (
-                    <select {...a} value={f.cashAccountId} onChange={(x) => { setF({ ...f, cashAccountId: x.target.value }); setData(null); }}>
-                      <option value="">{t("cashmov.choose")}</option>
-                      {accounts.map((x) => <option key={x.id} value={x.id}>{x.code} — {localName(x, locale)} ({t(x.kind === "bank" ? "cashmov.kind_bank" : "cashmov.kind_cashbox")}){x.isActive ? "" : ` ${t("cashmov.inactive")}`}</option>)}
-                    </select>
-                  )}
+                  {(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} value={f.cashAccountId} options={options} placeholder={t("cashmov.choose")} onChange={(v) => { setF({ ...f, cashAccountId: v }); setData(null); }} />}
                 </Field>
                 <Field id="cashmov-from" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => setF({ ...f, from: x.target.value })} />}</Field>
                 <Field id="cashmov-to" label={t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => setF({ ...f, to: x.target.value })} />}</Field>
@@ -123,7 +123,7 @@ function CashMovementScreen() {
             { label: t("rep.closing"), value: <Amount value={data.closing} minDecimals={mu} />, testId: "cashmov-closing" },
           ]}>
           <p className="hint" data-testid="cashmov-note">{t("rep.total_lines", { n: String(data.totalLines) })} — {t("rep.posted_only")}. {t("cashmov.note")}</p>
-          <ReportTable testId="cashmov-table">
+          <ReportTable testId="cashmov-table" scrollLabel={t("cashmov.title")}>
             <thead><tr>{COLUMNS.map((k) => <th key={k} className={NUM.has(k) ? "num" : undefined}>{t(k === "source" ? "cashmov.col.source" : `rep.col.${k}`)}</th>)}</tr></thead>
             <tbody>
               {data.lines.map((l, i) => (
@@ -131,7 +131,7 @@ function CashMovementScreen() {
                   <td className="nowrap"><bdi dir="ltr">{formatDateOnly(l.entryDate, fmt)}</bdi></td>
                   <td className="nowrap">{canOpenEntry ? <a href="#/accounting/journal" data-testid={`cashmov-open-${i}`} onClick={() => openEntry(l.entryId)}><bdi dir="ltr">{l.number}</bdi></a> : <bdi dir="ltr">{l.number}</bdi>}</td>
                   <td className="nowrap" data-testid={`cashmov-source-${i}`}>{t(`cashmov.source.${l.source}`) === `cashmov.source.${l.source}` ? l.source : t(`cashmov.source.${l.source}`)}</td>
-                  <td>{l.lineDescription ?? l.entryDescription ?? ""}</td>
+                  <td className="cell-text">{l.lineDescription ?? l.entryDescription ?? ""}</td>
                   <AmountCell value={l.debit} minDecimals={isoMinorUnits(l.currency)} />
                   <AmountCell value={l.credit} minDecimals={isoMinorUnits(l.currency)} />
                   <AmountCell value={l.runningBalance} minDecimals={mu} />

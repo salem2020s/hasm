@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { MockApi, PASSWORD } from "../e2e/mockApi";
@@ -49,8 +50,9 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await noScroll();
       await shot("cash-movement", "filters", { evidence: [account] });
 
-      await account.selectOption("ca1");
-      await page.getByTestId("cashmov-form").getByRole("button", { name: t("rep.show") }).click();
+      const choose = async (code: string) => { await account.click(); await page.getByRole("option").filter({ hasText: new RegExp(`^${code}`) }).click(); };
+      await choose("BOX");
+      await page.getByTestId("cashmov-form").getByRole("button", { name: t("rep.show"), exact: true }).click();
       const report = page.getByTestId("cashmov-report");
       await expect(report).toBeVisible();
       await expect(page.getByTestId("cashmov-source-0")).toHaveText(t("cashmov.source.non_voucher"));
@@ -58,10 +60,27 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await expect(page.getByTestId("cashmov-closing")).toContainText("950.000");
       await expect(page.getByTestId("cashmov-number-masked")).toHaveCount(0);
       await noScroll();
+      // layout (PR 495 review M2 and L1): the description keeps a readable width (the table scrolls instead of breaking words), the running balance is reachable by scrolling the wrapper, and a scrolling wrapper is keyboard-focusable
+      const layout = await page.evaluate(() => {
+        const wrap = document.querySelector(".report-table-wrap") as HTMLElement;
+        const desc = document.querySelector("[data-testid=cashmov-row-0] td.cell-text") as HTMLElement;
+        const rtl = getComputedStyle(wrap).direction === "rtl";
+        wrap.scrollLeft = rtl ? -wrap.scrollWidth : wrap.scrollWidth;
+        const last = document.querySelector("[data-testid=cashmov-row-0] td:last-child") as HTMLElement;
+        const w = wrap.getBoundingClientRect(), l = last.getBoundingClientRect();
+        return { descWidth: desc.getBoundingClientRect().width, descBroken: desc.scrollWidth > desc.clientWidth + 1, scrolls: wrap.scrollWidth > wrap.clientWidth, lastVisible: l.left >= w.left - 1 && l.right <= w.right + 1, tabindex: wrap.getAttribute("tabindex"), role: wrap.getAttribute("role"), name: wrap.getAttribute("aria-label") };
+      });
+      expect(layout.descWidth, "description keeps a readable width").toBeGreaterThanOrEqual(150);
+      expect(layout.descBroken, "description text is not clipped").toBe(false);
+      expect(layout.lastVisible, "the running balance column is reachable by scrolling").toBe(true);
+      if (layout.scrolls) { expect(layout.tabindex).toBe("0"); expect(layout.role).toBe("region"); expect(layout.name).toBe(t("cashmov.title")); }
+      await page.evaluate(() => { (document.querySelector(".report-table-wrap") as HTMLElement).scrollLeft = 0; });
+      const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+      expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes[0]?.target.join(" ")}`), "serious/critical axe violations").toEqual([]);
       await shot("cash-movement", "cashbox-result", { evidence: [report], fullPage: true });
 
-      await account.selectOption("ca2");
-      await page.getByTestId("cashmov-form").getByRole("button", { name: t("rep.show") }).click();
+      await choose("BK1");
+      await page.getByTestId("cashmov-form").getByRole("button", { name: t("rep.show"), exact: true }).click();
       await expect(page.getByTestId("cashmov-number-masked")).toContainText("****7519");
       const text = await page.locator("body").innerText();
       expect(text).not.toContain(FULL_NUMBER);
@@ -70,7 +89,7 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await shot("cash-movement", "bank-result-masked-number", { evidence: [page.getByTestId("cashmov-number-masked")], fullPage: true });
 
       api.cashMovementLines = []; api.cashMovementTotals = { opening: "0.0000", debit: "0.0000", credit: "0.0000", closing: "0.0000" };
-      await page.getByTestId("cashmov-form").getByRole("button", { name: t("rep.show") }).click();
+      await page.getByTestId("cashmov-form").getByRole("button", { name: t("rep.show"), exact: true }).click();
       await expect(page.getByTestId("cashmov-empty")).toBeVisible();
       await shot("cash-movement", "empty-result", { evidence: [page.getByTestId("cashmov-empty")], fullPage: true });
     });

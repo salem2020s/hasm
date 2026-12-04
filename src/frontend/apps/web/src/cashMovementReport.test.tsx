@@ -25,6 +25,13 @@ const movement = (a: CashAccount, over: Partial<CashMovementResponse> = {}): Cas
 });
 const box = acct("c1", "cashbox", "BOX"), bank = acct("c2", "bank", "BK");
 const perms = [...ALL_PERMISSIONS, "company.cashaccounts.view", "company.ledgerreports.view", "company.ledgerreports.export", "company.journal.view"];
+const CODE: Record<string, string> = { c1: "BOX", c2: "BK" };
+/** The shared searchable Combobox (QA-08): focus the field, open the list and choose the option whose text starts with the account code. */
+const pick = async (id: string) => {
+  const input = await screen.findByRole("combobox");
+  await userEvent.click(input);
+  await userEvent.click(await screen.findByRole("option", { name: new RegExp(`^${CODE[id]}`) }));
+};
 const go = async (hash: string) => { await screen.findByTestId("company-name"); window.location.hash = hash; fireEvent(window, new HashChangeEvent("hashchange")); };
 const open = (extra: Record<string, unknown> = {}, permissions = perms) => {
   const client = signedIn({
@@ -49,7 +56,7 @@ describe.each(["ar", "en"] as const)("cash movement report (%s)", (locale) => {
 
   it("lists the accounts the API returned, runs the report for the chosen one and shows balances, the non-voucher label and the closing balance", async () => {
     const client = await enter();
-    await userEvent.selectOptions(await screen.findByLabelText(new RegExp(`^${T("cashmov.account")}`)), "c1");
+    await pick("c1");
     await userEvent.click(screen.getByRole("button", { name: T("rep.show") }));
     await waitFor(() => expect(client.getCashMovement).toHaveBeenCalledWith("c1", expect.objectContaining({ from: expect.any(String), to: expect.any(String) }), 0));
     expect(await screen.findByTestId("cashmov-report")).toBeInTheDocument();
@@ -65,7 +72,7 @@ describe.each(["ar", "en"] as const)("cash movement report (%s)", (locale) => {
 
   it("shows the bank number ONLY in its masked form", async () => {
     await enter();
-    await userEvent.selectOptions(await screen.findByLabelText(new RegExp(`^${T("cashmov.account")}`)), "c2");
+    await pick("c2");
     await userEvent.click(screen.getByRole("button", { name: T("rep.show") }));
     expect(await screen.findByTestId("cashmov-number-masked")).toHaveTextContent(MASKED);
     expect(document.body.textContent).not.toContain(FULL);
@@ -74,7 +81,7 @@ describe.each(["ar", "en"] as const)("cash movement report (%s)", (locale) => {
 
   it("offers the three export formats only with the export permission and sends the chosen language", async () => {
     const client = await enter();
-    await userEvent.selectOptions(await screen.findByLabelText(new RegExp(`^${T("cashmov.account")}`)), "c1");
+    await pick("c1");
     for (const ext of ["csv", "xlsx", "pdf"] as const) {
       await userEvent.click(screen.getByTestId(`cashmov-download-${ext}`));
       await waitFor(() => expect(client.exportCashMovement).toHaveBeenLastCalledWith("c1", expect.objectContaining({ lang: locale }), ext));
@@ -90,7 +97,7 @@ describe.each(["ar", "en"] as const)("cash movement report (%s)", (locale) => {
 
   it("a refused request shows the translated reason and no figures", async () => {
     await enter({ getCashMovement: vi.fn().mockRejectedValue(new ApiError(404, "cash_account_not_found")) });
-    await userEvent.selectOptions(await screen.findByLabelText(new RegExp(`^${T("cashmov.account")}`)), "c1");
+    await pick("c1");
     await userEvent.click(screen.getByRole("button", { name: T("rep.show") }));
     expect(await screen.findByTestId("cashmov-error")).toHaveTextContent(T("rep.error.cash_account_not_found"));
     expect(screen.queryByTestId("cashmov-report")).toBeNull();
@@ -101,13 +108,44 @@ describe.each(["ar", "en"] as const)("cash movement report (%s)", (locale) => {
     expect(await screen.findByTestId("cashmov-no-accounts")).toHaveTextContent(T("cashmov.no_accounts"));
   });
 
+
+  it("the export file name carries the dates only, never the account id or code (PR 495 review L2)", async () => {
+    await enter();
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+    try {
+      await pick("c1");
+      const from = (screen.getByLabelText(new RegExp(`^${T("rep.from")}`)) as HTMLInputElement).value;
+      const to = (screen.getByLabelText(new RegExp(`^${T("rep.to")}`)) as HTMLInputElement).value;
+      await userEvent.click(screen.getByTestId("cashmov-download-pdf"));
+      await waitFor(() => expect(names).toHaveLength(1));
+      expect(names[0]).toBe(`cash-movement-${from}-${to}.pdf`);
+      expect(names[0]).not.toMatch(/c1|BOX|BK/);
+    } finally { click.mockRestore(); }
+  });
+
+  it("the account picker is the shared searchable Combobox: typing filters by code, name, kind or bank name, and Enter chooses", async () => {
+    const client = await enter();
+    const input = await screen.findByRole("combobox");
+    expect(input).toHaveAccessibleName(new RegExp(`^${T("cashmov.account")}`));
+    await userEvent.click(input);
+    await userEvent.type(input, "National");                                               // matches nothing (no such bank)
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    await userEvent.clear(input);
+    await userEvent.type(input, "Bank X");                                                  // the bank name of the bank account, not displayed in the option
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent(/^BK/);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: T("rep.show") }));
+    await waitFor(() => expect(client.getCashMovement).toHaveBeenCalledWith("c2", expect.anything(), 0));
+  });
+
   it("changing the account clears the previous result (no stale figures under a new account)", async () => {
     await enter();
-    const select = await screen.findByLabelText(new RegExp(`^${T("cashmov.account")}`));
-    await userEvent.selectOptions(select, "c1");
+    await pick("c1");
     await userEvent.click(screen.getByRole("button", { name: T("rep.show") }));
     await screen.findByTestId("cashmov-report");
-    await userEvent.selectOptions(select, "c2");
+    await pick("c2");
     expect(screen.queryByTestId("cashmov-report")).toBeNull();
   });
 });
@@ -124,6 +162,20 @@ describe("cash movement report: authorization display rules", () => {
     open({}, perms.filter((p) => !p.startsWith("company.cashaccounts")));
     await go("#/accounting/cash-movement");
     expect(await screen.findByTestId("forbidden")).toBeInTheDocument();
+  });
+
+  it("the report table that scrolls is a focusable named region even when no row has a link (no journal view permission)", async () => {
+    open({}, perms.filter((p) => p !== "company.journal.view"));
+    await go("#/accounting/cash-movement");
+    await userEvent.click(await screen.findByRole("combobox"));
+    await userEvent.click(await screen.findByRole("option", { name: /^BOX/ }));
+    await userEvent.click(screen.getByRole("button", { name: catalog.ar["rep.show"]! }));
+    const table = await screen.findByTestId("cashmov-table");
+    expect(screen.queryByTestId("cashmov-open-0")).toBeNull();                                // nothing focusable inside the rows
+    const wrap = table.closest(".report-table-wrap")!;
+    expect(wrap).toHaveAttribute("tabindex", "0");
+    expect(wrap).toHaveAttribute("role", "region");
+    expect(wrap).toHaveAttribute("aria-label", catalog.ar["cashmov.title"]!);
   });
 
   it("the Report Center card opens this screen", async () => {
