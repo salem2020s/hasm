@@ -11,6 +11,7 @@ using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
 using DL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentLink;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
+using AER = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AccountingEventRecord;
 using RR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RevenueRecognitionRecord;
 using SC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentShortClose;
 using Role = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentRole;
@@ -144,6 +145,9 @@ public sealed partial class DocumentLinkService(CompanyDatabaseResolver resolver
         }
         // 3.13-S4d-6d (design 6d): the SERVICE mirror of the late-link guard of migration 0053 (the locks above are held, so the reads are stable): an Invoices link into an invoice whose unbilled reconciliation is already recorded or posted would add invoiced quantity that is never reconciled
         if (kind == CommercialLinkKind.Invoices && await ReconciliationRecordedAsync(work, to.Id, ct)) throw new Abort(ConfigStatus.Conflict, "document_already_reconciled");
+        // 3.13-S4d3-5h (design C3, plan 5h): the SERVICE mirror of the late-link guard of migration 0052: only links written in the approval transaction are attributed to the cost of goods sold reclassification, so an Invoices link into an invoice that has a LIVE
+        // accounting event record, or (a shape-2 invoice) a non-cancelled revenue journal under a separate flow mode, is refused with the stable code; PostgreSQL re-enforces it for every other writer (`invariant_violation`).
+        if (kind == CommercialLinkKind.Invoices && await CogsReclassRecordedAsync(work, to.Id, to.Mode == CommercialMode.Separate, ct)) throw new Abort(ConfigStatus.Conflict, "invoice_link_after_accounting");
         if (await Scalar<bool>(work, $"SELECT EXISTS (SELECT 1 FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.ToLineId} = @b AND {DL.Kind} = @k)", ("a", fromLine.Id), ("b", toLine.Id), ("k", (short)kind))) throw new Abort(ConfigStatus.Conflict, "link_exists");
         // 3.13-S3d (D-272 (4), review M1 of PR 271): fail closed on a DOUBLE EXECUTION. An invoicing link (kind 2) from a delivery line that already has an outbound physical event to an invoice line that ALSO has its own
         // physical event would record the same goods as executed twice and, through the derived "invoiced" quantity, hide it. Both documents are approved and share-locked here and an event is written inside its document's approval
@@ -195,6 +199,18 @@ public sealed partial class DocumentLinkService(CompanyDatabaseResolver resolver
         await using var q = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {JE.Table} WHERE {JE.SourceKey} = @k AND {JE.Status} <> 6)" + (records ?
             $" OR EXISTS (SELECT 1 FROM {RR.Table} h LEFT JOIN {JE.Table} j ON j.{JE.Id} = h.{RR.JournalEntryId} WHERE h.{RR.DocumentId} = @d AND h.{RR.EventKind} = 2 AND (h.{RR.Outcome} = 2 OR j.{JE.Status} <> 6))" : ""), work.Connection, work.Transaction);
         q.Parameters.AddWithValue("k", Hasm.Infrastructure.CommercialAccounting.CommercialAccountingEventKey.Of(documentId, Hasm.Infrastructure.CommercialAccounting.CommercialAccountingEventKey.Reconciliation));
+        if (records) q.Parameters.AddWithValue("d", documentId);
+        return (bool)(await q.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>The facts the 0052 late-link guard refuses on: clause 1, a LIVE accounting event record (its journal is not Cancelled); clause 2, a non-Cancelled journal under the revenue key while the stored flow mode is separate. A database below migration 0052 has no record table: then only clause 2 exists.</summary>
+    private static async Task<bool> CogsReclassRecordedAsync(CompanyAuditedWork work, Guid documentId, bool separateMode, CancellationToken ct)
+    {
+        var records = await PhysicalEventReader.ColumnExistsAsync(work.Connection, work.Transaction, AER.Table, AER.DocumentId, ct);
+        var sql = separateMode ? $"SELECT EXISTS (SELECT 1 FROM {JE.Table} WHERE {JE.SourceKey} = @r AND {JE.Status} <> 6)" : "SELECT false";
+        if (records) sql += $" OR EXISTS (SELECT 1 FROM {AER.Table} h JOIN {JE.Table} j ON j.{JE.Id} = h.{AER.JournalEntryId} WHERE h.{AER.DocumentId} = @d AND j.{JE.Status} <> 6)";
+        await using var q = new NpgsqlCommand(sql, work.Connection, work.Transaction);
+        if (separateMode) q.Parameters.AddWithValue("r", Hasm.Infrastructure.CommercialAccounting.CommercialAccountingEventKey.Of(documentId, Hasm.Infrastructure.CommercialAccounting.CommercialAccountingEventKey.Revenue));
         if (records) q.Parameters.AddWithValue("d", documentId);
         return (bool)(await q.ExecuteScalarAsync(ct))!;
     }
