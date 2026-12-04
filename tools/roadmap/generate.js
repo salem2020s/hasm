@@ -107,6 +107,8 @@ Status of this file: authoritative, dependency-ordered plan for all remaining ap
 
 Status words: *merged* = on \`main\` with CI green on the pull request head (checked against GitHub); *built* = on a branch only; *planned* = nothing exists. "Verified" is reserved for Phase 5.3.
 
+**Reconciled status (2026-12-04):** the status shown after each phase title in "Remaining phases" below is the evidence-based reconciliation of 2026-12-04 against \`main\` \`631ddc60\` and GitHub, using exactly one of: Not started, In progress, Implemented but not independently verified, Verified but not activated, Activated (reachable in the production composition; nothing is released), Accepted (Phase 5.3 only), Blocked (open owner decision). Evidence, sub-slices, critical path and activation gates: [ROADMAP-RECONCILIATION-2026-12-04.md](ROADMAP-RECONCILIATION-2026-12-04.md); forecast: [RELEASE-FORECAST-2026-12-04.md](RELEASE-FORECAST-2026-12-04.md). The "Delivered" table below is the historical record of 2026-11-17 and is not complete after Phase 3.9A.
+
 ## Delivered (merged to main; reconciled against GitHub on 2026-11-17)
 | Phase | Content | PR / merge commit |
 |---|---|---|
