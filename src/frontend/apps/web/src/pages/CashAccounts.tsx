@@ -1,5 +1,5 @@
 import { ApiError, type CashAccount, type CashAccountGl, type CashAccountInput, type CashAccountKind, type CashAccountsResponse } from "@hasm/api-client";
-import { SearchPicker, Tabs, useI18n, type PickerPage, type TabItem } from "@hasm/ui";
+import { Combobox, SearchPicker, Tabs, useI18n, type ComboboxOption, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { useAuth } from "../auth";
@@ -132,10 +132,8 @@ export function CashAccountsPage() {
           </Field>
           <Field id="cash-branch" label={t("cash.filter_branch")}>
             {(aria) => (
-              <select {...aria} value={branch} onChange={(e) => setBranch(e.target.value)}>
-                <option value="all">{t("cash.filter_branch_all")}</option>
-                {data.branches.map((b) => <option key={b.id} value={b.id}>{b.code} — {branchName(b, locale)}</option>)}
-              </select>
+              <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={branch} onChange={setBranch}
+                options={[{ value: "all", label: t("cash.filter_branch_all") }, ...data.branches.map((b): ComboboxOption => ({ value: b.id, code: b.code, label: branchName(b, locale), labelAr: b.nameAr, labelEn: b.nameEn }))]} />
             )}
           </Field>
           <Field id="cash-status" label={t("cash.filter_status")}>
@@ -364,11 +362,9 @@ function CashAccountForm({ editor, branches, branchLabel, canEdit, canReveal, on
       {text("nameEn", t("cash.name_en"), { dir: "ltr" })}
       <Field id="cash-branchId" label={t("cash.branch_field")} error={errors.branchId} required hint={branches.length === 0 && isNew ? t("cash.no_branch") : t("cash.branch_hint")}>
         {(aria) => (
-          <select {...aria} name="branchId" value={form.branchId} onChange={set("branchId")} disabled={!canEdit}>
-            <option value="">{t("form.select")}</option>
-            {branches.map((b) => <option key={b.id} value={b.id}>{b.code} — {branchName(b, locale)}</option>)}
-            {form.branchId && !branches.some((b) => b.id === form.branchId) && <option value={form.branchId}>{branchLabel(form.branchId)}</option>}
-          </select>
+          <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={form.branchId} disabled={!canEdit} placeholder={t("form.select")}
+            options={branches.map((b): ComboboxOption => ({ value: b.id, code: b.code, label: branchName(b, locale), labelAr: b.nameAr, labelEn: b.nameEn }))}
+            selectedLabel={form.branchId ? branchLabel(form.branchId) : undefined} onChange={(v) => setForm((f) => ({ ...f, branchId: v }))} />
         )}
       </Field>
       <Field id="cash-accountId" label={t("cash.gl_field")} error={errors.accountId} required hint={t("cash.gl_hint")}>
