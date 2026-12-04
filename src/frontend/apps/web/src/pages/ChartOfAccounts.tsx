@@ -13,7 +13,7 @@ import { ACCOUNTS_PAGE, type AccountInfo } from "../infoPanel/providers";
  * Chart of Accounts (Phase 3.2A). ONE implementation for the Web app and the Windows Desktop app. The tree, the uniqueness of codes, the group/leaf
  * rules, cycle prevention, history protection, audit, concurrency and RBAC are enforced by the server and PostgreSQL; this screen validates for
  * convenience only and shows or hides controls from what the server reports the caller may do. The hierarchy is the real parent relationship,
- * never the code prefix. Business-type templates and Excel import are outstanding Release 1 requirements and are stated as such on the screen.
+ * never the code prefix. Business-type templates and spreadsheet import are outstanding Release 1 requirements and are stated as such on the screen.
  */
 
 const CODE_SHAPE = /^[A-Z0-9][A-Z0-9._-]{0,29}$/;

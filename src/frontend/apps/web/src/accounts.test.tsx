@@ -57,7 +57,7 @@ describe("chart of accounts screen: tree, search and filters", () => {
     expect(within(screen.getByTestId("account-1102")).getByText("موقوف")).toBeInTheDocument();                // the status column says it is inactive
     expect(within(screen.getByTestId("account-1102")).getByText("Old bank")).toBeInTheDocument();                              // falls back to the other language
     expect(within(screen.getByTestId("account-4")).getByText(/إيرادات · دائن/)).toBeInTheDocument();
-    expect(screen.getByTestId("outstanding")).toHaveTextContent("Excel");
+    expect(screen.getByTestId("outstanding")).toHaveTextContent("XLSX");
     expect(screen.getByTestId("usage-unverified")).toBeInTheDocument();
   });
 
@@ -418,7 +418,7 @@ describe("chart of accounts screen: unsaved changes and languages", () => {
     expect(document.documentElement.dir).toBe("ltr");
     expect(within(screen.getByTestId("account-1101")).getByText("Cash")).toBeInTheDocument();
     expect(within(screen.getByTestId("account-1")).getByText("Group")).toBeInTheDocument();
-    expect(screen.getByTestId("outstanding")).toHaveTextContent("Excel or CSV");
+    expect(screen.getByTestId("outstanding")).toHaveTextContent("spreadsheet (XLSX) or CSV");
     await userEvent.click(screen.getByRole("button", { name: "New account" }));
     expect(screen.getByLabelText("Name (English)")).toHaveAttribute("dir", "ltr");
     expect(screen.getByLabelText("Name (Arabic)")).toHaveAttribute("dir", "rtl");

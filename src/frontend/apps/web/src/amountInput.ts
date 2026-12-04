@@ -8,7 +8,7 @@
  *  - Digits: Latin, Arabic-Indic and Extended Arabic-Indic, also mixed. The Arabic decimal separator (U+066B) is always the decimal mark and the Arabic thousands separator
  *    (U+066C) is always a grouping mark.
  *  - "." and "," : the CONFIGURED decimal separator is the decimal mark; the other one is a grouping mark. So with "." "1,234" is 1234 and "1.234" is 1.234; with "," it is the reverse.
- *  - ONLY space (U+0020), NBSP, narrow NBSP and thin space are grouping marks when between digits and are ignored at the ends (paste from Excel); bidi marks are ignored; every other whitespace (tab, newline, U+2028, U+3000) is REFUSED, so two pasted cells never merge into one amount.
+ *  - ONLY space (U+0020), NBSP, narrow NBSP and thin space are grouping marks when between digits and are ignored at the ends (paste from a spreadsheet); bidi marks are ignored; every other whitespace (tab, newline, U+2028, U+3000) is REFUSED, so two pasted cells never merge into one amount.
  *  - Grouping must be well formed (1-3 digits, then groups of exactly 3, one kind of grouping mark, no leading zero group): "1,23", "1,2345", "1 000,000" and "1,000 000" are refused.
  *  - Refused: signs ("-5", "+5", "(5)" parentheses), exponents, letters, a second decimal mark, a grouping mark after the decimal mark, a trailing decimal mark ("5."), empty text.
  */

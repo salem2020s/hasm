@@ -71,7 +71,7 @@ public static class AccountEndpoints
         {
             accounts = list.Value!.Select(Body),
             settings = settings.IsOk ? SettingsBody(settings.Value!) : null,
-            // Business-type templates and Excel import are explicit Release 1 requirements that are NOT delivered yet; only the generic template exists.
+            // Business-type templates and spreadsheet import are explicit Release 1 requirements that are NOT delivered yet; only the generic template exists.
             templates = ChartTemplates.All.Select(t => new { key = t.Key, nameAr = t.NameAr, nameEn = t.NameEn, accounts = t.Accounts.Count }),
             // Whether an account's posting history can be checked: false until the General Ledger exists. Never present "no history" as verified while false.
             usageChecksImplemented = svc.UnimplementedUsageChecks.Count == 0,
