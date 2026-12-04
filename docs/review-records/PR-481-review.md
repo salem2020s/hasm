@@ -1,7 +1,8 @@
 # Independent review record
 
 * **Pull request:** #481 (CLAUDE.md token-efficiency restructuring, Draft, `feature/claude-md-token-optimization`)
-* **Head SHA reviewed (full 40 characters):** 057bea43834b26edc3a01f92ef40788d9c88a6ec
+* **Head SHA reviewed (full 40 characters):** 3e3d78c63495d3ec402aadc74afca7d28feb6052
+* **Earlier heads reviewed:** 057bea43834b26edc3a01f92ef40788d9c88a6ec (original review), 932b419dc0a5d04dc2fa7fca4a6bde3247170b8e (delta confirmation); the final delta at the end covers 3e3d78c6
 * **Reviewer context:** separate subagent (Claude Opus family, model `claude-opus-5-5`), not the author's context. Prompt from the lead, in short: review the FULL diff against `origin/main`; confirm no existing safeguard or mandatory instruction is lost or weakened, or ends up only where it would not be loaded when needed; run the coverage script and re-check verbatim coverage sentence by sentence; list every obligation of the three condensed core texts as kept, kept by pointer or dropped, and grade the risk; check the reference header's "stricter reading" clause, repository references to the moved text, other CLAUDE.md hunks, protected-file handling and the byte-count claim; run check-docs, check-qa, scan-secrets and ci-guard; do not merge.
 * **Scope read:** `git diff origin/main...057bea43` in full: `CLAUDE.md` (2 hunks), `docs/CLAUDE-OPERATIONS-REFERENCE.md` (new), `scripts/ops/claude-md-coverage.py` (new). Also read `.github/CODEOWNERS`, `tools/verify/ci-guard.js` (protected list), `tools/verify/check-docs.js`, the PR body, and grepped the repository for references to the moved sections.
 * **Checks run (commands and results):**
@@ -82,9 +83,10 @@
 * **Info, "stricter reading applies":** this agrees with the CLAUDE.md Precedence clause ("the stricter applies") and creates no conflict: the reference holds the fuller text, so the stricter reading is always the complete obligation.
 * **Info, repository references:** no tool parses the moved CLAUDE.md text. check-docs only requires that CLAUDE.md exists and that its links resolve. ci-guard does not list CLAUDE.md. The mentions of "CLAUDE.md UI/UX" in docs (RESTART-HANDOFF, PR-432 and PR-455 review records, INTEGRATION-STATUS) are historical and remain correct, because the section heading is still in CLAUDE.md.
 
-* **Blocker or High findings open:** H1, H2 (also M1 and M2, which must be fixed before merge under the per-task rule)
+* **Blocker or High findings open:** none (H1, H2, M1 and M2 were open at 057bea43 and are fixed in 932b419d, see the delta confirmations)
 * **NOT VERIFIED:** hosted CI on this head was not inspected by this reviewer. The CODEOWNERS change for H2 needs the owner.
-* **Verdict:** request changes
+* **Original verdict at 057bea43:** request changes.
+* **Verdict:** approve
 
 ## Delta confirmation (head 932b419dc0a5d04dc2fa7fca4a6bde3247170b8e)
 
@@ -111,4 +113,17 @@
   * **New L6 (Low):** the reference header says the file is "protected exactly like CLAUDE.md", which is not yet true. CLAUDE.md has a CODEOWNERS entry and the reference does not. This should be corrected when the owner adds the CODEOWNERS line, or reworded now.
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** hosted CI on 932b419d. The CODEOWNERS change (owner action).
-* **Verdict:** approve. This approves the content only. Merging still needs the owner's explicit instruction, because the PR changes CLAUDE.md, plus the exact-head CI gates.
+* **Delta verdict at 932b419d:** approve. This approves the content only. Merging still needs the owner's explicit instruction, because the PR changes CLAUDE.md, plus the exact-head CI gates.
+
+## Final delta confirmation (head 3e3d78c63495d3ec402aadc74afca7d28feb6052)
+
+* **Reviewer context:** the same independent subagent (Claude Opus family), not the author's context. Lead prompt: final delta at 3e3d78c6 = the approved code head 932b419d + the lead's reference-header wording commit ebe59b58 (L6) + a GitHub update-branch merge of `main` 849adde1; verify the diff against `origin/main` is still only the PR's files, rerun the coverage script, confirm that `main`'s own CLAUDE.md changes since the branch point were not lost and that nothing else in CLAUDE.md differs from the approved version, rerun the verification tools; re-bind the record; push exactly once. The owner has explicitly authorized merging PR 481 after review and exact-head checks (relayed by the lead; this review does not merge).
+* **Checks run:**
+  * `git diff --stat origin/main 3e3d78c6` (and `origin/main...3e3d78c6`): exactly `CLAUDE.md`, `docs/CLAUDE-OPERATIONS-REFERENCE.md`, `scripts/ops/claude-md-coverage.py`, `docs/review-records/PR-481-review.md`; no other path, `docs/DECISIONS.md` untouched.
+  * `git diff 932b419d 3e3d78c6 -- CLAUDE.md scripts/ops/claude-md-coverage.py`: empty, so CLAUDE.md and the script are byte-identical to the approved version (CLAUDE.md 26,080 bytes). `git log 631ddc60..origin/main -- CLAUDE.md`: no commit, so `main` changed nothing in CLAUDE.md since the branch point and nothing can have been lost by the merge.
+  * `git diff ebe59b58 3e3d78c6` on the PR files: empty (the update-branch merge brought only `main`'s other files). The only change since 932b419d in the PR files is ebe59b58: the reference header now says agents treat the file exactly like `CLAUDE.md` (never self-merged without the owner's recorded instruction) and that a `.github/CODEOWNERS` entry is an owner follow-up, which resolves L6 (the claim is now accurate).
+  * `python3 scripts/ops/claude-md-coverage.py <origin/main CLAUDE.md> CLAUDE.md docs/CLAUDE-OPERATIONS-REFERENCE.md`: 82 lines, 4 changed; `difflib` opcodes of each changed line against its new form are insertions only (the reference-file name added to the never-self-merged list, the "Only these need the owner" list and the CI-changes protected list, and the binding pointer in the UI/UX heading). No text lost or altered.
+  * `check-docs` passed; `check-qa` OK; `scan-secrets` passed (2582 files).
+* **Findings:** none new. L6 resolved by wording (CODEOWNERS entry stays an owner follow-up); L2, L3 and L5 remain accepted as recorded.
+* **NOT VERIFIED:** the exact-head hosted checks; at review time the checks on 3e3d78c6 were partly in progress, and this record push creates a new head on which the strict ruleset re-runs every check, so the merge gate must be verified on the head after this push.
+* **Final verdict:** approve at 3e3d78c6 (content); merge only on the owner's recorded instruction, which the lead reports, and green exact-head checks.
