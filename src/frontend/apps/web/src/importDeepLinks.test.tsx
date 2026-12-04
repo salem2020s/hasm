@@ -143,6 +143,20 @@ describe("R5-B1 import deep links and contextual actions", () => {
     await userEvent.click(await screen.findByTestId("accounts-import"));
     expect((await selected()).value).toBe("chart-of-accounts");
   });
+  it("a typed deep link with unsaved edits asks first, restores the address, and after discard lands on the link with the adapter selected", async () => {
+    run({ listAccounts: vi.fn().mockResolvedValue(accounts(true)), getCurrencies: vi.fn().mockResolvedValue({ currencies: [], baseCurrency: "SAR", baseCurrencySelected: true, baseCurrencyLock: { locked: false, checksImplemented: false, unimplementedDomains: [] } }) }, [...IMPORTS, "company.accounts.view", "company.accounts.create"]);
+    await go("#/company/accounts");
+    await userEvent.click(await screen.findByRole("button", { name: "حساب جديد" }));
+    await userEvent.type(screen.getByLabelText("الاسم بالعربية"), "مسودة");
+    await go("#/company/imports?adapter=parties");
+    const dialog = await screen.findByRole("dialog");
+    expect(window.location.hash).toBe("#/company/accounts");
+    expect(screen.getByLabelText("الاسم بالعربية")).toHaveValue("مسودة");
+    await userEvent.click(within(dialog).getByRole("button", { name: catalog.ar["unsaved.discard"]! }));
+    expect((await selected()).value).toBe("parties");
+    expect(window.location.hash).toBe("#/company/imports?adapter=parties");
+  });
+
   it("Chart of accounts: no import action without the account-create permission", async () => {
     run({ listAccounts: vi.fn().mockResolvedValue(accounts(false)), getCurrencies: vi.fn().mockResolvedValue({ currencies: [], baseCurrency: "SAR", baseCurrencySelected: true, baseCurrencyLock: { locked: false, checksImplemented: false, unimplementedDomains: [] } }) }, [...IMPORTS, "company.accounts.view"]);
     await go("#/company/accounts");

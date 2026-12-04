@@ -20,3 +20,11 @@
 * **Blocker or High findings open:** none
 * **NOT VERIFIED:** hosted GitHub Actions on the PR head (not queried by this reviewer); the merged result with `main` `2d5679cf` (conflict, not resolved by the reviewer); the Tauri compilation check (not run here; the change is shared frontend only, no adapter code); the live five-adapter fixture acceptance of Workstream B on the real backend (out of this frontend slice, recorded as pending in the tracker); screenshots at 1920x1080 were produced but not opened.
 * **Verdict:** approve
+
+## Author response
+
+* **Merge:** `origin/main` (PR 461, R5-1a shell) merged into the branch; the only conflict was `docs/DECISIONS.md`, resolved by keeping D-393 and D-394 (D-393 first). No other conflict.
+* **L-1 (router restore loses the query):** recorded as a follow-up in D-394 (store the last approved full hash when a second screen uses route queries); not changed, harmless today.
+* **L-2:** fixed. New committed test in `importDeepLinks.test.tsx`: a typed deep link with an unsaved chart-of-accounts edit shows the unsaved dialog, the address returns to `#/company/accounts`, the edit is kept, and after "Discard changes" the app lands on `#/company/imports?adapter=parties` with Parties selected. Mutation check (restore without the query) fails exactly this test.
+* **L-3:** recorded in D-394 as ONE dedicated vendor-neutral follow-up covering ALL existing "Excel" wording (import subtitle and file hint, three error messages, stock-balance and report export labels, accounts note, `accounts.test.tsx` assertions); deliberately not partially fixed here.
+* **Re-run on the merged head (local):** full `npm test` web 136 files / 2302 tests, api-client 108, ui 355 (no flaky failures this run); typecheck (+e2e) clean; build; `check-qa` OK; `check-docs` passed; Playwright smoke suite 245 passed; `qa:screens` 280 passed (includes the 24 import-deep-link cases). R5-B1 screenshots re-taken on the new shell header and inspected: AR/EN at 1366x768 (parties and accounts contextual, accounts import screen), 960x600 (same), 390x844 (parties, accounts, unknown-adapter). The new account menu ("Amal") shows in the header in all; all five Parties actions stay inside the viewport at 390 px. Hosted CI and Tauri build not verified locally.
