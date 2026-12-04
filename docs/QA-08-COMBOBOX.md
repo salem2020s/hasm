@@ -17,7 +17,7 @@ Owner-approved global UX requirement (manual QA 2026-11-29, section 5.1): select
 
 ## Rolled out (this slice)
 
-Company profile country; regional settings time zone; currencies (base and additional currency pickers); chart of accounts parent selector (account editor and move dialog).
+Company profile country; regional settings time zone; currencies (base and additional currency pickers); chart of accounts parent selector (account editor and move dialog); cash vouchers (the cash-account field, the counter account of every line, the list filter by account) and cash transfers (source, target and the list filter by account), D-418.
 
 ## Candidate screens for later slices
 
