@@ -23,6 +23,10 @@ public static class AttachmentAuditEvents
     public const short RewrapFailed = 1605;
     public const short OrphansSwept = 1606;
     public const short Verified = 1607;
+    /// <summary>An upload raised the company's storage level (warning, critical) or was refused at the quota (D-223, D-412).</summary>
+    public const short QuotaLevel = 1608;
+    /// <summary>A file refused by the malware policy and held in quarantine (infected, or unscanned under the Quarantine policy).</summary>
+    public const short Quarantined = 1609;
 }
 
 /// <summary>Where attachments live on the server and how large they may be (section <c>Hasm:Attachments</c>).</summary>
@@ -40,6 +44,13 @@ public sealed class AttachmentOptions
     public int MaxConcurrentUploadsPerUser { get; init; } = 2;
     /// <summary>Overall deadline of one upload request in seconds (a slow or stalled sender frees its slot); the route also demands a minimum data rate.</summary>
     public int UploadTimeoutSeconds { get; init; } = 120;
+    /// <summary>Per-company quota (D-223, D-412): the default in bytes, optional per-company overrides, and the usage levels in percent.</summary>
+    public long QuotaDefaultBytes { get; init; } = 10L * 1024 * 1024 * 1024;
+    public IReadOnlyDictionary<Guid, long> QuotaCompanies { get; init; } = new Dictionary<Guid, long>();
+    public int QuotaWarnPercent { get; init; } = 80;
+    public int QuotaCriticalPercent { get; init; } = 95;
+    public AttachmentScannerOptions Scanner { get; init; } = new();
+    public long QuotaFor(Guid companyId) => QuotaCompanies.TryGetValue(companyId, out var q) ? q : QuotaDefaultBytes;
 
     public static AttachmentOptions FromConfiguration(IConfiguration configuration)
     {
@@ -50,7 +61,28 @@ public sealed class AttachmentOptions
         var concurrent = int.TryParse(Get("MaxConcurrentUploads"), out var c) && c is >= 1 and <= 32 ? c : defaults.MaxConcurrentUploads;
         var perUser = int.TryParse(Get("MaxConcurrentUploadsPerUser"), out var u) && u >= 1 ? Math.Min(u, concurrent) : Math.Min(defaults.MaxConcurrentUploadsPerUser, concurrent);
         var timeout = int.TryParse(Get("UploadTimeoutSeconds"), out var t) && t is >= 10 and <= 900 ? t : defaults.UploadTimeoutSeconds;
-        return new AttachmentOptions { StorageDirectory = Get("StorageDirectory"), MaxFileBytes = max, MaxConcurrentUploads = concurrent, MaxConcurrentUploadsPerUser = perUser, UploadTimeoutSeconds = timeout };
+        var quotaDefault = long.TryParse(Get("Quota:DefaultBytes"), out var qd) && qd > 0 ? qd : defaults.QuotaDefaultBytes;
+        var overrides = new Dictionary<Guid, long>();
+        foreach (var child in configuration.GetSection($"{SectionName}:Quota:Companies").GetChildren())
+        {
+            // a company override that cannot be read must not silently become the (larger) default: refuse to start
+            if (!Guid.TryParse(child.Key, out var cid) || !long.TryParse(child.Value?.Trim(), out var cq) || cq <= 0)
+                throw new InvalidOperationException($"{SectionName}:Quota:Companies:{child.Key} must be a company id with a positive byte count.");
+            overrides[cid] = cq;
+        }
+        var warn = int.TryParse(Get("Quota:WarnPercent"), out var w) && w is >= 1 and <= 99 ? w : defaults.QuotaWarnPercent;
+        var critical = int.TryParse(Get("Quota:CriticalPercent"), out var cr) && cr is >= 2 and <= 100 && cr > warn ? cr : Math.Max(defaults.QuotaCriticalPercent, warn + 1);
+        // a scanner setting that cannot be understood must not silently switch scanning off
+        var mode = Get("Scanner:Mode") is { } m2 ? (Enum.TryParse<ScannerMode>(m2, ignoreCase: true, out var sm) && Enum.IsDefined(sm) ? sm : throw new InvalidOperationException($"{SectionName}:Scanner:Mode must be Off or Clamd.")) : ScannerMode.Off;
+        var policy = Get("Scanner:OnUnavailable") is { } p2 ? (Enum.TryParse<ScannerUnavailablePolicy>(p2, ignoreCase: true, out var sp) && Enum.IsDefined(sp) ? sp : throw new InvalidOperationException($"{SectionName}:Scanner:OnUnavailable must be Reject or Quarantine.")) : ScannerUnavailablePolicy.Reject;
+        var scanner = new AttachmentScannerOptions
+        {
+            Mode = mode, OnUnavailable = policy, Host = Get("Scanner:Host") ?? "127.0.0.1",
+            Port = int.TryParse(Get("Scanner:Port"), out var port) && port is >= 1 and <= 65535 ? port : 3310,
+            TimeoutSeconds = int.TryParse(Get("Scanner:TimeoutSeconds"), out var st) && st is >= 5 and <= 300 ? st : 30,
+        };
+        return new AttachmentOptions { StorageDirectory = Get("StorageDirectory"), MaxFileBytes = max, MaxConcurrentUploads = concurrent, MaxConcurrentUploadsPerUser = perUser, UploadTimeoutSeconds = timeout,
+            QuotaDefaultBytes = quotaDefault, QuotaCompanies = overrides, QuotaWarnPercent = warn, QuotaCriticalPercent = critical, Scanner = scanner };
     }
 }
 
@@ -171,7 +203,7 @@ public sealed record AttachmentVerification(int Checked, int Ok, int TotalSensit
 /// to its company and attachment so it cannot be swapped). The SHA-256 of the plaintext is stored and verified on EVERY read (a mismatch is an integrity failure, audited, and nothing is returned).
 /// A removal keeps the metadata row and the stored bytes (retention policy is an owner decision): the file is simply no longer readable through the application.
 /// </summary>
-public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, AttachmentFileStore store, EnvelopeEncryptor encryptor, AttachmentOptions options, TimeProvider clock)
+public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, AttachmentFileStore store, EnvelopeEncryptor encryptor, AttachmentOptions options, TimeProvider clock, IMalwareScanner? scanner = null)
 {
     private sealed class Abort(ConfigStatus status, string code, IReadOnlyList<FieldError>? fields = null, long? currentRevision = null) : Exception(code)
     {
@@ -293,6 +325,10 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
             pre.Parameters.AddWithValue("s", subjectId!.Value);
             if (await pre.ExecuteScalarAsync(ct) is null) return ConfigResult<AttachmentView>.Invalid([new FieldError("subjectId", "subject_not_found")]);
         }
+        // quota (cheap pre-check, repeated under a lock in the transaction) and malware scan, both BEFORE anything is stored
+        if (await UsageBytesAsync(companyId, ct) + content!.Length > options.QuotaFor(companyId)) return await QuotaRefusedAsync(actor, companyId, ct);
+        var scanTag = await ScanAsync(actor, companyId, id, subjectKind!, content!, hash, sensitive, ct);
+        if (scanTag.Refusal is { } refusal) return refusal;
         // the file is encrypted and written BEFORE the transaction, so no row lock is held during file I/O; a failed or ambiguous commit removes it only when no row exists (an orphan left by a crash is removed by the sweep)
         string? keyId = null; byte[] stored = content!;
         try { if (sensitive) { stored = encryptor.Encrypt(content!, Context(companyId, id)); keyId = EnvelopeEncryptor.KeyIdOf(stored); } store.Create(companyId, storageName, stored); }
@@ -306,6 +342,7 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
                     sq.Parameters.AddWithValue("s", subjectId!.Value);
                     if (await sq.ExecuteScalarAsync(ct) is null) throw Invalid("subjectId", "subject_not_found");
                 }
+                await EnforceQuotaAsync(work, companyId, content!.LongLength, ct);
                 var now = Now;
                 await using (var ins = new NpgsqlCommand($"INSERT INTO {AT.Table} ({AT.Id}, {AT.SubjectKind}, {AT.SubjectId}, {AT.FileName}, {AT.ContentType}, {AT.SizeBytes}, {AT.Sha256}, {AT.Sensitivity}, {AT.StorageName}, {AT.KeyId}, {AT.State}, {AT.Revision}, {AT.CreatedBy}, {AT.CreatedAtUtc}, {AT.UpdatedAtUtc}) " +
                     "VALUES (@id, @k, @s, @n, @t, @z, @h, @v, @sn, @key, 1, 1, @by, @now, @now)", work.Connection, work.Transaction))
@@ -316,7 +353,8 @@ public sealed partial class AttachmentService(CompanyDatabaseResolver resolver, 
                     await ins.ExecuteNonQueryAsync(ct);
                 }
                 // the plaintext digest of a SENSITIVE file is not copied into the audit trail (for a low-entropy document it would be a confirmation oracle)
-                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.Uploaded, ActorUserId: actor, SubjectId: id, Detail: $"attachment uploaded kind={subjectKind} record={subjectId:N} size={content.Length} sha256={(sensitive ? "withheld" : hash[..16])} sensitive={sensitive}"), ct);
+                await work.AppendAuditAsync(new AuditEventData(AttachmentAuditEvents.Uploaded, ActorUserId: actor, SubjectId: id, Detail: $"attachment uploaded kind={subjectKind} record={subjectId:N} size={content.Length} sha256={(sensitive ? "withheld" : hash[..16])} sensitive={sensitive} scan={scanTag.Tag}"), ct);
+                await AppendQuotaLevelAsync(work, companyId, content.LongLength, ct);
                 return true;
             }, ct);
             if (!r.IsOk) { await CleanupIfNoRow(companyId, id, storageName); return ConfigResult<AttachmentView>.Fail(r.Status, r.Code!) with { Fields = r.Fields }; }
@@ -595,6 +633,13 @@ public sealed class AttachmentManagementService(AccessService access, Attachment
     {
         if (!await Can(user, company, PermissionCatalog.Codes.AttachmentsSensitiveUpload, ct)) return Denied<AttachmentVerification>();
         return ConfigResult<AttachmentVerification>.Ok(await attachments.VerifyAsync(user, company, ct));
+    }
+
+    /// <summary>Administrator view of the company's attachment storage against its quota and the scanner status (D-223). Same permission as the key rotation.</summary>
+    public async Task<ConfigResult<AttachmentUsage>> UsageAsync(Guid user, Guid company, CancellationToken ct = default)
+    {
+        if (!await Can(user, company, PermissionCatalog.Codes.AttachmentsSensitiveUpload, ct)) return Denied<AttachmentUsage>();
+        return ConfigResult<AttachmentUsage>.Ok(await attachments.UsageAsync(company, ct));
     }
 
     /// <summary>Removes stored files no row names (left by a crash between the file write and the commit). Same permission as the key rotation.</summary>

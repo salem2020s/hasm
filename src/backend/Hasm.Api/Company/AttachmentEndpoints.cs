@@ -18,7 +18,7 @@ public static class AttachmentSetup
         services.AddSingleton(new UploadGate(options.MaxConcurrentUploads, options.MaxConcurrentUploadsPerUser));
         services.AddSingleton(sp => new AttachmentFileStore(options, sp.GetRequiredService<EncryptionOptions>()));
         services.AddSingleton(sp => new AttachmentService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<AttachmentFileStore>(),
-            sp.GetRequiredService<EnvelopeEncryptor>(), options, sp.GetRequiredService<TimeProvider>()));
+            sp.GetRequiredService<EnvelopeEncryptor>(), options, sp.GetRequiredService<TimeProvider>(), options.Scanner.Mode == ScannerMode.Clamd ? new ClamdScanner(options.Scanner) : null));
         services.AddSingleton(sp => new AttachmentManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<AttachmentService>()));
         return services;
     }
@@ -46,6 +46,7 @@ public static class AttachmentEndpoints
         g.MapPost("/maintenance/rewrap", Rewrap).WithMetadata(new BodyLimit());
         g.MapPost("/maintenance/sweep", Sweep).WithMetadata(new BodyLimit());
         g.MapPost("/maintenance/verify", Verify).WithMetadata(new BodyLimit());
+        g.MapGet("/usage", Usage);
     }
 
     private static object Body(AttachmentView v) => new
@@ -58,6 +59,10 @@ public static class AttachmentEndpoints
         // storage or key problems are the server's, not the caller's: 503 with a stable code and no detail
         if (r.Status == ConfigStatus.Conflict && r.Code is "attachment_storage_not_configured" or "encryption_not_configured" or "encryption_key_unavailable" or "encryption_key_invalid")
             return CompanyConfigurationEndpoints.Error(503, r.Code!);
+        // D-223: a full quota is 507, a detected file 422, an unavailable scanner 503 (never "uploaded")
+        if (r.Status == ConfigStatus.Conflict && r.Code == "quota_exceeded") return CompanyConfigurationEndpoints.Error(507, r.Code);
+        if (r.Status == ConfigStatus.Conflict && r.Code == "malware_detected") return CompanyConfigurationEndpoints.Error(422, r.Code);
+        if (r.Status == ConfigStatus.Conflict && r.Code is "scan_unavailable" or "scan_unavailable_quarantined") return CompanyConfigurationEndpoints.Error(503, r.Code!);
         return CompanyConfigurationEndpoints.Map(r, body, revision);
     }
 
@@ -195,6 +200,17 @@ public static class AttachmentEndpoints
         var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
         if (failure is not null) return failure;
         return Map(await svc.RewrapAsync(actor!.UserId, actor.CompanyId, http.RequestAborted), v => new { rewrapped = v.Rewrapped, skipped = v.Skipped, failed = v.Failed, retainedUnderOtherKeys = v.RetainedUnderOtherKeys, oldKeysMayBeRetired = v.OldKeysMayBeRetired });
+    }
+
+    private static async Task<IResult> Usage(HttpContext http, AccessService access, AttachmentManagementService svc)
+    {
+        var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
+        if (failure is not null) return failure;
+        return Map(await svc.UsageAsync(actor!.UserId, actor.CompanyId, http.RequestAborted), u => new
+        {
+            usedBytes = u.UsedBytes, activeBytes = u.ActiveBytes, removedBytes = u.RemovedBytes, fileCount = u.FileCount, quotaBytes = u.QuotaBytes, percent = u.Percent,
+            level = u.Level.ToString().ToLowerInvariant(), scanner = new { mode = u.ScannerMode, policyWhenUnavailable = u.ScannerPolicy, reachable = u.ScannerReachable }, scanning = u.ScannerMode != "off",
+        });
     }
 
     private static async Task<IResult> Verify(HttpContext http, AccessService access, AttachmentManagementService svc)
