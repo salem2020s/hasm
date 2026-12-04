@@ -30,12 +30,12 @@ export function ErrorSummary<Tab extends string>({ errors, rules, availableTabs,
       <ul>
         {items.map((x) => {
           const text = x.label ? `${x.label}: ${x.message}` : x.message;
-          const reachable = x.tab === null || availableTabs.has(x.tab);
+          const reachable = x.tab === null ? x.id !== null : availableTabs.has(x.tab);   // an error with no tab and no control (an unknown server field) has no target: plain text, never a dead link
           return (
             <li key={x.key} data-error-key={x.key}>
               {reachable
                 ? <button type="button" className="error-summary-link" onClick={() => focusErrorTarget(rootRef.current, x, reveal)}>{text}</button>
-                : <span>{text} ({t("form.error_summary.unavailable")})</span>}
+                : <span>{x.tab === null ? text : `${text} (${t("form.error_summary.unavailable")})`}</span>}
             </li>
           );
         })}

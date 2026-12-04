@@ -1,0 +1,114 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { catalog } from "../apps/web/src/messages";
+import { API, MockApi, PASSWORD } from "../e2e/mockApi";
+import { LOCALES, makeDeterministic, settle, type Locale } from "./capture";
+
+/**
+ * Workbook adoption of the commercial document editor (Revision 4, slice R4-7a): the Document tab is folded into a header above the tabs, so the required fields, the seal metadata and Save/Cancel are on screen from every tab
+ * with zero tab changes. Arabic RTL and English LTR at 1920x1080, 1366x768 and 960x600. Evidence for a reviewer to LOOK at; it approves nothing. Screenshots are written outside qa-artifacts (R47A_SHOTS overrides).
+ */
+const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
+const OUT_DIR = process.env.R47A_SHOTS ?? join(__dirname, "../qa-artifacts/r4-7a");
+const VIEWS = [{ name: "1920x1080", width: 1920, height: 1080 }, { name: "1366x768", width: 1366, height: 768 }, { name: "960x600", width: 960, height: 600 }] as const;
+const STAMP = "2026-03-05T08:00:00Z";
+const DOC_ID = "00000004-2222-3333-4444-555555555555";
+const DOC = { id: DOC_ID, docType: "commercial_test", branchId: "b1", partyId: "p1", currency: "USD", documentDate: "2026-03-05", mode: 1, status: 3, note: null, submittedBy: null, lastEditedBy: "u1", officialNumber: "2026-000004",
+  approvedBy: "u2", approvedAtUtc: STAMP, sealedAtUtc: STAMP, exchangeRate: 1, totalNet: -1234.5, totalTax: -197.52, totalGross: -1432.02, revision: 3, createdBy: "u1", createdAtUtc: STAMP, updatedAtUtc: STAMP, replayed: false,
+  lines: [{ lineNo: 1, itemId: "i1", unitId: "u1", quantity: 2, warehouseId: null, lineNet: -1234567.123456, pricingHash: "a".repeat(64) }], events: [{ kind: 1, fromStatus: null, toStatus: 1, revision: 1, actorUserId: "u1", reason: null, atUtc: STAMP }] };
+
+async function enter(page: Page, locale: Locale, t: (k: string) => string, writes: string[]) {
+  const api = new MockApi("web");
+  api.extraPermissions = ["company.commercialdocs.view", "company.commercialdocs.update", "company.commercialdocs.create"];
+  await makeDeterministic(page);
+  await api.install(page);
+  const cors = { "access-control-allow-origin": "http://127.0.0.1:4173", "access-control-allow-credentials": "true" };
+  const ok = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
+  await page.route((u) => u.pathname.startsWith("/api/v1/company/commercial-documents"), (route) => {
+    const req = route.request();
+    if (req.method() !== "GET" && req.method() !== "OPTIONS") writes.push(`${req.method()} ${req.url()}`);
+    const path = new URL(req.url()).pathname;
+    if (path.endsWith("/types")) return ok(route, { types: ["commercial_test"], linkPairs: [], shortCloseTypes: [] });
+    if (path.endsWith("/approvals")) return ok(route, { plan: [], decisions: [] });
+    if (path.endsWith("/links")) return ok(route, { links: [] });
+    if (path.endsWith("/short-closes")) return ok(route, { shortCloses: [] });
+    if (path.endsWith("/line-quantities")) return ok(route, { lines: [] });
+    return path.endsWith(DOC_ID) ? ok(route, DOC) : ok(route, { documents: [DOC], total: 1 });
+  });
+  await page.route(`${API}/api/v1/company/pricing/policy`, (route) => ok(route, { policy: { version: 1, isDefault: false, priceDecimals: 4, moneyDecimals: 2, minMarginPercent: null, marginAction: 1, listPrecedence: 1, discountPrecedence: 1, createdAtUtc: null }, can: { configure: false } }));
+  await page.route(`${API}/api/v1/company/taxes/policy`, (route) => ok(route, { policy: { configured: true, version: 1, moneyDecimals: 4, mode: 1, level: 1 }, can: { configure: false } }));
+  await page.goto("/");
+  await page.locator("input[name=login]").waitFor();
+  if (locale === "en") { await page.locator(".auth-lang button").click(); await expect(page.locator("html")).toHaveAttribute("lang", "en"); }
+  await page.getByLabel(t("login.user")).fill("amal");
+  await page.getByLabel(t("login.password")).fill(PASSWORD);
+  await page.getByRole("button", { name: t("login.submit") }).click();
+  await page.getByRole("button", { name: COMPANY[locale] }).click();
+  await expect(page.getByTestId("company-name")).toContainText(COMPANY[locale]);
+  await page.evaluate(() => { window.location.hash = "#/commercial/documents"; });
+  return api;
+}
+
+for (const locale of LOCALES) for (const vp of VIEWS) {
+  const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
+  const REQUIRED = ["cd-doctype", "cd-branch", "cd-currency", "cd-date", "cd-mode"];
+  test.describe(`commercial header ${locale} ${vp.name}`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
+    const shot = async (page: Page, api: MockApi, name: string) => {
+      await settle(page, api);
+      mkdirSync(OUT_DIR, { recursive: true });
+      await page.screenshot({ path: join(OUT_DIR, `${locale}-${vp.name}-${name}.png`), animations: "disabled", caret: "hide" });
+    };
+    const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), "no horizontal page scroll").toBe(true);
+
+    test("saved document: identity fields, seal metadata and Save are on screen from every tab with zero tab changes", async ({ page }) => {
+      const writes: string[] = [];
+      const api = await enter(page, locale, t, writes);
+      await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).first().click();
+      await expect(page.getByTestId("doc-header")).toBeVisible();
+      await expect(page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) })).toHaveAttribute("aria-selected", "true");
+      const tabs = ["lines", "links", "history"] as const;
+      for (const id of tabs) {
+        await page.getByRole("tab", { name: new RegExp(`^${t(`commdoc.tab.${id}`)}`) }).click();
+        // zero tab changes: the header is in the DOM above the tabs and shown on every tab; with a tall window it is also entirely on screen (a 600 px window scrolls the page, the sticky action row stays)
+        for (const f of [...REQUIRED, "cd-number"]) { await expect(page.locator(`#${f}`), `${f} on ${id}`).toBeVisible(); if (vp.height >= 768) await expect(page.locator(`#${f}`), `${f} on ${id}`).toBeInViewport(); }
+        await expect(page.getByTestId("seal-meta")).toBeVisible();
+        for (const h of ["cd-currency-hint", "cd-mode-hint"]) await expect(page.locator(`#${h}`), `${h} stays visible`).toBeVisible();
+        for (const name of [t("inv.cancel"), t("inv.save")]) await expect(page.getByTestId("commercial-actions").getByRole("button", { name })).toBeInViewport();
+        await noOverflow(page);
+        const h = await page.getByTestId("doc-header").boundingBox();
+        console.log(`R4-7a ${locale} ${vp.name} ${id} header-height=${Math.round(h!.height)} header-bottom=${Math.round(h!.y + h!.height)}`);
+        await shot(page, api, `saved-${id}`);
+      }
+      await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
+      expect(writes, "tab switches send nothing").toEqual([]);
+    });
+
+    test("new document: Save with nothing entered lists the header errors, the link focuses a header field with no tab change; the Note disclosure opens by keyboard", async ({ page }) => {
+      const writes: string[] = [];
+      const api = await enter(page, locale, t, writes);
+      await page.getByRole("button", { name: t("commdoc.new") }).click();
+      await expect(page.getByTestId("doc-header")).toBeVisible();
+      for (const f of REQUIRED) await expect(page.locator(`#${f}`), f).toBeInViewport();
+      await shot(page, api, "new-empty");
+      await page.getByTestId("commercial-actions").getByRole("button", { name: t("inv.save") }).click();
+      const summary = page.getByTestId("error-summary");
+      await expect(summary).toBeVisible();
+      await expect(page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) })).toHaveAttribute("aria-selected", "true");
+      await summary.getByRole("button", { name: new RegExp(t("commdoc.branch")) }).click();
+      await expect(page.locator("#cd-branch")).toBeFocused();
+      await expect(page.locator("#cd-branch")).toBeInViewport();
+      await noOverflow(page);
+      await shot(page, api, "new-errors");
+      await page.getByTestId("note-disclosure").locator("summary").focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#cd-note")).toBeVisible();
+      await page.locator("#cd-note").fill("typed note");
+      await page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) }).click();
+      await expect(page.locator("#cd-note")).toHaveValue("typed note");
+      await shot(page, api, "new-note-open");
+      expect(writes, "no write without a successful Save").toEqual([]);
+    });
+  });
+}

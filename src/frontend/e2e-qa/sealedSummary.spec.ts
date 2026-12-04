@@ -82,13 +82,14 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await settle(page, api);
       mkdirSync(OUT_DIR, { recursive: true });
       await page.screenshot({ path: join(OUT_DIR, `${locale}-${vp.name}.png`), animations: "disabled", caret: "hide" });
-      await page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.document")}`) }).click();
+      await page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.history")}`) }).click();
+      await expect(page.locator("#cd-date")).toBeInViewport();   // R4-7a: the header (identity) stays on screen from every tab
       await page.getByRole("tab", { name: new RegExp(`^${t("commdoc.tab.lines")}`) }).click();
       await expect(page.getByTestId("total-gross")).toHaveText(`${MINUS}1,432.0200`);
       expect(writes, "tab switches send no write").toEqual([]);
     });
 
-    test("M3: with the calculator docked, Tab from Document date to Note leaves the focused Note above the sticky Save/Cancel row", async ({ page }) => {
+    test("M3: with the calculator docked, Tab from Document date to the opened Note leaves the focused Note above the sticky Save/Cancel row", async ({ page }) => {
       const writes: string[] = [];
       await enter(page, locale, t, writes);
       await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).first().click();
@@ -96,8 +97,9 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await page.getByTestId("view-menu-button").click();
       await page.getByTestId("view-menu-calculator").click();
       await expect(page.getByTestId("calculator")).toBeVisible();
+      await page.getByTestId("note-disclosure").locator("summary").click();   // the Note is a disclosure (R4-7a): open it, then reach its field by keyboard
       await page.locator("#cd-date").focus();
-      for (let i = 0; i < 6 && (await page.evaluate(() => document.activeElement?.id)) !== "cd-note"; i++) await page.keyboard.press("Tab");
+      for (let i = 0; i < 8 && (await page.evaluate(() => document.activeElement?.id)) !== "cd-note"; i++) await page.keyboard.press("Tab");
       expect(await page.evaluate(() => document.activeElement?.id)).toBe("cd-note");
       const r = await page.evaluate(() => {
         const f = document.activeElement!.getBoundingClientRect(), b = document.querySelector("[data-testid=commercial-actions]")!.getBoundingClientRect();
