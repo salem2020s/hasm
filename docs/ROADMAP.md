@@ -2,7 +2,9 @@
 
 Status of this file: authoritative, dependency-ordered plan for all remaining approved Release 1 work, rebuilt by the roadmap audit (see `docs/RELEASE1-TRACEABILITY.md`, `docs/RELEASE1-DEPENDENCIES.md`, `docs/RELEASE1-ACCEPTANCE.md`). It adds phases and statuses; it does not change the approved SRS, ARCHITECTURE or DECISIONS, and it introduces no requirement outside them. Phases not listed under "Delivered" are **not implemented**.
 
-Status words: *merged* = on `main` with CI green on the pull request head (checked against GitHub); *built* = on a branch only; *planned* = nothing exists. "Verified" is reserved for Phase 5.3.
+Status words: *merged* = on `main` with CI green on the pull request head (checked against GitHub); *built* = on a branch only; *planned* = nothing exists. "Accepted" (final release acceptance) is reserved for Phase 5.3; "Verified but not activated" below means merged under the merge gates but unreachable in production.
+
+**Reconciled status (2026-12-04):** the status shown after each phase title in "Remaining phases" below is the evidence-based reconciliation of 2026-12-04 against `main` `631ddc60` and GitHub, using exactly one of: Not started, In progress, Implemented but not independently verified, Verified but not activated, Activated (reachable in the production composition; nothing is released), Accepted (Phase 5.3 only), Blocked (open owner decision). Evidence, sub-slices, critical path and activation gates: [ROADMAP-RECONCILIATION-2026-12-04.md](ROADMAP-RECONCILIATION-2026-12-04.md); forecast: [RELEASE-FORECAST-2026-12-04.md](RELEASE-FORECAST-2026-12-04.md). The "Delivered" table below is the historical record of 2026-11-17 and is not complete after Phase 3.9A.
 
 ## Delivered (merged to main; reconciled against GitHub on 2026-11-17)
 | Phase | Content | PR / merge commit |
@@ -36,48 +38,48 @@ Execution order is in `docs/RELEASE1-DEPENDENCIES.md`. Risk is the accounting an
 
 | Phase | Title | Risk | Prerequisites | Migration implications |
 |---|---|---|---|---|
-| 3.7A | Inventory accounting configuration (first slice of 3.7) — **MERGED (PR #31, merge commit 1b27ad2)** | High | 3.6 | company 0015, system 0017 |
-| 3.7B | Atomic inventory posting (core) — **MERGED (PR #33, merge commit 5e4d627)** | Critical | 3.7A | company (posting links, state, receipt cost input), system (post permission) |
-| 3.7C | Reversal, cancellation and period-close protection — **MERGED (PR #35, merge commit 484b4be)** | Critical | 3.7B | company (if state transitions need columns) |
-| 3.7D | Posting UI and capabilities — **MERGED (PR #37, merge commit ab60b55)** | Medium | 3.7C | none |
-| 3.8A | Stock balances and item ledger — **MERGED (PR #40, merge commit 9c43fc9)** | High | 3.7D, 4.0 | none or read models only |
-| 3.8B | Stocktaking, adjustments and the negative-stock exception — **MERGED: 3.8B-1 stocktaking (PR #42, 84dbb4e), 3.8B-2 adjustments (PR #43, 981e991), 3.8B-3 negative-stock exception (PR #45, 4b79030)** | Critical | 3.8A | company, system |
-| 3.8C | Lots, serial numbers, expiry and reservations | High | 3.8A | company |
-| 3.8D | Back-dated movements, impact preview, recalculation, method change and revaluation | Critical | 3.7C, 3.8A | company |
-| 3.8E | Inventory reports and cost-of-sales statement | Medium | 3.8A, 3.8D | none |
-| 3.9A | Party registry (shared identity and company-local record) — **MERGED (PR #46, merge commit bd56a25; exact head 6f57651, all ten required checks green, independent review recorded). Four Medium follow-ups remain before 3.9B; see docs/review-records/PR-46-final.md** | Critical | 3.7D | system, company |
-| 3.9B | Customers and suppliers (company-local accounts) | Medium | 3.9A | company, system |
-| 3.9C | Party import adapter and reusable mapping templates | Medium | 3.9B | company |
-| 3.10 | Tax engine | Critical | 3.2B | company, system |
-| 3.11 | Pricing and discount engine | High | 3.4, 3.9B | company, system |
-| 3.12 | Attachments and key management | High | 3.2A | company |
-| 3.13 | Commercial document framework | Critical | 3.7C, 3.9B, 3.10, 3.11 | company |
-| 3.14 | Cash and bank accounts, vouchers and transfers | High | 3.13 | company, system |
-| 3.15 | Purchasing | Critical | 3.13, 3.14 | company, system |
-| 3.16 | Sales | Critical | 3.13, 3.14, 3.11 | company, system |
-| 3.17 | Receivables and payables | Critical | 3.15, 3.16 | company |
-| 3.18 | Foreign-exchange differences | Critical | 3.17 | company |
-| 3.19 | Cheques | Critical | 3.14, 3.17 | company, system |
-| 3.20 | Bank reconciliation | High | 3.14, 3.17, 3.19, 3.9C | company |
-| 3.21 | Recurring documents and scheduler | High | 3.15, 3.16, 3.17 | company |
-| 3.22 | Inter-branch settlements | High | 3.17 | company |
-| 3.23 | Operational reports | Medium | 3.17, 3.14, 3.8E | none |
-| 3.24 | Multi-company aggregation reports | High | 3.18, 3.23 | none |
-| 3.25 | Visual report designer | High | 3.23 | company |
-| 3.26 | Document and print designer | Medium | 3.15, 3.16, 3.12 | company |
-| 3.27 | Opening balances and legacy migration | Critical | 3.17, 3.8B, 3.9C | company |
-| 4.0 | Verification infrastructure — **MERGED (PR #32, merge commit 7e05052; full-stack E2E, Desktop smoke test are NOT built; a GitHub ruleset ProtectMain was added on 2026-11-16 once the repository became public)** | Medium | 3.7A | none |
-| 4.1 | Identity completion | High | 3.7D | system |
-| 4.2 | Licensing and Trial | Critical | 3.17 | system |
-| 4.3 | Backup and restore | Critical | 3.12, 3.9A | none |
-| 4.4 | Signed manual updates | High | 4.3 | none |
-| 4.5 | Installer and deployment models | High | 4.1, 4.4 | none |
-| 4.6 | Diagnostics, operations and audit retention | Medium | 4.5 | none |
-| 4.7 | Desktop offline drafts | Medium | 3.17 | none |
-| 4.8 | Localization and UX completion | Low | 3.26 | none |
-| 5.1 | Performance and load validation | Medium | 4.8, 3.7A, 3.7B, 3.7C, 3.7D, 3.8A, 3.8B, 3.8C, 3.8D, 3.8E, 3.9A, 3.9B, 3.9C, 3.10, 3.11, 3.12, 3.13, 3.14, 3.15, 3.16, 3.17, 3.18, 3.19, 3.20, 3.21, 3.22, 3.23, 3.24, 3.25, 3.26, 3.27, 4.0, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7 | none |
-| 5.2 | Security review and hardening | High | 4.6, 3.7A, 3.7B, 3.7C, 3.7D, 3.8A, 3.8B, 3.8C, 3.8D, 3.8E, 3.9A, 3.9B, 3.9C, 3.10, 3.11, 3.12, 3.13, 3.14, 3.15, 3.16, 3.17, 3.18, 3.19, 3.20, 3.21, 3.22, 3.23, 3.24, 3.25, 3.26, 3.27, 4.0, 4.1, 4.2, 4.3, 4.4, 4.5, 4.7, 4.8 | none |
-| 5.3 | Final validation and Release 1 acceptance | Critical | 5.1, 5.2, 3.7A, 3.7B, 3.7C, 3.7D, 3.8A, 3.8B, 3.8C, 3.8D, 3.8E, 3.9A, 3.9B, 3.9C, 3.10, 3.11, 3.12, 3.13, 3.14, 3.15, 3.16, 3.17, 3.18, 3.19, 3.20, 3.21, 3.22, 3.23, 3.24, 3.25, 3.26, 3.27, 4.0, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8 | none |
+| 3.7A | Inventory accounting configuration (first slice of 3.7) — **Activated (PR #31, merge commit 1b27ad2; company 0015, system 0017)** | High | 3.6 | company 0015, system 0017 |
+| 3.7B | Atomic inventory posting (core) — **Activated (PR #33, merge commit 5e4d627)** | Critical | 3.7A | company (posting links, state, receipt cost input), system (post permission) |
+| 3.7C | Reversal, cancellation and period-close protection — **Activated (PR #35, merge commit 484b4be)** | Critical | 3.7B | company (if state transitions need columns) |
+| 3.7D | Posting UI and capabilities — **Activated (PR #37, merge commit ab60b55)** | Medium | 3.7C | none |
+| 3.8A | Stock balances and item ledger — **Activated (PR #40, merge commit 9c43fc9)** | High | 3.7D, 4.0 | none or read models only |
+| 3.8B | Stocktaking, adjustments and the negative-stock exception — **Activated: 3.8B-1 stocktaking (PR #42, 84dbb4e), 3.8B-2 adjustments (PR #43, 981e991), 3.8B-3 negative-stock exception (PR #45, 4b79030)** | Critical | 3.8A | company, system |
+| 3.8C | Lots, serial numbers, expiry and reservations — **Not started (design proposal PR #197 only; CQ-1..17 decided D-256; reservations in scope, D-257)** | High | 3.8A | company |
+| 3.8D | Back-dated movements, impact preview, recalculation, method change and revaluation — **In progress (PR #48 company 0036, executor E1/E1b PRs #219/#221, T2 A1-A3 PRs #233/#236/#238; replay, revaluation and conversion closed by code gates; E2a-E5 open)** | Critical | 3.7C, 3.8A | company |
+| 3.8E | Inventory reports and cost-of-sales statement — **In progress (PRs #356, #368, #384: movement report RR-1; valuation and cost-of-sales statement open)** | Medium | 3.8A, 3.8D | none |
+| 3.9A | Party registry (shared identity and company-local record) — **Activated (PR #46, merge commit bd56a25; exact head 6f57651, all ten required checks green, independent review recorded; follow-ups PR #53)** | Critical | 3.7D | system, company |
+| 3.9B | Customers and suppliers (company-local accounts) — **Activated (PR #56; company 0023, system 0025)** | Medium | 3.9A | company, system |
+| 3.9C | Party import adapter and reusable mapping templates — **Activated (PRs #63, #64; company 0025)** | Medium | 3.9B | company |
+| 3.10 | Tax engine — **Activated (PR #54; company 0022, system 0024; document tax wiring is 3.13 S4d-7)** | Critical | 3.2B | company, system |
+| 3.11 | Pricing and discount engine — **Activated (PRs #58, #65, #68, #69, #75 and follow-ups; company 0026, 0027; margin control moved to 3.13 S5b, D-207)** | High | 3.4, 3.9B | company, system |
+| 3.12 | Attachments and key management — **In progress (PRs #57, #66 and Phase R #131, #139; purge disabled; quota and malware slice D-223 open)** | High | 3.2A | company |
+| 3.13 | Commercial document framework — **In progress (55 code PRs; 40 sub-slices merged but not activated, 1 activated (PR #200 duplicate-policy rule, also for journal policies), S4d-6d open as PR #471, 11 not started, S4d3-5k blocked on OQ-A; production registers only purchase_order with no effect)** | Critical | 3.7C, 3.9B, 3.10, 3.11 | company |
+| 3.14 | Cash and bank accounts, vouchers and transfers — **In progress (accounts PR #206 and presets PR #229 activated; draft vouchers PR #247, transfers PR #250 and screens PR #252 verified but not activated, codes in no preset; posting closed by D-214)** | High | 3.13 | company, system |
+| 3.15 | Purchasing — **In progress (PRs #301 company 0046, #314: verified but not activated, purchasing codes in no preset; S3-S12 not started)** | Critical | 3.13, 3.14 | company, system |
+| 3.16 | Sales — **Not started** | Critical | 3.13, 3.14, 3.11 | company, system |
+| 3.17 | Receivables and payables — **Not started** | Critical | 3.15, 3.16 | company |
+| 3.18 | Foreign-exchange differences — **Not started** | Critical | 3.17 | company |
+| 3.19 | Cheques — **Not started** | Critical | 3.14, 3.17 | company, system |
+| 3.20 | Bank reconciliation — **Not started** | High | 3.14, 3.17, 3.19, 3.9C | company |
+| 3.21 | Recurring documents and scheduler — **Not started** | High | 3.15, 3.16, 3.17 | company |
+| 3.22 | Inter-branch settlements — **Not started** | High | 3.17 | company |
+| 3.23 | Operational reports — **Not started** | Medium | 3.17, 3.14, 3.8E | none |
+| 3.24 | Multi-company aggregation reports — **Not started** | High | 3.18, 3.23 | none |
+| 3.25 | Visual report designer — **Not started** | High | 3.23 | company |
+| 3.26 | Document and print designer — **Not started** | Medium | 3.15, 3.16, 3.12 | company |
+| 3.27 | Opening balances and legacy migration — **Blocked (owner items R5-OD3..OD5; no code; design pilot PR #477 open)** | Critical | 3.17, 3.8B, 3.9C | company |
+| 4.0 | Verification infrastructure — **In progress (PR #32; E2E harness PRs #259, #262 not a required check; ruleset ProtectMain since 2026-11-16; V-7 scenarios open)** | Medium | 3.7A | none |
+| 4.1 | Identity completion — **In progress (S0-S3b merged: PRs #72, #133, #157, #166, #172, #181, #185, identity integrity #227-#239; S4-S8 not started)** | High | 3.7D | system |
+| 4.2 | Licensing and Trial — **Not started** | Critical | 3.17 | system |
+| 4.3 | Backup and restore — **In progress (slices 1-6 and 8a-8d1 merged; slice 7 cutover not built; owner items 4.3-ACT and CUTOVER-ACT open)** | Critical | 3.12, 3.9A | none |
+| 4.4 | Signed manual updates — **Not started (plan only, PR #152)** | High | 4.3 | none |
+| 4.5 | Installer and deployment models — **In progress (early-preview items E1 PR #272 and E3 PR #372, unsigned internal package; E2, E4-E11 not started)** | High | 4.1, 4.4 | none |
+| 4.6 | Diagnostics, operations and audit retention — **Not started** | Medium | 4.5 | none |
+| 4.7 | Desktop offline drafts — **Not started** | Medium | 3.17 | none |
+| 4.8 | Localization and UX completion — **In progress (UI specification v1.0 slices, Revision 4 R4-1..R4-7d, Revision 5 R5-1a..2b and B1-B2, workspace W1-W4 merged)** | Low | 3.26 | none |
+| 5.1 | Performance and load validation — **Not started (load-test harness stage 1, PR #154, results not verified)** | Medium | 4.8, 3.7A, 3.7B, 3.7C, 3.7D, 3.8A, 3.8B, 3.8C, 3.8D, 3.8E, 3.9A, 3.9B, 3.9C, 3.10, 3.11, 3.12, 3.13, 3.14, 3.15, 3.16, 3.17, 3.18, 3.19, 3.20, 3.21, 3.22, 3.23, 3.24, 3.25, 3.26, 3.27, 4.0, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7 | none |
+| 5.2 | Security review and hardening — **Not started** | High | 4.6, 3.7A, 3.7B, 3.7C, 3.7D, 3.8A, 3.8B, 3.8C, 3.8D, 3.8E, 3.9A, 3.9B, 3.9C, 3.10, 3.11, 3.12, 3.13, 3.14, 3.15, 3.16, 3.17, 3.18, 3.19, 3.20, 3.21, 3.22, 3.23, 3.24, 3.25, 3.26, 3.27, 4.0, 4.1, 4.2, 4.3, 4.4, 4.5, 4.7, 4.8 | none |
+| 5.3 | Final validation and Release 1 acceptance — **Not started** | Critical | 5.1, 5.2, 3.7A, 3.7B, 3.7C, 3.7D, 3.8A, 3.8B, 3.8C, 3.8D, 3.8E, 3.9A, 3.9B, 3.9C, 3.10, 3.11, 3.12, 3.13, 3.14, 3.15, 3.16, 3.17, 3.18, 3.19, 3.20, 3.21, 3.22, 3.23, 3.24, 3.25, 3.26, 3.27, 4.0, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8 | none |
 
 ## Definition of Done (applies to every phase)
 1. Scope exactly as listed; nothing outside the approved SRS; OPEN decisions (OD-n) that block it decided or explicitly deferred before the slice that needs them.

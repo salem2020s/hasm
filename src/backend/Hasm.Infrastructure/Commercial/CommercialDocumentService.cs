@@ -26,6 +26,7 @@ using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument
 using CDS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentSnapshot;
 using Role = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentRole;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
+using RR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RevenueRecognitionRecord;
 
 namespace Hasm.Infrastructure.Commercial;
 
@@ -673,8 +674,15 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
 
     private static async Task<bool> HasAccountingJournalAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct)
     {
-        await using var q = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {JE.Table} WHERE {JE.SourceKey} = @k AND {JE.Status} <> 6)", work.Connection, work.Transaction);
+        // S4d-6d (design 6d, addendum 5.6): a journal under the REVENUE or the RECONCILIATION key (any state but Cancelled; equality lookups, no LIKE), or a LIVE record header of migration 0053 of EITHER outcome (an outcome 2 header has no journal and is live for good), is an accounting effect.
+        // This is the stable service refusal; the database cancellation guard of 0053 enforces the same facts (and the COGS key) for every other writer.
+        // the same old-schema tolerance as the physical reader: a database below migration 0053 has no record table, so no document has a record
+        var records = await PhysicalEventReader.ColumnExistsAsync(work.Connection, work.Transaction, RR.Table, RR.DocumentId, ct);
+        await using var q = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {JE.Table} WHERE {JE.SourceKey} IN (@k, @r) AND {JE.Status} <> 6)" + (records ?
+            $" OR EXISTS (SELECT 1 FROM {RR.Table} h LEFT JOIN {JE.Table} j ON j.{JE.Id} = h.{RR.JournalEntryId} WHERE h.{RR.DocumentId} = @d AND (h.{RR.Outcome} = 2 OR j.{JE.Status} <> 6))" : ""), work.Connection, work.Transaction);
         q.Parameters.AddWithValue("k", CommercialAccountingEventKey.Of(documentId, CommercialAccountingEventKey.Revenue));
+        q.Parameters.AddWithValue("r", CommercialAccountingEventKey.Of(documentId, CommercialAccountingEventKey.Reconciliation));
+        if (records) q.Parameters.AddWithValue("d", documentId);
         return (bool)(await q.ExecuteScalarAsync(ct))!;
     }
 }
