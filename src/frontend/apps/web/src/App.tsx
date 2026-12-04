@@ -19,6 +19,7 @@ import { WarehousesPage } from "./pages/Warehouses";
 import { CashAccountsPage } from "./pages/CashAccounts";
 import { CashTransfersPage } from "./pages/CashTransfers";
 import { CashVouchersPage } from "./pages/CashVouchers";
+import { CashMovementPage } from "./pages/CashMovementReport";
 import { ImportsPage } from "./pages/Imports";
 import { FinancialStatementsPage } from "./pages/FinancialStatements";
 import { StatementMappingPage } from "./pages/StatementMapping";
@@ -119,6 +120,8 @@ const ROUTES: RouteDef[] = [
   { path: "/accounting/journal", anyScope: "company.journal.view", element: <JournalPage /> },
   { path: "/accounting/reports", anyScope: "company.ledgerreports.view", element: <LedgerReportsPage /> },
   { path: "/accounting/cash-vouchers", anyScope: "company.cashvouchers.view", element: <CashVouchersPage /> },
+  // Phase 3.14 S5 (RR-4): the page also needs the ledger-report permission (it says so itself); the server authorizes both on every call.
+  { path: "/accounting/cash-movement", anyScope: "company.cashaccounts.view", element: <CashMovementPage /> },
   { path: "/accounting/cash-transfers", anyScope: "company.cashtransfers.view", element: <CashTransfersPage /> },
   { path: "/accounting/report-center", anyScope: "company.ledgerreports.view", element: <ReportCenterPage /> },
   { path: "/inventory/accounting", permission: "company.inventoryaccounting.view", element: <InventoryAccountingPage /> },
@@ -201,6 +204,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
       { id: "/accounting/journal", label: t("nav.journal"), permission: "company.journal.view" },
       { id: "/accounting/reports", label: t("nav.gl_reports"), permission: "company.ledgerreports.view" },
       { id: "/accounting/cash-vouchers", label: t("nav.cash_vouchers"), permission: "company.cashvouchers.view" },
+      { id: "/accounting/cash-movement", label: t("nav.cash_movement"), permission: "company.cashaccounts.view" },
       { id: "/accounting/cash-transfers", label: t("nav.cash_transfers"), permission: "company.cashtransfers.view" },
       { id: "/accounting/report-center", label: t("nav.report_center"), permission: "company.ledgerreports.view", anyScope: true },
       { id: "/accounting/statements", label: t("nav.statements"), permission: "company.financialstatements.view", anyScope: true },

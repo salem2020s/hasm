@@ -203,4 +203,25 @@ public class CashMovementReportTests : LedgerReportTestBase
         Assert.DoesNotContain(FullNumber, text.Replace(" ", ""));
         Assert.DoesNotContain(FullNumber[^6..], text.Replace(" ", ""));
     }
+
+    [PostgresFact]
+    public async Task The_report_definition_is_listed_only_for_a_caller_who_may_view_both_the_cash_accounts_and_the_ledger_reports()
+    {
+        await Prepare_();
+        var both = await Who(View); var exporter = await Who(Export);
+        var cashOnly = await Who([PermissionCatalog.Codes.CashAccountsView]); var ledgerOnly = await Who([PermissionCatalog.Codes.LedgerReportsView]);
+        async Task<IReadOnlyList<(ReportDefinition Definition, bool CanExport)>> Defs(Hasm.Infrastructure.Identity.UserRecord u) => await RMg.DefinitionsAsync(u.Id, Company.Id);
+        var viewOnly = await Defs(both);
+        Assert.Contains(viewOnly, d => d.Definition.Id == "cash-movement" && !d.CanExport);
+        Assert.Contains(await Defs(exporter), d => d.Definition.Id == "cash-movement" && d.CanExport);
+        Assert.DoesNotContain(await Defs(cashOnly), d => d.Definition.Id == "cash-movement");
+        Assert.DoesNotContain(await Defs(ledgerOnly), d => d.Definition.Id == "cash-movement");
+        Assert.Contains(await Defs(ledgerOnly), d => d.Definition.Id == "general-ledger");            // the other reports are unaffected
+        Assert.DoesNotContain(await RMg.DefinitionsAsync(Admin.Id, Company.Id), d => d.Definition.Id == "cash-movement");   // the administrator preset holds no cash code
+        var def = ReportDefinitions.Find("cash-movement")!;
+        Assert.Contains(def.Parameters, p => p.Name == "cashAccountId" && p.Required);
+        Assert.DoesNotContain(def.Parameters, p => p.Name == "comparison");
+        Assert.Equal(["csv", "xlsx", "pdf"], def.Formats);
+        Assert.Equal(ReportDefinitions.GeneralLedgerColumns, def.Columns);
+    }
 }
