@@ -112,6 +112,7 @@ export const baseAr: Record<string, string> = {
   "form.saved": "تم الحفظ.",
   "form.save": "حفظ",
   "form.select": "— اختر —",
+  "form.help_for": "مساعدة: {label}", "form.header_collapse": "طيّ بيانات السجل", "form.header_expand": "عرض بيانات السجل",
   "form.confirm": "تأكيد",
 
   "profile.title": "ملف الشركة",
@@ -772,6 +773,7 @@ export const baseEn: Record<string, string> = {
   "form.saved": "Saved.",
   "form.save": "Save",
   "form.select": "— Select —",
+  "form.help_for": "Help: {label}", "form.header_collapse": "Collapse record details", "form.header_expand": "Show record details",
   "form.confirm": "Confirm",
 
   "profile.title": "Company profile",

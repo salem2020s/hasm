@@ -1,10 +1,11 @@
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
 import { ColumnChooser, DataTable, fieldSizeAttrs, ListToolbar, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
-import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
+import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RecordHead, RecordNote, RowAction, requireTotal, useLoadRetry } from "../components";
+import { useStickyActionBar } from "../useStickyActionBar";
 import { parsePositiveDecimal } from "../numberInput";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { formatCommercialMoneyText, formatRateText, resolveCommercialScales, type CommercialScales, type DecimalInput, type DisplayFormat } from "../format";
@@ -300,24 +301,8 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
   }
   const rules = cdRules(t);
   const formRef = useRef<HTMLFormElement>(null);
-  // The action row is sticky above the workspace footer (the journal's shared pattern, app.css .jrn-actions): Save/Cancel stay reachable on every tab. Its height joins the scroll padding while shown.
-  const barRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = barRef.current;
-    if (loading || !el) return;
-    const root = document.documentElement;
-    const apply = () => root.style.setProperty("--sticky-bar-height", `${Math.ceil(el.getBoundingClientRect().height)}px`);
-    apply();
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(apply) : null;
-    ro?.observe(el);
-    return () => { ro?.disconnect(); root.style.removeProperty("--sticky-bar-height"); };
-  }, [loading]);
-  // Keyboard focus is kept out from under the sticky action row: the browser's own focus scroll ignores the bar when the field is already inside the viewport (docked calculator at 1366x768), so scroll it into the padded scrollport (scroll-padding includes the bar height).
-  const keepFocusAboveBar = (e: FocusEvent<HTMLFormElement>) => {
-    const target = e.target as HTMLElement;
-    if (barRef.current?.contains(target) || typeof target.scrollIntoView !== "function") return;
-    target.scrollIntoView({ block: "nearest" });
-  };
+  // The action row is sticky above the workspace footer (shared `useStickyActionBar`): Save/Cancel stay reachable on every tab.
+  const { barRef, keepFocusAboveBar } = useStickyActionBar(!loading);
   const [summaryFocus, setSummaryFocus] = useState(0);
   const fixErrors = () => { setError(t("form.fix_errors")); setSummaryFocus((n) => n + 1); };
   const toInput = (): CommercialDocumentInput => ({
@@ -419,8 +404,12 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
       ),
     } as TabItem] : []),
   ];
+  // The mode is an irreversible choice until the first approval: its consequence hint stays VISIBLE while it can still be chosen (D-400) and becomes on-demand help once the number locks it.
+  const modeLocked = !!doc && doc.officialNumber !== null;
+  const branchName = form.branchId ? branchLabel(branches.find((b) => b.id === form.branchId), form.branchId, locale) : "";
+  const headerSummary = [form.docType, branchName, form.party?.name, form.currency, form.date, t(`commdoc.mode.${form.mode}`)].filter((x) => !!x).join(" · ");
   const header = (
-    <section className="record-head" aria-label={t("commdoc.header_label")} data-testid="doc-header">
+    <RecordHead label={t("commdoc.header_label")} summary={headerSummary} forceOpen={Object.keys(errors).length > 0} testId="doc-header">
       <div className="field-row">
         <Field id="cd-doctype" size="M" label={t("commdoc.type")} error={errors.docType} required>
           {(aria) => isNew
@@ -431,29 +420,30 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
           {(aria) => <select {...aria} value={form.branchId} disabled={!canEdit || !isNew} onChange={(e) => set("branchId", e.target.value)}><option value="">{t("form.select")}</option>{activeBranches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b, b.id, locale)}</option>)}</select>}
         </Field>
         <PartyPicker value={form.party} error={errors.partyId} disabled={!canEdit} onPick={(p) => { set("party", p); setPartyNames((m) => new Map(m).set(p.id, p.name)); }} />
-        <Field id="cd-currency" size="S" label={t("commdoc.currency")} error={errors.currency} required hint={t("commdoc.currency_hint")}>
+        <Field id="cd-currency" size="S" label={t("commdoc.currency")} error={errors.currency} required help={t("commdoc.currency_hint")}>
           {(aria) => <input {...aria} value={form.currency} readOnly={!canEdit} maxLength={3} dir="ltr" autoComplete="off" onChange={(e) => set("currency", e.target.value.toUpperCase())} />}
         </Field>
         <Field id="cd-date" size="S" label={t("commdoc.date")} error={errors.documentDate} required>{(aria) => <input {...aria} type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => set("date", e.target.value)} />}</Field>
-        <Field id="cd-mode" size="M" label={t("commdoc.mode")} error={errors.mode} hint={t("commdoc.mode_hint")}>
-          {(aria) => <select {...aria} value={form.mode} disabled={!canEdit || (!!doc && doc.officialNumber !== null)} onChange={(e) => set("mode", Number(e.target.value) as 1 | 2)}><option value={1}>{t("commdoc.mode.1")}</option><option value={2}>{t("commdoc.mode.2")}</option></select>}
+        <Field id="cd-mode" size="M" label={t("commdoc.mode")} error={errors.mode} {...(modeLocked ? { help: t("commdoc.mode_hint") } : { hint: t("commdoc.mode_hint") })}>
+          {(aria) => <select {...aria} value={form.mode} disabled={!canEdit || modeLocked} onChange={(e) => set("mode", Number(e.target.value) as 1 | 2)}><option value={1}>{t("commdoc.mode.1")}</option><option value={2}>{t("commdoc.mode.2")}</option></select>}
         </Field>
         {doc && (
           <Field id="cd-number" size="S" label={t("commdoc.number")} hint={doc.officialNumber === null ? t("commdoc.not_numbered_yet") : undefined}>{(aria) => <input {...aria} readOnly dir="ltr" value={doc.officialNumber ?? t("commdoc.unnumbered")} />}</Field>
         )}
       </div>
-      {sealed && doc && (
-        <dl className="details" data-testid="seal-meta">
-          <div><dt>{t("commdoc.exchange_rate")}</dt><dd><bdi dir="ltr">{doc.exchangeRate === null ? "—" : formatRateText(doc.exchangeRate, format)}</bdi></dd></div>
-          {doc.approvedAtUtc && <div><dt>{t("commdoc.approved_at")}</dt><dd><bdi dir="ltr">{doc.approvedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></div>}
-          {doc.sealedAtUtc && <div><dt>{t("commdoc.sealed_at")}</dt><dd><bdi dir="ltr">{doc.sealedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></div>}
-        </dl>
-      )}
-      <details className="record-note" data-testid="note-disclosure" open={noteOpen} onToggle={(e) => setNoteOpen(e.currentTarget.open)}>
-        <summary>{t("commdoc.note")}</summary>
-        <Field id="cd-note" size="Fluid" label={t("commdoc.note")} error={errors.note}>{(aria) => <textarea {...aria} value={form.note} readOnly={!canEdit} rows={2} maxLength={500} onChange={(e) => set("note", e.target.value)} />}</Field>
-      </details>
-    </section>
+      <div className="record-foot">
+        {sealed && doc && (
+          <dl className="details" data-testid="seal-meta">
+            <div><dt>{t("commdoc.exchange_rate")}</dt><dd><bdi dir="ltr">{doc.exchangeRate === null ? "—" : formatRateText(doc.exchangeRate, format)}</bdi></dd></div>
+            {doc.approvedAtUtc && <div><dt>{t("commdoc.approved_at")}</dt><dd><bdi dir="ltr">{doc.approvedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></div>}
+            {doc.sealedAtUtc && <div><dt>{t("commdoc.sealed_at")}</dt><dd><bdi dir="ltr">{doc.sealedAtUtc.slice(0, 19).replace("T", " ")}</bdi></dd></div>}
+          </dl>
+        )}
+        <RecordNote label={t("commdoc.note")} open={noteOpen} onOpenChange={setNoteOpen}>
+          <Field id="cd-note" size="Fluid" label={t("commdoc.note")} labelHidden error={errors.note}>{(aria) => <textarea {...aria} value={form.note} readOnly={!canEdit} rows={2} maxLength={500} onChange={(e) => set("note", e.target.value)} />}</Field>
+        </RecordNote>
+      </div>
+    </RecordHead>
   );
   const activeTab = tabs.some((x) => x.id === tab) ? tab : "lines";
 
@@ -528,18 +518,29 @@ function PartyPicker({ value, error, disabled, onPick }: { value: PartyRef | nul
     }, 250);
     return () => clearTimeout(h);
   }, [term, auth.api]);
+  // The search box is on demand (R4-7b, D-400): a chosen party shows as one line with a Change button; the box is shown while no party is chosen, while the user is changing it, and while the field has an error.
+  const [changing, setChanging] = useState(false);
+  const changeRef = useRef<HTMLButtonElement>(null);
+  const focusAfter = useRef<"search" | "change" | null>(null);
+  const showSearch = !disabled && (!value || changing || !!error);
+  useEffect(() => {
+    if (focusAfter.current === "search") document.getElementById("cd-party")?.focus();
+    else if (focusAfter.current === "change") changeRef.current?.focus();
+    focusAfter.current = null;
+  }, [showSearch]);
   return (
     <div className="field" {...fieldSizeAttrs("L")}>
-      {disabled && <p className="hint" id="cd-party-caption">{t("commdoc.party")}</p>}
-      {value && <div data-testid="party-chosen" aria-labelledby={disabled ? "cd-party-caption" : undefined} role={disabled ? "group" : undefined}><bdi dir="ltr">{value.code}</bdi> — <bdi>{value.name}</bdi></div>}
-      {!disabled && (
+      {(disabled || value) && <p className="hint" id="cd-party-caption">{t("commdoc.party")}</p>}
+      {value && <div data-testid="party-chosen" aria-labelledby={disabled || !showSearch ? "cd-party-caption" : undefined} role={disabled || !showSearch ? "group" : undefined}><bdi dir="ltr">{value.code}</bdi> — <bdi>{value.name}</bdi>
+        {!disabled && !showSearch && <> <button type="button" className="record-link-btn" ref={changeRef} data-testid="party-change" onClick={() => { focusAfter.current = "search"; setChanging(true); }}>{t("commdoc.change_party")}</button></>}</div>}
+      {showSearch && (
         <Field id="cd-party" label={t("commdoc.select_party")} error={error} required>
-          {(aria) => <input {...aria} type="search" value={term} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}
+          {(aria) => <input {...aria} type="search" value={term} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && changing && !error) { e.preventDefault(); setTerm(""); setResults([]); focusAfter.current = "change"; setChanging(false); } }} />}
         </Field>
       )}
       {denied && <p className="hint" data-testid="party-denied">{t("commdoc.party_lookup_denied")}</p>}
-      {!disabled && results.length > 0 && (
-        <select aria-label={t("commdoc.pick_party")} value="" onChange={(e) => { const r = results.find((x) => x.partyId === e.target.value); if (r) { onPick({ id: r.partyId, code: r.partyCode, name: r.partyName }); setTerm(""); setResults([]); } }}>
+      {showSearch && results.length > 0 && (
+        <select aria-label={t("commdoc.pick_party")} value="" onChange={(e) => { const r = results.find((x) => x.partyId === e.target.value); if (r) { onPick({ id: r.partyId, code: r.partyCode, name: r.partyName }); setTerm(""); setResults([]); focusAfter.current = "change"; setChanging(false); } }}>
           <option value="">{t("form.select")}</option>
           {results.map((r) => <option key={r.id} value={r.partyId}>{r.partyCode} — {r.partyName}</option>)}
         </select>
