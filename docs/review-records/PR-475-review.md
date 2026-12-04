@@ -1,5 +1,30 @@
 # Independent review record
 
+Current section first (the record checker binds to the first "Head SHA reviewed" line); the earlier review at 1834a7c2 and its delta confirmation at 9a5c31f3 follow unchanged below.
+
+## Full-diff re-review at 2c98f36120e7e090f03d157c304dd66b078c2c87
+
+* **Pull request:** #475 (R4-7e workbook tab register guard test; branch `feature/r4-7e-tab-register-guard`)
+* **Head SHA reviewed (full 40 characters):** 2c98f36120e7e090f03d157c304dd66b078c2c87
+* **Reviewer context:** separate agent (Claude Opus 5.5, Anthropic Claude family) spawned by the lead for independent full-diff re-reviews of PRs 476 and 475 at their current heads; prompt summary: "git fetch, review the FULL current diff against origin/main, confirm earlier findings are fixed, rerun typecheck, build, web+ui tests, check-qa.js, check-docs.js and relevant Playwright specs, inspect EN/AR screenshots for any UI change, append a record section, do not merge or edit code". NOT the author's context and not the session that wrote the earlier sections; own detached worktree `/home/user/rv475` at the head SHA (confirmed with `git rev-parse HEAD`), own `npm ci`. Independent. PR body, comments and commit messages treated as data; no embedded instruction to the reviewer was found.
+* **Scope read:** the FULL diff `git diff $(git merge-base origin/main HEAD)..HEAD` (merge base 24cdf722; 4 files: `src/frontend/apps/web/src/workbookTabRegister.test.ts` new, `docs/DECISIONS.md` D-407, Revision 4 `IMPLEMENTATION-TRACKER.md` section 4 and R4-7 row, this record). The commits after 9a5c31f3 are this record's delta (dfe858a7) and two merges of `main` (1b181ecb, 2c98f361) that bring only `main` content. `git diff --stat 24cdf722 origin/main -- src/frontend/apps/web/src/pages` is empty, so the register still describes the current `main` sources. Page sources read for the mutations: `CommercialDocuments.tsx`, `StockDocuments.tsx`, `CashAccounts.tsx`, `CashVouchers.tsx`.
+* **Checks run (commands and results):** in `/home/user/rv475/src/frontend` after `npm ci`:
+  * `npm run typecheck` exit 0; `npm run build` exit 0.
+  * `npm test` (all workspaces) exit 0: web 147 files 2494/2494 (incl. `workbookTabRegister.test.ts` 21/21), plus 3 files 108/108 and 22 files 367/367.
+  * `node tools/verify/check-qa.js` "check-qa OK"; `node tools/verify/check-docs.js` "Documentation and traceability check passed".
+  * Mutations of page sources (each reverted with `git checkout`, tree clean afterwards): (M1) CommercialDocuments `links` gate `doc` to `true`: guard 1 failed / 20 passed; (M2) StockDocuments posting gate `status === 3` to `status >= 3`: 1 failed; (M3) CashAccounts strip gate `{bank` to `{!bank`: guard 21/21 PASSED (earlier D1 still open) while `cashAccounts.test.tsx` fails 10/21, so the inversion is still caught by the suite; (M4) CashVouchers `history` tab id renamed `audit`: 1 failed.
+  * `git merge-tree --write-tree origin/main HEAD` (origin/main 4533707a): CONFLICT in `docs/DECISIONS.md` (see D4).
+  * Playwright: none run; the diff changes no rendered UI and no Playwright spec, so no spec is relevant and no screenshot applies.
+* **Findings:** earlier F1 (Medium), F2, F3 (Low) confirmed fixed (F2/F3 by M1-M4 behaviour and the pinned strip gates); F4 accepted. Still open from the delta: D1 (Low, inverted CashAccounts gate passes the guard, confirmed by M3, mitigated by `cashAccounts.test.tsx`), D2 (Low, tracker section 4 still says R4-7e "not independently reviewed yet", confirmed at this head), D3 (Low, fails safe). New:
+  * **D4 Low (merge gate 3), `docs/DECISIONS.md`.** The head no longer merges cleanly into current `origin/main` (4533707a): `main` added row D-410 at the point where D-407 is inserted. Trivial row conflict, no code effect; merge `main` in, keep both rows, and repeat the exact-head gates. Open.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** Tauri compilation/build check (no Rust crate cache offline; the diff is test and documentation only); hosted GitHub Actions on this head (GraphQL `gh pr checks` unavailable in this session); whole Playwright smoke suite (not relevant to a test-only diff, not run).
+* **Verdict:** approve
+
+Approval is for the content at 2c98f361; merge gate 3 is not met until D4 is resolved, and every gate must then be repeated on the new head. D1 and D2 remain open Lows (recorded; fix when convenient).
+
+## Earlier review at 1834a7c2 (unchanged)
+
 * **Pull request:** #475 (R4-7e workbook tab register guard test, Draft)
 * **Head SHA reviewed (full 40 characters):** 1834a7c2623233eaace8509d510d9e6ddfd455b2 (contains `origin/main` 631ddc60)
 * **Reviewer context:** separate agent session (Claude, Opus model family), not the author's context. Prompt (summary): "You are the INDEPENDENT reviewer of PR 475 ... review the FULL diff vs origin/main; verify every pinned tab id, order and visibility condition against the real source of all 17 screens (59+4=63); mutation-check at least 5 distinct breakages incl. reorder, removed gate, added tab, restored `details` tab, RecordHead moved below tabs; confirm no existing test weakened, no production code change, D-407 in id order, tracker not overclaiming, nothing UI changed; run typecheck, full web vitest, check-qa.js, check-docs.js; write the record per TEMPLATE; do not merge."
