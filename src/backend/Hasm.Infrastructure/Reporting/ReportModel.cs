@@ -105,7 +105,9 @@ public sealed record ReportParameter(string Name, string Kind, bool Required, st
 /// </summary>
 public sealed record ReportDefinition(
     string Id, string TitleAr, string TitleEn, string ViewPermission, string ExportPermission, IReadOnlyList<ReportParameter> Parameters, IReadOnlyList<ReportColumn> Columns,
-    IReadOnlyList<string> Formats, bool SupportsComparison, bool SupportsGrouping);
+    IReadOnlyList<string> Formats, bool SupportsComparison, bool SupportsGrouping,
+    /// <summary>A second permission the caller must also hold (anywhere) for the report to be listed: the cash movement report needs the cash-account view as well as the ledger-report view. Discovery only; the endpoint authorizes both again on every call.</summary>
+    string? AlsoRequiresView = null);
 
 /// <summary>The registry of report definitions. Statements are added by the statements slice.</summary>
 public static class ReportDefinitions
@@ -115,6 +117,8 @@ public static class ReportDefinitions
     public const string ProfitAndLoss = "profit-and-loss";
     public const string BalanceSheet = "balance-sheet";
     public const string TradingAccount = "trading-account";
+    /// <summary>Phase 3.14 S5 (RR-4): the movement of one cash or bank account, read from the ledger (<see cref="Hasm.Infrastructure.Cash.CashMovementDocuments"/>).</summary>
+    public const string CashMovement = "cash-movement";
 
     private static readonly string[] Formats = ["csv", "xlsx", "pdf"];
 
@@ -152,6 +156,9 @@ public static class ReportDefinitions
         new(TradingAccount, "حساب المتاجرة وتكلفة المبيعات", "Trading account / cost of sales", "company.financialstatements.view", "company.financialstatements.export", StatementParameters, StatementDocuments.Columns, Formats, true, false),
         new(GeneralLedger, "كشف حساب", "Account statement", "company.ledgerreports.view", "company.ledgerreports.export",
             [new("accountId", "account", true, "الحساب", "Account"), .. PeriodParameters.Where(p => p.Name != "comparison"), new("excludeClosing", "bool", false, "استبعاد قيود الإقفال", "Exclude closing entries")], GeneralLedgerColumns, Formats, false, false),
+        new(CashMovement, "حركة حساب نقدي", "Cash account movement", "company.ledgerreports.view", "company.ledgerreports.export",
+            [new("cashAccountId", "cash_account", true, "الحساب النقدي", "Cash account"), .. PeriodParameters.Where(p => p.Name != "comparison"), new("excludeClosing", "bool", false, "استبعاد قيود الإقفال", "Exclude closing entries")], GeneralLedgerColumns, Formats, false, false,
+            AlsoRequiresView: "company.cashaccounts.view"),
     ];
 
     public static ReportDefinition? Find(string? id) => All.FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase));
