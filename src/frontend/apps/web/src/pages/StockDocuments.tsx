@@ -10,8 +10,9 @@ import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { isolatedRange } from "../reportComponents";
-import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
+import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RecordHead, RecordNote, RowAction, requireTotal, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
+import { useStickyActionBar } from "../useStickyActionBar";
 import { blankToNull, invName, stockCost, stockQty } from "./inventoryCommon";
 import { NegativeExceptionPanel } from "./NegativeExceptionPanel";
 
@@ -152,14 +153,15 @@ const fromDoc = (d: StockDocument, items: Map<string, StockItemRef>): Form => ({
   docType: d.docType, source: d.sourceWarehouseId ?? "", target: d.targetWarehouseId ?? "", date: d.documentDate, reference: d.reference ?? "", notes: d.notes ?? "",
   lines: d.lines.map((l) => ({ key: ++rowKey, item: items.get(l.itemId) ?? { id: l.itemId, code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn, units: [{ id: l.unitId, code: l.unitCode, nameAr: null, nameEn: null, decimals: 10, factor: l.factor, isBase: l.factor === 1 }] }, unitId: l.unitId, quantity: String(l.quantity), notes: l.notes ?? "" })),
 });
-type SdTab = "general" | "lines" | "posting";
+type SdTab = "lines" | "posting";
 /** Field key to tab/control/label for the shared error summary (R4-3); the control ids are the ones of the Field components below. */
 const sdRules = (t: (k: string, p?: Record<string, string | number>) => string) => createErrorRules<SdTab>({
-  tabOrder: ["general", "lines"], fallbackTab: "general", lineTab: "lines",
+  // The document header (type, warehouses, date, reference, notes) sits above the tabs (R4-7b): its controls belong to no tab, so the summary links focus them with no tab change.
+  tabOrder: ["lines"], fallbackTab: null, lineTab: "lines",
   fields: {
-    sourceWarehouseId: { tab: "general", id: "sd-source", label: t("stock.source") }, targetWarehouseId: { tab: "general", id: "sd-target", label: t("stock.target") },
-    documentDate: { tab: "general", id: "sd-date", label: t("stock.date") }, reference: { tab: "general", id: "sd-reference", label: t("stock.reference") },
-    notes: { tab: "general", id: "sd-notes", label: t("stock.notes") }, lines: { tab: "lines", id: null, label: t("stock.tab.lines") },
+    sourceWarehouseId: { tab: null, id: "sd-source", label: t("stock.source") }, targetWarehouseId: { tab: null, id: "sd-target", label: t("stock.target") },
+    documentDate: { tab: null, id: "sd-date", label: t("stock.date") }, reference: { tab: null, id: "sd-reference", label: t("stock.reference") },
+    notes: { tab: null, id: "sd-notes", label: t("stock.notes") }, lines: { tab: "lines", id: null, label: t("stock.tab.lines") },
   },
   lineColumns: {
     itemId: { id: (i) => `sd-item-${i}`, label: t("stock.item") }, unitId: { id: (i) => `sd-unit-${i}`, label: t("stock.unit") }, quantity: { id: (i) => `sd-qty-${i}`, label: t("stock.quantity") },
@@ -189,7 +191,8 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState("general");
+  const [tab, setTab] = useState("lines");
+  const [noteOpen, setNoteOpen] = useState(false);   // the Notes are a disclosure: closed until they hold text or an error
   const [dialog, setDialog] = useState<null | "reject" | "cancel" | "post" | "reverse">(null);
   const [posting, setPosting] = useState<StockPosting | null>(null);
   const [amounts, setAmounts] = useState<Record<number, string>>({});
@@ -207,7 +210,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       let p: StockPosting | null = null;
       if (d.status === 3) { try { p = await auth.api.getStockPosting(d.id); } catch (err) { if (auth.handleError(err)) return; p = null; } }
       setPosting(p);
-      setDoc(d); setForm(f); setBase(snapshot(f)); setErrors({}); setConflict(false); setLoading(false);
+      setDoc(d); setForm(f); setBase(snapshot(f)); setNoteOpen((o) => o || f.notes !== ""); setErrors({}); setConflict(false); setLoading(false);
     } catch (e) { if (!auth.handleError(e)) { setError(errorText(t, e, "stock.error.")); setLoading(false); } }
   }, [auth.api, auth.handleError, editor, t]);
   useEffect(() => { void load(); }, [load]);
@@ -241,6 +244,9 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const [summaryFocus, setSummaryFocus] = useState(0);
   const fixErrors = () => { setError(t("form.fix_errors")); setSummaryFocus((n) => n + 1); };
   const formRef = useRef<HTMLFormElement>(null);
+  const notesError = errors.notes;
+  useEffect(() => { if (notesError) setNoteOpen(true); }, [notesError]);   // an error on the Notes opens its disclosure so the summary link can focus it
+  const { barRef, keepFocusAboveBar } = useStickyActionBar(!loading);   // Save/Cancel stay reachable on every tab (shared with the commercial editor)
   const toInput = (): StockDocumentInput => ({
     docType: form.docType, sourceWarehouseId: form.source || null, targetWarehouseId: form.target || null, documentDate: form.date, reference: blankToNull(form.reference), notes: blankToNull(form.notes),
     lines: form.lines.map((l) => ({ itemId: l.item!.id, unitId: l.unitId, quantity: parsePositiveDecimal(l.quantity), notes: blankToNull(l.notes) })),
@@ -305,28 +311,6 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const invalid = errorTabs(errors, rules);
   const unitOptions = (item: StockItemRef | null) => item?.units ?? [];
   const tabs: TabItem[] = [
-    {
-      id: "general", label: t("stock.tab.general"), invalid: invalid.has("general"),
-      content: (
-        <div className="fields">
-          <Field id="sd-doctype" label={t("stock.type")}>{(aria) => <input {...aria} readOnly value={t(`stock.type.${form.docType}`)} />}</Field>
-          {form.docType !== 1 && (
-            <Field id="sd-source" label={t("stock.source")} error={errors.sourceWarehouseId} required>
-              {(aria) => <select {...aria} value={form.source} disabled={!canEdit} onChange={(e) => set("source", e.target.value)}><option value="">{t("form.select")}</option>{choices(isNew ? caps.create : caps.update).concat(warehouses.filter((w) => w.id === form.source && !caps.update.includes(w.id) && !caps.create.includes(w.id))).map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
-            </Field>
-          )}
-          {form.docType !== 2 && (
-            <Field id="sd-target" label={t("stock.target")} error={errors.targetWarehouseId} required>
-              {(aria) => <select {...aria} value={form.target} disabled={!canEdit} onChange={(e) => set("target", e.target.value)}><option value="">{t("form.select")}</option>{choices(isNew ? caps.create : caps.update).concat(warehouses.filter((w) => w.id === form.target && !caps.update.includes(w.id) && !caps.create.includes(w.id))).map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
-            </Field>
-          )}
-          <Field id="sd-date" label={t("stock.date")} error={errors.documentDate} required hint={t("stock.date_hint")}>{(aria) => <input {...aria} type="date" value={form.date} readOnly={!canEdit} onChange={(e) => set("date", e.target.value)} dir="ltr" />}</Field>
-          <Field id="sd-reference" label={t("stock.reference")} error={errors.reference}>{(aria) => <input {...aria} value={form.reference} readOnly={!canEdit} maxLength={100} onChange={(e) => set("reference", e.target.value)} autoComplete="off" />}</Field>
-          <Field id="sd-notes" label={t("stock.notes")} error={errors.notes}>{(aria) => <textarea {...aria} value={form.notes} readOnly={!canEdit} rows={3} maxLength={1000} onChange={(e) => set("notes", e.target.value)} />}</Field>
-          {doc && (doc.decisionNote || doc.cancelReason) && <Field id="sd-decision" label={doc.cancelReason ? t("stock.cancel_reason") : t("stock.decision_note")}>{(aria) => <input {...aria} readOnly value={doc.cancelReason ?? doc.decisionNote ?? ""} />}</Field>}
-        </div>
-      ),
-    },
     {
       id: "lines", label: t("stock.tab.lines"), invalid: invalid.has("lines"),
       content: (
@@ -453,7 +437,32 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       ),
     } as TabItem] : []),
   ];
-  const activeTab = tabs.some((x) => x.id === tab) ? tab : "general";
+  const activeTab = tabs.some((x) => x.id === tab) ? tab : "lines";
+  const whLabel = (id: string) => (id ? whName(warehouses.find((w) => w.id === id), locale) : "");
+  const headerSummary = [t(`stock.type.${form.docType}`), form.docType !== 1 ? whLabel(form.source) : "", form.docType !== 2 ? whLabel(form.target) : "", form.date, form.reference].filter((x) => !!x).join(" · ");
+  const header = (
+    <RecordHead label={t("stock.header_label")} summary={headerSummary} forceOpen={!postingErrors && Object.keys(errors).length > 0} testId="sd-header">
+      <div className="field-row">
+        <Field id="sd-doctype" size="S" label={t("stock.type")}>{(aria) => <input {...aria} readOnly value={t(`stock.type.${form.docType}`)} />}</Field>
+        {form.docType !== 1 && (
+          <Field id="sd-source" size="M" label={t("stock.source")} error={errors.sourceWarehouseId} required>
+            {(aria) => <select {...aria} value={form.source} disabled={!canEdit} onChange={(e) => set("source", e.target.value)}><option value="">{t("form.select")}</option>{choices(isNew ? caps.create : caps.update).concat(warehouses.filter((w) => w.id === form.source && !caps.update.includes(w.id) && !caps.create.includes(w.id))).map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
+          </Field>
+        )}
+        {form.docType !== 2 && (
+          <Field id="sd-target" size="M" label={t("stock.target")} error={errors.targetWarehouseId} required>
+            {(aria) => <select {...aria} value={form.target} disabled={!canEdit} onChange={(e) => set("target", e.target.value)}><option value="">{t("form.select")}</option>{choices(isNew ? caps.create : caps.update).concat(warehouses.filter((w) => w.id === form.target && !caps.update.includes(w.id) && !caps.create.includes(w.id))).map((w) => <option key={w.id} value={w.id}>{whName(w, locale)}</option>)}</select>}
+          </Field>
+        )}
+        <Field id="sd-date" size="S" label={t("stock.date")} error={errors.documentDate} required help={t("stock.date_hint")}>{(aria) => <input {...aria} type="date" value={form.date} readOnly={!canEdit} onChange={(e) => set("date", e.target.value)} dir="ltr" />}</Field>
+        <Field id="sd-reference" size="S" label={t("stock.reference")} error={errors.reference}>{(aria) => <input {...aria} value={form.reference} readOnly={!canEdit} maxLength={100} onChange={(e) => set("reference", e.target.value)} autoComplete="off" />}</Field>
+        {doc && (doc.decisionNote || doc.cancelReason) && <Field id="sd-decision" size="L" label={doc.cancelReason ? t("stock.cancel_reason") : t("stock.decision_note")}>{(aria) => <input {...aria} readOnly value={doc.cancelReason ?? doc.decisionNote ?? ""} />}</Field>}
+      </div>
+      <RecordNote label={t("stock.notes")} open={noteOpen} onOpenChange={setNoteOpen}>
+        <Field id="sd-notes" size="Fluid" label={t("stock.notes")} labelHidden error={errors.notes}>{(aria) => <textarea {...aria} value={form.notes} readOnly={!canEdit} rows={2} maxLength={1000} onChange={(e) => set("notes", e.target.value)} />}</Field>
+      </RecordNote>
+    </RecordHead>
+  );
   const rev = doc?.revision ?? 0;
 
   return (
@@ -464,10 +473,11 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       {!canEdit && status === 1 && !isNew && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}
       {conflict && <Banner kind="error" testId="form-conflict">{t("stock.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
-      <form onSubmit={save} noValidate ref={formRef}>
+      <form onSubmit={save} noValidate ref={formRef} onFocus={keepFocusAboveBar}>
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
+        {header}
         <Tabs label={t("stock.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stock-tabs" />
-        <div className="actions" data-testid="stock-actions">
+        <div className="actions jrn-actions" data-testid="stock-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>
           {canEdit && <button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : t("inv.save")}</button>}
           {doc && status === 1 && allDoc(caps.submit) && <button type="button" disabled={busy || dirty} title={dirty ? t("stock.save_first") : undefined} onClick={() => setConfirmSubmit(true)}>{t("stock.submit")}</button>}

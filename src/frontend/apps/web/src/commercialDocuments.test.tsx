@@ -1165,17 +1165,85 @@ describe("document header above the tabs (R4-7a, workbook Merge into header)", (
     expect(screen.getByLabelText(/^Document date/)).toHaveAttribute("readonly");
   });
 
-  it("keeps the currency and mode hints VISIBLE and as accessible descriptions (the mode lock and the currency format are not tooltip-only)", async () => {
+  it("header help (R4-7b, D-400): the mode hint stays VISIBLE while the mode can still be chosen (irreversible), the currency format is on-demand help; both are accessible descriptions", async () => {
     setup();
     await openDoc();
-    for (const [label, key, id] of [[/^العملة/, "commdoc.currency_hint", "cd-currency"], [/^طريقة التنفيذ/, "commdoc.mode_hint", "cd-mode"]] as const) {
-      const text = catalog.ar[key]!;
-      const control = screen.getByLabelText(label);
-      expect(control).toHaveAccessibleDescription(text);
-      expect(document.getElementById(`${id}-hint`)).toBeVisible();
-      expect(document.getElementById(`${id}-hint`)).toHaveTextContent(text);
-      expect(control).not.toHaveAttribute("title");
-    }
+    const mode = screen.getByLabelText(/^طريقة التنفيذ/);
+    expect(mode).toHaveAccessibleDescription(catalog.ar["commdoc.mode_hint"]!);
+    expect(document.getElementById("cd-mode-hint")).toBeVisible();
+    expect(document.getElementById("cd-mode-hint")).toHaveTextContent(catalog.ar["commdoc.mode_hint"]!);
+    expect(mode).not.toHaveAttribute("title");
+    // currency: the description is always there, the text is drawn only after the help button is used
+    const currency = screen.getByLabelText(/^العملة/);
+    const text = catalog.ar["commdoc.currency_hint"]!;
+    expect(currency).toHaveAccessibleDescription(text);
+    expect(document.getElementById("cd-currency-hint")).toBeNull();
+    expect(screen.getByTestId("cd-currency-help")).toHaveClass("visually-hidden");
+    const button = screen.getByRole("button", { name: "مساعدة: العملة" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("cd-currency-help")).toBeVisible();
+    expect(screen.getByTestId("cd-currency-help")).not.toHaveClass("visually-hidden");
+    await userEvent.keyboard("{Escape}");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("once the number locks the mode its hint becomes on-demand help; the currency help opens by itself while the field has an error", async () => {
+    setup({}, PERMS, ["commercial_test"], [approved()], approved());
+    await openDoc();
+    expect(document.getElementById("cd-mode-hint")).toBeNull();
+    expect(screen.getByLabelText(/^طريقة التنفيذ/)).toHaveAccessibleDescription(catalog.ar["commdoc.mode_hint"]!);
+    expect(screen.getByRole("button", { name: "مساعدة: طريقة التنفيذ" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("the Note label is drawn once: the disclosure summary names it and the field keeps it only as its accessible name (F10)", async () => {
+    setup();
+    await openDoc();
+    const disclosure = screen.getByTestId("note-disclosure");
+    await userEvent.click(disclosure.querySelector("summary")!);
+    const visible = Array.from(disclosure.querySelectorAll("summary, label")).filter((el) => !el.classList.contains("visually-hidden") && el.textContent === "ملاحظة");
+    expect(visible).toHaveLength(1);
+    expect(screen.getByRole("textbox", { name: "ملاحظة" })).toBeInTheDocument();
+  });
+
+  it("the party search is on demand for a chosen party: one line with a Change button, the search box only after it (keyboard), Escape returns", async () => {
+    setup();
+    await openDoc();
+    expect(screen.getByTestId("party-chosen")).toBeInTheDocument();
+    expect(document.getElementById("cd-party")).toBeNull();
+    const change = screen.getByTestId("party-change");
+    change.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(document.getElementById("cd-party")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(document.getElementById("cd-party")).toBeNull();
+    expect(screen.getByTestId("party-change")).toHaveFocus();
+  });
+
+  it("the header collapses to one summary line and back without losing typed input; errors force it open", async () => {
+    setup();
+    await openDoc();
+    const toggle = screen.getByTestId("record-head-toggle");
+    const currency = () => document.getElementById("cd-currency") as HTMLInputElement;
+    await userEvent.clear(currency());
+    await userEvent.type(currency(), "USD");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("record-head-summary")).toHaveTextContent("commercial_test");
+    expect(currency()).not.toBeVisible();
+    await userEvent.click(toggle);
+    expect(currency()).toBeVisible();
+    expect(currency().value).toBe("USD");
+    // errors force the header open (the summary link must be able to focus a header control)
+    await userEvent.clear(currency());
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(within(screen.getByTestId("commercial-actions")).getByRole("button", { name: "حفظ" }));
+    expect(await screen.findByTestId("error-summary")).toBeVisible();
+    expect(currency()).toBeVisible();
+    expect(toggle).toBeDisabled();
   });
 
   it("a server error on an unknown field is plain text in the summary, never a dead link", async () => {

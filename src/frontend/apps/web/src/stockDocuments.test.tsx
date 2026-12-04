@@ -143,14 +143,16 @@ describe("stock document editor: tabs standard", () => {
 
   it("organises a new document into named tabs without a history tab, with the actions outside the panels", async () => {
     await openNewReceipt();
-    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["معلومات عامة", "السطور"]);
+    // R4-7b: the document header (type, warehouse, date, reference, notes) sits above the tabs and is on screen from every tab: there is no General tab
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["السطور"]);
+    const header = screen.getByTestId("sd-header");
+    expect(screen.getByTestId("stock-tabs").contains(header)).toBe(false);
+    for (const id of ["sd-doctype", "sd-target", "sd-date", "sd-reference"]) { expect(header.contains(document.getElementById(id))).toBe(true); expect(document.getElementById(id)).toBeVisible(); }
+    expect(tab("السطور")).toHaveAttribute("aria-selected", "true");
     const actions = screen.getByTestId("stock-actions");
-    for (const name of ["معلومات عامة", "السطور"]) {
-      await userEvent.click(tab(name));
-      expect(within(actions).getByRole("button", { name: "حفظ" })).toBeVisible();
-      expect(within(actions).getByRole("button", { name: "إلغاء" })).toBeVisible();
-      expect(screen.getByTestId("stock-tabs").contains(actions)).toBe(false);
-    }
+    expect(within(actions).getByRole("button", { name: "حفظ" })).toBeVisible();
+    expect(within(actions).getByRole("button", { name: "إلغاء" })).toBeVisible();
+    expect(screen.getByTestId("stock-tabs").contains(actions)).toBe(false);
     expect(screen.queryByLabelText("من مستودع")).toBeNull();                                                       // a receipt has only a target warehouse
   });
 
@@ -175,18 +177,63 @@ describe("stock document editor: tabs standard", () => {
     });
   });
 
-  it("keeps unsaved input when switching tabs and marks the tab that has errors without silently saving", async () => {
-    const client = await openNewReceipt();
+  it("keeps unsaved header and line input when switching tabs, and never silently saves", async () => {
+    const client = setup({ updateStockDocument: vi.fn() });
+    await openDoc();
+    await userEvent.clear(screen.getByLabelText(/^المرجع/));
     await userEvent.type(screen.getByLabelText(/^المرجع/), "KEEP");
+    await userEvent.type(within(screen.getByTestId("line-0")).getByLabelText("ملاحظة"), "L-KEEP");
+    await userEvent.click(tab("السجل"));
+    expect(screen.getByLabelText(/^المرجع/)).toHaveValue("KEEP");                                                    // the header is on screen from the History tab
     await userEvent.click(tab("السطور"));
-    await userEvent.click(tab("معلومات عامة"));
     expect(screen.getByLabelText(/^المرجع/)).toHaveValue("KEEP");
+    expect(within(screen.getByTestId("line-0")).getByLabelText("ملاحظة")).toHaveValue("L-KEEP");
+    expect(client.updateStockDocument).not.toHaveBeenCalled();
+  });
+
+  it("header (R4-7b): the date rule is on-demand help and the accessible description, the Notes label is drawn once, and the header collapses to a summary line without losing input", async () => {
+    setup({ updateStockDocument: vi.fn() });
+    await openDoc();
+    const date = screen.getByLabelText(/^تاريخ المستند/);
+    expect(date).toHaveAccessibleDescription(catalog.ar["stock.date_hint"]!);
+    expect(document.getElementById("sd-date-hint")).toBeNull();
+    const help = screen.getByRole("button", { name: "مساعدة: تاريخ المستند" });
+    expect(help).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(help);
+    expect(screen.getByTestId("sd-date-help")).toBeVisible();
+    const disclosure = screen.getByTestId("note-disclosure");
+    await userEvent.click(disclosure.querySelector("summary")!);
+    expect(Array.from(disclosure.querySelectorAll("summary, label")).filter((el) => !el.classList.contains("visually-hidden") && el.textContent === "ملاحظات")).toHaveLength(1);
+    await userEvent.type(screen.getByLabelText("ملاحظات"), "kept");
+    const toggle = screen.getByTestId("record-head-toggle");
+    await userEvent.click(toggle);
+    expect(screen.getByTestId("record-head-summary")).toBeVisible();
+    expect(screen.getByLabelText(/^المرجع/)).not.toBeVisible();
+    expect(within(screen.getByTestId("stock-actions")).getByRole("button", { name: "حفظ" })).toBeVisible();          // Save/Cancel stay while the header is collapsed
+    await userEvent.click(toggle);
+    expect(screen.getByLabelText("ملاحظات")).toHaveValue("kept");
+  });
+
+  it("header field roles (R4-7b): type S, warehouses M, date S, reference S, notes Fluid, all in one sized field row", async () => {
+    setup({ updateStockDocument: vi.fn() }, caps(), [summary({ docType: 3, sourceWarehouseId: "w1", targetWarehouseId: "w2" })], doc({ docType: 3, sourceWarehouseId: "w1", targetWarehouseId: "w2" }));
+    await openDoc();
+    const wrap = (id: string) => document.getElementById(id)!.closest("[data-field-size]") as HTMLElement;
+    const roles: Record<string, string> = { "sd-doctype": "s", "sd-source": "m", "sd-target": "m", "sd-date": "s", "sd-reference": "s" };
+    const row = wrap("sd-doctype").parentElement!;
+    expect(row).toHaveClass("field-row");
+    for (const [id, role] of Object.entries(roles)) { expect(wrap(id), id).toHaveAttribute("data-field-size", role); expect(wrap(id).parentElement, id).toBe(row); }
+    await userEvent.click(screen.getByTestId("note-disclosure").querySelector("summary")!);
+    expect(wrap("sd-notes")).toHaveAttribute("data-field-size", "fluid");
+  });
+
+  it("Save with nothing entered marks the Lines tab, lists the header errors and keeps the header on screen (no tab change)", async () => {
+    const client = await openNewReceipt();
     await userEvent.click(screen.getByRole("button", { name: "حفظ" }));                                             // no warehouse, no item, no quantity
     expect(client.createStockDocument).not.toHaveBeenCalled();
     expect(screen.getByTestId("form-error")).toHaveTextContent("صحّح الأخطاء");
-    expect(tab("معلومات عامة")).toHaveTextContent("يحتوي على أخطاء");
     expect(tab("السطور")).toHaveTextContent("يحتوي على أخطاء");
-    expect(tab("معلومات عامة")).toHaveAttribute("aria-selected", "true");
+    expect(tab("السطور")).toHaveAttribute("aria-selected", "true");
+    expect(document.getElementById("sd-target")).toBeVisible();
   });
 
   it("shows a server rejection on its line and tab and keeps everything typed", async () => {
@@ -223,10 +270,10 @@ describe("stock document workflow", () => {
     await openDoc();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("بلا رقم (مسودة)");
     expect(screen.getByTestId("doc-status")).toHaveTextContent("مسودة");
-    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["معلومات عامة", "السطور", "السجل"]);
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["السطور", "السجل"]);
     await userEvent.click(tab("السجل"));
     expect(within(screen.getByTestId("history")).getByText("أُنشئ")).toBeInTheDocument();
-    await userEvent.click(tab("معلومات عامة"));
+    await userEvent.click(screen.getByTestId("note-disclosure").querySelector("summary")!);
     await userEvent.type(screen.getByLabelText("ملاحظات"), "x");
     expect(screen.getByRole("button", { name: "إرسال للاعتماد" })).toBeDisabled();                                  // unsaved edits: save first
     await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
@@ -301,11 +348,16 @@ describe("stock documents in English and the Tauri shell", () => {
     await go("#/inventory/stock-documents");
     await userEvent.click(await screen.findByRole("button", { name: "New stock receipt" }));
     await screen.findByTestId("stock-editor");
-    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["General information", "Lines"]);
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["Lines"]);
     expect(document.documentElement.dir).toBe("ltr");
-    screen.getByRole("tab", { name: /^General information/ }).focus();
+    expect(screen.getByTestId("sd-header")).toHaveAccessibleName("Document details");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(await screen.findByRole("button", { name: "View" }));
+    await screen.findByTestId("stock-editor");
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["Lines", "History"]);
+    screen.getByRole("tab", { name: /^Lines/ }).focus();
     await userEvent.keyboard("{ArrowRight}");
-    await waitFor(() => expect(screen.getByRole("tab", { name: /^Lines/ })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("tab", { name: /^History/ })).toHaveFocus());
   });
 
   it("behaves the same inside the Tauri shell", async () => {
@@ -313,11 +365,15 @@ describe("stock documents in English and the Tauri shell", () => {
     try {
       setup();
       await go("#/inventory/stock-documents");
-      await userEvent.click(await screen.findByRole("button", { name: "سند استلام جديد" }));
-      await userEvent.type(await screen.findByLabelText(/^المرجع/), "T");
+      await userEvent.click(await screen.findByRole("button", { name: "عرض" }));
+      await screen.findByTestId("stock-editor");
+      await userEvent.clear(await screen.findByLabelText(/^المرجع/));
+      await userEvent.type(screen.getByLabelText(/^المرجع/), "T");
+      await userEvent.type(within(screen.getByTestId("line-0")).getByLabelText("ملاحظة"), "N");
+      await userEvent.click(tab("السجل"));
       await userEvent.click(tab("السطور"));
-      await userEvent.click(tab("معلومات عامة"));
       expect(screen.getByLabelText(/^المرجع/)).toHaveValue("T");
+      expect(within(screen.getByTestId("line-0")).getByLabelText("ملاحظة")).toHaveValue("N");
     } finally { delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__; }
   });
 });
@@ -481,12 +537,12 @@ describe("stock document error summary links (R4-3)", () => {
     await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
     const summary = await screen.findByTestId("error-summary");
     expect(summary).toHaveFocus();                                                                                      // a failed Save moves the focus to the summary once
-    expect(tab("معلومات عامة")).toHaveAttribute("aria-selected", "true");
+    expect(tab("السطور")).toHaveAttribute("aria-selected", "true");
     await userEvent.click(within(summary).getByRole("button", { name: /^السطر 1 — الكمية:/ }));
     expect(tab("السطور")).toHaveAttribute("aria-selected", "true");
     expect(document.getElementById("sd-qty-0")).toHaveFocus();
     await userEvent.click(within(summary).getByRole("button", { name: /^إلى مستودع:/ }));
-    expect(tab("معلومات عامة")).toHaveAttribute("aria-selected", "true");
+    expect(tab("السطور")).toHaveAttribute("aria-selected", "true");                                                      // the header control is focused with no tab change
     expect(document.getElementById("sd-target")).toHaveFocus();
     expect(client.createStockDocument).not.toHaveBeenCalled();
   });
@@ -516,7 +572,7 @@ describe("stock document error summary links (R4-3)", () => {
     await userEvent.type(within(dlg).getByLabelText(/سبب العكس/), "خطأ في التاريخ");
     await userEvent.click(within(dlg).getByRole("button", { name: "تأكيد" }));
     const sum = await screen.findByTestId("error-summary");
-    await userEvent.click(tab("معلومات عامة"));
+    await userEvent.click(tab("السجل"));
     await userEvent.click(within(sum).getByRole("button", { name: /^[^:]+: يجب أن يبقى تاريخ العكس/ }));
     expect(tab("الترحيل")).toHaveAttribute("aria-selected", "true");
     expect(tab("الترحيل")).toHaveFocus();                                                                                // no control for this key: the tab button
