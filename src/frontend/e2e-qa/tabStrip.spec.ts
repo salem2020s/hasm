@@ -6,7 +6,7 @@ import { API, MockApi, PASSWORD } from "../e2e/mockApi";
 import { LOCALES, makeDeterministic, settle, type Locale } from "./capture";
 
 /**
- * Tab strip hardening (Revision 4, slice R4-6) on the real commercial document editor (Web build of the shared Tabs): a 300 px strip, End reaches the last tab with its label visible, the focus ring stays inside the strip,
+ * Tab strip hardening (Revision 4, slice R4-6) on the real commercial document editor (Web build of the shared Tabs): a 170 px strip (300 px before R4-7a: the editor lost its Document tab, so three short tabs need a narrower strip to overflow), End reaches the last tab with its label visible, the focus ring stays inside the strip,
  * the selection and typed input survive a resize, one roving tab stop, and a long single label wraps inside the strip instead of being clipped. Arabic RTL and English LTR at three sizes. Evidence for a reviewer to LOOK at; it approves nothing.
  */
 const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
@@ -56,7 +56,7 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
   test.describe(`tab strip ${locale} ${vp.name}`, () => {
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
-    test("300 px strip: End reaches the last tab with its label visible; ring inside; selection and input kept across resize; one roving stop", async ({ page }) => {
+    test("170 px strip: End reaches the last tab with its label visible; ring inside; selection and input kept across resize; one roving stop", async ({ page }) => {
       const writes: string[] = [];
       await enter(page, locale, t, writes);
       await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).first().click();
@@ -65,7 +65,7 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const tabs = list.getByRole("tab");
       const count = await tabs.count();
       expect(count).toBeGreaterThan(2);
-      await page.addStyleTag({ content: ".tabs-root:has(> .tabs-strip) { max-width: 300px; }" });
+      await page.addStyleTag({ content: ".tabs-root:has(> .tabs-strip) { max-width: 170px; }" });
       await tabs.first().click();
       const field = page.locator(".tab-panel:not([hidden]) textarea, .tab-panel:not([hidden]) input:not([readonly]):not([disabled])").first();
       await field.fill("r46-typed");
@@ -91,9 +91,9 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await check("after End");
       expect(await list.locator('[role=tab][tabindex="0"]').count()).toBe(1);
       // resize the strip: the selected tab is brought back into view and stays selected
-      await page.addStyleTag({ content: ".tabs-root:has(> .tabs-strip) { max-width: 220px; }" });
+      await page.addStyleTag({ content: ".tabs-root:has(> .tabs-strip) { max-width: 130px; }" });
       await expect.poll(async () => { const g = await geo(); return g.a >= g.l - 1 && g.b <= g.r + 1; }).toBe(true);
-      await check("after shrinking to 220");
+      await check("after shrinking to 130");
       await expect(last).toHaveAttribute("aria-selected", "true");
       expect(await list.locator('[role=tab][tabindex="0"]').count()).toBe(1);
       await tabs.first().click();

@@ -24,8 +24,8 @@ export interface ErrorRulesConfig<Tab extends string> {
   /** Column name (`quantity`) to the control id of line `index` and its label. */
   lineColumns: Record<string, { id: (index: number) => string; label: string }>;
   lineLabel: (lineNumber: number) => string;
-  /** Tab of a key the editor does not know (a server-reported field): the first/main tab. */
-  fallbackTab: Tab;
+  /** Tab of a key the editor does not know (a server-reported field): the first/main tab, or null when the editor has a header outside every tab. */
+  fallbackTab: Tab | null;
 }
 
 export interface ErrorRules<Tab extends string> {
@@ -96,6 +96,8 @@ export function focusErrorTarget<Tab extends string>(root: ParentNode | null, ta
   const doc = (root as Node | null)?.ownerDocument ?? document;
   const scope = root ?? doc;
   const field = target.id ? scope.querySelector<HTMLElement>(`#${CSS.escape(target.id)}`) : null;
+  const disclosure = field?.closest("details");
+  if (disclosure && !disclosure.open) disclosure.open = true;   // a control inside a closed disclosure (the Note) cannot take focus: open it first
   if (usable(field)) { field.focus(); return; }
   if (target.tab) {
     scope.querySelector<HTMLElement>(`[role="tab"][data-tab="${CSS.escape(target.tab)}"]`)?.focus();
