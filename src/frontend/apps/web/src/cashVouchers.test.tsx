@@ -567,6 +567,7 @@ describe("QA-08: the account pickers are the shared searchable Combobox", () => 
     await newVoucher();
     const field = form().getByLabelText(new RegExp(A("cashv.account_field")));
     expect(field).toHaveAttribute("role", "combobox");
+    expect(field).toHaveAttribute("aria-required", "true");                           // a required field stays announced as required (PR 498 review M1)
     await userEvent.click(field);
     await userEvent.type(field, "NBOX");
     await waitFor(async () => expect(await listboxOptions()).toHaveLength(1));

@@ -281,7 +281,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   }
 
   // The counter-account list is dynamic and can be long: the shared searchable Combobox (QA-08); code and localized name, searched by either.
-  const counterOptions: ComboboxOption[] = (counter?.accounts ?? []).map((a) => ({ value: a.id, code: a.code, label: localName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn }));
+  const counterOptions: ComboboxOption[] = useMemo(() => (counter?.accounts ?? []).map((a) => ({ value: a.id, code: a.code, label: localName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn })), [counter, locale]);
 
   const linesPanel = (
     <div data-testid="cv-lines">
@@ -372,7 +372,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
             <Field id="cv-account" size="M" label={t("cashv.account_field")} error={errors.cashAccountId} required={isNew} hint={isNew ? (creatable.length === 0 ? t("cashv.no_account") : t("cashv.account_hint")) : undefined}>
               {(aria) => isNew
                 ? (
-                  <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={form.cashAccountId} disabled={!canEdit} placeholder={t("form.select")}
+                  <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} required={aria["aria-required"]} value={form.cashAccountId} disabled={!canEdit} placeholder={t("form.select")}
                     options={creatable.map((a): ComboboxOption => ({ value: a.id, code: a.code, label: cashAccountName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn, searchText: a.bankName ?? undefined }))}
                     onChange={(v) => setField("cashAccountId", v)} />
                 )
