@@ -300,3 +300,20 @@ describe("party registry review follow-ups (PR #46)", () => {
     expect(screen.getByRole("button", { name: "بحث في السجل" })).toBeDisabled();
   });
 });
+
+describe("parties: shared list toolbar (R4-5)", () => {
+  it("Clear resets the search and returns to page 1; it is absent while no search is applied", async () => {
+    const list = vi.fn().mockResolvedValue({ parties: [summary], total: 120 });
+    setup({ listParties: list });
+    await go("#/company/parties");
+    await screen.findByRole("navigation", { name: "ترقيم الصفحات" });
+    expect(screen.queryByTestId("pty-toolbar-clear")).toBeNull();
+    await userEvent.type(screen.getByLabelText(/^بحث/), "ن");
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ search: "ن" })));
+    await userEvent.click(screen.getByRole("button", { name: "الصفحة التالية" }));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ search: "ن", offset: 50 })));
+    await userEvent.click(screen.getByTestId("pty-toolbar-clear"));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ search: undefined, offset: 0, limit: 50 }));
+    expect(screen.getByLabelText(/^بحث/)).toHaveValue("");
+  });
+});

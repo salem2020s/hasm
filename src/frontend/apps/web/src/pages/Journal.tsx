@@ -1,5 +1,5 @@
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
-import { Combobox, CollapsibleFilters, ColumnChooser, DataTable, Pagination, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type ComboboxOption } from "@hasm/ui";
+import { Combobox, ColumnChooser, DataTable, ListToolbar, Pagination, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type ComboboxOption } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
@@ -382,6 +382,8 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
 const LIST_COLUMNS: ColumnDef[] = [{ key: "number", required: true }, { key: "date" }, { key: "description" }, { key: "type" }, { key: "status", required: true }, { key: "base_total", required: true }];
 const LIST_COLUMN_LABEL: Record<string, string> = { number: "jrn.number", date: "jrn.date", description: "jrn.description", type: "jrn.type", status: "common.status", base_total: "jrn.base_total" };
 
+type JournalFilters = { status: "" | JournalStatus; from: string; to: string; text: string };
+const EMPTY_FILTERS: JournalFilters = { status: "", from: "", to: "", text: "" };
 export function JournalPage() {
   const { t } = useI18n();
   const tRef = useRef(t);
@@ -392,7 +394,7 @@ export function JournalPage() {
   const [list, setList] = useState<JournalListResponse | null>(null);
   const [lookups, setLookups] = useState<Lookups | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [filters, setFilters] = useState<{ status: "" | JournalStatus; from: string; to: string; text: string }>({ status: "", from: "", to: "", text: "" });
+  const [filters, setFilters] = useState<JournalFilters>(EMPTY_FILTERS);
   const [applied, setApplied] = useState(filters);
   const pager = usePagination([applied]);
   const begin = useLatestRequest();
@@ -442,14 +444,15 @@ export function JournalPage() {
       <PageHeader title={t("jrn.title")} description={t("jrn.subtitle")} actions={list.can.create ? <button type="button" className="primary" data-tour="journal.new" onClick={() => setScreen({ kind: "entry", id: null, adjustsId: null })}>{t("jrn.new")}</button> : undefined} />
       <Card>
         <form className="filters" onSubmit={(e) => { e.preventDefault(); setApplied(filters); }} data-testid="jrn-filter-form">
-          <CollapsibleFilters persistId="journal.list" summary={summary} actions={<button type="submit">{t("jrn.apply_filters")}</button>}>
+          <ListToolbar pager={pager} testId="jrn-toolbar" dirty={JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS) || JSON.stringify(applied) !== JSON.stringify(EMPTY_FILTERS)} onClear={() => { setFilters(EMPTY_FILTERS); setApplied(EMPTY_FILTERS); }}
+            filters={{ persistId: "journal.list", summary, actions: <button type="submit">{t("jrn.apply_filters")}</button>, children: <>
           <Field id="jf-status" label={t("jrn.filter_status")}>
             {(a) => <select {...a} value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as "" | JournalStatus })}><option value="">{t("common.all")}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(`jrn.status.${s}`)}</option>)}</select>}
           </Field>
           <Field id="jf-from" label={t("jrn.filter_from")}>{(a) => <input {...a} type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} />}</Field>
           <Field id="jf-to" label={t("jrn.filter_to")}>{(a) => <input {...a} type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} />}</Field>
           <Field id="jf-text" label={t("jrn.filter_text")}>{(a) => <input {...a} value={filters.text} onChange={(e) => setFilters({ ...filters, text: e.target.value })} />}</Field>
-          </CollapsibleFilters>
+          </> }} />
         </form>
       </Card>
       <Card>

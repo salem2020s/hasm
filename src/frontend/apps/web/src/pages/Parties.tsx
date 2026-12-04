@@ -1,8 +1,8 @@
 import { ApiError, type LocalParty, type LocalPartyInput, type LocalPartySummary, type PartyCapabilities, type PartyKind, type PartyReconciliation, type SharedIdentityInput } from "@hasm/api-client";
-import { Pagination, Tabs, useI18n, usePagination, useLatestRequest, type TabItem } from "@hasm/ui";
+import { ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
-import { Banner, Card, ErrorState, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
+import { Banner, Card, ErrorState, Field, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { AttachmentsPanel } from "./AttachmentsPanel";
 import { TaxClassPicker } from "./TaxClassPicker";
@@ -72,10 +72,10 @@ export function PartiesPage() {
   useEffect(() => { void loadCaps(); }, [loadCaps]);
   const load = useCallback(async () => {
     const live = begin();
-    try { const p = await auth.api.listParties({ search: search.trim() || undefined, offset: pager.offset, limit: pager.limit }); if (!live()) return; setRows(p.parties); setTotal(p.total); setRegistryDown(!!p.registryUnavailable); setLoadError(null); }
+    try { const p = await auth.api.listParties({ search: search.trim() || undefined, offset: pager.offset, limit: pager.limit }); const count = requireTotal(p.total); if (!live()) return; setRows(p.parties); setTotal(count); setRegistryDown(!!p.registryUnavailable); setLoadError(null); }
     catch (e) { if (!live()) return; if (!auth.handleError(e)) setLoadError(errRef.current(e)); }
   }, [auth.api, auth.handleError, begin, search, pager.offset, pager.limit]);
-  useEffect(() => { const h = setTimeout(() => void load(), 250); return () => clearTimeout(h); }, [load]);
+  useEffect(() => { void load(); }, [load]); // the search is debounced by the shared ListToolbar
 
   const shownError = loadError ?? refError;
   const retry = useLoadRetry(() => Promise.all([loadCaps(), load()]), !!caps && !!rows && !shownError);
@@ -109,9 +109,7 @@ export function PartiesPage() {
         </Card>
       )}
       <Card title={t("pty.list")}>
-        <div className="toolbar">
-          <Field id="pty-search" label={t("pty.search")} hint={t("pty.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />}</Field>
-        </div>
+        <ListToolbar pager={pager} testId="pty-toolbar" search={{ testId: "pty-search", label: t("pty.search"), hint: t("pty.search_hint"), value: search, onChange: setSearch }} dirty={search !== ""} onClear={() => setSearch("")} />
         <div className="table-wrap">
           <table className="data-table">
             <caption className="visually-hidden">{t("pty.list")}</caption>

@@ -1,5 +1,5 @@
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
-import { CollapsibleFilters, ColumnChooser, DataTable, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
+import { ColumnChooser, DataTable, ListToolbar, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
@@ -161,7 +161,9 @@ export function CommercialDocumentsPage() {
       <Banner kind="info" testId="no-effect-note">{t("commdoc.no_effect_note")}</Banner>
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("commdoc.list")}>
-        <CollapsibleFilters persistId="commdocs" summary={filterSummary}>
+        <ListToolbar pager={pager} testId="commdocs-toolbar" dirty={!!(type || status || branch)} onClear={() => { setType(""); setStatus(""); setBranch(""); }}
+          tools={<ColumnChooser visibility={cols} labelOf={(k) => t(CD_COLUMN_LABEL[k] ?? k)} testId="commdocs-columns" />}
+          filters={{ persistId: "commdocs", summary: filterSummary, children: <>
           <Field id="cd-type" label={t("commdoc.type")}>
             {(aria) => <select {...aria} value={type} onChange={(e) => { setType(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{[...new Set([...types, ...docs.map((d) => d.docType)])].map((x) => <option key={x} value={x}>{x}</option>)}</select>}
           </Field>
@@ -171,8 +173,7 @@ export function CommercialDocumentsPage() {
           <Field id="cd-branch" label={t("commdoc.branch")}>
             {(aria) => <select {...aria} value={branch} onChange={(e) => { setBranch(e.target.value); }}><option value="">{t("commdoc.filter_all")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{branchLabel(b, b.id, locale)}</option>)}</select>}
           </Field>
-        </CollapsibleFilters>
-        <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(CD_COLUMN_LABEL[k] ?? k)} testId="commdocs-columns" /></div>
+        </> }} />
         <DataTable label={t("commdoc.list")} testId="commdocs-table" density="compact" isEmpty={docs.length === 0} empty={!type && !status && !branch ? t("commdoc.none") : t("commdoc.none_filtered")} columns={[
           { key: "number", header: t("commdoc.number") }, { key: "type", header: t("commdoc.type") },
           ...(cols.isVisible("date") ? [{ key: "date", header: t("commdoc.date") }] : []), ...(cols.isVisible("branch") ? [{ key: "branch", header: t("commdoc.branch") }] : []), ...(cols.isVisible("party") ? [{ key: "party", header: t("commdoc.party") }] : []),

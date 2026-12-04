@@ -1037,3 +1037,20 @@ describe("view preferences: filters and columns (W1-S4, D-295)", () => {
     expect(screen.getByTestId("report-filters-summary")).toBeInTheDocument();
   });
 });
+
+describe("commercial documents: shared list toolbar (R4-5)", () => {
+  it("Clear resets the type, status and branch filters and returns to page 1 while the column choice stays", async () => {
+    const client = setup({ listCommercialDocuments: vi.fn().mockResolvedValue({ documents: [approved({ id: "d1" })], total: 120 }) });
+    await go("#/commercial/documents");
+    await screen.findByTestId("doc-d1");
+    expect(screen.queryByTestId("commdocs-toolbar-clear")).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText("الحالة"), "2");
+    await userEvent.selectOptions(screen.getByLabelText("الفرع"), "b1");
+    await userEvent.click(screen.getByTestId("paging-next"));
+    await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2, branchId: "b1", offset: 50 })));
+    await userEvent.click(screen.getByTestId("commdocs-toolbar-clear"));
+    await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith({ status: undefined, docType: undefined, branchId: undefined, offset: 0, limit: 50 }));
+    expect(screen.getByLabelText("الحالة")).toHaveValue("");
+    expect(screen.getByTestId("commdocs-columns")).toBeInTheDocument();
+  });
+});

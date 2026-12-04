@@ -3,7 +3,7 @@ import {
 } from "@hasm/api-client";
 import { multiplyDecimalText, sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
-import { CollapsibleFilters, ColumnChooser, DataTable, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem } from "@hasm/ui";
+import { ColumnChooser, DataTable, ListToolbar, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
@@ -84,7 +84,7 @@ export function StockDocumentsPage() {
       setDocs(page.documents); setTotal(count); setLoadError(null);
     } catch (e) { if (!live()) return; if (!auth.handleError(e)) setLoadError(errorText(tRef.current, e, "stock.error.")); }
   }, [auth.api, auth.handleError, begin, type, status, warehouse, from, to, search, pager.offset, pager.limit]);
-  useEffect(() => { const h = setTimeout(() => void loadDocs(), 250); return () => clearTimeout(h); }, [loadDocs]);
+  useEffect(() => { void loadDocs(); }, [loadDocs]); // the search is debounced by the shared ListToolbar
 
   const whById = useMemo(() => new Map((warehouses ?? []).map((w) => [w.id, w])), [warehouses]);
   const shownError = loadError ?? refError;
@@ -111,8 +111,10 @@ export function StockDocumentsPage() {
       {!canCreate && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <Card title={t("stock.list")}>
-        <CollapsibleFilters persistId="stock.documents" summary={filterSummary}>
-          <Field id="sd-search" label={t("stock.search")} hint={t("stock.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setSearch(e.target.value); }} autoComplete="off" />}</Field>
+        <ListToolbar pager={pager} testId="stockdocs-toolbar" search={{ testId: "sd-search", label: t("stock.search"), hint: t("stock.search_hint"), value: search, onChange: setSearch }}
+          dirty={!!(search || type || status || warehouse || from || to)} onClear={() => { setSearch(""); setType(""); setStatus(""); setWarehouse(""); setFrom(""); setTo(""); }}
+          tools={<ColumnChooser visibility={cols} labelOf={(k) => t(DOC_COLUMN_LABEL[k] ?? k)} testId="stockdocs-columns" />}
+          filters={{ persistId: "stock.documents", summary: filterSummary, children: <>
           <Field id="sd-type" label={t("stock.type")}>
             {(aria) => <select {...aria} value={type} onChange={(e) => { setType(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{TYPES.map((x) => <option key={x} value={x}>{t(`stock.type.${x}`)}</option>)}</select>}
           </Field>
@@ -124,8 +126,7 @@ export function StockDocumentsPage() {
           </Field>
           <Field id="sd-from" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => { setFrom(e.target.value); }} dir="ltr" />}</Field>
           <Field id="sd-to" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => { setTo(e.target.value); }} dir="ltr" />}</Field>
-        </CollapsibleFilters>
-        <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(DOC_COLUMN_LABEL[k] ?? k)} testId="stockdocs-columns" /></div>
+        </> }} />
         <DataTable label={t("stock.list")} testId="stockdocs-table" density="compact" isEmpty={docs.length === 0} empty={total === 0 && !search && !type && !status && !warehouse && !from && !to ? t("stock.none") : t("stock.none_filtered")} columns={[
           { key: "number", header: t("stock.number") }, { key: "type", header: t("stock.type") }, { key: "date", header: t("stock.date") },
           ...(cols.isVisible("warehouse") ? [{ key: "warehouse", header: t("stock.warehouse"), className: "sd-warehouse" }] : []), ...(cols.isVisible("reference") ? [{ key: "reference", header: t("stock.reference") }] : []),
