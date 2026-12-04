@@ -8,5 +8,5 @@ import type { CommandDefinition } from "./types";
  * capability and a handler (R5-3b); it is not registered here so no entry can exist that exports nothing or the wrong data.
  */
 export const FILE_COMMANDS: readonly CommandDefinition[] = [
-  { id: "file.import", menu: "file", order: 10, labelKey: "cmd.file.import", access: { permission: "company.imports.view" }, effect: { type: "navigate", path: "/company/imports" } },
+  { id: "file.import", menu: "file", order: 10, labelKey: "cmd.file.import", aliasKeys: ["cmd.alias.import.upload"], access: { permission: "company.imports.view" }, effect: { type: "navigate", path: "/company/imports" } },
 ];
