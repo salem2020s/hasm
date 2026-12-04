@@ -24,7 +24,9 @@ public class CommercialAccountingPendingUnitTests
         Assert.Equal("commdoc:11111111-2222-3333-4444-555555555555:accounting:revenue", CommercialAccountingEventKey.Of(id, CommercialAccountingEventKey.Revenue));
         Assert.Throws<ArgumentException>(() => CommercialAccountingEventKey.Of(Guid.Empty, "revenue"));
         Assert.True(CommercialAccountingEventKey.Of(id, "revenue").Length <= 100);   // the journal source key limit
-        Assert.Equal(["accounting_configuration_missing", "accounting_trigger_unresolved", "accounting_period_closed", "accounting_period_missing", "accounting_effect_missing", "accounting_effect_pending", "accounting_effect_failed", "accounting_cogs_inconsistent"], CommercialAccountingPendingReasons.All);
+        Assert.Equal(["accounting_configuration_missing", "accounting_trigger_unresolved", "accounting_period_closed", "accounting_period_missing", "accounting_effect_missing", "accounting_effect_pending", "accounting_effect_failed", "accounting_cogs_inconsistent", "accounting_unbilled_inconsistent", "accounting_record_journal_conflict", "accounting_journal_without_record"], CommercialAccountingPendingReasons.All);
+        Assert.Equal(CommercialReconciliationRefusals.UnbilledInconsistent, CommercialAccountingPendingReasons.UnbilledInconsistent);   // S4d-6d: the finding and the approval refusal share ONE code (the finding is not an approval refusal: its own text under ca.finding is a later screen slice)
+        Assert.Equal(RevenueJournalProtectionCodes.RecordJournalConflict, CommercialAccountingPendingReasons.RecordJournalConflict);
         Assert.Equal(CommercialAccountingPendingReasons.All.Count, CommercialAccountingPendingReasons.All.Distinct().Count());
     }
 
