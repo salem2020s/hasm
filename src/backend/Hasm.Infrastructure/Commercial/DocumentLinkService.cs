@@ -10,6 +10,8 @@ using NpgsqlTypes;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
 using DL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentLink;
+using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
+using RR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RevenueRecognitionRecord;
 using SC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentShortClose;
 using Role = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentRole;
 
@@ -140,6 +142,8 @@ public sealed partial class DocumentLinkService(CompanyDatabaseResolver resolver
             if (kind == CommercialLinkKind.Invoices && to.Role == PhysicalRole.ExecutesInDirectMode && to.Mode == CommercialMode.Separate && !fromExecuting) throw Invalid("fromDocumentId", "invoice_source_must_be_executing");
             if (kind == CommercialLinkKind.Returns && (!fromExecuting || to.Role != PhysicalRole.Return)) throw Invalid("fromDocumentId", "return_source_not_executing");
         }
+        // 3.13-S4d-6d (design 6d): the SERVICE mirror of the late-link guard of migration 0053 (the locks above are held, so the reads are stable): an Invoices link into an invoice whose unbilled reconciliation is already recorded or posted would add invoiced quantity that is never reconciled
+        if (kind == CommercialLinkKind.Invoices && await ReconciliationRecordedAsync(work, to.Id, ct)) throw new Abort(ConfigStatus.Conflict, "document_already_reconciled");
         if (await Scalar<bool>(work, $"SELECT EXISTS (SELECT 1 FROM {DL.Table} WHERE {DL.FromLineId} = @a AND {DL.ToLineId} = @b AND {DL.Kind} = @k)", ("a", fromLine.Id), ("b", toLine.Id), ("k", (short)kind))) throw new Abort(ConfigStatus.Conflict, "link_exists");
         // 3.13-S3d (D-272 (4), review M1 of PR 271): fail closed on a DOUBLE EXECUTION. An invoicing link (kind 2) from a delivery line that already has an outbound physical event to an invoice line that ALSO has its own
         // physical event would record the same goods as executed twice and, through the derived "invoiced" quantity, hide it. Both documents are approved and share-locked here and an event is written inside its document's approval
@@ -182,6 +186,17 @@ public sealed partial class DocumentLinkService(CompanyDatabaseResolver resolver
             await ins.ExecuteNonQueryAsync(ct);
         }
         await work.AppendAuditAsync(new AuditEventData(CommercialAuditEvents.LinkCreated, ActorUserId: actor, SubjectId: to.Id, Detail: $"document link created kind={(short)kind} from={from.Id}#{fromLine.LineNo} to={to.Id}#{toLine.LineNo} quantity={quantity.ToString("0.##########", CultureInfo.InvariantCulture)}"), ct);
+    }
+
+    /// <summary>Whether the document has a journal under its reconciliation key that is not Cancelled, or a LIVE kind 2 record header of either outcome (the facts the 0053 late-link guard refuses on). A database below migration 0053 has no record table: then only the journal fact exists.</summary>
+    private static async Task<bool> ReconciliationRecordedAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct)
+    {
+        var records = await PhysicalEventReader.ColumnExistsAsync(work.Connection, work.Transaction, RR.Table, RR.DocumentId, ct);
+        await using var q = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {JE.Table} WHERE {JE.SourceKey} = @k AND {JE.Status} <> 6)" + (records ?
+            $" OR EXISTS (SELECT 1 FROM {RR.Table} h LEFT JOIN {JE.Table} j ON j.{JE.Id} = h.{RR.JournalEntryId} WHERE h.{RR.DocumentId} = @d AND h.{RR.EventKind} = 2 AND (h.{RR.Outcome} = 2 OR j.{JE.Status} <> 6))" : ""), work.Connection, work.Transaction);
+        q.Parameters.AddWithValue("k", Hasm.Infrastructure.CommercialAccounting.CommercialAccountingEventKey.Of(documentId, Hasm.Infrastructure.CommercialAccounting.CommercialAccountingEventKey.Reconciliation));
+        if (records) q.Parameters.AddWithValue("d", documentId);
+        return (bool)(await q.ExecuteScalarAsync(ct))!;
     }
 
     private static async Task<(Guid Id, string Hash)?> FindByKeyAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid actor, string key, CancellationToken ct)

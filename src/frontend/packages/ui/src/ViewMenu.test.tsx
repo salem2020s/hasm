@@ -224,3 +224,15 @@ describe("Focus Mode", () => {
     expect(api.focusMode).toBe(true);
   });
 });
+
+describe("View menu list is keyboard-reachable when it scrolls (axe scrollable-region-focusable, D-413)", () => {
+  it("the menu element itself is focusable (tabindex 0) so a scrollable list can be scrolled by keyboard; Tab from inside it closes it", async () => {
+    render(ui());
+    const menu = await openMenu();
+    expect(menu).toHaveAttribute("tabindex", "0");
+    menu.focus();
+    expect(menu).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.queryByTestId("view-menu")).toBeNull();
+  });
+});

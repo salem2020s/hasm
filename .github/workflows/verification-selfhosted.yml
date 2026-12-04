@@ -7,13 +7,14 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
 
 permissions:
   contents: read
 
 concurrency:
-  group: verification-vm-${{ github.ref }}
+  group: verification-vm-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -57,9 +58,15 @@ jobs:
           $ErrorActionPreference = 'Continue'
           git cat-file -e "${env:BASE_REF}:tools/verify/ci-guard.js" 2>$null
           if ($LASTEXITCODE -eq 0) {
-            $copy = Join-Path $env:RUNNER_TEMP 'ci-guard.js'
-            cmd /c "git show ${env:BASE_REF}:tools/verify/ci-guard.js > `"$copy`""
-            node $copy --base $env:BASE_REF
+            # the whole BASE tools/verify directory is extracted (the guard requires sibling modules such as workflow-triggers.js)
+            $dir = Join-Path $env:RUNNER_TEMP 'base-verify'
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $zip = Join-Path $env:RUNNER_TEMP 'base-verify.zip'
+            git archive --format=zip -o $zip $env:BASE_REF tools/verify
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Expand-Archive -Force -Path $zip -DestinationPath $dir
+            if (-not $?) { exit 1 }
+            node (Join-Path $dir 'tools/verify/ci-guard.js') --base $env:BASE_REF
           } else {
             Write-Host 'Base has no guard yet (introducing change); running the head copy'
             node tools/verify/ci-guard.js --base $env:BASE_REF

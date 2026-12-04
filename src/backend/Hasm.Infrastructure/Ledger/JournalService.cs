@@ -17,6 +17,7 @@ using JA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalAllocation;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
 using JV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEvent;
+using Hasm.Infrastructure.CommercialAccounting;
 using LS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.LedgerSettings;
 
 namespace Hasm.Infrastructure.Ledger;
@@ -229,6 +230,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
     /// <summary>Creates a draft inside the caller's audited transaction (used by year-end processing so the entry and its closing record commit together). Throws <see cref="Abort"/> on a refusal.</summary>
     internal async Task<JournalEntryView> CreateInWorkAsync(CompanyAuditedWork work, Guid actor, JournalInput input, bool mayOverrideRate, DocumentSource source, string? sourceKey, CancellationToken ct, bool yearEnd = false)
     {
+        await RevenueJournalProtection.GuardCreateAsync(work, sourceKey, ct);   // S4d-6d (addendum 6): no journal under the key of an event that already has a zero-value record (a no-op for every other key)
         var ctx = await PrepareHeaderAsync(work, input, ct, yearEnd ? int.MaxValue : JournalValidation.MaxLines);
         var type = input.AdjustsId is null ? JournalType.Normal : JournalType.Adjusting;
         if (input.AdjustsId is { } adj)
@@ -269,6 +271,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         return await MutateAsync(companyId, async work =>
         {
             var cur = await RequireAsync(work, id, expectedRevision.Value, ct);
+            await RevenueJournalProtection.GuardMutationAsync(work, cur, ct);   // S4d-6d (design 3.5a, PLACEMENT): the dependents of a delivery's recognition journal, right after the journal row lock, before any other step
             if (cur.Status != JournalStatus.Draft) throw new Abort(ConfigStatus.Conflict, "entry_not_draft");
             if (cur.Type == JournalType.Reversal) throw new Abort(ConfigStatus.Conflict, "reversal_not_editable");   // a reversal mirrors its original exactly
             var ctx = await PrepareHeaderAsync(work, input, ct);
@@ -318,6 +321,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         return await MutateAsync(companyId, async work =>
         {
             var cur = await RequireAsync(work, id, expectedRevision.Value, ct);
+            await RevenueJournalProtection.GuardMutationAsync(work, cur, ct);   // S4d-6d (design 3.5a, PLACEMENT): the dependents of a delivery's recognition journal, right after the journal row lock, before any other step
             if (cur.Status is not (JournalStatus.PendingApproval or JournalStatus.Approved)) throw new Abort(ConfigStatus.Conflict, "entry_not_submitted");
             await ReturnToDraftAsync(work, cur, ct);
             await RecordAsync(work, LedgerAuditEvents.JournalReturnedToDraft, actor, id, JournalEventKind.ReturnedToDraft, cur.Revision + 1, "withdrawn", ct);
@@ -328,6 +332,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
     internal async Task<JournalEntryView> CancelInWorkAsync(CompanyAuditedWork work, Guid actor, Guid id, long expectedRevision, CancellationToken ct)
     {
         var cur = await RequireAsync(work, id, expectedRevision, ct);
+        await RevenueJournalProtection.GuardMutationAsync(work, cur, ct);   // S4d-6d (design 3.5a, PLACEMENT): see UpdateDraftAsync
         if (cur.Status is not (JournalStatus.Draft or JournalStatus.PendingApproval or JournalStatus.Approved)) throw new Abort(ConfigStatus.Conflict, "entry_not_cancellable");
         await SetStatusAsync(work, id, JournalStatus.Cancelled, "", _ => { }, ct);
         await RecordAsync(work, LedgerAuditEvents.JournalCancelled, actor, id, JournalEventKind.Cancelled, cur.Revision, null, ct);
@@ -356,6 +361,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         return await MutateAsync(companyId, async work =>
         {
             var cur = await RequireAsync(work, id, expectedRevision.Value, ct);
+            if (!approve) await RevenueJournalProtection.GuardMutationAsync(work, cur, ct);   // S4d-6d (design 3.5a, PLACEMENT): only a REJECTION returns the journal to Draft; before PlanAsync and RecordAsync
             if (cur.Status != JournalStatus.PendingApproval) throw new Abort(ConfigStatus.Conflict, "entry_not_pending_approval");
             // The decision is cast for the FIRST stage that is not complete (stages are strictly ordered); a stage bound to a role takes decisions only from holders of that role
             // (the caller supplies the roles the approver holds right now, read from the authorization store on this very call).
@@ -401,6 +407,12 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         {
             await BaseCurrencyLock.AcquireSharedAsync(work.Connection, work.Transaction, ct);   // orders this posting against a base-currency change (the history lock)
             var cur = await RequireAsync(work, id, expectedRevision.Value, ct);
+            // S4d-6d (design 3.5a, PLACEMENT; addendum 6): posting a REVERSAL ENTRY turns its original into Reversed, so it is protected on behalf of the original; any other journal under a revenue or reconciliation key must not be posted beside a zero-value record. Before the period gate, numbering and the audit.
+            if (cur.Status == JournalStatus.Approved)
+            {
+                if (cur.Type == JournalType.Reversal) await RevenueJournalProtection.GuardMutationAsync(work, cur, ct);
+                else await RevenueJournalProtection.GuardPostAsync(work, cur, ct);
+            }
             if (cur.Status is JournalStatus.Posted or JournalStatus.Reversed) throw new Abort(ConfigStatus.Ok, "unchanged");   // idempotent retry
             if (cur.Status != JournalStatus.Approved) throw new Abort(ConfigStatus.Conflict, cur.Status == JournalStatus.Cancelled ? "entry_cancelled" : "entry_not_approved");
             var check = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, cur.EntryDate, allowSoftClosed, ct);   // locks the period row FOR SHARE until commit
@@ -440,6 +452,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
     internal async Task<JournalEntryView> ReverseInWorkAsync(CompanyAuditedWork work, Guid actor, Guid id, long expectedRevision, ReversalInput input, string? description, CancellationToken ct)
     {
         var cur = await RequireAsync(work, id, expectedRevision, ct);
+        await RevenueJournalProtection.GuardMutationAsync(work, cur, ct);   // S4d-6d (design 3.5a, PLACEMENT): the same lock and check before the reversal entry is drafted (also called directly by stock code: a no-op for their keys)
         if (cur.Status != JournalStatus.Posted || cur.Type == JournalType.Reversal) throw new Abort(ConfigStatus.Conflict, "entry_not_reversible");
         await using (var q = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {JE.Table} WHERE {JE.Reverses} = @id AND {JE.Status} <> 6)", work.Connection, work.Transaction))
         {
