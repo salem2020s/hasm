@@ -1,6 +1,7 @@
 using System.Globalization;
 using Hasm.Api.Access;
 using Hasm.Infrastructure.Access;
+using Hasm.Infrastructure.Cash;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Ledger;
 using Hasm.Infrastructure.Reporting;
@@ -22,6 +23,7 @@ public static class LedgerReportEndpoints
         g.MapGet("/trial-balance", TrialBalance);
         g.MapGet("/general-ledger", GeneralLedger);
         g.MapGet("/reconciliation", Reconciliation);
+        g.MapGet("/cash-movement", CashMovement);
     }
 
     private static string M(decimal v) => v.ToString("0.0000", CultureInfo.InvariantCulture);
@@ -153,6 +155,44 @@ public static class LedgerReportEndpoints
                 entryId = l.EntryId, number = l.Number, entryDate = D(l.EntryDate), entryType = l.EntryType, entryDescription = l.EntryDescription, lineDescription = l.LineDescription,
                 accountId = l.AccountId, currency = l.Currency, debit = M(l.Debit), credit = M(l.Credit), rate = l.Rate.ToString("0.0000000000", CultureInfo.InvariantCulture), rateId = l.RateId,
                 baseDebit = M(l.BaseDebit), baseCredit = M(l.BaseCredit), branchId = l.BranchId, isRounding = l.IsRounding, runningBalance = M(l.RunningBalance),
+            }),
+        });
+    }
+
+    /// <summary>
+    /// Phase 3.14 S5 (RR-4): the movement of one cash or bank account (opening, debit, credit, running and closing balance), read from the ledger. Needs <c>company.cashaccounts.view</c> on the account's branch AND
+    /// <c>company.ledgerreports.view</c> (export: <c>.export</c>); an account of an unheld branch answers like an unknown id. The bank number is masked in the body and in every export. Every line is a non-voucher entry until voucher posting exists.
+    /// </summary>
+    private static async Task<IResult> CashMovement(Guid? cashAccountId, DateOnly? from, DateOnly? to, Guid? fiscalYearId, Guid? fiscalPeriodId, Guid? branchId, Guid? costCenterId, int? limit, int? offset, bool? excludeClosing, string? format, string? columns, string? lang,
+        HttpContext http, AccessService access, LedgerReportManagementService svc, CashMovementReportService cash, ReportExportService exporter)
+    {
+        var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
+        if (failure is not null) return failure;
+        if (cashAccountId is null || cashAccountId == Guid.Empty) return CompanyConfigurationEndpoints.Error(400, "invalid_cash_account");
+        var range = await RangeAsync(svc, actor!.UserId, actor.CompanyId, from, to, fiscalYearId, fiscalPeriodId, http.RequestAborted);
+        if (range is null) return CompanyConfigurationEndpoints.Error(400, "invalid_range");
+        (from, to) = (range.Value.From, range.Value.To);
+        if (IsExport(format))
+            return await ExportAsync(http, exporter, actor.CompanyId, actor.UserId, format!, columns, $"cash-movement-{D(from.Value)}-{D(to.Value)}",
+                () => cash.DocumentAsync(actor.UserId, actor.CompanyId, cashAccountId.Value, from.Value, to.Value, branchId, costCenterId, excludeClosing ?? false, http.RequestAborted), lang);
+        var r = await cash.MovementAsync(actor.UserId, actor.CompanyId, cashAccountId.Value, from.Value, to.Value, branchId, costCenterId, limit ?? 200, offset ?? 0, excludeClosing ?? false, http.RequestAborted);
+        if (!r.IsOk) return CompanyConfigurationEndpoints.Map(r, _ => new { });
+        var a = r.Value!.Account; var v = r.Value.Ledger;
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Json(new
+        {
+            from = D(v.From), to = D(v.To), baseCurrency = v.BaseCurrency,
+            cashAccount = new
+            {
+                id = a.Id, kind = a.Data.Kind == CashAccountKind.Bank ? "bank" : "cashbox", code = a.Data.Code, nameAr = a.Data.NameAr, nameEn = a.Data.NameEn, branchId = a.Data.BranchId, accountId = a.Data.AccountId,
+                bankName = a.Data.BankName, bankBranchName = a.Data.BankBranchName, accountNumberMasked = a.MaskedNumber, isActive = a.IsActive,
+            },
+            opening = M(v.OpeningBalance), totalDebit = M(v.TotalDebit), totalCredit = M(v.TotalCredit), closing = M(v.ClosingBalance), totalLines = v.TotalLines, offset = v.Offset,
+            lines = v.Lines.Select(l => new
+            {
+                entryId = l.EntryId, number = l.Number, entryDate = D(l.EntryDate), entryType = l.EntryType, entryDescription = l.EntryDescription, lineDescription = l.LineDescription, source = CashMovementSource.NonVoucher,
+                currency = l.Currency, debit = M(l.Debit), credit = M(l.Credit), rate = l.Rate.ToString("0.0000000000", CultureInfo.InvariantCulture), baseDebit = M(l.BaseDebit), baseCredit = M(l.BaseCredit),
+                branchId = l.BranchId, isRounding = l.IsRounding, runningBalance = M(l.RunningBalance),
             }),
         });
     }
