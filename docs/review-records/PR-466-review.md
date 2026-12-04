@@ -1,8 +1,8 @@
 # Independent review record
 
 * **Pull request:** #466 (Revision 5 slice R5-1b: application menu bar skeleton with read-only entries, Go, View, Help; `MenuBar`, `GoMenu`, `useMenuPopup` extracted from `ActionMenu`/`ViewMenu`, `.menu-bar` CSS, D-398, tracker rows; branch `feature/r5-1b-command-registry`; the branch name is misleading, the registry is R5-2a and is NOT in this PR)
-* **Head SHA reviewed (full 40 characters):** 176d154b2b264b88d4df6ade6a02f11e62ed4757
-* **Review history:** first full-diff review of `1612dbdcfed163a643f666815f7cdc34a681bd39` (request changes, F1 High; sections up to the author response). This record is now bound to the fixed head `176d154b`: the re-review of the full diff `origin/main...176d154b` is at the end.
+* **Head SHA reviewed (full 40 characters):** 2eead87f957b54d80e25dd81f5d85be0e9257f10
+* **Review history:** first full-diff review of `1612dbdcfed163a643f666815f7cdc34a681bd39` (request changes, F1 High; sections up to the author response). Re-reviewed at `176d154b` (request changes, F3 Medium open). This record is now bound to `2eead87f`: see the second re-review at the end.
 * **Reviewer context:** separate agent (Claude, Opus model family), NOT the author's context; own git worktrees (`hasm-rv-466` detached at the head, `hasm-rv-466-main` at `origin/main` `ede883fa` for before measurements). Prompt: independent full-diff review of PR 466 against the tracker definition of R5-1b ("Menu bar skeleton with read-only entries: Go, View, Help; no mutating command"), the Revision 5 package (CLAUDE-HANDOFF, IMPLEMENTATION-CHECKLIST, REGRESSION-SPEC, DESIGN-AND-ARCHITECTURE, ACCEPTANCE, lab and command workbook), `docs/review-records/PR-461-review.md` and the owner constraints of 2026-12-03 (Compact Hybrid, shared app-rendered menus, sidebar retained, no Edit menu/global Undo/Delete, no parallel design system, no unverified shortcuts, fiscal-context and unsaved guards, shell <= 100 px at 960x600, vendor neutrality, keyboard/focus return, AR RTL and EN LTR). Check scope, permission leakage, unsaved guard in both layers, MenuBar keyboard/ARIA, popup placement, refactor equivalence, header height and 390 px behaviour, test strength (own mutations), D-id, CSS placement, wording; re-run all suites; inspect screenshots.
 * **Scope read:** the FULL diff `git diff origin/main...1612dbdc` (17 files, +538/-106): `App.tsx`, `GoMenu.tsx`, `app.css`, `messages.view.ts`, `goMenu.test.tsx`, `goMenuWiring.test.tsx`, `e2e/go-menu.spec.ts`, `e2e/mobile-menus.spec.ts`, `e2e-qa/shellHeight.spec.ts`, `packages/ui` `ActionMenu.tsx`, `ViewMenu.tsx`, `MenuBar.tsx`, `MenuBar.test.tsx`, `useMenuPopup.ts`, `index.ts`, `docs/DECISIONS.md` (D-398), tracker rows R5-S1, R5-O1, R5-O3, R5-1b. Context read: `router.ts` (navigate and hashchange blocker), `App.tsx` `menu`/`pages`, the existing `.menu-bar` rules of `CascadingMenu` in `app.css`, `HelpMenu.tsx`, `Favorites.tsx`, the package's `lab.js` menu groups and the "Proposed menu and commands" and "Keyboard shortcuts" sheets of `HASM-R5-Command-and-Import-Mapping.xlsx`.
 * **Checks run (commands and results):**
@@ -30,7 +30,7 @@
 * **NOT VERIFIED:** Tauri/Windows WebView, NVDA, IME, large text and comfortable density, long company/user names (no local webkit2gtk; hosted `desktop-build` passed). `e2e-fullstack` not run locally (passed in hosted CI on this head). Real phones not tested; phone figures are Chromium at 390x844.
 * **Verdict:** request changes
 
-The verdict applies to `176d154b`: F3 (Medium) is still open; see the re-review at the end.
+The verdict applies to `2eead87f`: F3 (Medium) is still open at 360 and 412 px; see the second re-review at the end.
 
 At `1612dbdc`, required before merge: fix F1 and re-measure; fix or justify F2 and F3 (Mediums are fixed per the Per-task rule); F4 to F7 fixed or recorded. A re-review of the full diff at the new head is required.
 
@@ -79,3 +79,31 @@ At `1612dbdc`, required before merge: fix F1 and re-measure; fix or justify F2 a
 * **F3 fixed.** Cause: only the home page was compared; pages with the Help menu are wider. Fix (option 1 of the reviewer): `.app-topbar .header-tools` column gap `--space-1` and `.app-menu-bar` column gap 0 at every width (the bar buttons keep 44 px height). Measured on `origin/main` (worktree, after PRs 458/463/464/465) and on this head with the same spec, 390x844 `.app-topbar`: AR home 146 / 146, AR journal and chart of accounts 198 / 198, EN home, journal and chart of accounts 144 / 144. D-398 phone figures corrected (they previously compared a Help page with home). New `e2e/mobile-header.spec.ts` asserts the ceilings for home, journal and chart of accounts, AR and EN; with the phone gap rule restricted to 48.01rem again, the two EN Help pages fail (mutation checked), restored.
 * **N1 fixed.** The old order in `app.css` (two comments), `shellHeight.spec.ts` and `goMenu.test.tsx` comments now reads View, Go, Help.
 * `origin/main` merged: conflict only in `docs/DECISIONS.md`; all rows kept (D-394 to D-398 present once each; D-399 belongs to PR 467 and is not here).
+
+## Second re-review of 2eead87f (full diff `origin/main...2eead87f`)
+
+* **Reviewer context:** the same separate agent (Claude, Opus model family) as before, not the author's context; `hasm-rv-466` detached at `2eead87f`, `hasm-rv-466-main` at `origin/main` `1da80272` (PR 467 merged after the head). `2eead87f` is a merge of `474e5902` that also carries the fix. The PR diff against the merge base (`git diff origin/main...2eead87f`, 20 files) contains only PR files, and `git merge-tree` with `1da80272` is clean. D-394 to D-398 each appear once; D-399 is not on the branch. Read: the whole PR diff again, plus the delta since `35a95ba2` (`app.css`, `e2e/mobile-header.spec.ts`, `shellHeight.spec.ts`, `goMenu.test.tsx` comment, D-398, tracker, record).
+* **Checks run (commands and results):**
+  * `npm ci`, typecheck (+e2e) exit 0, build exit 0.
+  * Full `npm test`: web 140 files / 2340 tests, api-client 108, ui 363: all pass.
+  * `check-qa` OK; `check-docs` passed.
+  * Smoke suite (private network namespace): 263 passed, including `mobile-header.spec.ts` (6).
+  * `qa:screens`: 292 passed; SHELL-HEIGHT 69 px closed and combined, AR and EN, at 1920x1080, 1366x768 and 960x600.
+  * Own phone measurement (temporary spec, removed), main `1da80272` vs head, `.app-topbar`, header rows, user-menu position, smallest header button height, pages home / journal / chart of accounts / items at 360, 390 and 412 px (AR and EN):
+    * 390 px: identical on every page (AR 146 without Help, 198 with Help; EN 144). The user menu stays on row 3 (main the same).
+    * **360 px EN, Help pages (journal, accounts): 196 -> 248 px** (4 -> 5 rows, the user menu wraps to row 5). Home and items: 196 = 196.
+    * **412 px AR, Help pages: 146 -> 198 px** (3 -> 4 rows, the user menu wraps). Home and items: 146 = 146.
+    * 360 px AR and 412 px EN: identical on every page.
+    * Header buttons are 44 px high everywhere (touch height kept). No horizontal page overflow.
+  * Mutation of the new spec: restricting the header-tools gap and the bar gap to `min-width: 48.01rem` fails the two EN Help cases (journal, accounts) at 390 px; restored. The spec is real, but it covers only 390 px.
+  * Candidate fix, tried with injected CSS on the head bundle: bar buttons `padding-inline: var(--space-1)` (`.app-menu-bar > .view-menu > button, .app-menu-bar > .help-menu > button`). Header heights then equal main in all 12 cases (360/390/412, AR/EN, home and journal). The cost is narrower bar buttons: EN Go 40 px and Help 41 px wide, 44 px high (the Favorites star on main is already 41 px wide).
+  * Screenshots opened and inspected: head at 390 px EN and AR on the journal (one header row less than at 176d154b in EN; user menu on row 3), `qa:screens` AR 960x600 Go open and EN 1366x768 combined. The sidebar is full width, the order is View, Go, Help, and the Go menu is inside the window.
+  * Hosted CI on `2eead87f` when checked: ci-guard, dependency-scan, docs-traceability, frontend-build-test, guard-selftest and secret-scan were `success`; desktop-build, e2e-smoke, e2e-fullstack and the picomatch jobs were still in progress (NOT VERIFIED).
+* **Status of findings:**
+  * F1, F2, F4, F5, F7: remain closed (their tests pass; nothing in the delta touches them).
+  * **F3 Medium: NOT CLOSED, narrowed.** Fixed at 390 px, but the header still gains a full row (+52 px, the user menu wraps) on pages with the Help menu at 360 px in English and at 412 px in Arabic. 360 and 412 px are the documented mobile widths (`docs/MOBILE-WEB.md`, `mobile-menus.spec.ts`). The D-398 "PHONE COST" text measures 390 px only. Fix: apply the candidate above (or an equivalent), extend `mobile-header.spec.ts` to 360, 390 and 412 px with main's ceilings (AR 146/198/146 for Help pages at 360/390/412 and 146 without Help; EN 196 at 360 and 144 at 390/412 on every page), and correct D-398. Alternatively, record the real per-width cost in D-398 and the tracker as an accepted phone cost.
+  * N1 Low: CLOSED (comments read View, Go, Help in `app.css`, `shellHeight.spec.ts`, `goMenu.test.tsx`).
+  * **New Low N2:** `app.css` has two `.app-menu-bar` rules. The first sets `gap: var(--space-2) var(--space-1)`, and its column part is always overridden by the later `.app-menu-bar { column-gap: 0; }`. Fold this into one rule. The tightened `.header-tools` column gap now also applies at phone widths, which changes R5-1a's phone spacing (visually acceptable in the screenshots; D-398 states it).
+* **Blocker or High findings open:** none.
+* **NOT VERIFIED:** hosted CI completion on `2eead87f`; Tauri/Windows WebView, NVDA, large text, long names, real phones; `e2e-fullstack` locally. `origin/main` is now `1da80272`: merge clean, exact-head gates to be repeated after it is merged.
+* **Verdict at 2eead87f:** request changes (F3 Medium at 360 and 412 px; N2 Low). A delta re-check is enough once fixed.
