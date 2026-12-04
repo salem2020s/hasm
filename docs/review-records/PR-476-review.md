@@ -28,3 +28,17 @@
 * **Blocker or High findings open:** none. Medium open: F1 (must be fixed per the per-task rule before merge).
 * **NOT VERIFIED:** Tauri compilation/build check (not run in this environment); whole Playwright smoke suite (only the four named QA specs were run); real-backend run of the filter (the server behaviour was verified by code reading and the existing integration test, not re-executed on PostgreSQL); remaining 20 of the 24 screenshots not opened.
 * **Verdict:** request changes (F1 Medium). Approve once F1 is fixed with a test; Lows may be fixed or recorded.
+
+## Delta confirmation at 93ca28a5e682a949ee294b7a9d97e633e2179ee6
+
+* **Reviewer context:** the same independent reviewer agent (Claude Opus 5.5), not the author's context; delta `0fb8741a..93ca28a5` (one commit: `Imports.tsx`, `messages.imports.ts`, `importFilters.test.tsx`, D-408) read in full, on top of the full-diff review above.
+* **F1 (Medium) fixed.** Clear now calls `document.getElementById("imp-filter")?.focus()` (the Status select); the test asserts `document.activeElement` is that select. Mutation: removing the focus call fails the AR clear test (1 failed / 6 passed). Confirmed.
+* **F4 (Low) fixed.** The page requests `LIST_LIMIT + 1` = 101 rows (server clamp 1..200, so honoured; order `created_at_utc DESC, id`, so the 101st is the next-older row), shows `slice(0, 100)`, and shows the note only when 101 came back. Tests cover 101 rows (note shown, exactly 100 rendered) and exactly 100 (no note, request `limit: 101`). Mutation `>` to `>=` fails the exactly-100 test. No UI pagination was claimed; the note text ("narrow the filters") stays accurate. Confirmed.
+* **F3 (Low) fixed.** EN all-option is now "All kinds" (label "Kind"); AR unchanged ("النوع" / "كل الأنواع"). Seen in `en/960x600/import-filters--unfiltered.png`. Confirmed.
+* **F6 (Low) fixed.** `imp-none` carries `role="status"` (both the empty and the no-match message); asserted in the EN test; mutation removing the role fails it. Confirmed.
+* **F2 (Low) fixed.** The catalog test is renamed "both locales carry every new key".
+* **F5 (Low) recorded, not changed.** D-408 now states the shared `.toolbar` spacing, the adapters refetch per load and the missing busy indicator as a follow-up for the shared list toolbar. Accepted.
+* **Checks rerun at 93ca28a5:** `npm run typecheck` exit 0; full web vitest 146 files, 2445/2445 passed; `check-qa.js` OK; `check-docs.js` passed; Playwright QA `importFilters importDeepLinks fileMenu shellHeight` 46 passed, shell height unchanged (69/69/69 at 960x600).
+* **Open findings:** none Critical, High or Medium; F5 Low recorded with follow-up.
+* **NOT VERIFIED (unchanged):** Tauri build, whole Playwright smoke suite, real-PostgreSQL run of the filter.
+* **Verdict (delta):** approve at 93ca28a5e682a949ee294b7a9d97e633e2179ee6 (this record's own commit changes the head; exact-head CI gates apply to the new head).
