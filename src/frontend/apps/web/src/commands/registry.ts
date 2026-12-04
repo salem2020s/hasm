@@ -155,7 +155,9 @@ function refusalFor(def: CommandDefinition, ctx: CommandContext, presentedFor: E
 export function executeCommand(registry: CommandRegistry, id: string, ctx: CommandContext, ports: CommandPorts, options: ExecuteOptions = {}): CommandResult {
   const def = registry.get(id);
   if (!def) return stale(id, "unknown-command");
-  const first = refusalFor(def, ctx, options.presentedFor);
+  // The context the command was offered in defaults to the one it is invoked in, so a deferred (Stay/Discard) decision always compares with the company and shell instance of the invocation (R5-2b).
+  const presentedFor = options.presentedFor ?? { companyId: ctx.company.id, epoch: ctx.session.epoch };
+  const first = refusalFor(def, ctx, presentedFor);
   if (first) return first;
 
   if (def.effect.type === "view") {
@@ -175,9 +177,10 @@ export function executeCommand(registry: CommandRegistry, id: string, ctx: Comma
     if (immediate) { ports.navigate(path); box.result = { kind: "executed", id: def.id }; return; }
     // The user decided later: decide again on what is true NOW (fail closed). Without a way to read the current context, or without a way to report the
     // outcome, nothing may run (a snapshot taken before the question cannot prove permission, company or session are unchanged).
-    const now = options.recheck?.();
+    let now: CommandContext | undefined;
+    try { now = options.recheck?.(); } catch { now = undefined; }   // a throwing re-read is a refusal, never an unhandled rejection (PR 467 F7)
     if (!now || !options.onDeferred) { options.onDeferred?.(stale(def.id, "context-changed")); return; }
-    const late = refusalFor(def, now, options.presentedFor);
+    const late = refusalFor(def, now, presentedFor);
     if (late) { options.onDeferred(late); return; }
     ports.navigate(path);
     options.onDeferred({ kind: "executed", id: def.id });

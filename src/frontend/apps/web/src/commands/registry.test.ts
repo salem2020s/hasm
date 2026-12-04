@@ -332,4 +332,30 @@ describe("executeCommand", () => {
     expect(JSON.stringify({ ...ctx, screen: { ...ctx.screen, capabilities: [...ctx.screen.capabilities] } })).toBe(snapshot);
     expect(Object.isFrozen(reg.get("go.open")!.access)).toBe(true);
   });
+  it("a throwing recheck is a localized refusal through onDeferred, never an exception, and nothing navigates (R5-2b)", () => {
+    const k = makePorts("defer");
+    const out: unknown[] = [];
+    const first = executeCommand(reg, "go.open", makeCtx(), k.ports, { recheck: () => { throw new Error("boom"); }, onDeferred: (r) => out.push(r) });
+    expect(first.kind).toBe("refused-guard");
+    expect(() => k.release()).not.toThrow();
+    expect(out).toEqual([{ kind: "refused-stale", id: "go.open", reason: "context-changed", messageKey: REASON_MESSAGE_KEYS["context-changed"] }]);
+    expect(k.navigated).toEqual([]);
+  });
+
+  it("without presentedFor the invocation context is the default: a deferred decision after the company or shell instance changed refuses", () => {
+    for (const later of [makeCtx({ companyId: "c2" }), makeCtx({ epoch: 2 })]) {
+      const k = makePorts("defer");
+      const out: string[] = [];
+      executeCommand(reg, "go.open", makeCtx(), k.ports, { recheck: () => later, onDeferred: (r) => out.push(r.kind) });
+      k.release();
+      expect(out).toEqual(["refused-stale"]);
+      expect(k.navigated).toEqual([]);
+    }
+    const k = makePorts("defer");
+    const out: string[] = [];
+    executeCommand(reg, "go.open", makeCtx(), k.ports, { recheck: () => makeCtx(), onDeferred: (r) => out.push(r.kind) });
+    k.release();
+    expect(out).toEqual(["executed"]);
+    expect(k.navigated).toEqual([["/open"]]);
+  });
 });

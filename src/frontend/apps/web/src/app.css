@@ -804,8 +804,9 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .record-note > summary { cursor: pointer; font-size: var(--text-label); font-weight: var(--weight-medium); padding-block: var(--space-1); }
 .record-note > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
-/* Phone widths: the header menu buttons (Favorites, the bar's menus, the user group) drop their decorative caret (aria-hidden; the buttons keep aria-haspopup and aria-expanded) so that the File menu (R5-B2) does not add a header row (D-401). */
-@media (max-width: 48rem) { .app-topbar .header-tools button[aria-haspopup='menu'] > [aria-hidden='true'] { display: none; } .app-topbar .header-tools button { padding-inline: var(--space-1); min-inline-size: 1.5rem; } }
+/* Phone widths: the header menu buttons (Favorites, the bar's menus, the user group) replace the inline caret glyph by a small caret drawn under the label (zero inline width, so no header row is added; decorative; the buttons keep aria-haspopup and aria-expanded; PR 469 F6 restored the cue that D-401 had dropped) so that the File menu (R5-B2) does not add a header row (D-401). */
+@media (max-width: 48rem) { .app-topbar .header-tools button[aria-haspopup='menu'] { position: relative; } .app-topbar .header-tools button[aria-haspopup='menu']::after { content: ""; position: absolute; inset-inline-start: calc(50% - 0.25rem); inset-block-end: 0.125rem; inline-size: 0.5rem; block-size: 0.3125rem; background: currentColor; opacity: 0.8; clip-path: polygon(0 0, 100% 0, 50% 100%); } .app-topbar .header-tools button[aria-haspopup='menu'] > [aria-hidden='true'] { display: none; } .app-topbar .header-tools button { padding-inline: var(--space-1); min-inline-size: 1.5rem; } }
+@media (max-width: 48rem) and (forced-colors: active) { .app-topbar .header-tools button[aria-haspopup='menu']::after { forced-color-adjust: none; background: ButtonText; opacity: 1; } }   /* the cue is a background: keep it visible in high-contrast mode */
 
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
