@@ -39,3 +39,13 @@
 * **Blocker or High findings open:** none. Critical none, High none; Medium F1, F2 (fix before merge per the per-task rule); Low F3 (record).
 * **NOT VERIFIED:** Tauri build of this head locally (hosted `desktop-build` is green); real phones and real Windows high-contrast (Chromium emulation only); the 412/600 px screenshots were checked by the spec's measurements, not opened.
 * **Verdict:** request changes (F1, F2 Medium). The registry behaviours and the F3 ref are correct and safe; no company/session isolation issue found.
+
+## Delta confirmation (head 527f67d98971523451401f10bc7d04461c11c90d)
+
+* **Reviewer context:** the same independent reviewer (Claude Opus 5.5, Anthropic Claude family), asked by the lead to delta-confirm F1 to F3; own worktree at the head. Delta read: `git diff 8e3b73a3..527f67d9` (`app.css`, `mobile-header.spec.ts`, D-405, tracker row R5-2b); no TypeScript source changed.
+* **Checks run:** `npm run typecheck` exit 0; `check-qa` OK; `check-docs` passed; Playwright `mobile-header.spec.ts` + `file-menu.spec.ts` 81 passed (72 + new forced-colors case + 8). Mutation: deleting the new `(forced-colors: active)` rule makes the forced-colors case fail (`Expected: not "rgb(255, 255, 255)"`); reverted, tree clean.
+* **F1 closed:** D-405 (4) and the tracker now describe the real mechanism (inline glyph still hidden, `::after` triangle, `ButtonText` in forced colours) and the real assertions (exists, absolute, at least 7x4 px, one forced-colors case); the tracker row uses `R5-2a. STATUS:`. Nit (no finding): the tracker says "review requested changes"; after this confirmation it can read "independent review confirmed".
+* **F2 closed:** `@media (max-width: 48rem) and (forced-colors: active)` sets `forced-color-adjust: none; background: ButtonText; opacity: 1` on the cue, following the `record-head-chevron` pattern; scoped to phone widths, so desktop and Tauri are unaffected. The new spec case compares the cue with the top bar's background, killed by mutation.
+* **F3 closed as recorded:** D-405 states that no test pins the `Gate`-level ref and why.
+* **Findings open:** Critical none, High none, Medium none, Low none.
+* **Verdict:** approve (at 527f67d9; this record commit changes the head, so the exact-head gates are repeated on the new SHA).
