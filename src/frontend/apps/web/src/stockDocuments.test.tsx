@@ -226,6 +226,58 @@ describe("stock document editor: tabs standard", () => {
     expect(wrap("sd-notes")).toHaveAttribute("data-field-size", "fluid");
   });
 
+  it("header-only errors do not mark the Lines tab (header fields belong to no tab)", async () => {
+    await openNewReceipt();
+    await userEvent.type(within(screen.getByTestId("line-0")).getByLabelText("ابحث عن مادة"), "app");
+    await userEvent.selectOptions(await screen.findByLabelText("اختر المادة"), "i1");
+    await userEvent.type(within(screen.getByTestId("line-0")).getByLabelText("الكمية"), "2");
+    await userEvent.click(screen.getByRole("button", { name: "حفظ" }));                                             // only the target warehouse is missing
+    const summary = await screen.findByTestId("error-summary");
+    expect(within(summary).getByRole("button", { name: /^إلى مستودع:/ })).toBeInTheDocument();
+    expect(tab("السطور")).not.toHaveTextContent("يحتوي على أخطاء");
+  });
+
+  it("a saved document with notes opens with the Notes disclosure open (existing notes are never hidden)", async () => {
+    setup({}, caps(), [summary()], doc({ notes: "ملاحظة محفوظة" }));
+    await openDoc();
+    expect(screen.getByTestId("note-disclosure")).toHaveAttribute("open");
+    expect(screen.getByLabelText("ملاحظات")).toHaveValue("ملاحظة محفوظة");
+    expect(screen.getByLabelText("ملاحظات")).toBeVisible();
+  });
+
+  it("a server error on the Notes opens the closed disclosure", async () => {
+    const update = vi.fn().mockRejectedValue(apiError(400, "validation_failed", { fields: [{ field: "notes", code: "required" }] }));
+    setup({ updateStockDocument: update });
+    await openDoc();
+    expect(screen.getByTestId("note-disclosure")).not.toHaveAttribute("open");
+    await userEvent.click(within(screen.getByTestId("stock-actions")).getByRole("button", { name: "حفظ" }));
+    await screen.findByTestId("error-summary");
+    await waitFor(() => expect(screen.getByTestId("note-disclosure")).toHaveAttribute("open"));
+  });
+
+  it("errors force a collapsed header open and block collapsing while they are shown", async () => {
+    await openNewReceipt();
+    await userEvent.click(screen.getByTestId("record-head-toggle"));
+    expect(document.getElementById("sd-target")).not.toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    await screen.findByTestId("error-summary");
+    expect(document.getElementById("sd-target")).toBeVisible();
+    expect(screen.getByTestId("record-head-toggle")).toBeDisabled();
+  });
+
+  it("focusing a header or line control scrolls it clear of the sticky action row (shared focus handler)", async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      setup();
+      await openDoc();
+      scroll.mockClear();
+      document.getElementById("sd-reference")!.focus();
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+    } finally { Element.prototype.scrollIntoView = original; }
+  });
+
   it("Save with nothing entered marks the Lines tab, lists the header errors and keeps the header on screen (no tab change)", async () => {
     const client = await openNewReceipt();
     await userEvent.click(screen.getByRole("button", { name: "حفظ" }));                                             // no warehouse, no item, no quantity

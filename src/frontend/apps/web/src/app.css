@@ -779,8 +779,8 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 .record-head { position: relative; margin-block-end: var(--space-2); min-inline-size: 0; }
 .record-head .field-row, .record-head > .record-head-summary { padding-inline-end: var(--space-5); }   /* room for the collapse button (the corner of the first row); the seal line and the Note use the full width */
 .record-head-toggle { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: 1.5rem; block-size: 1.5rem; min-block-size: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-.record-head-chevron { inline-size: 0.5rem; block-size: 0.5rem; border-inline-end: 2px solid currentColor; border-block-end: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); }   /* open: points down */
-.record-head-collapsed .record-head-chevron { transform: translateY(1px) rotate(-135deg); }   /* collapsed: points up, expand */
+.record-head-chevron { inline-size: 0.75rem; block-size: 0.5rem; background: currentColor; clip-path: polygon(0 20%, 12% 0, 50% 55%, 88% 0, 100% 20%, 50% 100%); }   /* open: a V pointing down. Left-right SYMMETRIC clip, so it never mirrors in RTL (an expand/collapse glyph is vertical) */
+.record-head-collapsed .record-head-chevron { transform: rotate(180deg); }   /* collapsed: points up, expand */
 .record-head-summary { margin: 0; min-block-size: 1.75rem; display: flex; align-items: center; font-size: var(--text-label); color: var(--color-text-muted); overflow-wrap: anywhere; }
 .record-link-btn { background: none; border: 0; padding: 0 var(--space-1); min-block-size: 0; color: var(--color-primary); text-decoration: underline; cursor: pointer; font: inherit; }
 .field-label-row { display: flex; align-items: center; gap: var(--space-1); }

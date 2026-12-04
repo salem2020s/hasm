@@ -8,14 +8,28 @@ import { expect, type Page } from "@playwright/test";
 export async function expectFirstLineAboveBar(page: Page, rowTestId: string, barTestId: string, label: string) {
   const row = await page.getByTestId(rowTestId).boundingBox();
   const bar = await page.getByTestId(barTestId).boundingBox();
-  const inner = await page.evaluate(() => window.innerHeight);
+  const m = await page.evaluate(() => ({ inner: window.innerHeight, footer: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--workspace-footer-height")) || 0 }));
   expect(row, `${label}: first line row`).not.toBeNull();
   expect(bar, `${label}: sticky bar`).not.toBeNull();
   const bottom = Math.round(row!.y + row!.height);
-  console.log(`R4-7b ${label} first-line-bottom=${bottom} bar-top=${Math.round(bar!.y)} window=${inner}`);
+  // Where the bar sits once the page outgrows the window and it is STUCK (a short page leaves it in flow right after the lines, which would make the check pass by construction): window height minus footer minus bar height.
+  const stuckTop = Math.round(m.inner - m.footer - bar!.height);
+  console.log(`R4-7b ${label} first-line-bottom=${bottom} bar-top=${Math.round(bar!.y)} stuck-bar-top=${stuckTop} window=${m.inner}`);
   expect(row!.y, `${label}: row starts on screen`).toBeGreaterThanOrEqual(0);
   expect(bottom, `${label}: the whole first line row ends above the sticky bar`).toBeLessThanOrEqual(Math.round(bar!.y));
-  expect(bottom, `${label}: and inside the window`).toBeLessThanOrEqual(inner);
+  expect(bottom, `${label}: and above where the STUCK bar sits`).toBeLessThanOrEqual(stuckTop);
+}
+
+/** The collapse chevron points down when the header is open and up when collapsed, in BOTH directions (review F1: an expand/collapse glyph must not mirror): no borders (they follow the writing direction) and a rotation of 0 / 180 degrees. */
+export async function expectChevronVertical(page: Page, collapsed: boolean, label: string) {
+  const g = await page.locator(".record-head-chevron").evaluate((el) => {
+    const c = getComputedStyle(el);
+    const m = c.transform === "none" ? [1, 0] : c.transform.replace(/^matrix\(|\)$/g, "").split(",").map(Number);
+    return { borders: parseFloat(c.borderLeftWidth) + parseFloat(c.borderRightWidth) + parseFloat(c.borderTopWidth) + parseFloat(c.borderBottomWidth), angle: Math.abs(Math.round((Math.atan2(m[1]!, m[0]!) * 180) / Math.PI)), clip: c.clipPath, dir: getComputedStyle(document.documentElement).direction };
+  });
+  expect(g.borders, `${label}: no borders`).toBe(0);
+  expect(g.clip, `${label}: clipped glyph`).toContain("polygon");
+  expect(g.angle, `${label}: rotation (${g.dir})`).toBe(collapsed ? 180 : 0);
 }
 
 /** Each label (`dt`) of a `dl.details` sits on the same line as its value (`dd`), review F10/F11: the pair is unsplittable. */

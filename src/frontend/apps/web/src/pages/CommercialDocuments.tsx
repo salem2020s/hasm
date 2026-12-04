@@ -540,7 +540,7 @@ function PartyPicker({ value, error, disabled, onPick }: { value: PartyRef | nul
       )}
       {denied && <p className="hint" data-testid="party-denied">{t("commdoc.party_lookup_denied")}</p>}
       {showSearch && results.length > 0 && (
-        <select aria-label={t("commdoc.pick_party")} value="" onChange={(e) => { const r = results.find((x) => x.partyId === e.target.value); if (r) { onPick({ id: r.partyId, code: r.partyCode, name: r.partyName }); setTerm(""); setResults([]); if (changing) { focusAfter.current = "change"; setChanging(false); } } }}>
+        <select aria-label={t("commdoc.pick_party")} value="" onChange={(e) => { const r = results.find((x) => x.partyId === e.target.value); if (r) { onPick({ id: r.partyId, code: r.partyCode, name: r.partyName }); setTerm(""); setResults([]); focusAfter.current = "change"; setChanging(false); } }}>
           <option value="">{t("form.select")}</option>
           {results.map((r) => <option key={r.id} value={r.partyId}>{r.partyCode} — {r.partyName}</option>)}
         </select>

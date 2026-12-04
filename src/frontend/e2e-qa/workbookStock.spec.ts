@@ -4,7 +4,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { MockApi, PASSWORD } from "../e2e/mockApi";
 import { LOCALES, makeDeterministic, settle, type Locale } from "./capture";
-import { expectFirstLineAboveBar, headerHeight } from "./workbookHeader";
+import { expectChevronVertical, expectFirstLineAboveBar, headerHeight } from "./workbookHeader";
 
 /**
  * Workbook adoption of the stock document editor (Revision 4, slice R4-7b): the General tab is folded into a header above the tabs, so the type, warehouses, date, reference, notes and Save/Cancel are on screen from every
@@ -89,8 +89,10 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await page.locator("table.data-table").getByRole("button", { name: t("inv.view") }).first().click();
       await page.locator("#sd-reference").fill("TR-KEEP");
       const before = await page.getByTestId("line-0").boundingBox();
+      await expectChevronVertical(page, false, `stock ${locale} ${vp.name} open`);
       await page.getByTestId("record-head-toggle").click();
       await expect(page.getByTestId("record-head-summary")).toBeVisible();
+      await expectChevronVertical(page, true, `stock ${locale} ${vp.name} collapsed`);
       await expect(page.locator("#sd-reference")).toBeHidden();
       const after = await page.getByTestId("line-0").boundingBox();
       console.log(`R4-7b stock ${locale} ${vp.name} collapsed header=${await headerHeight(page, "sd-header")} line-0 top ${Math.round(before!.y)} -> ${Math.round(after!.y)}`);

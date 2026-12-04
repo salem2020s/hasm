@@ -16,12 +16,12 @@ Branch `feature/r4-7b-workbook-adoption`. Frontend only: no backend, migration, 
 | Size | Before (R4-7a final, PR 463 record) EN / AR | After EN / AR |
 |---|---|---|
 | 1366x768 and 1920x1080 | 255 / 251 | 167 / 173 |
-| 960x600 | 258 / 272 | 259 / 269 |
+| 960x600 | 258 / 272 | 192 / 200 |
 | 960x600, Learning Mode + Information Panel + Calculator docked | 361 / 362 (review probe) | 280 / 293 |
 
-The 960x600 header without tools is NOT reduced (the seven-field row wraps to three lines in the 700 px work area; the collapse button is the lever there). Stock header (saved transfer, the widest): 163 / 169 at 1366x768 and 1920x1080, 163 / 169 at 960x600, 230 / 238 with the three tools docked; collapsed: 28 px.
+Stock header (saved transfer, the widest), measured at the final head: 96 / 100 at 1366x768 and 1920x1080 (one row), 163 / 169 at 960x600, 163 / 169 with the three tools docked at 1366x768 and 960x600, 28 collapsed. (An earlier version of this table printed 259 / 269 and 163 / 169 / 230 / 238 from a mixed run; the independent review of PR 468 re-measured and these are the reproduced values.)
 
-First complete line row against the sticky bar at 1366x768 (`workbookHeader.ts`, F9): commercial EN 675 / AR 695 (bar top 713, was a partial overlap: row bottom 719 in AR before the seal/note merge); stock EN 626 / AR 603 (bar top 680 / 658).
+First complete line row against the sticky bar at 1366x768 (`workbookHeader.ts`, F9), row bottom / bar top / stuck-bar top: commercial EN 675 / 713 / 713, AR 695 / 713 / 713 (the Arabic row clears the bar by only 18 px); stock EN 559 / 613 / 713, AR 534 / 589 / 713. The stock page is shorter than the window at 1366x768, so the bar follows the lines in flow; the check therefore also asserts the row ends above where the bar sits when STUCK (window height minus footer minus bar height), which is the bound that bites once a page outgrows the window.
 
 ## Review follow-ups closed
 
@@ -33,5 +33,7 @@ First complete line row against the sticky bar at 1366x768 (`workbookHeader.ts`,
 ## Known limits
 
 * `sealedSummary.spec.ts` (R4-2): at 960x600 the first line row used to be in the viewport only because a taller header made the Lines tab click scroll the page; it is below the fold now, so the test scrolls the row into view first at heights under 768. Totals-in-viewport and every value assertion are unchanged. Flagged for the reviewer.
+* The new `e2e-qa` specs run under `qa:screens` only, not in the hosted CI; pixel margins are local-Chromium values (commercial AR 18 px) and the first-line check also asserts the relative stuck-bar bound.
+* Review F1 (PR 468): the collapse chevron was mirrored by logical borders in RTL; it is now a left-right symmetric `clip-path` glyph rotated 0 / 180 degrees, checked per locale in `workbookStock.spec.ts` and by a stylesheet unit test.
 * Scroll-triggered header collapse was not built (D-400 (c)): a button is used.
 * Tauri/WebView2 rendering is not exercised here (same bundle; hosted desktop-build compiles it).

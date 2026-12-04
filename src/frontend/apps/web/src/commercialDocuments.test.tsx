@@ -1,4 +1,7 @@
 import type { CommercialDocument, InventoryItem, PartyRole } from "@hasm/api-client";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -152,6 +155,7 @@ describe("commercial document editor (drafts)", () => {
     await userEvent.selectOptions(screen.getByLabelText(/^الفرع/), "b1");
     await userEvent.type(screen.getByLabelText(/^ابحث عن عميل أو مورد/), "امل");
     await userEvent.selectOptions(await screen.findByLabelText("اختر الطرف"), "p1");
+    expect(screen.getByTestId("party-change")).toHaveFocus();                                              // review F6: focus lands on the Change button, not on body
     await userEvent.type(screen.getByLabelText(/^العملة/), "jod");
     await userEvent.click(tab("السطور"));
     await userEvent.type(screen.getByLabelText("ابحث عن مادة"), "app");
@@ -1195,6 +1199,27 @@ describe("document header above the tabs (R4-7a, workbook Merge into header)", (
     expect(document.getElementById("cd-mode-hint")).toBeNull();
     expect(screen.getByLabelText(/^طريقة التنفيذ/)).toHaveAccessibleDescription(catalog.ar["commdoc.mode_hint"]!);
     expect(screen.getByRole("button", { name: "مساعدة: طريقة التنفيذ" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("the currency help is drawn by itself while the field has an error (not only on click)", async () => {
+    setup();
+    await openDoc();
+    expect(screen.getByTestId("cd-currency-help")).toHaveClass("visually-hidden");
+    await userEvent.clear(screen.getByLabelText(/^العملة/));
+    await userEvent.click(within(screen.getByTestId("commercial-actions")).getByRole("button", { name: "حفظ" }));
+    await screen.findByTestId("error-summary");
+    expect(screen.getByTestId("cd-currency-help")).toBeVisible();
+    expect(screen.getByTestId("cd-currency-help")).not.toHaveClass("visually-hidden");
+    expect(screen.getByRole("button", { name: "مساعدة: العملة" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("the collapse chevron is a left-right symmetric clip glyph: no borders (logical or physical) and no RTL flip, so it points down when open and up when collapsed in both directions (review F1)", () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "app.css"), "utf8");
+    const rule = css.split("\n").find((l) => l.startsWith(".record-head-chevron {"))!;
+    expect(rule).toContain("clip-path: polygon(0 20%, 12% 0, 50% 55%, 88% 0, 100% 20%, 50% 100%)");   // symmetric about the vertical axis: x and 100-x pair up
+    expect(rule).not.toMatch(/border|scaleX|scale\(-/);
+    expect(css).toContain(".record-head-collapsed .record-head-chevron { transform: rotate(180deg); }");
+    expect(css).not.toMatch(/\[dir="rtl"\][^{]*record-head-chevron|record-head-chevron[^{]*:dir\(rtl\)/);
   });
 
   it("the Note label is drawn once: the disclosure summary names it and the field keeps it only as its accessible name (F10)", async () => {
