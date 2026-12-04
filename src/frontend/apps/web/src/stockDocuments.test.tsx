@@ -522,3 +522,38 @@ describe("stock document error summary links (R4-3)", () => {
     expect(tab("الترحيل")).toHaveFocus();                                                                                // no control for this key: the tab button
   });
 });
+
+describe("stock documents: shared list toolbar (R4-5)", () => {
+  it("Clear resets this list's search and filters only, returns to page 1, keeps the page size, and is absent when nothing is applied", async () => {
+    const rows = [summary({ id: "d1" })];
+    const list = vi.fn().mockResolvedValue({ documents: rows, total: 120 });
+    setup({ listStockDocuments: list }, caps(), rows);
+    await go("#/inventory/stock-documents");
+    await screen.findByTestId("doc-d1");
+    expect(screen.queryByTestId("stockdocs-toolbar-clear")).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText("الحالة"), "2");
+    await userEvent.selectOptions(screen.getByLabelText("النوع"), "1");
+    await userEvent.selectOptions(screen.getByLabelText("المستودع"), "w1");
+    fireEvent.change(screen.getByLabelText("من تاريخ"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("إلى تاريخ"), { target: { value: "2026-02-01" } });
+    await userEvent.type(screen.getByLabelText("بحث"), "SR");
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ type: 1, status: 2, warehouseId: "w1", from: "2026-01-01", to: "2026-02-01", search: "SR", offset: 0 })));
+    await userEvent.click(screen.getByTestId("paging-next"));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 50 })));
+    await userEvent.click(screen.getByTestId("stockdocs-toolbar-clear"));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ type: undefined, status: undefined, warehouseId: undefined, from: undefined, to: undefined, search: undefined, offset: 0, limit: 50 }));
+    expect(screen.queryByTestId("stockdocs-toolbar-clear")).toBeNull();
+  });
+
+  it("debounces the typed search into one request and bounds its length", async () => {
+    const list = vi.fn().mockResolvedValue({ documents: [summary({ id: "d1" })], total: 1 });
+    setup({ listStockDocuments: list });
+    await go("#/inventory/stock-documents");
+    const box = (await screen.findByLabelText("بحث")) as HTMLInputElement;
+    expect(box.maxLength).toBe(100);
+    const before = list.mock.calls.length;
+    await userEvent.type(box, "abcdef", { delay: 1 });
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ search: "abcdef" })));
+    expect(list.mock.calls.length - before).toBe(1);
+  });
+});
