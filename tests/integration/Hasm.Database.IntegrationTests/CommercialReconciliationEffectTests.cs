@@ -509,7 +509,7 @@ public class CommercialReconciliationEffectTests : ReconciliationBase
     {
         await Prepare();
         var poster = await Poster();
-        foreach (var path in new[] { "post", "cancel", "reject" })
+        foreach (var path in new[] { "post", "cancel" })
         for (var round = 0; round < 4; round++)
         {
             var d = await Delivered(2m, 20m);
@@ -522,8 +522,7 @@ public class CommercialReconciliationEffectTests : ReconciliationBase
             Task<(bool Ok, string? Code)> other() => path switch
             {
                 "post" => Task.Run(async () => { var r = await Journal.PostAsync(poster.Id, Company.Id, reversal, revision, false); return (r.IsOk, r.Code); }),
-                "cancel" => Task.Run(async () => { var r = await Journal.CancelAsync(Admin.Id, Company.Id, reversal, revision); return (r.IsOk, r.Code); }),
-                _ => Task.Run(async () => { var r = await Journal.DecideAsync(Admin.Id, Company.Id, reversal, revision, new ApprovalDecisionInput(false, "no"), default, null); return (r.IsOk, r.Code); }),
+                _ => Task.Run(async () => { var r = await Journal.CancelAsync(Admin.Id, Company.Id, reversal, revision); return (r.IsOk, r.Code); }),   // the reject path needs an approval workflow (not configured here: entry_not_pending_approval), and its guard is proven by the journal-path test
             };
             Task<ConfigResult<CommercialDocumentView>> a; Task<(bool Ok, string? Code)> o;
             if (round % 2 == 0) { a = Task.Run(approve); o = other(); } else { o = other(); a = Task.Run(approve); }
@@ -540,10 +539,10 @@ public class CommercialReconciliationEffectTests : ReconciliationBase
             }
             else
             {
-                // approval first: the reversal is in flight, the approval is refused and the cancel/reject then succeeds; the other way round the approval wins, and the guard has no say in the reversal (it can no longer be cancelled or rejected once a live reconciliation depends on the recognition)
+                // approval first: the reversal is in flight, the approval is refused and the cancel/reject then succeeds; the other way round the approval wins, and the guard has no say in the reversal (it can no longer be cancelled once a live reconciliation depends on the recognition)
                 if (approved) Assert.True(done.Ok || done.Code == Dep, $"unexpected code {done.Code}");
                 else Assert.Equal("accounting_recognition_not_posted", (await a).Code);
-                Assert.True(approved || done.Ok, "a refused approval means the reversal path was not yet applied");
+                Assert.True(approved || done.Ok, $"a refused approval means the reversal path was not yet applied ({path}: {done.Code})");
                 Assert.Equal(JournalStatus.Posted, recognition);
             }
             Assert.Equal(approved ? 1L : 0L, await Sql<long>($"SELECT count(*) FROM {RR.Table} WHERE {RR.DocumentId} = '{inv.Id}' AND {RR.EventKind} = 2"));   // a refusal wrote nothing
@@ -650,6 +649,10 @@ public class CommercialReconciliationEffectTests : ReconciliationBase
         await FailsAt(inv, Audit_.Table, $"WHEN (NEW.{Audit_.EventType} = {Hasm.Infrastructure.Ledger.LedgerAuditEvents.JournalCreated})");
         await FailsAt(inv, RR.Table, "");
         await FailsAt(inv, RRL.Table, "");
+        // the retry of the journaled invoice succeeds exactly once (before the price changes: its quote is sealed at the current price)
+        Ok(await Approve(inv));
+        Assert.Equal(["1|0|True"], await Headers(inv.Id));
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.SourceKey} = '{RecKey(inv.Id)}'"));
         // the zero-value event: the audit event of the record fails after the record rows were written
         await SetPrice(0m);
         var zero = await Delivered(2m, 0m);
@@ -657,10 +660,7 @@ public class CommercialReconciliationEffectTests : ReconciliationBase
         var zeroBefore = await Untouched();
         await FailsAt(zinv, Audit_.Table, $"WHEN (NEW.{Audit_.EventType} = {CommercialAccountingAuditEvents.ZeroValueRecorded})");
         Assert.Equal(zeroBefore, await Untouched());
-        // each retry then succeeds exactly once
-        Ok(await Approve(inv));
-        Assert.Equal(["1|0|True"], await Headers(inv.Id));
-        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.SourceKey} = '{RecKey(inv.Id)}'"));
+        // the retry of the zero-value invoice succeeds exactly once
         Ok(await Approve(zinv));
         Assert.Equal(["2|2|False"], await Headers(zinv.Id));
         Assert.Equal(1L, await MovementLines(d.Line));
