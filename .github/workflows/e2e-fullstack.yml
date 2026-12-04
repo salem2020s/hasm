@@ -11,6 +11,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
     paths: ["src/frontend/**", "src/backend/**", "scripts/e2e-fullstack/**", ".github/workflows/e2e-fullstack.yml"]
 
 permissions:

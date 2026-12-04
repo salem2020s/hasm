@@ -75,7 +75,7 @@ test("D-3: the concurrency guard also sees flow-style and list push triggers, an
   const wf = on => `name: X\n${on}\n\n${BADC}\njobs:\n  a:\n    runs-on: ubuntu-latest\n`;
   for (const on of ["on: [push, pull_request]", "on: push", "on: { push: { branches: [main] } }", "on:\n  - push\n  - pull_request"]) assert.ok(guard.concurrencyFindings(wf(on), "x.yml").length > 0, on);
   assert.deepStrictEqual(guard.concurrencyFindings(wf("on: [pull_request]"), "x.yml"), [], "no push trigger");
-  assert.ok(guard.concurrencyFindings(OK.replace("    runs-on: ubuntu-latest\n", "    concurrency:\n      group: j\n      cancel-in-progress: true\n    runs-on: ubuntu-latest\n"), "x.yml").some(x => /job-level concurrency/.test(x)));
+  assert.ok(guard.concurrencyFindings(OK.replace("    runs-on: ubuntu-latest\n", "    concurrency:\n      group: j\n      cancel-in-progress: true\n    runs-on: ubuntu-latest\n"), "x.yml").some(x => /not the plain top-level block/.test(x)));
   assert.deepStrictEqual(guard.concurrencyFindings(OK, "x.yml"), []);
 });
 test("D-1: the verification workflows listen to `edited` so ci-guard recomputes against the NEW base after a retarget", () => {
@@ -92,4 +92,40 @@ test("D-2: --main-push expects a run for every workflow of the commit that runs 
   assert.strictEqual(miss.problems.length, 1); assert.match(miss.problems[0], /frontend\.yml: runs on push but has NO push run/);
   assert.ok(head.evaluateMainPush(runs, S, [{ path: ".github/workflows/backend.yml", runs: true, unsure: "x" }]).problems.some(p => /fail closed/.test(p)));
   assert.deepStrictEqual(head.evaluateMainPush(runs, S, [{ path: ".github/workflows/backend.yml", runs: true }]).problems, []);
+});
+
+test("F-L2: every YAML form of the `on` key and indentation is recognised by BOTH the concurrency guard and --main-push; unreadable forms fail closed", () => {
+  const BADC = "concurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: false\n";
+  const forms = ['"on": push', "'on': [push]", 'on:\n    push:\n        branches: [main]', 'on:\n  - push', "'on':\n  push: {}", '"on":\n    push:\n    pull_request:', "  on:\n    push:\n"];
+  for (const on of forms) {
+    const t = `name: X\n${on}\n\n${BADC}\njobs:\n  a:\n    runs-on: ubuntu-latest\n`;
+    assert.ok(guard.concurrencyFindings(t, "x.yml").length > 0, "concurrency guard: " + JSON.stringify(on));
+    assert.strictEqual(head.pushWorkflowsOf(t).runs, true, "main-push: " + JSON.stringify(on));
+  }
+  // 4-space block with no branches filter is exactly readable; flow and indented-key forms are unsure (fail closed)
+  assert.deepStrictEqual(head.pushWorkflowsOf("on:\n    push:\n    pull_request:\njobs:\n"), { runs: true });
+  assert.ok(head.pushWorkflowsOf('"on": push\njobs:\n').unsure && head.pushWorkflowsOf("'on': [push]\njobs:\n").unsure && head.pushWorkflowsOf("  on:\n    push:\njobs:\n").unsure);
+  assert.deepStrictEqual(head.pushWorkflowsOf("'on':\n    pull_request:\njobs:\n"), { runs: false });
+  assert.ok(head.pushWorkflowsOf("on:\n  push: &p\n    branches: [main]\njobs:\n").unsure, "anchor");
+  assert.ok(head.pushWorkflowsOf("on:\n\tpush:\njobs:\n").unsure, "tab");
+  assert.ok(head.pushWorkflowsOf("name: x\njobs:\n").runs === false, "no on key at all: not a push workflow");
+  assert.ok(head.pushWorkflowsOf("on:\n  push:\n  on:\njobs:\n").runs, "weird but never a silent false");
+  // quoted or indented concurrency keys in a push workflow are refused
+  for (const c of ['"concurrency":\n  group: x\n', "  concurrency:\n    group: x\n", "concurrency: { group: x }\n"]) assert.ok(guard.concurrencyFindings(`name: X\non: { push: {} }\n${c}jobs:\n  a:\n    runs-on: x\n`, "x.yml").length > 0, c);
+});
+test("F-L1: mutation-sensitive checks of --main-push (truncated tree, inline push value, push without a branches filter, path filter, branches filter)", () => {
+  const mk = (tree, files) => ({ api: e => { if (e === "repos/o/r") return { default_branch: "main" }; if (/git\/trees\//.test(e)) return tree; const m = /contents\/(.+)\?ref=/.exec(e); return { content: Buffer.from(files[m[1]]).toString("base64") }; } });
+  const f = ".github/workflows/a.yml";
+  const run = (body, tree = { truncated: false, tree: [{ path: f }, { path: "README.md" }] }) => head.expectedPushWorkflows({ ...mk(tree, { [f]: body }), repo: "o/r", sha: S });
+  assert.match(run("on:\n  push:\njobs:\n", { truncated: true, tree: [] }).problem, /truncated/);
+  assert.deepStrictEqual(run("on:\n  push:\njobs:\n").expected, [{ path: f, runs: true }], "push without a branches filter runs on every push");
+  assert.deepStrictEqual(run("on:\n  push:\n    branches: [main]\njobs:\n").expected, [{ path: f, runs: true }]);
+  assert.deepStrictEqual(run("on:\n  push:\n    branches: [dev]\njobs:\n").expected, [{ path: f, runs: false }]);
+  assert.strictEqual(run("on:\n  push: { branches: [main] }\njobs:\n").expected[0].unsure, "inline push value");
+  assert.strictEqual(run("on:\n  push:\n    paths: [a]\njobs:\n").expected[0].unsure, "push has a path or tag filter");
+  assert.strictEqual(run("on:\n  push:\n    branches:\n      - main\njobs:\n").expected[0].unsure, "block-style branches list");
+  assert.strictEqual(run("on:\n  pull_request:\njobs:\n").expected[0].runs, false);
+  // the result feeds the evaluation: an expected push workflow without a run fails, an unsure one fails closed
+  const ex = run("on:\n  push:\njobs:\n").expected;
+  assert.ok(head.evaluateMainPush([R(1, "other", "completed", "success")], S, ex).problems.some(p => /a\.yml: runs on push but has NO push run/.test(p)));
 });

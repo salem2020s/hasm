@@ -25,6 +25,7 @@ const { execFileSync } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const { triggersOf } = require("./workflow-triggers.js");
 
 const GITHUB_ACTIONS_APP_ID = 15368;
 const GATE_NAME = "merge-gate";
@@ -237,17 +238,25 @@ function trustedCheckoutProblem({ api, repo, baseRef, checkoutSha, headSha }) {
  * scalar push trigger, or a branches filter that cannot be read exactly is `unsure` (fail closed).
  */
 function pushWorkflowsOf(text, branch = "main") {
-  const top = String(text).replace(/\r\n/g, "\n").split("\n").map(l => l.replace(/(^|\s)#.*$/, "")).join("\n").split(/^jobs\s*:/m)[0];
-  if (/^on[ \t]*:[ \t]*(?:\[[^\]]*\bpush\b|\{[^}]*\bpush\b|push\b)/m.test(top) || /^  -\s*push\b/m.test(top)) return { runs: true, unsure: "flow-style or scalar push trigger" };
-  const m = /^  push[ \t]*:[ \t]*(.*)$/m.exec(top); if (!m) return { runs: false };
-  const lines = top.slice(m.index + m[0].length).split("\n").slice(1); const blk = [];
-  for (const l of lines) { if (l.trim() && !/^    /.test(l)) break; if (l.trim()) blk.push(l.trim()); }
-  if (m[1].trim() && !/^\{\s*\}$/.test(m[1].trim())) return { runs: true, unsure: "inline push value" };
+  const t = triggersOf(text);
+  if (!t.push) return { runs: false };
+  if (t.unsure) return { runs: true, unsure: t.unsure };
+  if (t.inline && !/^\{\s*\}$/.test(t.inline)) return { runs: true, unsure: "inline push value" };
+  const blk = t.block;
   if (blk.some(l => /^(paths|paths-ignore|tags|tags-ignore)\s*:/.test(l))) return { runs: true, unsure: "push has a path or tag filter" };
   const b = blk.find(l => l.startsWith("branches:")); if (!b) return { runs: true };
   const names = b.slice(9).trim().replace(/^\[|\]$/g, "").split(",").map(x => x.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
   if (!names.length) return { runs: true, unsure: "block-style branches list" };
   return names.includes(branch) ? { runs: true } : (names.some(n => /[*]/.test(n)) ? { runs: true, unsure: "branch pattern" } : { runs: false });
+}
+
+/** The workflow files of a commit with their push behaviour: {expected:[{path,runs,unsure?}]} or {problem} (a truncated tree cannot be evaluated: fail closed). api(endpoint) -> parsed JSON. */
+function expectedPushWorkflows({ api, repo, sha }) {
+  const def = api(`repos/${repo}`).default_branch;
+  const tree = api(`repos/${repo}/git/trees/${sha}?recursive=1`);
+  if (tree.truncated) return { problem: "the file tree of the commit is truncated: the expected push workflows cannot be determined (fail closed)" };
+  const expected = tree.tree.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f.path)).map(f => ({ path: f.path, ...pushWorkflowsOf(Buffer.from(api(`repos/${repo}/contents/${f.path}?ref=${sha}`).content, "base64").toString("utf8"), def) }));
+  return { expected };
 }
 
 /**
@@ -286,11 +295,9 @@ function main() {
     const sha = get("--main-push"); if (!SHA40.test(String(sha))) usage("--main-push needs a full 40-character lowercase hex SHA");
     const repo = process.env.GITHUB_REPOSITORY || gh(["api", "repos/{owner}/{repo}", "--jq", ".full_name"]).trim();
     const api0 = e => JSON.parse(gh(["api", e]));
-    // the workflow files OF THAT COMMIT decide which push runs must exist
-    const def = api0(`repos/${repo}`).default_branch;
-    const tree = api0(`repos/${repo}/git/trees/${sha}?recursive=1`);
-    if (tree.truncated) { console.error("POST-MERGE VERIFICATION FAILED:\n - the file tree of the commit is truncated: the expected push workflows cannot be determined (fail closed)"); process.exit(1); }
-    const expected = tree.tree.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f.path)).map(f => ({ path: f.path, ...pushWorkflowsOf(Buffer.from(api0(`repos/${repo}/contents/${f.path}?ref=${sha}`).content, "base64").toString("utf8"), def) }));
+    const ex = expectedPushWorkflows({ api: api0, repo, sha });
+    if (ex.problem) { console.error("POST-MERGE VERIFICATION FAILED:\n - " + ex.problem); process.exit(1); }
+    const expected = ex.expected;
     const runs = ghPages(`repos/${repo}/actions/runs?head_sha=${sha}&event=push&per_page=100`, p => p.workflow_runs).filter(w => w.head_sha === sha && w.repository && w.repository.full_name === repo).map(w => ({ id: w.id, path: w.path, status: w.status, conclusion: w.conclusion, event: w.event, attempt: w.run_attempt }));
     const r = evaluateMainPush(runs, sha, expected);
     for (const w of r.warnings) console.warn(`WARNING: ${w}`);
@@ -330,5 +337,5 @@ function main() {
   if (result.code !== 0) { console.error("HEAD VERIFICATION FAILED:\n - " + result.problems.join("\n - ")); process.exit(1); }
   console.log(`All required checks are green on ${expectSha.slice(0, 7)} (${result.polls} evaluation${result.polls === 1 ? "" : "s"})`);
 }
-module.exports = { pushWorkflowsOf, evaluateMainPush, evaluate, evaluateDetailed, bindRuns, collect, runGate, trustedCheckoutProblem, touchedNames, globToRe, touches, GITHUB_ACTIONS_APP_ID, GATE_NAME, FILE_CAP, SHA40 };
+module.exports = { expectedPushWorkflows, pushWorkflowsOf, evaluateMainPush, evaluate, evaluateDetailed, bindRuns, collect, runGate, trustedCheckoutProblem, touchedNames, globToRe, touches, GITHUB_ACTIONS_APP_ID, GATE_NAME, FILE_CAP, SHA40 };
 if (require.main === module) main();

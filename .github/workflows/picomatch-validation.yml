@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
     paths: ["tools/verify/**", ".github/required-checks.json", ".github/workflows/verification.yml", ".github/workflows/picomatch-validation.yml", "src/frontend/**", "src/desktop/**", "assets/branding/**"]
 
 permissions:

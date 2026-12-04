@@ -23,7 +23,7 @@ test("workflow design: base checkout only, read-only token, no secrets, no PR co
   assert.match(GATE, /ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/);
   assert.strictEqual((GATE.match(/actions\/checkout@/g) || []).length, 1);
   assert.ok(!/pull_request_target|secrets\.|head\.ref|head\.repo|refs\/pull|merge_commit_sha/.test(GATE.replace(/^#.*$/gm, "")));
-  assert.ok(!/^\s*(-\s+)?if\s*:/m.test(GATE) && !/paths|branches/.test(GATE.replace(/^#.*$/gm, "")), "no skip path: a skipped required job counts as passing");
+  assert.ok(!/^\s*(-\s+)?if\s*:/m.test(GATE) && !/paths/.test(GATE.replace(/^#.*$/gm, "")) && (GATE.match(/branches/g) || []).length === 1, "no skip path: a skipped required job counts as passing");
   assert.match(GATE, /--require-trusted-checkout/);
   const wait = Number(/--wait (\d+)/.exec(GATE)[1]), timeout = Number(/timeout-minutes: (\d+)/.exec(GATE)[1]);
   assert.ok(wait > 0 && wait <= 7200 && timeout * 60 >= wait + 300 && timeout <= 60, "the step deadline is shorter than the job backstop");
@@ -52,6 +52,8 @@ test("every deviation of the gate workflow is a finding", () => {
     "head sha from another expression": mut("HEAD_SHA: ${{ github.event.pull_request.head.sha }}", "HEAD_SHA: ${{ github.event.pull_request.head.ref }}"),
     "no expect-sha": mut(' --expect-sha "$HEAD_SHA"', ""),
     "no trusted checkout flag": mut(" --require-trusted-checkout", ""),
+    "no branches filter": mut("    branches: [main]\n", ""),
+    "other branches": mut("branches: [main]", "branches: [main, x]"),
     "no edited trigger": mut(", edited]", "]"),
     "no wait (single shot)": mut(" --wait 2700", ""),
     "tail ignores the result": mut("--require-trusted-checkout", "--require-trusted-checkout || true"),
@@ -118,4 +120,19 @@ test("the proposed ruleset differs from the recorded current one ONLY in the req
   assert.deepStrictEqual(strip(nxt), strip(cur));
   const old = cur.rules.find(r => r.type === "required_status_checks").parameters;
   assert.strictEqual(old.strict_required_status_checks_policy, false); assert.ok(old.required_status_checks.every(c => c.integration_id === undefined), "the rollback file records the unpinned, non-strict state");
+});
+
+test("same-head variant: every workflow that produces a required check name only runs for pull requests INTO main and for pushes to main (no green required-named run for a PR into another branch or from a feature-branch push)", () => {
+  const fs2 = require("fs"); const dir = path.join(ROOT, ".github/workflows");
+  const { triggersOf } = require("../workflow-triggers.js");
+  const manifest = JSON.parse(fs2.readFileSync(path.join(ROOT, ".github/required-checks.json"), "utf8"));
+  const wfs = new Set([...manifest.checks.flatMap(c => c.workflows), manifest.gate.workflow]);
+  assert.ok(wfs.size >= 11);
+  for (const w of wfs) {
+    const text = fs2.readFileSync(path.join(ROOT, w), "utf8").replace(/\r\n/g, "\n");
+    assert.match(text, /^  pull_request:\n    branches: \[main\]\n/m, `${w}: pull_request must be limited to branches: [main]`);
+    const t = triggersOf(text); assert.strictEqual(t.unsure, null, w);
+    if (t.push) assert.deepStrictEqual(t.block, ["branches: [main]"], `${w}: push only for main`);
+    assert.ok(!/^  (workflow_dispatch|schedule|workflow_run|pull_request_target)\b/m.test(text.split(/^jobs:/m)[0]) || /e2e-fullstack|linux-verification/.test(w), `${w}: no other trigger can start a required-named run on a feature head`);
+  }
 });

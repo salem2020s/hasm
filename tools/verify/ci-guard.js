@@ -10,6 +10,7 @@
 // Usage: node tools/verify/ci-guard.js --base <git ref> [--root <dir>]   Exit 0 = clean, 1 = findings.
 "use strict";
 const { execFileSync } = require("child_process");
+const { triggersOf } = require("./workflow-triggers.js");
 const fs = require("fs");
 const path = require("path");
 
@@ -393,8 +394,8 @@ function mergeGateFindings(root) {
   const text = norm(raw); const lines = text.split("\n").filter(l => l.trim());
   const ids = jobNames(text); if (ids.length !== 1 || ids[0] !== "merge-gate") F(`the workflow must define exactly one job, merge-gate (found: ${ids.join(", ") || "none"})`);
   if (/pull_request_target|workflow_run|workflow_dispatch|\bschedule\s*:|\bpush\s*:/.test(text)) F("the only trigger is pull_request (no pull_request_target, workflow_run, push, schedule or dispatch)");
-  if (!/^on:\s*\n  pull_request:\s*\n    types: \[opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited\]\s*$/m.test(text)) F("the trigger must be exactly: pull_request with types [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited]");
-  if (/^\s*(?:-\s+)?if\s*:/m.test(text) || /continue-on-error|\bpaths(?:-ignore)?\s*:|\bbranches(?:-ignore)?\s*:|\bsecrets\./.test(text)) F("no condition, continue-on-error, path or branch filter and no secret is allowed (a skipped or filtered required job counts as passing)");
+  if (!/^on:\s*\n  pull_request:\s*\n    branches: \[main\]\s*\n    types: \[opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited\]\s*$/m.test(text)) F("the trigger must be exactly: pull_request with branches [main] and types [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited]");
+  if (/^\s*(?:-\s+)?if\s*:/m.test(text) || /continue-on-error|\bpaths(?:-ignore)?\s*:|\bbranches-ignore\s*:|\bsecrets\./.test(text)) F("no condition, continue-on-error, path or branch filter and no secret is allowed (a skipped or filtered required job counts as passing)");
   if (/\bcontainer\s*:|\bservices\s*:|\bdefaults\s*:|\bshell\s*:|\bGITHUB_(?:ENV|PATH|OUTPUT)\b/.test(text)) F("no container, services, defaults, shell or GITHUB_ENV/PATH/OUTPUT write is allowed");
   const perm = /^permissions:\s*\n((?:  \S.*\n?)+)/m.exec(text);
   const permLines = perm ? perm[1].split("\n").filter(Boolean).map(x => x.trim()).sort().join("|") : "";
@@ -419,14 +420,17 @@ function mergeGateFindings(root) {
 const CONC_GROUP = /^[a-z0-9-]+-\$\{\{ github\.event_name == 'pull_request' && github\.ref \|\| github\.run_id \}\}$/;
 const CONC_CANCEL = new Set(["false", "${{ github.event_name == 'pull_request' }}"]);
 function concurrencyFindings(text, rel) {
-  const t = norm(text); const top = t.split(/^jobs\s*:/m)[0];
-  // a push trigger in any YAML form: block key, flow list or map, scalar, or a list item
-  if (!(/^  push\s*:/m.test(top) || /^on[ \t]*:[ \t]*(?:\[[^\]]*\bpush\b|\{[^}]*\bpush\b|push\b)/m.test(top) || /^  -\s*push\b/m.test(top))) return [];
-  const out = [];
-  // a job-level concurrency block is not allowed in such a workflow: it could group, queue or cancel push runs behind the guarded top-level rule
-  if (/^    concurrency\s*:/m.test(t.slice(t.search(/^jobs\s*:/m)))) out.push(`${rel}: a job-level concurrency block is not allowed in a workflow that runs on push (it could cancel or replace push runs)`); const lines = t.split("\n"); const at = lines.findIndex(l => /^concurrency\s*:\s*$/.test(l));
-  if (/^concurrency[ \t]*:[ \t]*\S/m.test(t)) return [`${rel}: concurrency must be a plain block with group and cancel-in-progress (a push run could be cancelled or replaced)`];
-  if (at < 0) return out;   // no top-level concurrency: every push run is independent
+  const t = norm(text);
+  // the trigger reader fails closed: any `on` form it cannot read exactly counts as a push trigger
+  if (!triggersOf(t).push) return [];
+  const out = []; const lines = t.split("\n");
+  // every `concurrency` key in any form (indented, quoted, job-level) other than the one plain column-0 block is refused in such a workflow
+  const keys = lines.map((l, i) => (/^\s*["']?concurrency["']?[ \t]*:/.test(l) ? i : -1)).filter(i => i >= 0);
+  for (const k of keys) if (!/^concurrency:\s*$/.test(lines[k])) out.push(`${rel}: a concurrency key that is not the plain top-level block (indented, quoted, inline or job-level) is not allowed in a workflow that runs on push (it could cancel or replace push runs)`);
+  if (keys.length > 1) out.push(`${rel}: more than one concurrency key in a workflow that runs on push`);
+  if (out.length) return out;
+  const at = keys.length ? keys[0] : -1;
+  if (at < 0) return out;   // no concurrency: every push run is independent
   const blk = []; for (const l of lines.slice(at + 1)) { if (l.trim() && !/^\s/.test(l)) break; if (l.trim()) blk.push(l.trim()); }
   const g = blk.find(l => l.startsWith("group:")), c = blk.find(l => l.startsWith("cancel-in-progress:"));
   if (!g || !CONC_GROUP.test(g.slice(6).trim())) out.push(`${rel}: the concurrency group of a workflow that runs on push must be <name>-\${{ github.event_name == 'pull_request' && github.ref || github.run_id }} (a shared group lets a newer push run cancel the pending one)`);
