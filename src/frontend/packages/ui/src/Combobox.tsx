@@ -162,9 +162,35 @@ export function Combobox({ id, label, options, value, onChange, clearable, disab
     if (windowed) {
       const top = active * rowH, bottom = top + rowH;
       if (top < el.scrollTop) { el.scrollTop = top; setScrollTop(top); }
-      else if (bottom > el.scrollTop + VIEWPORT_PX) { el.scrollTop = bottom - VIEWPORT_PX; setScrollTop(bottom - VIEWPORT_PX); }
+      else { const shown = el.clientHeight || VIEWPORT_PX; if (bottom > el.scrollTop + shown) { el.scrollTop = bottom - shown; setScrollTop(bottom - shown); } }
     } else (document.getElementById(`${base}-opt-${results[active]?.i}`) as HTMLElement | null)?.scrollIntoView?.({ block: "nearest" });
   }, [active, open, windowed, rowH, results, base]);
+
+  // The open list is positioned in the VIEWPORT (position: fixed from the field's rectangle), so no scrolling or clipping ancestor (a table's .table-wrap, a dialog body) can cut it: PR 498 review H1 (a line picker inside the voucher lines table showed one row).
+  // It opens below the field, or above when there is clearly more room above, and never exceeds the room it has. Re-placed on scroll (any ancestor) and resize while open.
+  const controlRef = useRef<HTMLDivElement>(null);
+  const [pop, setPop] = useState<{ left: number; width: number; top?: number; bottom?: number; maxH: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open) { setPop(null); return; }
+    const place = () => {
+      const c = controlRef.current;
+      if (!c) return;
+      const r = c.getBoundingClientRect(), vh = window.innerHeight, gap = 4, margin = 8;
+      const below = vh - r.bottom - gap - margin, above = r.top - gap - margin, want = VIEWPORT_PX;
+      const up = below < Math.min(want, 160) && above > below;
+      const room = up ? above : below;
+      // at least as wide as the field, and wide enough to read an option when the field is narrow (a line picker inside a table); aligned to the field's start edge and kept inside the window
+      const vw = window.innerWidth, width = Math.max(r.width, Math.min(288, vw - 2 * margin));
+      const rtl = getComputedStyle(c).direction === "rtl";
+      const left = Math.min(Math.max(margin, rtl ? r.right - width : r.left), vw - margin - width);
+      setPop({ left, width, ...(up ? { bottom: vh - r.top + gap } : { top: r.bottom + gap }), maxH: Math.max(96, Math.min(want, room)) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [open, results.length]);
+  const popStyle = pop ? { position: "fixed" as const, insetInline: "auto", left: pop.left, width: pop.width, top: pop.top, bottom: pop.bottom, marginBlockStart: 0, maxHeight: pop.maxH } : undefined;
 
   const move = (to: number, step: 1 | -1) => {
     const k = firstEnabled(Math.max(0, Math.min(results.length - 1, to)), step);
@@ -209,7 +235,7 @@ export function Combobox({ id, label, options, value, onChange, clearable, disab
   return (
     <div className="combobox" data-testid={testId} data-open={open || undefined} {...fieldSizeAttrs(size)}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) reset(); }}>
-      <div className="combobox-control">
+      <div className="combobox-control" ref={controlRef}>
         <input ref={inputRef} id={inputId} type="text" role="combobox" autoComplete="off" spellCheck={false}
           aria-label={label} aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId}
           aria-activedescendant={activeEntry ? optionId(activeEntry) : undefined} aria-invalid={invalid || undefined}
@@ -229,7 +255,7 @@ export function Combobox({ id, label, options, value, onChange, clearable, disab
           onMouseDown={(e) => e.preventDefault()} onClick={() => { if (open) reset(); else { inputRef.current?.focus(); openList(); } }}>▾</button>
       </div>
       <div id={listId} ref={listRef} role="listbox" aria-label={label} aria-labelledby={label ? undefined : inputId} className="combobox-list" hidden={!open || empty}
-        style={windowed ? { maxHeight: VIEWPORT_PX } : undefined} onMouseDown={(e) => e.preventDefault()}
+        style={popStyle ?? (windowed ? { maxHeight: VIEWPORT_PX } : undefined)} onMouseDown={(e) => e.preventDefault()}
         onScroll={windowed ? (e) => setScrollTop(e.currentTarget.scrollTop) : undefined}>
         {open && !empty && (
           <div style={windowed ? { height: results.length * rowH, position: "relative" } : undefined}>
@@ -250,7 +276,7 @@ export function Combobox({ id, label, options, value, onChange, clearable, disab
           </div>
         )}
       </div>
-      {open && empty && <div className="combobox-empty">{emptyMessage}</div>}
+      {open && empty && <div className="combobox-empty" style={popStyle ? { ...popStyle, maxHeight: undefined } : undefined}>{emptyMessage}</div>}
       <p className="visually-hidden" role="status" aria-live="polite">{open ? (empty ? emptyMessage : tr("combobox.count", "{n} results", { n: results.length })) : ""}</p>
     </div>
   );
