@@ -38,3 +38,5 @@
 * **Blocker or High findings open (re-review):** none
 * **NOT VERIFIED (re-review):** hosted GitHub Actions on `02ae3ab5` (not queried by this reviewer); the Tauri compilation check; live five-adapter backend acceptance (pending, recorded in the tracker).
 * **Re-review verdict:** approve (for `02ae3ab5`; any later commit, including a D-id renumber or another `main` merge, repeats the exact-head gates)
+
+* **Renumbering note (lead, at merge):** this PR's decision id changed from D-394 to D-395 because D-394 was claimed first by PR 458 (migration 0053); the references to D-394 above are historical. No code or test text changed.
