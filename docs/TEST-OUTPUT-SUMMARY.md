@@ -12,16 +12,16 @@ Inputs: dotnet `.trx`; vitest `--reporter=json --outputFile=<file>`; Playwright 
 
 ## Keep the full log, summarize the file
 
-Always run the command first, keep its exit code, then summarize (`set -o pipefail` makes `tee` keep the command's code):
+Always start from a CLEAN output directory, record the start time, run the command, keep its exit code, then summarize with all three: `--command-exit`, `--started-at` and the fresh result file. A stale result file from an earlier run plus a later command exit 0 must never pass: `--started-at <epoch seconds>` refuses any result file modified before the command started (1 s tolerance), and a clean directory removes the leftovers.
 
 ```
-set -o pipefail; mkdir -p out
-dotnet test --logger "trx;LogFileName=$PWD/out/results.trx" 2>&1 | tee out/dotnet-full.log; rc=$?; node scripts/ops/test-summary.js --text --command-exit $rc out/results.trx
-npx vitest run --reporter=json --outputFile=out/vitest.json 2>&1 | tee out/vitest-full.log; rc=$?; node scripts/ops/test-summary.js --text --command-exit $rc out/vitest.json
-PLAYWRIGHT_JSON_OUTPUT_NAME=out/pw.json npx playwright test --reporter=json,line 2>&1 | tee out/pw-full.log; rc=$?; node scripts/ops/test-summary.js --text --command-exit $rc out/pw.json
+set -o pipefail; rm -rf out && mkdir out; start=$(date +%s)
+dotnet test --logger "trx;LogFileName=$PWD/out/results.trx" 2>&1 | tee out/dotnet-full.log; rc=$?; node scripts/ops/test-summary.js --text --command-exit $rc --started-at $start out/results.trx
+npx vitest run --reporter=json --outputFile=out/vitest.json 2>&1 | tee out/vitest-full.log; rc=$?; node scripts/ops/test-summary.js --text --command-exit $rc --started-at $start out/vitest.json
+PLAYWRIGHT_JSON_OUTPUT_NAME=out/pw.json npx playwright test --reporter=json,line 2>&1 | tee out/pw-full.log; rc=$?; node scripts/ops/test-summary.js --text --command-exit $rc --started-at $start out/pw.json
 ```
 
-(`$rc` right after the pipeline is the pipeline's status under `pipefail`.) A summary that exits 2 means the result file or the command exit is missing or cannot be trusted: read the full log.
+(`$rc` right after the pipeline is the pipeline's status under `pipefail`; each command is shown as a separate example, take `start` just before the one you run.) Guards that exit 2: `--command-exit` or `--started-at` given twice (never "last wins"), the same file twice, two files with identical content (copy or hard link, they would be counted twice), a result file older than `--started-at`. `--started-at` is optional but expected: without it a stale file cannot be detected. A summary that exits 2 means the result file or the command exit is missing or cannot be trusted: read the full log.
 
 ## Verification status
 

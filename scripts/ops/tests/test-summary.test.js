@@ -196,3 +196,29 @@ test("a REAL Playwright json (browserless run, retries 1) is summarized correctl
   assert.deepEqual([r.json.totals.total, r.json.totals.passed, r.json.totals.failed, r.json.totals.skipped], [4, 1, 2, 1]);
   assert.deepEqual(r.json.failures.map((x) => x.name).sort(), ["a.spec.js > fails", "a.spec.js > flaky"]);
 });
+
+test("false-PASS guards: identical copies, repeated --command-exit, stale result files", () => {
+  const a = put("d1.trx", trx([["A", "Passed"]]));
+  const copy = put("d2.trx", fs.readFileSync(a, "utf8")); // different path, identical content
+  const r = run(a, copy);
+  assert.equal(r.code, 2);
+  assert.match(r.json.errors[0].error, /identical content/);
+  const hard = path.join(dir, "d3.trx"); fs.linkSync(a, hard);
+  assert.equal(run(a, hard).code, 2); // hard link (also same realpath? no: different path, same content)
+  // conflicting exit codes are never resolved by last-wins
+  assert.equal(runRaw("--command-exit", "1", "--command-exit", "0", a).code, 2);
+  assert.equal(runRaw("--command-exit", "0", "--command-exit", "0", a).code, 2);
+  // stale file: mtime before --started-at is refused even with --command-exit 0
+  const old = put("d4.trx", trx([["B", "Passed"]]));
+  const past = (Date.now() - 3600 * 1000) / 1000;
+  fs.utimesSync(old, past, past);
+  const started = Math.floor(Date.now() / 1000);
+  const st = run("--started-at", String(started), old);
+  assert.equal(st.code, 2);
+  assert.match(st.json.errors[0].error, /stale result file/);
+  assert.equal(run("--started-at", String(started - 7200), old).code, 0); // not stale relative to an earlier start
+  const fresh = put("d5.trx", trx([["C", "Passed"]]));
+  assert.equal(run("--started-at", String(started - 5), fresh).code, 0);
+  assert.equal(run("--started-at", "abc", fresh).code, 2);
+  assert.equal(run("--started-at", String(started), "--started-at", String(started), fresh).code, 2);
+});

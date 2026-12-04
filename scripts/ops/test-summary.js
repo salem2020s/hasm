@@ -135,26 +135,30 @@ function summarizeFile(file, forced) {
 // unhandled error; crashed hosts leave partial files). PASS needs --command-exit 0 (the exit code of the test command, taken with
 // `set -o pipefail` when piped through tee). Without it a green parse is UNVERIFIED (exit 2). Failures always win over UNVERIFIED.
 function main(argv) {
-  const files = []; let format = null, text = false, max = 20, cmdExit = null;
+  const files = []; let format = null, text = false, max = 20, cmdExit = null, startedAt = null;
   try {
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
       if (a === "--text") text = true;
       else if (a === "--format") { format = argv[++i]; if (!["trx", "vitest", "playwright"].includes(format)) bad("--format must be trx, vitest or playwright"); }
       else if (a === "--max-failures") { max = Number(argv[++i]); if (!Number.isInteger(max) || max < 0) bad("--max-failures must be a non-negative integer"); }
-      else if (a === "--command-exit") { const v = argv[++i]; if (!/^\d{1,3}$/.test(v || "") || Number(v) > 255) bad("--command-exit needs the test command's exit code (0-255)"); cmdExit = Number(v); }
+      else if (a === "--started-at") { if (startedAt !== null) bad("--started-at given twice"); const v = argv[++i]; if (!/^\d{9,13}(\.\d+)?$/.test(v || "")) bad("--started-at needs the epoch seconds taken BEFORE the test command started (date +%s)"); startedAt = Number(v); }
+      else if (a === "--command-exit") { if (cmdExit !== null) bad("--command-exit given twice (conflicting exit codes are never resolved by 'last wins')"); const v = argv[++i]; if (!/^\d{1,3}$/.test(v || "") || Number(v) > 255) bad("--command-exit needs the test command's exit code (0-255)"); cmdExit = Number(v); }
       else if (a.startsWith("--")) bad(`unknown option ${clean(a, 40)}`);
       else files.push(a);
     }
-    if (!files.length) bad("usage: test-summary.js --command-exit <code> [--format trx|vitest|playwright] [--text] [--max-failures n] <result-file>...");
+    if (!files.length) bad("usage: test-summary.js --command-exit <code> [--started-at <epoch>] [--format trx|vitest|playwright] [--text] [--max-failures n] <result-file>...");
   } catch (e) { process.stderr.write(JSON.stringify({ ok: false, error: e.message }) + "\n"); return 2; }
-  const results = [], errors = [], totals = newTotals(), seen = new Map(); let dur = 0, durKnown = true, runErrors = 0;
+  const results = [], errors = [], totals = newTotals(), seen = new Map(), seenSha = new Map(); let dur = 0, durKnown = true, runErrors = 0;
   for (const f of files) {
     try {
       let real = f; try { real = fs.realpathSync(f); } catch { /* reported by summarizeFile */ }
       if (seen.has(real)) bad(`same file given twice (${clean(f, 80)}); it would be counted twice`);
       seen.set(real, true);
+      if (startedAt !== null) { let m; try { m = fs.statSync(f).mtimeMs / 1000; } catch { /* reported below */ } if (m !== undefined && m < startedAt - 1) bad(`stale result file: modified ${new Date(m * 1000).toISOString()}, before the test command started (--started-at)`); }
       const r = summarizeFile(f, format);
+      if (seenSha.has(r.sha256 + ":" + r.bytes)) bad(`identical content to ${clean(seenSha.get(r.sha256 + ":" + r.bytes), 80)} (hard link or copy); it would be counted twice`);
+      seenSha.set(r.sha256 + ":" + r.bytes, f);
       results.push(r);
       for (const k of Object.keys(totals)) totals[k] += r.t[k];
       runErrors += r.run_errors || 0;
