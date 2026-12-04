@@ -376,6 +376,13 @@ public class RevenueReconciliationTests : RevenueRecordBase
         await Recognize(e, 4m, 0m);
         Assert.Equal((null, ""), await Rc(Rec2(await NewStep(e, 1m, 4m), e, 4m, false)));
         Assert.Equal((null, ""), await Rc(Rec2(await NewStep(e, 1m, 0m), e, 0m, true)));
+        // a FINAL zero link that would strand part of the net in the unbilled account is refused by the database itself (an outcome 2 final link: no journal total can stand in for the rule): cumulative amount 1 of 4
+        var g = await NewDelivery(2m);
+        await Recognize(g, 4m, 0m);
+        Assert.Equal((null, ""), await Rc(Rec2(await NewStep(g, 1m, 1m), g, 1m, false)));
+        var stranded = await Rc(Rec2(await NewStep(g, 1m, 0m), g, 0m, true));
+        Assert.Equal(Guard, stranded.State);
+        Assert.Contains("brings the reconciled amount", stranded.Message);
         // a release above the recognised net is refused whatever the flag
         var f = await NewDelivery(2m);
         await Recognize(f, 4m, 0m);

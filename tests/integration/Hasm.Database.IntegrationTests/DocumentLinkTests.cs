@@ -161,7 +161,7 @@ public class DocumentLinkTests : CommercialTestBase
         Assert.Contains("append-only", (await Run($"DELETE FROM {DL.Table}")).Message);
         // S4d3-5g (0052): the link table is now REFERENCED by the attribution lines, so a lone truncate of it is refused by PostgreSQL before any trigger (like the event tables); the whole set is refused by the guards
         Assert.Equal("0A000", (await Run($"TRUNCATE {DL.Table}")).State);
-        Assert.Contains("document links are append-only", (await Run($"TRUNCATE {DL.Table}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.AccountingEventRecordLine.Table}")).Message);
+        Assert.Contains("document links are append-only", (await Run($"TRUNCATE {DL.Table}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.AccountingEventRecordLine.Table}, {Hasm.Infrastructure.CompanyDatabase.CompanySchema.RevenueRecognitionRecordLine.Table}")).Message);   // S4d-6c (0053): the reconciliation lines reference the link table too
         // the linked documents stay approved: PostgreSQL refuses a cancellation or a return to draft by a direct statement
         Assert.Contains("cannot leave the approved status", (await Run($"UPDATE {CD.Table} SET {CD.Status} = 5, {CD.Revision} = {CD.Revision} + 1 WHERE {CD.Id} = '{order.Id}'")).Message);
         Assert.Contains("cannot leave the approved status", (await Run($"UPDATE {CD.Table} SET {CD.Status} = 1, {CD.Revision} = {CD.Revision} + 1 WHERE {CD.Id} = '{d1.Id}'")).Message);
