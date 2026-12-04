@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiError, renderApp, signedIn } from "./test-utils";
+import { chooseAccountItem } from "./accountMenu";
 
 /** W2-S8: personal notes screen against a stateful mock of /api/v1/me/notes with the revision rules. Arabic is the default language of the test shell. */
 const go = async (hash: string) => {
@@ -54,7 +55,7 @@ describe("personal notes screen", () => {
     const api = notesApi();
     renderApp(signedIn({ ...api }, NO_COMPANY_PERMISSIONS));
     await screen.findByTestId("company-name");
-    await userEvent.click(screen.getByTestId("nav-notes"));
+    await chooseAccountItem("nav-notes");
     expect(await screen.findByRole("heading", { name: "ملاحظاتي الشخصية", level: 1 })).toBeInTheDocument();
     expect(screen.getByText(/لا يراها مستخدم آخر ولا مسؤول التطبيق/)).toBeInTheDocument();
     expect(screen.getByTestId("notes-empty")).toBeInTheDocument();
@@ -179,7 +180,7 @@ describe("personal notes screen", () => {
     await open(api);
     await userEvent.click(screen.getByTestId("notes-new"));
     await userEvent.type(screen.getByTestId("note-title"), "x");
-    await userEvent.click(screen.getByTestId("nav-security"));
+    await chooseAccountItem("nav-security");
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("الملاحظات");
     expect(dialog).not.toHaveTextContent("x");                                          // the dialog names the section, never the text
@@ -190,7 +191,7 @@ describe("personal notes screen", () => {
     renderApp(signedIn({ ...api }, NO_COMPANY_PERMISSIONS));
     await screen.findByTestId("company-name");
     await userEvent.click(screen.getByRole("button", { name: "English" }));
-    await userEvent.click(await screen.findByTestId("nav-notes"));
+    await chooseAccountItem("nav-notes");
     expect(await screen.findByRole("heading", { name: "My personal notes", level: 1 })).toBeInTheDocument();
     expect(screen.getByText(/no application administrator can read them/)).toBeInTheDocument();
     await userEvent.click(await screen.findByTestId("note-n1"));

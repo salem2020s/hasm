@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { pickOption } from "./combobox";
 import { MockApi, PASSWORD, type Mode } from "./mockApi";
+import { chooseAccountItem } from "./accountMenu";
 
 /**
  * Web and Desktop parity, end to end, against the REAL production bundle and a stateful mock API (e2e/mockApi.ts). The desktop client is the same bundle with the Tauri marker present, which selects the
@@ -323,7 +324,7 @@ for (const mode of MODES) {
       await signIn(page);
       await enterCompany(page, "Amal Co");
       if (mode === "web") expect((await page.context().cookies()).map((c) => c.name)).toEqual(["hasm_session"]);
-      await page.getByRole("button", { name: E("nav.logout") }).click();
+      await chooseAccountItem(page, "nav-logout");
       await expect(page.getByTestId("notice-logged-out")).toBeVisible();
       await expect(page.getByRole("button", { name: E("login.submit") })).toBeVisible();
       const logout = api.requests.find((r) => r.path === "/api/v1/auth/logout")!;

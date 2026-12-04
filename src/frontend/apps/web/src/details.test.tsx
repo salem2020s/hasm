@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiError, renderApp, signedIn } from "./test-utils";
+import { chooseAccountItem } from "./accountMenu";
 
 /** The sidebar groups are an accordion (QA-10): the group of the current route is already open, so a click would close it. Open it only when it is closed. */
 async function openGroup(name: RegExp) {
@@ -71,7 +72,7 @@ describe("unsaved-changes safeguard", () => {
     renderApp(dirtyClient());
     await go("#/company/details");
     await editCity();
-    await userEvent.click(screen.getByRole("button", { name: "تسجيل الخروج" }));
+    await chooseAccountItem("nav-logout");
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("button", { name: "البقاء في الصفحة" })).toHaveFocus();
     await userEvent.keyboard("{Escape}");
@@ -86,10 +87,10 @@ describe("unsaved-changes safeguard", () => {
     await userEvent.click(screen.getByRole("button", { name: "تغيير الشركة" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "البقاء في الصفحة" }));
     expect(client.clearCompany).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "تسجيل الخروج" }));
+    await chooseAccountItem("nav-logout");
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "البقاء في الصفحة" }));
     expect(client.logout).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "تسجيل الخروج" }));
+    await chooseAccountItem("nav-logout");
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "تجاهل التغييرات" }));
     await waitFor(() => expect(client.logout).toHaveBeenCalled());
   });
@@ -101,7 +102,7 @@ describe("unsaved-changes safeguard", () => {
     await screen.findByLabelText("المدينة");
     await userEvent.click(screen.getByRole("tab", { name: "الإعدادات العامة" }));
     await userEvent.selectOptions(await screen.findByLabelText("صيغة التاريخ"), "dd/MM/yyyy");
-    await userEvent.click(screen.getByRole("button", { name: "تسجيل الخروج" }));
+    await chooseAccountItem("nav-logout");
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("الإعدادات العامة");
     expect(dialog).not.toHaveTextContent("بيانات الشركة");
@@ -154,7 +155,7 @@ describe("unsaved-changes safeguard", () => {
     await go("#/company/details");
     await editCity();
     fireEvent.click(screen.getByRole("button", { name: "English" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await chooseAccountItem("nav-logout");
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Unsaved changes");
     expect(dialog).toHaveTextContent("Company Details");

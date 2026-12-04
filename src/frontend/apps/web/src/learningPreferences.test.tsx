@@ -6,6 +6,7 @@ import { App } from "./App";
 import { KEY, NAMES, seed } from "./fixtures/learningKit";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, apiError, signedIn } from "./test-utils";
+import { chooseAccountItem } from "./accountMenu";
 
 /** UI slice 6a (D-368): the four independent per-user learning choices. Lazy-loading counters: the lesson chunk and the tour chunk register themselves when (and only when) they are really requested. */
 const loads = vi.hoisted(() => ({ lessons: 0 }));
@@ -250,7 +251,7 @@ describe("with the server-backed store (cache isolation, sign-out/in, conflict, 
     await userEvent.click(screen.getByTestId("view-menu-button"));
     await userEvent.click(await screen.findByTestId("view-menu-learning"));
     expect(await screen.findByTestId("learning-panel")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"]! }));
+    await chooseAccountItem("nav-logout");
     await waitFor(() => expect(document.querySelector("input[name=login]")).not.toBeNull());
     expect(localStorage.getItem("hasm.pref.v1.learning.mode")).toBeNull();
     expect(localStorage.getItem("hasm.pref.v1.learning.firstVisit")).toBeNull();
