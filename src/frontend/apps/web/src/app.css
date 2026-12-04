@@ -279,7 +279,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .palette-dialog { max-inline-size: 32rem; max-block-size: 76vh; display: flex; flex-direction: column; gap: var(--space-2); box-sizing: border-box; }
 .palette-dialog h2 { margin-block-end: 0; }
 .palette-label { font-weight: 600; font-size: var(--text-ui); }
-.palette-input { font-size: var(--text-ui); min-block-size: var(--control-height); inline-size: 100%; box-sizing: border-box; border: 1px solid var(--color-control-border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font: inherit; background: var(--color-card); color: var(--color-text); }
+.palette-input { font-size: var(--text-ui); min-block-size: var(--control-height); inline-size: 100%; box-sizing: border-box; border: 1px solid var(--color-control-border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font-family: inherit; background: var(--color-card); color: var(--color-text); }
 .palette-status { color: var(--color-text-muted); font-size: var(--text-ui); }
 .palette-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-block-size: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .palette-list:empty { display: none; }
