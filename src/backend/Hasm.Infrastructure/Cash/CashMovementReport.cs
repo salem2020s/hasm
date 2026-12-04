@@ -64,7 +64,8 @@ public static class CashMovementDocuments
     public static ReportDocument Decorate(ReportDocument statement, CashAccountView a)
     {
         var d = a.Data;
-        var header = new List<ReportHeaderLine>(statement.Header.Where(h => h.LabelEn != "Account"))
+        // the statement names the bound general-ledger account by its id; that line is replaced by the cash account (selected by the id VALUE, never by a label)
+        var header = new List<ReportHeaderLine>(statement.Header.Where(h => h.Value != d.AccountId.ToString()))
         {
             new("الحساب النقدي", "Cash account", $"{d.Code} {d.NameEn ?? d.NameAr}", $"{d.Code} {d.NameAr ?? d.NameEn}"),
             new("النوع", "Kind", d.Kind == CashAccountKind.Bank ? "Bank account" : "Cashbox", d.Kind == CashAccountKind.Bank ? "حساب مصرفي" : "صندوق نقدي"),

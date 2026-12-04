@@ -1,6 +1,7 @@
 using System.Text;
 using Hasm.Infrastructure.Identity;
 using Npgsql;
+using UglyToad.PdfPig;
 using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.Cash;
 using Hasm.Infrastructure.CompanyConfiguration;
@@ -169,5 +170,37 @@ public class CashMovementReportTests : LedgerReportTestBase
         // a cash account id of another company is simply unknown here
         var foreign = await ReadyCompany();
         Assert.False((await Cm.MovementAsync(wide.Id, foreign.Id, Bank, D("2026-03-01"), D("2026-03-31"), null, null, 10, 0, false)).IsOk);
+    }
+
+    [PostgresFact]
+    public async Task The_xlsx_and_pdf_exports_print_the_cash_account_with_the_masked_number_only_and_the_header_is_selected_by_value()
+    {
+        await Prepare_();
+        await Posted(Entry("2026-03-10", Dr(Cash.Id, 5m), Cr(Sales.Id, 5m)));
+        var bank = await BankView();
+        var holder = await Who(Export);
+        var export = new ReportExportService(Tx, new ReportOptions(), [new CsvReportRenderer(), new XlsxReportRenderer(), new PdfReportRenderer()]);
+        await using var doc = Ok(await Cm.DocumentAsync(holder.Id, Company.Id, Bank, D("2026-03-01"), D("2026-03-31"), null, null, false));
+        // the header: period and base currency kept, the bound general-ledger account id line replaced by the cash account (selection by value, not by the label "Account")
+        Assert.Contains(doc.Header, h => h.LabelEn == "Period");
+        Assert.Contains(doc.Header, h => h.LabelEn == "Base currency");
+        Assert.DoesNotContain(doc.Header, h => h.Value == bank.Data.AccountId.ToString());
+        Assert.Contains(doc.Header, h => h.LabelEn == "Cash account" && h.Value.StartsWith("BK"));
+
+        await using var xlsx = Ok(await export.ExportAsync(new ReportExportRequest(Company.Id, holder.Id, doc, "xlsx", null, "cash", "en")));
+        var cells = string.Join("\n", ExcelExportTests.ReadRows(xlsx.Content).SelectMany(r => r));
+        Assert.Contains(bank.MaskedNumber!, cells);                                               // the header block IS printed in xlsx, masked
+        Assert.DoesNotContain(FullNumber, cells);
+        Assert.DoesNotContain(FullNumber[^6..], cells);
+        Assert.DoesNotContain(bank.Data.AccountId.ToString(), cells);
+
+        await using var doc2 = Ok(await Cm.DocumentAsync(holder.Id, Company.Id, Bank, D("2026-03-01"), D("2026-03-31"), null, null, false));
+        await using var pdfFile = Ok(await export.ExportAsync(new ReportExportRequest(Company.Id, holder.Id, doc2, "pdf", null, "cash", "en")));
+        var bytes = new MemoryStream(); await pdfFile.Content.CopyToAsync(bytes);
+        using var pdf = PdfDocument.Open(bytes.ToArray());
+        var text = string.Join(" ", Enumerable.Range(1, pdf.NumberOfPages).Select(p => pdf.GetPage(p).Text));
+        Assert.Contains(bank.MaskedNumber!.Replace("*", ""), text);
+        Assert.DoesNotContain(FullNumber, text.Replace(" ", ""));
+        Assert.DoesNotContain(FullNumber[^6..], text.Replace(" ", ""));
     }
 }
