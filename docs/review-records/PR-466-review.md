@@ -1,8 +1,8 @@
 # Independent review record
 
 * **Pull request:** #466 (Revision 5 slice R5-1b: application menu bar skeleton with read-only entries, Go, View, Help; `MenuBar`, `GoMenu`, `useMenuPopup` extracted from `ActionMenu`/`ViewMenu`, `.menu-bar` CSS, D-398, tracker rows; branch `feature/r5-1b-command-registry`; the branch name is misleading, the registry is R5-2a and is NOT in this PR)
-* **Head SHA reviewed (full 40 characters):** 1b8a6b4e623d359d3d03acc8a14e76e76a770a55
-* **Review history:** first full-diff review of `1612dbdcfed163a643f666815f7cdc34a681bd39` (request changes, F1 High; sections up to the author response). Re-reviewed at `176d154b` (request changes, F3 Medium open). Re-reviewed at `2eead87f` (request changes, F3 at 360/412 px). This record is now bound to `1b8a6b4e`: see the third re-review at the end.
+* **Head SHA reviewed (full 40 characters):** c469d0962e787753750b53bfb79e234fa83f1cae
+* **Review history:** first full-diff review of `1612dbdcfed163a643f666815f7cdc34a681bd39` (request changes, F1 High; sections up to the author response). Re-reviewed at `176d154b` (request changes, F3 Medium open). Re-reviewed at `2eead87f` (request changes, F3 at 360/412 px). Re-reviewed at `1b8a6b4e` (request changes: hosted `e2e-smoke` failed). This record is now bound to `c469d096`: see the fourth re-review at the end.
 * **Reviewer context:** separate agent (Claude, Opus model family), NOT the author's context; own git worktrees (`hasm-rv-466` detached at the head, `hasm-rv-466-main` at `origin/main` `ede883fa` for before measurements). Prompt: independent full-diff review of PR 466 against the tracker definition of R5-1b ("Menu bar skeleton with read-only entries: Go, View, Help; no mutating command"), the Revision 5 package (CLAUDE-HANDOFF, IMPLEMENTATION-CHECKLIST, REGRESSION-SPEC, DESIGN-AND-ARCHITECTURE, ACCEPTANCE, lab and command workbook), `docs/review-records/PR-461-review.md` and the owner constraints of 2026-12-03 (Compact Hybrid, shared app-rendered menus, sidebar retained, no Edit menu/global Undo/Delete, no parallel design system, no unverified shortcuts, fiscal-context and unsaved guards, shell <= 100 px at 960x600, vendor neutrality, keyboard/focus return, AR RTL and EN LTR). Check scope, permission leakage, unsaved guard in both layers, MenuBar keyboard/ARIA, popup placement, refactor equivalence, header height and 390 px behaviour, test strength (own mutations), D-id, CSS placement, wording; re-run all suites; inspect screenshots.
 * **Scope read:** the FULL diff `git diff origin/main...1612dbdc` (17 files, +538/-106): `App.tsx`, `GoMenu.tsx`, `app.css`, `messages.view.ts`, `goMenu.test.tsx`, `goMenuWiring.test.tsx`, `e2e/go-menu.spec.ts`, `e2e/mobile-menus.spec.ts`, `e2e-qa/shellHeight.spec.ts`, `packages/ui` `ActionMenu.tsx`, `ViewMenu.tsx`, `MenuBar.tsx`, `MenuBar.test.tsx`, `useMenuPopup.ts`, `index.ts`, `docs/DECISIONS.md` (D-398), tracker rows R5-S1, R5-O1, R5-O3, R5-1b. Context read: `router.ts` (navigate and hashchange blocker), `App.tsx` `menu`/`pages`, the existing `.menu-bar` rules of `CascadingMenu` in `app.css`, `HelpMenu.tsx`, `Favorites.tsx`, the package's `lab.js` menu groups and the "Proposed menu and commands" and "Keyboard shortcuts" sheets of `HASM-R5-Command-and-Import-Mapping.xlsx`.
 * **Checks run (commands and results):**
@@ -26,11 +26,11 @@
   * **F7 Low: wording and docs.** `go.unavailable` AR uses "هذا الموضع" while the product uses "الصفحة" everywhere and the EN text says "That page"; suggested "لم تعد هذه الصفحة متاحة لك، لذلك لم يُفتح شيء.". The R5-1b tracker status is appended to the `Depends` column without a separator ("R5-1a STATUS:"). `go.bar` names the whole bar but sits under the `go.` prefix (organisation only).
   * Observations, not counted: `role=toolbar` with every menu button still in the Tab order is valid ARIA (a toolbar may contain menu buttons) but not the APG single-tab-stop toolbar pattern; acceptable and documented (Tab visits each button). The stale re-check in `GoMenu` is defence in depth: in the app `pages` is a new immutable `Map` on every change, so a choice can only become stale between render and click through a re-render that already removes the entry; the test models it by mutating the map in place. Server authorization and route-level permission rendering are unchanged.
   * Scope and claims: no registry, palette, shortcuts (MenuBar arrows act only on focused menu buttons; modified keys ignored), QAT, File/Tools/Window, or mutating command; Go entries are five existing routes with sidebar labels, gated by the permission-filtered sidebar leaves; navigation goes through the existing guarded `navigate`; company switch tears the shell down; no backend, schema, company-scope, fiscal-context or command change. The `useMenuPopup` extraction is behaviour-preserving (JSX unchanged except `onKeyDown={onMenuKey}`, which now contains the Escape branch that ViewMenu previously had inline; existing `ActionMenu`/`ViewMenu`/`userMenu` tests untouched and passing). No existing test was weakened: `mobile-menus.spec.ts` gains a case, `shellHeight.spec.ts` gains permissions, the Go-open capture and a row selector that descends into the bar.
-* **Blocker or High findings open:** none at `176d154b` (F1 High, open at `1612dbdc`, is closed; see the re-review below). F3 (Medium) remains open.
+* **Blocker or High findings open:** none at `c469d096` (F1 High, open at `1612dbdc`, closed at `176d154b`; F3 Medium closed at `c469d096`).
 * **NOT VERIFIED:** Tauri/Windows WebView, NVDA, IME, large text and comfortable density, long company/user names (no local webkit2gtk; hosted `desktop-build` passed). `e2e-fullstack` not run locally (passed in hosted CI on this head). Real phones not tested; phone figures are Chromium at 390x844.
-* **Verdict:** request changes
+* **Verdict:** approve
 
-The verdict applies to `1b8a6b4e`: the required hosted `e2e-smoke` check fails on this head (F3 in the CI browser); see the third re-review at the end.
+The verdict applies to `c469d096` (fourth re-review at the end): every Critical, High and Medium finding is closed, and the hosted required checks are green on this head. Earlier heads were "request changes" (`1612dbdc`, `176d154b`, `2eead87f`, `1b8a6b4e`).
 
 At `1612dbdc`, required before merge: fix F1 and re-measure; fix or justify F2 and F3 (Mediums are fixed per the Per-task rule); F4 to F7 fixed or recorded. A re-review of the full diff at the new head is required.
 
@@ -155,3 +155,41 @@ At `1612dbdc`, required before merge: fix F1 and re-measure; fix or justify F2 a
 * **Margin made real.** Flattening the bar alone left a few pixels of room. At 48rem and below all header buttons now use `padding-inline: var(--space-2)` (View and Help `--space-1`) and the header column gap is 0; the bar stays `display: contents`. Touch height stays 44 px.
 * **Margin verified relatively, not by the row's free-space number.** That figure depends on how the row reflows (it read 1.5 to 124 px for the same CSS across widths), so it is not a stable criterion. `e2e/mobile-header.spec.ts` has a third variant, wide font plus 24 px less room in the header row, compared with the pre-bar header under the same stress (baseline CSS now also restores the old padding of every header button). 54 cases (360/390/412 x AR/EN x home, journal, accounts x 3 variants) pass; with the extra padding rule removed the stress variant fails (mutation checked), with the flattening removed the wide-font cases fail (earlier mutation). Under stress the header is never taller than before the bar and often shorter.
 * Hosted CI result: see the final report (checked after the push).
+
+## Fourth re-review of c469d096 (full diff `origin/main...c469d096`)
+
+* **Reviewer context:** the same separate agent (Claude, Opus model family), not the author's context. Worktrees: `hasm-rv-466` detached at `c469d096`, `hasm-rv-466-main` at `origin/main` `1da80272` (unchanged since the last review; the head contains it). Read: the whole PR diff (20 files) again, plus the delta since `2e8b9da0`: `app.css` phone media rule; `e2e/mobile-header.spec.ts` rewritten (relative, three variants, 54 cases); D-398; record.
+* **Checks run (commands and results):**
+  * `npm ci`, typecheck (+e2e) exit 0, build exit 0.
+  * Full `npm test`: web 142 files / 2385 tests, api-client 108, ui 363: all pass.
+  * `check-qa` OK; `check-docs` passed.
+  * Smoke suite (Google Chrome, private network namespace): 311 passed (including the 54 `mobile-header` cases).
+  * `qa:screens`: 292 passed; SHELL-HEIGHT 69 px closed and combined, AR and EN, at 1920x1080, 1366x768 and 960x600. Desktop keeps the inline-flex bar (the rule is under `max-width: 48rem`).
+  * **Hosted CI on `c469d096` (check-runs API): all green**: e2e-smoke, e2e-fullstack, frontend-build-test, desktop-build, docs-traceability, secret-scan, dependency-scan, ci-guard, guard-selftest, picomatch jobs.
+  * Own measurement (temporary spec, Pixel 7 profile, Google Chrome), main vs head, 360/390/412 × AR/EN × home, journal, chart of accounts, items, with the page fonts AND a forced wide font (DejaVu Sans), 48 cases:
+    * The head is never taller than main. It is equal in 28 cases and shorter in 20 (for example 360 EN 143.5 vs 195.5; AR Help pages at 360/390 145.75 vs 197.75), in both fonts.
+    * Header buttons are 44 px high, with no horizontal page overflow; the user menu is inside the window.
+    * The View, Go, Help, user and Favorites popups are inside the window in all 60 checks.
+  * **Accessibility of `display: contents` on the toolbar (Chromium):** at 390 px the computed display is `contents`, and `getByRole("toolbar", { name })` finds it in AR ("قوائم التطبيق") and EN ("Application menus"). The ARIA snapshot shows `toolbar` with the three buttons View/Go/Help (عرض/انتقال/المساعدة) inside it, so Chromium keeps the role, name and children. Keyboard at 390 px: from View, the arrow in the reading direction goes to Go, then Help, then wraps to View; the opposite arrow goes back; Home/End work. This is mirrored in AR (ArrowLeft forward) and EN (ArrowRight forward).
+  * **The spec is real and portable.**
+    * Its "before the bar" baseline reproduces main's measured heights exactly with the page fonts (for example 360 AR journal 197.75, 360 EN 195.5, 412 AR 145.75, 390 EN 143.5).
+    * Mutations, each restored:
+      * flattening removed: 2 stress cases fail (360 EN journal and accounts);
+      * header button padding rule removed: 1 fails (360 AR home, stress);
+      * bar buttons back to `--space-2`: 1 fails (360 AR home, stress);
+      * phone header `column-gap: 0` removed: SURVIVES (see L3).
+    * It is relative (same run, same page), so it no longer depends on the host's fonts, and hosted `e2e-smoke` is green.
+  * Merge state:
+    * `git merge-tree` with `origin/main` is clean.
+    * Against open PR 468 (`feature/r4-7b-workbook-adoption` `5a4c32b1`, D-400), `docs/DECISIONS.md` auto-merges. The Revision 5 tracker (`IMPLEMENTATION-TRACKER.md`) conflicts, so whichever of the two merges second must resolve that docs-only conflict and repeat the exact-head gates.
+    * D-398 and D-399 each appear once on the head.
+  * Screenshots opened and inspected: 390 px EN and AR with Go open (Pixel 7). EN: one row "View Go Help العربية Amal", as on main. AR: View and Go sit on row 2, Help on row 3 (see L4). `qa:screens` EN 960x600 with Go open: View, Go, Help in one row, sidebar full width.
+* **Status of findings:** F1, F2, F3, F4, F5, F7, N1, N2 CLOSED (F3: closed at every documented phone width in page and wide fonts, and green in the hosted browser). F6 recorded as a follow-up.
+* **New findings (all Low; to fix or record as follow-ups):**
+  * **L1:** the phone rule `.app-topbar .header-tools button { padding-inline: var(--space-2) }` also matches the entries inside the header popups (View, Go, Help, user, Favorites menus, which are descendants of `.header-tools`). On phones their inline padding drops from 12 px (main) to 8 px. Cosmetic, but unintended. Scope the rule to the header's own buttons (for example `.header-tools > button, .header-tools > * > button[aria-haspopup], ...`, excluding `[role^='menuitem']`).
+  * **L2:** D-398 is now partly stale. It says "MAIN and THIS PR are equal in all 18 combinations" and "36 cases", but the head is equal or shorter (shorter in 20 of 48 measured cases) and the spec has 54 cases. Its later text ("never taller ... often shorter", third variant) is correct. Align the summary sentence.
+  * **L3:** the phone header `column-gap: 0` is not needed by any test (the mutation survives). Keep it with a note, or drop it.
+  * **L4 (observation):** at phone widths `display: contents` lets the bar's buttons wrap independently. In Arabic at 390 px View and Go sit on one row and Help on the next, so the menus are not visually grouped on phones, as View and Help were not before the bar. Semantics are unaffected (one toolbar), and this trade-off keeps the header short.
+* **Blocker or High findings open:** none. **Medium open:** none.
+* **NOT VERIFIED:** Tauri/Windows WebView (the hosted desktop-build passed), NVDA/JAWS and other browsers' handling of `display: contents` (only Chromium was checked), large text, long names, real phones.
+* **Verdict at c469d096:** approve (no Critical, High or Medium open; L1 to L4 recorded). Merge gates still to be repeated on the exact final head after main is merged (and after resolving the tracker conflict with PR 468 if that merges first).
