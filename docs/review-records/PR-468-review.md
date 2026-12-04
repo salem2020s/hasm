@@ -60,3 +60,9 @@
 * **NOT VERIFIED:** hosted GitHub Actions on 182a675d (not checked at the time of writing); Tauri/WebView2 rendering and `cargo check` (no GTK libraries here); real Windows High Contrast (emulated forced colours only); real screen-reader output.
 * **Conditions:** fix F8 (Medium, Per-task rule) with a forced-colours check; then a delta confirmation on the new head.
 * **Verdict:** request changes
+
+## Author response (to the re-review of 182a675d)
+
+* **F8 (Medium) fixed.** One rule before the "Mobile web slice 3" marker: `@media (forced-colors: active) { .record-head-chevron { forced-color-adjust: none; background: ButtonText; } .record-head-toggle:disabled .record-head-chevron { background: GrayText; } }`. Checks: stylesheet unit assertion (exact rule) and `expectVisibleInForcedColors` in `workbookStock.spec.ts` (Playwright `emulateMedia({ forcedColors: "active" })`, open and collapsed, both locales, three sizes): the chevron's computed background is not the Canvas colour, its box is non-zero, and the Field help "?" button's text colour differs from its background (the help button is text, so it stays visible under forced colours). Mutation: removing the rule fails the e2e check ("chevron colour is not Canvas", expected not rgb(255, 255, 255)); the unit assertion fails too.
+* **Merge:** `origin/main` merged (PR 466 included; no conflict this time, D-396..D-400 all present).
+* **Re-run at the new head:** web 142 files 2399/2399, api-client 108, ui 363/363; typecheck (+e2e) 0 errors; check-qa OK; check-docs, build, whole e2e suite (smoke, includes `mobile-header.spec.ts`) 311 passed; whole qa:screens 322 passed (a first run was disturbed by a concurrent local build and was repeated alone).

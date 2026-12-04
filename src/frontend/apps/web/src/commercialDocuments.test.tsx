@@ -1219,6 +1219,8 @@ describe("document header above the tabs (R4-7a, workbook Merge into header)", (
     expect(rule).toContain("clip-path: polygon(0 20%, 12% 0, 50% 55%, 88% 0, 100% 20%, 50% 100%)");   // symmetric about the vertical axis: x and 100-x pair up
     expect(rule).not.toMatch(/border|scaleX|scale\(-/);
     expect(css).toContain(".record-head-collapsed .record-head-chevron { transform: rotate(180deg); }");
+    // review F8: the glyph is a background, which forced colours (Windows High Contrast, the Tauri client) would paint Canvas: it keeps ButtonText there, GrayText when disabled
+    expect(css).toMatch(/@media \(forced-colors: active\) \{ \.record-head-chevron \{ forced-color-adjust: none; background: ButtonText; \} \.record-head-toggle:disabled \.record-head-chevron \{ background: GrayText; \} \}/);
     expect(css).not.toMatch(/\[dir="rtl"\][^{]*record-head-chevron|record-head-chevron[^{]*:dir\(rtl\)/);
   });
 

@@ -50,3 +50,20 @@ export async function headerHeight(page: Page, testId: string): Promise<number> 
   const b = await page.getByTestId(testId).boundingBox();
   return Math.round(b!.height);
 }
+
+/** Forced colours (Windows High Contrast, shipped by the Tauri client): the icon-only controls stay visible. The collapse glyph is a background, so its computed colour must not be the Canvas colour and its box must be drawn; the Field help button keeps its "?" text colour distinct from its Canvas background. */
+export async function expectVisibleInForcedColors(page: Page, label: string) {
+  await page.emulateMedia({ forcedColors: "active" });
+  const r = await page.evaluate(() => {
+    const probe = document.createElement("div"); probe.style.background = "Canvas"; document.body.appendChild(probe);
+    const canvas = getComputedStyle(probe).backgroundColor; probe.remove();
+    const chev = document.querySelector(".record-head-chevron") as HTMLElement;
+    const box = chev.getBoundingClientRect();
+    const help = document.querySelector(".field-help-btn") as HTMLElement | null;
+    return { canvas, chevron: getComputedStyle(chev).backgroundColor, w: box.width, h: box.height, helpColor: help ? getComputedStyle(help).color : null, helpBg: help ? getComputedStyle(help).backgroundColor : null };
+  });
+  expect(r.chevron, `${label}: chevron colour is not Canvas`).not.toBe(r.canvas);
+  expect(r.w * r.h, `${label}: chevron box`).toBeGreaterThan(0);
+  if (r.helpColor) expect(r.helpColor, `${label}: help "?" colour is not its background`).not.toBe(r.helpBg);
+  await page.emulateMedia({ forcedColors: "none" });
+}
