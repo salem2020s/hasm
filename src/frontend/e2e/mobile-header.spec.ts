@@ -31,6 +31,7 @@ for (const width of [360, 390, 412]) for (const lang of ["ar", "en"] as const) f
     await page.setViewportSize({ width, height: 844 });
     const L = (k: string) => catalog[lang][k]!;
     const api = new MockApi("web");
+    api.extraPermissions = ["company.imports.view"];          // R5-B2: the File menu is present too (the widest bar: File, View, Go, Help)
     await api.install(page);
     await page.goto("/");
     if (lang === "en") await page.locator(".auth-lang button").click();
@@ -46,6 +47,7 @@ for (const width of [360, 390, 412]) for (const lang of ["ar", "en"] as const) f
     if (font !== "page fonts") await page.addStyleTag({ content: WIDE_FONT });
     if (font === "wide font and 24 px less room") await page.addStyleTag({ content: LESS_ROOM });
     const height = async () => (await page.locator(".app-topbar").boundingBox())!.height;
+    await expect(page.getByTestId("file-menu-button")).toBeVisible();
     const withBar = await height();
     for (const b of await page.locator(".app-menu-bar button[aria-haspopup='menu']").all()) expect((await b.boundingBox())!.height, "bar button keeps the control height").toBeGreaterThanOrEqual(44);
     await page.addStyleTag({ content: BEFORE_THE_BAR });
