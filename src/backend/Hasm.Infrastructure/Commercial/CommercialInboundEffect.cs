@@ -22,7 +22,7 @@ public sealed record ReceiptLineAmount(int SourceLineNo, decimal Amount);
 
 /// <summary>
 /// The mode-neutral source of the per-line receipt valuation (S3e, D-205/Q16, O-2 and O-5 answered). The physical effect takes the receipt amounts ONLY from here and never computes one. A source returns exactly one entry per commercial line it values; the effect refuses
-/// (<c>receipt_amount_required</c>) a line without an entry, a line with two entries, an entry for a line the document does not have, and a non-positive amount. PRODUCTION registers <see cref="NoReceiptValuationSource"/> (and no effect at all): the test composition supplies
+/// (<c>receipt_amount_required</c>) a line without an entry, a line with two entries, an entry for a line the document does not have, and a non-positive amount. PRODUCTION registers NO valuation source and no effect at all (pinned by PhysicalTrackProductionGateTests; <see cref="NoReceiptValuationSource"/> is only an empty source for composition and tests): the test composition supplies
 /// explicit amounts as test data, not as a policy.
 /// </summary>
 public interface IReceiptValuationSource
