@@ -17,13 +17,15 @@ const cc = (id: string, code: string, ar: string, en: string, group: boolean) =>
 
 async function enter(page: Page, locale: Locale, t: (k: string) => string, hash: string) {
   const api = new MockApi("web");
-  api.extraPermissions = ["company.cashaccounts.view", "company.cashaccounts.create", "company.cashaccounts.update", "company.costcenters.view", "company.costcenters.create", "company.costcenters.update", "company.branches.view"];
+  api.extraPermissions = ["company.cashaccounts.view", "company.cashaccounts.create", "company.cashaccounts.update", "company.costcenters.view", "company.costcenters.create", "company.costcenters.update", "company.branches.view", "company.accounts.view", "company.costcenterpolicies.view", "company.costcenterpolicies.configure"];
   await makeDeterministic(page);
   await api.install(page);
   const cors = { "access-control-allow-origin": "http://127.0.0.1:4173", "access-control-allow-credentials": "true" };
   const ok = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
   await page.route((u) => u.pathname === "/api/v1/company/cash-accounts", (route) => ok(route, { accounts: [CASH], branches: BRANCHES, can: { create: ["b1", "b2", "b3"], update: ["b1", "b2", "b3"], activate: [], revealNumber: [] } }));
-  await page.route((u) => u.pathname === "/api/v1/company/cost-centers", (route) => ok(route, { costCenters: [cc("c1", "OPS", "التشغيل", "Operations", true), cc("c2", "ADM", "الإدارة", "Administration", true)], can: { create: true, update: true, activate: true, recode: true, restructure: true } }));
+  await page.route((u) => u.pathname === "/api/v1/company/cost-centers", (route) => ok(route, { costCenters: [cc("c1", "OPS", "التشغيل", "Operations", true), cc("c2", "ADM", "الإدارة", "Administration", true), cc("c3", "SAL", "المبيعات", "Sales team", false), cc("c4", "WH", "المستودع", "Warehouse team", false)], can: { create: true, update: true, activate: true, recode: true, restructure: true } }));
+  await page.route((u) => u.pathname === "/api/v1/company/cost-center-policies/accounts", (route) => ok(route, { accounts: [], can: { configure: true } }));
+  await page.route((u) => u.pathname === "/api/v1/company/cost-center-policies/branches", (route) => ok(route, { costCenters: [], can: { configure: true } }));
   await page.route((u) => u.pathname === "/api/v1/company/branches", (route) => ok(route, { branches: BRANCHES, limit: null, everCreated: null, can: { create: false, activate: false, designate: false, update: [] } }));
   await page.goto("/");
   await page.locator("input[name=login]").waitFor();
@@ -98,6 +100,25 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await expect(list.getByRole("option")).toHaveCount(1);
       await page.keyboard.press("Enter");
       await expect(parent).toHaveValue(/^ADM/);
+      await noScroll(page);
+    });
+
+    test("cost center policies: the required-account and cost-center pickers", async ({ page }) => {
+      await enter(page, locale, t, "#/company/cost-center-policies");
+      const account = page.locator("#ccp-account");
+      await expect(account).toHaveAttribute("role", "combobox");
+      await account.click();
+      await listInWindow(page.getByRole("listbox").first());
+      await snap(page, "ccp-account-open");
+      await page.keyboard.press("Escape");
+      const center = page.locator("#ccp-center");
+      await expect(center).toHaveAttribute("role", "combobox");
+      await center.click();
+      const list = page.getByRole("listbox").first();
+      await listInWindow(list);
+      await expect(list.getByRole("option")).toHaveCount(2);                          // the two leaf cost centers
+      await snap(page, "ccp-center-open");
+      await page.keyboard.press("Escape");
       await noScroll(page);
     });
   });

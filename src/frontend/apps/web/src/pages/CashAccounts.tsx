@@ -362,7 +362,7 @@ function CashAccountForm({ editor, branches, branchLabel, canEdit, canReveal, on
       {text("nameEn", t("cash.name_en"), { dir: "ltr" })}
       <Field id="cash-branchId" label={t("cash.branch_field")} error={errors.branchId} required hint={branches.length === 0 && isNew ? t("cash.no_branch") : t("cash.branch_hint")}>
         {(aria) => (
-          <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={form.branchId} disabled={!canEdit} placeholder={t("form.select")}
+          <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} required={aria["aria-required"]} value={form.branchId} disabled={!canEdit} placeholder={t("form.select")}
             options={branches.map((b): ComboboxOption => ({ value: b.id, code: b.code, label: branchName(b, locale), labelAr: b.nameAr, labelEn: b.nameEn }))}
             selectedLabel={form.branchId ? branchLabel(form.branchId) : undefined} onChange={(v) => setForm((f) => ({ ...f, branchId: v }))} />
         )}
