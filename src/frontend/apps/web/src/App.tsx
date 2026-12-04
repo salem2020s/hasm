@@ -60,6 +60,7 @@ import { CompanyDetailsPage, DETAILS_PATH, GENERAL_PATH } from "./pages/CompanyD
 import { AppViewMenu } from "./AppViewMenu";
 import { GoMenu } from "./GoMenu";
 import { FileMenu } from "./FileMenu";
+import { CommandPalette } from "./CommandPalette";
 import { catalog } from "./messages";
 import { FILE_COMMANDS, PILOT_COMMANDS, commandContextFromAuth, createCommandRegistry, type CommandResult } from "./commands";
 import { LearningSettingsProvider } from "./learning/settings";
@@ -169,6 +170,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
   useEffect(() => { setGoRefused(null); }, [route]);
   // A File command that was refused (stale, no longer permitted, locked) opens nothing and says why; cleared on the next navigation. Command context is read at call time through a ref.
   const [commandRefused, setCommandRefused] = useState<string | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => { setCommandRefused(null); }, [route]);
   const latest = useRef({ auth, route });
   latest.current = { auth, route };
@@ -291,7 +293,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
           <MenuBar label={t("view.menu_bar")}>
             <FileMenu registry={APP_COMMANDS} readContext={() => commandContextFromAuth(readAuth(), { route: latest.current.route })} ports={filePorts}
               onResult={(r: CommandResult) => setCommandRefused(r.kind === "executed" ? null : "messageKey" in r ? r.messageKey : null)} />
-            <AppViewMenu />
+            <AppViewMenu onFindCommands={() => setPaletteOpen(true)} />
             <GoMenu route={route} pages={pages} onOpen={navigate} onUnavailable={setGoRefused} />
             <HelpMenu />
           </MenuBar>
@@ -308,6 +310,8 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
       <main id="content" className="content" tabIndex={-1}><TourOffer />{goRefused && <Banner kind="error" testId="go-unavailable">{t("go.unavailable")}</Banner>}{commandRefused && <Banner kind="error" testId="command-refused">{t(commandRefused)}</Banner>}{content}</main>
     </AppShell>
     <UserPreferencesDialog />
+    <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} registry={APP_COMMANDS} readContext={() => commandContextFromAuth(readAuth(), { route: latest.current.route })} ports={filePorts}
+      onResult={(r: CommandResult) => setCommandRefused(r.kind === "executed" ? null : "messageKey" in r ? r.messageKey : null)} />
     </TourProvider>
     </LearningSettingsProvider>
   );
