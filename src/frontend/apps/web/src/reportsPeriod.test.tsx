@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createLocalPreferenceStore, createMemoryPreferenceStore, type PreferenceStore } from "@hasm/ui";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
+import { chooseAccountItem } from "./accountMenu";
 
 const A = (k: string) => catalog.ar[k]!;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -265,7 +266,7 @@ describe("compact filters and optional columns on the ledger reports (W1-S3)", (
     await userEvent.click(screen.getByTestId("report-filters-toggle"));
     expect(JSON.parse(localStorage.getItem("hasm.pref.v1.view.columns.ledger.tb")!)).toEqual(["change"]);
     expect(JSON.parse(localStorage.getItem("hasm.pref.v1.view.filters.ledger")!)).toBe(true);
-    await userEvent.click(screen.getByRole("button", { name: A("nav.logout") }));
+    await chooseAccountItem("nav-logout");
     await waitFor(() => expect(localStorage.getItem("hasm.pref.v1.view.columns.ledger.tb")).toBeNull());
     expect(localStorage.getItem("hasm.pref.v1.view.filters.ledger")).toBeNull();
   });

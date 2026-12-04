@@ -12,7 +12,7 @@ namespace Hasm.Infrastructure.Tests;
 
 /// <summary>
 /// The revenue recognition / unbilled reconciliation record, the cancellation guard and the reconciliation late-link guard (Phase 3.13 S4d-6c, company migration 0053; designs docs/PHASE-3.13-S4D-6-DESIGN.md 3.4 and docs/PHASE-3.13-S4D-6-ZERO-VALUE-ADDENDUM.md, owner decisions
-/// D-336, D-354, D-389): the opaque names are DERIVED from their logical tokens, the migration is additive (two tables, one unique index and four indexes, seven new functions, four row/statement triggers on the new tables, two DEFERRED constraint triggers, ONE new BEFORE INSERT
+/// D-336, D-354, D-394): the opaque names are DERIVED from their logical tokens, the migration is additive (two tables, one unique index and four indexes, seven new functions, four row/statement triggers on the new tables, two DEFERRED constraint triggers, ONE new BEFORE INSERT
 /// trigger on the document link table and ONE new BEFORE UPDATE trigger on the commercial document table; no drop, no replacement, no dynamic SQL, no SECURITY DEFINER, no trigger switching, no row written), and these two triggers are the ONLY objects attached to existing tables.
 /// </summary>
 public class RevenueRecognitionRecordSchemaDerivationTests

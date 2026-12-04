@@ -1,5 +1,5 @@
 -- Migration 0053: the revenue recognition and unbilled reconciliation record, the cancellation database guard and the reconciliation late-link guard (Phase 3.13 S4d-6c, designs docs/PHASE-3.13-S4D-6-DESIGN.md section 3.4 and
--- docs/PHASE-3.13-S4D-6-ZERO-VALUE-ADDENDUM.md sections 2 to 4, owner decisions D-336, D-354 and the owner answer OWNER-S4D-6-ZERO-VALUE of 2026-12-03 (option 2), decision D-389).
+-- docs/PHASE-3.13-S4D-6-ZERO-VALUE-ADDENDUM.md sections 2 to 4, owner decisions D-336, D-354 and the owner answer OWNER-S4D-6-ZERO-VALUE of 2026-12-03 (option 2), decision D-394).
 -- Forward-only and ADDITIVE: TWO new append-only tables with their structural guards, ONE DEFERRED outcome-aware check on both, ONE new BEFORE INSERT trigger on the document link table (the reconciliation late-link guard) and ONE new BEFORE UPDATE
 -- trigger on the commercial document table (the cancellation guard). No existing function, trigger, constraint, table or row is replaced, dropped, read for change or modified; nothing is seeded and nothing is backfilled. Nothing writes to these
 -- tables yet (production behaviour is unchanged: ClearingEnabled stays false, nothing activates it).
@@ -23,7 +23,7 @@
 -- the cumulative reconciled quantity and amount of that delivery line over all LIVE attempts never exceed the recognition; the final flag is exactly (cumulative quantity = recognised quantity) and a final line brings the cumulative amount to exactly the recognised
 -- net (no residual can strand in the unbilled account). The cumulative-rounding amount of a non-final link is judged by the service and the pure judge, not re-derived here.
 -- CHECK AT COMMIT (DEFERRED, on the header and on every line, one new function): the record has lines; outcome 1: the journal carries the key, is balanced and its debit total equals the recorded amount (kind 1 under gross presentation: the gross, else the net
--- or the released amount); outcome 2: the journal is NULL, every amount is 0 and no journal that is not cancelled exists under the key. Checking after the last line means SET CONSTRAINTS ALL IMMEDIATE can only move the check, never skip it.
+-- or the released amount); outcome 2: the journal is NULL, every amount is 0 (the gross too under gross presentation: a fully discounted gross-presentation line is a non-zero event that needs a journal) and no journal that is not cancelled exists under the key. Checking after the last line means SET CONSTRAINTS ALL IMMEDIATE can only move the check, never skip it.
 --
 -- WHAT THIS IS (2): the RECONCILIATION LATE-LINK GUARD (its own D-354 ledger row). A NEW function and a NEW BEFORE INSERT trigger on the document link table (the 0030, 0045 and 0052 functions are not replaced and their triggers are not touched). For an Invoices
 -- (kind 2) link ONLY it refuses the link when the invoice has a journal under its reconciliation key that is not cancelled, or a LIVE kind 2 record header of EITHER outcome. Same lock order as 0030, 0045 and 0052 (the two documents FOR SHARE in id order, then the
@@ -269,7 +269,7 @@ BEGIN
         IF debit <> credit THEN RAISE EXCEPTION 'the journal of a revenue recognition record is balanced'; END IF;
         IF debit <> recorded THEN RAISE EXCEPTION 'the recorded amounts of a revenue recognition record equal the debit total of its journal'; END IF;
     ELSE
-        IF netsum <> 0 THEN RAISE EXCEPTION 'every amount of a zero-value revenue recognition record is zero'; END IF;
+        IF netsum <> 0 OR recorded <> 0 THEN RAISE EXCEPTION 'every amount of a zero-value revenue recognition record is zero'; END IF;
         IF EXISTS (SELECT 1 FROM t_f3158869 j WHERE j.c_9882fcfa = ekey AND j.c_4e4c6448 <> 6) THEN
             RAISE EXCEPTION 'a zero-value revenue recognition record has no journal under its event key';
         END IF;

@@ -160,7 +160,7 @@ export function ColumnChooser({ visibility, label, labelOf, testId = "column-cho
  * Report/list filters that can be collapsed. The fields stay MOUNTED (only hidden) so nothing typed is lost and applying still uses the typed values; the one-line
  * summary and the actions (Show/Apply, export) stay visible while collapsed. With `persistId` the collapsed flag is remembered through the preference store.
  */
-export function CollapsibleFilters({ summary, actions, children, defaultCollapsed = false, testId, persistId }: { summary?: ReactNode; actions?: ReactNode; children: ReactNode; defaultCollapsed?: boolean; testId?: string; persistId?: ViewFilterId }) {
+export function CollapsibleFilters({ summary, actions, barExtra, children, defaultCollapsed = false, testId, persistId }: { summary?: ReactNode; actions?: ReactNode; /** Always-visible control placed in the title bar itself, before the toggle (no extra row). */ barExtra?: ReactNode; children: ReactNode; defaultCollapsed?: boolean; testId?: string; persistId?: ViewFilterId }) {
   const { t } = useI18n();
   const store = usePreferenceStore();
   const [collapsed, setCollapsedState] = useState<boolean>(() => {
@@ -184,6 +184,7 @@ export function CollapsibleFilters({ summary, actions, children, defaultCollapse
       <div className="report-filters-bar">
         <strong className="report-filters-title">{t("rd.filters")}</strong>
         {collapsed && summary && <span className="hint report-filters-summary" data-testid="report-filters-summary">{summary}</span>}
+        {barExtra}
         <button type="button" className="report-filters-toggle" aria-expanded={!collapsed} aria-controls={bodyId} data-testid="report-filters-toggle" onClick={() => setCollapsed(!collapsed)}>
           {collapsed ? t("rd.filters_show") : t("rd.filters_hide")}
         </button>

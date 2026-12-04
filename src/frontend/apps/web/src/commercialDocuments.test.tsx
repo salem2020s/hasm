@@ -6,6 +6,7 @@ import { ALL_PERMISSIONS, apiError, renderApp, signedIn } from "./test-utils";
 import { createLocalPreferenceStore, type PreferenceStore } from "@hasm/ui";
 import { aligned, hideOptional, storedHidden } from "./viewTestKit";
 import { catalog } from "./messages";
+import { chooseAccountItem } from "./accountMenu";
 
 const go = async (hash: string) => {
   await screen.findByTestId("company-name");
@@ -626,7 +627,7 @@ describe("approval stage progress on the commercial-document screen (S5a)", () =
       const accessMe = vi.fn().mockResolvedValueOnce({ companyId: "c1", grants: gA }).mockResolvedValue({ companyId: "c1", grants: gB });
       await openSubmitted({ plan: [], decisions: [] }, { accessMe, login: vi.fn().mockResolvedValue({ user: { id: "u2", login: "b", displayName: "B", isIdentityAdministrator: false } }) });
       expect(screen.getByTestId("approve")).toBeEnabled();                                                     // user A may decide on branch b1
-      await userEvent.click(screen.getByRole("button", { name: "تسجيل الخروج" }));
+      await chooseAccountItem("nav-logout");
       await userEvent.type(await screen.findByLabelText(/اسم المستخدم/), "b");
       await userEvent.type(screen.getByLabelText(/كلمة المرور/), "pw");
       await userEvent.click(screen.getByRole("button", { name: "دخول" }));
@@ -1023,7 +1024,7 @@ describe("view preferences: filters and columns (W1-S4, D-295)", () => {
     expect(within(row).getByRole("button", { name: catalog.ar["commdoc.view"]! })).toBeInTheDocument();
     aligned(table);
     expect(storedHidden(prefs, "commdocs")).toEqual(["branch", "party"]);
-    await userEvent.click(screen.getByRole("button", { name: catalog.ar["nav.logout"] }));
+    await chooseAccountItem("nav-logout");
     await waitFor(() => expect(Object.keys(localStorage).filter((k) => k.startsWith("hasm.pref.v1.view."))).toEqual([]));
   });
 
@@ -1035,5 +1036,22 @@ describe("view preferences: filters and columns (W1-S4, D-295)", () => {
     fireEvent.change(screen.getByLabelText(catalog.ar["commdoc.status"]!), { target: { value: "2" } });
     await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2 })));
     expect(screen.getByTestId("report-filters-summary")).toBeInTheDocument();
+  });
+});
+
+describe("commercial documents: shared list toolbar (R4-5)", () => {
+  it("Clear resets the type, status and branch filters and returns to page 1 while the column choice stays", async () => {
+    const client = setup({ listCommercialDocuments: vi.fn().mockResolvedValue({ documents: [approved({ id: "d1" })], total: 120 }) });
+    await go("#/commercial/documents");
+    await screen.findByTestId("doc-d1");
+    expect(screen.queryByTestId("commdocs-toolbar-clear")).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText("الحالة"), "2");
+    await userEvent.selectOptions(screen.getByLabelText("الفرع"), "b1");
+    await userEvent.click(screen.getByTestId("paging-next"));
+    await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith(expect.objectContaining({ status: 2, branchId: "b1", offset: 50 })));
+    await userEvent.click(screen.getByTestId("commdocs-toolbar-clear"));
+    await waitFor(() => expect(client.listCommercialDocuments).toHaveBeenLastCalledWith({ status: undefined, docType: undefined, branchId: undefined, offset: 0, limit: 50 }));
+    expect(screen.getByLabelText("الحالة")).toHaveValue("");
+    expect(screen.getByTestId("commdocs-columns")).toBeInTheDocument();
   });
 });

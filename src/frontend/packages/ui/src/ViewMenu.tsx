@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useI18n } from "./i18n";
+import { useKeepInViewport } from "./useKeepInViewport";
 import { TEXT_SIZES, DENSITIES, type DisplayControls } from "./DisplayPreferences";
 import { useWorkspaceInternal, type WorkspaceRegionName } from "./WorkspaceLayout";
 
@@ -35,6 +36,8 @@ export function ViewMenu({ items = [], display }: { items?: ViewMenuItem[]; disp
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
   }, [open]);
+
+  useKeepInViewport(list, open);
 
   useEffect(() => {
     if (!open) return;

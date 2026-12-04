@@ -247,6 +247,10 @@ public class RevenueRecognitionRecordGuardTests : RevenueRecordBase
         var nonZero = await Rc(RHead(z.Doc.Id, 1, 1, 2, 2, null, 1), RLine1(z.Doc.Id, 1, 1, z.Line, z.Event, 1, 2m, 5m, 0m));
         Assert.Equal(Guard, nonZero.State);
         Assert.Contains("has amount 0", nonZero.Message);
+        // GROSS presentation: a fully discounted line (gross 5, discount 5, net 0) is a NON-zero event whose planner builds a journal: recording it as outcome 2 without a journal is refused (review PR 458 M-1); a gross-0 line is a genuine zero
+        var gz = await Rc(RHead(z.Doc.Id, 1, 1, 2, 2, null, 1, pres: 1), RLine1(z.Doc.Id, 1, 1, z.Line, z.Event, 1, 2m, 5m, 5m));
+        Assert.Equal(Guard, gz.State);
+        Assert.Contains("every amount of a zero-value", gz.Message);
         Assert.Equal(0L, await RHeaders());                                                                                                     // every refusal left nothing
 
         // IMMEDIATE before the line judges the header with no lines; IMMEDIATE after the line accepts: the check can be moved, never skipped
@@ -258,8 +262,10 @@ public class RevenueRecognitionRecordGuardTests : RevenueRecordBase
         Assert.Equal((null, ""), await Rc(RHead(z.Doc.Id, 1, 1, 2, 2, null, 1), RLine1(z.Doc.Id, 1, 1, z.Line, z.Event, 1, 2m, 5m, 5m)));       // fully discounted: net 0, gross and discount stored
         var jd = await NewJournal(dd.Doc.Id, 30m, RevKey(dd.Doc.Id));
         Assert.Equal((null, ""), await Rc(RHead(dd.Doc.Id, 1, 1, 1, 1, jd), RLine1(dd.Doc.Id, 1, 1, dd.Line1, evd, 1, 2m, 20m, 0m), RLine1(dd.Doc.Id, 1, 2, dd.Line2, evd, 2, 1m, 10m, 0m)));
-        Assert.Equal((3L, 4L), (await RHeaders(), await RLines()));
-        Assert.Equal((2L, 1L), (await Sql<long>($"SELECT count(*) FROM {RR.Table} WHERE {RR.Outcome} = 1"), await Sql<long>($"SELECT count(*) FROM {RR.Table} WHERE {RR.Outcome} = 2")));
+        var zg = await NewDelivery(2m);
+        Assert.Equal((null, ""), await Rc(RHead(zg.Doc.Id, 1, 1, 2, 2, null, 1, pres: 1), RLine1(zg.Doc.Id, 1, 1, zg.Line, zg.Event, 1, 2m, 0m, 0m)));   // gross presentation, gross 0: a genuine zero event
+        Assert.Equal((4L, 5L), (await RHeaders(), await RLines()));
+        Assert.Equal((2L, 2L), (await Sql<long>($"SELECT count(*) FROM {RR.Table} WHERE {RR.Outcome} = 1"), await Sql<long>($"SELECT count(*) FROM {RR.Table} WHERE {RR.Outcome} = 2")));
     }
 
     [PostgresFact]

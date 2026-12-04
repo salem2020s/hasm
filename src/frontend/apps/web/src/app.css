@@ -16,6 +16,14 @@ body {
 .header-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-inline-start: auto; }
 .company-name { font-weight: var(--weight-bold); padding-inline-end: var(--space-3); border-inline-end: 1px solid var(--color-border); }
 .user-name { color: var(--color-text-muted); }
+/* User group (R5-1a): the user name opens notes, account security and sign out (shared ActionMenu, popup styling of the View menu). A long name truncates; the full name is in the accessible name. */
+.action-menu-button { max-inline-size: 14rem; display: inline-flex; align-items: center; gap: var(--space-1); }
+.action-menu-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.action-menu-button .user-name { color: inherit; }
+/* The header popups never exceed the window width (they are also shifted back inside by useKeepInViewport). */
+.view-menu-list, .help-menu-list { max-inline-size: calc(100vw - var(--space-4)); }
+/* Compact header (R5-1a): on windows wider than the phone layout the header buttons already carry their own inline padding, so the flex gap between them is tightened to keep the tools on one row at 960px. */
+@media (min-width: 48.01rem) { .app-topbar .header-tools { column-gap: var(--space-1); } }
 
 .content { max-width: 60rem; margin-inline: auto; padding: 1.5rem 1rem 3rem; }
 .content:focus { outline: none; }
@@ -752,6 +760,19 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 /* Sealed commercial totals (R4-2): the server-sealed net, tax and gross shown above the tabs, so they stay visible from Lines and every other tab; same metric bar as the journal (tokens only). */
 .sealed-summary { justify-content: flex-start; align-items: center; margin-block: var(--space-1); padding-block: var(--space-1); column-gap: var(--space-4); row-gap: 0; }
 .sealed-summary .hint { margin: 0; }
+
+/* Shared list toolbar (R4-5, D-389): one row with the search, Clear, the column tools and the optional Create control, then the folded filters; tokens and logical properties only. */
+.list-toolbar { display: grid; gap: var(--space-2); margin-block-end: var(--space-2); }
+.list-toolbar .report-filters { margin-block-end: 0; }
+.lt-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-3); }
+.lt-search { margin: 0; flex: 0 1 28rem; min-inline-size: 0; }
+.lt-input-line { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); }
+.lt-input-line .lt-clear { flex: none; }
+.lt-input-line input { flex: 0 1 16rem; min-inline-size: 0; }
+.lt-clear { min-height: 1.75rem; }
+.lt-end { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.lt-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.lt-create { display: flex; gap: var(--space-2); }
 
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */

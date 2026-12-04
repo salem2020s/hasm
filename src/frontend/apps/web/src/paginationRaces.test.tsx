@@ -183,7 +183,7 @@ describe.each(SCREENS)("$name: latest request wins", (s) => {
   });
 });
 
-describe.each(SCREENS.slice(0, 3))("$name: a response without the server total", (s) => {
+describe.each(SCREENS)("$name: a response without the server total", (s) => {
   it("is treated as invalid (error with Retry); a total is never estimated on the client", async () => {
     const g = gate();
     g.withoutTotal();

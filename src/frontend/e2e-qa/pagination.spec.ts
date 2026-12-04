@@ -92,5 +92,40 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
         await shot(`pagination-${name}`, "page-size-25", { evidence: [bar] });
       });
     }
+
+    // R4-5: the shared list toolbar. Default state, an applied search or filter with Clear visible (also while the filters are folded), and the cleared state.
+    const APPLY: Record<string, (page: Page, t: (k: string) => string) => Promise<void>> = {
+      parties: async (page, t) => { await page.getByLabel(t("pty.search")).fill("1"); },
+      "stock-documents": async (page, t) => { await page.getByLabel(t("stock.search")).fill("REF-1"); },
+      journal: async (page, t) => { await page.getByLabel(t("jrn.filter_status")).selectOption("posted"); await page.getByRole("button", { name: t("jrn.apply_filters") }).click(); },
+      "cash-vouchers": async (page, t) => { await page.getByLabel(t("cashd.filter_status")).selectOption("draft"); },
+      "cash-transfers": async (page, t) => { await page.getByLabel(t("cashd.filter_status")).selectOption("draft"); },
+      "commercial-documents": async (page, t) => { await page.getByLabel(t("commdoc.status"), { exact: true }).selectOption("1"); },
+    };
+    for (const [name, hash] of [["parties", "#/company/parties"], ["stock-documents", "#/inventory/stock-documents"], ["journal", "#/accounting/journal"], ["cash-vouchers", "#/accounting/cash-vouchers"], ["cash-transfers", "#/accounting/cash-transfers"], ["commercial-documents", "#/commercial/documents"]] as const) {
+      test(`${name}: list toolbar default, applied (folded) and cleared`, async ({ page }) => {
+        const api = await enter(page, locale, t, hash);
+        const shot = recorder(page, api, locale, vp);
+        const bar = page.getByRole("navigation", { name: t("pg.label") });
+        const clear = page.getByRole("button", { name: t(name === "parties" ? "lt.clear_search" : name === "stock-documents" ? "lt.clear" : "lt.clear_filters") });
+        const toolbar = page.locator(".list-toolbar").first();
+        await expect(bar.getByRole("status")).toContainText(`1–50 ${locale === "ar" ? "من" : "of"} ${TOTAL}`);
+        await expect(clear).toHaveCount(0);
+        await shot(`toolbar-${name}`, "default", { evidence: [toolbar] });
+        await APPLY[name]!(page, t);
+        await expect(clear).toBeVisible();
+        await shot(`toolbar-${name}`, "applied", { evidence: [toolbar, clear] });
+        if (name !== "parties") {            // the Parties list has a search only: no folded filters
+          await page.getByTestId("report-filters-toggle").first().click();
+          await expect(page.getByTestId("report-filters-summary").first()).toBeVisible();
+          await expect(clear).toBeVisible();   // Clear stays reachable while the filters are folded
+          await shot(`toolbar-${name}`, "applied-folded", { evidence: [toolbar, clear] });
+        }
+        await clear.click();
+        await expect(clear).toHaveCount(0);
+        await expect(bar.getByRole("status")).toContainText(`1–50 ${locale === "ar" ? "من" : "of"} ${TOTAL}`);
+        await shot(`toolbar-${name}`, "cleared", { evidence: [toolbar] });
+      });
+    }
   });
 }

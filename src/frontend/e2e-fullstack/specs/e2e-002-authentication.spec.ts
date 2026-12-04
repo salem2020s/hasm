@@ -1,5 +1,6 @@
 import { request as pwRequest } from "@playwright/test";
 import { expect, state, test, apiContext, signInApi, freshCode, toEnglish, E, SESSION_COOKIE } from "../support";
+import { chooseAccountItem } from "../../e2e/accountMenu";
 
 /**
  * E2E-002 authentication, against the real API and PostgreSQL. The seeded administrator has a company-administrator role, so the central MFA requirement applies and the sign-in is
@@ -50,7 +51,7 @@ test("E2E-002b the seeded administrator signs in with password and TOTP, navigat
   const stale = `${SESSION_COOKIE}=${cookie!.value}`;
   const api = await apiContext();
   expect((await api.get("/api/v1/access/me", { headers: { cookie: stale } })).status(), "the session works before logout").toBe(200);
-  await page.getByRole("button", { name: E("nav.logout") }).click();
+  await chooseAccountItem(page, "nav-logout");
   await expect(page.getByRole("heading", { name: E("login.title") })).toBeVisible();
   const after = await api.get("/api/v1/access/me", { headers: { cookie: stale } });
   expect(after.status(), "the revoked session is refused by the server even with the old cookie").toBe(401);

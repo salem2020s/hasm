@@ -1,5 +1,6 @@
 import { devices, type Page } from "@playwright/test";
 import { expect, state, test, selectCompany, freshCode, toEnglish, A, E, SESSION_COOKIE } from "../support";
+import { chooseAccountItem } from "../../e2e/accountMenu";
 
 /**
  * E2E-007 mobile web (docs/MOBILE-WEB.md, slice 2), against the real API and PostgreSQL, no mock: the same password + TOTP login as E2E-002, in a Chromium context that EMULATES a
@@ -53,7 +54,7 @@ test("E2E-007a phone: login, TOTP, drawer navigation to a protected screen, logo
   expect((await (await context.request.get(`${state.apiUrl}/api/v1/company/profile`)).json()).profile.nameEn, "the previous company stays selected").toBe(state.companyA.nameEn);
 
   const stale = `${SESSION_COOKIE}=${cookie!.value}`;
-  await page.getByRole("button", { name: E("nav.logout") }).click();                         // sign-out sits in the header, reachable with the drawer closed
+  await chooseAccountItem(page, "nav-logout");                         // sign-out sits in the header, reachable with the drawer closed
   await expect(page.getByRole("heading", { name: E("login.title") })).toBeVisible();
   await expect(page.getByTestId("notice-logged-out")).toBeVisible();
   const { request } = await import("@playwright/test");
