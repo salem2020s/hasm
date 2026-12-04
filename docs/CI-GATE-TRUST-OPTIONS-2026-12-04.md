@@ -1,6 +1,6 @@
 # CI gate trust boundary: options, verified facts and recommendation (2026-12-04)
 
-> UPDATE 2026-12-04: the owner did NOT approve a second GitHub account, an organization transfer, a new subscription or new infrastructure. Recommendation C below is therefore superseded; the current analysis and proposal is `docs/GITHUB-IDENTITY-AND-CODEOWNERS-PROPOSAL-2026-12-04.md`. Sections 1, 2 and 5 remain valid evidence.
+> UPDATE 2026-12-04: the owner did NOT approve a second GitHub account, an organization transfer, a new subscription or new infrastructure. Recommendation C below is therefore superseded; the current analysis and proposal is `docs/GITHUB-IDENTITY-AND-CODEOWNERS-PROPOSAL-2026-12-04.md`. Sections 2 and 5 remain valid evidence; the conclusion of section 1 (token with admin, boundary only the proxy) is CORRECTED by the identity document: the App's Administration permission is read-only (owner-verified).
 
 Context: independent review of PR 480 (H-1) showed that a `pull_request`-triggered gate is defined by the PR itself, so a PR that edits workflow files can fake every required check, and a retarget trick can reuse results. A real fix needs a verification identity that ordinary development PRs and the credentials used by Claude Code cannot control. Nothing below was changed, purchased, created or deployed.
 

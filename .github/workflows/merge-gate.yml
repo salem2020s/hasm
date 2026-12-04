@@ -1,0 +1,45 @@
+name: Merge gate
+
+# The mandatory, always-on merge gate (OWNER-2026-12-04-CI-GATE-HARDENING, D-409, docs/CI-GATE-HARDENING.md). Its single job `merge-gate` is the one required status that makes GitHub enforce the exact-head rule:
+# it waits (bounded, hard timeout, fail closed) until EVERY mandatory check of .github/required-checks.json that applies to the files of the pull request is green on the exact head SHA, the head contains the current
+# base tip, the pull request targets the default branch and the full affected-file list is known. The verification LOGIC comes from the default branch: the only checkout is that branch (never the pull-request head or merge ref).
+# WHAT THIS DOES NOT PROTECT: with the pull_request event the job DEFINITIONS (this file, verification.yml, ...) come from the pull request itself, so a deliberate edit of those workflow files in a PR by someone with write
+# access can still produce green checks. The gate stops accidental or premature merges and ordinary feature-PR weakening; it is not a defence against a deliberate circumvention (docs/CI-GATE-HARDENING.md section 2, owner question Q5).
+# Read-only token, no secrets, no PR code executed; PR head SHA and number reach the job only as environment values. It never waits on itself (the manifest does not list it and verify-head ignores a check of this name), it has
+# no self-hosted twin (a single Windows runner waiting for its own queue would deadlock), and it has no path filter and no draft condition (a skipped required job would count as passing for GitHub). `edited` re-runs it when the base
+# branch of a pull request is changed. After a manual re-run of a failed required job, re-run this job as well (or push); it is not triggered by check completion, so a required workflow re-run AFTER it went green is not seen (M-1).
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited]
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+
+concurrency:
+  group: merge-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge-gate:
+    timeout-minutes: 55
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the BASE branch (trusted verification logic; no pull-request code is checked out)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Wait for and verify every mandatory check on the exact head (hard timeout 2700 s, fails closed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node tools/verify/verify-head.js --pr "$PR_NUMBER" --expect-sha "$HEAD_SHA" --wait 2700 --interval 30 --grace 300 --require-trusted-checkout

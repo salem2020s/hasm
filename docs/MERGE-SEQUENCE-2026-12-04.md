@@ -1,4 +1,4 @@
-# Dependency-aware merge sequence for the approved PR backlog (prepared 2026-12-04; ordinary merges stay FROZEN until the gate is deployed and validated)
+# Dependency-aware merge sequence for the approved PR backlog (prepared 2026-12-04; UPDATED after the ProtectMain ruleset was applied and validated: ordinary merges resumed, see `docs/CI-GATE-VALIDATION-2026-12-04.md`; merged so far: 480, 493, 481, 477)
 
 Rules that apply to every step (CLAUDE.md "Autonomous merge policy", `docs/CI-GATE-HARDENING.md`): merge only on the EXACT full 40-hex head; independent review recorded and bound to that head; no Critical/High/Medium open; mergeable; every required check green (`verify-head.js` from `main`'s copy + the lead's own listing of all check-runs of the head); `main` already contained in the head; after each merge run `verify-head.js --main-push <merge-commit>` and record the result. Heads below are the heads at preparation time and WILL change (record-only commits and main merges): re-read them at merge time.
 
@@ -10,7 +10,9 @@ Rules that apply to every step (CLAUDE.md "Autonomous merge policy", `docs/CI-GA
 | 478 | docs/roadmap-reconciliation-2026-12-04 | 59ee9760 | 6 | docs + `tools/roadmap` sources | no (CODEOWNERS-listed only; not in the never-self-merged list); confirm |
 | 477 | docs/migration-wizard-design-pilot | 51832400 | 3 | docs | no |
 | 485 | feature/sessionstart-hook-evidence | 7b224abe | 2 | docs | no |
-| docs branch | docs/session-enforcement-2026-12-04 | (see branch) | docs | docs only: section 13 allocation rule, audit, trust/identity/merge-sequence docs, register rows, V-10/V-11; NO PR YET (open one) | no (INTEGRATION-STATUS/SESSION-ROTATION are not protected) |
+| 489 | docs/session-enforcement-2026-12-04 | (see PR) | docs | docs only: section 13 allocation rule, audit, trust/identity/merge-sequence/validation/owner-package docs, register rows, V-10/V-11 | no (INTEGRATION-STATUS/SESSION-ROTATION are not protected) |
+| 488 | feature/phase-3-12-quota-scan | (see PR) | backend | 3.12 quota + scanning, no migration, PG registry +12 (2360 -> 2372 on its own); Lows L-D1/L-D2 to fix with the main merge | no |
+| 492 | feature/axe-scan-extension | (see PR) | frontend (shared ViewMenu fix) + e2e-qa | axe scan extension, D-413 | no |
 | 479 | feature/token-efficiency-automation | d6bf9a60 | 9 | `.claude/skills`, `scripts/ops`, docs | no (not protected) |
 | 483 | feature/agent-definitions | cb8b3e3e | 3 | `.claude/agents` | no; owner question: protect `.claude/agents/**`? |
 | 482 | feature/doc-retrieval-tools | 86201c7b | 5 | `scripts/ops`, skill, doc | no |
@@ -25,7 +27,7 @@ Pending reviews at preparation: deltas for 486 and 487 (reviewer queue).
 ## 2. Conflict hotspots (resolve by keeping every row, in id order; never drop a row)
 - `docs/DECISIONS.md`: D-403 (471), D-404..D-406 (merged), D-407 (475), D-408 (476), D-409 (480), D-410 (486), D-411 (487): every PR adds a row at the same table position.
 - `docs/QA/design-enhancement/revision-5-tracker/IMPLEMENTATION-TRACKER.md`: 475, 476, 477, 478, 486.
-- `.github/workflows/backend.yml` pinned PostgreSQL registry count: 471 raises 2360 -> 2378 (+18); 487 raises 2360 -> 2368 (+8). Whichever merges second MUST be re-pinned to the sum (2386) after merging `main` into it; `pg-trx-check` fails on any mismatch. Do not let two PRs both claim 2360-based counts.
+- `.github/workflows/backend.yml` pinned PostgreSQL registry count: 471 raises 2360 -> 2378 (+18); 487 raises 2360 -> 2368 (+8). Each PR must be re-pinned to the running total after merging `main` into it: 471 (+18) -> 2378; then 487 (+8) -> 2386; then 488 (+12) -> 2398 (recount each time: `pg-trx-check` fails on any mismatch); `pg-trx-check` fails on any mismatch. Do not let two PRs both claim 2360-based counts.
 - `docs/SESSION-ROTATION.md` and `docs/INTEGRATION-STATUS.md`: 480 (13a, rows) versus the docs branch (13, rows): different sections; keep both.
 - `scripts/ops/`, `.claude/skills/`, `.claude/agents/`: 479, 482, 483, 484 add distinct files (no overlap).
 
