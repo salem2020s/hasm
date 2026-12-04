@@ -24,11 +24,10 @@ body {
 .view-menu-list, .help-menu-list { max-inline-size: calc(100vw - var(--space-4)); }
 /* Compact header (R5-1a, extended to phone widths by R5-1b so pages with the Help menu keep the English phone header at its earlier height): the header buttons already carry their own inline padding, so the flex gap between them is tightened to keep the tools on one row at 960px. */
 .app-topbar .header-tools { column-gap: var(--space-1); }
-/* Application menu bar (R5-1b): View, Go and Help in one labelled group inside the header row; it adds no row at 960px and wider, and no row at 390px compared with the header before the bar (see D-398). */
-.app-menu-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-1); }
-/* The bar's buttons sit closer together than the other header controls (a menu strip), which keeps View + Go + Help in the same one-row header at 960px. */
-.app-menu-bar > .view-menu > button, .app-menu-bar > .help-menu > button { padding-inline: var(--space-2); }
-.app-menu-bar { column-gap: 0; }
+/* Application menu bar (R5-1b): View, Go and Help in one labelled group inside the header row; it adds no header row at 960px and wider and none at 360, 390 or 412 px compared with the header before the bar (see D-398). */
+.app-menu-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) 0; }
+/* The bar's buttons sit closer together than the other header controls (a menu strip): View + Go + Help stay in the same header row as before the bar at 960px and at every documented phone width (360, 390, 412 px; e2e/mobile-header.spec.ts). Height stays the 44 px control height. */
+.app-menu-bar > .view-menu > button, .app-menu-bar > .help-menu > button { padding-inline: var(--space-1); }
 
 .content { max-width: 60rem; margin-inline: auto; padding: 1.5rem 1rem 3rem; }
 .content:focus { outline: none; }

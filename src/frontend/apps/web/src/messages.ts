@@ -37,6 +37,7 @@ import { widgetsAr, widgetsEn } from "./messages.widgets";
 import { toursAr, toursEn } from "./messages.tours";
 import { serviceErrorsAr, serviceErrorsEn } from "./messages.errors";
 import { localizationAr, localizationEn } from "./messages.localization";
+import { commandsAr, commandsEn } from "./messages.commands";
 
 export const catalog: Catalog = {
   ar: { ...baseAr, ...mfaAr },
@@ -109,6 +110,8 @@ Object.assign(catalog.ar, favAr);
 Object.assign(catalog.en, favEn);
 Object.assign(catalog.ar, infoAr);
 Object.assign(catalog.en, infoEn);
+Object.assign(catalog.ar, commandsAr);
+Object.assign(catalog.en, commandsEn);
 Object.assign(catalog.ar, notesAr);
 Object.assign(catalog.en, notesEn);
 Object.assign(catalog.ar, widgetsAr);

@@ -107,3 +107,9 @@ At `1612dbdc`, required before merge: fix F1 and re-measure; fix or justify F2 a
 * **Blocker or High findings open:** none.
 * **NOT VERIFIED:** hosted CI completion on `2eead87f`; Tauri/Windows WebView, NVDA, large text, long names, real phones; `e2e-fullstack` locally. `origin/main` is now `1da80272`: merge clean, exact-head gates to be repeated after it is merged.
 * **Verdict at 2eead87f:** request changes (F3 Medium at 360 and 412 px; N2 Low). A delta re-check is enough once fixed.
+
+## Author response (to the second re-review of 2eead87f)
+
+* **F3 fixed at every documented width.** `padding-inline: var(--space-1)` on the View and Help bar buttons (the reviewer-tested fix). Baselines measured myself on `origin/main` (temporary worktree, after PR 467 merged), 844 px high, `.app-topbar`: 360 AR 146 home / 198 Help pages, 360 EN 196, 390 AR 146 / 198, 390 EN 144, 412 AR 146, 412 EN 144 (the reviewer's 360 EN and 412 AR findings reproduce on the previous head). This head equals main in all 18 combinations (360/390/412 x AR/EN x home, journal, accounts). `e2e/mobile-header.spec.ts` now covers all 18 with main's ceilings (+1 px) and asserts the bar buttons stay 44 px high; with the old `--space-2` padding 4 cases fail (mutation checked), restored. D-398 states the per-width numbers and the narrower-button cost.
+* **N2 fixed.** One `.app-menu-bar` rule (the always-overridden column gap removed); the comment says 360/390/412.
+* `origin/main` merged: conflict only in the tracker (the R5-2a row now carries main's dependency note, the R5-1b row keeps this PR's status text); `DECISIONS.md` merged cleanly, all D rows kept (D-398 and D-399 present).
