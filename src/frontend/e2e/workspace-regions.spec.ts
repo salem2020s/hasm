@@ -22,18 +22,46 @@ async function signedIn(page: Page) {
   await page.getByRole("button", { name: E("login.submit") }).click();
   await page.getByRole("button", { name: "Amal Co" }).click();
   await expect(page.getByTestId("company-name")).toBeVisible();
+  // The shell is only SETTLED once its first-display effect has moved focus to #content (App.tsx Shell: a passive effect that runs after the commit the line above
+  // already sees, so under load it can land after the next test step) and the page has exactly one visible shell. Waiting for the real conditions (not a delay)
+  // means nothing the test does next can be undone by the shell's own startup work.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id), { message: "the shell moves focus to #content on first display" }).toBe("content");
+  await expect(page.locator('[data-testid="shell-root"]')).toHaveCount(1);
+  await expect(page.locator(".workspace-main")).toHaveCount(1);
 }
 const ws = (page: Page, fn: "show" | "hide", name: string) => page.evaluate(([f, n]) => (window as unknown as { __hasmWorkspace: Ws }).__hasmWorkspace[f as "show" | "hide"](n!), [fn, name]);
 
-/** A tall page: first field at the top, a spacer, then a last field and a validation message at the very end (appended outside React's children). */
+/**
+ * A tall page: first field at the top, a spacer, then a last field and a validation message at the very end (appended outside React's children).
+ * Idempotent: it never adds a second host, and a host that React removed (a shell remount) is added again, so a retried step always works on exactly one live copy.
+ * It returns only when the three elements are rendered (non-empty boxes, i.e. really visible and focusable), not merely present in the DOM.
+ */
 async function tallContent(page: Page) {
   await page.evaluate(() => {
+    if (document.getElementById("e2e-tall")?.isConnected) return;
     const host = document.createElement("div");
     host.id = "e2e-tall";
     host.innerHTML = '<input id="e2e-first" aria-label="first"><div style="height:2400px"></div><input id="e2e-last" aria-label="last"><p id="e2e-msg" role="alert" style="margin:0">Debit and credit must balance</p>';
     document.querySelector(".workspace-main")!.appendChild(host);
   });
+  for (const id of ["#e2e-first", "#e2e-last", "#e2e-msg"]) await expect(page.locator(id)).toBeVisible();
 }
+/** Diagnostics for a failed run: the ancestors of the tall content with their computed display/visibility/inert/size, so a recurrence of the hosted flake names its cause. */
+test.afterEach(async ({ page }, info) => {
+  if (info.status === "passed" || page.isClosed()) return;
+  const body = await page.evaluate(() => {
+    const out: string[] = [];
+    let el: Element | null = document.getElementById("e2e-last") ?? document.getElementById("e2e-msg");
+    if (!el) out.push("tall content is NOT in the document");
+    for (; el; el = el.parentElement) {
+      const cs = getComputedStyle(el), r = el.getBoundingClientRect(), h = el as HTMLElement;
+      out.push(`<${el.tagName.toLowerCase()} class="${h.className}" id="${el.id}"> display=${cs.display} visibility=${cs.visibility} hidden=${h.hidden} inert=${h.inert} box=${Math.round(r.width)}x${Math.round(r.height)}`);
+    }
+    out.push(`activeElement=${document.activeElement?.tagName}#${document.activeElement?.id} viewport=${innerWidth}x${innerHeight} regions=${document.querySelectorAll(".workspace-main").length}`);
+    return out.join("\n");
+  }).catch((e) => `diagnostics unavailable: ${String(e)}`);
+  await info.attach("dom-diagnostics", { body, contentType: "text/plain" });
+});
 const box = (page: Page, sel: string) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
 
 test.describe("workspace footer on long pages (real layout)", () => {
@@ -52,10 +80,15 @@ test.describe("workspace footer on long pages (real layout)", () => {
     const f = await box(page, '[data-testid="workspace-footer"]');
     expect(Math.round(f.bottom)).toBeLessThanOrEqual(600); // visible at the bottom while the content is scrolled to the top
     expect(f.top).toBeGreaterThan(0);
-    await page.locator("#e2e-first").focus();
-    // focus the last field by keyboard: Tab until it is reached (links and buttons in between are bounded)
-    for (let i = 0; i < 60 && (await page.evaluate(() => document.activeElement?.id)) !== "e2e-last"; i++) await page.keyboard.press("Tab");
-    expect(await page.evaluate(() => document.activeElement?.id)).toBe("e2e-last");
+    // Focus the first field and Tab to the last by keyboard (links and buttons in between are bounded). The whole sequence is one retried unit: a focus
+    // that was taken away meanwhile (the shell's startup focus move) restarts it from the first field, while the final assertions stay exactly the same.
+    await expect(async () => {
+      await tallContent(page);
+      await page.locator("#e2e-first").focus();
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe("e2e-first");
+      for (let i = 0; i < 60 && (await page.evaluate(() => document.activeElement?.id)) !== "e2e-last"; i++) await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe("e2e-last");
+    }).toPass({ timeout: 20_000 });
     const last = await box(page, "#e2e-last");
     const top = (await box(page, '[data-testid="workspace-footer"]')).top;
     expect(last.bottom).toBeLessThanOrEqual(top + 0.5);
@@ -67,10 +100,15 @@ test.describe("workspace footer on long pages (real layout)", () => {
     await tallContent(page);
     await ws(page, "show", "status");
     await expect(page.getByTestId("workspace-footer")).toBeVisible();
-    await page.locator("#e2e-msg").evaluate((el) => el.scrollIntoView({ block: "end" }));
-    const m = await box(page, "#e2e-msg");
-    const top = (await box(page, '[data-testid="workspace-footer"]')).top;
-    expect(m.bottom).toBeLessThanOrEqual(top + 0.5);
+    // The message is really rendered (non-empty box) and, once scrolled to the end, lies fully above the footer; layout-dependent values are polled, not read once.
+    await expect(async () => {
+      await tallContent(page);
+      await page.locator("#e2e-msg").evaluate((el) => el.scrollIntoView({ block: "end" }));
+      const m = await box(page, "#e2e-msg");
+      const top = (await box(page, '[data-testid="workspace-footer"]')).top;
+      expect(m.bottom - m.top).toBeGreaterThan(0);
+      expect(m.bottom).toBeLessThanOrEqual(top + 0.5);
+    }).toPass({ timeout: 20_000 });
     await expect(page.locator("#e2e-msg")).toBeVisible();
     await ws(page, "hide", "status");
     await expect(page.getByTestId("workspace-footer")).toHaveCount(0);
