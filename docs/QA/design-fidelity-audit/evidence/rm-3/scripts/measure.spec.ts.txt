@@ -1,0 +1,75 @@
+import { expect, test, type Page } from "@playwright/test";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { catalog } from "../apps/web/src/messages";
+import { MockApi, PASSWORD } from "../e2e/mockApi";
+import { makeDeterministic } from "../e2e-qa/capture";
+
+const OUT = process.env.RM3_OUT ?? "/tmp/claude-0/rm3shots";
+mkdirSync(OUT, { recursive: true });
+const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
+const VPS = [[1920, 1080], [1366, 768], [960, 600]] as const;
+const ROUTES = ["/", "/account/notes", "/account/security", "/company/details", "/company/currencies", "/company/branches", "/company/warehouses", "/company/cash-accounts", "/company/fiscal-years", "/company/accounts", "/company/numbering", "/company/imports", "/company/exchange-rates", "/company/cost-centers", "/company/cost-center-policies", "/company/party-roles", "/company/taxes", "/company/pricing", "/company/attachment-retention", "/company/fiscal-closing", "/company/approval-policies", "/company/flow-mode", "/company/mfa-policy", "/accounting/journal", "/accounting/reports", "/accounting/cash-vouchers", "/accounting/cash-movement", "/accounting/cash-transfers", "/accounting/report-center", "/inventory/accounting", "/inventory/stock-balances", "/inventory/stock-documents", "/inventory/stocktakes", "/inventory/negative-stock", "/inventory/items", "/inventory/groups", "/inventory/units", "/commercial/documents", "/accounting/statements", "/accounting/statement-mapping", "/company/history", "/company/parties", "/admin/party-proposals", "/no/such/screen"];
+
+const MEASURE = () => {
+  const r = (el: Element | null) => { if (!el) return null; const b = el.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) }; };
+  const q = (s: string) => document.querySelector(s);
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const content = r(q(".app-main .content")), main = r(q(".app-main")), wsMain = r(q(".workspace-main"));
+  const avail = wsMain && wsMain.w > 0 && getComputedStyle(q(".workspace-main")!).display !== "contents" ? wsMain : main;
+  const f = (id: string) => r(document.getElementById(id));
+  const fields = Array.from(document.querySelectorAll(".fields")).slice(0, 1).map((e) => Array.from(e.children).slice(0, 4).map((c) => r(c)));
+  return {
+    vw, vh, nav: r(q(".app-sidebar")), appMain: main, wsMain, available: avail, content, policy: q(".app-main .content")?.getAttribute("data-width-policy"),
+    ratio: content && avail ? +(content.w / avail.w).toFixed(3) : null, unusedPx: content && avail ? avail.w - content.w : null,
+    gapStart: content && avail ? content.x - avail.x : null, gapEnd: content && avail ? avail.x + avail.w - content.x - content.w : null,
+    fields: { date: f("jrn-date"), branch: f("jrn-branch"), desc: f("jrn-desc") }, fieldsGrid: fields,
+    calc: r(q("[data-testid=calculator]")), bottom: r(q("[data-testid=workspace-bottom]")),
+    hScroll: document.documentElement.scrollWidth > vw,
+  };
+};
+
+async function enter(page: Page, locale: "ar" | "en") {
+  const t = (k: string) => catalog[locale][k]!;
+  const api = new MockApi("web"); api.extraPermissions = ["company.ledgerreports.view"];
+  await makeDeterministic(page);
+  await api.install(page);
+  await page.goto("/");
+  await page.locator("input[name=login]").waitFor();
+  if (locale === "en") { await page.locator(".auth-lang button").click(); await expect(page.locator("html")).toHaveAttribute("lang", "en"); }
+  await page.getByLabel(t("login.user")).fill("amal");
+  await page.getByLabel(t("login.password")).fill(PASSWORD);
+  await page.getByRole("button", { name: t("login.submit") }).click();
+  await page.getByRole("button", { name: COMPANY[locale] }).click();
+  await expect(page.getByTestId("company-name")).toContainText(COMPANY[locale]);
+}
+async function snap(page: Page, name: string) {
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await page.waitForTimeout(400);
+  await page.evaluate(() => { const a = document.activeElement; if (a instanceof HTMLElement && a !== document.body) a.blur(); });
+  await page.screenshot({ path: `${OUT}/prod-${name}.png` });
+}
+for (const locale of ["ar", "en"] as const) for (const [w, h] of VPS) {
+  test(`measure ${locale} ${w}x${h}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: w, height: h });
+    const t = (k: string) => catalog[locale][k]!;
+    await enter(page, locale);
+    const toggle = async (id: string) => { await page.getByTestId("view-menu-button").click(); await page.getByTestId(`view-menu-${id}`).click(); await page.waitForTimeout(300); };
+    const rec = async (screen: string, state: string, shot: boolean) => {
+      const m = await page.evaluate(MEASURE);
+      appendFileSync(`${OUT}/measurements.jsonl`, JSON.stringify({ locale, vp: `${w}x${h}`, screen, state, ...m }) + "\n");
+      if (shot) await snap(page, `${screen}-${locale}-${w}x${h}-${state}`);
+    };
+    for (const screen of ["journal", "accounts"] as const) {
+      await page.evaluate((s) => { window.location.hash = s === "journal" ? "#/accounting/journal" : "#/company/accounts"; }, screen);
+      if (screen === "journal") { await page.getByRole("button", { name: t("jrn.new") }).click(); await expect(page.getByTestId("jrn-lines")).toBeVisible(); }
+      else { await expect(page.getByRole("heading", { name: t("accounts.title"), level: 1 })).toBeVisible(); await expect(page.locator("table tbody tr").first()).toBeVisible(); }
+      await rec(screen, "none", true);
+      await toggle("calculator"); await expect(page.getByTestId("calculator")).toBeVisible();
+      await rec(screen, "calc", true);
+      await toggle("learning"); await toggle("info");
+      await rec(screen, "combined", true);
+      for (const id of ["info", "learning", "calculator"]) await toggle(id);
+    }
+  });
+}
