@@ -20,7 +20,7 @@ Status: read-only assessment plus a proposed slice. No installer code, workflow 
 
 ## 4. Feasible without touching protected files or installer architecture
 - A. Wizard display language only: add a `bundle.windows.nsis` block (English plus Arabic, selector on) to `tauri.conf.json`. This file is not on the protected list, but the packaged-preview build uses an overridden config (`tauri-preview.json`) written by `scripts/windows-preview/prepare-build.ps1`, so the change may not reach the preview build and must be confirmed against that script (the workflow itself is protected).
-- B. Application languages and initial default as a first-run step in the shared frontend (before sign-in, shown once), built on the registry from PR 505: native names, locked English, Arabic core, default selection, stored through the existing device key `hasm.locale`; no installer change, same on Web and Tauri. The server contract (ar|en only) stays unchanged; a German choice remains device-local and unbundled.
+- B. Application languages and initial default as a first-run step in the shared frontend (before sign-in, shown once), built on the registry now on main (PR 505): native names, locked English, Arabic core, default selection, stored through the existing device key `hasm.locale`; no installer change, same on Web and Tauri. The server contract (ar|en only) stays unchanged; a German choice remains device-local and unbundled.
 - C. Seeding by the setup helper (`HASM_SETUP_*` option for the initial default) is a script change that needs the Phase 4.5 owners; defer.
 
 ## 5. Recommended small slice (when the owner approves the installer concept)
