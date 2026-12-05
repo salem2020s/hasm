@@ -254,7 +254,7 @@ export function Combobox({ id, label, options, value, onChange, clearable, disab
         <button type="button" className="combobox-toggle" tabIndex={-1} disabled={disabled} aria-label={tr("combobox.toggle", "Show options")}
           onMouseDown={(e) => e.preventDefault()} onClick={() => { if (open) reset(); else { inputRef.current?.focus(); openList(); } }}>▾</button>
       </div>
-      <div id={listId} ref={listRef} role="listbox" aria-label={label} aria-labelledby={label ? undefined : inputId} className="combobox-list" hidden={!open || empty}
+      <div id={listId} ref={listRef} role="listbox" aria-label={label} aria-labelledby={label ? undefined : inputId} className={`combobox-list${windowed ? " is-windowed" : ""}`} hidden={!open || empty}
         style={popStyle ?? (windowed ? { maxHeight: VIEWPORT_PX } : undefined)} onMouseDown={(e) => e.preventDefault()}
         onScroll={windowed ? (e) => setScrollTop(e.currentTarget.scrollTop) : undefined}>
         {open && !empty && (
