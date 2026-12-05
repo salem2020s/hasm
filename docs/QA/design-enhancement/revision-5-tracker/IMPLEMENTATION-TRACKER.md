@@ -98,6 +98,22 @@ Workstreams: A = application shell and commands; B = existing data-import experi
 | R5-O6 | Workspace navigation and document tabs | A | NOT STARTED | Guards exist, no workspace model | R5-O2; R5-6 prerequisites in section 7 |
 | R5-O7 | Progressive adoption across screens | A | NOT STARTED | After the above; follows the Revision 4 adoption pattern (R4-7) | all above |
 
+### 3.5 Design fidelity gaps (added 2026-12-05; OPEN; source `docs/QA/design-fidelity-audit/TRACEABILITY-MATRIX.md`)
+
+The R5 reference places Calculator, Information Panel and Learning Mode in a side tool column (REQ-CALC-5). These gaps are OPEN requirements, not new design revisions (D-445). Gates: `docs/DESIGN-FIDELITY-DOD.md`.
+
+| ID | Item | WS | Status | PR / commit | Verification evidence | Depends |
+|---|---|---|---|---|---|---|
+| DF-01 | Calculator only in a full-width bottom region; no side dock (default must be the compact side dock, bottom/float optional) | A | OPEN | none | owner decision D-446; matrix row DF-01; severity High; measured evidence required per gate | `docs/QA/design-fidelity-audit/REMEDIATION-BACKLOG.md`
+| DF-02 | Floating calculator effectively unavailable below about 1672 px (float preserved and usable at 1366 and 960) | A | OPEN | none | owner decision D-446; matrix row DF-02; severity Medium; measured evidence required per gate | `docs/QA/design-fidelity-audit/REMEDIATION-BACKLOG.md`
+| DF-03 | Global 72rem content cap on operational screens (use available workspace; bounded widths only for simple settings, dialogs, forms) | A | OPEN | none | owner decision D-447; matrix row DF-03; severity High; measured evidence required per gate | `docs/QA/design-fidelity-audit/REMEDIATION-BACKLOG.md`
+| DF-04 | Bottom region consumes height; no journal line visible at 960x600 in the combined state (R4-1 acceptance NOT MET, open not done) | A | OPEN | none | owner decision D-446, D-447; matrix row DF-04; severity High; measured evidence required per gate | `docs/QA/design-fidelity-audit/REMEDIATION-BACKLOG.md`
+| DF-05 | Semantic field sizing only partly adopted (71 of 379 Field openings; master forms) | A | OPEN | none | owner decision D-445; matrix row DF-05; severity Medium; measured evidence required per gate | `docs/QA/design-fidelity-audit/REMEDIATION-BACKLOG.md`
+| DF-06 | Journal lines table never reflows (fixed 52rem minimum width, horizontal scroll) | A | OPEN | none | owner decision D-447; matrix row DF-06; severity Medium; measured evidence required per gate | `docs/QA/design-fidelity-audit/REMEDIATION-BACKLOG.md`
+| DF-07 | Table body height cap 65vh/40rem (measure with realistic rows, then keep or change) | A | OPEN | none | owner decision D-445; matrix row DF-07; severity Low; measured evidence required per gate | `docs/QA/design-fidelity-audit/REMEDIATION-BACKLOG.md`
+| DF-08 | No CI gate for geometry or visual fidelity (needs gates G2 to G7 in GitHub Actions through change control) | A | OPEN | none | owner decision D-445; OWNER-2026-12-05-DESIGN-FIDELITY; matrix row DF-08; severity High; measured evidence required per gate | `docs/QA/design-fidelity-audit/REMEDIATION-BACKLOG.md`
+| DF-09 | Untracked reference-vs-production layout differences (these rows close it once DF-01..DF-08 are corrected and verified) | A | OPEN | none | owner decision D-445; matrix row DF-09; severity Medium; measured evidence required per gate | `docs/QA/design-fidelity-audit/REMEDIATION-BACKLOG.md`
+
 ### 3.4 Command inventory (workbook sheets "Proposed menu and commands", "Scoped lifecycle commands", "Keyboard shortcuts")
 
 Status of the underlying capability on main, and of the command surface (registry/menu/palette: NOT STARTED for all rows).
