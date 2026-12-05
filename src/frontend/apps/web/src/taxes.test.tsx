@@ -191,7 +191,7 @@ describe("field size roles on the tax forms (R4-1 adoption)", () => {
     expect([...rows][0]).toHaveClass("field-row");
   };
   for (const locale of ["ar", "en"] as const) {
-    it(`every tax form sizes its fields by role in one field row (${locale})`, async () => {
+    it(`the new tax, add rate, class and rounding policy forms size their fields by role in one field row (the rule form is deliberately unchanged, D-431) (${locale})`, async () => {
       localStorage.setItem("hasm.locale", locale);
       render();
       await go("#/company/taxes");
@@ -205,12 +205,24 @@ describe("field size roles on the tax forms (R4-1 adoption)", () => {
       await userEvent.click(screen.getByRole("tab", { name: tabName("tax.tab.classes") }));
       await screen.findByTestId("tax-class-create");
       expectRoles({ "tax-class-kind": "m", "tax-class-code": "s", "tax-class-name-ar": "l", "tax-class-name-en": "l" });
-      await userEvent.click(screen.getByRole("tab", { name: tabName("tax.tab.rules") }));
-      await screen.findByTestId("tax-rule-create");
-      expectRoles({ "tax-rule-doc": "m", "tax-rule-op": "m", "tax-rule-tax": "l", "tax-rule-item-class": "l", "tax-rule-party-class": "l", "tax-rule-priority": "xs", "tax-rule-from": "s", "tax-rule-to": "s", "tax-rule-override": "m" });
       await userEvent.click(screen.getByRole("tab", { name: tabName("tax.tab.policy") }));
       await screen.findByTestId("tax-policy-form");
-      expectRoles({ "tax-policy-decimals": "s", "tax-policy-mode": "m", "tax-policy-level": "m" });
+      expectRoles({ "tax-policy-decimals": "s", "tax-policy-mode": "l", "tax-policy-level": "m" });
+    });
+  }
+
+  for (const locale of ["ar", "en"] as const) {
+    it(`the rounding mode select keeps its LONGEST text as the default when no policy is set, with a role that fits (${locale})`, async () => {
+      localStorage.setItem("hasm.locale", locale);
+      render({ getTaxPolicy: vi.fn().mockResolvedValue({ policy: { configured: false }, can: { configure: true } }) });
+      await go("#/company/taxes");
+      await screen.findByTestId("tax-tab-taxes");
+      await userEvent.click(screen.getByRole("tab", { name: new RegExp(`^${catalog[locale]["tax.tab.policy"]}`) }));
+      const select = (await screen.findByTestId("tax-policy-form")).querySelector("#tax-policy-mode") as HTMLSelectElement;
+      expect(select.value).toBe("1");
+      expect(select.selectedOptions[0]!.textContent).toBe(catalog[locale]["tax.policy.mode.1"]);
+      expect(catalog[locale]["tax.policy.mode.1"]!.length).toBeGreaterThan(catalog[locale]["tax.policy.mode.2"]!.length);
+      expect(wrap("tax-policy-mode")).toHaveAttribute("data-field-size", "l");   // M clipped this text at 960x600 (width is measured in the e2e-qa spec)
     });
   }
 });
