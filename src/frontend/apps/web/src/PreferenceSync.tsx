@@ -1,5 +1,5 @@
 import { ApiError, type ApiClient } from "@hasm/api-client";
-import { PREFERENCE_KEYS, isPreferenceSync, useI18n, usePreferenceStore, type Locale, type PreferenceTransport } from "@hasm/ui";
+import { PREFERENCE_KEYS, isPreferenceSync, useI18n, usePreferenceStore, type PreferenceTransport } from "@hasm/ui";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "./auth";
 
@@ -21,8 +21,9 @@ const DEVICE_LOCALE_KEY = "hasm.locale";
 const LOCALE_IMPORT_MARKER = "hasm.locale.import.v1";
 const importDone = (): boolean => { try { return localStorage.getItem(LOCALE_IMPORT_MARKER) !== null; } catch { return true; } };
 const markImportDone = () => { try { localStorage.setItem(LOCALE_IMPORT_MARKER, "1"); } catch { /* none */ } };
-const asLocale = (v: unknown): Locale | undefined => (v === "ar" || v === "en" ? v : undefined);
-function deviceLocale(): Locale | undefined { try { return asLocale(localStorage.getItem(DEVICE_LOCALE_KEY)); } catch { return undefined; } }
+/** The server preference `language` accepts "ar" and "en" only (server contract, unchanged). A device-only requested language such as "de" is never imported, saved or overwritten by this sync. */
+const asLocale = (v: unknown): string | undefined => (v === "ar" || v === "en" ? v : undefined);
+function deviceLocale(): string | undefined { try { return asLocale(localStorage.getItem(DEVICE_LOCALE_KEY)); } catch { return undefined; } }
 
 /**
  * W1-S6: connects the signed-in user to the server-backed preference store and applies the language rules of plan 2.2a.
@@ -40,17 +41,17 @@ export function PreferenceSync({ onSettled }: { /** Called with the user id when
   const store = usePreferenceStore();
   const sync = isPreferenceSync(store) ? store : undefined;
   const auth = useAuth();
-  const { locale, setLocale } = useI18n();
+  const { requestedLocale: locale, setLocale } = useI18n();
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const live = useRef({ locale, setLocale, api: auth.api, canSettings: auth.can("company.settings.view") });
   live.current = { locale, setLocale, api: auth.api, canSettings: auth.can("company.settings.view") };
   /** The language the server (or the rules) already stand for; a different current language is a user choice to save. */
-  const known = useRef<Locale | undefined>(undefined);
+  const known = useRef<string | undefined>(undefined);
   const userId = auth.phase === "ready" ? auth.user?.id ?? null : null;
   /** The language at the moment the load started: a different one when the load ends is the user's own switch while loading, which wins over the saved one. */
-  const startLocale = useRef<Locale | undefined>(undefined);
+  const startLocale = useRef<string | undefined>(undefined);
   /** The language before any rule of a user was applied (the device/installer language): restored at sign-out. */
-  const baseLocale = useRef<Locale | undefined>(undefined);
+  const baseLocale = useRef<string | undefined>(undefined);
   const locked = auth.locked;
   const onSettledRef = useRef(onSettled);
   onSettledRef.current = onSettled;
@@ -72,7 +73,7 @@ export function PreferenceSync({ onSettled }: { /** Called with the user id when
         else if (first && deviceLocale()) { known.current = deviceLocale(); sync.set(PREFERENCE_KEYS.language, known.current); void sync.flush(PREFERENCE_KEYS.language).then((ok) => { if (ok) markImportDone(); }); }   // one-time import of the device key (first load on this device only)
         else {
           known.current = live.current.locale;                                                                         // installer default stays unless the company states one
-          if (live.current.canSettings) {
+          if (live.current.canSettings && asLocale(live.current.locale)) {   // a device-requested language the server cannot hold (de) is the user's own choice: the company default does not replace it
             const before = live.current.locale;
             try {
               const def = asLocale((await live.current.api.getSettings()).settings.defaultLanguage);
@@ -96,7 +97,7 @@ export function PreferenceSync({ onSettled }: { /** Called with the user id when
 
   // A language chosen by the user is saved (debounced by the store); a language the rules applied is not.
   useEffect(() => {
-    if (!sync || !userId || loadedFor !== userId || known.current === undefined || known.current === locale) return;
+    if (!sync || !userId || loadedFor !== userId || known.current === undefined || known.current === locale || !asLocale(locale)) return;
     known.current = locale;
     sync.set(PREFERENCE_KEYS.language, locale);
   }, [sync, userId, loadedFor, locale]);
