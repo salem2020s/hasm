@@ -1,6 +1,6 @@
 # Revision 6: gates before German (`de`) may be flagged `bundled: true`
 
-Status: plan, not approved scope. `de` is registered and unbundled (`packages/ui/src/languageRegistry.ts`); nothing here is verified German content.
+Status: plan, not approved scope. `de` is registered and unbundled in `packages/ui/src/languageRegistry.ts`, a file that exists only in open PR 505 (not on main); nothing here is verified German content.
 No German or Austrian accounting or tax rule is part of this plan. Related decisions, on the pilot branch and pending (NOT yet on main): D-424 (content language), D-426 (pilot, hyphenation, `formatLocaleOf`).
 
 ## Gate 0: what exists on the branches (frontend only; PR 505 is the only part reviewed, the rest is unmerged pilot work)
