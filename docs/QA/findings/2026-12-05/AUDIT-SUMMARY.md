@@ -10,6 +10,27 @@
 ## Index
 | ID | Severity | Class | Area | Title | Owner approval needed |
 |---|---|---|---|---|---|
+| F-221 | High | Confirmed defect | 4 reachability | User/membership/role/assignment administration has no UI or api-client functions | see file |
+| F-120 | Medium | Confirmed defect | 1 accounting | Automatic stock journals editable through generic journal update | see file |
+| F-121 | Medium | Confirmed defect | 1 inventory | Item group / group inventory-account change while stock on hand splits value across GL accounts | yes for a reclassification journal; refusal needs none |
+| F-160 | Medium | Confirmed defect | 3 Rev 5 | Pinned-command id regex rejects hyphens: 20 of 35 navigation commands cannot be pinned (quickAccess/model.ts:11 vs registry.ts:32) | no |
+| F-220 | Medium | Confirmed defect | 4 reachability | Min-stock thresholds have no UI; low-stock widget can never show a result | see file |
+| F-222 | Medium | Confirmed defect | 4 reachability | POST /auth/change-password has no screen | see file |
+| F-180 | Medium | Confirmed defect | 5 performance | Unpaged full-collection endpoints used to look up one record | see file |
+| F-181 | Medium | Suspected | 5 performance | Import apply: up to 50,000 rows, one audit event each, one transaction holding audit-stream lock | see file |
+| F-182 | Medium | Suspected | 5 performance | Ledger report SQL rescans the whole posted ledger per page | see file |
+| F-200 | Medium | Suspected | 6 Windows | `-ServiceAccount` over-grants Modify on all work dirs yet cannot read creator-only keys | see file |
+| F-140 | Medium | Improvement | 2 tests | Real-backend E2E lacks posting/close/attachment/backup flows | no |
+| F-141 | Medium | Improvement | 2 tests | Attachment retention/legal-hold/removal have no concurrency tests | no |
+| F-100 | Low | Suspected | 8 security | Stock document by id: 403 vs 404 existence oracle | see file |
+| F-240 | Low | Suspected | 8 security | Company MFA policy not applied to notes/preferences named-company scope | see file |
+| F-161 | Low | Confirmed (docs drift) | 7 docs | Revision 6 tracker says pilot unmerged; on main via PR 522; PR 522/523 absent from handoff docs | no |
+| F-142 | Low | Improvement | 2 tests | Permission matrix covers only mutating routes; stale stock-route exclusion | no |
+| F-162 | Low | Improvement | 3 Rev 5 | Command palette lacks "My notes" and "Security" commands | no |
+| F-183 | Low | Improvement | 5 performance | Company-wide exclusive advisory lock serialises stock posting | see file |
+| F-184 | Low | Improvement | 5 performance | count(*) OVER() and leading-wildcard ILIKE without index on transaction lists | see file |
+| F-201 | Low | Improvement | 6 Windows | Installer workflows use floating `dtolnay/rust-toolchain@master` | yes (workflow files are protected) |
+| F-202 | Low | Improvement | 6 Windows | Chart-of-accounts import duplicate check depends on server culture | no |
 
 ## Candidates examined and discarded (do not re-investigate)
 - Heuristic scan "company endpoint handlers without `ResolveActor`" (101 hits): FALSE POSITIVE. Handlers such as `JournalEndpoints.Post/Submit/Reverse` delegate through a local `Run(...)` helper that calls `AccessEndpoints.ResolveActor` and reads `If-Match` (JournalEndpoints.cs ~L126-L140). Pattern used across the Company endpoints; a per-file check is still worthwhile for files with no `Run` helper.
