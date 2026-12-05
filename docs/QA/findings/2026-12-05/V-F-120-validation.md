@@ -22,7 +22,7 @@ Permissions needed: `company.stockdocs.create/submit/approve/post` (the storekee
 
 1. Configuration: group G maps to inventory account 1131; issue counter (COGS) 5101; receipt counter (GRNI) 2105.
 2. Receipt R: 10 units of item X at 100 = 1,000. Post the receipt, then post its journal (Dr 1131 1,000 / Cr 2105 1,000).
-3. Issue I: 4 units, FIFO/AVG cost 400. `POST /api/v1/company/stock-documents/{I}/post` creates a draft automatic journal J with key `stock_document:{I}`: Dr 5101 400 / Cr 1131 400.
+3. Issue I: 4 units, FIFO/AVG cost 400. `POST /api/v1/company/stock-documents/{I}/posting` creates a draft automatic journal J with key `stock_document:{I}`: Dr 5101 400 / Cr 1131 400.
 4. `PUT /api/v1/company/journal/{J}` (If-Match: revision 1) with the lines changed to Dr 3101 (retained earnings, equity) 400 / Cr 1131 400. Expected result: 200 OK. The entry is still `source: automatic`.
 5. Submit, approve if needed, then post J. The stock document's accounting state becomes 3 "Posted".
 6. Result: the costing ledger is 600 and GL 1131 is 600, so the probe finds no difference and the period closes. COGS is understated by 400, net profit is overstated by 400, and equity is debited directly.
