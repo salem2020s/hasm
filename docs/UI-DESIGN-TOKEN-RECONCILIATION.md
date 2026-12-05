@@ -16,7 +16,7 @@ The package `tokens.css` was compared with the production file (full-file `diff`
 | Shape | radii 0.375/0.5/0.75rem; shadows sm/md | yes | identical |
 | Focus | `--focus-ring: 0 0 0 3px #fff, 0 0 0 5px var(--color-primary)`; `--color-focus` | yes | identical |
 | Density/size | `--control-height 2.375rem`, `--touch-target 2.25rem`, `--table-pad-y var(--space-2)`, `--check-size 1.125rem`, `--control-height-lg 2.5rem`; `data-text-size` large/xlarge and `data-density="comfortable"` overrides | yes | identical |
-| Layout | `--sidebar-width 15rem`, `--header-height 3.25rem`, `--content-max 72rem` | yes | identical |
+| Layout | `--sidebar-width 15rem`, `--header-height 3.25rem`, `--content-max 72rem` | yes | identical (**the universal 72rem cap on operational screens is SUPERSEDED by D-447, owner decision 2026-12-05**) |
 | Motion | `--transition 120ms ease-out`; reduced-motion 0ms | yes | identical |
 
 ## Contrast (WCAG 2.x, computed from the hex values, light theme)

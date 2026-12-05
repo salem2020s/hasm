@@ -16,4 +16,4 @@
 * **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** <paths>
 * **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** <values>
 * **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** <what exists, what is NOT VERIFIED>
-* **Verdict:** design gate closed | design gate open | functional-only (references not inspected; the design gate stays open and the PR is not design-complete). A documented deviation is not an accepted deviation; a material difference from the approved design means request changes.
+* **Design verdict:** design gate closed | design gate open | functional-only (references not inspected; the design gate stays open and the PR is not design-complete). A documented deviation is not an accepted deviation; a material difference from the approved design means request changes.

@@ -4,6 +4,8 @@ Authority: `CLAUDE.md` section "Permanent Design Fidelity Governance and Codex i
 
 Principles: the approved designs (Codex Revision 3, 4 and applicable 5: documents, prototypes, reference screenshots, checklists, acceptance criteria) are binding requirements. Codex is not an approval authority and no PR waits for Codex or for routine owner approval. A documented deviation is not an accepted deviation. Green CI and successfully generated screenshots are not proof of fidelity. Accounting, security, authorization, accessibility, localization and data integrity are always preserved.
 
+Note on numbers: the owner directive fixes the principles and the calculator/width decisions; numeric thresholds in the gates below (for example the 0.95 utilisation ratio in G3 and the field-size class px ranges in G6) are TEAM DEFAULTS chosen from the audit measurements and the references, adjustable by a recorded decision, never to make a failing test pass.
+
 ## 1. Applicability
 Every PR that changes a visible screen, layout, component, token, workspace tool (navigation, calculator, Learning Mode, Information Panel, assistant) or UI string. A PR with no visible effect states "no UI effect" with its reason. Where a PR cannot meet a gate it is not merged; the requirement is either corrected or carried in a tracker row naming the slice that implements it.
 
