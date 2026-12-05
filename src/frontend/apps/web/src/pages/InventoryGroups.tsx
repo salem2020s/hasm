@@ -1,3 +1,4 @@
+import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type InventoryCapabilities, type InventoryGroup, type InventorySettings, type ValuationMethodCode } from "@hasm/api-client";
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -46,6 +47,7 @@ export function InventoryGroupsPage() {
   useEffect(() => { void load(); }, [load]);
 
   const retry = useLoadRetry(load, !!groups && !!caps && !loadError);
+  useScreenRefresh(load, !editor);   // R5-3b batch 3: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
   if (loadError) return <ErrorState title={t("inv.groups.title")} message={loadError} {...retry} />;
   if (!groups || !caps) return <Loading />;
   const method = (m: ValuationMethodCode | null) => (m === 1 ? t("inv.valuation.fifo") : m === 2 ? t("inv.valuation.average") : t("inv.valuation.undecided"));

@@ -1,3 +1,4 @@
+import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type InventoryCapabilities, type InventoryUnit } from "@hasm/api-client";
 import { parseWholeNumber } from "../numberInput";
 import { useI18n } from "@hasm/ui";
@@ -46,6 +47,7 @@ export function InventoryUnitsPage() {
 
   const sorted = useMemo(() => [...(units ?? [])].sort((a, b) => a.code.localeCompare(b.code)), [units]);
   const retry = useLoadRetry(load, !!units && !!caps && !loadError);
+  useScreenRefresh(load, !editor);   // R5-3b batch 3: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
   if (loadError) return <ErrorState title={t("inv.units.title")} message={loadError} {...retry} />;
   if (!units || !caps) return <Loading />;
 
