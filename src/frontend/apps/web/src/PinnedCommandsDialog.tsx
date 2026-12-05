@@ -1,5 +1,5 @@
 import { useI18n } from "@hasm/ui";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { MAX_PINS, togglePin } from "./quickAccess/model";
 
 interface Props {
@@ -19,30 +19,44 @@ export function PinnedCommandsDialog({ candidates, initial, onSave, onReset, onC
   const title = useId();
   const ids = candidates.map((c) => c.id);
   const [sel, setSel] = useState<string[]>(() => initial.filter((x) => ids.includes(x)));
-  const first = useRef<HTMLInputElement>(null);
+  // Pins this user may not use in the current company (or that no longer exist) are kept when saving: they may be allowed in another company, and saving here must not silently drop them.
+  const hidden = initial.filter((x) => !ids.includes(x));
+  const root = useRef<HTMLDivElement>(null);
   const back = useRef(returnFocus);
   useEffect(() => {
-    first.current?.focus();
-    return () => { requestAnimationFrame(() => { back.current()?.focus(); }); };
+    // The page behind a modal dialog is inert (no focus, pointer or keyboard); it is not remounted and its input and selection stay.
+    const shell = document.querySelector<HTMLElement>(".app-shell");
+    shell?.setAttribute("inert", "");
+    root.current?.querySelector<HTMLElement>("input")?.focus();
+    return () => { shell?.removeAttribute("inert"); requestAnimationFrame(() => { back.current()?.focus(); }); };
   }, []);
-  const full = sel.length >= MAX_PINS;
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onCancel(); return; }
+    if (e.key !== "Tab") return;
+    const items = Array.from(root.current?.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled])") ?? []);
+    if (items.length === 0) return;
+    const first = items[0]!; const last = items[items.length - 1]!;
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  const full = sel.length + hidden.length >= MAX_PINS;
   return (
     <div className="dialog-backdrop" data-testid="qa-backdrop">
-      <div role="dialog" aria-modal="true" aria-labelledby={title} className="dialog" data-testid="qa-dialog" onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
+      <div ref={root} role="dialog" aria-modal="true" aria-labelledby={title} className="dialog" data-testid="qa-dialog" onKeyDown={onKey}>
         <h2 id={title}>{t("qa.dialog_title")}</h2>
         <p className="hint">{t("qa.dialog_hint", { max: String(MAX_PINS) })}</p>
         <fieldset>
           <legend>{t("qa.dialog_legend")}</legend>
-          {candidates.map((c, i) => (
-            <div key={c.id} className="field"><label className="check"><input ref={i === 0 ? first : undefined} type="checkbox" data-testid={`qa-opt-${c.id.replace(/\./g, "-")}`} checked={sel.includes(c.id)}
+          {candidates.map((c) => (
+            <div key={c.id} className="field"><label className="check"><input type="checkbox" data-testid={`qa-opt-${c.id.replace(/\./g, "-")}`} checked={sel.includes(c.id)}
               disabled={!sel.includes(c.id) && full} onChange={() => setSel(togglePin(sel, c.id, ids))} /> {c.label}</label></div>
           ))}
         </fieldset>
-        <p role="status" data-testid="qa-count">{t("qa.count", { n: String(sel.length), max: String(MAX_PINS) })}</p>
+        <p role="status" data-testid="qa-count">{t("qa.count", { n: String(sel.length + hidden.length), max: String(MAX_PINS) })}</p>
         <div className="actions">
           <button type="button" onClick={onCancel}>{t("cancel")}</button>
           <button type="button" data-testid="qa-reset" onClick={onReset}>{t("qa.reset")}</button>
-          <button type="button" className="primary" data-testid="qa-save" onClick={() => onSave(sel)}>{t("qa.save")}</button>
+          <button type="button" className="primary" data-testid="qa-save" onClick={() => onSave([...sel, ...hidden])}>{t("qa.save")}</button>
         </div>
       </div>
     </div>

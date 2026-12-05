@@ -17,7 +17,7 @@ interface Props {
   /** Pinned command ids (R5-4a, device-local): listed first and marked. Pins only reorder what the user may already see. */
   pins?: readonly string[];
   /** Opens the pinned-commands dialog (the caller owns it); the palette closes first. */
-  onCustomize?: () => void;
+  onCustomize?: (opener: HTMLElement | null) => void;
 }
 
 const FOCUSABLE = "button:not([disabled]), input:not([disabled])";
@@ -120,7 +120,7 @@ export function CommandPalette({ open, onClose, registry, readContext, ports, on
           ))}
         </ul>
         <div className="actions">
-          {onCustomize && <button type="button" data-testid="command-palette-customize" onClick={() => { restore.current = false; onClose(); onCustomize(); }}>{t("qa.customize")}</button>}
+          {onCustomize && <button type="button" data-testid="command-palette-customize" onClick={() => { restore.current = false; const from = opener.current; onClose(); onCustomize(from); }}>{t("qa.customize")}</button>}
           <button type="button" data-testid="command-palette-close" onClick={onClose}>{t("cmd.palette.close")}</button>
         </div>
       </div>
