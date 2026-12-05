@@ -127,9 +127,11 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
       {configure && (
         <fieldset disabled={runner.busy} data-testid="tax-create">
           <legend>{t("tax.create_tax")}</legend>
-          <Field id="tax-code" label={t("tax.code")} required error={runner.fields.code}>{(a) => <input {...a} dir="ltr" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />}</Field>
-          <Field id="tax-name-ar" label={t("tax.name_ar")} required error={runner.fields.nameAr}>{(a) => <input {...a} value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} />}</Field>
-          <Field id="tax-name-en" label={t("tax.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
+          <div className="field-row">
+          <Field id="tax-code" size="S" label={t("tax.code")} required error={runner.fields.code}>{(a) => <input {...a} dir="ltr" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />}</Field>
+          <Field id="tax-name-ar" size="L" label={t("tax.name_ar")} required error={runner.fields.nameAr}>{(a) => <input {...a} value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} />}</Field>
+          <Field id="tax-name-en" size="L" label={t("tax.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
+          </div>
           <button type="button" className="primary" disabled={!form.code.trim() || !form.nameAr.trim()} onClick={() => void create()}>{t("tax.create_tax")}</button>
         </fieldset>
       )}
@@ -146,11 +148,13 @@ function TaxesTab({ data, configure, reload, onDirty }: TabProps) {
           {configure && (
             <fieldset disabled={runner.busy} data-testid="tax-add-rate">
               <legend>{t("tax.add_rate")}</legend>
-              <Field id="tax-rate-from" label={t("tax.effective_from")} required error={runner.fields.effectiveFrom}>{(a) => <input {...a} type="date" value={rate.effectiveFrom} onChange={(e) => setRate({ ...rate, effectiveFrom: e.target.value })} />}</Field>
-              <Field id="tax-rate-treatment" label={t("tax.treatment")} error={runner.fields.treatment}>
+              <div className="field-row">
+              <Field id="tax-rate-from" size="S" label={t("tax.effective_from")} required error={runner.fields.effectiveFrom}>{(a) => <input {...a} type="date" value={rate.effectiveFrom} onChange={(e) => setRate({ ...rate, effectiveFrom: e.target.value })} />}</Field>
+              <Field id="tax-rate-treatment" size="M" label={t("tax.treatment")} error={runner.fields.treatment}>
                 {(a) => <select {...a} value={rate.treatment} onChange={(e) => setRate({ ...rate, treatment: e.target.value })}>{TREATMENTS.map((n) => <option key={n} value={n}>{t(`tax.treatment.${n}`)}</option>)}</select>}
               </Field>
-              {rate.treatment === "1" && <Field id="tax-rate-percent" label={t("tax.rate_percent")} required error={bad(rate.ratePercent) ? t("field.invalid") : runner.fields.ratePercent}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={rate.ratePercent} onChange={(e) => setRate({ ...rate, ratePercent: e.target.value })} />}</Field>}
+              {rate.treatment === "1" && <Field id="tax-rate-percent" size="XS" label={t("tax.rate_percent")} required error={bad(rate.ratePercent) ? t("field.invalid") : runner.fields.ratePercent}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={rate.ratePercent} onChange={(e) => setRate({ ...rate, ratePercent: e.target.value })} />}</Field>}
+              </div>
               <button type="button" className="primary" disabled={!rate.effectiveFrom || (rate.treatment === "1" && Number.isNaN(num(rate.ratePercent)))} onClick={() => void addRate()}>{t("tax.add_rate")}</button>
             </fieldset>
           )}
@@ -195,12 +199,14 @@ function ClassesTab({ data, configure, reload, onDirty }: TabProps) {
       {configure && (
         <fieldset disabled={runner.busy} data-testid="tax-class-create">
           <legend>{t("tax.create_class")}</legend>
-          <Field id="tax-class-kind" label={t("tax.class_kind")} error={runner.fields.kind}>
+          <div className="field-row">
+          <Field id="tax-class-kind" size="M" label={t("tax.class_kind")} error={runner.fields.kind}>
             {(a) => <select {...a} value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}><option value="1">{t("tax.kind.1")}</option><option value="2">{t("tax.kind.2")}</option></select>}
           </Field>
-          <Field id="tax-class-code" label={t("tax.code")} required error={runner.fields.code}>{(a) => <input {...a} dir="ltr" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />}</Field>
-          <Field id="tax-class-name-ar" label={t("tax.name_ar")} required error={runner.fields.nameAr}>{(a) => <input {...a} value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} />}</Field>
-          <Field id="tax-class-name-en" label={t("tax.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
+          <Field id="tax-class-code" size="S" label={t("tax.code")} required error={runner.fields.code}>{(a) => <input {...a} dir="ltr" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />}</Field>
+          <Field id="tax-class-name-ar" size="L" label={t("tax.name_ar")} required error={runner.fields.nameAr}>{(a) => <input {...a} value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} />}</Field>
+          <Field id="tax-class-name-en" size="L" label={t("tax.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
+          </div>
           <button type="button" className="primary" disabled={!form.code.trim() || !form.nameAr.trim()} onClick={() => void create()}>{t("tax.create_class")}</button>
         </fieldset>
       )}
@@ -259,23 +265,25 @@ function RulesTab({ data, configure, reload, onDirty }: TabProps) {
       {configure && (
         <fieldset disabled={runner.busy} data-testid="tax-rule-create">
           <legend>{t("tax.rule.create")}</legend>
-          <Field id="tax-rule-doc" label={t("tax.rule.document_type")} required error={runner.fields.documentType}>{(a) => <input {...a} dir="ltr" value={form.documentType} onChange={(e) => setForm({ ...form, documentType: e.target.value })} />}</Field>
-          <Field id="tax-rule-op" label={t("tax.rule.operation")} required error={runner.fields.operation}>{(a) => <input {...a} dir="ltr" value={form.operation} onChange={(e) => setForm({ ...form, operation: e.target.value })} />}</Field>
-          <Field id="tax-rule-tax" label={t("tax.rule.tax")} required error={runner.fields.taxId}>
+          <div className="field-row">
+          <Field id="tax-rule-doc" size="M" label={t("tax.rule.document_type")} required error={runner.fields.documentType}>{(a) => <input {...a} dir="ltr" value={form.documentType} onChange={(e) => setForm({ ...form, documentType: e.target.value })} />}</Field>
+          <Field id="tax-rule-op" size="M" label={t("tax.rule.operation")} required error={runner.fields.operation}>{(a) => <input {...a} dir="ltr" value={form.operation} onChange={(e) => setForm({ ...form, operation: e.target.value })} />}</Field>
+          <Field id="tax-rule-tax" size="L" label={t("tax.rule.tax")} required error={runner.fields.taxId}>
             {(a) => <select {...a} value={form.taxId} onChange={(e) => setForm({ ...form, taxId: e.target.value })}><option value="" />{taxes.filter((x) => x.isActive).map((x) => <option key={x.id} value={x.id}>{x.code} — {localName(x, locale)}</option>)}</select>}
           </Field>
-          <Field id="tax-rule-item-class" label={t("tax.rule.item_class")} error={runner.fields.itemClassId}>
+          <Field id="tax-rule-item-class" size="L" label={t("tax.rule.item_class")} error={runner.fields.itemClassId}>
             {(a) => <select {...a} value={form.itemClassId} onChange={(e) => setForm({ ...form, itemClassId: e.target.value })}><option value="">{t("tax.any")}</option>{itemClasses.map((c) => <option key={c.id} value={c.id}>{localName(c, locale)}</option>)}</select>}
           </Field>
-          <Field id="tax-rule-party-class" label={t("tax.rule.party_class")} error={runner.fields.partyClassId}>
+          <Field id="tax-rule-party-class" size="L" label={t("tax.rule.party_class")} error={runner.fields.partyClassId}>
             {(a) => <select {...a} value={form.partyClassId} onChange={(e) => setForm({ ...form, partyClassId: e.target.value })}><option value="">{t("tax.any")}</option>{partyClasses.map((c) => <option key={c.id} value={c.id}>{localName(c, locale)}</option>)}</select>}
           </Field>
-          <Field id="tax-rule-priority" label={t("tax.rule.priority")} required error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
-          <Field id="tax-rule-from" label={t("tax.rule.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />}</Field>
-          <Field id="tax-rule-to" label={t("tax.rule.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
-          <Field id="tax-rule-override" label={t("tax.rule.override")} error={runner.fields.treatmentOverride}>
+          <Field id="tax-rule-priority" size="XS" label={t("tax.rule.priority")} required error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
+          <Field id="tax-rule-from" size="S" label={t("tax.rule.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />}</Field>
+          <Field id="tax-rule-to" size="S" label={t("tax.rule.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
+          <Field id="tax-rule-override" size="M" label={t("tax.rule.override")} error={runner.fields.treatmentOverride}>
             {(a) => <select {...a} value={form.override} onChange={(e) => setForm({ ...form, override: e.target.value })}><option value="">{t("tax.none")}</option>{[2, 3, 4].map((n) => <option key={n} value={n}>{t(`tax.treatment.${n}`)}</option>)}</select>}
           </Field>
+          </div>
           <fieldset>
             <legend>{t("tax.rule.includes")}</legend>
             {taxes.filter((x) => x.id !== form.taxId).map((x) => (
@@ -316,13 +324,15 @@ function PolicyTab({ data, configure, reload, onDirty }: TabProps) {
       {configure && (
         <fieldset disabled={runner.busy} data-testid="tax-policy-form">
           <legend>{t("tax.policy.add")}</legend>
-          <Field id="tax-policy-decimals" label={t("tax.policy.decimals")} error={bad(form.decimals) ? t("field.invalid") : runner.fields.moneyDecimals}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.decimals} onChange={(e) => setForm({ ...form, decimals: e.target.value })} />}</Field>
-          <Field id="tax-policy-mode" label={t("tax.policy.mode")} error={runner.fields.mode}>
+          <div className="field-row">
+          <Field id="tax-policy-decimals" size="S" label={t("tax.policy.decimals")} error={bad(form.decimals) ? t("field.invalid") : runner.fields.moneyDecimals}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.decimals} onChange={(e) => setForm({ ...form, decimals: e.target.value })} />}</Field>
+          <Field id="tax-policy-mode" size="M" label={t("tax.policy.mode")} error={runner.fields.mode}>
             {(a) => <select {...a} value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })}><option value="1">{t("tax.policy.mode.1")}</option><option value="2">{t("tax.policy.mode.2")}</option></select>}
           </Field>
-          <Field id="tax-policy-level" label={t("tax.policy.level")} error={runner.fields.level}>
+          <Field id="tax-policy-level" size="M" label={t("tax.policy.level")} error={runner.fields.level}>
             {(a) => <select {...a} value={form.level} onChange={(e) => setForm({ ...form, level: e.target.value })}><option value="1">{t("tax.policy.level.1")}</option><option value="2">{t("tax.policy.level.2")}</option></select>}
           </Field>
+          </div>
           <button type="button" className="primary" disabled={!Number.isInteger(num(form.decimals))} onClick={() => void add()}>{t("tax.policy.add")}</button>
         </fieldset>
       )}

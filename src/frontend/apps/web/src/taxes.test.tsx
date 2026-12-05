@@ -181,3 +181,34 @@ describe("tax configuration screen", () => {
     await waitFor(() => expect(client.addTaxRate).toHaveBeenCalledWith("t1", { effectiveFrom: "2027-01-01", treatment: 1, ratePercent: 15.5 }));
   });
 });
+
+describe("field size roles on the tax forms (R4-1 adoption)", () => {
+  const wrap = (id: string) => document.getElementById(id)!.closest("[data-field-size]") as HTMLElement;
+  const expectRoles = (ids: Record<string, string>) => {
+    const rows = new Set<HTMLElement>();
+    for (const [id, role] of Object.entries(ids)) { expect(wrap(id), id).toHaveAttribute("data-field-size", role); rows.add(wrap(id).parentElement!); }
+    expect(rows.size, "one sized row per form").toBe(1);
+    expect([...rows][0]).toHaveClass("field-row");
+  };
+  for (const locale of ["ar", "en"] as const) {
+    it(`every tax form sizes its fields by role in one field row (${locale})`, async () => {
+      localStorage.setItem("hasm.locale", locale);
+      render();
+      await go("#/company/taxes");
+      await screen.findByTestId("tax-tab-taxes");
+      expect(document.documentElement.dir).toBe(locale === "ar" ? "rtl" : "ltr");
+      expectRoles({ "tax-code": "s", "tax-name-ar": "l", "tax-name-en": "l" });
+      const tabName = (k: string) => new RegExp(`^${catalog[locale][k]}`);
+      await userEvent.click(screen.getByRole("tab", { name: tabName("tax.tab.classes") }));
+      await screen.findByTestId("tax-class-create");
+      expectRoles({ "tax-class-kind": "m", "tax-class-code": "s", "tax-class-name-ar": "l", "tax-class-name-en": "l" });
+      await userEvent.click(screen.getByRole("tab", { name: tabName("tax.tab.rules") }));
+      await screen.findByTestId("tax-rule-create");
+      expectRoles({ "tax-rule-doc": "m", "tax-rule-op": "m", "tax-rule-tax": "l", "tax-rule-item-class": "l", "tax-rule-party-class": "l", "tax-rule-priority": "xs", "tax-rule-from": "s", "tax-rule-to": "s", "tax-rule-override": "m" });
+      await userEvent.click(screen.getByRole("tab", { name: tabName("tax.tab.policy") }));
+      await screen.findByTestId("tax-policy-form");
+      expectRoles({ "tax-policy-decimals": "s", "tax-policy-mode": "m", "tax-policy-level": "m" });
+    });
+  }
+});
+
