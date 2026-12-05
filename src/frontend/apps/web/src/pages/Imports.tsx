@@ -1,11 +1,12 @@
 import { ApiError, ImportRowStatus } from "@hasm/api-client";
-import type { ImportAdapterInfo, ImportAdaptersResponse, ImportBatch, ImportDecision, ImportEvent, ImportFieldDef, ImportFieldsResponse, ImportMapping, ImportRowsPage, ImportSettings, ImportStatus, ImportTemplate } from "@hasm/api-client";
+import type { ImportRowItem, ImportAdapterInfo, ImportAdaptersResponse, ImportBatch, ImportDecision, ImportEvent, ImportFieldDef, ImportFieldsResponse, ImportMapping, ImportRowsPage, ImportSettings, ImportStatus, ImportTemplate } from "@hasm/api-client";
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { localName } from "../ledgerCommon";
 import { requestedAdapter } from "../importLinks";
+import { duplicateColumns, sampleCells, SAMPLE_ROWS, unmappedRequired } from "../importMapping";
 import { useRouteSearch } from "../router";
 
 /**
@@ -403,23 +404,52 @@ function MappingCard({ batch, act }: { batch: ImportBatch; act: Act }) {
     return () => { alive = false; };
   }, [batch.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // R5-B7: opt-in sample values (off by default; read through the existing rows endpoint, never saved)
+  const [showSample, setShowSample] = useState(false);
+  const [sample, setSample] = useState<ImportRowItem[] | null>(null);
+  const [sampleFailed, setSampleFailed] = useState(false);
+  useEffect(() => {
+    if (!showSample) return;
+    let alive = true;
+    setSample(null); setSampleFailed(false);
+    void (async () => {
+      try { const p = await auth.api.importRows(batch.id, { offset: 0, limit: SAMPLE_ROWS }); if (alive) setSample(p.rows); }
+      catch (e) { if (!auth.handleError(e) && alive) setSampleFailed(true); }
+    })();
+    return () => { alive = false; };
+  }, [showSample, batch.id, batch.revision]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!defs) return <Loading />;
+  const dups = duplicateColumns(state.cols, defs.fields);
+  const missing = unmappedRequired(state.cols, state.defaults, defs.fields);
+  const nameOf = (k: string) => { const d = defs.fields.find((f) => f.key === k); return d ? localName(d, locale) : k; };
+  const readsAs = (f: ImportFieldDef) => f.type === "decimal" ? t("imp.mapx.type.decimal", { dec: `\u2068${state.decimal}\u2069` }) : f.type === "date" ? t("imp.mapx.type.date", { fmt: state.date }) : t(`imp.mapx.type.${f.type}`);
   const suggest = async () => { try { const s = await auth.api.suggestImportMapping(batch.id); setState(fromMapping(s.mapping)); } catch (e) { if (!auth.handleError(e)) act.setError(importError(tRef.current, e)); } };
   return (
     <Card title={t("imp.map_title")} hint={t("imp.map_hint")}>
-      <div className="table-wrap"><table className="data-table" data-testid="imp-mapping">
-        <thead><tr><th>{t("imp.map_field")}</th><th>{t("imp.map_column")}</th><th>{t("imp.map_default")}</th></tr></thead>
+      <label className="check"><input type="checkbox" checked={showSample} onChange={(e) => setShowSample(e.target.checked)} data-testid="imp-sample-toggle" aria-describedby="imp-sample-hint" /> {t("imp.mapx.sample_show")}</label>
+      <p className="hint" id="imp-sample-hint">{t("imp.mapx.sample_hint")}</p>
+      {showSample && sample === null && !sampleFailed && <p role="status">{t("imp.mapx.sample_loading")}</p>}
+      {showSample && sampleFailed && <p role="status" data-testid="imp-sample-failed">{t("imp.mapx.sample_failed")}</p>}
+      {missing.length > 0 && <Banner kind="warning" testId="imp-map-missing">{t("imp.mapx.missing_summary", { fields: missing.map(nameOf).join(t("list.separator")) })}</Banner>}
+      {dups.size > 0 && <Banner kind="warning" testId="imp-map-dup-summary">{t("imp.mapx.dup_summary")}</Banner>}
+      <div className="table-wrap" tabIndex={0} role="region" aria-label={t("imp.mapx.region")}><table className="data-table" data-testid="imp-mapping">
+        <thead><tr><th>{t("imp.map_field")}</th><th>{t("imp.map_column")}</th>{showSample && sample && <th>{t("imp.mapx.sample")}</th>}<th>{t("imp.map_default")}</th></tr></thead>
         <tbody>
           {defs.fields.map((f) => (
             <tr key={f.key} data-testid={`imp-map-${f.key}`}>
-              <td>{localName(f, locale)}{f.required && <span aria-hidden="true" className="required"> *</span>}</td>
+              <td>{localName(f, locale)}{f.required && <span aria-hidden="true" className="required"> *</span>}<p className="hint" id={`imp-req-${f.key}`}>{f.required ? t("imp.mapx.required") : t("imp.mapx.optional")}{t("list.separator")}{readsAs(f)}</p></td>
               <td>
-                <select aria-label={`${localName(f, locale)} — ${t("imp.map_column")}`} value={state.cols[f.key] ?? ""} onChange={(e) => setState({ ...state, cols: { ...state.cols, [f.key]: e.target.value } })}>
+                <div className={dups.has(state.cols[f.key] ?? "") ? "field-invalid" : undefined}>
+                <select aria-label={`${localName(f, locale)} — ${t("imp.map_column")}`} aria-invalid={dups.has(state.cols[f.key] ?? "") || undefined} aria-describedby={`imp-req-${f.key}${dups.has(state.cols[f.key] ?? "") ? ` imp-dup-${f.key}` : ""}`} value={state.cols[f.key] ?? ""} onChange={(e) => setState({ ...state, cols: { ...state.cols, [f.key]: e.target.value } })}>
                   <option value="">{t("imp.map_none")}</option>
                   {headers.map((h, i) => <option key={i} value={String(i)}>{h || `#${i + 1}`}</option>)}
                 </select>
+                {dups.has(state.cols[f.key] ?? "") && <p className="hint" id={`imp-dup-${f.key}`} data-testid={`imp-dup-${f.key}`}>{t("imp.mapx.dup_row", { fields: (dups.get(state.cols[f.key] ?? "") ?? []).filter((k) => k !== f.key).map(nameOf).join(t("list.separator")) })}</p>}
+                </div>
               </td>
-              <td><input aria-label={`${localName(f, locale)} — ${t("imp.map_default")}`} value={state.defaults[f.key] ?? ""} maxLength={f.maxLength} onChange={(e) => setState({ ...state, defaults: { ...state.defaults, [f.key]: e.target.value } })} /></td>
+              {showSample && sample && (() => { const v = sampleCells(sample, state.cols[f.key] ?? ""); return <td data-testid={`imp-sample-${f.key}`}>{v.length === 0 ? <span className="hint">{t("imp.mapx.sample_none")}</span> : v.map((x, i) => <span key={i}>{i > 0 && t("list.separator")}<bdi dir="auto">{x}</bdi></span>)}</td>; })()}
+              <td><input size={14} aria-label={`${localName(f, locale)} — ${t("imp.map_default")}`} value={state.defaults[f.key] ?? ""} maxLength={f.maxLength} onChange={(e) => setState({ ...state, defaults: { ...state.defaults, [f.key]: e.target.value } })} /></td>
             </tr>
           ))}
         </tbody>

@@ -1,5 +1,5 @@
 import type { Account, ExchangeRate, ExchangeRatesOverview, LedgerSettings } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -41,7 +41,7 @@ function RateForm({ overview, onSaved }: { overview: ExchangeRatesOverview; onSa
       <form onSubmit={submit} noValidate data-testid="fx-form">
         <fieldset disabled={runner.busy}>
           <Field id="fx-currency" label={t("fx.currency")} required>
-            {(a) => <select {...a} value={f.currency} onChange={(e) => set({ currency: e.target.value })}>{overview.currencies.map((c) => <option key={c.currencyCode} value={c.currencyCode}>{c.currencyCode}{c.nameEn ? ` — ${c.nameEn}` : ""}</option>)}</select>}
+            {(a) => <Combobox id={a.id} invalid={a["aria-invalid"]} describedBy={a["aria-describedby"]} required={a["aria-required"]} value={f.currency} options={overview.currencies.map((c): ComboboxOption => ({ value: c.currencyCode, code: c.currencyCode, label: c.nameEn ?? "", labelEn: c.nameEn ?? undefined }))} onChange={(v) => set({ currency: v })} />}
           </Field>
           <Field id="fx-rate" label={t("fx.rate")} required hint={t("fx.rate_hint").replace("{base}", overview.baseCurrency).replace("{foreign}", f.currency)} error={runner.fields.rate ?? (f.rate && !rateValid ? t("fx.rate_invalid") : undefined)}>
             {(a) => <input {...a} inputMode="decimal" dir="ltr" value={f.rate} onChange={(e) => set({ rate: e.target.value })} />}
@@ -86,10 +86,8 @@ function RoundingSettings() {
         <fieldset disabled={!canConfigure || runner.busy}>
           <Field id="lset-account" label={t("lset.rounding_account")}>
             {(a) => (
-              <select {...a} value={value} onChange={(e) => setValue(e.target.value)}>
-                <option value="">{t("lset.none")}</option>
-                {accounts.map((x) => <option key={x.id} value={x.id}>{x.code} — {localName(x, locale)}</option>)}
-              </select>
+              <Combobox id={a.id} describedBy={a["aria-describedby"]} value={value} clearable placeholder={t("lset.none")} onChange={setValue}
+                options={accounts.map((x): ComboboxOption => ({ value: x.id, code: x.code, label: localName(x, locale), labelAr: x.nameAr, labelEn: x.nameEn }))} />
             )}
           </Field>
           {canConfigure && <button type="submit" className="primary" disabled={!dirty}>{t("lset.save")}</button>}
@@ -151,7 +149,7 @@ export function ExchangeRatesPage() {
       <Card title={t("fx.history")}>
         <p className="hint" data-testid="time-zone-note">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
         <Field id="fx-filter" label={t("fx.filter_currency")}>
-          {(a) => <select {...a} value={filter} onChange={(e) => setFilter(e.target.value)}><option value="">{t("common.all")}</option>{data.currencies.map((c) => <option key={c.currencyCode} value={c.currencyCode}>{c.currencyCode}</option>)}</select>}
+          {(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} value={filter} clearable placeholder={t("common.all")} options={data.currencies.map((c): ComboboxOption => ({ value: c.currencyCode, code: c.currencyCode, label: c.nameEn ?? "", labelEn: c.nameEn ?? undefined }))} onChange={setFilter} />}
         </Field>
         <div className="table-wrap"><table className="data-table" data-testid="fx-history">
           <thead><tr><th>{t("fx.currency")}</th><th>{t("fx.rate")}</th><th>{t("fx.valid_from")}</th><th>{t("fx.entered")}</th><th>{t("fx.note")}</th></tr></thead>
