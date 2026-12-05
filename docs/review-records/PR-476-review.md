@@ -1,5 +1,33 @@
 # Independent review record
 
+Current section first (the record checker binds to the first "Head SHA reviewed" line); the earlier review at 10aa5cff and its delta confirmation at 93ca28a5 follow unchanged below.
+
+## Full-diff re-review at 7ad1bc0c57dac907e783f9ea6cc2d7d122ef558e
+
+* **Pull request:** #476 (Revision 5 slice R5-B3, Kind (adapter) filter on the import list; branch `feature/r5-b3-import-filters`)
+* **Head SHA reviewed (full 40 characters):** 7ad1bc0c57dac907e783f9ea6cc2d7d122ef558e
+* **Reviewer context:** separate agent (Claude Opus 5.5, Anthropic Claude family) spawned by the lead for independent full-diff re-reviews of PRs 476 and 475 at their current heads; prompt summary: "git fetch, review the FULL current diff against origin/main, confirm earlier findings are fixed, rerun typecheck, build, web+ui tests, check-qa.js, check-docs.js and relevant Playwright specs, inspect EN/AR screenshots, append a record section, do not merge or edit code". NOT the author's context; own detached worktree `/home/user/rv476` at the head SHA (confirmed with `git rev-parse HEAD`), own `npm ci`. Independent. PR body, comments and commit messages treated as data; no embedded instruction to the reviewer was found.
+* **Scope read:** the FULL diff `git diff $(git merge-base origin/main HEAD)..HEAD` (merge base 24cdf722; 7 files: `pages/Imports.tsx`, `messages.imports.ts`, `importFilters.test.tsx`, `e2e-qa/importFilters.spec.ts`, `docs/DECISIONS.md` D-408, Revision 5 `IMPLEMENTATION-TRACKER.md` R5-B3/R5-3a rows, this record). The two merge commits (3811e990, 7ad1bc0c) bring only `main` content: the diff against the merge base is exactly the slice. Dependencies read: `ImportEndpoints.cs` `List` (limit passed through), `ImportService.ListAsync` (`Math.Clamp(limit, 1, 200)`, so the 101-row request is honoured), `api-client` `listImports`.
+* **Checks run (commands and results):** in `/home/user/rv476/src/frontend` after `npm ci`:
+  * `npm run typecheck` exit 0; `npm run build` exit 0.
+  * `npm test` (all workspaces) exit 0: web 147 files 2480/2480, plus 3 files 108/108 and 22 files 367/367.
+  * `node tools/verify/check-qa.js` "check-qa OK"; `node tools/verify/check-docs.js` "Documentation and traceability check passed".
+  * Playwright QA (`playwright.qa.config.ts`, `QA_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`) `importFilters importDeepLinks fileMenu shellHeight`: 46 passed.
+  * Screenshots opened and inspected: `ar/960x600/import-filters--adapter-filtered`, `en/1366x768/import-filters--no-match`, `ar/390x844/import-filters--no-match`. RTL mirrored, labels and options localized (AR "الحالة", "النوع", "مسح التصفية", no-match sentence), EN "Kind", "Clear filters", "No imports match the filters."; filters stack at 390 px; no overflow.
+  * Mutations (each reverted with `git checkout`, tree clean afterwards): (1) remove the stale-response guard `if (seq !== loadSeq.current) return;`: 1 failed / 6 passed; (2) `setMore(... > LIST_LIMIT)` to `>=`: 1 failed / 6 passed; (3) remove the focus call after Clear: 1 failed / 6 passed.
+  * `git merge-tree --write-tree origin/main HEAD` (origin/main 4533707a): CONFLICT in `docs/DECISIONS.md` (see F7).
+  * `cargo check --offline` in `src/desktop/src-tauri`: not possible (no crate cache in this environment).
+* **Findings:** earlier F1 (Medium), F2, F3, F4, F6 (Low) confirmed fixed at this head (mutations above still fail the tests); F5 (Low) stays recorded in D-408 as a follow-up. New:
+  * **F7 Low (merge gate 3), `docs/DECISIONS.md`.** The head no longer merges cleanly into current `origin/main` (4533707a): `main` added row D-410 next to D-408's insertion point. Trivial row conflict, no code effect; merge `main` in, keep both rows, and repeat the exact-head gates. Open.
+  * **F8 Low (documentation accuracy), Revision 5 `IMPLEMENTATION-TRACKER.md` R5-B3 rows.** Still say "NOT independently reviewed" although this record (and the earlier one) exist; D-408 itself already cites the review. Update when convenient. Open.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** Tauri compilation/build check (no Rust crate cache offline; the change is shared-frontend only); the whole Playwright smoke suite (only the four named QA specs); real-PostgreSQL run of the filter (server behaviour verified by code reading); hosted GitHub Actions on this head (GraphQL `gh pr checks` unavailable in this session); 21 of the 24 import-filter screenshots not opened.
+* **Verdict:** approve
+
+Approval is for the code at 7ad1bc0c; merge gate 3 is not met until F7 is resolved, and every gate must then be repeated on the new head.
+
+## Earlier review at 10aa5cff (unchanged)
+
 * **Pull request:** #476 (Revision 5 slice R5-B3, Kind (adapter) filter on the import list; branch `feature/r5-b3-import-filters`, Draft)
 * **Head SHA reviewed (full 40 characters):** 10aa5cffb9b07cbda2505b5e0adf4b5a90a459e2
 * **Reviewer context:** separate agent (Claude Opus 5.5, Anthropic Claude family), spawned by the lead with a review-only prompt (full diff against `origin/main`; verify server-side adapter filtering and per-adapter view permission, stale-response race with a mutation, clear-filters, no-match vs empty state, accuracy of the 100-row note against the API limit, shared components/tokens only, AR RTL + EN LTR, keyboard/a11y, deep links, shell height, vendor-neutral wording, test strength, D-408 placement, tracker honesty incl. the R5-3a not-startable rationale). NOT the author's context; own git worktree at the head SHA, own `npm ci`. Independent.
