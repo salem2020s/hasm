@@ -1,3 +1,4 @@
+import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Warehouse, type WarehouseBranchRef, type WarehouseInput, type WarehousesResponse } from "@hasm/api-client";
 import { Combobox, contentLanguageOf, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -73,6 +74,7 @@ export function WarehousesPage() {
   }, [data, search, status]);
 
   const retry = useLoadRetry(load, !!data && !loadError);
+  useScreenRefresh(load, !editor);   // R5-3b batch 3: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
   if (loadError) return <ErrorState title={t("warehouses.title")} message={loadError} {...retry} />;
   if (!data) return <Loading />;
 
