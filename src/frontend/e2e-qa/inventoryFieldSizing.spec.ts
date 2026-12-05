@@ -83,6 +83,24 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       return byId;
     };
 
+    /** Selects every option of every <select> in `ids` in turn and asserts the shown text fits the control (canvas measure in the control's own font). */
+    const selectsFit = async (page: Page, ids: string[]) => {
+      for (const id of ids) {
+        const values = await page.locator(`#${id} option`).evaluateAll((o) => (o as HTMLOptionElement[]).map((x) => x.value));
+        for (const v of values) {
+          await page.locator(`#${id}`).selectOption(v);
+          const fit = await page.evaluate((i) => {
+            const el = document.getElementById(i) as HTMLSelectElement; const cs = getComputedStyle(el); const ctx = document.createElement("canvas").getContext("2d")!;
+            ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+            const text = el.selectedOptions[0]?.text ?? "";
+            return { text, need: ctx.measureText(text).width, have: el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
+          }, id);
+          expect(fit.need, `${id} option "${fit.text}" fits (needs ${Math.round(fit.need)}px, has ${Math.round(fit.have)}px)`).toBeLessThanOrEqual(fit.have + 0.5);
+        }
+        await page.locator(`#${id}`).selectOption({ index: 0 });
+      }
+    };
+
     test("item editor: general tab", async ({ page }) => {
       await enter(page, locale, t, "#/inventory/items");
       await page.getByRole("button", { name: t("inv.items.new") }).click();
@@ -93,6 +111,8 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       expect(g["it-code"]!.w, "code stays within the S role").toBeLessThanOrEqual(13.01);
       expect(g["it-nameAr"]!.w, "name is wider than code").toBeGreaterThan(g["it-code"]!.w);
       expect(g["it-notes"]!.w, "notes take at least the Fluid minimum").toBeGreaterThanOrEqual(15.9);
+      await selectsFit(page, ["it-type", "it-group"]);
+      await page.locator("#it-group").selectOption("g2");
       await snap(page, "item-general");
     });
 
@@ -104,6 +124,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       expect(g["g-code"]!.w, "code stays within the S role").toBeLessThanOrEqual(13.01);
       expect(g["g-nameEn"]!.w, "name is wider than code").toBeGreaterThan(g["g-code"]!.w);
       await page.locator("#g-nameAr").scrollIntoViewIfNeeded();
+      await selectsFit(page, ["g-parent", "g-valuation"]);
       await page.locator(".actions").last().scrollIntoViewIfNeeded();
       await snap(page, "group-form");
     });
