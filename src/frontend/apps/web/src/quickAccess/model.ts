@@ -1,12 +1,10 @@
 /**
- * Pinned commands (Revision 5 slice R5-4a): pure model. Which commands a user pinned is presentation only; it never grants, reveals or runs anything:
+ * Pinned commands (Revision 5 slice R5-4a): pure model. Pins are shown first in the Command Palette. Which commands a user pinned is presentation only; it never grants, reveals or runs anything:
  * every pin is resolved against the shared command registry at render time and run through `executeCommand`, so an unauthorized or unavailable command is simply absent.
  * Stored device-locally (key `workspace.quickAccess`); a server-backed per-user copy needs a backend registry key (R5-4b) and is NOT done here.
  */
 export const MAX_PINS = 6;
-/** Reserved pin that opens the Command Palette (not a registry command). */
-export const FIND_PIN = "ui.find";
-export const DEFAULT_PINS: readonly string[] = [FIND_PIN, "go.journal", "go.accounts"];
+export const DEFAULT_PINS: readonly string[] = ["go.journal", "go.accounts"];
 const ID = /^[a-z][a-z0-9.]{0,39}$/;
 
 /** Reads a stored value (untrusted): `{ v: 1, ids }`; anything else is "never chosen" (null = use the defaults). An explicit empty list is kept as empty. */

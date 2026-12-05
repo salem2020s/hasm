@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PINS, FIND_PIN, MAX_PINS, effectivePins, readPins, togglePin } from "./model";
+import { DEFAULT_PINS, MAX_PINS, effectivePins, readPins, togglePin } from "./model";
 
 describe("pinned commands model (R5-4a)", () => {
   it("absent or malformed storage means the defaults; an explicit empty list stays empty", () => {
@@ -11,7 +11,7 @@ describe("pinned commands model (R5-4a)", () => {
     expect(readPins({ v: 1, ids: Array.from({ length: 9 }, (_, i) => `go.x${i}`) })).toHaveLength(MAX_PINS);
   });
   it("toggle keeps chooser order and refuses a seventh pin", () => {
-    const cands = [FIND_PIN, "go.journal", "go.accounts", "view.info"];
+    const cands = ["go.items", "go.journal", "go.accounts", "view.info"];
     expect(togglePin(["view.info"], "go.journal", cands)).toEqual(["go.journal", "view.info"]);
     expect(togglePin(["go.journal"], "go.journal", cands)).toEqual([]);
     const full = ["a", "b", "c", "d", "e", "f"];
