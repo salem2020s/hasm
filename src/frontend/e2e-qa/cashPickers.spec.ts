@@ -11,7 +11,8 @@ import { LOCALES, OUT, WORKSPACE_VIEWPORTS, makeDeterministic, type Locale, type
  */
 const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
 const VIEWPORTS: readonly Viewport[] = [...WORKSPACE_VIEWPORTS, { name: "390x844", width: 390, height: 844 }];
-const COUNTER = Array.from({ length: 11 }, (_, i) => ({ id: `ac${i + 1}`, code: `${4101 + i}`, nameAr: `حساب ${i + 1}`, nameEn: `Account ${i + 1}`, type: "revenue", nature: "credit", statement: "profit_and_loss", isGroup: false, isActive: true, postable: true, hasChildren: false, currencyPolicy: "any", currencyCode: null, template: null, revision: 1, createdAtUtc: "2026-01-01T00:00:00Z", updatedAtUtc: "2026-01-01T00:00:00Z", parentId: null }));
+const LONG = { ar: "حساب الإيرادات المتنوعة الأخرى غير المصنفة في مجموعة أخرى وطويل الاسم جداً", en: "Miscellaneous other revenue not classified elsewhere with a very long account name" };
+const COUNTER = Array.from({ length: 11 }, (_, i) => ({ id: `ac${i + 1}`, code: `${4101 + i}`, nameAr: i === 10 ? LONG.ar : `حساب ${i + 1}`, nameEn: i === 10 ? LONG.en : `Account ${i + 1}`, type: "revenue", nature: "credit", statement: "profit_and_loss", isGroup: false, isActive: true, postable: true, hasChildren: false, currencyPolicy: "any", currencyCode: null, template: null, revision: 1, createdAtUtc: "2026-01-01T00:00:00Z", updatedAtUtc: "2026-01-01T00:00:00Z", parentId: null }));
 const acct = (id: string, code: string, ar: string, en: string) => ({ id, kind: "cashbox", code, nameAr: ar, nameEn: en, branchId: "b1", accountId: "g1", account: { id: "g1", code: "1101", nameAr: "الصندوق", nameEn: "Cash" }, currency: "JOD", bankName: null, bankBranchName: null, accountNumberMasked: null, hasAccountNumber: false, isActive: true, revision: 1, createdAtUtc: "2026-03-05T08:00:00Z", updatedAtUtc: "2026-03-05T08:00:00Z" });
 const ACCOUNTS = [acct("ca1", "BOX1", "الصندوق الرئيسي", "Main cashbox"), acct("ca2", "BOX2", "صندوق الفرع", "Branch cashbox"), acct("ca3", "BOX3", "صندوق المبيعات", "Sales cashbox")];
 
@@ -88,6 +89,12 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
         return rows.map((r) => { const b = r.getBoundingClientRect(); const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return hit === r || r.contains(hit); });
       });
       expect(visible, "the first three rows are not clipped by an ancestor").toEqual([true, true, true]);
+      // a long account name wraps inside the option instead of being cut with an ellipsis (390 px): the eleventh option's label fits its box
+      await lineList.getByRole("option").nth(10).scrollIntoViewIfNeeded();
+      const wrapped = await page.evaluate(() => { const el = document.querySelectorAll("[role=listbox] [role=option]")[10]!.querySelector(".combobox-label") as HTMLElement; return { clipped: el.scrollWidth > el.clientWidth + 1, h: el.getBoundingClientRect().height }; });
+      expect(wrapped.clipped, "the long label is not clipped").toBe(false);
+      await snap(page, "voucher-line-account-long-wrapped");                          // evidence: the long option is visible and wrapped onto several lines
+      await lineList.evaluate((el) => { el.scrollTop = 0; });
       await snap(page, "voucher-line-account-open");
       await page.keyboard.press("Escape");
       await noScroll(page);
