@@ -10,5 +10,6 @@ internal static class CommercialAccountingTestTables
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.IssueLineRecord.Table,
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.AccountingEventRecord.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.AccountingEventRecordLine.Table,
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.RevenueRecognitionRecord.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.RevenueRecognitionRecordLine.Table,
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemLot.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemSerial.Table,   // Phase 3.8C S1b (migration 0054)
     ];
 }
