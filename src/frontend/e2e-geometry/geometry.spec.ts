@@ -9,6 +9,7 @@ import { LOCALES, SCREENS, STATES, WORKSPACE_VIEWPORTS, enter, measure, setState
  *  - HARD assertions: what already holds (no page-level horizontal scroll, Save bar visible, journal lines visible with no tools, no region overlap, bounded settings page).
  *  - KNOWN GAPS (known-gaps.json): each open DF gap asserts its CURRENT MEASURED bad value, not an expected-failure marker, which would pass on any failure: a crash, a missing element, an unrelated regression or a fix all turn this red. The fixing
  *    slice replaces the entry (and, where a hard assertion below exempts it, the exemption) by the target assertion of its acceptance table in the same PR.
+ * DF-05 pins (self-measured on 2026-12-05, not in the audit evidence tables): fields in #content without data-field-size at 1920x1080 S0: chart of accounts 4, commercial documents list 3 (journal 0, numbering 0).
  * Browser numbers on Linux with a mocked API (G8): never native Windows/Tauri evidence. Screenshots go to qa-artifacts/geometry (CI artifact for reviewers; not baselines).
  */
 interface GapCase { screens: Screen[]; locale?: Locale; viewport: string; state: State; metric: string; expected: number | string | boolean | null; tolerance?: number }
