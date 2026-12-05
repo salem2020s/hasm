@@ -17,7 +17,7 @@
 // Program.cs:515
 if (args.Length == 3 && !result.Refused) await File.WriteAllTextAsync(args[2], text);
 ```
-The text contains `UserId|Login|Disposition|Tag|Detail|...|digest` per user and a list of identity administrators with logins (`IdentityAuditReport.cs:126,148`). Every other file the tool creates (retention plan JSON, key exports, recovery kit) goes through `AuditFilePermissions.CreateOwnerOnlyFile`, and the plan writer reports that "an existing file is never overwritten" (`Program.cs:1226`-area catch of `IOException`).
+The text contains `UserId|Login|Disposition|Tag|Detail|...|digest` per user and a list of identity administrators with logins (`IdentityAuditReport.cs:126,148`). Every other file the tool creates (retention plan JSON, key exports, recovery kit) goes through `AuditFilePermissions.CreateOwnerOnlyFile`, and the plan writer reports that "an existing file is never overwritten" (`Program.cs:1226`, catch of `IOException` in `RetentionCommandAsync`).
 
 ## Impact
 Low: no password or hash is written, but the file lists every login and which accounts are administrators, and it is created with the process umask/inherited ACL (on Windows typically readable by `Users`), which is exactly the reconnaissance data an attacker wants. A mistyped path also silently overwrites an existing file (for example another report that the owner decision OD-3 binds a later `identity-tag` to).

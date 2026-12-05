@@ -8,13 +8,13 @@
 - **Source commit:** 3dfb0f15bc244dc202b387bff3e3d8ab585c56a0
 
 ## Affected components
-- `src/backend/Hasm.Infrastructure/Access/AccessService.cs:836`, `:869`, `:889` (`WriteAuditAsync(conn, tx, null, ...)`, details "bootstrap" / "offline ... delegation" / "offline ... removal")
+- `src/backend/Hasm.Infrastructure/Access/AccessService.cs:838`, `:867`, `:891` (`WriteAuditAsync(conn, tx, null, ...)`, details "bootstrap" / "offline ... delegation" / "offline ... removal")
 - `src/backend/Hasm.Admin/Program.cs:416-480`
 - Contrast: `src/backend/Hasm.Infrastructure/Backup/BackupAudit.cs:10-23` (`Operator()` = `os:<account>`), used by every backup/retention command
 
 ## Evidence
 ```csharp
-// AccessService.cs:869
+// AccessService.cs:867
 if (inserted) await WriteAuditAsync(conn, tx, null, companyId, userId.Value, roleId, AccessEvent.RoleAssigned, $"scope: company; offline {label} delegation", ct);
 ```
 The detail string carries the role label only. The backup commands, which share the same admin tool and the same "no named administrator login yet" situation (D-099), record `operator=os:<account>`:
