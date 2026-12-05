@@ -1,5 +1,7 @@
 /** Command registry strings (R5-2a, D-399): the Go menu name and the localized explanation of every refusal or disabled reason. Command labels reuse existing keys. */
 export const commandsAr: Record<string, string> = {
+  "cmd.view.refresh": "تحديث هذه القائمة",
+  "cmd.alias.reload": "إعادة تحميل",
   "cmd.menu.file": "ملف",
   "cmd.file.import": "استيراد البيانات",
   "cmd.menu.go": "انتقال",
@@ -25,6 +27,8 @@ export const commandsAr: Record<string, string> = {
   "cmd.palette.close": "إغلاق",
 };
 export const commandsEn: Record<string, string> = {
+  "cmd.view.refresh": "Refresh this list",
+  "cmd.alias.reload": "Reload",
   "cmd.menu.file": "File",
   "cmd.file.import": "Import data",
   "cmd.menu.go": "Go",

@@ -1,5 +1,5 @@
 import { ApiError, type Warehouse, type WarehouseBranchRef, type WarehouseInput, type WarehousesResponse } from "@hasm/api-client";
-import { useI18n, contentLanguageOf } from "@hasm/ui";
+import { Combobox, contentLanguageOf, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -316,10 +316,8 @@ function WarehouseForm({ editor, branches, branchLabel, canEdit, onClose, onSave
             {isNew ? (
               <Field id="w-branchId" label={t("warehouses.branch_field")} error={errors.branchId} required hint={branches.length === 0 ? t("warehouses.no_branch") : t("warehouses.branch_hint")}>
                 {(aria) => (
-                  <select {...aria} name="branchId" value={branchId} onChange={(e) => setBranchId(e.target.value)} disabled={!canEdit}>
-                    <option value="">{t("form.select")}</option>
-                    {branches.map((b) => <option key={b.id} value={b.id}>{b.code} — {branchName(b, locale)}</option>)}
-                  </select>
+                  <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} required={aria["aria-required"]} value={branchId} disabled={!canEdit} placeholder={t("form.select")} onChange={setBranchId}
+                    options={branches.map((b): ComboboxOption => ({ value: b.id, code: b.code, label: branchName(b, locale), labelAr: b.nameAr, labelEn: b.nameEn }))} />
                 )}
               </Field>
             ) : (

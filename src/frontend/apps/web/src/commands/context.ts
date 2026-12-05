@@ -1,3 +1,4 @@
+import { screenCapabilities } from "./screenBinding";
 import type { CommandContext } from "./types";
 
 /** The subset of `useAuth()` (auth.tsx) a command context is built from: the existing session and permission state, nothing new. */
@@ -20,6 +21,6 @@ export function commandContextFromAuth(
     session: { signedIn: auth.phase === "ready" && auth.user !== null, locked: auth.locked, isIdentityAdministrator: auth.user?.isIdentityAdministrator === true, epoch: auth.shellEpoch },
     permissions: { can: (p) => auth.can(p), canAny: (p) => auth.canAny(p) },
     company: { id: auth.companyId, fiscalPeriodId: screen.fiscalPeriodId ?? null },
-    screen: { route: screen.route, capabilities: new Set(screen.capabilities ?? []), dirty: screen.dirty === true },
+    screen: { route: screen.route, capabilities: new Set([...(screen.capabilities ?? []), ...screenCapabilities()]), dirty: screen.dirty === true },
   };
 }

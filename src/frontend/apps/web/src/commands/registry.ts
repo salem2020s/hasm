@@ -16,7 +16,7 @@ export class CommandRegistryError extends Error {
 export const COMMAND_MENUS: readonly CommandMenu[] = ["file", "go", "view"];
 /** Message key of each menu's name. `view.menu` already exists; `cmd.menu.go` is neutral data PR 466's Go menu can adopt later. */
 export const MENU_LABEL_KEYS: Readonly<Record<CommandMenu, string>> = { file: "cmd.menu.file", go: "cmd.menu.go", view: "view.menu" };
-export const VIEW_ACTIONS: readonly ViewAction[] = ["calculator", "info", "learning", "status", "preferences"];
+export const VIEW_ACTIONS: readonly ViewAction[] = ["calculator", "info", "learning", "status", "preferences", "refresh"];
 
 /** Localized explanation shown for each refusal or disabled reason. None names the command or any record. */
 export const REASON_MESSAGE_KEYS = {

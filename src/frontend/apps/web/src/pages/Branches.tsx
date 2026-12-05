@@ -1,5 +1,5 @@
 import { ApiError, type Branch, type BranchesResponse, type BranchInput } from "@hasm/api-client";
-import { useI18n, contentLanguageOf } from "@hasm/ui";
+import { Combobox, contentLanguageOf, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -225,10 +225,8 @@ function DeactivateDialog({ branch, candidates, onCancel, onConfirm }: { branch:
         {needsSuccessor && (blocked ? <Banner kind="warning" testId="no-successor">{t("branches.no_successor")}</Banner> : (
           <Field id="b-successor" label={t("branches.successor")} required>
             {(aria) => (
-              <select {...aria} value={successor} onChange={(e) => setSuccessor(e.target.value)}>
-                <option value="">{t("form.select")}</option>
-                {candidates.map((c) => <option key={c.id} value={c.id}>{c.code} — {branchName(c, locale)}</option>)}
-              </select>
+              <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} required={aria["aria-required"]} value={successor} placeholder={t("form.select")} onChange={setSuccessor}
+                options={candidates.map((c): ComboboxOption => ({ value: c.id, code: c.code, label: branchName(c, locale), labelAr: c.nameAr, labelEn: c.nameEn }))} />
             )}
           </Field>
         ))}
