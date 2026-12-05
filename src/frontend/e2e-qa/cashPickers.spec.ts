@@ -93,6 +93,7 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await lineList.getByRole("option").nth(10).scrollIntoViewIfNeeded();
       const wrapped = await page.evaluate(() => { const el = document.querySelectorAll("[role=listbox] [role=option]")[10]!.querySelector(".combobox-label") as HTMLElement; return { clipped: el.scrollWidth > el.clientWidth + 1, h: el.getBoundingClientRect().height }; });
       expect(wrapped.clipped, "the long label is not clipped").toBe(false);
+      await snap(page, "voucher-line-account-long-wrapped");                          // evidence: the long option is visible and wrapped onto several lines
       await lineList.evaluate((el) => { el.scrollTop = 0; });
       await snap(page, "voucher-line-account-open");
       await page.keyboard.press("Escape");

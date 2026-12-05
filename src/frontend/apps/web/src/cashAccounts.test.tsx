@@ -140,6 +140,7 @@ describe("cash accounts screen: create", () => {
     expect(screen.queryByTestId("cash-tabs")).toBeNull();                                   // a cashbox is one group: no tabs
     await userEvent.type(form().getByLabelText(new RegExp(`^${A("cash.code_field")}`)), "north-cash");
     await userEvent.type(form().getByLabelText(A("cash.name_en")), "North cash");
+    expect(form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`))).toHaveAttribute("aria-required", "true");   // the required state stays exposed programmatically
     await pickOption(form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`)), /^NORTH/);
     await chooseGl(/1103/);
     await userEvent.click(screen.getByRole("button", { name: A("cash.save") }));
