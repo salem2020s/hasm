@@ -1,8 +1,8 @@
-/** Import mapping aids (R5-B7, D-411): requirement text, reading rule, opt-in sample values and duplicate or missing warnings. Merged by messages.ts; both locales carry identical keys. */
+/** Import mapping aids (R5-B7, D-425): requirement text, reading rule, opt-in sample values and duplicate or missing warnings. Merged by messages.ts; both locales carry identical keys. */
 export const importMapAr: Record<string, string> = {
   "imp.mapx.required": "إلزامي",
   "imp.mapx.optional": "اختياري",
-  "imp.mapx.reads_as": "يُقرأ كـ",
+  "imp.mapx.region": "جدول تعيين الأعمدة",
   "imp.mapx.sample": "عيّنة من الملف",
   "imp.mapx.sample_show": "إظهار قيم عيّنة من الملف",
   "imp.mapx.sample_hint": "تظهر أول القيم غير الفارغة من العمود المختار، مقتطعة، لمساعدتك على التأكد من التعيين. لا تُحفظ ولا تُغيّر التعيين.",
@@ -23,7 +23,7 @@ export const importMapAr: Record<string, string> = {
 export const importMapEn: Record<string, string> = {
   "imp.mapx.required": "Required",
   "imp.mapx.optional": "Optional",
-  "imp.mapx.reads_as": "Read as",
+  "imp.mapx.region": "Column mapping table",
   "imp.mapx.sample": "Sample from the file",
   "imp.mapx.sample_show": "Show sample values from the file",
   "imp.mapx.sample_hint": "Shows the first non-empty values of the chosen column, shortened, to help you check the mapping. They are not saved and do not change the mapping.",

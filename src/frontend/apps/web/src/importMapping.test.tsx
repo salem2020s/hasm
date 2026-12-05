@@ -70,6 +70,9 @@ describe("mapping aids (R5-B7)", () => {
     expect(screen.getByTestId("imp-map-opening")).toHaveTextContent(L("ar", "imp.mapx.optional"));
     expect(screen.getByTestId("imp-map-opening")).toHaveTextContent("عدد عشري، الفاصل \u2068.\u2069");
     expect(screen.getByTestId("imp-map-code")).toHaveTextContent(L("ar", "imp.mapx.required"));
+    const region = screen.getByRole("region", { name: L("ar", "imp.mapx.region") });     // the scrolling table is keyboard reachable and named
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(region).toContainElement(screen.getByTestId("imp-mapping"));
     expect(client.importRows).not.toHaveBeenCalled();                                  // no sample rows fetched until asked
     expect(screen.queryByTestId("imp-sample-code")).toBeNull();
   });
@@ -104,10 +107,17 @@ describe("mapping aids (R5-B7)", () => {
     await userEvent.selectOptions(screen.getByLabelText(`الاسم — ${L("ar", "imp.map_column")}`), "0");   // name now also reads column 0
     expect(screen.getByTestId("imp-map-dup-summary")).toBeInTheDocument();
     expect(screen.getByTestId("imp-dup-code")).toHaveTextContent("الاسم");
-    expect(screen.getByLabelText(`الرمز — ${L("ar", "imp.map_column")}`)).toHaveAttribute("aria-invalid", "true");
+    const codeSel = screen.getByLabelText(`الرمز — ${L("ar", "imp.map_column")}`);
+    expect(codeSel).toHaveAttribute("aria-invalid", "true");
+    expect(codeSel.getAttribute("aria-describedby")).toContain("imp-dup-code");        // the warning text is tied to the control
+    expect(codeSel.getAttribute("aria-describedby")).toContain("imp-req-code");        // and so is the requirement and reading rule
+    expect(document.getElementById("imp-req-code")).toHaveTextContent(L("ar", "imp.mapx.required"));
+    expect(codeSel.parentElement).toHaveClass("field-invalid");                         // shared invalid-field highlight, not colour alone (the text above says why)
+    expect(screen.getByTestId("imp-map-dup-summary")).toHaveClass("banner-warning");   // shared warning banner
     await userEvent.selectOptions(screen.getByLabelText(`الاسم — ${L("ar", "imp.map_column")}`), "");
     expect(screen.queryByTestId("imp-map-dup-summary")).toBeNull();
     expect(screen.getByTestId("imp-map-missing")).toHaveTextContent("الاسم");
+    expect(screen.getByTestId("imp-map-missing")).toHaveClass("banner-warning");
     await userEvent.click(screen.getByTestId("imp-map-save"));                                          // warnings never block or alter the save
     await waitFor(() => expect(client.setImportMapping).toHaveBeenCalledWith("b1", { fields: { code: { column: 0, default: null } }, options: suggested.options }, 3));
   });
