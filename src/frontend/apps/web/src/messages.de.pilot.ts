@@ -1,6 +1,6 @@
 // German pilot catalog (Revision 6). NOT merged into the runtime catalog; `de` stays `bundled: false` in the language registry until a professional
 // accounting/editorial review passes. Source of terms: docs/QA/design-enhancement/revision-6/terminology.psv (terminology workbook, used as read-only data).
-// - WORKBOOK entries: the English text of the key equals a workbook term exactly; the German is the workbook term (usage notes apply, e.g. dialog cancel = Abbrechen).
+// - WORKBOOK entries: the English text of the key equals a workbook term EXACTLY (ignoring case; a plural or longer phrase is not exact and goes to the review list); the German is the workbook term. A test reads the workbook as data and enforces this.
 // - NEEDS_LINGUISTIC_REVIEW entries: plain UI words that are not in the workbook. No human sign-off is claimed for any entry. Missing keys fall back to English.
 export const WORKBOOK: Record<string, string> = {
   "status.period": "Buchungsperiode",
@@ -38,11 +38,11 @@ export const WORKBOOK: Record<string, string> = {
   "nav.accounts": "Kontenplan",
   "accounts.title": "Kontenplan",
   "accounts.statement.balance_sheet": "Bilanz",
-  "cancel": "Abbrechen",
-  "nav.warehouses": "Lager",
 };
 
 export const NEEDS_LINGUISTIC_REVIEW: Record<string, string> = {
+  "cancel": "Abbrechen",         // not an exact term ("Cancel document" is): the workbook note says the dialog cancel uses Abbrechen
+  "nav.warehouses": "Lager",     // plural of the workbook term "Warehouse", not an exact match
   "loading": "Wird geladen…",
   "retry": "Erneut versuchen",
   "nav.menu": "Menü",
