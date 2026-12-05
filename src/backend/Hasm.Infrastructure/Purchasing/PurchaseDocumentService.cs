@@ -168,7 +168,7 @@ public sealed partial class PurchaseDocumentService(CompanyDatabaseResolver reso
 
     /// <summary>
     /// Creates (expected revision 0) or changes (the current revision) the purchase header of a draft. The supplier document number is trimmed; for a supplier invoice a number already used by a non-cancelled invoice of the same
-    /// supplier is refused (<c>duplicate_supplier_invoice_number</c>, Q-P6; PostgreSQL repeats it under a lock). The document's own revision is not touched.
+    /// supplier is refused (<c>duplicate_supplier_invoice_number</c>, Q-P6; PostgreSQL repeats it under a lock). The document's own revision advances by one and its last editor becomes the actor (F-371, D-441).
     /// </summary>
     public async Task<ConfigResult<PurchaseDetailsView>> SaveHeaderAsync(Guid actor, Guid companyId, Guid documentId, long? expectedRevision, PurchaseHeaderInput? input, CancellationToken ct = default)
     {

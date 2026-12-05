@@ -367,12 +367,19 @@ public class PurchaseFoundationConcurrencyTests : PurchaseTestBase
         Assert.Equal(1, edits.Count(r => r.IsOk));
         Assert.All(edits.Where(r => !r.IsOk), r => Assert.Equal(ConfigStatus.PreconditionFailed, r.Status));
         Assert.Equal(2L, await Sql<long>($"SELECT {PH.Revision} FROM {PH.Table} WHERE {PH.DocumentId} = '{doc.Id}'"));
-        // a save racing a cancellation: either order is consistent (the header is frozen when the document leaves the draft status, and the cancellation, which does not touch the header, always succeeds)
+        // a save racing a cancellation: either order is consistent (the header is frozen when the document leaves the draft status). A save that commits first advances the commercial revision (F-371, D-441), so the
+        // cancellation made at the older revision may be refused as revision_conflict; it is then repeated at the reloaded revision and must succeed (a cancelled document never keeps a changed header either way)
         var rev = (await PDocs.GetAsync(Company.Id, doc.Id))!.Revision;
         var save = Purchases.SaveHeaderAsync(Admin.Id, Company.Id, doc.Id, 2, new PurchaseHeaderInput("LATE", null, null));
         var cancel = PDocs.CancelAsync(Admin.Id, Company.Id, doc.Id, rev, "race");
         await Task.WhenAll(save, cancel);
-        Assert.True((await cancel).IsOk);
+        var cancelled = await cancel;
+        if (!cancelled.IsOk)
+        {
+            Assert.Equal((ConfigStatus.PreconditionFailed, "revision_conflict"), (cancelled.Status, cancelled.Code));
+            Assert.True((await save).IsOk);   // the only way the cancellation can lose its revision
+            Ok(await PDocs.CancelAsync(Admin.Id, Company.Id, doc.Id, (await PDocs.GetAsync(Company.Id, doc.Id))!.Revision, "race"));
+        }
         Assert.Equal((short)5, await Sql<short>($"SELECT {CD.Status} FROM {CD.Table} WHERE {CD.Id} = '{doc.Id}'"));
         var saved = await save;
         Assert.True(saved.IsOk || saved.Code is "document_not_draft" or "invariant_violation", saved.Code);
