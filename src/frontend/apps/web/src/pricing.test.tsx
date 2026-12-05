@@ -776,3 +776,31 @@ describe("pricing administration screen", () => {
   });
   });
 });
+
+describe("field size roles on the pricing forms (R4-1 adoption)", () => {
+  const wrap = (id: string) => document.getElementById(id)!.closest("[data-field-size]") as HTMLElement;
+  const expectRow = (ids: Record<string, string>) => {
+    const rows = new Set<HTMLElement>();
+    for (const [id, role] of Object.entries(ids)) { expect(wrap(id), id).toHaveAttribute("data-field-size", role); rows.add(wrap(id).parentElement!); }
+    expect(rows.size, "one sized row per form").toBe(1);
+    expect([...rows][0]).toHaveClass("field-row");
+  };
+  for (const locale of ["ar", "en"] as const) {
+    it(`policy, price list and customer group forms size their fields by role in one field row (${locale})`, async () => {
+      localStorage.setItem("hasm.locale", locale);
+      render();
+      await go("#/company/pricing");
+      await screen.findByTestId("pricing-policy-form");
+      expect(document.documentElement.dir).toBe(locale === "ar" ? "rtl" : "ltr");
+      expectRow({ "pp-price-decimals": "s", "pp-money-decimals": "s", "pp-margin": "s", "pp-action": "l", "pp-list": "l", "pp-discount": "l" });
+      const tabName = (k: string) => new RegExp(`^${catalog[locale][k]}`);
+      await userEvent.click(screen.getByRole("tab", { name: tabName("pricing.tab.lists") }));
+      await screen.findByTestId("pricing-list-create");
+      expectRow({ "pl-code": "s", "pl-name-ar": "l", "pl-name-en": "l", "pl-priority": "s", "pl-currency": "s", "pl-from": "s", "pl-to": "s" });
+      await userEvent.click(screen.getByRole("tab", { name: tabName("pricing.tab.groups") }));
+      await screen.findByTestId("pricing-group-create");
+      expectRow({ "cg-code": "s", "cg-name-ar": "l", "cg-name-en": "l" });
+    });
+  }
+});
+
