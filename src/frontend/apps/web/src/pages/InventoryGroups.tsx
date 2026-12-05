@@ -195,13 +195,13 @@ function GroupForm({ editor, groups, canEdit, onClose, onSaved }: { editor: Edit
       {conflict && <Banner kind="error" testId="form-conflict">{t("inv.error.revision_conflict")} <button type="button" onClick={() => void reloadLatest()}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
       <form onSubmit={submit} noValidate className="form-grid">
-        <div className="fields">
-          <Field id="g-code" label={t("inv.code")} error={errors.code} required={isNew} hint={isNew ? t("inv.code_hint") : undefined}>
+        <div className="field-row">
+          <Field id="g-code" size="S" label={t("inv.code")} error={errors.code} required={isNew} hint={isNew ? t("inv.code_hint") : undefined}>
             {(aria) => <input {...aria} name="code" value={form.code} onChange={set("code")} readOnly={!canEdit || !isNew} dir="ltr" autoComplete="off" />}
           </Field>
-          <Field id="g-nameAr" label={t("inv.name_ar")} error={errors.nameAr}>{(aria) => <input {...aria} name="nameAr" value={form.nameAr} onChange={set("nameAr")} readOnly={!canEdit} dir="rtl" autoComplete="off" />}</Field>
-          <Field id="g-nameEn" label={t("inv.name_en")} error={errors.nameEn}>{(aria) => <input {...aria} name="nameEn" value={form.nameEn} onChange={set("nameEn")} readOnly={!canEdit} dir="ltr" autoComplete="off" />}</Field>
-          <Field id="g-parent" label={t("inv.groups.parent")} error={errors.parentId}>
+          <Field id="g-nameAr" size="L" label={t("inv.name_ar")} error={errors.nameAr}>{(aria) => <input {...aria} name="nameAr" value={form.nameAr} onChange={set("nameAr")} readOnly={!canEdit} dir="rtl" autoComplete="off" />}</Field>
+          <Field id="g-nameEn" size="L" label={t("inv.name_en")} error={errors.nameEn}>{(aria) => <input {...aria} name="nameEn" value={form.nameEn} onChange={set("nameEn")} readOnly={!canEdit} dir="ltr" autoComplete="off" />}</Field>
+          <Field id="g-parent" size="L" label={t("inv.groups.parent")} error={errors.parentId}>
             {(aria) => (
               <select {...aria} name="parentId" value={form.parentId} onChange={set("parentId")} disabled={!canEdit}>
                 <option value="">{t("inv.groups.no_parent")}</option>
@@ -209,7 +209,9 @@ function GroupForm({ editor, groups, canEdit, onClose, onSaved }: { editor: Edit
               </select>
             )}
           </Field>
-          <Field id="g-valuation" label={t("inv.groups.valuation")} error={errors.valuation} hint={t("inv.groups.valuation_hint")}>
+        </div>
+        <div className="field-row">
+          <Field id="g-valuation" size="Fluid" label={t("inv.groups.valuation")} error={errors.valuation} hint={t("inv.groups.valuation_hint")}>
             {(aria) => (
               <select {...aria} name="valuation" value={form.valuation} onChange={set("valuation")} disabled={!canEdit}>
                 <option value="">{t("inv.groups.inherit")}</option>

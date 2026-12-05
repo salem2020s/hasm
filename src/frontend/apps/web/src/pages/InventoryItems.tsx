@@ -286,20 +286,21 @@ function ItemEditor({ editor, groups, units, caps, onClose, onSaved }: {
   const defaultUnitChoices = [unitById.get(form.baseUnitId), ...altUnits].filter((u): u is InventoryUnit => !!u);
 
   const general = (
-    <div className="fields">
-      <Field id="it-code" label={t("inv.code")} error={errors.code} hint={isNew ? t("inv.items.code_auto_hint") : t("inv.items.code_fixed_hint")}>
+    <>
+    <div className="field-row">
+      <Field id="it-code" size="S" label={t("inv.code")} error={errors.code} hint={isNew ? t("inv.items.code_auto_hint") : t("inv.items.code_fixed_hint")}>
         {(aria) => <input {...aria} name="code" value={form.code} onChange={inputOf("code")} readOnly={!canEdit || !isNew} dir="ltr" autoComplete="off" placeholder={isNew ? t("inv.items.code_auto") : undefined} />}
       </Field>
-      <Field id="it-nameAr" label={t("inv.name_ar")} error={errors.nameAr}>{(aria) => <input {...aria} name="nameAr" value={form.nameAr} onChange={inputOf("nameAr")} readOnly={!canEdit} dir="rtl" autoComplete="off" />}</Field>
-      <Field id="it-nameEn" label={t("inv.name_en")} error={errors.nameEn}>{(aria) => <input {...aria} name="nameEn" value={form.nameEn} onChange={inputOf("nameEn")} readOnly={!canEdit} dir="ltr" autoComplete="off" />}</Field>
-      <Field id="it-type" label={t("inv.items.type")} error={errors.itemType} hint={isNew ? t("inv.items.type_hint") : t("inv.items.type_fixed_hint")}>
+      <Field id="it-nameAr" size="L" label={t("inv.name_ar")} error={errors.nameAr}>{(aria) => <input {...aria} name="nameAr" value={form.nameAr} onChange={inputOf("nameAr")} readOnly={!canEdit} dir="rtl" autoComplete="off" />}</Field>
+      <Field id="it-nameEn" size="L" label={t("inv.name_en")} error={errors.nameEn}>{(aria) => <input {...aria} name="nameEn" value={form.nameEn} onChange={inputOf("nameEn")} readOnly={!canEdit} dir="ltr" autoComplete="off" />}</Field>
+      <Field id="it-type" size="M" label={t("inv.items.type")} error={errors.itemType} hint={isNew ? t("inv.items.type_hint") : t("inv.items.type_fixed_hint")}>
         {(aria) => (
           <select {...aria} name="itemType" value={String(form.itemType)} disabled={!canEdit || !isNew} onChange={(e) => set("itemType", Number(e.target.value) as ItemTypeCode)}>
             <option value="1">{t("inv.items.goods")}</option><option value="2">{t("inv.items.service")}</option>
           </select>
         )}
       </Field>
-      <Field id="it-group" label={t("inv.items.group")} error={errors.groupId} required>
+      <Field id="it-group" size="L" label={t("inv.items.group")} error={errors.groupId} required>
         {(aria) => (
           <select {...aria} name="groupId" value={form.groupId} disabled={!canEdit} onChange={inputOf("groupId")}>
             <option value="">{t("form.select")}</option>
@@ -307,9 +308,12 @@ function ItemEditor({ editor, groups, units, caps, onClose, onSaved }: {
           </select>
         )}
       </Field>
-      {goods && <Field id="it-valuation" label={t("inv.groups.valuation")} hint={t("inv.items.valuation_hint")}>{(aria) => <input {...aria} readOnly value={group ? methodText(group.effectiveValuation) : "—"} />}</Field>}
-      <Field id="it-notes" label={t("inv.items.notes")} error={errors.notes}>{(aria) => <textarea {...aria} name="notes" value={form.notes} onChange={inputOf("notes")} readOnly={!canEdit} rows={3} maxLength={1000} />}</Field>
+      {goods && <Field id="it-valuation" size="L" label={t("inv.groups.valuation")} hint={t("inv.items.valuation_hint")}>{(aria) => <input {...aria} readOnly value={group ? methodText(group.effectiveValuation) : "—"} />}</Field>}
     </div>
+    <div className="field-row">
+      <Field id="it-notes" size="Fluid" label={t("inv.items.notes")} error={errors.notes}>{(aria) => <textarea {...aria} name="notes" value={form.notes} onChange={inputOf("notes")} readOnly={!canEdit} rows={3} maxLength={1000} />}</Field>
+    </div>
+    </>
   );
 
   const unitsPanel = (
