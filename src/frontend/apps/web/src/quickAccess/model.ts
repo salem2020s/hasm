@@ -8,7 +8,7 @@ export const MAX_PINS = 6;
 /** Stored list bound: visible pins plus pins of existing commands hidden in the current company (kept so they return in another company). */
 export const MAX_STORED = 64;
 export const DEFAULT_PINS: readonly string[] = ["go.journal", "go.accounts"];
-const ID = /^[a-z][a-z0-9.]{0,39}$/;
+const ID = /^[a-z][a-z0-9.-]{0,39}$/;
 
 /** Reads a stored value (untrusted): `{ v: 1, ids }`; anything else is "never chosen" (null = use the defaults). An explicit empty list is kept as empty. */
 export function readPins(raw: unknown): string[] | null {

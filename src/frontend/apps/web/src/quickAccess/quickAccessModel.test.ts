@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { NAVIGATION_COMMANDS } from "../commands/navigationCommands";
 import { DEFAULT_PINS, MAX_PINS, MAX_STORED, effectivePins, readPins, togglePin } from "./model";
 
 describe("pinned commands model (R5-4a)", () => {
@@ -20,5 +21,9 @@ describe("pinned commands model (R5-4a)", () => {
     expect(togglePin(["go.journal"], "go.journal", cands)).toEqual([]);
     const full = ["a", "b", "c", "d", "e", "f"];
     expect(togglePin(full, "g", [...full, "g"])).toEqual(full);
+  });
+  it("every navigation command id survives reading, including hyphenated ids (F-160)", () => {
+    expect(NAVIGATION_COMMANDS.some((c) => c.id.includes("-"))).toBe(true);
+    for (const c of NAVIGATION_COMMANDS) expect(readPins({ v: 1, ids: [c.id] })).toEqual([c.id]);
   });
 });
