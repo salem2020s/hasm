@@ -1,0 +1,38 @@
+{
+  "reference": "b182de0c36535a21873b2f3488dcc7dba30aa54c",
+  "method": "TS module evaluation, minified UTF-8 JSON, gzip level 9 and Brotli default quality 11. No package envelope, installer, fonts, media, or backend resources.",
+  "records": [
+    {
+      "scope": "Production materialized Web catalog",
+      "locale": "ar",
+      "keys": 4460,
+      "installedResourceBytes": 343617,
+      "gzip9Bytes": 75416,
+      "brotli11Bytes": 59714
+    },
+    {
+      "scope": "Production materialized Web catalog",
+      "locale": "en",
+      "keys": 4460,
+      "installedResourceBytes": 273418,
+      "gzip9Bytes": 67270,
+      "brotli11Bytes": 55116
+    },
+    {
+      "scope": "Production materialized Web catalog combined",
+      "locale": "ar+en",
+      "keys": 8920,
+      "installedResourceBytes": 617048,
+      "gzip9Bytes": 142552,
+      "brotli11Bytes": 108903
+    },
+    {
+      "scope": "Representative lab sample only",
+      "locale": "de",
+      "keys": 139,
+      "installedResourceBytes": 4962,
+      "gzip9Bytes": 2274,
+      "brotli11Bytes": 2038
+    }
+  ]
+}
