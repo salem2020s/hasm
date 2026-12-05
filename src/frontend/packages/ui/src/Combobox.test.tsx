@@ -333,3 +333,16 @@ describe("Combobox list placement (PR 498 review H1)", () => {
     } finally { spy.mockRestore(); }
   });
 });
+
+describe("Combobox long options wrap (no ellipsis) in a normal list", () => {
+  it("a normal list is not windowed, so options may wrap; a windowed list is marked and keeps one line", async () => {
+    render(<Host />);
+    await userEvent.click(input());
+    expect(screen.getByRole("listbox").className).not.toContain("is-windowed");
+    document.body.innerHTML = "";
+    const many: ComboboxOption[] = Array.from({ length: WINDOW_THRESHOLD + 5 }, (_, i) => ({ value: `v${i}`, label: `Item ${i}`, code: `C${i}` }));
+    render(<Host options={many} />);
+    await userEvent.click(input());
+    expect(screen.getByRole("listbox").className).toContain("is-windowed");
+  });
+});

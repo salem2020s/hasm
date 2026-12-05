@@ -1,5 +1,5 @@
 import type { Account, AccountCostCenterRulesResponse, Branch, CostCenter, CostCenterBranchRule, CostCenterBranchRulesResponse } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -49,10 +49,8 @@ function RequiredAccounts({ data, accounts, reload }: { data: AccountCostCenterR
         <div className="field" data-testid="ccp-add-account">
           <Field id="ccp-account" label={t("ccp.require_for")}>
             {(a) => (
-              <select {...a} value={pick} onChange={(e) => setPick(e.target.value)} disabled={runner.busy}>
-                <option value="">{t("ccp.choose_account")}</option>
-                {candidates.map((c) => <option key={c.id} value={c.id}>{c.code} — {localName(c, locale)}</option>)}
-              </select>
+              <Combobox id={a.id} describedBy={a["aria-describedby"]} value={pick} disabled={runner.busy} placeholder={t("ccp.choose_account")} onChange={setPick}
+                options={candidates.map((c): ComboboxOption => ({ value: c.id, code: c.code, label: localName(c, locale), labelAr: c.nameAr, labelEn: c.nameEn }))} />
             )}
           </Field>
           <button type="button" className="primary" disabled={!pick || runner.busy} onClick={() => void add()}>{t("ccp.require")}</button>
@@ -96,10 +94,8 @@ function BranchEligibility({ data, centers, branches, reload }: { data: CostCent
       <p data-testid="ccp-restricted-count">{t("ccp.restricted_count", { n: String(data.costCenters.length) })}</p>
       <Field id="ccp-center" label={t("ccp.cost_center")}>
         {(a) => (
-          <select {...a} value={centerId} onChange={(e) => void choose(e.target.value)} disabled={runner.busy}>
-            <option value="">{t("ccp.choose_cost_center")}</option>
-            {leaves.map((c) => <option key={c.id} value={c.id}>{c.code} — {localName(c, locale)}</option>)}
-          </select>
+          <Combobox id={a.id} describedBy={a["aria-describedby"]} value={centerId} disabled={runner.busy} placeholder={t("ccp.choose_cost_center")} onChange={(v) => void choose(v)}
+            options={leaves.map((c): ComboboxOption => ({ value: c.id, code: c.code, label: localName(c, locale), labelAr: c.nameAr, labelEn: c.nameEn }))} />
         )}
       </Field>
       {rule && (
