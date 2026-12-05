@@ -198,6 +198,9 @@ describe("field size roles on the tax forms (R4-1 adoption)", () => {
       await screen.findByTestId("tax-tab-taxes");
       expect(document.documentElement.dir).toBe(locale === "ar" ? "rtl" : "ltr");
       expectRoles({ "tax-code": "s", "tax-name-ar": "l", "tax-name-en": "l" });
+      await userEvent.click(within(await screen.findByTestId("tax-row-VAT")).getByRole("button", { name: catalog[locale]["tax.rates"] }));
+      await screen.findByTestId("tax-add-rate");
+      expectRoles({ "tax-rate-from": "s", "tax-rate-treatment": "m", "tax-rate-percent": "xs" });
       const tabName = (k: string) => new RegExp(`^${catalog[locale][k]}`);
       await userEvent.click(screen.getByRole("tab", { name: tabName("tax.tab.classes") }));
       await screen.findByTestId("tax-class-create");

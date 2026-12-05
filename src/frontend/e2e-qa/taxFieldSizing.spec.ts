@@ -75,6 +75,11 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       expect(g["tax-code"]!.w, "code within the S role").toBeLessThanOrEqual(13.01);
       expect(g["tax-name-en"]!.w, "name wider than code").toBeGreaterThan(g["tax-code"]!.w);
       await snap(page, "tax-create", "#tax-name-en");
+      await page.getByTestId("tax-row-VAT").getByRole("button", { name: t("tax.rates") }).click();
+      await page.getByTestId("tax-add-rate").waitFor();
+      const r = await check(page, ["tax-rate-from", "tax-rate-treatment", "tax-rate-percent"]);
+      expect(r["tax-rate-percent"]!.w, "percent within the XS role").toBeLessThanOrEqual(8.01);
+      await snap(page, "add-rate", "#tax-rate-percent");
       await openTab(page, "tax.tab.classes");
       await page.getByTestId("tax-class-create").waitFor();
       await check(page, ["tax-class-kind", "tax-class-code", "tax-class-name-ar", "tax-class-name-en"]);
