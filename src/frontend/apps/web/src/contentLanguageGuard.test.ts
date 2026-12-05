@@ -4,9 +4,7 @@ import { describe, expect, it } from "vitest";
 import { contentLanguageOf, formatLocaleOf } from "@hasm/ui";
 
 /** D-424: screens must not compare the interface `locale` with "ar"/"en" to choose a data name or an export language (a third interface language such as German would get the wrong one); use `contentLanguageOf(locale)`. */
-const ALLOWED = new Set([
-  "pages/CashAccounts.tsx", // pending conversion: PR 501 edits this file (follow-up)
-]);
+const ALLOWED = new Set<string>([]);
 const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
 
 describe("content language (D-424)", () => {
