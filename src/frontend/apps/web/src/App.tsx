@@ -62,8 +62,10 @@ import { GoMenu } from "./GoMenu";
 import { FileMenu } from "./FileMenu";
 import { CommandPalette } from "./CommandPalette";
 import { SCREEN_COMMANDS, screenViewPorts } from "./commands";
+import { PinnedCommandsDialog } from "./PinnedCommandsDialog";
+import { usePins } from "./quickAccess/usePins";
 import { catalog } from "./messages";
-import { FILE_COMMANDS, PILOT_COMMANDS, commandContextFromAuth, createCommandRegistry, type CommandResult } from "./commands";
+import { FILE_COMMANDS, PILOT_COMMANDS, commandContextFromAuth, createCommandRegistry, listCommands, type CommandResult } from "./commands";
 import { LearningSettingsProvider } from "./learning/settings";
 import { UserPreferencesDialog } from "./learning/UserPreferencesDialog";
 import { TourProvider } from "./tours/TourContext";
@@ -172,6 +174,9 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
   // A File command that was refused (stale, no longer permitted, locked) opens nothing and says why; cleared on the next navigation. Command context is read at call time through a ref.
   const [commandRefused, setCommandRefused] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [pinsOpen, setPinsOpen] = useState(false);
+  const pinned = usePins();
+  const pinsOpener = useRef<HTMLElement | null>(null);   // what opened the palette, so focus returns there after the pinned-commands dialog
   useEffect(() => { setCommandRefused(null); }, [route]);
   const latest = useRef({ auth, route });
   latest.current = { auth, route };
@@ -311,8 +316,11 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
       <main id="content" className="content" tabIndex={-1}><TourOffer />{goRefused && <Banner kind="error" testId="go-unavailable">{t("go.unavailable")}</Banner>}{commandRefused && <Banner kind="error" testId="command-refused">{t(commandRefused)}</Banner>}{content}</main>
     </AppShell>
     <UserPreferencesDialog />
-    <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} registry={APP_COMMANDS} readContext={() => commandContextFromAuth(readAuth(), { route: latest.current.route })} ports={filePorts}
+    <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} pins={pinned.pins} onCustomize={(from) => { pinsOpener.current = from; setPinsOpen(true); }} registry={APP_COMMANDS} readContext={() => commandContextFromAuth(readAuth(), { route: latest.current.route })} ports={filePorts}
       onResult={(r: CommandResult) => setCommandRefused(r.kind === "executed" ? null : "messageKey" in r ? r.messageKey : null)} />
+    {pinsOpen && <PinnedCommandsDialog candidates={listCommands(APP_COMMANDS, commandContextFromAuth(readAuth(), { route })).filter((c) => c.available).map((c) => ({ id: c.id, label: t(c.labelKey) }))} initial={pinned.pins} known={new Set(APP_COMMANDS.commands.map((c) => c.id))}
+      onSave={(ids) => { pinned.save(ids); setPinsOpen(false); }} onReset={() => { pinned.reset(); setPinsOpen(false); }} onCancel={() => setPinsOpen(false)}
+      returnFocus={() => (pinsOpener.current?.isConnected ? pinsOpener.current : document.querySelector<HTMLElement>("[data-testid='view-menu-button']"))} />}
     </TourProvider>
     </LearningSettingsProvider>
   );
