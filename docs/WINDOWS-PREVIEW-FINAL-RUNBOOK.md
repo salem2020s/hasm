@@ -50,13 +50,13 @@ Job logs: `gh api $R/actions/jobs/<job id>/logs` (a redirect to blob storage; it
 | Run number / version | `gh api $R/actions/runs/$PKG --jq .run_number`; version is `0.0.0-internal.<run_number>` | 14 -> 0.0.0-internal.14 |
 | Build date (UTC) | `gh api $R/actions/runs/$PKG --jq .run_started_at` (date part; time of completion in `.updated_at`) | 2026-12-05 |
 | Installer SHA-256 | `desktop-package` job log, line `installer <name> sha256 <hash> (Authenticode: NotSigned)` printed by `collect-package.ps1` (line 32) | 0b8992c7...d8ba |
-| Backend zip SHA-256 | NOT printed by the build jobs (only artifact digests are). Read it from the hosted rehearsal or smoke preflight: line `[PASS] backend zip sha256 <hash>` (step 5), or from `backend-manifest.json` content via the same logs | 8773aaee...b907e |
+| Backend zip SHA-256 | NOT printed by the build jobs (only artifact digests are). Read it from the upgrade rehearsal preflight log: line `[PASS] backend zip sha256 <hash>` (step 5; the smoke log shows only counts) | 8773aaee...b907e |
 | Artifact name | `HASM-WindowsTestPackage-UNSIGNED-INTERNAL_<FROZEN>` (`windows-test-package.yml` line 158) | |
 | Artifact size and digest | `assemble` job log: `Final size is <bytes> bytes`, `SHA256 digest of uploaded artifact zip is <hash>`; `gh api $R/actions/runs/$PKG/artifacts --jq '.artifacts[]|"\(.name) \(.size_in_bytes) \(.digest) \(.expires_at)"'` | 112,721,294 bytes |
 | File count | `assemble` log: `package SHA256SUMS.txt has 13 entries for commit <sha>` | 13 |
 | Expiry | `expires_at` of the artifacts query (7 days after upload) | |
 
-The per-file `SHA256SUMS.txt` lines are not printed by the assemble job. The two hashes the owner needs (installer and backend zip) come from the logs above; the owner verifies the extracted files with `SHA256SUMS.txt` (section 3 of the preview document). Cross-check the installer hash: it must be identical in the `desktop-package` log and in the rehearsal/smoke preflight lines.
+The per-file `SHA256SUMS.txt` lines are not printed by the assemble job. The two hashes the owner needs (installer and backend zip) come from the logs above; the owner verifies the extracted files with `SHA256SUMS.txt` (section 3 of the preview document). Cross-check the installer hash: it must be identical in the `desktop-package` log and in the rehearsal preflight line.
 
 **Retention: 7 days.** The artifacts expire at `expires_at` (for a run today, about 7 days later). The owner has no access from this environment: tell the owner the exact expiry and ask them to download from the run page (`<RUN-URL>`, Artifacts section) within the window. If the owner cannot, the lead re-dispatches (step 2) and the hashes change: the document must be refilled from the new run. Never reuse hashes of a different run.
 
