@@ -21,7 +21,7 @@ export function PinnedCommandsDialog({ candidates, initial, known, onSave, onRes
   const title = useId();
   const ids = candidates.map((c) => c.id);
   const [sel, setSel] = useState<string[]>(() => initial.filter((x) => ids.includes(x)));
-  // Pins this user may not use in the current company but that EXIST are kept when saving (they may be allowed in another company); pins of commands that no longer exist are dropped, so they never take an invisible slot.
+  // Pins this user may not use in the current company but that EXIST are kept in storage when saving (they may be allowed in another company) but are neither shown nor counted; pins of commands that no longer exist are dropped, so they never take an invisible slot.
   const hidden = initial.filter((x) => !ids.includes(x) && known.has(x));
   const root = useRef<HTMLDivElement>(null);
   const back = useRef(returnFocus);
@@ -41,7 +41,7 @@ export function PinnedCommandsDialog({ candidates, initial, known, onSave, onRes
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
-  const full = sel.length + hidden.length >= MAX_PINS;
+  const full = sel.length >= MAX_PINS;                       // the cap counts only the pins this user can see and tick here; hidden ones never take a slot
   return (
     <div className="dialog-backdrop" data-testid="qa-backdrop">
       <div ref={root} role="dialog" aria-modal="true" aria-labelledby={title} className="dialog" data-testid="qa-dialog" onKeyDown={onKey}>
@@ -54,7 +54,7 @@ export function PinnedCommandsDialog({ candidates, initial, known, onSave, onRes
               disabled={!sel.includes(c.id) && full} onChange={() => setSel(togglePin(sel, c.id, ids))} /> {c.label}</label></div>
           ))}
         </fieldset>
-        <p role="status" data-testid="qa-count">{t("qa.count", { n: String(sel.length + hidden.length), max: String(MAX_PINS) })}</p>
+        <p role="status" data-testid="qa-count">{t("qa.count", { n: String(sel.length), max: String(MAX_PINS) })}</p>
         <div className="actions">
           <button type="button" onClick={onCancel}>{t("cancel")}</button>
           <button type="button" data-testid="qa-reset" onClick={onReset}>{t("qa.reset")}</button>

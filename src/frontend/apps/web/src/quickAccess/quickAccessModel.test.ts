@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PINS, MAX_PINS, effectivePins, readPins, togglePin } from "./model";
+import { DEFAULT_PINS, MAX_PINS, MAX_STORED, effectivePins, readPins, togglePin } from "./model";
 
 describe("pinned commands model (R5-4a)", () => {
   it("absent or malformed storage means the defaults; an explicit empty list stays empty", () => {
@@ -8,7 +8,11 @@ describe("pinned commands model (R5-4a)", () => {
   });
   it("reading drops non-strings, bad ids, duplicates and anything beyond the cap", () => {
     expect(readPins({ v: 1, ids: ["go.journal", 4, "BAD ID", "go.journal", "<b>", "view.info"] })).toEqual(["go.journal", "view.info"]);
-    expect(readPins({ v: 1, ids: Array.from({ length: 9 }, (_, i) => `go.x${i}`) })).toHaveLength(MAX_PINS);
+    expect(readPins({ v: 1, ids: Array.from({ length: 9 }, (_, i) => `go.x${i}`) })).toHaveLength(9);
+  });
+  it("the stored list is bounded separately from the visible cap", () => {
+    expect(readPins({ v: 1, ids: Array.from({ length: 100 }, (_, i) => `go.x${i}`) })).toHaveLength(MAX_STORED);
+    expect(MAX_STORED).toBeGreaterThan(MAX_PINS);
   });
   it("toggle keeps chooser order and refuses a seventh pin", () => {
     const cands = ["go.items", "go.journal", "go.accounts", "view.info"];

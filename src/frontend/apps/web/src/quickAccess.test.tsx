@@ -42,7 +42,7 @@ describe("pinned commands (R5-4a)", () => {
     expect(dlg).toHaveAttribute("aria-modal", "true");
     await userEvent.click(within(dlg).getByTestId("qa-opt-go-accounts"));              // unpin accounts
     await userEvent.click(within(dlg).getByTestId("qa-opt-go-items"));                 // pin items
-    expect(within(dlg).getByTestId("qa-count")).toHaveTextContent("2 of 6");
+    expect(within(dlg).getByTestId("qa-count")).toHaveTextContent("1 of 6");
     await userEvent.click(within(dlg).getByTestId("qa-save"));
     await waitFor(() => expect(screen.queryByTestId("qa-dialog")).toBeNull());
     await openPalette();
@@ -132,17 +132,30 @@ describe("pinned commands dialog (R5-4a review)", () => {
     expect(saved).toEqual([["cancel"]]);
   });
 
-  it("keeps a pin that is hidden in this company when saving, and counts it against the cap", async () => {
+  it("keeps a pin that is hidden in this company when saving, without showing or counting it", async () => {
     const saved = mount({ initial: ["go.hidden-elsewhere", "go.accounts"] });
-    expect(screen.getByTestId("qa-count")).toHaveTextContent(/2.*6/);
+    expect(screen.getByTestId("qa-count")).toHaveTextContent(/1.*6/);                 // only the visible pin is counted
     await userEvent.click(screen.getByTestId("qa-opt-go-items"));
     await userEvent.click(screen.getByTestId("qa-save"));
     expect(saved).toEqual([["go.accounts", "go.items", "go.hidden-elsewhere"]]);
   });
 
+  it("six hidden pins do not strand the user: every visible command can still be ticked up to six, and the hidden ones survive the save", async () => {
+    const hid = ["go.h1", "go.h2", "go.h3", "go.h4", "go.h5", "go.h6"];
+    const many = Array.from({ length: 7 }, (_, i) => ({ id: `go.v${i}`, label: `Screen ${i}` }));
+    const saved = mount({ candidates: many, initial: hid, known: new Set([...hid, ...many.map((m) => m.id)]) });
+    expect(screen.getByTestId("qa-count")).toHaveTextContent(/0.*6/);
+    expect(screen.getByTestId("qa-opt-go-v0")).not.toBeDisabled();                    // nothing visible is ticked, nothing is disabled
+    for (let i = 0; i < 6; i++) await userEvent.click(screen.getByTestId(`qa-opt-go-v${i}`));
+    expect(screen.getByTestId("qa-count")).toHaveTextContent(/6.*6/);
+    expect(screen.getByTestId("qa-opt-go-v6")).toBeDisabled();                         // the visible cap still holds
+    await userEvent.click(screen.getByTestId("qa-save"));
+    expect(saved[0]).toEqual(["go.v0", "go.v1", "go.v2", "go.v3", "go.v4", "go.v5", ...hid]);
+  });
+
   it("drops a stale pin (a command that no longer exists) on save, and it never takes a cap slot", async () => {
     const saved = mount({ initial: ["go.removed-screen", "go.hidden-elsewhere", "go.accounts"] });
-    expect(screen.getByTestId("qa-count")).toHaveTextContent(/2.*6/);                // the stale one is not counted
+    expect(screen.getByTestId("qa-count")).toHaveTextContent(/1.*6/);                // neither the stale nor the hidden one is counted
     await userEvent.click(screen.getByTestId("qa-save"));
     expect(saved).toEqual([["go.accounts", "go.hidden-elsewhere"]]);
   });
