@@ -27,6 +27,11 @@ Approved requirements, not options (sources: `docs/UI-UX-DESIGN-SPECIFICATION-v1
 - Tabs only through the shared `Tabs` and only for several meaningful groups; identity and Save/Cancel stay visible.
 - Built once for Web and Tauri; tests in AR and EN; screenshots in both locales at the approved sizes opened and inspected; the whole Playwright smoke suite and `tools/verify/check-qa.js` pass.
 
+## Design fidelity (read BEFORE any UI work; `docs/DESIGN-FIDELITY-DOD.md`)
+- Open and inspect the applicable approved references yourself (design documents, reference screenshots, prototypes, checklists, acceptance criteria for Revisions 3, 4, 5): they are binding requirements, not suggestions. Production architecture is never a reason to omit an approved requirement; adapt the architecture, and record any deferral in a tracker row that names the implementing slice.
+- Deliver the evidence of the DoD: traceability checklist, reference vs production side-by-side screenshots (AR and EN, 1920x1080, 1366x768, 960x600, relevant tool states), measured gate values; keep source, browser, real-backend and native evidence separate. Calculator default is the compact side dock; operational screens use the available workspace (D-446, D-447).
+- Codex is not an approval authority; never wait for it.
+
 ## Verify, push, monitor
 - Run the tests that cover your change plus the checks `CLAUDE.md` names for the change type; report only what you actually executed.
 - Before EVERY push run `scripts/session/session-lock.sh verify-owner --session <lead-session-id-from-the-brief> --for finish`. Push only if it prints `RESULT OWNER ok`; otherwise stop and report. Review `git status` and staged files first; never commit secrets, databases or temp files.

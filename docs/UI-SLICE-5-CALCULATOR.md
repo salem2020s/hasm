@@ -34,7 +34,7 @@ Scope: `docs/UI-DESIGN-IMPLEMENTATION-ROADMAP.md` row 5 and the "Professional Ca
 | Insert result: inserts the exact value through the field's onChange; package set `value` and dispatched `input`/`change` for any `input.num` | Field opt-in and no silent rounding are owner requirements. Only a final, non-negative (unless signed) result is inserted. |
 | History is a list with a per-row Copy and Clear (package: a text block) | Spec: history with copy. |
 | Mode toggle sits in the display column when docked (package: in the dark bar) | The bottom region header (title, collapse, close) is owned by the shared WorkspaceFrame; a second bar would waste height. The floating window has the package's dark bar with Dock and close. |
-| No separate "Side dock/Bottom dock" switch | HASM keeps the bottom region and the secondary region as separate, already approved regions (slice 2). |
+| No separate "Side dock/Bottom dock" switch | **SUPERSEDED by D-446 (owner decision 2026-12-05): a side-dock default with switchable placements is required.** Historical text: HASM keeps the bottom region and the secondary region as separate, already approved regions (slice 2). |
 | Keys use `--text-key` and the HASM tokens | Existing token pin (`DisplayPreferences.test.tsx`); package px values map to the tokens. |
 | Position is a device-local preference | A server registry key needs a backend change (out of scope); like `workspace.bottom` it is cleared at sign-out. |
 
