@@ -529,3 +529,41 @@ describe("view preferences: filters and columns (W1-S4, D-295)", () => {
     expect(screen.getByTestId("report-filters-summary")).toHaveTextContent(catalog.ar["inv.items.service"]!);
   });
 });
+
+describe("field size roles on the inventory master forms (R4-1 adoption)", () => {
+  const wrap = (id: string) => document.getElementById(id)!.closest("[data-field-size]") as HTMLElement;
+  const roles = (ids: Record<string, string>) => { for (const [id, role] of Object.entries(ids)) expect(wrap(id), id).toHaveAttribute("data-field-size", role); };
+
+  for (const [locale, dir, newItem, newGroup] of [["ar", "rtl", "مادة جديدة", "مجموعة جديدة"], ["en", "ltr", "New item", "New group"]] as const) {
+    it(`item form (${locale}, ${dir}): code S, names L, type M, group L, valuation L in sized rows; notes Fluid on its own row`, async () => {
+      localStorage.setItem("hasm.locale", locale);
+      setup();
+      await go("#/inventory/items");
+      await userEvent.click(await screen.findByRole("button", { name: newItem }));
+      await screen.findByTestId("item-editor");
+      expect(document.documentElement.dir).toBe(dir);
+      roles({ "it-code": "s", "it-nameAr": "l", "it-nameEn": "l", "it-type": "m", "it-group": "l", "it-valuation": "l", "it-notes": "fluid" });
+      const row = wrap("it-code").parentElement!;
+      expect(row).toHaveClass("field-row");
+      for (const id of ["it-nameAr", "it-nameEn", "it-type", "it-group", "it-valuation"]) expect(wrap(id).parentElement, id).toBe(row);
+      expect(wrap("it-notes").parentElement).toHaveClass("field-row");
+      expect(wrap("it-notes").parentElement).not.toBe(row);
+      expect(document.getElementById("it-nameAr")).toHaveAttribute("dir", "rtl");   // value direction of the Arabic name is unchanged
+      expect(document.getElementById("it-nameEn")).toHaveAttribute("dir", "ltr");
+    });
+
+    it(`group form (${locale}, ${dir}): code S, names L, parent L in one sized row; valuation Fluid on its own row (long option text)`, async () => {
+      localStorage.setItem("hasm.locale", locale);
+      setup();
+      await go("#/inventory/groups");
+      await userEvent.click(await screen.findByRole("button", { name: newGroup }));
+      await screen.findByLabelText(locale === "ar" ? "الاسم بالعربية" : "Arabic name");
+      roles({ "g-code": "s", "g-nameAr": "l", "g-nameEn": "l", "g-parent": "l", "g-valuation": "fluid" });
+      const row = wrap("g-code").parentElement!;
+      expect(row).toHaveClass("field-row");
+      for (const id of ["g-nameAr", "g-nameEn", "g-parent"]) expect(wrap(id).parentElement, id).toBe(row);
+      expect(wrap("g-valuation").parentElement).toHaveClass("field-row");
+      expect(wrap("g-valuation").parentElement).not.toBe(row);
+    });
+  }
+});

@@ -1,3 +1,4 @@
+import { NAVIGATION_COMMANDS } from "./navigationCommands";
 import type { CommandDefinition } from "./types";
 
 /**
@@ -18,4 +19,6 @@ export const PILOT_COMMANDS: readonly CommandDefinition[] = [
   { id: "view.learning", menu: "view", order: 30, labelKey: "learning.title", access: {}, requiresCapability: "view.learning", effect: { type: "view", action: "learning" } },
   { id: "view.status", menu: "view", order: 40, labelKey: "workspace.status", access: {}, requiresCapability: "view.status", effect: { type: "view", action: "status" } },
   { id: "view.preferences", menu: "view", order: 50, labelKey: "pref.user.open", access: {}, requiresCapability: "view.preferences", effect: { type: "view", action: "preferences" } },
+
+  ...NAVIGATION_COMMANDS,   // R5-3c: palette search entries for the other sidebar screens (navigation only)
 ];
