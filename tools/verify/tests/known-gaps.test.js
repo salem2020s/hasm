@@ -108,8 +108,9 @@ const PINNED = {
   "src/frontend/e2e-geometry/global-setup.ts": "71d0f7ab5413aa2f3ad4b4d7b48ffb15f80ff8d50888bc7191b4a0704858708d",
   "src/frontend/e2e-geometry/check-run.cjs": "db4e31f43445acdadfb8c4d121e237137263d62fa1e81dedad166adc40fe105f",
   "src/frontend/e2e-geometry/known-gaps.json": "1af2d9a777597e9ffde42becdf09040990b38492fef2b9ea6d04c91fd09ac915",
-  "src/frontend/playwright.geometry.config.ts": "3c47394a011a679049c8218927c50ace6bf68a09448fb947c1c79040b68cc969",
-  ".github/workflows/ui-geometry.yml": "c7543bd53f24bb191de6559b5f7bc537e6322bbd92b5e0b849a1711624ac06c2"
+  "src/frontend/e2e-geometry/tsconfig.json": "a67e3eba4ab298af16ba34a911de96401d927cb4afaeeadb0009d4f1484536e7",
+  "src/frontend/playwright.geometry.config.ts": "650a47198899293143280946fb0282853c3b5cbf6b476e18f9b83887813a8ee1",
+  ".github/workflows/ui-geometry.yml": "986c21dc8993fedcd44b101f876fc634d2063a9ca0a0065f31bb937bf32bbded"
 };
 const sha = f => require("node:crypto").createHash("sha256").update(read(f).replace(/\r\n/g, "\n")).digest("hex");
 
@@ -132,7 +133,7 @@ test("the CI job runs the pinned script with the JSON reporter and then checks t
 
 // M-3 round 2 (A): npm lifecycle hooks and npm/Node options must not be able to rewrite the pinned files at run time.
 const listFiles = (dir, name, out = []) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { if (e.name === "node_modules" || e.name === ".git") continue; const f = path.join(dir, e.name); if (e.isDirectory()) listFiles(f, name, out); else if (e.name === name) out.push(f); } return out; };
-const LIFECYCLE = ["prepare", "prepublish", "prepublishOnly", "prepack", "postpack", "preinstall", "install", "postinstall", "preuninstall", "postuninstall", "postprepare", "preprepare"];
+const LIFECYCLE = ["prepare", "prepublish", "prepublishOnly", "prepack", "postpack", "preinstall", "install", "postinstall", "preuninstall", "postuninstall", "postprepare", "preprepare", "dependencies", "prepublish"];
 
 test("no npm lifecycle hook or run-time rewriting option exists in any frontend package.json or .npmrc", () => {
   const pkgs = listFiles(path.join(root, "src/frontend"), "package.json");
@@ -161,4 +162,20 @@ test("e2e/mockApi.ts has no page injection, script/style/content calls, extra ro
   const routes = t.split("\n").filter(l => /^\s*(await\s+)?page\.route\(/.test(l));
   assert.strictEqual(routes.length, 1);
   assert.ok(routes[0].includes("page.route(`${API}/**`"), "the only route is the /api handler");
+});
+
+// M-4: run-time configuration bypasses.
+test("the geometry run uses its own tsconfig without path aliases, and the job re-verifies the pins and a clean tree around the build and the tests", () => {
+  const cfg = read("src/frontend/playwright.geometry.config.ts"), ts = JSON.parse(read("src/frontend/e2e-geometry/tsconfig.json"));
+  assert.ok(cfg.includes('tsconfig: "./e2e-geometry/tsconfig.json"'));
+  assert.ok(!("paths" in (ts.compilerOptions || {})) && !("baseUrl" in (ts.compilerOptions || {})) && !ts.extends && !ts.references, "no paths, baseUrl, extends or references");
+  const wf = read(".github/workflows/ui-geometry.yml"), steps = wf.split("\n").filter(l => /^      - run:/.test(l)).map(l => l.trim());
+  const pin = "- run: node --test tools/verify/tests/known-gaps.test.js", clean = '- run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }';
+  const at = x => steps.reduce((a, l, i) => (l === x ? [...a, i] : a), []);
+  const iBuild = steps.indexOf("- run: npm run build"), iTest = steps.indexOf("- run: npm run test:geometry -- --reporter=list,json"), iCount = steps.findIndex(l => l.startsWith("- run: node e2e-geometry/check-run.cjs"));
+  assert.ok(iBuild > 0 && iTest > iBuild && iCount > iTest, "build, then tests, then the executed count");
+  for (const [lo, hi] of [[-1, iBuild], [iBuild, iTest], [iTest, iCount]]) {
+    assert.ok(at(pin).some(i => i > lo && i < hi), `a pin re-verification between steps ${lo} and ${hi}`);
+    assert.ok(at(clean).some(i => i > lo && i < hi), `a clean-tree check between steps ${lo} and ${hi}`);
+  }
 });
