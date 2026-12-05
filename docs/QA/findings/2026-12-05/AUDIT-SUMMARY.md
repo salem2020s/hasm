@@ -7,10 +7,12 @@
 - Severity scale: Critical, High, Medium, Low (repository scale).
 - Each finding: one file `F-<nnn>-<slug>.md` in this folder.
 
+> **CORRECTED TOTALS (authoritative: `remediation/CONSOLIDATION.md`):** 45 findings (round 2: 21, round 3: 24) + 3 validation files. As filed 3 High / 27 Medium / 15 Low; after V-F-221 lowers F-221 to Medium: **2 High / 28 Medium / 15 Low**. By class: 26 confirmed defects (incl. docs drift), 6 suspected issues, 13 improvements. Only F-120, F-121, F-221 have a validation report (reading only, no tests run); the other 42 are unvalidated. Per-finding corrected classification, cross-references to roadmap/SRS/decisions and root-cause clusters are in CONSOLIDATION.md. Round-2 and round-3 tables below are kept as filed; where they differ, CONSOLIDATION.md wins. The "Round 3 findings" table originally listed F-411..F-416 etc. without a "Known limitation / planned" annotation: see CONSOLIDATION.md (F-413 known preview limitation, Windows Service planned in Phase 4.5; F-332 FX differences Phase 3.18; F-350 Phase 3.8D; F-370 is a consistency question, not an SRS violation; F-416 is a proposal that bundles F-410..F-415 and should not be counted as a separate defect).
+
 ## Index
 | ID | Severity | Class | Area | Title | Owner approval needed |
 |---|---|---|---|---|---|
-| F-221 | High | Confirmed defect | 4 reachability | User/membership/role/assignment administration has no UI or api-client functions | see file |
+| F-221 | Medium (was High; lowered by V-F-221, reading only) | Known deferred limitation + doc gap | 4 reachability | User/membership/role/assignment administration has no UI or api-client functions | see file |
 | F-120 | Medium | Confirmed defect | 1 accounting | Automatic stock journals editable through generic journal update | see file |
 | F-121 | Medium | Confirmed defect | 1 inventory | Item group / group inventory-account change while stock on hand splits value across GL accounts | yes for a reclassification journal; refusal needs none |
 | F-160 | Medium | Confirmed defect | 3 Rev 5 | Pinned-command id regex rejects hyphens: 20 of 35 navigation commands cannot be pinned (quickAccess/model.ts:11 vs registry.ts:32) | no |
@@ -44,7 +46,7 @@
 | 6 Windows | `scripts/windows-preview/upgrade-hasm.ps1` / `setup-test-environment.ps1` read: backup + mandatory restore verification, STOP RULE before modification, DPAPI-protected runtime password, name-constrained test CA, secrets read as SecureString. | No defect found. Observation (not a defect, documented in the script L711-L712): `pg_dumpall --globals-only --no-role-passwords` means roles are not part of the backup, so a database restore onto a NEW PostgreSQL instance needs the runtime role recreated by setup first. Native Windows 11 install remains NOT VERIFIED (see handover). |
 | 7 Docs vs implementation | Migration heads: company 0053 and system 0044 match the handover; `backend.yml` registry total 2464 matches the handover. | Consistent. |
 
-## Outcome
+## Outcome (round 1, SUPERSEDED by rounds 2-3 below)
 No Confirmed defect and no Suspected issue was recorded in this run. The audit was stopped by the allowance budget; areas 2 (test coverage), 3 (Revisions 4/5/6 completeness), 5 (performance) and the permission-code level of area 8 were NOT examined. Suggested first targets for a next audit session:
 1. Permission-code coverage: every service method that mutates data calls `PermissionCatalog` check (grep each `*ManagementService` public async method).
 2. Revision 6: compare `messages.de.pilot.ts` key set to `messages.base.ts` and confirm the unbundled German pack cannot be selected in production.
@@ -54,7 +56,7 @@ No Confirmed defect and no Suspected issue was recorded in this run. The audit w
 21 findings: 1 High, 11 Medium, 9 Low (8 confirmed defects incl. 1 docs drift, 5 suspected issues, 8 improvements). NONE validated by the next development session yet; no tests, builds or benchmarks were run by the auditors.
 Examined and clean (per agent reports): company DB routing from server-side session only; session/token/CSRF/CORS/throttling; attachments, imports (zip-slip, size), backup restore; audit-log chain; period checks, rounding, numbering concurrency and tracking-flag locks on stock; Tauri config/CSP; backend defaults; field markup and Revision 6 German pack gating (`de` unbundled); AR/EN key parity; palette/menu/route parity; indexes on key ledger columns; report export caps.
 Not examined: `Hasm.Admin` tool, `Reporting/Statements.cs` SQL, party/item list N+1 beyond grep, tax-rule correctness, flow-mode policies, deeper per-method permission-code review.
-Next session: validate each finding, de-duplicate against the roadmap, then add confirmed items to `docs/ROADMAP.md` (F-221 High first). F-201 touches protected workflow files: owner instruction required.
+Next session: see remediation/NEXT-SESSION-EXECUTION-PLAN.md (this round-2 line about F-221 being High first is superseded by V-F-221). F-201 touches protected workflow files: owner instruction required.
 
 ## Validation of earlier findings (round 3; separate files `V-F-<id>-validation.md`)
 | Finding | Verdict | Severity after validation | Key correction |
@@ -87,11 +89,9 @@ Next session: validate each finding, de-duplicate against the roadmap, then add 
 | F-391 | Low | Confirmed defect | Admin | No Hasm.Admin command for Retention Approver / Commercial Approver presets: retention approve/revoke and legal-hold release unreachable in production |
 | F-392 | Low | Improvement | Admin | Offline grants/revokes audited with null actor/no operator |
 | F-393 | Low | Improvement | Admin | `identity-audit-report --out` writes identities with default permissions, silent overwrite |
-
-
 | F-350 | Medium | Confirmed defect | Inventory valuation | Valuation policy change (company default, group method/parent, item group) saved with no check for existing cost positions; afterwards every movement on old positions fails `valuation_method_changed` (even empty ones), incl. reversal of earlier issues; message only says "reload" |
 | F-351 | Low | Confirmed defect | Inventory | Stock reversal after the automatic journal was already reversed via generic journal reversal accepts any later date (no same-period rule): close check shows an uncorrectable difference (also stocktake adjustment reversals) |
 | F-352 | Low | Confirmed defect | Inventory | Draft reversal journal created by a stock reversal can be cancelled via generic journal cancel; stock doc stays "Reversed", GL 35.00 vs cost ledger 120.00 in the example; "failed accounting" check does not fire |
 
-Round 3 final tally: 24 new findings (F-310..F-313, F-330..F-333, F-350..F-352, F-370, F-371, F-390..F-393, F-410..F-416) = 2 High, 15 Medium, 7 Low; plus 3 validation files (V-F-120, V-F-121, V-F-221). Round 3 agents all completed. Not examined: Hasm.Admin deep command-by-command behaviour beyond F-391..393, tax-inclusive pricing (OD-8, owner-open), revaluation/FX differences (roadmap Phase 3.18), purchase accounting beyond purchase orders.
+Round 3 tally (corrected by remediation/CONSOLIDATION.md): 24 new findings = 2 High, 16 Medium, 6 Low; plus 3 validation files (V-F-120, V-F-121, V-F-221).
 Cross-cutting themes for the next session: (1) segregation of duties is inconsistent across document types (F-370, F-371, F-390 vs journals/commercial); (2) generic journal endpoints can alter or cancel automatic stock journals (F-120, F-352, F-351); (3) configuration changes with live balances have no guard (F-121, F-333, F-350); (4) year-end/reversal date rules are unconstrained (F-330, F-331, F-332, F-312); (5) Windows preview onboarding friction (F-410..F-416).
