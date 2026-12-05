@@ -140,6 +140,8 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
         Assert.Contains("tracking_change_item_negative_eligible", (await Err($"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg2.Id}'")).Message);
         // nothing else is blocked: a flag-free edit passes with stock and open documents, and a clean item switches on
         Assert.Null((await Err($"UPDATE {I.Table} SET {I.NameEn} = 'Renamed', {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Fifo.Id}'")).State);
+        await Sql($"INSERT INTO {NF.Table} ({NF.ItemId}, {NF.Eligible}, {NF.Note}, {NF.ChangedBy}, {NF.ChangedAtUtc}) VALUES ('{KgAvg.Id}', true, 'n', '{Admin.Id}', now())");
+        await Sql($"INSERT INTO {NF.Table} ({NF.ItemId}, {NF.Eligible}, {NF.Note}, {NF.ChangedBy}, {NF.ChangedAtUtc}) VALUES ('{KgAvg.Id}', false, 'n', '{Admin.Id}', now())");   // set, then cleared: the LATEST row decides
         Assert.Null((await Err($"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{KgAvg.Id}'")).State);
     }
 
