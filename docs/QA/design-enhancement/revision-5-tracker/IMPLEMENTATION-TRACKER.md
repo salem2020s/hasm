@@ -8,7 +8,7 @@ Vendor neutrality (owner mandatory): this document, and every Revision 5 slice, 
 
 ## 0. Reconciliation against main, 2026-12-05 (verified; supersedes per-row "Draft PR, NOT merged" wording below)
 
-Method: `git log origin/main` (head `23361ad3`, merge of PR 476) and `gh api repos/salem2020s/hasm/pulls/<n>`. Sections 1 to 9 keep the text written when each slice was open; where they disagree with this section, this section wins. Implemented, merged, activated, independently verified and accepted are different facts. Revision 5 is NOT accepted and is NOT complete; release acceptance (section 6) is untouched.
+Method: `git log origin/main` (first written at head `23361ad3`; refreshed as of 2026-12-05 at head `95dbd317`) and `gh api repos/salem2020s/hasm/pulls/<n>`. Sections 1 to 9 keep the text written when each slice was open; where they disagree with this section, this section wins. Implemented, merged, activated, independently verified and accepted are different facts. Revision 5 is NOT accepted and is NOT complete; release acceptance (section 6) is untouched.
 
 | Slice | PR (merged at UTC, merge commit) | State on main | Activated in the product | Independent review record | Accepted |
 |---|---|---|---|---|---|
@@ -25,9 +25,11 @@ Method: `git log origin/main` (head `23361ad3`, merge of PR 476) and `gh api rep
 
 Not started on main (verified by file search): contextual command bindings for screens (R5-3b), File Export, Tools and Window menus (R5-3a, not safely startable per D-408), mutation bindings (R5-2c), Quick Access Toolbar (R5-4a), authenticated toolbar preferences (R5-4b, backend registry key), shortcuts (R5-5b, only after section 8 evidence), Workspace Tabs and unsaved-document handling (R5-6a to 6c), Data Import Center hub, Routine Import Wizard (R5-B4), mapping and template improvements (R5-B5, R5-B7), history and error-report views (R5-B6), read-only migration pilot (R5-C3), R5-S8 acceptance. The Authorized-now list is unchanged: NO financial migration adapters, opening-balance posting, historical replay or cutover (R5-S7, R5-C4 DEFERRED).
 
+Owner decisions still OPEN (unchanged by this reconciliation): R5-OD3 (migration scope and policy, topics 1 to 12), R5-OD4 (authorization, separation of duties, retention, evidence access, backup ownership), R5-OD5 (per-format approval; overwrite and automatic posting stay unauthorized); plus R4 D1 to D3. R5-OD1 is answered in part and R5-OD2 is answered (section 3.2).
+
 Dependency-ready next slices (frontend, no owner decision needed; each is its own PR with its own review):
 
-1. R5-B7 mapping UI (sample preview of mapped values, duplicate-target highlighting, transformation display) and R5-B4 Routine Import Wizard over the same endpoints: depend only on the merged Imports page; no backend change; no shared catalog beyond new import keys.
+1. R5-B7 mapping UI (sample preview of source values, duplicate-target highlighting, reading-rule display) and R5-B4 Routine Import Wizard over the same endpoints. Prerequisite honesty: the slice plan (section 9) lists mapping UI improvements under R5-B5 with R5-B4 as the prerequisite, and R5-B4 is NOT started. R5-B7 is being built as a UI-only increment on the merged Imports page (presentation only: no new endpoint, same mapping payload, warnings never block); this is defensible because it uses only existing endpoints and changes no lifecycle, but it deviates from the listed order and the reviewer should confirm. No backend change; new strings in their own catalog module.
 2. R5-3b contextual command registration (register existing Refresh and Create actions of the R4-5 `ListToolbar` screens): R4-5 and the registry are both merged.
 3. R5-4a Quick Access Toolbar UI, device-local (Find commands, Calculator, Information Panel defaults): needs R5-2a and R5-1a, both merged; R5-4b (server key) follows with a backend review.
 4. R5-2b remainder (snapshot contract, read-only refresh command), then R5-2c (first mutation binding, payload parity proof) and R5-6a to 6c (Workspace Tabs; section 7.2 cases 1 to 3 and 6 to 9 gate any merge).
