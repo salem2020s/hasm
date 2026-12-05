@@ -3,6 +3,7 @@ import { useLearningSettings } from "./learning/settings";
 import { useBottomPanels } from "./widgets/BottomPanels";
 import { useSecondaryPanels } from "./infoPanel/SecondaryPanels";
 import { useStatusBarViewItem } from "./statusBar/StatusBar";
+import { usePublishViewActions } from "./quickAccess/viewActionsBridge";
 
 function Inner({ onFindCommands }: { onFindCommands?: () => void }) {
   const [learning, info] = useSecondaryPanels();
@@ -16,6 +17,7 @@ function Inner({ onFindCommands }: { onFindCommands?: () => void }) {
     { id: "learning-prefs", label: t("pref.learning.open"), onSelect: openPreferences },
     { id: "user-prefs", label: t("pref.user.open"), onSelect: openPreferences },
   ];
+  usePublishViewActions({ calculator: calculator.onSelect, info: info!.onSelect });   // R5-4a: the pinned-commands menu calls these very handlers
   // R5-5a: the visible entry point of the Command Palette; it only OPENS the palette (nothing behind it changes).
   const find = onFindCommands ? [{ id: "find-commands", label: t("cmd.palette.open"), onSelect: onFindCommands }] : [];
   return <><ViewMenu items={[learning!, info!, status, calculator, ...(widgets ? [widgets] : []), ...prefs, ...find]} display={display} />{floatingCalculator}</>;

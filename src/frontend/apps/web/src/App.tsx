@@ -61,6 +61,8 @@ import { AppViewMenu } from "./AppViewMenu";
 import { GoMenu } from "./GoMenu";
 import { FileMenu } from "./FileMenu";
 import { CommandPalette } from "./CommandPalette";
+import { QuickAccessMenu } from "./QuickAccessMenu";
+import { ViewActionsProvider } from "./quickAccess/viewActionsBridge";
 import { catalog } from "./messages";
 import { FILE_COMMANDS, PILOT_COMMANDS, commandContextFromAuth, createCommandRegistry, type CommandResult } from "./commands";
 import { LearningSettingsProvider } from "./learning/settings";
@@ -278,6 +280,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
     : def.element;
 
   return (
+    <ViewActionsProvider>
     <LearningSettingsProvider>
     <TourProvider>
     <AppShell
@@ -296,6 +299,8 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
             <AppViewMenu onFindCommands={() => setPaletteOpen(true)} />
             <GoMenu route={route} pages={pages} onOpen={navigate} onUnavailable={setGoRefused} />
             <HelpMenu />
+            <QuickAccessMenu registry={APP_COMMANDS} readContext={(capabilities) => commandContextFromAuth(readAuth(), { route: latest.current.route, capabilities })} ports={filePorts}
+              onFindCommands={() => setPaletteOpen(true)} onResult={(r: CommandResult) => setCommandRefused(r.kind === "executed" ? null : "messageKey" in r ? r.messageKey : null)} />
           </MenuBar>
           <LanguageSwitcher />
           {/* One user group (R5-1a): the name opens personal notes, account security and sign out. Same routes, same guards as the separate buttons it replaced; language stays one step away. */}
@@ -314,6 +319,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
       onResult={(r: CommandResult) => setCommandRefused(r.kind === "executed" ? null : "messageKey" in r ? r.messageKey : null)} />
     </TourProvider>
     </LearningSettingsProvider>
+    </ViewActionsProvider>
   );
 }
 
