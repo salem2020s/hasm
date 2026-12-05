@@ -40,6 +40,7 @@ import { serviceErrorsAr, serviceErrorsEn } from "./messages.errors";
 import { localizationAr, localizationEn } from "./messages.localization";
 import { commandsAr, commandsEn } from "./messages.commands";
 import { quickAccessAr, quickAccessEn } from "./messages.quickaccess";
+import { importMapAr, importMapEn } from "./messages.importmap";
 
 export const catalog: Catalog = {
   ar: { ...baseAr, ...mfaAr },
@@ -116,6 +117,8 @@ Object.assign(catalog.ar, commandsAr);
 Object.assign(catalog.en, commandsEn);
 Object.assign(catalog.ar, quickAccessAr);
 Object.assign(catalog.en, quickAccessEn);
+Object.assign(catalog.ar, importMapAr);
+Object.assign(catalog.en, importMapEn);
 Object.assign(catalog.ar, notesAr);
 Object.assign(catalog.en, notesEn);
 Object.assign(catalog.ar, widgetsAr);
