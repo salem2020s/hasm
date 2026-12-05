@@ -59,6 +59,9 @@ public class CommercialCogsPendingTests : IssueLineRecordTestBase
         Assert.Equal(JournalStatus.Posted, Ok(await Journal.PostAsync(poster.Id, Company.Id, journal, submitted.Header.Revision, false)).Header.Status);
     }
 
+    /// <summary>Sets a journal Posted by a trigger-disabled write (the posting stamps are copied from an already posted donor journal so the table's CHECK holds): the state the S4d3-5j posting guard refuses to reach through the real posting path.</summary>
+    private async Task PostByBypass(Guid journal, Guid donor) => await Sql($"ALTER TABLE {JE.Table} DISABLE TRIGGER USER; UPDATE {JE.Table} t SET {JE.Status} = 4, {JE.Number} = 'BYPASS-' || t.{JE.Id}::text, {JE.PostedBy} = d.{JE.PostedBy}, {JE.PostedAt} = d.{JE.PostedAt}, {JE.Period} = d.{JE.Period} FROM {JE.Table} d WHERE d.{JE.Id} = '{donor}' AND t.{JE.Id} = '{journal}'; ALTER TABLE {JE.Table} ENABLE TRIGGER USER");
+
     private async Task Raw(string table, string set, string where) => await Sql($"ALTER TABLE {table} DISABLE TRIGGER USER; UPDATE {table} SET {set} WHERE {where}; ALTER TABLE {table} ENABLE TRIGGER USER");
 
     [PostgresFact]
@@ -76,7 +79,7 @@ public class CommercialCogsPendingTests : IssueLineRecordTestBase
         Assert.Equal(["accounting_effect_missing=1"], await Nonzero());                         // revenue Posted: the cogs reclass is still required
         var cogs = await KeyJournal(inv.Id, CommercialAccountingEventKey.Cogs, CAccount, K, 30m);
         Assert.Equal(["accounting_effect_pending=1"], await Nonzero());                         // a Draft reclass is pending, never done
-        await Post(cogs);                                                                       // a Posted reclass over an issue journal that is NOT Posted (still a Draft) is inconsistent
+        await PostByBypass(cogs, revenue);                                                               // a Posted reclass over an issue journal that is NOT Posted (still a Draft) is inconsistent: the S4d3-5j posting guard refuses to post it, so the state is reached by a trigger-disabled write (the derived finding exists for exactly the bypass)
         Assert.Equal(["accounting_cogs_inconsistent=1"], await Nonzero());
         await Post(issue);                                                                      // the issue journal posts: the invariant holds, nothing pending
         Assert.Empty(await Nonzero());
@@ -94,8 +97,9 @@ public class CommercialCogsPendingTests : IssueLineRecordTestBase
         Ok(await Approve(inv));
         var issue = (await PostingOf(inv.Id)).JournalEntryId!.Value;
         await Post(issue);
-        await Post(await KeyJournal(inv.Id, CommercialAccountingEventKey.Revenue, Receivable, Revenue, 50m));
-        await Post(await KeyJournal(inv.Id, CommercialAccountingEventKey.Cogs, CAccount, K, 30m));
+        var revenue = await KeyJournal(inv.Id, CommercialAccountingEventKey.Revenue, Receivable, Revenue, 50m);
+        await Post(revenue);
+        await PostByBypass(await KeyJournal(inv.Id, CommercialAccountingEventKey.Cogs, CAccount, K, 30m), revenue);   // planted without the effect's record: the S4d3-5j posting guard refuses it (rows without a record), so it is set Posted by a trigger-disabled write
         Assert.Empty(await Nonzero());
         var where = $"{JL.Entry} = '{issue}' AND {JL.BaseDebit} > 0";
         await Raw(JL.Table, $"{JL.Account} = '{CAccount}'", where);                             // the counter debit moved to another account (the draft-edit case of plan M-1, once it left Draft)
