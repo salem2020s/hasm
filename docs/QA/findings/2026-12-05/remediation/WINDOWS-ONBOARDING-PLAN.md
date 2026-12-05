@@ -161,3 +161,351 @@ Full design in section B. Package-sized: `scripts/windows-preview/hasm-preview.c
 | PKG-WIN-09 Culture-independent name check | F-202 | `ChartOfAccountsImportAdapter.cs` + one test | XS | all | nothing |
 
 Recommended order: 01 -> (02, 07, 09 in parallel) -> 03 -> (04, 06 in parallel) -> 05 -> 08 with the next workflow instruction. 01, 07 and 09 can start today. No package touches a migration, so no coordination with the migration queue is needed.
+
+---
+
+# B. Design: unified Windows preview launcher (documentation only, nothing implemented)
+
+Goal: one entry point, `hasm-preview`, that an owner can run on a stock Windows 11 machine without knowing PowerShell, that validates the machine first, remembers the non-secret installation parameters, can be restarted, renewed, cleaned up and upgraded, and never weakens a security control. It WRAPS the existing scripts (`setup-test-environment.ps1`, `upgrade-hasm.ps1`) and shares their helpers; it duplicates no accounting, database or security logic. Routine technical design under D-048; record in `docs/DECISIONS.md` when built. Everything marked UNVERIFIED must be proven on a clean Windows 11 VM before it is claimed.
+
+## B.1 Files and verbs
+
+Package root after PKG-WIN-05 (new files marked +; the package copy list in `windows-test-package.yml` must name them, OWNER-WIN-CI):
+
+```
+README-FIRST.txt            +  (Appendix A; covered by SHA256SUMS.txt)
+hasm-preview.cmd            +  3-line starter, per-process bypass, no policy change
+scripts\hasm-preview.ps1    +  verbs and shared orchestration
+scripts\setup-test-environment.ps1, setup-helpers.ps1, upgrade-hasm.ps1, upgrade-helpers.ps1   (existing)
+WINDOWS-TEST-GUIDE.md, package-manifest.json, SHA256SUMS.txt, backend\, desktop\            (existing)
+```
+
+`hasm-preview.cmd` (design, not final code):
+
+```
+@echo off
+rem Starts the HASM preview launcher for THIS process only. It changes no execution policy, no registry, no machine setting.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\hasm-preview.ps1" %*
+exit /b %ERRORLEVEL%
+```
+
+Optional hardening in the `.cmd` before the call: hash the launcher script with `certutil -hashfile "%~dp0scripts\hasm-preview.ps1" SHA256` and look the value up in `SHA256SUMS.txt` with `findstr`; abort when absent (UNVERIFIED: certutil output format differs between Windows builds, compare case-insensitively with spaces removed). If the PowerShell start fails with a policy error (Group Policy overrides the per-process switch), the `.cmd` runs a probe once (`hasm-preview.ps1 --probe`); on failure it prints the diagnostic `Get-ExecutionPolicy -List` plus message HP-002 (catalogue D). Honest limit: a hash list that ships inside the package proves integrity (partial download, accidental change), NOT authenticity; authenticity needs the SHA-256 of `SHA256SUMS.txt` (or of the installer) obtained through a second channel (the lead, as the owner document already says for the installer) or a signature (OWNER-WIN-3). The launcher therefore prints the SHA-256 of `SHA256SUMS.txt` and asks the owner to compare it with the value in the build page.
+
+Verbs (all accept `-WorkDir`, default `%LOCALAPPDATA%\HasmTest`; none accepts a password argument):
+
+| Verb | Purpose | Elevation | Writes |
+|---|---|---|---|
+| `check` | read-only prerequisite validation (B.2) and hash verification | no (warns if elevated) | nothing |
+| `unblock` | remove Mark-of-the-Web, only from files listed in `SHA256SUMS.txt` AFTER their hash matched; prints count | no | Zone.Identifier streams of verified files |
+| `setup` | resumable install (B.4) with preflight, writes `hasm-env.json` | refused if elevated | WorkDir, DB objects, user store CA (with `-TrustCa`) |
+| `start` / `stop` / `status` | API lifecycle (B.5) | refused if elevated (`status` allowed) | `runtime.json`, logs |
+| `renew-cert` | replace test CA + server certificate, keep data (B.7) | no | `tls\`, user store |
+| `cleanup` | list then undo a (half-)install (B.6) | no | drops DBs/role created by this setup, WorkDir |
+| `upgrade` / `rollback` | wraps `upgrade-hasm.ps1` (B.8) | parent unelevated, one elevated child | per upgrade script |
+| `repair-credential` | re-create the runtime login password when the DPAPI file is unreadable (B.10) | no | role password, `runtime-db.cred` |
+
+Exit codes: 0 success; 1 usage/internal; 2 refused or prerequisites failed (nothing modified); 3/4/5/6/7 pass through the `upgrade-hasm.ps1` meaning (B.8, with exit 5 translated to a plain-language result when `api-start-deferred` is recorded); 20 hash verification failed; 21 policy/Group Policy blocks scripts (set by the `.cmd`); 22 wrong account or elevation state; 23 state or env file invalid/tampered; 24 certificate expired. Every non-zero exit prints a catalogue ID (section D).
+
+## B.2 `check`: prerequisite validation
+
+Read-only, runs before any prompt or side effect, also called by `setup`, `start` and `upgrade`. Output: one line per check `[PASS|WARN|FAIL] HP-nnn message -> fix`, then a one-line verdict and exit 0 or 2. Pure decision functions take injected "providers" (scriptblocks returning facts), so they are unit-testable on Linux.
+
+| ID | Check | How (design) | Level |
+|---|---|---|---|
+| P01 | PowerShell version and language mode | `$PSVersionTable.PSVersion` >= 5.1; `$ExecutionContext.SessionState.LanguageMode` equals `FullLanguage` (scripts use .NET calls; Constrained Language, e.g. WDAC, cannot run them) | FAIL |
+| P02 | Execution policy diagnostics | print `Get-ExecutionPolicy -List`; if `MachinePolicy` or `UserPolicy` is set (Group Policy), say the per-process switch is ignored and an administrator must act (HP-002) | INFO / WARN |
+| P03 | Elevation state | `Test-Elevated` (moved into `setup-helpers.ps1`); FAIL for setup/start/stop when elevated unless `-AllowElevatedApi`; WARN for the account mismatch case in B.8 | FAIL |
+| P04 | Interactive account | current token SID equals the owner SID of `explorer.exe` (UNVERIFIED mechanism; WARN when it cannot be determined) | FAIL / WARN |
+| P05 | openssl | `Resolve-HasmTool openssl` (explicit parameter, `Get-Command`, `C:\Program Files\Git\usr\bin`, `...\mingw64\bin`); `openssl version`, needs OpenSSL >= 1.1.1 because the setup uses `req -x509 -addext` | FAIL |
+| P06 | psql, pg_dump, pg_restore (and optional pg_ctl) | resolve + `--version`; `pg_dump` major must be >= the server major or dumps are refused by PostgreSQL | FAIL (upgrade) / WARN (setup) |
+| P07 | PostgreSQL server | TCP connect `host:port` (HP-020 "not reachable"); port 5432 refusal as today (`Test-PgPortAllowed`); `select current_setting('server_version_num')::int` >= 160000; both admin accounts authenticate (`SELECT 1`) and `rolcreatedb`/`rolcreaterole` are true and `rolsuper` is false; `-PgLoopbackNoTls` only for loopback (`Test-LoopbackHost`); message names which account failed | FAIL |
+| P08 | WebView2 runtime | registry `HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}` value `pv`, else `HKCU:\Software\Microsoft\EdgeUpdate\Clients\{...}`; needed for the desktop app only | WARN (FAIL on Windows 10 if the installer is to be run) |
+| P09 | VC++ runtime | `HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64` value `Installed` = 1 or `System32\vcruntime140.dll`; UNVERIFIED whether any HASM binary needs it (the .NET backend is self-contained; the Tauri executable's linkage must be checked on a clean VM before this check is promoted above WARN) | WARN |
+| P10 | Ports | `https://localhost:7241` (from `-ApiUrl`) not in use by a foreign process (`Get-NetTCPConnection -State Listen -LocalPort`, fallback `[IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()`); if held by our own `Hasm.Api` (runtime.json) it is "already running", not a conflict | FAIL / INFO |
+| P11 | Disk | free space on the WorkDir drive (fail < 2 GB, warn < 10 GB) and, for upgrade, on the backup drive (the upgrade script has `Test-DiskSpace`; reuse); WorkDir on NTFS (icacls/ACL model requires it) | FAIL / WARN |
+| P12 | Path hygiene | no `%` in WorkDir (existing rule), warn for a OneDrive-redirected path or a path longer than 150 characters | FAIL / WARN |
+| P13 | Mark-of-the-Web census | count package files with a `Zone.Identifier` stream (`Get-Item -Stream Zone.Identifier -ErrorAction SilentlyContinue`, NTFS only); report count and the `unblock` verb; executables with MOTW can trigger SmartScreen/Smart App Control | INFO / WARN |
+| P14 | Package integrity | every line of `SHA256SUMS.txt` (format `hash  ./relative/path`, written by `find . -type f ! -name SHA256SUMS.txt`) matches; missing file = FAIL; an executable or script present but unlisted = WARN; prints SHA-256 of `SHA256SUMS.txt`; `package-manifest.json` commit printed | FAIL |
+| P15 | Existing install | `hasm-env.json` / `setup-state.json` present: tell the owner whether this is fresh, resumable, or installed (prevents the "rerun on existing databases" trap) | INFO |
+| P16 | Certificates | existing test CA / server cert `NotAfter` (B.7); existing `CN=HASM test CA` entries in `Cert:\CurrentUser\Root` (more than one = WARN) | WARN / FAIL (expired, start only) |
+
+Do NOT check or require: .NET, Node, Rust, Visual Studio (not needed on the test machine per the owner document).
+
+## B.3 `hasm-env.json` (non-secret installation parameters)
+
+- **Location:** `<WorkDir>\hasm-env.json`; default WorkDir `%LOCALAPPDATA%\HasmTest`. A non-default WorkDir is remembered by a one-field pointer `%LOCALAPPDATA%\HasmPreview\workdir.json` (`{"workDir":"..."}`, validated like any other path) so verbs work without parameters; the pointer is optional and deleted by `cleanup`.
+- **ACL:** it lives inside a directory already protected by `Protect-Directory` (only the current user, SYSTEM, Administrators; inherited grants removed; `Assert-DirectoryHardened` is run on the directory before the file is read; any broad-group allow rule means refuse, exit 23). The file itself carries no secret, so the ACL protects INTEGRITY (nobody else may redirect paths), not secrecy.
+- **Write discipline:** UTF-8 without BOM, written to `hasm-env.json.tmp` then `Move-Item -Force` (atomic on NTFS); size cap 64 KB on read; schema version checked; unknown keys REFUSED (not ignored); reparse points (symlinks/junctions) in the path refused.
+- **Fields (all scalars, arrays of validated scalars):**
+
+| Field | Example | Validation on load |
+|---|---|---|
+| `schemaVersion` | 1 | integer, known |
+| `createdUtc`, `updatedUtc` | ISO 8601 | parse |
+| `hasmCommit`, `packageVersion` | 40-hex, `0.0.0-internal.17` | regex |
+| `packageRoot` (inner folder holding `backend\` and `admin\`) | `C:\HasmTest\package` | exists, contains both exes |
+| `workDir` | `C:\Users\<u>\AppData\Local\HasmTest` | equals actual location, no `%` |
+| `apiUrl` | `https://localhost:7241` | `Test-HttpsOrigin` |
+| `pgHost`, `pgPort`, `pgLoopbackNoTls`, `pgRootCertPath` | `localhost`, 5433, true, `` | `Test-LoopbackHost`/`Test-PgPortAllowed`; no-TLS only for loopback |
+| `pgAdminUser`, `pgRoleAdminUser` (names only) | `hasm_createdb` | plain role-name regex used by the setup script |
+| `systemDatabaseName`, `runtimeRole`, `adminLogin`, `keyId` | `hasm_test_system`, ... | `Test-SafeIdentifier`, `Test-LoginName`, `Test-KeyId` |
+| `companyIds` (GUIDs), `companyDatabases` (names, filled once derivation is verified, B.6) | | GUID regex / `Test-SafeIdentifier` |
+| `pgBinDir`, `psqlPath`, `opensslPath` | absolute paths | informational for non-elevated verbs; IGNORED by the elevated stage (B.9) |
+| `pgData`, `pgServiceName` (optional) | `C:\pgdata5433`, `postgresql-x64-16` | path / `[A-Za-z0-9_.-]+`; used only to print or run the start hint (B.5) |
+| `trustCa`, `caSubject`, `caThumbprint`, `previousCaThumbprints[]`, `certNotAfterUtc` | | 40/64-hex thumbprint; subject must equal `CN=HASM test CA` |
+| `expectedSystemMax`, `expectedCompanyMax` | 44, 53 | integers, copied from `package-manifest.json` (see B.8) |
+| `setupComplete` | true | boolean |
+
+- **Volatile state is NOT in this file:** `<WorkDir>\runtime.json` (`pid`, `processStartUtc`, `startedUtc`, `apiUrl`) replaces the bare `api.pid` (which stays for compatibility); upgrade progress stays in `upgrade-state.json`; setup progress in `setup-state.json` (B.4).
+- **Never stored (testable denylist):** any password (PostgreSQL admin, runtime role, first administrator, TOTP), the DPAPI blob or any copy of `runtime-db.cred`, connection strings with credentials, audit/encryption key material, company credential file contents, TOTP seeds, recovery codes, tokens, private keys (the CA key is deleted by design), `HASM_*_PASSWORD` values, free-form command lines or environment blocks (no "command" fields: configuration is data, never code). A write guard rejects any key or value matching `password|passwd|secret|token|private|cred|connectionstring|seed` (case-insensitive) except an allow-listed field name such as `runtimeRole`; a unit test enforces the guard in both directions.
+- **Trust model:** the file is a convenience cache, not an authority. Every value is re-validated with the existing helpers before use, and explicit command-line values that conflict with the file are refused (never silently preferred), so a stale or edited file cannot redirect the launcher to another server or key directory unnoticed.
+- **Legacy installs** (set up before the launcher): `start` finds no file and refuses with HP-023 and the one-time adoption command `hasm-preview adopt -PackageRoot ... -PgPort ... [same options as the original setup]`, which validates the parameters against the live installation (role exists, system DB reachable, cred decrypts, certs present) and only then writes the file.
+
+## B.4 Safe, resumable `setup`
+
+Principles: read-only checks first; no server-side effect before all local prerequisites and both database logins are proven; every effect recorded in `<WorkDir>\setup-state.json` (steps with `started`/`done`, non-secret results such as company ids, the DB names created, the role name, the CA thumbprint; same atomic-write rules and denylist as B.3); resume skips `done` steps; a step found `started` but not `done` is handled by its class, never blindly repeated.
+
+| # | Step | Class on resume |
+|---|---|---|
+| 0 | `check` (B.2) | always re-run |
+| 1 | generate CA + server certificate into `tls.staging` (openssl; moved here from after the databases) | safe to redo (staging overwritten) |
+| 2 | create directories with `Protect-Directory` | idempotent |
+| 3 | collect secrets (three passwords) and validate both PG logins (`SELECT 1`, role attributes) | not persisted; re-prompted |
+| 4 | generate runtime password, write DPAPI `runtime-db.cred`, record `cred-staged` | safe to redo only before step 5 |
+| 5 | `CREATE ROLE` (record `role-create-started` BEFORE, `role-created` after) | if `started` and the role exists and `cred-staged` matches: `ALTER ROLE ... PASSWORD` from the stored credential, ONLY because the state proves this setup began creating it; a pre-existing foreign role of that name is refused |
+| 6-12 | `Hasm.Admin`: audit-keygen, encryption-keygen, init-system-db, grant-system-runtime, bootstrap-admin, audit-readiness, then per company register/provision/grant-runtime/grant-admin | each recorded `done` with its result (company id after `register-company`). A `started`-not-`done` step whose idempotency is NOT proven (register-company creates a new company; bootstrap-admin; key generation that refuses overwrite) means STOP and offer `cleanup`, never a retry. Idempotency of each command must be verified in `src/backend/Hasm.Admin/Program.cs` and the called services before implementation (UNVERIFIED) |
+| 13 | swap `tls.staging` to `tls`, import CA (`-TrustCa`, Windows confirmation), record thumbprint | safe to redo |
+| 14 | start API, health check against the new CA | safe to redo |
+| 15 | write `hasm-env.json` with `setupComplete: true`; print the three next-day commands and the certificate expiry date | |
+
+Resume rules: parameters are read from the state file; a conflicting command-line value is refused; the first administrator's password is never stored, so a resume after step 11 never calls `bootstrap-admin` again.
+
+## B.5 `start`, `stop`, `status` and PostgreSQL after reboot
+
+- **`start`:** refuse if elevated; load and validate `hasm-env.json`; `check` subset (tools not needed): certificate expiry (expired => exit 24 with HP-040; under 24 h => WARN), PostgreSQL TCP reachability with the precise message "PostgreSQL is not reachable on <host>:<port>" (HP-020) plus the start hint below, DPAPI credential decrypt (failure => HP-041, `repair-credential`), port and already-running detection (`runtime.json` pid + process name `Hasm.Api` + process start time compared with the recorded one to defeat PID reuse; an existing healthy API => "already running", pid file untouched). Then the existing detached start (`cmd.exe /d /c` with stdout/stderr to files, no console handle held), environment rebuilt from the file by one shared `Get-RuntimeEnv`, forbidden-variable check (`Test-ForbiddenApiEnvName`) unchanged. The health loop shows the LAST curl error classified by curl exit code (60 certificate, 7 connection, 28 timeout, 22 with HTTP 503 `database_unavailable`) and tails of `api.err.log` (never printed by default if they could carry connection details; printed only with `-Logs`), instead of today's discarded `2>$null`.
+- **`stop`:** read `runtime.json`; verify process name and start time; `Stop-Process -Id` on `Hasm.Api.exe` and its `cmd.exe` parent, wait up to 10 s, report; never kills by image name alone.
+- **`status`:** API process and uptime, health and readiness result (readiness path to be confirmed from the guide, `WINDOWS-TEST-GUIDE.md:28`), PostgreSQL reachable, `Get-Service` state and start type for `pgServiceName` if set (read-only, no elevation), certificate expiry and CA trust state (thumbprint present in `Cert:\CurrentUser\Root`), package version/commit, WorkDir, log locations, next suggested action.
+- **PostgreSQL recovery after a reboot (documentation, no new privileges):** an installer-created Windows service (EDB installer, `postgresql-x64-<n>`) normally has start type Automatic and returns by itself (UNVERIFIED for the owner's server; `status` prints the start type so it is checked, not assumed). A cluster started by `pg_ctl` does not return: the hint printed is `& "<pgBinDir>\pg_ctl.exe" start -D "<pgData>" -l "<pgData>\startup.log"` (from `hasm-env.json`, only when `pgData` is recorded); starting a stopped Windows service needs an elevated window, so the launcher prints `Start-Service <name>` for an Administrator PowerShell rather than elevating itself. Order after a reboot is always PostgreSQL first, then `hasm-preview start`; if PostgreSQL is late, `start -WaitForPostgres <seconds>` (default 0) polls instead of failing.
+- **Autostart (OWNER-WIN-1 option B, NOT part of the first launcher):** an opt-in `autostart enable|disable` verb would create/remove ONE per-user, unelevated, "run only when user is logged on" Scheduled Task (`schtasks /Create /SC ONLOGON /RL LIMITED`, task name `HASM Preview API`, action `hasm-preview.cmd start -WaitForPostgres 120`), no stored password, removed by `cleanup`. A Windows service (option C) is Phase 4.5 slice E2 and also needs the F-200 ACL model and a service-account decision (E4).
+
+## B.6 `cleanup` (undo of a half-install)
+
+- Default is a dry run that LISTS exactly what it would remove and why, each item tied to the state file: databases `systemDatabaseName` and recorded company databases (dropped with the CREATEDB account), role `runtimeRole` (CREATEROLE account), the `HASM test CA` entries by recorded thumbprint(s) from `Cert:\CurrentUser\Root`, `<WorkDir>` (including keys and credentials: the listing says plainly that audit and encryption keys are destroyed and any data in those databases becomes unreadable), the pointer file and the optional Scheduled Task.
+- Execution requires `-Execute` plus a typed confirmation of each database name (the same pattern as `-Rollback -RestoreDatabases`), `-ConfirmDisposable`, refuses port 5432 without the existing override, refuses any name not recorded in the state AND not matching `Test-SafeIdentifier`, refuses when an API process is running (`stop` first), uses parameterised `DROP DATABASE IF EXISTS "<name>"` composed only from validated identifiers, stops at the first error and keeps the state file so the next run can continue.
+- Company database names: the setup records the company id only (`register-company` output). How the name derives from the id (`CompanyRegistry`) must be read and verified before implementation; if it cannot be derived deterministically from the id, a read-only listing from the system database through the CREATEDB account is the fallback; adding a read-only `Hasm.Admin` command would be production code and needs its own PR and independent review. Names are NEVER guessed by pattern.
+- For an install without `setup-state.json` (legacy) `cleanup` refuses, prints the manual SQL from the guide, and offers `-Adopt` only with typed names. The VM snapshot remains the first recommendation for the owner (`WINDOWS-PREVIEW-2026-12-05.md:234`); the owner document `:230` is reconciled to "if setup stops, run `hasm-preview setup` again to resume, or `hasm-preview cleanup` to undo; do not delete anything by hand".
+
+## B.7 `renew-cert` (7-day test CA, no data loss)
+
+1. Refuse if elevated; load env; `stop` the API.
+2. Generate a new CA and server certificate into `tls.new` with the SAME code path as setup (`New-HasmTestCertificates`: ECDSA P-256, name constraints for `localhost`, `127.0.0.1` and the `-ApiUrl` host, server SAN, CA key deleted after signing, validity per OWNER-WIN-2, default 7 days); `openssl verify -CAfile` the new chain; check `NotAfter` of both.
+3. Rename `tls` to `tls.old`, `tls.new` to `tls`; keep `tls.old` until step 6.
+4. Trust store: remove ONLY thumbprints recorded in `caThumbprint`/`previousCaThumbprints` (after showing them), import the new CA when `trustCa` is true (Windows confirmation), record the new thumbprint and move the old into `previousCaThumbprints`.
+5. `start`; health check against the NEW `ca.pem`; negative check that the OLD `ca.pem` no longer validates the new server certificate.
+6. Success: delete `tls.old` (contains the old server key), update `certNotAfterUtc`; failure: swap back, restore trust, report HP-042. Databases, keys, credentials, DPAPI file are never touched, so the audit chain and company data are unaffected.
+7. `status`/`start` print the expiry date and warn 24 h ahead; setup prints "works until <date>".
+
+## B.8 Upgrade integration (two shells, exit 5)
+
+The existing `upgrade-hasm.ps1` stays the engine and keeps every safeguard (backup first, restore verification, `Test-MayStartApi`, exit codes). Facts re-verified: `-Upgrade`/`-Rollback` FAIL when not elevated (`:656`, `:1066`); the API start is refused from an elevated shell unless `-AllowElevatedApi` (`:949`); an elevated `-Upgrade` therefore ends with exit 5 and the state step `api-start-deferred`; `-StartApi` only works after such a deferral (`:1178`), asks for the PostgreSQL administrator password again (`:1190`); the process check refuses/handles a running `Hasm.Api` (`Test-ProcessState`).
+
+`hasm-preview upgrade` (and `rollback` with exit 6 and `rollback:api-start-deferred`) flow, executed by an UNELEVATED parent:
+
+1. `check` plus package hash verification of the NEW package (the launcher's own package root, the "outer folder" of the owner document); load `hasm-env.json` of the installed system (or adopt, B.3).
+2. Map parameters (the pair the hosted rehearsal already proves, `windows-upgrade-rehearsal.yml:226`): `-PackageRoot` = new outer folder; `-InstallDir` = recorded inner `packageRoot`; `-WorkDir`; `-PgBinDir`; `-PgAdminUser`/`-PgRoleAdminUser`; `-CaCertPath` = `<WorkDir>\tls\ca.pem`; `-ApiUrl`; `-ExpectedSystemMax/-ExpectedCompanyMax` read from the NEW `package-manifest.json`. Today these maxima are typed by hand (Run 16: 44 and 53) and drift with every merged migration; PKG-WIN-05 adds `expectedSystemMax`/`expectedCompanyMax` to the manifest, derived at build time from the migration files (workflow edit, OWNER-WIN-CI). Until then the launcher passes nothing and prints a WARN that the maxima are unchecked (0 = not checked, `upgrade-hasm.ps1:84`).
+3. Show the Preflight (`-Preflight`, unelevated is allowed, it only WARNs about elevation, `:656`). Owner confirms.
+4. `stop` the API (confirmation).
+5. Elevated step: `Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',<hasm-preview.ps1>,'_elevated-upgrade', <validated non-secret parameters>`. Parameters travel on the command line (never via a user-writable temp file read by an elevated process), the PostgreSQL password is prompted INSIDE the elevated window (`Read-Host -AsSecureString`, as the upgrade script already does), the window stays open until Enter so output is not lost, the log is written to `<BackupDir>\upgrade.log` as today. The elevated stage re-validates every parameter, re-verifies `SHA256SUMS.txt` of the package immediately before calling the upgrade script, ignores `psqlPath`/`opensslPath`/`pgBinDir` from the file unless they are under `%ProgramFiles%`/`%ProgramFiles(x86)%`, and compares its own account SID with the parent's SID passed in; a mismatch (UAC asked for a DIFFERENT administrator account) aborts with exit 22 before any change: HP-032.
+6. Interpret the exit code in plain language in the parent: 0 = done; 2 or 3 = nothing was modified, fix and rerun; 4 = failed after modification started, databases may be partly migrated, print the exact `rollback` command with the BackupDir; 5 = read `<BackupDir>\upgrade-state.json`: if it lists `api-start-deferred` then print "THIS IS NOT A FAILURE" and continue to step 7, otherwise "upgrade verification failed; do not start the old API; roll back"; 6 analogous for rollback; 7 = declined.
+7. Unelevated parent runs `upgrade-hasm.ps1 -StartApi -BackupDir <dir> ...` itself (prompts for the PostgreSQL password once more, documented), which also runs the post-upgrade verification. BackupDir discovery: the newest `<BackupRoot>\upgrade-*` folder created after the elevated step began, confirmed with the owner (UNVERIFIED mechanism; fallback: ask for the path printed by the elevated window).
+8. Update `hasm-env.json` (new commit/version; previous values kept as `previous`), run `status`. If any step is skipped the launcher prints the manual two-window recipe of Appendix B unchanged, so the launcher is a convenience, not the only path.
+
+## B.9 Security guardrails of the elevated stage (residual risk R-1)
+
+The package folder (`C:\HasmTest\...`) is user-writable, so any same-user process could alter a script between the hash check and an elevated run. A UAC consent prompt with a split token does not change that. Mitigations in the design: elevation only for the narrow upgrade/rollback step; hash verification inside the elevated process immediately before execution; no executable paths or file-sourced parameters accepted by the elevated stage beyond the allow-list above; parameters validated by the existing `Test-*` helpers; nothing downloaded; the user is told. Not mitigated in preview: a malicious same-user process winning the race. Acceptable for a disposable test VM (the owner document already says VM with snapshot); a proper answer is signed scripts or an installer in an admin-only location (Phase 4.5, OWNER-WIN-3). Severity of the residual risk: Medium, scoped to the internal preview; record it in the review record of PKG-WIN-05.
+
+## B.10 Recovery matrix
+
+| Situation | Action |
+|---|---|
+| Reboot or closed shell | start PostgreSQL (if not automatic), then `hasm-preview start` |
+| Day 8, certificate expired (HP-040) | `hasm-preview renew-cert` |
+| Setup stopped half way | `hasm-preview setup` again (resumes) or `hasm-preview cleanup` |
+| Upgrade exit 5 | read the state; deferred => second step is automatic or printed; otherwise rollback |
+| Upgrade exit 4 | `rollback` as printed; keep backup folder and `_failed_<date>` databases |
+| `hasm-env.json` missing/corrupt (HP-023) | `adopt` with the original parameters; the file is a cache, never the only record |
+| DPAPI credential unreadable (new Windows profile, reset user, other account) HP-041 | `repair-credential`: prompts for the CREATEROLE account, runs `ALTER ROLE <runtimeRole> PASSWORD '<new random>'` and rewrites the DPAPI file; whether other per-company credential files depend on the same role password must be verified in `grant-company-runtime` before implementing (UNVERIFIED) |
+| API exits at once | `status -Logs` shows the tail of `api.err.log`; typical causes in the catalogue |
+| Wrong account (CA trusted in the admin account, DPAPI of another user) | `cleanup` is NOT needed: run `renew-cert` as the correct user (re-imports the CA there); credential issue => `repair-credential` |
+| Anything unclear | VM snapshot restore (unchanged recommendation) |
+
+---
+
+# C. Execution policy and signing: what the owner is told and why
+
+**What to tell the owner (exact, safe):**
+
+1. Before extracting the downloaded zip: right-click the zip, Properties, tick Unblock, OK; or in a normal PowerShell `Unblock-File -LiteralPath "$env:USERPROFILE\Downloads\<the zip name>.zip"`. (Explorer's Extract All copies the downloaded-from-Internet mark onto every extracted file, including the nested `HASM-Backend-win-x64.zip`; unblocking BEFORE extraction avoids that. UNVERIFIED on the owner's machine; the platform behaviour is documented by Microsoft.)
+2. Verify the hashes (section 3 of the owner document). Then, if the folder was extracted before unblocking: `Get-ChildItem -LiteralPath C:\HasmTest -Recurse -File | Unblock-File`. This removes only the download mark, per file, and is reversible by downloading again.
+3. Run scripts only through a per-process bypass, never by changing a setting: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File <script> <parameters>` (or double-click `hasm-preview.cmd`). In an already open window the equivalent is `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` (affects only that window and ends with it).
+4. If it still fails and `Get-ExecutionPolicy -List` shows a value for `MachinePolicy` or `UserPolicy`, Group Policy manages the machine and the switch is ignored: ask the machine's administrator; do not look for a workaround.
+5. NEVER: `Set-ExecutionPolicy -Scope LocalMachine` or `-Scope CurrentUser`, `Unrestricted`, registry edits under `Policies\Microsoft\Windows\PowerShell`, turning off SmartScreen or Defender, or running the setup as Administrator to avoid the error (that makes the API run elevated, F-411).
+
+**Why the per-process bypass is acceptable:** it is scoped to one process and its children and ends with the window; it changes no persistent configuration; execution policy is a guard against accidental execution, not a security boundary (Microsoft's own description), so the real control before running unsigned scripts is the hash comparison against a value from a second channel, which the launcher enforces. The requirement that a security feature stays on (policy, SmartScreen, Defender) is a guardrail of this plan, not an owner option.
+
+**Why signing is the long-term fix and what it costs the owner:** Authenticode-signed scripts and installers let `AllSigned`/`RemoteSigned` machines run them once the publisher is trusted, show a publisher name instead of "Unknown publisher" in SmartScreen (reputation still accumulates over time, signed or not; do not promise "no warning"), and are the only workable path on managed machines where Group Policy, AppLocker or WDAC forbids unsigned scripts and the per-process bypass cannot work. The product installer decided in Phase 4.5 should not depend on PowerShell scripts for end users at all. Costs and obligations for the owner (OWNER-WIN-3): a recurring certificate or managed-signing fee (indicative, re-check), legal-entity identity validation, private-key custody (hardware token or cloud HSM; align with the publisher key custody already decided in 4.4-Q1 / D-231; never in the repository), a signing step in the build pipeline (the package workflow is a protected-change item; sign BEFORE computing `SHA256SUMS.txt`, with trusted timestamping so signatures outlive the certificate), a revocation/rotation procedure, and renewal reminders. Recommendation: no purchase for the internal preview; decide inside Phase 4.5.
+
+---
+
+# D. Actionable error-message catalogue (draft)
+
+Rule for the implementation: every message the launcher or the scripts print on a refusal has an ID `HP-nnn`, states WHAT happened, WHY in one clause, and the EXACT next command; no message prints secrets, connection strings or tool output (existing rule). The ID list below is the single source for the README/guide; `test-launcher.ps1` asserts that every ID used in the scripts appears here and in `docs/WINDOWS-TEST-GUIDE.md` and vice versa. Wording is a draft for the English guide; Arabic is not required for internal tooling text (the guide is English today).
+
+| ID | Where | Message (draft) | Cause | Next step |
+|---|---|---|---|---|
+| HP-001 | cmd/PowerShell | `running scripts is disabled on this system` (PowerShell text: "File ... cannot be loaded because running scripts is disabled on this system") | policy Restricted | start with `hasm-preview.cmd`, or `powershell.exe -NoProfile -ExecutionPolicy Bypass -File <script>`; do not change the machine policy |
+| HP-002 | cmd | `Group Policy controls the execution policy on this PC; the per-process switch is ignored` | `Get-ExecutionPolicy -List` shows MachinePolicy/UserPolicy | send the printed list to the administrator; stop here |
+| HP-003 | PowerShell | `The file ... is not digitally signed` / blocked download mark | unsigned script with Mark-of-the-Web under AllSigned/RemoteSigned | `Get-ChildItem -LiteralPath <package folder> -Recurse -File | Unblock-File` after the hash check, then use the per-process bypass |
+| HP-004 | SmartScreen / Smart App Control block of an extracted executable whose hash matched | "Windows protected your PC" | unsigned executable | internal build only: More info, Run anyway, on the test machine; if Smart App Control forbids it, report, do not turn it off silently |
+| HP-010 | check | `openssl.exe not found` | Git for Windows puts only `Git\cmd` on PATH | `-OpenSslPath "C:\Program Files\Git\usr\bin\openssl.exe"` or install OpenSSL; needs 1.1.1 or newer |
+| HP-011 | check | `psql.exe not found` | PostgreSQL `bin` not on PATH | `$env:Path += ';C:\Program Files\PostgreSQL\<n>\bin'` for this window, or `-PgBinDir` |
+| HP-012 | check | `pg_dump <x> is older than the server <y>` | client tools older than server | install matching client tools; dumps are refused otherwise |
+| HP-013 | check | `PostgreSQL server version <n> is below 16` | unsupported server | report, do not bypass (existing rule) |
+| HP-014 | check | `WebView2 runtime not found` | needed by the desktop app | install the Evergreen WebView2 runtime from Microsoft (Windows 10); present on Windows 11 |
+| HP-015 | check | `Visual C++ runtime not detected (warning)` | UNVERIFIED need | install the x64 redistributable only if the app fails to start with a missing vcruntime140.dll message |
+| HP-020 | check/start | `PostgreSQL is not reachable on <host>:<port>` | server stopped or wrong port | start PostgreSQL (service: `Start-Service <name>` in an Administrator PowerShell; pg_ctl: the printed command), then retry |
+| HP-021 | check | `login failed for PostgreSQL account '<name>' (the CREATEDB account / the CREATEROLE account)` | wrong password or missing role | re-run and re-type that account's password; nothing was created |
+| HP-022 | check | `account '<name>' lacks CREATEDB / CREATEROLE or is a superuser` | wrong role attributes | use the two non-superuser accounts of the owner document |
+| HP-023 | start | `no hasm-env.json in <WorkDir>` | pre-launcher install or wrong WorkDir | `hasm-preview adopt ...` with the original options, or pass the right `-WorkDir` |
+| HP-024 | check | `port 7241 is in use by process <name> (PID n)` | another program or a stale API | stop that program, or `hasm-preview stop` if it is HASM; or choose another `-ApiUrl` port (needs a matching desktop build) |
+| HP-025 | check | `free disk space on <drive> is <n> GB (need 2 GB, 10 GB recommended)` | low disk | free space or choose another `-WorkDir` / `-BackupRoot` |
+| HP-026 | check | `WorkDir <path> is not on NTFS / contains % / is in OneDrive` | path rule | choose a local NTFS folder such as the default |
+| HP-030 | setup/start | `this window is elevated (Administrator)` | F-411 rule | close it, open a NORMAL PowerShell as the Windows user who uses the app |
+| HP-031 | setup | `elevated by a different account (<a> vs the signed-in user <b>)` | UAC asked for another admin account | use an account that is itself an administrator, or run setup as the normal user |
+| HP-032 | upgrade | `the elevated window runs as a different Windows account than this one; nothing was changed` | as above for upgrade | sign in as an administrator account, then retry |
+| HP-033 | upgrade | `exit 5 is NOT a failure when the state lists api-start-deferred` | elevated upgrade by design | the launcher runs the start step; manual: second normal window, run the printed `-StartApi` line |
+| HP-034 | upgrade | `upgrade verification failed (exit 5 without api-start-deferred)` | real failure | do not start the old API; `hasm-preview rollback -BackupDir <dir> -RestoreDatabases` |
+| HP-035 | upgrade | `failed after modification started (exit 4)` | partial upgrade | rollback command printed; keep backup and `_failed_<date>` databases |
+| HP-040 | start/status | `the test certificate expired on <date>` | 7-day validity | `hasm-preview renew-cert` (data is not touched) |
+| HP-041 | start | `the stored runtime credential cannot be decrypted` | different Windows user/profile | run as the user who did the setup, or `hasm-preview repair-credential` |
+| HP-042 | renew-cert | `renewal failed; the previous certificate was restored` | step failure | read the printed reason, retry; data untouched |
+| HP-043 | start/health | `curl error 60: the certificate is not trusted` | test CA not trusted by this process/user | health check uses `--cacert`; for the desktop app import the CA into the CURRENT user store (`-TrustCa` or the printed Import-Certificate line) |
+| HP-044 | start/health | `no healthy answer within 90 s; last error: <class>` | API failed or DB down | `status -Logs`; check PostgreSQL first (readiness 503 `database_unavailable`) |
+| HP-050 | any | `SHA256SUMS.txt mismatch: <file>` | corrupt or modified download | do not run anything; download again; compare with the hash from the second channel |
+| HP-051 | check | `SHA256SUMS.txt hash <value>; compare it with the build page` | authenticity step | owner confirms, otherwise stop |
+| HP-060 | setup | `setup was interrupted at step <n>` | resume point | `hasm-preview setup` resumes; or `cleanup` |
+| HP-061 | setup | `step <n> is not safe to repeat; cleanup required` | non-idempotent step started | `hasm-preview cleanup`, then setup again |
+| HP-062 | setup | `a PostgreSQL role named <r> already exists and was not created by this setup` | name collision | choose another `-RuntimeRole` or remove it yourself; the launcher will not alter it |
+| HP-070 | cleanup | `refused: <name> is not recorded by this setup` / port 5432 | safety rule | none; manual SQL only with your own judgement |
+| HP-071 | any | `-ServiceAccount is not supported in this preview` | F-200 option 1 | run without it; service hosting is a Phase 4.5 item |
+
+---
+
+# E. Testing plan (Pester-free)
+
+## E.1 Style and constraints
+
+- Follow `scripts/windows-preview/test-validators.ps1`, `test-setup-helpers.ps1`, `test-upgrade-helpers.ps1`: dot-source the helper file, small `Expect name actual expected` function, collect failures, `throw` at the end so the exit code is non-zero, print `[PASS]` line. No Pester module. Run with PowerShell 7 and with `powershell.exe` 5.1; new code must avoid PowerShell 7-only syntax (ternary `?:`, `??`, `&&`/`||` pipeline chains, `ConvertFrom-Json -AsHashtable`, `-Depth` on `ConvertFrom-Json`), enforced by a static self-check inside the test.
+- Decision logic is written as pure functions with injected providers (a scriptblock returns the fact, tests pass fixtures), so most tests run on Linux `pwsh` without Windows. Windows-only behaviour (registry, DPAPI, icacls, CurrentUser\Root, Zone.Identifier streams, UAC) is tested only in hosted Windows jobs or by the owner.
+- No test is weakened, deleted or skipped; expected counts only rise. Existing suites (`test-validators.ps1`, `test-setup-helpers.ps1`, `test-upgrade-helpers.ps1`) keep running unchanged.
+- CI reality (verified): the three Windows workflows are `workflow_dispatch` only and are not required checks; nothing runs these tests on pull requests. Workflow files are treated as protected for this plan (lead brief), so every addition below that needs one is part of OWNER-WIN-CI. Until granted, the developer runs the suites locally with `pwsh` and records the output in the PR, and the package job (`windows-test-package.yml`, manual) is the only place they run automatically. Do not claim a pass that was not executed.
+
+## E.2 `scripts/windows-preview/test-launcher.ps1` (new, runs wherever `pwsh` exists)
+
+1. Prerequisite decisions with fixtures: each P-check returns PASS/WARN/FAIL per the table in B.2 for found/missing/old-version/foreign-port/low-disk/non-NTFS inputs; verdict exit code 0 vs 2; message IDs present.
+2. Tool-version parsers: `psql (PostgreSQL) 16.4`, `psql (PostgreSQL) 18.6 ...`, `OpenSSL 3.2.1 30 Jan 2024`, `OpenSSL 1.1.1w`, `LibreSSL 3.8.2` (refused or warned per the final rule), garbage output.
+3. `hasm-env.json`: round trip; unknown key refused; oversize refused; schema version mismatch refused; each field rejected with an invalid value from the existing validators; denylist guard rejects password-like keys and values (positive and negative, including `runtimeRole` allowed); explicit parameter conflicting with the file refused; legacy install without file gives HP-023.
+4. Atomic write: temp file then move; interrupted write leaves the old file intact (simulate by throwing in the middle with an injected writer).
+5. Step engine: sequence with fake steps; skip of `done`; `started` + idempotent class re-runs; `started` + non-idempotent class stops with HP-061; resume with conflicting parameters refused; no secret ever appears in the serialized state (scan output for fixture secret strings).
+6. PID safety: injected process table; stale PID with different start time is not treated as ours; already-running detection leaves `runtime.json` untouched.
+7. Certificate expiry classification: expired / expires in under 24 h / valid, using fixture dates and a fixture certificate generated at test time when `openssl` is available (else the test reports SKIPPED explicitly, never PASS).
+8. Exit-code meaning: `Get-UpgradeExitMeaning` for 0-7 with state with and without `api-start-deferred` (exit 5 is deferred only with the step).
+9. Command-line construction for the elevated stage: every argument validated, no secret parameter exists, `psqlPath`/`opensslPath` outside `%ProgramFiles%` ignored in elevated mode.
+10. Static guardrail scan over `scripts/windows-preview/*.ps1`, `*.cmd`, `README-FIRST.txt` and the shipped guide: no `Set-ExecutionPolicy` unless `-Scope Process`; no `Unrestricted`, `-Scope LocalMachine`, `-Scope CurrentUser` policy change; no `reg add`/registry write under `Policies`; no `Add-MpPreference`/`Set-MpPreference` (Defender); no `-Verb RunAs` outside the single upgrade/rollback function; no `Invoke-Expression`; no use of `curl -k`/`--insecure`, `SkipCertificateCheck`, `ServerCertificateValidationCallback`; no `Write-Host` of variables named `*pw*`/`*secret*`; API start path contains no `RunAs`.
+11. Documentation consistency: guide and Appendix B text contain the exact `-ExecutionPolicy Bypass -File` and `Unblock-File` commands; section 11 item 4 mentions `api-start-deferred`; step "after a reboot" exists; every `HP-nnn` in code is in the catalogue and in the guide and vice versa; README-FIRST.txt has at most 20 lines.
+12. Existing-suite additions: `test-setup-helpers.ps1` gains the elevation-guard, service-account refusal and tool-resolution cases (F-411, F-412, F-200).
+
+## E.3 Hosted Windows jobs (need OWNER-WIN-CI; manual dispatch like today)
+
+- Smoke (`windows-test-smoke.yml`): copy the package, add `Zone.Identifier` to every file (`Set-Content -Path $f -Stream Zone.Identifier -Value "[ZoneTransfer]`nZoneId=3"`), set a Restricted process-level machine-equivalent test via `-ExecutionPolicy Restricted` where the runner allows, run `hasm-preview.cmd check` and `setup`, assert success, `Get-ExecutionPolicy -List` identical before/after, API token not elevated (run with the new `-AllowElevatedApi` default-refusal negative test first), tamper negative test (modify one script byte, expect exit 20).
+- Setup resilience: `-OpenSslPath` nonexistent leaves no role; wrong password leaves no objects; setup, `cleanup`, setup on the same cluster; kill after `CREATE ROLE` then resume.
+- Lifecycle: kill API, `start -WorkDir` only; double start; stop PostgreSQL then `start` shows HP-020; `renew-cert` then health over the new CA, same journal readable, old CA refused.
+- Rehearsal (`windows-upgrade-rehearsal.yml`): variant without `-AllowElevatedApi` expects exit 5 and `api-start-deferred`, then the unelevated `-StartApi` (via a de-elevated child, for example `runas /trustlevel:0x20000` or a limited scheduled task; UNVERIFIED on hosted runners, keep NOT VERIFIED if not reliable).
+- `-ServiceAccount` is refused (HP-071); no test creates local users (Option 2 only).
+
+## E.4 Owner / clean-VM acceptance (kept NOT VERIFIED until recorded)
+
+Fresh Windows 11 VM snapshot; browser download, Explorer extract, README-FIRST commands exactly as written; stock policy before and after; SmartScreen behaviour for the three executables; WebView2 and VC++ runtime presence; Git for Windows openssl location; reboot, then `start`; day-8 `renew-cert`; interrupted setup then resume and cleanup; upgrade with UAC (and a standard-user-plus-admin-credentials case); report results in the acceptance checklist (section 10 of the owner document).
+
+## E.5 Review and gates for each package
+
+Independent full-diff review with the diff against `origin/main` recorded in `docs/review-records/`; reviewer reruns `test-launcher.ps1`, `test-setup-helpers.ps1`, `test-upgrade-helpers.ps1`, `test-validators.ps1` with `pwsh`; security review (Opus-class per `CLAUDE.md` agent policy) for PKG-WIN-02, 04, 05 (elevation, DROP, trust store). Docs-only PR (PKG-WIN-01): the always-on verification jobs are the required checks; no `Windows` workflow runs.
+
+---
+
+# F. Security guardrails (apply to every package; each is testable)
+
+1. No machine-wide or user-wide execution-policy change anywhere; only `-ExecutionPolicy Bypass` on a single process or `Set-ExecutionPolicy -Scope Process`.
+2. No weakening of TLS: the API keeps serving a certificate chained to the name-constrained test CA; `curl --cacert` validation stays; `--ssl-no-revoke` stays the only relaxation (revocation lookup, existing); no `-k`. The CA key stays deleted; the trust import stays current-user with the Windows confirmation.
+3. Authentication, TOTP/MFA, RBAC and licensing untouched; the first administrator's password is chosen by the tester and never generated, stored or printed; no new bootstrap path.
+4. Database security untouched: runtime role stays `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`; the API never receives administrative variables (`Test-ForbiddenApiEnvName`); port 5432 refused without the existing override; `-ConfirmDisposable` required for every destructive or setup verb; no `sslmode` weakening except the existing loopback-only `-PgLoopbackNoTls`.
+5. No secret in any file the launcher writes (B.3 denylist); runtime password only DPAPI-protected for the current user; logs masked as today; `HASM_SETUP_*` variables cleared as today.
+6. The API is never started elevated (setup, start, upgrade, restart), unless the explicit `-AllowElevatedApi` CI switch is passed; no verb elevates the API; the only elevation in the launcher is the single upgrade/rollback child.
+7. Hash verification precedes execution; unblock only touches files that matched; a mismatch stops with exit 20.
+8. Cleanup and renew act only on objects recorded as created by this installation, show them first, and require typed confirmation for destructive steps.
+9. No new persistence (scheduled task, service, Run key) without OWNER-WIN-1; if approved it is per-user, unelevated, removable by `cleanup`.
+10. Nothing in this plan changes accounting, posting or any business rule; no migration; no change to `main`'s protected files.
+
+---
+
+# Appendix A. Draft `README-FIRST.txt` (package root, plain text, at most 20 lines)
+
+```
+HASM PREVIEW - READ THIS FIRST (internal, UNSIGNED test build; not for real data)
+1. Right-click the downloaded .zip > Properties > tick "Unblock" > OK. Then extract it (for example to C:\HasmTest\artifact).
+   If you already extracted it: after step 3 run  Get-ChildItem -LiteralPath C:\HasmTest -Recurse -File | Unblock-File
+2. Open a NORMAL window (do NOT "Run as administrator") and double-click  hasm-preview.cmd  in this folder,
+   or run:  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\hasm-preview.ps1 check
+   The bypass applies to that one window only. Never change the PowerShell execution policy for the whole PC.
+3. "check" verifies every file against SHA256SUMS.txt and prints one hash. Compare it with the value on the build page
+   (the lead sends it through a second channel). If it differs: STOP and do not run anything.
+4. First time:        hasm-preview.cmd setup      (it asks for three passwords; nothing is stored in clear text)
+   Next day / reboot: hasm-preview.cmd start      (start PostgreSQL first if it does not start by itself)
+   Certificate over:  hasm-preview.cmd renew-cert (after 7 days; your data is not touched)
+   Something broke:   hasm-preview.cmd status     then   hasm-preview.cmd cleanup   to undo a half-finished setup
+   Newer build:       hasm-preview.cmd upgrade    (Windows asks once for administrator approval; "exit 5" is NORMAL here)
+5. Windows says "scripts are disabled" or "Group Policy": see WINDOWS-TEST-GUIDE.md, section "If a script will not start".
+   If your PC is managed by an administrator and refuses, ask them; do not look for a workaround.
+6. Report problems with the message ID (HP-nnn) and exit code only; never send passwords, keys or authenticator codes.
+```
+
+# Appendix B. Draft quick-start correction (for `docs/WINDOWS-PREVIEW-2026-12-05.md`, Run 16 page and the package guide)
+
+Delivered in two stages. Stage 1 is PKG-WIN-01 and needs no new script; stage 2 replaces the commands when PKG-WIN-05 exists. Proposed text, plain language:
+
+**B.1 Stage 1 (works with the current scripts)**
+
+> **Before step 2 (new): remove the download mark and learn the safe way to run scripts.**
+> 1. Right-click the downloaded zip, choose Properties, tick Unblock, press OK, then extract it. (Or, in a normal PowerShell: `Unblock-File -LiteralPath "$env:USERPROFILE\Downloads\<zip name>.zip"`.) If you extracted first: after the hash check run `Get-ChildItem -LiteralPath C:\HasmTest -Recurse -File | Unblock-File`.
+> 2. Every script is started like this, in a NORMAL PowerShell window (not "Run as administrator" unless a step says so), replacing `<script>` and its parameters:
+>    `powershell.exe -NoProfile -ExecutionPolicy Bypass -File <script> <parameters>`
+>    The bypass applies to that one command only and nothing on your PC is changed. Never use `Set-ExecutionPolicy` for the machine or your account, never choose `Unrestricted`. If a Group Policy manages your PC (`Get-ExecutionPolicy -List` shows a value for MachinePolicy or UserPolicy) the switch is ignored: ask your administrator.
+> 3. If you see "running scripts is disabled" or "is not digitally signed", you did not use the line above or skipped the unblock step.
+>
+> **Step 3 (prerequisites), correction:** administrator rights are needed only for `-Upgrade`/`-Rollback` and, if the installer asks, for the desktop installer. `openssl.exe` is usually NOT on the PATH after installing Git for Windows; pass `-OpenSslPath "C:\Program Files\Git\usr\bin\openssl.exe"` (or add that folder to the PATH of the window).
+>
+> **Step 4b, replacement:** open a NORMAL PowerShell (not as administrator), signed in as the Windows user who will use the app, and run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\HasmTest\artifact\scripts\setup-test-environment.ps1 -PackageRoot C:\HasmTest\package -PgPort 5433 -PgAdminUser <createdb account> -PgRoleAdminUser <createrole account> -ConfirmDisposable -PgLoopbackNoTls -TrustCa`. (The setup must not run as Administrator: the API would then run with an Administrator token, and the certificate and credentials would belong to the wrong account.)
+>
+> **New step 4c, next day or after a reboot:** the API stops when you sign out or restart. Start PostgreSQL first (a PostgreSQL Windows service usually starts by itself; a server started with `pg_ctl` does not), then run the same `setup-test-environment.ps1` command with `-StartBackendOnly` and exactly the same `-PgPort`, `-PgAdminUser`, `-PgRoleAdminUser`, `-ApiUrl`, `-WorkDir` and `-PgLoopbackNoTls` options as the first time (write them down). If you forget `-PgLoopbackNoTls` the start fails after 90 seconds. The certificate is valid for 7 days; after that the stage-1 scripts cannot renew it (use PKG-WIN-03; until then rebuilding the test machine from the VM snapshot is the only documented way). Do NOT rerun the full setup on the same databases.
+>
+> **Step 7 (upgrade), replacement:** use TWO windows. Window A: PowerShell "Run as administrator": `powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\HasmTest\artifact\scripts\upgrade-hasm.ps1 -PackageRoot C:\HasmTest\artifact -InstallDir C:\HasmTest\package -WorkDir "$env:LOCALAPPDATA\HasmTest" -PgBinDir <PostgreSQL bin> -PgAdminUser <createdb account> -PgRoleAdminUser <createrole account> -CaCertPath "$env:LOCALAPPDATA\HasmTest\tls\ca.pem" -ExpectedSystemMax <from the build page> -ExpectedCompanyMax <from the build page> -Preflight`, then the same with `-Upgrade` instead of `-Preflight`. A successful upgrade from this window ENDS WITH EXIT CODE 5. That is normal: files and databases are upgraded and only the API start is waiting. Window B: a NORMAL PowerShell of the same Windows user: run the `-StartApi` command that window A printed (it asks for the PostgreSQL administrator password again) and wait for "post-upgrade verification passed".
+>
+> **Section 11 item 4, replacement:** Failure after modification: exit 4 is a failure. Exit 5 is a failure ONLY if the file `<BackupDir>\upgrade-state.json` does NOT contain `api-start-deferred` (check: `Select-String -Path <BackupDir>\upgrade-state.json -Pattern api-start-deferred`). If it does, do the Window B step above. For a real failure do not start the old API; use `-Rollback -BackupDir <folder> -RestoreDatabases` as before.
+>
+> **Section 11 item 1, replacement (after PKG-WIN-04):** if the setup stops, do not delete anything by hand. Run it again to resume, or run the cleanup (`hasm-preview cleanup`) and then setup again. Until PKG-WIN-04 exists the previous text applies (VM snapshot).
+>
+> **NOT VERIFIED list, add:** execution policy, Mark-of-the-Web and SmartScreen behaviour of the extracted scripts and executables on a clean Windows 11 machine; the two-window upgrade as a whole.
+
+**B.2 Stage 2 (after PKG-WIN-05)**
+
+> Replace every `powershell.exe -NoProfile -ExecutionPolicy Bypass -File ...setup-test-environment.ps1 ...` line by `hasm-preview.cmd setup`, the `-StartBackendOnly` command by `hasm-preview.cmd start`, step 7 by `hasm-preview.cmd upgrade` (one window; Windows asks once for administrator approval), and add `check`, `status`, `renew-cert` and `cleanup` as in `README-FIRST.txt`. Keep the stage 1 text as the documented fallback ("if the launcher cannot start").
