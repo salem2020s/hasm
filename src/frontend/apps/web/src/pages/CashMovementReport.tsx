@@ -1,6 +1,6 @@
 import { ApiError } from "@hasm/api-client";
 import type { CashAccount, CashMovementResponse, ReportFormat, ReportQuery } from "@hasm/api-client";
-import { Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
+import { Combobox, useI18n, type ComboboxOption, contentLanguageOf } from "@hasm/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
@@ -67,7 +67,7 @@ function CashMovementScreen() {
   }
   async function download(format: ReportFormat) {
     await run(async () => {
-      const blob = await auth.api.exportCashMovement(f.cashAccountId, { ...query(), lang: locale === "ar" ? "ar" : "en" }, format);
+      const blob = await auth.api.exportCashMovement(f.cashAccountId, { ...query(), lang: contentLanguageOf(locale) === "ar" ? "ar" : "en" }, format);
       saveBlob(blob, `cash-movement-${f.from}-${f.to}.${format}`);
     });
   }

@@ -1,6 +1,6 @@
 import { ApiError, type FiscalPeriod, type FiscalReopenRequest, type FiscalYear, type FiscalYearsResponse } from "@hasm/api-client";
 import { parseWholeNumber } from "../numberInput";
-import { useI18n } from "@hasm/ui";
+import { useI18n, formatLocaleOf } from "@hasm/ui";
 import { formatDateOnly, formatDateTime } from "../format";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -306,7 +306,7 @@ function YearForm({ years, today, onClose, onSaved }: { years: FiscalYear[]; tod
 
   const dirty = (typedName !== null && typedName !== suggest(baseYear, baseMonth)) || periodType !== "monthly" || (!next && (month !== baseMonth || year !== String(baseYear)));
   useReportUnsaved("fiscal-form", dirty, t("fiscal.form_section"));
-  const monthName = (m: number) => new Intl.DateTimeFormat(locale === "en" ? "en" : "ar", { month: "long" }).format(new Date(2026, m - 1, 1));
+  const monthName = (m: number) => new Intl.DateTimeFormat(formatLocaleOf(locale), { month: "long" }).format(new Date(2026, m - 1, 1));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
