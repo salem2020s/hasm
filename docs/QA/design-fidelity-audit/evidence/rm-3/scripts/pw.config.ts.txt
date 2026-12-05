@@ -1,0 +1,5 @@
+import { defineConfig, devices } from "@playwright/test";
+const { defaultBrowserType: _d, ...chrome } = devices["Desktop Chrome"]!;
+export default defineConfig({ testDir: ".", testMatch: "measure.spec.ts", workers: 1, reporter: [["list"]], captureGitInfo: { commit: false, diff: false },
+  use: { baseURL: "http://127.0.0.1:4173", ...chrome, channel: "chromium", launchOptions: { executablePath: "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome" }, contextOptions: { reducedMotion: "reduce" }, locale: "en-US", timezoneId: "UTC", colorScheme: "light" },
+  webServer: { command: "npm run preview -w @hasm/web -- --host 127.0.0.1 --port 4173 --strictPort", url: "http://127.0.0.1:4173", reuseExistingServer: true } });

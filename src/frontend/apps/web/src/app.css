@@ -130,7 +130,7 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .hint { color: var(--color-text-muted); font-size: var(--text-help); margin: 0; }
 
 /* Fields flow into columns that collapse by themselves in narrow windows (no media query needed). */
-.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 var(--space-4); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, var(--field-m-max))); justify-content: start; gap: 0 var(--space-4); }   /* RM-3 stretch guard (G6): a track never grows beyond the M role maximum, so a wide operational workspace adds columns instead of stretching inputs */
 .fields .field { margin-block-end: var(--space-2); }
 .fields > :is(.field-pair, .field-wide, .kind-line) { grid-column: 1 / -1; }   /* Editor View: the name pair and the parent combobox use the whole row (F-107: the parent placeholder was ellipsized in a third of the row) */
 fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; border: 0; }
@@ -320,7 +320,10 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .app-main { min-width: 0; display: flex; flex-direction: column; }
 .app-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: var(--header-height); padding-block: var(--space-2); padding-inline: var(--space-4); background: var(--color-card); border-block-end: 1px solid var(--color-border); box-shadow: var(--shadow-sm); }
 .app-topbar button { min-height: var(--touch-target); }
-.app-main .content { width: 100%; box-sizing: border-box; max-width: var(--content-max); margin-inline: auto; padding: var(--space-4); }
+.app-main .content { width: 100%; box-sizing: border-box; max-width: none; margin-inline: auto; padding: var(--space-4); }   /* max-width: none also overrides the generic `.content { max-width: 60rem }` above, which applies outside the shell */
+/* RM-3 / D-447 / D-449: the content width follows the screen's policy (data-width-policy, widthPolicy.ts). Operational screens (no cap) use the whole available workspace; everything else, including a missing or unknown value, stays bounded. */
+.app-main .content:not([data-width-policy="operational"]) { max-width: var(--content-max-bounded); }
+.app-main .content[data-width-policy="reading"] { max-width: var(--content-max-reading); }
 
 /* QA-10: the sidebar menu scrolls inside itself (brand and the page header stay put); min-height:0 lets the flex child shrink below its content. */
 .cascading-menu-vertical { padding: var(--space-2) 0.375rem; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--color-sidebar-muted) transparent; }
