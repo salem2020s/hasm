@@ -1,4 +1,4 @@
-import { useI18n } from "@hasm/ui";
+import { useI18n, contentLanguageOf } from "@hasm/ui";
 import { useLearningSettings } from "../learning/settings";
 import { useTours } from "./TourContext";
 
@@ -14,7 +14,7 @@ export function TourOffer() {
   if (!settings.firstVisit || !tours || tours.active) return null;
   const tour = tours.available.find((x) => !tours.isDismissed(x.id));
   if (!tour) return null;
-  const lang = locale === "en" ? "en" : "ar";
+  const lang = contentLanguageOf(locale) === "en" ? "en" : "ar";
   return (
     <div className="tour-offer" role="region" aria-label={t("tour.offer_label")} data-testid="tour-offer">
       <span>{t("tour.offer", { title: tour.title[lang] })}</span>

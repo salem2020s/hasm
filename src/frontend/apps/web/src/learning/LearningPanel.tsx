@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useI18n } from "@hasm/ui";
+import { useI18n, contentLanguageOf } from "@hasm/ui";
 import { useReadOnlyAuth } from "../readOnlyAuth";
 import { navigate, useRoute } from "../router";
 import { ASSISTANCE, getAssistance, pageIdForRoute, resolveLinks, resolveTerms, text, type ContentLang, type PageAssistance } from "./index";
@@ -75,7 +75,7 @@ function Entry({ a, lang }: { a: PageAssistance; lang: ContentLang }) {
 export default function LearningPanel() {
   const { t, locale } = useI18n();
   const route = useRoute();
-  const lang: ContentLang = locale === "en" ? "en" : "ar";
+  const lang: ContentLang = contentLanguageOf(locale) === "en" ? "en" : "ar";
   const pageId = pageIdForRoute(route);
   // A registered entry that is not available is "unavailable"; a page without any entry has "no content yet".
   const unavailable = !!pageId && ASSISTANCE.some((x) => x.pageId === pageId);

@@ -1,5 +1,5 @@
 import { ApiError, createSessionGate, gateClient, type AccessMe, type ApiClient, type CompanySummary, type EnrolmentSecret, type LoginStep, type SessionGate, type SessionUser } from "@hasm/api-client";
-import { clearWorkspacePreferences, createLocalPreferenceStore, isPreferenceSync, useI18n, usePreferenceStore } from "@hasm/ui";
+import { clearWorkspacePreferences, createLocalPreferenceStore, isPreferenceSync, useI18n, usePreferenceStore, contentLanguageOf } from "@hasm/ui";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { notifyNetworkError } from "./statusBar/networkSignal";
@@ -115,8 +115,8 @@ export type SessionBridge = ReturnType<typeof createSessionBridge>;
 
 export function displayCompanyName(c: { nameAr: string | null; nameEn: string | null } | undefined, locale: string): string | null {
   if (!c) return null;
-  const preferred = locale === "en" ? c.nameEn : c.nameAr;
-  const other = locale === "en" ? c.nameAr : c.nameEn;
+  const preferred = contentLanguageOf(locale) === "en" ? c.nameEn : c.nameAr;
+  const other = contentLanguageOf(locale) === "en" ? c.nameAr : c.nameEn;
   return preferred?.trim() ? preferred : other?.trim() ? other : null;
 }
 

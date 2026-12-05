@@ -1,5 +1,5 @@
 import { createApiClient, type ApiClient, type SessionGate } from "@hasm/api-client";
-import { AccountingIcon, ActionMenu, AppShell, CascadingMenu, MenuBar, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, isPreferenceSync, useI18n, usePreferenceStore, type MenuItem } from "@hasm/ui";
+import { AccountingIcon, ActionMenu, AppShell, CascadingMenu, MenuBar, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, isPreferenceSync, useI18n, usePreferenceStore, type MenuItem, contentLanguageOf } from "@hasm/ui";
 import "@hasm/ui/src/tokens.css";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // Official branding assets, used unmodified (see assets/branding/BRANDING.md).
@@ -238,11 +238,11 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
       soon("settings", t("nav.system_settings"), <SettingsIcon />),
       // Development builds only: design previews of future modules (not part of the product; absent from production builds).
       ...(import.meta.env.DEV ? [{
-        id: "dev", label: locale === "ar" ? "معاينات التصميم (تطوير)" : "Design previews (DEV)", icon: <SettingsIcon />,
+        id: "dev", label: contentLanguageOf(locale) === "ar" ? "معاينات التصميم (تطوير)" : "Design previews (DEV)", icon: <SettingsIcon />,
         children: [
-          { id: "/dev/preview", label: locale === "ar" ? "معرض التصميم" : "Design gallery" },
-          { id: "/dev/preview/warehouses", label: locale === "ar" ? "معاينة المستودعات" : "Warehouses preview" },
-          { id: "/dev/preview/sales-invoices", label: locale === "ar" ? "معاينة فواتير المبيعات" : "Sales invoices preview" },
+          { id: "/dev/preview", label: contentLanguageOf(locale) === "ar" ? "معرض التصميم" : "Design gallery" },
+          { id: "/dev/preview/warehouses", label: contentLanguageOf(locale) === "ar" ? "معاينة المستودعات" : "Warehouses preview" },
+          { id: "/dev/preview/sales-invoices", label: contentLanguageOf(locale) === "ar" ? "معاينة فواتير المبيعات" : "Sales invoices preview" },
         ],
       } as MenuItem] : []),
     ];

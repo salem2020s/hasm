@@ -1,5 +1,5 @@
 import { ApiError, type AuthStatus, type EnrolmentSecret } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { useI18n, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, Field, Loading, PageHeader } from "../components";
@@ -38,7 +38,7 @@ export function SecurityPage() {
   }, [auth]);
   useEffect(() => { void load(); }, [load]);
 
-  const verifiedAt = mfa?.verifiedAtUtc ? new Date(mfa.verifiedAtUtc).toLocaleString(locale === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }) : null;
+  const verifiedAt = mfa?.verifiedAtUtc ? new Date(mfa.verifiedAtUtc).toLocaleString(contentLanguageOf(locale) === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }) : null;
 
   if (mfa === undefined && !loadError) return <Loading />;
   return (

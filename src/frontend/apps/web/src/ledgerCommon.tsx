@@ -1,5 +1,5 @@
 import { ApiError } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { useI18n, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "./auth";
 import { fieldErrors, useFailureText } from "./components";
@@ -21,8 +21,8 @@ export const toLatinDigits = (s: string) => s.replace(/[٠-٩]/g, (c) => String(
 export const OPEN_JOURNAL_KEY = "hasm.openJournalEntry";
 
 export function localName(x: { nameAr: string | null; nameEn: string | null; code?: string }, locale: string): string {
-  const preferred = locale === "en" ? x.nameEn : x.nameAr;
-  const other = locale === "en" ? x.nameAr : x.nameEn;
+  const preferred = contentLanguageOf(locale) === "en" ? x.nameEn : x.nameAr;
+  const other = contentLanguageOf(locale) === "en" ? x.nameAr : x.nameEn;
   return preferred?.trim() || other?.trim() || x.code || "";
 }
 

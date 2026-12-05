@@ -1,5 +1,5 @@
 import { type ReportFormat, type StockBalanceItem, type StockBalancePage, type StockLedgerPage, type StockMovementAmounts, type StockMovementPage, type StockReconciliation, type StockWarehouseRef } from "@hasm/api-client";
-import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
+import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem, contentLanguageOf } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, saveBlob, useLoadRetry } from "../components";
@@ -15,7 +15,7 @@ const PAGE = 25;
 const firstOfMonthIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`; };
 /** The user's LOCAL calendar date (the UTC date is another day for part of the day). */
 const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
-const wh = (w: { warehouseCode: string; warehouseNameAr: string | null; warehouseNameEn: string | null }, locale: string) => `${w.warehouseCode} — ${(locale === "en" ? w.warehouseNameEn ?? w.warehouseNameAr : w.warehouseNameAr ?? w.warehouseNameEn) ?? ""}`;
+const wh = (w: { warehouseCode: string; warehouseNameAr: string | null; warehouseNameEn: string | null }, locale: string) => `${w.warehouseCode} — ${(contentLanguageOf(locale) === "en" ? w.warehouseNameEn ?? w.warehouseNameAr : w.warehouseNameAr ?? w.warehouseNameEn) ?? ""}`;
 
 /** Presentation-only column model of the balances table (W1-S4, D-295): item, warehouse, quantity, value (the total row sums it) and the ledger action are required; average cost and valuation method are optional. The ledger and reconciliation tables carry opening/closing/reconciling figures and are not configurable. */
 const BAL_COLUMNS: ColumnDef[] = [{ key: "item", required: true }, { key: "warehouse", required: true }, { key: "quantity", required: true }, { key: "value", required: true }, { key: "avg_cost" }, { key: "method" }];
@@ -120,7 +120,7 @@ export function StockBalancesPage() {
     if (!f || exporting || mvLoading) return;
     setExporting(true);
     try {
-      const blob = await auth.api.exportStockMovement({ ...f, lang: locale === "ar" ? "ar" : "en" }, format);
+      const blob = await auth.api.exportStockMovement({ ...f, lang: contentLanguageOf(locale) === "ar" ? "ar" : "en" }, format);
       saveBlob(blob, `stock-movement-${f.from}-${f.to}.${format}`);
       setMvError(null);
     } catch (e) { if (!auth.handleError(e)) setMvError(errorText(tRef.current, e, "stockbal.error.")); }

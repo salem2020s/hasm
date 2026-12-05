@@ -1,5 +1,5 @@
 import { ApiError, type Warehouse, type WarehouseBranchRef, type WarehouseInput, type WarehousesResponse } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { useI18n, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -27,8 +27,8 @@ const blankToNull = (s: string) => (s.trim() ? s.trim() : null);
 
 /** The warehouse name for the current language, falling back to the other language (same convention as branches and company names). */
 export function warehouseName(w: Pick<Warehouse, "nameAr" | "nameEn" | "code">, locale: string): string {
-  const preferred = locale === "en" ? w.nameEn : w.nameAr;
-  const other = locale === "en" ? w.nameAr : w.nameEn;
+  const preferred = contentLanguageOf(locale) === "en" ? w.nameEn : w.nameAr;
+  const other = contentLanguageOf(locale) === "en" ? w.nameAr : w.nameEn;
   return preferred?.trim() || other?.trim() || w.code;
 }
 

@@ -42,3 +42,10 @@ export function resolveEffectiveLanguage(requested: string | null | undefined, a
   const usable = info !== undefined && info.bundled && available.includes(req);
   return usable ? { requested: req, effective: req, fellBack: false } : { requested: req, effective: FALLBACK_LANGUAGE, fellBack: true };
 }
+
+/**
+ * Language of DATA and OUTPUT that exist only in Arabic and English (record names nameAr/nameEn, export `lang`, bundled learning content).
+ * Not the interface language: German (or any later language) shows the English data names and exports until those carry their own languages (D-424).
+ */
+export type ContentLanguage = "ar" | "en";
+export const contentLanguageOf = (locale: string | null | undefined): ContentLanguage => (locale === "ar" ? "ar" : "en");
