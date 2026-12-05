@@ -308,7 +308,7 @@ function ItemEditor({ editor, groups, units, caps, onClose, onSaved }: {
           </select>
         )}
       </Field>
-      {goods && <Field id="it-valuation" size="M" label={t("inv.groups.valuation")} hint={t("inv.items.valuation_hint")}>{(aria) => <input {...aria} readOnly value={group ? methodText(group.effectiveValuation) : "—"} />}</Field>}
+      {goods && <Field id="it-valuation" size="L" label={t("inv.groups.valuation")} hint={t("inv.items.valuation_hint")}>{(aria) => <input {...aria} readOnly value={group ? methodText(group.effectiveValuation) : "—"} />}</Field>}
     </div>
     <div className="field-row">
       <Field id="it-notes" size="Fluid" label={t("inv.items.notes")} error={errors.notes}>{(aria) => <textarea {...aria} name="notes" value={form.notes} onChange={inputOf("notes")} readOnly={!canEdit} rows={3} maxLength={1000} />}</Field>

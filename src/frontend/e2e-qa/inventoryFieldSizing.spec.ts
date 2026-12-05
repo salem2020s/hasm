@@ -57,10 +57,18 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
     };
     const check = async (page: Page, ids: string[]) => {
       const geo = await page.evaluate((list) => {
+        // The value text of an input is measured with a canvas in the control's own font (an input's scrollWidth does not reveal overflowing value text in Chromium).
+        const textFits = (el: HTMLElement) => {
+          if (el.tagName !== "INPUT") return true;
+          const cs = getComputedStyle(el); const ctx = document.createElement("canvas").getContext("2d")!;
+          ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+          const w = ctx.measureText((el as HTMLInputElement).value).width;
+          return w <= el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + 0.5;
+        };
         const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
         return {
           scroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
-          fields: list.map((id) => { const el = document.getElementById(id)!; const w = el.closest(".field")!.getBoundingClientRect(); const c = el.getBoundingClientRect(); return { id, x: w.x, r: w.right, w: w.width / rem, cw: c.width, ch: c.height, sw: el.scrollWidth <= el.clientWidth + 1 || el.tagName !== "INPUT" }; }),
+          fields: list.map((id) => { const el = document.getElementById(id)!; const w = el.closest(".field")!.getBoundingClientRect(); const c = el.getBoundingClientRect(); return { id, x: w.x, r: w.right, w: w.width / rem, cw: c.width, ch: c.height, fits: textFits(el) }; }),
           vw: window.innerWidth,
         };
       }, ids);
@@ -69,6 +77,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
         expect(f.x, `${f.id} starts inside the window`).toBeGreaterThanOrEqual(-0.5);
         expect(f.r, `${f.id} ends inside the window`).toBeLessThanOrEqual(geo.vw + 0.5);
         expect(f.cw, `${f.id} control is not collapsed`).toBeGreaterThan(60);
+        expect(f.fits, `${f.id} value text is not clipped`).toBe(true);
       }
       const byId = Object.fromEntries(geo.fields.map((f) => [f.id, f]));
       return byId;
@@ -78,7 +87,9 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await enter(page, locale, t, "#/inventory/items");
       await page.getByRole("button", { name: t("inv.items.new") }).click();
       await page.getByTestId("item-editor").waitFor();
-      const g = await check(page, ["it-code", "it-nameAr", "it-nameEn", "it-type", "it-group", "it-notes"]);
+      await page.locator("#it-group").selectOption("g2");   // the valuation field then shows the group's (inherited) method text, the longest value of the form
+      await expect(page.locator("#it-valuation")).not.toHaveValue("");
+      const g = await check(page, ["it-code", "it-nameAr", "it-nameEn", "it-type", "it-group", "it-valuation", "it-notes"]);
       expect(g["it-code"]!.w, "code stays within the S role").toBeLessThanOrEqual(13.01);
       expect(g["it-nameAr"]!.w, "name is wider than code").toBeGreaterThan(g["it-code"]!.w);
       expect(g["it-notes"]!.w, "notes take at least the Fluid minimum").toBeGreaterThanOrEqual(15.9);

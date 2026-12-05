@@ -535,17 +535,17 @@ describe("field size roles on the inventory master forms (R4-1 adoption)", () =>
   const roles = (ids: Record<string, string>) => { for (const [id, role] of Object.entries(ids)) expect(wrap(id), id).toHaveAttribute("data-field-size", role); };
 
   for (const [locale, dir, newItem, newGroup] of [["ar", "rtl", "مادة جديدة", "مجموعة جديدة"], ["en", "ltr", "New item", "New group"]] as const) {
-    it(`item form (${locale}, ${dir}): code S, names L, type M, group L, valuation M in sized rows; notes Fluid on its own row`, async () => {
+    it(`item form (${locale}, ${dir}): code S, names L, type M, group L, valuation L in sized rows; notes Fluid on its own row`, async () => {
       localStorage.setItem("hasm.locale", locale);
       setup();
       await go("#/inventory/items");
       await userEvent.click(await screen.findByRole("button", { name: newItem }));
       await screen.findByTestId("item-editor");
       expect(document.documentElement.dir).toBe(dir);
-      roles({ "it-code": "s", "it-nameAr": "l", "it-nameEn": "l", "it-type": "m", "it-group": "l", "it-notes": "fluid" });
+      roles({ "it-code": "s", "it-nameAr": "l", "it-nameEn": "l", "it-type": "m", "it-group": "l", "it-valuation": "l", "it-notes": "fluid" });
       const row = wrap("it-code").parentElement!;
       expect(row).toHaveClass("field-row");
-      for (const id of ["it-nameAr", "it-nameEn", "it-type", "it-group"]) expect(wrap(id).parentElement, id).toBe(row);
+      for (const id of ["it-nameAr", "it-nameEn", "it-type", "it-group", "it-valuation"]) expect(wrap(id).parentElement, id).toBe(row);
       expect(wrap("it-notes").parentElement).toHaveClass("field-row");
       expect(wrap("it-notes").parentElement).not.toBe(row);
       expect(document.getElementById("it-nameAr")).toHaveAttribute("dir", "rtl");   // value direction of the Arabic name is unchanged
