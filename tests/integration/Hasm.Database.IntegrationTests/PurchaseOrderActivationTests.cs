@@ -42,7 +42,7 @@ public abstract class PurchaseOrderTestBase : PurchaseTestBase
         var doc = await NewPurchase(PurchaseDocumentTypes.PurchaseOrder, null, null, quantities);
         var header = Ok(await Purchases.SaveHeaderAsync(Admin.Id, Company.Id, doc.Id, 0, new PurchaseHeaderInput(null, null, "ref")));
         Ok(await Purchases.SetPricesAsync(Admin.Id, Company.Id, doc.Id, header.Header!.Revision, Prices([.. quantities.Select((_, i) => (i + 1, 10m, 0m))])));
-        return doc;
+        return (await PDocs.GetAsync(Company.Id, doc.Id))!;   // F-371 (D-441): purchase edits advance the commercial revision
     }
 
     protected static void Invalid<T>(ConfigResult<T> r, string field, string code)
@@ -70,7 +70,7 @@ public class PurchaseOrderLifecycleTests : PurchaseOrderTestBase
         var doc = await NewPurchase(quantities: [2m, 3m]);
         var header = Ok(await Purchases.SaveHeaderAsync(Admin.Id, Company.Id, doc.Id, 0, new PurchaseHeaderInput(null, null, "ref")));
         Ok(await Purchases.SetPricesAsync(Admin.Id, Company.Id, doc.Id, header.Header!.Revision, Prices((1, 10.5m, 10m), (2, 4m, 0m))));   // nets 9.45 and 4: lines 18.9 and 12
-        var submitted = Ok(await PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, doc.Revision));
+        var submitted = Ok(await PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, await Rev(doc.Id)));
         Assert.Equal([18.9m, 12m], submitted.Lines.Select(l => l.LineNet!.Value));
         Assert.Equal((30.9m, 4.94m, 35.84m), (submitted.TotalNet!.Value, submitted.TotalTax!.Value, submitted.TotalGross!.Value));   // 16 % of 18.9 = 3.02 and of 12 = 1.92, per line
         var sealedHash = await Sql<string>($"SELECT {CompanySchema.PurchaseDocumentLine.SnapshotHash} FROM {CompanySchema.PurchaseDocumentLine.Table} WHERE {CompanySchema.PurchaseDocumentLine.DocumentId} = '{doc.Id}' AND {CompanySchema.PurchaseDocumentLine.LineNo} = 1");
@@ -93,7 +93,7 @@ public class PurchaseOrderLifecycleTests : PurchaseOrderTestBase
         Invalid(await PDocs.SubmitAsync(Admin.Id, Company.Id, none.Id, none.Revision), "lines[0]", "purchase_price_missing");
         Ok(await Purchases.SaveHeaderAsync(Admin.Id, Company.Id, none.Id, 0, new PurchaseHeaderInput(null, null, null)));
         Assert.False((await Purchases.SetPricesAsync(Admin.Id, Company.Id, none.Id, 1, Prices((1, 5m, 0m)))).IsOk);   // a price set names EVERY line (S1)
-        Invalid(await PDocs.SubmitAsync(Admin.Id, Company.Id, none.Id, none.Revision), "lines[0]", "purchase_price_missing");
+        Invalid(await PDocs.SubmitAsync(Admin.Id, Company.Id, none.Id, await Rev(none.Id)), "lines[0]", "purchase_price_missing");
         // the quantity changes after pricing: stale
         var stale = await PricedDraft(2m);
         var edited = Ok(await PDocs.UpdateAsync(Admin.Id, Company.Id, stale.Id, stale.Revision, new CommercialDocumentInput(PurchaseDocumentTypes.PurchaseOrder, Branch, Supplier, "jod", Day, 1, null, null, [new(Item, Unit, 5m, null)])));

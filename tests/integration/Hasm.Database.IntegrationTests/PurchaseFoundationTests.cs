@@ -82,6 +82,9 @@ public abstract class PurchaseTestBase : CommercialTestBase
         return Ok(await PDocs.CreateAsync(Admin.Id, Company.Id, input));
     }
 
+    /// <summary>The document's current revision: a purchase header or price edit advances it (F-371, D-441).</summary>
+    protected async Task<long> Rev(Guid documentId) => (await PDocs.GetAsync(Company.Id, documentId))!.Revision;
+
     protected static PurchasePricesInput Prices(params (int Line, decimal Price, decimal Discount)[] lines) =>
         new([.. lines.Select(l => new PurchaseLinePriceInput(l.Line, l.Price, l.Discount, null, "QUOTE-" + l.Line))]);
 
@@ -122,7 +125,7 @@ public class PurchaseFoundationLifecycleTests : PurchaseTestBase
         var hash = await Sql<string>($"SELECT {PL.SnapshotHash} FROM {PL.Table} WHERE {PL.DocumentId} = '{doc.Id}' AND {PL.LineNo} = 1");
         Assert.Equal(again.Lines[0].SnapshotHash, hash);
         // the draft's lines are replaced after pricing: the price no longer belongs to what it priced
-        var edited = Ok(await PDocs.UpdateAsync(Admin.Id, Company.Id, doc.Id, doc.Revision, new CommercialDocumentInput(PurchaseDocumentTypes.PurchaseOrder, Branch, Supplier, "jod", Day, 1, null, null, [new(Item, Unit, 7m, null), new(Item, Unit, 3m, null)])));
+        var edited = Ok(await PDocs.UpdateAsync(Admin.Id, Company.Id, doc.Id, await Rev(doc.Id), new CommercialDocumentInput(PurchaseDocumentTypes.PurchaseOrder, Branch, Supplier, "jod", Day, 1, null, null, [new(Item, Unit, 7m, null), new(Item, Unit, 3m, null)])));
         var after = (await Purchases.GetAsync(Company.Id, doc.Id))!;
         Assert.Equal([true, false], after.Lines.Select(l => l.Stale));
         Assert.True(edited.Revision > doc.Revision);
@@ -132,7 +135,7 @@ public class PurchaseFoundationLifecycleTests : PurchaseTestBase
         Assert.Equal(2L, await Events(PurchaseAuditEvents.HeaderSaved));
         Assert.Equal(2L, await Events(PurchaseAuditEvents.PricesSet));
         // after the document leaves the draft status nothing can be written
-        Ok(await PDocs.CancelAsync(Admin.Id, Company.Id, doc.Id, edited.Revision, "test"));
+        Ok(await PDocs.CancelAsync(Admin.Id, Company.Id, doc.Id, await Rev(doc.Id), "test"));
         Refused(await Purchases.SaveHeaderAsync(Admin.Id, Company.Id, doc.Id, 4, new PurchaseHeaderInput("x", null, null)), ConfigStatus.Conflict, "document_not_draft");
         Refused(await Purchases.SetPricesAsync(Admin.Id, Company.Id, doc.Id, 4, Prices((1, 1m, 0m), (2, 1m, 0m))), ConfigStatus.Conflict, "document_not_draft");
     }
@@ -156,7 +159,7 @@ public class PurchaseFoundationLifecycleTests : PurchaseTestBase
         // re-pricing for the new supplier makes it current again; a currency change makes it stale again
         var again = Ok(await Purchases.SetPricesAsync(Admin.Id, Company.Id, doc.Id, 2, Prices((1, 5m, 0m))));
         Assert.All(again.Lines, l => { Assert.True(l.Verified); Assert.False(l.Stale); });
-        var usd = await PDocs.UpdateAsync(Admin.Id, Company.Id, doc.Id, moved.Revision, new CommercialDocumentInput(PurchaseDocumentTypes.PurchaseOrder, Branch, other, "usd", Day, 1, null, null, [new(Item, Unit, 2m, null)]));
+        var usd = await PDocs.UpdateAsync(Admin.Id, Company.Id, doc.Id, await Rev(doc.Id), new CommercialDocumentInput(PurchaseDocumentTypes.PurchaseOrder, Branch, other, "usd", Day, 1, null, null, [new(Item, Unit, 2m, null)]));
         if (usd.IsOk) Assert.All((await Purchases.GetAsync(Company.Id, doc.Id))!.Lines, l => Assert.True(l.Stale));   // the document currency changed under the price
         else Assert.Fail($"the currency change must be possible for the test: {usd.Status} {usd.Code}");
     }
@@ -263,7 +266,7 @@ public class PurchaseFoundationGuardTests : PurchaseTestBase
         Assert.Equal(null, await Fails($"UPDATE {PH.Table} SET {PH.Reference} = 'ok', {PH.Revision} = 2 WHERE {PH.DocumentId} = '{doc.Id}'"));
         // once the document is no longer a draft the header is frozen and a new header is refused
         var other = await NewPurchase();
-        Ok(await PDocs.CancelAsync(Admin.Id, Company.Id, doc.Id, doc.Revision, "x"));
+        Ok(await PDocs.CancelAsync(Admin.Id, Company.Id, doc.Id, await Rev(doc.Id), "x"));
         Assert.Equal(Guard, await Fails($"UPDATE {PH.Table} SET {PH.Reference} = 'late', {PH.Revision} = 3 WHERE {PH.DocumentId} = '{doc.Id}'"));
         Ok(await PDocs.CancelAsync(Admin.Id, Company.Id, other.Id, other.Revision, "x"));
         Assert.Equal(Guard, await Fails(InsertHeader(other.Id)));
@@ -290,7 +293,7 @@ public class PurchaseFoundationGuardTests : PurchaseTestBase
         Assert.Equal(Guard, await Fails($"TRUNCATE {PL.Table}"));
         Assert.Equal(null, await Fails($"DELETE FROM {PL.Table} WHERE {PL.DocumentId} = '{doc.Id}'"));   // draft: the set may be replaced
         Assert.Equal(null, await InTx(InsertLine(doc.Id, 1, Item, Unit, "2")));
-        Ok(await PDocs.CancelAsync(Admin.Id, Company.Id, doc.Id, doc.Revision, "x"));
+        Ok(await PDocs.CancelAsync(Admin.Id, Company.Id, doc.Id, await Rev(doc.Id), "x"));
         Assert.Equal(Guard, await Fails($"DELETE FROM {PL.Table} WHERE {PL.DocumentId} = '{doc.Id}'"));  // frozen with the document
         Assert.Equal(1L, await Rows(PL.Table));
     }
@@ -312,7 +315,7 @@ public class PurchaseFoundationGuardTests : PurchaseTestBase
         // changing b to the number of a is refused; so is moving b to a supplier that already holds its number
         Refused(await Purchases.SaveHeaderAsync(Admin.Id, Company.Id, b.Id, 1, new PurchaseHeaderInput("INV-1", null, null)), ConfigStatus.Conflict, "duplicate_supplier_invoice_number");
         // a cancelled invoice frees its number
-        Ok(await PDocs.CancelAsync(Admin.Id, Company.Id, a.Id, a.Revision, "x"));
+        Ok(await PDocs.CancelAsync(Admin.Id, Company.Id, a.Id, await Rev(a.Id), "x"));
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {PH.Table} h JOIN {CD.Table} d ON d.{CD.Id} = h.{PH.DocumentId} WHERE d.{CD.Status} = 5"));
         Ok(await Purchases.SaveHeaderAsync(Admin.Id, Company.Id, b.Id, 1, new PurchaseHeaderInput("INV-1", null, null)));
         // through the document service the refusal is the duplicate code, not a retryable concurrent change (review L2)
@@ -364,12 +367,19 @@ public class PurchaseFoundationConcurrencyTests : PurchaseTestBase
         Assert.Equal(1, edits.Count(r => r.IsOk));
         Assert.All(edits.Where(r => !r.IsOk), r => Assert.Equal(ConfigStatus.PreconditionFailed, r.Status));
         Assert.Equal(2L, await Sql<long>($"SELECT {PH.Revision} FROM {PH.Table} WHERE {PH.DocumentId} = '{doc.Id}'"));
-        // a save racing a cancellation: either order is consistent (the header is frozen when the document leaves the draft status, and the cancellation, which does not touch the header, always succeeds)
+        // a save racing a cancellation: either order is consistent (the header is frozen when the document leaves the draft status). A save that commits first advances the commercial revision (F-371, D-441), so the
+        // cancellation made at the older revision may be refused as revision_conflict; it is then repeated at the reloaded revision and must succeed (a cancelled document never keeps a changed header either way)
         var rev = (await PDocs.GetAsync(Company.Id, doc.Id))!.Revision;
         var save = Purchases.SaveHeaderAsync(Admin.Id, Company.Id, doc.Id, 2, new PurchaseHeaderInput("LATE", null, null));
         var cancel = PDocs.CancelAsync(Admin.Id, Company.Id, doc.Id, rev, "race");
         await Task.WhenAll(save, cancel);
-        Assert.True((await cancel).IsOk);
+        var cancelled = await cancel;
+        if (!cancelled.IsOk)
+        {
+            Assert.Equal((ConfigStatus.PreconditionFailed, "revision_conflict"), (cancelled.Status, cancelled.Code));
+            Assert.True((await save).IsOk);   // the only way the cancellation can lose its revision
+            Ok(await PDocs.CancelAsync(Admin.Id, Company.Id, doc.Id, (await PDocs.GetAsync(Company.Id, doc.Id))!.Revision, "race"));
+        }
         Assert.Equal((short)5, await Sql<short>($"SELECT {CD.Status} FROM {CD.Table} WHERE {CD.Id} = '{doc.Id}'"));
         var saved = await save;
         Assert.True(saved.IsOk || saved.Code is "document_not_draft" or "invariant_violation", saved.Code);
@@ -396,10 +406,10 @@ public class PurchaseFoundationFootprintTests : PurchaseTestBase
         Ok(await Purchases.SetPricesAsync(Admin.Id, Company.Id, doc.Id, 2, Prices((1, 4m, 5m))));
         var after = await CompanyCounts();
         var changed = after.Where(kv => before.GetValueOrDefault(kv.Key, -1) != kv.Value).ToDictionary(kv => kv.Key, kv => kv.Value - before.GetValueOrDefault(kv.Key));
-        Assert.Equal(new Dictionary<string, long> { [PH.Table] = 1, [PL.Table] = 1, [CompanySchema.BusinessAudit.Table] = 3 }.OrderBy(kv => kv.Key), changed.OrderBy(kv => kv.Key));
+        Assert.Equal(new Dictionary<string, long> { [PH.Table] = 1, [PL.Table] = 1, [CompanySchema.CommercialDocumentEvent.Table] = 3, [CompanySchema.BusinessAudit.Table] = 3 }.OrderBy(kv => kv.Key), changed.OrderBy(kv => kv.Key));
         Assert.Equal((0L, 0L), (after[CompanySchema.JournalEntry.Table], after[CompanySchema.NumberIssue.Table]));
         Assert.Equal(0L, after[CompanySchema.StockDocument.Table]);
-        Assert.Equal(1L, await Sql<long>($"SELECT {CD.Revision} FROM {CD.Table} WHERE {CD.Id} = '{doc.Id}'"));   // the document itself is untouched
+        Assert.Equal(4L, await Sql<long>($"SELECT {CD.Revision} FROM {CD.Table} WHERE {CD.Id} = '{doc.Id}'"));   // F-371 (D-441): each of the three purchase edits is an edit of the document (revision +1, one Updated event); nothing else of it changes
     }
 }
 
