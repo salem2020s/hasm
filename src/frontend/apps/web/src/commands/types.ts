@@ -8,8 +8,11 @@
 /** Menus that exist so far: Go and View (R5-2a) and File (R5-B2, the import entry only). Tools, Window and Help arrive with their own slices (R5-3a and later). */
 export type CommandMenu = "file" | "go" | "view";
 
-/** View actions that already exist in the shell (View menu): each only toggles or opens an existing surface. */
-export type ViewAction = "calculator" | "info" | "learning" | "status" | "preferences";
+/**
+ * View actions: the surfaces of the View menu (each only toggles or opens an existing surface) and `refresh` (R5-3b, D-432), which re-runs the ACTIVE list screen's own reload.
+ * `refresh` exists only while a mounted screen registered a handler for it (capability `view.refresh`); it never saves, posts or changes a document.
+ */
+export type ViewAction = "calculator" | "info" | "learning" | "status" | "preferences" | "refresh";
 
 /**
  * The closed set of effects. Both are read-only: navigation to a route path (never with a query, company, date, period or revision) and opening or toggling an
