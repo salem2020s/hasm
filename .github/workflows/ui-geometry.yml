@@ -1,0 +1,49 @@
+name: UI geometry
+
+# RM-2 (docs/QA/design-fidelity-audit/REMEDIATION-ROADMAP.md; owner register row OWNER-2026-12-05-DESIGN-FIDELITY in docs/INTEGRATION-STATUS.md): the geometry gate G2..G7 of docs/DESIGN-FIDELITY-DOD.md. It measures the production
+# bundle with the in-memory mock API in Arabic and English at 1920x1080, 1366x768 and 960x600; open design-fidelity gaps are pinned at their current measured value (src/frontend/e2e-geometry/known-gaps.json). No pixel baselines.
+# A separate workflow file (not frontend.yml): frontend-selfhosted.yml, which tools/verify/tests/ci-migration.test.js requires to mirror frontend.yml job for job, is deliberately not changed. Runner mode (repository variable
+# HASM_RUNNER_MODE): like every hosted job this one runs only while the mode is not 'self-hosted'; the geometry numbers are Linux/Chromium numbers and no self-hosted twin exists (see the PR description).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths: ["src/frontend/**", "assets/branding/**", ".github/workflows/ui-geometry.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-geometry-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ui-geometry:
+    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
+    timeout-minutes: 30
+    # Pinned like e2e-smoke: Playwright 1.56 does not support the ubuntu-latest image (ubuntu 26.04).
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: src/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Fixed fonts: Arabic text metrics must not depend on the runner image (the spec setup refuses to run without an Arabic-capable font).
+      - run: sudo apt-get install -y --no-install-recommends fontconfig fonts-noto-core fonts-dejavu-core
+      - run: npm run test:geometry
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-geometry-screenshots
+          path: src/frontend/qa-artifacts/geometry
+          if-no-files-found: ignore
+          retention-days: 7

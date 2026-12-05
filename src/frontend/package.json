@@ -13,6 +13,7 @@
     "typecheck:e2e": "tsc -p tsconfig.e2e.json",
     "e2e": "playwright test",
     "qa:screens": "playwright test -c playwright.qa.config.ts",
+    "test:geometry": "playwright test -c playwright.geometry.config.ts",
     "e2e:fullstack": "playwright test -c playwright.fullstack.config.ts"
   },
   "devDependencies": {
