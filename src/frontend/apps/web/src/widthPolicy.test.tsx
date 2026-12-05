@@ -1,9 +1,9 @@
 import { I18nProvider, PreferenceStoreProvider, WorkspaceLayoutProvider, createMemoryPreferenceStore } from "@hasm/ui";
-import { render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App, ROUTES } from "./App";
 import { catalog } from "./messages";
 import { signedIn } from "./test-utils";
@@ -46,20 +46,35 @@ describe("route to width policy table (D-449)", () => {
   });
 });
 
-describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("shell publishes the active route's policy (%s, %s)", (loc, dir) => {
-  const open = async (hash: string, extra: Record<string, unknown> = {}) => {
-    const c = signedIn({ selectCompany: vi.fn().mockResolvedValue({ companyId: "c1" }), listNotes: vi.fn().mockResolvedValue([]), ...extra }, []);
+afterEach(cleanup);
+
+describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("shell publishes the active route's policy on main#content (%s, %s)", (loc, dir) => {
+  const open = async (hash: string) => {
+    // No permissions: a permissioned route renders the forbidden banner, which still sits inside the same <main> that carries the policy of the ROUTE (no page code runs).
+    const c = signedIn({ selectCompany: vi.fn().mockResolvedValue({ companyId: "c1" }), listNotes: vi.fn().mockResolvedValue([]) }, []);
     localStorage.setItem("hasm.locale", loc);
     window.location.hash = hash;
     const prefs = createMemoryPreferenceStore();
-    render(<I18nProvider catalog={catalog}><PreferenceStoreProvider store={prefs}><WorkspaceLayoutProvider preferences={prefs}><App client={c} /></WorkspaceLayoutProvider></PreferenceStoreProvider></I18nProvider>);
+    const view = render(<I18nProvider catalog={catalog}><PreferenceStoreProvider store={prefs}><WorkspaceLayoutProvider preferences={prefs}><App client={c} /></WorkspaceLayoutProvider></PreferenceStoreProvider></I18nProvider>);
     await screen.findByTestId("view-menu-button");
     expect(document.documentElement.dir).toBe(dir);
-    return document.getElementById("content")!;
+    const main = document.getElementById("content")!;
+    return { main, view };
   };
-  it("reading for the personal notes", async () => { expect((await open("#/account/notes")).getAttribute("data-width-policy")).toBe("reading"); });
-  it("bounded for account security", async () => { expect((await open("#/account/security")).getAttribute("data-width-policy")).toBe("bounded"); });
-  it("bounded (fail-safe) for an unknown route", async () => { expect((await open("#/no/such/screen")).getAttribute("data-width-policy")).toBe("bounded"); });
+  // Behaviour for EVERY route of the table (mutation check: dropping widthPolicyAttrs from the shell, or ignoring ROUTES[].width, fails these).
+  it.each(ROUTES.map((r) => r.path))("%s", async (path) => {
+    const { main } = await open(`#${path}`);
+    expect(main.getAttribute("data-width-policy")).toBe(policyOf(path));
+  });
+  it("operational routes are never bounded and the active route wins over the previous one", async () => {
+    const { main } = await open("#/accounting/journal");
+    expect(main.getAttribute("data-width-policy")).toBe("operational");
+    await act(async () => { window.location.hash = "#/company/currencies"; });
+    await waitFor(() => expect(document.getElementById("content")!.getAttribute("data-width-policy")).toBe("bounded"));
+    await act(async () => { window.location.hash = "#/account/notes"; });
+    await waitFor(() => expect(document.getElementById("content")!.getAttribute("data-width-policy")).toBe("reading"));
+  });
+  it("bounded (fail-safe) for an unknown route", async () => { expect((await open("#/no/such/screen")).main.getAttribute("data-width-policy")).toBe("bounded"); });
 });
 
 describe("CSS contract", () => {
@@ -71,10 +86,30 @@ describe("CSS contract", () => {
     expect(css).toMatch(/\.app-main \.content:not\(\[data-width-policy="operational"\]\)\s*\{\s*max-width:\s*var\(--content-max-bounded\)/);
     expect(css).toMatch(/\.app-main \.content\[data-width-policy="reading"\]\s*\{\s*max-width:\s*var\(--content-max-reading\)/);
   });
-  it("stretch guard: .fields tracks are capped at the M role maximum and start-aligned (logical, so mirrored in RTL)", () => {
-    const rule = /\n\.fields \{([^}]*)\}/.exec(css)![1]!;
-    expect(rule).toMatch(/minmax\(14rem,\s*var\(--field-m-max\)\)/);
-    expect(rule).toMatch(/justify-content:\s*start/);
-    expect(rule).not.toMatch(/1fr/);
+  it("stretch guard: .fields keeps its column logic (1fr tracks, as before RM-3) and caps each unroled field at the M role maximum, start-aligned (logical properties: mirrored in RTL)", () => {
+    const grid = /\n\.fields \{([^}]*)\}/.exec(css)![1]!;
+    expect(grid).toMatch(/repeat\(auto-fit,\s*minmax\(14rem,\s*1fr\)\)/);   // same column count as before RM-3 at every width
+    expect(css).toMatch(/\.fields > \.field:not\([^)]*\[data-field-size\]\)\s*\{[^}]*max-inline-size:\s*var\(--field-m-max\)[^}]*justify-self:\s*start/);
+  });
+  it("fallback guard: unroled fields of operational screens stop at the Fluid maximum; fields in tables are exempt", () => {
+    expect(css).toMatch(/\[data-width-policy="operational"\] \.field:not\(\[data-field-size\], \.field-wide\)\s*\{\s*max-inline-size:\s*var\(--field-fluid-max\)/);
+    expect(css).toMatch(/\[data-width-policy="operational"\] :is\(table, \[role="grid"\]\) \.field:not\(\[data-field-size\]\)\s*\{\s*max-inline-size:\s*none/);
+  });
+  it("computed style (jsdom cascade): operational content is uncapped, bounded and reading are capped, an unmarked content region is bounded", () => {
+    const style = document.createElement("style");
+    style.textContent = readFileSync(join(here, "../../../packages/ui/src/tokens.css"), "utf8") + readFileSync(join(here, "app.css"), "utf8");
+    document.head.appendChild(style);
+    const make = (policy: string | null) => {
+      const shell = document.createElement("div"); shell.className = "app-main";
+      const main = document.createElement("main"); main.className = "content"; if (policy) main.setAttribute("data-width-policy", policy);
+      shell.appendChild(main); document.body.appendChild(shell); return main;
+    };
+    const mw = (m: HTMLElement) => getComputedStyle(m).maxWidth;
+    try {
+      expect(mw(make("operational"))).toBe("none");
+      expect(mw(make("bounded"))).not.toBe("none");
+      expect(mw(make(null))).not.toBe("none");
+      expect(mw(make("reading"))).not.toBe(mw(make("bounded")));
+    } finally { style.remove(); document.querySelectorAll(".app-main").forEach((e) => e.remove()); }
   });
 });

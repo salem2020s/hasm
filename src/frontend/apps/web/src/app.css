@@ -130,7 +130,13 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 .hint { color: var(--color-text-muted); font-size: var(--text-help); margin: 0; }
 
 /* Fields flow into columns that collapse by themselves in narrow windows (no media query needed). */
-.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, var(--field-m-max))); justify-content: start; gap: 0 var(--space-4); }   /* RM-3 stretch guard (G6): a track never grows beyond the M role maximum, so a wide operational workspace adds columns instead of stretching inputs */
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 var(--space-4); }
+/* RM-3 stretch guard (G6): the column logic is unchanged (same column count as before RM-3 at every width); instead each unroled field is capped at the M role maximum and start-aligned, so a wide operational workspace adds columns and never stretches an input. Fields with a role (data-field-size) and full-row fields keep their own rules. */
+.fields > .field:not(.field-wide, .field-pair, .kind-line, [data-field-size]) { inline-size: 100%; max-inline-size: var(--field-m-max); justify-self: start; }
+/* RM-3 fallback guard (G6) for operational screens until RM-7 gives every field a role: an unroled field outside a .fields grid never grows beyond the Fluid role maximum (64rem, below the 72rem column those screens had before RM-3); fields inside tables keep filling their cell. */
+.app-main .content[data-width-policy="operational"] .field:not([data-field-size], .field-wide) { max-inline-size: var(--field-fluid-max); }
+.app-main .content[data-width-policy="operational"] :is(table, [role="grid"]) .field:not([data-field-size]) { max-inline-size: none; }
+.app-main .content[data-width-policy="operational"] .fields > .field:not(.field-wide, .field-pair, .kind-line, [data-field-size]) { max-inline-size: var(--field-m-max); }
 .fields .field { margin-block-end: var(--space-2); }
 .fields > :is(.field-pair, .field-wide, .kind-line) { grid-column: 1 / -1; }   /* Editor View: the name pair and the parent combobox use the whole row (F-107: the parent placeholder was ellipsized in a third of the row) */
 fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; border: 0; }

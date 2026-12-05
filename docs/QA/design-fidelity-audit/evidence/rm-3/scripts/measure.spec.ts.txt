@@ -30,7 +30,7 @@ const MEASURE = () => {
 
 async function enter(page: Page, locale: "ar" | "en") {
   const t = (k: string) => catalog[locale][k]!;
-  const api = new MockApi("web");
+  const api = new MockApi("web"); api.extraPermissions = ["company.ledgerreports.view"];
   await makeDeterministic(page);
   await api.install(page);
   await page.goto("/");
@@ -60,12 +60,6 @@ for (const locale of ["ar", "en"] as const) for (const [w, h] of VPS) {
       appendFileSync(`${OUT}/measurements.jsonl`, JSON.stringify({ locale, vp: `${w}x${h}`, screen, state, ...m }) + "\n");
       if (shot) await snap(page, `${screen}-${locale}-${w}x${h}-${state}`);
     };
-    // every route, no tools
-    for (const route of ROUTES) {
-      await page.evaluate((r) => { window.location.hash = `#${r}`; }, route);
-      await page.waitForTimeout(250);
-      await rec(`route:${route}`, "none", false);
-    }
     for (const screen of ["journal", "accounts"] as const) {
       await page.evaluate((s) => { window.location.hash = s === "journal" ? "#/accounting/journal" : "#/company/accounts"; }, screen);
       if (screen === "journal") { await page.getByRole("button", { name: t("jrn.new") }).click(); await expect(page.getByTestId("jrn-lines")).toBeVisible(); }

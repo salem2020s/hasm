@@ -1,6 +1,6 @@
 import type { CustomerGroup, CustomerGroupAssignment, DiscountRule, DiscountRulesResponse, InventoryGroup, InventoryItem, InventoryUnit, PartyRole, PriceEntry, PriceList, PriceListsResponse, PricingPolicyResponse, PricingQuote } from "@hasm/api-client";
 import { ApiError } from "@hasm/api-client";
-import { SearchPicker, Tabs, useI18n, type TabItem } from "@hasm/ui";
+import { SearchPicker, Tabs, fieldSizeAttrs, useI18n, type FieldSize, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -134,6 +134,8 @@ function useCustomerDirectory(ids: string[]) {
 }
 
 interface LookupPickerProps<T> {
+  /** Width role (shared Field size roles): the picker keeps its role width on a wide operational workspace. */
+  size?: FieldSize;
   id: string; label: string; hint?: string; required?: boolean; error?: string; disabled?: boolean;
   value: string; onChange: (id: string, item: T | null) => void;
   /** One bounded page (the paged list API of the master data). */
@@ -145,7 +147,7 @@ interface LookupPickerProps<T> {
 }
 
 /** Shared server-search picker for the pricing forms (units, item groups, customer groups, customers): bounded page, "N of M" notice, selection kept, code-first labels, retry on error. Only a real 403 disables search (the list then offers just the empty choice); any other failure keeps search enabled and shows the picker's own error and retry. */
-function LookupPicker<T>({ id, label, hint, required, error, disabled, value, onChange, fetchPage, getId, getLabel, noneLabel, selectedLabel, forbidden: forbiddenProp, onForbidden }: LookupPickerProps<T>) {
+function LookupPicker<T>({ size, id, label, hint, required, error, disabled, value, onChange, fetchPage, getId, getLabel, noneLabel, selectedLabel, forbidden: forbiddenProp, onForbidden }: LookupPickerProps<T>) {
   const auth = useAuth();
   const [forbiddenLocal, setForbiddenLocal] = useState(false);
   const forbidden = !!forbiddenProp || forbiddenLocal;
@@ -157,7 +159,7 @@ function LookupPicker<T>({ id, label, hint, required, error, disabled, value, on
   [forbidden, auth.handleError, onForbidden]); // eslint-disable-line react-hooks/exhaustive-deps
   const hintId = hint ? `${id}-hint` : undefined;
   return (
-    <div className={`field${error ? " field-invalid" : ""}`} data-testid={`${id}-picker`}>
+    <div className={`field${error ? " field-invalid" : ""}`} data-testid={`${id}-picker`} {...fieldSizeAttrs(size)}>
       <label htmlFor={`${id}-list`}>{label}{required && <span aria-hidden="true" className="required"> *</span>}</label>
       <SearchPicker id={`${id}-list`} label={label} value={value} onChange={onChange} load={load} getId={getId} getLabel={getLabel} noneLabel={noneLabel} selectedLabel={selectedLabel}
         disabled={disabled} searchDisabled={forbidden} reloadKey={forbidden ? "forbidden" : "ok"} invalid={!!error} required={required}
@@ -173,7 +175,7 @@ function CustomerSelect({ id, value, onChange, pickers, error, disabled }: { id:
   const auth = useAuth();
   const preloaded = pickers.customers.find((c) => c.partyId === value);
   return (
-    <LookupPicker<PartyRole> id={id} label={t("pricing.customer")} hint={t("pricing.customer_hint")} error={error} disabled={disabled} value={value}
+    <LookupPicker<PartyRole> size="L" id={id} label={t("pricing.customer")} hint={t("pricing.customer_hint")} error={error} disabled={disabled} value={value}
       onChange={(v, item) => { pickers.rememberCustomer(item); onChange(v); }} fetchPage={(q) => auth.api.listPartyRoles(1, q)} getId={(c) => c.partyId} getLabel={(c) => codeName(c.partyCode, c.partyName)}
       noneLabel={t("pricing.all_customers")} selectedLabel={preloaded ? codeName(preloaded.partyCode, preloaded.partyName) : undefined}
       forbidden={pickers.customersFailed} onForbidden={pickers.markCustomersForbidden} />
@@ -229,7 +231,7 @@ function UnitPicker({ id, value, onChange, pickers, error }: { id: string; value
   const auth = useAuth();
   const known = pickers.units.find((u) => u.id === value);
   return (
-    <LookupPicker<InventoryUnit> id={id} label={t("pricing.unit")} required error={error} value={value} onChange={(v) => onChange(v)} fetchPage={(q) => auth.api.listInventoryUnits(q).then((r) => ({ items: r.units, total: r.total }))}
+    <LookupPicker<InventoryUnit> size="M" id={id} label={t("pricing.unit")} required error={error} value={value} onChange={(v) => onChange(v)} fetchPage={(q) => auth.api.listInventoryUnits(q).then((r) => ({ items: r.units, total: r.total }))}
       getId={(u) => u.id} getLabel={(u) => codeName(u.code, localName(u, locale))} noneLabel={t("pricing.choose")} selectedLabel={known ? codeName(known.code, localName(known, locale)) : undefined} forbidden={pickers.unitsForbidden} />
   );
 }
@@ -239,7 +241,7 @@ function ItemGroupPicker({ id, value, onChange, pickers, error }: { id: string; 
   const auth = useAuth();
   const known = pickers.groups.find((g) => g.id === value);
   return (
-    <LookupPicker<InventoryGroup> id={id} label={t("pricing.target")} required error={error} value={value} onChange={(v) => onChange(v)} fetchPage={(q) => auth.api.listInventoryGroups(q).then((r) => ({ items: r.groups, total: r.total }))}
+    <LookupPicker<InventoryGroup> size="L" id={id} label={t("pricing.target")} required error={error} value={value} onChange={(v) => onChange(v)} fetchPage={(q) => auth.api.listInventoryGroups(q).then((r) => ({ items: r.groups, total: r.total }))}
       getId={(g) => g.id} getLabel={(g) => codeName(g.code, localName(g, locale))} noneLabel={t("pricing.choose")} selectedLabel={known ? codeName(known.code, localName(known, locale)) : undefined} forbidden={pickers.groupsForbidden} />
   );
 }
@@ -316,7 +318,7 @@ function CustomerGroupSelect({ id, value, onChange, pickers, error, disabled }: 
   const auth = useAuth();
   const known = pickers.customerGroups.find((g) => g.id === value);
   return (
-    <LookupPicker<CustomerGroup> id={id} label={t("pricing.customer_group")} hint={t("pricing.customer_group_hint")} error={error} disabled={disabled} value={value}
+    <LookupPicker<CustomerGroup> size="L" id={id} label={t("pricing.customer_group")} hint={t("pricing.customer_group_hint")} error={error} disabled={disabled} value={value}
       onChange={(v) => onChange(v)} fetchPage={(q) => auth.api.listCustomerGroups({ ...q, active: true }).then((r) => ({ items: r.customerGroups, total: r.total }))} getId={(g) => g.id} getLabel={(g) => codeName(g.code, localName(g, locale))}
       noneLabel={t("pricing.all_groups")} selectedLabel={known ? codeName(known.code, localName(known, locale)) : undefined} forbidden={pickers.customerGroupsForbidden} />
   );

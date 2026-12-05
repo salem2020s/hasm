@@ -15,8 +15,8 @@ const M3 = () => { const r = (e) => { if (!e) return null; const b = e.getBoundi
     if (lang === 'ar') { await p.getByRole('button', { name: 'العربية' }).first().click(); await p.waitForTimeout(300); }
     for (const [screen, nav] of [['journal', lang==='ar'?'قيود اليومية':'Journal entries'], ['accounts', lang==='ar'?'دليل الحسابات':'Chart of accounts']]) {
       await p.getByRole('button', { name: nav }).first().click(); await p.waitForTimeout(250);
-      for (const state of ['none','calc']) {
-        await p.evaluate((s) => { prefs.learn = false; prefs.info = false; prefs.calc = s==='calc'; prefs.bottom = false; prefs.float = false; toolsUpdate(); }, state);
+      for (const state of ['none','calc','combined']) {
+        await p.evaluate((s) => { prefs.learn = s==='combined'; prefs.info = s==='combined'; prefs.calc = s==='calc'; prefs.bottom = false; prefs.float = false; toolsUpdate(); }, state);
         await p.waitForTimeout(300);
         res.push({ lang, vp: w+'x'+h, screen, state, ...(await p.evaluate(M3)) });
         await p.screenshot({ path: OUT + '/ref-' + screen + '-' + lang + '-' + w + 'x' + h + '-' + state + '.png' });
