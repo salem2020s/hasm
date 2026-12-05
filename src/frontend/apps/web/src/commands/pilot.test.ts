@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { catalog } from "../messages";
 import { readRoutes } from "../screenHarness";
-import { COMMAND_MENUS, isAccessGranted, MENU_LABEL_KEYS, REASON_MESSAGE_KEYS, commandContextFromAuth, createCommandRegistry, executeCommand, listCommands, PILOT_COMMANDS } from "./index";
+import { COMMAND_MENUS, isAccessGranted, MENU_LABEL_KEYS, REASON_MESSAGE_KEYS, commandContextFromAuth, createCommandRegistry, executeCommand, listCommands, NAVIGATION_COMMANDS, PILOT_COMMANDS } from "./index";
 import { makeCtx, makePorts } from "./testKit";
 
 const registry = createCommandRegistry(PILOT_COMMANDS, catalog);
@@ -37,7 +37,7 @@ describe("route gate pinned", () => {
 
 describe("pilot set", () => {
   it("registers (ids, labels, aliases, catalog keys all validate) with the expected ids", () => {
-    expect(registry.commands.map((c) => c.id)).toEqual(["go.dashboard", "go.journal", "go.accounts", "go.items", "go.reports", "view.calculator", "view.info", "view.learning", "view.status", "view.preferences"]);
+    expect(registry.commands.map((c) => c.id)).toEqual(["go.dashboard", "go.journal", "go.accounts", "go.items", "go.reports", "view.calculator", "view.info", "view.learning", "view.status", "view.preferences", ...NAVIGATION_COMMANDS.map((c) => c.id)]);
   });
 
   it("is read-only by construction: navigation paths are existing routes, other effects are existing View actions", () => {
@@ -62,7 +62,7 @@ describe("pilot set", () => {
   });
 
   it("registry gate agrees with the App.tsx route gate for every permission set of the pilot routes (exhaustive)", () => {
-    const navs = registry.commands.filter((c) => c.effect.type === "navigate" && c.effect.path !== "/");
+    const navs = registry.commands.filter((c) => c.effect.type === "navigate" && c.effect.path !== "/" && !NAVIGATION_COMMANDS.some((n) => n.id === c.id));   // the four pilot routes; the R5-3c commands are covered one by one below
     const perms = [...new Set(navs.flatMap((c) => [c.access.permission, c.access.anyScope, ...(c.access.anyOf ?? [])]).filter((p): p is string => !!p))];
     expect(perms.length).toBe(4);
     let rows = 0;
@@ -82,6 +82,22 @@ describe("pilot set", () => {
       }
     }
     expect(rows).toBe(256 * 4);
+  });
+
+  it("every R5-3c navigation command is offered only with its own permission (alone), absent without it, and runs navigation only", () => {
+    const admin = (c: (typeof NAVIGATION_COMMANDS)[number]) => c.access.centralAdmin === true;
+    for (const c of NAVIGATION_COMMANDS) {
+      const need = c.access.permission ?? c.access.anyScope ?? c.access.anyOf?.[0];
+      const withIt = makeCtx({ perms: need && !c.access.anyScope ? [need] : [], anyScope: need ? [need] : [], admin: admin(c) });
+      expect(listCommands(registry, withIt, "go").some((l) => l.id === c.id && l.available), `${c.id} offered`).toBe(true);
+      const r = makePorts("now");
+      expect(executeCommand(registry, c.id, withIt, r.ports).kind, c.id).toBe("executed");
+      expect(r.navigated, c.id).toEqual([[(c.effect as { path: string }).path]]);
+      const without = makeCtx({});
+      expect(listCommands(registry, without, "go").some((l) => l.id === c.id), `${c.id} absent without permission`).toBe(false);
+      expect(executeCommand(registry, c.id, without, makePorts("now").ports).kind, c.id).toBe("refused-permission");
+    }
+    expect(NAVIGATION_COMMANDS.length).toBe(35);                 // every sidebar leaf except the five Go-menu routes and Imports; a new sidebar screen adds a row here on purpose
   });
 
   it("the dashboard is always available to a signed-in session; View commands need their capability, never a company permission", () => {
