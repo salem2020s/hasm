@@ -103,7 +103,7 @@ public class CogsReclassEffectTests : AccountingEventBase
     }
 
     [PostgresFact]
-    public async Task Nothing_happens_with_the_clearing_off_for_lines_issued_on_the_company_counter_for_zero_cost_and_when_the_inner_effect_refuses_or_stays_pending()
+    public async Task Nothing_happens_with_the_clearing_off_for_lines_issued_on_the_company_counter_for_zero_cost_and_and_when_the_inner_effect_refuses()
     {
         await Issue();
         var before = await State();
@@ -112,14 +112,34 @@ public class CogsReclassEffectTests : AccountingEventBase
         Assert.False(off.IsRefused);
         var (refused, refReader) = await Run(innerResult: AccountingEffectResult.Refused("inner_refused"));
         Assert.Equal(("inner_refused", 0), (refused.Code, refReader.Reads));
-        var (pending, penReader) = await Run(innerResult: AccountingEffectResult.Pending("inner_pending"));
-        Assert.Equal((true, 0), (pending.IsPending, penReader.Reads));
         var (none, _) = await Run(f => f with { Lines = [.. f.Lines.Select(l => l with { ReclassRequired = false })] });                    // issue_on_company_k: nothing to clear
         Assert.False(none.IsRefused);
         var (zero, _) = await Run(f => f with { Lines = [.. f.Lines.Select(l => l with { IssuedCost = 0m })] });                           // a zero cost books nothing and records nothing (the header needs a journal)
         Assert.False(zero.IsRefused);
         Assert.Equal(before, await State());
         Assert.Equal("0|0|0|0", before);
+    }
+
+    private async Task ReclassDespite(AccountingEffectResult inner)
+    {
+        // H-1: a zero sales amount (Pending accounting_zero_value_event, a zero-value record) or a Pending configuration never permits suppressing the COGS posting
+        await Issue();
+        var (r, reader) = await Run(innerResult: inner);
+        Assert.Equal((inner.Kind, 1), (r.Kind, reader.Reads));                                                                             // the inner outcome is passed on unchanged
+        Assert.Equal("1|2|1|1", await State());                                                                                            // and the reclass is journaled, recorded and audited exactly once
+    }
+
+    [PostgresFact] public Task A_zero_value_pending_revenue_never_suppresses_the_cogs_reclassification_owner_mandate_4() => ReclassDespite(AccountingEffectResult.Pending(CommercialAccountingEffectCodes.ZeroValueEvent));
+    [PostgresFact] public Task A_configuration_pending_revenue_never_suppresses_the_cogs_reclassification() => ReclassDespite(AccountingEffectResult.Pending("accounting_configuration_missing"));
+    [PostgresFact] public Task A_zero_value_recorded_revenue_never_suppresses_the_cogs_reclassification() => ReclassDespite(AccountingEffectResult.ZeroValue("x", false));
+
+    [PostgresFact]
+    public async Task A_base_currency_without_a_precision_refuses_instead_of_assuming_two_decimals()
+    {
+        await Issue();
+        var (r, _) = await Run(f => f with { MinorUnits = -1 });
+        Assert.Equal((true, "accounting_configuration_missing"), (r.IsRefused, r.Code));
+        Assert.Equal("0|0|0|0", await State());
     }
 
     [PostgresFact]
@@ -178,6 +198,33 @@ public class CogsReclassEffectTests : AccountingEventBase
         var (r, _) = await Run(real: new DbCogsReclassFactsReader());
         Assert.Equal((true, "cogs_account_changed"), (r.IsRefused, r.Code));                                                                  // no effective differing C exists until migration 4 (S4d3-5k)
         Assert.Equal(before, await State());
+    }
+
+    [PostgresFact] public Task The_real_reader_reports_a_reversed_issue_journal_M2() => ReaderMapsStatus(5);
+    [PostgresFact] public Task The_real_reader_reports_a_cancelled_issue_journal_M2() => ReaderMapsStatus(6);
+
+    private async Task ReaderMapsStatus(short status)
+    {
+        await Issue();
+        async Task<CogsReclassIssuedLine[]> Read()
+        {
+            CogsReclassIssuedLine[] lines = null!;
+            await new CompanyAuditedTransactions(Resolver, Audit, Clock).ExecuteAsync(Company.Id, async work =>
+            {
+                lines = [.. (await new DbCogsReclassFactsReader().ReadAsync(work, F.Doc, F.Doc.DocType, default)).Lines];
+                await work.AppendAuditAsync(new AuditEventData(CommercialAccountingAuditEvents.Edited, ActorUserId: Admin.Id, SubjectId: F.Doc.Id, Detail: "probe"), default);
+                return true;
+            });
+            return lines;
+        }
+        var issueDate = await Sql<DateOnly>($"SELECT {CompanySchema.StockDocument.DocumentDate} FROM {CompanySchema.StockDocument.Table} WHERE {CompanySchema.StockDocument.Id} = '{F.Stock.DocumentId}'");
+        var ok = await Read();
+        Assert.All(ok, l => Assert.Equal((true, false, issueDate, CostHolderKind.CompanyCounter), (l.ReclassRequired, l.IssueJournalCancelledOrReversed, l.IssueDocumentDate, l.Holder)));
+        Assert.Equal(2, ok.Length);
+        var jid = await Sql<Guid>($"SELECT {CompanySchema.IssueLineRecord.JournalEntryId} FROM {CompanySchema.IssueLineRecord.Table} LIMIT 1");
+        if (status == 6) Assert.Equal((null, ""), await TxAt(System.Data.IsolationLevel.ReadCommitted, [$"UPDATE {JE.Table} SET {JE.Status} = 6 WHERE {JE.Id} = '{jid}'"]));   // Draft to Cancelled
+        else await ReverseJournal(jid);                                                                                                       // Posted to Reversed through the real reversal workflow
+        Assert.Contains(await Read(), l => l.IssueJournalCancelledOrReversed);                                                              // Reversed (5) and Cancelled (6) are both reported
     }
 }
 
