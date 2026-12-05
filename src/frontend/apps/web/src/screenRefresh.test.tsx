@@ -91,7 +91,7 @@ describe("in the shell (Parties list)", () => {
     go("#/company/parties");
     await screen.findByTestId("pty-toolbar");
     expect(screenCapabilities()).toEqual(["view.refresh"]);
-    go("#/company/accounts");
+    go("#/");   // the dashboard has no list screen (the chart of accounts registers Refresh itself since D-439)
     await waitFor(() => expect(screenCapabilities()).toEqual([]));
   });
 });

@@ -1,6 +1,7 @@
 import {
   ApiError, type InventoryBarcode, type InventoryCapabilities, type InventoryGroup, type InventoryItem, type InventoryItemInput, type InventoryUnit, type ItemTypeCode, type ValuationMethodCode,
 } from "@hasm/api-client";
+import { useScreenRefresh } from "../screenRefresh";
 import { parsePositiveDecimal } from "../numberInput";
 import { CollapsibleFilters, ColumnChooser, Tabs, useColumnVisibility, useI18n, type ColumnDef, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -92,6 +93,7 @@ export function InventoryItemsPage() {
   const groupOf = useMemo(() => new Map((groups ?? []).map((g) => [g.id, g])), [groups]);
   const shownError = loadError ?? refError;
   const retry = useLoadRetry(() => Promise.all([loadRefs(), loadItems()]), !!caps && !!groups && !!units && !!items && !shownError);
+  useScreenRefresh(() => Promise.all([loadRefs(), loadItems()]), !editor);   // R5-3b batch 4: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
   if (shownError) return <ErrorState title={t("inv.items.title")} message={shownError} {...retry} />;
   if (!caps || !groups || !units || !items) return <Loading />;
   const method = (m: ValuationMethodCode | null) => (m === 1 ? t("inv.valuation.fifo") : m === 2 ? t("inv.valuation.average") : "—");
