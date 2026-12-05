@@ -179,7 +179,7 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
         return PhysicalEffectResult.Ok(key);
     }
 
-    private static async Task<Dictionary<Guid, Guid>> WarehouseBranchesAsync(CompanyAuditedWork work, CommercialDocumentView document, CancellationToken ct)
+    internal static async Task<Dictionary<Guid, Guid>> WarehouseBranchesAsync(CompanyAuditedWork work, CommercialDocumentView document, CancellationToken ct)
     {
         var map = new Dictionary<Guid, Guid>();
         await using var q = new NpgsqlCommand($"SELECT {WH.Id}, {WH.BranchId} FROM {WH.Table} WHERE {WH.Id} = ANY(@ids)", work.Connection, work.Transaction);
@@ -189,7 +189,7 @@ public class CommercialDirectOutboundEffect : ICommercialPhysicalEffect
         return map;
     }
 
-    private static async Task<Dictionary<Guid, ItemType>> ItemTypesAsync(CompanyAuditedWork work, CommercialDocumentView document, CancellationToken ct)
+    internal static async Task<Dictionary<Guid, ItemType>> ItemTypesAsync(CompanyAuditedWork work, CommercialDocumentView document, CancellationToken ct)
     {
         var map = new Dictionary<Guid, ItemType>();
         await using var q = new NpgsqlCommand($"SELECT {IT.Id}, {IT.ItemType} FROM {IT.Table} WHERE {IT.Id} = ANY(@ids)", work.Connection, work.Transaction);
