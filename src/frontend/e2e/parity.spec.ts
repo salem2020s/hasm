@@ -162,7 +162,8 @@ for (const mode of MODES) {
       await form.getByLabel(new RegExp(`^${E("cash.kind_field")}`)).selectOption("bank");
       await form.getByLabel(new RegExp(`^${E("cash.code_field")}`)).fill("nb1");
       await form.getByLabel(E("cash.name_en")).fill("National Bank");
-      await form.getByLabel(new RegExp(`^${E("cash.branch_field")}`)).selectOption("b1");
+      await form.getByLabel(new RegExp(`^${E("cash.branch_field")}`)).click();                                  // the shared searchable Combobox (QA-08)
+      await page.getByRole("option", { name: /^MAIN/ }).click();
       const gl = form.getByRole("combobox", { name: E("cash.gl_field") });
       await expect(gl.locator("option")).toHaveCount(2);                                                     // the empty choice and the one free asset account
       await gl.selectOption({ index: 1 });

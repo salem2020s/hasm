@@ -403,6 +403,9 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .combobox-list[hidden] { display: none; }
 .combobox-option { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; padding-inline: var(--space-3); font-size: var(--text-ui); color: var(--color-text); cursor: pointer; overflow: hidden; white-space: nowrap; }
 .combobox-option .combobox-label { overflow: hidden; text-overflow: ellipsis; }
+/* A normal (not windowed) list lets a long option wrap onto more lines instead of cutting it with an ellipsis (a narrow phone, a long account name); a windowed list has fixed-height rows and keeps one line. */
+.combobox-list:not(.is-windowed) .combobox-option { white-space: normal; overflow: visible; }
+.combobox-list:not(.is-windowed) .combobox-option .combobox-label { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .combobox-code { flex: none; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
 .combobox-option.is-active { background: var(--color-mint); outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .combobox-option.is-selected { font-weight: var(--weight-medium); }
