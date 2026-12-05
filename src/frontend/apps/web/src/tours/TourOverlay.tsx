@@ -1,4 +1,4 @@
-import { useI18n } from "@hasm/ui";
+import { useI18n, contentLanguageOf } from "@hasm/ui";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useAuth } from "../auth";
 import type { Tour } from "../learning/tours";
@@ -13,7 +13,7 @@ import { placeCard } from "./placement";
 export default function TourOverlay({ tour, onEnd }: { tour: Tour; onEnd: (dismiss: boolean) => void }) {
   const { t, locale } = useI18n();
   const auth = useAuth();
-  const lang = locale === "en" ? "en" : "ar";
+  const lang = contentLanguageOf(locale) === "en" ? "en" : "ar";
   const rtl = lang === "ar";
   // The steps shown: those whose permission the user holds and whose target is VISIBLE now (not missing, not in an inactive tab or a collapsed section); none left = the tour ends without showing anything.
   // The list is recomputed from the FULL tour whenever the page changes (W4-S2): a step whose control appears later (the form that opens after "New") is added, one that goes away is dropped.

@@ -1,5 +1,6 @@
+import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Warehouse, type WarehouseBranchRef, type WarehouseInput, type WarehousesResponse } from "@hasm/api-client";
-import { Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
+import { Combobox, contentLanguageOf, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -27,8 +28,8 @@ const blankToNull = (s: string) => (s.trim() ? s.trim() : null);
 
 /** The warehouse name for the current language, falling back to the other language (same convention as branches and company names). */
 export function warehouseName(w: Pick<Warehouse, "nameAr" | "nameEn" | "code">, locale: string): string {
-  const preferred = locale === "en" ? w.nameEn : w.nameAr;
-  const other = locale === "en" ? w.nameAr : w.nameEn;
+  const preferred = contentLanguageOf(locale) === "en" ? w.nameEn : w.nameAr;
+  const other = contentLanguageOf(locale) === "en" ? w.nameAr : w.nameEn;
   return preferred?.trim() || other?.trim() || w.code;
 }
 
@@ -73,6 +74,7 @@ export function WarehousesPage() {
   }, [data, search, status]);
 
   const retry = useLoadRetry(load, !!data && !loadError);
+  useScreenRefresh(load, !editor);   // R5-3b batch 3: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
   if (loadError) return <ErrorState title={t("warehouses.title")} message={loadError} {...retry} />;
   if (!data) return <Loading />;
 

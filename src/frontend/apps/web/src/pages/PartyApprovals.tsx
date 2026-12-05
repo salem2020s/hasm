@@ -1,5 +1,5 @@
 import { ApiError, type PartyProposal, type PartyProposalSummary, type SharedIdentity } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { useI18n, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, ErrorState, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
@@ -22,7 +22,7 @@ function useErrorText() {
 }
 
 const companyName = (p: { companyNameAr: string | null; companyNameEn: string | null; companyId: string }, locale: string) =>
-  (locale === "ar" ? p.companyNameAr ?? p.companyNameEn : p.companyNameEn ?? p.companyNameAr) ?? p.companyId;
+  (contentLanguageOf(locale) === "ar" ? p.companyNameAr ?? p.companyNameEn : p.companyNameEn ?? p.companyNameAr) ?? p.companyId;
 
 const PAGE = 25;
 

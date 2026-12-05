@@ -1,6 +1,6 @@
 import { ApiError } from "@hasm/api-client";
 import type { Branch, CostCenter, FiscalYear, ReportComparison, ReportDefinitionInfo, ReportFormat, StatementKind, StatementMappingVersionInfo, StatementQuery, StatementResponse } from "@hasm/api-client";
-import { ColumnChooser, useColumnVisibility, Tabs, useI18n, type ColumnDef } from "@hasm/ui";
+import { ColumnChooser, useColumnVisibility, Tabs, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, saveBlob } from "../components";
@@ -91,7 +91,7 @@ function FinancialStatementsScreen() {
     try { await action(); } catch (err) { if (!auth.handleError(err) && !stale()) setError(statementError(tRef.current, err)); } finally { if (!stale()) setBusy(false); }
   };
   const show = async (e?: FormEvent) => { e?.preventDefault(); if (!periodValid) return; const seq = ++showSeq.current; await run(async () => { const r = await auth.api.getStatement(kind, query()); if (seq === showSeq.current) setData(r); }, () => seq !== showSeq.current); };
-  const download = async (format: ReportFormat) => { const tab = tabSeq.current; await run(async () => saveBlob(await auth.api.exportStatement(kind, { ...query(), lang: locale === "ar" ? "ar" : "en" }, format), `${kind}-${f.mode === "custom" ? `${f.from}-${f.to}` : f.mode}.${format}`), () => tab !== tabSeq.current); };
+  const download = async (format: ReportFormat) => { const tab = tabSeq.current; await run(async () => saveBlob(await auth.api.exportStatement(kind, { ...query(), lang: contentLanguageOf(locale) === "ar" ? "ar" : "en" }, format), `${kind}-${f.mode === "custom" ? `${f.from}-${f.to}` : f.mode}.${format}`), () => tab !== tabSeq.current); };
 
   const lineTitle = (key: string) => {
     const k = `st.line.${key}`;

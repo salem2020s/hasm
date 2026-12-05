@@ -1,5 +1,5 @@
 import { ApiError, type CashAccount, type CashAccountGl, type CashAccountInput, type CashAccountKind, type CashAccountsResponse } from "@hasm/api-client";
-import { Combobox, SearchPicker, Tabs, useI18n, type ComboboxOption, type PickerPage, type TabItem } from "@hasm/ui";
+import { Combobox, SearchPicker, Tabs, contentLanguageOf, useI18n, type ComboboxOption, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { useAuth } from "../auth";
@@ -24,12 +24,12 @@ type Confirm = { kind: "activate" | "deactivate"; account: CashAccount };
 
 /** The account name for the current language, falling back to the other language and then the code. */
 export function cashAccountName(a: Pick<CashAccount, "nameAr" | "nameEn" | "code">, locale: string): string {
-  const preferred = locale === "en" ? a.nameEn : a.nameAr;
-  const other = locale === "en" ? a.nameAr : a.nameEn;
+  const preferred = contentLanguageOf(locale) === "en" ? a.nameEn : a.nameAr;
+  const other = contentLanguageOf(locale) === "en" ? a.nameAr : a.nameEn;
   return preferred?.trim() || other?.trim() || a.code;
 }
 
-const glLabel = (g: CashAccountGl, locale: string) => `⁦${g.code}⁩ ${(locale === "en" ? g.nameEn || g.nameAr : g.nameAr || g.nameEn) ?? ""}`.trim();
+const glLabel = (g: CashAccountGl, locale: string) => `⁦${g.code}⁩ ${(contentLanguageOf(locale) === "en" ? g.nameEn || g.nameAr : g.nameAr || g.nameEn) ?? ""}`.trim();
 
 export function CashAccountsPage() {
   const { t, locale } = useI18n();

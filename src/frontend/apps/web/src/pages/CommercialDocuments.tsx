@@ -1,3 +1,4 @@
+import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Branch, type CommercialDocument, type CommercialApprovals, type CommercialDocumentInput, type CommercialLinkPair, type CommercialStatus, type DocumentLink, type DocumentLinkKind, type InventoryItem, type LineQuantity, type PartyRole, type ShortClose } from "@hasm/api-client";
 import { ColumnChooser, DataTable, fieldSizeAttrs, ListToolbar, Pagination, SearchPicker, Tabs, useColumnVisibility, useI18n, useLatestRequest, usePagination, type ColumnDef, type PickerPage, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -140,6 +141,7 @@ export function CommercialDocumentsPage() {
   const branchById = useMemo(() => new Map(branches.map((b) => [b.id, b])), [branches]);
   const shownError = loadError ?? refError;
   const retry = useLoadRetry(() => Promise.all([loadRefs(), loadDocs()]), !!types && !!docs && !shownError);
+  useScreenRefresh(() => Promise.all([loadRefs(), loadDocs()]), !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
   if (shownError) return <ErrorState title={t("commdoc.title")} message={shownError} {...retry} />;
   if (!types || !docs || !prec.ready) return <Loading />;
 

@@ -1,11 +1,12 @@
+import { contentLanguageOf } from "@hasm/ui";
 import { ApiError, type InventoryGroup, type InventoryUnit } from "@hasm/api-client";
 import { fieldErrors } from "../components";
 import { formatQuantityText, formatUnitCostText, type DecimalInput, type DisplayFormat } from "../format";
 
 /** The name of an inventory record for the current language, falling back to the other language and then the code (same convention as branches and warehouses). */
 export function invName(r: { code: string; nameAr: string | null; nameEn: string | null }, locale: string): string {
-  const preferred = locale === "en" ? r.nameEn : r.nameAr;
-  const other = locale === "en" ? r.nameAr : r.nameEn;
+  const preferred = contentLanguageOf(locale) === "en" ? r.nameEn : r.nameAr;
+  const other = contentLanguageOf(locale) === "en" ? r.nameAr : r.nameEn;
   return preferred?.trim() || other?.trim() || r.code;
 }
 

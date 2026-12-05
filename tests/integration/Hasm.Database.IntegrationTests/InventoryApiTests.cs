@@ -29,7 +29,7 @@ public class InventoryApiTests : InventoryTestBase
             (HttpMethod.Get, $"{Base}/capabilities"), (HttpMethod.Get, $"{Base}/settings"), (HttpMethod.Put, $"{Base}/settings"),
             (HttpMethod.Get, $"{Base}/units"), (HttpMethod.Post, $"{Base}/units"), (HttpMethod.Put, $"{Base}/units/{id}"), (HttpMethod.Post, $"{Base}/units/{id}/deactivate"), (HttpMethod.Post, $"{Base}/units/{id}/activate"),
             (HttpMethod.Get, $"{Base}/groups"), (HttpMethod.Post, $"{Base}/groups"), (HttpMethod.Put, $"{Base}/groups/{id}"), (HttpMethod.Post, $"{Base}/groups/{id}/deactivate"), (HttpMethod.Post, $"{Base}/groups/{id}/activate"),
-            (HttpMethod.Get, $"{Base}/items"), (HttpMethod.Post, $"{Base}/items"), (HttpMethod.Get, $"{Base}/items/{id}"), (HttpMethod.Put, $"{Base}/items/{id}"),
+            (HttpMethod.Get, $"{Base}/items"), (HttpMethod.Get, $"{Base}/items/tracked-with-stock"), (HttpMethod.Post, $"{Base}/items"), (HttpMethod.Get, $"{Base}/items/{id}"), (HttpMethod.Put, $"{Base}/items/{id}"),
             (HttpMethod.Post, $"{Base}/items/{id}/deactivate"), (HttpMethod.Post, $"{Base}/items/{id}/activate"),
             (HttpMethod.Get, $"{Base}/items/{id}/barcodes"), (HttpMethod.Post, $"{Base}/items/{id}/barcodes"),
             (HttpMethod.Post, $"{Base}/items/{id}/barcodes/{id}/deactivate"), (HttpMethod.Post, $"{Base}/items/{id}/barcodes/{id}/activate"), (HttpMethod.Get, $"{Base}/barcode-lookup?barcode=A"),
@@ -192,4 +192,26 @@ public class InventoryApiTests : InventoryTestBase
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, $"{Base}/settings", cookie: cookie)).Status);
         Assert.Equal(before, await Rows());
     }
+
+    [PostgresFact]
+    public async Task The_tracked_with_stock_pre_check_needs_the_item_view_permission_clamps_its_paging_and_answers_with_the_list_shape()
+    {
+        await Start();
+        var pcs = await Unit("PCS", 0);
+        Ok(await Inv.SaveSettingsAsync(Admin.Id, Company.Id, 0, new InventorySettingsInput(1)));
+        var g = await Group("G");
+        Ok(await Inv.CreateItemAsync(Admin.Id, Company.Id, NewItem(g.Id, pcs.Id)));
+        var (other, _) = await Holder(PermissionCatalog.Codes.UnitsView);                                                   // a permission that is NOT items.view
+        var (viewer, _) = await Holder(PermissionCatalog.Codes.ItemsView);
+        var denied = await Send(HttpMethod.Get, $"{Base}/items/tracked-with-stock", cookie: await SignIn(other));
+        Assert.Equal((HttpStatusCode.Forbidden, "forbidden"), (denied.Status, denied.Error));
+        var cookie = await SignIn(viewer);
+        var ok = await Send(HttpMethod.Get, $"{Base}/items/tracked-with-stock", cookie: cookie);
+        Assert.Equal(HttpStatusCode.OK, ok.Status);
+        Assert.Equal((0, 0L), (ok.Json.GetProperty("items").GetArrayLength(), ok.Json.GetProperty("total").GetInt64()));    // no tracked item holds stock here
+        foreach (var query in new[] { "?limit=0&offset=-5", "?limit=100000&offset=0" })                                      // the limit is clamped to 1..500 and a negative offset to 0, never an error
+            Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"{Base}/items/tracked-with-stock{query}", cookie: cookie)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"{Base}/items/tracked-with-stock", cookie: await SignIn(Admin))).Status);
+    }
+
 }

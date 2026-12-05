@@ -77,6 +77,10 @@ public sealed class InventoryManagementService(AccessService access, CompanyInve
     public async Task<ConfigResult<CompanyInventoryService.ItemPage>> ListItemsAsync(Guid user, Guid company, CompanyInventoryService.ItemFilter filter, CancellationToken ct = default) =>
         await Can(user, company, PermissionCatalog.Codes.ItemsView, ct) ? ConfigResult<CompanyInventoryService.ItemPage>.Ok(await inventory.ListItemsAsync(company, filter, ct)) : Denied<CompanyInventoryService.ItemPage>();
 
+    /// <summary>S1a (CQ-15): the read-only list of tracked items that hold stock; the same permission as the item list.</summary>
+    public async Task<ConfigResult<CompanyInventoryService.TrackedStockedItemPage>> ListTrackedItemsWithStockAsync(Guid user, Guid company, int offset, int limit, CancellationToken ct = default) =>
+        await Can(user, company, PermissionCatalog.Codes.ItemsView, ct) ? ConfigResult<CompanyInventoryService.TrackedStockedItemPage>.Ok(await inventory.ListTrackedItemsWithStockAsync(company, offset, limit, ct)) : Denied<CompanyInventoryService.TrackedStockedItemPage>();
+
     public async Task<ConfigResult<ItemView>> GetItemAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
     {
         if (!await Can(user, company, PermissionCatalog.Codes.ItemsView, ct)) return Denied<ItemView>();

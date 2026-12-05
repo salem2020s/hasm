@@ -44,6 +44,7 @@ public static class InventoryEndpoints
         g.MapPost("/groups/{id:guid}/deactivate", (Guid id, HttpContext h, AccessService a, InventoryManagementService s) => SetGroup(id, false, h, a, s)).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
         g.MapPost("/groups/{id:guid}/activate", (Guid id, HttpContext h, AccessService a, InventoryManagementService s) => SetGroup(id, true, h, a, s)).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
         g.MapGet("/items", ListItems);
+        g.MapGet("/items/tracked-with-stock", ListTrackedItemsWithStock);
         g.MapPost("/items", CreateItem).WithMetadata(new BodyLimit());
         g.MapGet("/items/{id:guid}", GetItem);
         g.MapPut("/items/{id:guid}", UpdateItem).WithMetadata(new BodyLimit());
@@ -185,6 +186,14 @@ public static class InventoryEndpoints
         if (failure is not null) return failure;
         var r = await svc.ListItemsAsync(actor!.UserId, actor.CompanyId, new CompanyInventoryService.ItemFilter(search, groupId, active, type, offset ?? 0, limit ?? 50), http.RequestAborted);
         return r.IsOk ? Results.Json(new { items = r.Value!.Items.Select(Body), total = r.Value.Total }) : CompanyConfigurationEndpoints.Map(r, _ => new { });
+    }
+
+    private static async Task<IResult> ListTrackedItemsWithStock(HttpContext http, AccessService access, InventoryManagementService svc, int? offset, int? limit)
+    {
+        var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
+        if (failure is not null) return failure;
+        var r = await svc.ListTrackedItemsWithStockAsync(actor!.UserId, actor.CompanyId, offset ?? 0, limit ?? 50, http.RequestAborted);
+        return r.IsOk ? Results.Json(new { items = r.Value!.Items.Select(i => new { id = i.Id, code = i.Code, nameAr = i.NameAr, nameEn = i.NameEn, isLot = i.IsLot, isSerial = i.IsSerial, hasExpiry = i.HasExpiry, isActive = i.IsActive, warehouseCount = i.WarehouseCount, baseQuantity = i.BaseQuantity }), total = r.Value.Total }) : CompanyConfigurationEndpoints.Map(r, _ => new { });
     }
 
     private static async Task<IResult> GetItem(Guid id, HttpContext http, AccessService access, InventoryManagementService svc)
