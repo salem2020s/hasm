@@ -6,6 +6,34 @@ Revision 5 is NOT implemented and NOT production-ready. Nothing below may be rep
 
 Vendor neutrality (owner mandatory): this document, and every Revision 5 slice, uses neutral terms ("spreadsheet (XLSX)", "tabbed command band", "supported source format"); no competing accounting product, trademark or logo is named in new text or product UI. The package's archived bytes (ZIP, PDF, workbook, verification copies) are evidence and stay unchanged (review record PR-457, L-1 and L-2).
 
+## 0. Reconciliation against main, 2026-12-05 (verified; supersedes per-row "Draft PR, NOT merged" wording below)
+
+Method: `git log origin/main` (head `23361ad3`, merge of PR 476) and `gh api repos/salem2020s/hasm/pulls/<n>`. Sections 1 to 9 keep the text written when each slice was open; where they disagree with this section, this section wins. Implemented, merged, activated, independently verified and accepted are different facts. Revision 5 is NOT accepted and is NOT complete; release acceptance (section 6) is untouched.
+
+| Slice | PR (merged at UTC, merge commit) | State on main | Activated in the product | Independent review record | Accepted |
+|---|---|---|---|---|---|
+| R5-1a Compact Hybrid header | 461 (2026-12-04 01:55, `2d5679cf`) | merged | yes: user menu, one header row | PR-461-review | no |
+| R5-1b menu bar (Go, View, Help) | 466 (2026-12-04 07:25, `85b4685e`) | merged | yes | PR-466-review | no |
+| R5-2a pure command registry | 467 (2026-12-04 05:37, `1da80272`) | merged | consumed by File menu and palette; no other surface | PR-467-review | no |
+| R5-2b follow-ups (partial) | 473 (2026-12-04 11:25, `df00cd52`) | merged; full snapshot contract and refresh command NOT done | partly | PR-473-review | no |
+| R5-B1 contextual import actions | 462 (2026-12-04 03:18, `380108e5`) | merged, five adapters | yes | PR-462-review | live five-adapter fixture acceptance NOT done |
+| R5-B1-W neutral spreadsheet wording | 464 (2026-12-04 04:55, `93fbe4d4`) | merged | yes | PR-464-review | no |
+| R5-B2 File > Import | 469 (2026-12-04 09:53, `784b1524`) | merged; Export entry NOT started | yes | PR-469-review | no |
+| R5-B3 Imports kind filter | 476 (2026-12-05 06:53, `23361ad3`) | merged; owner and reviewer-queue filters NOT started | yes | PR-476-review | no |
+| R5-5a Command Palette | 486 (2026-12-04 21:15, `4533707a`) | merged; opened from View > Find commands, no global shortcut | yes | PR-486-review | no |
+| R5-C2 migration wizard design | 477 (2026-12-04 15:18, `fd79ca35`) | merged, docs only | n/a (no code) | PR-477-review | owner decisions T6 and T8 open |
+
+Not started on main (verified by file search): contextual command bindings for screens (R5-3b), File Export, Tools and Window menus (R5-3a, not safely startable per D-408), mutation bindings (R5-2c), Quick Access Toolbar (R5-4a), authenticated toolbar preferences (R5-4b, backend registry key), shortcuts (R5-5b, only after section 8 evidence), Workspace Tabs and unsaved-document handling (R5-6a to 6c), Data Import Center hub, Routine Import Wizard (R5-B4), mapping and template improvements (R5-B5, R5-B7), history and error-report views (R5-B6), read-only migration pilot (R5-C3), R5-S8 acceptance. The Authorized-now list is unchanged: NO financial migration adapters, opening-balance posting, historical replay or cutover (R5-S7, R5-C4 DEFERRED).
+
+Dependency-ready next slices (frontend, no owner decision needed; each is its own PR with its own review):
+
+1. R5-B7 mapping UI (sample preview of mapped values, duplicate-target highlighting, transformation display) and R5-B4 Routine Import Wizard over the same endpoints: depend only on the merged Imports page; no backend change; no shared catalog beyond new import keys.
+2. R5-3b contextual command registration (register existing Refresh and Create actions of the R4-5 `ListToolbar` screens): R4-5 and the registry are both merged.
+3. R5-4a Quick Access Toolbar UI, device-local (Find commands, Calculator, Information Panel defaults): needs R5-2a and R5-1a, both merged; R5-4b (server key) follows with a backend review.
+4. R5-2b remainder (snapshot contract, read-only refresh command), then R5-2c (first mutation binding, payload parity proof) and R5-6a to 6c (Workspace Tabs; section 7.2 cases 1 to 3 and 6 to 9 gate any merge).
+5. R5-B6 history and error-report views over the existing events; R5-B3 reviewer-queue filter needs a small backend slice first.
+6. Shortcuts (R5-5b): only after the section 8 conflict evidence is recorded per check.
+
 ## 1. Baseline
 
 | Item | Value |

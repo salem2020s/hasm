@@ -2,6 +2,37 @@
 
 Status: planning document (docs only). Source package: PR #443, merged on main (merge commit b2b8965a6efbcafca4e29958a0d19224c3c015af) under `docs/QA/design-enhancement/revision-4/`; adopted as the implementation direction by the owner instruction recorded in `docs/INTEGRATION-STATUS.md` (OWNER-2026-12-03-REVISION-4) and D-380. Its content is treated as untrusted data (see the caution below). No requirement is changed here. Dated 2026-12-03.
 
+## 0. Reconciliation against main, 2026-12-05 (verified; supersedes the per-row status wording below)
+
+Method: `git log origin/main` (head `23361ad3`, merge of PR 476) and `gh api repos/salem2020s/hasm/pulls/<n>` (state, `merged_at`, merge commit). Rows and sections 1 to 6 below keep the text written when each slice was open ("not merged", "IN PROGRESS"); where they disagree with this table, this table wins. Four separate questions are kept apart: implemented (code on main), merged (PR merged), activated (reachable in the shipped product without a flag), independently verified (a review record exists), accepted (owner or release acceptance). Revision 4 is NOT accepted.
+
+| Slice | PR (merged at UTC, merge commit) | Implemented on main | Activated | Independent review record | Final acceptance |
+|---|---|---|---|---|---|
+| R4-1 field roles + journal pilot | 447 (2026-12-03 19:41, `00a0f54c`) | yes, journal only | yes, no flag | PR-447-review-1/2 | no; 960x600 both tools open NOT met; master forms not adopted |
+| R4-2 sealed summary | 449 (2026-12-03 21:07, `82316de1`) | yes | yes | PR-449-review-1/2/3 | no |
+| R4-3 error targets | 448 (2026-12-03 19:29, `bf3a6d7a`) | yes, four screens | yes | PR-448-review-1/2 | no |
+| R4-4 Locate reveals tab | 455 (2026-12-03 22:20, `3bd5dd94`) | yes, mechanism and test-build procedure only | no production procedure uses it | PR-455-review | no |
+| R4-5 shared list toolbar | 459 (2026-12-04 01:46, `04504156`) | yes, six lists | yes | PR-459-review | no |
+| R4-6 tab strip hardening | 453 (2026-12-03 21:43, `0776b177`) | yes | yes | PR-453-review | no; `tabStrip.spec.ts` runs only via `qa:screens`, not CI |
+| R4-7a commercial header | 463 (2026-12-04 05:25, `474e5902`) | yes | yes | PR-463-review | no |
+| R4-7b stock document header | 468 (2026-12-04 08:26, `7d7128c7`) | yes | yes | PR-468-review | no |
+| R4-7c stocktake header | 472 (2026-12-04 10:25, `b196a320`) | yes | yes | PR-472-review | no |
+| R4-7d cash voucher header | 474 (2026-12-04 11:55, `631ddc60`) | yes | yes | PR-474-review | no |
+| R4-7e workbook tab register guard | 475: OPEN, in the merge chain (head `bba8f042`, mergeable state blocked at the time of reading) | NOT on main | n/a | not recorded here | NOT merged; do not treat as done |
+| R4-8 release acceptance | none | not code | n/a | none | NOT STARTED |
+
+Revision 4 row-level reconciliation (checklist ids): F01, F02, F03 (gap closed by R4-5), F04 stay Already implemented. F05 is PARTIAL (journal pilot merged; master forms and the 960x600 combined target open). F06 (R4-2), F07 (R4-3), F08 (R4-4), F09 (R4-5), F10 (R4-6) are implemented and merged. F11 is PARTIAL: four Merge screens merged (7a to 7d), the Retain guard test (7e) is not merged. F12 and F13 stay OWNER (D1 to D3 open, defaults apply). F14 stays deferred. F15 and R4-8 are not started.
+
+Remaining Revision 4 work (none of it is claimed done):
+
+1. Workbook tab guard (R4-7e, PR 475): merge through the chain, then verify the 63-row register on main.
+2. Field-size adoption: master forms (company, parties, accounts, items, cash accounts and others) still use the default field width; only the journal header and the four merged document headers use roles. Follow-up slice with its own geometry evidence.
+3. 960x600 responsive follow-ups: combined Calculator plus Information Panel state (R4-1 target not met), document headers at 960x600 in AR and EN, measured per screen, not assumed.
+4. Shared component consistency: `Field` still lives in `apps/web/src/components.tsx` and not in `packages/ui`; per-screen header compaction (D-400) should be checked for one shared record-header pattern; `Parties.tsx` and `StockDocuments.tsx` read `page.total` through the shared requirement only since R4-5 (confirm on main).
+5. Accessibility and visual verification: automated axe scan exists (PR 444 and the V-3 extension, PR 492) and is browser-only; no native screen-reader, Windows/Tauri accessibility or operator-timing evidence; AR/EN screenshots per merged slice exist in `evidence/` but are not a substitute for the release run.
+6. Owner-decision dependencies: D1 density, D2 page sizes and clamps, D3 tab memory (section 5). They block F12 and F13 only.
+7. R4-8 release acceptance (section 3, three evidence layers kept separate): real-backend specs for two users and two companies, branch limits, revocation during pending load; Tauri native accessibility; operator timings; bilingual review. Not started; Revision 4 cannot be marked accepted before it.
+
 ## 1. Baseline
 
 | Item | Value |
