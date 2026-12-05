@@ -2,6 +2,7 @@ import type { Catalog } from "@hasm/ui";
 import { baseAr, baseEn } from "./messages.base";
 import { ledgerAr, ledgerEn } from "./messages.ledger";
 import { importsAr, importsEn } from "./messages.imports";
+import { cashMovementAr, cashMovementEn } from "./messages.cashmovement";
 import { statementsAr, statementsEn } from "./messages.statements";
 import { reportDesignAr, reportDesignEn } from "./messages.reportdesign";
 import { inventoryAr, inventoryEn } from "./messages.inventory";
@@ -121,3 +122,5 @@ Object.assign(catalog.en, toursEn);
 // Service-thrown refusal texts (D-310): generic `error.*`/`field.*` keys. messagesUnique.test.ts guarantees no key collides with another module, so merging them last overrides nothing.
 Object.assign(catalog.ar, serviceErrorsAr);
 Object.assign(catalog.en, serviceErrorsEn);
+Object.assign(catalog.ar, cashMovementAr);
+Object.assign(catalog.en, cashMovementEn);

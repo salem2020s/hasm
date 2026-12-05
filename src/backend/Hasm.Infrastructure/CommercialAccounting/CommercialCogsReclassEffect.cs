@@ -49,19 +49,27 @@ public sealed class DbCogsReclassFactsReader : ICogsReclassFactsReader
         }
         string? baseCode;
         await using (var bq = new NpgsqlCommand($"SELECT {CC.Code} FROM {CC.Table} WHERE {CC.IsBase}", work.Connection, work.Transaction)) baseCode = (await bq.ExecuteScalarAsync(ct))?.ToString()?.Trim();
-        var minor = await CommercialRevenueAccountingEffect.BaseMinorUnitsAsync(work, ct) ?? 2;
+        var minor = await CommercialRevenueAccountingEffect.BaseMinorUnitsAsync(work, ct) ?? -1;   // no precision is invented: the effect refuses a value outside 0..8 (L-2)
         var lines = new List<CogsReclassIssuedLine>();
         foreach (var l in rows)
         {
             if (l.Row is not { } row || !row.ReclassRequired || row.HolderAccountId is not { } holder) { lines.Add(new(l.EventId, l.EventLineNo, Guid.Empty, CostHolderKind.CompanyCounter, null, false, l.Row?.IssuedCost ?? 0m, l.Row?.ExecutedQuantity ?? 0m, false, default)); continue; }
-            bool bad = false; DateOnly issued = default;
+            // fail closed (M-2): a missing issue journal or stock document row, or a reclass-required line with cost but no issue journal, is reported as an unreadable issue source (the judge refuses it), never as a pass
+            bool bad = true; DateOnly issued = default;
+            DateOnly? stockDate = null; short? journalStatus = null;
+            await using (var sq = new NpgsqlCommand($"SELECT {SD.DocumentDate} FROM {SD.Table} WHERE {SD.Id} = @s", work.Connection, work.Transaction))
+            {
+                sq.Parameters.AddWithValue("s", row.StockDocumentId);
+                stockDate = await sq.ExecuteScalarAsync(ct) switch { DateOnly d => d, DateTime dt => DateOnly.FromDateTime(dt), _ => null };
+            }
             if (row.JournalEntryId is { } jid)
             {
-                await using var jq = new NpgsqlCommand($"SELECT j.{JE.Status}, s.{SD.DocumentDate} FROM {JE.Table} j, {SD.Table} s WHERE j.{JE.Id} = @j AND s.{SD.Id} = @s", work.Connection, work.Transaction);
-                jq.Parameters.AddWithValue("j", jid); jq.Parameters.AddWithValue("s", row.StockDocumentId);
-                await using var jr = await jq.ExecuteReaderAsync(ct);
-                if (await jr.ReadAsync(ct)) { var st = jr.GetInt16(0); bad = st is 5 or 6; issued = DateOnly.FromDateTime(jr.GetDateTime(1)); }
+                await using var jq = new NpgsqlCommand($"SELECT {JE.Status} FROM {JE.Table} WHERE {JE.Id} = @j", work.Connection, work.Transaction);
+                jq.Parameters.AddWithValue("j", jid);
+                if (await jq.ExecuteScalarAsync(ct) is short st) journalStatus = st;
             }
+            if (stockDate is { } sd2 && (journalStatus is { } js ? js is not (5 or 6) : row.JournalEntryId is null && row.IssuedCost == 0m)) { bad = false; issued = sd2; }
+            // L-3: the 0051 row records the holder account only, not its kind (the commercial counter KC is not stored before migration 4, S4d3-5k). The kind is therefore derived FAIL-CLOSED: the company counter only when the holder IS the current K; every other holder is judged as a commercial counter (the stricter K-class rule), so a K changed after the issue can only make the judge refuse, never skip a rule. Recording the kind is a follow-up of 5k.
             facts.TryGetValue(holder, out var hf);
             lines.Add(new(l.EventId, l.EventLineNo, holder, counter.IssueCounterAccountId == holder ? CostHolderKind.CompanyCounter : CostHolderKind.CommercialCounter, hf, true, row.IssuedCost, row.ExecutedQuantity, bad, issued));
         }
@@ -74,7 +82,7 @@ public sealed class DbCogsReclassFactsReader : ICogsReclassFactsReader
 /// The cost of goods sold RECLASSIFICATION of a direct-mode invoice (Phase 3.13 S4d3-5h, shape 1; plan `docs/PHASE-3.13-S4D3-5-IMPLEMENTATION-PLAN.md`, design C3/C4; D-417 and D-419). A decorator over the revenue effect, composed in the TEST composition only (production registers no
 /// accounting effect and <see cref="CommercialClearingOptions.ClearingEnabled"/> is false there, so nothing here runs). After the inner effect: with clearing off, or when no issued line is reclass-required, NOTHING happens (the legacy <c>issue_on_company_k</c> path). Otherwise, in this transaction: the facts re-read
 /// under lock, the effect-time judge (<see cref="CogsClearingEffectJudge.JudgeEffectTime"/>, C, K, the holders, the issue journals, the date order), the planner (<see cref="CogsClearingPlanner.PlanReclass"/>, the whole executed quantity of every reclass-required line, cumulative with the residual), the period gate of
-/// the document date, a DRAFT journal Dr C / Cr holder under <c>commdoc:&lt;id&gt;:accounting:cogs</c>, the event record (header, attempt 1, and one attribution line per issued line, written outside any savepoint after the journal) and an audit event. Any refusal aborts the whole approval. A zero total cost
+/// the document date, a DRAFT journal Dr C / Cr holder under <c>commdoc:&lt;id&gt;:accounting:cogs</c>, the event record (header, attempt 1, and one attribution line per issued line, written outside any savepoint after the journal) and an audit event. Any refusal aborts the whole approval. A Pending or zero-value revenue outcome does NOT skip the reclassification (owner mandate (4), H-1). A zero total cost
 /// writes no journal and no record (the header needs a journal). The header names ONE (K, C) pair: the holder of the LOWEST event line; the holder of every line stays in its own 0051 row.
 /// </summary>
 public sealed class CommercialCogsReclassEffect(ICommercialAccountingEffect inner, JournalService journal, ICogsReclassFactsReader reader, CommercialClearingOptions options) : ICommercialAccountingEffect
@@ -84,7 +92,8 @@ public sealed class CommercialCogsReclassEffect(ICommercialAccountingEffect inne
     public async Task<AccountingEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, SealedAccountingQuote quote, Guid approver, CancellationToken ct = default)
     {
         var result = await inner.ApplyAsync(work, document, quote, approver, ct);
-        if (result.IsRefused || result.IsPending || result.Kind == AccountingEffectKind.None || !options.ClearingEnabled) return result;
+        // Only a refusal aborts and only a document of another type (None) is skipped. A Pending or zero-value revenue outcome never suppresses the COGS reclassification: the goods were physically issued and the issued cost stays on the holder otherwise (owner mandate (4) of OWNER-S4D-6-ZERO-VALUE ANSWER: a zero sales amount never permits suppressing COGS postings; H-1 of the independent review).
+        if (result.IsRefused || result.Kind == AccountingEffectKind.None || !options.ClearingEnabled) return result;
         var key = CommercialAccountingEventKey.Of(document.Id, CommercialAccountingEventKey.Cogs);
         // replay: a document is approved once, so a journal or a record that exists already is an inconsistency, never ours
         if (await KeyJournalAsync(work, key, ct)) return AccountingEffectResult.Refused(CommercialAccountingEffectCodes.EffectInconsistent);
@@ -94,6 +103,7 @@ public sealed class CommercialCogsReclassEffect(ICommercialAccountingEffect inne
         var judged = CogsClearingEffectJudge.JudgeEffectTime(new EffectClearingInput(facts.CompanyCounterId, facts.CogsAccountId, facts.CogsFacts, facts.BaseCurrencyCode, document.DocumentDate,
             [.. facts.Lines.Select(l => new EffectIssuedLine(l.ReclassRequired, l.HolderAccountId, l.Holder, l.HolderFacts, l.IssueJournalCancelledOrReversed, l.IssueDocumentDate))]));
         if (judged is not null) return AccountingEffectResult.Refused(judged);
+        if (facts.MinorUnits is not (>= 0 and <= 8)) return AccountingEffectResult.Refused(CommercialAccountingPendingReasons.ConfigurationMissing);
         var cogs = facts.CogsAccountId!.Value;
         var links = required.Select(l => new CogsLinkInput($"{l.EventId:N}:{l.EventLineNo:D5}", new CogsDeliveryLineState($"{l.EventId:N}:{l.EventLineNo:D5}", l.IssuedCost, l.ExecutedQuantity, 0m, 0m, 0m, l.HolderAccountId, true), l.ExecutedQuantity, cogs)).ToList();
         var plan = CogsClearingPlanner.PlanReclass(links, facts.MinorUnits);

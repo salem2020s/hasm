@@ -2,6 +2,7 @@ import { ApiError, type CashAccount, type CashVoucher } from "@hasm/api-client";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { listboxOptions, offeredOptions, pickOption } from "./comboTestKit";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, renderApp, signedIn } from "./test-utils";
 
@@ -62,8 +63,9 @@ const form = () => within(screen.getByRole("form", { name: A("cashv.form_section
 const open = async (id = "11111111-2222-3333-4444-555555555555") => { await userEvent.click(within(await screen.findByTestId(`cv-${id}`)).getByRole("button")); await screen.findByRole("form", { name: A("cashv.form_section") }); };
 const lineLabel = (n: number, key: string) => `${A("cashv.line_n", { n: String(n) })} — ${A(key)}`;
 const setDate = (value: string) => fireEvent.change(form().getByLabelText(new RegExp(A("cashv.date"))), { target: { value } });
+const COUNTER_CODE: Record<string, string> = { a1: "4101", a2: "5101" };
 const fillNewLine = async (n: number, account: string, amount: string) => {
-  await userEvent.selectOptions(form().getByLabelText(lineLabel(n, "cashv.line_account")), account);
+  await pickOption(form().getByLabelText(lineLabel(n, "cashv.line_account")), new RegExp(`^${COUNTER_CODE[account] ?? account}`));
   const amountBox = form().getByLabelText(lineLabel(n, "cashv.line_amount"));
   await userEvent.clear(amountBox); await userEvent.type(amountBox, amount);
 };
@@ -113,9 +115,9 @@ describe("cash vouchers screen: permission gating (fails closed)", () => {
     renderApp(client);
     await go();
     await newVoucher();
-    const select = form().getByLabelText(new RegExp(A("cashv.account_field")));
-    expect(within(select).queryByText(/BOX1/)).toBeNull();
-    expect(within(select).getByText(/NBOX/)).toBeInTheDocument();
+    const offered = await offeredOptions(form().getByLabelText(new RegExp(A("cashv.account_field"))));
+    expect(offered.some((o) => /BOX1/.test(o))).toBe(false);
+    expect(offered.some((o) => /NBOX/.test(o))).toBe(true);
   });
 
   it("without the account view permission the lookup is reported and no voucher can be started", async () => {
@@ -169,7 +171,7 @@ describe("cash vouchers screen: exact displayed totals and currency precision (n
     setup([], {}, undefined, accounts);
     await go();
     await newVoucher();
-    await userEvent.selectOptions(form().getByLabelText(new RegExp(A("cashv.account_field"))), "ca1");
+    await pickOption(form().getByLabelText(new RegExp(A("cashv.account_field"))), /^BOX1/);
     await openLines();
     await fillNewLine(1, "a1", first);
     await userEvent.click(form().getByRole("button", { name: A("cashv.add_line") }));
@@ -197,7 +199,7 @@ describe("cash vouchers screen: create", () => {
     await go();
     await newVoucher();
     await userEvent.selectOptions(form().getByLabelText(new RegExp(A("cashv.kind_field"))), "payment");
-    await userEvent.selectOptions(form().getByLabelText(new RegExp(A("cashv.account_field"))), "ca1");
+    await pickOption(form().getByLabelText(new RegExp(A("cashv.account_field"))), /^BOX1/);
     setDate("2026-04-01");
     await userEvent.type(form().getByLabelText(A("cashv.reference")), " R-77 ");
     await userEvent.type(form().getByLabelText(A("cashv.party")), "عميل");
@@ -225,7 +227,7 @@ describe("cash vouchers screen: create", () => {
     await newVoucher();
     await userEvent.click(form().getByRole("button", { name: A("cashd.save") }));
     expect(await form().findByText(A("cashv.account_required"))).toBeInTheDocument();
-    await userEvent.selectOptions(form().getByLabelText(new RegExp(A("cashv.account_field"))), "ca1");
+    await pickOption(form().getByLabelText(new RegExp(A("cashv.account_field"))), /^BOX1/);
     await openLines();
     await userEvent.type(form().getByLabelText(lineLabel(1, "cashv.line_amount")), "1.234");
     await userEvent.click(form().getByRole("button", { name: A("cashd.save") }));
@@ -239,21 +241,22 @@ describe("cash vouchers screen: create", () => {
     await go();
     await newVoucher();
     await openLines();
-    const select = form().getByLabelText(lineLabel(1, "cashv.line_account"));
-    await waitFor(() => expect(within(select).getByText(/4101/)).toBeInTheDocument());
-    expect(within(select).queryByText(/1000/)).toBeNull();
+    const offered = await offeredOptions(form().getByLabelText(lineLabel(1, "cashv.line_account")));
+    expect(offered.some((o) => /4101/.test(o))).toBe(true);
+    expect(offered.some((o) => /5101/.test(o))).toBe(true);
+    expect(offered.some((o) => /1000/.test(o))).toBe(false);     // a group account is not offered
   });
 
   it("keeps what was typed when a tab is switched, and Save and the identity stay visible from every tab", async () => {
     setup([]);
     await go();
     await newVoucher();
-    await userEvent.selectOptions(form().getByLabelText(new RegExp(A("cashv.account_field"))), "ca1");
+    await pickOption(form().getByLabelText(new RegExp(A("cashv.account_field"))), /^BOX1/);
     await userEvent.type(form().getByLabelText(A("cashv.reference")), "KEEP-ME");
     await openLines();
     await fillNewLine(1, "a2", "9");
     expect(form().getByRole("button", { name: A("cashd.save") })).toBeVisible();
-    expect(form().getByLabelText(new RegExp(A("cashv.account_field")))).toHaveValue("ca1");
+    expect((form().getByLabelText(new RegExp(A("cashv.account_field"))) as HTMLInputElement).value).toMatch(/^BOX1/);
     expect(form().getByLabelText(A("cashv.reference"))).toHaveValue("KEEP-ME");   // R4-7d: the header is on screen from the Lines tab, no tab change needed
     expect(form().getByLabelText(lineLabel(1, "cashv.line_amount"))).toHaveValue("9");
     expect(form().getByRole("button", { name: A("cashd.save") })).toBeVisible();
@@ -264,7 +267,7 @@ describe("cash vouchers screen: create", () => {
     setup([], { createCashVoucher: create });
     await go();
     await newVoucher();
-    await userEvent.selectOptions(form().getByLabelText(new RegExp(A("cashv.account_field"))), "ca1");
+    await pickOption(form().getByLabelText(new RegExp(A("cashv.account_field"))), /^BOX1/);
     await openLines();
     await fillNewLine(1, "a1", "10");
     await userEvent.click(form().getByRole("button", { name: A("cashd.save") }));
@@ -285,7 +288,7 @@ describe("cash vouchers screen: create", () => {
     setup([], { createCashVoucher: create });
     await go();
     await newVoucher();
-    await userEvent.selectOptions(form().getByLabelText(new RegExp(A("cashv.account_field"))), "ca1");
+    await pickOption(form().getByLabelText(new RegExp(A("cashv.account_field"))), /^BOX1/);
     await openLines();
     await fillNewLine(1, "a1", "10");
     await userEvent.click(form().getByRole("button", { name: A("cashd.save") }));
@@ -296,7 +299,7 @@ describe("cash vouchers screen: create", () => {
     setup([], { createCashVoucher: vi.fn().mockResolvedValue(voucher({ id: "old", replayed: true })) });
     await go();
     await newVoucher();
-    await userEvent.selectOptions(form().getByLabelText(new RegExp(A("cashv.account_field"))), "ca1");
+    await pickOption(form().getByLabelText(new RegExp(A("cashv.account_field"))), /^BOX1/);
     await openLines();
     await fillNewLine(1, "a1", "10");
     await userEvent.click(form().getByRole("button", { name: A("cashd.save") }));
@@ -495,7 +498,7 @@ describe("cash voucher record header (R4-7d)", () => {
     await newVoucher();
     await userEvent.click(screen.getByTestId("record-head-toggle"));
     expect(document.getElementById("cv-account")).not.toBeVisible();
-    await userEvent.selectOptions(form().getByLabelText(lineLabel(1, "cashv.line_account")), "a1");   // a valid line, so the only errors are the header's
+    await pickOption(form().getByLabelText(lineLabel(1, "cashv.line_account")), /^4101/);   // a valid line, so the only errors are the header's
     await userEvent.type(form().getByLabelText(lineLabel(1, "cashv.line_amount")), "5");
     await userEvent.click(within(actions()).getByRole("button", { name: A("cashd.save") }));
     const summary = await screen.findByTestId("error-summary");
@@ -554,5 +557,53 @@ describe("cash voucher record header (R4-7d)", () => {
     expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual([E("cashv.tab.lines"), E("cashd.tab.history")]);
     expect(screen.getByTestId("cv-header")).toHaveAttribute("aria-label", "Voucher details");
     expect(screen.getByTestId("cv-actions")).toHaveClass("jrn-actions");
+  });
+});
+
+describe("QA-08: the account pickers are the shared searchable Combobox", () => {
+  it("the cash-account picker filters by typed code or name and Enter chooses; free text is never committed", async () => {
+    const client = setup([]);
+    await go();
+    await newVoucher();
+    const field = form().getByLabelText(new RegExp(A("cashv.account_field")));
+    expect(field).toHaveAttribute("role", "combobox");
+    expect(field).toHaveAttribute("aria-required", "true");                           // a required field stays announced as required (PR 498 review M1)
+    await userEvent.click(field);
+    await userEvent.type(field, "NBOX");
+    await waitFor(async () => expect(await listboxOptions()).toHaveLength(1));
+    await userEvent.keyboard("{Enter}");
+    expect((field as HTMLInputElement).value).toMatch(/^NBOX/);
+    await userEvent.clear(field);
+    await userEvent.type(field, "zzz-no-such");
+    await userEvent.keyboard("{Escape}");
+    expect((field as HTMLInputElement).value).toMatch(/^NBOX/);                     // the selection comes back; the typed text was never an account
+    await openLines();
+    await fillNewLine(1, "a1", "10");
+    await userEvent.type(form().getByLabelText(A("cashv.reference")), "R");
+    await userEvent.click(form().getByRole("button", { name: A("cashd.save") }));
+    await waitFor(() => expect(client.createCashVoucher).toHaveBeenCalled());
+    expect((client.createCashVoucher as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({ cashAccountId: "ca2", lines: [expect.objectContaining({ accountId: "a1" })] });
+  });
+
+  it("the counter-account picker finds an account by its code or name in a line", async () => {
+    setup([]);
+    await go();
+    await newVoucher();
+    await openLines();
+    const field = form().getByLabelText(lineLabel(1, "cashv.line_account"));
+    await userEvent.click(field);
+    await userEvent.type(field, "مصروفات");
+    await waitFor(async () => expect(await listboxOptions()).toHaveLength(1));
+    expect((await listboxOptions())[0]).toHaveTextContent(/5101/);
+  });
+
+  it("the list filter by account is a combobox with an All entry and narrows the request", async () => {
+    const client = setup();
+    await go();
+    const filter = await screen.findByLabelText(A("cashd.filter_account"));
+    expect(filter).toHaveAttribute("role", "combobox");
+    expect((filter as HTMLInputElement).value).toBe(A("cashd.filter_account_all"));
+    await pickOption(filter, /NBOX/);
+    await waitFor(() => expect(client.listCashVouchers).toHaveBeenLastCalledWith(expect.objectContaining({ cashAccountId: "ca2" })));
   });
 });
