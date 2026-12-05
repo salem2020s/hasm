@@ -479,6 +479,7 @@ public sealed class InventoryItemsImportAdapter(CompanyInventoryService inventor
             return u;
         }
         var baseUnit = Unit(d.BaseUnit, "base_unit_code");
+        if (baseUnit is not null && TrackingFlagRules.CheckSerialUnit(d.Serial, baseUnit.Decimals) is { } serialRefusal) Add("is_serial", serialRefusal.Code, d.BaseUnit);   // S1a: the same rule as the item writers (the application creates through the same function)
 
         // alternate units: UNIT=factor;UNIT=factor
         var seenUnits = new HashSet<string>(StringComparer.Ordinal);
