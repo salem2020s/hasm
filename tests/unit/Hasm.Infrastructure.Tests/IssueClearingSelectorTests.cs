@@ -303,6 +303,9 @@ public class IssueClearingSelectorTests
         // S4d3-3: the pure effect-time judge file is the FIFTH permitted referrer: it composes the 5a judges and reuses the account facts and refusal vocabulary; it may NOT use the selector, the choice, the shape-selection input or the options type
         const string EffectJudgeFile = "Hasm.Infrastructure/CommercialAccounting/CogsClearingEffectJudge.cs";
         string[] effectJudgeMayUse = ["IssueClearingJudges", "IssueClearingRefusals", "ClearingAccountFacts", "ClearingAccountInput", "ClearingAccountViolation", "ClearingShape", "CostHolderKind"];
+        // S4d3-5h: the shape-1 reclass effect file (exact path) may name the holder kind, the account facts type (carried to the judge) and the options type (the activation flag, constructor parameter); nothing else of the selector family
+        const string CogsReclassEffectFile = "Hasm.Infrastructure/CommercialAccounting/CommercialCogsReclassEffect.cs";
+        string[] cogsReclassEffectMayUse = ["CostHolderKind", "ClearingAccountFacts", "CommercialClearingOptions"];
         foreach (var f in Sources().Where(f => !own.Contains(Rel(f))))
         {
             var text = File.ReadAllText(f);
@@ -322,6 +325,7 @@ public class IssueClearingSelectorTests
                 if (outboundEffectFiles.Contains(Rel(f)) && outboundEffectMayUse.Contains(s)) continue;
                 if (Rel(f) == IssueLineRecordFile && issueLineRecordMayUse.Contains(s)) continue;
                 if (Rel(f) == EffectJudgeFile && effectJudgeMayUse.Contains(s)) continue;
+                if (Rel(f) == CogsReclassEffectFile && cogsReclassEffectMayUse.Contains(s)) continue;
                 Assert.False(System.Text.RegularExpressions.Regex.IsMatch(text, $@"\b{s}\b"), $"{Rel(f)} refers to {s}");
             }
         }
