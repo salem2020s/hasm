@@ -23,6 +23,8 @@
 | 11 | S4d3 blockers: 5i, 5j, 5k/OQ-A, D-353 reading | accounting/safeguards | S4d3-5i, 5j, 5k |
 | 12 | Release blockers V-10 and V-11 (stay open) | release | HASM 1.0 acceptance |
 | 13 | Operational limitation: lost scheduled runs, cause unknown NEW | operations | none (monitoring) |
+| 14 | Shared `.field-row` layout defect follow-up (D-431) NEW | UI shared component | sized rows on the tax rule form |
+| 15 | Known flake of `errorCodes.test.ts` and the recurring red-main cause NEW | notes | none |
 
 ---
 
@@ -33,7 +35,7 @@
 **Options.**
 - A. Keep fail-closed for Release 1 and until each module is accepted; document that these modules are not usable (status quo; no migration).
 - B. Widen the Company Administrator preset itself with a family when it is accepted (reviewed migration, D-254 paired-trigger pattern); every company administrator then holds the family and the roles API can pass it on to custom roles. Simple for testers, but each widening is an owner-visible permission change and enlarges the most privileged role.
-- C. Follow the existing pattern for the other families: a dedicated preset per family (system migration, D-254 paired trigger) with an offline `Hasm.Admin grant-<family>-...` command, exactly as migration 0036 did for cash accounts (`grant-cash-account-manager`), so an operator can delegate a family without widening the Company Administrator; audited; no UI change. This is B's migration plus the offline command; a command without a preset does not exist today.
+- C. Follow the existing pattern for the other families: a dedicated preset per family (system migration, D-254 paired trigger) with an offline `Hasm.Admin grant-<family>-...` command, exactly as migration 0036 did for cash accounts (`grant-cash-account-manager`), so an operator can delegate a family without widening the Company Administrator; audited; no UI change. This needs a new preset migration (as in B, but a separate preset instead of widening the Company Administrator) plus the offline command; a command without a preset does not exist today.
 - D. Change `CanGrant` so a company administrator may grant any catalog code (not recommended: weakens the escalation guard that the roles API relies on).
 **Proposal: C (the established 0036 pattern) for families accepted for Release 1, A for the rest; B (widening the Company Administrator preset) only for a family the owner explicitly wants every administrator to hold.** D is not recommended.
 **Implications.** Security: B and C keep the escalation guard; D removes it. Accounting: none directly (these codes gate access, not postings). Usability: cash accounts and the cash movement report are testable today after `grant-cash-account-manager`; until B or C, cash vouchers and transfers, purchase orders, the flow-mode policy screen, commercial accounting setup, the reconciliation report and the stock export button cannot be exercised by acceptance testers.
@@ -117,7 +119,7 @@
 ## 10. Revision 6: German, language-pack trust, preference contract (NEW; German is not part of the current preview)
 
 **Decision needed.** (a) Approval to widen the server per-user language preference contract to accept a third language (schema-owner approval); (b) the trust model for managed, signed language packs; (c) who performs the German terminology and accounting-language review.
-**Why.** `main` has no document recording Revision 6 (reported by the lead); the branch `feature/r6-l10n-german-pilot` records the team decisions D-424 (`contentLanguageOf`) and D-426 (three inert German preparation slices, German stays `bundled: false`), both routine D-048 frontend decisions and pending there, and PR 510 adds Revision 6 plans (not read by the author of this package); the per-user language preference is stored server-side (system migration 0043, `/api/v1/me/preferences`, PR 326/328), so widening its accepted values is a schema/contract change owned by the schema owner, not a UI change. Signed packs add a trust boundary (key custody, revocation, update channel), which touches Phase 4.5 signing. German accounting terms need independent review: the glossary and terminology rules of `docs/VISUAL-LOCALIZATION-QA.md` and the Arabic terminology slice (D-338) show the standard; no human sign-off may be claimed without it (`docs/VERIFICATION-BACKLOG.md`).
+**Why.** `main` now holds the Revision 6 owner-review package (PR 503, merge `ecb54cca`: `docs/QA/design-enhancement/revision-6/`, with `Master-review.md` describing the typed language registry, the untrusted-until-validated signed pack model and the financial-invariant rule) and the Revision 6 foundation slice 1, language registry and effective-language resolution (PR 505, merge `7d65852a`); the branch `feature/r6-l10n-german-pilot` records the team decisions D-424 (`contentLanguageOf`) and D-426 (three inert German preparation slices, German stays `bundled: false`), routine D-048 frontend decisions; PR 510 (German bundling plan, installer language) was not merged when this was written and was not read by the author of this package; the per-user language preference is stored server-side (system migration 0043, `/api/v1/me/preferences`, PR 326/328), so widening its accepted values is a schema/contract change owned by the schema owner, not a UI change. Signed packs add a trust boundary (key custody, revocation, update channel), which touches Phase 4.5 signing. German accounting terms need independent review: the glossary and terminology rules of `docs/VISUAL-LOCALIZATION-QA.md` and the Arabic terminology slice (D-338) show the standard; no human sign-off may be claimed without it (`docs/VERIFICATION-BACKLOG.md`).
 **Options.** (a) A. widen the contract by a reviewed additive change when German work is approved; B. keep two languages until a language-pack design exists (status quo). (b) A. built-in languages only for Release 1; B. managed signed packs with a published trust model (needs its own design and security review); C. unsigned local packs (not recommended). (c) A. an external accounting/editorial reviewer named by the owner; B. defer German.
 **Proposal: (a) A when German is scheduled, (b) A for Release 1 and B designed afterwards, (c) A (owner names the reviewer).** Nothing about German is built or claimed now.
 **Implications.** Security: signed packs are code-adjacent content; unsigned ones are not acceptable. Accounting: German terms must not change meaning of postings or reports.
@@ -149,6 +151,17 @@
 **Stays blocked meanwhile.** Nothing.
 
 ---
+
+## 14. Follow-up for the owner or the next session: shared `.field-row` layout defect (NEW; proposed)
+
+**What.** PR 513 (field-size adoption batch 2, unmerged when this was written) records D-431: on the tax rule form, a sized row exposed a Chromium layout defect tied to `container-type: inline-size` on the shared `.field-row` (after the tax select changed a second time the row and its fields had no layout box until a forced reflow; removing the container type made it disappear). The tax rule form therefore keeps its previous layout, and D-431 asks for an assessment of the other screens that use `.field-row` (whether they can show the same collapse). Source: PR 513 description (reported from the PR, the decision is on its branch, not on `main`).
+**Proposal.** The next session assesses all `.field-row` users in Chromium and the Tauri WebView2 and either changes the shared rule (a `packages/ui` token/CSS change under the UI standard, independent review, screenshots in both locales) or documents a restriction. No owner decision on accounting or security is involved; listed here because a shared-component change is cross-screen.
+**Stays blocked meanwhile.** Sized rows on the tax rule form only.
+
+## 15. Known flake and a recurring red-main cause (NEW; notes, no decision)
+
+* `errorCodes.test.ts` (frontend) is a heavy scan with a 5-second timeout: reported to fail under load but pass when run alone; it is the test that catches untranslated backend error codes (see item 2). Proposal: raise its explicit timeout or split the scan in a normal test PR (not a protected file); until then a failure under load must be re-run alone before it is read as a defect, and must never be skipped.
+* Main went red twice on 2026-12-05 (PR 497, PR 500) because backend error codes were added without Arabic and English text while the frontend test did not run on backend-only pull requests: this is item 2 (protected workflow change), stated there with the evidence.
 
 ## What is NOT in this package
 Decisions already recorded (OWNER-2026-12-02, -03, -04 rows of `docs/INTEGRATION-STATUS.md`); OQ-9 and the tax slice S4d-7; undo of zero-value records; Q-A for S4d3-5k beyond item 11.3; the P1/P2/P3 pilot storage choice; `.claude/agents/**` protection beyond item 3; anything concerning the Windows preview build (see `docs/WINDOWS-PREVIEW-2026-12-05.md`; its only owner-visible finding is item 1).
