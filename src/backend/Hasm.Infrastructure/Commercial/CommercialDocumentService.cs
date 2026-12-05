@@ -27,6 +27,7 @@ using CDS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument
 using Role = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentRole;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using RR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.RevenueRecognitionRecord;
+using AER = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AccountingEventRecord;
 
 namespace Hasm.Infrastructure.Commercial;
 
@@ -678,11 +679,15 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         // This is the stable service refusal; the database cancellation guard of 0053 enforces the same facts (and the COGS key) for every other writer.
         // the same old-schema tolerance as the physical reader: a database below migration 0053 has no record table, so no document has a record
         var records = await PhysicalEventReader.ColumnExistsAsync(work.Connection, work.Transaction, RR.Table, RR.DocumentId, ct);
-        await using var q = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {JE.Table} WHERE {JE.SourceKey} IN (@k, @r) AND {JE.Status} <> 6)" + (records ?
+        // S4d3-5h (plan 5h): ALSO a journal under the cost of goods sold key (any state but Cancelled) or a LIVE accounting event record of migration 0052 (its journal is not Cancelled): the document stays uncancellable (D-051)
+        // the live-record clause is a BACKUP: the 0052 record guard ties a record's journal to the document's own cogs key, so a live record already implies a non-cancelled journal under that key (valid data cannot isolate the clause in a test)
+        var cogs = await PhysicalEventReader.ColumnExistsAsync(work.Connection, work.Transaction, AER.Table, AER.DocumentId, ct);
+        await using var q = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {JE.Table} WHERE {JE.SourceKey} IN (@k, @r, @c) AND {JE.Status} <> 6)" + (cogs ? $" OR EXISTS (SELECT 1 FROM {AER.Table} a JOIN {JE.Table} aj ON aj.{JE.Id} = a.{AER.JournalEntryId} WHERE a.{AER.DocumentId} = @d AND aj.{JE.Status} <> 6)" : "") + (records ?
             $" OR EXISTS (SELECT 1 FROM {RR.Table} h LEFT JOIN {JE.Table} j ON j.{JE.Id} = h.{RR.JournalEntryId} WHERE h.{RR.DocumentId} = @d AND (h.{RR.Outcome} = 2 OR j.{JE.Status} <> 6))" : ""), work.Connection, work.Transaction);
         q.Parameters.AddWithValue("k", CommercialAccountingEventKey.Of(documentId, CommercialAccountingEventKey.Revenue));
         q.Parameters.AddWithValue("r", CommercialAccountingEventKey.Of(documentId, CommercialAccountingEventKey.Reconciliation));
-        if (records) q.Parameters.AddWithValue("d", documentId);
+        q.Parameters.AddWithValue("c", CommercialAccountingEventKey.Of(documentId, CommercialAccountingEventKey.Cogs));
+        if (records || cogs) q.Parameters.AddWithValue("d", documentId);
         return (bool)(await q.ExecuteScalarAsync(ct))!;
     }
 }
