@@ -1,4 +1,4 @@
-import { useI18n } from "@hasm/ui";
+import { useI18n, contentLanguageOf } from "@hasm/ui";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { LearningContent } from "./LearningMode";
 import { FIELD_HELP_PAGE_IDS, pageIdForRoute } from "./registry";
@@ -34,7 +34,7 @@ export function useFocusedHelpField(enabled: boolean): string | null {
 function GuidedSlot({ active }: { active: boolean }) {
   const { t, locale } = useI18n();
   const pageId = pageIdForRoute(useRoute());
-  return <Suspense fallback={null}><GuidedHost pageId={pageId} t={t} lang={locale === "en" ? "en" : "ar"} active={active} /></Suspense>;
+  return <Suspense fallback={null}><GuidedHost pageId={pageId} t={t} lang={contentLanguageOf(locale) === "en" ? "en" : "ar"} active={active} /></Suspense>;
 }
 
 /** The field-help text of the focused field (UI slice 7b). The bilingual content is its own lazy module, requested the first time a field is focused while Field-level help is on. */
@@ -49,7 +49,7 @@ function FieldHelp() {
     void import("./fieldHelp").then((m) => { if (live) setContent(m); }, () => undefined);
     return () => { live = false; };
   }, [field, content]);
-  const lang = locale === "en" ? "en" : "ar";
+  const lang = contentLanguageOf(locale) === "en" ? "en" : "ar";
   const entry: FieldHelpEntry | undefined = content?.fieldHelpFor(pageId, field);
   const hasHelp = !!pageId && FIELD_HELP_PAGE_IDS.includes(pageId);
   return (

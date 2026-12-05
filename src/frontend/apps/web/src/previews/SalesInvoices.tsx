@@ -1,4 +1,4 @@
-import { SalesIcon } from "@hasm/ui";
+import { SalesIcon, contentLanguageOf } from "@hasm/ui";
 import { formatDate, formatMoneyText } from "../format";
 import { ModuleHero, ResponsiveTable } from "../visual";
 import { ExportI, FilterI, Pager, PlusI, PreviewBanner, PrintI, PvButton, SampleTag, SearchI, useSample } from "./shared";
@@ -51,7 +51,7 @@ export default function SalesInvoicesPreview() {
               <tr key={r.no}>
                 <td><bdi className="ltr-value">{r.no}</bdi></td>
                 <td><span className="ltr-value">{formatDate(r.date, format)}</span></td>
-                <td>{locale === "ar" ? r.ar : r.en}</td>
+                <td>{contentLanguageOf(locale) === "ar" ? r.ar : r.en}</td>
                 <td className="num"><span className="ltr-value">{formatMoneyText(r.total, format, "SYP")}</span> <span className="ltr-value">SYP</span></td>
                 <td><span className={`chip ${cls[r.status]}`}>{text[r.status]}</span></td>
               </tr>

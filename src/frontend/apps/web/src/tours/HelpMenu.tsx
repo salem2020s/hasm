@@ -1,4 +1,4 @@
-import { useI18n, useKeepInViewport } from "@hasm/ui";
+import { useI18n, useKeepInViewport, contentLanguageOf } from "@hasm/ui";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useTours } from "./TourContext";
 
@@ -23,7 +23,7 @@ export function HelpMenu() {
   }, [open]);
   // The button is offered when the page has a walkthrough; it stays while the menu is open (the tour content loads on the first request).
   if (!tours || (!open && !tours.hasTours)) return null;
-  const lang = locale === "en" ? "en" : "ar";
+  const lang = contentLanguageOf(locale) === "en" ? "en" : "ar";
   const items = () => Array.from(root.current?.querySelectorAll<HTMLElement>("[role='menuitem']") ?? []);
   const openMenu = () => { tours.request(); setOpen(true); requestAnimationFrame(() => items()[0]?.focus()); };
   const close = () => { setOpen(false); btn.current?.focus(); };

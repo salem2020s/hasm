@@ -1,4 +1,4 @@
-import { useI18n } from "@hasm/ui";
+import { useI18n, contentLanguageOf } from "@hasm/ui";
 import type { ReactNode } from "react";
 import { Banner } from "../components";
 import { useDisplayFormat } from "../useDisplayFormat";
@@ -12,7 +12,7 @@ import "./preview.css";
 export function useSample() {
   const { locale } = useI18n();
   const { format } = useDisplayFormat();
-  const l = (ar: string, en: string) => (locale === "ar" ? ar : en);
+  const l = (ar: string, en: string) => (contentLanguageOf(locale) === "ar" ? ar : en);
   return { l, format, locale };
 }
 
