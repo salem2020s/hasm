@@ -61,6 +61,7 @@ import { AppViewMenu } from "./AppViewMenu";
 import { GoMenu } from "./GoMenu";
 import { FileMenu } from "./FileMenu";
 import { CommandPalette } from "./CommandPalette";
+import { SCREEN_COMMANDS, screenViewPorts } from "./commands";
 import { PinnedCommandsDialog } from "./PinnedCommandsDialog";
 import { usePins } from "./quickAccess/usePins";
 import { catalog } from "./messages";
@@ -160,7 +161,7 @@ function Brand() {
 }
 
 /** The shared command registry of the shell: the read-only pilot commands (R5-2a) and the File menu (R5-B2). Built once; validation of ids, labels and catalogs happens here at load. */
-const APP_COMMANDS = createCommandRegistry([...PILOT_COMMANDS, ...FILE_COMMANDS], catalog);
+const APP_COMMANDS = createCommandRegistry([...PILOT_COMMANDS, ...FILE_COMMANDS, ...SCREEN_COMMANDS], catalog);
 
 function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
   const { t, locale } = useI18n();
@@ -179,7 +180,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
   useEffect(() => { setCommandRefused(null); }, [route]);
   const latest = useRef({ auth, route });
   latest.current = { auth, route };
-  const filePorts = useMemo(() => ({ navigate, guard }), [guard]);
+  const filePorts = useMemo(() => ({ navigate, guard, view: { refresh: () => screenViewPorts().refresh?.() } }), [guard]);
 
   const menu: MenuItem[] = useMemo(() => {
     const company: MenuItem[] = [
