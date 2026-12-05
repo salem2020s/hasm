@@ -1,4 +1,5 @@
 export * from "./i18n";
+export * from "./languageRegistry";
 export * from "./LanguageSwitcher";
 export * from "./CascadingMenu";
 
