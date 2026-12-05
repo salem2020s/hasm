@@ -1,0 +1,7 @@
+digraph Dependencies {
+ graph [rankdir=LR,bgcolor="transparent",pad=.22,nodesep=.29];
+ node [shape=box,style="rounded,filled",fillcolor="#e6f4f1",color="#0b474a",fontname="DejaVu Sans",fontsize=11];
+ edge [color="#0b474a"];
+ a[label="A · Shared foundations"]; b[label="B · Registry and resources"]; c[label="C · Installer decision and flow"]; d[label="D · Admin management"]; e[label="E · German and glossary"]; f[label="F · Reports and documents"]; g[label="G · QA and release acceptance"]; h[label="H · Future jurisdiction approval",fillcolor="#fffbeb"];
+ a -> b; a -> e; a -> g; b -> {c d e f}; {c d e f} -> g;
+}

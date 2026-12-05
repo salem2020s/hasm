@@ -54,6 +54,18 @@ describe("per-user language (plan 2.2a)", () => {
     expect(localStorage.getItem("hasm.locale")).toBe("ar");   // a saved language applied by the rule never overwrites the device key (L-3)
   });
 
+  it("a device-requested language the server cannot hold (de) renders English LTR and is neither saved nor imported (server contract is ar/en)", async () => {
+    localStorage.setItem("hasm.locale", "de");
+    const api = prefApi(new Map());
+    await enter({ ...api });
+    await waitFor(() => expect(lang()).toBe("en"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(document.documentElement.dir).toBe("ltr");
+    expect(otherPuts(api.putPreference)).toEqual([]);
+    expect(api.rows.has("language|")).toBe(false);
+    expect(localStorage.getItem("hasm.locale")).toBe("de");
+  });
+
   it("the saved language of a user does not stay applied after sign-out (L-1)", async () => {
     const api = prefApi(new Map([["language|", { value: "en", revision: 3 }]]));
     await enter({ ...api });
