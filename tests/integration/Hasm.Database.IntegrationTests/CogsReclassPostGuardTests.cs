@@ -50,6 +50,19 @@ public class CogsReclassPostGuardTests : CogsReclassBase
     }
 
     [PostgresFact]
+    public async Task An_issue_journal_whose_holder_debit_is_reduced_with_nothing_debited_elsewhere_refuses_the_reclass_posting()
+    {
+        var reclass = await Reclass();
+        var issue = F.Stock.JournalEntryId!.Value;
+        // the POSTED issue journal is changed (see below) so that the recorded holder is debited LESS than the recorded issued cost while nothing is debited on any other account (balanced: the credit moves with it); only the holder-debit equality clause can refuse this
+        await PostJournal(issue);   // the ordinary posting of the issue journal refuses a changed amount, so the issue is posted first and the posted lines are then changed by a trigger-disabled write (a bypass the posting guard must still catch)
+        await Raw(JL.Table, $"UPDATE {JL.Table} SET {JL.BaseDebit} = {JL.BaseDebit} - 1, {JL.Debit} = {JL.Debit} - 1 WHERE {JL.Id} = (SELECT {JL.Id} FROM {JL.Table} WHERE {JL.Entry} = '{issue}' AND {JL.BaseDebit} > 0 ORDER BY {JL.Id} LIMIT 1); UPDATE {JL.Table} SET {JL.BaseCredit} = {JL.BaseCredit} - 1, {JL.Credit} = {JL.Credit} - 1 WHERE {JL.Id} = (SELECT {JL.Id} FROM {JL.Table} WHERE {JL.Entry} = '{issue}' AND {JL.BaseCredit} > 0 ORDER BY {JL.Id} LIMIT 1)");
+        var refused = await TryPost(reclass);
+        Assert.Equal((ConfigStatus.Conflict, CommercialAccountingEffectCodes.EffectInconsistent), (refused.Status, refused.Code));
+        Assert.NotEqual(JournalStatus.Posted, await StatusOf(reclass));
+    }
+
+    [PostgresFact]
     public async Task An_issue_journal_edited_after_the_issue_refuses_the_reclass_posting()
     {
         var reclass = await Reclass();
