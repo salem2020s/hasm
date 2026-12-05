@@ -1,12 +1,22 @@
 import { expect, type Page, type Route } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { MockApi, PASSWORD } from "../e2e/mockApi";
-import { makeDeterministic } from "../e2e-qa/capture";
 
 /**
  * RM-2 geometry gate harness (docs/DESIGN-FIDELITY-DOD.md G2..G7). Same deterministic setup as the e2e-qa harness (MockApi, fixed clock, reduced motion, DPR 1); measures with getBoundingClientRect.
  * No pixel baselines. Browser numbers only (Chromium on Linux, mocked API): never native Windows/Tauri evidence (G8).
  */
+const FIXED_NOW = new Date("2026-03-31T09:00:00Z");
+const NO_MOTION = "*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;caret-color:transparent!important}";
+/** Own pinned copy of the e2e-qa determinism helper (fixed clock, no animation): the unprotected e2e-qa/capture.ts must not be able to inject CSS or script into the gate (this file is SHA-256 pinned). */
+async function makeDeterministic(page: Page): Promise<void> {
+  await page.clock.setFixedTime(FIXED_NOW);
+  await page.addInitScript((css) => {
+    const add = () => { const s = document.createElement("style"); s.textContent = css; (document.head ?? document.documentElement).appendChild(s); };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", add); else add();
+  }, NO_MOTION);
+}
+
 /** Own copies (not imported from e2e-qa/capture.ts, which is not protected): tools/verify/tests/known-gaps.test.js freezes these exact sets, so coverage cannot shrink silently. */
 export type Locale = "ar" | "en";
 export const LOCALES: Locale[] = ["ar", "en"];
@@ -107,7 +117,7 @@ export const measure = (page: Page): Promise<Geometry> => page.evaluate(() => {
     floatAriaDisabled: q("[data-testid=calc-mode]") ? q("[data-testid=calc-mode]")!.getAttribute("aria-disabled") === "true" : null,
     jrnRows: rows.length, jrnRowsAboveFooter: rows.filter((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= footerTop; }).length,
     jrnGridMinWidth: grid ? getComputedStyle(grid).minWidth : null, jrnWrapScrolls: wrap ? wrap.scrollWidth > wrap.clientWidth + 1 : null,
-    actionsBar: box(actions), actionsInViewport: ab ? ab.top >= 0 && ab.bottom <= vh : null,
+    actionsBar: box(actions), actionsInViewport: ab ? ab.width > 0 && ab.height > 0 && ab.top >= 0 && ab.bottom <= vh : null,
     secBottomOverlap: depth(box(q("[data-testid=workspace-secondary]") ?? q("#workspace-secondary")), box(q("[data-testid=workspace-bottom]"))),
     navOverlap: Math.max(depth(box(q(".app-sidebar")), box(q("[data-testid=workspace-secondary]") ?? q("#workspace-secondary"))), depth(box(q(".app-sidebar")), box(q("[data-testid=workspace-bottom]")))),
     hScroll: document.documentElement.scrollWidth > vw,

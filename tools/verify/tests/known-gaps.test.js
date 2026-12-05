@@ -96,7 +96,7 @@ test("the geometry coverage is frozen: locales, viewports, screens, states and e
   const h = read("src/frontend/e2e-geometry/harness.ts"), spec = read("src/frontend/e2e-geometry/geometry.spec.ts");
   assert.ok(h.includes('export const LOCALES: Locale[] = ["ar", "en"];'), "locales");
   assert.ok(h.includes('export const WORKSPACE_VIEWPORTS = [{ name: "1920x1080", width: 1920, height: 1080 }, { name: "1366x768", width: 1366, height: 768 }, { name: "960x600", width: 960, height: 600 }] as const;'), "viewports");
-  assert.ok(!/from "\.\.\/e2e-qa\/capture"/.test(h.replace(/import \{ makeDeterministic \} from "\.\.\/e2e-qa\/capture";/, "")), "LOCALES and viewports are not imported from the unprotected e2e-qa harness");
+  assert.ok(!/e2e-qa/.test(h.replace(/^\s*(\/\/|\/?\*).*$/gm, "").replace(/\/\*\*[\s\S]*?\*\//g, "")), "the harness imports nothing from the unprotected e2e-qa harness (own pinned makeDeterministic copy)");
   assert.ok(h.includes('export const STATES = ["none", "calc", "combined"] as const;'), "states");
   assert.strictEqual(LOCALES.length * VIEWPORTS.length * SCREENS.length, 24);
   assert.ok(spec.includes("for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) for (const screen of Object.keys(SCREENS) as Screen[]) {"), "one test per locale, viewport and screen");
@@ -107,8 +107,8 @@ test("the geometry coverage is frozen: locales, viewports, screens, states and e
 // M-3: the gate cannot be weakened without touching THIS protected file: the files that define what runs and what is asserted are pinned by SHA-256 (LF-normalised), and so is the exact test:geometry script.
 // A slice that fixes a gap changes known-gaps.json and geometry.spec.ts (and so these hashes) in the same PR: that is the intended, reviewed protected-file change. The CI job additionally checks the EXECUTED count (check-run.cjs).
 const PINNED = {
-  "src/frontend/e2e-geometry/geometry.spec.ts": "130ec996e97eca24d5e0c54d26f044b1cc89c5e9a71ac26970dc19d91794e398",
-  "src/frontend/e2e-geometry/harness.ts": "cd0fa2a2f2a8dcbb5ee5d20109ecda0478ddd017e72efe0f4a7f60901e0b22f5",
+  "src/frontend/e2e-geometry/geometry.spec.ts": "6e9368877ee6305b768f4c7bb1cd793274c7370736934216e945e73872ffea28",
+  "src/frontend/e2e-geometry/harness.ts": "e7262d99a11581e1e6b01a00d0beb00bc7c283ae7b4d61b7b00a7500f35662f0",
   "src/frontend/e2e-geometry/global-setup.ts": "71d0f7ab5413aa2f3ad4b4d7b48ffb15f80ff8d50888bc7191b4a0704858708d",
   "src/frontend/e2e-geometry/check-run.cjs": "db4e31f43445acdadfb8c4d121e237137263d62fa1e81dedad166adc40fe105f",
   "src/frontend/e2e-geometry/known-gaps.json": "1af2d9a777597e9ffde42becdf09040990b38492fef2b9ea6d04c91fd09ac915",
@@ -132,4 +132,37 @@ test("the CI job runs the pinned script with the JSON reporter and then checks t
   assert.ok(wf.includes('- run: node e2e-geometry/check-run.cjs "${{ runner.temp }}/ui-geometry-report.json"'));
   assert.ok(!/continue-on-error|\|\|\s*true/.test(wf.replace(/^\s*#.*$/gm, "")), "no continue-on-error or || true");
   assert.ok(read("src/frontend/e2e-geometry/check-run.cjs").includes("tests.length !== 24"));
+});
+
+// M-3 round 2 (A): npm lifecycle hooks and npm/Node options must not be able to rewrite the pinned files at run time.
+const listFiles = (dir, name, out = []) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { if (e.name === "node_modules" || e.name === ".git") continue; const f = path.join(dir, e.name); if (e.isDirectory()) listFiles(f, name, out); else if (e.name === name) out.push(f); } return out; };
+const LIFECYCLE = ["prepare", "prepublish", "prepublishOnly", "prepack", "postpack", "preinstall", "install", "postinstall", "preuninstall", "postuninstall", "postprepare", "preprepare"];
+
+test("no npm lifecycle hook or run-time rewriting option exists in any frontend package.json or .npmrc", () => {
+  const pkgs = listFiles(path.join(root, "src/frontend"), "package.json");
+  assert.ok(pkgs.length >= 3, "frontend package.json files found");
+  for (const f of pkgs) {
+    const scripts = JSON.parse(fs.readFileSync(f, "utf8")).scripts || {};
+    for (const k of Object.keys(scripts)) {
+      assert.ok(!LIFECYCLE.includes(k), `${f}: lifecycle script ${k}`);
+      const m = k.match(/^(pre|post)(.+)$/);
+      assert.ok(!(m && m[2] in scripts), `${f}: ${k} is an npm hook of the script ${m && m[2]}`);
+    }
+  }
+  const rcs = [...listFiles(path.join(root, "src/frontend"), ".npmrc"), ...["src/.npmrc", ".npmrc"].map(x => path.join(root, x)).filter(fs.existsSync)];
+  for (const f of rcs) assert.ok(!/node-options|ignore-scripts|script-shell|^\s*(require|import)\b/mi.test(fs.readFileSync(f, "utf8")), `${f}: npm option that changes what runs`);
+});
+
+// M-3 round 2 (B): the only unpinned module the gate imports that can touch the page is e2e/mockApi.ts (it changes with other features, so it is not hash-pinned): it may only install the /api route handler and, in desktop mode, the Tauri stub.
+test("e2e/mockApi.ts has no page injection, script/style/content calls, extra routes or extra imports", () => {
+  const t = read("src/frontend/e2e/mockApi.ts");
+  for (const bad of ["addStyleTag", "addScriptTag", "setContent", "exposeFunction", "exposeBinding", "addLocatorHandler", "page.evaluate", ".evaluate(", ".evaluateHandle", "page.on(", "context(", "page.mouse", "page.keyboard", "dispatchEvent", "innerHTML", "document.", "require("])
+    assert.ok(!t.includes(bad), `mockApi.ts must not use ${bad}`);
+  assert.deepStrictEqual(t.split("\n").filter(l => /^import\b/.test(l)), ['import type { Page, Route } from "@playwright/test";']);
+  const inits = t.split("\n").filter(l => l.includes("page.addInitScript("));
+  assert.strictEqual(inits.length, 1);
+  assert.ok(inits[0].includes('this.mode === "desktop"') && inits[0].includes("__TAURI_INTERNALS__"), "the one init script is the desktop Tauri stub");
+  const routes = t.split("\n").filter(l => /^\s*(await\s+)?page\.route\(/.test(l));
+  assert.strictEqual(routes.length, 1);
+  assert.ok(routes[0].includes("page.route(`${API}/**`"), "the only route is the /api handler");
 });
