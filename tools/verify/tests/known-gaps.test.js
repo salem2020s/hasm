@@ -110,7 +110,7 @@ const PINNED = {
   "src/frontend/e2e-geometry/geometry.spec.ts": "6e9368877ee6305b768f4c7bb1cd793274c7370736934216e945e73872ffea28",
   "src/frontend/e2e-geometry/harness.ts": "e7262d99a11581e1e6b01a00d0beb00bc7c283ae7b4d61b7b00a7500f35662f0",
   "src/frontend/e2e-geometry/global-setup.ts": "71d0f7ab5413aa2f3ad4b4d7b48ffb15f80ff8d50888bc7191b4a0704858708d",
-  "src/frontend/e2e-geometry/check-run.cjs": "db4e31f43445acdadfb8c4d121e237137263d62fa1e81dedad166adc40fe105f",
+  "src/frontend/e2e-geometry/check-run.cjs": "a72ed2be7d1a978d11bbfbf09d3249e514a8252cf5b02f851da6dde98dcacb58",
   "src/frontend/e2e-geometry/known-gaps.json": "1af2d9a777597e9ffde42becdf09040990b38492fef2b9ea6d04c91fd09ac915",
   "src/frontend/e2e-geometry/tsconfig.json": "a67e3eba4ab298af16ba34a911de96401d927cb4afaeeadb0009d4f1484536e7",
   "src/frontend/playwright.geometry.config.ts": "650a47198899293143280946fb0282853c3b5cbf6b476e18f9b83887813a8ee1",
@@ -137,7 +137,7 @@ test("the CI job runs the pinned script with the JSON reporter and then checks t
 
 // M-3 round 2 (A): npm lifecycle hooks and npm/Node options must not be able to rewrite the pinned files at run time.
 const listFiles = (dir, name, out = []) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { if (e.name === "node_modules" || e.name === ".git") continue; const f = path.join(dir, e.name); if (e.isDirectory()) listFiles(f, name, out); else if (e.name === name) out.push(f); } return out; };
-const LIFECYCLE = ["prepare", "prepublish", "prepublishOnly", "prepack", "postpack", "preinstall", "install", "postinstall", "preuninstall", "postuninstall", "postprepare", "preprepare", "dependencies", "prepublish"];
+const LIFECYCLE = ["prepare", "prepublish", "prepublishOnly", "prepack", "postpack", "preinstall", "install", "postinstall", "preuninstall", "postuninstall", "postprepare", "preprepare", "dependencies"];
 
 test("no npm lifecycle hook or run-time rewriting option exists in any frontend package.json or .npmrc", () => {
   const pkgs = listFiles(path.join(root, "src/frontend"), "package.json");
@@ -157,7 +157,7 @@ test("no npm lifecycle hook or run-time rewriting option exists in any frontend 
 // M-3 round 2 (B): the only unpinned module the gate imports that can touch the page is e2e/mockApi.ts (it changes with other features, so it is not hash-pinned): it may only install the /api route handler and, in desktop mode, the Tauri stub.
 test("e2e/mockApi.ts has no page injection, script/style/content calls, extra routes or extra imports", () => {
   const t = read("src/frontend/e2e/mockApi.ts");
-  for (const bad of ["addStyleTag", "addScriptTag", "setContent", "exposeFunction", "exposeBinding", "addLocatorHandler", "page.evaluate", ".evaluate(", ".evaluateHandle", "page.on(", "context(", "page.mouse", "page.keyboard", "dispatchEvent", "innerHTML", "document.", "require("])
+  for (const bad of ["addStyleTag", "addScriptTag", "setContent", "exposeFunction", "exposeBinding", "addLocatorHandler", "page.evaluate", ".evaluate(", ".evaluateHandle", "page.on(", "context(", "page.mouse", "page.keyboard", "dispatchEvent", "innerHTML", "document.", "require(", "import(", "process.getBuiltinModule("])
     assert.ok(!t.includes(bad), `mockApi.ts must not use ${bad}`);
   assert.deepStrictEqual(t.split("\n").filter(l => /^import\b/.test(l)), ['import type { Page, Route } from "@playwright/test";']);
   const inits = t.split("\n").filter(l => l.includes("page.addInitScript("));
@@ -182,4 +182,23 @@ test("the geometry run uses its own tsconfig without path aliases, and the job r
     assert.ok(at(pin).some(i => i > lo && i < hi), `a pin re-verification between steps ${lo} and ${hi}`);
     assert.ok(at(clean).some(i => i > lo && i < hi), `a clean-tree check between steps ${lo} and ${hi}`);
   }
+});
+
+// M-5: the config file itself is loaded before the pinned tsconfig applies, so a tsconfig/jsconfig found by walking up from src/frontend (or anywhere in the frontend tree) could alias @playwright/test. Only the known files are allowed, and none may use paths/baseUrl.
+const TSCONFIGS = ["src/frontend/apps/web/tsconfig.json", "src/frontend/e2e-geometry/tsconfig.json", "src/frontend/packages/api-client/tsconfig.json", "src/frontend/packages/ui/tsconfig.json", "src/frontend/tsconfig.base.json", "src/frontend/tsconfig.e2e.json"];
+
+test("no unknown tsconfig/jsconfig exists in the frontend tree, src/ or the repository root, and none uses paths or baseUrl", () => {
+  const found = [...listFiles(path.join(root, "src/frontend"), "tsconfig.json"), ...listFiles(path.join(root, "src/frontend"), "tsconfig.base.json"), ...listFiles(path.join(root, "src/frontend"), "tsconfig.e2e.json")];
+  const all = new Set(found.map(f => path.relative(root, f).split(path.sep).join("/")));
+  for (const dir of ["src/frontend", "src", "."]) for (const e of fs.readdirSync(path.join(root, dir))) if (/^(ts|js)config.*\.json$/i.test(e)) all.add(path.posix.join(dir, e).replace(/^\.\//, ""));
+  for (const dir of ["src/frontend"]) for (const f of listFiles(path.join(root, dir), "jsconfig.json")) all.add(path.relative(root, f).split(path.sep).join("/"));
+  assert.deepStrictEqual([...all].sort(), TSCONFIGS, "an unexpected or missing tsconfig/jsconfig (a new one can alias modules, including @playwright/test while the config loads)");
+  for (const f of TSCONFIGS) { const c = (JSON.parse(read(f)).compilerOptions) || {}; assert.ok(!("paths" in c) && !("baseUrl" in c), `${f}: paths/baseUrl`); }
+});
+
+test("check-run.cjs verifies the executed spec file and the exact 24 titles", () => {
+  const { TITLES } = require(path.join(root, "src/frontend/e2e-geometry/check-run.cjs"));
+  const want = []; for (const l of ["ar", "en"]) for (const v of ["1920x1080", "1366x768", "960x600"]) for (const sc of ["journal", "accounts", "commercial", "settings"]) want.push(`geometry ${l} ${v} ${sc}`);
+  assert.deepStrictEqual(TITLES, want);
+  assert.ok(read("src/frontend/e2e-geometry/check-run.cjs").includes('f !== "geometry.spec.ts"'));
 });
