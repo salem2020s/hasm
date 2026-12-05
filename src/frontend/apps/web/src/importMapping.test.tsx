@@ -68,7 +68,7 @@ describe("mapping aids (R5-B7)", () => {
     const client = render();
     await open();
     expect(screen.getByTestId("imp-map-opening")).toHaveTextContent(L("ar", "imp.mapx.optional"));
-    expect(screen.getByTestId("imp-map-opening")).toHaveTextContent("عدد عشري (الفاصل العشري .)");
+    expect(screen.getByTestId("imp-map-opening")).toHaveTextContent("عدد عشري، الفاصل \u2068.\u2069");
     expect(screen.getByTestId("imp-map-code")).toHaveTextContent(L("ar", "imp.mapx.required"));
     expect(client.importRows).not.toHaveBeenCalled();                                  // no sample rows fetched until asked
     expect(screen.queryByTestId("imp-sample-code")).toBeNull();

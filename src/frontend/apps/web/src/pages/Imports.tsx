@@ -423,7 +423,7 @@ function MappingCard({ batch, act }: { batch: ImportBatch; act: Act }) {
   const dups = duplicateColumns(state.cols, defs.fields);
   const missing = unmappedRequired(state.cols, state.defaults, defs.fields);
   const nameOf = (k: string) => { const d = defs.fields.find((f) => f.key === k); return d ? localName(d, locale) : k; };
-  const readsAs = (f: ImportFieldDef) => f.type === "decimal" ? t("imp.mapx.type.decimal", { dec: state.decimal }) : f.type === "date" ? t("imp.mapx.type.date", { fmt: state.date }) : t(`imp.mapx.type.${f.type}`);
+  const readsAs = (f: ImportFieldDef) => f.type === "decimal" ? t("imp.mapx.type.decimal", { dec: `\u2068${state.decimal}\u2069` }) : f.type === "date" ? t("imp.mapx.type.date", { fmt: state.date }) : t(`imp.mapx.type.${f.type}`);
   const suggest = async () => { try { const s = await auth.api.suggestImportMapping(batch.id); setState(fromMapping(s.mapping)); } catch (e) { if (!auth.handleError(e)) act.setError(importError(tRef.current, e)); } };
   return (
     <Card title={t("imp.map_title")} hint={t("imp.map_hint")}>
@@ -433,14 +433,13 @@ function MappingCard({ batch, act }: { batch: ImportBatch; act: Act }) {
       {showSample && sampleFailed && <p role="status" data-testid="imp-sample-failed">{t("imp.mapx.sample_failed")}</p>}
       {missing.length > 0 && <p role="status" data-testid="imp-map-missing">{t("imp.mapx.missing_summary", { fields: missing.map(nameOf).join(t("list.separator")) })}</p>}
       {dups.size > 0 && <p role="status" data-testid="imp-map-dup-summary">{t("imp.mapx.dup_summary")}</p>}
-      <div className="table-wrap"><table className="data-table" data-testid="imp-mapping">
-        <thead><tr><th>{t("imp.map_field")}</th><th>{t("imp.mapx.requirement")}</th><th>{t("imp.mapx.reads_as")}</th><th>{t("imp.map_column")}</th>{showSample && sample && <th>{t("imp.mapx.sample")}</th>}<th>{t("imp.map_default")}</th></tr></thead>
+      <div className="table-wrap" tabIndex={0} role="region" aria-label={t("imp.map_title")}><table className="data-table" data-testid="imp-mapping">
+        <thead><tr><th>{t("imp.map_field")}</th><th>{t("imp.mapx.reads_as")}</th><th>{t("imp.map_column")}</th>{showSample && sample && <th>{t("imp.mapx.sample")}</th>}<th>{t("imp.map_default")}</th></tr></thead>
         <tbody>
           {defs.fields.map((f) => (
             <tr key={f.key} data-testid={`imp-map-${f.key}`}>
-              <td>{localName(f, locale)}{f.required && <span aria-hidden="true" className="required"> *</span>}</td>
-              <td>{f.required ? t("imp.mapx.required") : t("imp.mapx.optional")}</td>
-              <td>{readsAs(f)}</td>
+              <td>{localName(f, locale)}{f.required && <span aria-hidden="true" className="required"> *</span>}<p className="hint">{f.required ? t("imp.mapx.required") : t("imp.mapx.optional")}</p></td>
+                            <td>{readsAs(f)}</td>
               <td>
                 <select aria-label={`${localName(f, locale)} — ${t("imp.map_column")}`} aria-invalid={dups.has(state.cols[f.key] ?? "") || undefined} aria-describedby={dups.has(state.cols[f.key] ?? "") ? `imp-dup-${f.key}` : undefined} value={state.cols[f.key] ?? ""} onChange={(e) => setState({ ...state, cols: { ...state.cols, [f.key]: e.target.value } })}>
                   <option value="">{t("imp.map_none")}</option>

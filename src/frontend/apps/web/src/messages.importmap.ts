@@ -1,6 +1,5 @@
 /** Import mapping aids (R5-B7, D-411): requirement text, reading rule, opt-in sample values and duplicate or missing warnings. Merged by messages.ts; both locales carry identical keys. */
 export const importMapAr: Record<string, string> = {
-  "imp.mapx.requirement": "الإلزام",
   "imp.mapx.required": "إلزامي",
   "imp.mapx.optional": "اختياري",
   "imp.mapx.reads_as": "يُقرأ كـ",
@@ -13,7 +12,7 @@ export const importMapAr: Record<string, string> = {
   "imp.mapx.type.text": "نص",
   "imp.mapx.type.code": "رمز",
   "imp.mapx.type.integer": "عدد صحيح",
-  "imp.mapx.type.decimal": "عدد عشري (الفاصل العشري {dec})",
+  "imp.mapx.type.decimal": "عدد عشري، الفاصل {dec}",
   "imp.mapx.type.date": "تاريخ (الصيغة {fmt})",
   "imp.mapx.type.boolean": "نعم أو لا",
   "imp.mapx.type.enum": "قيمة من قائمة",
@@ -22,7 +21,6 @@ export const importMapAr: Record<string, string> = {
   "imp.mapx.missing_summary": "حقول إلزامية بلا عمود ولا قيمة افتراضية: {fields}. ستفشل الصفوف في الفحص حتى تُعيَّن.",
 };
 export const importMapEn: Record<string, string> = {
-  "imp.mapx.requirement": "Requirement",
   "imp.mapx.required": "Required",
   "imp.mapx.optional": "Optional",
   "imp.mapx.reads_as": "Read as",
@@ -35,7 +33,7 @@ export const importMapEn: Record<string, string> = {
   "imp.mapx.type.text": "Text",
   "imp.mapx.type.code": "Code",
   "imp.mapx.type.integer": "Whole number",
-  "imp.mapx.type.decimal": "Decimal number (decimal separator {dec})",
+  "imp.mapx.type.decimal": "Decimal number, separator {dec}",
   "imp.mapx.type.date": "Date (format {fmt})",
   "imp.mapx.type.boolean": "Yes or no",
   "imp.mapx.type.enum": "Value from a list",
