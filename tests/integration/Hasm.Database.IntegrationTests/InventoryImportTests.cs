@@ -224,6 +224,19 @@ public class InventoryImportTests : ImportTestBase
     }
 
     [PostgresFact]
+    public async Task A_serial_item_row_needs_a_base_unit_without_decimals_like_the_item_writers_do()
+    {
+        await Prepare();
+        await Foundation();                                                                                          // PCS has no decimals, KG has three
+        var v = await ValidateItems("S1,,Serial on KG,goods,TOOLS,KG,,,,,,yes,,\nS2,,Serial on PCS,goods,TOOLS,PCS,,,,,,yes,,\nS3,,Lot on KG,goods,TOOLS,KG,,,,,yes,,,\n");
+        var map = await RowMap(v.Id);
+        Assert.Contains("serial_item_needs_whole_unit", Codes(map[2]));
+        Assert.Empty(Codes(map[3]));
+        Assert.Empty(Codes(map[4]));
+        Assert.Equal(0L, await Count(I.Table));
+    }
+
+    [PostgresFact]
     public async Task Goods_need_a_decided_valuation_policy_and_services_do_not()
     {
         await Prepare(defaultValuation: false);
