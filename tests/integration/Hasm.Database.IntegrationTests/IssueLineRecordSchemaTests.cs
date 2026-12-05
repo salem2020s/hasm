@@ -297,7 +297,7 @@ public class IssueLineRecordMigrationDrillTests : IssueLineRecordSchemaBase
     {
         await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(company.PhysicalDatabaseName));
         await conn.OpenAsync();
-        foreach (var table in new[] { IR.Table, CompanySchema.AccountingEventRecord.Table, CompanySchema.AccountingEventRecordLine.Table, CompanySchema.RevenueRecognitionRecord.Table, CompanySchema.RevenueRecognitionRecordLine.Table })   // the tables of 0052 and 0053 stay as empty placeholders (this drill migrates to 0051 only); only the 0051 table is dropped before the migration
+        foreach (var table in new[] { IR.Table, CompanySchema.AccountingEventRecord.Table, CompanySchema.AccountingEventRecordLine.Table, CompanySchema.RevenueRecognitionRecord.Table, CompanySchema.RevenueRecognitionRecordLine.Table, CompanySchema.ItemLot.Table, CompanySchema.ItemSerial.Table })   // the tables of 0052 and 0053 stay as empty placeholders (this drill migrates to 0051 only); only the 0051 table is dropped before the migration
         {
             await using var create = new NpgsqlCommand($"CREATE TABLE {table} (placeholder integer)", conn);
             await create.ExecuteNonQueryAsync();
