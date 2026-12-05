@@ -287,3 +287,62 @@ describe("Combobox large lists", () => {
     expect(onChange).toHaveBeenCalledWith("v1999");
   });
 });
+
+describe("Combobox list placement (PR 498 review H1)", () => {
+  it("the open list is placed in the viewport from the field's rectangle, below it, so a clipping ancestor cannot cut it", async () => {
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 40, right: 340, width: 300, height: bottom - top, x: 40, y: top, toJSON: () => ({}) }) as DOMRect;
+    const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return this.classList.contains("combobox-control") ? rect(100, 138) : rect(0, 0); });
+    try {
+      render(<div style={{ overflow: "auto", height: 20 }}><Host /></div>);
+      await userEvent.click(input());
+      const list = screen.getByRole("listbox");
+      expect(list.style.position).toBe("fixed");
+      expect(list.style.top).toBe("142px");                       // field bottom + 4
+      expect(list.style.left).toBe("40px");
+      expect(list.style.width).toBe("300px");                     // as wide as the field (it is wider than the minimum readable width)
+      expect(parseFloat(list.style.maxHeight)).toBeGreaterThan(90);
+    } finally { spy.mockRestore(); }
+  });
+
+  it("opens above the field when there is clearly more room above", async () => {
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 10, right: 310, width: 300, height: bottom - top, x: 10, y: top, toJSON: () => ({}) }) as DOMRect;
+    Object.defineProperty(window, "innerHeight", { value: 600, configurable: true });
+    const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return this.classList.contains("combobox-control") ? rect(520, 558) : rect(0, 0); });
+    try {
+      render(<Host />);
+      await userEvent.click(input());
+      const list = screen.getByRole("listbox");
+      expect(list.style.bottom).toBe("84px");                     // viewport height - field top + 4
+      expect(list.style.top).toBe("");
+    } finally { spy.mockRestore(); }
+  });
+
+  it("a narrow field (a line picker in a table) gets a list wide enough to read, kept inside the window", async () => {
+    const rect = { top: 100, bottom: 138, left: 300, right: 360, width: 60, height: 38, x: 300, y: 100, toJSON: () => ({}) } as DOMRect;
+    Object.defineProperty(window, "innerWidth", { value: 390, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+    const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return this.classList.contains("combobox-control") ? rect : ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect); });
+    try {
+      render(<Host />);
+      await userEvent.click(input());
+      const list = screen.getByRole("listbox");
+      expect(parseFloat(list.style.width)).toBe(288);
+      const left = parseFloat(list.style.left);
+      expect(left).toBeGreaterThanOrEqual(8);
+      expect(left + 288).toBeLessThanOrEqual(390 - 8);           // 300 + 288 would overflow: clamped
+    } finally { spy.mockRestore(); }
+  });
+});
+
+describe("Combobox long options wrap (no ellipsis) in a normal list", () => {
+  it("a normal list is not windowed, so options may wrap; a windowed list is marked and keeps one line", async () => {
+    render(<Host />);
+    await userEvent.click(input());
+    expect(screen.getByRole("listbox").className).not.toContain("is-windowed");
+    document.body.innerHTML = "";
+    const many: ComboboxOption[] = Array.from({ length: WINDOW_THRESHOLD + 5 }, (_, i) => ({ value: `v${i}`, label: `Item ${i}`, code: `C${i}` }));
+    render(<Host options={many} />);
+    await userEvent.click(input());
+    expect(screen.getByRole("listbox").className).toContain("is-windowed");
+  });
+});

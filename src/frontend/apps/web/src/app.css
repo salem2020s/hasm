@@ -84,6 +84,8 @@ button.link:hover:not(:disabled) { background: none; }
 .skip-link:focus { inset-inline-start: 0.5rem; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .nowrap { white-space: nowrap; }
+/* A free-text table cell keeps a readable width and never breaks inside a word: a table that is too wide scrolls inside .table-wrap instead (Arabic RTL collapsed such a column to two or three letters, PR 495 review M2). */
+.data-table td.cell-text { min-inline-size: 12rem; overflow-wrap: normal; word-break: keep-all; }
 
 /* ---- Forms (QA-11) ----
    fieldset/legend: browsers draw a 2px inset border, a margin and a content-based min-width (that min-width is what pushed forms wider than their card and
@@ -272,6 +274,22 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .dialog h2 { margin-block-end: var(--space-2); color: var(--color-navy); }
 .dialog .actions { justify-content: flex-end; margin-block-start: var(--space-4); }
 
+/* Command Palette (R5-5a): modal search over the command registry. Logical properties only, so Arabic RTL mirrors by itself; sizes from the shared tokens. */
+.palette-backdrop { place-items: start center; padding-block-start: 12vh; }
+.palette-dialog { max-inline-size: 32rem; max-block-size: 76vh; display: flex; flex-direction: column; gap: var(--space-2); box-sizing: border-box; }
+.palette-dialog h2 { margin-block-end: 0; }
+.palette-label { font-weight: 600; font-size: var(--text-ui); }
+.palette-input { font-size: var(--text-ui); min-block-size: var(--control-height); inline-size: 100%; box-sizing: border-box; border: 1px solid var(--color-control-border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font-family: inherit; background: var(--color-card); color: var(--color-text); }
+.palette-status { color: var(--color-text-muted); font-size: var(--text-ui); }
+.palette-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-block-size: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.palette-list:empty { display: none; }
+.palette-option { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); cursor: pointer; min-block-size: var(--touch-target); border-inline-start: 0.25rem solid transparent; }
+.palette-option + .palette-option { border-block-start: 1px solid var(--color-border); }
+.palette-option:hover { background: var(--color-mint); }
+.palette-option.active { background: var(--color-mint); border-inline-start-color: var(--color-primary); }
+.palette-option-group { color: var(--color-text-muted); font-size: var(--text-sm); white-space: nowrap; }
+@media (forced-colors: active) { .palette-option.active { outline: 2px solid Highlight; outline-offset: -2px; forced-color-adjust: none; background: Highlight; color: HighlightText; } .palette-option.active .palette-option-group { color: HighlightText; } }
+
 /* Cascading menu base rules (horizontal variant) */
 .cascading-menu { flex: 1 1 auto; }
 .menu-bar, .menu-list { list-style: none; margin: 0; padding: 0; }
@@ -385,6 +403,9 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .combobox-list[hidden] { display: none; }
 .combobox-option { display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; padding-inline: var(--space-3); font-size: var(--text-ui); color: var(--color-text); cursor: pointer; overflow: hidden; white-space: nowrap; }
 .combobox-option .combobox-label { overflow: hidden; text-overflow: ellipsis; }
+/* A normal (not windowed) list lets a long option wrap onto more lines instead of cutting it with an ellipsis (a narrow phone, a long account name); a windowed list has fixed-height rows and keeps one line. */
+.combobox-list:not(.is-windowed) .combobox-option { white-space: normal; overflow: visible; }
+.combobox-list:not(.is-windowed) .combobox-option .combobox-label { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .combobox-code { flex: none; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
 .combobox-option.is-active { background: var(--color-mint); outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .combobox-option.is-selected { font-weight: var(--weight-medium); }

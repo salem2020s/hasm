@@ -378,7 +378,8 @@ public sealed class LedgerReportManagementService(AccessService access, LedgerRe
     {
         var list = new List<(Hasm.Infrastructure.Reporting.ReportDefinition, bool)>();
         foreach (var d in Hasm.Infrastructure.Reporting.ReportDefinitions.All)
-            if ((await ScopeAsync(userId, companyId, d.ViewPermission, ct)).Allowed) list.Add((d, (await ScopeAsync(userId, companyId, d.ExportPermission, ct)).Allowed));
+            if ((await ScopeAsync(userId, companyId, d.ViewPermission, ct)).Allowed && (d.AlsoRequiresView is null || (await ScopeAsync(userId, companyId, d.AlsoRequiresView, ct)).Allowed))
+                list.Add((d, (await ScopeAsync(userId, companyId, d.ExportPermission, ct)).Allowed));
         return list;
     }
 
