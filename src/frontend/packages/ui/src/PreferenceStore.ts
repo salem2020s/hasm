@@ -33,6 +33,8 @@ export const PREFERENCE_KEYS = {
   favorites: "workspace.favorites",
   /** Which panels share the bottom region (Calculator, Widgets): `{ calculator, widgets }` booleans (W2-S6). Device-local cache: no server registry key. */
   workspaceBottom: "workspace.bottom",
+  /** Pinned commands of the pinned-commands menu (R5-4a): `{ v: 1, ids: string[] }` of command ids only. Device-local cache: no server registry key (a per-user server copy is R5-4b). Wiped at sign-out and on a user change like every key here. */
+  quickAccess: "workspace.quickAccess",
   /** The calculator's window (UI slice 5): `{ mode: "docked" | "floating", end?, top? }` (px offsets of the floating window from the workspace's inline-end and top edges; absent = the default place). Device-local cache: no server registry key. */
   calculator: "workspace.calculator",
   /** The widgets the user chose and their order (W2-S6): `{ ids: string[] }`; absent = the default (every available widget). Device-local cache: no server registry key. */
