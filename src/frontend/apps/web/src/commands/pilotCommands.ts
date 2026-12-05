@@ -8,7 +8,7 @@ import type { CommandDefinition } from "./types";
  */
 export const PILOT_COMMANDS: readonly CommandDefinition[] = [
   { id: "go.dashboard", menu: "go", order: 10, labelKey: "nav.home", access: {}, effect: { type: "navigate", path: "/" } },
-  { id: "go.journal", menu: "go", order: 20, labelKey: "nav.journal", access: { anyScope: "company.journal.view" }, effect: { type: "navigate", path: "/accounting/journal" } },
+  { id: "go.journal", menu: "go", order: 20, labelKey: "nav.journal", aliasKeys: ["cmd.alias.journal.entries"], access: { anyScope: "company.journal.view" }, effect: { type: "navigate", path: "/accounting/journal" } },
   { id: "go.accounts", menu: "go", order: 30, labelKey: "nav.accounts", access: { permission: "company.accounts.view" }, effect: { type: "navigate", path: "/company/accounts" } },
   { id: "go.items", menu: "go", order: 40, labelKey: "nav.inventory_items", access: { permission: "company.items.view" }, effect: { type: "navigate", path: "/inventory/items" } },
   { id: "go.reports", menu: "go", order: 50, labelKey: "nav.gl_reports", access: { anyScope: "company.ledgerreports.view" }, effect: { type: "navigate", path: "/accounting/reports" } },
