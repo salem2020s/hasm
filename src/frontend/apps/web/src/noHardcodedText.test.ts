@@ -22,10 +22,10 @@ const files = (dir: string): string[] =>
  * Developer-only entries are gated by import.meta.env.DEV and removed from production bundles.
  */
 const KNOWN: Record<string, string> = {
-  'App.tsx id: "dev", label: locale === "ar" ? "معاينات التصميم (تطوير)" : "Design previews (DEV)", icon: <Sett': "DEV-only preview menu, absent from production bundles",
-  'App.tsx { id: "/dev/preview", label: locale === "ar" ? "معرض التصميم" : "Design gallery" },': "DEV-only preview menu",
-  'App.tsx { id: "/dev/preview/warehouses", label: locale === "ar" ? "معاينة المستودعات" : "Warehouses preview"': "DEV-only preview menu",
-  'App.tsx { id: "/dev/preview/sales-invoices", label: locale === "ar" ? "معاينة فواتير المبيعات" : "Sales invo': "DEV-only preview menu",
+  'App.tsx id: "dev", label: contentLanguageOf(locale) === "ar" ? "معاينات التصميم (تطوير)" : "Design previews ': "DEV-only preview menu, absent from production bundles",
+  'App.tsx { id: "/dev/preview", label: contentLanguageOf(locale) === "ar" ? "معرض التصميم" : "Design gallery" ': "DEV-only preview menu",
+  'App.tsx { id: "/dev/preview/warehouses", label: contentLanguageOf(locale) === "ar" ? "معاينة المستودعات" : "': "DEV-only preview menu",
+  'App.tsx { id: "/dev/preview/sales-invoices", label: contentLanguageOf(locale) === "ar" ? "معاينة فواتير المب': "DEV-only preview menu",
 };
 const DIGIT_CONVERSION = /\[٠-٩\]/; // the Arabic-Indic digit range in a normalising regex is data handling, not UI text
 

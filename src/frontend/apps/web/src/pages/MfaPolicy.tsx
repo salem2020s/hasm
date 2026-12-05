@@ -1,5 +1,5 @@
 import { ApiError, type AccessRole, type MfaPolicy, type MfaPolicyKind } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { useI18n, formatLocaleOf } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCompanyContextChanged, useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Loading, PageHeader } from "../components";
@@ -159,7 +159,7 @@ export function MfaPolicyPage() {
               </fieldset>
             )}
             {kind !== "off" && <Banner kind="warning" testId="mfapolicy-warning">{t(kind === "all" ? "mfapolicy.warn.all" : "mfapolicy.warn.roles")}</Banner>}
-            {saved.updatedAtUtc && <p className="hint">{t("mfapolicy.updated")} <bdi dir="ltr">{new Date(saved.updatedAtUtc).toLocaleString(locale === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" })}</bdi></p>}
+            {saved.updatedAtUtc && <p className="hint">{t("mfapolicy.updated")} <bdi dir="ltr">{new Date(saved.updatedAtUtc).toLocaleString(formatLocaleOf(locale), { dateStyle: "medium", timeStyle: "short" })}</bdi></p>}
             {canEdit && (
               <div className="actions">
                 <button type="submit" className="primary" disabled={busy || !dirty || rolesMissing} data-testid="mfapolicy-save">{busy ? t("loading") : t("mfapolicy.save")}</button>

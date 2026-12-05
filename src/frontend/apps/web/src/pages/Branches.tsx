@@ -1,5 +1,6 @@
+import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Branch, type BranchesResponse, type BranchInput } from "@hasm/api-client";
-import { Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
+import { Combobox, contentLanguageOf, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, fieldErrors, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -25,8 +26,8 @@ const blankToNull = (s: string) => (s.trim() ? s.trim() : null);
 
 /** The branch name for the current language, falling back to the other language (same convention as company names). */
 export function branchName(b: Pick<Branch, "nameAr" | "nameEn" | "code">, locale: string): string {
-  const preferred = locale === "en" ? b.nameEn : b.nameAr;
-  const other = locale === "en" ? b.nameAr : b.nameEn;
+  const preferred = contentLanguageOf(locale) === "en" ? b.nameEn : b.nameAr;
+  const other = contentLanguageOf(locale) === "en" ? b.nameAr : b.nameEn;
   return preferred?.trim() || other?.trim() || b.code;
 }
 
@@ -68,6 +69,7 @@ export function BranchesPage() {
   }, [data, search, status]);
 
   const retry = useLoadRetry(load, !!data && !loadError);
+  useScreenRefresh(load, !editor);   // R5-3b batch 3: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
   if (loadError) return <ErrorState title={t("branches.title")} message={loadError} {...retry} />;
   if (!data) return <Loading />;
 

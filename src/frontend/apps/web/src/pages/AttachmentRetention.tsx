@@ -1,5 +1,5 @@
 import { ApiError, type LegalHold, type RetentionCapabilities, type RetentionPolicyVersion, type RetentionPreview, type RetentionRuleInfo } from "@hasm/api-client";
-import { SearchPicker, Tabs, useI18n } from "@hasm/ui";
+import { SearchPicker, Tabs, useI18n, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -37,7 +37,7 @@ function HoldRecordPicker({ kind, value, onChange, error }: { kind: string; valu
     const s = search === "" ? undefined : search;
     const run: Promise<{ items: RecordChoice[]; total: number }> = kind === "local_party"
       ? auth.api.listParties({ search: s, limit: RECORD_PAGE_LIMIT }).then((r) => ({ items: r.parties.map((p) => ({ id: p.id, label: `${isolate(p.code)} \u2014 ${isolate(p.displayName)}` })), total: r.total }))
-      : auth.api.listInventoryItems({ search: s, limit: RECORD_PAGE_LIMIT }).then((r) => ({ items: r.items.map((i) => ({ id: i.id, label: `${isolate(i.code)} \u2014 ${isolate((locale === "ar" ? i.nameAr ?? i.nameEn : i.nameEn ?? i.nameAr) ?? i.code)}` })), total: r.total }));
+      : auth.api.listInventoryItems({ search: s, limit: RECORD_PAGE_LIMIT }).then((r) => ({ items: r.items.map((i) => ({ id: i.id, label: `${isolate(i.code)} \u2014 ${isolate((contentLanguageOf(locale) === "ar" ? i.nameAr ?? i.nameEn : i.nameEn ?? i.nameAr) ?? i.code)}` })), total: r.total }));
     return run.catch((e) => { if (e instanceof ApiError && e.status === 403) setDenied((d) => new Set(d).add(kind)); else auth.handleError(e); throw e; });
   }, [auth.api, auth.handleError, kind, locale]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!permitted || denied.has(kind)) {
