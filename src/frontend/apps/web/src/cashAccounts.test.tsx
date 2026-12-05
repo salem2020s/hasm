@@ -1,4 +1,5 @@
 import { ApiError, type CashAccount, type CashAccountsResponse } from "@hasm/api-client";
+import { listboxOptions, pickOption } from "./comboTestKit";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -83,9 +84,9 @@ describe("cash accounts screen: list and permissions", () => {
     expect(screen.getByTestId("cash-OLD")).toBeInTheDocument();
     expect(screen.queryByTestId("cash-BOX1")).toBeNull();
     await userEvent.selectOptions(screen.getByLabelText(A("cash.filter_status")), "all");
-    await userEvent.selectOptions(screen.getByLabelText(A("cash.filter_branch")), "b2");
+    await pickOption(screen.getByLabelText(A("cash.filter_branch")), /^NORTH/);
     expect(screen.queryByTestId("cash-BOX1")).toBeNull();
-    await userEvent.selectOptions(screen.getByLabelText(A("cash.filter_branch")), "all");
+    await pickOption(screen.getByLabelText(A("cash.filter_branch")), new RegExp(`^${A("cash.filter_branch_all")}`));
     await userEvent.type(screen.getByLabelText(A("cash.search")), "national");
     expect(screen.getByTestId("cash-NB1")).toBeInTheDocument();
     expect(screen.queryByTestId("cash-BOX1")).toBeNull();
@@ -139,7 +140,8 @@ describe("cash accounts screen: create", () => {
     expect(screen.queryByTestId("cash-tabs")).toBeNull();                                   // a cashbox is one group: no tabs
     await userEvent.type(form().getByLabelText(new RegExp(`^${A("cash.code_field")}`)), "north-cash");
     await userEvent.type(form().getByLabelText(A("cash.name_en")), "North cash");
-    await userEvent.selectOptions(form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`)), "b2");
+    expect(form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`))).toHaveAttribute("aria-required", "true");   // the required state stays exposed programmatically
+    await pickOption(form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`)), /^NORTH/);
     await chooseGl(/1103/);
     await userEvent.click(screen.getByRole("button", { name: A("cash.save") }));
     await waitFor(() => expect(client.createCashAccount).toHaveBeenCalledTimes(1));
@@ -176,7 +178,7 @@ describe("cash accounts screen: create", () => {
     expect(form().getByLabelText(new RegExp(`^${A("cash.code_field")}`))).toHaveValue("nb2");
     await userEvent.click(within(tabs).getByRole("tab", { name: new RegExp(A("cash.tab.details")) }));
     expect(form().getByLabelText(A("cash.name_en"))).toHaveValue("Second bank");               // nothing was reset
-    await userEvent.selectOptions(form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`)), "b1");
+    await pickOption(form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`)), /^MAIN/);
     await chooseGl(/1103/);
     await userEvent.click(screen.getByRole("button", { name: A("cash.save") }));
     await waitFor(() => expect(client.createCashAccount).toHaveBeenCalledTimes(1));
@@ -190,7 +192,7 @@ describe("cash accounts screen: create", () => {
     await userEvent.selectOptions(form().getByLabelText(new RegExp(`^${A("cash.kind_field")}`)), "bank");
     await userEvent.type(form().getByLabelText(new RegExp(`^${A("cash.code_field")}`)), "nb2");
     await userEvent.type(form().getByLabelText(A("cash.name_en")), "Second");
-    await userEvent.selectOptions(form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`)), "b1");
+    await pickOption(form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`)), /^MAIN/);
     await chooseGl(/1103/);
     const tabs = screen.getByTestId("cash-tabs");
     await userEvent.click(within(tabs).getByRole("tab", { name: new RegExp(A("cash.tab.bank")) }));
@@ -213,7 +215,7 @@ describe("cash accounts screen: create", () => {
     await userEvent.click(await screen.findByRole("button", { name: A("cash.new") }));
     await userEvent.type(form().getByLabelText(new RegExp(`^${A("cash.code_field")}`)), "x1");
     await userEvent.type(form().getByLabelText(A("cash.name_en")), "X");
-    await userEvent.selectOptions(form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`)), "b1");
+    await pickOption(form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`)), /^MAIN/);
     await chooseGl(/1103/);
     await userEvent.click(screen.getByRole("button", { name: A("cash.save") }));
     expect(await screen.findByTestId("form-error")).toHaveTextContent(A("cash.error.cash_account_code_taken"));
@@ -343,10 +345,10 @@ describe("cash accounts screen: edit, the bank number and conflicts", () => {
     setup([box()], { updateCashAccount: vi.fn().mockRejectedValue(apiErr(409, "binding_frozen")) });
     await go();
     await edit("BOX1");
-    await userEvent.selectOptions(await form().findByLabelText(new RegExp(`^${A("cash.branch_field")}`)), "b2");
+    await pickOption(await form().findByLabelText(new RegExp(`^${A("cash.branch_field")}`)), /^NORTH/);
     await userEvent.click(screen.getByRole("button", { name: A("cash.save") }));
     expect(await screen.findByTestId("form-error")).toHaveTextContent(A("cash.error.binding_frozen"));
-    expect(form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`))).toHaveValue("b2");
+    expect((form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`)) as HTMLInputElement).value).toMatch(/^NORTH/);
   });
 
   it("deactivate and activate ask for confirmation, send the revision and report the change; a refusal is worded", async () => {
@@ -388,5 +390,31 @@ describe("cash accounts screen: edit, the bank number and conflicts", () => {
     await userEvent.type(await form().findByLabelText(A("cash.name_en")), "x");
     await userEvent.click(screen.getByRole("button", { name: A("cash.close_form") }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();                                      // the Stay / Discard question: the form counts as unsaved
+  });
+});
+
+describe("QA-08: the branch pickers are the shared searchable Combobox", () => {
+  it("the list filter and the editor field are comboboxes, search by branch code or name, keep All, and never commit free text", async () => {
+    setup([box(), bank(), box({ id: "ca3", code: "OLD", nameAr: "قديم", nameEn: "Old", isActive: false, branchId: "b2" })]);
+    await go();
+    const filter = await screen.findByLabelText(A("cash.filter_branch"));
+    expect(filter).toHaveAttribute("role", "combobox");
+    expect((filter as HTMLInputElement).value).toBe(A("cash.filter_branch_all"));
+    await userEvent.click(filter);
+    await userEvent.clear(filter);                                                       // the field shows the current choice ("All"): replace it
+    await userEvent.type(filter, "الشمال");                                            // a word of the Arabic name of the north branch
+    await waitFor(async () => expect(await listboxOptions()).toHaveLength(1));
+    await userEvent.keyboard("{Enter}");
+    expect(screen.queryByTestId("cash-BOX1")).toBeNull();
+    expect(screen.getByTestId("cash-OLD")).toBeInTheDocument();
+    await userEvent.clear(filter);
+    await userEvent.type(filter, "zzz-none");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("cash-BOX1")).toBeNull();                              // still the north branch: the typed text was never a branch
+    await userEvent.click(await screen.findByRole("button", { name: A("cash.new") }));
+    const field = form().getByLabelText(new RegExp(`^${A("cash.branch_field")}`));
+    expect(field).toHaveAttribute("role", "combobox");
+    await pickOption(field, /^MAIN/);
+    expect((field as HTMLInputElement).value).toMatch(/^MAIN/);
   });
 });
