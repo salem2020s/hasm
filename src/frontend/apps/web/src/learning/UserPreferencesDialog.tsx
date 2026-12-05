@@ -1,4 +1,4 @@
-import { LEARNING_PREFERENCES, useI18n } from "@hasm/ui";
+import { LANGUAGE_REGISTRY, LEARNING_PREFERENCES, findLanguage, useI18n } from "@hasm/ui";
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { useReadOnlyAuth } from "../readOnlyAuth";
 import { useLearningSettings } from "./settings";
@@ -11,7 +11,7 @@ const FOCUSABLE = "button:not([disabled]), input:not([disabled]), [href], [tabin
  * behind it (no remount, no input, selection or query change). Identical on Web and Desktop.
  */
 export function UserPreferencesDialog() {
-  const { t } = useI18n();
+  const { t, locale, requestedLocale, setLocale } = useI18n();
   const auth = useReadOnlyAuth();
   const { settings, set, preferencesOpen, closePreferences } = useLearningSettings();
   const root = useRef<HTMLDivElement>(null);
@@ -55,6 +55,22 @@ export function UserPreferencesDialog() {
               <p id={`${title}-${name}`} className="prefs-hint">{t(`pref.learning.${name}.hint`)}</p>
             </div>
           ))}
+        </fieldset>
+        {/* Interface language: registry-driven, BUNDLED languages only; the choice is the same one the top-bar switch makes (device key `hasm.locale`, per-user sync of ar/en as before), no server contract change. */}
+        <fieldset className="prefs-group" data-testid="language-preferences">
+          <legend>{t("pref.language.group")}</legend>
+          <p id={`${title}-lang`} className="prefs-intro">{t("pref.language.intro")}</p>
+          {LANGUAGE_REGISTRY.filter((l) => l.bundled).map((l) => (
+            <div key={l.code} className="prefs-row">
+              <label className="prefs-switch">
+                <input type="radio" name="ui-language" value={l.code} checked={requestedLocale === l.code} aria-describedby={`${title}-lang`} data-testid={`language-option-${l.code}`} onChange={() => setLocale(l.code)} />
+                <span lang={l.code} dir={l.direction}>{l.nativeName}</span>
+              </label>
+            </div>
+          ))}
+          {requestedLocale !== locale && (
+            <p className="prefs-hint" role="status" data-testid="language-fallback">{t("pref.language.fallback", { requested: findLanguage(requestedLocale)?.nativeName ?? requestedLocale, effective: findLanguage(locale)?.nativeName ?? locale })}</p>
+          )}
         </fieldset>
         <div className="actions">
           <button type="button" className="primary" data-testid="user-preferences-close" onClick={closePreferences}>{t("pref.close")}</button>
