@@ -207,7 +207,7 @@ public class CogsClearingEffectJudgeTests
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) dir = dir.Parent;
         Assert.NotNull(dir);
         var src = Path.Combine(dir!.FullName, "src", "backend");
-        var hits = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories).Where(f => !f.EndsWith("CogsClearingEffectJudge.cs", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+        var hits = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories).Where(f => !f.EndsWith("CogsClearingEffectJudge.cs", StringComparison.Ordinal) && !f.Replace(Path.DirectorySeparatorChar, '/').EndsWith("Hasm.Infrastructure/CommercialAccounting/CommercialCogsReclassEffect.cs", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
             .Where(f => File.ReadAllText(f).Contains("CogsClearingEffectJudge", StringComparison.Ordinal)).ToList();
         Assert.Empty(hits);
         var codeDefs = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories).Where(f => File.ReadAllText(f).Contains("\"cogs_revenue_before_issue\"", StringComparison.Ordinal)).ToList();

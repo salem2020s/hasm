@@ -353,11 +353,17 @@ public class CommercialEffectJudgeTests
                 foreach (var sym in new[] { "CommercialEffectJudge.Judge(", "EffectJudgeInput", "EffectJudgment", "JudgeCogsEquality" }) Assert.False(text.Contains(sym, StringComparison.Ordinal), $"{f} refers to {sym}");
                 referrers.Add(Rel(f)); continue;
             }
+            // S4d3-5h: the shape-1 reclass effect facts reader (exact path) reads the effective mapping line like the inventory accounting service: EffectiveLine ONLY, never the judge, its input or result
+            if (Rel(f) == "Hasm.Infrastructure/CommercialAccounting/CommercialCogsReclassEffect.cs")
+            {
+                foreach (var sym in new[] { "CommercialEffectJudge.Judge(", "EffectJudgeInput", "EffectJudgment", "JudgeCogsEquality" }) Assert.False(text.Contains(sym, StringComparison.Ordinal), $"{f} refers to {sym}");
+                referrers.Add(Rel(f)); continue;
+            }
             foreach (var sym in new[] { "CommercialEffectJudge.Judge(", "CommercialEffectJudge.EffectiveLine", "EffectJudgeInput", "EffectJudgment" })
                 Assert.False(text.Contains(sym, StringComparison.Ordinal), $"{f} refers to {sym}");
             if (!IsService(f)) Assert.DoesNotContain("CommercialEffectJudge", text);
         }
-        Assert.Equal(["Hasm.Infrastructure/CommercialAccounting/CommercialRevenueAccountingEffect.cs", "Hasm.Infrastructure/Inventory/InventoryAccounting.cs"], referrers.Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(["Hasm.Infrastructure/CommercialAccounting/CommercialCogsReclassEffect.cs", "Hasm.Infrastructure/CommercialAccounting/CommercialRevenueAccountingEffect.cs", "Hasm.Infrastructure/Inventory/InventoryAccounting.cs"], referrers.Order(StringComparer.Ordinal).ToList());
         var svc = File.ReadAllText(Path.Combine(dir.FullName, "src", "backend", "Hasm.Infrastructure", "CommercialAccounting", "CommercialAccountingService.cs"));
         Assert.Equal(1, svc.Split("CommercialEffectJudge").Length - 1);   // the identifier occurs exactly once in the service ...
         Assert.Equal(1, svc.Split("CommercialEffectJudge.JudgeCogsEquality(").Length - 1);   // ... and that occurrence is the shared equality call

@@ -19,6 +19,8 @@ public static class CommercialAccountingAuditEvents
     public const short Cancelled = 2315;
     /// <summary>S4d-6d (addendum 5.2): a legitimate zero-value unbilled reconciliation was RECORDED without a journal (outcome 2 record); the detail names the document, the event kind, the outcome and the reason code. SubjectId is the document.</summary>
     public const short ZeroValueRecorded = 2316;
+    /// <summary>S4d3-5h (plan 5h): the cost of goods sold reclassification of a document was DRAFTED in its approval transaction (journal under the cogs key and its event record).</summary>
+    public const short CogsReclassed = 2317;
 }
 
 /// <summary>Status of a mapping draft (the persisted value).</summary>
