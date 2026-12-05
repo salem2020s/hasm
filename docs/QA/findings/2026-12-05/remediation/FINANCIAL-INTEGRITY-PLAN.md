@@ -131,3 +131,220 @@ R1 and R2 do NOT need the owner. They implement the documented intent ("closing 
 **Effort:** M (S without the migration).
 
 **Parallel with:** PKG-FIN-02, PKG-FIN-05a, PKG-FIN-07, PKG-FIN-08a, PKG-FIN-10.
+
+---
+
+## PKG-FIN-02: the year-end foreign-currency check misses a base-currency residual (F-332)
+
+**Classification:** an immediate defect correction (Medium). The fail-closed rule it enforces is already documented, and the owner has accepted that it blocks year-end until Phase 3.18.
+
+### Root cause and evidence (re-verified)
+- `FiscalYearClosingService.cs:207-218`: the `foreign_currency_balances` check groups by account and currency and blocks only when `SUM(l.Debit - l.Credit) <> 0` (line-currency amounts). It never compares `BaseDebit - BaseCredit` of the same foreign-currency lines.
+- The check's scope is `"carry"`, so it gates the carryforward.
+- `docs/ROADMAP.md:609` already says: "a company holding such balances cannot close the year in the application until the FX policy ... exists". Phase 3.18 is Not started.
+
+### Impact
+- A realized exchange difference (foreign amount 0, base amount not 0) is carried into the next year's opening balances.
+- Equity is misstated by the unrecognized difference, while the screen shows every check passed.
+
+### Implementation
+- Change the query to group by `account, currency` over the lines with `currency <> base` up to the year end.
+- Block when `SUM(debit - credit) <> 0 OR SUM(base_debit - base_credit) <> 0`.
+- Report `code/currency (base residual X)` for the second case so the user sees the reason.
+- Do not convert or discard anything.
+
+**Known consequence (documented, not new):**
+- A manual base-currency correction line cannot clear the residual, because it is not a foreign-currency line.
+- Such a company stays blocked until Phase 3.18 provides the realized-difference accounting. This matches ROADMAP:609.
+- If the owner wants an interim manual FX-difference workflow, that is a new accounting workflow and belongs to Phase 3.18 (**OWNER DECISION**, not part of this package).
+
+**Database:** keep the check in the service, the same as the existing check. The opening-entry match (`f_457ef32f`) is not FX-aware either. A database guard is optional and is not proposed here (no migration).
+
+### Affected components
+- `src/backend/Hasm.Infrastructure/Ledger/FiscalYearClosingService.cs`
+- the AR and EN detail text of the check, if the detail format is localized: `src/frontend/apps/web/src/messages.*`, which triggers the QA gates
+
+### Regression tests (PostgreSQL, 5433)
+- `ForeignCurrency_ZeroForeign_BaseResidual_BlocksCarryforward`: the 1210 USD example (375 against 380). The preview shows `foreign_currency_balances` blocked and names 1210/USD, and `CarryForwardAsync` is refused.
+- `ForeignCurrency_ForeignAndBaseZero_Passes`
+- `BaseOnlyAccount_Passes`
+- `ForeignBalanceNonZero_StillBlocks`: no regression of the existing rule.
+
+### Migration and compatibility
+- No schema change.
+- **Existing carried years:** a carryforward that was already posted with such a residual stays posted. Add a read-only diagnostic (the same query against every closed year) to the PR runbook. Any repair is an accountant's correction (**OWNER DECISION** per company).
+
+**Dependencies:** none.
+
+**Effort:** S.
+
+**Parallel with:** everything except other edits to `FiscalYearClosingService.cs` (PKG-FIN-01). Coordinate the merge order with PKG-FIN-01 or rebase by merge.
+
+---
+
+## PKG-FIN-03: "exclude closing entries" is not limited to the report's date range (F-312)
+
+**Classification:** an immediate defect correction (Medium). It is a reporting fix and needs no owner decision.
+
+### Root cause and evidence (re-verified)
+- `LedgerReportService.cs:99`: `AND (NOT @exclclose OR COALESCE(kind(e.id), 0) NOT IN (1, 3))` applies to every entry `<= @to`, including the opening column (`SUM ... FILTER (WHERE d < @from)`, `:119`, and the GL header `:234`).
+- The intent is in `docs/PHASE-3.2C.md:62`: "a year's activity".
+- Existing tests exercise only the first year (`YearEndHardeningTests.cs:339,355`).
+
+### Implementation
+- Change the predicate to `AND (NOT @exclclose OR e.date < @from OR COALESCE(kind(e.id), 0) NOT IN (1, 3))`.
+- This is correct only if closing reversals are dated in the closed year. PKG-FIN-01 R1 guarantees that. Without R1, a closing reversal dated in the next year would be excluded from the range while its closing is kept in the opening column.
+- **Alternative**, if PKG-FIN-01 is delayed: exclude kinds 1 and 3 only for closings of fiscal years whose end date lies in `[@from, @to]`. Join to the closing record and use the CLOSING entry's date for both kinds. This gives the same result with R1 and is robust without it. Choosing between them is a routine choice under D-048; record it.
+- The P&L and Trading Account (movement only) and the Balance Sheet (never excludes) are unchanged.
+
+### Affected components
+- `src/backend/Hasm.Infrastructure/Ledger/LedgerReportService.cs`: `LinesCte`. It is shared with the TB, the GL, Cash movement and the statements (`FinancialStatements.cs:33`).
+- **Coordinate with the performance finding F-182** (ledger SQL), which touches the same CTE. Do not run the two packages in parallel on that file.
+
+### Regression tests
+`LedgerReportTests` or `YearEndHardeningTests`, using the data of `Balances_are_reproducible...` with two year-ends:
+- `TrialBalance_Year2_ExcludeClosing`:
+  - Sales: opening 0, closing -500.
+  - Expense: opening 0, closing 100.
+  - Equity: opening -1,100.
+  - `Balanced` is true.
+- `GeneralLedger_Year2_Sales_ExcludeClosing_OpeningZero`
+- `MultiYearRange_ExcludeClosing`: the range 2026-01-01 to 2027-12-31 excludes both closings.
+- Property test: for every year Y, the opening column of `TB(Y, excludeClosing)` equals the opening column of `TB(Y, includeClosing)`.
+- The existing first-year tests stay green.
+
+**Migration:** none. Historic data needs no repair, because the report is recomputed on every request.
+
+**Dependencies:** after PKG-FIN-01 (R1), or use the alternative predicate.
+
+**Effort:** S.
+
+**Parallel with:** PKG-FIN-02, PKG-FIN-04 to PKG-FIN-09. Not with F-182 work.
+
+---
+
+## PKG-FIN-04: valuation-method and inventory-account changes while positions exist (F-350, F-121 with V-F-121)
+
+**Classification:**
+- F-350 (Medium): an immediate fail-closed correction.
+- F-121 (Medium, validated by V-F-121, which adds trigger B, the group reparent): the refusal is a fail-closed validation that may be adopted under D-048 and must be recorded in DECISIONS.md. The automatic reclassification alternative needs **OWNER DECISION (OD-FIN-C)**.
+
+### Root cause (one shared cause, re-verified)
+Master-data and configuration saves change how an item resolves (its valuation method, or its inventory GL account) without looking at that item's cost positions. The save paths:
+- `CompanyInventoryService.SaveSettingsAsync`, `:136-162`: the company default valuation. It checks only the revision and "unchanged", and clearing it to null is accepted.
+- `UpdateGroupAsync`, `:412-440`: the group valuation and the parent.
+- `UpdateItemAsync`, `:699-729`: the item's group. `ValidateItemRefs` checks only that the group exists, is active and resolves a method.
+- `InventoryAccounting.SaveAsync`, `:155-250`: the mapping version.
+
+What happens afterwards:
+- The costing engine refuses every later movement on such a position (`InventoryCostingService.cs:206-224`, `valuation_method_changed`, whatever the quantity), so F-350 freezes stock.
+- Stock postings resolve the inventory account live (`StockPosting.cs:283,318,350`), so F-121 splits the value across GL accounts.
+- The close probe compares totals only (`InventoryValuationProbe.cs:67-73`), so F-121 is never detected.
+
+The only existing database guard is R12 (`0020`), which applies only while a negative-stock obligation is open.
+
+### Implementation: one shared "resolution impact" evaluator
+1. A new internal helper (for example `Inventory/InventoryPolicyImpact.cs`). Given a proposed change, it computes for every affected item (resolved through the group parent chain, `InventoryAccounting.cs:45-48`) the resolved method and inventory account before and after the change.
+   - **Method changed, any `CostPosition` row exists (even with quantity 0):** refuse with `valuation_policy_in_use` (F-350). The engine refuses empty positions too, so the guard must match it.
+   - **Default cleared while any goods item inherits it:** refuse with `valuation_method_unresolved`.
+   - **Account changed, the position has quantity or value not equal to 0:** refuse with `inventory_account_change_item_has_stock` (F-121, all three triggers). Positions with quantity 0 and value 0 are allowed.
+   - The refusal lists up to N `item/warehouse` pairs, following the pattern of `tracking_change_item_has_stock`.
+2. Call the helper from all four save paths, before the write and inside the same transaction.
+3. **Concurrency:** take the same lock that stock posting takes before it resolves the method and account. Today that is `pg_advisory_xact_lock` in `StockPosting.cs:244`. The implementer must confirm its key and its scope against F-183. Otherwise a receipt committed between the check and the save recreates the problem.
+4. Map `valuation_method_changed` (`messages.errors.ts:71,194`) to a message that names the cause, and add messages for the new codes in AR and EN. This triggers the QA gates.
+5. **Database guard:**
+   - Not proposed for F-350. The costing engine already fails closed at movement time, so integrity is protected and the guard is only about usability.
+   - For F-121, a service guard plus an optional per-account close finding is recommended over a trigger. A database trigger would need to resolve the group chain and the mapping version inside SQL, which is a large change carried by a migration. That is a routine choice under D-048; record it.
+6. **Optional follow-up (nonessential, S to M):** a per-account inventory reconciliation report. For each inventory account, compare the GL balance with the costing value of the items that currently resolve to it. It detects remaps made before the fix and remaps made by direct writers.
+
+**OWNER DECISION REQUIRED (OD-FIN-C): handling a group, reparent or mapping change for items with stock on hand.**
+- (a) Refuse it. **Recommended now.** It is fail-closed and creates no new accounting.
+- (b) Generate a balanced reclassification journal (old account to new account, at position value) in the same transaction. This is a new accounting workflow.
+- (c) Both: refuse by default, with an explicit "reclassify" action.
+
+The refusal (a) can ship under D-048 before the owner answers, recorded in DECISIONS.md, because it removes an ability that exists today. **The F-350 method-change refusal needs no owner decision.** A real conversion of a valuation method stays gated by D-193/D-199.
+
+### Affected components
+- Backend:
+  - `src/backend/Hasm.Infrastructure/Inventory/CompanyInventoryService.cs`
+  - `src/backend/Hasm.Infrastructure/Inventory/InventoryAccounting.cs`
+  - the new `Inventory/InventoryPolicyImpact.cs`
+  - `InventoryCostingService.cs` (read only, to reuse the resolution)
+- Frontend: `src/frontend/apps/web/src/messages.errors.ts` (shared Web and Tauri). The item, group and inventory-accounting screens show the refusal list through the existing error display.
+
+### Regression tests (PostgreSQL, 5433)
+F-350 (method change):
+- `DefaultValuationChange_WithPositions_Refused`: receive 10 @ 5 and 10 @ 7 (FIFO), issue 15, switch to AVG, and expect `valuation_policy_in_use`.
+- `GroupValuationChange_WithPositions_Refused`, `GroupReparent_ChangesMethod_Refused`, `ItemGroupChange_ChangesMethod_Refused`.
+- `EmptyPosition_MethodChange_Refused`: quantity 0.
+- `NoPositions_MethodChange_Allowed`.
+- `ClearDefault_WithInheritingItems_Refused`.
+
+F-121 (account change), named as in V-F-121:
+- `ItemGroupChange_WithStockOnHand` (refused), `GroupReparent_ChangesResolvedAccount_WithStock` (refused).
+- `GroupReparent_ResolvedAccountUnchanged_Allowed`.
+- `InventoryAccountingSave_RemapGroupWithStock` (refused), `InventoryAccountingSave_RemapGroupZeroStock_Allowed`.
+- `ItemGroupChange_ZeroStock_Allowed`.
+- R12 ordering: `negative_obligation_open` is still returned first.
+
+Concurrency:
+- `PolicyChange_vs_Receipt_Race`: use a barrier, as in `ConcurrencyInvariantTests`. Either the receipt commits first and the change is refused, or the change commits first and the receipt uses the new method or account. A frozen or split position must never result.
+
+All existing tests must stay green: `InventoryMasterDataTests`, `InventoryAccountingTests`, `InventoryCostingTests`.
+
+### Migration and compatibility
+- No migration.
+- **Existing data:**
+  - Items already frozen by a past method change can be found with a read-only query: positions whose stored method differs from the current resolution. The recovery today is to set the policy back. The guard then blocks the harmful direction.
+  - Value already split by past remaps can be found with the per-account diagnostic (step 6). Repairing it needs an accountant's manual reclassification journal (**OWNER DECISION** per company).
+
+**Dependencies:** none upstream. OD-FIN-C affects only the optional reclassification path.
+
+**Effort:** M.
+
+**Parallel with:** PKG-FIN-01, 02, 03, 05, 07, 08, 10. It touches `CompanyInventoryService.cs`, which S1b (`feature/phase-3-8c-s1b`, tracking flags) also edits. Merge it after S1b, or bring S1b in by merging `main`.
+
+---
+
+## PKG-FIN-05: changing the base currency keeps exchange rates quoted against the old base (F-333)
+
+**Classification:**
+- PKG-FIN-05a: an immediate fail-closed correction (Medium), routine under D-048.
+- PKG-FIN-05b: a nonessential schema improvement, carried by a migration.
+
+### Root cause and evidence (re-verified)
+- `CompanyConfigurationService.cs:381-385`: the only guard on a base change is `financialHistory.EvaluateAsync`, which counts posted or reversed entries only (`LedgerProbes.cs:31-35`).
+- The rate table (`0008:145-190`) stores no quote currency, and it is append-only.
+- `f_56eae1de` resolves rates by currency and date only.
+
+### Implementation
+- **05a (no migration):**
+  - In the base-change branch, refuse with `base_currency_has_rates` (409) when any exchange-rate row exists for a currency other than the new base.
+  - Also refuse while any draft or pending journal line carries a non-base currency (`base_currency_has_open_foreign_drafts`). Drafts converted under the old base would otherwise post under the new one. The implementer must verify whether posting already compares the entry's stored `BaseCur` with the company base. If it does, this second check is a usability message only.
+  - Show the reason in the currencies screen. The rates are append-only, so in practice the base can change only before the first rate is entered. State this in the message and in the user documentation, AR and EN.
+  - Record the decision in DECISIONS.md.
+- **05b (follow-up, company migration 0055 or later, allocated at merge):**
+  - Add a `quote_currency` column, NOT NULL. Backfill it from the current base, which is correct for every existing row: the base cannot have changed after rates existed once 05a is in place. **If any company changed its base before 05a, the backfill would be wrong for that company.** Add a pre-migration diagnostic that compares rate entry times with the base-change audit events, and stop on any hit.
+  - The resolver and the posting-grade check require `quote_currency = current base`. Add an additive check function; do not replace `f_56eae1de`'s signature.
+  - 05b may then relax 05a to "refuse only while open foreign drafts exist". That relaxation is a deliberate, reviewed change, not the weakening of a test.
+
+### Affected components
+- `src/backend/Hasm.Infrastructure/CompanyConfiguration/CompanyConfigurationService.cs`
+- 05b only: `Ledger/JournalService.cs:631-638`, the new migration, and the rates screen (which shows the quote currency)
+- `src/frontend/apps/web/src/messages.errors.ts`
+
+### Regression tests
+- `BaseChange_WithRates_Refused`: enter an EUR rate under SAR, then switch the base to USD. Expect `base_currency_has_rates`.
+- `BaseChange_NoRates_NoHistory_Allowed`: no regression.
+- `BaseChange_WithForeignDraft_Refused`.
+- 05b only:
+  - `Rate_QuotedOldBase_NotResolved`
+  - `Posting_RateWithWrongQuote_RefusedByDb`
+  - a migration drill test of the backfill
+- The existing `ExchangeRateTests` stay green.
+
+**Dependencies:** none for 05a. 05b comes after 05a and is serialized with the other packages that carry a migration.
+
+**Effort:** 05a XS to S; 05b M.
+
+**Parallel with:** all others for 05a.
