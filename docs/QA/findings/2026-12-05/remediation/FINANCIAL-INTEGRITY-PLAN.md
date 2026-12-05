@@ -348,3 +348,318 @@ All existing tests must stay green: `InventoryMasterDataTests`, `InventoryAccoun
 **Effort:** 05a XS to S; 05b M.
 
 **Parallel with:** all others for 05a.
+
+---
+
+## PKG-FIN-06: protecting automatic stock journals from the generic journal endpoints (F-120 with V-F-120, F-352 option (a))
+
+**Classification:** needs **OWNER DECISION (OD-FIN-B)** before the behavioural part.
+
+**Correction to F-120, from V-F-120:** F-120 says no owner approval is needed. That is wrong.
+- `docs/PHASE-3.13-S4D3-5-IMPLEMENTATION-PLAN.md:24` (item 10) records that refusing edits to automatic drafts is "a workflow change" and is NOT adopted.
+- D-421 and `INTEGRATION-STATUS.md:497(a)` rely on "Draft lines stay editable", and only for commercial COGS.
+
+So F-120 is a known, deliberately retained behaviour for the COGS flows. It is an unguarded gap for plain stock receipts, issues, adjustments and negative settlements.
+
+### Root cause and evidence (re-verified)
+- `JournalService.UpdateDraftAsync`, `:267-293`, refuses only:
+  - `entry_not_draft`;
+  - `reversal_not_editable`;
+  - `RevenueJournalProtection.GuardMutationAsync`, which is a no-op except for `commdoc:<id>:accounting:revenue` (`RevenueJournalProtection.cs:26`).
+- `CancelInWorkAsync`, `:332-340`, has the same exceptions.
+- Automatic stock entries carry these keys:
+  - `stock_document:{id}` (`StockPosting.cs:77`)
+  - `stock_adjustment:{id}` (`StockAdjustment.cs:65`)
+  - `stock_negative_settlement:{obligation}:{posting}:{line}` (`NegativeStock.cs:339`)
+- The draft reversal that a stock reversal creates is inserted by `ReverseInWorkAsync` with `Source = 1` (manual) and **no source key** (`JournalService.cs:466-467`). Only the stock reversal row's `JournalEntryId` (with `JournalAction = 2`) identifies it.
+- The editor in `Journal.tsx:163` does not look at `source` either (V-F-120).
+
+**Aggravation found by V-F-120:**
+- The R9 rule of `0020` (`f_e324c81a`, "obligation account is automatic-only") checks only `Source = 1`.
+- An edited automatic draft keeps `Source = 2`, so the rule can be bypassed.
+
+### OWNER DECISION REQUIRED (OD-FIN-B): may users edit or cancel the journals the stock module generated?
+
+| Option | Behaviour | Detective controls | Notes |
+|---|---|---|---|
+| (a) Refuse. **Recommended.** | `UpdateDraftAsync` refuses keys starting `stock_document:`, `stock_adjustment:` and `stock_negative_settlement:` with `automatic_entry_not_editable`. `CancelInWorkAsync` refuses a reversal entry named by a `StockPostingReversal` or `StockAdjustmentReversal` row with `JournalAction = 2`, with `stock_reversal_journal_not_cancellable`. | Not needed. | Corrections go through the stock reversal plus a new document. The commercial COGS flows keep their current behaviour (D-421): scope the refusal to the three stock prefixes only, so `CogsReclassPostGuardTests.cs:117` stays valid and is not weakened. |
+| (b) Keep editability. | Unchanged. | A derived close finding compares each stock-owned Posted journal line by line with its stock posting plan (accounts and amounts). This generalizes the deferred `accounting_cogs_inconsistent` follow-up. | |
+| (c) Keep today's behaviour. | Unchanged. | None. | Not recommended: P&L misstatements stay undetected. |
+
+**Independent of the option** (D-048 routine, recorded in DECISIONS.md):
+- **R9 alignment:** in `UpdateDraftAsync`, refuse any line on a negative-stock obligation account, whatever the source (`account_automatic_only`). Restoring the intent of an existing database safeguard is not a workflow change. If the lead prefers the more cautious reading of V-F-120, ship it together with OD-FIN-B.
+- **Audit:** for entries with `Source = 2`, the `JournalUpdated` audit detail records the before and after lines.
+
+### Affected components
+- Backend:
+  - `src/backend/Hasm.Infrastructure/Ledger/JournalService.cs`
+  - a new `Ledger/StockJournalProtection.cs`, modelled on `RevenueJournalProtection`, with the same lock-order discipline
+  - `Ledger/JournalManagementService.cs` (unchanged; it delegates)
+- Frontend: `src/frontend/apps/web/src/pages/Journal.tsx`. Hide Edit and Cancel for stock-owned entries under (a), with a tooltip that explains the stock reversal path. Add messages to `messages.errors.ts`. This triggers the shared component tests and the AR/EN visual QA.
+- Option (b) only: `Inventory/InventoryValuationProbe.cs` or a new finding.
+
+### Regression tests (PostgreSQL, 5433), named after V-F-120
+- `StockIssueJournal_DraftEdit_CounterAccount`: refused under (a), flagged under (b).
+- The same for a stock adjustment journal and a negative settlement journal.
+- `EditedAutomaticDraft_ObligationAccountLine_IsRefused`: the R9 alignment.
+- `SameTotalInventorySwap`: refused under (a), flagged under (b).
+- `StockReversalDraft_Cancel_Refused`: F-352(a).
+- `UntouchedAutomaticDraft_SubmitsApprovesPosts_StatePosted`.
+- The existing `CogsReclassPostGuardTests` stay green.
+- Frontend: a Journal editor test for a stock-owned draft in AR RTL and EN LTR.
+
+**Migration:** none for the service guard. A database trigger on the journal line table is possible later (a new migration), but the S4d3-5 OQ-C precedent ("no trigger on a ledger table") points to service plus detection. Keep it consistent with that precedent.
+
+**Existing data:** for edits made in the past, run a read-only diagnostic. List each stock-owned posted journal whose lines differ from the stock posting plan. Any repair is an accountant's decision.
+
+**Dependencies:** OD-FIN-B. PKG-FIN-07 can ship first.
+
+**Effort:** M.
+
+**Parallel with:** PKG-FIN-02, 03, 04, 05, 08, 10. Do not run it in parallel with PKG-FIN-01, which also edits `JournalService.cs`: serialize, or merge `main` in between.
+
+---
+
+## PKG-FIN-07: stock reversal dating and accounting-state diagnostics (F-351, F-352 option (b))
+
+**Classification:** immediate defect corrections (Low). Fail-closed validation and diagnostics; no owner decision.
+
+### Root cause and evidence (re-verified)
+- `StockPosting.Reversal.cs:79-93` and `StockAdjustment.cs:451-465`:
+  - The same-period rule is skipped when the journal is `Posted` **or `Reversed`**.
+  - For `Reversed` (undone outside the stock reversal), `action = 1`, and the stock effective date is not tied to the date of the reversing GL entry (F-351).
+- `StockPosting.DeriveState`, `:110-112`, returns `Reversed` as soon as a reversal row exists. It ignores the status of the reversal journal (F-352).
+- The "failed" probe (`InventoryValuationProbe.cs:43-48`) looks only at the ORIGINAL journal's status, which is 5 or 6.
+
+### Implementation
+1. **F-351**, for `JournalStatus.Reversed`:
+   - Load the POSTED reversal entry (`reverses = jid AND status = 4`).
+   - Require the stock reversal's effective date to fall in the same fiscal period as that entry's date. Use `PeriodOfAsync`, as the existing rule does. Otherwise refuse with `must_match_journal_reversal_period`.
+   - Default the date to the reversing entry's date when the caller sends none, if the API allows an empty date.
+   - `Cancelled` keeps the existing posting-period rule.
+   - Apply the same change in `StockAdjustment.cs`.
+   - Routine (D-048). Record the rule and the choice "same period, not same date" in DECISIONS.md. "Same date" would be stricter, but it would refuse repairs whose reversing entry is in an open period while that exact date is not convenient. The period is what the probe compares.
+2. **F-352(b), no workflow change:**
+   - Extend `DeriveState` with the status of the reversal journal. A reversal row with `JournalAction = 2`:
+     - whose journal is Cancelled (6) is **Failed**;
+     - whose journal is still Draft, Pending or Approved is **Pending**, or a new "Reversal pending" state if the UI enum allows it. A new state is a UI/API contract change that needs AR and EN labels.
+   - Extend the probe's "failed" query with: a reversal row whose `JournalAction = 2` journal is Cancelled, **and** the original journal is still Posted (4).
+   - The manual repair (reversing J1 through the generic reversal, which `already_reversed` allows because cancelled reversals are ignored, `JournalService.cs:457`) clears the condition, because J1 then becomes 5.
+
+### Affected components
+- `Inventory/StockPosting.Reversal.cs`
+- `Inventory/StockAdjustment.cs`
+- `Inventory/StockPosting.cs` (`DeriveState` and its callers)
+- `Inventory/InventoryValuationProbe.cs`
+- possibly the stock-adjustment state derivation
+- frontend state labels, if a new state is added
+
+### Regression tests (PostgreSQL, 5433)
+F-351:
+- `StockReversal_AfterOutsideJournalReversal_OtherPeriod_Refused`: January receipt, GL reversal on 5 Feb, stock reversal on 3 Mar. Refused.
+- `..._SamePeriod_Allowed`: GL on 5 Feb, stock on 20 Feb. Allowed, and `HasBlockersAsync(February)` is false.
+- The mirror case: GL in March, stock in February. Refused.
+- The same three cases for a stocktake adjustment.
+
+F-352:
+- `StockReversalJournal_Cancelled_StateFailed_ProbeBlocks`
+- `..._ManualReReversal_ClearsFailed`
+- The same for an adjustment.
+
+The existing `StockReversalTests`, `StockAdjustmentTests` and `InventoryPeriodInvariantTests` stay green. The expected test count goes up; it never goes down.
+
+**Migration:** none.
+
+**Existing data:**
+- The new probe condition can block a period close where data from before the fix holds a cancelled stock-reversal journal. That is the intended fail-closed signal. Document the repair (reverse J1) in the PR.
+- Data from before the fix that was mis-dated by F-351 cannot be repaired by the application, because stock reversal rows are append-only. Use a diagnostic query plus an accountant's correction (**OWNER DECISION** per company).
+
+**Dependencies:** none. If OD-FIN-B chooses (a), the cancel refusal comes later in PKG-FIN-06, and the diagnostics stay useful for direct-SQL writers.
+
+**Effort:** S to M.
+
+**Parallel with:** PKG-FIN-01, 02, 03, 05, 08, 10. Merge it before or after PKG-FIN-04; both touch inventory, but in different files.
+
+---
+
+## PKG-FIN-08: pricing and tax round the line net twice (F-310)
+
+**Classification:**
+- 08a: an immediate fail-early defect correction (Medium).
+- 08b: needs **OWNER DECISION (OD-FIN-E)**, because the two approved designs conflict.
+
+### Root cause and evidence (re-verified)
+- `CommercialDocumentService.cs:475-476` and `:485-487`:
+  - The stored line net is the pricing `LineNet`.
+  - The tax engine receives `TaxLineInput(n+1, Quantity, NetUnitPrice, 0, ...)`.
+- `TaxEngine.Calculate`, `:128-129`, recomputes `qty x price` and rounds it with the TAX policy's mode and decimals (`RoundUnits`, `:42-50`).
+- `PricingEngine.ExactLine` always rounds half away from zero with the PRICING decimals.
+- The document totals come from the tax engine (`:494-495`).
+
+**Requirements conflict (reported per CLAUDE.md "Source of Truth"):**
+- `docs/PHASE-3.10.md:19` says the tax rounding policy rounds "every amount ... once".
+- The pricing design seals its own rounded `LineNet`.
+- Both are approved, and nothing says which one governs the line net.
+
+### Implementation
+- **08a: fail early, no change to accounting rules.**
+  - At quote time (`CommercialDocumentService` quote and submit), compare each tax-engine line net with the sealed pricing `LineNet`. On any mismatch, refuse with `rounding_policy_mismatch` and the line number. The document then never reaches approval to stall in Pending (`CommercialRevenueAccountingEffect.cs:139`, `accounting_snapshot_not_representable`).
+  - At policy save (`TaxConfigService.cs:493-495` and `PricingConfigService.cs:101-102`), refuse a tax `MoneyDecimals` that differs from the pricing `MoneyDecimals` (`rounding_decimals_mismatch`), in both directions.
+  - Routine (D-048). Record it in DECISIONS.md.
+  - Limitation: with HalfEven, midpoint lines are still refused by the quote check until 08b.
+- **08b, after OD-FIN-E:**
+  - Pass the sealed line net to the tax engine. Add an optional `LineAmount` to `TaxLineInput`; the engine uses it as is when it is present.
+  - Keep `Quantity` and `UnitPrice` in the snapshot for display, so the snapshot schema stays additive.
+  - Existing sealed snapshots are never recomputed. The content hash of new snapshots changes only when the field is present; an old snapshot has no `LineAmount` and keeps its hash. Verify this with the snapshot derivation tests (`TaxSchemaDerivationTests`).
+
+**OWNER DECISION REQUIRED (OD-FIN-E): which rounding governs the commercial line net?**
+- (a) The pricing `LineNet` governs. The tax policy's mode and decimals apply only to tax amounts and their allocation. **Recommended:** the price and the line are a pricing result, and tax is computed on the sealed net.
+- (b) The tax policy governs the net. This changes the pricing rounding rule.
+- (c) Require the two policies to be identical, and keep 08a permanently.
+
+### Affected components
+- `src/backend/Hasm.Infrastructure/Commercial/CommercialDocumentService.cs`
+- `Taxes/TaxConfigService.cs`
+- `Pricing/PricingConfigService.cs`
+- 08b only: `Taxes/TaxEngine.cs` and `Taxes/TaxModel.cs`
+- `messages.errors.ts` (AR and EN)
+
+### Regression tests
+- Integration:
+  - `Quote_HalfEvenTax_MidpointLine_RefusedWithRoundingPolicyMismatch`: qty 3 x 0.835.
+  - `PolicySave_TaxDecimalsDifferFromPricing_Refused`, in both directions.
+  - `Quote_CompatiblePolicies_TotalNetEqualsSumOfLineNets_RevenueNotPending`.
+- 08b:
+  - A unit property test: whenever `LineAmount` is given, the tax-engine net equals the pricing `LineNet`.
+  - `ExistingSnapshotHashUnchanged`.
+- The existing `TaxEngineTests`, `PricingEngineTests` and `TaxRecognitionMatrixTests` stay green.
+
+### Migration and compatibility
+- No migration.
+- Existing sealed documents that are stuck Pending because of this mismatch remain Pending. No approved recovery path exists yet (S4d-8, D-351). Add a read-only diagnostic and leave the recovery to that roadmap item.
+
+**Dependencies:** 08a none. 08b after OD-FIN-E.
+
+**Effort:** 08a S; 08b M.
+
+**Parallel with:** all packages except PKG-FIN-09, which edits the same tax and commercial path.
+
+---
+
+## PKG-FIN-09: a line with no matching tax rule is silently untaxed (F-311)
+
+**Classification:** needs **OWNER DECISION (OD-FIN-D)**.
+- F-311 is classified as an improvement opportunity, Medium.
+- The behaviour is intentional and pinned by `TaxResolverTests.cs:49-54`.
+- It is a business rule in SRS 6.1/6.2.
+
+### Evidence (re-verified)
+`TaxResolver.cs:47-52,82` returns an empty component list when there is no candidate rule, and `TaxRecognitionMatrix.cs:83-84` accepts an all-empty snapshot as "untaxed".
+
+### OWNER DECISION REQUIRED (OD-FIN-D)
+- (a) Refuse submit with `no_tax_rule` for a line of a taxable document type when no rule applies. Untaxed supplies must then be configured explicitly with a NotApplicable, Exempt or ZeroRated override rule. **Recommended:** it matches the Phase 3.10 contract "every ambiguity is a refusal, never a guess".
+- (b) Keep the behaviour, but seal an explicit `NotApplicable` marker and show a warning on the document and in the tax configuration.
+- (c) Keep today's behaviour.
+
+**Before the decision**, D-048 routine and optional (nonessential), with no change to tax behaviour: a read-only "tax rule coverage" diagnostic in the tax configuration screen. It lists the document types, operations and item or party classes that have no applicable rule on a chosen date. It is shared UI, AR and EN, and needs the QA gates.
+
+### Implementation after (a)
+- In `TaxResolver`, return a refusal for `candidates.Length == 0` when the document type is taxable.
+- Migrate any companies that rely on silence: a pre-release diagnostic lists the document types and classes without rules. Before the change is enabled, each company must add explicit NotApplicable rules.
+- Update the pinned `TaxResolverTests.cs:49-54` expectations to the owner-approved behaviour. This is a deliberate behaviour change recorded with the decision, not a weakening of tests. Keep the cases and assert the new refusal.
+
+### Affected components
+- `Taxes/TaxResolver.cs`
+- `Taxes/TaxConfigService.cs`
+- `CommercialAccounting/TaxRecognitionMatrix.cs`, for (b)
+- the tax configuration page and `messages.*`
+
+### Tests
+- `Submit_RuleExpired_RefusedNoTaxRule`
+- `Submit_ItemWithoutClass_RuleNarrowed_Refused`
+- `Submit_ExplicitNotApplicableRule_Accepted`
+- the coverage report test
+
+**Migration:** none (a configuration and data-readiness step for each company).
+
+**Dependencies:** OD-FIN-D. Run it after PKG-FIN-08a, which uses the same code path.
+
+**Effort:** M.
+
+**Parallel with:** packages outside G4.
+
+---
+
+## PKG-FIN-10: the statements' "agrees with the trial balance" checks are tautological (F-313)
+
+**Classification:** a nonessential improvement (Low). No owner decision.
+
+### Evidence (re-verified by reading `Statements.cs:209-210,233-234,272-278`)
+- The source figures and the statement figures come from the same `current` dictionary (`FinancialStatements.cs:33`).
+- `accounting_equation` is evaluated only for the current column.
+
+### Implementation
+- Compute the trial balance through `TrialBalanceCoreAsync` on the same date range and branch scope, in the same transaction or snapshot, and compare it per account with the statement rows. This makes the checks real.
+- Add `accounting_equation_comparative`.
+- If the cost is judged too high, rename the checks to what they verify ("every account with a balance is presented exactly once"). That is a UI text change, AR and EN.
+- Partial independence: both paths still share `LinesCte`. Document that limit in the PR.
+
+### Affected components
+- `Reporting/Statements.cs`
+- `Reporting/FinancialStatements.cs`
+- `messages.statements.ts` (new check labels)
+
+### Tests
+`StatementUnitTests`:
+- inject a divergent source and expect the check to fail;
+- a comparative column that does not balance fails `accounting_equation_comparative`.
+
+`FinancialStatementTests` stay green.
+
+**Migration:** none.
+
+**Dependencies:** none. Running it after PKG-FIN-03 gives a meaningful cross-check of the CTE fix.
+
+**Effort:** S.
+
+**Parallel with:** all packages except PKG-FIN-03 and F-182 (same reporting files).
+
+---
+
+## Owner decisions raised (none approved here)
+
+| ID | Question | Recommendation | Blocks |
+|---|---|---|---|
+| OD-FIN-A | May a reversal be dated before its original (rule R3)? | Refuse it (`reversal_before_original`). | The R3 part of PKG-FIN-01 only. |
+| OD-FIN-B | May users edit or cancel journals generated by the stock module? | (a) Refuse for the stock keys and the stock reversal drafts. Commercial COGS keeps D-421. | PKG-FIN-06 |
+| OD-FIN-C | Group, reparent or mapping change with stock on hand: refuse, or reclassify automatically? | (a) Refuse now. Consider (c), a refusal plus an explicit reclassify action, later. | Only the optional reclassification. The refusal can ship under D-048, recorded. |
+| OD-FIN-D | A line with no applicable tax rule: refuse or keep untaxed? | (a) Refuse (`no_tax_rule`), with explicit NotApplicable rules. | PKG-FIN-09 |
+| OD-FIN-E | Which rounding governs the commercial line net, given the conflict between PHASE-3.10 and the pricing design? | (a) The pricing `LineNet` governs; the tax mode governs tax amounts only. | PKG-FIN-08b |
+| (per company) | Repairing posted data found by the diagnostics of PKG-FIN-01, 02, 04, 06, 07 and 08 | An accountant's manual correction. The application never rewrites posted data. | none |
+
+## Suggested order and parallelism
+
+1. **Immediate, no owner decision:**
+   - PKG-FIN-01, with R1 and R2. It carries a migration, so serialize it after S1b 0054.
+   - In parallel: PKG-FIN-02, PKG-FIN-05a, PKG-FIN-07 and PKG-FIN-08a.
+   - Run at most two implementation agents plus the lead (the CLAUDE.md agent limit).
+2. **Next:**
+   - PKG-FIN-03, after PKG-FIN-01. Do not run it alongside the F-182 work.
+   - PKG-FIN-04, after S1b merges, because of the shared `CompanyInventoryService.cs`.
+3. **After the owner answers:** the R3 part of PKG-FIN-01 (fold it into the same migration if the answer comes first), then PKG-FIN-06, PKG-FIN-08b and PKG-FIN-09.
+4. **Nonessential:** PKG-FIN-10, PKG-FIN-05b (migration), the per-account inventory reconciliation report (PKG-FIN-04 step 6), and the tax coverage diagnostic (PKG-FIN-09).
+
+Every package:
+- needs an independent full-diff review;
+- must run the PostgreSQL integration suite on 5433;
+- must raise the expected test counts, never lower them;
+- if it touches UI text, must also run the frontend typecheck, the build, the Tauri check, `check-qa.js` and the AR/EN screenshot QA.
+
+## Findings re-checked: corrections and duplicates
+- **F-120:** its "no owner approval" claim is wrong. Per V-F-120 and the S4d3-5 plan item 10, refusing edits is a recorded "workflow change, NOT adopted", so the owner must decide (OD-FIN-B). F-120 is also partly a known, retained behaviour for commercial COGS (D-421, INTEGRATION-STATUS:497(a)).
+- **F-121:** under-scoped. V-F-121 adds trigger B, the group reparent. PKG-FIN-04 covers all three triggers.
+- **F-352:** its "no owner" recommendation (a), refusing the cancel, is the same kind of change as F-120(a), so it is grouped under OD-FIN-B. Option (b) proceeds in PKG-FIN-07.
+- **F-332:** the check has scope `"carry"`, so today it blocks only the carryforward, not the closing entry itself. The finding's wording "the closing and carryforward proceed" is accurate in effect. ROADMAP:609 already accepts the blocking, so no owner decision is needed.
+- **F-310:** it exposes a conflict between two approved design documents (PHASE-3.10:19 and the pricing design). Per CLAUDE.md, it is reported as OD-FIN-E, not resolved here.
+- No finding in this scope was found to be already fixed. No duplicates were found within this scope.
+- F-312 and F-182 touch the same SQL, but they are different defects; coordinate the merge order.
