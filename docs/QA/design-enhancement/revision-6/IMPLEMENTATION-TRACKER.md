@@ -39,4 +39,4 @@ Frontend checks last run on the pilot branch (head `0ede730f`, with main and the
 
 ## 4. Release position
 
-German is excluded from the Windows preview and from any release. D-424 and D-426 live on the pilot branch and reach main with it.
+German is excluded from the Windows preview and from any release. D-424 and D-426 are on the pilot branch only (pending, not on main) and reach main with it.

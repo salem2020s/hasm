@@ -1,12 +1,12 @@
 # Revision 6: gates before German (`de`) may be flagged `bundled: true`
 
 Status: plan, not approved scope. `de` is registered and unbundled (`packages/ui/src/languageRegistry.ts`); nothing here is verified German content.
-No German or Austrian accounting or tax rule is part of this plan. Related decisions: D-424 (content language), D-426 (pilot, hyphenation, `formatLocaleOf`).
+No German or Austrian accounting or tax rule is part of this plan. Related decisions, on the pilot branch and pending (NOT yet on main): D-424 (content language), D-426 (pilot, hyphenation, `formatLocaleOf`).
 
-## Gate 0: what already exists (frontend only)
+## Gate 0: what exists on the branches (frontend only; PR 505 is the only part reviewed, the rest is unmerged pilot work)
 - Registry with effective-language resolution and bundled English fallback; stored requested language kept (PR 505).
-- `contentLanguageOf` for data names and export `lang`; guard test forbids new `locale === "en"` checks (D-424).
-- `formatLocaleOf` for Intl tags; guard forbids hard-coded ar/en Intl locales (D-426).
+- `contentLanguageOf` for data names and export `lang`; guard test forbids new `locale === "en"` checks (D-424, pending).
+- `formatLocaleOf` for Intl tags; guard forbids hard-coded ar/en Intl locales (D-426, pending).
 - Unbundled pilot catalog `messages.de.pilot.ts` (workbook entries plus a tracked needs-linguistic-review list).
 - Registry-driven QA `languageQa.test.ts`: keys within English, no empty text, placeholder parity, no untranslated duplicates, plural families, direction.
 - Inert `:root:lang(de)` hyphenation rule in `tokens.css`.
