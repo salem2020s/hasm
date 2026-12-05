@@ -88,4 +88,10 @@ Next session: validate each finding, de-duplicate against the roadmap, then add 
 | F-392 | Low | Improvement | Admin | Offline grants/revokes audited with null actor/no operator |
 | F-393 | Low | Improvement | Admin | `identity-audit-report --out` writes identities with default permissions, silent overwrite |
 
-Pending at this checkpoint: inventory valuation agent (F-350..F-369). Round-3 severity tally so far: 2 High, 15 Medium, 4 Low.
+
+| F-350 | Medium | Confirmed defect | Inventory valuation | Valuation policy change (company default, group method/parent, item group) saved with no check for existing cost positions; afterwards every movement on old positions fails `valuation_method_changed` (even empty ones), incl. reversal of earlier issues; message only says "reload" |
+| F-351 | Low | Confirmed defect | Inventory | Stock reversal after the automatic journal was already reversed via generic journal reversal accepts any later date (no same-period rule): close check shows an uncorrectable difference (also stocktake adjustment reversals) |
+| F-352 | Low | Confirmed defect | Inventory | Draft reversal journal created by a stock reversal can be cancelled via generic journal cancel; stock doc stays "Reversed", GL 35.00 vs cost ledger 120.00 in the example; "failed accounting" check does not fire |
+
+Round 3 final tally: 24 new findings (F-310..F-313, F-330..F-333, F-350..F-352, F-370, F-371, F-390..F-393, F-410..F-416) = 2 High, 15 Medium, 7 Low; plus 3 validation files (V-F-120, V-F-121, V-F-221). Round 3 agents all completed. Not examined: Hasm.Admin deep command-by-command behaviour beyond F-391..393, tax-inclusive pricing (OD-8, owner-open), revaluation/FX differences (roadmap Phase 3.18), purchase accounting beyond purchase orders.
+Cross-cutting themes for the next session: (1) segregation of duties is inconsistent across document types (F-370, F-371, F-390 vs journals/commercial); (2) generic journal endpoints can alter or cancel automatic stock journals (F-120, F-352, F-351); (3) configuration changes with live balances have no guard (F-121, F-333, F-350); (4) year-end/reversal date rules are unconstrained (F-330, F-331, F-332, F-312); (5) Windows preview onboarding friction (F-410..F-416).
