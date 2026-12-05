@@ -7,6 +7,7 @@ using U = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Unit;
 using G = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemGroup;
 using I = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item;
 using IU = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemUnit;
+using CP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostPosition;
 using BC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemBarcode;
 using S = Hasm.Infrastructure.CompanyDatabase.CompanySchema.InventorySettings;
 
@@ -525,6 +526,25 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
     public sealed record ItemPage(IReadOnlyList<ItemView> Items, long Total);
 
     /// <summary>Filtered, ordered (by code) and paged item list. <see cref="ItemFilter.Search"/> matches the code, either name or an exact barcode (case-insensitive); a group filter includes its sub-groups.</summary>
+    /// <summary>Phase 3.8C S1a, owner decision D-256 (CQ-15): the READ-ONLY pre-check of items that are already tracked AND hold stock (a non-zero cost position in some warehouse). Such items are frozen today; the company decides per item (flags off, or the tracking ledger slice stays disabled for it). Writes nothing.</summary>
+    public async Task<TrackedStockedItemPage> ListTrackedItemsWithStockAsync(Guid companyId, int offset, int limit, CancellationToken ct = default)
+    {
+        await using var conn = await resolver.OpenAsync(companyId, ct);
+        var from = $"FROM {I.Table} i JOIN (SELECT {CP.ItemId} AS item_id, count(*) FILTER (WHERE {CP.Quantity} <> 0) AS warehouses, sum({CP.Quantity}) AS quantity FROM {CP.Table} GROUP BY {CP.ItemId} HAVING bool_or({CP.Quantity} <> 0)) p ON p.item_id = i.{I.Id} WHERE (i.{I.IsLot} OR i.{I.IsSerial} OR i.{I.HasExpiry})";
+        long total;
+        await using (var c = new NpgsqlCommand($"SELECT count(*) {from}", conn)) total = Convert.ToInt64(await c.ExecuteScalarAsync(ct));
+        var items = new List<TrackedStockedItem>();
+        await using var cmd = new NpgsqlCommand($"SELECT i.{I.Id}, i.{I.Code}, i.{I.NameAr}, i.{I.NameEn}, i.{I.IsLot}, i.{I.IsSerial}, i.{I.HasExpiry}, i.{I.IsActive}, p.warehouses, p.quantity {from} ORDER BY i.{I.Code} LIMIT @lim OFFSET @off", conn);
+        cmd.Parameters.AddWithValue("lim", Math.Clamp(limit, 1, 500));
+        cmd.Parameters.AddWithValue("off", Math.Max(0, offset));
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct)) items.Add(new TrackedStockedItem(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetBoolean(4), r.GetBoolean(5), r.GetBoolean(6), r.GetBoolean(7), (int)r.GetInt64(8), r.GetDecimal(9)));
+        return new TrackedStockedItemPage(items, total);
+    }
+
+    public sealed record TrackedStockedItem(Guid Id, string Code, string? NameAr, string? NameEn, bool IsLot, bool IsSerial, bool HasExpiry, bool IsActive, int WarehouseCount, decimal BaseQuantity);
+    public sealed record TrackedStockedItemPage(IReadOnlyList<TrackedStockedItem> Items, long Total);
+
     public async Task<ItemPage> ListItemsAsync(Guid companyId, ItemFilter filter, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
@@ -621,6 +641,7 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
     {
         var (units, groups, def) = await Refs(work, ct);
         ValidateItemRefs(d, units, groups, def, null);
+        if (TrackingFlagRules.CheckSerialUnit(d.IsSerial, units[d.BaseUnitId].Decimals) is { } serialRefusal) throw Invalid(serialRefusal.Field!, serialRefusal.Code);   // S1a: a serial item needs a base unit without decimals (new items cannot hold stock or open documents, so no other flag rule applies)
         var code = d.Code ?? await NextGeneratedCode(work, ct);
         var id = Guid.NewGuid();
         try
@@ -682,6 +703,10 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
             if (!InventoryValidation.TryNormalizeItem(input, cur, out var d, out var errors)) throw new Abort(ConfigStatus.Invalid, "validation_failed", errors);
             var (units, groups, def) = await Refs(work, ct);
             ValidateItemRefs(d, units, groups, def, cur);
+            // S1a (design 5.1, T10): the shared tracking flag rule; the item row is locked above, so a flag change and a posting of the item cannot interleave
+            if (TrackingFlagRules.CheckSerialUnit(d.IsSerial, units[d.BaseUnitId].Decimals) is { } serialRefusal) throw Invalid(serialRefusal.Field!, serialRefusal.Code);
+            if (TrackingFlagRules.SwitchesAnyFlagOn(d.IsLot, d.IsSerial, d.HasExpiry, cur.IsLot, cur.IsSerial, cur.HasExpiry)
+                && await TrackingFlagRules.CheckSwitchOnAsync(work.Connection, work.Transaction, id, ct) is { } switchRefusal) throw new Abort(switchRefusal.Status, switchRefusal.Code);
             var sameAlt = cur.AlternateUnits.Count == d.Alternates.Count && cur.AlternateUnits.All(a => d.Alternates.Any(b => b.UnitId == a.UnitId && b.Factor == a.Factor));
             if (d.NameAr == cur.NameAr && d.NameEn == cur.NameEn && d.GroupId == cur.GroupId && d.PurchaseUnitId == cur.PurchaseUnitId && d.SalesUnitId == cur.SalesUnitId && d.IsLot == cur.IsLot
                 && d.IsSerial == cur.IsSerial && d.HasExpiry == cur.HasExpiry && d.Notes == cur.Notes && sameAlt) throw new Unchanged(cur);   // nothing to change, nothing audited
