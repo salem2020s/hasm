@@ -1,18 +1,20 @@
+import { findLanguage, isRegisteredLanguage, resolveEffectiveLanguage, type Direction } from "./languageRegistry";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export type Locale = "ar" | "en";
-export type Direction = "rtl" | "ltr";
-
-export const directionOf = (locale: Locale): Direction => (locale === "ar" ? "rtl" : "ltr");
+export const directionOf = (locale: Locale): Direction => findLanguage(locale)?.direction ?? "ltr";
 
 export type Messages = Record<string, string>;
 export type Catalog = Record<Locale, Messages>;
 
 interface I18nValue {
+  /** Effective language actually rendered. */
   locale: Locale;
+  /** Language asked for (stored/rule); differs from `locale` when it falls back to bundled English. */
+  requestedLocale: string;
   direction: Direction;
   /** `remember: false` applies a language chosen by a RULE (the user's saved or the company's default language, W1-S6) without writing the device key `hasm.locale`, which only records the user's own choices. */
-  setLocale: (locale: Locale, options?: { remember?: boolean }) => void;
+  setLocale: (locale: string, options?: { remember?: boolean }) => void;
   t: (key: string, params?: Record<string, string | number>) => string;
   /** Plural-aware message: picks `<key>.<category>` (zero, one, two, few, many, other by the CLDR rules of the current language), falling back to `<key>.other`; `{count}` is always available. */
   tp: (key: string, count: number, params?: Record<string, string | number>) => string;
@@ -21,10 +23,10 @@ interface I18nValue {
 const I18nContext = createContext<I18nValue | null>(null);
 const STORAGE_KEY = "hasm.locale";
 
-function loadInitialLocale(fallback: Locale): Locale {
+function loadInitialLocale(fallback: Locale): string {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === "ar" || saved === "en") return saved;
+    if (isRegisteredLanguage(saved)) return saved;
   } catch {
     /* storage unavailable */
   }
@@ -36,7 +38,9 @@ export function I18nProvider({ catalog, defaultLocale = "ar", children }: {
   defaultLocale?: Locale;
   children: ReactNode;
 }) {
-  const [locale, setLocaleState] = useState<Locale>(() => loadInitialLocale(defaultLocale));
+  const [requestedLocale, setLocaleState] = useState<string>(() => loadInitialLocale(defaultLocale));
+  const available = useMemo(() => Object.keys(catalog), [catalog]);
+  const locale = resolveEffectiveLanguage(requestedLocale, available).effective as Locale;
   const direction = directionOf(locale);
 
   // Keep document language and direction in sync so CSS logical properties and native controls follow.
@@ -45,7 +49,8 @@ export function I18nProvider({ catalog, defaultLocale = "ar", children }: {
     document.documentElement.dir = direction;
   }, [locale, direction]);
 
-  const setLocale = useCallback((next: Locale, options?: { remember?: boolean }) => {
+  const setLocale = useCallback((next: string, options?: { remember?: boolean }) => {
+    if (!isRegisteredLanguage(next)) return;
     setLocaleState(next);
     if (options?.remember === false) return;
     try {
@@ -64,9 +69,9 @@ export function I18nProvider({ catalog, defaultLocale = "ar", children }: {
         const found = catalog[locale][specific] !== undefined || catalog.en[specific] !== undefined;
         return t(found ? specific : `${key}.other`, { count, ...params });
       };
-      return { locale, direction, setLocale, t, tp };
+      return { locale, requestedLocale, direction, setLocale, t, tp };
     },
-    [locale, direction, setLocale, catalog],
+    [locale, requestedLocale, direction, setLocale, catalog],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
