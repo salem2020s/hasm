@@ -51,7 +51,7 @@ No Confirmed defect and no Suspected issue was recorded in this run. The audit w
 3. Performance: list endpoints without pagination (`messages.pagination.ts` exists; check each `MapGet("")` handler for a page/limit parameter).
 
 ## Round 2 outcome (eight parallel read-only audit agents, all completed)
-21 findings: 1 High, 9 Medium, 11 Low (7 confirmed defects incl. 1 docs drift, 5 suspected issues, 9 improvements; the counts in the table above are authoritative). NONE validated by the next development session yet; no tests, builds or benchmarks were run by the auditors.
+21 findings: 1 High, 11 Medium, 9 Low (8 confirmed defects incl. 1 docs drift, 5 suspected issues, 8 improvements). NONE validated by the next development session yet; no tests, builds or benchmarks were run by the auditors.
 Examined and clean (per agent reports): company DB routing from server-side session only; session/token/CSRF/CORS/throttling; attachments, imports (zip-slip, size), backup restore; audit-log chain; period checks, rounding, numbering concurrency and tracking-flag locks on stock; Tauri config/CSP; backend defaults; field markup and Revision 6 German pack gating (`de` unbundled); AR/EN key parity; palette/menu/route parity; indexes on key ledger columns; report export caps.
 Not examined: `Hasm.Admin` tool, `Reporting/Statements.cs` SQL, party/item list N+1 beyond grep, tax-rule correctness, flow-mode policies, deeper per-method permission-code review.
 Next session: validate each finding, de-duplicate against the roadmap, then add confirmed items to `docs/ROADMAP.md` (F-221 High first). F-201 touches protected workflow files: owner instruction required.
