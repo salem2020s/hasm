@@ -1,4 +1,5 @@
 import type { Account, Branch, CostCenter } from "@hasm/api-client";
+import { offeredOptions, pickOption } from "./comboTestKit";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,16 +42,16 @@ describe("cost center policies screen", () => {
     await go("#/company/cost-center-policies");
     expect(await screen.findByRole("heading", { name: A("ccp.title"), level: 1 })).toBeInTheDocument();
     expect(await screen.findByTestId("ccp-account-4101")).toBeInTheDocument();
-    const options = Array.from((screen.getByLabelText(A("ccp.require_for")) as HTMLSelectElement).options).map((o) => o.textContent);
-    expect(options.some((o) => o?.includes("5101"))).toBe(true);
-    expect(options.some((o) => o?.includes("4101"))).toBe(false);       // already required
-    expect(options.some((o) => o?.startsWith("5 "))).toBe(false);       // a group account is never offered
+    const options = await offeredOptions(screen.getByLabelText(A("ccp.require_for")));
+    expect(options.some((o) => o.includes("5101"))).toBe(true);
+    expect(options.some((o) => o.includes("4101"))).toBe(false);        // already required
+    expect(options.some((o) => o.startsWith("5") && !o.startsWith("5101"))).toBe(false);   // a group account is never offered
   });
 
   it("requires a cost center for an account with the rule revision it read (0 for a never-configured account)", async () => {
     const client = render();
     await go("#/company/cost-center-policies");
-    await userEvent.selectOptions(await screen.findByLabelText(A("ccp.require_for")), "a2");
+    await pickOption(await screen.findByLabelText(A("ccp.require_for")), /^5101/);
     await userEvent.click(screen.getByRole("button", { name: A("ccp.require") }));
     await waitFor(() => expect(client.setAccountCostCenterRule).toHaveBeenCalledWith("a2", true, 0));
     expect(await screen.findByText(A("ccp.saved"))).toBeInTheDocument();
@@ -70,7 +71,7 @@ describe("cost center policies screen", () => {
   it("restricts a leaf cost center to chosen branches and refuses saving without a branch", async () => {
     const client = render();
     await go("#/company/cost-center-policies");
-    await userEvent.selectOptions(await screen.findByLabelText(A("ccp.cost_center")), "c1");
+    await pickOption(await screen.findByLabelText(A("ccp.cost_center")), /^OPS/);
     await userEvent.click(await screen.findByLabelText(A("ccp.restrict")));
     const save = screen.getByRole("button", { name: A("common.save") });
     expect(save).toBeDisabled();                                                  // restricted without any branch

@@ -59,5 +59,5 @@ Upload is authorized before the body is buffered; the file is written before the
 ## Open owner decisions (blocker register)
 
 * **Retention of removed attachments:** the bytes of a removed attachment are kept. A purge policy (and the backup-retention interplay) needs an owner decision; nothing is deleted until then.
-* **Per-company quota and malware scanning:** not built; both are owner/deployment decisions.
+* **Per-company quota and malware scanning:** owner-approved (D-223); the migration-free backend subset is built (D-412, `docs/PHASE-3.12-QUOTA-SCAN.md`); stored per-company limits, per-attachment scan state, a quarantine release workflow and the administrator screen need an owner-approved migration or a UI slice.
 * **Per-record authorization:** attachment access is company-wide by permission in this phase; per-branch or per-document scoping follows the commercial document framework (3.13).

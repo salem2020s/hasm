@@ -1,11 +1,12 @@
 import { ApiError, ImportRowStatus } from "@hasm/api-client";
-import type { ImportAdapterInfo, ImportAdaptersResponse, ImportBatch, ImportDecision, ImportEvent, ImportFieldDef, ImportFieldsResponse, ImportMapping, ImportRowsPage, ImportSettings, ImportStatus, ImportTemplate } from "@hasm/api-client";
+import type { ImportRowItem, ImportAdapterInfo, ImportAdaptersResponse, ImportBatch, ImportDecision, ImportEvent, ImportFieldDef, ImportFieldsResponse, ImportMapping, ImportRowsPage, ImportSettings, ImportStatus, ImportTemplate } from "@hasm/api-client";
 import { useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
 import { localName } from "../ledgerCommon";
 import { requestedAdapter } from "../importLinks";
+import { duplicateColumns, sampleCells, SAMPLE_ROWS, unmappedRequired } from "../importMapping";
 import { useRouteSearch } from "../router";
 
 /**
@@ -15,6 +16,7 @@ import { useRouteSearch } from "../router";
  */
 
 const STATUSES: ImportStatus[] = ["uploaded", "staged", "mapped", "validated", "submitted", "approved", "applying", "applied", "failed", "rejected", "cancelled", "expired"];
+const LIST_LIMIT = 100;
 const TERMINAL: ImportStatus[] = ["applied", "rejected", "cancelled", "expired"];
 const PAGE = 50;
 const STEPS = ["upload", "read", "map", "validate", "approve", "apply"] as const;
@@ -77,15 +79,20 @@ export function ImportsPage() {
   const [adapters, setAdapters] = useState<ImportAdaptersResponse | null>(null);
   const [list, setList] = useState<ImportBatch[] | null>(null);
   const [filter, setFilter] = useState<ImportStatus | "">("");
+  const [adapterFilter, setAdapterFilter] = useState("");
+  const [more, setMore] = useState(false);   // the server holds more than the LIST_LIMIT rows shown (one extra row is requested to know)
+  const loadSeq = useRef(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;   // a slower answer for an earlier filter must never replace the list of the current one
     try {
-      const [a, l] = await Promise.all([auth.api.importAdapters(), auth.api.listImports({ status: filter || undefined, limit: 100 })]);
-      setAdapters(a); setList(l.imports); setLoadError(null);
-    } catch (e) { if (!auth.handleError(e)) setLoadError(importError(tRef.current, e)); }
-  }, [auth.api, auth.handleError, filter]); // eslint-disable-line react-hooks/exhaustive-deps
+      const [a, l] = await Promise.all([auth.api.importAdapters(), auth.api.listImports({ status: filter || undefined, adapter: adapterFilter || undefined, limit: LIST_LIMIT + 1 })]);
+      if (seq !== loadSeq.current) return;
+      setAdapters(a); setMore(l.imports.length > LIST_LIMIT); setList(l.imports.slice(0, LIST_LIMIT)); setLoadError(null);
+    } catch (e) { if (seq === loadSeq.current && !auth.handleError(e)) setLoadError(importError(tRef.current, e)); }
+  }, [auth.api, auth.handleError, filter, adapterFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
   const retry = useLoadRetry(load, !!adapters && !!list && !loadError);
@@ -101,15 +108,26 @@ export function ImportsPage() {
         <>
           <UploadCard adapters={adapters} onUploaded={async (b) => { await load(); setOpenId(b.id); }} />
           <Card title={t("imp.history_title")}>
-            <Field id="imp-filter" label={t("imp.filter_status")}>
-              {(a) => (
-                <select {...a} value={filter} onChange={(e) => setFilter(e.target.value as ImportStatus | "")}>
-                  <option value="">{t("imp.all_statuses")}</option>
-                  {STATUSES.map((s) => <option key={s} value={s}>{t(`imp.status.${s}`)}</option>)}
-                </select>
-              )}
-            </Field>
-            {list.length === 0 ? <p data-testid="imp-none">{t("imp.none")}</p> : (
+            <div className="toolbar" data-testid="imp-filters">
+              <Field id="imp-filter" label={t("imp.filter_status")}>
+                {(a) => (
+                  <select {...a} value={filter} onChange={(e) => setFilter(e.target.value as ImportStatus | "")}>
+                    <option value="">{t("imp.all_statuses")}</option>
+                    {STATUSES.map((s) => <option key={s} value={s}>{t(`imp.status.${s}`)}</option>)}
+                  </select>
+                )}
+              </Field>
+              <Field id="imp-filter-adapter" label={t("imp.col.adapter")}>
+                {(a) => (
+                  <select {...a} value={adapterFilter} onChange={(e) => setAdapterFilter(e.target.value)}>
+                    <option value="">{t("imp.all_adapters")}</option>
+                    {adapters.adapters.map((x) => <option key={x.code} value={x.code}>{localName(x, locale)}</option>)}
+                  </select>
+                )}
+              </Field>
+              {(filter || adapterFilter) && <button type="button" data-testid="imp-filter-clear" onClick={() => { setFilter(""); setAdapterFilter(""); document.getElementById("imp-filter")?.focus(); }}>{t("imp.filter_clear")}</button>}
+            </div>
+            {list.length === 0 ? <p role="status" data-testid="imp-none">{filter || adapterFilter ? t("imp.none_filtered") : t("imp.none")}</p> : (
               <div className="table-wrap"><table className="data-table" data-testid="imp-list">
                 <thead><tr><th>{t("imp.col.file")}</th><th>{t("imp.col.adapter")}</th><th>{t("imp.col.status")}</th><th>{t("imp.col.rows")}</th><th>{t("imp.col.created")}</th><th>{t("imp.col.expires")}</th><th /></tr></thead>
                 <tbody>
@@ -130,6 +148,7 @@ export function ImportsPage() {
                 </tbody>
               </table></div>
             )}
+            {more && <p className="hint" role="status" data-testid="imp-limit-note">{t("imp.list_limit", { n: String(LIST_LIMIT) })}</p>}
           </Card>
           <SettingsCard />
         </>
@@ -385,23 +404,52 @@ function MappingCard({ batch, act }: { batch: ImportBatch; act: Act }) {
     return () => { alive = false; };
   }, [batch.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // R5-B7: opt-in sample values (off by default; read through the existing rows endpoint, never saved)
+  const [showSample, setShowSample] = useState(false);
+  const [sample, setSample] = useState<ImportRowItem[] | null>(null);
+  const [sampleFailed, setSampleFailed] = useState(false);
+  useEffect(() => {
+    if (!showSample) return;
+    let alive = true;
+    setSample(null); setSampleFailed(false);
+    void (async () => {
+      try { const p = await auth.api.importRows(batch.id, { offset: 0, limit: SAMPLE_ROWS }); if (alive) setSample(p.rows); }
+      catch (e) { if (!auth.handleError(e) && alive) setSampleFailed(true); }
+    })();
+    return () => { alive = false; };
+  }, [showSample, batch.id, batch.revision]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!defs) return <Loading />;
+  const dups = duplicateColumns(state.cols, defs.fields);
+  const missing = unmappedRequired(state.cols, state.defaults, defs.fields);
+  const nameOf = (k: string) => { const d = defs.fields.find((f) => f.key === k); return d ? localName(d, locale) : k; };
+  const readsAs = (f: ImportFieldDef) => f.type === "decimal" ? t("imp.mapx.type.decimal", { dec: `\u2068${state.decimal}\u2069` }) : f.type === "date" ? t("imp.mapx.type.date", { fmt: state.date }) : t(`imp.mapx.type.${f.type}`);
   const suggest = async () => { try { const s = await auth.api.suggestImportMapping(batch.id); setState(fromMapping(s.mapping)); } catch (e) { if (!auth.handleError(e)) act.setError(importError(tRef.current, e)); } };
   return (
     <Card title={t("imp.map_title")} hint={t("imp.map_hint")}>
-      <div className="table-wrap"><table className="data-table" data-testid="imp-mapping">
-        <thead><tr><th>{t("imp.map_field")}</th><th>{t("imp.map_column")}</th><th>{t("imp.map_default")}</th></tr></thead>
+      <label className="check"><input type="checkbox" checked={showSample} onChange={(e) => setShowSample(e.target.checked)} data-testid="imp-sample-toggle" aria-describedby="imp-sample-hint" /> {t("imp.mapx.sample_show")}</label>
+      <p className="hint" id="imp-sample-hint">{t("imp.mapx.sample_hint")}</p>
+      {showSample && sample === null && !sampleFailed && <p role="status">{t("imp.mapx.sample_loading")}</p>}
+      {showSample && sampleFailed && <p role="status" data-testid="imp-sample-failed">{t("imp.mapx.sample_failed")}</p>}
+      {missing.length > 0 && <Banner kind="warning" testId="imp-map-missing">{t("imp.mapx.missing_summary", { fields: missing.map(nameOf).join(t("list.separator")) })}</Banner>}
+      {dups.size > 0 && <Banner kind="warning" testId="imp-map-dup-summary">{t("imp.mapx.dup_summary")}</Banner>}
+      <div className="table-wrap" tabIndex={0} role="region" aria-label={t("imp.mapx.region")}><table className="data-table" data-testid="imp-mapping">
+        <thead><tr><th>{t("imp.map_field")}</th><th>{t("imp.map_column")}</th>{showSample && sample && <th>{t("imp.mapx.sample")}</th>}<th>{t("imp.map_default")}</th></tr></thead>
         <tbody>
           {defs.fields.map((f) => (
             <tr key={f.key} data-testid={`imp-map-${f.key}`}>
-              <td>{localName(f, locale)}{f.required && <span aria-hidden="true" className="required"> *</span>}</td>
+              <td>{localName(f, locale)}{f.required && <span aria-hidden="true" className="required"> *</span>}<p className="hint" id={`imp-req-${f.key}`}>{f.required ? t("imp.mapx.required") : t("imp.mapx.optional")}{t("list.separator")}{readsAs(f)}</p></td>
               <td>
-                <select aria-label={`${localName(f, locale)} — ${t("imp.map_column")}`} value={state.cols[f.key] ?? ""} onChange={(e) => setState({ ...state, cols: { ...state.cols, [f.key]: e.target.value } })}>
+                <div className={dups.has(state.cols[f.key] ?? "") ? "field-invalid" : undefined}>
+                <select aria-label={`${localName(f, locale)} — ${t("imp.map_column")}`} aria-invalid={dups.has(state.cols[f.key] ?? "") || undefined} aria-describedby={`imp-req-${f.key}${dups.has(state.cols[f.key] ?? "") ? ` imp-dup-${f.key}` : ""}`} value={state.cols[f.key] ?? ""} onChange={(e) => setState({ ...state, cols: { ...state.cols, [f.key]: e.target.value } })}>
                   <option value="">{t("imp.map_none")}</option>
                   {headers.map((h, i) => <option key={i} value={String(i)}>{h || `#${i + 1}`}</option>)}
                 </select>
+                {dups.has(state.cols[f.key] ?? "") && <p className="hint" id={`imp-dup-${f.key}`} data-testid={`imp-dup-${f.key}`}>{t("imp.mapx.dup_row", { fields: (dups.get(state.cols[f.key] ?? "") ?? []).filter((k) => k !== f.key).map(nameOf).join(t("list.separator")) })}</p>}
+                </div>
               </td>
-              <td><input aria-label={`${localName(f, locale)} — ${t("imp.map_default")}`} value={state.defaults[f.key] ?? ""} maxLength={f.maxLength} onChange={(e) => setState({ ...state, defaults: { ...state.defaults, [f.key]: e.target.value } })} /></td>
+              {showSample && sample && (() => { const v = sampleCells(sample, state.cols[f.key] ?? ""); return <td data-testid={`imp-sample-${f.key}`}>{v.length === 0 ? <span className="hint">{t("imp.mapx.sample_none")}</span> : v.map((x, i) => <span key={i}>{i > 0 && t("list.separator")}<bdi dir="auto">{x}</bdi></span>)}</td>; })()}
+              <td><input size={14} aria-label={`${localName(f, locale)} — ${t("imp.map_default")}`} value={state.defaults[f.key] ?? ""} maxLength={f.maxLength} onChange={(e) => setState({ ...state, defaults: { ...state.defaults, [f.key]: e.target.value } })} /></td>
             </tr>
           ))}
         </tbody>

@@ -1,5 +1,5 @@
 import type { Branch, CostCenter, CostCentersResponse } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, errorText, Field, Loading, PageHeader, ErrorState, useLoadRetry } from "../components";
@@ -62,13 +62,13 @@ function Form({ editor, data, branches, onDone, reload }: { editor: Editor; data
               <Field id="cc-name-en" label={t("cc.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" maxLength={200} value={f.nameEn} onChange={(e) => setF({ ...f, nameEn: e.target.value })} />}</Field>
               <div className="field"><label><input type="checkbox" checked={f.isGroup} onChange={(e) => setF({ ...f, isGroup: e.target.checked })} /> {t("cc.is_group")}</label><p className="hint">{t("cc.group_hint")}</p></div>
               <Field id="cc-branch" label={t("cc.branch")} hint={t("cc.branch_hint")}>
-                {(a) => <select {...a} value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })}><option value="">{t("cc.no_branch")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>}
+                {(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} value={f.branchId} clearable placeholder={t("cc.no_branch")} options={branches.map((b): ComboboxOption => ({ value: b.id, code: b.code, label: localName(b, locale), labelAr: b.nameAr, labelEn: b.nameEn }))} onChange={(v) => setF({ ...f, branchId: v })} />}
               </Field>
             </>
           )}
           {(editor.mode === "new" || editor.mode === "move") && (
             <Field id="cc-parent" label={t("cc.parent")} error={runner.fields.parentId}>
-              {(a) => <select {...a} value={f.parentId} onChange={(e) => setF({ ...f, parentId: e.target.value })}><option value="">{t("cc.root")}</option>{parents.map((p) => <option key={p.id} value={p.id}>{p.code} — {localName(p, locale)}</option>)}</select>}
+              {(a) => <Combobox id={a.id} invalid={a["aria-invalid"]} describedBy={a["aria-describedby"]} value={f.parentId} clearable placeholder={t("cc.root")} options={parents.map((p): ComboboxOption => ({ value: p.id, code: p.code, label: localName(p, locale), labelAr: p.nameAr, labelEn: p.nameEn }))} onChange={(v) => setF({ ...f, parentId: v })} />}
             </Field>
           )}
           <button type="submit" className="primary" disabled={editor.mode === "new" ? !codeOk || !nameOk : editor.mode === "edit" ? !nameOk : editor.mode === "recode" ? !codeOk : false}>{t("common.save")}</button>
