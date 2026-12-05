@@ -14,6 +14,10 @@ interface Props {
   ports: CommandPorts;
   /** A refusal (stale, no longer permitted, locked, other company) or the late outcome of a guarded choice. */
   onResult: (result: CommandResult) => void;
+  /** Pinned command ids (R5-4a, device-local): listed first and marked. Pins only reorder what the user may already see. */
+  pins?: readonly string[];
+  /** Opens the pinned-commands dialog (the caller owns it); the palette closes first. */
+  onCustomize?: (opener: HTMLElement | null) => void;
 }
 
 const FOCUSABLE = "button:not([disabled]), input:not([disabled])";
@@ -24,7 +28,7 @@ const FOCUSABLE = "button:not([disabled]), input:not([disabled])";
  * chosen one through `executeCommand`, which re-checks permission, session lock and company/shell instance at the moment of choosing and goes through the unsaved-changes guard. It holds no
  * permission, navigation or business logic of its own, uses no network, storage or AI, and is identical on Web and Desktop. Focus returns to what opened it unless a command ran.
  */
-export function CommandPalette({ open, onClose, registry, readContext, ports, onResult }: Props) {
+export function CommandPalette({ open, onClose, registry, readContext, ports, onResult, pins = [], onCustomize }: Props) {
   const { t, tp } = useI18n();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -59,7 +63,8 @@ export function CommandPalette({ open, onClose, registry, readContext, ports, on
 
   const entries: PaletteEntry[] = open
     // Evaluated at render from the current context: a permission change while the palette is open removes the entry. `unavailable` ones are not offered.
-    ? listCommands(registry, read.current()).filter((c) => c.available).map((c) => ({ id: c.id, label: t(c.labelKey), group: t(MENU_LABEL_KEYS[c.menu]), aliases: c.aliasKeys.map((k) => t(k)) }))
+    ? listCommands(registry, read.current()).filter((c) => c.available).map((c) => ({ id: c.id, label: t(c.labelKey), group: pins.includes(c.id) ? t("qa.pinned_in", { group: t(MENU_LABEL_KEYS[c.menu]) }) : t(MENU_LABEL_KEYS[c.menu]), aliases: c.aliasKeys.map((k) => t(k)), pin: pins.indexOf(c.id) }))
+      .sort((a, b) => (a.pin < 0 ? 1e6 : a.pin) - (b.pin < 0 ? 1e6 : b.pin)).map(({ pin: _p, ...e }) => e)
     : [];
   const results = useMemo(() => searchPalette(entries, query), [entries.map((e) => `${e.id}|${e.label}`).join("\n"), query]);  // eslint-disable-line react-hooks/exhaustive-deps
   const index = results.length === 0 ? -1 : Math.min(active, results.length - 1);
@@ -115,6 +120,7 @@ export function CommandPalette({ open, onClose, registry, readContext, ports, on
           ))}
         </ul>
         <div className="actions">
+          {onCustomize && <button type="button" data-testid="command-palette-customize" onClick={() => { restore.current = false; const from = opener.current; onClose(); onCustomize(from); }}>{t("qa.customize")}</button>}
           <button type="button" data-testid="command-palette-close" onClick={onClose}>{t("cmd.palette.close")}</button>
         </div>
       </div>

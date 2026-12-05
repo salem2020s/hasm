@@ -274,18 +274,20 @@ function PolicyTab({ data, configure, reload, onDirty }: TabProps) {
       {configure && (
         <fieldset disabled={runner.busy} data-testid="pricing-policy-form">
           <legend>{t("pricing.policy.save")}</legend>
-          <Field id="pp-price-decimals" label={t("pricing.policy.price_decimals")} error={bad(form.priceDecimals) ? t("field.invalid") : runner.fields.priceDecimals}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priceDecimals} onChange={(e) => setForm({ ...form, priceDecimals: e.target.value })} />}</Field>
-          <Field id="pp-money-decimals" label={t("pricing.policy.money_decimals")} error={bad(form.moneyDecimals) ? t("field.invalid") : runner.fields.moneyDecimals}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.moneyDecimals} onChange={(e) => setForm({ ...form, moneyDecimals: e.target.value })} />}</Field>
-          <Field id="pp-margin" label={t("pricing.policy.min_margin")} hint={t("pricing.policy.min_margin_hint")} error={sbad(form.margin) ? t("field.invalid") : runner.fields.minMarginPercent}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.margin} onChange={(e) => setForm({ ...form, margin: e.target.value })} />}</Field>
-          <Field id="pp-action" label={t("pricing.policy.margin_action")} error={runner.fields.marginAction}>
+          <div className="field-row">
+          <Field id="pp-price-decimals" size="S" label={t("pricing.policy.price_decimals")} error={bad(form.priceDecimals) ? t("field.invalid") : runner.fields.priceDecimals}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priceDecimals} onChange={(e) => setForm({ ...form, priceDecimals: e.target.value })} />}</Field>
+          <Field id="pp-money-decimals" size="S" label={t("pricing.policy.money_decimals")} error={bad(form.moneyDecimals) ? t("field.invalid") : runner.fields.moneyDecimals}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.moneyDecimals} onChange={(e) => setForm({ ...form, moneyDecimals: e.target.value })} />}</Field>
+          <Field id="pp-margin" size="S" label={t("pricing.policy.min_margin")} hint={t("pricing.policy.min_margin_hint")} error={sbad(form.margin) ? t("field.invalid") : runner.fields.minMarginPercent}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.margin} onChange={(e) => setForm({ ...form, margin: e.target.value })} />}</Field>
+          <Field id="pp-action" size="L" label={t("pricing.policy.margin_action")} error={runner.fields.marginAction}>
             {(a) => <select {...a} value={form.action} onChange={(e) => setForm({ ...form, action: e.target.value })}>{[1, 2, 3].map((n) => <option key={n} value={n}>{t(`pricing.margin_action.${n}`)}</option>)}</select>}
           </Field>
-          <Field id="pp-list" label={t("pricing.policy.list_precedence")} hint={t("pricing.policy.precedence_hint")} error={runner.fields.listPrecedence}>
+          <Field id="pp-list" size="L" label={t("pricing.policy.list_precedence")} hint={t("pricing.policy.precedence_hint")} error={runner.fields.listPrecedence}>
             {(a) => <select {...a} value={form.list} onChange={(e) => setForm({ ...form, list: e.target.value })}>{[1, 2].map((n) => <option key={n} value={n}>{t(`pricing.list_precedence.${n}`)}</option>)}</select>}
           </Field>
-          <Field id="pp-discount" label={t("pricing.policy.discount_precedence")} hint={t("pricing.policy.no_stacking")} error={runner.fields.discountPrecedence}>
+          <Field id="pp-discount" size="L" label={t("pricing.policy.discount_precedence")} hint={t("pricing.policy.no_stacking")} error={runner.fields.discountPrecedence}>
             {(a) => <select {...a} value={form.discount} onChange={(e) => setForm({ ...form, discount: e.target.value })}>{[1, 2].map((n) => <option key={n} value={n}>{t(`pricing.discount_precedence.${n}`)}</option>)}</select>}
           </Field>
+          </div>
           <button type="button" className="primary" disabled={!valid} onClick={() => void save()}>{t("pricing.policy.save")}</button>
         </fieldset>
       )}
@@ -373,9 +375,11 @@ function GroupsTab({ data, configure, reload, onDirty }: TabProps) {
       {configure && (
         <fieldset disabled={runner.busy} data-testid="pricing-group-create">
           <legend>{t("pricing.groups.create")}</legend>
-          <Field id="cg-code" label={t("pricing.code")} required error={runner.fields.code}>{(a) => <input {...a} dir="ltr" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />}</Field>
-          <Field id="cg-name-ar" label={t("pricing.name_ar")} required error={runner.fields.nameAr}>{(a) => <input {...a} value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} />}</Field>
-          <Field id="cg-name-en" label={t("pricing.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
+          <div className="field-row">
+          <Field id="cg-code" size="S" label={t("pricing.code")} required error={runner.fields.code}>{(a) => <input {...a} dir="ltr" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />}</Field>
+          <Field id="cg-name-ar" size="L" label={t("pricing.name_ar")} required error={runner.fields.nameAr}>{(a) => <input {...a} value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} />}</Field>
+          <Field id="cg-name-en" size="L" label={t("pricing.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
+          </div>
           <button type="button" className="primary" disabled={!form.code.trim() || !form.nameAr.trim()} onClick={() => void create()}>{t("pricing.groups.create")}</button>
         </fieldset>
       )}
@@ -482,13 +486,15 @@ function ListsTab({ data, configure, reload, onDirty }: TabProps) {
       {configure && (
         <fieldset disabled={runner.busy} data-testid="pricing-list-create">
           <legend>{t("pricing.create_list")}</legend>
-          <Field id="pl-code" label={t("pricing.code")} required error={runner.fields.code}>{(a) => <input {...a} dir="ltr" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />}</Field>
-          <Field id="pl-name-ar" label={t("pricing.name_ar")} required error={runner.fields.nameAr}>{(a) => <input {...a} value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} />}</Field>
-          <Field id="pl-name-en" label={t("pricing.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
-          <Field id="pl-priority" label={t("pricing.priority")} hint={t("pricing.priority_hint")} error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
-          <Field id="pl-currency" label={t("pricing.currency")} required error={runner.fields.currency}>{(a) => <input {...a} dir="ltr" maxLength={3} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })} />}</Field>
-          <Field id="pl-from" label={t("pricing.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />}</Field>
-          <Field id="pl-to" label={t("pricing.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
+          <div className="field-row">
+          <Field id="pl-code" size="S" label={t("pricing.code")} required error={runner.fields.code}>{(a) => <input {...a} dir="ltr" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />}</Field>
+          <Field id="pl-name-ar" size="L" label={t("pricing.name_ar")} required error={runner.fields.nameAr}>{(a) => <input {...a} value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} />}</Field>
+          <Field id="pl-name-en" size="L" label={t("pricing.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
+          <Field id="pl-priority" size="S" label={t("pricing.priority")} hint={t("pricing.priority_hint")} error={bad(form.priority) ? t("field.invalid") : runner.fields.priority}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />}</Field>
+          <Field id="pl-currency" size="S" label={t("pricing.currency")} required error={runner.fields.currency}>{(a) => <input {...a} dir="ltr" maxLength={3} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })} />}</Field>
+          <Field id="pl-from" size="S" label={t("pricing.valid_from")} required error={runner.fields.validFrom}>{(a) => <input {...a} type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />}</Field>
+          <Field id="pl-to" size="S" label={t("pricing.valid_to")} error={runner.fields.validTo}>{(a) => <input {...a} type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />}</Field>
+          </div>
           <CustomerSelect id="pl-customer" value={form.customerId} onChange={(v) => setForm({ ...form, customerId: v })} pickers={data.pickers} error={runner.fields.customerId} disabled={form.customerGroupId !== ""} />
           <CustomerGroupSelect id="pl-group" value={form.customerGroupId} onChange={(v) => setForm({ ...form, customerGroupId: v })} pickers={data.pickers} error={runner.fields.customerGroupId} disabled={form.customerId !== ""} />
           <button type="button" className="primary" disabled={!form.code.trim() || !form.nameAr.trim() || !form.validFrom || form.currency.trim().length !== 3 || Number.isNaN(num(form.priority))} onClick={() => void create()}>{t("pricing.create_list")}</button>

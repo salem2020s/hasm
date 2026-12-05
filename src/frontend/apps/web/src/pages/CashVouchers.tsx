@@ -1,3 +1,4 @@
+import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Account, type CashDocStatus, type CashVoucher, type CashVoucherInput, type CashVoucherKind, type PartyRole } from "@hasm/api-client";
 import { Combobox, ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type ComboboxOption, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -68,6 +69,7 @@ export function CashVouchersPage() {
   useEffect(() => { void load(); }, [load]);
 
   const retry = useLoadRetry(load, !!items && !loadError);
+  useScreenRefresh(load, !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not the editor) is shown
   if (loadError && !items) return <ErrorState title={t("cashv.title")} message={loadError} {...retry} />;
   if (!items || !lookups) return <Loading />;
 

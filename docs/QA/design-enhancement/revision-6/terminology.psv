@@ -1,0 +1,48 @@
+English|Arabic|German|Usage or unresolved review
+Chart of accounts|دليل الحسابات|Kontenplan|Company-specific chart. Kontenrahmen denotes a framework and is separate.
+Journal entries|قيود اليومية|Buchungssätze|List title. Journal/Buchungsjournal names the register.
+Journal entry|قيد يومية|Buchungssatz|A transaction entry, not a document of proof.
+Entry description|البيان|Buchungstext|Preserve Revision 3 Arabic journal usage.
+Entry lines|سطور القيد|Buchungszeilen|Preserve Revision 3 Arabic journal usage.
+Debit|مدين|Soll|Column and accounting side. Schuldner means debtor.
+Credit|دائن|Haben|Column and accounting side. Do not equate to customer credit.
+Fiscal year|السنة المالية|Geschäftsjahr|Review terminology where tax years differ.
+Fiscal period|الفترة المالية|Buchungsperiode|Approval needed if period can include additional fiscal period types.
+Trial balance|ميزان المراجعة|Summen- und Saldenliste|Use for debit, credit and balances. Check exact exported columns.
+Balance sheet|الميزانية العمومية|Bilanz|Generic report. Jurisdiction decides prescribed statutory layouts.
+Profit and loss statement|قائمة الأرباح والخسائر|Gewinn- und Verlustrechnung|Long German label; limited abbreviation GuV only with accessible expansion.
+General ledger|دفتر الأستاذ العام|Hauptbuch|Distinguish subsidiary ledger (Nebenbuch).
+Posting|ترحيل|Buchung|Verb Buchen. Verify localized lifecycle copy distinguishes approval.
+Posted|مرحّل|Gebucht|State of an effective posting.
+Draft|مسودة|Entwurf|Editable state.
+Reversal|عكس القيد|Stornobuchung|Review category-specific reversals and legal cancellation vocabulary.
+Cancel document|إلغاء المستند|Beleg stornieren|Domain transition. Dialog cancel uses Abbrechen. Verify permitted state semantics.
+Approval|موافقة|Freigabe|Review scope and status of submit versus apply.
+Sales invoice|فاتورة مبيعات|Ausgangsrechnung|Issuer perspective. Jurisdiction-specific issuance separate.
+Purchase invoice|فاتورة مشتريات|Eingangsrechnung|Recipient perspective.
+Commercial documents|المستندات التجارية|Geschäftsbelege|Review shortened navigation labels and record scope.
+Receivables|الذمم المدينة|Forderungen|Generic; open invoices may use Offene Posten.
+Payables|الذمم الدائنة|Verbindlichkeiten|Generic AP context.
+Opening balance|الرصيد الافتتاحي|Eröffnungsbestand|For account balances use Eröffnungssaldo when context requires.
+Opening inventory|المخزون الافتتاحي|Anfangsbestand|Clarify inventory quantity versus monetary valuation.
+Inventory|المخزون|Lagerbestand|Operational module name may be Lager or Lagerverwaltung.
+Inventory count|الجرد|Inventur|Distinct from internal stock balance check.
+Goods receipt|استلام البضاعة|Wareneingang|Confirm terminology with physical-event scope.
+Goods issue|صرف البضاعة|Warenausgang|Physical effect, never implied by language.
+Warehouse|المستودع|Lager|For bin/location use Lagerplatz if supported.
+Inventory valuation|تقييم المخزون|Bestandsbewertung|Review valuation method labels with accounting expert.
+Cost of goods sold|تكلفة البضاعة المباعة|Wareneinsatz|Validate against manufacturing or other nonretail scope.
+Tax|الضريبة|Steuer|Use general wording unless a jurisdiction policy supplies terms.
+Tax code|رمز الضريبة|Steuerschlüssel|Business identity is invariant.
+Currency|العملة|Währung|Never infer currency from language or locale.
+Exchange rate|سعر الصرف|Wechselkurs|Display precision remains policy-owned.
+Import Data|استيراد البيانات|Daten importieren|Vendor-neutral action label.
+Data Import Center|مركز إدارة الاستيراد|Importverwaltung|Management/work history context.
+Migrate from Another System|نقل البيانات من نظام آخر|Daten aus einem anderen System übernehmen|Vendor-neutral. General data context.
+Field mapping|ربط الحقول|Feldzuordnung|Mapping is transformation of header/field reference.
+Saved mapping template|قالب ربط الحقول المحفوظ|Gespeicherte Zuordnungsvorlage|Use pack- or adapter-stable aliases.
+Reconciliation|المطابقة|Abstimmung|Check accounting proof context versus UI comparison.
+Source evidence|أدلة المصدر|Quellnachweis|Suggested editorial term. Deliberately missing from German prototype to demonstrate English fallback.
+Command Palette|لوحة الأوامر|Befehlspalette|Action label Befehle suchen.
+Quick Access Toolbar|شريط الوصول السريع|Symbolleiste für den Schnellzugriff|Allow compact visible label and complete accessible name.
+Language Management|إدارة اللغات|Sprachverwaltung|Settings navigation uses Sprachen.

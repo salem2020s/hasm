@@ -48,4 +48,20 @@ public class PhysicalTrackProductionGateTests(WebApplicationFactory<Program> fac
         Assert.Contains(descriptors, d => d.ServiceType == typeof(CommercialDocumentService));
         Assert.Empty(factory.Services.GetRequiredService<ICommercialPhysicalEffectRegistry>().PhysicalTypes);
     }
+
+    [Fact]
+    public async Task Production_has_no_receipt_valuation_source_and_no_inbound_effect_and_the_inbound_effect_has_no_counting_hook()
+    {
+        // S3e: the inbound effect takes its amounts only from an explicit IReceiptValuationSource; production registers neither the effect nor a source, so a receipt cannot be approved there
+        Assert.Empty(factory.Services.GetServices<IReceiptValuationSource>());
+        var descriptors = new ServiceCollection().AddHasmCommercial();
+        Assert.DoesNotContain(descriptors, d => d.ServiceType == typeof(IReceiptValuationSource) || d.ServiceType == typeof(CommercialInboundEffect) || d.ImplementationType == typeof(CommercialInboundEffect) || d.ImplementationType == typeof(NoReceiptValuationSource)
+            || (d.ImplementationType?.IsAssignableTo(typeof(IReceiptValuationSource)) ?? false));
+        // the only source shipped values nothing, so every line would be refused receipt_amount_required
+        Assert.Empty(await new NoReceiptValuationSource().ReadAsync(null!, null!));
+        // no call site of the counting hook (O-4): the effect cannot even receive a counter
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        Assert.DoesNotContain(typeof(CommercialInboundEffect).GetFields(flags), f => f.FieldType == typeof(IPostedBusinessTransactionCounter));
+        Assert.DoesNotContain(typeof(CommercialInboundEffect).GetConstructors().SelectMany(c => c.GetParameters()), p => p.ParameterType == typeof(IPostedBusinessTransactionCounter));
+    }
 }

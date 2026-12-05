@@ -114,11 +114,13 @@ public class PhysicalEventSchemaDerivationTests
         var backend = Path.Combine(dir!.FullName, "src", "backend");
         string Rel(string f) => Path.GetRelativePath(backend, f).Replace('\\', '/');
         const string effect = "Hasm.Infrastructure/Commercial/CommercialDirectOutboundEffect.cs";
+        const string inbound = "Hasm.Infrastructure/Commercial/CommercialInboundEffect.cs";   // 3.13-S3e: the second explicit writer (inbound receipt effect), full path
         const string reader = "Hasm.Infrastructure/Commercial/PhysicalEventReader.cs";
         const string model = "Hasm.Infrastructure/Commercial/CommercialDocumentModel.cs";
         const string recordReader = "Hasm.Infrastructure/CommercialAccounting/IssueLineRecordReader.cs";   // S4d3-5e: the READ-ONLY reader of the per-issued-line record reads the outbound event lines of a document (a second reader, same rule)
         const string pendingReader = "Hasm.Infrastructure/CommercialAccounting/CommercialAccountingPending.cs";   // S4d3-4: the READ-ONLY derived S4b query reads the outbound event of a document to find its recorded reclass_required lines (a third reader, same rule)
-        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.PhysicalEvent.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", effect, reader, recordReader, pendingReader };   // the generated dictionary, the grant list, the ONE writer (3.13-S3c; S3d reuses it) and the READ-ONLY reader of the link service (3.13-S3d, review M1 of PR 271; asserted below to contain no write statement)
+        const string postGuard = "Hasm.Infrastructure/CommercialAccounting/CogsReclassProtection.cs";   // S4d3-5j: the READ-ONLY posting precondition of a reclass journal reads the event header of a document (a fourth reader, same rule)
+        var allowed = new[] { "Hasm.Infrastructure/CompanyDatabase/CompanySchema.PhysicalEvent.cs", "Hasm.Infrastructure/CompanyDatabase/CompanyRuntimePrivileges.cs", effect, inbound, reader, recordReader, pendingReader, postGuard };   // the generated dictionary, the grant list, the S3c effect and the S3e inbound effect, the two writers (S3d reuses the S3c effect) and the READ-ONLY reader of the link service (3.13-S3d, review M1 of PR 271; asserted below to contain no write statement)
         var sources = Directory.EnumerateFiles(backend, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")).ToList();
         Assert.Contains(sources, f => Rel(f) == effect);                                                              // the exemptions name files that exist
@@ -126,13 +128,14 @@ public class PhysicalEventSchemaDerivationTests
         Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == reader))));          // the reader exemption is read-only: no INSERT, UPDATE, DELETE, MERGE or TRUNCATE in the file
         Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == recordReader))));   // the record reader is read-only as well: no INSERT, UPDATE, DELETE, MERGE or TRUNCATE in the file
         Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == pendingReader))));   // the derived pending query is read-only as well
+        Assert.False(ContainsWriteStatement(File.ReadAllText(sources.Single(f => Rel(f) == postGuard))));   // the posting precondition is read-only as well (it only locks FOR SHARE and reads)
         Assert.All(allowed, a => Assert.Contains(sources, f => Rel(f) == a));
         var offenders = sources.Where(f => !allowed.Contains(Rel(f)))
             .Where(f => File.ReadAllText(f).Contains("DocumentPhysicalEvent", StringComparison.Ordinal) || File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal))
             .Select(Rel).Where(n => n != model).ToList();
         Assert.Empty(offenders);
-        // the audit constant is declared and written only by the S3c effect (3.13-S3c; S3d and S3e will add their own writers here)
-        Assert.DoesNotContain(sources.Where(f => Rel(f) != model && Rel(f) != effect), f => File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal));
+        // the audit constant is declared and written only by the S3c and S3e effects (S3d reuses the S3c effect)
+        Assert.DoesNotContain(sources.Where(f => Rel(f) != model && Rel(f) != effect && Rel(f) != inbound), f => File.ReadAllText(f).Contains("PhysicalEventRecorded", StringComparison.Ordinal));
     }
 
     private static bool ContainsWriteStatement(string source) => System.Text.RegularExpressions.Regex.IsMatch(source, @"\b(INSERT|UPDATE|DELETE|MERGE|TRUNCATE)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);

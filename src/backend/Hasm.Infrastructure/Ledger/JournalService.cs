@@ -411,7 +411,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
             if (cur.Status == JournalStatus.Approved)
             {
                 if (cur.Type == JournalType.Reversal) await RevenueJournalProtection.GuardMutationAsync(work, cur, ct);
-                else await RevenueJournalProtection.GuardPostAsync(work, cur, ct);
+                else { await RevenueJournalProtection.GuardPostAsync(work, cur, ct); await CogsReclassProtection.GuardPostAsync(work, cur, ct); }   // S4d3-5j: the posting precondition of a reclass under the cogs key
             }
             if (cur.Status is JournalStatus.Posted or JournalStatus.Reversed) throw new Abort(ConfigStatus.Ok, "unchanged");   // idempotent retry
             if (cur.Status != JournalStatus.Approved) throw new Abort(ConfigStatus.Conflict, cur.Status == JournalStatus.Cancelled ? "entry_cancelled" : "entry_not_approved");
