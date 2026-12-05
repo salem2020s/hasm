@@ -1,6 +1,6 @@
 // German pilot catalog (Revision 6). NOT merged into the runtime catalog; `de` stays `bundled: false` in the language registry until a professional
 // accounting/editorial review passes. Source of terms: docs/QA/design-enhancement/revision-6/terminology.psv (terminology workbook, used as read-only data).
-// - WORKBOOK entries: the English text of the key equals a workbook term EXACTLY (ignoring case; a plural or longer phrase is not exact and goes to the review list); the German is the workbook term. A test reads the workbook as data and enforces this.
+// - WORKBOOK entries: the English text of the key equals a workbook term EXACTLY (case-insensitive; a plural or a longer phrase is NOT exact and goes to the review list); the German is the workbook term (usage notes apply, e.g. dialog cancel = Abbrechen).
 // - NEEDS_LINGUISTIC_REVIEW entries: plain UI words that are not in the workbook. No human sign-off is claimed for any entry. Missing keys fall back to English.
 export const WORKBOOK: Record<string, string> = {
   "status.period": "Buchungsperiode",
@@ -38,11 +38,17 @@ export const WORKBOOK: Record<string, string> = {
   "nav.accounts": "Kontenplan",
   "accounts.title": "Kontenplan",
   "accounts.statement.balance_sheet": "Bilanz",
+  "accounts.nature.credit": "Haben",
+  "learning.credit": "Haben",
+  "accounts.nature.debit": "Soll",
+  "learning.debit": "Soll",
+  "accounts.currency": "Währung",
+  "currencies.currency": "Währung",
+  "history.entity.currency": "Währung",
+  "fiscal.form_section": "Geschäftsjahr",
 };
 
 export const NEEDS_LINGUISTIC_REVIEW: Record<string, string> = {
-  "cancel": "Abbrechen",         // not an exact term ("Cancel document" is): the workbook note says the dialog cancel uses Abbrechen
-  "nav.warehouses": "Lager",     // plural of the workbook term "Warehouse", not an exact match
   "loading": "Wird geladen…",
   "retry": "Erneut versuchen",
   "nav.menu": "Menü",
@@ -57,6 +63,26 @@ export const NEEDS_LINGUISTIC_REVIEW: Record<string, string> = {
   "nav.change_company": "Unternehmen wechseln",
   "nav.profile": "Unternehmensprofil",
   "nav.currencies": "Währungen",
+  "nav.warehouses": "Lager",
+  "nav.warehouse_mgmt": "Lager",
+  "cancel": "Abbrechen",   // not an exact term ("Cancel document" is): the workbook note says the dialog cancel uses Abbrechen
+  "login.title": "Anmelden",
+  "login.submit": "Anmelden",
+  "login.user": "Benutzername",
+  "login.password": "Passwort",
+  "form.save": "Speichern",
+  "form.confirm": "Bestätigen",
+  "form.saved": "Gespeichert.",
+  "form.select": "— Auswählen —",
+  "nav.main": "Hauptnavigation",
+  "nav.coming_soon": "Demnächst verfügbar",
+  "nav.history": "Änderungsverlauf",
+  "nav.branches": "Niederlassungen",
+  "settings.title": "Unternehmenseinstellungen",
+  "settings.group_regional": "Regionale Einstellungen",
+  "settings.date_format": "Datumsformat",
+  "settings.numeral_system": "Zahlensystem",
+  "settings.time_zone": "Zeitzone",
 };
 
 export const pilotDe: Record<string, string> = { appName: "HASM", ...WORKBOOK, ...NEEDS_LINGUISTIC_REVIEW };
