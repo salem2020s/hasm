@@ -107,7 +107,7 @@ public class CogsReclassEffectTests : CogsReclassBase
     }
 
     [PostgresFact]
-    public async Task Nothing_happens_with_the_clearing_off_for_lines_issued_on_the_company_counter_for_zero_cost_and_and_when_the_inner_effect_refuses()
+    public async Task Nothing_happens_with_the_clearing_off_for_lines_issued_on_the_company_counter_for_zero_cost_and_when_the_inner_effect_refuses()
     {
         await Issue();
         var before = await State();
