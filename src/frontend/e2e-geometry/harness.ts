@@ -1,14 +1,16 @@
 import { expect, type Page, type Route } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { MockApi, PASSWORD } from "../e2e/mockApi";
-import { LOCALES, WORKSPACE_VIEWPORTS, makeDeterministic, type Locale } from "../e2e-qa/capture";
+import { makeDeterministic } from "../e2e-qa/capture";
 
 /**
  * RM-2 geometry gate harness (docs/DESIGN-FIDELITY-DOD.md G2..G7). Same deterministic setup as the e2e-qa harness (MockApi, fixed clock, reduced motion, DPR 1); measures with getBoundingClientRect.
  * No pixel baselines. Browser numbers only (Chromium on Linux, mocked API): never native Windows/Tauri evidence (G8).
  */
-export { LOCALES, WORKSPACE_VIEWPORTS };
-export type { Locale };
+/** Own copies (not imported from e2e-qa/capture.ts, which is not protected): tools/verify/tests/known-gaps.test.js freezes these exact sets, so coverage cannot shrink silently. */
+export type Locale = "ar" | "en";
+export const LOCALES: Locale[] = ["ar", "en"];
+export const WORKSPACE_VIEWPORTS = [{ name: "1920x1080", width: 1920, height: 1080 }, { name: "1366x768", width: 1366, height: 768 }, { name: "960x600", width: 960, height: 600 }] as const;
 export const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
 export const STATES = ["none", "calc", "combined"] as const;   // S0 no tools, S1 calculator only, S2 calculator + Learning Mode + Information Panel
 export type State = (typeof STATES)[number];

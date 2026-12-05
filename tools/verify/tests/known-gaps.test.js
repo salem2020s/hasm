@@ -1,6 +1,6 @@
 "use strict";
-// RM-2: structure of the design-fidelity geometry gate. Every known gap pinned in src/frontend/e2e-geometry/known-gaps.json must name a DF id, a pinned (measured) value, a source and an owner-register row that exists in
-// docs/INTEGRATION-STATUS.md; the ui-geometry check must be required for the frontend paths and produced by ui-geometry.yml. No pixel baselines are allowed to appear next to the specs.
+// RM-2: structure and FREEZE of the design-fidelity geometry gate (geometry/visual gate of OWNER-2026-12-05-DESIGN-FIDELITY). Every known gap pinned in src/frontend/e2e-geometry/known-gaps.json must name a DF id, a pinned (measured) value, a source and an owner-register row that exists in
+// docs/INTEGRATION-STATUS.md; the ui-geometry job must exist in ui-geometry.yml (it becomes a required check in the follow-up PR that edits required-checks.json). No pixel baselines are allowed to appear next to the specs.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "../../..");
 const read = f => fs.readFileSync(path.join(root, f), "utf8");
 const gaps = JSON.parse(read("src/frontend/e2e-geometry/known-gaps.json"));
 const SCREENS = ["journal", "accounts", "commercial", "settings"], VIEWPORTS = ["1920x1080", "1366x768", "960x600"], STATES = ["none", "calc", "combined"], LOCALES = ["ar", "en"];
-const METRICS = ["bottom.w", "secondary", "calc.b", "floatAriaDisabled", "content.w", "contentPct", "jrnRowsAboveFooter", "secBottomOverlap", "unroledFields", "jrnGridMinWidth", "jrnWrapScrolls"];
+const METRICS = ["bottom.w", "calc.b", "floatAriaDisabled", "content.w", "contentPct", "jrnRowsAboveFooter", "secBottomOverlap", "unroledFields", "jrnGridMinWidth", "jrnWrapScrolls"];
 
 test("the harness covers exactly the screens, viewports and states the gap entries may use", () => {
   const h = read("src/frontend/e2e-geometry/harness.ts");
@@ -57,4 +57,45 @@ test("the ui-geometry workflow job exists, is mode-gated, runs the geometry spec
   assert.ok(!specs.some(f => /\.(png|jpe?g)$/i.test(f)) && !fs.existsSync(path.join(root, "src/frontend/e2e-geometry/geometry.spec.ts-snapshots")), "no pixel baselines");
   assert.ok(!/toHaveScreenshot|toMatchSnapshot/.test(read("src/frontend/e2e-geometry/geometry.spec.ts")), "no screenshot comparison");
   assert.ok(!/test\.fail\(/.test(read("src/frontend/e2e-geometry/geometry.spec.ts")), "a gap is a pinned value, never a bare test.fail()");
+});
+
+// M-1: a PR may replace a pin by the target assertion of its acceptance table only together with a change of THIS protected file; deleting a case, widening a tolerance or shrinking coverage turns it red.
+const FROZEN = [
+  "DF-01-no-side-dock|journal+accounts+commercial+settings|*|1920x1080|calc|bottom.w|1680|2",
+  "DF-01-no-side-dock|journal+accounts+commercial+settings|*|1366x768|calc|bottom.w|1126|2",
+  "DF-01-no-side-dock|journal+accounts+commercial+settings|*|960x600|calc|bottom.w|720|2",
+  "DF-01-calculator-clipped|journal+accounts+commercial+settings|en|1920x1080|calc|calc.b|1155|2",
+  "DF-01-calculator-clipped|journal+accounts+commercial+settings|ar|1920x1080|calc|calc.b|1171|2",
+  "DF-01-calculator-clipped|journal+accounts+commercial+settings|en|1366x768|calc|calc.b|843|2",
+  "DF-01-calculator-clipped|journal+accounts+commercial+settings|ar|1366x768|calc|calc.b|859|2",
+  "DF-01-calculator-clipped|journal+accounts+commercial+settings|en|960x600|calc|calc.b|675|2",
+  "DF-01-calculator-clipped|journal+accounts+commercial+settings|ar|960x600|calc|calc.b|691|2",
+  "DF-02-float-unavailable|journal+accounts+commercial+settings|*|1366x768|calc|floatAriaDisabled|true|-",
+  "DF-02-float-unavailable|journal+accounts+commercial+settings|*|960x600|calc|floatAriaDisabled|true|-",
+  "DF-03-content-cap|journal+accounts+commercial|*|1920x1080|none|content.w|1152|2",
+  "DF-03-content-cap|journal+accounts+commercial|*|1920x1080|none|contentPct|68.6|0.3",
+  "DF-04-no-editable-row|journal|*|960x600|calc|jrnRowsAboveFooter|0|-",
+  "DF-04-no-editable-row|journal|*|960x600|combined|jrnRowsAboveFooter|0|-",
+  "DF-04-no-editable-row|journal|*|960x600|combined|secBottomOverlap|63|2",
+  "DF-05-unroled-fields|accounts|*|1920x1080|none|unroledFields|4|-",
+  "DF-05-unroled-fields|commercial|*|1920x1080|none|unroledFields|3|-",
+  "DF-06-journal-grid-minimum|journal|*|960x600|none|jrnGridMinWidth|\"832px\"|-",
+  "DF-06-journal-grid-minimum|journal|*|960x600|none|jrnWrapScrolls|true|-"
+];
+const caseKey = (g, c) => [g.id, c.screens.join("+"), c.locale || "*", c.viewport, c.state, c.metric, JSON.stringify(c.expected), c.tolerance === undefined ? "-" : c.tolerance].join("|");
+
+test("the pinned case list is frozen exactly (no case deleted, added, re-valued or given a wider tolerance)", () => {
+  assert.deepStrictEqual(gaps.gaps.flatMap(g => g.cases.map(c => caseKey(g, c))), FROZEN);
+});
+
+test("the geometry coverage is frozen: locales, viewports, screens, states and exactly 24 tests", () => {
+  const h = read("src/frontend/e2e-geometry/harness.ts"), spec = read("src/frontend/e2e-geometry/geometry.spec.ts");
+  assert.ok(h.includes('export const LOCALES: Locale[] = ["ar", "en"];'), "locales");
+  assert.ok(h.includes('export const WORKSPACE_VIEWPORTS = [{ name: "1920x1080", width: 1920, height: 1080 }, { name: "1366x768", width: 1366, height: 768 }, { name: "960x600", width: 960, height: 600 }] as const;'), "viewports");
+  assert.ok(!/from "\.\.\/e2e-qa\/capture"/.test(h.replace(/import \{ makeDeterministic \} from "\.\.\/e2e-qa\/capture";/, "")), "LOCALES and viewports are not imported from the unprotected e2e-qa harness");
+  assert.ok(h.includes('export const STATES = ["none", "calc", "combined"] as const;'), "states");
+  assert.strictEqual(LOCALES.length * VIEWPORTS.length * SCREENS.length, 24);
+  assert.ok(spec.includes("for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) for (const screen of Object.keys(SCREENS) as Screen[]) {"), "one test per locale, viewport and screen");
+  assert.ok(spec.includes("for (const state of STATES) {"), "every state is measured");
+  assert.ok(!/test\.(skip|fixme|only)\b|\.skip\(|retries/.test(spec), "no skipped test");
 });

@@ -1,6 +1,6 @@
 name: UI geometry
 
-# RM-2 (docs/QA/design-fidelity-audit/REMEDIATION-ROADMAP.md; owner register row OWNER-2026-12-05-DESIGN-FIDELITY in docs/INTEGRATION-STATUS.md): the geometry gate G2..G7 of docs/DESIGN-FIDELITY-DOD.md. It measures the production
+# RM-2 (RM-2 section of docs/QA/design-fidelity-audit/REMEDIATION-ROADMAP.md, PR 535, not necessarily on main yet; stands alone through decision D-448 in docs/DECISIONS.md; owner register row OWNER-2026-12-05-DESIGN-FIDELITY in docs/INTEGRATION-STATUS.md): the geometry gate G2..G7 of docs/DESIGN-FIDELITY-DOD.md. It measures the production
 # bundle with the in-memory mock API in Arabic and English at 1920x1080, 1366x768 and 960x600; open design-fidelity gaps are pinned at their current measured value (src/frontend/e2e-geometry/known-gaps.json). No pixel baselines.
 # A separate workflow file (not frontend.yml): frontend-selfhosted.yml, which tools/verify/tests/ci-migration.test.js requires to mirror frontend.yml job for job, is deliberately not changed. Runner mode (repository variable
 # HASM_RUNNER_MODE): like every hosted job this one runs only while the mode is not 'self-hosted'; the geometry numbers are Linux/Chromium numbers and no self-hosted twin exists (see the PR description).
