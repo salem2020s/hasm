@@ -5,6 +5,7 @@ import { defineConfig, devices } from "@playwright/test";
 const { defaultBrowserType: _d, ...chrome } = devices["Desktop Chrome"]!;
 export default defineConfig({
   testDir: "./e2e-geometry",
+  tsconfig: "./e2e-geometry/tsconfig.json",   // pinned and without `paths`: no path alias can redirect an import of the gate
   globalSetup: "./e2e-geometry/global-setup.ts",
   timeout: 90_000,
   retries: 0,
