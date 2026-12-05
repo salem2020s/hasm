@@ -99,3 +99,33 @@ test("the geometry coverage is frozen: locales, viewports, screens, states and e
   assert.ok(spec.includes("for (const state of STATES) {"), "every state is measured");
   assert.ok(!/test\.(skip|fixme|only)\b|\.skip\(|retries/.test(spec), "no skipped test");
 });
+
+// M-3: the gate cannot be weakened without touching THIS protected file: the files that define what runs and what is asserted are pinned by SHA-256 (LF-normalised), and so is the exact test:geometry script.
+// A slice that fixes a gap changes known-gaps.json and geometry.spec.ts (and so these hashes) in the same PR: that is the intended, reviewed protected-file change. The CI job additionally checks the EXECUTED count (check-run.cjs).
+const PINNED = {
+  "src/frontend/e2e-geometry/geometry.spec.ts": "130ec996e97eca24d5e0c54d26f044b1cc89c5e9a71ac26970dc19d91794e398",
+  "src/frontend/e2e-geometry/harness.ts": "cd0fa2a2f2a8dcbb5ee5d20109ecda0478ddd017e72efe0f4a7f60901e0b22f5",
+  "src/frontend/e2e-geometry/global-setup.ts": "71d0f7ab5413aa2f3ad4b4d7b48ffb15f80ff8d50888bc7191b4a0704858708d",
+  "src/frontend/e2e-geometry/check-run.cjs": "db4e31f43445acdadfb8c4d121e237137263d62fa1e81dedad166adc40fe105f",
+  "src/frontend/e2e-geometry/known-gaps.json": "1af2d9a777597e9ffde42becdf09040990b38492fef2b9ea6d04c91fd09ac915",
+  "src/frontend/playwright.geometry.config.ts": "3c47394a011a679049c8218927c50ace6bf68a09448fb947c1c79040b68cc969",
+  ".github/workflows/ui-geometry.yml": "c7543bd53f24bb191de6559b5f7bc537e6322bbd92b5e0b849a1711624ac06c2"
+};
+const sha = f => require("node:crypto").createHash("sha256").update(read(f).replace(/\r\n/g, "\n")).digest("hex");
+
+test("the files that define the geometry run are pinned by SHA-256", () => {
+  for (const [f, want] of Object.entries(PINNED)) assert.strictEqual(sha(f), want, `${f} changed: a gate change needs this protected test (and the owner flag) to be updated in the same PR`);
+});
+
+test("the test:geometry script is exactly the unfiltered Playwright run (no --grep, no || true)", () => {
+  const pkg = JSON.parse(read("src/frontend/package.json"));
+  assert.strictEqual(pkg.scripts["test:geometry"], "playwright test -c playwright.geometry.config.ts");
+});
+
+test("the CI job runs the pinned script with the JSON reporter and then checks the executed count, without continue-on-error or || true", () => {
+  const wf = read(".github/workflows/ui-geometry.yml");
+  assert.ok(wf.includes("- run: npm run test:geometry -- --reporter=list,json"));
+  assert.ok(wf.includes('- run: node e2e-geometry/check-run.cjs "${{ runner.temp }}/ui-geometry-report.json"'));
+  assert.ok(!/continue-on-error|\|\|\s*true/.test(wf.replace(/^\s*#.*$/gm, "")), "no continue-on-error or || true");
+  assert.ok(read("src/frontend/e2e-geometry/check-run.cjs").includes("tests.length !== 24"));
+});
