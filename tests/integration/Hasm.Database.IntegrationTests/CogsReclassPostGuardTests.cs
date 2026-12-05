@@ -5,6 +5,8 @@ using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Ledger;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
+using AER = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AccountingEventRecord;
+using AERL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.AccountingEventRecordLine;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -83,6 +85,54 @@ public class CogsReclassPostGuardTests : CogsReclassBase
         await PostJournal(F.Stock.JournalEntryId!.Value);
         // both sides grow by one: still balanced, but the debit total no longer equals the attribution amounts of the record
         await Raw(JL.Table, $"UPDATE {JL.Table} SET {JL.BaseDebit} = {JL.BaseDebit} + 1, {JL.Debit} = {JL.Debit} + 1 WHERE {JL.Entry} = '{reclass}' AND {JL.BaseDebit} > 0; UPDATE {JL.Table} SET {JL.BaseCredit} = {JL.BaseCredit} + 1, {JL.Credit} = {JL.Credit} + 1 WHERE {JL.Entry} = '{reclass}' AND {JL.BaseCredit} > 0; UPDATE {JE.Table} SET {JE.BaseTotal} = {JE.BaseTotal} + 1 WHERE {JE.Id} = '{reclass}'");
+        var refused = await TryPost(reclass);
+        Assert.Equal((ConfigStatus.Conflict, CommercialAccountingEffectCodes.EffectInconsistent), (refused.Status, refused.Code));
+        Assert.NotEqual(JournalStatus.Posted, await StatusOf(reclass));
+    }
+
+    [PostgresFact]
+    public async Task An_issue_journal_with_a_balanced_extra_debit_on_another_account_refuses_the_reclass_posting_although_the_holder_debit_still_equals_the_cost()
+    {
+        var reclass = await Reclass();
+        var issue = F.Stock.JournalEntryId!.Value;
+        await PostJournal(issue);
+        // the POSTED issue journal gets a balanced pair of extra lines by a trigger-disabled write (Dr another account 1 / Cr the existing credit account 1): the holder debit still equals the recorded cost, only "nothing is debited elsewhere" can refuse this
+        var other = await Make("asset");
+        await Raw(JL.Table, $"CREATE TEMP TABLE hasm_dr AS SELECT * FROM {JL.Table} WHERE {JL.Entry} = '{issue}' AND {JL.BaseDebit} > 0 LIMIT 1; UPDATE hasm_dr SET {JL.Id} = gen_random_uuid(), {JL.No} = 900, {JL.Account} = '{other}', {JL.Debit} = 1, {JL.BaseDebit} = 1; INSERT INTO {JL.Table} SELECT * FROM hasm_dr; " +
+            $"CREATE TEMP TABLE hasm_cr AS SELECT * FROM {JL.Table} WHERE {JL.Entry} = '{issue}' AND {JL.BaseCredit} > 0 LIMIT 1; UPDATE hasm_cr SET {JL.Id} = gen_random_uuid(), {JL.No} = 901, {JL.Credit} = 1, {JL.BaseCredit} = 1; INSERT INTO {JL.Table} SELECT * FROM hasm_cr");
+        var refused = await TryPost(reclass);
+        Assert.Equal((ConfigStatus.Conflict, CommercialAccountingEffectCodes.EffectInconsistent), (refused.Status, refused.Code));
+        Assert.NotEqual(JournalStatus.Posted, await StatusOf(reclass));
+    }
+
+    private async Task EditedDraftIsRefusedAtPosting(bool moveDebit)
+    {
+        var reclass = await Reclass();
+        await PostJournal(F.Stock.JournalEntryId!.Value);
+        var other = await Make("asset");
+        var view = (await Journal.GetAsync(Company.Id, reclass))!;
+        // the REAL draft edit path (UpdateDraftAsync): one side moves to another account, the amounts, totals and balance stay equal
+        var input = new JournalInput(view.Header.EntryDate, view.Header.Description, view.Header.BranchId,
+            [.. view.Lines.Select(l => new JournalLineInput(moveDebit == l.Debit > 0m ? other : l.AccountId, l.Description, l.Currency, l.Debit > 0m ? l.Debit : null, l.Credit > 0m ? l.Credit : null, l.BranchId, null, null, null))], null);
+        Ok(await Journal.UpdateDraftAsync(Admin.Id, Company.Id, reclass, view.Header.Revision, input, false));
+        var refused = await TryPost(reclass);
+        Assert.Equal((ConfigStatus.Conflict, CommercialAccountingEffectCodes.EffectInconsistent), (refused.Status, refused.Code));
+        Assert.NotEqual(JournalStatus.Posted, await StatusOf(reclass));
+    }
+
+    [PostgresFact]
+    public Task A_reclass_draft_whose_debit_account_was_edited_through_the_ordinary_draft_edit_with_equal_totals_is_refused_at_posting() => EditedDraftIsRefusedAtPosting(moveDebit: true);
+
+    [PostgresFact]
+    public Task A_reclass_draft_whose_credit_account_was_edited_away_from_the_recorded_holder_through_the_ordinary_draft_edit_is_refused_at_posting() => EditedDraftIsRefusedAtPosting(moveDebit: false);
+
+    [PostgresFact]
+    public async Task A_reclass_journal_whose_record_is_missing_while_reclass_required_rows_exist_is_refused_at_posting()
+    {
+        var reclass = await Reclass();
+        await PostJournal(F.Stock.JournalEntryId!.Value);
+        await Raw(AERL.Table, $"DELETE FROM {AERL.Table} WHERE {AERL.DocumentId} = '{F.Doc.Id}'");
+        await Raw(AER.Table, $"DELETE FROM {AER.Table} WHERE {AER.DocumentId} = '{F.Doc.Id}'");
         var refused = await TryPost(reclass);
         Assert.Equal((ConfigStatus.Conflict, CommercialAccountingEffectCodes.EffectInconsistent), (refused.Status, refused.Code));
         Assert.NotEqual(JournalStatus.Posted, await StatusOf(reclass));

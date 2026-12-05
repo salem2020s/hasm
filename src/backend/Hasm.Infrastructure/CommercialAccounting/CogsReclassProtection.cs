@@ -71,5 +71,30 @@ internal static class CogsReclassProtection
         var records = ar.GetInt64(2);
         if (rows.Count == 0 && records == 0) return;
         if (records != 1 || ar.GetDecimal(0) != ar.GetDecimal(1)) throw new JournalService.Abort(ConfigStatus.Conflict, CommercialAccountingEffectCodes.EffectInconsistent);
+        await ar.CloseAsync();
+        // M-2 of the independent review: the ACCOUNTS as well as the amounts. The journal's lines per account must equal what the record says: Dr the recorded cost of goods sold account C by the attributed total, Cr each recorded holder (the holder of the per-issued-line record the attribution line points at) by its attributed amount, nothing else (a draft edited through the ordinary draft edit with equal totals cannot post)
+        var expectedLines = new Dictionary<Guid, (decimal Debit, decimal Credit)>();
+        await using (var e = new NpgsqlCommand($"SELECT h.{AER.CogsAccountId}, ir.{IR.HolderAccountId}, sum(l.{AERL.KAmount} + l.{AERL.OtherAmount}) FROM {AER.Table} h JOIN {AERL.Table} l ON l.{AERL.DocumentId} = h.{AER.DocumentId} AND l.{AERL.EventKind} = h.{AER.EventKind} AND l.{AERL.Attempt} = h.{AER.Attempt} " +
+            $"JOIN {IR.Table} ir ON ir.{IR.EventId} = l.{AERL.EventId} AND ir.{IR.EventLineNo} = l.{AERL.EventLineNo} WHERE h.{AER.JournalEntryId} = @j GROUP BY h.{AER.CogsAccountId}, ir.{IR.HolderAccountId}", work.Connection, work.Transaction))
+        {
+            e.Parameters.AddWithValue("j", journal.Id);
+            await using var er = await e.ExecuteReaderAsync(ct);
+            while (await er.ReadAsync(ct))
+            {
+                var c = er.GetGuid(0); var holder = er.GetGuid(1); var amount = er.GetDecimal(2);
+                expectedLines[c] = expectedLines.TryGetValue(c, out var x) ? (x.Debit + amount, x.Credit) : (amount, 0m);
+                expectedLines[holder] = expectedLines.TryGetValue(holder, out var y) ? (y.Debit, y.Credit + amount) : (0m, amount);
+            }
+        }
+        var actualLines = new Dictionary<Guid, (decimal Debit, decimal Credit)>();
+        await using (var g = new NpgsqlCommand($"SELECT {JL.Account}, COALESCE(sum({JL.BaseDebit}), 0), COALESCE(sum({JL.BaseCredit}), 0) FROM {JL.Table} WHERE {JL.Entry} = @j GROUP BY {JL.Account}", work.Connection, work.Transaction))
+        {
+            g.Parameters.AddWithValue("j", journal.Id);
+            await using var gr = await g.ExecuteReaderAsync(ct);
+            while (await gr.ReadAsync(ct)) actualLines[gr.GetGuid(0)] = (gr.GetDecimal(1), gr.GetDecimal(2));
+        }
+        var expectedNonZero = expectedLines.Where(x => x.Value != (0m, 0m)).ToDictionary(x => x.Key, x => x.Value);
+        var actualNonZero = actualLines.Where(x => x.Value != (0m, 0m)).ToDictionary(x => x.Key, x => x.Value);
+        if (expectedNonZero.Count != actualNonZero.Count || expectedNonZero.Any(x => !actualNonZero.TryGetValue(x.Key, out var v) || v != x.Value)) throw new JournalService.Abort(ConfigStatus.Conflict, CommercialAccountingEffectCodes.EffectInconsistent);
     }
 }
