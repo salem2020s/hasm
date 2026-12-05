@@ -1,6 +1,7 @@
 import {
   ApiError, type StockDocType, type StockDocument, type StockPosting, type StockDocumentCapabilities, type StockDocumentInput, type StockDocumentSummary, type StockItemRef, type StockWarehouseRef,
 } from "@hasm/api-client";
+import { useScreenRefresh } from "../screenRefresh";
 import { multiplyDecimalText, sumDecimalText } from "../format";
 import { parsePositiveDecimal } from "../numberInput";
 import { ColumnChooser, DataTable, ListToolbar, Pagination, Tabs, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type TabItem } from "@hasm/ui";
@@ -90,6 +91,7 @@ export function StockDocumentsPage() {
   const whById = useMemo(() => new Map((warehouses ?? []).map((w) => [w.id, w])), [warehouses]);
   const shownError = loadError ?? refError;
   const retry = useLoadRetry(() => Promise.all([loadRefs(), loadDocs()]), !!caps && !!warehouses && !!docs && !shownError);
+  useScreenRefresh(() => Promise.all([loadRefs(), loadDocs()]), !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
   if (shownError) return <ErrorState title={t("stock.title")} message={shownError} {...retry} />;
   if (!caps || !warehouses || !docs) return <Loading />;
 
