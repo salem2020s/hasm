@@ -1,0 +1,839 @@
+[
+  {
+    "lang": "en",
+    "width": 1920,
+    "height": 1080,
+    "dir": "ltr",
+    "audits": [
+      {
+        "name": "journal",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "accounts",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "preferences",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "palette",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "installer",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "languages",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "package-error",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "report",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "commercial",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "inventory",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "migration",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "import",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      }
+    ],
+    "result": "passed"
+  },
+  {
+    "lang": "en",
+    "width": 1366,
+    "height": 768,
+    "dir": "ltr",
+    "audits": [
+      {
+        "name": "journal",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "accounts",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "preferences",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "palette",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "installer",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "languages",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "package-error",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "report",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "commercial",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "inventory",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "migration",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "import",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      }
+    ],
+    "result": "passed"
+  },
+  {
+    "lang": "en",
+    "width": 960,
+    "height": 600,
+    "dir": "ltr",
+    "audits": [
+      {
+        "name": "journal",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "accounts",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "preferences",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "palette",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "installer",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "languages",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "package-error",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "report",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "commercial",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "inventory",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "migration",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "import",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      }
+    ],
+    "result": "passed"
+  },
+  {
+    "lang": "ar",
+    "width": 1920,
+    "height": 1080,
+    "dir": "rtl",
+    "audits": [
+      {
+        "name": "journal",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "accounts",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "preferences",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "palette",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "installer",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "languages",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "package-error",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "report",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "commercial",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "inventory",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "migration",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "import",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      }
+    ],
+    "result": "passed"
+  },
+  {
+    "lang": "ar",
+    "width": 1366,
+    "height": 768,
+    "dir": "rtl",
+    "audits": [
+      {
+        "name": "journal",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "accounts",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "preferences",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "palette",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "installer",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "languages",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "package-error",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "report",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "commercial",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "inventory",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "migration",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "import",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      }
+    ],
+    "result": "passed"
+  },
+  {
+    "lang": "ar",
+    "width": 960,
+    "height": 600,
+    "dir": "rtl",
+    "audits": [
+      {
+        "name": "journal",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "accounts",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "preferences",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "palette",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "installer",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "languages",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "package-error",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "report",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "commercial",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "inventory",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "migration",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "import",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      }
+    ],
+    "result": "passed"
+  },
+  {
+    "lang": "de",
+    "width": 1920,
+    "height": 1080,
+    "dir": "ltr",
+    "audits": [
+      {
+        "name": "journal",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "accounts",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "preferences",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "palette",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "installer",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "languages",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "package-error",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "report",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "commercial",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "inventory",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "migration",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      },
+      {
+        "name": "import",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 1538
+      }
+    ],
+    "result": "passed"
+  },
+  {
+    "lang": "de",
+    "width": 1366,
+    "height": 768,
+    "dir": "ltr",
+    "audits": [
+      {
+        "name": "journal",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "accounts",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "preferences",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "palette",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "installer",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "languages",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "package-error",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "report",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "commercial",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "inventory",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "migration",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      },
+      {
+        "name": "import",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 984
+      }
+    ],
+    "result": "passed"
+  },
+  {
+    "lang": "de",
+    "width": 960,
+    "height": 600,
+    "dir": "ltr",
+    "audits": [
+      {
+        "name": "journal",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "accounts",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "preferences",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "palette",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "installer",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "languages",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "package-error",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "report",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "commercial",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "inventory",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "migration",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      },
+      {
+        "name": "import",
+        "violations": [],
+        "overflow": false,
+        "chrome": 93,
+        "mainWidth": 654
+      }
+    ],
+    "result": "passed"
+  }
+]
