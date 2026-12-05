@@ -202,16 +202,25 @@ public class StocktakeTests : StocktakeTestBase
         Fails(await TakeMgmt.ApproveAsync(counter.Id, Company.Id, mine.Id, sub.Revision), ConfigStatus.Forbidden, "forbidden");          // submit is not approve
         Fails(await TakeMgmt.CancelAsync(counter.Id, Company.Id, mine.Id, sub.Revision, "x"), ConfigStatus.Forbidden, "forbidden");      // nor cancel
         var w2Approver = await TakeApprover(ScopeKind.Warehouse, W2.Id);
-        Fails(await TakeMgmt.ApproveAsync(w2Approver.Id, Company.Id, mine.Id, sub.Revision), ConfigStatus.Forbidden, "forbidden");       // a W2 approver cannot approve a W1 count
+        Fails(await TakeMgmt.ApproveAsync(w2Approver.Id, Company.Id, mine.Id, sub.Revision), ConfigStatus.NotFound, "stocktake_not_found");       // a W2 approver cannot see, so cannot approve, a W1 count (F-100: same as unknown)
         // a W2-only viewer sees nothing of W1, not even that it exists; list, count and get are restricted inside the query
         var theirs = await Draft(W2);
         var (viewer2, _) = await Member([PermissionCatalog.Codes.StocktakeView], ScopeKind.Warehouse, W2.Id);
         var list = Ok(await TakeMgmt.ListAsync(viewer2.Id, Company.Id, new StocktakeFilter(null, null, null, null, null, null, 0, 50)));
         Assert.Equal((1L, theirs.Id), (list.Total, list.Items.Single().Id));
         Assert.Equal(0L, Ok(await TakeMgmt.ListAsync(viewer2.Id, Company.Id, new StocktakeFilter(null, W1.Id, null, null, null, null, 0, 50))).Total);
-        Fails(await TakeMgmt.GetAsync(viewer2.Id, Company.Id, mine.Id), ConfigStatus.Forbidden, "forbidden");
-        Fails(await TakeMgmt.SubmitAsync(viewer2.Id, Company.Id, mine.Id, sub.Revision), ConfigStatus.Forbidden, "forbidden");
-        Fails(await TakeMgmt.GetAsync(viewer2.Id, Company.Id, Guid.NewGuid()), ConfigStatus.NotFound, "stocktake_not_found");
+        // F-100: a stocktake of an invisible warehouse answers exactly like an unknown id (404 stocktake_not_found) for the read and for every action
+        var unknown = Guid.NewGuid();
+        foreach (var id in new[] { mine.Id, unknown })
+        {
+            Fails(await TakeMgmt.GetAsync(viewer2.Id, Company.Id, id), ConfigStatus.NotFound, "stocktake_not_found");
+            Fails(await TakeMgmt.UpdateAsync(viewer2.Id, Company.Id, id, sub.Revision, Head(W2)), ConfigStatus.NotFound, "stocktake_not_found");
+            Fails(await TakeMgmt.SubmitAsync(viewer2.Id, Company.Id, id, sub.Revision), ConfigStatus.NotFound, "stocktake_not_found");
+            Fails(await TakeMgmt.WithdrawAsync(viewer2.Id, Company.Id, id, sub.Revision), ConfigStatus.NotFound, "stocktake_not_found");
+            Fails(await TakeMgmt.ApproveAsync(viewer2.Id, Company.Id, id, sub.Revision), ConfigStatus.NotFound, "stocktake_not_found");
+            Fails(await TakeMgmt.RejectAsync(viewer2.Id, Company.Id, id, sub.Revision, "x"), ConfigStatus.NotFound, "stocktake_not_found");
+            Fails(await TakeMgmt.CancelAsync(viewer2.Id, Company.Id, id, sub.Revision, "x"), ConfigStatus.NotFound, "stocktake_not_found");
+        }
         var (nobody, _) = await Member([PermissionCatalog.Codes.StockDocsView], ScopeKind.Company, null);                              // stock documents do not grant stocktakes
         Fails(await TakeMgmt.ListAsync(nobody.Id, Company.Id, new StocktakeFilter(null, null, null, null, null, null, 0, 50)), ConfigStatus.Forbidden, "forbidden");
         Fails(await TakeMgmt.SearchItemsAsync(nobody.Id, Company.Id, ""), ConfigStatus.Forbidden, "forbidden");
@@ -329,6 +338,6 @@ public class StocktakeApiTests : StocktakeTestBase
         var caps = await Send(HttpMethod.Get, $"{Base}/capabilities", cookie: maker);
         Assert.Equal(2, caps.Json.GetProperty("approve").GetArrayLength());
         var (outsider, _) = await Member([PermissionCatalog.Codes.StocktakeView], ScopeKind.Warehouse, W2.Id);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, $"{Base}/{id}", cookie: await SignIn(outsider))).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"{Base}/{id}", cookie: await SignIn(outsider))).Status);   // F-100: same as an unknown id
     }
 }

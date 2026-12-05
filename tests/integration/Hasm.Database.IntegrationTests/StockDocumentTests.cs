@@ -318,9 +318,19 @@ public class StockDocumentTests : StockTestBase
         var list = Ok(await DocMgmt.ListAsync(viewer3.Id, Company.Id, new StockDocumentFilter(null, null, null, null, null, null, null, 0, 50)));
         Assert.Equal([own.Id], list.Items.Select(i => i.Id));
         var theirs = (await Docs.ListAsync(Company.Id, new StockDocumentFilter(null, null, W1.Id, null, null, null, null, 0, 50))).Items.First();
-        Fails(await DocMgmt.GetAsync(viewer3.Id, Company.Id, theirs.Id), ConfigStatus.Forbidden, "forbidden");
-        Fails(await DocMgmt.SubmitAsync(viewer3.Id, Company.Id, theirs.Id, theirs.Revision), ConfigStatus.Forbidden, "forbidden");        // no existence probing by action either
-        Fails(await DocMgmt.GetAsync(viewer3.Id, Company.Id, Guid.NewGuid()), ConfigStatus.NotFound, "document_not_found");
+        // F-100: a document of an invisible warehouse answers exactly like an unknown id (404 document_not_found) for the read and for every action
+        var unknown = Guid.NewGuid();
+        Fails(await DocMgmt.GetAsync(viewer3.Id, Company.Id, theirs.Id), ConfigStatus.NotFound, "document_not_found");
+        Fails(await DocMgmt.GetAsync(viewer3.Id, Company.Id, unknown), ConfigStatus.NotFound, "document_not_found");
+        foreach (var id in new[] { theirs.Id, unknown })
+        {
+            Fails(await DocMgmt.UpdateAsync(viewer3.Id, Company.Id, id, theirs.Revision, Receipt(w3)), ConfigStatus.NotFound, "document_not_found");
+            Fails(await DocMgmt.SubmitAsync(viewer3.Id, Company.Id, id, theirs.Revision), ConfigStatus.NotFound, "document_not_found");
+            Fails(await DocMgmt.WithdrawAsync(viewer3.Id, Company.Id, id, theirs.Revision), ConfigStatus.NotFound, "document_not_found");
+            Fails(await DocMgmt.ApproveAsync(viewer3.Id, Company.Id, id, theirs.Revision), ConfigStatus.NotFound, "document_not_found");
+            Fails(await DocMgmt.RejectAsync(viewer3.Id, Company.Id, id, theirs.Revision, "x"), ConfigStatus.NotFound, "document_not_found");
+            Fails(await DocMgmt.CancelAsync(viewer3.Id, Company.Id, id, theirs.Revision, "x"), ConfigStatus.NotFound, "document_not_found");
+        }
         var (nobody, _) = await Member([PermissionCatalog.Codes.AccountsView], ScopeKind.Company, null);
         Fails(await DocMgmt.ListAsync(nobody.Id, Company.Id, new StockDocumentFilter(null, null, null, null, null, null, null, 0, 50)), ConfigStatus.Forbidden, "forbidden");
         // a company-wide grant covers every warehouse; capabilities report exactly that
@@ -346,7 +356,7 @@ public class StockDocumentTests : StockTestBase
         Assert.Equal(3, Ok(await DocMgmt.ApproveAsync(approver1.Id, Company.Id, d.Id, s.Revision)).Status);
         var (other2, _) = await Member([PermissionCatalog.Codes.StockDocsView, PermissionCatalog.Codes.StockDocsApprove], ScopeKind.Warehouse, W2.Id);
         var second = await Submitted(Admin, Receipt(W1));
-        Fails(await DocMgmt.ApproveAsync(other2.Id, Company.Id, second.Doc.Id, second.Doc.Revision), ConfigStatus.Forbidden, "forbidden");  // a W2 approver cannot approve a W1 document
+        Fails(await DocMgmt.ApproveAsync(other2.Id, Company.Id, second.Doc.Id, second.Doc.Revision), ConfigStatus.NotFound, "document_not_found");  // a W2 approver cannot see, so cannot approve, a W1 document (F-100: same as unknown)
     }
 
     // ---------------------------------------------------------------------------------------------------------------- concurrency and duplicates
