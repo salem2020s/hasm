@@ -131,6 +131,9 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
     "will_be_created", "will_create", "exists_identical",
   ].map((c) => [c, "import adapter column / dry-run preview identifier (data of the preview, not a refusal)"])),
   ...Object.fromEntries([
+    "scanner_error", "scanner_not_configured", "scanner_timeout", "scanner_unreachable",
+  ].map((c) => [c, "malware-scanner reason token (AttachmentGuard, AttachmentService.Guard), written only into the quarantine audit detail, never returned by an endpoint"])),
+  ...Object.fromEntries([
     "commercial_issue_counter",
   ].map((c) => [c, "reason token of the issue-counter override, written only into the stock posting audit detail (S4d3-5e), never returned by an endpoint"])),
   ...Object.fromEntries([
