@@ -7,6 +7,9 @@ using SA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockAdjustment;
 using SD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockDocument;
 using SDL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockDocumentLine;
 using ST = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Stocktake;
+using SAL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockAdjustmentLine;
+using AP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockAdjustmentPosting;
+using SP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPosting;
 using STL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StocktakeLine;
 
 namespace Hasm.Infrastructure.Inventory;
@@ -26,8 +29,7 @@ public sealed record TrackingFlagRefusal(ConfigStatus Status, string Code, strin
 /// <summary>
 /// Phase 3.8C slice S1a (design `docs/PHASE-3.8C-DESIGN.md` 5.1, invariants T6 and T10, owner decisions D-219 and D-256; no migration, nothing activated): the ONE shared rule of the three tracking flags
 /// (lot, serial, expiry) of an item, used by every item writer through <c>CompanyInventoryService</c> (create, update, and the items import, which creates through the same function). (1) A serial item needs a base unit
-/// without decimals. (2) Switching a flag ON is refused while the item holds a non-zero cost position in any warehouse, or sits on an open stock document, stocktake or adjustment (an approved stocktake whose adjustment
-/// has not been generated yet counts as open), or has the negative-stock eligibility flag set (latest row of the flag history). Switching a flag OFF is allowed: no tracking balance exists before the tracking ledger
+/// without decimals. (2) Switching a flag ON is refused while the item holds a non-zero cost position in any warehouse, or sits on an open stock document, stocktake or adjustment (an approved stocktake that can still produce an adjustment line for it counts as open), or has the negative-stock eligibility flag set (latest row of the flag history). Switching a flag OFF is allowed: no tracking balance exists before the tracking ledger
 /// slice (S2), so the check "no tracking balance" is vacuously true here and must be wired to the ledger there. The rule is a SERVICE rule: raw SQL is not stopped before the database trigger of slice S1b. The refusal
 /// <c>tracked_item_not_supported_yet</c> of the costing, stock document and stocktake services is untouched: a tracked item still cannot be moved, counted or costed.
 /// </summary>
@@ -56,13 +58,30 @@ public static class TrackingFlagRules
             q.Parameters.AddWithValue("i", itemId);
             if ((bool)(await q.ExecuteScalarAsync(ct))!) return new TrackingFlagRefusal(ConfigStatus.Conflict, TrackingFlagCodes.ChangeItemHasStock, null);
         }
-        // open obligations: a Draft or Submitted stock document or stocktake naming the item, and an approved stocktake of the item whose adjustment has not been generated yet
+        // open obligations (design 5.1 and CQ-9 "nothing open"): a Draft, Submitted or Approved-but-not-executed stock document (no stock posting yet) naming the item; a Draft or Submitted stocktake naming it;
+        // a generated stock adjustment of the item that is not posted yet. An APPROVED stocktake is open for the item only while it can still produce an adjustment line for it: no adjustment generated yet AND a non-zero variance
+        // between the counted base quantity and the CURRENT book quantity at the count date (the rule the adjustment generation applies), so a count that matches the book never blocks the item for ever.
         await using (var q = new NpgsqlCommand(
-            $"SELECT EXISTS (SELECT 1 FROM {SDL.Table} l JOIN {SD.Table} d ON d.{SD.Id} = l.{SDL.DocumentId} WHERE l.{SDL.ItemId} = @i AND d.{SD.Status} IN (1, 2)) " +
-            $"OR EXISTS (SELECT 1 FROM {STL.Table} l JOIN {ST.Table} s ON s.{ST.Id} = l.{STL.StocktakeId} WHERE l.{STL.ItemId} = @i AND (s.{ST.Status} IN (1, 2) OR (s.{ST.Status} = 3 AND NOT EXISTS (SELECT 1 FROM {SA.Table} a WHERE a.{SA.StocktakeId} = s.{ST.Id}))))", conn, tx))
+            $"SELECT EXISTS (SELECT 1 FROM {SDL.Table} l JOIN {SD.Table} d ON d.{SD.Id} = l.{SDL.DocumentId} WHERE l.{SDL.ItemId} = @i AND (d.{SD.Status} IN (1, 2) OR (d.{SD.Status} = 3 AND NOT EXISTS (SELECT 1 FROM {SP.Table} p WHERE p.{SP.DocumentId} = d.{SD.Id})))) " +
+            $"OR EXISTS (SELECT 1 FROM {STL.Table} l JOIN {ST.Table} s ON s.{ST.Id} = l.{STL.StocktakeId} WHERE l.{STL.ItemId} = @i AND s.{ST.Status} IN (1, 2)) " +
+            $"OR EXISTS (SELECT 1 FROM {SAL.Table} l JOIN {SA.Table} a ON a.{SA.Id} = l.{SAL.AdjustmentId} WHERE l.{SAL.ItemId} = @i AND NOT EXISTS (SELECT 1 FROM {AP.Table} p WHERE p.{AP.AdjustmentId} = a.{SA.Id}))", conn, tx))
         {
             q.Parameters.AddWithValue("i", itemId);
             if ((bool)(await q.ExecuteScalarAsync(ct))!) return new TrackingFlagRefusal(ConfigStatus.Conflict, TrackingFlagCodes.ChangeItemInUse, null);
+        }
+        var approved = new List<(Guid Warehouse, DateOnly Date, decimal Counted)>();
+        await using (var q = new NpgsqlCommand(
+            $"SELECT s.{ST.WarehouseId}, s.{ST.CountDate}, l.{STL.CountedBaseQuantity} FROM {STL.Table} l JOIN {ST.Table} s ON s.{ST.Id} = l.{STL.StocktakeId} WHERE l.{STL.ItemId} = @i AND s.{ST.Status} = 3 AND l.{STL.CountedBaseQuantity} IS NOT NULL " +
+            $"AND NOT EXISTS (SELECT 1 FROM {SA.Table} a WHERE a.{SA.StocktakeId} = s.{ST.Id})", conn, tx))
+        {
+            q.Parameters.AddWithValue("i", itemId);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) approved.Add((r.GetGuid(0), r.GetFieldValue<DateOnly>(1), r.GetDecimal(2)));
+        }
+        foreach (var (warehouse, date, counted) in approved)
+        {
+            var book = await StocktakeService.BookAsync(conn, tx!, warehouse, date, [itemId], ct);
+            if (counted != book.GetValueOrDefault(itemId)) return new TrackingFlagRefusal(ConfigStatus.Conflict, TrackingFlagCodes.ChangeItemInUse, null);
         }
         return null;
     }

@@ -366,7 +366,7 @@ jobs:
                 # Phase 3.3 financial reporting: S1 reporting foundation.
                 "ReportingFoundationTests": 6, "ReportingComparisonTests": 8, "FinancialStatementTests": 13, "ExcelExportTests": 4,
                 # Phase 3.4 inventory master data (company migration 0012, system migration 0015).
-                "InventoryMasterDataTests": 16, "InventoryApiTests": 4, "InventoryImportTests": 14, "TrackingFlagRulesTests": 7,
+                "InventoryMasterDataTests": 16, "InventoryApiTests": 5, "InventoryImportTests": 14, "TrackingFlagRulesTests": 9,
                 # Phase 3.5 stock movement documents (company migration 0013, system migration 0016).
                 "StockDocumentTests": 17, "StockDocumentApiTests": 5,
                 # Phase 3.6 inventory costing engine (company migration 0014).

@@ -525,7 +525,6 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
     public sealed record ItemFilter(string? Search, Guid? GroupId, bool? Active, int? Type, int Offset, int Limit);
     public sealed record ItemPage(IReadOnlyList<ItemView> Items, long Total);
 
-    /// <summary>Filtered, ordered (by code) and paged item list. <see cref="ItemFilter.Search"/> matches the code, either name or an exact barcode (case-insensitive); a group filter includes its sub-groups.</summary>
     /// <summary>Phase 3.8C S1a, owner decision D-256 (CQ-15): the READ-ONLY pre-check of items that are already tracked AND hold stock (a non-zero cost position in some warehouse). Such items are frozen today; the company decides per item (flags off, or the tracking ledger slice stays disabled for it). Writes nothing.</summary>
     public async Task<TrackedStockedItemPage> ListTrackedItemsWithStockAsync(Guid companyId, int offset, int limit, CancellationToken ct = default)
     {
@@ -545,6 +544,7 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
     public sealed record TrackedStockedItem(Guid Id, string Code, string? NameAr, string? NameEn, bool IsLot, bool IsSerial, bool HasExpiry, bool IsActive, int WarehouseCount, decimal BaseQuantity);
     public sealed record TrackedStockedItemPage(IReadOnlyList<TrackedStockedItem> Items, long Total);
 
+    /// <summary>Filtered, ordered (by code) and paged item list. <see cref="ItemFilter.Search"/> matches the code, either name or an exact barcode (case-insensitive); a group filter includes its sub-groups.</summary>
     public async Task<ItemPage> ListItemsAsync(Guid companyId, ItemFilter filter, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
