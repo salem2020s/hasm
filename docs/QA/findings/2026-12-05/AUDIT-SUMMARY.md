@@ -62,3 +62,30 @@ Next session: validate each finding, de-duplicate against the roadmap, then add 
 | F-120 | Partly correct | Medium (unchanged) | Reachable via the real API with `company.journal.update/submit/post`. But editing automatic stock journals is a RECORDED deliberate behaviour (PHASE-3.13-S4D3-5-IMPLEMENTATION-PLAN plan item 10 rejected refusing it as a workflow change; D-421 plans detection for commercial COGS only). Additional aggravation: the negative-stock obligation account guard (0020:479-489, R9) only refuses Source=1 entries, so an edited automatic (Source=2) draft can move lines onto it. Owner approval needed to change. |
 | F-121 | Confirmed defect | Medium (unchanged) | Third trigger found: reparenting an item group (`company.itemgroups.update`). No decision/roadmap item covers it. Fail-closed refusal can go under D-048 (record it); automatic reclassification needs the owner. |
 | F-221 | Partly correct (known, deferred limitation + documentation gap) | Medium now; High at Phase 5.3 if still absent | Already recorded in WINDOWS-PREVIEW-2026-12-05.md 8.2 and Revision 4 tracker R4-F14; no roadmap phase owns it; SRS names no admin screen. `Hasm.Admin` cannot create a second user, so the owner must use the HTTP API sequence documented in V-F-221-validation.md. The index row above (High) is superseded by this validation. |
+
+## Round 3 findings (F-300 and up; confirm each file for evidence, worked numeric examples and owner-approval flags)
+| ID | Severity | Class | Area | Title |
+|---|---|---|---|---|
+| F-330 | High | Confirmed defect | Fiscal close | A year-end closing reversal can be dated in the next year (and any reversal before its original): retained earnings double-counted, opening entry unbalanced and unpostable; a reversal cannot itself be reversed |
+| F-410 | High | Confirmed defect | Windows | No doc/script/package mentions ExecutionPolicy, Unblock-File or Mark-of-the-Web: first command fails on default Windows 11 (owner hit this on Preview 16); previously flagged as L-8 in PR 280 review and never fixed; CI uses Bypass so path untested |
+| F-310 | Medium | Confirmed (certain settings) | Tax | Line net rounded twice under two separately configured policies (pricing vs tax engine); header total vs lines mismatch; revenue effect stuck Pending `accounting_snapshot_not_representable`, blocking period close |
+| F-311 | Medium | Improvement (owner decision) | Tax | No matching tax rule = silently untaxed (expired/not-yet-valid/other doc type/class mismatch); recognition accepts untaxed snapshot |
+| F-312 | Medium | Confirmed defect | Reporting | `excludeClosing` removes closing entries of every year incl. those before the report start: wrong opening balances in year-2 trial balance/GL (totals still balance) |
+| F-331 | Medium | Confirmed defect | Fiscal close UI | "Reverse opening/closing" buttons send no entry date; server requires one: always 400 |
+| F-332 | Medium | Confirmed defect | Fiscal close / FX | Year-end foreign-currency check only sums foreign amounts: base-currency exchange differences pass unnoticed and carry into next year |
+| F-333 | Medium | Confirmed defect | FX | Exchange rates not tied to the base currency they were quoted against; base-currency change keeps old rates |
+| F-370 | Medium | Confirmed defect | Segregation of duties | Journal approval ignores last editor (ApprovalPolicyService.cs:359; trigger 0009:292 year-end only); fix needs company migration |
+| F-371 | Medium | Confirmed defect | Segregation of duties | Purchase order price-setter can approve it (SetPricesAsync/SaveHeaderAsync never update last_edited_by); purchase orders are live |
+| F-390 | Medium | Suspected issue | Segregation of duties | Stock document/stocktake approve/reject refuse only the submitter; Company Administrator preset holds approve+post+reverse; owner decision |
+| F-411 | Medium | Confirmed defect | Windows | Quick start tells owner to run setup elevated; setup has no elevation check, API starts with admin token (upgrade script forbids that) |
+| F-412 | Medium | Confirmed defect | Windows | No prerequisite preflight; role created before failure points; no cleanup tool; half-install not repeatable |
+| F-413 | Medium | Confirmed defect | Windows | API is an unmanaged child process (dies on reboot/closed shell); restart needs every option retyped; no state file |
+| F-414 | Medium | Confirmed defect | Windows | 7-day test certificate: no renewal mode; restart checks existence not expiry |
+| F-415 | Medium | Confirmed defect | Windows docs | Runbook treats exit 5 as failure/rollback while elevated upgrade always ends in exit 5 by design |
+| F-416 | Medium | Improvement | Windows | Proposed hasm-preview.cmd launcher (per-process bypass + hash check), state file, check/setup/start/stop/status/renew-cert/cleanup/upgrade helpers |
+| F-313 | Low | Improvement | Reporting | Statements' "agrees with trial balance" checks compare figures from the same query; comparative balance sheet equation never checked |
+| F-391 | Low | Confirmed defect | Admin | No Hasm.Admin command for Retention Approver / Commercial Approver presets: retention approve/revoke and legal-hold release unreachable in production |
+| F-392 | Low | Improvement | Admin | Offline grants/revokes audited with null actor/no operator |
+| F-393 | Low | Improvement | Admin | `identity-audit-report --out` writes identities with default permissions, silent overwrite |
+
+Pending at this checkpoint: inventory valuation agent (F-350..F-369). Round-3 severity tally so far: 2 High, 15 Medium, 4 Low.
