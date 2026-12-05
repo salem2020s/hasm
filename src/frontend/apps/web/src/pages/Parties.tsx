@@ -1,3 +1,4 @@
+import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type LocalParty, type LocalPartyInput, type LocalPartySummary, type PartyCapabilities, type PartyKind, type PartyReconciliation, type SharedIdentityInput } from "@hasm/api-client";
 import { ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type TabItem } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -81,6 +82,7 @@ export function PartiesPage() {
 
   const shownError = loadError ?? refError;
   const retry = useLoadRetry(() => Promise.all([loadCaps(), load()]), !!caps && !!rows && !shownError);
+  useScreenRefresh(() => Promise.all([loadCaps(), load()]), !editor);   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not the editor) is shown
   if (shownError) return <ErrorState title={t("pty.title")} message={shownError} {...retry} />;
   if (!caps || !rows) return <Loading />;
   if (editor) {
