@@ -2,7 +2,7 @@ import { findLanguage, isRegisteredLanguage, resolveEffectiveLanguage, type Dire
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export type Locale = "ar" | "en";
-export const directionOf = (locale: Locale): Direction => findLanguage(locale)?.direction ?? "ltr";
+export const directionOf = (locale: string): Direction => findLanguage(locale)?.direction ?? "ltr";
 
 export type Messages = Record<string, string>;
 export type Catalog = Record<Locale, Messages>;

@@ -136,3 +136,19 @@ describe("tokens.css", () => {
     expect(px(b, "table-pad-y")).toBeGreaterThan(8);
   });
 });
+
+describe("German layout rule (D-426, inert until de is bundled)", () => {
+  const css = readFileSync(resolve(process.cwd(), "src/tokens.css"), "utf8");
+  it("hyphenates by dictionary under lang=de only, never by mid-word breaking", () => {
+    const rule = css.match(/:root:lang\(de\)\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toMatch(/hyphens:\s*auto/);
+    expect(rule).toMatch(/word-break:\s*normal/);
+    expect(rule).toMatch(/overflow-wrap:\s*normal/);
+    expect(css).not.toMatch(/:lang\(en\)[^{]*\{[^}]*hyphens/);
+  });
+  it("does not activate for the effective language while de is unbundled", async () => {
+    const { resolveEffectiveLanguage } = await import("./languageRegistry");
+    expect(resolveEffectiveLanguage("de", ["ar", "en", "de"]).effective).toBe("en");
+  });
+});
+

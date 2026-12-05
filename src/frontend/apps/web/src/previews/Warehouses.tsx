@@ -1,4 +1,4 @@
-import { WarehouseIcon } from "@hasm/ui";
+import { WarehouseIcon, contentLanguageOf } from "@hasm/ui";
 import { formatCountText, formatMoneyText } from "../format";
 import { EmptyState, MetricCard, ModuleHero, ResponsiveTable } from "../visual";
 import { Pager, PreviewBanner, PlusI, PvButton, ExportI, PrintI, SampleTag, SearchI, SwapI, useSample } from "./shared";
@@ -14,7 +14,7 @@ const ITEMS: { sku: string; ar: string; en: string; unit: [string, string]; wh: 
 /** DEVELOPMENT-ONLY design preview of the future Warehouses module. Not functional; sample content only. */
 export default function WarehousesPreview() {
   const { l, format, locale } = useSample();
-  const i = locale === "ar" ? 0 : 1;
+  const i = contentLanguageOf(locale) === "ar" ? 0 : 1;
   const statusText: Record<Status, string> = { ok: l("متوفر", "In stock"), low: l("منخفض", "Low"), near: l("قريب من الحد", "Near minimum") };
   return (
     <section aria-labelledby="page-title" data-testid="preview-warehouses">

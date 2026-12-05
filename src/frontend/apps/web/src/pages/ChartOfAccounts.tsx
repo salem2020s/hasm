@@ -1,5 +1,5 @@
 import { ApiError, type Account, type AccountCurrencyPolicy, type AccountNature, type AccountsResponse, type AccountType } from "@hasm/api-client";
-import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef } from "@hasm/ui";
+import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { useAuth } from "../auth";
 import { navigate } from "../router";
@@ -25,8 +25,8 @@ const blankToNull = (s: string) => (s.trim() ? s.trim() : null);
 
 /** The account name for the current language, falling back to the other language, then the code (same convention as branches and companies). */
 export function accountName(a: Pick<Account, "nameAr" | "nameEn" | "code">, locale: string): string {
-  const preferred = locale === "en" ? a.nameEn : a.nameAr;
-  const other = locale === "en" ? a.nameAr : a.nameEn;
+  const preferred = contentLanguageOf(locale) === "en" ? a.nameEn : a.nameAr;
+  const other = contentLanguageOf(locale) === "en" ? a.nameAr : a.nameEn;
   return preferred?.trim() || other?.trim() || a.code;
 }
 
@@ -373,7 +373,7 @@ export function ChartOfAccountsPage() {
       {dialog?.kind === "template" && template && (
         <ConfirmDialog
           title={t("accounts.template_title")}
-          message={t("accounts.template_message", { name: locale === "en" ? template.nameEn : template.nameAr, count: String(template.accounts) })}
+          message={t("accounts.template_message", { name: contentLanguageOf(locale) === "en" ? template.nameEn : template.nameAr, count: String(template.accounts) })}
           confirmLabel={t("form.confirm")}
           onCancel={() => setDialog(null)}
           onConfirm={() => { setDialog(null); void run(() => auth.api.applyChartTemplate(template.key), t("accounts.template_applied")).then((ok) => { if (ok) setOfferClassification(true); }); }}
@@ -382,7 +382,7 @@ export function ChartOfAccountsPage() {
             <Field id="template-choice" label={t("accounts.template_choose")}>
               {(a) => (
                 <select {...a} value={template.key} onChange={(e) => setTemplateKey(e.target.value)}>
-                  {data.templates.map((x) => <option key={x.key} value={x.key}>{locale === "en" ? x.nameEn : x.nameAr} ({x.accounts})</option>)}
+                  {data.templates.map((x) => <option key={x.key} value={x.key}>{contentLanguageOf(locale) === "en" ? x.nameEn : x.nameAr} ({x.accounts})</option>)}
                 </select>
               )}
             </Field>

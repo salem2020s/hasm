@@ -1,5 +1,5 @@
 import type { ReportDefinitionInfo } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { useI18n, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Loading, PageHeader, useLoadRetry } from "../components";
@@ -36,10 +36,10 @@ export function ReportCenterPage() {
       {reports.length === 0 ? <Banner kind="info" testId="rc-none">{t("rc.none")}</Banner> : (
         <div className="cards" data-testid="rc-list">
           {reports.map((r) => (
-            <Card key={r.id} title={locale === "en" ? r.titleEn : r.titleAr}>
+            <Card key={r.id} title={contentLanguageOf(locale) === "en" ? r.titleEn : r.titleAr}>
               <div data-testid={`rc-${r.id}`}>
                 <p className="hint">{t("rc.formats")}: {r.formats.map((f) => f.toUpperCase()).join(" · ")} — {r.canExport ? t("rc.can_export") : t("rc.cannot_export")}</p>
-                <p className="hint">{t("rc.parameters")}: {r.parameters.map((p) => (locale === "en" ? p.titleEn : p.titleAr) ?? p.name).join(t("list.separator"))}</p>
+                <p className="hint">{t("rc.parameters")}: {r.parameters.map((p) => (contentLanguageOf(locale) === "en" ? p.titleEn : p.titleAr) ?? p.name).join(t("list.separator"))}</p>
                 <p className="hint">{[r.supportsComparison ? t("rc.comparison") : null, r.supportsGrouping ? t("rc.grouping") : null].filter(Boolean).join(" · ")}</p>
                 <button type="button" className="primary" onClick={() => navigate(SCREEN[r.id] ?? "/accounting/reports")}>{t("rc.open")}</button>
               </div>
