@@ -39,7 +39,11 @@ jobs:
       - run: npx playwright install --with-deps chromium
       # Fixed fonts: Arabic text metrics must not depend on the runner image (the spec setup refuses to run without an Arabic-capable font).
       - run: sudo apt-get install -y --no-install-recommends fontconfig fonts-noto-core fonts-dejavu-core
-      - run: npm run test:geometry
+      - run: npm run test:geometry -- --reporter=list,json
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/ui-geometry-report.json
+      # The EXECUTED count, not the declared one: exactly 24 tests, none skipped, flaky or retried (a --grep, a retries setting or a skipped test fails here).
+      - run: node e2e-geometry/check-run.cjs "${{ runner.temp }}/ui-geometry-report.json"
       - if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
