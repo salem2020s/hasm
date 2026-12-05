@@ -2,7 +2,7 @@ import { PREFERENCE_KEYS, usePreferenceStore } from "@hasm/ui";
 import { useCallback, useEffect, useState } from "react";
 import { effectivePins } from "./model";
 
-/** The pinned command ids of this device/session (device-local preference `workspace.quickAccess`; no server key yet, see D-426). */
+/** The pinned command ids of this device/session (device-local preference `workspace.quickAccess`; no server key yet, see D-428). */
 export function usePins(): { pins: string[]; save(ids: string[]): void; reset(): void } {
   const store = usePreferenceStore();
   const [raw, setRaw] = useState<unknown>(() => { try { return store?.get(PREFERENCE_KEYS.quickAccess); } catch { return undefined; } });
