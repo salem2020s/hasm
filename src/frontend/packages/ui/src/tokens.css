@@ -108,6 +108,15 @@
   --leading-tight: 1.4;
 }
 
+/* German (Revision 6, D-426): long compound words wrap at dictionary hyphenation points instead of breaking mid-word or clipping (PR 503 reviewer L-1, labels at 960x600).
+   INERT until `de` is bundled: the root `lang` is never "de" while the language is unbundled (it falls back to English). Tokens and shared components only. */
+:root:lang(de) {
+  hyphens: auto;
+  hyphenate-limit-chars: 7 3 3;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 /*
  * Display preferences (W1-S5, D-309): the user's text size and density. Individual token steps are re-defined (never a global zoom or transform),
  * so layout, wrapping and RTL behave as at the default. Large = +1px per step, extra large = +2px (16px root). Comfortable density = taller controls

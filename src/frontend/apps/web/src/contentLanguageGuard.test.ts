@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { contentLanguageOf } from "@hasm/ui";
+import { contentLanguageOf, formatLocaleOf } from "@hasm/ui";
 
 /** D-424: screens must not compare the interface `locale` with "ar"/"en" to choose a data name or an export language (a third interface language such as German would get the wrong one); use `contentLanguageOf(locale)`. */
 const ALLOWED = new Set([
@@ -22,6 +22,21 @@ describe("content language (D-424)", () => {
       .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$/.test(f))
       .filter((f) => !ALLOWED.has(f.slice(root.length + 1).replace(/\\/g, "/")))
       .filter((f) => /\blocale\s*[!=]==?\s*["'](en|ar|de)["']/.test(readFileSync(f, "utf8")));
+    expect(bad).toEqual([]);
+  });
+  it("formatLocaleOf keeps ar and en Intl output byte-identical and maps other languages to English formats (D-426)", () => {
+    const d = new Date(Date.UTC(2026, 2, 5, 14, 30));
+    const fmt = (tag: string) => d.toLocaleString(tag, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+    expect(formatLocaleOf("ar")).toBe("ar");
+    expect(fmt(formatLocaleOf("ar"))).toBe(fmt("ar"));
+    expect(fmt(formatLocaleOf("en"))).toBe(fmt("en"));
+    expect(fmt(formatLocaleOf("de"))).toBe(fmt("en"));
+  });
+  it("no source file hard-codes an ar/en Intl locale for dates or numbers", () => {
+    const root = __dirname;
+    const bad = walk(root)
+      .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$/.test(f))
+      .filter((f) => /(toLocale(Date|Time)?String|Intl\.(DateTimeFormat|NumberFormat))\(\s*["'](ar|en)["']/.test(readFileSync(f, "utf8")));
     expect(bad).toEqual([]);
   });
 });
