@@ -141,6 +141,7 @@ describe("warehouses screen: create and edit", () => {
     await userEvent.click(await screen.findByRole("button", { name: "مستودع جديد" }));
     await userEvent.click(screen.getByRole("button", { name: "حفظ المستودع" }));
     expect(screen.getByLabelText(CODE_LABEL)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText(BRANCH_LABEL)).toHaveAttribute("aria-required", "true");   // the required state stays exposed programmatically
     expect(screen.getByLabelText(BRANCH_LABEL)).toHaveAttribute("aria-invalid", "true");
     expect(screen.getAllByText("أدخل اسم المستودع بالعربية أو بالإنجليزية (واحد على الأقل).")).toHaveLength(2);
     await userEvent.type(screen.getByLabelText(CODE_LABEL), "bad code");

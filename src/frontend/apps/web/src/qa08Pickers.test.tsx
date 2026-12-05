@@ -86,6 +86,7 @@ describe("QA-08 third family: exchange rates, rounding account, warehouses and b
     await go("#/company/exchange-rates");
     const field = await screen.findByLabelText(lbl("fx.currency"));
     expect(field).toHaveAttribute("role", "combobox");
+    expect(field).toHaveAttribute("aria-required", "true");   // the required state stays exposed programmatically
     await pickOption(field, /^EUR/);
     await userEvent.type(screen.getByLabelText(lbl("fx.rate")), "0.8");
     await userEvent.click(screen.getByRole("button", { name: A("fx.save") }));

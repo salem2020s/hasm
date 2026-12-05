@@ -269,6 +269,7 @@ describe("branches screen: main branch, activation and deactivation", () => {
     const confirm = within(dialog).getByRole("button", { name: "إيقاف" });
     expect(confirm).toBeDisabled();
     const select = within(dialog).getByLabelText(/الفرع الرئيسي الجديد/);
+    expect(select).toHaveAttribute("aria-required", "true");      // the required state stays exposed programmatically
     const offered = await offeredOptions(select);
     expect(offered.some((o) => /^OLD/.test(o))).toBe(false);      // inactive branches are not candidates
     expect(offered.some((o) => /^MAIN/.test(o))).toBe(false);     // the branch itself is not a candidate
