@@ -1,3 +1,4 @@
+import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Account, type AccountCurrencyPolicy, type AccountNature, type AccountsResponse, type AccountType } from "@hasm/api-client";
 import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
@@ -137,6 +138,7 @@ export function ChartOfAccountsPage() {
     return () => clearTimeout(timer);
   }, [highlightId]);
 
+  useScreenRefresh(load, !editor);   // R5-3b batch 4: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
   if (loadError) return <ErrorState title={t("accounts.title")} message={loadError} testId="accounts-load-error" busy={retrying} attempt={attempt} onRetry={() => { retried.current = true; setRetrying(true); void load().finally(() => { setRetrying(false); setAttempt((n) => n + 1); }); }} />;
   if (!data) return <Loading title={t("accounts.title")} />;
 

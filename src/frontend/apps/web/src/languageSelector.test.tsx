@@ -71,7 +71,7 @@ describe("interface language group of the preferences dialog (R6)", () => {
     await enter({ locale: "en" });
     const dlg = await openPrefs("view-menu-user-prefs");
     const group = within(dlg).getByRole("group", { name: "Interface language" });
-    within(dlg).getByTestId("learning-switch-lesson" in {} ? "" : "learning-switch-mode").focus();
+    within(dlg).getByTestId("learning-switch-mode").focus();
     for (let i = 0; i < 4; i++) await userEvent.tab();   // four learning switches, then the language radios
     expect(within(group).getByRole("radio", { name: "English" })).toHaveFocus();
     await userEvent.keyboard("{Escape}");

@@ -72,8 +72,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await snap(page, `after-switch-to-${other}`);
     });
 
-    test("device-requested German: requested versus effective line", async ({ page }) => {
-      test.skip(locale === "ar", "a device-requested German always renders English; covered once, in the English run");
+    if (locale === "en") test("device-requested German: requested versus effective line", async ({ page }) => {
       await enter(page, "en", (k) => catalog.en[k]!, "de");
       await open(page);
       const note = page.getByTestId("language-fallback");
