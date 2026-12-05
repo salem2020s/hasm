@@ -1,0 +1,11 @@
+# Verification
+
+- Production candidate: b182de0c36535a21873b2f3488dcc7dba30aa54c. Isolated checkout and existing dependency cache, Debian 13, Node 24, Chromium 156. No production application, tests, CI or protected-file edits.
+- UI command in src/frontend: `npm run test -w @hasm/ui -- --run i18n ServerPreferenceStore`. 68 passed in two files. See ui-tests.log.
+- Web command in src/frontend: `./node_modules/.bin/vitest run --root apps/web src/localization.test.tsx src/messagesUnique.test.ts src/errorCodes.test.ts src/serverPreferences.test.tsx src/commands`. 106 passed, 2 failed in six files. Both failed assertions refer to invoice_link_after_accounting. The equivalent workspace script reproduced the same error.
+- Browser command: from package root run local loopback server and `node Evidence/verify-lab.cjs` with playwright and axe-core resolvable. Optional LAB_URL and QA_CHROMIUM_PATH select location/executable. Nine journeys and 108 axe scans. Inspect lab-results.json for viewports, measured shell/top and width, overflow and violations.
+- Resource command: `node Evidence/measure-catalogs.cjs /path/to/hasm` on Node 24 and a clean reference checkout at the recorded SHA. The sizes are materialized JSON bytes and compressed resource bytes, excluding distribution envelopes, font assets and installers.
+- Known limits: no production-browser visual suite rerun, no native installer or Tauri, no server pack execution, no real financial output comparison, no human German/accounting/tax sign-off. The browser lab simulates failures and preferences. Optional fallback in the German sample is deliberate.
+- Brand and neutrality: the lab reuses the HASM mark and shared visual tokens. Import/migration terms use neutral source and adapter labels. No external-system compatibility, statutory or tax compliance claim.
+- Combined lab workspace geometry was identical in the three languages. Header/menu height was 93 px and main width 1,538 / 984 / 654 px at 1920 / 1366 / 960 px respectively. The narrow language-management view consolidates compatibility under version to reduce column pressure. Browser-owned file-input captions depend on the browser platform locale.
+- The six active PRs at the assessment close are recorded with exact heads and changed paths. Remote main was rechecked after the final browser run and matched the tested commit.
