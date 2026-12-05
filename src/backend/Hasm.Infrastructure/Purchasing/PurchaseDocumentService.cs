@@ -6,7 +6,9 @@ using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Pricing;
 using Npgsql;
 using NpgsqlTypes;
+using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentApproval;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
+using CE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentEvent;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
 using LP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.LocalParty;
 using PH = Hasm.Infrastructure.CompanyDatabase.CompanySchema.PurchaseDocumentHeader;
@@ -134,6 +136,24 @@ public sealed partial class PurchaseDocumentService(CompanyDatabaseResolver reso
         return doc;
     }
 
+    /// <summary>
+    /// F-371 (D-441): a purchase header or price change is an edit of the commercial document, so the actor becomes its last editor (the column the approver-independence check and the 0029 guard read). The 0029 guard
+    /// requires every update of a commercial row to advance its revision by one and every revision to have its event, so the revision advances and an Updated event (draft to draft) records it.
+    /// </summary>
+    private static async Task MarkEditedAsync(CompanyAuditedWork work, Guid actor, Guid documentId, DateTime now, CancellationToken ct)
+    {
+        long revision;
+        await using (var u = new NpgsqlCommand($"UPDATE {CD.Table} SET {CDA.LastEditedBy} = @by, {CD.Revision} = {CD.Revision} + 1, {CD.UpdatedAtUtc} = @now WHERE {CD.Id} = @id RETURNING {CD.Revision}", work.Connection, work.Transaction))
+        {
+            u.Parameters.AddWithValue("id", documentId); u.Parameters.AddWithValue("by", actor); u.Parameters.AddWithValue("now", now);
+            revision = (long)(await u.ExecuteScalarAsync(ct))!;
+        }
+        await using var ins = new NpgsqlCommand($"INSERT INTO {CE.Table} ({CE.Id}, {CE.DocumentId}, {CE.Kind}, {CE.FromStatus}, {CE.ToStatus}, {CE.Revision}, {CE.ActorUserId}, {CE.AtUtc}) VALUES (@id, @d, @k, @s, @s, @r, @a, @now)", work.Connection, work.Transaction);
+        ins.Parameters.AddWithValue("id", Guid.NewGuid()); ins.Parameters.AddWithValue("d", documentId); ins.Parameters.AddWithValue("k", (short)CommercialEventKind.Updated);
+        ins.Parameters.AddWithValue("s", (short)CommercialStatus.Draft); ins.Parameters.AddWithValue("r", revision); ins.Parameters.AddWithValue("a", actor); ins.Parameters.AddWithValue("now", now);
+        await ins.ExecuteNonQueryAsync(ct);
+    }
+
     private static async Task<long?> HeaderRevisionAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct)
     {
         await using var q = new NpgsqlCommand($"SELECT {PH.Revision} FROM {PH.Table} WHERE {PH.DocumentId} = @id FOR UPDATE", work.Connection, work.Transaction);
@@ -195,6 +215,7 @@ public sealed partial class PurchaseDocumentService(CompanyDatabaseResolver reso
                 if (await upd.ExecuteNonQueryAsync(ct) != 1) throw new Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, current.Value);
                 revision = current.Value + 1;
             }
+            await MarkEditedAsync(work, actor, documentId, now, ct);
             await work.AppendAuditAsync(new AuditEventData(PurchaseAuditEvents.HeaderSaved, ActorUserId: actor, SubjectId: documentId, Detail: $"purchase header saved revision={revision} number={(number is null ? "none" : "set")}"), ct);
             return true;
         }, ct);
@@ -273,6 +294,7 @@ public sealed partial class PurchaseDocumentService(CompanyDatabaseResolver reso
                 ins.Parameters.Add(new NpgsqlParameter("snap", NpgsqlDbType.Text) { Value = s.Json }); ins.Parameters.Add(Text("hash", s.Hash)); ins.Parameters.AddWithValue("by", actor); ins.Parameters.AddWithValue("now", now);
                 await ins.ExecuteNonQueryAsync(ct);
             }
+            await MarkEditedAsync(work, actor, documentId, now, ct);
             var total = sealedLines.Sum(x => x.Seal.LineNet);
             await work.AppendAuditAsync(new AuditEventData(PurchaseAuditEvents.PricesSet, ActorUserId: actor, SubjectId: documentId,
                 Detail: $"purchase prices set revision={current + 1} lines={sealedLines.Count} total={total.ToString(System.Globalization.CultureInfo.InvariantCulture)} currency={doc.Currency}"), ct);
