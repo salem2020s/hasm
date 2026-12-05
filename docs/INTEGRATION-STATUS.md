@@ -489,6 +489,10 @@ Long-lived Draft pull request (details in the next section): #48 (`357d43a`; fin
 * **Backup/restore (SRS 14.4, 16):** merged: slice 1 (#70), slice 2 PgBackupTool (#78, D-053), slice 3 registry-bound backup and trial restore with the 21.8 pre-cutover checks (#91, #94, D-058..D-062), slice 4 plan (#100, D-069..D-073); slice 4 implementation in #104. Remaining: multiple destinations, set encryption/signature, deletion of old sets, key-directory backup (approved with safeguards: D-085..D-088), full-installation restore, and cutover with the audited restore acknowledgement (approved with safeguards: D-081).
 * **Production-readiness hardening:** decision S (bundler/Tauri inspection) and decision C (Rust `cargo audit`) need the owner (protected gates).
 
+## Session 2026-12-05 final state (controlled drain; recorded once, see docs/RESTART-HANDOFF.md END OF SESSION 2026-12-05 for the authoritative text)
+
+main `3dfb0f15` (PR 524). Open PRs: 526 (`ae8aa0dd`, approved, CI pending), 525 (`094fbc2f`, unreviewed), 527 (`46509b9f`, unreviewed), 528 (`93d48d78`, docs, unreviewed). WIP: `feature/phase-3-8c-s1b` (company migration 0054 allocated to 3.8C S1b only; additive; nothing merged). Migrations on main: company 0053 / system 0044. Windows preview: run 15 (fallback) and run 16 (refreshed) as listed in the handover. Merge order for the next session: 526, then 525/527/528 after independent review, one window at a time, strict up-to-date. The six-agent authorization applied to 2026-12-05 only.
+
 ## Next development tasks
 
 See "Next tasks" in the cloud-team handoff section above (one slice at a time, each with an independent full-diff review).
