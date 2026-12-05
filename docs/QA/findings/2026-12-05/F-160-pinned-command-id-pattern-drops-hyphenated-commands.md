@@ -27,7 +27,7 @@ model.ts:19  for (const x of o.ids) if (typeof x === "string" && ID.test(x) && !
 `PinnedCommandsDialog.tsx:47-48` offers every available command (including these) as a tick box and `onSave([...sel, ...hidden])` stores the ids, but `usePins.save` immediately re-derives `pins` through `effectivePins(raw)` -> `readPins`, which discards them. The existing test (`quickAccess/quickAccessModel.test.ts:10`) only feeds `go.journal`, `view.info`, junk and duplicates, so the mismatch is not covered.
 
 ## Impact
-A user can tick e.g. "Cash vouchers" or "Stock documents" in the "Customize pinned commands" dialog, press Save, and the pin silently vanishes (never shown first in the palette, no error). 20 of the 36 navigation commands (the large majority of module screens) cannot be pinned at all, contradicting the R5-4a / D-428 description that any command visible to the user can be pinned. Presentation only (no authorization or data effect), hence Medium rather than High.
+A user can tick e.g. "Cash vouchers" or "Stock documents" in the "Customize pinned commands" dialog, press Save, and the pin silently vanishes (never shown first in the palette, no error). 20 of the 35 navigation commands (the large majority of module screens) cannot be pinned at all, contradicting the R5-4a / D-428 description that any command visible to the user can be pinned. Presentation only (no authorization or data effect), hence Medium rather than High.
 
 ## Recommended action
 Align the two patterns (reuse the registry's exported `ID_PATTERN` or widen `model.ts` `ID` to `[a-z0-9.-]`, keeping the length cap), and add a parity test: every id in `listCommands(APP_COMMANDS)` must survive `readPins({v:1, ids:[id]})`.
