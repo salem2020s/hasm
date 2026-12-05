@@ -1,0 +1,19 @@
+digraph R6 {
+ graph [rankdir=LR, bgcolor="transparent", pad=.24, nodesep=.37, ranksep=.55];
+ node [shape=box, style="rounded,filled", fillcolor="#e6f4f1", color="#0b474a", fontname="DejaVu Sans", fontsize=11, margin=".18,.10"];
+ edge [color="#0b474a", fontname="DejaVu Sans", fontsize=9];
+ author [label="Reviewed catalogs\nStable keys + glossary"];
+ offline [label="Release media or approved\nlocal package"];
+ validate [label="Validate and stage\nCompatibility, coverage, integrity"];
+ registry [label="HASM server\nActivate immutable generation"];
+ client [label="Web + Tauri\nShared I18nProvider + cache"];
+ output [label="Report service\nPinned render context"];
+ data [label="Company and user preferences\nRequested language and region"];
+ core [label="Bundled English fallback\nCore Arabic resources"];
+ author -> offline -> validate -> registry;
+ data -> client [label=" Resolve "];
+ core -> client;
+ registry -> client [label=" HTTPS + digest "];
+ registry -> output;
+ data -> output;
+}

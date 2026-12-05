@@ -1,0 +1,118 @@
+[
+  {
+    "headRefOid": "704a6f1cf60044240557218d5195f877a3b6362a",
+    "number": 502,
+    "title": "fix(i18n): translate invoice_link_after_accounting (repairs main Frontend after PR 497)",
+    "paths": [
+      "docs/review-records/PR-502-review.md",
+      "src/frontend/apps/web/src/messages.commercial.ts"
+    ],
+    "relevant_change_files": [
+      "src/frontend/apps/web/src/messages.commercial.ts"
+    ]
+  },
+  {
+    "headRefOid": "8c5ecccf2ceb0e942691522df7ac243453474d5d",
+    "number": 501,
+    "title": "QA-08: cash accounts, cost centers and cost center policies use the shared Combobox (D-420)",
+    "paths": [
+      "docs/DECISIONS.md",
+      "docs/QA-08-COMBOBOX.md",
+      "docs/review-records/PR-501-review.md",
+      "src/frontend/apps/web/src/app.css",
+      "src/frontend/apps/web/src/cashAccounts.test.tsx",
+      "src/frontend/apps/web/src/ccpolicy.test.tsx",
+      "src/frontend/apps/web/src/pages/CashAccounts.tsx",
+      "src/frontend/apps/web/src/pages/CostCenterPolicies.tsx",
+      "src/frontend/apps/web/src/pages/CostCenters.tsx",
+      "src/frontend/apps/web/src/qa08Pickers.test.tsx",
+      "src/frontend/e2e-qa/cashAccountsCostCenters.spec.ts",
+      "src/frontend/e2e-qa/cashPickers.spec.ts",
+      "src/frontend/e2e/parity.spec.ts",
+      "src/frontend/packages/ui/src/Combobox.test.tsx",
+      "src/frontend/packages/ui/src/Combobox.tsx"
+    ],
+    "relevant_change_files": [
+      "docs/DECISIONS.md",
+      "docs/QA-08-COMBOBOX.md",
+      "src/frontend/packages/ui/src/Combobox.test.tsx",
+      "src/frontend/packages/ui/src/Combobox.tsx"
+    ]
+  },
+  {
+    "headRefOid": "f965e7dc7f67cedad7cfd91cab61501e3fd1e86a",
+    "number": 500,
+    "title": "Phase 3.13 S3e: inbound goods receipt (D-422)",
+    "paths": [
+      ".github/workflows/backend.yml",
+      "docs/DECISIONS.md",
+      "docs/PHASE-3.13.md",
+      "docs/review-records/PR-500-review.md",
+      "src/backend/Hasm.Infrastructure/Commercial/CommercialDirectOutboundEffect.cs",
+      "src/backend/Hasm.Infrastructure/Commercial/CommercialInboundEffect.cs",
+      "src/backend/Hasm.Infrastructure/Commercial/PhysicalLineMapping.cs",
+      "tests/integration/Hasm.Api.Tests/PhysicalTrackProductionGateTests.cs",
+      "tests/integration/Hasm.Database.IntegrationTests/CommercialInboundTests.cs",
+      "tests/unit/Hasm.Infrastructure.Tests/PhysicalEventSchemaDerivationTests.cs"
+    ],
+    "relevant_change_files": [
+      "docs/DECISIONS.md"
+    ]
+  },
+  {
+    "headRefOid": "68c33cd9293448a434447983c2e43a93bf46333d",
+    "number": 488,
+    "title": "feat(3.12): attachment quotas and malware scanning, migration-free backend subset (D-223, D-412)",
+    "paths": [
+      ".github/workflows/backend.yml",
+      "docs/DECISIONS.md",
+      "docs/PHASE-3.12-QUOTA-SCAN.md",
+      "docs/PHASE-3.12.md",
+      "docs/review-records/PR-488-review.md",
+      "src/backend/Hasm.Api/Company/AttachmentEndpoints.cs",
+      "src/backend/Hasm.Infrastructure/Attachments/AttachmentGuard.cs",
+      "src/backend/Hasm.Infrastructure/Attachments/AttachmentService.Guard.cs",
+      "src/backend/Hasm.Infrastructure/Attachments/AttachmentService.cs",
+      "tests/integration/Hasm.Database.IntegrationTests/AttachmentQuotaScanApiTests.cs",
+      "tests/integration/Hasm.Database.IntegrationTests/AttachmentQuotaScanTests.cs"
+    ],
+    "relevant_change_files": [
+      "docs/DECISIONS.md"
+    ]
+  },
+  {
+    "headRefOid": "2fffa9ad3fb8af358f84a383ff4fd00a64075063",
+    "number": 476,
+    "title": "feat(ui): R5-B3 import list adapter filter (D-408; R5-3a not startable)",
+    "paths": [
+      "docs/DECISIONS.md",
+      "docs/QA/design-enhancement/revision-5-tracker/IMPLEMENTATION-TRACKER.md",
+      "docs/review-records/PR-476-review.md",
+      "src/frontend/apps/web/src/importFilters.test.tsx",
+      "src/frontend/apps/web/src/messages.imports.ts",
+      "src/frontend/apps/web/src/pages/Imports.tsx",
+      "src/frontend/e2e-qa/importFilters.spec.ts"
+    ],
+    "relevant_change_files": [
+      "docs/DECISIONS.md",
+      "src/frontend/apps/web/src/importFilters.test.tsx",
+      "src/frontend/apps/web/src/messages.imports.ts",
+      "src/frontend/apps/web/src/pages/Imports.tsx",
+      "src/frontend/e2e-qa/importFilters.spec.ts"
+    ]
+  },
+  {
+    "headRefOid": "bf03602e77df1e5d3a82009bb493675f81d1f909",
+    "number": 475,
+    "title": "test(ui): R4-7e workbook tab register guard",
+    "paths": [
+      "docs/DECISIONS.md",
+      "docs/QA/design-enhancement/revision-4-tracker/IMPLEMENTATION-TRACKER.md",
+      "docs/review-records/PR-475-review.md",
+      "src/frontend/apps/web/src/workbookTabRegister.test.ts"
+    ],
+    "relevant_change_files": [
+      "docs/DECISIONS.md"
+    ]
+  }
+]
