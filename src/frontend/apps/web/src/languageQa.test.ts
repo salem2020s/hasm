@@ -16,7 +16,7 @@ const IDENTICAL_OK: Record<string, string[]> = {
 };
 
 const en = catalog.en;
-const ph = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
+const ph = (s: string): string[] => (s.match(/\{\w+\}/g) ?? ([] as string[])).sort();
 const PLURAL = /^(.*)\.(zero|one|two|few|many|other)$/;
 const RTL_SCRIPTS = new Set(["ar", "he", "fa", "ur"]);
 const nonSource = LANGUAGE_REGISTRY.filter((l) => l.code !== FALLBACK_LANGUAGE);
