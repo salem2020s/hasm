@@ -10,7 +10,7 @@ Owner priority order (binding for sequencing): (1) governance and review enforce
 
 | # | Precondition | Evidence | Effect |
 |---|---|---|---|
-| P-1 | PR 534 (governance) is open. It changes CLAUDE.md (protected) and is merged by the lead on the owner's instruction. | REST: PR 534 open, head `df387daf` | Once it merges, D-445..D-447, the register row OWNER-2026-12-05-DESIGN-FIDELITY (the owner's CI geometry/visual gate authorisation), `docs/DESIGN-FIDELITY-DOD.md`, the template section and the DF-01..DF-09 tracker rows exist on `main`. This branch then merges `origin/main`; no slice of this roadmap re-creates them. |
+| P-1 | (RESOLVED: PR 534 merged as `66d0f780` on 2026-12-05.) PR 534 (governance) was open. It changes CLAUDE.md (protected) and is merged by the lead on the owner's instruction. | REST: PR 534 open, head `df387daf` | Once it merges, D-445..D-447, the register row OWNER-2026-12-05-DESIGN-FIDELITY (the owner's CI geometry/visual gate authorisation), `docs/DESIGN-FIDELITY-DOD.md`, the template section and the DF-01..DF-09 tracker rows exist on `main`. This branch then merges `origin/main`; no slice of this roadmap re-creates them. |
 | P-5 | The R4/R5 trackers are partly stale: PRs 506, 511, 512, 513, 516, 517, 518, 519, 523, 524 and 526 merged after the 2026-12-05 reconciliation (R5-B7 mapping aids, R5-4a reduced QAT, R4 field-role batches 1..3, R5-3c navigation commands, R5-3b Refresh batches 1..4, `Field` moved to `ui/Field.tsx`). | REST PR list | RM-1 reconciles those rows. |
 
 (The first draft listed missing decision rows, a missing CI-instruction row, a missing DoD file and missing tracker rows as P-2..P-4; those were timing artifacts of open PR 534 and are withdrawn.)
@@ -248,7 +248,7 @@ Status vocabulary: NOT STARTED; PARTIAL (some code exists on `main`, the gap is 
 
 | Req / item | Source | Gap | Slice | Status |
 |---|---|---|---|---|
-| D-445..D-447 records, register row, DoD file, template section, DF-01..DF-09 rows | governance (PR 534) | in PR 534, not yet on `main` | PR 534 (not this roadmap) | OPEN-PROCESS (PR 534 open at `df387daf`) |
+| D-445..D-447 records, register row, DoD file, template section, DF-01..DF-09 rows | governance (PR 534) | on `main` since PR 534 (`66d0f780`) | PR 534 (not this roadmap) | RESOLVED (PR 534 merged; was open at `df387daf`) |
 | Tracker staleness (P-5), RM rows | trackers | rows stale | RM-1 | NOT STARTED |
 | DF-09 untracked gaps | audit | rows added by PR 534; closes only when DF-01..DF-08 are corrected and verified | RM-1..RM-9 | OPEN |
 | DF-08 geometry gate in CI | audit, governance | `e2e-qa` runs only via `qa:screens` | RM-2 | NOT STARTED (unblocked once PR 534 merges) |
@@ -288,3 +288,8 @@ Status vocabulary: NOT STARTED; PARTIAL (some code exists on `main`, the gap is 
 | Revision 3 final acceptance | audit section 4 | none | RM-9 evidence, owner acceptance | NOT STARTED |
 | Native Windows/Tauri visual and accessibility verification of the corrected layout | audit backlog 12, V-items | none | RM-10 | NOT STARTED |
 | Windows preview build-to-commit traceability | audit uncertainty (Preview 16) | no tag or recorded link | RM-10 | NOT STARTED |
+
+
+## Addendum (lead, 2026-12-05, after PR 534 merged)
+- RM-2: the initial `known-gaps.json` entries cite OWNER-2026-12-05-DESIGN-FIDELITY; an agent never writes a register row to admit a new gap (only the owner does).
+- RM-2 is delivered as two stacked PRs (job first, then the required-check wiring) because `ci-guard` refuses adding a job and its manifest entry in one PR (D-448); the job lives in its own `ui-geometry.yml` because the self-hosted twin test requires job-for-job mirroring of `frontend.yml`.
