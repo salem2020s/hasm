@@ -40,7 +40,8 @@ export function I18nProvider({ catalog, defaultLocale = "ar", children }: {
 }) {
   const [requestedLocale, setLocaleState] = useState<string>(() => loadInitialLocale(defaultLocale));
   const available = useMemo(() => Object.keys(catalog), [catalog]);
-  const locale = resolveEffectiveLanguage(requestedLocale, available).effective as Locale;
+  // Only ar and en have bundled catalogs in the typed core; anything else resolves to the English fallback (no cast).
+  const locale: Locale = resolveEffectiveLanguage(requestedLocale, available).effective === "ar" ? "ar" : "en";
   const direction = directionOf(locale);
 
   // Keep document language and direction in sync so CSS logical properties and native controls follow.

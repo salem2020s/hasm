@@ -78,4 +78,17 @@ describe("language registry and effective language (Revision 6 foundation)", () 
     expect(document.documentElement.dir).toBe("rtl");
     expect(screen.getByText("مرحبا / English only")).toBeInTheDocument();
   });
+
+  it("setLocale ignores an unregistered code and keeps the current language", () => {
+    function Set() {
+      const { setLocale, requestedLocale } = useI18n();
+      return <button onClick={() => setLocale("zz")}>{requestedLocale}</button>;
+    }
+    localStorage.setItem("hasm.locale", "en");
+    render(<I18nProvider catalog={catalog}><Set /></I18nProvider>);
+    fireEvent.click(screen.getByRole("button"));
+    expect(screen.getByRole("button").textContent).toBe("en");
+    expect(localStorage.getItem("hasm.locale")).toBe("en");
+    expect(document.documentElement.lang).toBe("en");
+  });
 });
