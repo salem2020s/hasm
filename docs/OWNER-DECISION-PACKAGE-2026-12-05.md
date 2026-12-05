@@ -78,7 +78,7 @@
 **Options.** Quota 5 / **10** / 25 GiB / by licence tier; thresholds 70/90, **80/95**, 90/98; timeout 10 / **30** / 60 / 120 s.
 **Proposal: 10 GiB, 80%/95%, 30 s**, then administrator screen and per-company persisted limits as follow-up slices.
 **Implications.** Accounting: none (attachments are evidence, not postings). Security: fail-closed scanning, audited refusals; an Off mode must stay development-only.
-**Stays blocked meanwhile.** Merge of the quota/scan slice and any release claim about malware scanning.
+**Stays blocked meanwhile.** Any release claim about malware scanning (the quota/scan slice is merged, PR 488 `73de0e25`; the scanner defaults to Off).
 
 ## 6. Historical inventory valuation, D-319 versus OD-4 (carried forward, Decision 3B; Phase 3.8E RR-2)
 
@@ -123,7 +123,7 @@
 **Options.** (a) A. widen the contract by a reviewed additive change when German work is approved; B. keep two languages until a language-pack design exists (status quo). (b) A. built-in languages only for Release 1; B. managed signed packs with a published trust model (needs its own design and security review); C. unsigned local packs (not recommended). (c) A. an external accounting/editorial reviewer named by the owner; B. defer German.
 **Proposal: (a) A when German is scheduled, (b) A for Release 1 and B designed afterwards, (c) A (owner names the reviewer).** Nothing about German is built or claimed now.
 **Implications.** Security: signed packs are code-adjacent content; unsigned ones are not acceptable. Accounting: German terms must not change meaning of postings or reports.
-**Stays blocked meanwhile.** Every German string, pack and contract change.
+**Stays blocked meanwhile.** Widening the server language contract, managed language packs, and any claim that German is bundled, reviewed or accepted. Unbundled German pilot work behind the registry may continue (owner directive of 2026-12-05, as reported), without any production use of German.
 
 ## 11. S4d3 blockers (Phase 3.13 COGS clearing)
 
@@ -154,7 +154,7 @@
 
 ## 14. Follow-up for the owner or the next session: shared `.field-row` layout defect (NEW; proposed)
 
-**What.** PR 513 (field-size adoption batch 2, unmerged when this was written) records D-431: on the tax rule form, a sized row exposed a Chromium layout defect tied to `container-type: inline-size` on the shared `.field-row` (after the tax select changed a second time the row and its fields had no layout box until a forced reflow; removing the container type made it disappear). The tax rule form therefore keeps its previous layout, and D-431 asks for an assessment of the other screens that use `.field-row` (whether they can show the same collapse). Source: PR 513 description (reported from the PR, the decision is on its branch, not on `main`).
+**What.** PR 513 (field-size adoption batch 2, merged as `0adf5dd4`) records D-431: on the tax rule form, a sized row exposed a Chromium layout defect tied to `container-type: inline-size` on the shared `.field-row` (after the tax select changed a second time the row and its fields had no layout box until a forced reflow; removing the container type made it disappear). The tax rule form therefore keeps its previous layout. D-431 records the probe result: a local observer over 175 existing QA tests in AR and EN at 1920x1080, 1366x768 and 960x600 found no `.field-row` collapse on any screen on `main` or in PR 512; the positive control (the tax rule form at `a28f4803`) reproduced it. The exposure is a form with a re-rendering sibling next to the row. Chromium only (Firefox and WebKit not installed). Proposed shared fix recorded in D-431: replace the container type with wrapping that does not depend on a container (flex-wrap), or restrict the container to a wrapper without siblings, and add the probe as a guard spec. Source: D-431 on `main`.
 **Proposal.** The next session assesses all `.field-row` users in Chromium and the Tauri WebView2 and either changes the shared rule (a `packages/ui` token/CSS change under the UI standard, independent review, screenshots in both locales) or documents a restriction. No owner decision on accounting or security is involved; listed here because a shared-component change is cross-screen.
 **Stays blocked meanwhile.** Sized rows on the tax rule form only.
 
