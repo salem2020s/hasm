@@ -150,6 +150,16 @@ public class CommercialAccountingEffectTests
     }
 
     [Fact]
+    public void No_production_code_constructs_the_shape_1_cogs_reclass_effect_until_the_activation_slice_registers_it()
+    {
+        // S4d3-5h review D-2: the effect is registered nowhere in production (S4d-8 does it, with ClearingEnabled and the owner-approved prerequisites); only tests construct it
+        var sep = Path.DirectorySeparatorChar;
+        var offenders = Directory.GetFiles(Backend(), "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}"))
+            .Where(f => File.ReadAllText(f).Contains("new CommercialCogsReclassEffect(", StringComparison.Ordinal)).ToList();
+        Assert.Empty(offenders);
+    }
+
+    [Fact]
     public void The_seam_has_exactly_one_call_site_after_the_physical_effect_and_none_in_submit_or_anywhere_else()
     {
         var sep = Path.DirectorySeparatorChar;
