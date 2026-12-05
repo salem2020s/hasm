@@ -1,4 +1,5 @@
 import type { CashAccount, CashVoucher, CashTransfer, JournalHeader, LocalPartySummary, StockDocumentSummary } from "@hasm/api-client";
+import { pickOption } from "./comboTestKit";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -210,10 +211,10 @@ const creators: Record<string, { extra: Record<string, unknown>; create(): Promi
       await userEvent.click(await screen.findByRole("button", { name: A("cashv.new") }));
       await screen.findByRole("form", { name: A("cashv.form_section") });
       const f = () => form(A("cashv.form_section"));
-      await userEvent.selectOptions(f().getByLabelText(new RegExp(A("cashv.account_field"))), "ca1");
+      await pickOption(f().getByLabelText(new RegExp(A("cashv.account_field"))), /^BOX1/);
       fireEvent.change(f().getByLabelText(new RegExp(A("cashv.date"))), { target: { value: "2026-04-01" } });
       await userEvent.click(f().getByRole("tab", { name: new RegExp(`^${A("cashv.tab.lines")}`) }));
-      await userEvent.selectOptions(f().getByLabelText(lineLabel(1, "cashv.line_account")), "a1");
+      await pickOption(f().getByLabelText(lineLabel(1, "cashv.line_account")), /^4101/);
       await userEvent.type(f().getByLabelText(lineLabel(1, "cashv.line_amount")), "5");
       await userEvent.click(f().getByRole("button", { name: A("cashd.save") }));
     },
@@ -224,8 +225,8 @@ const creators: Record<string, { extra: Record<string, unknown>; create(): Promi
       await userEvent.click(await screen.findByRole("button", { name: A("cashx.new") }));
       const f = () => form(A("cashx.form_section"));
       await screen.findByRole("form", { name: A("cashx.form_section") });
-      await userEvent.selectOptions(f().getByLabelText(new RegExp(`^${A("cashx.from")}`)), "ca1");
-      await userEvent.selectOptions(f().getByLabelText(new RegExp(`^${A("cashx.to")}`)), "ca2");
+      await pickOption(f().getByLabelText(new RegExp(`^${A("cashx.from")}`)), /^BOX1/);
+      await pickOption(f().getByLabelText(new RegExp(`^${A("cashx.to")}`)), /^BOX2/);
       fireEvent.change(f().getByLabelText(new RegExp(`^${A("cashx.date")}`)), { target: { value: "2026-04-01" } });
       await userEvent.type(f().getByLabelText(new RegExp(`^${A("cashx.amount")}`)), "5");
       await userEvent.click(f().getByRole("button", { name: A("cashd.save") }));

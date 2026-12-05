@@ -1,5 +1,5 @@
 import { ApiError, type CashDocStatus, type CashTransfer, type CashTransferInput } from "@hasm/api-client";
-import { ListToolbar, Pagination, useI18n, usePagination, useLatestRequest } from "@hasm/ui";
+import { Combobox, ListToolbar, Pagination, useI18n, usePagination, useLatestRequest, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, fieldErrors, Loading, PageHeader, RowAction, requireTotal, useLoadRetry } from "../components";
@@ -97,10 +97,8 @@ export function CashTransfersPage() {
           </Field>
           <Field id="cx-f-account" label={t("cashd.filter_account")}>
             {(aria) => (
-              <select {...aria} value={account} onChange={(e) => setAccount(e.target.value)}>
-                <option value="all">{t("cashd.filter_account_all")}</option>
-                {lookups.accounts.map((a) => <option key={a.id} value={a.id}>{labels.account(a.id)}</option>)}
-              </select>
+              <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={account} onChange={setAccount}
+                options={[{ value: "all", label: t("cashd.filter_account_all") }, ...lookups.accounts.map((a): ComboboxOption => ({ value: a.id, label: labels.account(a.id) }))]} />
             )}
           </Field>
           </> }} />
@@ -243,10 +241,9 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
     <Field id={id} label={label} error={err} required={isNew} hint={isNew ? (creatable.length < 2 ? t("cashx.no_account") : hint) : undefined}>
       {(aria) => isNew
         ? (
-          <select {...aria} name={field} value={form[field]} disabled={!canEdit} onChange={(e) => { set(field, e.target.value); if (field === "fromAccountId") set("toAccountId", ""); }}>
-            <option value="">{t("cashx.select_account")}</option>
-            {options.map((a) => <option key={a.id} value={a.id}>{a.code} — {cashAccountName(a, locale)}</option>)}
-          </select>
+          <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} required={aria["aria-required"]} value={form[field]} disabled={!canEdit} placeholder={t("cashx.select_account")}
+            options={options.map((a): ComboboxOption => ({ value: a.id, code: a.code, label: cashAccountName(a, locale), labelAr: a.nameAr, labelEn: a.nameEn, searchText: a.bankName ?? undefined }))}
+            onChange={(v) => { set(field, v); if (field === "fromAccountId") set("toAccountId", ""); }} />
         )
         : <input {...aria} name={field} value={labels.account(current![field])} readOnly />}
     </Field>
