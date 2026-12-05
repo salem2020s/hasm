@@ -317,7 +317,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
     <UserPreferencesDialog />
     <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} pins={pinned.pins} onCustomize={(from) => { pinsOpener.current = from; setPinsOpen(true); }} registry={APP_COMMANDS} readContext={() => commandContextFromAuth(readAuth(), { route: latest.current.route })} ports={filePorts}
       onResult={(r: CommandResult) => setCommandRefused(r.kind === "executed" ? null : "messageKey" in r ? r.messageKey : null)} />
-    {pinsOpen && <PinnedCommandsDialog candidates={listCommands(APP_COMMANDS, commandContextFromAuth(readAuth(), { route })).filter((c) => c.available).map((c) => ({ id: c.id, label: t(c.labelKey) }))} initial={pinned.pins}
+    {pinsOpen && <PinnedCommandsDialog candidates={listCommands(APP_COMMANDS, commandContextFromAuth(readAuth(), { route })).filter((c) => c.available).map((c) => ({ id: c.id, label: t(c.labelKey) }))} initial={pinned.pins} known={new Set(APP_COMMANDS.commands.map((c) => c.id))}
       onSave={(ids) => { pinned.save(ids); setPinsOpen(false); }} onReset={() => { pinned.reset(); setPinsOpen(false); }} onCancel={() => setPinsOpen(false)}
       returnFocus={() => (pinsOpener.current?.isConnected ? pinsOpener.current : document.querySelector<HTMLElement>("[data-testid='view-menu-button']"))} />}
     </TourProvider>

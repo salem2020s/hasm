@@ -6,6 +6,8 @@ interface Props {
   /** Commands the user may use right now, in registry order: id and localized label. Nothing else is ever offered. */
   candidates: { id: string; label: string }[];
   initial: string[];
+  /** Ids of every command that exists in the registry (any company, any permission). A pinned id outside this set is stale (the command no longer exists) and is dropped on save. */
+  known: ReadonlySet<string>;
   onSave: (ids: string[]) => void;
   onReset: () => void;
   onCancel: () => void;
@@ -14,13 +16,13 @@ interface Props {
 }
 
 /** Choose up to six pinned commands (R5-4a). Presentation only: ids of commands the user may already see; saved device-locally by the caller; never grants anything. */
-export function PinnedCommandsDialog({ candidates, initial, onSave, onReset, onCancel, returnFocus }: Props) {
+export function PinnedCommandsDialog({ candidates, initial, known, onSave, onReset, onCancel, returnFocus }: Props) {
   const { t } = useI18n();
   const title = useId();
   const ids = candidates.map((c) => c.id);
   const [sel, setSel] = useState<string[]>(() => initial.filter((x) => ids.includes(x)));
-  // Pins this user may not use in the current company (or that no longer exist) are kept when saving: they may be allowed in another company, and saving here must not silently drop them.
-  const hidden = initial.filter((x) => !ids.includes(x));
+  // Pins this user may not use in the current company but that EXIST are kept when saving (they may be allowed in another company); pins of commands that no longer exist are dropped, so they never take an invisible slot.
+  const hidden = initial.filter((x) => !ids.includes(x) && known.has(x));
   const root = useRef<HTMLDivElement>(null);
   const back = useRef(returnFocus);
   useEffect(() => {

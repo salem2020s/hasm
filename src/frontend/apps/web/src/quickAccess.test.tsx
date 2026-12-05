@@ -111,7 +111,7 @@ describe("pinned commands dialog (R5-4a review)", () => {
     const saved: string[][] = [];
     render(<I18nProvider catalog={catalog}><PreferenceStoreProvider store={prefs}>
       <div className="app-shell" data-testid="shell"><button type="button">behind</button></div>
-      <PinnedCommandsDialog candidates={cands} initial={["go.accounts"]} onSave={(ids) => saved.push(ids)} onReset={() => {}} onCancel={() => saved.push(["cancel"])} returnFocus={() => null} {...over} />
+      <PinnedCommandsDialog candidates={cands} initial={["go.accounts"]} known={new Set(["go.accounts", "go.items", "go.hidden-elsewhere"])} onSave={(ids) => saved.push(ids)} onReset={() => {}} onCancel={() => saved.push(["cancel"])} returnFocus={() => null} {...over} />
     </PreferenceStoreProvider></I18nProvider>);
     return saved;
   };
@@ -138,5 +138,12 @@ describe("pinned commands dialog (R5-4a review)", () => {
     await userEvent.click(screen.getByTestId("qa-opt-go-items"));
     await userEvent.click(screen.getByTestId("qa-save"));
     expect(saved).toEqual([["go.accounts", "go.items", "go.hidden-elsewhere"]]);
+  });
+
+  it("drops a stale pin (a command that no longer exists) on save, and it never takes a cap slot", async () => {
+    const saved = mount({ initial: ["go.removed-screen", "go.hidden-elsewhere", "go.accounts"] });
+    expect(screen.getByTestId("qa-count")).toHaveTextContent(/2.*6/);                // the stale one is not counted
+    await userEvent.click(screen.getByTestId("qa-save"));
+    expect(saved).toEqual([["go.accounts", "go.hidden-elsewhere"]]);
   });
 });
