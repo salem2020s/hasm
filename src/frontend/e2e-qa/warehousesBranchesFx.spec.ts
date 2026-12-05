@@ -13,7 +13,8 @@ import { LOCALES, OUT, WORKSPACE_VIEWPORTS, makeDeterministic, type Locale, type
 const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
 const VIEWPORTS: readonly Viewport[] = [...WORKSPACE_VIEWPORTS, { name: "390x844", width: 390, height: 844 }];
 const BRANCHES = [{ id: "b1", code: "MAIN", nameAr: "الرئيسي", nameEn: "Main", isActive: true, isMain: true }, { id: "b2", code: "NORTH", nameAr: "فرع الشمال", nameEn: "North branch", isActive: true, isMain: false }, { id: "b3", code: "SOUTH", nameAr: "فرع الجنوب", nameEn: "South branch", isActive: true, isMain: false }];
-const ACCOUNTS = [1, 2, 3, 4].map((i) => ({ id: `r${i}`, code: `510${i}`, nameAr: `حساب تقريب ${i}`, nameEn: `Rounding account ${i}`, type: "expense", nature: "debit", statement: "profit_and_loss", isGroup: false, isActive: true, postable: true, hasChildren: false, currencyPolicy: "any", currencyCode: null, template: null, revision: 1, createdAtUtc: "2026-01-01T00:00:00Z", updatedAtUtc: "2026-01-01T00:00:00Z", parentId: null }));
+const LONG = { ar: "حساب فروقات التقريب والتسوية الأخرى غير المصنفة في مجموعة أخرى وطويل الاسم جداً", en: "Rounding and settlement differences not classified elsewhere with a very long account name" };
+const ACCOUNTS = [1, 2, 3, 4].map((i) => ({ id: `r${i}`, code: `510${i}`, nameAr: i === 4 ? LONG.ar : `حساب تقريب ${i}`, nameEn: i === 4 ? LONG.en : `Rounding account ${i}`, type: "expense", nature: "debit", statement: "profit_and_loss", isGroup: false, isActive: true, postable: true, hasChildren: false, currencyPolicy: "any", currencyCode: null, template: null, revision: 1, createdAtUtc: "2026-01-01T00:00:00Z", updatedAtUtc: "2026-01-01T00:00:00Z", parentId: null }));
 const OVERVIEW = { direction: "base_per_foreign_unit", baseCurrency: "JOD", baseMinorUnits: 3, can: { create: true }, currencies: [
   { currencyCode: "USD", nameEn: "US Dollar", minorUnits: 2, latestId: 7, latest: { id: 7, currencyCode: "USD", rate: "0.7100000000", validFrom: "2026-01-01", enteredAtUtc: "2026-01-01T08:00:00Z", enteredBy: "u", note: null } },
   { currencyCode: "EUR", nameEn: "Euro", minorUnits: 2, latestId: 0, latest: null }, { currencyCode: "GBP", nameEn: "Pound Sterling", minorUnits: 2, latestId: 0, latest: null }] };
@@ -88,6 +89,7 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await expect(dialog).toBeVisible();
       const field = dialog.locator("#b-successor");
       await expect(field).toHaveAttribute("role", "combobox");
+      await expect(field).toHaveAttribute("aria-required", "true");
       await field.click();
       const list = page.getByRole("listbox").first();
       await listInWindow(list);
@@ -101,6 +103,7 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await enter(page, locale, t, "#/company/exchange-rates");
       const currency = page.locator("#fx-currency");
       await expect(currency).toHaveAttribute("role", "combobox");
+      await expect(currency).toHaveAttribute("aria-required", "true");
       await currency.click();
       const list = page.getByRole("listbox").first();
       await listInWindow(list);
@@ -115,6 +118,7 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await expect(filter).toHaveAttribute("role", "combobox");
       await filter.click();
       await listInWindow(page.getByRole("listbox").first());
+      await snap(page, "fx-history-filter-open");
       await page.keyboard.press("Escape");
       const rounding = page.locator("#lset-account");
       await rounding.scrollIntoViewIfNeeded();
@@ -123,6 +127,11 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       await listInWindow(page.getByRole("listbox").first());
       await expect(page.getByRole("listbox").first().getByRole("option")).toHaveCount(4);
       await snap(page, "rounding-account-open");
+      // a long account name wraps inside the option instead of being cut with an ellipsis: the fourth option's label fits its box
+      await page.getByRole("listbox").first().getByRole("option").nth(3).scrollIntoViewIfNeeded();
+      const wrapped = await page.evaluate(() => { const el = document.querySelectorAll("[role=listbox] [role=option]")[3]!.querySelector(".combobox-label") as HTMLElement; return el.scrollWidth > el.clientWidth + 1; });
+      expect(wrapped, "the long label is not clipped").toBe(false);
+      await snap(page, "rounding-account-long-wrapped");
       await page.keyboard.press("Escape");
       await noScroll(page);
     });
