@@ -1,4 +1,5 @@
 import type { Account, AllocatableCostCenter, Branch, JournalEntry, JournalHeader, JournalInput, JournalLine, JournalListResponse, JournalStatus } from "@hasm/api-client";
+import { useScreenRefresh } from "../screenRefresh";
 import { Combobox, ColumnChooser, DataTable, ListToolbar, Pagination, useColumnVisibility, useI18n, usePagination, useLatestRequest, type ColumnDef, type ComboboxOption } from "@hasm/ui";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth";
@@ -427,6 +428,7 @@ export function JournalPage() {
   }, [auth.api]);
 
   const retry = useLoadRetry(load, !!list && !!lookups && !loadError);
+  useScreenRefresh(load, screen.kind === "list");   // R5-3b: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
   if (loadError) return <ErrorState title={t("jrn.title")} message={loadError} testId="jrn-load-error" {...retry} />;
   if (!list || !lookups) return <Loading title={t("jrn.title")} />;
 
