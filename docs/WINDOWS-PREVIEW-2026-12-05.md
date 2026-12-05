@@ -71,6 +71,23 @@ Evidence from the scripts at `origin/main` 23361ad3 (`scripts/windows-preview/up
 
 Not proven even by the hosted rehearsal: your VM, your real data, PostgreSQL 18.6, the elevated-shell path without `-AllowElevatedApi`, interactive prompts, installing the desktop installer over an old installation. Treat the first real upgrade as a rehearsal on a copy (restore your backup onto a second machine or instance first if the data matters).
 
+## 6a. Hosted upgrade rehearsal evidence (NOT a real Windows 11 installation)
+
+Workflow `windows-upgrade-rehearsal.yml`, run **47493562794** (success; workflow commit `95dbd317`), job log read through the REST API (the artifact `UPGRADE-REHEARSAL-RESULT.txt` could not be downloaded through the proxy; the lines below are the `[PASS]` lines of the job log). OLD = package run 13, commit `0a5ddfc739d5006fed81b95792113f605126787a`; NEW = PRELIMINARY run 14, commit `23361ad32c045b797e2dc1d4bc4984c0ff1daa2e`. **This is a hosted rehearsal on a GitHub `windows-latest` runner. It is not an installation on a clean Windows 11 machine and it was run on the preliminary commit, not on the final build `<SOURCE-COMMIT-SHA: fill in>`; repeat it for the final build if the lead dispatches it (`<REHEARSAL-RUN-URL-FINAL: fill in or state NOT RUN>`).**
+
+PASS lines (all 17 results of the run, in order):
+1. package SHA256SUMS (old) 13 files; 2. package SHA256SUMS (new) 13 files (preliminary backend zip `8773aaee...b907e` and installer `0b8992c7...d8ba` appear in the log: format example only, NOT the final hashes);
+3. setup helpers unit tests, all verdicts as expected; 4. upgrade helpers: 318 assertions, pwsh 7 and Windows PowerShell 5.1;
+5. OLD backend extracted, isolated PostgreSQL 17.12 on port 5433 with two non-superuser accounts; 6. OLD installation by the old `setup-test-environment.ps1` (API health = healthy);
+7. representative data through the API: company "Al Noor Trading Company", 38 accounts, fiscal year, journal JV-2026-000001 posted (10,000,000.0000);
+8. `-Preflight` exit 0, installation file hashes unchanged, no backup folder created (journals before: company v47, system v43); 9. `-Preflight -PgPort 5432` refused, exit 2; 10. `-Preflight` without an administrator account exit 2;
+11. `-Upgrade` exit 0: backup, throwaway restore verification (journals and row counts of 135 and 23 tables identical), migrations applied (system 0044; company 0048, 0049, 0050, 0051, 0052, 0053), grants, audit-readiness COMPLETE, `audit-verify` system, company and business exit 0; journals after: company v53, system v44; backup folder `...\HASM-Backup\upgrade-20261205-072219`; state file records every step; transcript contains none of the four secrets;
+12. audit keys, encryption keys, company credentials and audit checkpoint files unchanged (hashes); old binaries kept (`backend.old-*`, `admin.old-*`); CORS converted to list form, both origins kept, original saved in the backup, preflight answered for the added origin;
+13. same company, posted journal, 38 accounts and fiscal years unchanged after upgrade; sign-in with the SAME TOTP secret works on the upgraded API;
+14. `-Rollback` (binaries) restores the old `Hasm.Api.exe` and refuses to start the old API on migrated databases (exit 6); 15. `-Rollback -RestoreDatabases` with a wrong typed confirmation refused (exit 7), nothing restored; 16. with the right confirmation: databases and checkpoints restored, OLD API started, old-tool `audit-verify` exit 0; 17. after rollback the OLD API serves the same company and journal.
+
+NOT RUN or NOT COVERED: the owner's elevated flow (exit 5/6 `api-start-deferred`, then `-StartApi` from a non-elevated shell; the rehearsal passes `-AllowElevatedApi` because the runner account is an Administrator); a clean Windows 11 machine; PostgreSQL 18.6 on port 55432 with TLS (runner: 17.12, port 5433, no TLS); installing the desktop installer over a real old installation in `Program Files`; interactive password prompts; your real data (the seed has no stock, party, cash or commercial rows, so migrations 0048-0053 ran on empty new tables); the new endpoints and screens after upgrade.
+
 ## 7. What changed since the previous preview (run 13, 2026-11-30)
 
 Computed from `git` between the previous preview commit `0a5ddfc7` and `origin/main` at preparation time (467 commits); recheck against the chosen source commit.
@@ -80,10 +97,34 @@ Computed from `git` between the previous preview commit `0a5ddfc7` and `origin/m
 * **No change** to the packaging scripts, the Tauri shell, the package workflow (only a two-line text change in `WINDOWS-TEST-GUIDE.md`), so prerequisites are unchanged.
 * **UI/feature changes in merged main** (see `docs/INTEGRATION-STATUS.md` and `docs/AUTONOMOUS-PROGRESS.md` for the authoritative list): command palette, cash comboboxes, cash report screen, import filters, invoice link localization and other slices listed there.
 
-## 8. Features activated and not activated
+## 8. Implemented and activated, and not activated or not independently verified
 
-* **Activated in this build:** everything merged to `main` at the source commit that is reachable from the shipped UI; the authoritative list is `docs/INTEGRATION-STATUS.md` and `docs/AUTONOMOUS-PROGRESS.md` at that commit. `<LEAD: confirm the feature list for the source commit>`.
-* **Not activated, not verified or not delivered:** items recorded as blocked, disabled or fail-closed (open owner decisions `OD-n`, `T-n` of `docs/ROADMAP.md`); anything marked NOT VERIFIED in `docs/VERIFICATION-BACKLOG.md`; the final Phase 4.5 installer features of `docs/WINDOWS-PREVIEW.md` section 5 (signing, signed updates, all-in-one/server installers, service configuration, first-run wizard, in-installer PostgreSQL setup). `<LEAD: list any disabled flags at the source commit>`.
+Basis: the pull requests merged to `main` after run 13 (2026-11-30, `0a5ddfc7`), read from the GitHub merged-PR list (#288 to #504), and the code at `origin/main` (activation facts below were checked in code; the remainder is from PR titles and `docs/INTEGRATION-STATUS.md` and must be confirmed by the lead for the final commit `<SOURCE-COMMIT-SHA: fill in>`). German is not included. Preliminary run 14 is `23361ad3`; the later merges #475, #500, #501 and #504 are NOT in it (the final build will contain them if it is built from current `main`; no company or system migration was added after 0053 / 0044).
+
+**8.1 Implemented and reachable in the shipped UI (merged, no flag or missing permission blocks the use)**
+
+* Audit and installation hardening: QA-01 fresh-install audit checkpoint lifecycle, `audit-readiness` and ACL hardening (#291); QA-05 readiness endpoint and localized 503 login message (#299); QA-06 CORS allow-list validated at startup (#300); MFA/TOTP sign-in smoke in the Windows smoke workflow (#288).
+* Correctness fixes: base-currency lock against in-flight posting (#293); locale-aware exact-decimal amount input (#294); report exports with Arabic glyphs, minus sign, period and company header (#296); language switch updates errors and history (#298).
+* Accounting screens and reports: journal grid and editor, chart-of-accounts tree and dedicated account editor, classification screen, fiscal years and periods, shared report components for trial balance, general ledger, balance sheet and profit and loss (#304 to #307, #408, #425); inventory movement report with unit-aware subtotals and a separate export permission (#356, #368, #384); cash account movement report and screen (#487, #495).
+* Workspace and assistance: sidebar accordion, Compact Hybrid shell, application menu bar (Go, View, Help), View menu, Focus Mode, optional status bar, bottom panel with widgets and low-stock widget, Information Panel, favorites and recents, personal notes (system migration 0044), exact-decimal calculator, text size and density preferences, per-user preferences and language (system 0043), offline contextual Learning panel and content, two walkthroughs (journal entry, add an account), local Command Palette, File menu with Import data, shared Combobox, DataTable and Pagination on the pilot lists (Parties, stock documents, journal and cash lists), Arabic terminology updates and number-formatting policy (#310 to #339, #361, #365, #383, #385, #388 to #389, #402, #420, #425, #431, #437, #442, #461 to #469, #486, #498, #501).
+* Purchasing and stock foundations: purchase order activation without ledger or stock effect (#314, Phase 3.15 S2); minimum-stock thresholds per item and warehouse with a low-stock list (company 0047, #327).
+* Tools: `Hasm.Admin postgres-preflight` (read-only, optional; #372).
+
+**8.2 Merged but NOT activated, not usable, or inert (do not expect these to work in the preview)**
+
+* Commercial accounting mapping and recognition policies (company 0049, #362), flow-mode policy and its screen (company 0048, #350, #357), commercial reconciliation report (#353): the permissions `company.flowmode.*`, `company.commercialaccounting.*`, `company.reconciliation.view` are in NO preset role (`PermissionCatalog.cs`; the Company Administrator is not widened), so nobody can reach them until a company administrator assigns them or a reviewed preset migration exists. Known permissions gap, not a defect of the installer. `company.stockbalance.export` is likewise in no preset role (the export button of the stock reports needs it assigned).
+* COGS clearing and the issue counter: `ClearingEnabled` is registered once as `false` (`Hasm.Api/Company/InventoryAccountingEndpoints.cs` line 16, `CommercialClearingOptions.cs` line 7); the planner, selector, judges, issue-line record (company 0051), accounting event record (0052) and revenue recognition record (0053) are merged but dormant ("inert", "unwired", "flag off" in #386 to #396, #401, #406, #414, #417, #421, #426, #430, #439, #440, #454, #456, #458, #471, #494, #497). The new tables stay empty in normal use.
+* Sales revenue effect (S4d-4, #396) and the unbilled reconciliation effect (S4d-6d, #471, "Draft, nothing activated"): present behind the accounting seam; they only run for a company with an approved commercial-accounting policy, which needs the permission above.
+* S4d-6c zero-value reconciliation: blocked on an owner decision (#441, #451, #452: Option 2 recorded; design addendum only).
+* Phase 3.13 S3h/S3e commercial document execution and inbound goods receipt (#332, #336, #340, #342, #343, #500): merged with tests; whether any screen exposes them for a preset role is `<LEAD: confirm; not verified here>`.
+* Purchase documents beyond purchase orders (Phase 3.15 S3 onward) and the data-migration wizard (#477, design and isolated pilot only; R5-3a not startable); interactive assistant and walkthrough content: the journal pilot content is marked UNREVIEWED (#429) and no human editorial sign-off is claimed.
+* Not delivered at all: German; the final Phase 4.5 installer features (signing, signed updates, in-installer PostgreSQL, service, first-run wizard); the Windows service; production backup deletion and restore cutover (gates closed in `docs/INTEGRATION-STATUS.md`).
+
+**8.3 Not independently verified**
+
+* Everything about native Windows 11 behaviour (section 6a "NOT RUN"). Hosted CI proves builds and rehearsal steps only.
+* Arabic and English visual and language QA of each screen follows `docs/VISUAL-LOCALIZATION-QA.md` and `docs/VERIFICATION-BACKLOG.md`; those items stay NOT VERIFIED where recorded there.
+* Per-PR independent review records exist in `docs/review-records/` for the PRs that required them; this document does not restate them.
 
 ## 9. Known limitations
 
@@ -95,27 +136,44 @@ Computed from `git` between the previous preview commit `0a5ddfc7` and `origin/m
 * CI coverage gaps (audit of `windows-upgrade-rehearsal.yml` and `windows-test-smoke.yml`, 2026-12-05; nothing edited): (a) the rehearsal takes any two package run ids, so it exercises migrations 0048-0053/0044 only if the OLD run predates them (for example run 13) and the NEW run is the preview build; it is manual and its result is not tied to this build unless dispatched for it; (b) neither workflow passes `-ExpectedSystemMax`/`-ExpectedCompanyMax` or asserts the final `migration_journal` versions (the rehearsal asserts company, accounts, fiscal years and one journal, rehearsal lines 215, 316, 354); (c) the seeded data contains no stock, party, cash or commercial-accounting rows, so the new tables are migrated empty and no upgrade of populated tables with the new triggers is exercised; (d) the smoke workflow signs in and reads (`smoke-login.mjs`) but never calls the new endpoints; (e) PostgreSQL 17 on a no-TLS loopback port, not 18.6 or TLS; (f) the elevated-shell deferred path (`-StartApi`) and interactive prompts are not run. The unit tests of the helpers (`test-upgrade-helpers.ps1`) are not extended for the new numbers.
 * Artifacts expire after 7 days. Arabic and English visual QA of the new screens follows `docs/VISUAL-LOCALIZATION-QA.md` and is not a result of this installer.
 
-## 10. Owner acceptance checklist (record Pass/Fail and date; stop at the first failure in A or B)
+## 10. Owner acceptance test checklist (record Pass/Fail/Not run, date and who; stop at the first failure in A to C)
+
+Use a VM with a snapshot or a disposable PostgreSQL server. Do not type passwords on a command line and do not paste them into messages.
 
 **A. Before anything changes**
-1. [ ] Installer and backend zip hashes match section 1; `package-manifest.json` commit matches.
-2. [ ] VM snapshot or full backup exists; backup folder is on another NTFS drive.
-3. [ ] `upgrade-hasm.ps1 -Preflight` (upgrade case) exits 0 and changed nothing.
+1. [ ] Installer and backend zip SHA-256 match section 1 (`<INSTALLER-SHA256: fill in>`, `<BACKEND-ZIP-SHA256: fill in>`); `package-manifest.json` commit equals `<SOURCE-COMMIT-SHA: fill in>`; version shown is `<VERSION: fill in>`; `SHA256SUMS.txt` check of section 3 prints nothing.
+2. [ ] Snapshot or full backup exists. For an upgrade: your own `pg_dump` of every HASM database taken independently of the helper.
 
-**B. Install or upgrade**
-4. [ ] Clean install: setup script ends without error, health `https://localhost:7241/api/v1/health` = healthy.
-5. [ ] Upgrade: `-Upgrade` exits 0; existing company (for example Al Noor Trading Company) is still listed; previously posted data and balances are unchanged.
-6. [ ] Desktop installer installs, a Start-menu entry and an Apps uninstall entry exist, app launches with no Node/Vite process.
+**B. Clean install (disposable PostgreSQL, port 5433)**
+3. [ ] `setup-test-environment.ps1` finishes without error (all migrations, audit-readiness VERIFIED, health healthy at `https://localhost:7241/api/v1/health`).
+4. [ ] Desktop installer runs (SmartScreen: More info, Run anyway); Start-menu and Apps entries exist; the app starts.
+5. [ ] Sign in as the bootstrap administrator, enrol the authenticator (TOTP), sign out and sign in again with password plus code; a wrong code is refused.
+6. [ ] Company: the registered company appears in the list and opens.
+7. [ ] Switch Arabic and English: layout flips RTL/LTR, no clipped controls at 1366x768, dates and numbers follow the language.
+8. [ ] Create a chart of accounts (or review the seeded one), a fiscal year, then enter and post one journal; it appears in the trial balance and general ledger; export a report (PDF or spreadsheet) and open it.
+9. [ ] Restart the API (`-StartBackendOnly`) and the app; data persists (the session ending on restart is expected).
+10. [ ] `Hasm.Admin audit-verify system`, the company id and `business:<company id>` exit 0.
 
-**C. Use**
-7. [ ] Sign in, TOTP works, session ends on restart as documented.
-8. [ ] Switch language Arabic and English; layout flips, no clipped controls at 1366x768.
-9. [ ] Create and save one record in a module you care about; reopen it; restart API and app; it persists.
-10. [ ] Open the new screens listed in section 8 that matter to you; note anything wrong or unclear.
-11. [ ] Audit verification (`Hasm.Admin audit-verify`) per the upgrade guide passes after upgrade.
+**C. Backup**
+11. [ ] Take a backup with the upgrade helper's `-Preflight` followed by `-Upgrade` (clean install: at least `pg_dump -Fc` of each database) and check where it landed: `<BackupRoot>\upgrade-<yyyyMMdd-HHmmss>` (default `C:\HASM-Backup`, NTFS, a different drive than the databases); it contains one `.dump` per database, key, credential and checkpoint folders, `SHA256SUMS.txt` and `upgrade-state.json`. Note the folder name.
 
-**D. Rollback and uninstall (on a copy or VM only)**
-12. [ ] Rollback with the backup restores the old binaries and databases; old version signs in and shows old data; the `_failed_<date>` databases are kept.
-13. [ ] Uninstall from Apps removes the app folder and leaves PostgreSQL databases, keys, credentials and attachments untouched.
+**D. Upgrade from an earlier internal installation (on a copy first if the data matters)**
+12. [ ] `upgrade-hasm.ps1 -Preflight -ExpectedSystemMax 44 -ExpectedCompanyMax 53` (plus your usual `-InstallDir -WorkDir -PgBinDir -PgAdminUser -PgRoleAdminUser -CaCertPath`) exits 0 and changes nothing.
+13. [ ] `-Upgrade` exits 0 (or 5 `api-start-deferred`: then run the printed `-StartApi` from a NON-elevated shell). The backup folder of this run is printed (note it); the journal highest versions are company 53 and system 44.
+14. [ ] Existing company is listed, previously posted data and balances are unchanged, `audit-verify` still exits 0, sign-in with your existing authenticator works.
+15. [ ] Known permissions gap: the flow-mode, commercial-accounting and reconciliation screens are not usable for any preset role (section 8.2); this is expected and is not a failure.
 
-Report to the lead: version string, commit, each item Pass/Fail/Not run, and for failures the exact message (no passwords or keys).
+**E. Rollback and uninstall (copy or VM only)**
+16. [ ] `-Rollback -BackupDir <folder> -RestoreDatabases`, type the printed database names exactly: old binaries return, the databases are restored, the `_failed_<date>` databases remain, the old version signs in and shows the old data. (`-Rollback` without `-RestoreDatabases` deliberately does not start the old API on migrated databases.)
+17. [ ] Uninstall from Apps removes the app folder and leaves PostgreSQL databases, keys, credentials and attachments untouched.
+
+Report to the lead: version, commit, each item Pass/Fail/Not run, and for failures the exact message (no passwords, keys or TOTP seeds).
+
+## 11. If something fails
+
+1. Stop at the first failure. Change nothing further; do not delete anything, and do not rerun setup on the same databases (it is not repeatable; the role and system database already exist).
+2. Keep the evidence: the console output, `<BackupDir>\upgrade.log` and `upgrade-state.json` (masked of secrets), `api.err.log` and `api.out.log` in the work folder (`%LOCALAPPDATA%\HasmTest` by default), the exit code. Send them to the lead; never send passwords, keys, credential files or TOTP seeds.
+3. Failure before `-Upgrade` modified anything (exit 2 or 3): nothing was changed; fix the stated cause and rerun `-Preflight`.
+4. Failure after modification (exit 4 or 5): the databases may be partly migrated and the old API cannot read them; do not start the old API. Use `-Rollback -BackupDir <folder> -RestoreDatabases`, or restore your own independent dump with the manual Rollback section of `docs/WINDOWS-UPGRADE-QUICKSTART-2026-11-30.md`. Keep the backup folder, the old binary folders and the `_failed_<date>` databases until the lead confirms.
+5. VM snapshot restore is always a valid fallback for a test VM.
+6. A hash mismatch, a SmartScreen or antivirus block of a file whose hash matches, a PostgreSQL version below 16, or a refusal on port 5432: report, do not bypass the check.
