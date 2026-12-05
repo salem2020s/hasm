@@ -39,3 +39,12 @@ Routine technical choices (naming, guards that fail closed, tests) are NOT liste
 
 ## E. Existing owner decisions still open (not new; for reference)
 See `docs/OWNER-DECISION-PACKAGE-2026-12-05.md` (merged PR 509): S4D3 open items, tax-inclusive pricing OD-8, purchasing/cash permission presets, etc. Do not re-ask those.
+
+## F. Windows onboarding (from `WINDOWS-ONBOARDING-PLAN.md`; all OPEN, none approved)
+| ID | Question | Recommendation |
+|---|---|---|
+| OWNER-WIN-1 | API lifecycle for the preview: manual start, per-user logon scheduled task, or Windows service? | Manual now (launcher `start/stop/status`); Windows service stays in Phase 4.5. |
+| OWNER-WIN-2 | Test certificate validity (currently 7 days). | Keep 7 days and ship `renew-cert` that does not touch the databases. |
+| OWNER-WIN-3 | Code signing of scripts/installer: certificate type, cost (indicative only, re-check), key custody, CI secret. This is the long-term fix for the execution-policy friction. | Decide in Phase 4.5; until then document per-process bypass and `Unblock-File` (never a machine-wide policy change). |
+| OWNER-WIN-CI | One consolidated instruction authorising the workflow edits (package copy list, F-201 pin incl. `@stable` in `desktop.yml:30` and `picomatch-validation.yml:71`, hosted smoke/rehearsal steps, optional PR-triggered pwsh unit-test workflow). Same item as OD-PROT-1/2. | Authorise once, scoped. |
+| OWNER-WIN-4 | Add a `tools/verify` static check for the launcher (protected path) or an equivalent self-test instead. | Self-test inside the existing PowerShell test scripts first. |
