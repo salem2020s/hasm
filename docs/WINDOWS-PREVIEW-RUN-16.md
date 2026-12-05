@@ -8,12 +8,12 @@
 |---|---|
 | Source commit (full SHA) | `3dfb0f15bc244dc202b387bff3e3d8ab585c56a0` (tip of `main` after PR 524) |
 | Workflow run URL | `https://github.com/salem2020s/hasm/actions/runs/47537600763` |
-| Build date (UTC) | `<BUILD-DATE: fill in>` |
+| Build date (UTC) | 2026-12-05 (run 2026-12-05 15:40:55 to 15:45:57 UTC) |
 | Internal preview version | `0.0.0-internal.16` |
-| Installer file name | `HASM-Preview-UNSIGNED-INTERNAL-TEST-BUILD_0.0.0-internal.16_3dfb0f1_x64-setup.exe` (pattern of run 15; confirm in the run) |
-| Installer SHA-256 | `<INSTALLER-SHA256: fill in>` |
-| Backend zip SHA-256 | `<BACKEND-ZIP-SHA256: fill in>` |
-| Package artifact | `HASM-WindowsTestPackage-UNSIGNED-INTERNAL_3dfb0f15bc244dc202b387bff3e3d8ab585c56a0`, `<ARTIFACT-SIZE: fill in>` bytes, expires `<ARTIFACT-EXPIRY: fill in>` (7 days; the `wtp-backend-...` and `wtp-desktop-...` entries are build intermediates, do not use them) |
+| Installer file name | `HASM-Preview-UNSIGNED-INTERNAL-TEST-BUILD_0.0.0-internal.16_3dfb0f1_x64-setup.exe` (read from the desktop-package log) |
+| Installer SHA-256 | `4cd6f746290132d64fb22adfb1cae88cddf1343ee640fde5fa6fe8ddfc678571` (desktop-package log; the rehearsal preflight shows the same value) |
+| Backend zip SHA-256 | `301cc8d5c52722ee4ffd68dcc57f14b1978b40c6804ef667fb009e0720d70d41` (rehearsal preflight log) |
+| Package artifact | `HASM-WindowsTestPackage-UNSIGNED-INTERNAL_3dfb0f15bc244dc202b387bff3e3d8ab585c56a0`, 112,796,198 bytes, expires 2026-12-12T15:45:50Z (7 days; the `wtp-backend-...` and `wtp-desktop-...` entries are build intermediates, do not use them) |
 | Download | GitHub Actions > Windows test package > run 16 > Artifacts (signed in to GitHub with repository access) |
 | Signed | No (Authenticode `NotSigned`; SmartScreen will warn) |
 
@@ -31,11 +31,19 @@ Activation summary: UI-only changes (#518, #520, #523, #524, #522) are reachable
 
 ## 3. Hosted evidence for this build
 
-* Package run 47537600763: `<PACKAGE-RESULT: fill in>` (jobs backend-package, desktop-package including the installer silent install and launch, assemble).
-* Hosted smoke including the installer smoke: `<SMOKE-RUN-URL: fill in or state NOT RUN>`; result `<SMOKE-RESULT: fill in PASS and NOT VERIFIED lines>`.
-* Hosted upgrade rehearsal, OLD = package run 13 (run 46500916061), NEW = run 47537600763: `<REHEARSAL-RUN-URL: fill in or state NOT RUN>`; result `<REHEARSAL-RESULT: fill in PASS and NOT RUN lines>`.
+* Package run 47537600763: success (all push runs of the frozen SHA, including Backend, were green before the build was published) (jobs backend-package, desktop-package including the installer silent install and launch, assemble).
+* Hosted smoke including the installer smoke: run 47538101956, https://github.com/salem2020s/hasm/actions/runs/47538101956 (success, 15:46:10 to 15:48:06 UTC, head `3dfb0f15`): 34 `[PASS]` lines, the same set as run 15 (package checksums and scripts, helper unit tests, clean install with health over HTTPS, QA-01 ACL and `audit-readiness` VERIFIED, TLS negative control, sign-in with MFA enrolment and wrong-code refusals, company read, CORS allowed and refused origins, silent installer install, launch, uninstall with canary files intact; uninstall entry version `0.0.0-internal.16`). NOT VERIFIED: app page content (DevTools endpoint not reachable on the runner) and server-data preservation by the installer (WIN-008).
+* Hosted upgrade rehearsal, OLD = package run 13 (run 46500916061), NEW = run 47537600763: run 47538111976, https://github.com/salem2020s/hasm/actions/runs/47538111976 (success, 15:46:16 to 15:49:45 UTC, head `3dfb0f15`): 25 `[PASS]` lines. Journals before: company v47, system v43; after: company v53, system v44 (system 0044, company 0048 to 0053 applied); restore verification identical (135 and 23 tables); `-Preflight`, `-Upgrade` (backup, throwaway restore check, migrations, binary switch, installer, API restart, audit verification), keys, credentials and checkpoints unchanged, same company and posted journal JV-2026-000001 afterwards with the same TOTP secret, `-Rollback` (exit 6, old API not started on migrated databases), wrong confirmation refused (exit 7), `-Rollback -RestoreDatabases` restores and the old API serves the same data. NOT RUN: the elevated deferred-start flow (`-AllowElevatedApi` is used because the runner is an Administrator).
 * Limits stay as in sections 6a and 6b of the run 15 document: hosted runner, not a clean Windows 11; the elevated deferred-start flow, PostgreSQL 18.6 with TLS, desktop page content and server-data preservation by the installer are NOT VERIFIED; the upgrade seed has no stock, party, cash or commercial rows.
+
+## 3a. Owner quick start delta: upgrading from run 15 to run 16
+
+Folders are exactly those of the quick start of `docs/WINDOWS-PREVIEW-2026-12-05.md`. Download the run 16 artifact and unzip it to a NEW folder, for example `C:\HasmTest\artifact16` (it contains `scripts\`, `backend\HASM-Backend-win-x64.zip`, `desktop\...-setup.exe`, `SHA256SUMS.txt`); verify the hashes against section 1. Both builds use the same databases schema (company 0053, system 0044), so no database migration is applied by this step. From `C:\HasmTest\artifact16\scripts` run `.\upgrade-hasm.ps1 -PackageRoot C:\HasmTest\artifact16 -Preflight` (plus your usual `-InstallDir -WorkDir -PgBinDir -PgAdminUser -PgRoleAdminUser -CaCertPath`, and `-ExpectedSystemMax 44 -ExpectedCompanyMax 53`), then the same command with `-Upgrade`. `-PackageRoot` is the OUTER artifact folder (not the inner backend folder used by `setup-test-environment.ps1`). The helper backs up first to `C:\HASM-Backup\upgrade-<date-time>` (or your `-BackupRoot`) and `-Rollback -BackupDir <that folder>` returns to run 15. NOT rehearsed for a run 15 to run 16 step (the hosted rehearsal upgrades run 13 to run 16); the helper path is the same.
 
 ## 4. Which build to use
 
-Use run 16 (this page) for the newest code. If anything fails that is not caused by your environment, report it and fall back to run 15 (`docs/WINDOWS-PREVIEW-2026-12-05.md`, artifact expires 2026-12-12T13:56:34Z). Database upgrades to either build use the same migrations (company 0053, system 0044), so a database upgraded by run 15 is also readable by run 16 and the reverse.
+Use run 16 (this page) for the newest code. If anything fails that is not caused by your environment, report it and fall back to run 15 (`docs/WINDOWS-PREVIEW-2026-12-05.md`, artifact expires 2026-12-12T13:56:34Z). Both builds use the same migrations (company 0053, system 0044), so a database upgraded by run 15 is also readable by run 16 and the reverse (the schema is identical; this is a reading of the migration lists, not a tested step).
+
+## 5. Review status
+
+This page is NOT independently reviewed (documentation only; the independent review gate has not been satisfied, and the lead may skip it if the review allowance ends). Facts come from the REST API and the job logs named above; the activation statements of section 2 come from the pull request descriptions and the file lists of the merged pull requests (#515 additionally from its diff).
