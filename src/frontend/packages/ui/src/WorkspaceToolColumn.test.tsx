@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -35,13 +35,13 @@ function Tool() {
   const [n, setN] = useState(0);
   const [text, setText] = useState("");
   const [open, setOpen] = useState(true);
-  useWorkspaceToolBay(open ? { title: "Test tool", onClose: () => setOpen(false), content: <div><button onClick={() => setN(n + 1)}>tool-action</button><span data-testid="tool-count">{n}</span><input aria-label="tool-input" value={text} onChange={(e) => setText(e.target.value)} /></div> } : null);
+  useWorkspaceToolBay(open ? { title: "Test tool", onClose: () => setOpen(false), content: <div><button onClick={() => setN(n + 1)}>tool-action</button><span data-testid="tool-count">{n}</span><input aria-label="tool-input" value={text} onChange={(e) => setText(e.target.value)} /><details><summary>History and precision</summary><select aria-label="precision"><option>2</option></select></details></div> } : null);
   return null;
 }
 function Side() { useWorkspaceRegion("secondary", { title: "Info", content: <div><button>side-action</button></div> }); return null; }
 function Bottom() {
   const [text, setText] = useState("");
-  useWorkspaceRegion("bottom", { title: "Calc", content: <div><button>key-7</button><button>key-8</button><input aria-label="calc-display" value={text} onChange={(e) => setText(e.target.value)} /></div> });
+  useWorkspaceRegion("bottom", { title: "Calc", content: <div><button>key-7</button><button>key-8</button><input aria-label="calc-display" value={text} onChange={(e) => setText(e.target.value)} /><details><summary>History and precision</summary><select aria-label="precision-b"><option>2</option></select></details></div> });
   return null;
 }
 function Page() {
@@ -306,5 +306,55 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("RM-4 height-aware bottom
     resizeTo(400, 500);
     expect(screen.getByTestId("workspace-bottom")).toHaveClass("is-drawer");
     expect(screen.queryByTestId("workspace-toolbay")).toBeNull();
+  });
+});
+
+describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("RM-4 review N1..N4 (%s, %s)", (loc, _dir) => {
+  it("N1: the tool-only drawer's focus trap ignores controls inside a closed <details> (last stop is the summary) and wraps inside the dialog", async () => {
+    const user = userEvent.setup();
+    setup(loc, { side: false, bottom: false });
+    resizeTo(800, 600);
+    await user.click(screen.getByTestId("workspace-collapse-secondary"));
+    expect(sec()).toHaveAttribute("role", "dialog");
+    const summary = within(sec()).getByText("History and precision");
+    summary.focus();
+    expect(fireEvent.keyDown(summary, { key: "Tab" })).toBe(false);         // the trap handled it (preventDefault): the summary IS the last stop
+    expect(sec().contains(document.activeElement)).toBe(true);              // wrapped to the first control, not <body> / skip link
+    expect(document.activeElement).not.toBe(summary);
+    expect(fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(summary);                           // and back to the last visible stop
+    // an OPEN details contributes its controls again
+    await user.click(summary);
+    within(sec()).getByLabelText("precision").focus();
+    await user.tab();
+    expect(sec().contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("N1: the phone bottom drawer (same code path as main) has the same trap behaviour with a closed <details> last", async () => {
+    window.matchMedia = matchMedia(true);
+    setup(loc, { tool: false, side: false });
+    act(() => api.show("bottom"));
+    resizeTo(400, 700);
+    const drawer = screen.getByTestId("workspace-bottom");
+    expect(drawer).toHaveAttribute("role", "dialog");
+    const summary = within(drawer).getByText("History and precision");
+    summary.focus();
+    expect(fireEvent.keyDown(summary, { key: "Tab" })).toBe(false);
+    expect(drawer.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(summary);
+  });
+
+  it("N2/N3/N4: closing a bay tool leaves focus on the page content; the column title is generic and the strip's expand names the tool", async () => {
+    const user = userEvent.setup();
+    setup(loc, { side: false, bottom: false });
+    expect(sec()).toHaveAccessibleName(catalog[loc]["workspace.secondary"]);                  // not the tool's name: the bay's title bar names the tool
+    expect(within(screen.getByTestId("workspace-toolbay")).getByLabelText("Test tool")).toBeInTheDocument();
+    resizeTo(800, 600);
+    expect(screen.getByTestId("workspace-collapse-secondary")).toHaveAccessibleName(`${catalog[loc]["workspace.expand"]}: Test tool`);
+    resizeTo(1366, 768);
+    await user.click(screen.getByTestId("workspace-toolbay-close-tool"));
+    await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))); });
+    expect(document.activeElement).toBe(screen.getByTestId("doc"));
   });
 });

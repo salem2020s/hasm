@@ -92,9 +92,11 @@ function solveColumn(i: AdaptiveInput, wanted: boolean, folded: boolean, asked: 
   const navW = nav === "full" ? L.navFull : L.navCompact;
   if (!wanted) return { nav, secondary: "none", secondaryWidth: 0, editorWidth: w - navW };
   if (folded) return { nav, secondary: "folded", secondaryWidth: L.foldedStrip, editorWidth: w - navW - L.foldedStrip };
-  const panelNeed = L.minEditor + (i.previous?.secondary === "drawer" ? L.hysteresis : 0);
-  const width = bay ? Math.max(L.toolColumnMin, Math.min(asked, w - navW - L.splitter - panelNeed)) : asked;   // the clamp uses the same (hysteresis) need, so a clamped column does not stay a drawer until it is full width
-  if (w - navW - L.splitter - width < panelNeed) return { nav, secondary: "drawer", secondaryWidth: 0, editorWidth: w - navW };
+  // Room the column may take while the editor keeps its minimum (the splitter included). The hysteresis applies to the DECISION only, never to the width, so the width does not jump when the previous mode changes.
+  const room = w - navW - L.splitter - L.minEditor;
+  const hyst = i.previous?.secondary === "drawer" ? L.hysteresis : 0;
+  if (room < (bay ? L.toolColumnMin : asked) + hyst) return { nav, secondary: "drawer", secondaryWidth: 0, editorWidth: w - navW };
+  const width = bay ? Math.min(asked, room) : asked;
   return { nav, secondary: "docked", secondaryWidth: width, editorWidth: w - navW - L.splitter - width };
 }
 

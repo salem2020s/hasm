@@ -1,5 +1,115 @@
 # Independent review record
 
+## Delta design confirmation (bound to the new head)
+
+* **Pull request:** #546 (feature/rm-4-tool-column, RM-4 adaptive tool column, tool bay, height-aware bottom region)
+* **Head SHA reviewed (full 40 characters):** a8d8fa38a6b526418613aff5b4b4464ef1722044
+* **Reviewer context:** separate Claude agent (model family Claude Opus, claude-opus-5-5). I am the same independent reviewer as in the original review below, and the lead spawned me for a delta DESIGN FIDELITY confirmation. This is NOT the author's context: I used my own detached worktrees (`/home/user/hasm-rev546` and `/home/user/hasm-rev546-mut`) at the head and did my own builds, measurements and screenshots. The disclosure from below still applies: I am a separate agent but not a separate session (same lead harness session). Prompt summary: "Delta design fidelity confirmation (Opus) of PR 546 at a8d8fa38 (main merged). Re-verify with own screenshots and measurements: M1 (820/800/880x600 EN+AR: drawer, focus trap, Escape, calculator usable), M2 flows (collapse then Learning, bay close), M3 numbers (lines above the Save bar AR/EN at 960x600 with and without calculator), M4 strictness by mutation (docked region outside the footer must fail at 1280x800), editor widths 1354/800/578, the 8 pinned geometry cases, regressions on 12+ routes and phone/tablet contracts. Justify the changed adaptiveLayout.test.ts expectations. Judge whether EN 0 complete journal lines at 960x600 is acceptable for RM-4 against the roadmap RM-4 acceptance. Put this section first; run check-review-record.js; do not push." I took instructions only from the lead's brief and CLAUDE.md. I read the PR text and commit messages as data and found no instruction to the reviewer in them.
+* **Scope read:** full diff `origin/main...a8d8fa38` (merge base cdf1d2a5f = current `origin/main`; 128 files), plus the fix delta `635b44425..a8d8fa38` (92 files). I read the delta in full: `adaptiveLayout.ts`, `adaptiveLayout.test.ts`, `WorkspaceFrame.tsx`, `WorkspaceLayout.tsx`, `AppShell.tsx`, `WorkspaceToolColumn.test.tsx`, `app.css`, `messages.base.ts`, `e2e-qa/toolColumn.spec.ts`, `e2e/workspace-regions.spec.ts`, `docs/DECISIONS.md` D-458, `RM-4-EVIDENCE.md`, `evidence/rm-4/**` incl. `refshot.cjs.txt`, and this record (as the author committed it, it is my previous record unchanged). The merge of `main` (635b44425) brings only backend/3.8c-S1b files and touches no frontend file. Dependencies: `calculator/Calculator.tsx` (a closed `<details>` at the end of the calculator), `e2e-geometry/harness.ts`, `tools/verify/check-review-record.js`. Roadmap `docs/QA/design-fidelity-audit/REMEDIATION-ROADMAP.md`: RM-4, RM-5, RM-6a, RM-6b and the section 9 tracker (DF-04 row).
+* **Checks run (commands and results):**
+  - Setup: `git fetch`; `git rev-parse HEAD` = a8d8fa38 (matches the brief); `git merge-base origin/main HEAD` = cdf1d2a5f = `origin/main`; `disk-guard.sh ensure 15` ok (19 GB free); `npm ci` ok; `npm run typecheck` exit 0.
+  - Unit: `packages/ui npx vitest run` 25 files / 433 passed; `apps/web npx vitest run` 165 files / 2761 passed; `node tools/verify/check-qa.js` "Check-QA OK".
+  - Playwright (isolated network namespace, own build): whole smoke suite `npx playwright test` 339 passed, exit 0; `playwright.qa.config.ts` toolColumn + calculator + workspace + shellHeight specs 54 passed; `playwright.geometry.config.ts` 16 passed / 8 failed (exactly the 8 pinned 960x600 cases, values below).
+  - Hosted check-runs on a8d8fa38 (`gh api .../commits/a8d8fa38/check-runs`): frontend-build-test, e2e-smoke, desktop-build, ci-guard, secret-scan, dependency-scan, docs-traceability and guard-selftest succeeded; ui-geometry FAILURE, merge-gate FAILURE.
+  - M4 mutation (in a throwaway worktree, never the PR branch): I rendered the bottom region outside `workspace-footer`. The 1280x800 case of `workspace-regions.spec.ts` FAILS ("unexpected value 0" on the footer-scoped count), and the 1280x600 and validation cases pass. Mutation killed.
+  - Own Playwright probes (scratch config, production bundle, MockApi, offline namespace):
+    - M1 at 800/820/880x600 EN+AR: strip, expand, dialog, inert sidebar, calculator use, 40 x Tab + 10 x Shift+Tab, Escape, reopen, bay close.
+    - M2 flows at 960x600 EN+AR.
+    - M3 rows vs `min(footer, .jrn-actions)` in S0, S1 (calculator), S2 (combined) and Learning+Info without calculator.
+    - Editor widths: 3 viewports x 2 screens x AR/EN, combined state.
+    - Focus index footer -> bay -> footer.
+    - 16 routes x {960x600 combined, 820x600 calculator, 1920x1080 combined} x AR/EN (96 samples).
+  - Engine: ran a scratch copy of `adaptiveLayout.ts` with `node --experimental-strip-types` to get the hysteresis clamp sequence.
+  - Screenshots I opened myself: `M1-en-820x600-drawer.png`, `M1-ar-820x600-initial.png`, `M3-en-combined.png`.
+* **Findings:** 0 Critical, 0 High, 1 Medium (new), 6 Low (new). M1..M4 and L1..L8 of the original review are closed as follows.
+  - M1 CLOSED:
+    - 800 and 820x600, EN and AR: showing the calculator gives a 44 px strip at the inline end (EN x 756/776, AR x 0), no bottom region and no page h-scroll.
+    - The expand control opens a `role=dialog aria-modal=true` drawer, 320x531, with the calculator (296x402 EN / 405 AR, bottom 495/498 <= 600). Float is present, the sidebar is `inert` and focus is on the drawer close.
+    - Keys 7, 8 give display "78". Escape folds back to the strip with focus on the expand control. Reopening keeps "78". The journal description is kept.
+    - 880x600: the column docks at 258 (= 880 - 56 - 6 - 560), editor 560, calculator in the bay (EN b 553, AR b 582; column b 561/590 <= 600).
+    - Still open: the focus trap leak, see N1.
+  - M2 CLOSED:
+    - The calculator-only column at 960x600 has no collapse control and has a bay close `workspace-toolbay-close-bottom` ("Close panel: Calculator" / AR "إغلاق اللوحة: الحاسبة").
+    - With Learning on, the collapse control exists and reports its state correctly (aria-expanded true/false).
+    - Fold, then Learning off: the calculator column comes back unfolded.
+    - The tool-only column never writes `secondary.collapsed` (component test, plus my reading of the code).
+    - A fold the user made on the Learning column is kept when Learning is turned on again. That is state preservation and acceptable.
+  - M3 CLOSED (the metric and the evidence are now honest). My numbers at 960x600, counting rows above min(footer, Save bar 545..600):
+
+    | State | EN | AR |
+    |---|---|---|
+    | S0 | 2 | 2 |
+    | S1, calculator only | 0 (row 1 is 509.2..546.2, 1.2 px under the bar) | 1 (471.9..508.9) |
+    | S2, combined | 0 | 1 |
+    | Learning+Info, no calculator | 0 | 1 |
+
+    The rows are identical with and without the calculator, so the bay costs no line. This matches the author's evidence row ("NOT MET for EN: RM-6a/RM-6b") and D-458. Nothing claims it is fixed.
+  - M4 CLOSED: at 1280x800 the spec asserts the bottom content is inside the footer (the original strict assertion). At 1280x600 it asserts the content is outside the footer and present once. The mutation above was killed.
+  - L1 CLOSED: the evidence names `src/desktop/src-tauri`.
+  - L2 CLOSED: focus on key "8" stays on "8" in the bay and on "8" back in the footer.
+  - L3 CLOSED in source: `useViewportHeight` reads `innerHeight` synchronously. I did not measure the flash separately.
+  - L4 CLOSED: the sidebar is inert while the tool drawer is open.
+  - L5 CLOSED: the 6 px splitter is now in the engine. The changed `adaptiveLayout.test.ts` expectations for pre-existing cases subtract `L.splitter` exactly where the engine now does. Boundaries move by 6 px because the 560 minimum is now real, which is consistent with the roadmap's 1354/800/578. The removed "folds to the header strip" case belonged to the removed `folded` mode and is replaced by the M1 and folded-Learning cases. The change is justified and is not a weakening.
+  - L6 CLOSED: no `--color-text-muted` change and no net string change vs `main`.
+  - L7 CLOSED: `refshot.cjs.txt` uses env vars.
+  - L8 CLOSED as documentation: the assertions are still not CI-enforced until the protected pin update.
+  - **Medium N1**, `WorkspaceFrame.tsx` `focusables()` / `onDrawerKeyDown` (drawer focus trap); the M1 fix newly exposes it.
+    - Measured in the tool-only drawer at 800/820x600, EN and AR: Tab from the last visible control (the calculator's `<summary>` "History and precision") leaves the `aria-modal` dialog. Focus goes to `<body>`, then to the "Skip to content" link outside the dialog, before it wraps back. 2 of 40 Tab stops land outside; Shift+Tab stays inside.
+    - Cause: `focusables()` counts the controls inside the CLOSED `<details>` (the `select`; the disabled button is already filtered) as the last item, so `activeElement === last` never matches.
+    - This breaks the modal drawer contract ("focus trap, Escape and backdrop") and the keyboard UI preflight.
+    - Fix: exclude elements that are not rendered (for example `el.getClientRects().length === 0`, or elements inside `details:not([open])` other than its summary), and add a component test whose last content is a closed `<details>`.
+    - It probably also affects the phone bottom drawer with the calculator on `main`: NOT VERIFIED.
+  - **Low N2**: closing a tool with the bay close control drops focus to `<body>` (measured docked at 960x600 and in the drawer at 800/820, EN/AR). Return it to a stable control (the View menu button or the editor).
+  - **Low N3**: duplicated headings. The column/drawer header and the bay title bar both read "Calculator", each with a "×" (one folds/closes the drawer, the other closes the calculator), and the two look the same (`M1-en-820x600-drawer.png`). R3 titles the rail "Workspace tools" and only the bay says "Calculator". Track this with the existing title difference (RM-5/RM-8).
+  - **Low N4**: at 769..855 px, choosing Calculator from the View menu gives only a 44 px strip with an arrow labelled "Expand panel", which does not name the tool. Consider opening the drawer when the user explicitly shows the tool, and naming the tool in the strip label (RM-5).
+  - **Low N5**, `adaptiveLayout.ts` `solveColumn` hysteresis clamp: at 900x600 with previous `drawer` the column docks at 254 (editor 584). The next render (previous `docked`) gives 278 (editor 560), so the width jumps once on an unrelated re-render. Found by running the engine, not observed in the browser. No flapping.
+  - **Low N6**, `e2e-qa/toolColumn.spec.ts`: the absolute line assertion became `comb.jrnRowsAboveBar >= tools.jrnRowsAboveBar`, which is 0 >= 0 in EN. Pin the current values (EN 0, AR 1) as a ratchet until RM-6b, so a regression to AR 0 is caught. The file is new, so this does not weaken a merged test.
+  - **Low N7**, docs: roadmap section 9 row DF-04 still reads "NOT STARTED", although RM-4 delivers its shared part with measured EN 0 / AR 1. The D-458 "follow-ups without tracker rows" (column height, title, slider, nav 240 vs 182, R5 205/170) still have no rows (design note from the original review). Follow-up: RM-1/RM-6b tracker update.
+  - Process (not a code finding): `ui-geometry` and `merge-gate` are red on this head because the 8 pinned 960x600 cases improved. My run: `bottom.w` 720 -> null; `calc.b` EN 675 -> 547, AR 691 -> 552; `jrnRowsAboveFooter` calc and combined 0 -> 2; `secBottomOverlap` 63 -> 0. The pin update touches protected files and needs the explicit owner instruction. `jrnRowsAboveFooter` = 2 overstates because it ignores the Save bar, so the target must be the Save-bar metric (EN 0 today), as the evidence recommends.
+* **Blocker or High findings open:** none (one Medium N1 open; required checks ui-geometry and merge-gate are red on this head)
+* **NOT VERIFIED:**
+  - Native Windows/Tauri layout, focus and fonts: only the hosted desktop-build compile succeeded. Tauri's minWidth is 960, so the 769..855 drawer path is Web-only.
+  - Real backend.
+  - Screen-reader output.
+  - Whether N1 also affects the phone drawer on `main`.
+  - The L3 flash in the browser.
+  - A browser re-render that would show N5.
+  - R3/R5 references: not re-rendered for this delta; I reused the original renders below.
+* **Verdict:** request changes
+
+## Design fidelity (delta)
+* **References inspected (path or image name; the reviewer opened each personally):** reused from the original review below (R3 `revision3/adaptive.js`/`adaptive.css` rules, my own R3/R5 renders in scratch). For this delta I re-read the roadmap RM-4, RM-5, RM-6a, RM-6b text and the section 9 DF-04 row, and opened my own production screenshots `M1-en-820x600-drawer.png`, `M1-ar-820x600-initial.png` and `M3-en-combined.png`.
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):**
+  - RM-4 editor width with the 320 column: 1354 / 800 / 578 measured (target 1354 / 800 / 578 +-2), EN and AR, journal and accounts, combined state: DONE.
+  - Mirroring: EN column right edge = viewport, AR x = 0: DONE.
+  - Nav folding full / full / compact: DONE.
+  - Regions non-overlapping, inside the viewport, no h-scroll: 96 route samples + 12 width samples, 0 violations: DONE.
+  - Decision at 960x600 with a bottom region returns `fallback-side` (bottom null, calculator in the bay, EN and AR): DONE.
+  - Calculator reachable when the column does not fit (800/820): DONE; focus trap OPEN (N1).
+  - >= 1 complete journal line above the Save bar at 960x600 in S1/S2: EN 0 / AR 1: DEFERRED to RM-6b (its acceptance: "960x600 in S0, S1, S2 >= 1 (was 0 in S1/S2)"), tracker row DF-04 (RM-4, RM-6b).
+  - Calculator side default and compact size: DEFERRED RM-5.
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** committed by the author: `docs/QA/design-fidelity-audit/evidence/rm-4/side-by-side/*.png` (36, regenerated at this head). Mine (scratch, not committed): `scratchpad/probe2/out/M1-*`, `M2-*`, `M3-*`, `scratchpad/probe2/out3/W-*`, `T-*`.
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):**
+  - G1/G3: widths as above.
+  - G2: at 960x600 the calculator is in the bay, 295 wide (b 547 EN / 552 AR calculator-only; 709/712 combined, with the column scrolling: RM-5). At 1920/1366 it is still bottom-docked, 768 wide (RM-5).
+  - G4: at 960x600 the Save bar (545..600) is visible; complete lines EN 0 / AR 1 in S1 and S2, 2/2 in S0.
+  - G5: no page h-scroll in any sample.
+  - G7: state kept (description, calculator display, focus index); the drawer is modal with an inert sidebar and Escape, but Tab leaks (N1).
+  - G8: browser mock only.
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:**
+  - Source: fix delta read; unit 433 + 2761 passed; M4 mutation killed.
+  - Browser mock: my own Chromium/Linux runs above (smoke 339, e2e-qa 54, geometry 16 passed + 8 pinned failures, probes).
+  - Real backend: NOT VERIFIED.
+  - Native Windows/Tauri: NOT VERIFIED (compile check only).
+* **Design verdict:** design gate open, for N1 only.
+  - Design judgment on EN 0: acceptable for THIS slice. The roadmap's RM-4 acceptance does not require ">= 1 line" as an outcome. It requires that "at 960x600 with a bottom region the decision returns `fallback-side` or `folded` whenever the editor would show no complete business row". That holds: I measured no docked bottom region.
+  - The outcome ">= 1 line at 960x600 in S1/S2" is explicitly RM-6b's acceptance, and tracker row DF-04 names both RM-4 and RM-6b.
+  - EN 0 comes from the 578 px journal header and row height (RM-6a/RM-6b), not from the bottom-region decision: the same EN 0 occurs with Learning+Info alone and no calculator.
+  - The evidence and D-458 state it as NOT MET; it is not claimed fixed. M3 is closed as a design item; the DF-04 row should be updated (N7).
+  - Once N1 is fixed (component test plus a browser Tab check at 820x600), I expect the design gate to close for RM-4's scope. The remaining differences from R3/R5 stay as listed in the original review.
+
+## Original full-diff review (bound to 273ec2d3; historical, superseded by the delta confirmation above)
+
 * **Pull request:** #546 (feature/rm-4-tool-column, RM-4 adaptive tool column, tool bay, height-aware bottom region)
 * **Head SHA reviewed (full 40 characters):** 273ec2d3eb44d73814fc4e435b3d2d129fff9deb
 * **Reviewer context:** separate Claude agent (model family Claude Opus, claude-opus-5-5) spawned by the lead as the independent full-diff and design-fidelity reviewer; NOT the author's context (fresh context, own detached worktree `/home/user/hasm-rev546` at the head, own builds, own measurements). Disclosure: it runs under the same lead harness session as the author (the committed `refshot.cjs.txt` names the same session scratchpad), so it is agent-independent, not session-independent. Prompt summary: "Independent full-diff review (Opus) including the mandatory design fidelity review of PR 546 vs origin/main; read CLAUDE.md Permanent Design Fidelity Governance, DESIGN-FIDELITY-DOD.md, TEMPLATE.md design section and REMEDIATION-ROADMAP.md RM-4; personally inspect the R3/R4/R5 references (unzip to scratch, untrusted, python -I, render the R3/R5 labs at 1920x1080, 1366x768, 960x600) and the actual production result (own screenshots and getBoundingClientRect, journal and chart of accounts, 3 viewports x AR/EN x states); verify RM-4 acceptance, the engine, focus/state preservation, regressions on >= 12 routes plus phone/tablet contract, tests (mutations; 4 changed specs not weakened), CSS placement, strings, calculator not regressed, the 8 failing pinned geometry cases; list every remaining difference; write this record, run check-review-record.js, do not push."

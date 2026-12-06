@@ -158,7 +158,10 @@ describe("adaptive layout state machine", () => {
     expect(at(L.navCompact + L.splitter + 240 + L.minEditor - 1)).toMatchObject({ secondary: "drawer", secondaryWidth: 0 });
     // hysteresis applies to the clamped column too: once a drawer it needs 24 px more, and is released well before it is full width
     expect(at(880, { secondary: "drawer" })).toMatchObject({ secondary: "drawer" });
-    expect(at(900, { secondary: "drawer" })).toMatchObject({ secondary: "docked", secondaryWidth: 254, editorWidth: 584 });
+    expect(at(885, { secondary: "drawer" })).toMatchObject({ secondary: "drawer" });
+    expect(at(886, { secondary: "drawer" })).toMatchObject({ secondary: "docked", secondaryWidth: 264, editorWidth: 560 });
+    // N5: the width does not depend on the previous mode (no jump on an unrelated re-render)
+    for (const w of [886, 900, 940, 1000]) { const fromDrawer = at(w, { secondary: "drawer" }), fromDocked = at(w, { secondary: "docked" }); expect(fromDrawer.secondary).toBe("docked"); expect(fromDrawer.secondaryWidth, String(w)).toBe(fromDocked.secondaryWidth); }
     // without a tool the Learning/Information column keeps its own width (no clamp): unchanged behaviour
     expect(run({ width: L.navCompact + 300 + L.minEditor, sec: { visible: true } }).secondary).toBe("drawer");
   });

@@ -97,7 +97,10 @@ for (const locale of ["ar", "en"] as const satisfies readonly Locale[]) for (con
       expect(comb.tabsection!.h, "tab section keeps a usable height (>= 120) and is capped at 28vh").toBeGreaterThanOrEqual(120);
       expect(comb.tabsection!.h).toBeLessThanOrEqual(Math.round(0.28 * comb.vh) + 1);
       if (screen === "journal") { // RM-4 claim: moving the calculator into the bay costs the editor NO line compared with the column alone. The absolute count at 578 px (EN 0, AR 1 complete line above the Save bar) is the journal header/line height: RM-6a/RM-6b, not this slice.
-        expect(comb.jrnRowsAboveBar, "journal: the bay costs no line versus the column alone").toBeGreaterThanOrEqual(tools.jrnRowsAboveBar); expect(comb.actionsInViewport, "Save bar fully visible").toBe(true); }
+        expect(comb.jrnRowsAboveBar, "journal: the bay costs no line versus the column alone").toBeGreaterThanOrEqual(tools.jrnRowsAboveBar);
+        // Ratchet (PR 546 review N6) until RM-6b: the measured values of the 578 px journal. A regression (AR 1 -> 0) fails; an improvement must raise these numbers in the RM-6b slice, never silently.
+        expect(tools.jrnRowsAboveBar, "journal lines complete above the Save bar, column only").toBe(locale === "ar" ? 1 : 0);
+        expect(comb.jrnRowsAboveBar, "journal lines complete above the Save bar, column + calculator in the bay").toBe(locale === "ar" ? 1 : 0); expect(comb.actionsInViewport, "Save bar fully visible").toBe(true); }
     } else {
       expect(comb.bottom, `${vp.name}: bottom region stays docked`).not.toBeNull();
       expect(comb.calcInBay).toBe(false);

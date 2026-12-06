@@ -2,11 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { useI18n } from "./i18n";
 import type { BottomMode, SecondaryMode } from "./adaptiveLayout";
 import { lockBodyScroll } from "./scrollLock";
+import { tabbables as focusables } from "./focusables";
 import { REGION_LIMITS, clampRegionSize, useWorkspaceInternal, type WorkspaceRegionName } from "./WorkspaceLayout";
 
-const FOCUSABLE = "button, a[href], input:not([type='hidden']), select, textarea, summary, details > summary, [tabindex]:not([tabindex='-1']), [contenteditable='true']";
-const focusables = (root: HTMLElement | null) => Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])
-  .filter((el) => !el.closest("[inert], [hidden]") && !(el as HTMLButtonElement).disabled && el.getAttribute("aria-hidden") !== "true" && el.getAttribute("tabindex") !== "-1");
 
 interface SplitterProps {
   name: "secondary" | "bottom";
@@ -220,14 +218,14 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
   const header = (name: "secondary" | "bottom") => {
     const st = layout[name];
     const stripped = name === "secondary" && ((st.collapsed && !columnOnly) || bayStrip) && !narrow;
-    const title = name === "secondary" && columnOnly ? (tools?.title ?? specs.bottom?.title ?? t("workspace.secondary")) : (specs[name]?.title ?? t(`workspace.${name}`));
+    const title = name === "secondary" && columnOnly ? t("workspace.secondary") : (specs[name]?.title ?? t(`workspace.${name}`));
     return (
       <div className="workspace-region-header">
         {!stripped && <h2 className="workspace-region-title">{title}</h2>}
         <span className="workspace-region-actions">
           {!narrow && !(name === "secondary" && columnOnly && !bayStrip) && (   /* a column holding only a tool has nothing of its own to fold: its collapse control exists only as the strip's expand */
             <button type="button" className="ghost workspace-collapse" data-testid={`workspace-collapse-${name}`} aria-expanded={!stripped && !st.collapsed} aria-controls={`workspace-${name}-body`}
-              aria-label={stripped || st.collapsed ? t("workspace.expand") : t("workspace.collapse")} onClick={() => (bayStrip ? setBayOpen(true) : st.collapsed ? actions.expand(name) : actions.collapse(name))}>
+              aria-label={bayStrip ? `${t("workspace.expand")}: ${tools?.title ?? specs.bottom?.title ?? ""}` : stripped || st.collapsed ? t("workspace.expand") : t("workspace.collapse")} onClick={() => (bayStrip ? setBayOpen(true) : st.collapsed ? actions.expand(name) : actions.collapse(name))}>
               {/* The side pane sits at the inline end (the right in LTR, the left in RTL): the collapse arrow points to that edge, the expand arrow inward (F-113). */}
               <span aria-hidden="true">{name === "bottom" ? (st.collapsed ? "▴" : "▾") : ((st.collapsed || stripped) !== (direction === "rtl") ? "◂" : "▸")}</span>
             </button>
@@ -242,7 +240,7 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
   // One tool in the bay: its own title bar with a close control (R3: the bay calculator carries its title bar with close), then its content. Closing never touches the column's own persisted flags.
   const bayHead = (title: string, close: (() => void) | undefined, source: string, content: ReactNode) => (
     <section className="workspace-toolbay-tool" aria-label={title}>
-      {close && <div className="workspace-toolbay-head"><span className="workspace-toolbay-title">{title}</span><button type="button" className="ghost workspace-close" data-testid={`workspace-toolbay-close-${source}`} aria-label={`${t("workspace.hide")}: ${title}`} onClick={close}><span aria-hidden="true">×</span></button></div>}
+      {close && <div className="workspace-toolbay-head"><span className="workspace-toolbay-title">{title}</span><button type="button" className="ghost workspace-close" data-testid={`workspace-toolbay-close-${source}`} aria-label={`${t("workspace.hide")}: ${title}`} onClick={() => { close(); requestAnimationFrame(() => { const a = document.activeElement; if (!a || a === document.body) document.getElementById("content")?.focus(); }); }}><span aria-hidden="true">×</span></button></div>}
       <div data-region-source={source}>{content}</div>
     </section>
   );
@@ -250,7 +248,7 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
   const region = (name: "secondary" | "bottom") => {
     const st = layout[name];
     const collapsed = ((st.collapsed && !(name === "secondary" && columnOnly)) || (name === "secondary" && bayStrip)) && !narrow;
-    const title = name === "secondary" && columnOnly ? (tools?.title ?? specs.bottom?.title ?? t("workspace.secondary")) : (specs[name]?.title ?? t(`workspace.${name}`));
+    const title = name === "secondary" && columnOnly ? t("workspace.secondary") : (specs[name]?.title ?? t(`workspace.${name}`));
     const asDrawer = drawer === name;
     const sized = name === "secondary" && columnWidth !== undefined && bayOn && !asDrawer ? columnWidth : st.size;
     return (
