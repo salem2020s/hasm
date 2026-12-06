@@ -29,7 +29,7 @@ describe("Calculator (W2-S5)", () => {
     expect(entry).toHaveAttribute("role", "menuitemcheckbox");
     expect(entry).toHaveAttribute("aria-checked", "false");
     await userEvent.click(entry);
-    expect(screen.getByTestId("workspace-bottom")).toBeInTheDocument();
+    expect(screen.getByTestId("workspace-toolbay")).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Calculator" })).toBeInTheDocument();
   });
 

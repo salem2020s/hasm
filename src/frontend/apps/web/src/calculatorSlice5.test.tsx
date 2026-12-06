@@ -17,7 +17,6 @@ import { ALL_PERMISSIONS, chooseOption, signedIn } from "./test-utils";
  * modes with a persisted position, the explicit insertion contract (opt-in fields only, through the field's own onChange and validation) and state preservation.
  */
 /** The real layout shrinks the editor by the floating reserve (padding on .app-main); the mocked geometry does the same. */
-const reserved = () => parseFloat(document.documentElement.style.getPropertyValue("--calc-float-reserve")) || 0;
 const A = (k: string) => catalog.ar[k]!;
 const E = (k: string) => catalog.en[k]!;
 let prefs = createMemoryPreferenceStore();
@@ -130,7 +129,7 @@ describe("floating and docked calculator", () => {
     await openCalc("en");
     display().focus();
     await userEvent.keyboard("12.5+");
-    expect(screen.getByTestId("workspace-bottom")).toBeInTheDocument();
+    expect(screen.getByTestId("workspace-toolbay")).toBeInTheDocument();
     await float();
     const win = await screen.findByTestId("calc-float");
     expect(win).toHaveAttribute("role", "dialog");
@@ -138,13 +137,13 @@ describe("floating and docked calculator", () => {
     expect(screen.queryByTestId("workspace-bottom")).toBeNull();
     expect(screen.getByTestId("calc-trace")).toHaveTextContent("12.5 +");        // the same state, in the window
     expect(screen.getByTestId("calc-mode")).toHaveFocus();                        // focus is not dropped to the page
-    expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ mode: "floating" });
+    expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ placement: "floating" });
     display().focus();
     await userEvent.keyboard("7.5{Enter}");
     expect(display().value).toBe("20");
     await userEvent.click(screen.getByTestId("calc-mode"));                       // Dock
     expect(screen.queryByTestId("calc-float")).toBeNull();
-    expect(screen.getByTestId("workspace-bottom")).toBeInTheDocument();
+    expect(screen.getByTestId("workspace-toolbay")).toBeInTheDocument();
     expect(display().value).toBe("20");
     expect(screen.getByTestId("calc-history-0")).toBeInTheDocument();
     expect(screen.getByTestId("calc-mode")).toHaveFocus();
@@ -185,9 +184,9 @@ describe("floating and docked calculator", () => {
     const grip = screen.getByTestId("calc-grip");
     grip.focus();
     await userEvent.keyboard("{ArrowLeft}");
-    expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ mode: "floating", end: DEFAULT_POS.end + 12, top: DEFAULT_POS.top });
+    expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ placement: "floating", end: DEFAULT_POS.end + 12, top: DEFAULT_POS.top });
     await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
-    expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ mode: "floating", end: 24, top: 12 + 48 });
+    expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ placement: "floating", end: 24, top: 12 + 48 });
     expect(screen.getByTestId("calc-float")).toHaveAttribute("data-end", "24");
     unmount();
     mount("en", "#/");                                                             // a new session with the same preference store
@@ -195,7 +194,7 @@ describe("floating and docked calculator", () => {
     expect(await screen.findByTestId("calc-float")).toHaveAttribute("data-top", "60");
     screen.getByTestId("calc-grip").focus();
     await userEvent.keyboard("{Home}");
-    expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ mode: "floating" });
+    expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ placement: "floating" });
     expect(screen.getByTestId("calc-float")).toHaveAttribute("data-end", String(DEFAULT_POS.end));
   });
 
@@ -204,7 +203,7 @@ describe("floating and docked calculator", () => {
     await float();
     screen.getByTestId("calc-grip").focus();
     await userEvent.keyboard("{ArrowRight}");
-    expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ mode: "floating", end: 24, top: 12 });
+    expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ placement: "floating", end: 24, top: 12 });
     await userEvent.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}");                // never below the edge
     expect((prefs.get(PREFERENCE_KEYS.calculator) as { end: number }).end).toBe(0);
     expect(screen.getByTestId("calc-grip")).toHaveAccessibleName(A("calc.move"));
@@ -218,7 +217,7 @@ describe("floating and docked calculator", () => {
     fireEvent.pointerDown(bar, { button: 0, clientX: 500, clientY: 100, pointerId: 1 });
     fireEvent.pointerMove(bar, { clientX: 470, clientY: 130, pointerId: 1 });
     fireEvent.pointerUp(bar, { pointerId: 1 });
-    expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ mode: "floating", end: 12 + 30, top: 12 + 30 });
+    expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ placement: "floating", end: 12 + 30, top: 12 + 30 });
   });
 
   it("opening, floating, moving and docking never remount the active document or lose unsaved input, selection or focus", async () => {
@@ -259,11 +258,13 @@ describe("floating and docked calculator", () => {
   });
 
   it("a stored position is validated: garbage falls back to the default place and docked mode", () => {
-    expect(readCalcWindow({ mode: "floating", end: 30, top: 40 })).toEqual({ mode: "floating", pos: { end: 30, top: 40 } });
-    expect(readCalcWindow({ mode: "evil", end: -1, top: "x" })).toEqual({ mode: "docked", pos: null });
-    expect(readCalcWindow({ mode: "floating", end: Infinity, top: 3 })).toEqual({ mode: "floating", pos: null });
-    expect(readCalcWindow(null)).toEqual({ mode: "docked", pos: null });
-    expect(readCalcWindow("floating")).toEqual({ mode: "docked", pos: null });
+    expect(readCalcWindow({ mode: "floating", end: 30, top: 40 })).toEqual({ placement: "floating", pos: { end: 30, top: 40 } });
+    expect(readCalcWindow({ mode: "evil", end: -1, top: "x" })).toEqual({ placement: "side", pos: null });
+    expect(readCalcWindow({ mode: "floating", end: Infinity, top: 3 })).toEqual({ placement: "floating", pos: null });
+    expect(readCalcWindow({ mode: "docked" })).toEqual({ placement: "side", pos: null });
+    expect(readCalcWindow({ placement: "bottom", mode: "floating" })).toEqual({ placement: "bottom", pos: null });
+    expect(readCalcWindow(null)).toEqual({ placement: "side", pos: null });
+    expect(readCalcWindow("floating")).toEqual({ placement: "side", pos: null });
   });
 
   it("clampPos keeps the window inside the usable area and never negative", () => {
@@ -418,7 +419,7 @@ describe("safe default placement: no room beside the editor means docked, never 
   beforeEach(() => {
     editorWidth = 1800;
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      return this.classList.contains("app-main") ? ({ width: editorWidth - reserved(), height: 800, top: 0, left: 0, right: editorWidth, bottom: 800, x: 0, y: 0, toJSON: () => ({}) } as DOMRect) : original.call(this);
+      return this.classList.contains("app-main") ? ({ width: editorWidth, height: 800, top: 0, left: 0, right: editorWidth, bottom: 800, x: 0, y: 0, toJSON: () => ({}) } as DOMRect) : original.call(this);
     };
   });
   const restore = () => { HTMLElement.prototype.getBoundingClientRect = original; };
@@ -426,14 +427,14 @@ describe("safe default placement: no room beside the editor means docked, never 
 
   it.each([["en", E], ["ar", A]] as const)("%s: with too little room Float is unavailable, says why and keeps the calculator docked", async (loc, T) => {
     try {
-      editorWidth = 1100;                                                       // 1100 - 312 < 1120
+      editorWidth = 1100;                                                       // 1100 - 312 < 800
       await openCalc(loc);
       const btn = screen.getByTestId("calc-mode");
       expect(btn).toHaveAttribute("aria-disabled", "true");
       await userEvent.click(btn);
       expect(screen.getByTestId("calc-message")).toHaveTextContent(T("calc.float_no_room"));
       expect(screen.queryByTestId("calc-float")).toBeNull();
-      expect(screen.getByTestId("workspace-bottom")).toBeInTheDocument();
+      expect(screen.getByTestId("workspace-toolbay")).toBeInTheDocument();
       expect(prefs.get(PREFERENCE_KEYS.calculator)).toBeUndefined();
     } finally { restore(); }
   });
@@ -448,7 +449,7 @@ describe("safe default placement: no room beside the editor means docked, never 
       expect(screen.queryByTestId("workspace-bottom")).toBeNull();
       await resizeTo(1000);
       await waitFor(() => expect(screen.queryByTestId("calc-float")).toBeNull());
-      expect(screen.getByTestId("workspace-bottom")).toBeInTheDocument();
+      expect(screen.getByTestId("workspace-toolbay")).toBeInTheDocument();
       expect(screen.getByTestId("calc-trace")).toHaveTextContent("12.5 +");
       await resizeTo(1800);
       expect(await screen.findByTestId("calc-float")).toBeInTheDocument();
@@ -466,7 +467,7 @@ describe("safe default placement: no room beside the editor means docked, never 
       expect(screen.getByTestId("calc-float")).toBeInTheDocument();
       await resizeTo(1000);
       await waitFor(() => expect(screen.queryByTestId("calc-float")).toBeNull());
-      expect(screen.getByTestId("workspace-bottom")).toBeInTheDocument();
+      expect(screen.getByTestId("workspace-toolbay")).toBeInTheDocument();
     } finally { restore(); }
   });
 
@@ -493,7 +494,7 @@ describe("review 2: closing the auto-docked calculator, one width for room and r
   beforeEach(() => {
     editorWidth = 1800; coverRects = false;
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      if (this.classList.contains("app-main")) return rect(0, 0, editorWidth - reserved(), 800);
+      if (this.classList.contains("app-main")) return rect(0, 0, editorWidth, 800);
       if (coverRects && this.getAttribute("data-testid") === "calc-float") return rect(100, 100, 288, 400);
       if (coverRects && this.getAttribute("data-testid") === "note-title") return rect(150, 150, 300, 30);
       return original.call(this);
@@ -508,8 +509,8 @@ describe("review 2: closing the auto-docked calculator, one width for room and r
       await userEvent.click(screen.getByTestId("calc-mode"));
       expect(await screen.findByTestId("calc-float")).toBeInTheDocument();
       await resizeTo(1000);
-      await waitFor(() => expect(screen.getByTestId("workspace-bottom")).toBeInTheDocument());
-      await userEvent.click(screen.getByTestId("workspace-close-bottom"));
+      await waitFor(() => expect(screen.getByTestId("workspace-toolbay")).toBeInTheDocument());
+      await userEvent.click(screen.getByTestId("workspace-toolbay-close-tool"));
       await new Promise((r) => setTimeout(r, 120));
       expect(screen.queryByTestId("workspace-bottom")).toBeNull();
       expect(screen.queryByTestId("calc-float")).toBeNull();
@@ -525,28 +526,28 @@ describe("review 2: closing the auto-docked calculator, one width for room and r
 
   it("the room check and the reserved space use the same window width: a larger root font blocks Float where 16px allows it", async () => {
     try {
-      editorWidth = 1450;                                                      // 1450 - (288 + 24) = 1138 >= 1120 at 16px; 1450 - (360 + 24) = 1066 < 1400 at 20px
+      editorWidth = 1250;                                                      // 1250 leaves at least 800px at 16px and less than 1000px at 20px
       await openCalc("en");
       expect(screen.getByTestId("calc-mode")).not.toHaveAttribute("aria-disabled");
       document.documentElement.style.fontSize = "20px";
-      await resizeTo(1450);
+      await resizeTo(1250);
       await waitFor(() => expect(screen.getByTestId("calc-mode")).toHaveAttribute("aria-disabled", "true"));
       expect(floatWidth()).toBe(360);
       expect(floatReserve()).toBe(384);
     } finally { restore(); }
   });
 
-  it("the minimum editor width scales with the font (rem), like the window: 20px root needs 1400px + 384px; 1800 floats, 1700 does not (16px: 1500 floats)", async () => {
+  it("the minimum editor width scales with the font (rem), like the window: 20px root needs 1120px + 384px; 1520 floats, 1480 does not", async () => {
     try {
       editorWidth = 1500;
       await openCalc("en");
       expect(screen.getByTestId("calc-mode")).not.toHaveAttribute("aria-disabled");
       document.documentElement.style.fontSize = "20px";
-      await resizeTo(1700);
+      await resizeTo(1480);
       await waitFor(() => expect(screen.getByTestId("calc-mode")).toHaveAttribute("aria-disabled", "true"));
-      await resizeTo(1800);
+      await resizeTo(1520);
       await waitFor(() => expect(screen.getByTestId("calc-mode")).not.toHaveAttribute("aria-disabled"));
-      expect(floatMinEditor()).toBe(1400);
+      expect(floatMinEditor()).toBe(1120);
     } finally { restore(); }
   });
 
@@ -566,7 +567,7 @@ describe("review 2: closing the auto-docked calculator, one width for room and r
       coverRects = true;
       await resizeTo(1800);                                                    // re-validated on resize: the window now covers the note's title field
       await waitFor(() => expect(screen.queryByTestId("calc-float")).toBeNull());
-      expect(screen.getByTestId("workspace-bottom")).toBeInTheDocument();
+      expect(screen.getByTestId("workspace-toolbay")).toBeInTheDocument();
       expect(screen.getByTestId("calc-message")).toHaveTextContent(E("calc.docked_unsafe"));
       expect(store.get(PREFERENCE_KEYS.calculator)).toBeUndefined();          // the unsafe position is forgotten, docked
     } finally { restore(); }

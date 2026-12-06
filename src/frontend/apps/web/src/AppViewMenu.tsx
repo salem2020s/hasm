@@ -7,7 +7,7 @@ import { useStatusBarViewItem } from "./statusBar/StatusBar";
 function Inner({ onFindCommands }: { onFindCommands?: () => void }) {
   const [learning, info] = useSecondaryPanels();
   const status = useStatusBarViewItem();
-  const [calculator, widgets, floatingCalculator] = useBottomPanels();
+  const { items: bottomItems, bottom, floating } = useBottomPanels();
   const display = useDisplayPreferences();
   const { t } = useI18n();
   const { openPreferences } = useLearningSettings();
@@ -18,7 +18,7 @@ function Inner({ onFindCommands }: { onFindCommands?: () => void }) {
   ];
   // R5-5a: the visible entry point of the Command Palette; it only OPENS the palette (nothing behind it changes).
   const find = onFindCommands ? [{ id: "find-commands", label: t("cmd.palette.open"), onSelect: onFindCommands }] : [];
-  return <><ViewMenu items={[learning!, info!, status, calculator, ...(widgets ? [widgets] : []), ...prefs, ...find]} display={display} />{floatingCalculator}</>;
+  return <><ViewMenu items={[learning!, info!, status, ...bottomItems, ...prefs, ...find]} display={display} />{bottom}{floating}</>;
 }
 
 /** The header View menu (W1-S2): entries exist only for implemented features (Learning Mode, Information panel, Status bar, Calculator, Widgets). Renders nothing without a workspace layout provider. */

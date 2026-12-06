@@ -109,13 +109,14 @@ test.describe("View menu and Focus Mode (real layout)", () => {
     await expect(page.getByTestId("view-menu-learning")).toHaveAttribute("aria-checked", "true");
   });
 
-  test("Calculator: View entry opens it in the bottom region; keyboard 0.1 + 0.2 = 0.3; typed input survives Focus Mode; copy; Arabic RTL keeps digits left-to-right", async ({ page, context }) => {
+  test("Calculator: View entry opens it in the side bay; keyboard 0.1 + 0.2 = 0.3; typed input survives Focus Mode; copy; Arabic RTL keeps digits left-to-right", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await signedIn(page);
     await go(page, "#/accounting/journal");
     await expect(page.getByTestId("calculator")).toHaveCount(0);
     await choose(page, "calculator");
-    await expect(page.getByTestId("workspace-bottom")).toBeVisible();
+    await expect(page.getByTestId("workspace-toolbay").getByTestId("calculator")).toBeVisible();
+    await expect(page.getByTestId("workspace-bottom")).toHaveCount(0);
     const display = page.getByTestId("calc-display");
     await display.focus();
     await page.keyboard.type("0.1+0.2");

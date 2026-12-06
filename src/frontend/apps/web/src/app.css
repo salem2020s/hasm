@@ -691,10 +691,37 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .calc-history li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .calc-history .calc-history-text { overflow-wrap: anywhere; }
 .calc-history button { min-block-size: 0; padding: 0 var(--space-1); }
+/* RM-5 uses the same keypad for the side bay and the two-column bottom placement. */
+.calc-bottom-fallback, .calc-message:empty { display: none; }
+.workspace-toolbay .calc-bottom-fallback { display: block; margin: 0; font-size: var(--text-xs); }
+.workspace-toolbay .calc-top { flex-wrap: wrap; gap: var(--space-1); }
+.workspace-toolbay .calc-key { min-block-size: 1.75rem; }
+@media (max-height: 680px) {
+  .workspace-toolbay .calc, .workspace-toolbay .calc-body { gap: var(--space-1); }
+  .workspace-toolbay .calc-pad { row-gap: 2px; }
+  .workspace-toolbay .calc-key { min-block-size: 1.5rem; padding-block: 0; }
+  .workspace-toolbay .calc-actions button { min-block-size: 1.75rem; }
+  .workspace-toolbay .calc-display { padding-block: 0; }
+  .workspace-toolbay .calc-target { line-height: 1.25; }
+  .workspace-secondary.has-bay .workspace-tabsection { max-block-size: min(7.5rem, 28vh); }
+}
+.workspace-bottom:not(.is-drawer):not(.is-collapsed):has(.calc[data-mode="bottom"]) {
+  block-size: auto;
+  min-block-size: min(var(--region-size, 12.5rem), 34vh);
+}
+.workspace-bottom:not(.is-drawer):has(.calc[data-mode="bottom"]):not(:has(.widgets)) { max-inline-size: 50rem; }
+.workspace-bottom:not(.is-drawer) .calc[data-mode="bottom"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-content: start;
+}
+.workspace-bottom:not(.is-drawer) .calc[data-mode="bottom"] .calc-body { display: contents; }
+.workspace-bottom:not(.is-drawer) .calc[data-mode="bottom"] .calc-pad { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+.workspace-bottom:not(.is-drawer) .calc[data-mode="bottom"] .calc-more { grid-column: 1; align-self: start; }
+.workspace-bottom:not(.is-drawer) .calc[data-mode="bottom"] .calc-key { min-block-size: 1.5rem; }
 /* The floating window: fixed inside the workspace (position set inline, clamped in script), above the editor and below menus, drawers and tours. */
 .calc-float { position: fixed; z-index: 44; box-sizing: border-box; inline-size: min(18rem, calc(100vw - 1rem)); max-block-size: calc(100dvh - var(--header-height) - var(--space-2)); overflow: auto; background: var(--color-card); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
 .calc-float .calc { padding: var(--space-2); }
-.calc-float-bar { position: sticky; inset-block-start: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); background: var(--color-sidebar); color: var(--color-sidebar-text); cursor: move; touch-action: none; user-select: none; }
+.calc-float-bar { flex-wrap: wrap; position: sticky; inset-block-start: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); background: var(--color-sidebar); color: var(--color-sidebar-text); cursor: move; touch-action: none; user-select: none; }
 .calc-float-title { margin-inline-end: auto; font-size: var(--text-ui); }
 .calc-float-bar .calc-bar-btn { background: transparent; color: var(--color-sidebar-text); border-color: var(--color-sidebar-muted); }
 .calc-float-bar .calc-bar-btn:hover:not(:disabled) { background: var(--color-sidebar-hover); color: var(--color-sidebar-text); }

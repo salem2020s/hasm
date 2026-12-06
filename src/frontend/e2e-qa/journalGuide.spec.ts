@@ -99,7 +99,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       const api = await enter(page, locale, t, true);
       const shot = recorder(page, api, locale, vp);
       await page.getByTestId("view-menu-button").click();
-      await page.getByTestId("view-menu-calculator").click();
+      await page.getByTestId("view-menu-calculator-bottom").click();
       const usesToolBay = vp.name === "960x600"; // RM-4 places the calculator at the inline end at this size.
       const dock = page.getByTestId(usesToolBay ? "workspace-toolbay" : "workspace-bottom");
       await expect(dock.getByTestId("calculator")).toBeVisible();
