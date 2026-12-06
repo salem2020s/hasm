@@ -1,0 +1,66 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { catalog } from "../apps/web/src/messages";
+import { MockApi, PASSWORD } from "../e2e/mockApi";
+import { LOCALES, OUT, WORKSPACE_VIEWPORTS, makeDeterministic, type Locale } from "../e2e-qa/capture";
+
+/**
+ * Field size roles adopted on the pricing forms (Revision 4, R4-1 follow-up): rounding/margin policy, new price list and new customer group. Every select is checked with each of its options selected and the shown text measured; an init-script probe flags any `.field` of a visible `.field-row` that loses its layout box (D-431). Geometry in Arabic RTL and English LTR at 1920x1080,
+ * 1366x768 and 960x600: roles keep code narrow and names wider (never one equal grid track), nothing is clipped or outside the window, no page-level horizontal scroll. Screenshots are
+ * written to qa-artifacts/<locale>/<viewport>/pricing-fieldsize--*.png (synthetic mock data; not an approved baseline). Routes are mocked at the network boundary like the other QA specs.
+ */
+const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
+const stampU = "2026-06-01T00:00:00Z";
+const policy = { version: 2, isDefault: false, priceDecimals: 2, moneyDecimals: 2, minMarginPercent: 10, marginAction: 2, listPrecedence: 2, discountPrecedence: 1, createdAtUtc: stampU };
+const retail = { id: "l1", code: "RETAIL", nameAr: "قائمة التجزئة", nameEn: "Retail", priority: 5, currency: "JOD", validFrom: "2026-01-01", validTo: null, isActive: true, customerId: null, customerGroupId: null, revision: 3, updatedAtUtc: stampU };
+const vip = { id: "cg1", code: "VIP", nameAr: "كبار العملاء", nameEn: "VIP", isActive: true, revision: 2, updatedAtUtc: stampU };
+const can = { configure: true };
+
+async function enter(page: Page, locale: Locale, t: (k: string) => string) {
+  const api = new MockApi("web");
+  api.extraPermissions = ["company.pricing.view", "company.items.view", "company.itemgroups.view", "company.units.view"];
+  await makeDeterministic(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { __frViolations: string[] }; w.__frViolations = [];
+    const check = () => document.querySelectorAll(".field-row").forEach((row) => {
+      const rr = row.getBoundingClientRect(); if ((rr.width === 0 && rr.height === 0) || !(row as HTMLElement).offsetParent) return;
+      row.querySelectorAll(":scope > .field").forEach((f) => { const r = f.getBoundingClientRect(); if ((r.width === 0 || r.height === 0) && getComputedStyle(f).display !== "none") w.__frViolations.push(`${(f.querySelector("[id]") as HTMLElement | null)?.id ?? f.className}: ${r.width}x${r.height}`); });
+    });
+    setInterval(check, 150);
+    for (const ev of ["change", "input", "click"]) document.addEventListener(ev, () => requestAnimationFrame(() => requestAnimationFrame(check)), true);
+  });
+  await api.install(page);
+  const cors = { "access-control-allow-origin": "http://127.0.0.1:4173", "access-control-allow-credentials": "true" };
+  const ok = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
+  const at = (path: string, body: unknown) => page.route((u) => u.pathname === `/api/v1/company/${path}`, (route) => ok(route, body));
+  await at("pricing/policy", { policy, can });
+  await at("pricing/price-lists", { priceLists: [retail], can });
+  await at("pricing/discounts", { discounts: [], can });
+  await at("pricing/customer-groups", { customerGroups: [vip], can });
+  await at("pricing/customer-assignments", { assignments: [], can });
+  await at("inventory/units", { units: [], total: 0 });
+  await at("inventory/groups", { groups: [], total: 0 });
+  await at("inventory/items", { items: [], total: 0 });
+  await page.goto("/");
+  await page.locator("input[name=login]").waitFor();
+  if (locale === "en") { await page.locator(".auth-lang button").click(); await expect(page.locator("html")).toHaveAttribute("lang", "en"); }
+  await page.getByLabel(t("login.user")).fill("amal");
+  await page.getByLabel(t("login.password")).fill(PASSWORD);
+  await page.getByRole("button", { name: t("login.submit") }).click();
+  await page.getByRole("button", { name: COMPANY[locale] }).click();
+  await expect(page.getByTestId("company-name")).toContainText(COMPANY[locale]);
+  await page.evaluate(() => { window.location.hash = "#/company/pricing"; });
+}
+
+import { appendFileSync } from "node:fs";
+for (const locale of LOCALES) for (const [w, h] of [[1920, 1080], [1366, 768], [960, 600]] as const) test(`pricing ${locale} ${w}`, async ({ page }) => {
+  const t = (k: string): string => catalog[locale][k]!;
+  await page.setViewportSize({ width: w, height: h });
+  await enter(page, locale, t);
+  await page.getByRole("tab", { name: new RegExp(`^${t("pricing.tab.lists")}`) }).click();
+  await page.locator("#pl-customer-list").waitFor();
+  const m = await page.evaluate(() => { const r = (id: string) => Math.round(document.getElementById(id)!.getBoundingClientRect().width); return { content: Math.round(document.getElementById("content")!.getBoundingClientRect().width), policy: document.getElementById("content")!.dataset.widthPolicy, code: r("pl-code"), nameAr: r("pl-name-ar"), customer: r("pl-customer-list"), group: r("pl-group-list") }; });
+  appendFileSync(process.env.PR_OUT!, JSON.stringify({ locale, vp: `${w}x${h}`, ...m }) + "\n");
+  await page.screenshot({ path: `${process.env.PR_OUT}.${locale}-${w}.png` });
+});

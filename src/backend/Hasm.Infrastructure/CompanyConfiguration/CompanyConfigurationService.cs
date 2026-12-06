@@ -383,6 +383,21 @@ public sealed class CompanyConfigurationService(
             {
                 var lockInfo = await financialHistory.EvaluateAsync(companyId, work.Connection, work.Transaction, ct);
                 if (lockInfo.Locked) throw new ConfigAbort(ConfigStatus.Conflict, "base_currency_locked");
+                // PKG-FIN-05a (F-333): exchange rates carry no quote currency and are append-only, so a rate entered under the old base would be silently read
+                // as "new base per unit". Fail closed: refuse while any rate row exists for a currency other than the new base (the base has the implicit rate 1).
+                await using (var rateCmd = new NpgsqlCommand($"SELECT EXISTS (SELECT 1 FROM {Cfg.ExchangeRate.Table} WHERE {Cfg.ExchangeRate.CurrencyCode} <> @c)", work.Connection, work.Transaction))
+                {
+                    rateCmd.Parameters.AddWithValue("c", code!);
+                    if ((bool)(await rateCmd.ExecuteScalarAsync(ct))!) throw new ConfigAbort(ConfigStatus.Conflict, "base_currency_has_rates");
+                }
+                // Draft, pending and approved journals hold amounts converted under the old base; refuse while one carries a line in a currency other than the old base.
+                await using (var draftCmd = new NpgsqlCommand(
+                    $"SELECT EXISTS (SELECT 1 FROM {Cfg.JournalEntry.Table} e JOIN {Cfg.JournalLine.Table} l ON l.{Cfg.JournalLine.Entry} = e.{Cfg.JournalEntry.Id} " +
+                    $"WHERE e.{Cfg.JournalEntry.Status} IN (1, 2, 3) AND l.{Cfg.JournalLine.Cur} <> @o)", work.Connection, work.Transaction))
+                {
+                    draftCmd.Parameters.AddWithValue("o", oldBase.Code);
+                    if ((bool)(await draftCmd.ExecuteScalarAsync(ct))!) throw new ConfigAbort(ConfigStatus.Conflict, "base_currency_has_open_foreign_drafts");
+                }
             }
             if (!wantBase && wantEnabled && oldBase is null)
                 throw new ConfigAbort(ConfigStatus.Invalid, "validation_failed", fields: [new FieldError("isBase", "base_currency_required_first")]);

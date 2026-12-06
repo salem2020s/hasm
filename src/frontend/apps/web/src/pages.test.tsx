@@ -242,6 +242,25 @@ describe("currencies screen", () => {
     expect(screen.getByTestId("base-currency")).toHaveTextContent("SAR"); // unchanged
   });
 
+  it.each([
+    ["base_currency_has_rates", /لا يمكن تغيير العملة الأساسية بعد إدخال أسعار صرف/],
+    ["base_currency_has_open_foreign_drafts", /ألغِها أولاً/],
+  ])("shows the server refusal %s when the base currency change is rejected", async (code, text) => {
+    const current = {
+      currencies: [{ code: "SAR", nameEn: "Saudi Riyal", minorUnits: 2, isBase: true, enabled: true, revision: 1 }], baseCurrency: "SAR", baseCurrencySelected: true,
+      baseCurrencyLock: { locked: false, checksImplemented: false, unimplementedDomains: [] },
+    };
+    const setCurrency = vi.fn().mockRejectedValue(apiError(409, code));
+    renderApp(signedIn({ getCurrencies: vi.fn().mockResolvedValue(current), setCurrency }));
+    await go("#/company/currencies");
+    await chooseOption(await screen.findByLabelText("العملة الأساسية الجديدة"), "USD");
+    await userEvent.click(screen.getByRole("button", { name: "تغيير العملة الأساسية" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "تأكيد" }));
+    await waitFor(() => expect(setCurrency).toHaveBeenCalled());
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByTestId("base-currency")).toHaveTextContent("SAR"); // unchanged
+  });
+
   it("offers no editing controls without the update permission", async () => {
     renderApp(signedIn({}, ["company.currencies.view"]));
     await go("#/company/currencies");

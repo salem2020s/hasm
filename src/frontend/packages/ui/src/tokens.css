@@ -93,7 +93,9 @@
   /* Layout */
   --sidebar-width: 15rem;
   --header-height: 3.25rem;
-  --content-max: 72rem;
+  /* Workspace width policy (RM-3, D-449; widthPolicy.ts): operational screens have no cap; bounded (settings, simple forms, anything unclassified) and reading (prose) are capped and centred. */
+  --content-max-bounded: 72rem;
+  --content-max-reading: 46rem;
 
   /* Focus ring colour for custom focus outlines (grids, icon buttons, splitter). */
   --color-focus: var(--color-primary);

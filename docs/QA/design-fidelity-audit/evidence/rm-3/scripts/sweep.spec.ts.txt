@@ -1,0 +1,58 @@
+import { expect, test, type Page } from "@playwright/test";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { catalog } from "../apps/web/src/messages";
+import { MockApi, PASSWORD } from "../e2e/mockApi";
+import { makeDeterministic } from "../e2e-qa/capture";
+
+const OUT = process.env.SW_OUT!; mkdirSync(OUT, { recursive: true });
+const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
+const VPS = (process.env.SW_VPS ?? "1920x1080,1366x768,960x600,390x844").split(",").map((v) => v.split("x").map(Number) as [number, number]);
+const appSrc = readFileSync(__dirname + "/../apps/web/src/App.tsx", "utf8");
+const routeBlock = appSrc.slice(appSrc.indexOf("const ROUTES: RouteDef[]"), appSrc.indexOf("function Brand"));
+const PATHS = [...routeBlock.matchAll(/path: "(\/[^"]*)"/g)].map((m) => m[1]).filter((p) => !p.startsWith("/dev/"));
+const PERMS = [...new Set([...routeBlock.matchAll(/"((?:company|access)\.[a-z]+\.[a-z]+)"/g)].map((m) => m[1]))];
+for (const p of ["create", "update", "configure", "manage", "approve", "delete"]) for (const r of ["accounts", "branches", "warehouses", "cashaccounts", "costcenters", "currencies", "fiscalyears", "items", "itemgroups", "units", "parties", "partyroles", "pricing", "tax", "exchangerates", "numbering", "journal", "stocktake", "stockdocs", "commercialdocs"]) PERMS.push(`company.${r}.${p}`);
+
+const MEASURE = () => {
+  const vis = (e: Element) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+  const main = document.getElementById("content")!;
+  const inputs = Array.from(main.querySelectorAll("input,select,textarea")).filter((e) => {
+    const t = (e as HTMLInputElement).type; return vis(e) && !["checkbox", "radio", "hidden", "file", "range"].includes(t) && !e.closest("table,[role=grid],[role=table]");
+  }).map((e) => ({ id: e.id || (e as HTMLInputElement).name || e.tagName, w: Math.round(e.getBoundingClientRect().width) }));
+  const grids = Array.from(main.querySelectorAll(".fields")).filter(vis).map((g) => {
+    const kids = Array.from(g.children).filter(vis); const xs = new Set(kids.map((k) => Math.round(k.getBoundingClientRect().left)));
+    return { cols: xs.size, gridW: Math.round(g.getBoundingClientRect().width), maxKidW: Math.max(0, ...kids.map((k) => Math.round(k.getBoundingClientRect().width))), n: kids.length };
+  });
+  const c = main.getBoundingClientRect();
+  return { policy: main.getAttribute("data-width-policy"), contentW: Math.round(c.width), h1: main.querySelector("h1")?.textContent?.slice(0, 40) ?? null, forbidden: !!main.querySelector("[data-testid=forbidden]"), notFound: !!main.querySelector("[data-testid=not-found]"), alerts: Array.from(main.querySelectorAll("[role=alert]")).map((a) => (a.textContent ?? "").slice(0, 50)), nInputs: inputs.length, maxInput: Math.max(0, ...inputs.map((i) => i.w)), wide: inputs.filter((i) => i.w > 480).slice(0, 6), grids, hScroll: document.documentElement.scrollWidth > window.innerWidth };
+};
+
+async function enter(page: Page, locale: "ar" | "en") {
+  const t = (k: string) => catalog[locale][k]!;
+  const api = new MockApi("web"); api.extraPermissions = PERMS;
+  await makeDeterministic(page); await api.install(page);
+  await page.goto("/"); await page.locator("input[name=login]").waitFor();
+  if (locale === "en") { await page.locator(".auth-lang button").click(); await expect(page.locator("html")).toHaveAttribute("lang", "en"); }
+  await page.getByLabel(t("login.user")).fill("amal"); await page.getByLabel(t("login.password")).fill(PASSWORD);
+  await page.getByRole("button", { name: t("login.submit") }).click();
+  await page.getByRole("button", { name: COMPANY[locale] }).click();
+  await expect(page.getByTestId("company-name")).toContainText(COMPANY[locale]);
+}
+for (const locale of ["ar", "en"] as const) for (const [w, h] of VPS) test(`sweep ${locale} ${w}x${h}`, async ({ page }) => {
+  test.setTimeout(600_000);
+  await page.setViewportSize({ width: w, height: h });
+  await enter(page, locale);
+  const go = async (r: string) => { await page.evaluate((x) => { window.location.hash = `#${x}`; }, r); await page.waitForTimeout(350); };
+  const rec = async (route: string, state: string) => appendFileSync(`${OUT}/sweep.jsonl`, JSON.stringify({ locale, vp: `${w}x${h}`, route, state, ...(await page.evaluate(MEASURE)) }) + "\n");
+  for (const route of PATHS) {
+    await go("/"); await go(route); await rec(route, "load");
+    const labels = await page.evaluate(() => Array.from(document.querySelectorAll("#content button")).filter((b) => /new|add|create|edit|جديد|إضافة|إنشاء|تعديل/i.test(b.textContent ?? "") && b.getBoundingClientRect().width > 0 && !(b as HTMLButtonElement).disabled).slice(0, 3).map((b) => (b.textContent ?? "").trim()));
+    for (let i = 0; i < labels.length; i++) {
+      await go("/"); await go(route);
+      const btn = page.locator("#content button").filter({ hasText: labels[i] }).first();
+      if (!(await btn.isVisible().catch(() => false))) continue;
+      await btn.click({ timeout: 3000 }).catch(() => undefined); await page.waitForTimeout(400);
+      await rec(route, `click:${labels[i]}`);
+    }
+  }
+});

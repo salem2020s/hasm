@@ -1,5 +1,5 @@
 import { createApiClient, type ApiClient, type SessionGate } from "@hasm/api-client";
-import { AccountingIcon, ActionMenu, AppShell, CascadingMenu, MenuBar, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, isPreferenceSync, useI18n, usePreferenceStore, type MenuItem, contentLanguageOf } from "@hasm/ui";
+import { AccountingIcon, ActionMenu, AppShell, CascadingMenu, MenuBar, CompanyIcon, HomeIcon, LanguageSwitcher, PurchasesIcon, ReportsIcon, SalesIcon, SettingsIcon, WarehouseIcon, isPreferenceSync, useI18n, usePreferenceStore, type MenuItem, contentLanguageOf, widthPolicyAttrs, type WidthPolicy } from "@hasm/ui";
 import "@hasm/ui/src/tokens.css";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // Official branding assets, used unmodified (see assets/branding/BRANDING.md).
@@ -80,7 +80,7 @@ import "./visual/visual.css";
 /** The Tauri window and the shared web app run THIS build; only the session transport differs (bearer in memory vs HttpOnly cookie). */
 export { isTauri };
 
-interface RouteDef { path: string; /** Central (cross-company) screen: identity administrators only; the server enforces it again. */ centralAdmin?: boolean; permission?: string; /** Allowed when ANY of these is held (each section inside still enforces its own permission). */ anyOf?: string[]; /** Allowed when ANY grant (even for a single branch) holds this permission; the server still decides per branch. */ anyScope?: string; element: ReactNode }
+interface RouteDef { path: string; /** Central (cross-company) screen: identity administrators only; the server enforces it again. */ centralAdmin?: boolean; permission?: string; /** Allowed when ANY of these is held (each section inside still enforces its own permission). */ anyOf?: string[]; /** Allowed when ANY grant (even for a single branch) holds this permission; the server still decides per branch. */ anyScope?: string; /** Workspace width policy of the screen (RM-3, D-449); omitted = bounded (fail-safe). */ width?: WidthPolicy; element: ReactNode }
 
 /** Former pages that now live inside the unified Company Details & Settings page (old bookmarks keep working). */
 const REDIRECTS: Record<string, string> = { "/company/profile": "/company/details", "/company/settings": "/company/details/general" };
@@ -95,53 +95,53 @@ const DevPreviews = import.meta.env.DEV ? {
   sales: lazy(() => import("./previews/SalesInvoices")),
 } : null;
 
-const ROUTES: RouteDef[] = [
-  { path: "/", element: <HomePage /> },
-  { path: "/account/notes", element: <NotesPage /> },                          // the user's OWN private notes: every signed-in user, no company permission (the server scopes every note to its owner)
+export const ROUTES: RouteDef[] = [
+  { path: "/", width: "operational", element: <HomePage /> },
+  { path: "/account/notes", width: "reading", element: <NotesPage /> },                          // the user's OWN private notes: every signed-in user, no company permission (the server scopes every note to its owner)
   { path: "/account/security", element: <SecurityPage /> },                      // the user's OWN security settings: every signed-in user, no company permission
   // Both paths render the same element type in the same place, so switching tabs keeps the page (and unsaved edits) mounted.
   { path: "/company/details", anyOf: ["company.profile.view", "company.settings.view"], element: <CompanyDetailsPage /> },
   { path: "/company/details/general", anyOf: ["company.profile.view", "company.settings.view"], element: <CompanyDetailsPage /> },
   { path: "/company/currencies", permission: "company.currencies.view", element: <CurrenciesPage /> },
-  { path: "/company/branches", anyScope: "company.branches.view", element: <BranchesPage /> },
-  { path: "/company/warehouses", anyScope: "company.warehouses.view", element: <WarehousesPage /> },
-  { path: "/company/cash-accounts", anyScope: "company.cashaccounts.view", element: <CashAccountsPage /> },
+  { path: "/company/branches", anyScope: "company.branches.view", width: "operational", element: <BranchesPage /> },
+  { path: "/company/warehouses", anyScope: "company.warehouses.view", width: "operational", element: <WarehousesPage /> },
+  { path: "/company/cash-accounts", anyScope: "company.cashaccounts.view", width: "operational", element: <CashAccountsPage /> },
   { path: "/company/fiscal-years", permission: "company.fiscalyears.view", element: <FiscalYearsPage /> },
-  { path: "/company/accounts", permission: "company.accounts.view", element: <ChartOfAccountsPage /> },
+  { path: "/company/accounts", permission: "company.accounts.view", width: "operational", element: <ChartOfAccountsPage /> },
   { path: "/company/numbering", permission: "company.numbering.view", element: <NumberingPage /> },
-  { path: "/company/imports", permission: "company.imports.view", element: <ImportsPage /> },
-  { path: "/company/exchange-rates", permission: "company.exchangerates.view", element: <ExchangeRatesPage /> },
-  { path: "/company/cost-centers", permission: "company.costcenters.view", element: <CostCentersPage /> },
+  { path: "/company/imports", permission: "company.imports.view", width: "operational", element: <ImportsPage /> },
+  { path: "/company/exchange-rates", permission: "company.exchangerates.view", width: "operational", element: <ExchangeRatesPage /> },
+  { path: "/company/cost-centers", permission: "company.costcenters.view", width: "operational", element: <CostCentersPage /> },
   { path: "/company/cost-center-policies", permission: "company.costcenterpolicies.view", element: <CostCenterPoliciesPage /> },
   { path: "/company/party-roles", anyOf: ["company.partyroles.view", "company.salesreps.view"], element: <PartyRolesPage /> },
-  { path: "/company/taxes", permission: "company.tax.view", element: <TaxesPage /> },
-  { path: "/company/pricing", permission: "company.pricing.view", element: <PricingPage /> },
+  { path: "/company/taxes", permission: "company.tax.view", width: "operational", element: <TaxesPage /> },
+  { path: "/company/pricing", permission: "company.pricing.view", width: "operational", element: <PricingPage /> },
   { path: "/company/attachment-retention", permission: "company.attachmentretention.view", element: <AttachmentRetentionPage /> },
   { path: "/company/fiscal-closing", permission: "company.fiscalclosing.view", element: <FiscalClosingPage /> },
   { path: "/company/approval-policies", permission: "company.approvalpolicies.view", element: <ApprovalPoliciesPage /> },
   { path: "/company/flow-mode", permission: "company.flowmode.view", element: <FlowModePolicyPage /> },
   { path: "/company/mfa-policy", permission: "access.mfapolicy.view", element: <MfaPolicyPage /> },
-  { path: "/accounting/journal", anyScope: "company.journal.view", element: <JournalPage /> },
-  { path: "/accounting/reports", anyScope: "company.ledgerreports.view", element: <LedgerReportsPage /> },
-  { path: "/accounting/cash-vouchers", anyScope: "company.cashvouchers.view", element: <CashVouchersPage /> },
+  { path: "/accounting/journal", anyScope: "company.journal.view", width: "operational", element: <JournalPage /> },
+  { path: "/accounting/reports", anyScope: "company.ledgerreports.view", width: "operational", element: <LedgerReportsPage /> },
+  { path: "/accounting/cash-vouchers", anyScope: "company.cashvouchers.view", width: "operational", element: <CashVouchersPage /> },
   // Phase 3.14 S5 (RR-4): the page also needs the ledger-report permission (it says so itself); the server authorizes both on every call.
-  { path: "/accounting/cash-movement", anyScope: "company.cashaccounts.view", element: <CashMovementPage /> },
-  { path: "/accounting/cash-transfers", anyScope: "company.cashtransfers.view", element: <CashTransfersPage /> },
-  { path: "/accounting/report-center", anyScope: "company.ledgerreports.view", element: <ReportCenterPage /> },
-  { path: "/inventory/accounting", permission: "company.inventoryaccounting.view", element: <InventoryAccountingPage /> },
-  { path: "/inventory/stock-balances", anyScope: "company.stockbalance.view", element: <StockBalancesPage /> },
-  { path: "/inventory/stock-documents", anyScope: "company.stockdocs.view", element: <StockDocumentsPage /> },
-  { path: "/inventory/stocktakes", anyScope: "company.stocktake.view", element: <StocktakesPage /> },
-  { path: "/inventory/negative-stock", anyScope: "company.stockdocs.view", element: <NegativeStockPage /> },
-  { path: "/inventory/items", permission: "company.items.view", element: <InventoryItemsPage /> },
-  { path: "/inventory/groups", anyOf: ["company.itemgroups.view", "company.items.view"], element: <InventoryGroupsPage /> },
-  { path: "/inventory/units", anyOf: ["company.units.view", "company.items.view"], element: <InventoryUnitsPage /> },
-  { path: "/commercial/documents", anyScope: "company.commercialdocs.view", element: <CommercialDocumentsPage /> },
-  { path: "/accounting/statements", anyScope: "company.financialstatements.view", element: <FinancialStatementsPage /> },
-  { path: "/accounting/statement-mapping", permission: "company.statementmapping.view", element: <StatementMappingPage /> },
-  { path: "/company/history", permission: "company.config.view", element: <HistoryPage /> },
-  { path: "/company/parties", permission: "company.parties.view", element: <PartiesPage /> },
-  { path: "/admin/party-proposals", centralAdmin: true, element: <PartyApprovalsPage /> },
+  { path: "/accounting/cash-movement", anyScope: "company.cashaccounts.view", width: "operational", element: <CashMovementPage /> },
+  { path: "/accounting/cash-transfers", anyScope: "company.cashtransfers.view", width: "operational", element: <CashTransfersPage /> },
+  { path: "/accounting/report-center", anyScope: "company.ledgerreports.view", width: "operational", element: <ReportCenterPage /> },
+  { path: "/inventory/accounting", permission: "company.inventoryaccounting.view", width: "operational", element: <InventoryAccountingPage /> },
+  { path: "/inventory/stock-balances", anyScope: "company.stockbalance.view", width: "operational", element: <StockBalancesPage /> },
+  { path: "/inventory/stock-documents", anyScope: "company.stockdocs.view", width: "operational", element: <StockDocumentsPage /> },
+  { path: "/inventory/stocktakes", anyScope: "company.stocktake.view", width: "operational", element: <StocktakesPage /> },
+  { path: "/inventory/negative-stock", anyScope: "company.stockdocs.view", width: "operational", element: <NegativeStockPage /> },
+  { path: "/inventory/items", permission: "company.items.view", width: "operational", element: <InventoryItemsPage /> },
+  { path: "/inventory/groups", anyOf: ["company.itemgroups.view", "company.items.view"], width: "operational", element: <InventoryGroupsPage /> },
+  { path: "/inventory/units", anyOf: ["company.units.view", "company.items.view"], width: "operational", element: <InventoryUnitsPage /> },
+  { path: "/commercial/documents", anyScope: "company.commercialdocs.view", width: "operational", element: <CommercialDocumentsPage /> },
+  { path: "/accounting/statements", anyScope: "company.financialstatements.view", width: "operational", element: <FinancialStatementsPage /> },
+  { path: "/accounting/statement-mapping", permission: "company.statementmapping.view", width: "operational", element: <StatementMappingPage /> },
+  { path: "/company/history", permission: "company.config.view", width: "operational", element: <HistoryPage /> },
+  { path: "/company/parties", permission: "company.parties.view", width: "operational", element: <PartiesPage /> },
+  { path: "/admin/party-proposals", centralAdmin: true, width: "operational", element: <PartyApprovalsPage /> },
   ...(DevPreviews ? [
     { path: "/dev/preview", element: <Suspense fallback={<Loading />}><DevPreviews.gallery /></Suspense> },
     { path: "/dev/preview/warehouses", element: <Suspense fallback={<Loading />}><DevPreviews.warehouses /></Suspense> },
@@ -313,7 +313,7 @@ function Shell({ readAuth }: { readAuth: () => ReturnType<typeof useAuth> }) {
         </div>
       }
     >
-      <main id="content" className="content" tabIndex={-1}><TourOffer />{goRefused && <Banner kind="error" testId="go-unavailable">{t("go.unavailable")}</Banner>}{commandRefused && <Banner kind="error" testId="command-refused">{t(commandRefused)}</Banner>}{content}</main>
+      <main id="content" className="content" {...widthPolicyAttrs(def?.width)} tabIndex={-1}><TourOffer />{goRefused && <Banner kind="error" testId="go-unavailable">{t("go.unavailable")}</Banner>}{commandRefused && <Banner kind="error" testId="command-refused">{t(commandRefused)}</Banner>}{content}</main>
     </AppShell>
     <UserPreferencesDialog />
     <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} pins={pinned.pins} onCustomize={(from) => { pinsOpener.current = from; setPinsOpen(true); }} registry={APP_COMMANDS} readContext={() => commandContextFromAuth(readAuth(), { route: latest.current.route })} ports={filePorts}
