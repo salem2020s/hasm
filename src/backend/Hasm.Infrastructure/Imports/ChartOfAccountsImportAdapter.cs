@@ -181,7 +181,7 @@ public sealed class ChartOfAccountsImportAdapter(ChartOfAccountsService chart) :
         return new AnalysisResult(answers, Baseline(existing, enabled), recon);
     }
 
-    private static bool SameName(string? a, string? b) => a is not null && b is not null && string.Equals(a.Trim(), b.Trim(), StringComparison.CurrentCultureIgnoreCase);
+    private static bool SameName(string? a, string? b) => a is not null && b is not null && string.Equals(a.Trim(), b.Trim(), StringComparison.InvariantCultureIgnoreCase);
 
     private static Draft Validate(NormalizedRow row, HashSet<string> enabled)
     {

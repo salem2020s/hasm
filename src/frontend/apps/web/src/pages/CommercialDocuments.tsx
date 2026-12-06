@@ -317,7 +317,7 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
     if (err instanceof ApiError && err.status === 412) { setConflict(true); return; }
     if (err instanceof ApiError && err.status === 400) {
       const out: Record<string, string> = {};
-      for (const f of err.details.fields ?? []) { const k = `commdoc.field.${f.code}`; out[f.field] = t(k) === k ? t("field.invalid") : t(k); }
+      for (const f of err.details.fields ?? []) { const k = `commdoc.field.${f.code}`, g = `field.${f.code}`; out[f.field] = t(k) !== k ? t(k) : t(g) !== g ? t(g) : t("field.invalid"); }   // the screen text, else the shared per-field text (e.g. rounding_policy_mismatch), else the generic one
       setErrors(out); fixErrors();
       const first = firstErrorTab(out, rules);
       if (first) setTab(first);
