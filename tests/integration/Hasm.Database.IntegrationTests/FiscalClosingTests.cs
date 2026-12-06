@@ -245,6 +245,20 @@ public class FiscalClosingTests : FiscalClosingTestBase
     }
 
     [PostgresFact]
+    public async Task A_settled_foreign_position_with_a_base_residual_from_a_rate_difference_still_blocks_the_carryforward_F332()
+    {
+        await PrepareClosing(ledger: false);
+        // Opened at 0.71 and settled at 0.72: the USD amount nets to zero but the base amount does not (an unrecognized realized difference).
+        Ok(await RateSvc.EnterAsync(Admin.Id, Company.Id, (await RateSvc.OverviewAsync(Company.Id))!.Currencies.Single(c => c.CurrencyCode == "USD").LatestId, new ExchangeRateInput("USD", 0.72m, new DateOnly(2026, 4, 1), null)));
+        await Posted(Entry("2026-02-01", Dr(AnyAcc.Id, 100m, "USD"), Cr(BaseOnly.Id, 71m)));
+        await Posted(Entry("2026-04-15", Dr(BaseOnly.Id, 72m), Cr(AnyAcc.Id, 100m, "USD")));
+        var p = await Preview();
+        Assert.Contains(p.Checks, c => c is { Code: "foreign_currency_balances", Status: "blocked" } && c.Detail!.Contains("base residual"));
+        Assert.False(p.CanCarryForward);
+        Assert.Contains((await Closing.CarryForwardAsync(Admin.Id, Company.Id, Year.Id)).Fields!, f => f.Code == "foreign_currency_balances");
+    }
+
+    [PostgresFact]
     public async Task A_foreign_currency_position_blocks_the_carryforward_and_a_carryforward_without_a_closing_is_refused_when_the_year_has_profit_and_loss()
     {
         await PrepareClosing(ledger: false);
