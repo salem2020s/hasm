@@ -108,8 +108,8 @@ public sealed class StockAdjustmentService(CompanyDatabaseResolver resolver, Com
         StockAdjustmentPostingView? posting = null;
         await using (var q = new NpgsqlCommand(
             $"SELECT p.{AP.Id}, p.{AP.EffectiveDate}, p.{AP.PostedAtUtc}, p.{AP.PostedBy}, p.{AP.IssueOperationId}, p.{AP.ReceiptOperationId}, p.{AP.AccountingVersionId}, p.{AP.JournalEntryId}, j.{JE.Status}, p.{AP.TotalValue}, " +
-            $"rv.{AR.Id}, rv.{AR.IssueOperationId}, rv.{AR.ReceiptOperationId}, rv.{AR.JournalAction}, rv.{AR.JournalEntryId}, rv.{AR.EffectiveDate}, rv.{AR.ReversedAtUtc}, rv.{AR.ReversedBy}, rv.{AR.Reason} " +
-            $"FROM {AP.Table} p LEFT JOIN {JE.Table} j ON j.{JE.Id} = p.{AP.JournalEntryId} LEFT JOIN {AR.Table} rv ON rv.{AR.PostingId} = p.{AP.Id} WHERE p.{AP.AdjustmentId} = @a", conn, tx))
+            $"rv.{AR.Id}, rv.{AR.IssueOperationId}, rv.{AR.ReceiptOperationId}, rv.{AR.JournalAction}, rv.{AR.JournalEntryId}, rv.{AR.EffectiveDate}, rv.{AR.ReversedAtUtc}, rv.{AR.ReversedBy}, rv.{AR.Reason}, rj.{JE.Status} " +
+            $"FROM {AP.Table} p LEFT JOIN {JE.Table} j ON j.{JE.Id} = p.{AP.JournalEntryId} LEFT JOIN {AR.Table} rv ON rv.{AR.PostingId} = p.{AP.Id} LEFT JOIN {JE.Table} rj ON rj.{JE.Id} = rv.{AR.JournalEntryId} AND rv.{AR.JournalAction} = 2 WHERE p.{AP.AdjustmentId} = @a", conn, tx))
         {
             q.Parameters.AddWithValue("a", h.Id);
             await using var r = await q.ExecuteReaderAsync(ct);
@@ -119,7 +119,7 @@ public sealed class StockAdjustmentService(CompanyDatabaseResolver resolver, Com
                 short? jstatus = r.IsDBNull(8) ? null : r.GetInt16(8);
                 var journalId = G(r, 7);
                 posting = new StockAdjustmentPostingView(r.GetGuid(0), Iso(r.GetFieldValue<DateOnly>(1)), r.GetFieldValue<DateTimeOffset>(2), r.GetGuid(3), G(r, 4), G(r, 5), G(r, 6), journalId, jstatus, r.GetDecimal(9),
-                    (int)StockPostingService.DeriveState(journalId is not null, jstatus, reversal is not null), reversal);
+                    (int)StockPostingService.DeriveState(journalId is not null, jstatus, reversal is not null, r.IsDBNull(19) ? null : r.GetInt16(19)), reversal);
             }
         }
         var lines = new List<StockAdjustmentLineView>();
@@ -461,6 +461,7 @@ public sealed class StockAdjustmentService(CompanyDatabaseResolver resolver, Com
                             action = 2; journalRef = reversal.Header.Id;
                             break;
                         case JournalStatus.Cancelled or JournalStatus.Reversed:
+                            if (view.Header.Status == JournalStatus.Reversed) await StockPostingService.RequireSamePeriodAsJournalReversalAsync(work, jid, date, ct);   // F-351
                             action = 1; journalRef = jid;                                  // already undone outside: nothing posted left to undo, the stock side is now repaired
                             break;
                         default:
