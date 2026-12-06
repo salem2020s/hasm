@@ -38,20 +38,20 @@ Execution order is in `docs/RELEASE1-DEPENDENCIES.md`. Risk is the accounting an
 
 | Phase | Title | Risk | Prerequisites | Migration implications |
 |---|---|---|---|---|
-| 3.7A | Inventory accounting configuration (first slice of 3.7) — **Activated (PR #31, merge commit 1b27ad2; company 0015, system 0017)** | High | 3.6 | company 0015, system 0017 |
-| 3.7B | Atomic inventory posting (core) — **Activated (PR #33, merge commit 5e4d627)** | Critical | 3.7A | company (posting links, state, receipt cost input), system (post permission) |
-| 3.7C | Reversal, cancellation and period-close protection — **Activated (PR #35, merge commit 484b4be)** | Critical | 3.7B | company (if state transitions need columns) |
-| 3.7D | Posting UI and capabilities — **Activated (PR #37, merge commit ab60b55)** | Medium | 3.7C | none |
-| 3.8A | Stock balances and item ledger — **Activated (PR #40, merge commit 9c43fc9)** | High | 3.7D, 4.0 | none or read models only |
-| 3.8B | Stocktaking, adjustments and the negative-stock exception — **Activated: 3.8B-1 stocktaking (PR #42, 84dbb4e), 3.8B-2 adjustments (PR #43, 981e991), 3.8B-3 negative-stock exception (PR #45, 4b79030)** | Critical | 3.8A | company, system |
+| 3.7A | Inventory accounting configuration (first slice of 3.7) — **MERGED; Activated (PR #31, merge commit 1b27ad2; company 0015, system 0017)** | High | 3.6 | company 0015, system 0017 |
+| 3.7B | Atomic inventory posting (core) — **MERGED; Activated (PR #33, merge commit 5e4d627)** | Critical | 3.7A | company (posting links, state, receipt cost input), system (post permission) |
+| 3.7C | Reversal, cancellation and period-close protection — **MERGED; Activated (PR #35, merge commit 484b4be)** | Critical | 3.7B | company (if state transitions need columns) |
+| 3.7D | Posting UI and capabilities — **MERGED; Activated (PR #37, merge commit ab60b55)** | Medium | 3.7C | none |
+| 3.8A | Stock balances and item ledger — **MERGED; Activated (PR #40, merge commit 9c43fc9)** | High | 3.7D, 4.0 | none or read models only |
+| 3.8B | Stocktaking, adjustments and the negative-stock exception — **MERGED; Activated: 3.8B-1 stocktaking (PR #42, 84dbb4e), 3.8B-2 adjustments (PR #43, 981e991), 3.8B-3 negative-stock exception (PR #45, 4b79030)** | Critical | 3.8A | company, system |
 | 3.8C | Lots, serial numbers, expiry and reservations — **Not started (design proposal PR #197 only; CQ-1..17 decided D-256; reservations in scope, D-257)** | High | 3.8A | company |
 | 3.8D | Back-dated movements, impact preview, recalculation, method change and revaluation — **In progress (PR #48 company 0036, executor E1/E1b PRs #219/#221, T2 A1-A3 PRs #233/#236/#238; replay, revaluation and conversion closed by code gates; E2a-E5 open)** | Critical | 3.7C, 3.8A | company |
 | 3.8E | Inventory reports and cost-of-sales statement — **In progress (PRs #356, #368, #384: movement report RR-1; valuation and cost-of-sales statement open)** | Medium | 3.8A, 3.8D | none |
-| 3.9A | Party registry (shared identity and company-local record) — **Activated (PR #46, merge commit bd56a25; exact head 6f57651, all ten required checks green, independent review recorded; follow-ups PR #53)** | Critical | 3.7D | system, company |
-| 3.9B | Customers and suppliers (company-local accounts) — **Activated (PR #56; company 0023, system 0025)** | Medium | 3.9A | company, system |
-| 3.9C | Party import adapter and reusable mapping templates — **Activated (PRs #63, #64; company 0025)** | Medium | 3.9B | company |
-| 3.10 | Tax engine — **Activated (PR #54; company 0022, system 0024; document tax wiring is 3.13 S4d-7)** | Critical | 3.2B | company, system |
-| 3.11 | Pricing and discount engine — **Activated (PRs #58, #65, #68, #69, #75 and follow-ups; company 0026, 0027; margin control moved to 3.13 S5b, D-207)** | High | 3.4, 3.9B | company, system |
+| 3.9A | Party registry (shared identity and company-local record) — **MERGED; Activated (PR #46, merge commit bd56a25; exact head 6f57651, all ten required checks green, independent review recorded; follow-ups PR #53)** | Critical | 3.7D | system, company |
+| 3.9B | Customers and suppliers (company-local accounts) — **MERGED; Activated (PR #56; company 0023, system 0025)** | Medium | 3.9A | company, system |
+| 3.9C | Party import adapter and reusable mapping templates — **MERGED; Activated (PRs #63, #64; company 0025)** | Medium | 3.9B | company |
+| 3.10 | Tax engine — **MERGED; Activated (PR #54; company 0022, system 0024; document tax wiring is 3.13 S4d-7)** | Critical | 3.2B | company, system |
+| 3.11 | Pricing and discount engine — **MERGED; Activated (PRs #58, #65, #68, #69, #75 and follow-ups; company 0026, 0027; margin control moved to 3.13 S5b, D-207)** | High | 3.4, 3.9B | company, system |
 | 3.12 | Attachments and key management — **In progress (PRs #57, #66 and Phase R #131, #139; purge disabled; quota and malware slice D-223 open)** | High | 3.2A | company |
 | 3.13 | Commercial document framework — **In progress (55 code PRs; 40 sub-slices merged but not activated, 1 activated (PR #200 duplicate-policy rule, also for journal policies), S4d-6d open as PR #471, 11 not started, S4d3-5k blocked on OQ-A; production registers only purchase_order with no effect)** | Critical | 3.7C, 3.9B, 3.10, 3.11 | company |
 | 3.14 | Cash and bank accounts, vouchers and transfers — **In progress (accounts PR #206 and presets PR #229 activated; draft vouchers PR #247, transfers PR #250 and screens PR #252 verified but not activated, codes in no preset; posting closed by D-214)** | High | 3.13 | company, system |
