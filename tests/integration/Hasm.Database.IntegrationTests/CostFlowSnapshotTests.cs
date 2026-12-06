@@ -316,7 +316,10 @@ public class CostFlowSnapshotTests : CostingTestBase
     {
         await PrepareCosting(); await Receive(Avg, 5, 50);
         var group = (await Inv.ListGroupsAsync(Company.Id)).Single(g => g.Code == "AVGG");
-        Ok(await Inv.UpdateGroupAsync(Admin.Id, Company.Id, group.Id, group.Revision, new ItemGroupInput("AVGG", "x", "Avg", null, 1)));
+        // PKG-FIN-04 (D-464): the master-data save is itself refused while the position exists; the change an older version accepted is written directly so the reader's refusal stays covered
+        var refusedSave = await Inv.UpdateGroupAsync(Admin.Id, Company.Id, group.Id, group.Revision, new ItemGroupInput("AVGG", "x", "Avg", null, 1));
+        Assert.Equal((ConfigStatus.Conflict, "valuation_policy_in_use"), (refusedSave.Status, refusedSave.Code));
+        await Sql($"UPDATE {CompanySchema.ItemGroup.Table} SET {CompanySchema.ItemGroup.Valuation} = 1, {CompanySchema.ItemGroup.Revision} = {CompanySchema.ItemGroup.Revision} + 1 WHERE {CompanySchema.ItemGroup.Id} = '{group.Id}'");
         var before = await Footprint();
         Reject(await Read(Reader(), item: Avg.Id), ConfigStatus.Conflict, "valuation_method_changed");
         var position = await Pos(Avg);

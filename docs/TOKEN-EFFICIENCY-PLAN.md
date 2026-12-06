@@ -26,7 +26,7 @@ Status: PHASE 1 implemented in this PR (skills + read-only scripts). Phases 2-4 
 Candidate command hooks: SessionStart (print `session-brief.sh`), PreCompact (print the open-work summary), SubagentStop/Stop (nothing: reports already arrive as messages). Cloud compatibility is UNVERIFIED: this PR did not add `.claude/settings.json` hooks, because an unverified hook can inject context on every event (token cost) or fail every session. Verification plan: add ONE SessionStart hook in a scratch branch, confirm in a fresh cloud session that it runs, is bounded (<2 s, <60 lines of output) and silent on error, then propose it.
 
 ## 5. Model allocation (unchanged policy, made explicit)
-Deterministic script first; Haiku only for low-risk classification/summaries (none adopted yet; no safe candidate measured); Sonnet for implementation and coordination; Opus for mandatory independent reviews and complex accounting/security/concurrency/architecture. No review is downgraded. The agent cap is respected: this work added no agents.
+Deterministic script first; Haiku only for low-risk classification/summaries (none adopted yet; no safe candidate measured); Sonnet for implementation and coordination; Opus only for genuinely complex accounting/security/architecture reviews (D-466; routine independent reviews use Sonnet). No review is downgraded. The agent cap is respected: this work added no agents.
 
 ## 6. Reporting and monitoring
 Prefer PR event subscriptions (already event-driven) over polling; ignore events whose `head_sha` is not the PR's current head (see `hasm-ci-diagnose`); watchdog turns stay silent when `session-brief.sh` output is unchanged.

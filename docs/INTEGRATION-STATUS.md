@@ -492,6 +492,14 @@ Long-lived Draft pull request (details in the next section): #48 (`357d43a`; fin
 * **Backup/restore (SRS 14.4, 16):** merged: slice 1 (#70), slice 2 PgBackupTool (#78, D-053), slice 3 registry-bound backup and trial restore with the 21.8 pre-cutover checks (#91, #94, D-058..D-062), slice 4 plan (#100, D-069..D-073); slice 4 implementation in #104. Remaining: multiple destinations, set encryption/signature, deletion of old sets, key-directory backup (approved with safeguards: D-085..D-088), full-installation restore, and cutover with the audited restore acknowledgement (approved with safeguards: D-081).
 * **Production-readiness hardening:** decision S (bundler/Tauri inspection) and decision C (Rust `cargo audit`) need the owner (protected gates).
 
+## Session 2026-12-06 final state (recorded once; authoritative text in docs/RESTART-HANDOFF.md END OF SESSION 2026-12-06)
+
+main `fff6414` (PR 570 merge; first-parent since aa0af3a: 569 `f419d435`, 568 `c4a5728e`, 567 `7113e556`, 570 `fff64143`); company migration next free 0056; PostgreSQL registry 2520 (430 classes). Open PRs: 566 (`e2f404bf8`, Codex RM-6a, independent re-review APPROVED conditional on M-3; the owner's `ci-change-approved` label and a separate pin-update commit are needed, see docs/RESTART-HANDOFF.md), 528 and 529 (stale; close 529 as superseded, decide 528), plus the handover PR. Push-run CI on c4a5728e, 7113e556 and fff64143: NOT VERIFIED at writing (Backend green on f419d435).
+
+- **OD-FIN-C (recorded here from this handover, OPEN for the owner):** the choice for inventory valuation-policy and inventory-account changes while stock exists. Option (a), refusal, is implemented fail-closed by D-464 (PKG-FIN-04, PR 569); the owner has not decided OD-FIN-C itself.
+- **Model and agent policy (D-466, owner-confirmed 2026-12-06):** Sonnet default; Opus only for complex accounting, security or architecture reviews; permanent limit of three agents including the lead.
+- **Claude-Codex (D-461, D-463):** Claude is Technical Lead with final merge authority; Codex works on `codex/<task>` branches and never merges its own PRs; Codex sessions are triggered manually by the owner; activation mechanisms NOT VERIFIED; D-470..D-499 reserved for Codex.
+
 ## Next development tasks
 
 See "Next tasks" in the cloud-team handoff section above (one slice at a time, each with an independent full-diff review).
