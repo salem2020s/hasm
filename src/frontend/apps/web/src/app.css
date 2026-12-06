@@ -838,6 +838,17 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 @media (max-width: 48rem) { .app-topbar .header-tools button[aria-haspopup='menu'] { position: relative; } .app-topbar .header-tools button[aria-haspopup='menu']::after { content: ""; position: absolute; inset-inline-start: calc(50% - 0.25rem); inset-block-end: 0.125rem; inline-size: 0.5rem; block-size: 0.3125rem; background: currentColor; opacity: 0.8; clip-path: polygon(0 0, 100% 0, 50% 100%); } .app-topbar .header-tools button[aria-haspopup='menu'] > [aria-hidden='true'] { display: none; } .app-topbar .header-tools button { padding-inline: var(--space-1); min-inline-size: 1.5rem; } }
 @media (max-width: 48rem) and (forced-colors: active) { .app-topbar .header-tools button[aria-haspopup='menu']::after { forced-color-adjust: none; background: ButtonText; opacity: 1; } }   /* the cue is a background: keep it visible in high-contrast mode */
 
+/* ---- RM-4 tool column (docs/QA/design-fidelity-audit/RM-4-EVIDENCE.md): the inline-end column stacks the Learning/Information tabs above a tool bay (R3 #rail). Logical properties only (AR mirrors), shared tokens only, no per-screen rule.
+   The tab sections above the bay are capped at 28vh and scroll inside (R3 `.toolsection:has(+ #calcBay)`, RG-4), so the tool in the bay keeps its room. A bottom region that does not fit the height shows its content in the bay instead. ---- */
+.workspace-secondary.has-bay { max-block-size: calc(100vh - var(--workspace-top, 0px) - var(--workspace-footer-height, 0px)); }
+.workspace-secondary.has-bay .workspace-region-body { display: flex; flex-direction: column; padding: 0; overflow: auto; }
+.workspace-tabsection { flex: 0 1 auto; min-block-size: min(7.5rem, 28vh); max-block-size: 28vh; overflow: auto; padding: var(--space-3); }
+.workspace-toolbay { flex: 1 0 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--color-border); }
+.workspace-secondary.has-bay .workspace-region-body > .workspace-toolbay:first-child { border-block-start: 0; }
+.workspace-toolbay-tool { min-inline-size: 0; }
+.workspace-toolbay-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-inline-size: 0; }
+.workspace-toolbay-title { font-size: var(--text-ui); font-weight: 600; min-inline-size: 0; overflow-wrap: anywhere; }
+
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */
 

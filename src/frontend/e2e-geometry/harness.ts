@@ -88,6 +88,8 @@ export interface Geometry {
   floatAriaDisabled: boolean | null;
   jrnRows: number; jrnRowsAboveFooter: number; jrnGridMinWidth: string | null; jrnWrapScrolls: boolean | null; actionsBar: Box | null; actionsInViewport: boolean | null;
   secBottomOverlap: number; navOverlap: number;
+  /** RM-4 (PR 546): the calculator sits in the tool bay of the inline-end column; its box lies inside the viewport; journal lines complete above the LOWER of the footer and the sticky Save bar (1 px tolerance). */
+  calcInBay: boolean; calcWithinViewport: boolean | null; jrnLinesAboveBar: number;
   hScroll: boolean; unroledFields: number; roledFields: number;
 }
 
@@ -118,6 +120,9 @@ export const measure = (page: Page): Promise<Geometry> => page.evaluate(() => {
     jrnRows: rows.length, jrnRowsAboveFooter: rows.filter((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= footerTop; }).length,
     jrnGridMinWidth: grid ? getComputedStyle(grid).minWidth : null, jrnWrapScrolls: wrap ? wrap.scrollWidth > wrap.clientWidth + 1 : null,
     actionsBar: box(actions), actionsInViewport: ab ? ab.width > 0 && ab.height > 0 && ab.top >= 0 && ab.bottom <= vh : null,
+    calcInBay: !!q("[data-testid=workspace-toolbay] [data-testid=calculator]"),
+    calcWithinViewport: (() => { const c = q("[data-testid=calculator]")?.getBoundingClientRect(); return c ? c.top >= 0 && c.bottom <= vh : null; })(),
+    jrnLinesAboveBar: rows.filter((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= Math.min(footerTop, ab ? ab.top : footerTop) + 1; }).length,
     secBottomOverlap: depth(box(q("[data-testid=workspace-secondary]") ?? q("#workspace-secondary")), box(q("[data-testid=workspace-bottom]"))),
     navOverlap: Math.max(depth(box(q(".app-sidebar")), box(q("[data-testid=workspace-secondary]") ?? q("#workspace-secondary"))), depth(box(q(".app-sidebar")), box(q("[data-testid=workspace-bottom]")))),
     hScroll: document.documentElement.scrollWidth > vw,
