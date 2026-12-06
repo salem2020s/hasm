@@ -1,4 +1,4 @@
-import { Tabs, PREFERENCE_KEYS, useI18n, usePreferenceStore, usePreferenceVersion, useWorkspace, useWorkspaceRegion, type TabItem, type ViewMenuItem } from "@hasm/ui";
+import { Tabs, PREFERENCE_KEYS, useI18n, usePreferenceStore, usePreferenceVersion, useWorkspace, useWorkspaceRegion, type RegionSpec, type TabItem, type ViewMenuItem } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCalculatorHost } from "../calculator/CalculatorHost";
 import { WidgetsPanel, useAvailableWidgets } from "./WidgetsPanel";
@@ -9,6 +9,11 @@ type PanelId = keyof Panels;
 function readPanels(raw: unknown, legacyOpen: boolean): Panels {
   const values = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
   return { calculator: values ? values.calculator === true : legacyOpen, widgets: values?.widgets === true };
+}
+
+function BottomRegion({ spec }: { spec: RegionSpec }) {
+  useWorkspaceRegion("bottom", spec);
+  return null;
 }
 
 /** Widgets always live in the bottom region. The calculator only joins them for bottom or phone placement. */
@@ -71,7 +76,7 @@ export function useBottomPanels() {
   const content = useMemo(() => tabs.length > 1
     ? <Tabs tabs={tabs} label={tabsLabel} value={active} onChange={(id) => setTab(id as PanelId)} testId="bottom-tabs" />
     : tabs[0]?.content, [tabs, active, tabsLabel]);
-  useWorkspaceRegion("bottom", { title: tabs.length === 1 ? tabs[0]!.label : t("workspace.bottom"), content });
+  const bottom = tabs.length > 0 ? <BottomRegion spec={{ title: tabs.length === 1 ? tabs[0]!.label : t("workspace.bottom"), content }} /> : null;
 
   const toggle = (id: PanelId) => {
     const on = id === "calculator" ? panels.calculator : widgetsOn;
@@ -87,5 +92,5 @@ export function useBottomPanels() {
     ...calculator.places,
     ...(hasWidgets ? [{ id: "widgets", label: widgetsTitle, checked: widgetsOn && !ws.focusMode, onSelect: () => toggle("widgets") }] : []),
   ];
-  return { items, floating: calculator.floating };
+  return { items, bottom, floating: calculator.floating };
 }
