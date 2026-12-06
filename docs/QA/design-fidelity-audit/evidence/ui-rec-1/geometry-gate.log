@@ -1,0 +1,33 @@
+
+Running 24 tests using 1 worker
+
+(node:7194) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:7194) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry ar 1920x1080 journal (6.0s)
+  ✓   2 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry ar 1920x1080 accounts (6.1s)
+  ✓   3 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry ar 1920x1080 commercial (5.8s)
+  ✓   4 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry ar 1920x1080 settings (5.7s)
+  ✓   5 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry ar 1366x768 journal (6.0s)
+  ✓   6 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry ar 1366x768 accounts (5.1s)
+  ✓   7 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry ar 1366x768 commercial (5.2s)
+  ✓   8 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry ar 1366x768 settings (7.0s)
+  ✓   9 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry ar 960x600 journal (5.5s)
+  ✓  10 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry ar 960x600 accounts (4.6s)
+  ✓  11 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry ar 960x600 commercial (6.1s)
+  ✓  12 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry ar 960x600 settings (6.6s)
+  ✓  13 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry en 1920x1080 journal (6.3s)
+  ✓  14 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry en 1920x1080 accounts (5.8s)
+  ✓  15 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry en 1920x1080 commercial (5.6s)
+  ✓  16 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry en 1920x1080 settings (5.7s)
+  ✓  17 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry en 1366x768 journal (5.3s)
+  ✓  18 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry en 1366x768 accounts (5.9s)
+  ✓  19 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry en 1366x768 commercial (6.0s)
+  ✓  20 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry en 1366x768 settings (4.7s)
+  ✓  21 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry en 960x600 journal (6.8s)
+  ✓  22 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry en 960x600 accounts (3.9s)
+  ✓  23 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry en 960x600 commercial (3.6s)
+  ✓  24 ../repo/src/frontend/e2e-geometry/geometry.spec.ts:26:7 › geometry en 960x600 settings (4.5s)
+
+  24 passed (2.3m)
