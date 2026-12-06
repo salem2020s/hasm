@@ -120,7 +120,23 @@ $f2 = Get-HasmPreflightFindings $In $P2
 Expect 'pf: elevated fails' (@($f2 | Where-Object { $_.Name -eq 'elevation' -and $_.Status -eq 'FAIL' }).Count) 1
 Expect 'pf: port busy fails' (@($f2 | Where-Object { $_.Name -eq 'api-port' -and $_.Status -eq 'FAIL' }).Count) 1
 Expect 'pf: motw warns' (@($f2 | Where-Object { $_.Name -eq 'mark-of-the-web' -and $_.Status -eq 'WARN' }).Count) 1
-Expect 'pf: all pass has no FAIL' (@((Get-HasmPreflightFindings $In (@{} + $P2 + @{ IsElevated = $false; PortInUse = { param($p) $false }; ReadStream = { param($f) $null } })) | Where-Object { $_.Status -eq 'FAIL' }).Count) 0
+$P3 = $P2.Clone(); $P3.IsElevated = $false; $P3.PortInUse = { param($p) $false }; $P3.ReadStream = { param($f) $null }
+Expect 'pf: all pass has no FAIL' (@((Get-HasmPreflightFindings $In $P3) | Where-Object { $_.Status -eq 'FAIL' }).Count) 0
+Expect 'pf: elevated + switch warns, not fails' (@((Get-HasmPreflightFindings (@{ AllowElevatedApi = $true; PsqlPath = 'psql.exe'; OpenSslPath = 'openssl.exe'; PostgresBinDirs = @(); OpenSslDirs = @(); PgRootCertPath = ''; ApiPort = 7241; PackageExes = @() }) $P2) | Where-Object { $_.Name -eq 'elevation' -and $_.Status -eq 'WARN' }).Count) 1
+
+# Fail-closed elevation check, Postgres bin discovery (real wildcard shape: folders named by version under PostgreSQL\).
+Expect 'elev: throwing check on Windows is elevated' (Test-Elevated { throw 'x' } $true) $true
+Expect 'elev: throwing check off Windows is not elevated' (Test-Elevated { throw 'x' } $false) $false
+Expect 'elev: injected true' (Test-Elevated { $true } $false) $true
+$bins = @(Get-HasmPostgresBinDirs 'C:\Program Files' { param($r) @('9.6', '16', '18', '17') })
+Expect 'pgbin count' $bins.Count 4
+Expect 'pgbin newest first' $bins[0] 'C:\Program Files\PostgreSQL\18\bin'
+Expect 'pgbin oldest last' $bins[3] 'C:\Program Files\PostgreSQL\9.6\bin'
+Expect 'pgbin none' (@(Get-HasmPostgresBinDirs 'C:\Program Files' { param($r) @() }).Count) 0
+Expect 'pgbin non-numeric tolerated' (@(Get-HasmPostgresBinDirs 'C:\Program Files' { param($r) @('pgAdmin') }).Count) 1
+# Single-account setup needs BOTH attributes from one account.
+Expect 'single acct createdb only fails createrole' (Test-PgRolePrivilegeOutput 'one' 't|f|f' 'createrole').Ok $false
+Expect 'single acct both attributes' (((Test-PgRolePrivilegeOutput 'one' 't|t|f' 'createdb').Ok) -and ((Test-PgRolePrivilegeOutput 'one' 't|t|f' 'createrole').Ok)) $true
 
 if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Host "[FAIL] $_" }; throw "setup helpers: $($bad.Count) wrong verdict(s)" }
 Write-Host '[PASS] setup helpers: all verdicts as expected'

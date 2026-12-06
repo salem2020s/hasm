@@ -101,8 +101,21 @@ function Test-AccountName([string]$Name) {
 
 # ---- PKG-WIN-02 (F-411, F-412): elevation guard and prerequisite preflight. Every function below is pure or takes injectable providers, so it is unit-testable without Windows.
 
-# True when the current Windows token is an Administrator. False on any error and on non-Windows hosts (never throws).
-function Test-Elevated { try { return ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) } catch { return $false } }
+# True when the current Windows token is an Administrator. Fails closed (true) on Windows if the check throws; false on non-Windows hosts.
+function Test-Elevated([scriptblock]$Check = $null, [bool]$OnWindows = ($env:OS -eq 'Windows_NT')) {
+  try {
+    if ($null -ne $Check) { return [bool](& $Check) }
+    return ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  } catch { return [bool]$OnWindows }   # fail closed: on Windows an unreadable token counts as elevated (refused unless -AllowElevatedApi); non-Windows hosts are never elevated
+}
+
+# PostgreSQL bin folders under '<ProgramFiles>\PostgreSQL\<version>\bin', newest version first. $ListDirs (root -> folder names) is injectable.
+function Get-HasmPostgresBinDirs([string]$ProgramFiles, [scriptblock]$ListDirs) {
+  $root = $ProgramFiles.TrimEnd('\', '/') + '\PostgreSQL'
+  $names = @(& $ListDirs $root)
+  $ranked = @($names | ForEach-Object { $n = [string]$_; $d = ($n -replace '[^0-9]', ''); if ($d.Length -eq 0 -or $d.Length -gt 4) { $d = '0' }; [pscustomobject]@{ Name = $n; Rank = [int]$d } } | Sort-Object -Property Rank -Descending)
+  return @($ranked | ForEach-Object { $root + '\' + $_.Name + '\bin' })
+}
 
 # Decides whether setup may run with the current token. Never starts the API with an Administrator token unless the operator accepts that explicitly (-AllowElevatedApi) or the run is a hosted GitHub Actions job (the runner account is an Administrator and the machine is disposable).
 # Returns @{ Proceed; Level ('OK'|'WARN'|'FAIL'); Message }.
