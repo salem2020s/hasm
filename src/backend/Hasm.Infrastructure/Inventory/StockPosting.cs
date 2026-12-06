@@ -82,10 +82,10 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     {
         await using var q = new NpgsqlCommand(
             $"SELECT p.{P.Id}, p.{P.DocType}, p.{P.EffectiveDate}, p.{P.PostedAtUtc}, p.{P.PostedBy}, p.{P.CostOperationId}, p.{P.AccountingVersionId}, p.{P.JournalEntryId}, p.{P.TotalValue}, j.{JE.Status}, " +
-            $"rv.{RV.Id}, rv.{RV.CostOperationId}, rv.{RV.JournalAction}, rv.{RV.JournalEntryId}, rv.{RV.EffectiveDate}, rv.{RV.ReversedAtUtc}, rv.{RV.ReversedBy}, rv.{RV.Reason} " +
-            $"FROM {P.Table} p LEFT JOIN {JE.Table} j ON j.{JE.Id} = p.{P.JournalEntryId} LEFT JOIN {RV.Table} rv ON rv.{RV.PostingId} = p.{P.Id} WHERE p.{P.DocumentId} = @d", conn, tx);
+            $"rv.{RV.Id}, rv.{RV.CostOperationId}, rv.{RV.JournalAction}, rv.{RV.JournalEntryId}, rv.{RV.EffectiveDate}, rv.{RV.ReversedAtUtc}, rv.{RV.ReversedBy}, rv.{RV.Reason}, rj.{JE.Status} " +
+            $"FROM {P.Table} p LEFT JOIN {JE.Table} j ON j.{JE.Id} = p.{P.JournalEntryId} LEFT JOIN {RV.Table} rv ON rv.{RV.PostingId} = p.{P.Id} LEFT JOIN {JE.Table} rj ON rj.{JE.Id} = rv.{RV.JournalEntryId} AND rv.{RV.JournalAction} = 2 WHERE p.{P.DocumentId} = @d", conn, tx);
         q.Parameters.AddWithValue("d", documentId);
-        Guid id, op, by; Guid? ver, jr; short type; short? jstatus; DateOnly date; DateTimeOffset at; decimal total; StockReversalView? reversal = null;
+        Guid id, op, by; Guid? ver, jr; short type; short? jstatus; short? rjstatus = null; DateOnly date; DateTimeOffset at; decimal total; StockReversalView? reversal = null;
         await using (var r = await q.ExecuteReaderAsync(ct))
         {
             if (!await r.ReadAsync(ct)) return null;
@@ -93,8 +93,9 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
             ver = r.IsDBNull(6) ? null : r.GetGuid(6); jr = r.IsDBNull(7) ? null : r.GetGuid(7); total = r.GetDecimal(8); jstatus = r.IsDBNull(9) ? null : r.GetInt16(9);
             if (!r.IsDBNull(10))
                 reversal = new StockReversalView(r.GetGuid(10), r.GetGuid(11), r.GetInt16(12), r.IsDBNull(13) ? null : r.GetGuid(13), r.GetFieldValue<DateOnly>(14).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), r.GetFieldValue<DateTimeOffset>(15), r.GetGuid(16), r.GetString(17));
+            rjstatus = r.IsDBNull(18) ? null : r.GetInt16(18);
         }
-        var state = DeriveState(jr is not null, jstatus, reversal is not null);
+        var state = DeriveState(jr is not null, jstatus, reversal is not null, rjstatus);
         var lines = new List<StockPostingLineView>();
         await using (var lq = new NpgsqlCommand($"SELECT {PL.LineNo}, {PL.ItemId}, {PL.WarehouseId}, {PL.BaseQuantity}, {PL.Amount} FROM {PL.Table} WHERE {PL.PostingId} = @p ORDER BY {PL.LineNo}", conn, tx))
         {
@@ -106,8 +107,11 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     }
 
     /// <summary>The accounting state from the facts: reversal first, then no journal, then the journal's own status (1 draft, 2 pending approval, 3 approved, 4 posted, 5 reversed, 6 cancelled).</summary>
-    public static StockAccountingState DeriveState(bool hasJournal, short? journalStatus, bool reversed) =>
-        reversed ? StockAccountingState.Reversed
+    /// <para>F-352 (PKG-FIN-07, D-465): a reversal whose DRAFT reversal entry (journal action 2) was cancelled while the original entry is still posted took the stock out but never the ledger value: that is Failed (it blocks the close), never Reversed.
+    /// Reversing the original entry by hand (it becomes status 5) clears it. A still-pending draft reversal entry stays Reversed (no new state).</para>
+    public static StockAccountingState DeriveState(bool hasJournal, short? journalStatus, bool reversed, short? reversalJournalStatus = null) =>
+        reversed && reversalJournalStatus == 6 && journalStatus == 4 ? StockAccountingState.Failed
+        : reversed ? StockAccountingState.Reversed
         : !hasJournal ? StockAccountingState.NotRequired
         : journalStatus switch { 4 => StockAccountingState.Posted, 5 or 6 => StockAccountingState.Failed, _ => StockAccountingState.Pending };
 

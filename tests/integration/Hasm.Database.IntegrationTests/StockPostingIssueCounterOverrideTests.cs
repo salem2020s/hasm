@@ -14,6 +14,7 @@ using NO = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NegativeObligation;
 using PO = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostPosition;
 using AccT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Account;
 using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
+using V = Hasm.Infrastructure.CompanyDatabase.CompanySchema.InventoryAccountingVersion;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -205,8 +206,10 @@ public class StockPostingIssueCounterOverrideTests : NegativeStockTestBase
         for (var i = 0; i < 200 && await Sql<long>("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()") == 0; i++) await Task.Delay(100);
         Assert.True(await Sql<long>("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()") > 0, "the posting never reached the position lock");
         Assert.False(posting.IsCompleted);
-        // a new configuration makes the override account the inventory account: booking it would debit and credit the same account
-        Ok(await Acc.SaveAsync(Admin.Id, Company.Id, version, new InventoryAccountingInput(KcAcc.Id, GoodsAcc.Id, CogsAcc.Id, [], null, AdjAcc.Id, OblAcc.Id, VarAcc.Id)));
+        // a new configuration makes the override account the inventory account: booking it would debit and credit the same account. PKG-FIN-04 (D-464): the service save of that configuration is refused while the item on hand
+        // resolves to another account (and waits for the lock this posting holds), so the version is written directly, as a writer that bypasses the service would: the posting's own re-check stays covered
+        await Sql($"INSERT INTO {V.Table} ({V.Id}, {V.VersionNo}, {V.CreatedAtUtc}, {V.CreatedBy}, {V.Note}, {V.DefaultAccountId}, {V.ReceiptCounterAccountId}, {V.IssueCounterAccountId}, {V.GroupCount}, {V.ContentHash}, {V.AdjustmentCounterAccountId}, {V.ObligationAccountId}, {V.VarianceAccountId}) " +
+                  $"VALUES (gen_random_uuid(), {version + 1}, now(), '{Admin.Id}', 'direct', '{KcAcc.Id}', '{GoodsAcc.Id}', '{CogsAcc.Id}', 0, repeat('b', 64), '{AdjAcc.Id}', '{OblAcc.Id}', '{VarAcc.Id}')");
         await htx.CommitAsync();
         var e = await Assert.ThrowsAsync<StockDocumentService.Abort>(() => posting);
         Assert.Equal("accounting_configuration_changed", e.Message);

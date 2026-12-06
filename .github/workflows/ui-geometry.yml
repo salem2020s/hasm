@@ -1,0 +1,72 @@
+name: UI geometry
+
+# RM-2 (RM-2 section of docs/QA/design-fidelity-audit/REMEDIATION-ROADMAP.md, PR 535, not necessarily on main yet; stands alone through decision D-448 in docs/DECISIONS.md; owner register row OWNER-2026-12-05-DESIGN-FIDELITY in docs/INTEGRATION-STATUS.md): the geometry gate G2..G7 of docs/DESIGN-FIDELITY-DOD.md. It measures the production
+# bundle with the in-memory mock API in Arabic and English at 1920x1080, 1366x768 and 960x600; open design-fidelity gaps are pinned at their current measured value (src/frontend/e2e-geometry/known-gaps.json). No pixel baselines.
+# A separate workflow file (not frontend.yml): frontend-selfhosted.yml, which tools/verify/tests/ci-migration.test.js requires to mirror frontend.yml job for job, is deliberately not changed. Runner mode (repository variable
+# HASM_RUNNER_MODE): like every hosted job this one runs only while the mode is not 'self-hosted'; the geometry numbers are Linux/Chromium numbers and no self-hosted twin exists (see the PR description).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths: ["src/frontend/**", "assets/branding/**", ".github/workflows/ui-geometry.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-geometry-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ui-geometry:
+    if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}
+    timeout-minutes: 30
+    # Pinned like e2e-smoke: Playwright 1.56 does not support the ubuntu-latest image (ubuntu 26.04).
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: src/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Fixed fonts: Arabic text metrics must not depend on the runner image (the spec setup refuses to run without an Arabic-capable font).
+      - run: sudo apt-get install -y --no-install-recommends fontconfig fonts-noto-core fonts-dejavu-core
+      # Pins first (the protected structure test: SHA-256 of the spec, harness, config, tsconfig, workflow; no npm hooks), then a clean tree, then the build, then pins and a clean tree AGAIN, then the tests, then pins and a clean tree again:
+      # anything that rewrites the gate on disk during the build or the tests turns the job red.
+      - run: node --test tools/verify/tests/known-gaps.test.js
+        working-directory: .
+      - run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
+        working-directory: .
+      - run: npm run build
+        env:
+          VITE_API_BASE_URL: http://127.0.0.1:9
+          VITE_E2E_WORKSPACE: "1"
+          VITE_E2E_LOCATE: "1"
+      - run: node --test tools/verify/tests/known-gaps.test.js
+        working-directory: .
+      - run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
+        working-directory: .
+      - run: npm run test:geometry -- --reporter=list,json
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/ui-geometry-report.json
+      - run: node --test tools/verify/tests/known-gaps.test.js
+        working-directory: .
+      - run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
+        working-directory: .
+      # The EXECUTED count, not the declared one: exactly 24 tests, none skipped, flaky or retried (a --grep, a retries setting or a skipped test fails here).
+      - run: node e2e-geometry/check-run.cjs "${{ runner.temp }}/ui-geometry-report.json"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-geometry-screenshots
+          path: src/frontend/qa-artifacts/geometry
+          if-no-files-found: ignore
+          retention-days: 7

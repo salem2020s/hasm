@@ -1,4 +1,5 @@
 import type { Branch, CostCenter, CostCentersResponse } from "@hasm/api-client";
+import { useScreenRefresh } from "../screenRefresh";
 import { Combobox, useI18n, type ComboboxOption } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
@@ -113,6 +114,7 @@ export function CostCentersPage() {
   }, [data]);
 
   const retry = useLoadRetry(load, !!data && !loadError);
+  useScreenRefresh(load, !editor);   // R5-3b batch 4: the command "Refresh this list" runs this screen's own reload while the list (not an editor) is shown
   if (loadError) return <ErrorState title={t("cc.title")} message={loadError} testId="cc-load-error" {...retry} />;
   if (!data) return <Loading />;
   const can = data.can;

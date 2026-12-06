@@ -41,7 +41,7 @@ for (const lang of ["en", "ar"] as const) {
   });
 
   for (const width of [320, 360, 390]) {
-    test(`journal on a phone: the last grid column is reachable and the list stays readable (${lang} ${width}px, wide fonts)`, async ({ page }) => {
+    test(`journal on a phone: each line field is reachable and the list stays readable (${lang} ${width}px, wide fonts)`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       const api = new MockApi("web");
       api.seedJournalEntry();
@@ -62,17 +62,17 @@ for (const lang of ["en", "ar"] as const) {
       await page.getByRole("button", { name: catalog[lang]["jrn.new"]! }).click();
       const grid = page.getByTestId("jrn-lines");
       await expect(grid).toBeVisible();
-      const m = await grid.evaluate(async (table) => {
+      const line = grid.getByTestId("jrn-line-0");
+      for (const key of ["account", "line_description", "debit", "credit"]) {
+        const control = line.getByRole(key === "account" ? "combobox" : "textbox", { name: catalog[lang][`jrn.${key}`]!, exact: true });
+        await control.scrollIntoViewIfNeeded();
+        await expect(control).toBeInViewport({ ratio: 1 });
+      }
+      const m = await grid.evaluate((table) => {
         const wrap = table.closest(".table-wrap") as HTMLElement;
-        const heads = Array.from(table.querySelectorAll("thead th")) as HTMLElement[];
-        const last = heads[heads.length - 1]!;
-        wrap.scrollLeft = wrap.dir === "rtl" || getComputedStyle(wrap).direction === "rtl" ? -wrap.scrollWidth : wrap.scrollWidth; // the far inline-end
-        await new Promise((r) => requestAnimationFrame(() => r(null)));
-        const w = wrap.getBoundingClientRect(), r = last.getBoundingClientRect();
-        return { scrollable: wrap.scrollWidth > wrap.clientWidth, inside: Math.max(w.left - r.left, r.right - w.right), page: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+        return { x: wrap.scrollWidth - wrap.clientWidth, page: document.documentElement.scrollWidth - document.documentElement.clientWidth };
       });
-      expect(m.scrollable).toBe(true); // a phone scrolls the grid inside its card, never the page
-      expect(m.inside).toBeLessThanOrEqual(1);
+      expect(m.x).toBeLessThanOrEqual(1);
       expect(m.page).toBeLessThanOrEqual(0);
     });
 

@@ -76,11 +76,11 @@ export const currenciesAssistance: PageAssistance = {
   details: {
     ar: [
       "تعطيل عملة لا يحذفها: تبقى في الجدول بحالة «معطّلة» ويمكن تفعيلها من جديد.",
-      "يُرفض تغيير العملة الأساسية إذا وُجد قيد يومية مُرحَّل أو معكوس. الفحص الحالي يعتمد على قيود اليومية فقط؛ وتنبّه الشاشة إلى أن فحصي تقييم المخزون والأرصدة الافتتاحية لم يُنفَّذا بعد.",
+      "يُرفض تغيير العملة الأساسية في الحالات التالية: وجود قيد يومية مُرحَّل أو معكوس؛ أو وجود أي سعر صرف لعملة غير العملة الجديدة (الأسعار لا تُحذف، لذا يُغيَّر الأساس قبل إدخال أول سعر)؛ أو وجود قيد غير مرحّل (مسودة أو بانتظار الاعتماد أو معتمد) بعملة غير العملة الأساسية الحالية (يُلغى أولاً). وتنبّه الشاشة إلى أن فحصي تقييم المخزون والأرصدة الافتتاحية لم يُنفَّذا بعد.",
     ],
     en: [
       "Disabling a currency does not delete it: it stays in the table as Disabled and can be enabled again.",
-      "A change of the base currency is refused when a posted or reversed journal entry exists. The current check rests on journal entries only; the screen points out that the inventory-valuation and opening-balance checks are not implemented yet.",
+      "A change of the base currency is refused when a posted or reversed journal entry exists; when any exchange rate exists for a currency other than the new base (rates cannot be deleted, so change the base before entering the first rate); or when an unposted journal entry (draft, pending approval or approved) holds a currency other than the current base (cancel it first). The screen points out that the inventory-valuation and opening-balance checks are not implemented yet.",
     ],
   },
 };

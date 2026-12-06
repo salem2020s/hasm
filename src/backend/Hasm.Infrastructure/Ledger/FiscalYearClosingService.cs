@@ -204,11 +204,11 @@ public sealed class FiscalYearClosingService(CompanyDatabaseResolver resolver, C
             while (await r.ReadAsync(ct)) pinned.Add(r.GetString(0));
         }
         checks.Add(pinned.Count == 0 ? new("single_currency_accounts", "passed") : new("single_currency_accounts", "blocked", string.Join(", ", pinned) + " (foreign-exchange policy needed)"));
-        // foreign-currency balance-sheet positions are not carried forward (no revaluation policy yet)
+        // foreign-currency balance-sheet positions are not carried forward (no revaluation policy yet); a zero foreign amount with a non-zero base residual (unrecognized realized difference, F-332) blocks too
         var foreign = new List<string>();
         await using (var q = new NpgsqlCommand(
-            $"SELECT a.{AC.Code} || '/' || btrim(l.{JL.Cur}) FROM {JL.Table} l JOIN {JE.Table} e ON e.{JE.Id} = l.{JL.Entry} JOIN {AC.Table} a ON a.{AC.Id} = l.{JL.Account} AND a.{AC.Statement} = 1 " +
-            $"WHERE e.{JE.Status} IN (4, 5) AND e.{JE.Date} <= @end AND btrim(l.{JL.Cur}) <> @b GROUP BY a.{AC.Code}, btrim(l.{JL.Cur}) HAVING SUM(l.{JL.Debit} - l.{JL.Credit}) <> 0 ORDER BY 1", conn, tx))
+            $"SELECT a.{AC.Code} || '/' || btrim(l.{JL.Cur}) || CASE WHEN SUM(l.{JL.Debit} - l.{JL.Credit}) = 0 THEN ' (base residual ' || SUM(l.{JL.BaseDebit} - l.{JL.BaseCredit})::text || ')' ELSE '' END FROM {JL.Table} l JOIN {JE.Table} e ON e.{JE.Id} = l.{JL.Entry} JOIN {AC.Table} a ON a.{AC.Id} = l.{JL.Account} AND a.{AC.Statement} = 1 " +
+            $"WHERE e.{JE.Status} IN (4, 5) AND e.{JE.Date} <= @end AND btrim(l.{JL.Cur}) <> @b GROUP BY a.{AC.Code}, btrim(l.{JL.Cur}) HAVING SUM(l.{JL.Debit} - l.{JL.Credit}) <> 0 OR SUM(l.{JL.BaseDebit} - l.{JL.BaseCredit}) <> 0 ORDER BY 1", conn, tx))
         {
             q.Parameters.Add(new NpgsqlParameter("end", NpgsqlDbType.Date) { Value = year.End.ToDateTime(TimeOnly.MinValue) });
             q.Parameters.AddWithValue("b", baseCurrency);
@@ -469,7 +469,10 @@ public sealed class FiscalYearClosingManagementService(AccessService access, Fis
         if (target is null) return ConfigResult<JournalEntryView>.Fail(ConfigStatus.Conflict, "nothing_to_reverse");
         var entry = (await journal.GetAsync(userId, companyId, target.EntryId, ct));
         if (!entry.IsOk) return entry;
-        return await journal.ReverseAsync(userId, companyId, target.EntryId, entry.Value!.Header.Revision, new ReversalInput(input?.EntryDate, "Reversal of opening balances"), ct);
+        // F-331 (D-455): the date is optional and defaults to the opening date; F-330 (R2): any other date is refused before anything is written (PostgreSQL enforces it for every writer, migration 0055).
+        var openingDate = entry.Value!.Header.EntryDate;
+        if ((input?.EntryDate ?? openingDate) != openingDate) return ConfigResult<JournalEntryView>.Fail(ConfigStatus.Conflict, "opening_reversal_must_be_dated_opening_date");
+        return await journal.ReverseAsync(userId, companyId, target.EntryId, entry.Value!.Header.Revision, new ReversalInput(openingDate, "Reversal of opening balances"), ct);
     }
 
     /// <summary>Drafts the reversal of the POSTED closing entry of a year (its opening balances must be reversed first; PostgreSQL enforces that when the reversal is posted).</summary>
@@ -481,6 +484,9 @@ public sealed class FiscalYearClosingManagementService(AccessService access, Fis
         if (target is null) return ConfigResult<JournalEntryView>.Fail(ConfigStatus.Conflict, "nothing_to_reverse");
         var entry = (await journal.GetAsync(userId, companyId, target.ClosingEntryId, ct));
         if (!entry.IsOk) return entry;
-        return await journal.ReverseAsync(userId, companyId, target.ClosingEntryId, entry.Value!.Header.Revision, new ReversalInput(input?.EntryDate, "Reversal of year-end closing"), ct);
+        // F-331 (D-455): the date is optional and defaults to the year end; F-330 (R1): any other date is refused before anything is written (PostgreSQL enforces it for every writer, migration 0055).
+        var closingDate = entry.Value!.Header.EntryDate;
+        if ((input?.EntryDate ?? closingDate) != closingDate) return ConfigResult<JournalEntryView>.Fail(ConfigStatus.Conflict, "closing_reversal_must_be_dated_year_end");
+        return await journal.ReverseAsync(userId, companyId, target.ClosingEntryId, entry.Value!.Header.Revision, new ReversalInput(closingDate, "Reversal of year-end closing"), ct);
     }
 }

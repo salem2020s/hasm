@@ -109,6 +109,7 @@ public sealed class ExchangeRateService(CompanyDatabaseResolver resolver, Compan
         {
             return ConfigResult<ExchangeRateView>.Ok(await transactions.ExecuteAsync(companyId, async work =>
             {
+                await BaseCurrencyLock.AcquireSharedAsync(work.Connection, work.Transaction, ct);   // PKG-FIN-05a (F-333): orders a rate entry against a base-currency change (its exclusive check sees every committed rate)
                 await using (var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", work.Connection, work.Transaction))
                 {
                     lk.Parameters.AddWithValue("a", LockKey1); lk.Parameters.AddWithValue("b", LockKey2);

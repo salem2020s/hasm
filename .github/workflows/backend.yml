@@ -103,6 +103,8 @@ jobs:
         run: node tools/schema/company-0052-accounting-event-record.cjs --check
       - name: Verify the company 0053 generated schema (revenue recognition and unbilled reconciliation record, cancellation guard and reconciliation late-link guard) is current
         run: node tools/schema/company-0053-revenue-recognition-record.cjs --check
+      - name: Verify the company 0055 generated schema (year-end reversal date guard, PKG-FIN-01) is current
+        run: node tools/schema/company-0055-reversal-date-guard.cjs --check
       - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
         run: node --test tools/loadtest/tests/smoke.test.js
       - run: dotnet restore src/backend/Hasm.slnx
@@ -288,7 +290,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2464 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (2520 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -347,7 +349,7 @@ jobs:
                 # Phase 3.2B ledger foundation (company migration 0008, system migration 0011), slice S1 document numbering.
                 "NumberingTests": 7, "NumberingDatabaseGuardTests": 5, "NumberingAccessTests": 2,
                 # slice S2 exchange rates (same migration 0008 and system migration 0011).
-                "ExchangeRateTests": 6, "ExchangeRateDatabaseGuardTests": 2, "ExchangeRateAccessTests": 2,
+                "BaseCurrencyRateGuardTests": 7, "ExchangeRateTests": 6, "ExchangeRateDatabaseGuardTests": 2, "ExchangeRateAccessTests": 2,
                 # slice S3 cost centers.
                 "CostCenterServiceTests": 8, "CostCenterConstraintTests": 3, "CostCenterAccessTests": 2,
                 # slice S4 approval policies and decisions.
@@ -358,7 +360,7 @@ jobs:
                 # Phase 3.2C (company migration 0009, system migration 0012): slice S1 cost-center accounting policies and cost-center-scoped access.
                 "CostCenterPolicyTests": 8, "CostCenterScopeTests": 5,
                 # slice S2 risk-based and ordered approval policies; slice S3 fiscal-year closing and opening balances.
-                "ApprovalStageTests": 9, "ApprovalPolicyDuplicateTests": 8, "ApprovalPolicyRuntimeRoleTests": 1, "FiscalClosingTests": 11,
+                "ApprovalStageTests": 9, "ApprovalPolicyDuplicateTests": 8, "ApprovalPolicyRuntimeRoleTests": 1, "FiscalClosingTests": 14,
                 # Phase 3.2C final review: mandatory independent year-end approval, unlimited year-end entry size, dimension carryforward, multi-year reporting and report authorization.
                 "YearEndApprovalTests": 4, "YearEndScaleTests": 1, "YearEndDimensionTests": 1, "MultiYearReportingTests": 1, "ReportAuthorizationTests": 1,
                 # Phase 3.2D generic import framework (company migration 0010, system migration 0013): S1 secure infrastructure, S2 mapping and dry run, S3 approval and controlled application.
@@ -366,7 +368,9 @@ jobs:
                 # Phase 3.3 financial reporting: S1 reporting foundation.
                 "ReportingFoundationTests": 6, "ReportingComparisonTests": 8, "FinancialStatementTests": 13, "ExcelExportTests": 4,
                 # Phase 3.4 inventory master data (company migration 0012, system migration 0015).
-                "InventoryMasterDataTests": 16, "InventoryApiTests": 5, "InventoryImportTests": 14, "TrackingFlagRulesTests": 9,
+                "InventoryMasterDataTests": 16, "InventoryApiTests": 5, "InventoryImportTests": 14, "LotSerialRegistersTests": 8, "TrackingFlagRulesTests": 10,
+                # PKG-FIN-04 (D-464; F-350, F-121; no migration): configuration saves that change an item's valuation method or inventory account are refused while cost positions or stock depend on them.
+                "InventoryPolicyGuardTests": 13,
                 # Phase 3.5 stock movement documents (company migration 0013, system migration 0016).
                 "StockDocumentTests": 17, "StockDocumentApiTests": 5,
                 # Phase 3.6 inventory costing engine (company migration 0014).
@@ -377,6 +381,8 @@ jobs:
                 "StockPostingTests": 11, "StockPostingApiTests": 1, "StockPostingHardeningTests": 6, "StockPostingInWorkTests": 17, "StockPostingIssueCounterOverrideTests": 14, "StockDocumentInWorkTests": 8, "StockDocumentInWorkConcurrencyTests": 1, "StockInWorkLockOrderTests": 1, "StockDocumentInWorkLockFailureTests": 6,
                 # Phase 3.7C reversal of executed stock documents, valuation close probe (company migration 0017, system migration 0019).
                 "StockReversalTests": 8, "StockReversalApiTests": 1, "StockReversalScenarioTests": 5,
+                # PKG-FIN-07 (F-351, F-352, D-465): the stock reversal after an outside journal reversal stays in the reversing entry's period; a cancelled reversal journal shows Failed and blocks the close.
+                "StockReversalDiagnosticsTests": 9,
                 # Phase 3.8A stock balances, item ledger and reconciliation (system migration 0020).
                 "StockBalanceTests": 4, "StockBalanceApiTests": 1,
                 # Phase 3.8E slice 1 inventory movement report RR-1 (no migration).
@@ -386,7 +392,7 @@ jobs:
                 # Phase 3.8B-2 stock adjustments from an approved stocktake, posted and reversed (company migration 0019).
                 "StockAdjustmentTests": 12, "StockAdjustmentApiTests": 1,
                 # Phase 3.8B-3 negative-stock exception: obligations, settlements, reversals, close probe (company migration 0020, system migration 0022).
-                "NegativeStockTests": 15, "NegativeStockReviewTests": 4, "NegativeStockApiTests": 1,
+                "NegativeStockTests": 16, "NegativeStockReviewTests": 4, "NegativeStockApiTests": 1,
                 # STOCK-PERIOD-DB (D-220, company migration 0034): the database guard against stock and cost postings into closed or missing periods. The role class needs the CREATEROLE test account (CI service only).
                 "StockPeriodGuardTests": 21, "StockPeriodGuardRuntimeRoleTests": 6,
                 # Phase 3.9A party registry: shared identity, central approval, outbox and reconciliation (company migration 0021, system migration 0023).
@@ -502,6 +508,8 @@ jobs:
                 "PurchaseFoundationLifecycleTests": 4, "PurchaseFoundationGuardTests": 4, "PurchaseFoundationConcurrencyTests": 2, "PurchaseFoundationFootprintTests": 1, "PurchaseFoundationRuntimeRoleTests": 1, "PurchaseFoundationExistingDataTests": 1,
                 # Phase 3.15 slice S2 (D-287; no migration): the purchase order is the only type registered in production; priced from its sealed entered prices, taxed with the purchase operation, numbered PO, no stock or ledger effect; the purchasing permissions gate every generic commercial door; short close and links stay inert.
                 "PurchaseOrderLifecycleTests": 5, "PurchaseOrderAccessTests": 2, "PurchaseOrderApprovalGateTests": 1, "PurchaseOrderInertGatesTests": 1,
+                # PKG-SEC-02 (F-371, D-441; no migration): a purchase header or price edit makes its author the document's last editor, so the price setter cannot approve
+                "PurchaseOrderPriceSetterIndependenceTests": 2,
                 # Phase 3.13 slice S4-R1 (D-318; no migration): the read-only, company-scoped, permission-gated reconciliation report (stock valuation probe, physical track against stock postings and journals, the unbuilt commercial accounting section)
                 "CommercialReconciliationTests": 4,
                 # Phase 3.13 slice S4b (D-327; no migration): the DERIVED pending state of the commercial accounting track (reasons, latest version, triggers, journal states, periods) with tampering restored, and the pending close probe by document date
@@ -529,9 +537,13 @@ jobs:
                 "AccountingEventRecordGuardTests": 6, "AccountingEventRecordAttemptTests": 3, "LateLinkGuardTests": 3, "CogsRecordServiceGuardTests": 3, "CogsReclassEffectTests": 12, "CogsReclassPostGuardTests": 9, "AccountingEventRecordMigrationDrillTests": 1, "AccountingEventRecordRuntimeRoleTests": 1,
                 # Phase 3.13 S4d-6c (D-336, D-354, D-394; company migration 0053): the revenue recognition / unbilled reconciliation record with its explicit outcome (journaled or zero-value without a journal), the cancellation database guard and the reconciliation late-link guard: every refusal of the header and line guards, the commit-time check, partial invoicing with cumulative rounding and zero links, liveness of the recognition, non-stock lines, accept tables in three trigger orders, real concurrency, the populated-database drill and the runtime role.
                 "RevenueRecognitionRecordGuardTests": 2, "RevenueRecognitionLineTests": 3, "RevenueReconciliationTests": 5, "RevenueRecordCancelGuardTests": 2, "RevenueRecordLateLinkTests": 2, "RevenueRecordConcurrencyTests": 2, "RevenueRecordMigrationDrillTests": 1, "RevenueRecordRuntimeRoleTests": 1,
+                # PKG-FIN-01 (F-330, F-331, D-455; company migration 0055): the reversal of a year-end closing or opening entry is dated the closing or opening date (service, generic journal path and PostgreSQL trigger for every writer), the date is optional and defaults to it on the dedicated endpoints, the correction workflow stays balanced, posted history is not re-evaluated and rule R3 (OD-FIN-A, OPEN) is still not enforced
+                "YearEndReversalDateTests": 6,
                 # Phase 3.8D executor slice E1b: the derived epoch content against the real engine (8 scenarios), the T2 column-pin test 4c (one PostgreSQL test and one pure test)
                 "EpochContentEngineOracleTests": 8, "EpochTextColumnPinTests": 2,
                 # Phase 3.13 S3h sub-slice 5 (D-312; no migration): the inventory-account part of the pre-lock phase with its deadlock test, and the property test with the short close and public link steps (own class, runs in parallel with the standard profile)
                 "ExecutionAccountPreLockTests": 3, "ExecutionInvariantPropertyExtendedTests": 1,
+                # PKG-FIN-08a (F-310, D-457; no migration): the early refusal rounding_policy_mismatch when the pricing and the tax rounding disagree on a line net
+                "CommercialRoundingPolicyTests": 5, "PurchaseRoundingPolicyTests": 1,
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"

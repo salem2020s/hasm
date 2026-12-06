@@ -131,6 +131,12 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 
 /* Fields flow into columns that collapse by themselves in narrow windows (no media query needed). */
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 var(--space-4); }
+/* RM-3 stretch guard (G6): the column logic is unchanged (same column count as before RM-3 at every width); instead each unroled field is capped at the M role maximum and start-aligned, so a wide operational workspace adds columns and never stretches an input. Fields with a role (data-field-size) and full-row fields keep their own rules. */
+.fields > .field:not(.field-wide, .field-pair, .kind-line, [data-field-size]) { inline-size: 100%; max-inline-size: var(--field-m-max); justify-self: start; }
+/* RM-3 fallback guard (G6) for operational screens until RM-7 gives every field a role: an unroled field outside a .fields grid never grows beyond the Fluid role maximum (64rem, below the 72rem column those screens had before RM-3); fields inside tables keep filling their cell. */
+.app-main .content[data-width-policy="operational"] .field:not([data-field-size], .field-wide) { max-inline-size: var(--field-fluid-max); }
+.app-main .content[data-width-policy="operational"] :is(table, [role="grid"]) .field:not([data-field-size]) { max-inline-size: none; }
+.app-main .content[data-width-policy="operational"] .fields > .field:not(.field-wide, .field-pair, .kind-line, [data-field-size]) { max-inline-size: var(--field-m-max); }
 .fields .field { margin-block-end: var(--space-2); }
 .fields > :is(.field-pair, .field-wide, .kind-line) { grid-column: 1 / -1; }   /* Editor View: the name pair and the parent combobox use the whole row (F-107: the parent placeholder was ellipsized in a third of the row) */
 fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; border: 0; }
@@ -320,7 +326,10 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .app-main { min-width: 0; display: flex; flex-direction: column; }
 .app-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: var(--header-height); padding-block: var(--space-2); padding-inline: var(--space-4); background: var(--color-card); border-block-end: 1px solid var(--color-border); box-shadow: var(--shadow-sm); }
 .app-topbar button { min-height: var(--touch-target); }
-.app-main .content { width: 100%; box-sizing: border-box; max-width: var(--content-max); margin-inline: auto; padding: var(--space-4); }
+.app-main .content { width: 100%; box-sizing: border-box; max-width: none; margin-inline: auto; padding: var(--space-4); }   /* max-width: none also overrides the generic `.content { max-width: 60rem }` above, which applies outside the shell */
+/* RM-3 / D-447 / D-449: the content width follows the screen's policy (data-width-policy, widthPolicy.ts). Operational screens (no cap) use the whole available workspace; everything else, including a missing or unknown value, stays bounded. */
+.app-main .content:not([data-width-policy="operational"]) { max-width: var(--content-max-bounded); }
+.app-main .content[data-width-policy="reading"] { max-width: var(--content-max-reading); }
 
 /* QA-10: the sidebar menu scrolls inside itself (brand and the page header stay put); min-height:0 lets the flex child shrink below its content. */
 .cascading-menu-vertical { padding: var(--space-2) 0.375rem; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--color-sidebar-muted) transparent; }
@@ -427,15 +436,22 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .reauth ~ .dialog-backdrop { z-index: 70; }   /* the window-close question asked while locked sits above the sign-in-again dialog */
 .reauth-discard { margin-block-start: var(--space-4); text-align: center; }
 
-/* ---- Journal entry grid (QA-17): explicit column sizing so debit/credit are never squeezed; scrolls inside .table-wrap only when the window is genuinely narrow. ---- */
-.jrn-grid { min-width: 52rem; }
+/* ---- Journal entry grid (RM-6a): reflow against the workspace column, including with docked tools. ---- */
+.jrn-grid { table-layout: fixed; }
+.jrn-card-lines { container: journal-lines / inline-size; }
+.jrn-grid-wrap { overflow: visible; }
+.jrn-grid :is(th, td) { overflow-wrap: anywhere; }
+.data-table.jrn-grid thead th { box-sizing: border-box; white-space: normal; word-break: normal; overflow-wrap: normal; }
+.jrn-grid .jrn-col-currency { width: 6rem; }
+.jrn-grid .jrn-col-branch { width: 7rem; }
+.jrn-grid button { max-inline-size: 100%; white-space: normal; }
 .jrn-grid th, .jrn-grid td { padding-inline: var(--space-2); }
 .jrn-grid th, .jrn-grid td { vertical-align: top; }
 .jrn-grid .jrn-col-no { width: 4.5rem; white-space: nowrap; }
 .jrn-grid .jrn-col-no .jrn-line-no { display: inline-block; min-width: 1.25rem; font-weight: var(--weight-bold); }
-.jrn-grid .jrn-col-acct { min-width: 12rem; width: 26%; }
-.jrn-grid .jrn-col-desc { min-width: 9rem; width: 22%; }
-.jrn-grid .jrn-col-amt { min-width: 7.5rem; width: 9rem; }
+.jrn-grid .jrn-col-acct { min-width: 12rem; width: 19%; }
+.jrn-grid .jrn-col-desc { min-width: 9rem; width: 15%; }
+.jrn-grid .jrn-col-amt { min-width: 7.5rem; width: 10rem; }
 .jrn-grid input, .jrn-grid select { width: 100%; box-sizing: border-box; min-width: 0; }
 .jrn-grid .jrn-col-amt input { text-align: end; font-variant-numeric: tabular-nums; }
 .jrn-grid .jrn-remove { padding-inline: var(--space-2); }
@@ -444,8 +460,73 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .jrn-grid tbody th:first-child { background: var(--color-card); color: var(--color-text); font-weight: var(--weight-regular); font-size: var(--text-ui); text-transform: none; letter-spacing: normal; }
 .jrn-grid tbody tr:hover th:first-child { background: var(--color-surface); }
 .jrn-grid tfoot th:first-child { position: static; border-inline-end: 0; background: transparent; }
-/* F-011: when the grid is still wider than its card, scroll shadows on the edges that hide columns (CSS only, physical gradients mirrored for RTL). */
-.jrn-grid-wrap { --jrn-shadow: rgba(15, 23, 42, 0.22); background: linear-gradient(to right, var(--color-card) 30%, transparent) left center / 2rem 100% no-repeat local, linear-gradient(to left, var(--color-card) 30%, transparent) right center / 2rem 100% no-repeat local, radial-gradient(farthest-side at 0 50%, var(--jrn-shadow), transparent) left center / 0.75rem 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, var(--jrn-shadow), transparent) right center / 0.75rem 100% no-repeat scroll; }
+/* Let the headers follow the enclosing vertical scroll without adding a nested scroller. */
+@container journal-lines (width > 850px) {
+  .jrn-grid thead th { position: sticky; inset-block-start: 0; z-index: 2; }
+  .jrn-grid :is(input, select, button) { scroll-margin-block-start: 4rem; }
+}
+@container journal-lines (850px < width <= 1020px) {
+  .jrn-grid .jrn-col-no { width: 3.75rem; }
+  .jrn-grid .jrn-col-acct { width: 13%; }
+  .jrn-grid .jrn-col-desc { width: 11%; }
+  .jrn-grid .jrn-col-amt { width: 164px; }
+  .jrn-grid .jrn-col-branch { width: 5rem; }
+}
+
+@container journal-lines (max-width: 850px) {
+  .jrn-grid, .jrn-grid tbody, .jrn-grid tfoot { display: block; }
+  /* Leave the column headings available to assistive technology. */
+  .jrn-grid thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .jrn-grid tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-1) var(--space-2);
+    margin-block-end: var(--space-2);
+  }
+  .data-table.jrn-grid tr > :is(th, td) { position: static; width: auto; min-width: 0; padding-block: 0; border: 0; }
+  .jrn-grid tbody td:empty, .jrn-grid tfoot td:empty { display: none; }
+  .jrn-grid :is(.jrn-col-acct, .jrn-col-desc, .line-extra) { grid-column: 1 / -1; }
+  .data-table.jrn-grid tbody .jrn-col-no { position: absolute; inset-block-start: 0; inset-inline-end: var(--space-2); }
+  .jrn-grid .jrn-col-acct::before { padding-inline-end: 4.5rem; }
+  .jrn-grid [data-label]::before {
+    content: attr(data-label) / "";
+    display: block;
+    margin-block-end: var(--space-1);
+    font-size: var(--text-label);
+    font-weight: var(--weight-medium);
+  }
+}
+/* A short restored window can keep labels beside controls when the full-size inputs fit. */
+@container journal-lines (510px < width <= 850px) {
+  .jrn-grid tr { row-gap: 2px; padding-block: 2px; margin-block-end: var(--space-1); }
+  .jrn-grid [data-label]::before { margin-block-end: 0; }
+  .jrn-grid tbody .jrn-col-desc {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-1);
+    align-items: center;
+  }
+}
+@container journal-lines (640px <= width <= 850px) {
+  .jrn-grid tbody :is(.jrn-col-currency, .jrn-col-amt) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .jrn-grid tbody .jrn-col-amt input { flex: 1 1 9rem; min-inline-size: min(100%, 9rem); }
+}
+@container journal-lines (max-width: 510px) {
+  .jrn-grid tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jrn-grid :is(.jrn-col-currency, .jrn-col-branch, tfoot th) { grid-column: 1 / -1; }
+}
+@container journal-lines (max-width: 355px) {
+  .jrn-grid tr { grid-template-columns: minmax(0, 1fr); }
+}
 /* journal list (F-010): the type and the status are separate columns with room between them; a draft's missing number is a quiet dash (its meaning is read out) */
 .jrn-col-type { padding-inline-end: var(--space-5); }
 .jrn-col-number .jrn-dash { color: var(--color-text-muted); }
@@ -714,7 +795,9 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .card-head .card-title { margin: 0; padding: 0; border: 0; }
 .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .jrn-head-fields { border: 0; padding: 0; margin: 0; min-inline-size: 0; }   /* also a .field-row: date (S), branch (M) and description (Fluid) share one row, sized by role */
-.jrn-head-fields .field { margin-block-end: var(--space-1); }
+.jrn-head-fields .field { margin-block-end: 0; }
+/* Keep the memo on the same row when a dock leaves room for a short visible input. */
+.jrn-head-fields .field[data-field-size="fluid"] { --fs-min: 9rem; --fs-pref: 9rem; }
 .jrn-metrics { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2) var(--space-5); margin-block: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--color-surface); border-radius: var(--radius-sm); font-variant-numeric: tabular-nums; }
 .jrn-metric { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* The sticky editor bar's measured height (set by the editor while it is open) joins the workspace footer in the document's scroll padding, so a focused line input is never left under the bar. */
@@ -828,6 +911,17 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 /* Phone widths: the header menu buttons (Favorites, the bar's menus, the user group) replace the inline caret glyph by a small caret drawn under the label (zero inline width, so no header row is added; decorative; the buttons keep aria-haspopup and aria-expanded; PR 469 F6 restored the cue that D-401 had dropped) so that the File menu (R5-B2) does not add a header row (D-401). */
 @media (max-width: 48rem) { .app-topbar .header-tools button[aria-haspopup='menu'] { position: relative; } .app-topbar .header-tools button[aria-haspopup='menu']::after { content: ""; position: absolute; inset-inline-start: calc(50% - 0.25rem); inset-block-end: 0.125rem; inline-size: 0.5rem; block-size: 0.3125rem; background: currentColor; opacity: 0.8; clip-path: polygon(0 0, 100% 0, 50% 100%); } .app-topbar .header-tools button[aria-haspopup='menu'] > [aria-hidden='true'] { display: none; } .app-topbar .header-tools button { padding-inline: var(--space-1); min-inline-size: 1.5rem; } }
 @media (max-width: 48rem) and (forced-colors: active) { .app-topbar .header-tools button[aria-haspopup='menu']::after { forced-color-adjust: none; background: ButtonText; opacity: 1; } }   /* the cue is a background: keep it visible in high-contrast mode */
+
+/* ---- RM-4 tool column (docs/QA/design-fidelity-audit/RM-4-EVIDENCE.md): the inline-end column stacks the Learning/Information tabs above a tool bay (R3 #rail). Logical properties only (AR mirrors), shared tokens only, no per-screen rule.
+   The tab sections above the bay are capped at 28vh and scroll inside (R3 `.toolsection:has(+ #calcBay)`, RG-4), so the tool in the bay keeps its room. A bottom region that does not fit the height shows its content in the bay instead. ---- */
+.workspace-secondary.has-bay { max-block-size: calc(100vh - var(--workspace-top, 0px) - var(--workspace-footer-height, 0px)); }
+.workspace-secondary.has-bay .workspace-region-body { display: flex; flex-direction: column; padding: 0; overflow: auto; }
+.workspace-tabsection { flex: 0 1 auto; min-block-size: min(7.5rem, 28vh); max-block-size: 28vh; overflow: auto; padding: var(--space-3); }
+.workspace-toolbay { flex: 1 0 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--color-border); }
+.workspace-secondary.has-bay .workspace-region-body > .workspace-toolbay:first-child { border-block-start: 0; }
+.workspace-toolbay-tool { min-inline-size: 0; }
+.workspace-toolbay-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-inline-size: 0; }
+.workspace-toolbay-title { font-size: var(--text-ui); font-weight: 600; min-inline-size: 0; overflow-wrap: anywhere; }
 
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */

@@ -1,0 +1,383 @@
+{
+  "note": "Open design-fidelity gaps pinned at their CURRENT MEASURED (bad) value, so a crash, a missing element or an unrelated regression turns the ui-geometry job red, and so does a fix: the slice that fixes a gap replaces its entry here and the matching assertion in geometry.spec.ts by the TARGET assertion of its acceptance table (RM-2 section and the acceptance tables of docs/QA/design-fidelity-audit/REMEDIATION-ROADMAP.md, which lands with PR 535 and is not on main when this file is first merged; the rules are restated here, in decision D-448 of docs/DECISIONS.md and in docs/DESIGN-FIDELITY-DOD.md G2..G7) in the same PR. A NEW entry is only legitimate when an owner-register row in docs/INTEGRATION-STATUS.md accepts the gap (field register); the label ci-change-approved is not relied on. Values are browser numbers (Chromium, Linux, mocked API), never native Windows/Tauri evidence.",
+  "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+  "gaps": [
+    {
+      "id": "DF-01-no-side-dock",
+      "df": "DF-01",
+      "title": "The calculator has no side dock: it always sits in a full-width bottom region (D-446 default is a compact side dock). FIXED at 960x600 by RM-4 (PR 546, D-458): no bottom region, the calculator is in the tool bay of the 320 px column at the inline end, editor 578 (target assertions kept as regression pins); the 1920 and 1366 pins stay open until RM-5.",
+      "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md section 2 fact 2 and table P2",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "1920x1080",
+          "state": "calc",
+          "metric": "bottom.w",
+          "expected": 1680,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "1366x768",
+          "state": "calc",
+          "metric": "bottom.w",
+          "expected": 1126,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "bottom",
+          "expected": null
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "calcInBay",
+          "expected": true
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "secondary.w",
+          "expected": 320,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "locale": "ar",
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "secondary.x",
+          "expected": 0,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "locale": "en",
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "secondary.x",
+          "expected": 640,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "wsMain.w",
+          "expected": 578,
+          "tolerance": 2
+        }
+      ]
+    },
+    {
+      "id": "DF-01-calculator-clipped",
+      "df": "DF-01",
+      "title": "The calculator box is taller than its 200 px region: its bottom edge lies below the viewport (1080, 768, 600) and the lowest keypad rows are cut. FIXED at 960x600 by RM-4 (PR 546, D-458): the calculator box lies inside the viewport in the calculator-only state (the combined state keeps its RM-5 gap: the box is not required to be fully visible without scrolling the column); 1920 and 1366 stay pinned until RM-5.",
+      "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md section 2 fact 3 and table P2",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "locale": "en",
+          "viewport": "1920x1080",
+          "state": "calc",
+          "metric": "calc.b",
+          "expected": 1155,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "locale": "ar",
+          "viewport": "1920x1080",
+          "state": "calc",
+          "metric": "calc.b",
+          "expected": 1171,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "locale": "en",
+          "viewport": "1366x768",
+          "state": "calc",
+          "metric": "calc.b",
+          "expected": 843,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "locale": "ar",
+          "viewport": "1366x768",
+          "state": "calc",
+          "metric": "calc.b",
+          "expected": 859,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "calcWithinViewport",
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "DF-02-float-unavailable",
+      "df": "DF-02",
+      "title": "Float is aria-disabled (no room) with the calculator open at 1366x768 and 960x600, so the user cannot choose the floating placement there.",
+      "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md table P2 and Calculator.tsx floatBlocked",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "1366x768",
+          "state": "calc",
+          "metric": "floatAriaDisabled",
+          "expected": true
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "floatAriaDisabled",
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "DF-03-content-cap",
+      "df": "DF-03",
+      "title": "FIXED by RM-3 (D-447, D-449): the 72rem cap no longer applies to operational screens; the content fills the 1680 px main column at 1920x1080 with no tools (target assertion: width 1680, ratio 100 percent; D-447 requires at least 0.95). Entry kept at the target value as a regression pin.",
+      "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md section 2 fact 1 and table P1",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial"
+          ],
+          "viewport": "1920x1080",
+          "state": "none",
+          "metric": "content.w",
+          "expected": 1680,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial"
+          ],
+          "viewport": "1920x1080",
+          "state": "none",
+          "metric": "contentPct",
+          "expected": 100,
+          "tolerance": 0.3
+        }
+      ]
+    },
+    {
+      "id": "DF-04-no-editable-row",
+      "df": "DF-04",
+      "title": "PARTLY FIXED by RM-4 (PR 546, D-458): at 960x600 with the calculator open (alone or combined) the Save bar is fully in the viewport and the bottom region no longer overlaps the Information Panel (the generic overlap assertion applies again). Complete journal lines above the LOWER of the footer and the sticky Save bar (1 px tolerance) are pinned at the measured AR 1 / EN 0 until RM-6a/RM-6b (journal header and line height at 578 px; target >= 1 in both locales). The protected jrnRowsAboveFooter metric ignored the Save bar and is no longer pinned.",
+      "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md section 2 fact 4, tables P1 and P3",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "journal"
+          ],
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "actionsInViewport",
+          "expected": true
+        },
+        {
+          "screens": [
+            "journal"
+          ],
+          "viewport": "960x600",
+          "state": "combined",
+          "metric": "actionsInViewport",
+          "expected": true
+        },
+        {
+          "screens": [
+            "journal"
+          ],
+          "locale": "ar",
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "jrnLinesAboveBar",
+          "expected": 1
+        },
+        {
+          "screens": [
+            "journal"
+          ],
+          "locale": "en",
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "jrnLinesAboveBar",
+          "expected": 1
+        },
+        {
+          "screens": [
+            "journal"
+          ],
+          "locale": "ar",
+          "viewport": "960x600",
+          "state": "combined",
+          "metric": "jrnLinesAboveBar",
+          "expected": 1
+        },
+        {
+          "screens": [
+            "journal"
+          ],
+          "locale": "en",
+          "viewport": "960x600",
+          "state": "combined",
+          "metric": "jrnLinesAboveBar",
+          "expected": 1
+        }
+      ]
+    },
+    {
+      "id": "DF-05-unroled-fields",
+      "df": "DF-05",
+      "title": "Fields on eligible list screens carry no semantic size role (no data-field-size): count pinned at the current value.",
+      "source": "docs/DESIGN-FIDELITY-DOD.md G6; field roles in app.css .field[data-field-size]",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "accounts"
+          ],
+          "viewport": "1920x1080",
+          "state": "none",
+          "metric": "unroledFields",
+          "expected": 4
+        },
+        {
+          "screens": [
+            "commercial"
+          ],
+          "viewport": "1920x1080",
+          "state": "none",
+          "metric": "unroledFields",
+          "expected": 3
+        }
+      ]
+    },
+    {
+      "id": "DF-06-journal-grid-minimum",
+      "df": "DF-06",
+      "title": "The journal lines grid keeps a 52rem (832 px) minimum width, so at 960x600 the lines wrapper scrolls horizontally instead of reflowing.",
+      "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md table P3 and app.css .jrn-grid",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "journal"
+          ],
+          "viewport": "960x600",
+          "state": "none",
+          "metric": "jrnGridMinWidth",
+          "expected": "0px"
+        },
+        {
+          "screens": [
+            "journal"
+          ],
+          "viewport": "960x600",
+          "state": "none",
+          "metric": "jrnWrapScrolls",
+          "expected": false
+        }
+      ]
+    }
+  ]
+}

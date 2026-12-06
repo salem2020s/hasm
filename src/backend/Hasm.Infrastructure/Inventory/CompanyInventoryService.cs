@@ -38,6 +38,12 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
         public ConfigResult<T> To<T>() => status == ConfigStatus.Invalid && fields is not null ? ConfigResult<T>.Invalid(fields) : ConfigResult<T>.Fail(status, code, currentRevision);
     }
 
+    /// <summary>PKG-FIN-04 (D-464): throws the stable Conflict code of the first valuation or inventory-account dependency the change would break; the enclosing transaction then rolls the write back.</summary>
+    private static void RequireNoPolicyImpact(PolicySnapshot before, PolicySnapshot after)
+    {
+        if (InventoryPolicyImpact.Evaluate(before, after) is { } code) throw new Abort(ConfigStatus.Conflict, code);
+    }
+
     private sealed class Unchanged(object value) : Exception("unchanged") { public object Value { get; } = value; }
 
     /// <summary>Takes the inventory structure lock inside an application transaction owned by someone else (the import framework), exactly like every mutation here does first.</summary>
@@ -107,6 +113,9 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
         catch (Unchanged u) { return ConfigResult<T>.Ok((T)u.Value); }
         // Phase 3.8B-3 (R12): PostgreSQL refuses a guarded change (group, tracking, deactivation, valuation policy) while a negative-stock obligation is open
         catch (PostgresException ex) when (ex.MessageText == "negative_obligation_open") { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "negative_obligation_open"); }
+        // Phase 3.8C S1b: the item tracking trigger (migration 0054) refused a write the service pre-check did not see (a concurrent document); the stable code is relayed, never an unmapped exception
+        catch (PostgresException ex) when (ex.MessageText is TrackingFlagCodes.ChangeItemInUse or TrackingFlagCodes.ChangeItemHasStock or TrackingFlagCodes.ChangeNegativeEligible) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, ex.MessageText); }
+        catch (PostgresException ex) when (ex.MessageText == TrackingFlagCodes.SerialNeedsWholeUnit) { return ConfigResult<T>.Fail(ConfigStatus.Invalid, TrackingFlagCodes.SerialNeedsWholeUnit); }
     }
 
     private static object Db<T>(T? value) where T : class => (object?)value ?? DBNull.Value;
@@ -152,10 +161,16 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
             else
             {
                 if (current.DefaultValuation == input.DefaultValuation) throw new Unchanged(current);   // nothing to change, nothing audited
-                await using var upd = new NpgsqlCommand($"UPDATE {S.Table} SET {S.DefaultValuation} = @v, {S.Revision} = {S.Revision} + 1, {S.UpdatedAtUtc} = @now WHERE {S.Id} = 1", work.Connection, work.Transaction);
-                upd.Parameters.AddWithValue("v", DbN((short?)input.DefaultValuation));
-                upd.Parameters.AddWithValue("now", Now);
-                await upd.ExecuteNonQueryAsync(ct);
+                // PKG-FIN-04 (F-350, D-464): refused while a cost position or a goods item depends on the old resolution; judged AFTER the write (same transaction, rolled back by the refusal) so the R12 trigger answers first
+                await InventoryPolicyImpact.LockAsync(work.Connection, work.Transaction, ct);
+                var policyBefore = await InventoryPolicyImpact.LoadAsync(work.Connection, work.Transaction, ct);
+                await using (var upd = new NpgsqlCommand($"UPDATE {S.Table} SET {S.DefaultValuation} = @v, {S.Revision} = {S.Revision} + 1, {S.UpdatedAtUtc} = @now WHERE {S.Id} = 1", work.Connection, work.Transaction))
+                {
+                    upd.Parameters.AddWithValue("v", DbN((short?)input.DefaultValuation));
+                    upd.Parameters.AddWithValue("now", Now);
+                    await upd.ExecuteNonQueryAsync(ct);
+                }
+                RequireNoPolicyImpact(policyBefore, await InventoryPolicyImpact.LoadAsync(work.Connection, work.Transaction, ct));
             }
             await Audit(work, InventoryAuditEvents.SettingsChanged, actor, companyId, $"inventory settings default valuation {current.DefaultValuation?.ToString() ?? "none"} -> {input.DefaultValuation?.ToString() ?? "none"}", ct);
             return await ReadSettings(work.Connection, work.Transaction, ct);
@@ -422,6 +437,14 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
             if (d.ParentId != cur.ParentId) RequireActiveParent(byId, d.ParentId);
             var newValuation = d.Valuation is { } v ? (int)v : (int?)null;
             if (d.NameAr == cur.NameAr && d.NameEn == cur.NameEn && d.ParentId == cur.ParentId && newValuation == cur.Valuation) throw new Unchanged(ToView(cur, byId, (await ReadSettings(work.Connection, work.Transaction, ct)).DefaultValuation));
+            // PKG-FIN-04 (F-350, F-121, D-464): a changed valuation or parent is judged against the cost positions and stock of every item below the group (after the write, same transaction)
+            var policyChange = d.ParentId != cur.ParentId || newValuation != cur.Valuation;
+            PolicySnapshot? policyBefore = null;
+            if (policyChange)
+            {
+                await InventoryPolicyImpact.LockAsync(work.Connection, work.Transaction, ct);
+                policyBefore = await InventoryPolicyImpact.LoadAsync(work.Connection, work.Transaction, ct);
+            }
             try
             {
                 await using var upd = new NpgsqlCommand($"UPDATE {G.Table} SET {G.NameAr} = @ar, {G.NameEn} = @en, {G.ParentId} = @p, {G.Valuation} = @v, {G.Revision} = {G.Revision} + 1, {G.UpdatedAtUtc} = @now WHERE {G.Id} = @id", work.Connection, work.Transaction);
@@ -435,6 +458,7 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
             }
             catch (PostgresException ex) when (ex.MessageText.Contains("ancestor", StringComparison.Ordinal) || ex.MessageText.Contains("8 levels", StringComparison.Ordinal))
             { throw Invalid("parentId", ex.MessageText.Contains("8 levels", StringComparison.Ordinal) ? "tree_too_deep" : "cycle"); }
+            if (policyBefore is not null) RequireNoPolicyImpact(policyBefore, await InventoryPolicyImpact.LoadAsync(work.Connection, work.Transaction, ct));
             await Audit(work, InventoryAuditEvents.ItemGroupUpdated, actor, id, $"item group {cur.Code} updated r{cur.Revision + 1} valuation {cur.Valuation?.ToString() ?? "inherit"} -> {newValuation?.ToString() ?? "inherit"}", ct);
             return await ViewGroup(work, id, ct);
         }, ct);
@@ -698,6 +722,9 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
         if (expectedRevision is null) return Task.FromResult(ConfigResult<ItemView>.Fail(ConfigStatus.PreconditionRequired, "precondition_required"));
         return Mutate(companyId, async work =>
         {
+            // PKG-FIN-04 (D-464): a group change takes the posting lock BEFORE the item row is locked, the order every posting uses (it holds the lock and then needs the item row for its foreign keys); otherwise the two deadlock
+            if (input?.GroupId is { } wantedGroup && await LoadItem(work.Connection, work.Transaction, id, false, ct) is { } peek && peek.GroupId != wantedGroup)
+                await InventoryPolicyImpact.LockAsync(work.Connection, work.Transaction, ct);
             var cur = await LoadItem(work.Connection, work.Transaction, id, true, ct) ?? throw new Abort(ConfigStatus.NotFound, "item_not_found");
             if (cur.Revision != expectedRevision) throw new Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, cur.Revision);
             if (!InventoryValidation.TryNormalizeItem(input, cur, out var d, out var errors)) throw new Abort(ConfigStatus.Invalid, "validation_failed", errors);
@@ -707,9 +734,18 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
             if (TrackingFlagRules.CheckSerialUnit(d.IsSerial, units[d.BaseUnitId].Decimals) is { } serialRefusal) throw Invalid(serialRefusal.Field!, serialRefusal.Code);
             if (TrackingFlagRules.SwitchesAnyFlagOn(d.IsLot, d.IsSerial, d.HasExpiry, cur.IsLot, cur.IsSerial, cur.HasExpiry)
                 && await TrackingFlagRules.CheckSwitchOnAsync(work.Connection, work.Transaction, id, ct) is { } switchRefusal) throw new Abort(switchRefusal.Status, switchRefusal.Code);
+            if (TrackingFlagRules.SwitchesAnyFlagOff(d.IsLot, d.IsSerial, d.HasExpiry, cur.IsLot, cur.IsSerial, cur.HasExpiry)
+                && await TrackingFlagRules.CheckSwitchOffAsync(work.Connection, work.Transaction, id, ct) is { } offRefusal) throw new Abort(offRefusal.Status, offRefusal.Code);   // S1b (design T10): OFF is refused while an open document names the item
             var sameAlt = cur.AlternateUnits.Count == d.Alternates.Count && cur.AlternateUnits.All(a => d.Alternates.Any(b => b.UnitId == a.UnitId && b.Factor == a.Factor));
             if (d.NameAr == cur.NameAr && d.NameEn == cur.NameEn && d.GroupId == cur.GroupId && d.PurchaseUnitId == cur.PurchaseUnitId && d.SalesUnitId == cur.SalesUnitId && d.IsLot == cur.IsLot
                 && d.IsSerial == cur.IsSerial && d.HasExpiry == cur.HasExpiry && d.Notes == cur.Notes && sameAlt) throw new Unchanged(cur);   // nothing to change, nothing audited
+            // PKG-FIN-04 (F-350, F-121, D-464): a group change is judged against the item's cost positions and stock (after the write, same transaction)
+            PolicySnapshot? policyBefore = null;
+            if (d.GroupId != cur.GroupId)
+            {
+                await InventoryPolicyImpact.LockAsync(work.Connection, work.Transaction, ct);
+                policyBefore = await InventoryPolicyImpact.LoadAsync(work.Connection, work.Transaction, ct);
+            }
             await using (var upd = new NpgsqlCommand($"UPDATE {I.Table} SET {I.NameAr} = @ar, {I.NameEn} = @en, {I.GroupId} = @g, {I.PurchaseUnitId} = @pu, {I.SalesUnitId} = @su, {I.IsLot} = @lot, {I.IsSerial} = @ser, {I.HasExpiry} = @exp, {I.Notes} = @notes, {I.Revision} = {I.Revision} + 1, {I.UpdatedAtUtc} = @now WHERE {I.Id} = @id", work.Connection, work.Transaction))
             {
                 upd.Parameters.AddWithValue("id", id);
@@ -725,6 +761,7 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
                 upd.Parameters.AddWithValue("now", Now);
                 await upd.ExecuteNonQueryAsync(ct);
             }
+            if (policyBefore is not null) RequireNoPolicyImpact(policyBefore, await InventoryPolicyImpact.LoadAsync(work.Connection, work.Transaction, ct));
             if (!sameAlt) await WriteAlternates(work, id, d.Alternates, ct);
             await Audit(work, InventoryAuditEvents.ItemUpdated, actor, id, $"item {cur.Code} updated r{cur.Revision + 1} group {(cur.GroupId == d.GroupId ? "same" : "changed")} units {(sameAlt ? "same" : "changed")}", ct);
             return (await LoadItem(work.Connection, work.Transaction, id, false, ct))!;
