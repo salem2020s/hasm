@@ -1,0 +1,24 @@
+Running 610 tests using 2 workers
+qa:screens: 764 screenshots, manifest at /workspace/work/fidelity/repo/src/frontend/qa-artifacts/manifest.json (commit 0d6c20f3bfb8b934bab7f571b87f8fe503a16417)
+    Error: expect(locator).toBeVisible() failed
+    Locator: getByTestId('workspace-bottom')
+    Expected: visible
+    Error: element(s) not found
+    Error: expect(locator).toBeVisible() failed
+    Locator: getByTestId('workspace-bottom')
+    Expected: visible
+    Error: element(s) not found
+    Error: dialog inside the window
+    Expected: <= 768.5
+    Received:    859.703125
+    Error: dialog inside the window
+    Expected: <= 600.5
+    Received:    859.703125
+    Error: dialog inside the window
+    Expected: <= 768.5
+    Received:    833
+    Error: dialog inside the window
+    Expected: <= 600.5
+    Received:    833
+  6 failed
+  604 passed (12.9m)
