@@ -321,3 +321,21 @@ test("real docs: register is well-formed, tiers add up, no row with a current OP
   });
   assert.equal(run(["owner", "3.13-Q3"]).code, 0); // range members resolve
 });
+
+test("ready/blocked on the real roadmap data: started classification derived from state text", () => {
+  const P = require(path.join(REPO, "tools", "roadmap", "phases.js"));
+  const r = run(["ready"]);
+  assert.equal(r.code, 0);
+  const byId = new Map(P.map((p) => [p.id, p]));
+  assert.ok(r.json.items.length > 0);
+  for (const it of r.json.items) assert.equal(it.started, !/^(Not started|Blocked)\b/i.test(byId.get(it.id).state), it.id);
+  assert.equal(r.json.items.find((x) => x.id === "3.8C").started, false);
+  assert.equal(r.json.items.find((x) => x.id === "3.13").started, true);
+  const txt = run(["ready", "--text"]).out;
+  assert.ok(txt.indexOf("ready, not started:") < txt.indexOf("ready, in progress (open remainder):"));
+  const sec = (a, b) => txt.slice(txt.indexOf(a), txt.indexOf(b));
+  assert.match(sec("ready, not started:", "ready, in progress"), /3\.8C /);
+  assert.doesNotMatch(sec("ready, not started:", "ready, in progress"), /3\.13 /);
+  assert.match(txt.slice(txt.indexOf("ready, in progress")), /3\.13 /);
+  assert.doesNotMatch(r.json.warning, /refused until every phase has a state/);
+});
