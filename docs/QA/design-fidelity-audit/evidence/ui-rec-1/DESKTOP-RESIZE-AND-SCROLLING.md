@@ -4,11 +4,11 @@ Owner directive 2026-12-06. Coordination issue #551. Proposed canonical insertio
 
 ## UI/UX specification and shared UI standard
 
-Use available space for operational content at large widths. Maintain semantic field sizes, readable text and bounded simple settings, dialogs and reading content. Adapt navigation, optional tools and layout to available workspace. Reflow where it maintains workflow and readability. When necessary, let a wide form scroll within its workspace or a wide table scroll within its own viewport. Preserve all business information, values and actions.
+Use available space for operational content at large widths. Maintain semantic field sizes, readable text and bounded simple settings, dialogs and reading content. Adapt navigation, optional tools and layout to available workspace. Reflow first, preserving workflow and readability. The narrow journal editor must reflow its lines as specified by REQ-JRN-3 and RM-6a. When necessary, let a wide form scroll within its workspace or a wide table scroll within its own viewport. Preserve all business information, values and actions.
 
 One logical owner controls horizontal scroll per overflow scope. Keep its accessible horizontal control reachable at the block end of the visible content area whenever the active scope overflows, including with a long document or table. Use normal platform scrolling and reveal the full range in LTR and RTL. Avoid duplicate controls, including competitors between a wide table and a workspace bar. Show vertical scrolling when needed and allow keyboard access to content beyond the visible area. Navigation, menus, workflow actions, totals and window controls remain reachable. Hide unnecessary scroll controls when content fits. Use the same architecture for Web and Tauri.
 
-Resize and scroll preserve unsaved drafts, selected accounts and items, active tabs, filters and calculator state. Keep the same mounted document and focused control where possible. If an appropriate modal must take focus, restore the original logical focus and selection when the user closes it. Resizing is presentational and never creates business writes.
+Resize and scroll preserve unsaved drafts, selected accounts and items, active tabs, filters and calculator state. Keep the same mounted document, focused control and selection through resizing and scrolling. A user-opened modal that takes focus must restore the original logical focus and selection on dismissal. A resize-driven modal must also restore focus when dismissed or when the layout returns to its prior mode. Resizing is presentational and never creates business writes.
 
 ## Implementation checklist
 
@@ -18,7 +18,9 @@ Resize and scroll preserve unsaved drafts, selected accounts and items, active t
 - Exercise all supported calculator placements, Learning Mode, Information Panel, collapsed navigation, workspace tabs where available, and Focus Mode. UI remounts, lost focus, value loss and unexpected business requests are regressions.
 - Integrate with RM-6a, RM-5 and RM-6b constraints, existing geometry infrastructure, and a dedicated shared scroll slice. Preserve existing baseline pins until coordinated with Claude.
 
-## Definition of Done
+## Additions to the Definition of Done
+
+These checks supplement the existing G1–G8 gates. All eight continue to apply, including G4 business-row and action visibility and G5 reflow and overflow. No additive check relaxes a current gate.
 
 | Gate | Required evidence |
 |---|---|
