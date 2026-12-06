@@ -177,7 +177,10 @@ const REQ_STATUS = { M: "MERGED", P: "PARTIAL", N: "NOT STARTED", R: "IN REVIEW"
 const REQ_WARNING = "requirements.js statuses are hand-maintained and lag merged work (for example the tax engine, merged, can still read NOT STARTED); treat status as UNVERIFIED and confirm in docs/ROADMAP.md, docs/INTEGRATION-STATUS.md and GitHub.";
 const isMerged = (p) => typeof p.state === "string" && /^MERGED\b/.test(p.state);
 const stateCoverage = (P) => `${P.filter((p) => p.state).length} of ${P.length}`;
-const STATE_WARNING = (P) => `phases.js carries a machine-readable state for ${stateCoverage(P)} phases only (free text starting 'MERGED', set by S(...) lines), so completion of the others is UNKNOWN, not 'not done'. ready/blocked are refused until every phase has a state and every prerequisite is in the data (the reconciled phases.js of PR 478, branch docs/roadmap-reconciliation-2026-12-04, is the intended source once it is on main).`;
+const isStarted = (state) => typeof state === "string" && !/^(Not started|Blocked)\b/i.test(state);
+const STATE_WARNING = (P) => P.every((p) => p.state)
+  ? `phases.js carries a state for ${stateCoverage(P)} phases (free text, set by S(...) lines); only states starting 'MERGED' count as complete (any other phase is never reported as done: completion UNKNOWN until merged). A ready phase may be 'not started' or 'in progress (open remainder)'; check the state text before starting work.`
+  : `phases.js carries a machine-readable state for ${stateCoverage(P)} phases only (free text starting 'MERGED', set by S(...) lines), so completion of the others is UNKNOWN, not 'not done'. ready/blocked are refused until every phase has a state and every prerequisite is in the data.`;
 function phaseFacts(P, p, full, ownerRows) {
   const byId = new Map(P.map((x) => [x.id, x]));
   // complete: true only for a MERGED state; null (unknown) otherwise. Never false, never inferred.
@@ -264,9 +267,10 @@ const commands = {
     need(sel, "--status must be one of: all, merged, unstated, ready, blocked");
     const ownerRows = parseOwner(ctx);
     const all = P.map((p) => phaseFacts(P, p, false, ownerRows)).filter(sel);
-    const items = all.slice(0, n).map((f) => ({ id: f.id, title: clip(f.title, 70), risk: f.risk, state: f.state ? clip(f.state, 60) : null, prereqs: f.prereqs, prereqs_not_known_complete: f.prereqs_not_known_complete, owner_open_mentions: f.owner_open_mentions }));
+    const items = all.slice(0, n).map((f) => ({ id: f.id, title: clip(f.title, 70), risk: f.risk, state: f.state ? clip(f.state, 60) : null, started: isStarted(f.state), prereqs: f.prereqs, prereqs_not_known_complete: f.prereqs_not_known_complete, owner_open_mentions: f.owner_open_mentions }));
+    const fmt = (xs) => xs.map((x) => `${x.id} ${x.title} | pre ${x.prereqs.join(",") || "-"} | ${x.started ? "started" : "not started"}`);
     const warning = STATE_WARNING(P);
-    return { found: all.length > 0, data: { found: all.length > 0, status: st, total: all.length, shown: items.length, items, warning }, lines: [`status ${st}: total ${all.length}`, ...items.map((x) => `${x.id} ${x.title} | pre ${x.prereqs.join(",") || "-"}`), "WARNING " + warning] };
+    return { found: all.length > 0, data: { found: all.length > 0, status: st, total: all.length, shown: items.length, items, warning }, lines: [`status ${st}: total ${all.length}`, ...(st === "ready" ? ["ready, not started:", ...fmt(items.filter((x) => !x.started)), "ready, in progress (open remainder):", ...fmt(items.filter((x) => x.started))] : fmt(items)), "WARNING " + warning] };
   },
   status(ctx, { pos, opt }) {
     need(pos.length >= 1, "usage: status <pr-number|keyword> [--limit n]");

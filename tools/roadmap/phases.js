@@ -178,20 +178,20 @@ for (const x of PH) if (x.id === "5.1" || x.id === "5.2") x.pre = [...new Set([.
 for (const x of PH) if (x.id === "5.3") x.pre = ["5.1", "5.2", ...allBefore];
 const S = (id, s) => { PH.find(x => x.id === id).state = s; };
 // Reconciled status of 2026-12-04 (one of: Not started, In progress, Implemented but not independently verified, Verified but not activated, Activated, Accepted, Blocked); evidence in docs/ROADMAP-RECONCILIATION-2026-12-04.md
-S("3.7A", "Activated (PR #31, merge commit 1b27ad2; company 0015, system 0017)");
-S("3.7B", "Activated (PR #33, merge commit 5e4d627)");
-S("3.7C", "Activated (PR #35, merge commit 484b4be)");
-S("3.7D", "Activated (PR #37, merge commit ab60b55)");
-S("3.8A", "Activated (PR #40, merge commit 9c43fc9)");
-S("3.8B", "Activated: 3.8B-1 stocktaking (PR #42, 84dbb4e), 3.8B-2 adjustments (PR #43, 981e991), 3.8B-3 negative-stock exception (PR #45, 4b79030)");
+S("3.7A", "MERGED; Activated (PR #31, merge commit 1b27ad2; company 0015, system 0017)");
+S("3.7B", "MERGED; Activated (PR #33, merge commit 5e4d627)");
+S("3.7C", "MERGED; Activated (PR #35, merge commit 484b4be)");
+S("3.7D", "MERGED; Activated (PR #37, merge commit ab60b55)");
+S("3.8A", "MERGED; Activated (PR #40, merge commit 9c43fc9)");
+S("3.8B", "MERGED; Activated: 3.8B-1 stocktaking (PR #42, 84dbb4e), 3.8B-2 adjustments (PR #43, 981e991), 3.8B-3 negative-stock exception (PR #45, 4b79030)");
 S("3.8C", "Not started (design proposal PR #197 only; CQ-1..17 decided D-256; reservations in scope, D-257)");
 S("3.8D", "In progress (PR #48 company 0036, executor E1/E1b PRs #219/#221, T2 A1-A3 PRs #233/#236/#238; replay, revaluation and conversion closed by code gates; E2a-E5 open)");
 S("3.8E", "In progress (PRs #356, #368, #384: movement report RR-1; valuation and cost-of-sales statement open)");
-S("3.9A", "Activated (PR #46, merge commit bd56a25; exact head 6f57651, all ten required checks green, independent review recorded; follow-ups PR #53)");
-S("3.9B", "Activated (PR #56; company 0023, system 0025)");
-S("3.9C", "Activated (PRs #63, #64; company 0025)");
-S("3.10", "Activated (PR #54; company 0022, system 0024; document tax wiring is 3.13 S4d-7)");
-S("3.11", "Activated (PRs #58, #65, #68, #69, #75 and follow-ups; company 0026, 0027; margin control moved to 3.13 S5b, D-207)");
+S("3.9A", "MERGED; Activated (PR #46, merge commit bd56a25; exact head 6f57651, all ten required checks green, independent review recorded; follow-ups PR #53)");
+S("3.9B", "MERGED; Activated (PR #56; company 0023, system 0025)");
+S("3.9C", "MERGED; Activated (PRs #63, #64; company 0025)");
+S("3.10", "MERGED; Activated (PR #54; company 0022, system 0024; document tax wiring is 3.13 S4d-7)");
+S("3.11", "MERGED; Activated (PRs #58, #65, #68, #69, #75 and follow-ups; company 0026, 0027; margin control moved to 3.13 S5b, D-207)");
 S("3.12", "In progress (PRs #57, #66 and Phase R #131, #139; purge disabled; quota and malware slice D-223 open)");
 S("3.13", "In progress (55 code PRs; 40 sub-slices merged but not activated, 1 activated (PR #200 duplicate-policy rule, also for journal policies), S4d-6d open as PR #471, 11 not started, S4d3-5k blocked on OQ-A; production registers only purchase_order with no effect)");
 S("3.14", "In progress (accounts PR #206 and presets PR #229 activated; draft vouchers PR #247, transfers PR #250 and screens PR #252 verified but not activated, codes in no preset; posting closed by D-214)");
@@ -223,4 +223,11 @@ S("5.3", "Not started");
 // Preserve old implementation notes as history without presenting them as the current phase status.
 for (const phase of PH) if (phase.state && phase.notes.startsWith("BUILT;"))
     phase.notes = "Historical checkpoint, superseded by the merged status above: " + phase.notes;
+// Delivered phases that remaining phases name as prerequisites (docs/ROADMAP.md "Delivered"; PRs verified merged via the GitHub REST API).
+// They carry delivered:true so tools/roadmap/generate.js keeps them out of the "remaining phases" outputs; scripts/ops/hasm-query.js reads them as MERGED prerequisites.
+const D = (id, title, state) => PH.push({ id, title, srs: "", pre: [], deliver: "", accept: "", tests: "", mig: "none", risk: "L", notes: "", state, delivered: true });
+D("3.2A", "Chart of accounts foundation", "MERGED (PR #16, merge commit f145f00)");
+D("3.2B", "General ledger and journal posting", "MERGED (PR #17, merge commit d2d2a11)");
+D("3.4", "Inventory master data and tabs standard; inventory master-data import (3.4B)", "MERGED (PR #24, merge commit d4038ed; 3.4B PR #25, merge commit 5f194d6)");
+D("3.6", "Inventory costing engine foundation", "MERGED (PR #27, merge commit 2d2f187)");
 module.exports = PH;
