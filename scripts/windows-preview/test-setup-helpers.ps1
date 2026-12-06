@@ -140,5 +140,170 @@ Expect 'pgbin non-numeric tolerated' (@(Get-HasmPostgresBinDirs 'C:\Program File
 Expect 'single acct createdb only fails createrole' (Test-PgRolePrivilegeOutput 'one' 't|f|f' 'createrole').Ok $false
 Expect 'single acct both attributes' (((Test-PgRolePrivilegeOutput 'one' 't|t|f' 'createdb').Ok) -and ((Test-PgRolePrivilegeOutput 'one' 't|t|f' 'createrole').Ok)) $true
 
+
+# ---- PKG-WIN-03 (F-413, F-414): stamps, hasm-env.json, merge, runtime record, process identity, expiry, start decision, health hints.
+function New-Utc([int]$y, [int]$mo, [int]$d, [int]$h = 0, [int]$mi = 0, [int]$sec = 0) { return (New-Object DateTime $y, $mo, $d, $h, $mi, $sec, ([DateTimeKind]::Utc)) }
+$t0 = New-Utc 2026 12 6 10 15 0
+Expect 'stamp format' (ConvertTo-HasmStamp $t0) '20261206T101500Z'
+Expect 'stamp round trip' ((ConvertFrom-HasmStamp '20261206T101500Z').ToString('o')) $t0.ToString('o')
+Expect 'stamp round trip kind' ((ConvertFrom-HasmStamp '20261206T101500Z').Kind -eq [DateTimeKind]::Utc) $true
+foreach ($v in @('', $null, '2026-12-06T10:15:00Z', '20261306T101500Z', '20261206T251500Z', '20261206T101500', '20261206 101500Z', "20261206T101500Z`n")) { Expect "stamp bad [$v]" ($null -eq (ConvertFrom-HasmStamp $v)) $true }
+
+$goodRec = @{
+  schemaVersion = 1; createdUtc = '20261206T101500Z'; updatedUtc = '20261206T111500Z'; packageRoot = 'C:\HasmTest\package'; workDir = 'C:\Users\u\AppData\Local\HasmTest'
+  apiUrl = 'https://localhost:7241'; pgHost = 'localhost'; pgPort = 5433; pgLoopbackNoTls = $true; pgAdminUser = 'hasm_createdb'; pgRoleAdminUser = 'hasm_createrole'
+  systemDatabaseName = 'hasm_test_system'; runtimeRole = 'hasm_test_runtime'; adminLogin = 'testadmin'; keyId = 'test-1'
+  companyIds = @('0f8fad5b-d9cb-469f-a165-70867728950e'); trustCa = $true; caSubject = 'CN=HASM test CA'; caThumbprint = ('AB' * 20); previousCaThumbprints = @(('CD' * 20)); certNotAfterUtc = '20261213T101500Z'; setupComplete = $true
+}
+$json = ConvertTo-HasmEnvJson $goodRec
+Expect 'env json no password word' ([regex]::IsMatch($json, 'password|secret|token', 'IgnoreCase')) $false
+$rd = Read-HasmEnvJson $json
+Expect 'env round trip ok' $rd.Ok $true
+Expect 'env round trip port' $rd.Values['pgPort'] 5433
+Expect 'env round trip bool' $rd.Values['pgLoopbackNoTls'] $true
+Expect 'env round trip company count' (@($rd.Values['companyIds']).Count) 1
+Expect 'env round trip company value' (@($rd.Values['companyIds'])[0]) '0f8fad5b-d9cb-469f-a165-70867728950e'
+Expect 'env round trip path' $rd.Values['workDir'] 'C:\Users\u\AppData\Local\HasmTest'
+Expect 'env round trip thumb list' (@($rd.Values['previousCaThumbprints']).Count) 1
+$minimal = @{ schemaVersion = 1; packageRoot = 'C:\p'; workDir = 'C:\w'; apiUrl = 'https://localhost:7241'; pgHost = 'localhost'; pgPort = 5433; systemDatabaseName = 'hasm_test_system'; runtimeRole = 'hasm_test_runtime'; keyId = 'test-1'; companyIds = @() }
+$rdMin = Read-HasmEnvJson (ConvertTo-HasmEnvJson $minimal)
+Expect 'env minimal with empty company list ok' $rdMin.Ok $true
+Expect 'env empty list stays empty' (@($rdMin.Values['companyIds']).Count) 0
+
+# the write guard refuses secrets in BOTH directions (writing and reading)
+foreach ($bk in @('password', 'adminPassword', 'runtimePasswordHash', 'secret', 'apiToken', 'privateKey', 'credFile', 'connectionString', 'totpSeed', 'Credential')) {
+  Expect "forbidden key name $bk" (Test-HasmEnvKeyForbidden $bk) $true
+  $threw = $false; try { $r2 = @{} + $minimal; $r2[$bk] = 'x'; [void](ConvertTo-HasmEnvJson $r2) } catch { $threw = $true }
+  Expect "write refuses $bk" $threw $true
+  $rj = Read-HasmEnvJson ('{"schemaVersion":1,"packageRoot":"C:\\p","workDir":"C:\\w","apiUrl":"https://localhost:7241","pgHost":"localhost","pgPort":5433,"systemDatabaseName":"hasm_test_system","runtimeRole":"hasm_test_runtime","keyId":"test-1","' + $bk + '":"x"}')
+  Expect "read refuses $bk" $rj.Ok $false
+}
+Expect 'runtimeRole is an allowed name' (Test-HasmEnvKeyForbidden 'runtimeRole') $false
+foreach ($ok in $script:HasmEnvKeys) { Expect "schema key not forbidden: $ok" (Test-HasmEnvKeyForbidden $ok) $false }
+Expect 'value with embedded secret assignment 1' (Test-HasmEnvValueForbidden 'Host=x;Password=abc') $true
+Expect 'value with embedded secret assignment 2' (Test-HasmEnvValueForbidden 'user pwd = abc') $true
+Expect 'plain value allowed' (Test-HasmEnvValueForbidden 'C:\Users\secretary\HasmTest') $false
+$threw = $false; try { $r3 = @{} + $minimal; $r3['packageRoot'] = 'C:\x;Password=abc'; [void](ConvertTo-HasmEnvJson $r3) } catch { $threw = $true }
+Expect 'write refuses secret-looking value' $threw $true
+$threw = $false; try { $r4 = @{} + $minimal; $r4['unknownKey'] = 'x'; [void](ConvertTo-HasmEnvJson $r4) } catch { $threw = $true }
+Expect 'write refuses unknown key' $threw $true
+
+# reading is fail-closed
+$base = '"schemaVersion":1,"packageRoot":"C:\\p","workDir":"C:\\w","apiUrl":"https://localhost:7241","pgHost":"localhost","pgPort":5433,"systemDatabaseName":"hasm_test_system","runtimeRole":"hasm_test_runtime","keyId":"test-1"'
+Expect 'base json ok' (Read-HasmEnvJson ('{' + $base + '}')).Ok $true
+Expect 'unknown key refused' (Read-HasmEnvJson ('{' + $base + ',"extra":"x"}')).Ok $false
+Expect 'wrong case key refused' (Read-HasmEnvJson ('{' + $base + ',"WorkDir":"C:\\w"}')).Ok $false
+foreach ($bad2 in @('', '   ', 'not json', '[]', '"x"', '1', 'null', '{', '{"schemaVersion":1}', '{"schemaVersion":2,"packageRoot":"C:\\p","workDir":"C:\\w","apiUrl":"https://localhost:7241","pgHost":"localhost","pgPort":5433,"systemDatabaseName":"hasm_test_system","runtimeRole":"hasm_test_runtime","keyId":"test-1"}')) {
+  Expect "env bad json [$bad2]" (Read-HasmEnvJson $bad2).Ok $false
+}
+$variants = @(
+  @('port 0', '"pgPort":0'), @('port 70000', '"pgPort":70000'), @('port string', '"pgPort":"5433"'), @('apiUrl http', '"apiUrl":"http://localhost:7241"'), @('apiUrl path', '"apiUrl":"https://localhost:7241/x"'),
+  @('keyId space', '"keyId":"a b"'), @('role upper', '"runtimeRole":"Hasm_Rt"'), @('db quote', '"systemDatabaseName":"a\"b"'), @('workDir percent', '"workDir":"C:\\%TEMP%"'), @('workDir wildcard', '"workDir":"C:\\w*"'),
+  @('null value', '"keyId":null'), @('pgHost space', '"pgHost":"a b"'), @('stamp iso', '"createdUtc":"2026-12-06T10:15:00Z"'), @('company bad', '"companyIds":["nope"]'), @('company not list', '"companyIds":"0f8fad5b-d9cb-469f-a165-70867728950e"'),
+  @('company too many', '"companyIds":["0f8fad5b-d9cb-469f-a165-70867728950e","0f8fad5b-d9cb-469f-a165-70867728950f","0f8fad5b-d9cb-469f-a165-70867728950a","0f8fad5b-d9cb-469f-a165-70867728950b"]'),
+  @('thumb short', '"caThumbprint":"ABCD"'), @('subject other', '"caSubject":"CN=Other"'), @('bool string', '"trustCa":"true"'), @('adminLogin upper', '"adminLogin":"Admin"')
+)
+foreach ($v in $variants) {
+  # replace an existing key of the base or append a new one (the duplicate key case would make the parse order-dependent, so remove the base key first)
+  $k = [regex]::Match($v[1], '\A"([A-Za-z]+)"').Groups[1].Value
+  $b2 = [regex]::Replace($base, ',?"' + $k + '":("[^"]*"|[0-9]+)', '')
+  $b2 = $b2.TrimStart(',')
+  Expect "env invalid value: $($v[0])" (Read-HasmEnvJson ('{' + $b2 + ',' + $v[1] + '}')).Ok $false
+}
+Expect 'loopback-no-tls with remote host refused' (Read-HasmEnvJson ('{' + ($base -replace '"pgHost":"localhost"', '"pgHost":"db.example"') + ',"pgLoopbackNoTls":true}')).Ok $false
+Expect 'loopback-no-tls with loopback ok' (Read-HasmEnvJson ('{' + $base + ',"pgLoopbackNoTls":true}')).Ok $true
+Expect 'file over 64 KB refused' (Read-HasmEnvJson ('{' + $base + ',"adminLogin":"' + ('a' * 70000) + '"}')).Ok $false
+
+# precedence: explicit parameters that conflict with the file are refused, never silently preferred
+$fileVals = @{ packageRoot = 'C:\HasmTest\package'; pgHost = 'localhost'; pgPort = 5433; pgLoopbackNoTls = $true; apiUrl = 'https://localhost:7241'; keyId = 'test-1'; systemDatabaseName = 'hasm_test_system'; runtimeRole = 'hasm_test_runtime' }
+$m0 = Merge-HasmEnvWithParameters $fileVals @{}
+Expect 'merge: file only, no conflict' $m0.Conflicts.Count 0
+Expect 'merge: file value used' $m0.Values['PgPort'] 5433
+Expect 'merge: file bool used' $m0.Values['PgLoopbackNoTls'] $true
+Expect 'merge: no value for unstored param' ($m0.Values.ContainsKey('AdminLogin')) $false
+$m1 = Merge-HasmEnvWithParameters $fileVals @{ PgPort = 5433; PackageRoot = 'c:\hasmtest\PACKAGE\'; PgLoopbackNoTls = $true; ApiUrl = 'HTTPS://LOCALHOST:7241' }
+Expect 'merge: equal explicit values (case, trailing slash) accepted' $m1.Conflicts.Count 0
+$m2 = Merge-HasmEnvWithParameters $fileVals @{ PgPort = 5432 }
+Expect 'merge: port conflict refused' $m2.Conflicts.Count 1
+$m3 = Merge-HasmEnvWithParameters $fileVals @{ PgLoopbackNoTls = $false }
+Expect 'merge: bool conflict refused' $m3.Conflicts.Count 1
+$m4 = Merge-HasmEnvWithParameters $fileVals @{ KeyId = 'other'; RuntimeRole = 'other_role'; ApiUrl = 'https://localhost:9999' }
+Expect 'merge: three conflicts' $m4.Conflicts.Count 3
+$m5 = Merge-HasmEnvWithParameters $fileVals @{ AdminLogin = 'someoneelse' }
+Expect 'merge: explicit value for an unstored key is kept' $m5.Values['AdminLogin'] 'someoneelse'
+Expect 'merge: explicit value for an unstored key is no conflict' $m5.Conflicts.Count 0
+
+# runtime record (runtime.json / legacy api.pid)
+$rtJson = ConvertTo-HasmRuntimeJson 4321 $t0 (New-Utc 2026 12 6 10 16 0) 'https://localhost:7241'
+$rr = ConvertFrom-HasmRuntimeRecord $rtJson $null
+Expect 'runtime pid' $rr.Pid 4321
+Expect 'runtime start' ($rr.StartUtc.ToString('o')) $t0.ToString('o')
+$rrNoStart = ConvertFrom-HasmRuntimeRecord (ConvertTo-HasmRuntimeJson 77 $null (New-Utc 2026 12 6 10 16 0) 'https://localhost:7241') $null
+Expect 'runtime no start time' ($null -eq $rrNoStart.StartUtc) $true
+Expect 'runtime json preferred over pid text' (ConvertFrom-HasmRuntimeRecord $rtJson '999').Pid 4321
+Expect 'legacy pid text' (ConvertFrom-HasmRuntimeRecord $null "1234`r`n").Pid 1234
+Expect 'legacy pid has no start time' ($null -eq (ConvertFrom-HasmRuntimeRecord $null '1234').StartUtc) $true
+foreach ($v in @('', 'abc', '0', '-5', '12345678', '12 34', "12`n34")) { Expect "legacy pid bad [$($v -replace "`n",'\n')]" ($null -eq (ConvertFrom-HasmRuntimeRecord $null $v)) $true }
+Expect 'broken runtime json falls back to pid text' (ConvertFrom-HasmRuntimeRecord '{broken' '55').Pid 55
+Expect 'runtime json pid zero falls back' ($null -eq (ConvertFrom-HasmRuntimeRecord '{"pid":0}' $null)) $true
+
+# process identity (defeats PID reuse); the process table is injected
+$rec = @{ Pid = 4321; StartUtc = $t0 }
+Expect 'proc match' (Test-RecordedApiProcess $rec @{ Name = 'Hasm.Api'; StartTimeUtc = $t0.AddSeconds(2) }).Match $true
+Expect 'proc match with exe suffix and lower case' (Test-RecordedApiProcess $rec @{ Name = 'hasm.api.exe'; StartTimeUtc = $t0 }).Match $true
+Expect 'proc other name refused' (Test-RecordedApiProcess $rec @{ Name = 'notepad'; StartTimeUtc = $t0 }).Match $false
+Expect 'proc other name similar refused' (Test-RecordedApiProcess $rec @{ Name = 'Hasm.Api.Evil'; StartTimeUtc = $t0 }).Match $false
+Expect 'proc reused pid (other start) refused' (Test-RecordedApiProcess $rec @{ Name = 'Hasm.Api'; StartTimeUtc = $t0.AddMinutes(5) }).Match $false
+Expect 'proc not running' (Test-RecordedApiProcess $rec $null).Match $false
+Expect 'proc no record' (Test-RecordedApiProcess $null @{ Name = 'Hasm.Api'; StartTimeUtc = $t0 }).Match $false
+Expect 'proc unknown start time matches by name only' (Test-RecordedApiProcess @{ Pid = 5; StartUtc = $null } @{ Name = 'Hasm.Api'; StartTimeUtc = $t0 }).Match $true
+Expect 'proc unreadable start time matches by name only' (Test-RecordedApiProcess $rec @{ Name = 'Hasm.Api'; StartTimeUtc = $null }).Match $true
+
+# start decision: an already running API is never restarted or overwritten
+$run = @{ Name = 'Hasm.Api'; StartTimeUtc = $t0 }
+Expect 'start: free' (Get-ApiStartDecision $null $null $false 7241).Action 'Start'
+Expect 'start: already running' (Get-ApiStartDecision $rec $run $true 7241).Action 'AlreadyRunning'
+Expect 'start: already running message mentions -Stop' ((Get-ApiStartDecision $rec $run $true 7241).Message -match '-Stop') $true
+Expect 'start: stale record, port free' (Get-ApiStartDecision $rec $null $false 7241).Action 'Start'
+Expect 'start: stale record but port taken by a stranger' (Get-ApiStartDecision $rec $null $true 7241).Action 'PortBusy'
+Expect 'start: reused pid + port busy' (Get-ApiStartDecision $rec @{ Name = 'chrome'; StartTimeUtc = $t0 } $true 7241).Action 'PortBusy'
+Expect 'start: port busy without record' (Get-ApiStartDecision $null $null $true 7241).Action 'PortBusy'
+
+# certificate expiry
+$na = New-Utc 2026 12 13 10 15 0
+$v1 = Get-CertificateExpiryVerdict $na (New-Utc 2026 12 6 10 15 0)
+Expect 'expiry valid' $v1.State 'Valid'
+Expect 'expiry valid text has date' ($v1.Message -match '2026-12-13 10:15 UTC') $true
+Expect 'expiry soon' (Get-CertificateExpiryVerdict $na (New-Utc 2026 12 12 12 0 0)).State 'ExpiringSoon'
+Expect 'expiry exactly 24h is still valid' (Get-CertificateExpiryVerdict $na (New-Utc 2026 12 12 10 15 0)).State 'Valid'
+$v3 = Get-CertificateExpiryVerdict $na (New-Utc 2026 12 14 0 0 0)
+Expect 'expiry expired' $v3.State 'Expired'
+Expect 'expiry expired names the renew switch' ($v3.Message -match '-RenewCertificate') $true
+Expect 'expiry at the second' (Get-CertificateExpiryVerdict $na $na).State 'Expired'
+Expect 'expiry date is culture invariant' ((Get-CertificateExpiryVerdict $na (New-Utc 2026 12 14 0 0 0)).Message -match '2026-12-13') $true
+Expect 'notafter via injected loader' ((Get-CertNotAfterUtc 'x' { param($p) New-Utc 2026 12 13 10 15 0 }).ToString('o')) $na.ToString('o')
+Expect 'notafter loader throws -> null' ($null -eq (Get-CertNotAfterUtc 'x' { param($p) throw 'nope' })) $true
+Expect 'notafter missing file -> null' ($null -eq (Get-CertNotAfterUtc (Join-Path $PSScriptRoot 'no-such-certificate.pem'))) $true
+Expect 'notafter garbage file -> null' ($null -eq (Get-CertNotAfterUtc $PSCommandPath)) $true
+
+# PostgreSQL reachability (provider injected) and its message
+Expect 'tcp probe true' (Test-TcpEndpoint 'localhost' 5433 { param($h, $p) $h -eq 'localhost' -and $p -eq 5433 }) $true
+Expect 'tcp probe false' (Test-TcpEndpoint 'localhost' 5434 { param($h, $p) $false }) $false
+$pgMsg = Get-PostgresUnreachableMessage 'localhost' 5433
+Expect 'pg message names host and port' ($pgMsg -match 'localhost:5433') $true
+Expect 'pg message says nothing was started' ($pgMsg -match 'Nothing was started') $true
+Expect 'tcp real closed port' (Test-TcpEndpoint '127.0.0.1' 1 $null 300) $false
+
+# health failure hints
+Expect 'hint expired' ((Get-HealthFailureHint 60 0 '' 'Expired') -match '-RenewCertificate') $true
+Expect 'hint tls 60' ((Get-HealthFailureHint 60 0 '' '') -match 'certificate') $true
+Expect 'hint tls 35' ((Get-HealthFailureHint 35 0 '' '') -match 'certificate') $true
+Expect 'hint refused' ((Get-HealthFailureHint 7 0 '' '') -match 'refused') $true
+Expect 'hint timeout' ((Get-HealthFailureHint 28 0 '' '') -match 'in time') $true
+Expect 'hint 503 db' ((Get-HealthFailureHint 0 503 '{"status":"unhealthy","code":"database_unavailable"}' '') -match 'PostgreSQL') $true
+Expect 'hint other http' ((Get-HealthFailureHint 0 500 '' '') -match 'HTTP 500') $true
+Expect 'hint other exit' ((Get-HealthFailureHint 99 0 '' '') -match '99') $true
+Expect 'hint never echoes the body' ((Get-HealthFailureHint 0 500 'SECRET-BODY-TEXT' '') -match 'SECRET') $false
+
 if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Host "[FAIL] $_" }; throw "setup helpers: $($bad.Count) wrong verdict(s)" }
 Write-Host '[PASS] setup helpers: all verdicts as expected'
