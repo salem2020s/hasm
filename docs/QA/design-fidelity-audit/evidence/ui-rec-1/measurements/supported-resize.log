@@ -1,0 +1,11 @@
+
+Running 2 tests using 1 worker
+
+(node:21596) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:21596) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 supported-resize.spec.ts:9:6 › unsaved editor resize ar (8.6s)
+  ✓  2 supported-resize.spec.ts:9:6 › unsaved editor resize en (8.0s)
+
+  2 passed (18.6s)
