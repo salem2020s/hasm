@@ -471,6 +471,28 @@ public class NegativeStockTests : NegativeStockTestBase
     }
 
     [PostgresFact]
+    public async Task M1_a_receipt_reversal_after_the_settlement_journal_was_reversed_by_hand_must_stay_in_the_period_of_that_reversing_entry()
+    {
+        await PrepareNegative();
+        await PostJournal(await ReceiveDoc(Avg, 3m, 15m, "2026-01-10"));
+        await PostJournal(await IssueDoc(Avg, 3m, "2026-01-11"));
+        var issue = await Approved(Issue(W1, "2026-01-12", L(Avg, Pcs, 7m)));
+        Ok(await NegMgmt.ApproveAsync(Excepter.Id, Company.Id, issue.Id, issue.Revision, Why()));
+        await PostJournal(Ok(await Post(issue)));
+        var receipt = await Approved(Receipt(W1, "2026-03-02", L(Avg, Pcs, 7m)));
+        Ok(await Post(receipt, Amounts(42m)));
+        var s = Assert.Single(await SettlementsOf(receipt));
+        await PostJournalEntry(s.JournalEntryId!.Value);
+        // the settlement journal is reversed by hand in the journal module, the reversing entry is posted in April
+        var original = (await Journal.GetAsync(Company.Id, s.JournalEntryId!.Value))!;
+        var draft = Ok(await Journal.ReverseAsync(Admin.Id, Company.Id, original.Header.Id, original.Header.Revision, new ReversalInput(new DateOnly(2026, 4, 5), null)));
+        await PostJournalEntry(draft.Header.Id);
+        var counts = await NegCounts();
+        Invalid(await Reverse(receipt, "2026-05-03"), "effectiveDate", "must_match_journal_reversal_period");      // same F-351 rule as documents and adjustments
+        Assert.Equal(counts, await NegCounts());
+    }
+
+    [PostgresFact]
     public async Task Concurrent_receipts_settle_exactly_once_and_concurrent_postings_create_one_obligation()
     {
         await PrepareNegative();

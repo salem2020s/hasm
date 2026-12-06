@@ -9,6 +9,7 @@ using NpgsqlTypes;
 using P = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPosting;
 using PE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPostingEvent;
 using RV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPostingReversal;
+using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using FP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalPeriod;
 
 namespace Hasm.Infrastructure.Inventory;
@@ -22,6 +23,25 @@ public sealed partial class StockPostingService
         await using var q = new NpgsqlCommand($"SELECT {FP.Id} FROM {FP.Table} WHERE {FP.StartDate} <= @d AND {FP.EndDate} >= @d", work.Connection, work.Transaction);
         q.Parameters.AddWithValue("d", date);
         return await q.ExecuteScalarAsync(ct) as Guid?;
+    }
+
+    /// <summary>
+    /// F-351 (PKG-FIN-07, D-465): the journal entry was reversed OUTSIDE the stock reversal, so the ledger effect left on the date of the POSTED reversing entry. The stock reversal must land in the same fiscal period (the period
+    /// is what the close probe compares), otherwise the periods between the two dates can never be closed. Fail-closed: a reversed entry without a posted reversing entry refuses.
+    /// </summary>
+    internal static async Task RequireSamePeriodAsJournalReversalAsync(CompanyAuditedWork work, Guid journalId, DateOnly date, CancellationToken ct)
+    {
+        DateOnly? reversedOn = null;
+        await using (var q = new NpgsqlCommand($"SELECT {JE.Date} FROM {JE.Table} WHERE {JE.Reverses} = @j AND {JE.Status} = 4 ORDER BY {JE.Date} LIMIT 1", work.Connection, work.Transaction))
+        {
+            q.Parameters.AddWithValue("j", journalId);
+            await using var rd = await q.ExecuteReaderAsync(ct);
+            if (await rd.ReadAsync(ct)) reversedOn = rd.GetFieldValue<DateOnly>(0);
+        }
+        if (reversedOn is not { } r) throw new StockDocumentService.Abort(ConfigStatus.Conflict, "journal_reversal_not_found");
+        var reversalPeriod = await PeriodOfAsync(work, r, ct);
+        if (reversalPeriod is null || reversalPeriod != await PeriodOfAsync(work, date, ct))
+            throw StockDocumentService.Invalid("effectiveDate", "must_match_journal_reversal_period");
     }
 
     /// <summary>
@@ -89,6 +109,7 @@ public sealed partial class StockPostingService
                             action = 2; journalRef = reversal.Header.Id;
                             break;
                         case JournalStatus.Cancelled or JournalStatus.Reversed:
+                            if (view.Header.Status == JournalStatus.Reversed) await RequireSamePeriodAsJournalReversalAsync(work, jid, date, ct);   // F-351
                             action = 1; journalRef = jid;                                  // already cancelled or reversed outside the stock reversal: there is no accounting effect left to undo, and the stock side can now be repaired
                             break;
                         default:
