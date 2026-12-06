@@ -130,7 +130,7 @@ if ($lightMode) {
     $envStored = $rd.Values; $envLoaded = $true
     Step "using the installation parameters stored in $envFile"
   }
-  elseif ($RenewCertificate) { Fail "no $envFile: -RenewCertificate needs the stored installation parameters. Run -StartBackendOnly once with the original setup options (it writes hasm-env.json after a healthy start), then renew. Nothing was changed." }
+  elseif ($RenewCertificate) { Fail "no ${envFile}: -RenewCertificate needs the stored installation parameters. Run -StartBackendOnly once with the original setup options (it writes hasm-env.json after a healthy start), then renew. Nothing was changed." }
   elseif ($StartBackendOnly) { Step "no $envFile (installed by an earlier build): the options you typed are used as before; after a healthy start they are stored there so the next restart needs only -WorkDir." }
 }
 
