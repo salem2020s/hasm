@@ -1,6 +1,7 @@
 import { useI18n } from "@hasm/ui";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { MAX_PINS, togglePin } from "./quickAccess/model";
+import "./PinnedCommandsDialog.css";
 
 interface Props {
   /** Commands the user may use right now, in registry order: id and localized label. Nothing else is ever offered. */
@@ -44,16 +45,18 @@ export function PinnedCommandsDialog({ candidates, initial, known, onSave, onRes
   const full = sel.length >= MAX_PINS;                       // the cap counts only the pins this user can see and tick here; hidden ones never take a slot
   return (
     <div className="dialog-backdrop" data-testid="qa-backdrop">
-      <div ref={root} role="dialog" aria-modal="true" aria-labelledby={title} className="dialog" data-testid="qa-dialog" onKeyDown={onKey}>
+      <div ref={root} role="dialog" aria-modal="true" aria-labelledby={title} className="dialog pinned-dialog" data-testid="qa-dialog" onKeyDown={onKey}>
         <h2 id={title}>{t("qa.dialog_title")}</h2>
         <p className="hint">{t("qa.dialog_hint", { max: String(MAX_PINS) })}</p>
-        <fieldset>
-          <legend>{t("qa.dialog_legend")}</legend>
-          {candidates.map((c) => (
-            <div key={c.id} className="field"><label className="check"><input type="checkbox" data-testid={`qa-opt-${c.id.replace(/\./g, "-")}`} checked={sel.includes(c.id)}
-              disabled={!sel.includes(c.id) && full} onChange={() => setSel(togglePin(sel, c.id, ids))} /> {c.label}</label></div>
-          ))}
-        </fieldset>
+        <div className="pinned-dialog-options">
+          <fieldset>
+            <legend>{t("qa.dialog_legend")}</legend>
+            {candidates.map((c) => (
+              <div key={c.id} className="field"><label className="check"><input type="checkbox" data-testid={`qa-opt-${c.id.replace(/\./g, "-")}`} checked={sel.includes(c.id)}
+                disabled={!sel.includes(c.id) && full} onChange={() => setSel(togglePin(sel, c.id, ids))} /> {c.label}</label></div>
+            ))}
+          </fieldset>
+        </div>
         <p role="status" data-testid="qa-count">{t("qa.count", { n: String(sel.length), max: String(MAX_PINS) })}</p>
         <div className="actions">
           <button type="button" onClick={onCancel}>{t("cancel")}</button>

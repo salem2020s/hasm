@@ -53,8 +53,21 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       expect(box.y + box.height, "dialog inside the window").toBeLessThanOrEqual(vp.height + 0.5);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), "no horizontal page scroll").toBe(true);
       await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
+      const save = page.getByTestId("qa-save");
+      await expect(save).toBeInViewport({ ratio: 1 });
+      if (vp.name === "960x600") {
+        const lastCommand = dlg.getByRole("checkbox").last();
+        await lastCommand.focus();
+        await expect(lastCommand).toBeInViewport({ ratio: 1 });
+        await expect(save).toBeInViewport({ ratio: 1 });
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await expect(lastCommand).toBeFocused();
+        await expect(page.getByTestId("qa-opt-go-items")).toBeChecked();
+        await expect(save).toBeInViewport({ ratio: 1 });
+      }
       await shot("pinned-commands", "customize", { evidence: [dlg] });
-      await page.getByTestId("qa-save").click();
+      await save.click();
       await expect(dlg).toHaveCount(0);
       await openPalette();
       await shot("pinned-commands", "palette-after", { evidence: [dialog] });
