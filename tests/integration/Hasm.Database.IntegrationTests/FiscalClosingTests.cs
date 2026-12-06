@@ -259,6 +259,31 @@ public class FiscalClosingTests : FiscalClosingTestBase
     }
 
     [PostgresFact]
+    public async Task A_one_minor_unit_per_line_rounding_residual_at_an_unchanged_rate_blocks_and_a_nonzero_foreign_balance_with_a_zero_base_sum_blocks_F332()
+    {
+        await PrepareClosing(ledger: false);
+        // (b) USD 0.05 in one line at 0.71 = 0.036 (rounded); settled in five USD 0.01 lines = 5 x 0.007 = 0.035: base residual 0.001, foreign amount zero. No tolerance exists.
+        await Posted(Entry("2026-02-01", Dr(AnyAcc.Id, 0.05m, "USD"), Cr(BaseOnly.Id, 0.036m)));
+        await Posted(Entry("2026-02-02", Dr(BaseOnly.Id, 0.035m), Cr(AnyAcc.Id, 0.01m, "USD"), Cr(AnyAcc.Id, 0.01m, "USD"), Cr(AnyAcc.Id, 0.01m, "USD"), Cr(AnyAcc.Id, 0.01m, "USD"), Cr(AnyAcc.Id, 0.01m, "USD")));
+        var p = await Preview();
+        Assert.Contains(p.Checks, c => c is { Code: "foreign_currency_balances", Status: "blocked" } && c.Detail!.Contains("base residual"));
+        Assert.False(p.CanCarryForward);
+    }
+
+    [PostgresFact]
+    public async Task A_nonzero_foreign_balance_whose_base_amount_nets_to_zero_still_blocks_the_carryforward_F332()
+    {
+        await PrepareClosing(ledger: false);
+        // (a) USD 100 at 0.71 = 71 debit; USD 50 at 1.42 = 71 credit: the base amount nets to zero but USD 50 remains.
+        Ok(await RateSvc.EnterAsync(Admin.Id, Company.Id, (await RateSvc.OverviewAsync(Company.Id))!.Currencies.Single(c => c.CurrencyCode == "USD").LatestId, new ExchangeRateInput("USD", 1.42m, new DateOnly(2026, 4, 1), null)));
+        await Posted(Entry("2026-02-01", Dr(AnyAcc.Id, 100m, "USD"), Cr(BaseOnly.Id, 71m)));
+        await Posted(Entry("2026-04-15", Dr(BaseOnly.Id, 71m), Cr(AnyAcc.Id, 50m, "USD")));
+        var p = await Preview();
+        Assert.Contains(p.Checks, c => c is { Code: "foreign_currency_balances", Status: "blocked" });
+        Assert.False(p.CanCarryForward);
+    }
+
+    [PostgresFact]
     public async Task A_foreign_currency_position_blocks_the_carryforward_and_a_carryforward_without_a_closing_is_refused_when_the_year_has_profit_and_loss()
     {
         await PrepareClosing(ledger: false);
