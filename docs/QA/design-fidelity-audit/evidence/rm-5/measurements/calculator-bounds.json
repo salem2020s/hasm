@@ -1,0 +1,108 @@
+[
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "placement": "side",
+    "bounds": {
+      "x": 12,
+      "y": 147.09375,
+      "width": 295,
+      "height": 382.703125
+    }
+  },
+  {
+    "locale": "ar",
+    "placement": "bottom",
+    "regionBottom": 1080,
+    "calcBottom": 1068,
+    "unused": 0.040000000000000036,
+    "rows": 2,
+    "viewportHeight": 1080,
+    "viewport": "1920x1080"
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "placement": "side",
+    "bounds": {
+      "x": 12,
+      "y": 147.09375,
+      "width": 295,
+      "height": 382.703125
+    }
+  },
+  {
+    "locale": "ar",
+    "placement": "bottom",
+    "regionBottom": 768,
+    "calcBottom": 767.96875,
+    "unused": 0.040000000000000036,
+    "rows": 1,
+    "viewportHeight": 768,
+    "viewport": "1366x768"
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "placement": "side",
+    "bounds": {
+      "x": 12,
+      "y": 147.09375,
+      "width": 295,
+      "height": 313.90625
+    }
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "placement": "side",
+    "bounds": {
+      "x": 1613,
+      "y": 145,
+      "width": 295,
+      "height": 362.25
+    }
+  },
+  {
+    "locale": "en",
+    "placement": "bottom",
+    "regionBottom": 1080,
+    "calcBottom": 1068,
+    "unused": 0.040000000000000036,
+    "rows": 2,
+    "viewportHeight": 1080,
+    "viewport": "1920x1080"
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "placement": "side",
+    "bounds": {
+      "x": 1059,
+      "y": 145,
+      "width": 295,
+      "height": 362.25
+    }
+  },
+  {
+    "locale": "en",
+    "placement": "bottom",
+    "regionBottom": 768,
+    "calcBottom": 756,
+    "unused": 0.040000000000000036,
+    "rows": 1,
+    "viewportHeight": 768,
+    "viewport": "1366x768"
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "placement": "side",
+    "bounds": {
+      "x": 653,
+      "y": 145,
+      "width": 295,
+      "height": 295.25
+    }
+  }
+]

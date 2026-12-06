@@ -6,27 +6,33 @@ import { createPortal } from "react-dom";
  * The calculator's window (UI slice 5): docked in the bottom region (default) or a floating window that can be dragged or moved with the keyboard inside the workspace.
  * Presentation only: the mode and the position are a device-local preference (`workspace.calculator`), validated on every read (a store is untrusted input).
  */
-export type CalcMode = "docked" | "floating";
+export const CALC_PLACEMENTS = ["side", "floating", "bottom"] as const;
+export type CalcPlacement = typeof CALC_PLACEMENTS[number];
+export type CalcFocusControl = "calc-mode" | "calc-placement";
 /** Offsets in CSS px of the floating window from the workspace's INLINE-END edge and from the top of the usable area (so Arabic RTL mirrors without special cases). */
 export interface CalcPos { end: number; top: number }
-export interface CalcWindowPref { mode: CalcMode; pos: CalcPos | null }
+export interface CalcWindowPref { placement: CalcPlacement; pos: CalcPos | null }
 
 const MAX_OFFSET = 20000;
 const okOffset = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= MAX_OFFSET;
 export function readCalcWindow(raw: unknown): CalcWindowPref {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  return { mode: o.mode === "floating" ? "floating" : "docked", pos: okOffset(o.end) && okOffset(o.top) ? { end: o.end, top: o.top } : null };
+  const placement = o.placement === "bottom" || o.placement === "floating" || o.placement === "side"
+    ? o.placement : o.mode === "floating" ? "floating" : "side";
+  return { placement, pos: okOffset(o.end) && okOffset(o.top) ? { end: o.end, top: o.top } : null };
 }
 
 export const FLOAT_STEP = 12;
 export const DEFAULT_POS: CalcPos = { end: 12, top: 12 };
-/**
- * The editor keeps at least this much width beside a floating window: 70rem (1120px at the default 16px): the journal lines grid's natural width (64rem, measured) plus the card and page padding. The adaptive layout's minimum (560px, slice 2) keeps a form usable but not the widest grid, so floating is offered only when the editor keeps this much. In rem, like `floatWidth()`,
- * so a larger text size raises the minimum together with the grid.
- */
-export const FLOAT_MIN_EDITOR_REM = 70;
+/** RM-6a reflows the journal below 850px. Keep the 800px editor used by the approved 1366px side layout. */
+export const FLOAT_MIN_EDITOR_REM = 50;
 const rootPx = (): number => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-export const floatMinEditor = (): number => FLOAT_MIN_EDITOR_REM * rootPx();
+export function floatMinEditor(): number {
+  const size = rootPx();
+  // At larger text sizes the fixed-width journal breakpoints can enter table mode before its
+  // rem-sized controls fit. Reserve extra width for those controls and the surrounding padding.
+  return FLOAT_MIN_EDITOR_REM * size + 30 * Math.max(0, size - 16);
+}
 /**
  * The floating window's width: 18rem (so it follows the browser's / the display preference's font size), never wider than the viewport minus a margin. ONE function feeds both the room check and
  * the space actually reserved, so they cannot disagree (a larger root font gives a wider window and a larger reserve in both).
@@ -40,22 +46,26 @@ export function floatWidth(): number {
 export const floatReserve = (): number => floatWidth() + 2 * DEFAULT_POS.end;
 
 /** The editor column's width with no floating reserve applied (the reserve is added back when it is currently applied), or null while unmeasured (no layout engine). */
-export function readEditorWidth(): number | null {
+export function readEditorWidth(releaseToolColumn = false): number | null {
   const root = document.documentElement;
   const applied = parseFloat(root.style.getPropertyValue("--calc-float-reserve")) || 0;
-  const w = document.querySelector(".workspace-main")?.getBoundingClientRect().width || document.querySelector(".app-main")?.getBoundingClientRect().width || 0;
-  return w > 0 ? w + applied : null;
+  const editor = document.querySelector(".workspace-main")?.getBoundingClientRect().width || 0;
+  if (!editor) return document.querySelector(".app-main")?.getBoundingClientRect().width || null;
+  const column = releaseToolColumn ? document.querySelector<HTMLElement>(".workspace-secondary.has-bay:not(.is-drawer):not(.is-collapsed)") : null;
+  const splitter = column?.previousElementSibling;
+  const recovered = column ? column.getBoundingClientRect().width + (splitter?.classList.contains("workspace-splitter-v") ? splitter.getBoundingClientRect().width : 0) : 0;
+  return editor + applied + recovered;
 }
-/** True when a floating window (with its reserved strip) would leave the editor at least `floatMinEditor()` (unmeasured counts as room). */
-export function hasFloatRoom(): boolean {
-  const w = readEditorWidth();
+/** Only reserve space when the form retains the responsive editor minimum. */
+export function hasFloatRoom(releaseToolColumn = false): boolean {
+  const w = readEditorWidth(releaseToolColumn);
   return w === null || w - floatReserve() >= floatMinEditor();
 }
 /** Live version of `hasFloatRoom`, re-read on resize and when regions appear or disappear. */
-export function useFloatRoom(): boolean {
+export function useFloatRoom(releaseToolColumn = false): boolean {
   const [room, setRoom] = useState(true);
   useLayoutEffect(() => {   // the first read happens before paint: a narrow window never flashes a floating window
-    const read = () => setRoom(hasFloatRoom());
+    const read = () => setRoom(hasFloatRoom(releaseToolColumn));
     read();
     let raf = 0;
     const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; read(); }); };
@@ -66,7 +76,7 @@ export function useFloatRoom(): boolean {
     const mo = typeof MutationObserver !== "undefined" && main ? new MutationObserver(later) : null;
     if (mo && main) mo.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     return () => { window.removeEventListener("resize", later); ro?.disconnect(); mo?.disconnect(); if (raf) cancelAnimationFrame(raf); };
-  }, []);
+  }, [releaseToolColumn]);
   return room;
 }
 
@@ -109,7 +119,7 @@ export function useNarrowViewport(): boolean {
 }
 
 /** Mode and position of the calculator window, persisted through the shared PreferenceStore (no store: kept for the session only). */
-export function useCalcWindow(): CalcWindowPref & { setMode(mode: CalcMode): void; setPos(pos: CalcPos | null): void; dock(): void } {
+export function useCalcWindow(): CalcWindowPref & { setPlacement(placement: CalcPlacement): void; setPos(pos: CalcPos | null): void; dock(): void } {
   const store = usePreferenceStore();
   const version = usePreferenceVersion();
   const read = useCallback((): CalcWindowPref => { try { return readCalcWindow(store?.get(PREFERENCE_KEYS.calculator)); } catch { return readCalcWindow(undefined); } }, [store]);
@@ -118,18 +128,18 @@ export function useCalcWindow(): CalcWindowPref & { setMode(mode: CalcMode): voi
   const save = useCallback((next: CalcWindowPref) => {
     setPref(next);
     try {
-      if (next.mode === "docked" && !next.pos) store?.remove(PREFERENCE_KEYS.calculator);
-      else store?.set(PREFERENCE_KEYS.calculator, next.pos ? { mode: next.mode, end: next.pos.end, top: next.pos.top } : { mode: next.mode });
+      if (next.placement === "side" && !next.pos) store?.remove(PREFERENCE_KEYS.calculator);
+      else store?.set(PREFERENCE_KEYS.calculator, next.pos ? { placement: next.placement, end: next.pos.end, top: next.pos.top } : { placement: next.placement });
     } catch { /* best effort */ }
   }, [store]);
   const prev = useRef(pref);
   prev.current = pref;
   return {
     ...pref,
-    setMode: useCallback((mode: CalcMode) => save({ ...prev.current, mode }), [save]),
+    setPlacement: useCallback((placement: CalcPlacement) => save({ ...prev.current, placement }), [save]),
     setPos: useCallback((pos: CalcPos | null) => save({ ...prev.current, pos }), [save]),
     /** Docked and with no remembered position (a saved position that would cover the form is forgotten). */
-    dock: useCallback(() => save({ mode: "docked", pos: null }), [save]),
+    dock: useCallback(() => save({ placement: "side", pos: null }), [save]),
   };
 }
 
@@ -140,9 +150,10 @@ interface FrameProps {
   /** Called when a SAVED position would cover the form on load or after a resize (never while the user drags): the owner docks the calculator. */
   onUnsafe(): void;
   onDock(): void;
+  onBottom(): void;
   onClose(): void;
   /** Set by the owner of the mode switch: the window then moves keyboard focus to its mode button when it appears (a switch must not drop focus to the page). */
-  focusRef: MutableRefObject<boolean>;
+  focusRef: MutableRefObject<CalcFocusControl | null>;
   children: ReactNode;
 }
 
@@ -151,7 +162,7 @@ interface FrameProps {
  * keyboard, with the arrow keys on the grip button (Shift = 4 steps, Home = back to the default place). At its default place and when the editor keeps its minimum width, room is reserved
  * beside the editor (CSS variable `--calc-float-reserve`), so by default it covers no field, total or action; once the user places it, the choice is theirs.
  */
-export function FloatingCalculator({ title, pos, onMove, onUnsafe, onDock, onClose, focusRef, children }: FrameProps) {
+export function FloatingCalculator({ title, pos, onMove, onUnsafe, onDock, onBottom, onClose, focusRef, children }: FrameProps) {
   const { t, direction } = useI18n();
   const rtl = direction === "rtl";
   const ref = useRef<HTMLDivElement>(null);
@@ -200,13 +211,14 @@ export function FloatingCalculator({ title, pos, onMove, onUnsafe, onDock, onClo
   const closing = useRef(false);
   useLayoutEffect(() => {
     const el = ref.current;
-    return () => { if (!closing.current && el?.contains(document.activeElement)) focusRef.current = true; };
+    return () => { if (!closing.current && el?.contains(document.activeElement)) focusRef.current ??= "calc-mode"; };
   }, [focusRef]);
 
   useEffect(() => {
     if (!focusRef.current) return;
-    focusRef.current = false;
-    ref.current?.querySelector<HTMLElement>("[data-testid='calc-mode']")?.focus();
+    const control = focusRef.current;
+    focusRef.current = null;
+    ref.current?.querySelector<HTMLElement>(`[data-testid="${control}"]`)?.focus();
   }, [focusRef]);
 
   // The strip beside the editor stays reserved for as long as the window floats, WHATEVER its position: moving the window must never change the geometry the room and cover checks look at.
@@ -281,6 +293,7 @@ export function FloatingCalculator({ title, pos, onMove, onUnsafe, onDock, onClo
         <button type="button" className="calc-bar-btn calc-grip" data-testid="calc-grip" aria-label={t("calc.move")} title={t("calc.move")} onKeyDown={onGripKey}><span aria-hidden="true">⠿</span></button>
         <strong className="calc-float-title">{title}</strong>
         <button type="button" className="calc-bar-btn" data-testid="calc-mode" onClick={onDock}>{t("calc.dock")}</button>
+        <button type="button" className="calc-bar-btn" data-testid="calc-placement" onClick={onBottom}>{t("calc.placement.bottom")}</button>
         <button type="button" className="calc-bar-btn" data-testid="calc-close" aria-label={t("calc.close")} title={t("calc.close")} onClick={close}><span aria-hidden="true">×</span></button>
       </div>
       {children}
