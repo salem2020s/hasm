@@ -9,7 +9,7 @@ function emit(name, text) {
   else fs.writeFileSync(file, want);
 }
 const reqs = require("./requirements.js");
-const phases = require("./phases.js");
+const phases = require("./phases.js").filter(p => !p.delivered); // delivered prerequisites exist for hasm-query only
 const decisions = require("./decisions.js");
 const SRS = fs.readFileSync(OUT + "SRS.md", "utf8").split(/\r?\n/);
 
