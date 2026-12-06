@@ -58,7 +58,7 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace on th
     await choose("learning"); same();
     await choose("info"); same();
     expect(screen.getByTestId("secondary-tabs")).toBeInTheDocument();    // both panels share the region through the shared Tabs
-    await choose("calculator"); same();
+    await choose("calculator-bottom"); same();
     await userEvent.click(screen.getByTestId("calc-key-digit-7"));
     await userEvent.click(screen.getByTestId("calc-key-op-add"));
     await userEvent.click(screen.getByTestId("calc-key-digit-5"));
