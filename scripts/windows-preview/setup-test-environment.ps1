@@ -94,6 +94,15 @@ if ($ServiceAccount -and -not (Test-AccountName $ServiceAccount)) { throw "setup
 function Fail([string]$Message) { throw "setup-test-environment: $Message" }
 function Step([string]$Message) { Write-Host "[setup] $Message" }
 
+# QA-01: re-reads the ACL and refuses to continue while any broad group (Everyone, Authenticated Users, Users, Guests) holds an allow rule. The checkpoint and key directories must never be writable (or readable) by them: the API refuses to anchor audit heads otherwise.
+function Assert-DirectoryHardened([string]$Path) {
+  foreach ($rule in (Get-Acl -LiteralPath $Path).Access) {
+    if ($rule.AccessControlType -ne 'Allow') { continue }
+    try { $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { Fail "the directory $Path has an access rule whose identity cannot be resolved ($($rule.IdentityReference)); it cannot be proven safe: remove it (icacls <dir> /remove) and rerun." }
+    if (Test-BroadSid $sid) { Fail "the directory $Path still grants access to a broad group ($($rule.IdentityReference)); fix its permissions (icacls <dir> /inheritance:r) and rerun. Audit checkpoints cannot be written while it does." }
+  }
+}
+
 # ---- 0a. mode and stored installation parameters (F-413): hasm-env.json is a convenience cache, never an authority. Every value is re-validated below with the same checks as a typed one; an explicit parameter that conflicts with it is REFUSED.
 $modeCount = [int][bool]$StartBackendOnly + [int][bool]$Stop + [int][bool]$Status + [int][bool]$RenewCertificate
 if ($modeCount -gt 1) { Fail '-StartBackendOnly, -Stop, -Status and -RenewCertificate are separate modes; use only one of them.' }
@@ -104,14 +113,21 @@ if ($WorkDir.Contains('%')) { Fail 'WorkDir must not contain a percent sign (the
 $WorkDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WorkDir)   # a relative path means the PowerShell location, not the process directory
 $envFile = Join-Path $WorkDir 'hasm-env.json'
 $noTls = [bool]$PgLoopbackNoTls
-$envStored = @{}; $envLoaded = $false
+$envStored = @{}; $envLoaded = $false; $pkgFromFile = $false
 if ($lightMode) {
   if (Test-Path -LiteralPath $envFile -PathType Leaf) {
+    # integrity controls of the plan (B.3): the file decides which executable later receives the database password, so it is read only from an owner-only folder reached without a symlink or junction
+    $rpAttr = { param($pp) if (Test-Path -LiteralPath $pp) { [int](Get-Item -LiteralPath $pp -Force).Attributes } else { $null } }
+    $rpHit = Get-ReparseSegment $envFile $rpAttr
+    if ($rpHit) { Fail "refused: '$rpHit' on the way to $envFile is a symbolic link or junction (a reparse point); hasm-env.json is not read through links. Nothing was changed." }
+    if ($env:OS -eq 'Windows_NT') { Assert-DirectoryHardened $WorkDir }   # refuses while Everyone, Authenticated Users, Users or Guests hold an allow rule
     if ((Get-Item -LiteralPath $envFile).Length -gt 65536) { Fail "$envFile is larger than 64 KB; refusing to read it. Nothing was changed." }
     $rd = Read-HasmEnvJson ([System.IO.File]::ReadAllText($envFile))
     if (-not $rd.Ok) { Fail "$($rd.Message) ($envFile). Nothing was changed; delete the file only if you are sure it is not needed and pass the original setup options once." }
     if (([string]$rd.Values['workDir']).TrimEnd('\', '/') -ine $WorkDir.TrimEnd('\', '/')) { Fail "hasm-env.json records the work folder '$($rd.Values['workDir'])' but this run uses '$WorkDir': the file was copied or the folder moved. Nothing was changed." }
     $bound = @{}; foreach ($k in $PSBoundParameters.Keys) { $bound[$k] = $PSBoundParameters[$k] }
+    # a typed relative -PackageRoot designates the same folder as the stored absolute one: compare resolved paths
+    if ($bound.ContainsKey('PackageRoot')) { $rpr = Resolve-Path -LiteralPath ([string]$bound['PackageRoot']) -ErrorAction SilentlyContinue; if ($rpr) { $bound['PackageRoot'] = [string]$rpr.ProviderPath } }
     if ($bound.ContainsKey('PgLoopbackNoTls')) { $bound['PgLoopbackNoTls'] = [bool]$bound['PgLoopbackNoTls'] }
     $mg = Merge-HasmEnvWithParameters $rd.Values $bound
     if ($mg.Conflicts.Count -gt 0) { Fail ("refused: " + ($mg.Conflicts -join '; ') + '. Nothing was changed.') }
@@ -126,8 +142,10 @@ if ($lightMode) {
     if ($mv.ContainsKey('AdminLogin')) { $AdminLogin = [string]$mv['AdminLogin'] }
     if ($mv.ContainsKey('KeyId')) { $KeyId = [string]$mv['KeyId'] }
     if ($mv.ContainsKey('ApiUrl')) { $ApiUrl = [string]$mv['ApiUrl'] }
+    if ($mv.ContainsKey('ServiceAccount')) { $ServiceAccount = [string]$mv['ServiceAccount'] }
+    if ($ServiceAccount -and -not (Test-AccountName $ServiceAccount)) { Fail 'the stored service account is not a plain Windows account name.' }
     if ($mv.ContainsKey('PgLoopbackNoTls')) { $noTls = [bool]$mv['PgLoopbackNoTls'] }
-    $envStored = $rd.Values; $envLoaded = $true
+    $envStored = $rd.Values; $envLoaded = $true; $pkgFromFile = -not $bound.ContainsKey('PackageRoot')
     Step "using the installation parameters stored in $envFile"
   }
   elseif ($RenewCertificate) { Fail "no ${envFile}: -RenewCertificate needs the stored installation parameters. Run -StartBackendOnly once with the original setup options (it writes hasm-env.json after a healthy start), then renew. Nothing was changed." }
@@ -151,6 +169,10 @@ $apiExe = $null; $adminExe = $null
 if (-not $readOnlyMode) {
   if (-not $PackageRoot) { Fail '-PackageRoot is required (the folder holding backend\ and admin\); only a restart of an installation that has a hasm-env.json can omit it.' }
   $PackageRoot = (Resolve-Path -LiteralPath $PackageRoot).Path
+  if ($pkgFromFile) {
+    $rpHit2 = Get-ReparseSegment $PackageRoot { param($pp) if (Test-Path -LiteralPath $pp) { [int](Get-Item -LiteralPath $pp -Force).Attributes } else { $null } }
+    if ($rpHit2) { Fail "refused: the package folder recorded in hasm-env.json goes through the symbolic link or junction '$rpHit2'. Pass -PackageRoot explicitly if that is intended. Nothing was changed." }
+  }
   $apiExe = Join-Path $PackageRoot 'backend\Hasm.Api.exe'
   $adminExe = Join-Path $PackageRoot 'admin\Hasm.Admin.exe'
   foreach ($p in @($apiExe, $adminExe)) { if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { Fail "missing $p (expected the layout of publish-backend.sh: backend\ and admin\)." } }
@@ -211,14 +233,6 @@ function Protect-Directory([string]$Path) {
     & icacls.exe $Path /inheritance:r /remove:g '*S-1-1-0' '*S-1-5-11' '*S-1-5-32-545' '*S-1-5-32-546' /grant:r @grants | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail "could not restrict access to $Path (icacls exit $LASTEXITCODE)." }
     Assert-DirectoryHardened $Path
-  }
-}
-# QA-01: re-reads the ACL and refuses to continue while any broad group (Everyone, Authenticated Users, Users, Guests) holds an allow rule. The checkpoint and key directories must never be writable (or readable) by them: the API refuses to anchor audit heads otherwise.
-function Assert-DirectoryHardened([string]$Path) {
-  foreach ($rule in (Get-Acl -LiteralPath $Path).Access) {
-    if ($rule.AccessControlType -ne 'Allow') { continue }
-    try { $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { Fail "the directory $Path has an access rule whose identity cannot be resolved ($($rule.IdentityReference)); it cannot be proven safe: remove it (icacls <dir> /remove) and rerun." }
-    if (Test-BroadSid $sid) { Fail "the directory $Path still grants access to a broad group ($($rule.IdentityReference)); fix its permissions (icacls <dir> /inheritance:r) and rerun. Audit checkpoints cannot be written while it does." }
   }
 }
 function Quote-Arg([string]$a) { if ($a -match '[\s"]') { return '"' + ($a -replace '"', '\"') + '"' } return $a }
@@ -312,11 +326,12 @@ $apiOutLog = Join-Path $WorkDir 'api.out.log'; $apiErrLog = Join-Path $WorkDir '
 $healthUrl = "$ApiUrl/api/v1/health"
 $curlExe = $null; $curlCmd = Get-Command curl.exe -ErrorAction SilentlyContinue; if ($curlCmd) { $curlExe = $curlCmd.Source }
 
-# UTF-8 without BOM, written next to the target and moved over it (atomic on NTFS).
+# UTF-8 without BOM, written next to the target, then swapped in: File.Replace for an existing target (a replacing swap on NTFS in Windows PowerShell 5.1 and PowerShell 7), a plain move for a new file. Move-Item -Force is NOT used over an existing file (delete-then-move under 5.1).
 function Write-TextAtomic([string]$Path, [string]$Text) {
   $tmp = "$Path.tmp"
   [System.IO.File]::WriteAllText($tmp, $Text, (New-Object System.Text.UTF8Encoding $false))
-  Move-Item -LiteralPath $tmp -Destination $Path -Force
+  if (Test-Path -LiteralPath $Path -PathType Leaf) { [System.IO.File]::Replace($tmp, $Path, [NullString]::Value) }
+  else { Move-Item -LiteralPath $tmp -Destination $Path }
 }
 # Name and start time (UTC) of a process id, or $null when no such process. The start time is $null when it cannot be read.
 function Get-ApiProcessInfo([int]$ProcessId) {
@@ -342,6 +357,7 @@ function Stop-RecordedApi {
   $rec = Get-RecordedApi
   if (-not $rec) { return 'none' }
   $m = Test-RecordedApiProcess $rec (Get-ApiProcessInfo $rec.Pid)
+  if (-not $m.Match -and $m.Unverifiable) { Fail "the API was NOT stopped: $($m.Reason)" }
   if (-not $m.Match) {
     Step "no API stopped: $($m.Reason); removing the stale record"
     Remove-Item -LiteralPath $runtimeFile, $pidFile -Force -ErrorAction SilentlyContinue
@@ -399,14 +415,15 @@ function Start-HasmApiProcess([string]$RuntimePassword) {
   $api = [System.Diagnostics.Process]::Start($psi)
   $apiFinal = $null
   # the API is the child of cmd.exe: record ITS pid (stop it with -Stop)
-  $apiPid = $api.Id
-  for ($i = 0; $i -lt 20; $i++) {
+  $apiPid = 0   # only a VERIFIED Hasm.Api child id is ever recorded; the cmd.exe wrapper id never is
+  for ($i = 0; $i -lt 40; $i++) {
     $child = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($api.Id)" -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'Hasm.Api.exe' })[0]
-    if ($child) { $apiPid = $child.ProcessId; break }
+    if ($child) { $apiPid = [int]$child.ProcessId; break }
     if ($api.HasExited) { break }
     Start-Sleep -Milliseconds 250
   }
-  Save-RuntimeState $apiPid
+  if ($apiPid -gt 0) { Save-RuntimeState $apiPid }
+  else { Remove-Item -LiteralPath $runtimeFile, $pidFile -Force -ErrorAction SilentlyContinue; Write-Host '[setup] WARNING: the Hasm.Api process could not be identified, so no process id is recorded; -Stop will not find it (end it in Task Manager if needed).' }
   return @{ Process = $api; Pid = $apiPid }
 }
 # Waits up to 90 s for GET /api/v1/health = healthy, validated against the test CA. On failure names the cause (certificate, refused connection, 503 database_unavailable) instead of a bare timeout.
@@ -427,9 +444,33 @@ function Wait-HasmHealthy([System.Diagnostics.Process]$Proc, [int]$ApiPid) {
   $certState = ''; $tv = Get-TlsExpiry; if ($tv.State -eq 'Expired') { $certState = 'Expired' }
   if ($last) { $hint = Get-HealthFailureHint $last.Exit $last.Http $last.Body $certState } else { $hint = 'no probe could be made.' }
   if ($Logs -and (Test-Path -LiteralPath $apiErrLog -PathType Leaf)) { Write-Host '--- last lines of api.err.log (may contain connection details) ---'; Get-Content -LiteralPath $apiErrLog -Tail 20 | ForEach-Object { Write-Host $_ } }
-  Fail "no healthy answer from $healthUrl within 90 s: $hint (the API process id $ApiPid is still running; stop it with -Stop; logs: $apiErrLog and $apiOutLog; add -Logs to print the last lines of the error log)."
+  Fail "no healthy answer from $healthUrl within 90 s: $hint (API process id $ApiPid (0 = could not be identified); stop it with -Stop; logs: $apiErrLog and $apiOutLog; add -Logs to print the last lines of the error log)."
 }
-# Writes <WorkDir>\hasm-env.json (non-secret parameters only; the write guard refuses anything that looks like a secret). A failure only warns: the installation itself is not affected.
+# The runtime database password, decrypted from the DPAPI file (current Windows user and computer only). Never printed.
+function Read-RuntimeSecret {
+  try { return (ConvertTo-PlainText (Get-Content -LiteralPath $credFile -Raw | ConvertTo-SecureString)) }
+  catch { Fail "the stored runtime credential could not be decrypted ($credFile). It is protected for the Windows user and computer that ran the setup (DPAPI): run this command as that same user on that same computer. If the user or computer changed, or the file is damaged, this installation cannot be restarted from here; nothing was changed. (A new setup needs a new -WorkDir and a new disposable database set.)" }
+}
+# Checks Hasm.Api.exe against <PackageRoot>\manifest.sha256 (written by publish-backend.sh) BEFORE it is started with the database password. -Strict (the package folder came from hasm-env.json):
+# a missing manifest, a missing entry or a mismatch refuses the start. Otherwise a problem is a warning (a typed -PackageRoot is the operator's own choice; an upgrade may have replaced the files).
+# What this does NOT protect against: someone who can rewrite both the folder and its manifest. The state file's own protection is the owner-only work folder, the refusal of links, and the package folder being re-checked here.
+function Assert-ApiExecutable([bool]$Strict) {
+  $manifest = Join-Path $PackageRoot 'manifest.sha256'
+  $expected = $null
+  if ((Test-Path -LiteralPath $manifest -PathType Leaf) -and (Get-Item -LiteralPath $manifest).Length -le 1048576) { $expected = Get-ManifestHashFor @([System.IO.File]::ReadAllLines($manifest)) 'backend/Hasm.Api.exe' }
+  if (-not $expected) {
+    $msg = "Hasm.Api.exe in $PackageRoot could not be checked: there is no manifest.sha256 entry for backend/Hasm.Api.exe next to it."
+    if ($Strict) { Fail "$msg The package folder came from hasm-env.json, so nothing was started with the database credential. Pass -PackageRoot <folder> explicitly to confirm the folder you mean." }
+    Write-Host "[setup] WARNING: $msg"; return
+  }
+  $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $apiExe).Hash.ToLowerInvariant()
+  if ($actual -ne $expected) {
+    $msg = "Hasm.Api.exe in $PackageRoot does not match manifest.sha256."
+    if ($Strict) { Fail "$msg The package folder came from hasm-env.json, so nothing was started with the database credential. Check the folder (was it replaced or upgraded?) and pass -PackageRoot <folder> explicitly to confirm it." }
+    Write-Host "[setup] WARNING: $msg"
+  }
+}
+# Writes <WorkDir>\hasm-env.json (non-secret parameters only; the write guard refuses anything that looks like a secret). Returns $true when written, $false (with a warning) otherwise; callers that must not continue without it check the result.
 function Write-HasmEnvFile([hashtable]$Overrides) {
   try {
     $rec = @{}
@@ -444,13 +485,15 @@ function Write-HasmEnvFile([hashtable]$Overrides) {
     $rec['systemDatabaseName'] = $SystemDatabaseName; $rec['runtimeRole'] = $RuntimeRole; $rec['adminLogin'] = $AdminLogin; $rec['keyId'] = $KeyId
     if (-not $rec.ContainsKey('trustCa')) { $rec['trustCa'] = [bool]$TrustCa } elseif ($TrustCa) { $rec['trustCa'] = $true }
     $rec['caSubject'] = 'CN=HASM test CA'
+    if ($ServiceAccount) { $rec['serviceAccount'] = $ServiceAccount }
     $thumb = Get-CaThumbprint $tls.Ca; if ($thumb) { $rec['caThumbprint'] = $thumb }
     $na = $null; foreach ($f in @($tls.Ca, $tls.Cert)) { $d = Get-CertNotAfterUtc $f; if ($null -ne $d -and ($null -eq $na -or $d -lt $na)) { $na = $d } }
     if ($null -ne $na) { $rec['certNotAfterUtc'] = ConvertTo-HasmStamp $na }
     foreach ($k in $Overrides.Keys) { $rec[$k] = $Overrides[$k] }
     Write-TextAtomic $envFile (ConvertTo-HasmEnvJson $rec)
     Step "installation parameters stored in $envFile (no password, key or credential is ever written there)"
-  } catch { Write-Host "[setup] WARNING: hasm-env.json could not be written ($($_.Exception.Message)); the installation is unaffected, but a restart then needs the original options." }
+    return $true
+  } catch { Write-Host "[setup] WARNING: hasm-env.json could not be written ($($_.Exception.Message)); the installation is unaffected, but a restart then needs the original options."; return $false }
 }
 
 # ---- -Stop: only a process verified to be Hasm.Api is stopped
@@ -489,12 +532,18 @@ if ($RenewCertificate) {
   if (-not $isWindowsHost) { Fail '-RenewCertificate needs Windows (DPAPI-protected credential for the restart).' }
   if (-not (Test-Path -LiteralPath $credFile -PathType Leaf)) { Fail "no stored credential at $credFile; the installation looks incomplete. Nothing was changed." }
   $tlsNew = Join-Path $WorkDir 'tls.new'; $tlsOld = Join-Path $WorkDir 'tls.old'
-  if ((Test-Path -LiteralPath $tlsOld) -and -not (Test-Path -LiteralPath $dirs.Tls)) { Step 'an interrupted renewal left no tls folder: restoring tls.old'; Move-Item -LiteralPath $tlsOld -Destination $dirs.Tls }
-  if (Test-Path -LiteralPath $tlsOld) { Fail "$tlsOld exists from an earlier renewal (it holds the previous server key). Check that the tls folder works, delete tls.old, and run -RenewCertificate again. Nothing was changed." }
+  # a leftover tls.old of an earlier renewal is handled automatically when that is safe; otherwise one explicit recovery line is printed
+  $tlsState = 'Unreadable'; if (Test-Path -LiteralPath $dirs.Tls) { $tlsState = [string](Get-TlsExpiry).State }
+  $leftover = Get-LeftoverTlsAction (Test-Path -LiteralPath $dirs.Tls) (Test-Path -LiteralPath $tlsOld) $tlsState
+  if ($leftover -eq 'RestoreOld') { Step 'an interrupted renewal left no tls folder: restoring tls.old'; Move-Item -LiteralPath $tlsOld -Destination $dirs.Tls }
+  elseif ($leftover -eq 'DeleteOld') { Step "removing the leftover $tlsOld of an earlier renewal (the current tls folder is valid; tls.old held only the previous server key)"; Remove-Item -LiteralPath $tlsOld -Recurse -Force }
+  elseif ($leftover -eq 'Manual') { Fail "$tlsOld exists and the current tls folder is expired or unreadable. If tls.old holds the certificate you want to keep, run: Remove-Item -LiteralPath '$($dirs.Tls)' -Recurse -Force; Rename-Item -LiteralPath '$tlsOld' -NewName 'tls'. Otherwise delete tls.old. Then run -RenewCertificate again. Nothing was changed." }
   if (-not (Test-TcpEndpoint $PgHost $PgPort)) { Fail (Get-PostgresUnreachableMessage $PgHost $PgPort) }
+  Assert-ApiExecutable $pkgFromFile   # before anything is stopped or changed
   $rec = Get-RecordedApi
   if ($rec -and (Test-RecordedApiProcess $rec (Get-ApiProcessInfo $rec.Pid)).Match) { Step 'stopping the running API before the swap'; [void](Stop-RecordedApi) }
-  elseif (Test-PortInUse $apiUri.Port $null) { Fail "port $($apiUri.Port) is in use by a program this tool did not record; close it and run -RenewCertificate again. Nothing was changed." }
+  elseif (Test-PortInUse $apiUri.Port $null) { Fail "port $($apiUri.Port) is in use by a program this tool could not verify as the HASM API of this installation (if it is the API, see the message of -Stop); close it and run -RenewCertificate again. Nothing was changed." }
+  $diskOldThumb = ''; if (Test-Path -LiteralPath $tls.Ca) { $diskOldThumb = [string](Get-CaThumbprint $tls.Ca) }   # the CA that is in use right now, whatever the state file says
   $swapped = $false; $started = $null
   try {
     Remove-Item -LiteralPath $tlsNew -Recurse -Force -ErrorAction SilentlyContinue   # leftover of an earlier failed attempt (created by this script)
@@ -505,7 +554,7 @@ if ($RenewCertificate) {
     Move-Item -LiteralPath $dirs.Tls -Destination $tlsOld
     $swapped = $true
     Move-Item -LiteralPath $tlsNew -Destination $dirs.Tls
-    $rtSecret = ConvertTo-PlainText (Get-Content -LiteralPath $credFile -Raw | ConvertTo-SecureString)
+    $rtSecret = Read-RuntimeSecret
     $started = Start-HasmApiProcess $rtSecret
     $rtSecret = $null
     [void](Wait-HasmHealthy $started.Process $started.Pid)   # validated against the NEW ca.pem
@@ -514,30 +563,52 @@ if ($RenewCertificate) {
     if ($oldCaStillValid) { Write-Host '[setup] WARNING: the OLD CA still validates the new server certificate (unexpected).' } else { Step 'the old CA no longer validates the new server certificate' }
   } catch {
     $why = ([string]$_.Exception.Message) -replace '\Asetup-test-environment:\s*', ''
-    if ($started) { try { Stop-Process -Id $started.Pid -Force -ErrorAction SilentlyContinue } catch { }; Remove-Item -LiteralPath $runtimeFile, $pidFile -Force -ErrorAction SilentlyContinue }
-    if ($swapped) {
-      try { Remove-Item -LiteralPath $dirs.Tls -Recurse -Force; Move-Item -LiteralPath $tlsOld -Destination $dirs.Tls } catch { Write-Host "[setup] WARNING: the previous certificate files are in $tlsOld; move them back to $($dirs.Tls) by hand." }
+    if ($started) {
+      try { if ($started.Pid -gt 0) { Stop-Process -Id $started.Pid -Force -ErrorAction SilentlyContinue } else { Stop-Process -Id $started.Process.Id -Force -ErrorAction SilentlyContinue } } catch { }
+      Remove-Item -LiteralPath $runtimeFile, $pidFile -Force -ErrorAction SilentlyContinue
     }
-    throw "setup-test-environment: certificate renewal failed: $why The previous certificate files are back in place and nothing else was changed; the API is stopped (start it with -StartBackendOnly if the old certificate is still valid)."
+    $restored = -not $swapped
+    if ($swapped) {
+      try {
+        if (Test-Path -LiteralPath $dirs.Tls) { Remove-Item -LiteralPath $dirs.Tls -Recurse -Force }
+        Move-Item -LiteralPath $tlsOld -Destination $dirs.Tls
+        $restored = $true
+      } catch { Write-Host "[setup] WARNING: could not put the previous certificate files back ($($_.Exception.Message))." }
+    }
+    if ($restored) { $tail = 'The previous certificate files are back in place and nothing else was changed' }
+    else { $tail = "The previous certificate files are still in '$tlsOld' and the tls folder may be missing or incomplete: the next -RenewCertificate puts them back automatically, or run: Move-Item -LiteralPath '$tlsOld' -Destination '$($dirs.Tls)'" }
+    throw "setup-test-environment: certificate renewal failed: $why. $tail. The API is stopped (start it with -StartBackendOnly if the old certificate is still valid)."
   } finally { Remove-Item -LiteralPath $tlsNew -Recurse -Force -ErrorAction SilentlyContinue }   # a half-made new CA (and its key) never survives
 
-  # healthy on the new certificate: now the trust store (only the recorded thumbprints of THIS tool's CA), the state file and the old key material
+  # healthy on the new certificate. Trust store first (import the NEW CA, then remove the old one; every step tolerates a declined Windows prompt), then the state file, then the old key material.
   $newThumb = Get-CaThumbprint $tls.Ca
-  $oldThumb = ''; if ($envStored.ContainsKey('caThumbprint')) { $oldThumb = [string]$envStored['caThumbprint'] }
+  $envOldThumb = ''; if ($envStored.ContainsKey('caThumbprint')) { $envOldThumb = [string]$envStored['caThumbprint'] }
   $history = @(); if ($envStored.ContainsKey('previousCaThumbprints')) { $history = @($envStored['previousCaThumbprints']) }
-  $toRemove = @(@($oldThumb) + $history | Where-Object { $_ -and $_ -ne $newThumb } | Select-Object -Unique)
+  $candidates = @(@($diskOldThumb, $envOldThumb) + $history | Where-Object { $_ -and $_ -ine $newThumb } | Select-Object -Unique)
   $trust = [bool]$TrustCa; if ($envStored.ContainsKey('trustCa') -and $envStored['trustCa']) { $trust = $true }
+  $getCert = { param($t) try { $pp = 'Cert:\CurrentUser\Root\' + $t; if (Test-Path -LiteralPath $pp) { $c = Get-Item -LiteralPath $pp; @{ Subject = [string]$c.Subject; Thumbprint = [string]$c.Thumbprint } } else { $null } } catch { $null } }
   if ($isWindowsHost -and $trust) {
-    foreach ($t in $toRemove) {
-      $p = 'Cert:\CurrentUser\Root\' + $t
-      try { if (Test-Path -LiteralPath $p) { Step "removing the previous test CA $t from Cert:\CurrentUser\Root (confirm the Windows prompt)"; Remove-Item -LiteralPath $p } } catch { Write-Host "[setup] WARNING: could not remove the previous test CA $t; remove it by hand: Remove-Item 'Cert:\CurrentUser\Root\$t'" }
-    }
     Step 'importing the new test CA into Cert:\CurrentUser\Root (confirm the Windows prompt)'
-    Import-Certificate -FilePath $tls.Ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
-  } else { Step "the new test CA has thumbprint $newThumb; the desktop app validates TLS through Windows, so import it as in the guide (and remove the previous one: $oldThumb)" }
-  $newHistory = @(@($history) + @($oldThumb) | Where-Object { $_ -and $_ -ne $newThumb } | Select-Object -Unique | Select-Object -Last 20)
-  Write-HasmEnvFile @{ caThumbprint = $newThumb; previousCaThumbprints = $newHistory; trustCa = [bool]$trust; setupComplete = $true }
-  Remove-Item -LiteralPath $tlsOld -Recurse -Force -ErrorAction SilentlyContinue   # holds the previous server key; it is no longer needed
+    $imported = $false
+    try { Import-Certificate -FilePath $tls.Ca -CertStoreLocation Cert:\CurrentUser\Root | Out-Null; $imported = $true }
+    catch { Write-Host "[setup] WARNING: the new test CA was not imported ($($_.Exception.Message)). The API already runs on the new certificate and the previous CA was left in place. Import it by hand: Import-Certificate -FilePath '$($tls.Ca)' -CertStoreLocation Cert:\CurrentUser\Root" }
+    if ($imported) {
+      foreach ($t in $candidates) {
+        $dec = Get-CaRemovalDecision $t 'CN=HASM test CA' $getCert
+        if ($dec.Action -eq 'Remove') {
+          Step "$($dec.Message) from Cert:\CurrentUser\Root (confirm the Windows prompt)"
+          try { Remove-Item -LiteralPath ('Cert:\CurrentUser\Root\' + $t) } catch { Write-Host "[setup] WARNING: the previous test CA $t was not removed ($($_.Exception.Message)); it stays recorded, remove it by hand: Remove-Item -LiteralPath 'Cert:\CurrentUser\Root\$t'" }
+        }
+        elseif ($dec.Action -eq 'Skip') { Write-Host "[setup] WARNING: $($dec.Message)" }
+      }
+    }
+  } else { Step "the new test CA has thumbprint $newThumb; the desktop app validates TLS through Windows, so import it as in the guide (the previous one, if you imported it, has the thumbprint(s): $($candidates -join ', '))" }
+  # record what may STILL be trusted (only entries that exist and are exactly this tool's CA stay in the history)
+  $stillOurs = { param($t) (Get-CaRemovalDecision $t 'CN=HASM test CA' $getCert).Action -eq 'Remove' }
+  $newHistory = @(Get-StillTrustedThumbprints $candidates $newThumb $stillOurs)
+  $envOk = Write-HasmEnvFile @{ caThumbprint = $newThumb; previousCaThumbprints = $newHistory; trustCa = [bool]$trust; setupComplete = $true }
+  if (-not $envOk) { Fail "the API runs on the new certificate, but hasm-env.json could not be updated (see the warning above), so $tlsOld (the previous server key) was KEPT. Fix the cause (disk space, permissions), then run -RenewCertificate again: the leftover is removed automatically and the trust store is reconciled. Until then -StartBackendOnly still works." }
+  try { Remove-Item -LiteralPath $tlsOld -Recurse -Force } catch { Write-Host "[setup] WARNING: $tlsOld (the previous server key) could not be deleted ($($_.Exception.Message)); the next -RenewCertificate removes it." }
   $tv = Get-TlsExpiry
   Step "OK: certificate renewed; $($tv.Message) (API process id $($started.Pid); stop with -Stop; databases, keys and credentials were not touched)"
   return
@@ -626,7 +697,7 @@ if (-not $StartBackendOnly) {
   }
   $rtSecret = $runtimePw; $runtimePw = $null
   # the non-secret installation parameters are stored BEFORE the API start, so a failed start still leaves a restartable installation
-  Write-HasmEnvFile @{ companyIds = @($companyIds); caThumbprint = $caThumb; trustCa = [bool]$TrustCa; setupComplete = $true }
+  [void](Write-HasmEnvFile @{ companyIds = @($companyIds); caThumbprint = $caThumb; trustCa = [bool]$TrustCa; setupComplete = $true })
 } else {
   Step 'start-only: checking the installation before anything is started'
   if (-not $isWindowsHost) { Fail '-StartBackendOnly needs Windows (DPAPI-protected credential).' }
@@ -645,11 +716,13 @@ if (-not $StartBackendOnly) {
     if ((Get-Date) -ge $pgDeadline) { Fail (Get-PostgresUnreachableMessage $PgHost $PgPort) }
     Start-Sleep -Seconds 2
   }
+  Assert-ApiExecutable $pkgFromFile
   Step 'start-only: reading the protected runtime credential'
-  $rtSecret = ConvertTo-PlainText (Get-Content -LiteralPath $credFile -Raw | ConvertTo-SecureString)
+  $rtSecret = Read-RuntimeSecret
 }
 
 # ---- 6. start the API with runtime variables only, and 7. health check validated against the test CA only
+Assert-ApiExecutable $false
 $started = Start-HasmApiProcess $rtSecret
 $rtSecret = $null
 $apiPid = $started.Pid
@@ -657,7 +730,7 @@ $apiPid = $started.Pid
 $tvEnd = Get-TlsExpiry
 Step "OK: health = healthy (API process id $apiPid; stop it with: .\setup-test-environment.ps1 -WorkDir '$WorkDir' -Stop; logs in $WorkDir)"
 Step $tvEnd.Message
-if ($StartBackendOnly -and -not $envLoaded) { Write-HasmEnvFile @{ setupComplete = $true } }   # installation of an earlier build: store the options that just worked
+if ($StartBackendOnly -and -not $envLoaded) { [void](Write-HasmEnvFile @{ setupComplete = $true }) }   # installation of an earlier build: store the options that just worked
 if (-not $StartBackendOnly) {
   Write-Host "[setup] Administrator login: $AdminLogin (password: the one you entered). Sign in, then enrol the authenticator (TOTP) when the app asks."
   Write-Host "[setup] Companies registered for this administrator: $($companyIds.Count) (company ids are shown in the app's company list)."

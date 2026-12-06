@@ -229,7 +229,7 @@ function ConvertFrom-HasmStamp([string]$Text) {
 }
 
 # The only keys hasm-env.json may contain. Unknown keys are refused (never ignored).
-$script:HasmEnvKeys = @('schemaVersion', 'createdUtc', 'updatedUtc', 'packageRoot', 'workDir', 'apiUrl', 'pgHost', 'pgPort', 'pgLoopbackNoTls', 'pgAdminUser', 'pgRoleAdminUser', 'systemDatabaseName', 'runtimeRole', 'adminLogin', 'keyId', 'companyIds', 'trustCa', 'caSubject', 'caThumbprint', 'previousCaThumbprints', 'certNotAfterUtc', 'setupComplete')
+$script:HasmEnvKeys = @('schemaVersion', 'createdUtc', 'updatedUtc', 'packageRoot', 'workDir', 'apiUrl', 'pgHost', 'pgPort', 'pgLoopbackNoTls', 'pgAdminUser', 'pgRoleAdminUser', 'systemDatabaseName', 'runtimeRole', 'adminLogin', 'keyId', 'companyIds', 'trustCa', 'caSubject', 'caThumbprint', 'previousCaThumbprints', 'certNotAfterUtc', 'setupComplete', 'serviceAccount')
 $script:HasmEnvRequired = @('schemaVersion', 'packageRoot', 'workDir', 'apiUrl', 'pgHost', 'pgPort', 'systemDatabaseName', 'runtimeRole', 'keyId')
 # Names that may contain a forbidden word but are plain identifiers (a role NAME is not a secret).
 $script:HasmEnvKeyAllow = @('runtimeRole')
@@ -265,6 +265,7 @@ function Get-HasmEnvValueError([string]$Key, $Value) {
     { $_ -in @('systemDatabaseName', 'runtimeRole') } { if (-not ($isStr -and (Test-SafeIdentifier $Value))) { return "'$Key' must match [a-z][a-z0-9_]{2,39}" } }
     'adminLogin' { if (-not ($isStr -and (Test-LoginName $Value))) { return "'adminLogin' must match [a-z][a-z0-9._-]{2,31}" } }
     'keyId' { if (-not ($isStr -and (Test-KeyId $Value))) { return "'keyId' must match [A-Za-z0-9-]{1,32}" } }
+    'serviceAccount' { if (-not ($isStr -and ($Value -eq '' -or (Test-AccountName $Value)))) { return "'serviceAccount' must be a plain Windows account name or empty" } }
     'caSubject' { if (-not ($isStr -and $Value -ceq 'CN=HASM test CA')) { return "'caSubject' must be exactly 'CN=HASM test CA'" } }
     'caThumbprint' { if (-not ($isStr -and ($Value -eq '' -or [regex]::IsMatch($Value, '\A[0-9A-Fa-f]{40}\z')))) { return "'caThumbprint' must be 40 hexadecimal characters or empty" } }
     'companyIds' {
@@ -324,7 +325,7 @@ function ConvertTo-HasmEnvJson([hashtable]$Record) {
 }
 
 # Maps a script parameter name to the hasm-env.json key that persists it.
-$script:HasmEnvParamMap = [ordered]@{ PackageRoot = 'packageRoot'; PgHost = 'pgHost'; PgPort = 'pgPort'; PgAdminUser = 'pgAdminUser'; PgRoleAdminUser = 'pgRoleAdminUser'; SystemDatabaseName = 'systemDatabaseName'; RuntimeRole = 'runtimeRole'; AdminLogin = 'adminLogin'; KeyId = 'keyId'; ApiUrl = 'apiUrl'; PgLoopbackNoTls = 'pgLoopbackNoTls' }
+$script:HasmEnvParamMap = [ordered]@{ PackageRoot = 'packageRoot'; PgHost = 'pgHost'; PgPort = 'pgPort'; PgAdminUser = 'pgAdminUser'; PgRoleAdminUser = 'pgRoleAdminUser'; SystemDatabaseName = 'systemDatabaseName'; RuntimeRole = 'runtimeRole'; AdminLogin = 'adminLogin'; KeyId = 'keyId'; ApiUrl = 'apiUrl'; PgLoopbackNoTls = 'pgLoopbackNoTls'; ServiceAccount = 'serviceAccount' }
 
 # Combines the stored values with the command-line parameters the operator typed explicitly ($Bound: parameter name -> value, ONLY explicitly bound ones).
 # An explicit value that conflicts with the file is REFUSED (never silently preferred). Returns @{ Values (parameter name -> effective value, only where known); Conflicts (messages) }.
@@ -368,17 +369,19 @@ function ConvertFrom-HasmRuntimeRecord([string]$Json, [string]$PidText) {
   return $null
 }
 
-# Decides whether a recorded process id still designates OUR API (defeats PID reuse). $Process: @{ Name; StartTimeUtc } or $null when no such process. Returns @{ Match; Reason }.
+# Decides whether a recorded process id still designates OUR API (defeats PID reuse). $Process: @{ Name; StartTimeUtc } or $null when no such process. Returns @{ Match; Reason; Unverifiable }.
+# Strict: a name alone is never enough. When the recorded start time or the live start time is unknown the process is NOT accepted (Unverifiable = $true), so -Stop never ends a process on the strength of a name.
 function Test-RecordedApiProcess([hashtable]$Record, [object]$Process) {
-  if ($null -eq $Record) { return @{ Match = $false; Reason = 'no record' } }
-  if ($null -eq $Process) { return @{ Match = $false; Reason = 'process not running' } }
+  if ($null -eq $Record) { return @{ Match = $false; Reason = 'no record'; Unverifiable = $false } }
+  if ($null -eq $Process) { return @{ Match = $false; Reason = 'process not running'; Unverifiable = $false } }
   $name = [string]$Process.Name
-  if ($name -notmatch '\A(?i)Hasm\.Api(\.exe)?\z') { return @{ Match = $false; Reason = "pid $($Record.Pid) is now '$name', not Hasm.Api (the id was reused)" } }
-  if ($null -ne $Record.StartUtc -and $null -ne $Process.StartTimeUtc) {
-    $diff = [math]::Abs((([datetime]$Record.StartUtc) - ([datetime]$Process.StartTimeUtc)).TotalSeconds)
-    if ($diff -gt 5) { return @{ Match = $false; Reason = "pid $($Record.Pid) is a Hasm.Api that started at a different time than the recorded one (the id was reused)" } }
+  if ($name -notmatch '\A(?i)Hasm\.Api(\.exe)?\z') { return @{ Match = $false; Reason = "pid $($Record.Pid) is now '$name', not Hasm.Api (the id was reused)"; Unverifiable = $false } }
+  if ($null -eq $Record.StartUtc -or $null -eq $Process.StartTimeUtc) {
+    return @{ Match = $false; Reason = "pid $($Record.Pid) is a Hasm.Api process but its start time cannot be compared with the record (legacy api.pid or an unreadable start time), so it is not treated as the recorded one. If you are sure it is the right process, end it by hand: Stop-Process -Id $($Record.Pid)"; Unverifiable = $true }
   }
-  return @{ Match = $true; Reason = 'recorded API process is running' }
+  $diff = [math]::Abs((([datetime]$Record.StartUtc) - ([datetime]$Process.StartTimeUtc)).TotalSeconds)
+  if ($diff -gt 5) { return @{ Match = $false; Reason = "pid $($Record.Pid) is a Hasm.Api that started at a different time than the recorded one (the id was reused)"; Unverifiable = $false } }
+  return @{ Match = $true; Reason = 'recorded API process is running'; Unverifiable = $false }
 }
 
 # Judges a certificate lifetime. Returns @{ State ('Valid'|'ExpiringSoon'|'Expired'); Message }; the date is shown in UTC with an invariant format.
@@ -411,11 +414,13 @@ function Get-PostgresUnreachableMessage([string]$HostName, [int]$Port) {
 # What to do before starting the API. $Recorded: from ConvertFrom-HasmRuntimeRecord or $null; $Process as in Test-RecordedApiProcess; $PortBusy: something listens on the API port.
 # Returns @{ Action ('Start'|'AlreadyRunning'|'PortBusy'); Message }. An already running API is never overwritten or restarted by a start.
 function Get-ApiStartDecision([object]$Recorded, [object]$Process, [bool]$PortBusy, [int]$ApiPort) {
+  $extra = ''
   if ($null -ne $Recorded) {
     $m = Test-RecordedApiProcess $Recorded $Process
     if ($m.Match) { return @{ Action = 'AlreadyRunning'; Message = "the API is already running (process id $($Recorded.Pid)); nothing was started and the recorded process id was left unchanged. Stop it first with -Stop to restart it." } }
+    if ($m.Unverifiable) { $extra = " Note: $($m.Reason)" }
   }
-  if ($PortBusy) { return @{ Action = 'PortBusy'; Message = "port $ApiPort is in use by a process this tool did not record (not the HASM API of this installation). Close that program or use another -ApiUrl port; nothing was started." } }
+  if ($PortBusy) { return @{ Action = 'PortBusy'; Message = "port $ApiPort is in use by a process this tool could not verify as the HASM API of this installation. Close that program or use another -ApiUrl port; nothing was started.$extra" } }
   return @{ Action = 'Start'; Message = '' }
 }
 
@@ -434,4 +439,69 @@ function Get-HealthFailureHint([int]$CurlExit, [int]$HttpStatus, [string]$Body, 
     6 { return 'the host name could not be resolved (curl exit 6).' }
     default { return "curl failed with exit code $CurlExit." }
   }
+}
+
+
+# ---- PKG-WIN-03 review fixes (PR 562): trust-store removal, reparse points, package manifest.
+
+# First path segment (the path itself or a parent, below the drive root) that is a reparse point (symlink or junction), or $null. $GetAttributes (path -> [int] file attributes, or $null when it does not exist) is injectable.
+function Get-ReparseSegment([string]$Path, [scriptblock]$GetAttributes) {
+  if ([string]::IsNullOrEmpty($Path)) { return $null }
+  $cur = $Path.TrimEnd('\', '/')
+  $guard = 0
+  while ($cur.Length -gt 0 -and $guard -lt 64) {
+    $guard++
+    $isRoot = [regex]::IsMatch($cur, '\A[A-Za-z]:\z') -or $cur -eq '' -or $cur -eq '/'
+    if ($isRoot) { break }
+    $attr = & $GetAttributes $cur
+    if ($null -ne $attr -and ((([int]$attr) -band 0x400) -ne 0)) { return $cur }
+    $m = [regex]::Match($cur, '\A(?<parent>.*)[\\/][^\\/]+\z')
+    if (-not $m.Success) { break }
+    $cur = $m.Groups['parent'].Value
+  }
+  return $null
+}
+
+# SHA-256 recorded in a manifest.sha256 (lines '<64 hex>  <relative path>', as written by publish-backend.sh) for a relative path ('backend/Hasm.Api.exe'), or $null.
+function Get-ManifestHashFor([string[]]$Lines, [string]$RelativePath) {
+  $want = ($RelativePath -replace '\\', '/').TrimStart('.', '/').ToLowerInvariant()
+  foreach ($l in @($Lines)) {
+    $m = [regex]::Match([string]$l, '\A(?<h>[0-9a-fA-F]{64})[ ]{1,2}\*?(?<f>.+?)\s*\z')
+    if (-not $m.Success) { continue }
+    $f = ($m.Groups['f'].Value -replace '\\', '/')
+    if ($f.StartsWith('./')) { $f = $f.Substring(2) }
+    if ($f.ToLowerInvariant() -eq $want) { return $m.Groups['h'].Value.ToLowerInvariant() }
+  }
+  return $null
+}
+
+# May a certificate in the trust store be removed as "this tool's old CA"? Requires the 40-hex thumbprint AND the exact subject. $GetCert (thumbprint -> @{ Subject; Thumbprint } or $null) is injectable.
+# Returns @{ Action ('Remove'|'Absent'|'Skip'); Message }. Anything that is not exactly the recorded test CA is skipped, never removed.
+function Get-CaRemovalDecision([string]$Thumbprint, [string]$ExpectedSubject, [scriptblock]$GetCert) {
+  if ([string]::IsNullOrEmpty($Thumbprint) -or -not [regex]::IsMatch($Thumbprint, '\A[0-9A-Fa-f]{40}\z')) { return @{ Action = 'Skip'; Message = 'the recorded thumbprint is not a 40-character hexadecimal value; nothing was removed' } }
+  $c = & $GetCert $Thumbprint
+  if ($null -eq $c) { return @{ Action = 'Absent'; Message = "no certificate with thumbprint $Thumbprint is in the store" } }
+  if (([string]$c.Thumbprint) -ine $Thumbprint) { return @{ Action = 'Skip'; Message = "the store entry for $Thumbprint does not report that thumbprint; nothing was removed" } }
+  if (([string]$c.Subject) -cne $ExpectedSubject) { return @{ Action = 'Skip'; Message = "the certificate $Thumbprint in the store has the subject '$($c.Subject)', not '$ExpectedSubject'; it is not this tool's CA and was NOT removed" } }
+  return @{ Action = 'Remove'; Message = "removing the previous test CA $Thumbprint" }
+}
+
+# After a renewal: which old CA thumbprints may still be trusted (they must stay recorded so a later renewal can remove them). $StillPresent (thumbprint -> bool) is injectable.
+function Get-StillTrustedThumbprints([string[]]$Candidates, [string]$NewThumbprint, [scriptblock]$StillPresent) {
+  $out = New-Object System.Collections.Generic.List[string]
+  foreach ($t in @($Candidates)) {
+    if ([string]::IsNullOrEmpty($t) -or $t -ieq $NewThumbprint) { continue }
+    if ($out -contains $t.ToUpperInvariant()) { continue }
+    if (& $StillPresent $t) { $out.Add($t.ToUpperInvariant()) }
+  }
+  return @($out | Select-Object -Last 20)
+}
+
+# What a leftover tls.old means at the start of a renewal. $TlsExists / $OldExists: folders present; $TlsState: Get-CertificateExpiryVerdict State of the current tls folder or 'Unreadable'.
+# Returns 'None' | 'RestoreOld' (tls missing: an interrupted swap) | 'DeleteOld' (the current tls is usable: tls.old is a leftover) | 'Manual' (both exist and tls is not usable).
+function Get-LeftoverTlsAction([bool]$TlsExists, [bool]$OldExists, [string]$TlsState) {
+  if (-not $OldExists) { return 'None' }
+  if (-not $TlsExists) { return 'RestoreOld' }
+  if ($TlsState -eq 'Valid' -or $TlsState -eq 'ExpiringSoon') { return 'DeleteOld' }
+  return 'Manual'
 }

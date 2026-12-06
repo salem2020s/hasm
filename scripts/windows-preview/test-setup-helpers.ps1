@@ -256,8 +256,13 @@ Expect 'proc other name similar refused' (Test-RecordedApiProcess $rec @{ Name =
 Expect 'proc reused pid (other start) refused' (Test-RecordedApiProcess $rec @{ Name = 'Hasm.Api'; StartTimeUtc = $t0.AddMinutes(5) }).Match $false
 Expect 'proc not running' (Test-RecordedApiProcess $rec $null).Match $false
 Expect 'proc no record' (Test-RecordedApiProcess $null @{ Name = 'Hasm.Api'; StartTimeUtc = $t0 }).Match $false
-Expect 'proc unknown start time matches by name only' (Test-RecordedApiProcess @{ Pid = 5; StartUtc = $null } @{ Name = 'Hasm.Api'; StartTimeUtc = $t0 }).Match $true
-Expect 'proc unreadable start time matches by name only' (Test-RecordedApiProcess $rec @{ Name = 'Hasm.Api'; StartTimeUtc = $null }).Match $true
+Expect 'proc legacy record (no start time) is NOT matched by name alone' (Test-RecordedApiProcess @{ Pid = 5; StartUtc = $null } @{ Name = 'Hasm.Api'; StartTimeUtc = $t0 }).Match $false
+Expect 'proc legacy record is flagged unverifiable' (Test-RecordedApiProcess @{ Pid = 5; StartUtc = $null } @{ Name = 'Hasm.Api'; StartTimeUtc = $t0 }).Unverifiable $true
+Expect 'proc unverifiable reason gives the manual command' ((Test-RecordedApiProcess @{ Pid = 5; StartUtc = $null } @{ Name = 'Hasm.Api'; StartTimeUtc = $t0 }).Reason -match 'Stop-Process -Id 5') $true
+Expect 'proc unreadable live start time is NOT matched by name alone' (Test-RecordedApiProcess $rec @{ Name = 'Hasm.Api'; StartTimeUtc = $null }).Match $false
+Expect 'proc unreadable live start time is unverifiable' (Test-RecordedApiProcess $rec @{ Name = 'Hasm.Api'; StartTimeUtc = $null }).Unverifiable $true
+Expect 'proc other name is not flagged unverifiable' (Test-RecordedApiProcess $rec @{ Name = 'notepad'; StartTimeUtc = $t0 }).Unverifiable $false
+Expect 'start: unverifiable record and busy port mentions the reason' ((Get-ApiStartDecision @{ Pid = 5; StartUtc = $null } @{ Name = 'Hasm.Api'; StartTimeUtc = $t0 } $true 7241).Message -match 'cannot be compared') $true
 
 # start decision: an already running API is never restarted or overwritten
 $run = @{ Name = 'Hasm.Api'; StartTimeUtc = $t0 }
@@ -304,6 +309,66 @@ Expect 'hint 503 db' ((Get-HealthFailureHint 0 503 '{"status":"unhealthy","code"
 Expect 'hint other http' ((Get-HealthFailureHint 0 500 '' '') -match 'HTTP 500') $true
 Expect 'hint other exit' ((Get-HealthFailureHint 99 0 '' '') -match '99') $true
 Expect 'hint never echoes the body' ((Get-HealthFailureHint 0 500 'SECRET-BODY-TEXT' '') -match 'SECRET') $false
+
+
+# ---- PR 562 review fixes: trust-store removal by subject AND thumbprint, reparse points, manifest hash, leftovers, serviceAccount.
+$thumbOld = ('AB' * 20); $thumbNew = ('CD' * 20)
+$store = @{}
+$store[$thumbOld] = @{ Subject = 'CN=HASM test CA'; Thumbprint = $thumbOld }
+$store[('EF' * 20)] = @{ Subject = 'CN=Contoso Root CA'; Thumbprint = ('EF' * 20) }
+$store[('12' * 20)] = @{ Subject = 'cn=hasm test ca'; Thumbprint = ('12' * 20) }
+$store[('34' * 20)] = @{ Subject = 'CN=HASM test CA'; Thumbprint = ('99' * 20) }
+$getC = { param($t) if ($store.ContainsKey($t)) { $store[$t] } else { $null } }
+Expect 'removal: our CA is removed' (Get-CaRemovalDecision $thumbOld 'CN=HASM test CA' $getC).Action 'Remove'
+Expect 'removal: foreign subject is skipped, never removed' (Get-CaRemovalDecision ('EF' * 20) 'CN=HASM test CA' $getC).Action 'Skip'
+Expect 'removal: foreign subject message names the subject' ((Get-CaRemovalDecision ('EF' * 20) 'CN=HASM test CA' $getC).Message -match 'Contoso') $true
+Expect 'removal: subject comparison is case sensitive' (Get-CaRemovalDecision ('12' * 20) 'CN=HASM test CA' $getC).Action 'Skip'
+Expect 'removal: store entry reporting another thumbprint is skipped' (Get-CaRemovalDecision ('34' * 20) 'CN=HASM test CA' $getC).Action 'Skip'
+Expect 'removal: absent entry' (Get-CaRemovalDecision ('77' * 20) 'CN=HASM test CA' $getC).Action 'Absent'
+foreach ($bt in @('', 'xyz', ('AB' * 19), ('AB' * 21), ('GG' * 20), $null)) { Expect "removal: malformed thumbprint [$bt] skipped" (Get-CaRemovalDecision $bt 'CN=HASM test CA' $getC).Action 'Skip' }
+Expect 'removal: lower-case thumbprint of our CA is accepted' (Get-CaRemovalDecision $thumbOld.ToLowerInvariant() 'CN=HASM test CA' { param($t) @{ Subject = 'CN=HASM test CA'; Thumbprint = $thumbOld } }).Action 'Remove'
+$still = Get-StillTrustedThumbprints @($thumbOld, ('EF' * 20), '', $thumbNew, $thumbOld.ToLowerInvariant()) $thumbNew { param($t) (Get-CaRemovalDecision $t 'CN=HASM test CA' $getC).Action -eq 'Remove' }
+Expect 'still trusted: only our still-present old CA is kept, once, upper case, new excluded' ($still -join ',') $thumbOld
+Expect 'still trusted: nothing present' (@(Get-StillTrustedThumbprints @($thumbOld) $thumbNew { param($t) $false }).Count) 0
+
+# reparse points: injected attributes (0x400 = ReparsePoint)
+$attrs = @{ 'C:\Users\u\AppData\Local\HasmTest' = 16; 'C:\Users\u\AppData\Local' = 16; 'C:\Users\u\AppData' = 1040; 'C:\Users\u' = 16; 'C:\Users' = 16 }
+Expect 'reparse: junction in a parent is found' (Get-ReparseSegment 'C:\Users\u\AppData\Local\HasmTest\hasm-env.json' { param($p) if ($attrs.ContainsKey($p)) { $attrs[$p] } else { $null } }) 'C:\Users\u\AppData'
+Expect 'reparse: the file itself is found first' (Get-ReparseSegment 'C:\w\hasm-env.json' { param($p) if ($p -eq 'C:\w\hasm-env.json') { 1056 } elseif ($p -eq 'C:\w') { 1040 } else { $null } }) 'C:\w\hasm-env.json'
+Expect 'reparse: clean path' ($null -eq (Get-ReparseSegment 'C:\a\b\c' { param($p) 16 })) $true
+Expect 'reparse: nonexistent segments are ignored' ($null -eq (Get-ReparseSegment 'C:\a\b\c' { param($p) $null })) $true
+Expect 'reparse: forward slashes work' (Get-ReparseSegment 'C:/a/b/c' { param($p) if ($p -eq 'C:/a/b') { 1040 } else { 16 } }) 'C:/a/b'
+Expect 'reparse: drive root itself is not inspected' ($null -eq (Get-ReparseSegment 'C:\a' { param($p) if ($p -eq 'C:') { 1040 } else { 16 } })) $true
+Expect 'reparse: empty path' ($null -eq (Get-ReparseSegment '' { param($p) 1040 })) $true
+
+# manifest.sha256 lookup (publish-backend.sh format: '<hash>  <relative path>')
+$h1 = ('a1' * 32); $h2 = ('B2' * 32)
+$mf = @("$h1  backend/Hasm.Api.exe", "$h2  admin/Hasm.Admin.exe", 'garbage line', (('00' * 32) + '  backend/other.dll'))
+Expect 'manifest: api hash found (lower case)' (Get-ManifestHashFor $mf 'backend/Hasm.Api.exe') $h1
+Expect 'manifest: lookup tolerates backslashes and case' (Get-ManifestHashFor $mf 'BACKEND\hasm.api.exe') $h1
+Expect 'manifest: admin hash lower-cased' (Get-ManifestHashFor $mf 'admin/Hasm.Admin.exe') $h2.ToLowerInvariant()
+Expect 'manifest: missing entry' ($null -eq (Get-ManifestHashFor $mf 'backend/missing.exe')) $true
+Expect 'manifest: dot-slash prefix in the file' (Get-ManifestHashFor @("$h1  ./backend/Hasm.Api.exe") 'backend/Hasm.Api.exe') $h1
+Expect 'manifest: short hash line ignored' ($null -eq (Get-ManifestHashFor @('abcd  backend/Hasm.Api.exe') 'backend/Hasm.Api.exe')) $true
+Expect 'manifest: empty' ($null -eq (Get-ManifestHashFor @() 'backend/Hasm.Api.exe')) $true
+
+# leftover tls.old at the start of a renewal
+Expect 'leftover: none' (Get-LeftoverTlsAction $true $false 'Valid') 'None'
+Expect 'leftover: tls missing -> restore' (Get-LeftoverTlsAction $false $true 'Unreadable') 'RestoreOld'
+Expect 'leftover: valid tls -> delete old automatically' (Get-LeftoverTlsAction $true $true 'Valid') 'DeleteOld'
+Expect 'leftover: expiring tls -> delete old' (Get-LeftoverTlsAction $true $true 'ExpiringSoon') 'DeleteOld'
+Expect 'leftover: expired tls -> manual' (Get-LeftoverTlsAction $true $true 'Expired') 'Manual'
+Expect 'leftover: unreadable tls -> manual' (Get-LeftoverTlsAction $true $true 'Unreadable') 'Manual'
+
+# serviceAccount is persisted, validated and merged like the other options
+$withSvc = @{} + $minimal; $withSvc['serviceAccount'] = 'NT SERVICE\HasmApi'
+$rdSvc = Read-HasmEnvJson (ConvertTo-HasmEnvJson $withSvc)
+Expect 'env: serviceAccount round trip' $rdSvc.Values['serviceAccount'] 'NT SERVICE\HasmApi'
+$threw = $false; try { $bs = @{} + $minimal; $bs['serviceAccount'] = 'a:(F)'; [void](ConvertTo-HasmEnvJson $bs) } catch { $threw = $true }
+Expect 'env: serviceAccount with icacls metacharacters refused on write' $threw $true
+Expect 'env: serviceAccount with icacls metacharacters refused on read' (Read-HasmEnvJson ('{' + $base + ',"serviceAccount":"a,b"}')).Ok $false
+Expect 'merge: serviceAccount conflict refused' (Merge-HasmEnvWithParameters @{ serviceAccount = 'svc-one' } @{ ServiceAccount = 'svc-two' }).Conflicts.Count 1
+Expect 'merge: serviceAccount taken from file' (Merge-HasmEnvWithParameters @{ serviceAccount = 'svc-one' } @{}).Values['ServiceAccount'] 'svc-one'
 
 if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Host "[FAIL] $_" }; throw "setup helpers: $($bad.Count) wrong verdict(s)" }
 Write-Host '[PASS] setup helpers: all verdicts as expected'
