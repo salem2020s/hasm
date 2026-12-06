@@ -111,7 +111,7 @@ public class StockDocumentApiTests : StockTestBase
         Assert.Equal(new[] { mine.Id }, list.Json.GetProperty("documents").EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToArray());
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"{Base}/{mine.Id}", cookie: cookie)).Status);
         var denied = await Send(HttpMethod.Get, $"{Base}/{theirs.Id}", cookie: cookie);
-        Assert.Equal((HttpStatusCode.Forbidden, "forbidden"), (denied.Status, denied.Error));
+        Assert.Equal((HttpStatusCode.NotFound, "document_not_found"), (denied.Status, denied.Error));   // F-100: same as an unknown id
         var make = await Send(HttpMethod.Post, Base, Body("transfer"), cookie);                                                          // a transfer touches W2 as well
         Assert.Equal(HttpStatusCode.Forbidden, make.Status);
         Assert.Equal(HttpStatusCode.Created, (await Send(HttpMethod.Post, Base, Body("receipt"), cookie)).Status);
