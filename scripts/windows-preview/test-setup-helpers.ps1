@@ -61,5 +61,66 @@ foreach ($v in @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-21-1-2-3-1001', '', $null)) 
 foreach ($v in @('svc-hasm', 'HASMHOST\svc.hasm', 'NT SERVICE$', 'NT SERVICE\HasmApi', 'NT SERVICE\hasm-api.1')) { Expect "account ok $v" (Test-AccountName $v) $true }
 foreach ($v in @('', 'a:(F)', 'a,b', '*S-1-1-0', 'a(b)', "a`n", 'NT SERVICE\a:(F)', 'NT SERVICE\a,b', 'A\B\C', $null)) { Expect "account bad [$v]" (Test-AccountName $v) $false }
 
+# PKG-WIN-02: elevation guard (F-411).
+Expect 'elev: normal token proceeds' (Get-ElevationDecision $false $false $false).Proceed $true
+Expect 'elev: elevated refused' (Get-ElevationDecision $true $false $false).Proceed $false
+Expect 'elev: refusal level' (Get-ElevationDecision $true $false $false).Level 'FAIL'
+Expect 'elev: refusal says normal PowerShell' ((Get-ElevationDecision $true $false $false).Message -match 'NORMAL') $true
+Expect 'elev: switch proceeds with WARN' (Get-ElevationDecision $true $true $false).Level 'WARN'
+Expect 'elev: hosted CI proceeds with WARN' (Get-ElevationDecision $true $false $true).Proceed $true
+Expect 'elev: Test-Elevated returns a boolean' ((Test-Elevated) -is [bool]) $true
+
+# Tool resolution (F-412).
+$exists = { param($f) @('C:\pg\bin\psql.exe', 'D:\x\openssl.exe') -contains $f }
+$noCmd = { param($n) $null }
+$cmd = { param($n) if ($n -eq 'psql') { 'C:\onpath\psql.exe' } else { $null } }
+Expect 'tool: explicit found' (Resolve-HasmTool 'openssl' 'D:\x\openssl.exe' @() $exists $noCmd).Source 'parameter'
+Expect 'tool: explicit missing' (Resolve-HasmTool 'openssl' 'D:\nope\openssl.exe' @() $exists $noCmd).Found $false
+Expect 'tool: PATH wins over folders' (Resolve-HasmTool 'psql' 'psql.exe' @('C:\pg\bin') $exists $cmd).Path 'C:\onpath\psql.exe'
+Expect 'tool: install folder' (Resolve-HasmTool 'psql' 'psql.exe' @('C:\other', 'C:\pg\bin') $exists $noCmd).Path 'C:\pg\bin\psql.exe'
+Expect 'tool: not found message names parameter' ((Resolve-HasmTool 'openssl' 'openssl.exe' @('C:\none') $exists $noCmd).Message -match '-OpenSslPath') $true
+Expect 'tool: not found' (Resolve-HasmTool 'openssl' 'openssl.exe' @() $exists $noCmd).Found $false
+
+# psql version parse.
+Expect 'ver 16.4' (ConvertFrom-PsqlVersion 'psql (PostgreSQL) 16.4') 16
+Expect 'ver 18.1 debian' (ConvertFrom-PsqlVersion 'psql (PostgreSQL) 18.1 (Debian 18.1-1)') 18
+Expect 'ver garbage' (ConvertFrom-PsqlVersion 'nope') $null
+Expect 'ver null' (ConvertFrom-PsqlVersion $null) $null
+
+# Port probe (injected).
+Expect 'port in use' (Test-PortInUse 7241 { param($p) $p -eq 7241 }) $true
+Expect 'port free' (Test-PortInUse 7242 { param($p) $p -eq 7241 }) $false
+
+# Role privilege verdicts name the account.
+Expect 'priv createdb ok' (Test-PgRolePrivilegeOutput 'a' "t|f|f`n" 'createdb').Ok $true
+Expect 'priv createdb missing' (Test-PgRolePrivilegeOutput 'a' 'f|t|f' 'createdb').Ok $false
+Expect 'priv message names account' ((Test-PgRolePrivilegeOutput 'acct1' 'f|t|f' 'createdb').Message -match "'acct1'") $true
+Expect 'priv createrole ok' (Test-PgRolePrivilegeOutput 'a' 'f|t|f' 'createrole').Ok $true
+Expect 'priv superuser ok' (Test-PgRolePrivilegeOutput 'a' 'f|f|t' 'createrole').Ok $true
+Expect 'priv unreadable' (Test-PgRolePrivilegeOutput 'a' 'garbage' 'createdb').Ok $false
+Expect 'priv empty' (Test-PgRolePrivilegeOutput 'a' '' 'createdb').Ok $false
+
+# Mark of the Web and advice (no machine-wide advice).
+Expect 'motw zone 3' (Test-HasMarkOfTheWeb 'f' { param($f) "[ZoneTransfer]`r`nZoneId=3`r`n" }) $true
+Expect 'motw zone 2' (Test-HasMarkOfTheWeb 'f' { param($f) "[ZoneTransfer]`nZoneId=2" }) $false
+Expect 'motw none' (Test-HasMarkOfTheWeb 'f' { param($f) $null }) $false
+foreach ($k in 'MarkOfTheWeb', 'ExecutionPolicy') { $a = Get-TrustBlockAdvice $k 'x'; Expect "advice $k present" ($a.Length -gt 20) $true; Expect "advice $k no machine scope" ($a -match 'LocalMachine|disable' -and $a -notmatch 'Do not disable') $false }
+Expect 'advice process scope' ((Get-TrustBlockAdvice 'ExecutionPolicy' 'x') -match '-Scope Process') $true
+
+# Preflight aggregation with injected providers.
+$P = @{ IsElevated = $false; HostedCi = $false; FileExists = $exists; CommandLookup = $cmd; ReadStream = { param($f) $null }; PortInUse = { param($p) $false } }
+$In = @{ AllowElevatedApi = $false; PsqlPath = 'psql.exe'; OpenSslPath = 'openssl.exe'; PostgresBinDirs = @('C:\pg\bin'); OpenSslDirs = @(); PgRootCertPath = ''; ApiPort = 7241; PackageExes = @('C:\p\Hasm.Api.exe') }
+$f = Get-HasmPreflightFindings $In $P
+Expect 'pf: missing openssl fails' (@($f | Where-Object { $_.Name -eq 'openssl' -and $_.Status -eq 'FAIL' }).Count) 1
+Expect 'pf: psql passes' (@($f | Where-Object { $_.Name -eq 'psql' -and $_.Status -eq 'PASS' }).Count) 1
+Expect 'pf: curl missing fails' (@($f | Where-Object { $_.Name -eq 'curl' -and $_.Status -eq 'FAIL' }).Count) 1
+Expect 'pf: no elevation fail' (@($f | Where-Object { $_.Name -eq 'elevation' -and $_.Status -eq 'PASS' }).Count) 1
+$P2 = $P.Clone(); $P2.IsElevated = $true; $P2.PortInUse = { param($p) $true }; $P2.ReadStream = { param($f) 'ZoneId=3' }; $P2.CommandLookup = { param($n) "C:\x\$n.exe" }
+$f2 = Get-HasmPreflightFindings $In $P2
+Expect 'pf: elevated fails' (@($f2 | Where-Object { $_.Name -eq 'elevation' -and $_.Status -eq 'FAIL' }).Count) 1
+Expect 'pf: port busy fails' (@($f2 | Where-Object { $_.Name -eq 'api-port' -and $_.Status -eq 'FAIL' }).Count) 1
+Expect 'pf: motw warns' (@($f2 | Where-Object { $_.Name -eq 'mark-of-the-web' -and $_.Status -eq 'WARN' }).Count) 1
+Expect 'pf: all pass has no FAIL' (@((Get-HasmPreflightFindings $In (@{} + $P2 + @{ IsElevated = $false; PortInUse = { param($p) $false }; ReadStream = { param($f) $null } })) | Where-Object { $_.Status -eq 'FAIL' }).Count) 0
+
 if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Host "[FAIL] $_" }; throw "setup helpers: $($bad.Count) wrong verdict(s)" }
 Write-Host '[PASS] setup helpers: all verdicts as expected'

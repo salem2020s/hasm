@@ -57,11 +57,21 @@ param(
   # Skip database/key/certificate preparation; start the API again with the stored protected runtime credential.
   [switch]$StartBackendOnly,
   # Optional Windows account the API service runs as when it is not the account running this script (DOMAIN\name or name). It receives Modify on the audit/key/attachment directories; nothing else but the current user, SYSTEM and Administrators ever has access.
-  [string]$ServiceAccount = ''
+  [string]$ServiceAccount = '',
+  # Only for a disposable test machine: accept starting the API with an Administrator token (setup refuses an elevated shell otherwise; F-411).
+  [switch]$AllowElevatedApi,
+  # Run the read-only prerequisite checks (tools, port, trust blocks, elevation) and exit; changes nothing and asks for no password.
+  [switch]$CheckOnly
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-. (Join-Path $PSScriptRoot 'setup-helpers.ps1')
+try { . (Join-Path $PSScriptRoot 'setup-helpers.ps1') }
+catch {
+  if ($_.Exception.GetType().Name -match 'Security|Unauthorized' -or $_.Exception.Message -match 'execution policy|not digitally signed|cannot be loaded') {
+    throw "setup-test-environment: PowerShell blocked setup-helpers.ps1 (execution policy or the download mark). For THIS window only run: Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass; and unblock the extracted files you trust: Get-ChildItem -LiteralPath '$PSScriptRoot' -Recurse -File | Unblock-File ; then run the same command again. No machine-wide change is needed. Nothing was changed on this machine."
+  }
+  throw
+}
 
 if ($ServiceAccount -and -not (Test-AccountName $ServiceAccount)) { throw "setup-test-environment: -ServiceAccount must be a plain Windows account name (letters, digits, . _ - and an optional DOMAIN\ prefix)." }
 
@@ -88,6 +98,32 @@ $adminExe = Join-Path $PackageRoot 'admin\Hasm.Admin.exe'
 foreach ($p in @($apiExe, $adminExe)) { if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { Fail "missing $p (expected the layout of publish-backend.sh: backend\ and admin\)." } }
 $apiUri = [Uri]$ApiUrl
 $isWindowsHost = ($env:OS -eq 'Windows_NT')
+
+# ---- 0b. read-only preflight (F-411, F-412): runs before any prompt or side effect
+$hostedCi = ($env:GITHUB_ACTIONS -eq 'true')
+$pfProviders = @{
+  IsElevated = (Test-Elevated); HostedCi = $hostedCi
+  FileExists = { param($f) Test-Path -LiteralPath $f -PathType Leaf }
+  CommandLookup = { param($n) $c = Get-Command $n -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { $c.Source } else { $null } }
+  ReadStream = { param($f) if ($isWindowsHost) { try { (Get-Content -LiteralPath $f -Stream Zone.Identifier -Raw -ErrorAction Stop) } catch { $null } } else { $null } }
+  PortInUse = $null
+}
+$pgBinDirs = @(); if ($isWindowsHost -and $env:ProgramFiles) { $pgBinDirs = @(Get-ChildItem -Path (Join-Path $env:ProgramFiles 'PostgreSQL\*\bin') -Directory -ErrorAction SilentlyContinue | Sort-Object { [int]($_.Parent.Name -replace '\D', '0') } -Descending | ForEach-Object { $_.FullName }) }
+$sslDirs = @(); if ($isWindowsHost -and $env:ProgramFiles) { $sslDirs = @((Join-Path $env:ProgramFiles 'Git\usr\bin'), (Join-Path $env:ProgramFiles 'Git\mingw64\bin')) }
+$pfIn = @{ AllowElevatedApi = [bool]$AllowElevatedApi; PsqlPath = $PsqlPath; OpenSslPath = $OpenSslPath; PostgresBinDirs = $pgBinDirs; OpenSslDirs = $sslDirs; PgRootCertPath = $PgRootCertPath; ApiPort = $apiUri.Port; PackageExes = @($apiExe, $adminExe) }
+if ($StartBackendOnly) { $pfIn.PsqlPath = 'psql.exe'; $pfIn.OpenSslPath = 'openssl.exe' }
+$pf = Get-HasmPreflightFindings $pfIn $pfProviders
+foreach ($f in $pf) {
+  if ($StartBackendOnly -and $f.Name -in @('psql', 'openssl', 'api-port')) { continue }
+  Write-Host ("[preflight] {0,-5} {1}: {2}" -f $f.Status, $f.Name, $f.Message)
+}
+$pfFail = @($pf | Where-Object { $_.Status -eq 'FAIL' -and -not ($StartBackendOnly -and $_.Name -in @('psql', 'openssl', 'api-port')) })
+if ($pfFail.Count -gt 0) { Fail "preflight failed ($($pfFail.Count) problem(s) above). Nothing was changed on this machine or on the database server; fix them and run the same command again." }
+if ($CheckOnly) { Write-Host '[preflight] OK: nothing was changed.'; return }
+$resolvedPsql = Resolve-HasmTool 'psql' $PsqlPath $pgBinDirs $pfProviders.FileExists $pfProviders.CommandLookup
+$resolvedSsl = Resolve-HasmTool 'openssl' $OpenSslPath $sslDirs $pfProviders.FileExists $pfProviders.CommandLookup
+if ($resolvedPsql.Found) { $PsqlPath = $resolvedPsql.Path }
+if ($resolvedSsl.Found) { $OpenSslPath = $resolvedSsl.Path }
 
 # ---- helpers with side effects
 function ConvertTo-PlainText([System.Security.SecureString]$Secure) {
@@ -146,7 +182,7 @@ function Invoke-Tool([string]$Label, [string]$Exe, [string[]]$Arguments, [hashta
   $psi = New-StartInfo $Exe $Arguments $Env $PackageRoot
   $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
   if ($null -ne $StdIn) { $psi.RedirectStandardInput = $true }
-  $p = [System.Diagnostics.Process]::Start($psi)
+  try { $p = [System.Diagnostics.Process]::Start($psi) } catch { Fail "$Label could not be started: $Exe ($($_.Exception.Message)). Check the path or install the tool." }
   try {
     if ($null -ne $StdIn) { $p.StandardInput.Write($StdIn); $p.StandardInput.Close() }
     $outTask = $p.StandardOutput.ReadToEndAsync(); $errTask = $p.StandardError.ReadToEndAsync()
@@ -195,10 +231,48 @@ if (-not $StartBackendOnly) {
   $runtimePw = New-RandomSecret 40
   if ($env:HASM_SETUP_SHOW_TOOL_OUTPUT -eq '1' -and $env:GITHUB_ACTIONS -eq 'true') { Write-Host "::add-mask::$runtimePw" }   # diagnostics on a hosted runner must never reveal the generated password
 
+  # ---- 2b. validate both database accounts BEFORE any change (read-only SELECT): names the account that fails
+  if ($PgLoopbackNoTls) { $pgSslEnv = @{ PGSSLMODE = 'disable' } } else { $pgSslEnv = @{ PGSSLMODE = 'verify-full' }; if ($PgRootCertPath) { $pgSslEnv['PGSSLROOTCERT'] = (Resolve-Path -LiteralPath $PgRootCertPath).Path } }
+  $privSql = 'select rolcreatedb, rolcreaterole, rolsuper from pg_roles where rolname = current_user;'
+  foreach ($acct in @(@($PgAdminUser, $pgAdminPw, 'createdb'), @($PgRoleAdminUser, $pgRoleAdminPw, 'createrole'))) {
+    try { $o = Invoke-Tool "psql check of account '$($acct[0])'" $PsqlPath @('-h', $PgHost, '-p', "$PgPort", '-U', $acct[0], '-d', 'postgres', '-At', '-F', '|', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-c', $privSql) (New-CleanEnv ($pgSslEnv + @{ PGPASSWORD = $acct[1]; PGCONNECT_TIMEOUT = '10' })) }
+    catch { Fail "PostgreSQL account '$($acct[0])' could not be used on ${PgHost}:$PgPort (wrong password, server not running, wrong port, or TLS settings; for a plain local test server add -PgLoopbackNoTls). Nothing was changed." }
+    $v = Test-PgRolePrivilegeOutput $acct[0] $o $acct[2]
+    if (-not $v.Ok) { Fail "$($v.Message) Nothing was changed." }
+    if ($acct[0] -ceq $PgRoleAdminUser -and $PgRoleAdminUser -ceq $PgAdminUser) { break }
+  }
+  Step 'prerequisites and database accounts verified; nothing has been changed yet'
+
+  # ---- 2c. test CA and server certificate (7 days; ECDSA P-256) generated in a staging folder BEFORE any database change, so an openssl problem cannot strand a database (F-412)
+  $tlsStage = Join-Path $WorkDir 'tls.staging'
+  $st = @{ Ca = Join-Path $tlsStage 'ca.pem'; CaKey = Join-Path $tlsStage 'ca.key'; Cert = Join-Path $tlsStage 'server.pem'; SrvKey = Join-Path $tlsStage 'server.key' }
+  Protect-Directory $tlsStage
+  Step 'creating a 7-day test CA and a localhost server certificate with openssl'
+  $ssl = { param([string[]]$A) [void](Invoke-Tool "openssl $($A[0])" $OpenSslPath $A (New-CleanEnv @{}) ) }
+  $csr = Join-Path $tlsStage 'server.csr'; $ext = Join-Path $tlsStage 'server.ext'
+  $san = "DNS:localhost,IP:127.0.0.1"
+  if ($apiUri.HostNameType -eq 'Dns' -and $apiUri.Host -ne 'localhost') { $san = "DNS:localhost,DNS:$($apiUri.Host),IP:127.0.0.1" }
+  elseif ($apiUri.HostNameType -eq 'IPv4' -and $apiUri.Host -ne '127.0.0.1') { $san = "DNS:localhost,IP:127.0.0.1,IP:$($apiUri.Host)" }
+  Set-Content -LiteralPath $ext -Encoding ASCII -Value "basicConstraints=critical,CA:FALSE`nkeyUsage=critical,digitalSignature`nextendedKeyUsage=serverAuth`nsubjectAltName=$san"
+  # The CA may only certify the test hosts (name constraints), so trusting it with -TrustCa cannot be used to mint certificates for other sites.
+  $nameConstraints = 'nameConstraints=critical,permitted;DNS:localhost,permitted;IP:127.0.0.1/255.255.255.255'
+  if ($apiUri.HostNameType -eq 'Dns' -and $apiUri.Host -ne 'localhost') { $nameConstraints += ",permitted;DNS:$($apiUri.Host)" }
+  elseif ($apiUri.HostNameType -eq 'IPv4' -and $apiUri.Host -ne '127.0.0.1') { $nameConstraints += ",permitted;IP:$($apiUri.Host)/255.255.255.255" }
+  & $ssl @('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', $st.CaKey)
+  & $ssl @('req', '-x509', '-new', '-key', $st.CaKey, '-sha256', '-days', '7', '-subj', '/CN=HASM test CA', '-addext', 'basicConstraints=critical,CA:TRUE,pathlen:0', '-addext', $nameConstraints, '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-out', $st.Ca)
+  & $ssl @('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', $st.SrvKey)
+  & $ssl @('req', '-new', '-key', $st.SrvKey, '-subj', '/CN=localhost', '-out', $csr)
+  & $ssl @('x509', '-req', '-in', $csr, '-CA', $st.Ca, '-CAkey', $st.CaKey, '-CAcreateserial', '-sha256', '-days', '7', '-extfile', $ext, '-out', $st.Cert)
+  # the CA private key and serial file are deleted right after signing: nothing can mint further certificates
+  Remove-Item -LiteralPath $csr, $ext, $st.CaKey, (Join-Path $tlsStage 'ca.srl') -Force -ErrorAction SilentlyContinue
+
+  # all checks passed up to here: publish the certificate files (the first database change follows)
+  foreach ($k in 'Ca', 'Cert', 'SrvKey') { Move-Item -LiteralPath $st[$k] -Destination $tls[$k] -Force }
+  Remove-Item -LiteralPath $tlsStage -Recurse -Force -ErrorAction SilentlyContinue
+
   # ---- 3. runtime login role (least privilege). The password is random alphanumeric, so the SQL literal needs no escaping.
   Step "creating runtime login role '$RuntimeRole' (NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS)"
   # psql never uses the opportunistic default (sslmode=prefer): verify-full, or disable only for a loopback test server with -PgLoopbackNoTls.
-  if ($PgLoopbackNoTls) { $pgSslEnv = @{ PGSSLMODE = 'disable' } } else { $pgSslEnv = @{ PGSSLMODE = 'verify-full' }; if ($PgRootCertPath) { $pgSslEnv['PGSSLROOTCERT'] = (Resolve-Path -LiteralPath $PgRootCertPath).Path } }
   $sql = "CREATE ROLE $RuntimeRole LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '$runtimePw';`n"
   [void](Invoke-Tool 'psql CREATE ROLE' $PsqlPath @('-h', $PgHost, '-p', "$PgPort", '-U', $PgRoleAdminUser, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-X', '-q') (New-CleanEnv ($pgSslEnv + @{ PGPASSWORD = $pgRoleAdminPw })) $sql)
   $sql = $null
@@ -232,26 +306,6 @@ if (-not $StartBackendOnly) {
   Step 'audit-readiness (every stream VERIFIED)'; [void](& $tool 'audit-readiness' @('audit-readiness'))
   # drop every secret from memory references of this script
   $pgAdminPw = $null; $pgRoleAdminPw = $null; $adminPw = $null; $adminEnv = $null
-
-  # ---- 5. test CA and server certificate (7 days; ECDSA P-256), keys owner-only, outside the repository
-  Step 'creating a 7-day test CA and a localhost server certificate with openssl'
-  $ssl = { param([string[]]$A) [void](Invoke-Tool "openssl $($A[0])" $OpenSslPath $A (New-CleanEnv @{}) ) }
-  $csr = Join-Path $dirs.Tls 'server.csr'; $ext = Join-Path $dirs.Tls 'server.ext'
-  $san = "DNS:localhost,IP:127.0.0.1"
-  if ($apiUri.HostNameType -eq 'Dns' -and $apiUri.Host -ne 'localhost') { $san = "DNS:localhost,DNS:$($apiUri.Host),IP:127.0.0.1" }
-  elseif ($apiUri.HostNameType -eq 'IPv4' -and $apiUri.Host -ne '127.0.0.1') { $san = "DNS:localhost,IP:127.0.0.1,IP:$($apiUri.Host)" }
-  Set-Content -LiteralPath $ext -Encoding ASCII -Value "basicConstraints=critical,CA:FALSE`nkeyUsage=critical,digitalSignature`nextendedKeyUsage=serverAuth`nsubjectAltName=$san"
-  # The CA may only certify the test hosts (name constraints), so trusting it with -TrustCa cannot be used to mint certificates for other sites.
-  $nameConstraints = 'nameConstraints=critical,permitted;DNS:localhost,permitted;IP:127.0.0.1/255.255.255.255'
-  if ($apiUri.HostNameType -eq 'Dns' -and $apiUri.Host -ne 'localhost') { $nameConstraints += ",permitted;DNS:$($apiUri.Host)" }
-  elseif ($apiUri.HostNameType -eq 'IPv4' -and $apiUri.Host -ne '127.0.0.1') { $nameConstraints += ",permitted;IP:$($apiUri.Host)/255.255.255.255" }
-  & $ssl @('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', $tls.CaKey)
-  & $ssl @('req', '-x509', '-new', '-key', $tls.CaKey, '-sha256', '-days', '7', '-subj', '/CN=HASM test CA', '-addext', 'basicConstraints=critical,CA:TRUE,pathlen:0', '-addext', $nameConstraints, '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-out', $tls.Ca)
-  & $ssl @('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', $tls.SrvKey)
-  & $ssl @('req', '-new', '-key', $tls.SrvKey, '-subj', '/CN=localhost', '-out', $csr)
-  & $ssl @('x509', '-req', '-in', $csr, '-CA', $tls.Ca, '-CAkey', $tls.CaKey, '-CAcreateserial', '-sha256', '-days', '7', '-extfile', $ext, '-out', $tls.Cert)
-  # the CA private key and serial file are deleted right after signing: nothing can mint further certificates
-  Remove-Item -LiteralPath $csr, $ext, $tls.CaKey, (Join-Path $dirs.Tls 'ca.srl') -Force -ErrorAction SilentlyContinue
 
   $caThumb = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $tls.Ca).Thumbprint
   Step "test CA thumbprint (compare with the value shown on the machine that trusts it): $caThumb"
