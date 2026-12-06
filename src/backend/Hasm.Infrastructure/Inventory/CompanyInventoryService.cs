@@ -107,6 +107,9 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
         catch (Unchanged u) { return ConfigResult<T>.Ok((T)u.Value); }
         // Phase 3.8B-3 (R12): PostgreSQL refuses a guarded change (group, tracking, deactivation, valuation policy) while a negative-stock obligation is open
         catch (PostgresException ex) when (ex.MessageText == "negative_obligation_open") { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "negative_obligation_open"); }
+        // Phase 3.8C S1b: the item tracking trigger (migration 0054) refused a write the service pre-check did not see (a concurrent document); the stable code is relayed, never an unmapped exception
+        catch (PostgresException ex) when (ex.MessageText is TrackingFlagCodes.ChangeItemInUse or TrackingFlagCodes.ChangeItemHasStock or TrackingFlagCodes.ChangeNegativeEligible) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, ex.MessageText); }
+        catch (PostgresException ex) when (ex.MessageText == TrackingFlagCodes.SerialNeedsWholeUnit) { return ConfigResult<T>.Fail(ConfigStatus.Invalid, TrackingFlagCodes.SerialNeedsWholeUnit); }
     }
 
     private static object Db<T>(T? value) where T : class => (object?)value ?? DBNull.Value;
@@ -707,6 +710,8 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
             if (TrackingFlagRules.CheckSerialUnit(d.IsSerial, units[d.BaseUnitId].Decimals) is { } serialRefusal) throw Invalid(serialRefusal.Field!, serialRefusal.Code);
             if (TrackingFlagRules.SwitchesAnyFlagOn(d.IsLot, d.IsSerial, d.HasExpiry, cur.IsLot, cur.IsSerial, cur.HasExpiry)
                 && await TrackingFlagRules.CheckSwitchOnAsync(work.Connection, work.Transaction, id, ct) is { } switchRefusal) throw new Abort(switchRefusal.Status, switchRefusal.Code);
+            if (TrackingFlagRules.SwitchesAnyFlagOff(d.IsLot, d.IsSerial, d.HasExpiry, cur.IsLot, cur.IsSerial, cur.HasExpiry)
+                && await TrackingFlagRules.CheckSwitchOffAsync(work.Connection, work.Transaction, id, ct) is { } offRefusal) throw new Abort(offRefusal.Status, offRefusal.Code);   // S1b (design T10): OFF is refused while an open document names the item
             var sameAlt = cur.AlternateUnits.Count == d.Alternates.Count && cur.AlternateUnits.All(a => d.Alternates.Any(b => b.UnitId == a.UnitId && b.Factor == a.Factor));
             if (d.NameAr == cur.NameAr && d.NameEn == cur.NameEn && d.GroupId == cur.GroupId && d.PurchaseUnitId == cur.PurchaseUnitId && d.SalesUnitId == cur.SalesUnitId && d.IsLot == cur.IsLot
                 && d.IsSerial == cur.IsSerial && d.HasExpiry == cur.HasExpiry && d.Notes == cur.Notes && sameAlt) throw new Unchanged(cur);   // nothing to change, nothing audited

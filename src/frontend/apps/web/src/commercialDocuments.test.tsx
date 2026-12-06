@@ -219,6 +219,19 @@ describe("commercial document editor (drafts)", () => {
 });
 
 describe("commercial document life cycle", () => {
+  it("shows the specific rounding_policy_mismatch text when a submit is refused on a line (F-310, D-457)", async () => {
+    const submit = vi.fn().mockRejectedValue(apiError(400, "invalid_request", { fields: [{ field: "lines[0]", code: "rounding_policy_mismatch" }] }));
+    setup({ submitCommercialDocument: submit });
+    await openDoc();
+    await userEvent.click(screen.getByRole("button", { name: "إرسال للاعتماد" }));
+    await userEvent.click(await screen.findByRole("button", { name: "تأكيد" }));
+    await waitFor(() => expect(submit).toHaveBeenCalled());
+    expect((await screen.findAllByText(catalog.ar["field.rounding_policy_mismatch"]!)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(catalog.ar["field.invalid"]!)).toBeNull();
+    expect(catalog.en["field.rounding_policy_mismatch"]).toMatch(/money decimals/);
+    expect(catalog.ar["field.rounding_policy_mismatch"]).not.toBe(catalog.en["field.rounding_policy_mismatch"]);
+  });
+
   it("submits after a confirmation with the revision as If-Match, and withdraws a submitted document", async () => {
     const submit = vi.fn().mockResolvedValue(doc({ status: 2, revision: 2, submittedBy: "u1" }));
     const client = setup({ submitCommercialDocument: submit, withdrawCommercialDocument: vi.fn().mockResolvedValue(doc()) });

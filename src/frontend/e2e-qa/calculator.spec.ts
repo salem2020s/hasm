@@ -62,7 +62,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await expect(page.getByTestId("calc-display")).toHaveValue("20");
       await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
       const geometry = await page.evaluate(() => {
-        const calcEl = document.querySelector("[data-testid=calc-float]") ?? document.querySelector("[data-testid=workspace-bottom]")!;
+        const calcEl = document.querySelector("[data-testid=calc-float]") ?? document.querySelector("[data-testid=workspace-bottom]") ?? document.querySelector("[data-testid=workspace-toolbay]")!;   // RM-4: at 960x600 the height rule moves the docked calculator into the tool bay of the inline-end column
         const w = calcEl.getBoundingClientRect();
         const floating = calcEl.getAttribute("data-testid") === "calc-float";
         const hit = (r: DOMRect) => r.width > 0 && r.height > 0 && r.left < w.right && r.right > w.left && r.top < w.bottom && r.bottom > w.top;

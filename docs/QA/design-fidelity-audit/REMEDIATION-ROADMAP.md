@@ -149,6 +149,7 @@ Effort: S = up to half a day of one agent, M = one day, L = two days or more (es
 - Review: independent Opus review (architecture). Effort: L. Risks: hysteresis flapping when a scrollbar appears; Focus Mode and phone drawer rules must stay unchanged (mobile-shell contract specs in `src/frontend/e2e/mobile-*.spec.ts` must stay green).
 
 ### RM-5 Compact calculator placement: side default, floating preserved, bottom optional (priority 3; SHARED cause)
+Owner: Codex (D-461)
 - Scope: implement D-446 (1) on top of RM-4. Lift the calculator state and placement out of `web/widgets/BottomPanels.tsx` into a placement-agnostic host (for example `web/calculator/CalculatorHost.tsx`) so the state (typed number, history, precision, insert target, focus return) survives every placement change; placements `side` (default, tool bay of RM-4), `floating`, `bottom` (option); the View menu and the calculator header offer the switch; stored device-local preference `workspace.calculator` gains `placement` (validated as untrusted input; the old `mode: "docked"` value maps to `side`, because D-446 makes side the default placement and the old value predates any choice between side and bottom (bottom was the only docked placement offered); recorded as a team decision implementing D-446). Compact side layout per RG-3/RG-6: box width 240..320, keypad 4 columns, compact key height at viewport height <= 680 (RG-6). Floating: re-derive `FLOAT_MIN_EDITOR_REM = 70` (`calcWindow.tsx:27`) on top of RM-6a (a hard prerequisite: RM-6a removes the fixed 52rem journal minimum), so floating is available at 1366x768; at 960x600 floating may fall back to side with the existing notice. Bottom option: region height follows the calculator content (no clipping, fact 2) and its two-column body (RG-3); widgets stay in the bottom region. Exact decimal arithmetic (`decimal.ts`) and explicit insertion (`insertTarget.ts`) unchanged.
 - Closes: DF-01, DF-02, calculator clipping (audit fact 2), REQ-CALC-1/3/5, D-446 (1) all sub-items; backlog items 3 and 4; changes the assertion at `qa/calculator.spec.ts:54` (floating unavailable at 1366) to the new contract with the reason recorded.
 - Classification: shared cause.
@@ -167,6 +168,7 @@ Effort: S = up to half a day of one agent, M = one day, L = two days or more (es
 - Review: independent Opus review with R3/R5 reference inspection. Effort: L. Risks: preference migration surprises a user who relied on the bottom dock (mitigate: one-time notice? only if the owner wants one: not added by default); the side column competing with Learning Mode at 960x600 (RM-4 fallback order); Tauri WebView2 font metrics (native check in RM-10).
 
 ### RM-6a Journal editor: lines reflow and header compaction (priority 4; page-level)
+Owner: Codex (D-461)
 - Scope: remove the fixed `.jrn-grid { min-width: 52rem }` (`app.css:431`); container reflow of the lines grid per RG-5 (cards of 3 columns at work container <= 850 px, labels from `data-label`, header row visually hidden but kept for screen readers; 851..1020 px compact table); header compaction to the R4 targets; DataTable body cap (DF-07, `app.css:704`) measured with a 50-line fixture and changed only if the measurement shows a nested double scroll or a cap below the available height.
 - Closes: DF-06, REQ-JRN-3, REQ-FIELD-2 (re-verified), REQ-JRN-1 (shared part), DF-07 (measured; kept or changed with evidence).
 - Files: `web/pages/Journal.tsx`, journal CSS block, `web/journalGrid.test.tsx`, `web/journalOptionA.test.tsx`, `web/journalStickyCss.test.ts`, `qa/journalEditor.spec.ts`, `qa/fieldSizing.spec.ts`, `e2e-geometry/journal.spec.ts`.
@@ -175,6 +177,7 @@ Effort: S = up to half a day of one agent, M = one day, L = two days or more (es
 - Effort: M. Risks: card form changes the screen-reader experience (keep the table semantics or provide equivalent labels; axe and a manual NVDA check are listed for RM-10); `journalStickyCss.test.ts` expectations.
 
 ### RM-6b Journal editor in combined tool states (priority 4; page-level)
+Owner: Codex (D-461)
 - Scope: verify and, where needed, adjust the journal with the RM-5 placements; close the R4-1 open target.
 - Closes: DF-04 (journal), REQ-JRN-2, REQ-ADAPT-2 (journal), R4-F05 "960x600 combined NOT MET".
 - Files: `web/pages/Journal.tsx` (only if needed), journal CSS, `e2e-geometry/journal.spec.ts`, `qa/fieldSizing.spec.ts`; `known-gaps.json` (remove DF-04).
@@ -182,6 +185,7 @@ Effort: S = up to half a day of one agent, M = one day, L = two days or more (es
 - Effort: S..M. Risk: the R4 960x600 header target may be infeasible with the column open; if so the conflict is reported once to the owner with measured numbers (CLAUDE.md conflict rule), not silently relaxed.
 
 ### RM-7 Semantic field sizing on every eligible screen (priority 5; page-level batches, after the RM-3 guard)
+Owner: Codex (D-461)
 - Scope: give every `<Field>` on eligible screens a role (XS/S/M/L/XL/Fluid, `ui/fieldSizing.ts`) or a recorded exception; 71 of 379 uses had a role at the audit (batches 1..3, PRs 512, 513, 519, are part of that count or after it: recount at slice start). An eligibility test scans `web/pages/*.tsx` and fails on a `<Field>` without `size` and without an exception comment naming the reason. Batches (disjoint files):
   - RM-7a accounting masters: `ChartOfAccounts.tsx` (18), `CashAccounts.tsx` (10), `CashTransfers.tsx` (7), `CostCenters.tsx` (5), `Currencies.tsx` (2), `ExchangeRates.tsx` (6), `FiscalYears.tsx` (5), `Numbering.tsx` (3), `Branches.tsx` (5), `Warehouses.tsx` (6), `CostCenterPolicies.tsx` (2).
   - RM-7b parties and inventory: `Parties.tsx` (10), `PartyRoles.tsx` (9), `PartyApprovals.tsx` (3), `InventoryUnits.tsx` (4), `StockBalances.tsx` (12), `NegativeStock.tsx` (5), `NegativeExceptionPanel.tsx` (3), `StockAdjustmentPanel.tsx` (8), `InventoryAccounting.tsx` (3).
@@ -194,6 +198,7 @@ Effort: S = up to half a day of one agent, M = one day, L = two days or more (es
 - Effort: M per batch. Risks: role choice per field is a judgment (use the value's real length: codes XS/S, dates S, names M/L, descriptions Fluid; the reviewer checks each against the R4 role table); bilingual name pairs and pickers keep their explicit cases (R4 checklist "Shared implementation ownership").
 
 ### RM-8 Remaining approved Revision 3/4/5 discrepancies (priority 6)
+Owner: Codex (D-461)
 Each sub-slice starts with a fresh check of `main` (P-5), names its requirement rows, and carries the same gates. Sub-slices that need an owner decision stay BLOCKED and are skipped (CLAUDE.md OPEN-decision rule).
 
 | Sub-slice | Scope | Requirement | Depends | Files (indicative) | Acceptance | Effort |
@@ -255,14 +260,19 @@ Status vocabulary: NOT STARTED; PARTIAL (some code exists on `main`, the gap is 
 | Review-record design-fidelity check in `tools/verify` | DoD | template only | RM-2c | BLOCKED (separate explicit owner instruction) |
 | D-447 (2) cap removed on operational screens / DF-03 / REQ-WIDTH-1..4 | owner 2026-12-05 | `--content-max` on every screen | RM-3 | NOT STARTED |
 | D-447 (2) bounded widths for settings, dialogs, simple forms | owner 2026-12-05 | no per-screen policy | RM-3 | NOT STARTED |
-| D-447 (2) adaptive with calculator + Learning + Info + navigation | owner 2026-12-05, REQ-ADAPT-1/2 | width-only engine, bottom ignored | RM-4 | PARTIAL (width folding exists) |
+| D-447 (2) adaptive with calculator + Learning + Info + navigation | owner 2026-12-05, REQ-ADAPT-1/2 | width-only engine, bottom ignored | RM-4 | DONE in PR 546 (browser, mock; RM-4-EVIDENCE.md): tool column + bay, height-aware bottom, drawer fallback; calculator compaction RM-5; native NOT VERIFIED |
 | D-446 (1) side-docked compact calculator default / DF-01 / REQ-CALC-3, -5 | owner 2026-12-05 | no side dock | RM-5 | NOT STARTED |
 | D-446 (1) floating preserved and usable / DF-02 | owner, REQ-CALC-1 | float only above ~1672 px windows | RM-5 (needs RM-6a) | PARTIAL (float exists) |
 | D-446 (1) bottom optional, not default | owner | bottom is the only dock | RM-5 | NOT STARTED |
 | D-446 (1) switching preserves state | owner | docked/floating switch preserves it; side placement absent | RM-5 | PARTIAL |
 | D-446 (1) essential controls visible, no clipping | owner, audit fact 2 | box 215..231 px in a 200 px region | RM-5 | NOT STARTED |
 | D-446 (1) exact decimal arithmetic, explicit insertion preserved | owner | must not regress | RM-5 | PARTIAL (exists; preservation to be proven by the slice) |
-| DF-04 / REQ-JRN-2 / REQ-ADAPT-2: journal row + Save at 960x600 with tools | audit, R4, R5 | 0 of 2 lines | RM-4, RM-6b | NOT STARTED |
+| DF-04 / REQ-JRN-2 / REQ-ADAPT-2: journal row + Save at 960x600 with tools | audit, R4, R5 | 0 of 2 lines | RM-4, RM-6b | RM-4 DONE with deferral (PR 546: the calculator costs no line; the shared height rule is met); RM-6a/RM-6b OPEN: complete lines above the Save bar at 960x600 with the column open are AR 1 / EN 0 (target >= 1; ratchet in `e2e-qa/toolColumn.spec.ts`) |
+| Tool column ends at its content height (R3 rail: full height) | R3 `adaptive.css` `#rail` | column height = content, capped by the viewport | RM-8 (candidate) | NOT STARTED (follow-up of D-458) |
+| Tool column title "Side panel" (R3: "Workspace tools") | R3 `adaptive.js` rail bar | generic region title | RM-5 / RM-8 | NOT STARTED (follow-up of D-458) |
+| Tool column width by splitter (R3: 240..640 slider "Panel width") | R3 `adaptive.js` `prefs.width` | splitter only | RM-8 (candidate) | NOT STARTED (follow-up of D-458) |
+| Navigation 240 px (R3 182 px) | R3 `adaptive.css` `--navw` | 240 / 56 | RM-8 (candidate; owner decision if it changes the shell) | NOT STARTED (follow-up of D-458) |
+| R5 tool column 205 / 170 (R3 320 adopted) | R5 `Lab/lab.css` `.workspace` | 320 | RM-8 (owner choice between R3 and R5) | NOT ADOPTED (recorded in D-458) |
 | DF-06 / REQ-JRN-3: lines reflow | R3 reference | fixed 52rem | RM-6a | NOT STARTED |
 | REQ-JRN-1: header <= 134 EN / 138 AR at 960x600 combined | R4 REGRESSION-SPEC | 201 / 208 | RM-6a, RM-6b | NOT STARTED (1366 closed part met per R4-1 evidence; re-verified in RM-6a) |
 | DF-07 table body cap | audit | impact not measured with real row counts | RM-6a | NOT STARTED |
@@ -293,3 +303,6 @@ Status vocabulary: NOT STARTED; PARTIAL (some code exists on `main`, the gap is 
 ## Addendum (lead, 2026-12-05, after PR 534 merged)
 - RM-2: the initial `known-gaps.json` entries cite OWNER-2026-12-05-DESIGN-FIDELITY; an agent never writes a register row to admit a new gap (only the owner does).
 - RM-2 is delivered as two stacked PRs (job first, then the required-check wiring) because `ci-guard` refuses adding a job and its manifest entry in one PR (D-448); the job lives in its own `ui-geometry.yml` because the self-hosted twin test requires job-for-job mirroring of `frontend.yml`.
+
+## Addendum (lead, 2026-12-06, D-461)
+- Slice ownership: RM-5, RM-6a, RM-6b, RM-7 (a/b/c) and the applicable RM-8 sub-slices are transferred to Codex (owner directive 2026-12-06; `docs/COORDINATION.md`, `docs/CODEX-HANDOFF-2026-12-06.md`). Claude reviews and merges. The dependency order, acceptance numbers, gates and tracker rows above are unchanged; a Codex slice updates its own tracker rows only. RM-6a was not started on a branch (its earlier Claude author was stopped before pushing). Status of every row in section 9 stays as written until a slice merges with verified evidence.

@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "../../..");
 const read = f => fs.readFileSync(path.join(root, f), "utf8");
 const gaps = JSON.parse(read("src/frontend/e2e-geometry/known-gaps.json"));
 const SCREENS = ["journal", "accounts", "commercial", "settings"], VIEWPORTS = ["1920x1080", "1366x768", "960x600"], STATES = ["none", "calc", "combined"], LOCALES = ["ar", "en"];
-const METRICS = ["bottom.w", "calc.b", "floatAriaDisabled", "content.w", "contentPct", "jrnRowsAboveFooter", "secBottomOverlap", "unroledFields", "jrnGridMinWidth", "jrnWrapScrolls"];
+const METRICS = ["bottom.w", "calc.b", "floatAriaDisabled", "content.w", "contentPct", "jrnRowsAboveFooter", "secBottomOverlap", "unroledFields", "jrnGridMinWidth", "jrnWrapScrolls", "bottom", "calcInBay", "secondary.w", "secondary.x", "wsMain.w", "calcWithinViewport", "actionsInViewport", "jrnLinesAboveBar"];
 
 test("the harness covers exactly the screens, viewports and states the gap entries may use", () => {
   const h = read("src/frontend/e2e-geometry/harness.ts");
@@ -67,20 +67,27 @@ test("ui-geometry is a required check for the frontend paths, produced by ui-geo
 const FROZEN = [
   "DF-01-no-side-dock|journal+accounts+commercial+settings|*|1920x1080|calc|bottom.w|1680|2",
   "DF-01-no-side-dock|journal+accounts+commercial+settings|*|1366x768|calc|bottom.w|1126|2",
-  "DF-01-no-side-dock|journal+accounts+commercial+settings|*|960x600|calc|bottom.w|720|2",
+  "DF-01-no-side-dock|journal+accounts+commercial+settings|*|960x600|calc|bottom|null|-",
+  "DF-01-no-side-dock|journal+accounts+commercial+settings|*|960x600|calc|calcInBay|true|-",
+  "DF-01-no-side-dock|journal+accounts+commercial+settings|*|960x600|calc|secondary.w|320|2",
+  "DF-01-no-side-dock|journal+accounts+commercial+settings|ar|960x600|calc|secondary.x|0|2",
+  "DF-01-no-side-dock|journal+accounts+commercial+settings|en|960x600|calc|secondary.x|640|2",
+  "DF-01-no-side-dock|journal+accounts+commercial+settings|*|960x600|calc|wsMain.w|578|2",
   "DF-01-calculator-clipped|journal+accounts+commercial+settings|en|1920x1080|calc|calc.b|1155|2",
   "DF-01-calculator-clipped|journal+accounts+commercial+settings|ar|1920x1080|calc|calc.b|1171|2",
   "DF-01-calculator-clipped|journal+accounts+commercial+settings|en|1366x768|calc|calc.b|843|2",
   "DF-01-calculator-clipped|journal+accounts+commercial+settings|ar|1366x768|calc|calc.b|859|2",
-  "DF-01-calculator-clipped|journal+accounts+commercial+settings|en|960x600|calc|calc.b|675|2",
-  "DF-01-calculator-clipped|journal+accounts+commercial+settings|ar|960x600|calc|calc.b|691|2",
+  "DF-01-calculator-clipped|journal+accounts+commercial+settings|*|960x600|calc|calcWithinViewport|true|-",
   "DF-02-float-unavailable|journal+accounts+commercial+settings|*|1366x768|calc|floatAriaDisabled|true|-",
   "DF-02-float-unavailable|journal+accounts+commercial+settings|*|960x600|calc|floatAriaDisabled|true|-",
-  "DF-03-content-cap|journal+accounts+commercial|*|1920x1080|none|content.w|1152|2",
-  "DF-03-content-cap|journal+accounts+commercial|*|1920x1080|none|contentPct|68.6|0.3",
-  "DF-04-no-editable-row|journal|*|960x600|calc|jrnRowsAboveFooter|0|-",
-  "DF-04-no-editable-row|journal|*|960x600|combined|jrnRowsAboveFooter|0|-",
-  "DF-04-no-editable-row|journal|*|960x600|combined|secBottomOverlap|63|2",
+  "DF-03-content-cap|journal+accounts+commercial|*|1920x1080|none|content.w|1680|2",
+  "DF-03-content-cap|journal+accounts+commercial|*|1920x1080|none|contentPct|100|0.3",
+  "DF-04-no-editable-row|journal|*|960x600|calc|actionsInViewport|true|-",
+  "DF-04-no-editable-row|journal|*|960x600|combined|actionsInViewport|true|-",
+  "DF-04-no-editable-row|journal|ar|960x600|calc|jrnLinesAboveBar|1|-",
+  "DF-04-no-editable-row|journal|en|960x600|calc|jrnLinesAboveBar|0|-",
+  "DF-04-no-editable-row|journal|ar|960x600|combined|jrnLinesAboveBar|1|-",
+  "DF-04-no-editable-row|journal|en|960x600|combined|jrnLinesAboveBar|0|-",
   "DF-05-unroled-fields|accounts|*|1920x1080|none|unroledFields|4|-",
   "DF-05-unroled-fields|commercial|*|1920x1080|none|unroledFields|3|-",
   "DF-06-journal-grid-minimum|journal|*|960x600|none|jrnGridMinWidth|\"832px\"|-",
@@ -108,10 +115,10 @@ test("the geometry coverage is frozen: locales, viewports, screens, states and e
 // A slice that fixes a gap changes known-gaps.json and geometry.spec.ts (and so these hashes) in the same PR: that is the intended, reviewed protected-file change. The CI job additionally checks the EXECUTED count (check-run.cjs).
 const PINNED = {
   "src/frontend/e2e-geometry/geometry.spec.ts": "6e9368877ee6305b768f4c7bb1cd793274c7370736934216e945e73872ffea28",
-  "src/frontend/e2e-geometry/harness.ts": "e7262d99a11581e1e6b01a00d0beb00bc7c283ae7b4d61b7b00a7500f35662f0",
+  "src/frontend/e2e-geometry/harness.ts": "ba4d67f352fa9ecca0100ec8dabcd16d8413d5acf8be40d1b58620d19d681788",
   "src/frontend/e2e-geometry/global-setup.ts": "71d0f7ab5413aa2f3ad4b4d7b48ffb15f80ff8d50888bc7191b4a0704858708d",
   "src/frontend/e2e-geometry/check-run.cjs": "a72ed2be7d1a978d11bbfbf09d3249e514a8252cf5b02f851da6dde98dcacb58",
-  "src/frontend/e2e-geometry/known-gaps.json": "1af2d9a777597e9ffde42becdf09040990b38492fef2b9ea6d04c91fd09ac915",
+  "src/frontend/e2e-geometry/known-gaps.json": "58c5ceeb376f98566597baf6feeee3ab28d849bea79b1ee5e5b63a6eef3c2300",
   "src/frontend/e2e-geometry/tsconfig.json": "a67e3eba4ab298af16ba34a911de96401d927cb4afaeeadb0009d4f1484536e7",
   "src/frontend/playwright.geometry.config.ts": "650a47198899293143280946fb0282853c3b5cbf6b476e18f9b83887813a8ee1",
   ".github/workflows/ui-geometry.yml": "986c21dc8993fedcd44b101f876fc634d2063a9ca0a0065f31bb937bf32bbded"

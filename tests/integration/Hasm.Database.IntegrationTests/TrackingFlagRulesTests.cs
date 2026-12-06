@@ -110,6 +110,21 @@ public class TrackingFlagRulesTests : StockAdjustmentTestBase
     }
 
     [PostgresFact]
+    public async Task Switching_a_flag_off_is_refused_while_an_open_document_names_the_item_and_allowed_once_it_is_closed()
+    {
+        await PrepareAdjustments();
+        var doc = await Draft(Receipt(W1, "2026-03-10", L(Avg2)));
+        // the item is switched on by the trigger-disabled owner path (the service refuses to switch ON with an open document), so that the OFF rule meets an open document
+        await Sql($"ALTER TABLE {I.Table} DISABLE TRIGGER USER; UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg2.Id}'; ALTER TABLE {I.Table} ENABLE TRIGGER USER");
+        var tracked = await Fresh(Avg2);
+        Assert.True(tracked.IsLot);
+        Conflict(await Update(tracked, Same(tracked, lot: false)), TrackingFlagCodes.ChangeItemInUse);              // design T10: OFF is refused with an open document
+        Ok(await Update(tracked, Same(tracked, name: "Renamed")));                                                    // an edit that does not switch a flag is not blocked
+        Ok(await Docs.CancelAsync(Admin.Id, Company.Id, doc.Id, doc.Revision, "not needed"));
+        Assert.False(Ok(await Update(await Fresh(Avg2), Same(await Fresh(Avg2), lot: false))).IsLot);                // closed: allowed
+    }
+
+    [PostgresFact]
     public async Task Switching_a_flag_on_is_refused_while_the_negative_stock_eligibility_flag_is_set_and_allowed_once_it_was_cleared()
     {
         await PrepareAdjustments();
@@ -125,8 +140,8 @@ public class TrackingFlagRulesTests : StockAdjustmentTestBase
         await PrepareAdjustments();
         await Receive(Fifo, 3m, 30m); await Receive(Avg, 2m, 20m, W2); await Receive(Avg, 1m, 10m, W1);
         await Receive(Fifo2, 2m, 20m); await IssueOf(Fifo2, 2m);                                 // a position row that went back to zero
-        // items that were tracked BEFORE they got stock (the state that exists in a company today): raw SQL flips the flags the service now refuses
-        var raw = await Raw($"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Fifo.Id}'", $"UPDATE {I.Table} SET {I.IsSerial} = true, {I.HasExpiry} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg.Id}'", $"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg2.Id}'", $"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Fifo2.Id}'");
+        // items that were tracked BEFORE they got stock (the state that exists in a company today): the flags are flipped with the item triggers disabled, because the service and (since migration 0054) the item trigger refuse this
+        var raw = await Raw($"ALTER TABLE {I.Table} DISABLE TRIGGER USER", $"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Fifo.Id}'", $"UPDATE {I.Table} SET {I.IsSerial} = true, {I.HasExpiry} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg.Id}'", $"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg2.Id}'", $"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Fifo2.Id}'", $"ALTER TABLE {I.Table} ENABLE TRIGGER USER");
         Assert.Null(raw);
         var audit = await Sql<long>($"SELECT count(*) FROM {CompanySchema.BusinessAudit.Table}");
         var page = await Page();

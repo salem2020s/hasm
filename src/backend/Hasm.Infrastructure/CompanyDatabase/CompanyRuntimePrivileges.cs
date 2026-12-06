@@ -168,6 +168,8 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.AccountingEventRecordLine.Table, ["SELECT", "INSERT"]),   // S4d3-5g (company 0052): its attribution lines, append-only, written only in the transaction of their header
         (CompanySchema.RevenueRecognitionRecord.Table, ["SELECT", "INSERT"]),   // S4d-6c (company 0053): the revenue recognition / unbilled reconciliation record header, append-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE); SELECT is also what the late-link and cancellation guards read
         (CompanySchema.RevenueRecognitionRecordLine.Table, ["SELECT", "INSERT"]),   // S4d-6c (company 0053): its lines, append-only, written only in the transaction of their header
+        (CompanySchema.ItemLot.Table, ["SELECT", "INSERT"]),   // Phase 3.8C S1b (company 0054): the lot register, append-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE); nothing writes it before slice S2
+        (CompanySchema.ItemSerial.Table, ["SELECT", "INSERT"]),   // Phase 3.8C S1b (company 0054): the serial register; INSERT only (the state and warehouse change is granted with the tracking ledger of slice S2); never DELETE or TRUNCATE
         // Phase R slice R1 (company migration 0031): never DELETE or TRUNCATE (append-only guards in PostgreSQL as well). The rules of a version are written once with it.
         (CompanySchema.RetentionPolicy.Table, ["SELECT", "INSERT", "UPDATE"]),   // draft -> approved -> revoked or superseded
         (CompanySchema.RetentionRule.Table, ["SELECT", "INSERT"]),

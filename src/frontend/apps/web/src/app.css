@@ -131,6 +131,12 @@ label:has(> input:disabled) { color: var(--color-text-muted); cursor: not-allowe
 
 /* Fields flow into columns that collapse by themselves in narrow windows (no media query needed). */
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 var(--space-4); }
+/* RM-3 stretch guard (G6): the column logic is unchanged (same column count as before RM-3 at every width); instead each unroled field is capped at the M role maximum and start-aligned, so a wide operational workspace adds columns and never stretches an input. Fields with a role (data-field-size) and full-row fields keep their own rules. */
+.fields > .field:not(.field-wide, .field-pair, .kind-line, [data-field-size]) { inline-size: 100%; max-inline-size: var(--field-m-max); justify-self: start; }
+/* RM-3 fallback guard (G6) for operational screens until RM-7 gives every field a role: an unroled field outside a .fields grid never grows beyond the Fluid role maximum (64rem, below the 72rem column those screens had before RM-3); fields inside tables keep filling their cell. */
+.app-main .content[data-width-policy="operational"] .field:not([data-field-size], .field-wide) { max-inline-size: var(--field-fluid-max); }
+.app-main .content[data-width-policy="operational"] :is(table, [role="grid"]) .field:not([data-field-size]) { max-inline-size: none; }
+.app-main .content[data-width-policy="operational"] .fields > .field:not(.field-wide, .field-pair, .kind-line, [data-field-size]) { max-inline-size: var(--field-m-max); }
 .fields .field { margin-block-end: var(--space-2); }
 .fields > :is(.field-pair, .field-wide, .kind-line) { grid-column: 1 / -1; }   /* Editor View: the name pair and the parent combobox use the whole row (F-107: the parent placeholder was ellipsized in a third of the row) */
 fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; border: 0; }
@@ -320,7 +326,10 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .app-main { min-width: 0; display: flex; flex-direction: column; }
 .app-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: var(--header-height); padding-block: var(--space-2); padding-inline: var(--space-4); background: var(--color-card); border-block-end: 1px solid var(--color-border); box-shadow: var(--shadow-sm); }
 .app-topbar button { min-height: var(--touch-target); }
-.app-main .content { width: 100%; box-sizing: border-box; max-width: var(--content-max); margin-inline: auto; padding: var(--space-4); }
+.app-main .content { width: 100%; box-sizing: border-box; max-width: none; margin-inline: auto; padding: var(--space-4); }   /* max-width: none also overrides the generic `.content { max-width: 60rem }` above, which applies outside the shell */
+/* RM-3 / D-447 / D-449: the content width follows the screen's policy (data-width-policy, widthPolicy.ts). Operational screens (no cap) use the whole available workspace; everything else, including a missing or unknown value, stays bounded. */
+.app-main .content:not([data-width-policy="operational"]) { max-width: var(--content-max-bounded); }
+.app-main .content[data-width-policy="reading"] { max-width: var(--content-max-reading); }
 
 /* QA-10: the sidebar menu scrolls inside itself (brand and the page header stay put); min-height:0 lets the flex child shrink below its content. */
 .cascading-menu-vertical { padding: var(--space-2) 0.375rem; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--color-sidebar-muted) transparent; }
@@ -828,6 +837,17 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 /* Phone widths: the header menu buttons (Favorites, the bar's menus, the user group) replace the inline caret glyph by a small caret drawn under the label (zero inline width, so no header row is added; decorative; the buttons keep aria-haspopup and aria-expanded; PR 469 F6 restored the cue that D-401 had dropped) so that the File menu (R5-B2) does not add a header row (D-401). */
 @media (max-width: 48rem) { .app-topbar .header-tools button[aria-haspopup='menu'] { position: relative; } .app-topbar .header-tools button[aria-haspopup='menu']::after { content: ""; position: absolute; inset-inline-start: calc(50% - 0.25rem); inset-block-end: 0.125rem; inline-size: 0.5rem; block-size: 0.3125rem; background: currentColor; opacity: 0.8; clip-path: polygon(0 0, 100% 0, 50% 100%); } .app-topbar .header-tools button[aria-haspopup='menu'] > [aria-hidden='true'] { display: none; } .app-topbar .header-tools button { padding-inline: var(--space-1); min-inline-size: 1.5rem; } }
 @media (max-width: 48rem) and (forced-colors: active) { .app-topbar .header-tools button[aria-haspopup='menu']::after { forced-color-adjust: none; background: ButtonText; opacity: 1; } }   /* the cue is a background: keep it visible in high-contrast mode */
+
+/* ---- RM-4 tool column (docs/QA/design-fidelity-audit/RM-4-EVIDENCE.md): the inline-end column stacks the Learning/Information tabs above a tool bay (R3 #rail). Logical properties only (AR mirrors), shared tokens only, no per-screen rule.
+   The tab sections above the bay are capped at 28vh and scroll inside (R3 `.toolsection:has(+ #calcBay)`, RG-4), so the tool in the bay keeps its room. A bottom region that does not fit the height shows its content in the bay instead. ---- */
+.workspace-secondary.has-bay { max-block-size: calc(100vh - var(--workspace-top, 0px) - var(--workspace-footer-height, 0px)); }
+.workspace-secondary.has-bay .workspace-region-body { display: flex; flex-direction: column; padding: 0; overflow: auto; }
+.workspace-tabsection { flex: 0 1 auto; min-block-size: min(7.5rem, 28vh); max-block-size: 28vh; overflow: auto; padding: var(--space-3); }
+.workspace-toolbay { flex: 1 0 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--color-border); }
+.workspace-secondary.has-bay .workspace-region-body > .workspace-toolbay:first-child { border-block-start: 0; }
+.workspace-toolbay-tool { min-inline-size: 0; }
+.workspace-toolbay-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-inline-size: 0; }
+.workspace-toolbay-title { font-size: var(--text-ui); font-weight: 600; min-inline-size: 0; overflow-wrap: anywhere; }
 
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */

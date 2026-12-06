@@ -469,7 +469,10 @@ public sealed class FiscalYearClosingManagementService(AccessService access, Fis
         if (target is null) return ConfigResult<JournalEntryView>.Fail(ConfigStatus.Conflict, "nothing_to_reverse");
         var entry = (await journal.GetAsync(userId, companyId, target.EntryId, ct));
         if (!entry.IsOk) return entry;
-        return await journal.ReverseAsync(userId, companyId, target.EntryId, entry.Value!.Header.Revision, new ReversalInput(input?.EntryDate, "Reversal of opening balances"), ct);
+        // F-331 (D-455): the date is optional and defaults to the opening date; F-330 (R2): any other date is refused before anything is written (PostgreSQL enforces it for every writer, migration 0055).
+        var openingDate = entry.Value!.Header.EntryDate;
+        if ((input?.EntryDate ?? openingDate) != openingDate) return ConfigResult<JournalEntryView>.Fail(ConfigStatus.Conflict, "opening_reversal_must_be_dated_opening_date");
+        return await journal.ReverseAsync(userId, companyId, target.EntryId, entry.Value!.Header.Revision, new ReversalInput(openingDate, "Reversal of opening balances"), ct);
     }
 
     /// <summary>Drafts the reversal of the POSTED closing entry of a year (its opening balances must be reversed first; PostgreSQL enforces that when the reversal is posted).</summary>
@@ -481,6 +484,9 @@ public sealed class FiscalYearClosingManagementService(AccessService access, Fis
         if (target is null) return ConfigResult<JournalEntryView>.Fail(ConfigStatus.Conflict, "nothing_to_reverse");
         var entry = (await journal.GetAsync(userId, companyId, target.ClosingEntryId, ct));
         if (!entry.IsOk) return entry;
-        return await journal.ReverseAsync(userId, companyId, target.ClosingEntryId, entry.Value!.Header.Revision, new ReversalInput(input?.EntryDate, "Reversal of year-end closing"), ct);
+        // F-331 (D-455): the date is optional and defaults to the year end; F-330 (R1): any other date is refused before anything is written (PostgreSQL enforces it for every writer, migration 0055).
+        var closingDate = entry.Value!.Header.EntryDate;
+        if ((input?.EntryDate ?? closingDate) != closingDate) return ConfigResult<JournalEntryView>.Fail(ConfigStatus.Conflict, "closing_reversal_must_be_dated_year_end");
+        return await journal.ReverseAsync(userId, companyId, target.ClosingEntryId, entry.Value!.Header.Revision, new ReversalInput(closingDate, "Reversal of year-end closing"), ct);
     }
 }
