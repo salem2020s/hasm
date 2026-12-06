@@ -1,4 +1,4 @@
-# Roadmap state data: cause, repair and rules (2026-12-07)
+# Roadmap state data: cause, repair and rules (2026-12-06)
 
 **Symptom:** `node scripts/ops/hasm-query.js ready|blocked` refused with "status data incomplete: ... 4 prerequisite(s) are absent from it (3.6, 3.2B, 3.4, 3.2A)", so the lead could not select the next task mechanically and fell back to reading handover prose.
 
@@ -8,6 +8,6 @@
 
 **Rules (single source; do not duplicate elsewhere):**
 1. `tools/roadmap/phases.js` is the machine-readable state. A phase becomes `MERGED` only when merged PRs on `main` prove it (REST check), in the same PR that merges its last slice; remainders are moved to a named slice, never left under a MERGED phase.
-2. A refusal of `hasm-query ready|blocked` is a tracking defect to repair in a docs/tools PR (not protected files), never a blocker to report and never a reason to stop.
+2. A refusal of `hasm-query ready|blocked` is handled per `docs/SESSION-ROTATION.md` section 15 item 4 (repair the data in a docs/tools PR; protected files are never part of it).
 3. "Ready" means prerequisites merged. In-progress phases need the open remainder checked against the owner-decision register (`hasm-query owner-open`) before assignment; an open owner decision makes only that slice blocked.
 4. Genuine blockers are recorded once in `docs/OWNER-DECISION-PACKAGE-LATEST.md` or the register; outdated tracking text is corrected, not reported.
