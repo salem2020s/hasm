@@ -103,13 +103,13 @@ public class JournalProbeTests : JournalTestBase
         var s = await Submitted();
         var svc = MakeService(Company, new ThreeCurrencyTestPolicy(), new FinancialHistoryGuard([new JournalFinancialHistoryProbe()]));
         var post = Task.Run(() => Journal.PostAsync(Checker3, Company.Id, s.Header.Id, s.Header.Revision, false));
-        var change = Task.Run(() => svc.SetCurrencyAsync(Admin.Id, Company.Id, "EUR", 1, true, true));
+        var change = Task.Run(() => svc.SetCurrencyAsync(Admin.Id, Company.Id, "USD", 1, true, true));   // USD: the only rate of the fixture is USD, so the rate guard does not refuse and the race is real
         await Task.WhenAll(post, change);
         var posted = (await post).Status == ConfigStatus.Ok && (await post).Value?.Header.Status == JournalStatus.Posted;
         var changed = (await change).Status == ConfigStatus.Ok;
         Assert.False(posted && changed);                                                        // never both succeed (one wins, or both are refused)
         Assert.Equal(posted ? 1L : 0L, await Sql<long>($"SELECT count(*) FROM {Je.Table} WHERE {Je.Status} IN (4, 5)"));
-        Assert.Equal(posted ? "JOD" : (changed ? "EUR" : "JOD"), await Sql<string>($"SELECT {Cc.Code} FROM {Cc.Table} WHERE {Cc.IsBase}"));
+        Assert.Equal(posted ? "JOD" : (changed ? "USD" : "JOD"), await Sql<string>($"SELECT {Cc.Code} FROM {Cc.Table} WHERE {Cc.IsBase}"));
     }
 }
 
