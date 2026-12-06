@@ -490,6 +490,10 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         TaxSnapshot taxSnapshot;
         try { taxSnapshot = TaxSnapshots.Create(policy, taxLines, ct); }
         catch (TaxException ex) { throw Invalid("lines", ex.Code); }
+        // PKG-FIN-08a (F-310, D-457): the line net sealed by pricing and the net the tax engine derived under the TAX policy must be the same amount; otherwise the header total would differ from the line nets and the document would stall Pending at
+        // approval. Refused here, naming the line. Which rounding should govern the net is OD-FIN-E (PKG-FIN-08b); nothing is rounded differently by this check.
+        for (var n = 0; n < lines.Count; n++)
+            if (taxSnapshot.Result.Lines[n].Net != lines[n].Item3) throw Invalid($"lines[{n}]", "rounding_policy_mismatch");
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("|", lines.Select(l => l.Item2)) + "|" + taxSnapshot.ContentHash + "|" + rate.ToString("0.############", CultureInfo.InvariantCulture) + "|" + doc.Currency + SourcesCanonical(ToTargets(doc.Lines))))).ToLowerInvariant();   // the sources are part of the fingerprint (empty text without sources: unchanged for every existing document)
         var total = taxSnapshot.Result;
         return new DocumentQuote(lines, System.Text.Json.JsonSerializer.Serialize(taxSnapshot), taxSnapshot.ContentHash, rate, rateRef, total.TotalNet, total.TotalTax, total.TotalGross, fingerprint, pricingResults, taxSnapshot);
