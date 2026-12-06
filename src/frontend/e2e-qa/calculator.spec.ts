@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { MockApi, PASSWORD } from "../e2e/mockApi";
@@ -41,18 +42,67 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       const debit = page.getByLabel(t("jrn.debit")).first();
       await debit.fill("5");
 
-      // Docked in the bottom region (two columns when wide): the keypad is left-to-right in both languages.
+      // Default side dock: the keypad is left-to-right in both languages.
       await open();
       const calc = page.getByTestId("calculator");
       await expect(calc).toBeVisible();
       await expect(calc.locator(".calc-pad")).toHaveCSS("direction", "ltr");
+      await expect(page.getByTestId("workspace-toolbay").getByTestId("calculator")).toBeVisible();
+      const bounds = (await calc.boundingBox())!;
+      expect(bounds.width).toBeGreaterThanOrEqual(vp.width === 960 ? 240 : 273);
+      expect(bounds.width).toBeLessThanOrEqual(320);
+      expect(bounds.height).toBeLessThanOrEqual(vp.width === 960 ? 360 : 415);
+      expect(Math.abs((await page.locator(".workspace-main").boundingBox())!.width - (vp.width === 1920 ? 1354 : vp.width === 1366 ? 800 : 578))).toBeLessThanOrEqual(2);
+      console.log("RM5", JSON.stringify({ locale, viewport: vp.name, placement: "side", bounds }));
+
       await shot("calculator-journal", "docked", { evidence: [calc] });
 
-      // Safe placement. With free room beside the editor (>= 70rem after the window's strip) Float opens the window beside the form; without it Float is unavailable and the calculator stays docked.
+      const menu = async (id: string) => {
+        await page.getByTestId("view-menu-button").click();
+        await page.getByTestId(`view-menu-${id}`).click();
+      };
+      await menu("learning");
+      await menu("info");
+      await expect(page.getByTestId("workspace-tabsection")).toBeVisible();
+      const tools = (await page.getByTestId("workspace-tabsection").boundingBox())!;
+      expect(tools.height).toBeGreaterThanOrEqual(119);
+      for (const id of ["calc-display", "calc-key-digit-7", "calc-key-equals", "calc-copy", "calc-insert"]) {
+        await expect(page.getByTestId(id), `combined: ${id} is fully visible`).toBeInViewport({ ratio: 1 });
+      }
+      await shot("calculator-journal", "combined");
+      await menu("info");
+      await menu("learning");
+
+      await menu("calculator-bottom");
+      await expect(calc).toHaveAttribute("data-mode", "bottom");
+      if (vp.width === 960) {
+        await expect(page.getByTestId("workspace-bottom")).toHaveCount(0);
+        await expect(page.getByTestId("workspace-toolbay").getByRole("status").filter({ hasText: t("calc.bottom_no_room") })).toBeVisible();
+      } else {
+        const bottom = page.getByTestId("workspace-bottom");
+        await expect(bottom.getByTestId("calculator")).toBeVisible();
+        const sizes = await bottom.evaluate((region) => {
+          const box = region.getBoundingClientRect();
+          const calc = region.querySelector(".calc")!.getBoundingClientRect();
+          const limit = document.querySelector(".jrn-actions")!.getBoundingClientRect().top;
+          const rows = [...document.querySelectorAll(".jrn-grid tbody tr")].filter((r) => r.getBoundingClientRect().bottom <= limit + 1).length;
+          return { viewportHeight: innerHeight, regionBottom: box.bottom, calcBottom: calc.bottom, unused: 1 - calc.width / box.width, rows };
+        });
+        expect(sizes.regionBottom).toBeLessThanOrEqual(sizes.viewportHeight + 1);
+        expect(sizes.calcBottom).toBeLessThanOrEqual(sizes.regionBottom + 1);
+        expect(sizes.unused).toBeLessThanOrEqual(0.25);
+        expect(sizes.rows).toBeGreaterThanOrEqual(vp.width === 1920 ? 2 : 1);
+        console.log("RM5", JSON.stringify({ locale, viewport: vp.name, placement: "bottom", ...sizes }));
+      }
+      await shot("calculator-journal", "bottom");
+      await menu("calculator-side");
+      await expect(calc).toHaveAttribute("data-mode", "side");
+
+      // Safe placement. With free room beside the editor (>= 50rem after the window's strip) Float opens the window beside the form; without it Float is unavailable and the calculator stays docked.
       // Either way nothing may be covered by default: asserted with bounding boxes against every field, total and button of the form, and the lines grid must not scroll sideways.
       const floatBtn = page.getByTestId("calc-mode");
       const canFloat = (await floatBtn.getAttribute("aria-disabled")) !== "true";
-      expect(canFloat, "Float is offered exactly when the editor keeps its room (1920 yes; 1366 and 960 no)").toBe(vp.width >= 1920);
+      expect(canFloat, "Float is offered exactly when the editor keeps its room (1920 and 1366 yes; 960 no)").toBe(vp.width >= 1366);
       const win = page.getByTestId("calc-float");
       if (canFloat) { await floatBtn.click(); await expect(win).toBeVisible(); }
       else { await floatBtn.click({ force: true }); await expect(page.getByTestId("calc-message")).toHaveText(t("calc.float_no_room")); await expect(win).toHaveCount(0); await shot("calculator-journal", "float-unavailable-docked", { evidence: [calc] }); }
@@ -104,15 +154,15 @@ for (const locale of LOCALES) {
   const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
   test.describe(`calculator auto-dock close ${locale}`, () => {
     test.use({ viewport: { width: 1920, height: 1080 } });
-    test("shrinking docks the floating calculator; the region's close button closes it for good", async ({ page }) => {
+    test("shrinking docks the floating calculator; the side bay's close button closes it for good", async ({ page }) => {
       await enterJournal(page, locale, t);
       await page.getByTestId("view-menu-button").click(); await page.getByTestId("view-menu-calculator").click();
       await page.getByTestId("calc-mode").click();
       await expect(page.getByTestId("calc-float")).toBeVisible();
-      await page.setViewportSize({ width: 1366, height: 768 });
+      await page.setViewportSize({ width: 960, height: 600 });
       await expect(page.getByTestId("calc-float")).toHaveCount(0);
-      await expect(page.getByTestId("workspace-bottom")).toBeVisible();
-      await page.getByTestId("workspace-close-bottom").click();
+      await expect(page.getByTestId("workspace-toolbay")).toBeVisible();
+      await page.getByTestId("workspace-toolbay-close-tool").click();
       await page.waitForTimeout(400);
       await expect(page.getByTestId("workspace-bottom")).toHaveCount(0);
       await expect(page.getByTestId("calculator")).toHaveCount(0);
@@ -185,8 +235,59 @@ for (const width of [1700, 1800, 2200]) {
       const floating = (await page.getByTestId("calc-float").count()) > 0;
       const sideways = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>("#content .table-wrap")).filter((el) => el.scrollWidth > el.clientWidth + 1).length);
       if (floating) expect(sideways, "floating beside the grid must not push it into sideways scroll").toBe(0);
-      else await expect(page.getByTestId("workspace-bottom")).toBeVisible();
+      else await expect(page.getByTestId("workspace-toolbay")).toBeVisible();
       expect(floating, "1700 and 1800 do not have the room at a 20px font; 2200 does").toBe(width >= 2200);
     });
+  });
+}
+
+for (const locale of LOCALES) {
+  const t = (key: string) => catalog[locale][key]!;
+  test(`all six calculator placement transitions preserve the session (${locale})`, async ({ page }) => {
+    const vp = WORKSPACE_VIEWPORTS[1];
+    await page.setViewportSize(vp);
+    const api = await enterJournal(page, locale, t);
+    await page.getByRole("button", { name: t("jrn.new") }).click();
+    const debit = page.getByLabel(t("jrn.debit")).first();
+    await debit.fill("7");
+    await page.locator("#jrn-desc").fill("Unsaved RM-5 draft");
+    await debit.focus();
+    await page.getByTestId("view-menu-button").click();
+    await page.getByTestId("view-menu-calculator").click();
+    const calculator = page.getByTestId("calculator");
+    const display = page.getByTestId("calc-display");
+    await display.focus();
+    await page.keyboard.type("8.125+2");
+    await page.keyboard.press("Enter");
+    await page.getByTestId("calc-more").locator("summary").click();
+    await page.getByTestId("calc-precision").selectOption("3");
+    await page.getByTestId("calc-more").locator("summary").click();
+    const entries = await page.getByTestId("calc-history").textContent();
+    const target = await page.getByTestId("calc-target").textContent();
+    const shot = recorder(page, api, locale, vp);
+    for (const [button, placement] of [["calc-placement", "bottom"], ["calc-mode", "floating"], ["calc-mode", "side"], ["calc-mode", "floating"], ["calc-placement", "bottom"], ["calc-placement", "side"]]) {
+      await page.getByTestId(button!).click();
+      await expect(calculator).toHaveAttribute("data-mode", placement!);
+      await expect(page.getByTestId(button!)).toBeFocused();
+      await expect(display).toHaveValue("10.125");
+      await expect(page.getByTestId("calc-history")).toHaveText(entries!);
+      await expect(page.getByTestId("calc-precision")).toHaveValue("3");
+      await expect(page.getByTestId("calc-target")).toHaveText(target!);
+      await expect(page.locator("#jrn-desc")).toHaveValue("Unsaved RM-5 draft");
+      await expect(debit).toHaveValue("7");
+      if (placement === "bottom") await expect(page.getByTestId("workspace-bottom").getByTestId("calculator")).toBeVisible();
+    }
+    for (const placement of ["side", "floating", "bottom"]) {
+      await page.getByTestId("view-menu-button").click();
+      await page.getByTestId(`view-menu-calculator-${placement}`).click();
+      await expect(calculator).toHaveAttribute("data-mode", placement);
+      for (const id of ["calc-display", "calc-key-digit-7", "calc-key-equals", "calc-copy", "calc-insert"]) {
+        await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+      }
+      const result = await new AxeBuilder({ page }).include("[data-testid=calculator]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(result.violations.filter((item) => item.impact === "critical" || item.impact === "serious")).toEqual([]);
+      await shot("calculator-placement", placement);
+    }
+    expect(api.created.journal).toHaveLength(0);
   });
 }

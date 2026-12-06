@@ -59,7 +59,8 @@ for (const mode of ["web", "desktop"] as const) {
       await expect(page.getByTestId("lowstock-available-A-1-W1")).toHaveText(/Not tracked \(no reservations yet\)/);
       expect(calls).toHaveLength(1);
       await expect(page.getByRole("tablist")).toHaveCount(0);
-      await choose(page, "calculator");
+      await choose(page, "calculator-bottom");
+      await expect(page.getByTestId("workspace-bottom")).toBeVisible();
       await expect(page.getByRole("tablist")).toBeVisible();
       await expect(page.getByTestId("lowstock-A-1-W1")).toBeAttached();   // the panel stays mounted behind the newly chosen tab
       const afterTabs = calls.length;   // the layout changed from one panel to two: at most one more read

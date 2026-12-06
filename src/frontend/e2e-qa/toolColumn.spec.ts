@@ -79,7 +79,7 @@ for (const locale of ["ar", "en"] as const satisfies readonly Locale[]) for (con
     if (rtl) expect(Math.abs(sec.x), "AR: column at the left edge").toBeLessThanOrEqual(1); else expect(Math.abs(sec.r - tools.vw), "EN: column at the right edge").toBeLessThanOrEqual(1);
     expect(tools.toolbay, "no tool: no bay").toBeNull();
 
-    await toggle(page, "calculator");
+    await toggle(page, "calculator-bottom");
     await expect(page.getByTestId("calculator")).toBeVisible();
     const comb = await sample("combined");
     expect(Math.abs(comb.editor!.w - EDITOR[vp.name]), "combined editor width").toBeLessThanOrEqual(2);
@@ -96,11 +96,11 @@ for (const locale of ["ar", "en"] as const satisfies readonly Locale[]) for (con
       await page.evaluate(() => { document.getElementById("workspace-secondary-body")!.scrollTop = 0; });
       expect(comb.tabsection!.h, "tab section keeps a usable height (>= 120) and is capped at 28vh").toBeGreaterThanOrEqual(120);
       expect(comb.tabsection!.h).toBeLessThanOrEqual(Math.round(0.28 * comb.vh) + 1);
-      if (screen === "journal") { // RM-4 claim: moving the calculator into the bay costs the editor NO line compared with the column alone. The absolute count at 578 px (EN 0, AR 1 complete line above the Save bar) is the journal header/line height: RM-6a/RM-6b, not this slice.
+      if (screen === "journal") { // RM-4 claim: moving the calculator into the bay costs the editor NO line compared with the column alone. RM-6a now provides one complete line in both locales.
         expect(comb.jrnRowsAboveBar, "journal: the bay costs no line versus the column alone").toBeGreaterThanOrEqual(tools.jrnRowsAboveBar);
-        // Ratchet (PR 546 review N6) until RM-6b: the measured values of the 578 px journal. A regression (AR 1 -> 0) fails; an improvement must raise these numbers in the RM-6b slice, never silently.
-        expect(tools.jrnRowsAboveBar, "journal lines complete above the Save bar, column only").toBe(locale === "ar" ? 1 : 0);
-        expect(comb.jrnRowsAboveBar, "journal lines complete above the Save bar, column + calculator in the bay").toBe(locale === "ar" ? 1 : 0); expect(comb.actionsInViewport, "Save bar fully visible").toBe(true); }
+        // Ratchet to the verified RM-6a target in both languages; the page must keep that line in the optional bottom fallback.
+        expect(tools.jrnRowsAboveBar, "journal lines complete above the Save bar, column only").toBe(1);
+        expect(comb.jrnRowsAboveBar, "journal lines complete above the Save bar, column + calculator in the bay").toBe(1); expect(comb.actionsInViewport, "Save bar fully visible").toBe(true); }
     } else {
       expect(comb.bottom, `${vp.name}: bottom region stays docked`).not.toBeNull();
       expect(comb.calcInBay).toBe(false);
@@ -118,7 +118,7 @@ for (const locale of ["en", "ar"] as const) for (const [w, h] of [[820, 600], [8
     test.setTimeout(120_000);
     await page.setViewportSize({ width: w, height: h });
     await enter(page, locale, "journal");
-    await toggle(page, "calculator");
+    await toggle(page, "calculator-bottom");
     const col = page.getByTestId("workspace-secondary");
     await expect(col).toBeVisible();
     await expect(page.getByTestId("workspace-bottom")).toHaveCount(0);
@@ -142,7 +142,7 @@ test("RM-4 M1 880x600 docks the column beside the editor with the calculator in 
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 880, height: 600 });
   await enter(page, "en", "journal");
-  await toggle(page, "calculator");
+  await toggle(page, "calculator-bottom");
   await expect(page.locator("[data-testid=workspace-toolbay] [data-testid=calculator]")).toBeVisible();
   const editor = (await page.locator(".workspace-main").boundingBox())!;
   expect(editor.width, "editor keeps >= 560").toBeGreaterThanOrEqual(558);
@@ -152,7 +152,7 @@ test("RM-4 M2 a calculator-only column has no inert collapse control, a close co
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 960, height: 600 });
   await enter(page, "en", "journal");
-  await toggle(page, "calculator");
+  await toggle(page, "calculator-bottom");
   await expect(page.locator("[data-testid=workspace-toolbay] [data-testid=calculator]")).toBeVisible();
   await expect(page.getByTestId("workspace-collapse-secondary")).toHaveCount(0);
   await page.getByTestId("workspace-toolbay-close-bottom").click();            // closes the calculator
@@ -161,7 +161,7 @@ test("RM-4 M2 a calculator-only column has no inert collapse control, a close co
   await toggle(page, "learning");                                               // opens an UNFOLDED column
   const col = (await page.getByTestId("workspace-secondary").boundingBox())!;
   expect(col.width).toBeGreaterThanOrEqual(318);
-  await toggle(page, "calculator");
+  await toggle(page, "calculator-bottom");
   await expect(page.locator("[data-testid=workspace-toolbay] [data-testid=calculator]")).toBeVisible();
 });
 
@@ -169,18 +169,20 @@ test("RM-4 state kept across the move into the bay: typed journal text, calculat
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1366, height: 768 });
   await enter(page, "en", "journal");
-  await toggle(page, "calculator");
+  await toggle(page, "calculator-bottom");
   await expect(page.getByTestId("workspace-bottom")).toBeVisible();
   const desc = page.locator("#jrn-desc");
   await desc.fill("keep this description");
   await page.getByTestId("calculator").getByRole("button", { name: "7", exact: true }).click();
-  const display = await page.getByTestId("calculator").innerText();
+  const display = page.getByTestId("calc-display");
+  await expect(display).toHaveValue("7");
   await page.setViewportSize({ width: 960, height: 600 });               // the height rule moves the region into the bay
   await expect(page.locator("[data-testid=workspace-toolbay] [data-testid=calculator]")).toBeVisible();
   await expect(desc).toHaveValue("keep this description");
-  expect(await page.getByTestId("calculator").innerText()).toBe(display);
+  await expect(display).toHaveValue("7");
+  await expect(page.getByText("The calculator is in the side bay while the window is too short for bottom placement.")).toBeVisible();
   await page.setViewportSize({ width: 1366, height: 768 });              // and back
   await expect(page.getByTestId("workspace-bottom")).toBeVisible();
   await expect(desc).toHaveValue("keep this description");
-  expect(await page.getByTestId("calculator").innerText()).toBe(display);
+  await expect(display).toHaveValue("7");
 });
