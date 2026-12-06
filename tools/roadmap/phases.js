@@ -184,7 +184,7 @@ S("3.7C", "MERGED; Activated (PR #35, merge commit 484b4be)");
 S("3.7D", "MERGED; Activated (PR #37, merge commit ab60b55)");
 S("3.8A", "MERGED; Activated (PR #40, merge commit 9c43fc9)");
 S("3.8B", "MERGED; Activated: 3.8B-1 stocktaking (PR #42, 84dbb4e), 3.8B-2 adjustments (PR #43, 981e991), 3.8B-3 negative-stock exception (PR #45, 4b79030)");
-S("3.8C", "Not started (design proposal PR #197 only; CQ-1..17 decided D-256; reservations in scope, D-257)");
+S("3.8C", "In progress (design PR #197; S1a PR #515 D-427 and S1b PR #543 migration 0054 D-452 merged; implementation plan docs/PHASE-3.8C-IMPLEMENTATION-PLAN.md, first slice S2.0; CQ-1..17 decided D-256; reservations in scope, D-257)");
 S("3.8D", "In progress (PR #48 company 0036, executor E1/E1b PRs #219/#221, T2 A1-A3 PRs #233/#236/#238; replay, revaluation and conversion closed by code gates; E2a-E5 open)");
 S("3.8E", "In progress (PRs #356, #368, #384: movement report RR-1; valuation and cost-of-sales statement open)");
 S("3.9A", "MERGED; Activated (PR #46, merge commit bd56a25; exact head 6f57651, all ten required checks green, independent review recorded; follow-ups PR #53)");
