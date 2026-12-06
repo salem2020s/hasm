@@ -43,9 +43,14 @@ public sealed class InventoryValuationPeriodCloseProbe : IPeriodCloseProbe
         await using (var failed = new NpgsqlCommand(
             $"SELECT EXISTS (SELECT 1 FROM {P.Table} p JOIN {JE.Table} j ON j.{JE.Id} = p.{P.JournalEntryId} WHERE p.{P.EffectiveDate} <= @e AND j.{JE.Status} IN (5, 6) " +
             $"AND NOT EXISTS (SELECT 1 FROM {RV.Table} rv WHERE rv.{RV.PostingId} = p.{P.Id})) " +
+            // F-352 (PKG-FIN-07): the draft reversal entry of a stock reversal was cancelled while the original entry is still posted: the ledger still carries the value the stock no longer has
+            $"OR EXISTS (SELECT 1 FROM {P.Table} p JOIN {JE.Table} j ON j.{JE.Id} = p.{P.JournalEntryId} JOIN {RV.Table} rv ON rv.{RV.PostingId} = p.{P.Id} AND rv.{RV.JournalAction} = 2 JOIN {JE.Table} rj ON rj.{JE.Id} = rv.{RV.JournalEntryId} " +
+            $"WHERE p.{P.EffectiveDate} <= @e AND j.{JE.Status} = 4 AND rj.{JE.Status} = 6) " +
             // Phase 3.8B-2: the same for stock adjustments posted from a stocktake
             $"OR EXISTS (SELECT 1 FROM {AP.Table} p JOIN {JE.Table} j ON j.{JE.Id} = p.{AP.JournalEntryId} WHERE p.{AP.EffectiveDate} <= @e AND j.{JE.Status} IN (5, 6) " +
-            $"AND NOT EXISTS (SELECT 1 FROM {AR.Table} rv WHERE rv.{AR.PostingId} = p.{AP.Id}))", connection, transaction))
+            $"AND NOT EXISTS (SELECT 1 FROM {AR.Table} rv WHERE rv.{AR.PostingId} = p.{AP.Id})) " +
+            $"OR EXISTS (SELECT 1 FROM {AP.Table} p JOIN {JE.Table} j ON j.{JE.Id} = p.{AP.JournalEntryId} JOIN {AR.Table} rv ON rv.{AR.PostingId} = p.{AP.Id} AND rv.{AR.JournalAction} = 2 JOIN {JE.Table} rj ON rj.{JE.Id} = rv.{AR.JournalEntryId} " +
+            $"WHERE p.{AP.EffectiveDate} <= @e AND j.{JE.Status} = 4 AND rj.{JE.Status} = 6)", connection, transaction))
         {
             failed.Parameters.AddWithValue("e", end);
             if ((bool)(await failed.ExecuteScalarAsync(ct))!) return true;

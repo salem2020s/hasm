@@ -66,10 +66,11 @@ public class ClassificationEvidenceTests : NegativeStockTestBase
         var receipt = await ReceiveDocPosted(Avg, 5m, 50m, "2026-03-10");
         var before = Value(await Read(Svc(), null, receipt));
         var other = Ok(await new ChartOfAccountsService(Resolver, new CompanyAuditedTransactions(Resolver, Audit, Clock), new AccountUsageGuard(), new FinancialHistoryGuard(), Clock)
-            .CreateAsync(Admin.Id, Company.Id, new AccountInput("1399", null, "مخزون جديد", "New stock", "asset", null, false, null, null)));
-        Ok(await Acc.SaveAsync(Admin.Id, Company.Id, 1, new InventoryAccountingInput(other.Id, GoodsAcc.Id, CogsAcc.Id, [], null)));
+            .CreateAsync(Admin.Id, Company.Id, new AccountInput("2199", null, "بضاعة مستلمة جديدة", "New goods received", "liability", null, false, null, null)));
+        // PKG-FIN-04 (D-464): a save that moves the inventory account of an item holding stock is refused now, so the later configuration changes the receipt counter account (the account the original journal credited)
+        Ok(await Acc.SaveAsync(Admin.Id, Company.Id, 1, new InventoryAccountingInput(StockAcc.Id, other.Id, CogsAcc.Id, [], null)));
         var after = Value(await Read(Svc(), null, receipt));
-        Assert.Equal(StockAcc.Id, after.Journals.Single().Lines.First(l => l.BaseDebit > 0).AccountId);   // still the account booked at posting time
+        Assert.Equal(GoodsAcc.Id, after.Journals.Single().Lines.First(l => l.BaseCredit > 0).AccountId);   // still the account booked at posting time, not the new counter account
         Assert.Equal(before.Journals.Single().Lines.Select(l => (l.No, l.AccountId, l.BaseDebit, l.BaseCredit)),
             after.Journals.Single().Lines.Select(l => (l.No, l.AccountId, l.BaseDebit, l.BaseCredit)));
     }

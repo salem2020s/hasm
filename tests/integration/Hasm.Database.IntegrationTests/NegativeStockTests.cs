@@ -471,6 +471,28 @@ public class NegativeStockTests : NegativeStockTestBase
     }
 
     [PostgresFact]
+    public async Task M1_a_receipt_reversal_after_the_settlement_journal_was_reversed_by_hand_must_stay_in_the_period_of_that_reversing_entry()
+    {
+        await PrepareNegative();
+        await PostJournal(await ReceiveDoc(Avg, 3m, 15m, "2026-01-10"));
+        await PostJournal(await IssueDoc(Avg, 3m, "2026-01-11"));
+        var issue = await Approved(Issue(W1, "2026-01-12", L(Avg, Pcs, 7m)));
+        Ok(await NegMgmt.ApproveAsync(Excepter.Id, Company.Id, issue.Id, issue.Revision, Why()));
+        await PostJournal(Ok(await Post(issue)));
+        var receipt = await Approved(Receipt(W1, "2026-03-02", L(Avg, Pcs, 7m)));
+        Ok(await Post(receipt, Amounts(42m)));
+        var s = Assert.Single(await SettlementsOf(receipt));
+        await PostJournalEntry(s.JournalEntryId!.Value);
+        // the settlement journal is reversed by hand in the journal module, the reversing entry is posted in April
+        var original = (await Journal.GetAsync(Company.Id, s.JournalEntryId!.Value))!;
+        var draft = Ok(await Journal.ReverseAsync(Admin.Id, Company.Id, original.Header.Id, original.Header.Revision, new ReversalInput(new DateOnly(2026, 4, 5), null)));
+        await PostJournalEntry(draft.Header.Id);
+        var counts = await NegCounts();
+        Invalid(await Reverse(receipt, "2026-05-03"), "effectiveDate", "must_match_journal_reversal_period");      // same F-351 rule as documents and adjustments
+        Assert.Equal(counts, await NegCounts());
+    }
+
+    [PostgresFact]
     public async Task Concurrent_receipts_settle_exactly_once_and_concurrent_postings_create_one_obligation()
     {
         await PrepareNegative();
@@ -566,7 +588,7 @@ public class NegativeStockTests : NegativeStockTestBase
         Ok(await Post(await Approved(Receipt(W1, "2026-03-13", L(Avg, Pcs, 7m))), Amounts(35m)));
         Ok(await Post(await Approved(Receipt(W1, "2026-03-13", L(Apple, Pcs, 1m))), Amounts(5m)));
         Assert.False(Ok(await Neg.SetItemFlagAsync(Admin.Id, Company.Id, Avg.Id, new NegativeItemFlagInput(false, null))).Eligible);
-        Ok(await Inv.SaveSettingsAsync(Admin.Id, Company.Id, settings.Revision, new InventorySettingsInput(1)));
+        Fails(await Inv.SaveSettingsAsync(Admin.Id, Company.Id, settings.Revision, new InventorySettingsInput(1)), ConfigStatus.Conflict, "valuation_policy_in_use");   // settled, but Apple and Avg keep cost positions: PKG-FIN-04 (D-464) refuses the method change
         await AssertConsistent();
     }
 
@@ -684,17 +706,17 @@ public class NegativeStockReviewTests : NegativeStockTestBase
         var select = cols.Replace($"{NO.Id},", "gen_random_uuid(),").Replace($"{NO.LineNo},", "99,");
         Assert.Contains("eligible", await RawMessage($"INSERT INTO {NO.Table} ({cols}) SELECT {select} FROM {NO.Table} WHERE {NO.Id} = '{o.Id}'") ?? "");
         Assert.Null(await RawMessage($"UPDATE {G.Table} SET {G.Valuation} = 2, {G.Revision} = {G.Revision} + 1 WHERE {G.Id} = '{Avg.GroupId}'"));
-        // a policy change (inventory master lock) racing an exception posting (posting lock): whichever wins, an open obligation never coexists with another resolved method
+        // a policy change racing an exception posting: whichever wins, an open obligation never coexists with another resolved method. PKG-FIN-04 (D-464): the service save of the change is refused in both orderings now (the item holds a cost
+        // position), so the change is written directly: the trigger of PostgreSQL (R12) is what decides the race
         var next = await Exceptional(Avg, 2m, "2026-03-15");
-        var group = (await Inv.ListGroupsAsync(Company.Id)).Single(g => g.Id == Avg.GroupId);
         var both = await Task.WhenAll(
             Task.Run(async () => (object)await Post(next)),
-            Task.Run(async () => (object)await Inv.UpdateGroupAsync(Admin.Id, Company.Id, group.Id, group.Revision, new ItemGroupInput(group.Code, group.NameAr, group.NameEn, group.ParentId, 1))));
-        var post = (ConfigResult<StockPostingView>)both[0];
-        var change = (ConfigResult<ItemGroupView>)both[1];
-        Assert.True(post.IsOk ^ change.IsOk, $"posted={post.Code} changed={change.Code}");
-        // both orderings end in a clean business answer (never a raw database error): the loser is refused with its conflict code
-        if (post.IsOk) Assert.Equal((ConfigStatus.Conflict, "negative_obligation_open"), (change.Status, change.Code));
+            Task.Run(async () => (object?)await RawMessage($"UPDATE {G.Table} SET {G.Valuation} = 1, {G.Revision} = {G.Revision} + 1 WHERE {G.Id} = '{Avg.GroupId}'")));
+        var post = (ConfigResult<StockPostingView>)both[0]!;
+        var changeRefusal = (string?)both[1];
+        Assert.True(post.IsOk ^ (changeRefusal is null), $"posted={post.Code} change={changeRefusal}");
+        // both orderings end in a clean business answer for the posting; the change is refused by the trigger while the obligation is open
+        if (post.IsOk) Assert.Equal("negative_obligation_open", changeRefusal);
         else Assert.Equal((ConfigStatus.Conflict, "negative_exception_item_ineligible", "lines[0].itemId"), (post.Status, post.Code, post.Fields!.Single().Field));
         var valuation = await Sql<short>($"SELECT {G.Valuation} FROM {G.Table} WHERE {G.Id} = '{Avg.GroupId}'");
         Assert.Equal(post.IsOk ? (short)2 : (short)1, valuation);
@@ -708,7 +730,9 @@ public class NegativeStockReviewTests : NegativeStockTestBase
         await Emptied(Avg, 3m, 15m);
         var doc = await Exceptional(Avg, 7m, "2026-03-12");
         var group = (await Inv.ListGroupsAsync(Company.Id)).Single(g => g.Id == Avg.GroupId);
-        Ok(await Inv.UpdateGroupAsync(Admin.Id, Company.Id, group.Id, group.Revision, new ItemGroupInput(group.Code, group.NameAr, group.NameEn, group.ParentId, 1)));   // no obligation open yet: allowed
+        // PKG-FIN-04 (D-464): the master-data save is itself refused (the position of the emptied item exists); the change an older version accepted is written directly so the posting-time refusal stays covered
+        Fails(await Inv.UpdateGroupAsync(Admin.Id, Company.Id, group.Id, group.Revision, new ItemGroupInput(group.Code, group.NameAr, group.NameEn, group.ParentId, 1)), ConfigStatus.Conflict, "valuation_policy_in_use");
+        await Sql($"UPDATE {G.Table} SET {G.Valuation} = 1, {G.Revision} = {G.Revision} + 1 WHERE {G.Id} = '{group.Id}'");
         var before = await NegCounts();
         var refused = await Post(doc);
         Assert.Equal((ConfigStatus.Conflict, "negative_exception_item_ineligible"), (refused.Status, refused.Code));

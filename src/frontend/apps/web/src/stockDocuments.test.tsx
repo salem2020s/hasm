@@ -499,6 +499,18 @@ describe("stock document posting (Phase 3.7D)", () => {
     expect(await screen.findByTestId("posting-error")).toHaveTextContent("يجب أن يبقى تاريخ العكس في الفترة المحاسبية");
   });
 
+  it("a reversal refused because the journal was reversed in another period is explained in words (F-351)", async () => {
+    const reverse = vi.fn().mockRejectedValue(apiError(400, "validation_failed", { fields: [{ field: "effectiveDate", code: "must_match_journal_reversal_period" }] }));
+    setup({ reverseStockDocument: reverse, getStockPosting: vi.fn().mockResolvedValue(stockPosting()) }, caps(), [summary({ status: 3 })], approvedDoc());
+    await openDoc();
+    await userEvent.click(screen.getByRole("tab", { name: "الترحيل" }));
+    await userEvent.click(screen.getByTestId("reverse"));
+    const dlg = await screen.findByRole("dialog");
+    await userEvent.type(within(dlg).getByLabelText(/سبب العكس/), "إصلاح");
+    await userEvent.click(within(dlg).getByRole("button", { name: "تأكيد" }));
+    expect(await screen.findByTestId("posting-error")).toHaveTextContent("يجب أن يقع تاريخ العكس في الفترة المحاسبية نفسها");
+  });
+
   it("the posted total keeps its decimals (100.50, not 100.5)", async () => {
     setup({ getStockPosting: vi.fn().mockResolvedValue(stockPosting()) }, caps(), [summary({ status: 3 })], approvedDoc());
     await openDoc();
