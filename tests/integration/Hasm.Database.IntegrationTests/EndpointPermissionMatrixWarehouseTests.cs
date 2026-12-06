@@ -88,13 +88,24 @@ public class EndpointPermissionMatrixWarehouseTests : StocktakeTestBase
         var routes = EndpointPermissionMatrixTests.Matrix.Where(r => WarehouseScoped.ContainsKey(r.Key)).ToList();
         Assert.Equal(WarehouseScoped.Count, routes.Count);                                                           // every listed route is a matrix route (renamed routes fail here)
 
-        // warehouse W2: every warehouse-scoped route refuses with the authorization error, and nothing is written
+        // warehouse W2: every warehouse-scoped route refuses (403; id routes exactly like an unknown id, D-444), and nothing is written
         var before = await Footprint();
         var failures = new List<string>();
         foreach (var r in routes)
         {
             var (path, body) = Target2(r, WarehouseScoped[r.Key]);
             var res = await Call(r.Method, path, body, cookie);
+            var kind = WarehouseScoped[r.Key];
+            if (kind is Target.StockDocument or Target.Stocktake)
+            {
+                // D-444 (a tightening of the F-100 rule, not a weakening): a record of a warehouse the caller cannot see answers EXACTLY like an unknown id (404 document_not_found / stocktake_not_found
+                // where the route is gated by the view-then-action rule, a uniform 403 where the endpoint is self-consistent), and is always a refusal
+                var unknown = await Call(r.Method, r.Pattern.Replace("{id:guid}", Guid.NewGuid().ToString()), body, cookie);
+                var same = res.Status == unknown.Status && EndpointPermissionMatrixTests.ErrorOf(res) == EndpointPermissionMatrixTests.ErrorOf(unknown);
+                var refused = res.Status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound;
+                if (!same || !refused) failures.Add($"{r.Key} ({path}) -> {(int)res.Status} {EndpointPermissionMatrixTests.ErrorOf(res)} vs unknown id {(int)unknown.Status} {EndpointPermissionMatrixTests.ErrorOf(unknown)}");
+                continue;
+            }
             if (res.Status != HttpStatusCode.Forbidden || EndpointPermissionMatrixTests.ErrorOf(res) != "forbidden") failures.Add($"{r.Key} ({path}) -> {(int)res.Status} {(res.Body.Length > 160 ? res.Body[..160] : res.Body)}");
         }
         Assert.True(failures.Count == 0, $"{failures.Count} warehouse-scoped endpoint(s) did not answer 403 to a member scoped to another warehouse:\n" + string.Join("\n", failures));
