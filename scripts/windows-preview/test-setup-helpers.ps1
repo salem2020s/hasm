@@ -132,6 +132,8 @@ $bins = @(Get-HasmPostgresBinDirs 'C:\Program Files' { param($r) @('9.6', '16', 
 Expect 'pgbin count' $bins.Count 4
 Expect 'pgbin newest first' $bins[0] 'C:\Program Files\PostgreSQL\18\bin'
 Expect 'pgbin oldest last' $bins[3] 'C:\Program Files\PostgreSQL\9.6\bin'
+$bins2 = @(Get-HasmPostgresBinDirs 'C:\Program Files' { param($r) @('pgAdmin 4', '16', '16.2', '9.6', 'v17', '18') })
+Expect 'pgbin mixed order' ($bins2 -join '|') ('C:\Program Files\PostgreSQL\18\bin|C:\Program Files\PostgreSQL\v17\bin|C:\Program Files\PostgreSQL\16.2\bin|C:\Program Files\PostgreSQL\16\bin|C:\Program Files\PostgreSQL\9.6\bin|C:\Program Files\PostgreSQL\pgAdmin 4\bin')
 Expect 'pgbin none' (@(Get-HasmPostgresBinDirs 'C:\Program Files' { param($r) @() }).Count) 0
 Expect 'pgbin non-numeric tolerated' (@(Get-HasmPostgresBinDirs 'C:\Program Files' { param($r) @('pgAdmin') }).Count) 1
 # Single-account setup needs BOTH attributes from one account.

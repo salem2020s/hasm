@@ -113,7 +113,13 @@ function Test-Elevated([scriptblock]$Check = $null, [bool]$OnWindows = ($env:OS 
 function Get-HasmPostgresBinDirs([string]$ProgramFiles, [scriptblock]$ListDirs) {
   $root = $ProgramFiles.TrimEnd('\', '/') + '\PostgreSQL'
   $names = @(& $ListDirs $root)
-  $ranked = @($names | ForEach-Object { $n = [string]$_; $d = ($n -replace '[^0-9]', ''); if ($d.Length -eq 0 -or $d.Length -gt 4) { $d = '0' }; [pscustomobject]@{ Name = $n; Rank = [int]$d } } | Sort-Object -Property Rank -Descending)
+  $ranked = @($names | ForEach-Object {
+    $n = [string]$_
+    $m = [regex]::Match($n, '\A[vV]?(?<maj>[0-9]{1,3})(\.(?<min>[0-9]{1,3}))?')
+    $rank = -1   # folders that are not a version number rank last
+    if ($m.Success) { $rank = [int]$m.Groups['maj'].Value * 1000; if ($m.Groups['min'].Success) { $rank += [int]$m.Groups['min'].Value } }
+    [pscustomobject]@{ Name = $n; Rank = $rank }
+  } | Sort-Object -Property Rank -Descending)
   return @($ranked | ForEach-Object { $root + '\' + $_.Name + '\bin' })
 }
 
