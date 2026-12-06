@@ -204,11 +204,11 @@ public sealed class FiscalYearClosingService(CompanyDatabaseResolver resolver, C
             while (await r.ReadAsync(ct)) pinned.Add(r.GetString(0));
         }
         checks.Add(pinned.Count == 0 ? new("single_currency_accounts", "passed") : new("single_currency_accounts", "blocked", string.Join(", ", pinned) + " (foreign-exchange policy needed)"));
-        // foreign-currency balance-sheet positions are not carried forward (no revaluation policy yet)
+        // foreign-currency balance-sheet positions are not carried forward (no revaluation policy yet); a zero foreign amount with a non-zero base residual (unrecognized realized difference, F-332) blocks too
         var foreign = new List<string>();
         await using (var q = new NpgsqlCommand(
-            $"SELECT a.{AC.Code} || '/' || btrim(l.{JL.Cur}) FROM {JL.Table} l JOIN {JE.Table} e ON e.{JE.Id} = l.{JL.Entry} JOIN {AC.Table} a ON a.{AC.Id} = l.{JL.Account} AND a.{AC.Statement} = 1 " +
-            $"WHERE e.{JE.Status} IN (4, 5) AND e.{JE.Date} <= @end AND btrim(l.{JL.Cur}) <> @b GROUP BY a.{AC.Code}, btrim(l.{JL.Cur}) HAVING SUM(l.{JL.Debit} - l.{JL.Credit}) <> 0 ORDER BY 1", conn, tx))
+            $"SELECT a.{AC.Code} || '/' || btrim(l.{JL.Cur}) || CASE WHEN SUM(l.{JL.Debit} - l.{JL.Credit}) = 0 THEN ' (base residual ' || SUM(l.{JL.BaseDebit} - l.{JL.BaseCredit})::text || ')' ELSE '' END FROM {JL.Table} l JOIN {JE.Table} e ON e.{JE.Id} = l.{JL.Entry} JOIN {AC.Table} a ON a.{AC.Id} = l.{JL.Account} AND a.{AC.Statement} = 1 " +
+            $"WHERE e.{JE.Status} IN (4, 5) AND e.{JE.Date} <= @end AND btrim(l.{JL.Cur}) <> @b GROUP BY a.{AC.Code}, btrim(l.{JL.Cur}) HAVING SUM(l.{JL.Debit} - l.{JL.Credit}) <> 0 OR SUM(l.{JL.BaseDebit} - l.{JL.BaseCredit}) <> 0 ORDER BY 1", conn, tx))
         {
             q.Parameters.Add(new NpgsqlParameter("end", NpgsqlDbType.Date) { Value = year.End.ToDateTime(TimeOnly.MinValue) });
             q.Parameters.AddWithValue("b", baseCurrency);
