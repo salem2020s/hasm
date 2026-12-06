@@ -1,11 +1,11 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-04",
+  "updatedAt": "2026-12-06",
   "main": {
-    "verifiedHead": "161935d95a23393c5ef48d73480011d769b67397",
-    "head": "e6f420377c1d2acf58b22e3b8e533444937ffcd9",
-    "note": "End of session 2026-12-04: main = e6f42037 (PR 494). Push runs verified green for 769c0b4a, 6cdfc4f1, 161935d9; 4653c70a failed (Frontend errorCodes gap fixed by PR 495; picomatch npm test not separately root-caused); e6f42037 NOT VERIFIED at writing. See docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-04 (authoritative). Next free D-424; registry 2390.",
-    "latestVerifiedGreenBackend": "31999168 (Backend success); a5c0204a Frontend/Desktop/Verification success, Backend in progress at writing"
+    "verifiedHead": "NOT VERIFIED",
+    "head": "fff641430c217bfc82629d1b676d2b5bb49cba07",
+    "note": "End of session 2026-12-06: main = fff64143 (PR 570 merge; 569, 568, 567 merged before it); push CI on c4a5728e, 7113e556 and fff64143 NOT VERIFIED at writing (Backend green on f419d435). Open: 566 (Codex RM-6a, approved conditional on the owner's ci-change-approved label for a separate protected pin commit), stale 528 and 529, the handover PR. Company migration next free 0056; PostgreSQL registry 2520. Authoritative: docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-06.",
+    "latestVerifiedGreenBackend": "NOT VERIFIED"
   },
   "baseline": {
     "roadmap": "docs/ROADMAP.md",
