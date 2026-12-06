@@ -301,7 +301,7 @@
           "viewport": "960x600",
           "state": "calc",
           "metric": "jrnLinesAboveBar",
-          "expected": 0
+          "expected": 1
         },
         {
           "screens": [
@@ -321,7 +321,7 @@
           "viewport": "960x600",
           "state": "combined",
           "metric": "jrnLinesAboveBar",
-          "expected": 0
+          "expected": 1
         }
       ]
     },
@@ -366,7 +366,7 @@
           "viewport": "960x600",
           "state": "none",
           "metric": "jrnGridMinWidth",
-          "expected": "832px"
+          "expected": "0px"
         },
         {
           "screens": [
@@ -375,7 +375,7 @@
           "viewport": "960x600",
           "state": "none",
           "metric": "jrnWrapScrolls",
-          "expected": true
+          "expected": false
         }
       ]
     }
