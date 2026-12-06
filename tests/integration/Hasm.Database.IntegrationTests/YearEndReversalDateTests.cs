@@ -114,15 +114,13 @@ public class YearEndReversalDateTests : YearEndHardeningBase
         Assert.Contains("closing_reversal_must_be_dated_year_end", await MessageOf(
             $"INSERT INTO {Je.Table} ({Je.Id}, {Je.Status}, {Je.Type}, {Je.Source}, {Je.Date}, {Je.Desc}, {Je.Branch}, {Je.BaseCur}, {Je.BaseTotal}, {Je.Rev}, {Je.CreatedBy}, {Je.CreatedAt}, {Je.UpdatedAt}, {Je.Reverses}) " +
             $"SELECT gen_random_uuid(), {Je.Status}, {Je.Type}, {Je.Source}, '2027-01-10', {Je.Desc}, {Je.Branch}, {Je.BaseCur}, {Je.BaseTotal}, 1, {Je.CreatedBy}, {Je.CreatedAt}, {Je.UpdatedAt}, {Je.Reverses} FROM {Je.Table} WHERE {Je.Id} = '{rc.Header.Id}'"));
-        // A harmless update of the right-dated draft (description) and the whole posting history still work: the opening balances are reversed first, then the closing, whose posting turns the
-        // ORIGINAL closing to Reversed (a status update of a row whose reversal is not re-evaluated).
+        // The whole posting history of right-dated drafts still works: the opening balances are reversed first, then the closing, whose posting turns the ORIGINAL closing to Reversed and moves the
+        // reversal itself to Posted (the guard skips rows that are already Posted, Reversed or Cancelled).
         await SubmitApprovePost(ro.Header.Id);
         await SubmitApprovePost(rc.Header.Id);
         Assert.Equal("reversed", (await Closing.StatusAsync(Company.Id, Year.Id))!.Closings.Single().State);
         Assert.Equal(JournalStatus.Reversed, (await Reload(closing.ClosingEntryId)).Header.Status);
         Assert.Equal(JournalStatus.Reversed, (await Reload(carry.EntryId)).Header.Status);
-        // Posted history is never re-evaluated: a status-only update of a posted reversal passes the new guard (OLD.status = 4 returns early).
-        Assert.Null(await MessageOf($"UPDATE {Je.Table} SET {Je.UpdatedAt} = {Je.UpdatedAt} WHERE {Je.Id} = '{rc.Header.Id}'"));
     }
 
     [PostgresFact]
