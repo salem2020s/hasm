@@ -39,6 +39,9 @@ public static class TrackingFlagRules
     public static TrackingFlagRefusal? CheckSerialUnit(bool isSerial, int baseUnitDecimals)
         => isSerial && baseUnitDecimals > 0 ? new TrackingFlagRefusal(ConfigStatus.Invalid, TrackingFlagCodes.SerialNeedsWholeUnit, "isSerial") : null;
 
+    /// <summary>Pure part: which flags go from on to off.</summary>
+    public static bool SwitchesAnyFlagOff(bool lot, bool serial, bool expiry, bool wasLot, bool wasSerial, bool wasExpiry) => (!lot && wasLot) || (!serial && wasSerial) || (!expiry && wasExpiry);
+
     /// <summary>Pure part: which flags go from off to on.</summary>
     public static bool SwitchesAnyFlagOn(bool lot, bool serial, bool expiry, bool wasLot, bool wasSerial, bool wasExpiry) => (lot && !wasLot) || (serial && !wasSerial) || (expiry && !wasExpiry);
 
@@ -58,6 +61,15 @@ public static class TrackingFlagRules
             q.Parameters.AddWithValue("i", itemId);
             if ((bool)(await q.ExecuteScalarAsync(ct))!) return new TrackingFlagRefusal(ConfigStatus.Conflict, TrackingFlagCodes.ChangeItemHasStock, null);
         }
+        return await CheckOpenAsync(conn, tx, itemId, ct);
+    }
+
+    /// <summary>Switching a flag OFF (design T10, closing the S1a deviation): refused while the item is on an open obligation, the same definition as for switching ON; the check against a tracking balance belongs to slice S2 (no balance exists before it).</summary>
+    public static Task<TrackingFlagRefusal?> CheckSwitchOffAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid itemId, CancellationToken ct) => CheckOpenAsync(conn, tx, itemId, ct);
+
+    /// <summary>Open obligations (the definition shared by switching on and off).</summary>
+    private static async Task<TrackingFlagRefusal?> CheckOpenAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid itemId, CancellationToken ct)
+    {
         // open obligations (design 5.1 and CQ-9 "nothing open"): a Draft, Submitted or Approved-but-not-executed stock document (no stock posting yet) naming the item; a Draft or Submitted stocktake naming it;
         // a generated stock adjustment of the item that is not posted yet. An APPROVED stocktake is open for the item only while it can still produce an adjustment line for it: no adjustment generated yet AND a non-zero variance
         // between the counted base quantity and the CURRENT book quantity at the count date (the rule the adjustment generation applies), so a count that matches the book never blocks the item for ever.

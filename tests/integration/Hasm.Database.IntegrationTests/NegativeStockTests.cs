@@ -554,7 +554,7 @@ public class NegativeStockTests : NegativeStockTestBase
         Fails(await Neg.SetItemFlagAsync(Admin.Id, Company.Id, Avg.Id, new NegativeItemFlagInput(false, null)), ConfigStatus.Conflict, "negative_obligation_open");
         var avg = (await Inv.GetItemAsync(Company.Id, Avg.Id))!;
         Fails(await Inv.SetItemActiveAsync(Admin.Id, Company.Id, Avg.Id, avg.Revision, false), ConfigStatus.Conflict, "negative_obligation_open");
-        Assert.Equal("negative_obligation_open", await RawMessage($"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg.Id}'"));
+        Assert.Equal("tracking_change_item_negative_eligible", await RawMessage($"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg.Id}'"));   // still refused; since migration 0054 the BEFORE trigger of the tracking flags (design T6: no tracking flag while the eligibility flag is set) answers first, the 0020 rule stays behind it untouched
         Assert.Equal("negative_obligation_open", await RawMessage($"UPDATE {I.Table} SET {I.GroupId} = '{Apple.GroupId}', {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg.Id}'"));
         Assert.Equal("negative_obligation_open", await RawMessage($"UPDATE {G.Table} SET {G.Valuation} = 1, {G.Revision} = {G.Revision} + 1 WHERE {G.Id} = '{Avg.GroupId}'"));
         var settings = (await Inv.GetSettingsAsync(Company.Id))!;
@@ -717,7 +717,9 @@ public class NegativeStockReviewTests : NegativeStockTestBase
         // tracking switched on after the approval (the item has no open obligation, so the change itself is allowed): still a clean refusal, nothing written
         var g2 = (await Inv.ListGroupsAsync(Company.Id)).Single(g => g.Id == Avg.GroupId);
         Ok(await Inv.UpdateGroupAsync(Admin.Id, Company.Id, g2.Id, g2.Revision, new ItemGroupInput(g2.Code, g2.NameAr, g2.NameEn, g2.ParentId, 2)));
-        Assert.Null(await RawMessage($"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg.Id}'"));
+        // since migration 0054 (design T6) tracking cannot be switched on while the eligibility flag is set, so the state "tracked after the approval" is planted with the item triggers disabled
+        Assert.Equal("tracking_change_item_negative_eligible", await RawMessage($"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg.Id}'"));
+        await Sql($"ALTER TABLE {I.Table} DISABLE TRIGGER USER; UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg.Id}'; ALTER TABLE {I.Table} ENABLE TRIGGER USER");
         var tracked = await Post(doc);
         Assert.Equal(ConfigStatus.Invalid, tracked.Status);                                                   // a tracked item is already refused by the re-validation of the document lines (a clean 400), before the exception
         Assert.NotEmpty(tracked.Fields!);

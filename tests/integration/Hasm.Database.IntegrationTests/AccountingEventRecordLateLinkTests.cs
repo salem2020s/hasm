@@ -217,7 +217,7 @@ public class AccountingEventRecordMigrationDrillTests : AccountingEventBase
     {
         await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(company.PhysicalDatabaseName));
         await conn.OpenAsync();
-        foreach (var table in new[] { AER.Table, AERL.Table, CompanySchema.RevenueRecognitionRecord.Table, CompanySchema.RevenueRecognitionRecordLine.Table })   // the tables of 0053 stay as placeholders: this drill migrates to 0052 only
+        foreach (var table in new[] { AER.Table, AERL.Table, CompanySchema.RevenueRecognitionRecord.Table, CompanySchema.RevenueRecognitionRecordLine.Table, CompanySchema.ItemLot.Table, CompanySchema.ItemSerial.Table })   // the tables of 0053 and 0054 stay as placeholders: this drill migrates to 0052 only
         {
             await using var create = new NpgsqlCommand($"CREATE TABLE {table} (placeholder integer)", conn);
             await create.ExecuteNonQueryAsync();
