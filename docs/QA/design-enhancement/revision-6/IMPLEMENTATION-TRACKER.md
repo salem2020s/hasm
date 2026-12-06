@@ -14,7 +14,7 @@ Columns follow the Revision 4 and 5 trackers. "Merged" means on main.
 | L6-4 `formatLocaleOf` (D-426): Intl tags, guard test | PR 522 (merged `cd67840a`) | yes (Security, MfaPolicy, FiscalYears) | yes | no | `PR-522-review.md` | no; regional formats do not vary independently yet |
 | L6-5 multilingual QA gate (`languageQa.test.ts`, registry-driven) | PR 522 (merged `cd67840a`) | yes; the author reports 7 mutations that fail it (author-reported; see `PR-522-review.md` for what the reviewer ran) | yes | n/a (test) | `PR-522-review.md` | no |
 | L6-6 German hyphenation rule (inert `:root:lang(de)`) | PR 522 (merged `cd67840a`) | yes, tested as CSS text only | yes | no (inert) | `PR-522-review.md` | no; 960x600 screenshots EN/AR/DE not produced |
-| L6-7 bundling slice plan | PR 510 (MERGED as `cc9fcb35`; `docs/r6-german-bundling-plan`) | yes (`BUNDLING-SLICE-PLAN.md`) | yes (main `cc9fcb35`) | n/a | none | n/a |
+| L6-7 bundling slice plan | PR 510 (MERGED as `cc9fcb35`; `docs/r6-german-bundling-plan`) | yes (`BUNDLING-SLICE-PLAN.md`) | yes (main `cc9fcb35`) | n/a | `docs/review-records/PR-510-review.md` (latest section approves 5f67ac50; merged head was 40a053e7) | n/a |
 
 Author-reported frontend checks, last run on the pilot branch before PR 522 merged (the reviewer's own runs are in `PR-522-review.md`; the status of hosted CI on the merge commit is not re-verified here) (head `0ede730f`, with main and the foundation merged): typecheck 0 errors, production build, check-qa, check-docs, vitest 2550 of 2551 web (the one failure, `journalAssistLatency`, is timing-sensitive under load and passed alone), ui 375, api-client 108. Hosted CI, Playwright smoke and Tauri build: NOT VERIFIED on these branches.
 
