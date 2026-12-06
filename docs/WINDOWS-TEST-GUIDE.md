@@ -74,7 +74,7 @@ Derived from merged phases (`docs/ROADMAP.md`, `docs/INTEGRATION-STATUS.md`), th
 | Sign-in and security | Password + TOTP sign-in, logout (server-side revocation), company selection, Arabic RTL / English LTR | E2E-001..003 |
 | Company setup | Details/profile and settings, currencies, exchange rates, branches, warehouses, fiscal years and periods, document numbering, history | Phases 3.1A-3.1D |
 | Accounting setup | Chart of accounts (create group/account, business-type templates), cost centers and policies, approval policies, fiscal closing | 3.2A-3.2C; E2E-004 |
-| Imports | Import framework with chart-of-accounts spreadsheet (XLSX)/CSV import: upload, map, dry run, submit; the import needs a second user holding the import-approver role (granted with `Hasm.Admin grant-import-approver`, not done by the script) to be approved | 3.2D; E2E-005 |
+| Imports | Import framework with chart-of-accounts spreadsheet (XLSX)/CSV import: upload, map, dry run, submit; the import needs a second user holding the import-approver role (the user is created as in section 10; the role is granted with `Hasm.Admin grant-import-approver`, not done by the script) to be approved | 3.2D; E2E-005 |
 | Ledger and reports | Journal entries (control view), general-ledger reports, report center, financial statements and statement mapping, spreadsheet (XLSX)/PDF export | 3.2B, 3.3 |
 | Inventory master data | Items, item groups, units, inventory-master-data import, inventory accounting configuration | 3.4, 3.7A |
 | Stock | Stock documents (to approval), stock balances and item ledger, stocktakes, adjustments, negative-stock exception | 3.5, 3.8A, 3.8B |
@@ -115,3 +115,31 @@ Sign-in result (current): run 46486307023 (branch `feature/windows-smoke-login`,
 
 To move an EXISTING installation to a newer package without repeating PostgreSQL, key, company or certificate setup, use `scripts/windows-preview/upgrade-hasm.ps1` (included in `scripts\` of newer packages): `-Preflight` first (read-only), then `-Upgrade`, `-Rollback` if needed. See the "Upgrade helper" section of `docs/WINDOWS-UPGRADE-PREVIEW.md` (the manual procedure there is the fallback). A hosted-runner rehearsal exists (`windows-upgrade-rehearsal.yml`); it is not the owner's VM.
 
+## 10. Creating a second user (technical operator only, until an administration screen exists)
+
+There is no user, membership or role administration screen yet (no api-client functions for it either), and `Hasm.Admin` has no command that creates a user (`bootstrap-admin` refuses once an administrator exists). The only path is the authenticated HTTP API, as the identity administrator created by the setup script. Every state-changing call must carry the `X-Hasm-Request` header (presence only, `HasmAuthentication.cs:158-163`). Server rules apply unchanged (RBAC, MFA freshness, audit); the Trial two-user limit is not enforced on this path (`docs/DEVELOPMENT.md:582`). Not run on a Windows VM: NOT VERIFIED.
+
+```powershell
+$api = 'https://localhost:7241/api/v1'; $h = @{ 'X-Hasm-Request' = '1' }
+function Read-Plain($prompt) { $ss = Read-Host $prompt -AsSecureString; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss); try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) } }
+$pw  = Read-Plain 'Administrator password'
+# 1 sign in (cookie session). The response status tells what is next:
+#   status 'mfa_required': POST $api/auth/mfa/verify { challenge = $r.challenge; code = <authenticator code>; client = 'web' } with the SAME -WebSession $s
+#   status 'mfa_enrolment_required': enrol first in the app (the enrolment challenge is not a session), then sign in again
+$r = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -SessionVariable s -Headers $h -ContentType application/json -Body (@{ login = '<admin login>'; password = $pw; client = 'web' } | ConvertTo-Json)
+$pw = $null   # do not keep the password
+# 2 create the user (identity administrator only; password at least 12 characters, `PasswordPolicy.MinLength`, prompted, never typed in the script)
+$np = Read-Plain 'New user password'
+$u = Invoke-RestMethod -Method Post -Uri "$api/admin/users" -WebSession $s -Headers $h -ContentType application/json -Body (@{ login = 'clerk1'; displayName = 'Clerk One'; password = $np; isIdentityAdministrator = $false } | ConvertTo-Json)
+$np = $null
+# 3 select the company, add the membership, list roles
+Invoke-RestMethod -Method Post -Uri "$api/session/company" -WebSession $s -Headers $h -ContentType application/json -Body (@{ companyId = '<company id>' } | ConvertTo-Json)
+Invoke-RestMethod -Method Post -Uri "$api/access/members" -WebSession $s -Headers $h -ContentType application/json -Body (@{ login = 'clerk1' } | ConvertTo-Json)
+Invoke-RestMethod -Uri "$api/access/roles" -WebSession $s
+# 4 assign a role (scope: see TryParseScope in AccessEndpoints.cs; scopeId is null for company scope).
+#   A step-up may be required first: POST $api/auth/mfa/step-up { code }
+#   You can only grant a role whose permissions you hold yourself (cannot_grant_permission otherwise).
+Invoke-RestMethod -Method Post -Uri "$api/access/assignments" -WebSession $s -Headers $h -ContentType application/json -Body (@{ userId = '<id from step 2>'; roleId = '<role id>'; scope = 'company'; scopeId = $null } | ConvertTo-Json)
+```
+
+Body fields are those of `CreateUserRequest`, `GrantMembershipRequest` and `AssignRoleRequest` (`AuthEndpoints.cs:13`, `AccessEndpoints.cs:16-17`); routes `AuthEndpoints.cs:36`, `AccessEndpoints.cs:65,77-78`. For the privileged presets, once the user exists, use the offline tool: `Hasm.Admin grant-company-admin|grant-import-approver|grant-cash-account-manager <login> <company-id>`.
