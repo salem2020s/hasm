@@ -10,7 +10,7 @@ using IT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTracking;
 namespace Hasm.Infrastructure.Tests;
 
 /// <summary>
-/// The lot and serial registers and the item tracking flag trigger (Phase 3.8C slice S1b, company migration 0054; design docs/PHASE-3.8C-DESIGN.md 5.1, 6 and 11, owner decisions D-219 and D-256, record D-436): the opaque names are
+/// The lot and serial registers and the item tracking flag trigger (Phase 3.8C slice S1b, company migration 0054; design docs/PHASE-3.8C-DESIGN.md 5.1, 6 and 11, owner decisions D-219 and D-256, record D-452): the opaque names are
 /// DERIVED from their logical tokens, the migration is additive (two tables, two indexes, three functions, five triggers; no drop, no replacement, no dynamic SQL, no SECURITY DEFINER, no trigger switching, no row written) and the
 /// runtime catalog grants SELECT and INSERT only.
 /// </summary>

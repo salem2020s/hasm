@@ -1,4 +1,4 @@
--- Migration 0054: the lot and serial registers and the item tracking flag trigger (Phase 3.8C slice S1b, design docs/PHASE-3.8C-DESIGN.md sections 5.1, 6 and 11 (T2, T6, T9, T10), owner decisions D-219 and D-256, record D-436).
+-- Migration 0054: the lot and serial registers and the item tracking flag trigger (Phase 3.8C slice S1b, design docs/PHASE-3.8C-DESIGN.md sections 5.1, 6 and 11 (T2, T6, T9, T10), owner decisions D-219 and D-256, record D-452).
 -- Forward-only and ADDITIVE: TWO new tables with their structural guards and ONE new BEFORE INSERT OR UPDATE trigger on the item table (a NEW function). No existing function, trigger, constraint, table or row is replaced, dropped, read for
 -- change or modified (the trigger of migration 0020 on the item table stays and keeps its own refusal); nothing is seeded or backfilled. NOTHING WRITES to the registers yet: the posting of tracked items stays refused by the services
 -- (tracked_item_not_supported_yet) until slice S2, so production behaviour is unchanged. Opaque physical names (D-029) generated deterministically by tools/schema/company-0054-lot-serial-registers.cjs

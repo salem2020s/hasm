@@ -9,7 +9,7 @@ using NF = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NegativeStockItemFl
 namespace Hasm.Database.IntegrationTests;
 
 /// <summary>
-/// Phase 3.8C slice S1b (company migration 0054; design 5.1, 6, 11 (T2, T6, T9, T10), owner decisions D-219 and D-256, record D-436) against real PostgreSQL: the lot register (one row per item and lot code, append-only), the serial
+/// Phase 3.8C slice S1b (company migration 0054; design 5.1, 6, 11 (T2, T6, T9, T10), owner decisions D-219 and D-256, record D-452) against real PostgreSQL: the lot register (one row per item and lot code, append-only), the serial
 /// register (unique per item for all time, only the state and its warehouse can change), and the item tracking flag trigger that meets raw SQL as well as the services: whole-unit serial items, switching a flag on with stock, an open
 /// stock document or stocktake, an approved stock document that is not executed, an unposted adjustment or the negative-stock eligibility flag, switching off with an open document, and the serialisation of a flag switch with a concurrent
 /// document. Nothing writes the registers in production before slice S2 and the services still refuse tracked items (`tracked_item_not_supported_yet`).
