@@ -333,6 +333,11 @@ public class StockDocumentTests : StockTestBase
         }
         var (nobody, _) = await Member([PermissionCatalog.Codes.AccountsView], ScopeKind.Company, null);
         Fails(await DocMgmt.ListAsync(nobody.Id, Company.Id, new StockDocumentFilter(null, null, null, null, null, null, null, 0, 50)), ConfigStatus.Forbidden, "forbidden");
+        foreach (var id in new[] { theirs.Id, unknown })   // F-100/D-444: a caller who can view no warehouse gets 403 for an existing and for an unknown id alike
+        {
+            Fails(await DocMgmt.GetAsync(nobody.Id, Company.Id, id), ConfigStatus.Forbidden, "forbidden");
+            Fails(await DocMgmt.SubmitAsync(nobody.Id, Company.Id, id, theirs.Revision), ConfigStatus.Forbidden, "forbidden");
+        }
         // a company-wide grant covers every warehouse; capabilities report exactly that
         var caps = await DocMgmt.CapabilitiesAsync(Admin.Id, Company.Id);
         Assert.Equal(3, caps.Approve.Count);

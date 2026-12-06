@@ -220,9 +220,15 @@ public class StocktakeTests : StocktakeTestBase
             Fails(await TakeMgmt.ApproveAsync(viewer2.Id, Company.Id, id, sub.Revision), ConfigStatus.NotFound, "stocktake_not_found");
             Fails(await TakeMgmt.RejectAsync(viewer2.Id, Company.Id, id, sub.Revision, "x"), ConfigStatus.NotFound, "stocktake_not_found");
             Fails(await TakeMgmt.CancelAsync(viewer2.Id, Company.Id, id, sub.Revision, "x"), ConfigStatus.NotFound, "stocktake_not_found");
+            Fails(await TakeMgmt.GenerateSheetAsync(viewer2.Id, Company.Id, id, sub.Revision, new StocktakeSheetInput(null)), ConfigStatus.NotFound, "stocktake_not_found");
         }
         var (nobody, _) = await Member([PermissionCatalog.Codes.StockDocsView], ScopeKind.Company, null);                              // stock documents do not grant stocktakes
         Fails(await TakeMgmt.ListAsync(nobody.Id, Company.Id, new StocktakeFilter(null, null, null, null, null, null, 0, 50)), ConfigStatus.Forbidden, "forbidden");
+        foreach (var id in new[] { mine.Id, unknown })   // F-100/D-444: a caller who can view no stocktake gets 403 for an existing and for an unknown id alike
+        {
+            Fails(await TakeMgmt.GetAsync(nobody.Id, Company.Id, id), ConfigStatus.Forbidden, "forbidden");
+            Fails(await TakeMgmt.SubmitAsync(nobody.Id, Company.Id, id, sub.Revision), ConfigStatus.Forbidden, "forbidden");
+        }
         Fails(await TakeMgmt.SearchItemsAsync(nobody.Id, Company.Id, ""), ConfigStatus.Forbidden, "forbidden");
         var w1Approver = await TakeApprover(ScopeKind.Warehouse, W1.Id);
         Assert.Equal(3, Ok(await TakeMgmt.ApproveAsync(w1Approver.Id, Company.Id, mine.Id, sub.Revision)).Status);
