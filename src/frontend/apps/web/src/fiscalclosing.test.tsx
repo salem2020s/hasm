@@ -108,6 +108,19 @@ describe("fiscal-year closing screen", () => {
     expect(screen.getByTestId("fyc-net")).toBeInTheDocument();
   });
 
+  it("sends no date for the year-end reversals (the server defaults it) and explains a refused date in both languages (PKG-FIN-01, F-330, F-331)", async () => {
+    const closed = closingRow({ carryforwardId: null, openingEntryId: null, openingStatus: null, openingNumber: null, toYearId: null, state: "closed", stale: false });
+    const client = render({ listYearEnd: vi.fn().mockResolvedValue(years({ closings: [closed] as never })), reverseYearClosing: vi.fn().mockRejectedValue(apiError(409, "closing_reversal_must_be_dated_year_end")) });
+    await go("#/company/fiscal-closing");
+    await userEvent.click(await within(await screen.findByTestId("fyc-run-1")).findByRole("button", { name: A("fyc.reverse_closing") }));
+    await waitFor(() => expect(client.reverseYearClosing).toHaveBeenCalledWith("y1"));   // no entry date argument: the server uses the year end
+    expect(await screen.findByTestId("fyc-error")).toHaveTextContent(A("fyc.error.closing_reversal_must_be_dated_year_end"));
+    for (const key of ["fyc.error.closing_reversal_must_be_dated_year_end", "fyc.error.opening_reversal_must_be_dated_opening_date", "jrn.error.closing_reversal_must_be_dated_year_end", "jrn.error.opening_reversal_must_be_dated_opening_date"]) {
+      expect(catalog.ar[key], key).toBeTruthy();
+      expect(catalog.en[key], key).toBeTruthy();
+    }
+  });
+
   it("hides every action without the create, configure and reverse permissions", async () => {
     render({ previewYearEnd: vi.fn().mockResolvedValue(preview({ canClose: true, canCarryForward: true, checks: [] })), listYearEnd: vi.fn().mockResolvedValue(years({ closings: [closingRow({ stale: false })] as never })) }, { configure: false, create: false, reverse: false });
     await go("#/company/fiscal-closing");

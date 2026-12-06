@@ -496,8 +496,8 @@ public class PurchaseFoundationExistingDataTests : PurchaseTestBase
         Assert.Null(await InTx([$"DROP TABLE {PH.Table}", $"DROP TABLE {PL.Table}", $"DROP TABLE {CompanySchema.ItemMinStock.Table}", .. FlowModeTestTables.All.Concat(CommercialAccountingTestTables.All).Select(t => $"DROP TABLE {t}")]));
         var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Company.Id);
         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
-        Assert.Equal([46, 47, 48, 49, 50, 51, 52, 53, 54], outcome.Applied);
-        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 46 or 47 or 48 or 49 or 50 or 51 or 52 or 53 or 54));   // the SAME list the resolver holds
+        Assert.Equal([46, 47, 48, 49, 50, 51, 52, 53, 54, 55], outcome.Applied);
+        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 46 or 47 or 48 or 49 or 50 or 51 or 52 or 53 or 54 or 55));   // the SAME list the resolver holds
 
         Assert.Equal(before, (await Sql<long>($"SELECT count(*) FROM {CD.Table}"), await Sql<long>($"SELECT count(*) FROM {CL.Table}"), await Sql<string>($"SELECT string_agg({CD.Status}::text || ':' || {CD.Revision}::text, ',' ORDER BY {CD.Id}) FROM {CD.Table}")));
         Assert.Equal((0L, 0L), (await Rows(PH.Table), await Rows(PL.Table)));
