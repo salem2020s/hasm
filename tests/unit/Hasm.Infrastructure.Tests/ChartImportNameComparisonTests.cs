@@ -6,7 +6,6 @@ namespace Hasm.Infrastructure.Tests;
 
 // F-202 / PKG-WIN-09: the "possible duplicate" name check of the chart-of-accounts import must not depend on the
 // host culture (Windows regional settings). SameName is private, so it is reached by reflection.
-[Collection("CultureSensitive")]
 public class ChartImportNameComparisonTests
 {
     private static bool SameName(string? a, string? b)
@@ -43,6 +42,22 @@ public class ChartImportNameComparisonTests
     [InlineData("Title", "TITLE")]
     public void Case_and_whitespace_differences_are_the_same_name(string a, string b) =>
         Assert.True(Under("en-US", () => SameName(a, b)));
+
+    // M-1 of the PR 542 review: the guard must keep treating canonically equivalent / ignorable-character variants as the same name
+    // (these were "same" under the previous culture-sensitive comparison and are NOT under OrdinalIgnoreCase).
+    [Theory]
+    [InlineData("الصندوق", "الصـندوق")]            // tatweel
+    [InlineData("بنك\u200cمصر", "بنكمصر")]          // ZWNJ
+    [InlineData("بنك\u200dمصر", "بنكمصر")]          // ZWJ
+    [InlineData("Caf\u00e9", "Cafe\u0301")]       // precomposed vs combining accent
+    [InlineData("حساب ١٢", "حساب 12")]            // Arabic-Indic vs Latin digits
+    public void Arabic_and_accent_variants_are_the_same_name_under_every_culture(string a, string b)
+    {
+        foreach (var c in new[] { "en-US", "ar-SA", "tr-TR", "de-DE" })
+            Assert.True(Under(c, () => SameName(a, b)), c);
+        // distinguishes the chosen comparison from an ordinal one
+        Assert.False(string.Equals(a, b, StringComparison.OrdinalIgnoreCase));
+    }
 
     [Fact]
     public void Different_names_are_not_the_same()
