@@ -119,7 +119,7 @@ if ($lightMode) {
     # integrity controls of the plan (B.3): the file decides which executable later receives the database password, so it is read only from an owner-only folder reached without a symlink or junction
     $rpAttr = { param($pp) if (Test-Path -LiteralPath $pp) { [int](Get-Item -LiteralPath $pp -Force).Attributes } else { $null } }
     $rpHit = Get-ReparseSegment $envFile $rpAttr
-    if ($rpHit) { Fail "refused: '$rpHit' on the way to $envFile is a symbolic link or junction (a reparse point); hasm-env.json is not read through links. Nothing was changed." }
+    if ($rpHit) { Fail "refused: '$rpHit' on the way to $envFile is a symbolic link, a junction or another reparse point (it may also be a OneDrive placeholder or a relocated user profile); hasm-env.json is not read through links. Choose a plain local folder (for example C:\HasmTest\work) as -WorkDir. Nothing was changed." }
     if ($env:OS -eq 'Windows_NT') { Assert-DirectoryHardened $WorkDir }   # refuses while Everyone, Authenticated Users, Users or Guests hold an allow rule
     if ((Get-Item -LiteralPath $envFile).Length -gt 65536) { Fail "$envFile is larger than 64 KB; refusing to read it. Nothing was changed." }
     $rd = Read-HasmEnvJson ([System.IO.File]::ReadAllText($envFile))
@@ -171,7 +171,7 @@ if (-not $readOnlyMode) {
   $PackageRoot = (Resolve-Path -LiteralPath $PackageRoot).Path
   if ($pkgFromFile) {
     $rpHit2 = Get-ReparseSegment $PackageRoot { param($pp) if (Test-Path -LiteralPath $pp) { [int](Get-Item -LiteralPath $pp -Force).Attributes } else { $null } }
-    if ($rpHit2) { Fail "refused: the package folder recorded in hasm-env.json goes through the symbolic link or junction '$rpHit2'. Pass -PackageRoot explicitly if that is intended. Nothing was changed." }
+    if ($rpHit2) { Fail "refused: the package folder recorded in hasm-env.json goes through the symbolic link, junction or other reparse point '$rpHit2' (it may also be a OneDrive placeholder or a relocated profile). Use a plain local folder, or pass -PackageRoot explicitly if the link is intended. Nothing was changed." }
   }
   $apiExe = Join-Path $PackageRoot 'backend\Hasm.Api.exe'
   $adminExe = Join-Path $PackageRoot 'admin\Hasm.Admin.exe'
