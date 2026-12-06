@@ -494,7 +494,7 @@ Long-lived Draft pull request (details in the next section): #48 (`357d43a`; fin
 
 ## Session 2026-12-06 final state (recorded once; authoritative text in docs/RESTART-HANDOFF.md END OF SESSION 2026-12-06)
 
-main `aa0af3a` (PR 553); company migration next free 0056; registry 2497. Open PRs: 569 (`5685ce02`, approved, CI pending), 567 (`f590c0a3`, approved, behind), 568 (`6004a302`, approved, behind, CI pending), 570 (`c19363b8`, green), 566 (`e2f404bf8`, Codex RM-6a, previously CHANGES_REQUESTED, re-review NOT VERIFIED, geometry pins need the owner's label), 528 and 529 (stale). Merge order: 569, 567, 568, 570, each with exact-head gates after merging main.
+main `fff6414` (PR 570 merge; first-parent since aa0af3a: 569 `f419d435`, 568 `c4a5728e`, 567 `7113e556`, 570 `fff64143`); company migration next free 0056; PostgreSQL registry 2520 (430 classes). Open PRs: 566 (`e2f404bf8`, Codex RM-6a, independent re-review APPROVED conditional on M-3; the owner's `ci-change-approved` label and a separate pin-update commit are needed, see docs/RESTART-HANDOFF.md), 528 and 529 (stale; close 529 as superseded, decide 528), plus the handover PR. Push-run CI on c4a5728e, 7113e556 and fff64143: NOT VERIFIED at writing (Backend green on f419d435).
 
 - **OD-FIN-C (recorded here from this handover, OPEN for the owner):** the choice for inventory valuation-policy and inventory-account changes while stock exists. Option (a), refusal, is implemented fail-closed by D-464 (PKG-FIN-04, PR 569); the owner has not decided OD-FIN-C itself.
 - **Model and agent policy (D-466, owner-confirmed 2026-12-06):** Sonnet default; Opus only for complex accounting, security or architecture reviews; permanent limit of three agents including the lead.
