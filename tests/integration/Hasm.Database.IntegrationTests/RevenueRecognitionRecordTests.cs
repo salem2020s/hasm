@@ -1006,7 +1006,7 @@ public class RevenueRecordMigrationDrillTests : RevenueRecordBase
     {
         await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(company.PhysicalDatabaseName));
         await conn.OpenAsync();
-        foreach (var table in new[] { RR.Table, RRL.Table })
+        foreach (var table in new[] { RR.Table, RRL.Table, CompanySchema.ItemLot.Table, CompanySchema.ItemSerial.Table })   // the tables of 0054 stay as placeholders: this drill migrates to 0053 only
         {
             await using var create = new NpgsqlCommand($"CREATE TABLE {table} (placeholder integer)", conn);
             await create.ExecuteNonQueryAsync();
