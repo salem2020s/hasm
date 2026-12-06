@@ -59,7 +59,7 @@ function sanitize(raw: ReturnType<WorkspaceLayoutStorage["load"]>): WorkspaceLay
   return out;
 }
 
-export interface RegionSpec { title: string; content: ReactNode }
+export interface RegionSpec { title: string; content: ReactNode; /** Tool bay only: closes the tool (shown as a close control in the bay). The tool's owner decides what closing means. */ onClose?: () => void }
 /** The tool bay (RM-4) is not a layout region: it is the slot under the Learning/Information tabs in the inline-end column. It has no persisted flag; it exists while a tool is registered. */
 export type WorkspaceSpecName = WorkspaceRegionName | "tools";
 type Specs = Partial<Record<WorkspaceSpecName, RegionSpec>>;
@@ -200,6 +200,7 @@ export function useWorkspaceToolBay(spec: RegionSpec | null): void { useSpec("to
 
 function useSpec(name: WorkspaceSpecName, specIn: RegionSpec | null): void {
   const spec = specIn ?? { title: "", content: null };
+  const onClose = spec.onClose;
   const present = specIn !== null;
   const a = useContext(ActionsCtx);
   if (!a) throw new Error("useWorkspaceRegion must be used inside WorkspaceLayoutProvider");
@@ -207,13 +208,13 @@ function useSpec(name: WorkspaceSpecName, specIn: RegionSpec | null): void {
   const handle = useRef<ReturnType<typeof a.register> | null>(null);
   useLayoutEffect(() => { // one stack entry per mounted registrant
     if (!present) return;
-    const h = a.register(name, { title, content });
+    const h = a.register(name, { title, content, onClose });
     handle.current = h;
     return () => { handle.current = null; h.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- content updates go through `update` below so the stack position is kept
   }, [a, name, present]);
   const first = useRef(true);
-  useLayoutEffect(() => { if (first.current) { first.current = false; return; } handle.current?.update({ title, content }); }, [title, content]);
+  useLayoutEffect(() => { if (first.current) { first.current = false; return; } handle.current?.update({ title, content, onClose }); }, [title, content, onClose]);
 }
 
 /** Internal: used by AppShell. Null when no provider is present, so the shell works without a workspace layout. */

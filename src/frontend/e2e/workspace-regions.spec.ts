@@ -64,37 +64,44 @@ test.afterEach(async ({ page }, info) => {
 });
 const box = (page: Page, sel: string) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
 
+// RM-4 (height-aware bottom region): at a height where the editor keeps its row the bottom content is INSIDE the sticky footer (the original, strict assertion); at 1280x600 with the status bar the region's content moves to the tool bay of the inline-end column (the footer then holds the status bar), where it must exist exactly once.
+for (const { height, inFooter } of [{ height: 800, inFooter: true }, { height: 600, inFooter: false }]) {
+  test.describe(`workspace footer on long pages (real layout, 1280x${height})`, () => {
+    test.use({ ...desktop, viewport: { width: 1280, height } });
+
+    test("Tab to a field near the end of a tall page keeps it above the sticky footer; the footer stays at the viewport bottom", async ({ page }) => {
+      await signedIn(page);
+      await tallContent(page);
+      await ws(page, "show", "status");
+      await ws(page, "show", "bottom");
+      const footer = page.getByTestId("workspace-footer");
+      await expect(footer).toBeVisible();
+      // The bottom region shows its most recent registrant: the test-build hook's marker, or the Calculator (W2-S5) which registers later in the real app.
+      if (inFooter) await expect(footer.locator("[data-e2e=bottom], [data-testid=calculator]")).toHaveCount(1);
+      else { await expect(page.locator("[data-e2e=bottom], [data-testid=calculator]")).toHaveCount(1); await expect(footer.locator("[data-e2e=bottom], [data-testid=calculator]")).toHaveCount(0); }
+      await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--workspace-footer-height"))).toMatch(/^\d+px$/);
+      const f = await box(page, '[data-testid="workspace-footer"]');
+      expect(Math.round(f.bottom)).toBeLessThanOrEqual(height); // visible at the bottom while the content is scrolled to the top
+      expect(f.top).toBeGreaterThan(0);
+      // Focus the first field and Tab to the last by keyboard (links and buttons in between are bounded). The whole sequence is one retried unit: a focus
+      // that was taken away meanwhile (the shell's startup focus move) restarts it from the first field, while the final assertions stay exactly the same.
+      await expect(async () => {
+        await tallContent(page);
+        await page.locator("#e2e-first").focus();
+        expect(await page.evaluate(() => document.activeElement?.id)).toBe("e2e-first");
+        for (let i = 0; i < 60 && (await page.evaluate(() => document.activeElement?.id)) !== "e2e-last"; i++) await page.keyboard.press("Tab");
+        expect(await page.evaluate(() => document.activeElement?.id)).toBe("e2e-last");
+      }).toPass({ timeout: 20_000 });
+      const last = await box(page, "#e2e-last");
+      const top = (await box(page, '[data-testid="workspace-footer"]')).top;
+      expect(last.bottom).toBeLessThanOrEqual(top + 0.5);
+      expect(last.top).toBeGreaterThanOrEqual(0);
+    });
+  });
+}
+
 test.describe("workspace footer on long pages (real layout)", () => {
   test.use({ ...desktop, viewport: { width: 1280, height: 600 } });
-
-  test("Tab to a field near the end of a tall page keeps it above the sticky footer; the footer stays at the viewport bottom", async ({ page }) => {
-    await signedIn(page);
-    await tallContent(page);
-    await ws(page, "show", "status");
-    await ws(page, "show", "bottom");
-    const footer = page.getByTestId("workspace-footer");
-    await expect(footer).toBeVisible();
-    // The bottom region shows its most recent registrant: the test-build hook's marker, or the Calculator (W2-S5) which registers later in the real app.
-    // RM-4: at this height (1280x600 plus the status bar) the editor could not keep one business row, so the bottom region's content sits in the tool bay of the inline-end column instead of the footer; either place shows it exactly once.
-    await expect(page.locator("[data-e2e=bottom], [data-testid=calculator]")).toHaveCount(1);
-    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--workspace-footer-height"))).toMatch(/^\d+px$/);
-    const f = await box(page, '[data-testid="workspace-footer"]');
-    expect(Math.round(f.bottom)).toBeLessThanOrEqual(600); // visible at the bottom while the content is scrolled to the top
-    expect(f.top).toBeGreaterThan(0);
-    // Focus the first field and Tab to the last by keyboard (links and buttons in between are bounded). The whole sequence is one retried unit: a focus
-    // that was taken away meanwhile (the shell's startup focus move) restarts it from the first field, while the final assertions stay exactly the same.
-    await expect(async () => {
-      await tallContent(page);
-      await page.locator("#e2e-first").focus();
-      expect(await page.evaluate(() => document.activeElement?.id)).toBe("e2e-first");
-      for (let i = 0; i < 60 && (await page.evaluate(() => document.activeElement?.id)) !== "e2e-last"; i++) await page.keyboard.press("Tab");
-      expect(await page.evaluate(() => document.activeElement?.id)).toBe("e2e-last");
-    }).toPass({ timeout: 20_000 });
-    const last = await box(page, "#e2e-last");
-    const top = (await box(page, '[data-testid="workspace-footer"]')).top;
-    expect(last.bottom).toBeLessThanOrEqual(top + 0.5);
-    expect(last.top).toBeGreaterThanOrEqual(0);
-  });
 
   test("scrolling a validation message into view keeps it above the footer; hiding the footer removes the offset", async ({ page }) => {
     await signedIn(page);

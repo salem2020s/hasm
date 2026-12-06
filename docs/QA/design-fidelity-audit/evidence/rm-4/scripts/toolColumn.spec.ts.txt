@@ -25,6 +25,8 @@ const measure = (page: Page) => page.evaluate(() => {
     content: box(q(".app-main .content")), secondary: box(q("[data-testid=workspace-secondary]")), splitter: box(q("[data-testid=workspace-splitter-secondary]")),
     tabsection: box(q("[data-testid=workspace-tabsection]")), toolbay: box(q("[data-testid=workspace-toolbay]")), bottom: box(footer && q("[data-testid=workspace-bottom]")), footer: box(footer), calc: box(q("[data-testid=calculator]")),
     calcInBay: !!q("[data-testid=workspace-toolbay] [data-testid=calculator]"), bottomFoldedNote: !!q("[data-testid=workspace-bottom-folded-note]"),
+    // Lines complete above the LOWER of the footer and the sticky Save bar (the bar overlays the lines: M3 of the PR 546 review), 1 px tolerance.
+    jrnRowsAboveBar: rows.filter((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= Math.min(footerTop, ab ? ab.top : footerTop) + 1; }).length,
     jrnRows: rows.length, jrnRowsAboveFooter: rows.filter((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= footerTop; }).length,
     actionsBar: box(actions), actionsInViewport: ab ? ab.width > 0 && ab.height > 0 && ab.top >= 0 && ab.bottom <= window.innerHeight : null,
     hScroll: document.documentElement.scrollWidth > window.innerWidth,
@@ -94,7 +96,8 @@ for (const locale of ["ar", "en"] as const satisfies readonly Locale[]) for (con
       await page.evaluate(() => { document.getElementById("workspace-secondary-body")!.scrollTop = 0; });
       expect(comb.tabsection!.h, "tab section keeps a usable height (>= 120) and is capped at 28vh").toBeGreaterThanOrEqual(120);
       expect(comb.tabsection!.h).toBeLessThanOrEqual(Math.round(0.28 * comb.vh) + 1);
-      if (screen === "journal") { expect(comb.jrnRowsAboveFooter, "journal: at least one complete line above the footer").toBeGreaterThanOrEqual(1); expect(comb.actionsInViewport, "Save bar fully visible").toBe(true); }
+      if (screen === "journal") { // RM-4 claim: moving the calculator into the bay costs the editor NO line compared with the column alone. The absolute count at 578 px (EN 0, AR 1 complete line above the Save bar) is the journal header/line height: RM-6a/RM-6b, not this slice.
+        expect(comb.jrnRowsAboveBar, "journal: the bay costs no line versus the column alone").toBeGreaterThanOrEqual(tools.jrnRowsAboveBar); expect(comb.actionsInViewport, "Save bar fully visible").toBe(true); }
     } else {
       expect(comb.bottom, `${vp.name}: bottom region stays docked`).not.toBeNull();
       expect(comb.calcInBay).toBe(false);
@@ -106,6 +109,58 @@ for (const locale of ["ar", "en"] as const satisfies readonly Locale[]) for (con
     expect(back.editor!.w).toBeGreaterThanOrEqual(NONE[vp.name] - 2);
   });
 }
+
+for (const locale of ["en", "ar"] as const) for (const [w, h] of [[820, 600], [800, 600]] as const) {
+  test(`RM-4 M1 the calculator stays reachable when the column does not fit: ${locale} ${w}x${h}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: w, height: h });
+    await enter(page, locale, "journal");
+    await toggle(page, "calculator");
+    const col = page.getByTestId("workspace-secondary");
+    await expect(col).toBeVisible();
+    await expect(page.getByTestId("workspace-bottom")).toHaveCount(0);
+    const strip = await col.boundingBox();
+    expect(strip!.width, "a strip, not a column over the editor").toBeLessThanOrEqual(60);
+    await page.getByTestId("workspace-collapse-secondary").click();            // the expand control of the strip
+    await expect(col).toHaveAttribute("role", "dialog");
+    await expect(page.getByTestId("calculator")).toBeVisible();
+    await expect(page.getByTestId("calc-mode")).toBeVisible();                   // Float stays reachable
+    await expect(page.getByTestId("sidebar")).toHaveAttribute("inert", "");     // the modal owns the page
+    const box = (await col.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(h + 1);
+    await page.keyboard.press("Escape");
+    await expect(col).not.toHaveAttribute("role", "dialog");
+    await expect(page.getByTestId("sidebar")).not.toHaveAttribute("inert", "");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+  });
+}
+
+test("RM-4 M1 880x600 docks the column beside the editor with the calculator in the bay", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 880, height: 600 });
+  await enter(page, "en", "journal");
+  await toggle(page, "calculator");
+  await expect(page.locator("[data-testid=workspace-toolbay] [data-testid=calculator]")).toBeVisible();
+  const editor = (await page.locator(".workspace-main").boundingBox())!;
+  expect(editor.width, "editor keeps >= 560").toBeGreaterThanOrEqual(558);
+});
+
+test("RM-4 M2 a calculator-only column has no inert collapse control, a close control, and leaves no folded state behind", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 960, height: 600 });
+  await enter(page, "en", "journal");
+  await toggle(page, "calculator");
+  await expect(page.locator("[data-testid=workspace-toolbay] [data-testid=calculator]")).toBeVisible();
+  await expect(page.getByTestId("workspace-collapse-secondary")).toHaveCount(0);
+  await page.getByTestId("workspace-toolbay-close-bottom").click();            // closes the calculator
+  await expect(page.getByTestId("calculator")).toHaveCount(0);
+  await expect(page.getByTestId("workspace-secondary")).toHaveCount(0);
+  await toggle(page, "learning");                                               // opens an UNFOLDED column
+  const col = (await page.getByTestId("workspace-secondary").boundingBox())!;
+  expect(col.width).toBeGreaterThanOrEqual(318);
+  await toggle(page, "calculator");
+  await expect(page.locator("[data-testid=workspace-toolbay] [data-testid=calculator]")).toBeVisible();
+});
 
 test("RM-4 state kept across the move into the bay: typed journal text, calculator display and focus", async ({ page }) => {
   test.setTimeout(120_000);

@@ -53,7 +53,8 @@ function useViewportHeight(enabled: boolean): number | null {
     window.addEventListener("resize", read);
     return () => window.removeEventListener("resize", read);
   }, [enabled]);
-  return enabled ? height : null;
+  // Read synchronously on the first render after enabling, so the region is never mounted in the wrong place for a frame.
+  return enabled ? (height ?? (typeof window !== "undefined" && window.innerHeight > 0 ? Math.round(window.innerHeight) : null)) : null;
 }
 
 const FOCUSABLE = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex='-1'])";
@@ -92,7 +93,8 @@ export function AppShell({ brand, nav, header, children }: Props) {
   prevModes.current = breakpointFlipped ? {} : { nav: adaptive.nav, secondary: adaptive.secondary, bottom: adaptive.bottom };
   const compact = !narrow && !focus && adaptive.nav === "compact";
   const navDrawerable = narrow || compact;
-  const panelDrawer = !narrow && adaptive.secondary === "drawer" && ws?.layout.secondary.visible === true;   // a column holding only a tool is a strip until the frame opens it (see WorkspaceFrame)
+  const [toolDrawer, setToolDrawer] = useState(false);   // the tool-only column opened as a modal drawer (reported by the frame)
+  const panelDrawer = !narrow && adaptive.secondary === "drawer" && (ws?.layout.secondary.visible === true || toolDrawer);
   const [open, setOpen] = useState(false);
   const drawerId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -166,7 +168,7 @@ export function AppShell({ brand, nav, header, children }: Props) {
         {nav}
       </aside>
       <div className="app-main" inert={modal}>
-        <WorkspaceFrame narrow={narrow} secondaryMode={adaptive.secondary} bottomMode={adaptive.bottom} columnWidth={adaptive.toolBay ? adaptive.secondaryWidth : undefined} topbar={(inert) => (
+        <WorkspaceFrame narrow={narrow} secondaryMode={adaptive.secondary} bottomMode={adaptive.bottom} columnWidth={adaptive.toolBay && adaptive.secondary === "docked" ? adaptive.secondaryWidth : undefined} onToolDrawer={setToolDrawer} topbar={(inert) => (
           <header className="app-topbar" inert={inert}>
             {navDrawerable && (
               <button ref={toggle} type="button" className="drawer-toggle" data-testid="drawer-toggle" aria-label={t("nav.menu")} aria-haspopup="dialog" aria-expanded={modal} aria-controls={drawerId} onClick={() => setOpen(true)}>

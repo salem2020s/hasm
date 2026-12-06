@@ -25,6 +25,8 @@ export const ADAPTIVE_LIMITS = {
   minEditor: 560,
   /** Extra room required to UNFOLD (compact -> full navigation, drawer -> docked panel); about one classic scrollbar plus margin. */
   hysteresis: 24,
+  /** The vertical splitter between the editor and the column (.workspace-splitter-v, 0.375rem): it is part of the column's cost, so the editor minimum is a real 560. */
+  splitter: 6,
   /** Smallest tool column when it holds only a tool (R3 adaptive.js: max(240, min(width, w - nav - 560))). */
   toolColumnMin: 240,
   /**
@@ -42,8 +44,8 @@ export const ADAPTIVE_LIMITS = {
 
 export type NavMode = "full" | "compact" | "drawer" | "hidden";
 export type SecondaryMode = "none" | "docked" | "folded" | "drawer";
-/** "folded": not enough height, the region shows only its header strip (state kept). "fallback-side": not enough height, its content is shown in the tool bay of the inline-end column. */
-export type BottomMode = "none" | "docked" | "drawer" | "folded" | "fallback-side";
+/** "fallback-side": not enough height for the docked region, its content is shown in the tool bay of the inline-end column (docked beside the editor, or, when the column does not fit, behind the column's strip / drawer, or inside a folded strip the user can open). */
+export type BottomMode = "none" | "docked" | "drawer" | "fallback-side";
 
 export interface AdaptiveInput {
   /** The shell's measured inline size in CSS px, or null while unmeasured. */
@@ -90,10 +92,10 @@ function solveColumn(i: AdaptiveInput, wanted: boolean, folded: boolean, asked: 
   const navW = nav === "full" ? L.navFull : L.navCompact;
   if (!wanted) return { nav, secondary: "none", secondaryWidth: 0, editorWidth: w - navW };
   if (folded) return { nav, secondary: "folded", secondaryWidth: L.foldedStrip, editorWidth: w - navW - L.foldedStrip };
-  const width = bay ? Math.max(L.toolColumnMin, Math.min(asked, w - navW - L.minEditor)) : asked;
   const panelNeed = L.minEditor + (i.previous?.secondary === "drawer" ? L.hysteresis : 0);
-  if (w - navW - width < panelNeed) return { nav, secondary: "drawer", secondaryWidth: 0, editorWidth: w - navW };
-  return { nav, secondary: "docked", secondaryWidth: width, editorWidth: w - navW - width };
+  const width = bay ? Math.max(L.toolColumnMin, Math.min(asked, w - navW - L.splitter - panelNeed)) : asked;   // the clamp uses the same (hysteresis) need, so a clamped column does not stay a drawer until it is full width
+  if (w - navW - L.splitter - width < panelNeed) return { nav, secondary: "drawer", secondaryWidth: 0, editorWidth: w - navW };
+  return { nav, secondary: "docked", secondaryWidth: width, editorWidth: w - navW - L.splitter - width };
 }
 
 export function computeAdaptiveLayout(i: AdaptiveInput): AdaptiveLayout {
@@ -126,11 +128,9 @@ export function computeAdaptiveLayout(i: AdaptiveInput): AdaptiveLayout {
   const bottomH = Math.round(Math.min(i.bottom.size ?? L.bottomDefault, (h ?? Infinity) * L.bottomMaxRatio));
   const status = i.status?.visible ? L.statusHeight : 0;
   const prev = i.previous?.bottom;
-  const need = L.minEditorHeight + (prev === "folded" || prev === "fallback-side" ? L.hysteresis : 0);
+  const need = L.minEditorHeight + (prev === "fallback-side" ? L.hysteresis : 0);
   if (h === null || h - bottomH - status >= need) return done(col, "docked", hasTool && !folded && col.secondary === "docked", bottomH);
-  if (!folded) {
-    const withBay = solveColumn(i, true, false, sec.size, true);
-    if (withBay.secondary === "docked") return done(withBay, "fallback-side", true, 0);
-  }
-  return done(col, "folded", hasTool && !folded && col.secondary === "docked", 0);
+  // Never leave the user's tool unreachable: the content always goes to the column's bay. A column that fits docks; one that does not is the strip + drawer (it opens on demand); a folded column keeps its strip.
+  if (folded) return done(col, "fallback-side", false, 0);
+  return done(solveColumn(i, true, false, sec.size, true), "fallback-side", true, 0);
 }

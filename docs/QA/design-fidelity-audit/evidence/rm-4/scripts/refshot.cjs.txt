@@ -1,17 +1,18 @@
-const { chromium } = require('/home/user/hasm-rm4/src/frontend/node_modules/playwright-core');
+// Usage: PLAYWRIGHT_CORE=<path to playwright-core> CHROMIUM_PATH=<chrome> R3_DIR=<unzipped revision-4 package> RM4_REF_OUT=<dir> node refshot.cjs
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const fs = require('fs');
-const OUT = '/home/user/hasm-rm4/docs/QA/design-fidelity-audit/evidence/rm-4/reference'; fs.mkdirSync(OUT, { recursive: true });
+const OUT = process.env.RM4_REF_OUT || './reference'; fs.mkdirSync(OUT, { recursive: true });
 const VPS = [[1920,1080],[1366,768],[960,600]];
 const M3 = () => { const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) }; };
   const q = (s) => document.querySelector(s); const wrap = q('#primary .table, #primary table')?.closest('div');
   const rail = q('#rail');
   return { vw: innerWidth, nav: r(q('#navigation')), main: r(q('#primary')), rail: rail && !rail.hidden ? r(rail) : null, calc: r(q('.calcbox')), tableWrap: r(wrap), hScroll: document.documentElement.scrollWidth > innerWidth }; };
 (async () => {
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome' });
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   const res = [];
   for (const lang of ['ar','en']) for (const [w,h] of VPS) {
     const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
-    await p.goto('file:///tmp/claude-0/-home-user-hasm/d534a232-375d-5948-987e-eb2077ebfe5c/scratchpad/r3/revision3/index.html'); await p.waitForTimeout(400);
+    await p.goto('file://' + process.env.R3_DIR + '/revision3/index.html'); await p.waitForTimeout(400);
     if (lang === 'ar') { await p.getByRole('button', { name: 'العربية' }).first().click(); await p.waitForTimeout(300); }
     for (const [screen, nav] of [['journal', lang==='ar'?'قيود اليومية':'Journal entries'], ['accounts', lang==='ar'?'دليل الحسابات':'Chart of accounts']]) {
       await p.getByRole('button', { name: nav }).first().click(); await p.waitForTimeout(250);

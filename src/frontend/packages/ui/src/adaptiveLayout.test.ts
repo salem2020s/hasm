@@ -25,22 +25,22 @@ describe("adaptive layout state machine", () => {
 
   it("a docked panel takes width from the editor and folds the navigation before it folds itself", () => {
     const r1366 = run({ width: 1366, sec: { visible: true } });
-    expect(r1366).toMatchObject({ nav: "full", secondary: "docked", secondaryWidth: 320, editorWidth: 1366 - 240 - 320 });
+    expect(r1366).toMatchObject({ nav: "full", secondary: "docked", secondaryWidth: 320, editorWidth: 1366 - 240 - 320 - L.splitter });
     const r1100 = run({ width: 1100, sec: { visible: true } });
-    expect(r1100).toMatchObject({ nav: "compact", secondary: "docked", editorWidth: 1100 - 56 - 320 });   // navigation folded first, panel still docked
+    expect(r1100).toMatchObject({ nav: "compact", secondary: "docked", editorWidth: 1100 - 56 - 320 - L.splitter });   // navigation folded first, panel still docked
     const r960 = run({ width: 960, sec: { visible: true } });
-    expect(r960).toMatchObject({ nav: "compact", secondary: "docked", editorWidth: 960 - 56 - 320 });
+    expect(r960).toMatchObject({ nav: "compact", secondary: "docked", editorWidth: 960 - 56 - 320 - L.splitter });   // the 6 px splitter is part of the column's cost: 578
   });
 
   it("the panel becomes a drawer only when even the rail leaves the editor under the minimum", () => {
-    expect(run({ width: L.navCompact + 320 + L.minEditor, sec: { visible: true } }).secondary).toBe("docked");       // exactly the minimum
-    const r = run({ width: L.navCompact + 320 + L.minEditor - 1, sec: { visible: true } });
-    expect(r).toMatchObject({ secondary: "drawer", secondaryWidth: 0, nav: "compact", editorWidth: L.navCompact + 320 + L.minEditor - 1 - L.navCompact });
+    expect(run({ width: L.navCompact + L.splitter + 320 + L.minEditor, sec: { visible: true } }).secondary).toBe("docked");       // exactly the minimum
+    const r = run({ width: L.navCompact + L.splitter + 320 + L.minEditor - 1, sec: { visible: true } });
+    expect(r).toMatchObject({ secondary: "drawer", secondaryWidth: 0, nav: "compact", editorWidth: L.splitter + 320 + L.minEditor - 1 });
   });
 
   it("wide panel (640): docked on a big window, folded navigation at 1366, drawer at 960 and below", () => {
     expect(run({ width: 1920, sec: { visible: true, size: 640 } })).toMatchObject({ nav: "full", secondary: "docked" });
-    expect(run({ width: 1366, sec: { visible: true, size: 640 } })).toMatchObject({ nav: "compact", secondary: "docked", editorWidth: 1366 - 56 - 640 });
+    expect(run({ width: 1366, sec: { visible: true, size: 640 } })).toMatchObject({ nav: "compact", secondary: "docked", editorWidth: 1366 - 56 - 640 - L.splitter });
     expect(run({ width: 960, sec: { visible: true, size: 640 } }).secondary).toBe("drawer");
     expect(run({ width: 700, sec: { visible: true, size: 240 } }).secondary).toBe("drawer");
   });
@@ -102,7 +102,7 @@ describe("adaptive layout state machine", () => {
   });
 
   it("hysteresis: once folded, the panel and the navigation need 24px more room to unfold, so a scrollbar flap cannot make them flip", () => {
-    const edge = L.navCompact + 320 + L.minEditor;
+    const edge = L.navCompact + L.splitter + 320 + L.minEditor;
     const docked = (width: number, previous?: AdaptiveInput["previous"]) => run({ width, sec: { visible: true }, previous }).secondary;
     expect(docked(edge)).toBe("docked");
     expect(docked(edge - 1)).toBe("drawer");
@@ -118,7 +118,6 @@ describe("adaptive layout state machine", () => {
   // ---- RM-4: inline-end tool column with a tool bay, state matrix S0..S4, height-aware bottom region ----
   const tool = { present: true };
   const VP = { "1920x1080": [1920, 1080], "1366x768": [1366, 768], "960x600": [960, 600] } as const;
-  const SPLITTER = 6;   // .workspace-splitter-v is 0.375rem; the column flow width excludes it, the measured editor includes its loss (RM-4 acceptance numbers)
 
   it("S0 no tools: no column, the editor has everything beside the navigation (1680 / 1126 / 720 at 1920 / 1366 / 960)", () => {
     expect(run({ width: 1920 })).toMatchObject({ secondary: "none", toolBay: false, bottom: "none", nav: "full", editorWidth: 1680 });
@@ -132,7 +131,7 @@ describe("adaptive layout state machine", () => {
       const r = run({ width: w, tool });
       const e = exp[name as keyof typeof exp];
       expect(r, name).toMatchObject({ secondary: "docked", secondaryWidth: 320, toolBay: true, nav: e.nav });
-      expect(r.editorWidth! - SPLITTER, name).toBe(e.editor);   // flow width minus the 6 px splitter = the measured editor
+      expect(r.editorWidth, name).toBe(e.editor);   // the engine already subtracts the 6 px splitter: the measured editor
     }
   });
 
@@ -153,10 +152,13 @@ describe("adaptive layout state machine", () => {
 
   it("tool-only column width: max(240, min(320, w - nav - 560)); the column becomes a drawer when even 240 leaves the editor under 560", () => {
     const at = (w: number, previous?: AdaptiveInput["previous"]) => run({ width: w, tool, previous });
-    expect(at(L.navCompact + 320 + L.minEditor)).toMatchObject({ secondary: "docked", secondaryWidth: 320 });
-    expect(at(L.navCompact + 300 + L.minEditor)).toMatchObject({ secondary: "docked", secondaryWidth: 300, editorWidth: L.minEditor });
-    expect(at(L.navCompact + 240 + L.minEditor)).toMatchObject({ secondary: "docked", secondaryWidth: 240, editorWidth: L.minEditor });
-    expect(at(L.navCompact + 240 + L.minEditor - 1)).toMatchObject({ secondary: "drawer", secondaryWidth: 0 });
+    expect(at(L.navCompact + L.splitter + 320 + L.minEditor)).toMatchObject({ secondary: "docked", secondaryWidth: 320 });
+    expect(at(L.navCompact + L.splitter + 300 + L.minEditor)).toMatchObject({ secondary: "docked", secondaryWidth: 300, editorWidth: L.minEditor });
+    expect(at(L.navCompact + L.splitter + 240 + L.minEditor)).toMatchObject({ secondary: "docked", secondaryWidth: 240, editorWidth: L.minEditor });
+    expect(at(L.navCompact + L.splitter + 240 + L.minEditor - 1)).toMatchObject({ secondary: "drawer", secondaryWidth: 0 });
+    // hysteresis applies to the clamped column too: once a drawer it needs 24 px more, and is released well before it is full width
+    expect(at(880, { secondary: "drawer" })).toMatchObject({ secondary: "drawer" });
+    expect(at(900, { secondary: "drawer" })).toMatchObject({ secondary: "docked", secondaryWidth: 254, editorWidth: 584 });
     // without a tool the Learning/Information column keeps its own width (no clamp): unchanged behaviour
     expect(run({ width: L.navCompact + 300 + L.minEditor, sec: { visible: true } }).secondary).toBe("drawer");
   });
@@ -173,7 +175,7 @@ describe("adaptive layout state machine", () => {
   describe("height-aware bottom region (RG-9)", () => {
     const b = (width: number, height: number, extra: Partial<AdaptiveInput> & { sec?: Partial<AdaptiveInput["secondary"]> } = {}) => run({ width, height, bottom: { visible: true }, ...extra });
     it("960x600: not enough height for the editor row + action bar, so the content moves to the tool bay (the column fits)", () => {
-      expect(b(960, 600)).toMatchObject({ bottom: "fallback-side", bottomHeight: 0, secondary: "docked", toolBay: true, secondaryWidth: 320, nav: "compact", editorWidth: 960 - 56 - 320 });
+      expect(b(960, 600)).toMatchObject({ bottom: "fallback-side", bottomHeight: 0, secondary: "docked", toolBay: true, secondaryWidth: 320, nav: "compact", editorWidth: 960 - 56 - 320 - L.splitter });
       expect(b(960, 600, { sec: { visible: true } })).toMatchObject({ bottom: "fallback-side", secondary: "docked", toolBay: true });
     });
     it("the exact boundary: docked needs height - bottom - status >= 440; one pixel less falls back", () => {
@@ -187,13 +189,23 @@ describe("adaptive layout state machine", () => {
     });
     it("hysteresis: once folded/fallback the region needs 24 px more height to dock again", () => {
       expect(b(1366, 640, { previous: { bottom: "fallback-side" } }).bottom).toBe("fallback-side");
-      expect(b(1366, 663, { previous: { bottom: "folded" } }).bottom).toBe("fallback-side");
+      expect(b(1366, 663, { previous: { bottom: "fallback-side" } }).bottom).toBe("fallback-side");
       expect(b(1366, 664, { previous: { bottom: "fallback-side" } }).bottom).toBe("docked");
       expect(b(1366, 639, { previous: { bottom: "docked" } }).bottom).toBe("fallback-side");   // folding is not delayed
     });
-    it("folds to the header strip when the column cannot host the content (width, or a folded strip)", () => {
-      expect(b(700, 600)).toMatchObject({ bottom: "folded", bottomHeight: 0, secondary: "none" });                    // 700 - 56 - 240 < 560: the column would be a drawer
-      expect(b(1366, 600, { sec: { visible: true, collapsed: true } })).toMatchObject({ bottom: "folded", secondary: "folded" });
+    it("M1: when the column cannot sit beside the editor (820x600) the content still goes to the bay, behind the column's strip + drawer: never unreachable", () => {
+      for (const width of [769, 800, 820, 855, 880]) {
+        const r = b(width, 600);
+        expect(r.bottom, String(width)).toBe("fallback-side");
+        expect(r.toolBay, String(width)).toBe(true);
+        expect(r.bottomHeight).toBe(0);
+        expect(["docked", "drawer"], String(width)).toContain(r.secondary);   // 856+ (nav compact) docks the 240..320 column; below it is the strip/drawer path
+      }
+      expect(b(820, 600).secondary).toBe("drawer");
+      expect(b(880, 600).secondary).toBe("docked");   // no previous state: 856+ docks
+    });
+    it("a folded Learning column keeps its strip and the bottom content goes to its bay (state kept; unfolding shows it)", () => {
+      expect(b(1366, 600, { sec: { visible: true, collapsed: true } })).toMatchObject({ bottom: "fallback-side", secondary: "folded", toolBay: false });
     });
     it("unmeasured height never changes the previous behaviour; narrow viewport and Focus Mode are unchanged", () => {
       expect(b(960, null as unknown as number).bottom).toBe("docked");

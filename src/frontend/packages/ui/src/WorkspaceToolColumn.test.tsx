@@ -6,8 +6,8 @@ import { AppShell, I18nProvider, WorkspaceLayoutProvider, createMemoryLayoutStor
 
 /** RM-4: inline-end tool column with a tool bay, and the height-aware bottom region, in the real AppShell + WorkspaceFrame (jsdom has no layout engine: width and height are simulated). */
 const catalog = {
-  ar: { "nav.menu": "القائمة", "nav.close_menu": "إغلاق القائمة", "workspace.secondary": "اللوحة الجانبية", "workspace.collapse": "طي", "workspace.expand": "توسيع", "workspace.hide": "إغلاق اللوحة", "workspace.resize_secondary": "تغيير العرض", "workspace.resize_bottom": "تغيير الارتفاع", "workspace.bottom": "السفلية", "workspace.status": "الحالة", "workspace.bottom_folded": "الارتفاع لا يكفي: اللوحة مطوية" },
-  en: { "nav.menu": "Menu", "nav.close_menu": "Close menu", "workspace.secondary": "Side panel", "workspace.collapse": "Collapse panel", "workspace.expand": "Expand panel", "workspace.hide": "Close panel", "workspace.resize_secondary": "Resize side panel", "workspace.resize_bottom": "Resize bottom panel", "workspace.bottom": "Bottom panel", "workspace.status": "Status bar", "workspace.bottom_folded": "Not enough height: panel folded" },
+  ar: { "nav.menu": "القائمة", "nav.close_menu": "إغلاق القائمة", "workspace.secondary": "اللوحة الجانبية", "workspace.collapse": "طي", "workspace.expand": "توسيع", "workspace.hide": "إغلاق اللوحة", "workspace.resize_secondary": "تغيير العرض", "workspace.resize_bottom": "تغيير الارتفاع", "workspace.bottom": "السفلية", "workspace.status": "الحالة", "workspace.x": "x" },
+  en: { "nav.menu": "Menu", "nav.close_menu": "Close menu", "workspace.secondary": "Side panel", "workspace.collapse": "Collapse panel", "workspace.expand": "Expand panel", "workspace.hide": "Close panel", "workspace.resize_secondary": "Resize side panel", "workspace.resize_bottom": "Resize bottom panel", "workspace.bottom": "Bottom panel", "workspace.status": "Status bar", "workspace.x": "x" },
 };
 
 let shellWidth = 1366;
@@ -34,13 +34,14 @@ function Probe() { api = useWorkspace(); return null; }
 function Tool() {
   const [n, setN] = useState(0);
   const [text, setText] = useState("");
-  useWorkspaceToolBay({ title: "Test tool", content: <div><button onClick={() => setN(n + 1)}>tool-action</button><span data-testid="tool-count">{n}</span><input aria-label="tool-input" value={text} onChange={(e) => setText(e.target.value)} /></div> });
+  const [open, setOpen] = useState(true);
+  useWorkspaceToolBay(open ? { title: "Test tool", onClose: () => setOpen(false), content: <div><button onClick={() => setN(n + 1)}>tool-action</button><span data-testid="tool-count">{n}</span><input aria-label="tool-input" value={text} onChange={(e) => setText(e.target.value)} /></div> } : null);
   return null;
 }
 function Side() { useWorkspaceRegion("secondary", { title: "Info", content: <div><button>side-action</button></div> }); return null; }
 function Bottom() {
   const [text, setText] = useState("");
-  useWorkspaceRegion("bottom", { title: "Calc", content: <input aria-label="calc-display" value={text} onChange={(e) => setText(e.target.value)} /> });
+  useWorkspaceRegion("bottom", { title: "Calc", content: <div><button>key-7</button><button>key-8</button><input aria-label="calc-display" value={text} onChange={(e) => setText(e.target.value)} /></div> });
   return null;
 }
 function Page() {
@@ -115,7 +116,7 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("RM-4 tool column (%s, %s
   it("tool-only column width clamp (R3): max(240, min(320, w - nav - 560)); below that it is a strip that opens as a modal drawer (Escape closes, tool state kept)", async () => {
     const user = userEvent.setup();
     setup(loc, { side: false, bottom: false });
-    resizeTo(56 + 300 + 560);
+    resizeTo(56 + 6 + 300 + 560);
     expect(sec()).toHaveStyle("--region-size: 300px");
     resizeTo(800);                                                   // 800 - 56 - 240 = 504 < 560: does not fit
     expect(sec()).toHaveClass("is-collapsed");                       // a strip, not a modal that covers the editor
@@ -206,19 +207,88 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("RM-4 height-aware bottom
     expect(within(screen.getByTestId("workspace-toolbay")).getByLabelText("calc-display")).toHaveFocus();
   });
 
-  it("when the column cannot host it (700 px wide) the region folds to its header with a note; state and the Learning column are untouched", () => {
+  it("M1: at 820x600 (the column does not fit) the calculator is reachable: strip with an expand control, opens as a modal drawer with its content and close, sidebar inert meanwhile (L4)", async () => {
+    const user = userEvent.setup();
+    setup(loc, { tool: false, side: false });
+    act(() => api.show("bottom"));
+    for (const w of [820, 800]) {
+      resizeTo(w, 600);
+      expect(screen.queryByTestId("workspace-bottom")).toBeNull();
+      expect(sec()).toHaveClass("is-collapsed");                                     // the strip
+      expect(screen.getByTestId("sidebar")).not.toHaveAttribute("inert");
+      await user.click(screen.getByTestId("workspace-collapse-secondary"));
+      expect(sec()).toHaveAttribute("role", "dialog");
+      expect(within(sec()).getByLabelText("calc-display")).toBeVisible();
+      expect(screen.getByTestId("sidebar")).toHaveAttribute("inert");                // L4: the modal owns the page
+      await user.type(screen.getByLabelText("calc-display"), "5");
+      await user.keyboard("{Escape}");
+      expect(sec()).toHaveClass("is-collapsed");
+      expect(screen.getByTestId("sidebar")).not.toHaveAttribute("inert");
+      await user.click(screen.getByTestId("workspace-collapse-secondary"));
+      expect(screen.getByLabelText("calc-display")).toHaveValue(w === 820 ? "5" : "55");
+      await user.keyboard("{Escape}");
+    }
+    resizeTo(900, 600);
+    expect(sec()).not.toHaveClass("is-collapsed");                                   // 856+: the column docks beside the editor
+    expect(within(screen.getByTestId("workspace-toolbay")).getByLabelText("calc-display")).toBeInTheDocument();
+  });
+
+  it("M2: a column holding only a moved tool has no collapse control, never writes secondary.collapsed, and each tool in the bay has its own close", async () => {
+    const user = userEvent.setup();
+    setup(loc);
+    act(() => api.show("bottom"));
+    resizeTo(960, 600);
+    expect(screen.queryByTestId("workspace-collapse-secondary")).toBeNull();
+    expect(screen.queryByTestId("workspace-close-secondary")).toBeNull();
+    expect(api.layout.secondary.collapsed).toBe(false);
+    // closing the moved bottom content hides the region (its own flag) and leaves the tool
+    await user.click(screen.getByTestId("workspace-toolbay-close-bottom"));
+    expect(api.layout.bottom.visible).toBe(false);
+    expect(screen.queryByLabelText("calc-display")).toBeNull();
+    expect(screen.getByLabelText("tool-input")).toBeInTheDocument();
+    // closing the test tool closes the column (nothing else in it); turning Learning on afterwards opens an UNFOLDED column
+    await user.click(screen.getByTestId("workspace-toolbay-close-tool"));
+    expect(screen.queryByTestId("workspace-secondary")).toBeNull();
+    act(() => api.show("secondary"));
+    expect(sec()).not.toHaveClass("is-collapsed");
+    expect(api.layout.secondary.collapsed).toBe(false);
+    act(() => api.show("bottom"));
+    expect(within(screen.getByTestId("workspace-toolbay")).getByLabelText("calc-display")).toBeInTheDocument();   // not a folded strip
+  });
+
+  it("a folded Learning column with the bottom region short on height keeps its strip; unfolding shows the moved content", async () => {
+    const user = userEvent.setup();
     setup(loc, { tool: false });
     act(() => api.show("bottom"));
-    resizeTo(700, 600);
-    const bottom = screen.getByTestId("workspace-bottom");
-    expect(bottom).toHaveClass("is-collapsed");
-    expect(bottom).toHaveClass("is-height-folded");
-    expect(screen.getByTestId("workspace-bottom-folded-note")).toHaveTextContent(catalog[loc]["workspace.bottom_folded"]);
-    expect(screen.queryByTestId("workspace-collapse-bottom")).toBeNull();           // the fold is the layout's decision, not the user's: no misleading expand button
-    expect(screen.getByTestId("workspace-close-bottom")).toBeInTheDocument();       // closing still works
-    resizeTo(700, 1080);
-    expect(screen.getByTestId("workspace-bottom")).not.toHaveClass("is-collapsed");
-    expect(screen.getByLabelText("calc-display")).toBeVisible();
+    act(() => api.show("secondary"));
+    resizeTo(1366, 600);
+    await user.click(screen.getByTestId("workspace-collapse-secondary"));
+    expect(sec()).toHaveClass("is-collapsed");
+    expect(screen.queryByTestId("workspace-bottom")).toBeNull();
+    await user.click(screen.getByTestId("workspace-collapse-secondary"));
+    expect(within(screen.getByTestId("workspace-toolbay")).getByLabelText("calc-display")).toBeVisible();
+  });
+
+  it("L2: focus returns to the SAME control (not the first) when the region moves into the bay and back", async () => {
+    const user = userEvent.setup();
+    setup(loc, { tool: false, side: false });
+    act(() => api.show("bottom"));
+    resizeTo(1366, 768);
+    await user.click(screen.getByText("key-8"));
+    expect(screen.getByText("key-8")).toHaveFocus();
+    resizeTo(960, 600);
+    expect(within(screen.getByTestId("workspace-toolbay")).getByText("key-8")).toHaveFocus();
+    resizeTo(1366, 768);
+    expect(screen.getByText("key-8")).toHaveFocus();
+  });
+
+  it("L3: enabling the bottom region at a short height mounts it in the bay at once (no mount in the footer first)", () => {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 600 });
+    setup(loc, { tool: false, side: false });
+    resizeTo(960);
+    act(() => api.show("bottom"));
+    expect(screen.queryByTestId("workspace-bottom")).toBeNull();
+    expect(within(screen.getByTestId("workspace-toolbay")).getByLabelText("calc-display")).toBeInTheDocument();
   });
 
   it("a tool and a fallback bottom region stack in the bay (tool first)", () => {
@@ -226,7 +296,7 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("RM-4 height-aware bottom
     act(() => api.show("bottom"));
     resizeTo(960, 600);
     const bay = screen.getByTestId("workspace-toolbay");
-    expect(Array.from(bay.children).map((c) => c.getAttribute("data-region-source"))).toEqual(["tool", "bottom"]);
+    expect(Array.from(bay.querySelectorAll("[data-region-source]")).map((c) => c.getAttribute("data-region-source"))).toEqual(["tool", "bottom"]);
   });
 
   it("the phone layout is unchanged: the bottom region stays a drawer whatever the height", () => {
