@@ -58,11 +58,13 @@ F1 before/after, `.fields` column counts per grid on the page, main `f42d29f6` v
 |---|---|---|---|---|
 | Company details (4 grids) | 1,1,1,1 / same | 2,2,2,2 / same | 3,2,4,3 / same | 3,2,4,3 / same |
 | General settings | 1 / same | 2 / same | 4 / same | 4 / same |
-| Chart of accounts, New account editor (4 grids) | 1,1,1,1 / same | 2,2,2,1 / same | 3,2,3,1 / same | 3,2,3,1 / same |
+| Chart of accounts, New account editor (4 grids) | 1,1,1,1 / same | 2,2,2,1 / same | review: 4,2,4,1 / same (my sweep click path reported 3,2,3,1 / same; the two counts differ because they were taken in different editor states) | review: 4,2,4,1 on main, **6,2,6,1** on this head (operational, wider workspace: columns gained); my sweep: 3,2,3,1 / same |
 | Cash accounts, new account editor (2 grids) | 1,1 / same | 2,2 / same | 2,4 / same | 2,4 / **2,5** (operational, wider) |
 | Negative stock | 1 / same | 1 / same | 1 / same | 1 / same |
 
-(Every grid of each page is compared; the review observed column loss on exactly these pages with the earlier guard.)
+(Every grid of each page is compared; the review observed column loss on exactly these pages with the earlier guard. No column is lost anywhere; the 1920 gains on operational screens are the intended effect of the wider workspace.)
+
+Disclosure (delta review D1): column COUNTS are unchanged on bounded screens, but each unroled `.fields` field is now capped at 352 px (22rem) inside its unchanged track and start-aligned (right in RTL, left in LTR). Measured main to head by the delta reviewer: Company details commercial registration and tax numbers 522 to 352 at 1366 (535 to 352 at 1920); account names (Arabic, English) 522 to 352; account currency-policy select 1060 to 352; cash-account kind and code 522 to 352; negative-stock status select 1060 to 352 (654 to 352 at 960). This is the G6 intent (inputs never stretch) and also changes the look of bounded screens, which D-449 earlier described as "unchanged".
 
 F2 pricing price-list form, widest picker (Customer and Customer group), main versus head: 1920: 1060 to 480; 1366: 1034 to 480; 960: 628 to 480 (AR and EN equal; code 168 / 144 and Arabic name 368 / 256 unchanged). Content: 1920 1152 to 1680; 1366 1126; 960 720. At 960 the picker is now narrower than main (480 versus 628) because of its role.
 
@@ -85,3 +87,11 @@ F2 pricing price-list form, widest picker (Customer and Customer group), main ve
 ## 7. Checks run on this head
 
 See the slice report for the final results of: typecheck, `npm test` (web, ui, desktop), production build, smoke Playwright suite (338), `check-qa`, `check-docs`, `ci-guard --base origin/main`. Not run: Tauri compile check, GitHub CI. The independent design-fidelity review of the corrected head is still required.
+
+### Update after merging main with the RM-2 geometry gate (PR 536, `3c5a24c6`)
+
+- `npm run test:geometry`: first run 18 passed / 6 failed, exactly the DF-03 pins (journal, accounts, commercial x AR/EN at 1920x1080 S0: content.w 1152 and contentPct 68.6 measured 1680 and 100). After the pin update: 24 passed, `check-run.cjs` OK (24 executed, none skipped, flaky or retried).
+- Pins changed (DF-03 only; register row and ids kept, no case removed, tolerances unchanged 2 and 0.3, no gap added): `content.w` expected 1152 to 1680; `contentPct` expected 68.6 to 100. Updated together: `e2e-geometry/known-gaps.json` (title now states the fix; SHA-256 `1af2d9a7...ac915` to `192ea9ea1b2d0b8b64f821d51f996e0a39b042f6f293daad0be4e7f55cff74d2`) and the frozen case list plus that pin in `tools/verify/tests/known-gaps.test.js`. `geometry.spec.ts`, harness, config and workflow are unchanged. All other pinned gaps (DF-01, DF-02, DF-04, DF-05, DF-06) still hold at their old values.
+- `node --test tools/verify/tests/*.test.js`: 202 pass, 0 fail; `ci-guard` (CI_CHANGE_APPROVED=1): no weakening.
+- Delta review D2: new tests assert `data-field-size="l"` on the price-list Customer and Customer group pickers (removing `size="L"` fails) and the two fallback guards by jsdom computed style.
+- `npm test` on this head: web 2758 tests (one `errorCodes.test.ts` case failed once under load and passes alone), ui 383, desktop 108. The 338-test smoke suite and the e2e-qa subset were not rerun after the merge.

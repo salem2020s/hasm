@@ -112,4 +112,23 @@ describe("CSS contract", () => {
       expect(mw(make("reading"))).not.toBe(mw(make("bounded")));
     } finally { style.remove(); document.querySelectorAll(".app-main").forEach((e) => e.remove()); }
   });
+  it("fallback guards by computed style (jsdom cascade): operational unroled fields stop at the Fluid maximum, roled, table and .fields fields follow their own rule", () => {
+    const style = document.createElement("style");
+    style.textContent = readFileSync(join(here, "../../../packages/ui/src/tokens.css"), "utf8") + readFileSync(join(here, "app.css"), "utf8");
+    document.head.appendChild(style);
+    const build = (policy: string, inner: string) => {
+      const shell = document.createElement("div"); shell.className = "app-main";
+      shell.innerHTML = `<main class="content" data-width-policy="${policy}">${inner}</main>`; document.body.appendChild(shell); return shell;
+    };
+    const cap = (el: Element | null) => getComputedStyle(el!).getPropertyValue("max-inline-size");
+    try {
+      const op = build("operational", `<div class="field" id="plain"></div><div class="field" data-field-size="l" id="roled"></div><table><tr><td><div class="field" id="intable"></div></td></tr></table><div class="fields"><div class="field" id="ingrid"></div></div>`);
+      expect(cap(op.querySelector("#plain"))).toBe("1024px");
+      expect(cap(op.querySelector("#ingrid"))).toBe("352px");
+      expect(cap(op.querySelector("#intable"))).toBe("none");
+      expect(cap(op.querySelector("#roled"))).not.toBe("1024px");
+      const bounded = build("bounded", `<div class="field" id="b"></div>`);
+      expect(cap(bounded.querySelector("#b"))).not.toBe("1024px");   // the fallback is for operational screens only
+    } finally { style.remove(); document.querySelectorAll(".app-main").forEach((e) => e.remove()); }
+  });
 });
