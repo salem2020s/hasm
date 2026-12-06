@@ -591,11 +591,14 @@ public sealed class StocktakeManagementService(AccessService access, StockDocume
         return ConfigResult<StocktakePage>.Ok(await stocktakes.ListAsync(company, filter with { VisibleWarehouses = caps.View }, ct));
     }
 
+    /// <summary>The one answer for a stocktake that is missing and for one the caller may not see (F-100, no existence oracle): 404 when the caller can view stocktakes somewhere, 403 when nowhere.</summary>
+    private async Task<ConfigResult<StocktakeView>> InvisibleAsync(Guid user, Guid company, CancellationToken ct) =>
+        (await CapabilitiesAsync(user, company, ct)).View.Count > 0 ? ConfigResult<StocktakeView>.Fail(ConfigStatus.NotFound, "stocktake_not_found") : Denied<StocktakeView>();
+
     public async Task<ConfigResult<StocktakeView>> GetAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
     {
         var wh = await stocktakes.WarehouseOfAsync(company, id, ct);
-        if (wh is null) return (await CapabilitiesAsync(user, company, ct)).View.Count > 0 ? ConfigResult<StocktakeView>.Fail(ConfigStatus.NotFound, "stocktake_not_found") : Denied<StocktakeView>();
-        if (!await AllowedAsync(user, company, PermissionCatalog.Codes.StocktakeView, wh.Value, ct)) return Denied<StocktakeView>();
+        if (wh is null || !await AllowedAsync(user, company, PermissionCatalog.Codes.StocktakeView, wh.Value, ct)) return await InvisibleAsync(user, company, ct);
         var v = await stocktakes.GetAsync(company, id, ct);
         return v is null ? ConfigResult<StocktakeView>.Fail(ConfigStatus.NotFound, "stocktake_not_found") : ConfigResult<StocktakeView>.Ok(v);
     }
@@ -610,9 +613,8 @@ public sealed class StocktakeManagementService(AccessService access, StockDocume
     private async Task<ConfigResult<StocktakeView>> OnAsync(Guid user, Guid company, Guid id, string code, Func<Task<ConfigResult<StocktakeView>>> run, CancellationToken ct)
     {
         var wh = await stocktakes.WarehouseOfAsync(company, id, ct);
-        if (wh is null) return (await CapabilitiesAsync(user, company, ct)).View.Count > 0 ? ConfigResult<StocktakeView>.Fail(ConfigStatus.NotFound, "stocktake_not_found") : Denied<StocktakeView>();
-        // the caller must be able to see the stocktake at all (no existence probing), then hold the specific permission on its warehouse
-        if (!await AllowedAsync(user, company, PermissionCatalog.Codes.StocktakeView, wh.Value, ct)) return Denied<StocktakeView>();
+        // a missing stocktake and one the caller cannot see answer identically (no existence probing); a visible one then needs the specific permission on its warehouse (403)
+        if (wh is null || !await AllowedAsync(user, company, PermissionCatalog.Codes.StocktakeView, wh.Value, ct)) return await InvisibleAsync(user, company, ct);
         return await AllowedAsync(user, company, code, wh.Value, ct) ? await run() : Denied<StocktakeView>();
     }
 
