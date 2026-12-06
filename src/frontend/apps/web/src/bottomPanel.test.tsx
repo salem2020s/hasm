@@ -57,9 +57,9 @@ describe("bottom panel with widgets (W2-S6)", () => {
     expect(screen.getByTestId("workspace-bottom")).toHaveAttribute("aria-label", "الودجات");
   });
 
-  it("the calculator keeps working alone as before (legacy default), and both panels share the region through the shared Tabs without losing the calculator state", async () => {
+  it("the optional bottom calculator and Widgets share the region through the shared Tabs without losing the calculator state", async () => {
     await enter();
-    await choose("calculator");
+    await choose("calculator-bottom");
     expect(screen.getByTestId("calculator")).toBeInTheDocument();
     expect(screen.queryByRole("tablist")).toBeNull();
     await userEvent.click(screen.getByTestId("calc-key-digit-7"));
