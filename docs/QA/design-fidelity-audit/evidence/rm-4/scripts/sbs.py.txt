@@ -1,0 +1,21 @@
+import os,sys
+from PIL import Image, ImageDraw
+base=sys.argv[1]
+def q(im): return im.convert('RGB').quantize(colors=48, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+n=0
+for lang in('ar','en'):
+  for vp in('1920x1080','1366x768','960x600'):
+    for screen in('journal','accounts'):
+      for st in('none','tools','combined'):
+        r=Image.open(f'{base}/reference/ref-{screen}-{lang}-{vp}-{st}.png').convert('RGB')
+        p=Image.open(f'{base}/production/{screen}-{lang}-{vp}-{st}.png').convert('RGB')
+        h=max(r.height,p.height); W=r.width+p.width+30
+        im=Image.new('RGB',(W,h+28),(255,255,255)); d=ImageDraw.Draw(im)
+        im.paste(r,(0,28)); im.paste(p,(r.width+30,28))
+        d.text((6,8),f'REFERENCE (Codex R3 lab)  {screen} {lang} {vp} {st}',fill=(0,0,0)); d.text((r.width+36,8),'PRODUCTION (this branch)',fill=(0,0,0))
+        q(im).save(f'{base}/side-by-side/{screen}-{lang}-{vp}-{st}.png',optimize=True); n+=1
+for d in('reference','production'):
+  for f in os.listdir(f'{base}/{d}'):
+    if f.endswith('.png'):
+      q(Image.open(f'{base}/{d}/{f}')).save(f'{base}/{d}/{f}',optimize=True)
+print(n)
