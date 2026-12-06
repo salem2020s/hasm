@@ -41,9 +41,9 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
     private string SerialRow(Guid item, string no, Guid? doc, Guid? lot = null, string? exp = null, int state = 1, Guid? warehouse = null, Guid? adjustment = null) =>
         $"INSERT INTO {IS.Table} ({IS.Id}, {IS.ItemId}, {IS.SerialNo}, {IS.LotId}, {IS.ExpiresOn}, {IS.FirstDocumentId}, {IS.FirstAdjustmentId}, {IS.State}, {IS.WarehouseId}, {IS.CreatedAtUtc}) VALUES (gen_random_uuid(), '{item}', '{no}', {(lot is null ? "NULL" : $"'{lot}'")}, {(exp is null ? "NULL" : $"DATE '{exp}'")}, {(doc is null ? "NULL" : $"'{doc}'")}, {(adjustment is null ? "NULL" : $"'{adjustment}'")}, {state}, {(state == 1 ? $"'{warehouse ?? W1.Id}'" : "NULL")}, now())";
 
-    private async Task<Guid> AdjustmentId()
+    private async Task<Guid> AdjustmentId(ItemView? item = null)
     {
-        var adj = await ApprovedTake(W1, C(Fifo2, Pcs, 3m));
+        var adj = await ApprovedTake(W1, C(item ?? Fifo2, Pcs, 3m));
         return Ok(await Generate(adj)).Id;
     }
 
@@ -118,6 +118,8 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
         Assert.Equal("23514", (await Err(SerialRow(ser.Id, "SN-C", null))).State);
         Assert.Equal("23503", (await Err(SerialRow(ser.Id, "SN-D", null, adjustment: Guid.NewGuid()))).State);
         Assert.Contains("only the state and the warehouse", (await Err($"UPDATE {IS.Table} SET {IS.FirstAdjustmentId} = NULL, {IS.FirstDocumentId} = '{doc}' WHERE {IS.SerialNo} = 'SN-A'")).Message);
+        var otherAdj = await AdjustmentId(Avg2);
+        Assert.Contains("only the state and the warehouse", (await Err($"UPDATE {IS.Table} SET {IS.FirstAdjustmentId} = '{otherAdj}' WHERE {IS.SerialNo} = 'SN-A'")).Message);   // the registering adjustment is frozen too
     }
 
     [PostgresFact]
