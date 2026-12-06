@@ -566,7 +566,7 @@ public class NegativeStockTests : NegativeStockTestBase
         Ok(await Post(await Approved(Receipt(W1, "2026-03-13", L(Avg, Pcs, 7m))), Amounts(35m)));
         Ok(await Post(await Approved(Receipt(W1, "2026-03-13", L(Apple, Pcs, 1m))), Amounts(5m)));
         Assert.False(Ok(await Neg.SetItemFlagAsync(Admin.Id, Company.Id, Avg.Id, new NegativeItemFlagInput(false, null))).Eligible);
-        Ok(await Inv.SaveSettingsAsync(Admin.Id, Company.Id, settings.Revision, new InventorySettingsInput(1)));
+        Fails(await Inv.SaveSettingsAsync(Admin.Id, Company.Id, settings.Revision, new InventorySettingsInput(1)), ConfigStatus.Conflict, "valuation_policy_in_use");   // settled, but Apple and Avg keep cost positions: PKG-FIN-04 (D-464) refuses the method change
         await AssertConsistent();
     }
 

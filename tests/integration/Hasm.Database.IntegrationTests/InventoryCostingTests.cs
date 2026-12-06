@@ -219,14 +219,18 @@ public class InventoryCostingTests : CostingTestBase
         Assert.Equal((CostMethod.MovingAverage, CostMethod.Fifo), ((await Pos(Avg)).Method, (await Pos(Fifo)).Method));
         // the group of AVG1 is switched to FIFO after the position exists: the engine refuses instead of re-costing
         var g = (await Inv.ListGroupsAsync(Company.Id)).Single(x => x.Code == "AVGG");
-        Ok(await Inv.UpdateGroupAsync(Admin.Id, Company.Id, g.Id, g.Revision, new ItemGroupInput("AVGG", "x", "Avg", null, 1)));
+        // PKG-FIN-04 (F-350, D-464): the master-data save is itself refused while the position exists; the change an older version accepted is written directly so the ENGINE's refusal stays covered
+        Fails(await Inv.UpdateGroupAsync(Admin.Id, Company.Id, g.Id, g.Revision, new ItemGroupInput("AVGG", "x", "Avg", null, 1)), ConfigStatus.Conflict, "valuation_policy_in_use");
+        await Sql($"UPDATE {CompanySchema.ItemGroup.Table} SET {CompanySchema.ItemGroup.Valuation} = 1, {CompanySchema.ItemGroup.Revision} = {CompanySchema.ItemGroup.Revision} + 1 WHERE {CompanySchema.ItemGroup.Id} = '{g.Id}'");
         Assert.Equal("valuation_method_changed", (await Refused(() => IssueOf(Avg, 1))).Code);
         Assert.Equal("valuation_method_changed", (await Refused(() => Receive(Avg, 1, 1m))).Code);
         Assert.Equal((5m, 50m, CostMethod.MovingAverage), ((await Pos(Avg)).Quantity, (await Pos(Avg)).Value, (await Pos(Avg)).Method));      // untouched
         Assert.NotNull(await Raw($"UPDATE {PO.Table} SET {PO.Method} = 1, {PO.LastSeq} = {PO.LastSeq} + 1 WHERE {PO.ItemId} = '{Avg.Id}'"));                        // and PostgreSQL refuses it too
         // an item whose policy nobody decided cannot be costed
-        var undecided = Ok(await Inv.SaveSettingsAsync(Admin.Id, Company.Id, 1, new InventorySettingsInput(null)));
-        Assert.Null(undecided.DefaultValuation);
+        // (the save of an undecided default is refused while a goods item resolves through it: D-464; written directly here so the ENGINE's refusal stays covered)
+        Fails(await Inv.SaveSettingsAsync(Admin.Id, Company.Id, 1, new InventorySettingsInput(null)), ConfigStatus.Conflict, "valuation_method_unresolved");
+        await Sql($"UPDATE {CompanySchema.InventorySettings.Table} SET {CompanySchema.InventorySettings.DefaultValuation} = NULL, {CompanySchema.InventorySettings.Revision} = {CompanySchema.InventorySettings.Revision} + 1");
+        Assert.Null((await Inv.GetSettingsAsync(Company.Id)).DefaultValuation);
         Assert.Equal("valuation_method_unresolved", (await Refused(() => Receive(Apple, 1, 1m))).Code);
     }
 
