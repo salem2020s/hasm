@@ -205,4 +205,23 @@ public class InventoryPolicyGuardTests : StockPostingTestBase
         await tx.RollbackAsync();
         Ok(await save.WaitAsync(TimeSpan.FromSeconds(30)));
     }
+
+    [PostgresFact]
+    public async Task An_item_group_change_takes_the_posting_lock_before_it_locks_the_item_row_so_it_cannot_deadlock_with_a_posting()
+    {
+        await PrepareGuard();
+        var item = Apple;
+        await using var poster = await Resolver.OpenAsync(Company.Id);
+        await using var tx = await poster.BeginTransactionAsync();
+        await using (var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", poster, tx))        // what a posting does first
+        { lk.Parameters.AddWithValue("a", CompanyBranchService.LockKey1); lk.Parameters.AddWithValue("b", CompanyBranchService.LockKey2); await lk.ExecuteNonQueryAsync(); }
+        var move = MoveItem(item, AvgGroup.Id);
+        await Task.Delay(1500);
+        Assert.False(move.IsCompleted);
+        // what a posting does next: the item row is needed (foreign keys of the cost position); it must not wait for the group change
+        await using (var kl = new NpgsqlCommand($"SET LOCAL lock_timeout = '5s'; SELECT 1 FROM {CompanySchema.Item.Table} WHERE {CompanySchema.Item.Id} = '{item.Id}' FOR KEY SHARE", poster, tx)) await kl.ExecuteNonQueryAsync();
+        await tx.CommitAsync();
+        Ok(await move.WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.Equal(AvgGroup.Id, await GroupOf(item));
+    }
 }

@@ -722,6 +722,9 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
         if (expectedRevision is null) return Task.FromResult(ConfigResult<ItemView>.Fail(ConfigStatus.PreconditionRequired, "precondition_required"));
         return Mutate(companyId, async work =>
         {
+            // PKG-FIN-04 (D-464): a group change takes the posting lock BEFORE the item row is locked, the order every posting uses (it holds the lock and then needs the item row for its foreign keys); otherwise the two deadlock
+            if (input?.GroupId is { } wantedGroup && await LoadItem(work.Connection, work.Transaction, id, false, ct) is { } peek && peek.GroupId != wantedGroup)
+                await InventoryPolicyImpact.LockAsync(work.Connection, work.Transaction, ct);
             var cur = await LoadItem(work.Connection, work.Transaction, id, true, ct) ?? throw new Abort(ConfigStatus.NotFound, "item_not_found");
             if (cur.Revision != expectedRevision) throw new Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, cur.Revision);
             if (!InventoryValidation.TryNormalizeItem(input, cur, out var d, out var errors)) throw new Abort(ConfigStatus.Invalid, "validation_failed", errors);

@@ -708,7 +708,9 @@ public class NegativeStockReviewTests : NegativeStockTestBase
         await Emptied(Avg, 3m, 15m);
         var doc = await Exceptional(Avg, 7m, "2026-03-12");
         var group = (await Inv.ListGroupsAsync(Company.Id)).Single(g => g.Id == Avg.GroupId);
-        Ok(await Inv.UpdateGroupAsync(Admin.Id, Company.Id, group.Id, group.Revision, new ItemGroupInput(group.Code, group.NameAr, group.NameEn, group.ParentId, 1)));   // no obligation open yet: allowed
+        // PKG-FIN-04 (D-464): the master-data save is itself refused (the position of the emptied item exists); the change an older version accepted is written directly so the posting-time refusal stays covered
+        Fails(await Inv.UpdateGroupAsync(Admin.Id, Company.Id, group.Id, group.Revision, new ItemGroupInput(group.Code, group.NameAr, group.NameEn, group.ParentId, 1)), ConfigStatus.Conflict, "valuation_policy_in_use");
+        await Sql($"UPDATE {G.Table} SET {G.Valuation} = 1, {G.Revision} = {G.Revision} + 1 WHERE {G.Id} = '{group.Id}'");
         var before = await NegCounts();
         var refused = await Post(doc);
         Assert.Equal((ConfigStatus.Conflict, "negative_exception_item_ineligible"), (refused.Status, refused.Code));
