@@ -121,13 +121,17 @@ There is no user, membership or role administration screen yet (no api-client fu
 
 ```powershell
 $api = 'https://localhost:7241/api/v1'; $h = @{ 'X-Hasm-Request' = '1' }
-$pw  = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR((Read-Host 'Administrator password' -AsSecureString)))
-# 1 sign in (cookie session). If the administrator is enrolled the response carries a challenge:
-#   POST $api/auth/mfa/verify  { challenge, code }
+function Read-Plain($prompt) { $ss = Read-Host $prompt -AsSecureString; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($ss); try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) } }
+$pw  = Read-Plain 'Administrator password'
+# 1 sign in (cookie session). The response status tells what is next:
+#   status 'mfa_required': POST $api/auth/mfa/verify { challenge = $r.challenge; code = <authenticator code>; client = 'web' } with the SAME -WebSession $s
+#   status 'mfa_enrolment_required': enrol first in the app (the enrolment challenge is not a session), then sign in again
 $r = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -SessionVariable s -Headers $h -ContentType application/json -Body (@{ login = '<admin login>'; password = $pw; client = 'web' } | ConvertTo-Json)
-# 2 create the user (identity administrator only; password at least 14 characters, prompted, never typed in the script)
-$np = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR((Read-Host 'New user password' -AsSecureString)))
+$pw = $null   # do not keep the password
+# 2 create the user (identity administrator only; password at least 12 characters, `PasswordPolicy.MinLength`, prompted, never typed in the script)
+$np = Read-Plain 'New user password'
 $u = Invoke-RestMethod -Method Post -Uri "$api/admin/users" -WebSession $s -Headers $h -ContentType application/json -Body (@{ login = 'clerk1'; displayName = 'Clerk One'; password = $np; isIdentityAdministrator = $false } | ConvertTo-Json)
+$np = $null
 # 3 select the company, add the membership, list roles
 Invoke-RestMethod -Method Post -Uri "$api/session/company" -WebSession $s -Headers $h -ContentType application/json -Body (@{ companyId = '<company id>' } | ConvertTo-Json)
 Invoke-RestMethod -Method Post -Uri "$api/access/members" -WebSession $s -Headers $h -ContentType application/json -Body (@{ login = 'clerk1' } | ConvertTo-Json)
