@@ -1,0 +1,304 @@
+{
+  "note": "Open design-fidelity gaps pinned at their CURRENT MEASURED (bad) value, so a crash, a missing element or an unrelated regression turns the ui-geometry job red, and so does a fix: the slice that fixes a gap replaces its entry here and the matching assertion in geometry.spec.ts by the TARGET assertion of its acceptance table (RM-2 section and the acceptance tables of docs/QA/design-fidelity-audit/REMEDIATION-ROADMAP.md, which lands with PR 535 and is not on main when this file is first merged; the rules are restated here, in decision D-448 of docs/DECISIONS.md and in docs/DESIGN-FIDELITY-DOD.md G2..G7) in the same PR. A NEW entry is only legitimate when an owner-register row in docs/INTEGRATION-STATUS.md accepts the gap (field register); the label ci-change-approved is not relied on. Values are browser numbers (Chromium, Linux, mocked API), never native Windows/Tauri evidence.",
+  "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+  "gaps": [
+    {
+      "id": "DF-01-no-side-dock",
+      "df": "DF-01",
+      "title": "The calculator has no side dock: it always sits in a full-width bottom region (D-446 default is a compact side dock).",
+      "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md section 2 fact 2 and table P2",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "1920x1080",
+          "state": "calc",
+          "metric": "bottom.w",
+          "expected": 1680,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "1366x768",
+          "state": "calc",
+          "metric": "bottom.w",
+          "expected": 1126,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "bottom.w",
+          "expected": 720,
+          "tolerance": 2
+        }
+      ]
+    },
+    {
+      "id": "DF-01-calculator-clipped",
+      "df": "DF-01",
+      "title": "The calculator box is taller than its 200 px region: its bottom edge lies below the viewport (1080, 768, 600) and the lowest keypad rows are cut.",
+      "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md section 2 fact 3 and table P2",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "locale": "en",
+          "viewport": "1920x1080",
+          "state": "calc",
+          "metric": "calc.b",
+          "expected": 1155,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "locale": "ar",
+          "viewport": "1920x1080",
+          "state": "calc",
+          "metric": "calc.b",
+          "expected": 1171,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "locale": "en",
+          "viewport": "1366x768",
+          "state": "calc",
+          "metric": "calc.b",
+          "expected": 843,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "locale": "ar",
+          "viewport": "1366x768",
+          "state": "calc",
+          "metric": "calc.b",
+          "expected": 859,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "locale": "en",
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "calc.b",
+          "expected": 675,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "locale": "ar",
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "calc.b",
+          "expected": 691,
+          "tolerance": 2
+        }
+      ]
+    },
+    {
+      "id": "DF-02-float-unavailable",
+      "df": "DF-02",
+      "title": "Float is aria-disabled (no room) with the calculator open at 1366x768 and 960x600, so the user cannot choose the floating placement there.",
+      "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md table P2 and Calculator.tsx floatBlocked",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "1366x768",
+          "state": "calc",
+          "metric": "floatAriaDisabled",
+          "expected": true
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial",
+            "settings"
+          ],
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "floatAriaDisabled",
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "DF-03-content-cap",
+      "df": "DF-03",
+      "title": "The universal 72rem cap leaves the operational content at 1152 px (68.6 percent of the 1680 px main column) at 1920x1080 with no tools; D-447 targets at least 0.95.",
+      "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md section 2 fact 1 and table P1",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial"
+          ],
+          "viewport": "1920x1080",
+          "state": "none",
+          "metric": "content.w",
+          "expected": 1152,
+          "tolerance": 2
+        },
+        {
+          "screens": [
+            "journal",
+            "accounts",
+            "commercial"
+          ],
+          "viewport": "1920x1080",
+          "state": "none",
+          "metric": "contentPct",
+          "expected": 68.6,
+          "tolerance": 0.3
+        }
+      ]
+    },
+    {
+      "id": "DF-04-no-editable-row",
+      "df": "DF-04",
+      "title": "At 960x600 with the calculator open (alone or combined) none of the 2 journal lines is visible above the footer; in the combined state the Information Panel region overlaps the bottom region.",
+      "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md section 2 fact 4, tables P1 and P3",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "journal"
+          ],
+          "viewport": "960x600",
+          "state": "calc",
+          "metric": "jrnRowsAboveFooter",
+          "expected": 0
+        },
+        {
+          "screens": [
+            "journal"
+          ],
+          "viewport": "960x600",
+          "state": "combined",
+          "metric": "jrnRowsAboveFooter",
+          "expected": 0
+        },
+        {
+          "screens": [
+            "journal"
+          ],
+          "viewport": "960x600",
+          "state": "combined",
+          "metric": "secBottomOverlap",
+          "expected": 63,
+          "tolerance": 2
+        }
+      ]
+    },
+    {
+      "id": "DF-05-unroled-fields",
+      "df": "DF-05",
+      "title": "Fields on eligible list screens carry no semantic size role (no data-field-size): count pinned at the current value.",
+      "source": "docs/DESIGN-FIDELITY-DOD.md G6; field roles in app.css .field[data-field-size]",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "accounts"
+          ],
+          "viewport": "1920x1080",
+          "state": "none",
+          "metric": "unroledFields",
+          "expected": 4
+        },
+        {
+          "screens": [
+            "commercial"
+          ],
+          "viewport": "1920x1080",
+          "state": "none",
+          "metric": "unroledFields",
+          "expected": 3
+        }
+      ]
+    },
+    {
+      "id": "DF-06-journal-grid-minimum",
+      "df": "DF-06",
+      "title": "The journal lines grid keeps a 52rem (832 px) minimum width, so at 960x600 the lines wrapper scrolls horizontally instead of reflowing.",
+      "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md table P3 and app.css .jrn-grid",
+      "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
+      "cases": [
+        {
+          "screens": [
+            "journal"
+          ],
+          "viewport": "960x600",
+          "state": "none",
+          "metric": "jrnGridMinWidth",
+          "expected": "832px"
+        },
+        {
+          "screens": [
+            "journal"
+          ],
+          "viewport": "960x600",
+          "state": "none",
+          "metric": "jrnWrapScrolls",
+          "expected": true
+        }
+      ]
+    }
+  ]
+}
