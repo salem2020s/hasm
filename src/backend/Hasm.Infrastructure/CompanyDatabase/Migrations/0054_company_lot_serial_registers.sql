@@ -5,7 +5,7 @@
 -- (logical dictionary: CompanySchema.LotSerialRegisters.cs). Do not edit by hand: re-run the generator.
 --
 -- WHAT THIS IS (1): the LOT REGISTER, one row per item and lot code for the whole company (CQ-2: the lot keeps its identity across warehouses), and the SERIAL REGISTER, one row per item and serial number for ALL TIME (CQ-1: a serial that has
--- left is never accepted as a new unit again). Both carry the source that first registered the lot or serial: exactly ONE of a stock document (a receipt) or a stock adjustment (a stocktake surplus, which posts without a stock document); a later tracking reassignment document (CQ-14 a) only moves quantity between registered lots and creates none. A lot belongs to an item with the lot flag or the expiry flag (CQ-8: an expiry-only item is tracked by expiry batches, lots whose code
+-- left is never accepted as a new unit again). Both carry the source that first registered the lot or serial: exactly ONE of a stock document (a receipt) or a stock adjustment (a stocktake surplus, which posts without a stock document); at most one is enforced by the table CHECK, and exactly one by the INSERT guard of each register (a function, so a further source needs an approved function replacement). Whether a tracking reassignment (CQ-14 a) may introduce a NEW lot or serial is an OPEN question for slice S3 and is not decided here. A lot belongs to an item with the lot flag or the expiry flag (CQ-8: an expiry-only item is tracked by expiry batches, lots whose code
 -- is the date); a serial belongs to an item with the serial flag; an item with the expiry flag needs an expiry date on its lot or serial; the manufacturing date is not after the expiry date. A serial may belong to a lot of the SAME item
 -- (composite foreign key). A serial is in stock in exactly one warehouse (state 1 with a warehouse) or out (state 2 without); the only change a serial row ever allows is that state with its warehouse, written by the tracking ledger of
 -- slice S2 (the runtime role is granted no UPDATE before that slice). Lot rows are append-only. Codes are stored normalised (trimmed, upper case, 1 to 50 and 1 to 100 characters).
@@ -35,7 +35,7 @@ CREATE TABLE t_e385f7b1 (
     CONSTRAINT k_72f7f644 FOREIGN KEY (c_0f0a573a) REFERENCES t_e92d29e5 (c_9a59d13e),
     CONSTRAINT k_03e396fa FOREIGN KEY (c_9593d067) REFERENCES t_ef411fe9 (c_a56d5ec0),
     CONSTRAINT k_a6af9498 CHECK (c_37e54410 = upper(btrim(c_37e54410)) AND char_length(c_37e54410) >= 1
-        AND num_nonnulls(c_0f0a573a, c_9593d067) = 1
+        AND num_nonnulls(c_0f0a573a, c_9593d067) <= 1
         AND (c_da62e78a IS NULL OR c_c7d54883 IS NULL OR c_da62e78a <= c_c7d54883))
 );
 CREATE INDEX k_0a225847 ON t_e385f7b1 (c_08a3bc13, c_c7d54883);
@@ -59,7 +59,7 @@ CREATE TABLE t_fa8fc346 (
     CONSTRAINT k_14299304 FOREIGN KEY (c_709a1ade) REFERENCES t_ef411fe9 (c_a56d5ec0),
     CONSTRAINT k_87881ba0 FOREIGN KEY (c_18919009) REFERENCES t_d2006f04 (c_a9f73cc2),
     CONSTRAINT k_42b1ed78 CHECK (c_d8173537 = upper(btrim(c_d8173537)) AND char_length(c_d8173537) >= 1
-        AND num_nonnulls(c_70c112bf, c_709a1ade) = 1
+        AND num_nonnulls(c_70c112bf, c_709a1ade) <= 1
         AND c_95fa87bd IN (1, 2) AND ((c_95fa87bd = 1) = (c_18919009 IS NOT NULL)))
 );
 CREATE INDEX k_ff2f19ad ON t_fa8fc346 (c_b4b9d6e6, c_95fa87bd);
@@ -72,6 +72,7 @@ BEGIN
     IF TG_LEVEL = 'STATEMENT' THEN RAISE EXCEPTION 'the lot register is never emptied as a whole'; END IF;
     IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'the lot register is append-only'; END IF;
     SELECT i.c_5a28ea5e, i.c_6617f8f5 INTO islot, isexp FROM t_2f2a7184 i WHERE i.c_be51f22e = NEW.c_08a3bc13;
+    IF num_nonnulls(NEW.c_0f0a573a, NEW.c_9593d067) <> 1 THEN RAISE EXCEPTION 'a lot is registered by exactly one source'; END IF;
     IF NOT (COALESCE(islot, false) OR COALESCE(isexp, false)) THEN RAISE EXCEPTION 'a lot belongs to an item with the lot or the expiry flag'; END IF;
     IF isexp AND NEW.c_c7d54883 IS NULL THEN RAISE EXCEPTION 'a lot of an item with the expiry flag needs an expiry date'; END IF;
     RETURN NEW;
@@ -89,6 +90,7 @@ BEGIN
     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'serial numbers are never deleted'; END IF;
     IF TG_OP = 'INSERT' THEN
         SELECT i.c_f913e227, i.c_6617f8f5 INTO isserial, isexp FROM t_2f2a7184 i WHERE i.c_be51f22e = NEW.c_b4b9d6e6;
+        IF num_nonnulls(NEW.c_70c112bf, NEW.c_709a1ade) <> 1 THEN RAISE EXCEPTION 'a serial number is registered by exactly one source'; END IF;
         IF NOT COALESCE(isserial, false) THEN RAISE EXCEPTION 'a serial number belongs to an item with the serial flag'; END IF;
         IF isexp AND NEW.c_49e7e7a8 IS NULL THEN RAISE EXCEPTION 'a serial of an item with the expiry flag needs an expiry date'; END IF;
         IF NEW.c_95fa87bd <> 1 THEN RAISE EXCEPTION 'a new serial number is in stock'; END IF;

@@ -35,7 +35,7 @@ const TEMPLATE = `-- Migration ${MIGRATION}: the lot and serial registers and th
 -- (logical dictionary: CompanySchema.LotSerialRegisters.cs). Do not edit by hand: re-run the generator.
 --
 -- WHAT THIS IS (1): the LOT REGISTER, one row per item and lot code for the whole company (CQ-2: the lot keeps its identity across warehouses), and the SERIAL REGISTER, one row per item and serial number for ALL TIME (CQ-1: a serial that has
--- left is never accepted as a new unit again). Both carry the source that first registered the lot or serial: exactly ONE of a stock document (a receipt) or a stock adjustment (a stocktake surplus, which posts without a stock document); a later tracking reassignment document (CQ-14 a) only moves quantity between registered lots and creates none. A lot belongs to an item with the lot flag or the expiry flag (CQ-8: an expiry-only item is tracked by expiry batches, lots whose code
+-- left is never accepted as a new unit again). Both carry the source that first registered the lot or serial: exactly ONE of a stock document (a receipt) or a stock adjustment (a stocktake surplus, which posts without a stock document); at most one is enforced by the table CHECK, and exactly one by the INSERT guard of each register (a function, so a further source needs an approved function replacement). Whether a tracking reassignment (CQ-14 a) may introduce a NEW lot or serial is an OPEN question for slice S3 and is not decided here. A lot belongs to an item with the lot flag or the expiry flag (CQ-8: an expiry-only item is tracked by expiry batches, lots whose code
 -- is the date); a serial belongs to an item with the serial flag; an item with the expiry flag needs an expiry date on its lot or serial; the manufacturing date is not after the expiry date. A serial may belong to a lot of the SAME item
 -- (composite foreign key). A serial is in stock in exactly one warehouse (state 1 with a warehouse) or out (state 2 without); the only change a serial row ever allows is that state with its warehouse, written by the tracking ledger of
 -- slice S2 (the runtime role is granted no UPDATE before that slice). Lot rows are append-only. Codes are stored normalised (trimmed, upper case, 1 to 50 and 1 to 100 characters).
@@ -65,7 +65,7 @@ CREATE TABLE {{ItemLot}} (
     CONSTRAINT {{ItemLot.FkDocument}} FOREIGN KEY ({{ItemLot.FirstDocumentId}}) REFERENCES [[StockDocument.Table]] ([[StockDocument.Id]]),
     CONSTRAINT {{ItemLot.FkAdjustment}} FOREIGN KEY ({{ItemLot.FirstAdjustmentId}}) REFERENCES [[StockAdjustment.Table]] ([[StockAdjustment.Id]]),
     CONSTRAINT {{ItemLot.CkValues}} CHECK ({{ItemLot.LotCode}} = upper(btrim({{ItemLot.LotCode}})) AND char_length({{ItemLot.LotCode}}) >= 1
-        AND num_nonnulls({{ItemLot.FirstDocumentId}}, {{ItemLot.FirstAdjustmentId}}) = 1
+        AND num_nonnulls({{ItemLot.FirstDocumentId}}, {{ItemLot.FirstAdjustmentId}}) <= 1
         AND ({{ItemLot.ManufacturedOn}} IS NULL OR {{ItemLot.ExpiresOn}} IS NULL OR {{ItemLot.ManufacturedOn}} <= {{ItemLot.ExpiresOn}}))
 );
 CREATE INDEX {{ItemLot.IxItem}} ON {{ItemLot}} ({{ItemLot.ItemId}}, {{ItemLot.ExpiresOn}});
@@ -89,7 +89,7 @@ CREATE TABLE {{ItemSerial}} (
     CONSTRAINT {{ItemSerial.FkAdjustment}} FOREIGN KEY ({{ItemSerial.FirstAdjustmentId}}) REFERENCES [[StockAdjustment.Table]] ([[StockAdjustment.Id]]),
     CONSTRAINT {{ItemSerial.FkWarehouse}} FOREIGN KEY ({{ItemSerial.WarehouseId}}) REFERENCES [[Warehouse.Table]] ([[Warehouse.Id]]),
     CONSTRAINT {{ItemSerial.CkValues}} CHECK ({{ItemSerial.SerialNo}} = upper(btrim({{ItemSerial.SerialNo}})) AND char_length({{ItemSerial.SerialNo}}) >= 1
-        AND num_nonnulls({{ItemSerial.FirstDocumentId}}, {{ItemSerial.FirstAdjustmentId}}) = 1
+        AND num_nonnulls({{ItemSerial.FirstDocumentId}}, {{ItemSerial.FirstAdjustmentId}}) <= 1
         AND {{ItemSerial.State}} IN (1, 2) AND (({{ItemSerial.State}} = 1) = ({{ItemSerial.WarehouseId}} IS NOT NULL)))
 );
 CREATE INDEX {{ItemSerial.IxItem}} ON {{ItemSerial}} ({{ItemSerial.ItemId}}, {{ItemSerial.State}});
@@ -102,6 +102,7 @@ BEGIN
     IF TG_LEVEL = 'STATEMENT' THEN RAISE EXCEPTION 'the lot register is never emptied as a whole'; END IF;
     IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'the lot register is append-only'; END IF;
     SELECT i.[[Item.IsLot]], i.[[Item.HasExpiry]] INTO islot, isexp FROM [[Item.Table]] i WHERE i.[[Item.Id]] = NEW.{{ItemLot.ItemId}};
+    IF num_nonnulls(NEW.{{ItemLot.FirstDocumentId}}, NEW.{{ItemLot.FirstAdjustmentId}}) <> 1 THEN RAISE EXCEPTION 'a lot is registered by exactly one source'; END IF;
     IF NOT (COALESCE(islot, false) OR COALESCE(isexp, false)) THEN RAISE EXCEPTION 'a lot belongs to an item with the lot or the expiry flag'; END IF;
     IF isexp AND NEW.{{ItemLot.ExpiresOn}} IS NULL THEN RAISE EXCEPTION 'a lot of an item with the expiry flag needs an expiry date'; END IF;
     RETURN NEW;
@@ -119,6 +120,7 @@ BEGIN
     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'serial numbers are never deleted'; END IF;
     IF TG_OP = 'INSERT' THEN
         SELECT i.[[Item.IsSerial]], i.[[Item.HasExpiry]] INTO isserial, isexp FROM [[Item.Table]] i WHERE i.[[Item.Id]] = NEW.{{ItemSerial.ItemId}};
+        IF num_nonnulls(NEW.{{ItemSerial.FirstDocumentId}}, NEW.{{ItemSerial.FirstAdjustmentId}}) <> 1 THEN RAISE EXCEPTION 'a serial number is registered by exactly one source'; END IF;
         IF NOT COALESCE(isserial, false) THEN RAISE EXCEPTION 'a serial number belongs to an item with the serial flag'; END IF;
         IF isexp AND NEW.{{ItemSerial.ExpiresOn}} IS NULL THEN RAISE EXCEPTION 'a serial of an item with the expiry flag needs an expiry date'; END IF;
         IF NEW.{{ItemSerial.State}} <> 1 THEN RAISE EXCEPTION 'a new serial number is in stock'; END IF;

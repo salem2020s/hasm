@@ -71,8 +71,8 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
         // the registering source is exactly ONE of a stock document or a stock adjustment (a stocktake surplus posts without a stock document)
         var adjId = await AdjustmentId();
         Assert.Null((await Err(LotRow(lot.Id, "L-7", null, adjustment: adjId))).State);
-        Assert.Equal("23514", (await Err(LotRow(lot.Id, "L-8", doc, adjustment: adjId))).State);               // both
-        Assert.Equal("23514", (await Err(LotRow(lot.Id, "L-9", null))).State);                                 // none
+        Assert.Contains("exactly one source", (await Err(LotRow(lot.Id, "L-8", doc, adjustment: adjId))).Message);               // both
+        Assert.Contains("exactly one source", (await Err(LotRow(lot.Id, "L-9", null))).Message);                                 // none
         Assert.Equal("23503", (await Err(LotRow(lot.Id, "L-10", null, adjustment: Guid.NewGuid()))).State);    // an existing adjustment
         Assert.Contains("append-only", (await Err($"UPDATE {IL.Table} SET {IL.ExpiresOn} = NULL")).Message);
         Assert.Contains("append-only", (await Err($"DELETE FROM {IL.Table}")).Message);
@@ -114,8 +114,8 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
         // the registering source: exactly one of a stock document or a stock adjustment
         var adjId = await AdjustmentId();
         Assert.Null((await Err(SerialRow(ser.Id, "SN-A", null, adjustment: adjId))).State);
-        Assert.Equal("23514", (await Err(SerialRow(ser.Id, "SN-B", doc, adjustment: adjId))).State);
-        Assert.Equal("23514", (await Err(SerialRow(ser.Id, "SN-C", null))).State);
+        Assert.Contains("exactly one source", (await Err(SerialRow(ser.Id, "SN-B", doc, adjustment: adjId))).Message);
+        Assert.Contains("exactly one source", (await Err(SerialRow(ser.Id, "SN-C", null))).Message);
         Assert.Equal("23503", (await Err(SerialRow(ser.Id, "SN-D", null, adjustment: Guid.NewGuid()))).State);
         Assert.Contains("only the state and the warehouse", (await Err($"UPDATE {IS.Table} SET {IS.FirstAdjustmentId} = NULL, {IS.FirstDocumentId} = '{doc}' WHERE {IS.SerialNo} = 'SN-A'")).Message);
         var otherAdj = await AdjustmentId(Avg2);
@@ -158,6 +158,9 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
         Assert.False(off.IsActive);   // the activity path ends in a result, never an unmapped PostgreSQL exception
         var back = Ok(await Inv.SetItemActiveAsync(Admin.Id, Company.Id, kg.Id, (await Inv.GetItemAsync(Company.Id, kg.Id))!.Revision, true));
         Assert.True(back.IsActive);
+        // L-6: moving a serial item to a decimal base unit, or switching the flag on, is refused for raw SQL (the base-unit-change branch of the trigger)
+        var pcs = await Item("PCSSER", Pcs, serial: true);
+        Assert.Contains("serial_item_needs_whole_unit", (await Err($"UPDATE {I.Table} SET {I.BaseUnitId} = '{Kg.Id}', {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{pcs.Id}'")).Message);
         // but switching the flag on again after it was off, or an unrelated item with a decimal unit, is still refused
         await Sql($"ALTER TABLE {I.Table} DISABLE TRIGGER USER; UPDATE {I.Table} SET {I.IsSerial} = false, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{kg.Id}'; ALTER TABLE {I.Table} ENABLE TRIGGER USER");
         Assert.Contains("serial_item_needs_whole_unit", (await Err($"UPDATE {I.Table} SET {I.IsSerial} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{kg.Id}'")).Message);

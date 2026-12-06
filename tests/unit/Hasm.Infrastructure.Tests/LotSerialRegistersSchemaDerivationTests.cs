@@ -90,8 +90,10 @@ public class LotSerialRegistersSchemaDerivationTests
         Assert.Contains($"CONSTRAINT {IL.UqItemCode} UNIQUE ({IL.ItemId}, {IL.LotCode})", sql);   // CQ-2: one lot per item and lot code
         Assert.Contains($"CONSTRAINT {IS.UqItemSerial} UNIQUE ({IS.ItemId}, {IS.SerialNo})", sql);   // CQ-1: unique per item for all time
         Assert.Contains($"FOREIGN KEY ({IS.LotId}, {IS.ItemId}) REFERENCES {IL.Table} ({IL.Id}, {IL.ItemId})", sql);   // a serial's lot belongs to the SAME item
-        Assert.Contains($"num_nonnulls({IL.FirstDocumentId}, {IL.FirstAdjustmentId}) = 1", sql);   // M-3 of the review of PR 543: exactly one registering source (stock document or stock adjustment)
-        Assert.Contains($"num_nonnulls({IS.FirstDocumentId}, {IS.FirstAdjustmentId}) = 1", sql);
+        Assert.Contains($"num_nonnulls({IL.FirstDocumentId}, {IL.FirstAdjustmentId}) <= 1", sql);   // at most one in the CHECK (a CHECK can never be replaced), exactly one in the INSERT guards (functions)   // M-3 of the review of PR 543: exactly one registering source (stock document or stock adjustment)
+        Assert.Contains($"num_nonnulls({IS.FirstDocumentId}, {IS.FirstAdjustmentId}) <= 1", sql);
+        Assert.Contains("a lot is registered by exactly one source", sql);
+        Assert.Contains("a serial number is registered by exactly one source", sql);
         Assert.Contains($"{IS.FirstAdjustmentId} IS DISTINCT FROM OLD.{IS.FirstAdjustmentId}", sql);   // frozen like every other column
         Assert.Contains("(TG_OP = 'INSERT' OR NOT OLD.", fn);   // M-2: the whole-unit rule is checked on insert, when the serial flag switches on or when the base unit changes only
     }
