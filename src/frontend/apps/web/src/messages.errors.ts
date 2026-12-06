@@ -69,7 +69,7 @@ const ar2 = dual({
   precision_exceeded: "المبلغ أو الكمية تتجاوز الدقة المسموحة.",
   reversal_cannot_be_reversed: "لا يمكن عكس حركة عكسية.",
   unsupported_currency_precision: "دقة العملة الأساسية غير مدعومة في حساب التكلفة.",
-  valuation_method_changed: "تغيّرت طريقة تقييم المادة؛ أعد التحميل وحاول مجدداً.",
+  valuation_method_changed: "تغيّرت طريقة تقييم المادة بعد إنشاء مركز تكلفتها (بتغيير إعداد التقييم أو مجموعة المادة)؛ أعد الإعداد السابق ثم حاول مجدداً.",
   valuation_method_mismatch: "طريقة تقييم المادة لا تطابق الحركة الأصلية.",
   // documents, sources, imports, parties, accounts, warehouses
   account_automatic_only: "هذا الحساب يقبل القيود الآلية فقط.",
@@ -193,7 +193,7 @@ const en2 = dual({
   precision_exceeded: "The amount or quantity exceeds the allowed precision.",
   reversal_cannot_be_reversed: "A reversal movement cannot be reversed.",
   unsupported_currency_precision: "The base currency precision is not supported for cost calculation.",
-  valuation_method_changed: "The item's valuation method changed; reload and try again.",
+  valuation_method_changed: "The item's valuation method changed after its cost position was created (by a valuation setting or an item group change); restore the previous setting and try again.",
   valuation_method_mismatch: "The item's valuation method does not match the original movement.",
   account_automatic_only: "This account accepts automatic entries only.",
   global_party_not_found: "The central party record was not found.",
