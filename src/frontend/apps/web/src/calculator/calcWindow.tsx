@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { createPortal } from "react-dom";
 
 /**
- * The calculator's window (UI slice 5): docked in the bottom region (default) or a floating window that can be dragged or moved with the keyboard inside the workspace.
+ * The calculator can dock at the side or bottom, or float in a window moved by dragging or keyboard.
  * Presentation only: the mode and the position are a device-local preference (`workspace.calculator`), validated on every read (a store is untrusted input).
  */
 export const CALC_PLACEMENTS = ["side", "floating", "bottom"] as const;
