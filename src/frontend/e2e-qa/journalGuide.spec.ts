@@ -100,7 +100,9 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       const shot = recorder(page, api, locale, vp);
       await page.getByTestId("view-menu-button").click();
       await page.getByTestId("view-menu-calculator").click();
-      await expect(page.getByTestId("workspace-bottom")).toBeVisible();       // the calculator really is docked
+      const usesToolBay = vp.name === "960x600"; // RM-4 places the calculator at the inline end at this size.
+      const dock = page.getByTestId(usesToolBay ? "workspace-toolbay" : "workspace-bottom");
+      await expect(dock.getByTestId("calculator")).toBeVisible();
       await expect(page.getByTestId("guide")).toBeVisible();
       await page.getByTestId("guide-primary").click();
       await page.getByTestId("guide-skip").click();
@@ -112,9 +114,12 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await page.getByLabel(t("jrn.credit")).nth(1).fill("125.500");
       await page.getByRole("button", { name: t("jrn.save_draft") }).click();
       await expect(page.getByTestId("guide-explain")).toBeVisible();
-      // The side region stops above the docked calculator (and the status bar): its bottom edge never lies under the dock.
-      const edges = await page.evaluate(() => ({ region: document.getElementById('workspace-secondary')!.getBoundingClientRect().bottom, dock: document.querySelector('[data-testid=workspace-bottom]')!.getBoundingClientRect().top }));
-      expect(edges.region, 'side region ends above the dock').toBeLessThanOrEqual(edges.dock + 1);
+      // Compare the guide's docked region to the calculator dock. In the inline-end column, both are children of the side region.
+      const guideRegion = usesToolBay ? page.locator(".workspace-tabsection") : page.locator("#workspace-secondary");
+      const [guideBounds, dockBounds] = await Promise.all([guideRegion.boundingBox(), dock.boundingBox()]);
+      expect(guideBounds).not.toBeNull();
+      expect(dockBounds).not.toBeNull();
+      expect(guideBounds!.y + guideBounds!.height, "guide region ends above the calculator dock").toBeLessThanOrEqual(dockBounds!.y + 1);
       for (const id of ["guide-primary", "guide-skip", "guide-locate", "guide-restart", "guide-dismiss"]) {
         const c = page.getByTestId(id);
         await c.scrollIntoViewIfNeeded();
