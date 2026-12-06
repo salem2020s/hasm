@@ -179,7 +179,7 @@
     {
       "id": "DF-03-content-cap",
       "df": "DF-03",
-      "title": "The universal 72rem cap leaves the operational content at 1152 px (68.6 percent of the 1680 px main column) at 1920x1080 with no tools; D-447 targets at least 0.95.",
+      "title": "FIXED by RM-3 (D-447, D-449): the 72rem cap no longer applies to operational screens; the content fills the 1680 px main column at 1920x1080 with no tools (target assertion: width 1680, ratio 100 percent; D-447 requires at least 0.95). Entry kept at the target value as a regression pin.",
       "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md section 2 fact 1 and table P1",
       "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
       "cases": [
@@ -192,7 +192,7 @@
           "viewport": "1920x1080",
           "state": "none",
           "metric": "content.w",
-          "expected": 1152,
+          "expected": 1680,
           "tolerance": 2
         },
         {
@@ -204,7 +204,7 @@
           "viewport": "1920x1080",
           "state": "none",
           "metric": "contentPct",
-          "expected": 68.6,
+          "expected": 100,
           "tolerance": 0.3
         }
       ]

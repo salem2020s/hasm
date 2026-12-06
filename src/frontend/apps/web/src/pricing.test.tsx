@@ -304,6 +304,16 @@ describe("pricing administration screen", () => {
     expect(form.getByRole("combobox", { name: label("pricing.customer") })).toBeEnabled();
   });
 
+  it("RM-3 (D-449, review F2): the price-list pickers carry shared Field size roles, so a wide operational workspace never stretches them", async () => {
+    render({ getCurrencies: vi.fn().mockResolvedValue(baseCurrencyOf("JOD")) });
+    await go("#/company/pricing");
+    await userEvent.click(await screen.findByRole("tab", { name: label("pricing.tab.lists") }));
+    const panel = await screen.findByTestId("pricing-list-create");
+    expect(within(panel).getByTestId("pl-customer-picker")).toHaveAttribute("data-field-size", "l");
+    expect(within(panel).getByTestId("pl-group-picker")).toHaveAttribute("data-field-size", "l");
+    expect(document.getElementById("content")).toHaveAttribute("data-width-policy", "operational");
+  });
+
   it("disables the customer's search box together with its list while a customer group is chosen", async () => {
     render({ getCurrencies: vi.fn().mockResolvedValue(baseCurrencyOf("JOD")) });
     await go("#/company/pricing");
