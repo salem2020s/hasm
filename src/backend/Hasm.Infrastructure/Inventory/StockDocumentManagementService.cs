@@ -71,9 +71,13 @@ public sealed class StockDocumentManagementService(AccessService access, StockDo
     public async Task<ConfigResult<StockDocumentView>> GetAsync(Guid user, Guid company, Guid id, CancellationToken ct = default)
     {
         var doc = await documents.GetAsync(company, id, ct);
-        if (doc is null) return await AnyViewAsync(user, company, ct) ? ConfigResult<StockDocumentView>.Fail(ConfigStatus.NotFound, "document_not_found") : Denied<StockDocumentView>();
-        return await AnyAsync(user, company, PermissionCatalog.Codes.StockDocsView, Involved(doc), ct) ? ConfigResult<StockDocumentView>.Ok(doc) : Denied<StockDocumentView>();
+        if (doc is null || !await AnyAsync(user, company, PermissionCatalog.Codes.StockDocsView, Involved(doc), ct)) return await InvisibleAsync(user, company, ct);
+        return ConfigResult<StockDocumentView>.Ok(doc);
     }
+
+    /// <summary>The one answer for a document that is missing and for one the caller may not see (F-100, no existence oracle): 404 when the caller can view stock documents somewhere, 403 when nowhere.</summary>
+    private async Task<ConfigResult<StockDocumentView>> InvisibleAsync(Guid user, Guid company, CancellationToken ct) =>
+        await AnyViewAsync(user, company, ct) ? ConfigResult<StockDocumentView>.Fail(ConfigStatus.NotFound, "document_not_found") : Denied<StockDocumentView>();
 
     private async Task<bool> AnyViewAsync(Guid user, Guid company, CancellationToken ct) => (await CapabilitiesAsync(user, company, ct)).View.Count > 0;
 
@@ -90,9 +94,8 @@ public sealed class StockDocumentManagementService(AccessService access, StockDo
     private async Task<ConfigResult<StockDocumentView>> OnAsync(Guid user, Guid company, Guid id, string code, Func<Task<ConfigResult<StockDocumentView>>> run, CancellationToken ct)
     {
         var doc = await documents.GetAsync(company, id, ct);
-        if (doc is null) return await AnyViewAsync(user, company, ct) ? ConfigResult<StockDocumentView>.Fail(ConfigStatus.NotFound, "document_not_found") : Denied<StockDocumentView>();
-        // the caller must be able to see the document at all (no existence probing), then hold the specific permission on every involved warehouse
-        if (!await AnyAsync(user, company, PermissionCatalog.Codes.StockDocsView, Involved(doc), ct)) return Denied<StockDocumentView>();
+        // a missing document and one the caller cannot see answer identically (no existence probing); a visible one then needs the specific permission on every involved warehouse (403)
+        if (doc is null || !await AnyAsync(user, company, PermissionCatalog.Codes.StockDocsView, Involved(doc), ct)) return await InvisibleAsync(user, company, ct);
         return await AllAsync(user, company, code, Involved(doc), ct) ? await run() : Denied<StockDocumentView>();
     }
 
