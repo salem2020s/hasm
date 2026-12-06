@@ -255,14 +255,19 @@ Status vocabulary: NOT STARTED; PARTIAL (some code exists on `main`, the gap is 
 | Review-record design-fidelity check in `tools/verify` | DoD | template only | RM-2c | BLOCKED (separate explicit owner instruction) |
 | D-447 (2) cap removed on operational screens / DF-03 / REQ-WIDTH-1..4 | owner 2026-12-05 | `--content-max` on every screen | RM-3 | NOT STARTED |
 | D-447 (2) bounded widths for settings, dialogs, simple forms | owner 2026-12-05 | no per-screen policy | RM-3 | NOT STARTED |
-| D-447 (2) adaptive with calculator + Learning + Info + navigation | owner 2026-12-05, REQ-ADAPT-1/2 | width-only engine, bottom ignored | RM-4 | PARTIAL (width folding exists) |
+| D-447 (2) adaptive with calculator + Learning + Info + navigation | owner 2026-12-05, REQ-ADAPT-1/2 | width-only engine, bottom ignored | RM-4 | DONE in PR 546 (browser, mock; RM-4-EVIDENCE.md): tool column + bay, height-aware bottom, drawer fallback; calculator compaction RM-5; native NOT VERIFIED |
 | D-446 (1) side-docked compact calculator default / DF-01 / REQ-CALC-3, -5 | owner 2026-12-05 | no side dock | RM-5 | NOT STARTED |
 | D-446 (1) floating preserved and usable / DF-02 | owner, REQ-CALC-1 | float only above ~1672 px windows | RM-5 (needs RM-6a) | PARTIAL (float exists) |
 | D-446 (1) bottom optional, not default | owner | bottom is the only dock | RM-5 | NOT STARTED |
 | D-446 (1) switching preserves state | owner | docked/floating switch preserves it; side placement absent | RM-5 | PARTIAL |
 | D-446 (1) essential controls visible, no clipping | owner, audit fact 2 | box 215..231 px in a 200 px region | RM-5 | NOT STARTED |
 | D-446 (1) exact decimal arithmetic, explicit insertion preserved | owner | must not regress | RM-5 | PARTIAL (exists; preservation to be proven by the slice) |
-| DF-04 / REQ-JRN-2 / REQ-ADAPT-2: journal row + Save at 960x600 with tools | audit, R4, R5 | 0 of 2 lines | RM-4, RM-6b | NOT STARTED |
+| DF-04 / REQ-JRN-2 / REQ-ADAPT-2: journal row + Save at 960x600 with tools | audit, R4, R5 | 0 of 2 lines | RM-4, RM-6b | RM-4 DONE with deferral (PR 546: the calculator costs no line; the shared height rule is met); RM-6a/RM-6b OPEN: complete lines above the Save bar at 960x600 with the column open are AR 1 / EN 0 (target >= 1; ratchet in `e2e-qa/toolColumn.spec.ts`) |
+| Tool column ends at its content height (R3 rail: full height) | R3 `adaptive.css` `#rail` | column height = content, capped by the viewport | RM-8 (candidate) | NOT STARTED (follow-up of D-458) |
+| Tool column title "Side panel" (R3: "Workspace tools") | R3 `adaptive.js` rail bar | generic region title | RM-5 / RM-8 | NOT STARTED (follow-up of D-458) |
+| Tool column width by splitter (R3: 240..640 slider "Panel width") | R3 `adaptive.js` `prefs.width` | splitter only | RM-8 (candidate) | NOT STARTED (follow-up of D-458) |
+| Navigation 240 px (R3 182 px) | R3 `adaptive.css` `--navw` | 240 / 56 | RM-8 (candidate; owner decision if it changes the shell) | NOT STARTED (follow-up of D-458) |
+| R5 tool column 205 / 170 (R3 320 adopted) | R5 `Lab/lab.css` `.workspace` | 320 | RM-8 (owner choice between R3 and R5) | NOT ADOPTED (recorded in D-458) |
 | DF-06 / REQ-JRN-3: lines reflow | R3 reference | fixed 52rem | RM-6a | NOT STARTED |
 | REQ-JRN-1: header <= 134 EN / 138 AR at 960x600 combined | R4 REGRESSION-SPEC | 201 / 208 | RM-6a, RM-6b | NOT STARTED (1366 closed part met per R4-1 evidence; re-verified in RM-6a) |
 | DF-07 table body cap | audit | impact not measured with real row counts | RM-6a | NOT STARTED |
