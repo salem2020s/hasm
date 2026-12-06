@@ -89,11 +89,11 @@ public class JournalProbeTests : JournalTestBase
         await using var conn = await Resolver.OpenAsync(Company.Id);
         await using var tx = await conn.BeginTransactionAsync();
         await BaseCurrencyLock.AcquireSharedAsync(conn, tx, default);                         // a posting in flight (it holds the shared lock)
-        var change = svc.SetCurrencyAsync(Admin.Id, Company.Id, "EUR", 1, true, true);
+        var change = svc.SetCurrencyAsync(Admin.Id, Company.Id, "USD", 1, true, true);
         Assert.False(await Finishes(change, 1500));                                            // the change does not evaluate before the posting commits
         await tx.CommitAsync();
         Assert.Equal(ConfigStatus.Ok, (await change).Status);                                   // no history yet: it proceeds
-        Assert.Equal("EUR", await Sql<string>($"SELECT {Cc.Code} FROM {Cc.Table} WHERE {Cc.IsBase}"));
+        Assert.Equal("USD", await Sql<string>($"SELECT {Cc.Code} FROM {Cc.Table} WHERE {Cc.IsBase}"));
     }
 
     [PostgresFact]

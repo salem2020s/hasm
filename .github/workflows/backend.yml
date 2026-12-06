@@ -288,7 +288,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2466 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (2469 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -347,7 +347,7 @@ jobs:
                 # Phase 3.2B ledger foundation (company migration 0008, system migration 0011), slice S1 document numbering.
                 "NumberingTests": 7, "NumberingDatabaseGuardTests": 5, "NumberingAccessTests": 2,
                 # slice S2 exchange rates (same migration 0008 and system migration 0011).
-                "ExchangeRateTests": 6, "ExchangeRateDatabaseGuardTests": 2, "ExchangeRateAccessTests": 2,
+                "BaseCurrencyRateGuardTests": 3, "ExchangeRateTests": 6, "ExchangeRateDatabaseGuardTests": 2, "ExchangeRateAccessTests": 2,
                 # slice S3 cost centers.
                 "CostCenterServiceTests": 8, "CostCenterConstraintTests": 3, "CostCenterAccessTests": 2,
                 # slice S4 approval policies and decisions.
