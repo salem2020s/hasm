@@ -290,6 +290,8 @@ public sealed partial class StockPostingService
                     refs[s.Id] = (await journal.ReverseInWorkAsync(work, actor, jid, view.Header.Revision, new ReversalInput(date, description), description, ct)).Header.Id;
                     break;
                 case JournalStatus.Cancelled or JournalStatus.Reversed:
+                    // F-351 (D-465): a settlement journal reversed by hand leaves the ledger on the date of its posted reversing entry, so the stock reversal must land in the same period (Cancelled keeps the old rule above)
+                    if (view.Header.Status == JournalStatus.Reversed) await RequireSamePeriodAsJournalReversalAsync(work, jid, date, ct);
                     refs[s.Id] = jid;
                     break;
                 default:
