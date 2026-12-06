@@ -2,6 +2,7 @@ using Hasm.Infrastructure.Commercial;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.Inventory;
 using Hasm.Infrastructure.Pricing;
+using Hasm.Infrastructure.Purchasing;
 using Hasm.Infrastructure.Taxes;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 
@@ -69,5 +70,47 @@ public class CommercialRoundingPolicyTests : CommercialTestBase
         var s = Ok(await Docs.SubmitAsync(Admin.Id, Company.Id, d.Id, d.Revision));
         Assert.Equal(2.51m, s.Lines[0].LineNet);
         Assert.Equal(s.Lines.Sum(l => l.LineNet!.Value), s.TotalNet);
+    }
+
+    [PostgresFact]
+    public async Task Quote_OnlySecondLineMismatches_RefusedNamingThatLine()
+    {
+        await Prepare();
+        await Policies(3, 2, 2, TaxRoundingMode.HalfEven);
+        var (b, p, plain, unit) = await Priced("RP4", 10m);                                         // line 1: 2 x 10 = 20.00 in both engines
+        var (_, _, midpoint, unit2) = await Priced("RP5", 0.835m);                                  // line 2: 3 x 0.835 = 2.505, the engines disagree
+        var d = Ok(await Docs.CreateAsync(Admin.Id, Company.Id, new CommercialDocumentInput(CommercialTestType.Name, b, p, "jod", Day, 1, null, "rp-key-000004", [new CommercialLineInput(plain, unit, 2m, null), new CommercialLineInput(midpoint, unit2, 3m, null)])));
+        Invalid(await Docs.SubmitAsync(Admin.Id, Company.Id, d.Id, d.Revision), "lines[1]", "rounding_policy_mismatch");
+    }
+
+    [PostgresFact]
+    public async Task Approval_Requote_AfterTaxPolicyBecameIncompatible_Refused()
+    {
+        await Prepare();
+        await Policies(3, 2, 2, TaxRoundingMode.HalfAwayFromZero);
+        var approver = await NewApprover();
+        var (b, p, item, unit) = await Priced("RP6", 0.835m);
+        var d = await NewDraft(b, p, item, unit, "rp-key-000006", qty: 3m);
+        var s = Ok(await Docs.SubmitAsync(Admin.Id, Company.Id, d.Id, d.Revision));                  // compatible at submit
+        Ok(await Tax.AddPolicyAsync(Admin.Id, Company.Id, new TaxPolicyInput(2, TaxRoundingMode.HalfEven, TaxRoundingLevel.PerLine)));   // then the tax policy changes
+        Invalid(await Docs.ApproveAsync(approver, Company.Id, s.Id, s.Revision), "lines[0]", "rounding_policy_mismatch");
+        Assert.Equal((short)2, await Sql<short>($"SELECT {CD.Status} FROM {CD.Table} WHERE {CD.Id} = '{d.Id}'"));   // still Submitted, nothing sealed
+    }
+}
+
+/// <summary>The purchase path of the same refusal: the sealed ENTERED prices (pricing decimals) against the tax engine's line net.</summary>
+public class PurchaseRoundingPolicyTests : PurchaseOrderTestBase
+{
+    [PostgresFact]
+    public async Task Purchase_Quote_TaxDecimalsDifferFromPricing_RefusedAndStaysDraft()
+    {
+        await PreparePo();
+        Ok(await Pricing.SavePolicyAsync(Admin.Id, Company.Id, 0, new PricingPolicyInput(3, 3, null, (int)MarginAction.Warn, (int)PriceListPrecedence.ScopeThenPriority, (int)DiscountPrecedence.SpecificityThenPriority)));   // pricing 3/3, the tax policy of PreparePo stays at 2
+        var doc = await NewPurchase(quantities: [1m]);
+        var header = Ok(await Purchases.SaveHeaderAsync(Admin.Id, Company.Id, doc.Id, 0, new PurchaseHeaderInput(null, null, "ref")));
+        Ok(await Purchases.SetPricesAsync(Admin.Id, Company.Id, doc.Id, header.Header!.Revision, Prices((1, 10.125m, 0m))));   // sealed net 10.125, the tax engine rounds it to 10.13
+        var cur = (await PDocs.GetAsync(Company.Id, doc.Id))!;
+        Invalid(await PDocs.SubmitAsync(Admin.Id, Company.Id, cur.Id, cur.Revision), "lines[0]", "rounding_policy_mismatch");
+        Assert.Equal(CommercialStatus.Draft, (await PDocs.GetAsync(Company.Id, doc.Id))!.Status);
     }
 }
