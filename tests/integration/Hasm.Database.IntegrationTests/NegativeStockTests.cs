@@ -684,17 +684,17 @@ public class NegativeStockReviewTests : NegativeStockTestBase
         var select = cols.Replace($"{NO.Id},", "gen_random_uuid(),").Replace($"{NO.LineNo},", "99,");
         Assert.Contains("eligible", await RawMessage($"INSERT INTO {NO.Table} ({cols}) SELECT {select} FROM {NO.Table} WHERE {NO.Id} = '{o.Id}'") ?? "");
         Assert.Null(await RawMessage($"UPDATE {G.Table} SET {G.Valuation} = 2, {G.Revision} = {G.Revision} + 1 WHERE {G.Id} = '{Avg.GroupId}'"));
-        // a policy change (inventory master lock) racing an exception posting (posting lock): whichever wins, an open obligation never coexists with another resolved method
+        // a policy change racing an exception posting: whichever wins, an open obligation never coexists with another resolved method. PKG-FIN-04 (D-464): the service save of the change is refused in both orderings now (the item holds a cost
+        // position), so the change is written directly: the trigger of PostgreSQL (R12) is what decides the race
         var next = await Exceptional(Avg, 2m, "2026-03-15");
-        var group = (await Inv.ListGroupsAsync(Company.Id)).Single(g => g.Id == Avg.GroupId);
         var both = await Task.WhenAll(
             Task.Run(async () => (object)await Post(next)),
-            Task.Run(async () => (object)await Inv.UpdateGroupAsync(Admin.Id, Company.Id, group.Id, group.Revision, new ItemGroupInput(group.Code, group.NameAr, group.NameEn, group.ParentId, 1))));
-        var post = (ConfigResult<StockPostingView>)both[0];
-        var change = (ConfigResult<ItemGroupView>)both[1];
-        Assert.True(post.IsOk ^ change.IsOk, $"posted={post.Code} changed={change.Code}");
-        // both orderings end in a clean business answer (never a raw database error): the loser is refused with its conflict code
-        if (post.IsOk) Assert.Equal((ConfigStatus.Conflict, "negative_obligation_open"), (change.Status, change.Code));
+            Task.Run(async () => (object?)await RawMessage($"UPDATE {G.Table} SET {G.Valuation} = 1, {G.Revision} = {G.Revision} + 1 WHERE {G.Id} = '{Avg.GroupId}'")));
+        var post = (ConfigResult<StockPostingView>)both[0]!;
+        var changeRefusal = (string?)both[1];
+        Assert.True(post.IsOk ^ (changeRefusal is null), $"posted={post.Code} change={changeRefusal}");
+        // both orderings end in a clean business answer for the posting; the change is refused by the trigger while the obligation is open
+        if (post.IsOk) Assert.Equal("negative_obligation_open", changeRefusal);
         else Assert.Equal((ConfigStatus.Conflict, "negative_exception_item_ineligible", "lines[0].itemId"), (post.Status, post.Code, post.Fields!.Single().Field));
         var valuation = await Sql<short>($"SELECT {G.Valuation} FROM {G.Table} WHERE {G.Id} = '{Avg.GroupId}'");
         Assert.Equal(post.IsOk ? (short)2 : (short)1, valuation);
