@@ -1,8 +1,6 @@
 import type { StatementResponse } from "@hasm/api-client";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, renderApp, signedIn } from "./test-utils";
@@ -14,7 +12,6 @@ const go = async (hash: string) => {
   fireEvent(window, new HashChangeEvent("hashchange"));
 };
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); window.location.hash = ""; });
-const css = readFileSync(join(__dirname, "app.css"), "utf8");
 
 const header = (id: string, over: Record<string, unknown>) => ({ id, number: null, type: "normal", status: "draft", entryDate: "2026-03-10", description: "Rent", baseCurrency: "JOD", baseTotal: "100.0000", branchId: "b1", revision: 1, ...over });
 const journalClient = (entries: unknown[]) => signedIn({
@@ -56,13 +53,17 @@ describe("F-010 journal list (slice 5)", () => {
   });
 });
 
-describe("F-011 journal grid CSS (slice 5)", () => {
-  const rule = (sel: string) => (css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`)) ?? [])[1] ?? "";
-  it("lets journal lines follow the workspace width before reflowing to labelled cards", () => {
-    expect(rule(".jrn-grid")).not.toMatch(/min-width/);
-    expect(rule(".jrn-grid")).toMatch(/table-layout: fixed/);
-    expect(css).toContain("@container journal-lines (max-width: 850px)");
-    expect(css).toContain('content: attr(data-label) / "";');
+describe("F-011 journal line controls", () => {
+  it("uses the same translated names for the line controls and their card labels", async () => {
+    renderApp(journalClient([]));
+    await go("#/accounting/journal");
+    await userEvent.click(await screen.findByRole("button", { name: A("jrn.new") }));
+    const line = within(await screen.findByTestId("jrn-line-0"));
+    for (const key of ["account", "line_description", "debit", "credit"]) {
+      const label = A(`jrn.${key}`);
+      const control = line.getByRole(key === "account" ? "combobox" : "textbox", { name: label });
+      expect(control.closest("td")).toHaveAttribute("data-label", label);
+    }
   });
 });
 

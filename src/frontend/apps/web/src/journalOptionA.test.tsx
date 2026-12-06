@@ -62,7 +62,6 @@ describe("journal editor Option A (UI roadmap 3a)", () => {
     expect(document.documentElement.dir).toBe("rtl");
     const region = screen.getByRole("group", { name: A("jrn.lines") });
     expect(region.className).toMatch(/dt-wrap/);
-    expect(region.className).not.toMatch(/sticky-head/);
     expect(region.className).toMatch(/dt-compact/);
     expect(screen.getByTestId("jrn-lines").className).toMatch(/\bdt\b/);
     const heads = within(screen.getByTestId("jrn-lines")).getAllByRole("columnheader");

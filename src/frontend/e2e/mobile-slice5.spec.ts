@@ -73,7 +73,7 @@ for (const lang of ["en", "ar"] as const) {
         return { x: wrap.scrollWidth - wrap.clientWidth, page: document.documentElement.scrollWidth - document.documentElement.clientWidth };
       });
       expect(m.x).toBeLessThanOrEqual(1);
-      expect(m.page).toBeLessThanOrEqual(1);
+      expect(m.page).toBeLessThanOrEqual(0);
     });
 
     test(`shared Tabs on a phone: every tab is on screen, none is hidden behind a scroll (${lang} ${width}px, wide fonts)`, async ({ page }) => {
