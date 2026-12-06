@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { useI18n } from "./i18n";
 import { WorkspaceFrame } from "./WorkspaceFrame";
 import { useWorkspaceInternal } from "./WorkspaceLayout";
-import { computeAdaptiveLayout, type NavMode, type SecondaryMode } from "./adaptiveLayout";
+import { computeAdaptiveLayout, type BottomMode, type NavMode, type SecondaryMode } from "./adaptiveLayout";
 import { lockBodyScroll } from "./scrollLock";
 
 interface Props {
@@ -42,6 +42,20 @@ function useShellWidth(ref: React.RefObject<HTMLElement | null>): number | null 
   return width;
 }
 
+/** The visible viewport's block size (the height the editor and the sticky footer really share); null where there is no window. Used by the height-aware bottom region (RM-4). */
+function useViewportHeight(enabled: boolean): number | null {
+  const [height, setHeight] = useState<number | null>(null);
+  // Only while the bottom region is visible: no listener and no extra render otherwise (a resize then changes nothing but the width, which keeps the existing tablet/phone breakpoint sequencing exactly as before).
+  useEffect(() => {
+    if (!enabled) return;
+    const read = () => setHeight(window.innerHeight > 0 ? Math.round(window.innerHeight) : null);
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, [enabled]);
+  return enabled ? height : null;
+}
+
 const FOCUSABLE = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex='-1'])";
 
 /**
@@ -62,7 +76,8 @@ export function AppShell({ brand, nav, header, children }: Props) {
   const focus = ws?.focusMode === true && !narrow;
   const shellRef = useRef<HTMLDivElement>(null);
   const width = useShellWidth(shellRef);
-  const prevModes = useRef<{ nav?: NavMode; secondary?: SecondaryMode }>({});
+  const height = useViewportHeight(ws?.layout.bottom.visible === true);
+  const prevModes = useRef<{ nav?: NavMode; secondary?: SecondaryMode; bottom?: BottomMode }>({});
   // When the phone breakpoint flips, the width in state is still the old one for one render (the ResizeObserver has not fired yet): that render must neither use nor leave hysteresis memory.
   const lastNarrow = useRef(narrow);
   const breakpointFlipped = lastNarrow.current !== narrow;
@@ -70,13 +85,14 @@ export function AppShell({ brand, nav, header, children }: Props) {
   const adaptive = computeAdaptiveLayout({
     width, previous: breakpointFlipped ? {} : prevModes.current, narrowViewport: narrow, focus: ws?.focusMode === true,
     secondary: ws?.layout.secondary ?? { visible: false, collapsed: false, size: 0 },
-    bottom: { visible: ws?.layout.bottom.visible === true },
+    bottom: { visible: ws?.layout.bottom.visible === true, size: ws?.layout.bottom.size },
+    height, tool: { present: !!ws?.specs.tools }, status: { visible: ws?.layout.status.visible === true },
   });
   // Width-driven navigation (slice 2): the sidebar folds to an icon rail and opens as the same modal drawer the phone layout uses.
-  prevModes.current = breakpointFlipped ? {} : { nav: adaptive.nav, secondary: adaptive.secondary };
+  prevModes.current = breakpointFlipped ? {} : { nav: adaptive.nav, secondary: adaptive.secondary, bottom: adaptive.bottom };
   const compact = !narrow && !focus && adaptive.nav === "compact";
   const navDrawerable = narrow || compact;
-  const panelDrawer = !narrow && adaptive.secondary === "drawer";
+  const panelDrawer = !narrow && adaptive.secondary === "drawer" && ws?.layout.secondary.visible === true;   // a column holding only a tool is a strip until the frame opens it (see WorkspaceFrame)
   const [open, setOpen] = useState(false);
   const drawerId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -150,7 +166,7 @@ export function AppShell({ brand, nav, header, children }: Props) {
         {nav}
       </aside>
       <div className="app-main" inert={modal}>
-        <WorkspaceFrame narrow={narrow} secondaryMode={adaptive.secondary} topbar={(inert) => (
+        <WorkspaceFrame narrow={narrow} secondaryMode={adaptive.secondary} bottomMode={adaptive.bottom} columnWidth={adaptive.toolBay ? adaptive.secondaryWidth : undefined} topbar={(inert) => (
           <header className="app-topbar" inert={inert}>
             {navDrawerable && (
               <button ref={toggle} type="button" className="drawer-toggle" data-testid="drawer-toggle" aria-label={t("nav.menu")} aria-haspopup="dialog" aria-expanded={modal} aria-controls={drawerId} onClick={() => setOpen(true)}>

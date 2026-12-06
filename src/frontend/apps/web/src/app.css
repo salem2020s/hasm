@@ -558,10 +558,10 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .learning-example { inline-size: 100%; border-collapse: collapse; margin-block-end: var(--space-2); }
 .learning-example th, .learning-example td { border: 1px solid var(--color-border); padding: var(--space-1); text-align: start; }
 .learning-details { margin-block-start: var(--space-3); }
-.learning-empty, .learning-note { color: var(--color-text-muted, inherit); }
+.learning-empty, .learning-note { color: var(--color-text-muted); }
 
 /* Status bar (W2-S1): one compact line; values are bidi-isolated (<bdi>), spacing is logical so AR RTL / EN LTR mirror. */
-.status-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-4); inline-size: 100%; color: var(--color-text-muted, inherit); }
+.status-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-4); inline-size: 100%; color: var(--color-text-muted); }
 .status-item { display: inline-flex; align-items: baseline; gap: var(--space-1); white-space: nowrap; }
 .status-label { opacity: 0.75; }
 .status-label::after { content: ":"; }
@@ -580,7 +580,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .pagebar .pagekeys { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
 .pagebar .pg-btn { min-inline-size: 2rem; padding: 4px; display: inline-flex; align-items: center; justify-content: center; }
 .pagebar .pg-btn[aria-current="page"] { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
-.pagebar .pg-gap { padding-inline: 2px; color: var(--color-text-muted, inherit); }
+.pagebar .pg-gap { padding-inline: 2px; color: var(--color-text-muted); }
 .pagebar .pg-progress { font-weight: 500; white-space: nowrap; }
 .pagebar .pg-range { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pagebar .pg-size { display: inline-flex; align-items: center; gap: var(--space-1); min-inline-size: 0; flex: none; }
@@ -640,7 +640,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .widget-title { margin: 0; font-size: var(--text-heading); }
 .widget-actions { display: inline-flex; gap: var(--space-1); }
 .widget-toolbar { display: flex; justify-content: flex-end; }
-.calc-note { margin: 0; font-size: var(--text-sm); color: var(--color-text-muted, inherit); }
+.calc-note { margin: 0; font-size: var(--text-sm); color: var(--color-text-muted); }
 
 /* Personal notes (W2-S8): a list beside one editor; logical properties keep it mirrored in RTL. */
 .notes-layout { display: grid; grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
@@ -837,6 +837,17 @@ thead .sd-pin-actions, thead .sd-pin-status { z-index: 3; background: var(--colo
 /* Phone widths: the header menu buttons (Favorites, the bar's menus, the user group) replace the inline caret glyph by a small caret drawn under the label (zero inline width, so no header row is added; decorative; the buttons keep aria-haspopup and aria-expanded; PR 469 F6 restored the cue that D-401 had dropped) so that the File menu (R5-B2) does not add a header row (D-401). */
 @media (max-width: 48rem) { .app-topbar .header-tools button[aria-haspopup='menu'] { position: relative; } .app-topbar .header-tools button[aria-haspopup='menu']::after { content: ""; position: absolute; inset-inline-start: calc(50% - 0.25rem); inset-block-end: 0.125rem; inline-size: 0.5rem; block-size: 0.3125rem; background: currentColor; opacity: 0.8; clip-path: polygon(0 0, 100% 0, 50% 100%); } .app-topbar .header-tools button[aria-haspopup='menu'] > [aria-hidden='true'] { display: none; } .app-topbar .header-tools button { padding-inline: var(--space-1); min-inline-size: 1.5rem; } }
 @media (max-width: 48rem) and (forced-colors: active) { .app-topbar .header-tools button[aria-haspopup='menu']::after { forced-color-adjust: none; background: ButtonText; opacity: 1; } }   /* the cue is a background: keep it visible in high-contrast mode */
+
+/* ---- RM-4 tool column (docs/QA/design-fidelity-audit/RM-4-EVIDENCE.md): the inline-end column stacks the Learning/Information tabs above a tool bay (R3 #rail). Logical properties only (AR mirrors), shared tokens only, no per-screen rule.
+   The tab sections above the bay are capped at 28vh and scroll inside (R3 `.toolsection:has(+ #calcBay)`, RG-4), so the tool in the bay keeps its room. A bottom region that does not fit the height is folded to its header strip. ---- */
+.workspace-secondary.has-bay { max-block-size: calc(100vh - var(--workspace-top, 0px) - var(--workspace-footer-height, 0px)); }
+.workspace-secondary.has-bay .workspace-region-body { display: flex; flex-direction: column; padding: 0; overflow: auto; }
+.workspace-tabsection { flex: 0 1 auto; min-block-size: min(7.5rem, 28vh); max-block-size: 28vh; overflow: auto; padding: var(--space-3); }
+.workspace-toolbay { flex: 1 0 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--color-border); }
+.workspace-secondary.has-bay .workspace-region-body > .workspace-toolbay:first-child { border-block-start: 0; }
+.workspace-toolbay-tool { min-inline-size: 0; }
+.workspace-region-note { flex: 1 1 auto; min-inline-size: 0; font-size: var(--text-ui); color: var(--color-text-muted); overflow-wrap: anywhere; }
+.workspace-bottom.is-height-folded { block-size: auto; }
 
 /* ---- Mobile web slice 3 (docs/MOBILE-WEB.md): shared forms, tables, dialogs on signed-in screens ----
    Every rule below sits inside a media query, so desktop and Tauri windows (wide, pointer: fine or hover: hover) compute exactly the values they had before. */

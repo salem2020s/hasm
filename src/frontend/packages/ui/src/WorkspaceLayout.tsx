@@ -60,7 +60,9 @@ function sanitize(raw: ReturnType<WorkspaceLayoutStorage["load"]>): WorkspaceLay
 }
 
 export interface RegionSpec { title: string; content: ReactNode }
-type Specs = Partial<Record<WorkspaceRegionName, RegionSpec>>;
+/** The tool bay (RM-4) is not a layout region: it is the slot under the Learning/Information tabs in the inline-end column. It has no persisted flag; it exists while a tool is registered. */
+export type WorkspaceSpecName = WorkspaceRegionName | "tools";
+type Specs = Partial<Record<WorkspaceSpecName, RegionSpec>>;
 
 export interface WorkspaceActions {
   show(name: WorkspaceRegionName): void;
@@ -82,7 +84,7 @@ export interface WorkspaceActions {
    * Registers content for a region. Registrants form a stack per region: the most recent one is shown and, when it is removed, the previous one is
    * restored. `update` replaces this registrant's content in place (keeps its stack position). Prefer `useWorkspaceRegion`.
    */
-  register(name: WorkspaceRegionName, spec: RegionSpec): { update(spec: RegionSpec): void; remove(): void };
+  register(name: WorkspaceSpecName, spec: RegionSpec): { update(spec: RegionSpec): void; remove(): void };
   /** Pointer resizing: layout changes are not persisted while a drag is in progress; `endResize` persists the final state once. */
   beginResize(): void;
   endResize(): void;
@@ -119,12 +121,12 @@ export function WorkspaceLayoutProvider({ storage, preferences, children }: { st
   useEffect(() => { try { if (focusMode) preferencesRef.current?.set(PREFERENCE_KEYS.workspaceFocus, true); else preferencesRef.current?.remove(PREFERENCE_KEYS.workspaceFocus); } catch { /* best effort */ } }, [focusMode]);
   /** Most recently shown first: on narrow screens only the latest of secondary/bottom is the open drawer. */
   const [order, setOrder] = useState<WorkspaceRegionName[]>([]);
-  const [stacks, setStacks] = useState<Partial<Record<WorkspaceRegionName, { id: number; spec: RegionSpec }[]>>>({});
+  const [stacks, setStacks] = useState<Partial<Record<WorkspaceSpecName, { id: number; spec: RegionSpec }[]>>>({});
   const nextId = useRef(0);
   const resizing = useRef(false);
   const specs = useMemo<Specs>(() => {
     const out: Specs = {};
-    for (const n of ["secondary", "bottom", "status"] as const) { const st = stacks[n]; if (st && st.length) out[n] = st[st.length - 1]!.spec; }
+    for (const n of ["secondary", "bottom", "status", "tools"] as const) { const st = stacks[n]; if (st && st.length) out[n] = st[st.length - 1]!.spec; }
     return out;
   }, [stacks]);
   const storageRef = useRef(layoutStorage);
@@ -188,17 +190,28 @@ export function useWorkspace(): WorkspaceApi {
 }
 
 /** Registers `content` for a region while the calling component is mounted. It does not show the region (use `useWorkspace().show`). */
-export function useWorkspaceRegion(name: WorkspaceRegionName, spec: RegionSpec): void {
+export function useWorkspaceRegion(name: WorkspaceRegionName, spec: RegionSpec): void { useSpec(name, spec); }
+
+/**
+ * Occupies the tool bay of the inline-end column while `spec` is non-null (RM-4). The column opens for the tool even when Learning Mode and the Information Panel are off, and closing
+ * the tool (null) leaves it. The bay itself is persistent-state free: the tool's owner decides when it is present. Several tools stack (the most recent shown).
+ */
+export function useWorkspaceToolBay(spec: RegionSpec | null): void { useSpec("tools", spec); }
+
+function useSpec(name: WorkspaceSpecName, specIn: RegionSpec | null): void {
+  const spec = specIn ?? { title: "", content: null };
+  const present = specIn !== null;
   const a = useContext(ActionsCtx);
   if (!a) throw new Error("useWorkspaceRegion must be used inside WorkspaceLayoutProvider");
   const { title, content } = spec;
   const handle = useRef<ReturnType<typeof a.register> | null>(null);
   useLayoutEffect(() => { // one stack entry per mounted registrant
+    if (!present) return;
     const h = a.register(name, { title, content });
     handle.current = h;
     return () => { handle.current = null; h.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- content updates go through `update` below so the stack position is kept
-  }, [a, name]);
+  }, [a, name, present]);
   const first = useRef(true);
   useLayoutEffect(() => { if (first.current) { first.current = false; return; } handle.current?.update({ title, content }); }, [title, content]);
 }

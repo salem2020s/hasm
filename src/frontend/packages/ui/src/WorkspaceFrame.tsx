@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useI18n } from "./i18n";
-import type { SecondaryMode } from "./adaptiveLayout";
+import type { BottomMode, SecondaryMode } from "./adaptiveLayout";
 import { lockBodyScroll } from "./scrollLock";
 import { REGION_LIMITS, clampRegionSize, useWorkspaceInternal, type WorkspaceRegionName } from "./WorkspaceLayout";
 
@@ -91,6 +91,10 @@ interface FrameProps {
   narrow: boolean;
   /** Width-driven mode of the secondary panel (adaptive layout, slice 2). "drawer" = it does not fit beside the editor and opens as a modal drawer. Default: no width rule. */
   secondaryMode?: SecondaryMode;
+  /** Height-driven mode of the bottom region (RM-4). "fallback-side": its content is shown in the tool bay of the inline-end column; "folded": only its header strip. Default: docked as before. */
+  bottomMode?: BottomMode;
+  /** Width the adaptive layout gives the inline-end column when it holds a tool (clamped to the tool-column range); otherwise the region's own size is used. */
+  columnWidth?: number;
   /** Renders the top bar; `inert` is true while a region drawer is open. */
   topbar: (inert: boolean) => ReactNode;
   children: ReactNode;
@@ -101,7 +105,7 @@ interface FrameProps {
  * Without any visible optional region the wrappers use `display: contents`, so the page renders exactly as before the workspace layout existed.
  * Regions are siblings of the main content (never overlays) except drawer mode, which is a modal dialog with focus trap, Escape and backdrop.
  */
-export function WorkspaceFrame({ narrow, secondaryMode, topbar, children }: FrameProps) {
+export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth, topbar, children }: FrameProps) {
   const { t, direction } = useI18n();
   const ws = useWorkspaceInternal();
   const drawerEl = useRef<HTMLElement>(null);
@@ -109,12 +113,25 @@ export function WorkspaceFrame({ narrow, secondaryMode, topbar, children }: Fram
 
   const layout = ws?.layout;
   const focus = ws?.focusMode === true; // Focus Mode hides the optional regions without touching their state
-  const wideDrawer = !narrow && !!layout && !focus && layout.secondary.visible && !layout.secondary.collapsed && secondaryMode === "drawer";
+  // RM-4 tool column: the inline-end column exists when Learning/Information are on OR something occupies its tool bay (a registered tool, or the bottom region when the height is too small for it).
+  const secVisible = !!layout && layout.secondary.visible;
+  const tools = ws?.specs.tools;
+  const bayBottom = !narrow && !focus && bottomMode === "fallback-side" && !!layout?.bottom.visible && !!ws?.specs.bottom;
+  const bayOn = (!narrow && !focus && !!tools) || bayBottom;
+  const columnOnly = !secVisible && bayOn;
+  const colFolded = secVisible && layout!.secondary.collapsed;
+  const colDrawerMode = !narrow && !focus && (secVisible || bayOn) && !colFolded && secondaryMode === "drawer";
+  const [bayOpen, setBayOpen] = useState(false);   // a column that holds only a tool and does not fit is a strip; this opens it as the modal drawer
+  useEffect(() => { if (!colDrawerMode || secVisible) setBayOpen(false); }, [colDrawerMode, secVisible]);
+  const wideDrawer = colDrawerMode && (secVisible || bayOpen);
+  const bayStrip = colDrawerMode && columnOnly && !bayOpen;
+  const forcedFold = !narrow && !focus && bottomMode === "folded" && !!layout?.bottom.visible;   // not enough height: the bottom region shows only its header, its state is untouched
+  const focusSource = useRef<string | null>(null);   // which moved region held focus, so a transition into / out of the tool bay can give focus back
   const drawer: WorkspaceRegionName | undefined = narrow && layout && !focus
     ? (ws!.order.find((n) => n !== "status" && layout[n].visible) ?? (["secondary", "bottom"] as const).find((n) => layout[n].visible))
     : wideDrawer ? "secondary" : undefined;
-  const showSecondary = !focus && !!layout && layout.secondary.visible && (narrow || wideDrawer ? drawer === "secondary" : true);
-  const showBottom = !focus && !!layout && layout.bottom.visible && (narrow ? drawer === "bottom" : true);
+  const showSecondary = !focus && !!layout && (secVisible || bayOn) && (narrow || wideDrawer ? drawer === "secondary" : true);
+  const showBottom = !focus && !!layout && layout.bottom.visible && !bayBottom && (narrow ? drawer === "bottom" : true);
   const showStatus = !focus && !!layout && layout.status.visible;
   const active = showSecondary || showBottom || showStatus;
 
@@ -132,14 +149,32 @@ export function WorkspaceFrame({ narrow, secondaryMode, topbar, children }: Fram
   }, [drawer]);
 
   // A docked panel that held focus and is then folded hides the element focus was in: keep it on the region's fold/unfold button instead of losing it to <body>.
-  const secondaryFolded = layout?.secondary.collapsed === true;
+  const secondaryFolded = layout?.secondary.collapsed === true || bayStrip;
   useEffect(() => {
     if (!secondaryFolded || wideDrawer) return;
     const a = document.activeElement;
     if (!a || a === document.body || document.getElementById("workspace-secondary-body")?.contains(a)) document.querySelector<HTMLElement>("[data-testid='workspace-collapse-secondary']")?.focus();
   }, [secondaryFolded, wideDrawer]);
 
+  // Focus follows a region that moves between the footer and the tool bay (the element is remounted): give it back to the first control of the new place instead of losing it to <body>.
+  useEffect(() => {
+    const a = document.activeElement;
+    if (focusSource.current === "bottom" && (!a || a === document.body)) document.querySelector<HTMLElement>("[data-region-source='bottom']")?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+  }, [bayBottom, forcedFold]);
+
   const hasFooter = (showBottom && !narrow) || showStatus;
+  const rootEl = useRef<HTMLDivElement>(null);
+  // A column with a tool bay is bounded by the viewport minus the top bar and the sticky footer (app.css `.has-bay`), so its tool is never cut off below the viewport: the top bar's bottom edge is measured and published while the bay is shown.
+  useLayoutEffect(() => {
+    const bar = rootEl.current?.previousElementSibling;
+    if (!bayOn || !bar) return;
+    const root = document.documentElement;
+    const apply = () => root.style.setProperty("--workspace-top", `${Math.ceil(bar.getBoundingClientRect().bottom + window.scrollY)}px`);
+    apply();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(apply) : null;
+    ro?.observe(bar);
+    return () => { ro?.disconnect(); root.style.removeProperty("--workspace-top"); };
+  }, [bayOn]);
   const footerEl = useRef<HTMLDivElement>(null);
   // Keep focus targets, validation messages and anchors above the sticky footer: the footer's measured height becomes the document's
   // scroll-padding-block-end (CSS custom property on the root, see app.css) while it is shown and is removed when it is hidden.
@@ -161,7 +196,7 @@ export function WorkspaceFrame({ narrow, secondaryMode, topbar, children }: Fram
   const modal = drawer !== undefined;
 
   // A drawer forced by the phone layout closes the panel; a drawer forced only by the available width FOLDS it (state and content stay, the strip reopens it).
-  const dismiss = (name: WorkspaceRegionName) => (wideDrawer ? actions.collapse(name) : actions.hide(name));
+  const dismiss = (name: WorkspaceRegionName) => (wideDrawer ? (columnOnly ? setBayOpen(false) : actions.collapse(name)) : actions.hide(name));
   const onDrawerKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (!modal || !drawer) return;
     if (e.key === "Escape") { if (e.defaultPrevented) return; e.preventDefault(); dismiss(drawer); return; }
@@ -175,19 +210,23 @@ export function WorkspaceFrame({ narrow, secondaryMode, topbar, children }: Fram
 
   const header = (name: "secondary" | "bottom") => {
     const st = layout[name];
-    const title = specs[name]?.title ?? t(`workspace.${name}`);
+    const stripped = name === "secondary" && (st.collapsed || bayStrip) && !narrow;
+    const title = name === "secondary" && columnOnly ? (tools?.title ?? specs.bottom?.title ?? t("workspace.secondary")) : (specs[name]?.title ?? t(`workspace.${name}`));
+    const lockedFold = name === "bottom" && forcedFold;
     return (
       <div className="workspace-region-header">
-        {!(name === "secondary" && st.collapsed && !narrow) && <h2 className="workspace-region-title">{title}</h2>}
+        {!stripped && <h2 className="workspace-region-title">{title}</h2>}
+        {lockedFold && <span className="workspace-region-note" data-testid="workspace-bottom-folded-note">{t("workspace.bottom_folded")}</span>}
         <span className="workspace-region-actions">
-          {!narrow && (
-            <button type="button" className="ghost workspace-collapse" data-testid={`workspace-collapse-${name}`} aria-expanded={!st.collapsed} aria-controls={`workspace-${name}-body`}
-              aria-label={st.collapsed ? t("workspace.expand") : t("workspace.collapse")} onClick={() => (st.collapsed ? actions.expand(name) : actions.collapse(name))}>
+          {!narrow && !lockedFold && (
+            <button type="button" className="ghost workspace-collapse" data-testid={`workspace-collapse-${name}`} aria-expanded={!(st.collapsed || stripped)} aria-controls={`workspace-${name}-body`}
+              aria-label={st.collapsed || stripped ? t("workspace.expand") : t("workspace.collapse")} onClick={() => (stripped && !st.collapsed ? setBayOpen(true) : st.collapsed ? actions.expand(name) : actions.collapse(name))}>
               {/* The side pane sits at the inline end (the right in LTR, the left in RTL): the collapse arrow points to that edge, the expand arrow inward (F-113). */}
-              <span aria-hidden="true">{name === "bottom" ? (st.collapsed ? "▴" : "▾") : (st.collapsed !== (direction === "rtl") ? "◂" : "▸")}</span>
+              <span aria-hidden="true">{name === "bottom" ? (st.collapsed ? "▴" : "▾") : ((st.collapsed || stripped) !== (direction === "rtl") ? "◂" : "▸")}</span>
             </button>
           )}
-          <button type="button" className="ghost workspace-close" data-testid={`workspace-close-${name}`} aria-label={t("workspace.hide")} onClick={() => actions.hide(name)}><span aria-hidden="true">×</span></button>
+          {/* A column that holds only a tool has nothing of its own to hide: the tool's owner closes the tool; the column's own close is the drawer dismissal. */}
+          {!(name === "secondary" && columnOnly && !wideDrawer) && <button type="button" className="ghost workspace-close" data-testid={`workspace-close-${name}`} aria-label={t("workspace.hide")} onClick={() => (name === "secondary" && columnOnly ? setBayOpen(false) : actions.hide(name))}><span aria-hidden="true">×</span></button>}
         </span>
       </div>
     );
@@ -195,9 +234,10 @@ export function WorkspaceFrame({ narrow, secondaryMode, topbar, children }: Fram
 
   const region = (name: "secondary" | "bottom") => {
     const st = layout[name];
-    const collapsed = st.collapsed && !narrow;
-    const title = specs[name]?.title ?? t(`workspace.${name}`);
+    const collapsed = ((st.collapsed && !(name === "secondary" && columnOnly)) || (name === "secondary" && bayStrip) || (name === "bottom" && forcedFold)) && !narrow;
+    const title = name === "secondary" && columnOnly ? (tools?.title ?? specs.bottom?.title ?? t("workspace.secondary")) : (specs[name]?.title ?? t(`workspace.${name}`));
     const asDrawer = drawer === name;
+    const sized = name === "secondary" && columnWidth !== undefined && bayOn && !asDrawer ? columnWidth : st.size;
     return (
       <>
         {!asDrawer && !collapsed && (
@@ -206,16 +246,28 @@ export function WorkspaceFrame({ narrow, secondaryMode, topbar, children }: Fram
         <section
           ref={asDrawer ? drawerEl : undefined}
           id={`workspace-${name}`}
-          className={`workspace-region workspace-${name}${collapsed ? " is-collapsed" : ""}${asDrawer ? " is-drawer" : ""}${asDrawer && wideDrawer ? " is-drawer-wide" : ""}`}
+          className={`workspace-region workspace-${name}${collapsed ? " is-collapsed" : ""}${asDrawer ? " is-drawer" : ""}${asDrawer && wideDrawer ? " is-drawer-wide" : ""}${name === "secondary" && bayOn ? " has-bay" : ""}${name === "bottom" && forcedFold ? " is-height-folded" : ""}`}
           data-testid={`workspace-${name}`}
-          style={(asDrawer && !wideDrawer) || collapsed ? undefined : { ["--region-size" as string]: `${st.size}px` }}
+          style={(asDrawer && !wideDrawer) || collapsed ? undefined : { ["--region-size" as string]: `${sized}px` }}
           role={asDrawer ? "dialog" : name === "secondary" ? "complementary" : "region"}
           aria-modal={asDrawer || undefined}
           aria-label={title}
           onKeyDown={asDrawer ? onDrawerKeyDown : undefined}
         >
           {header(name)}
-          <div id={`workspace-${name}-body`} className="workspace-region-body" hidden={collapsed}>{specs[name]?.content}</div>
+          {name === "secondary" ? (
+            <div id="workspace-secondary-body" className="workspace-region-body" hidden={collapsed}>
+              {secVisible && <div className={bayOn ? "workspace-tabsection" : undefined} data-testid="workspace-tabsection">{specs.secondary?.content}</div>}
+              {bayOn && !collapsed && (
+                <div className="workspace-toolbay" data-testid="workspace-toolbay" aria-label={tools?.title ?? specs.bottom?.title}>
+                  {tools && !focus && <section className="workspace-toolbay-tool" data-region-source="tool" aria-label={tools.title}>{tools.content}</section>}
+                  {bayBottom && <section className="workspace-toolbay-tool" data-region-source="bottom" aria-label={specs.bottom!.title}>{specs.bottom!.content}</section>}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div id={`workspace-${name}-body`} className="workspace-region-body" hidden={collapsed} data-region-source={name === "bottom" ? "bottom" : undefined}>{specs[name]?.content}</div>
+          )}
         </section>
       </>
     );
@@ -224,7 +276,7 @@ export function WorkspaceFrame({ narrow, secondaryMode, topbar, children }: Fram
   return (
     <>
       {topbar(modal)}
-      <div className={active ? "workspace has-regions" : "workspace"} data-testid="workspace" data-focus-mode={focus || undefined}>
+      <div ref={rootEl} className={active ? "workspace has-regions" : "workspace"} data-testid="workspace" data-focus-mode={focus || undefined} onFocusCapture={(e) => { focusSource.current = (e.target as HTMLElement).closest("[data-region-source]")?.getAttribute("data-region-source") ?? null; }}>
         <div className="workspace-row">
           <div className="workspace-main" inert={modal}>{children}</div>
           {showSecondary && region("secondary")}
