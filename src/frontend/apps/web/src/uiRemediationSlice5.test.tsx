@@ -58,12 +58,11 @@ describe("F-010 journal list (slice 5)", () => {
 
 describe("F-011 journal grid CSS (slice 5)", () => {
   const rule = (sel: string) => (css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`)) ?? [])[1] ?? "";
-  it("keeps a minimum width that fits a 1366 card and offers scroll shadows when it still overflows", () => {
-    const min = Number(/min-width:\s*([\d.]+)rem/.exec(rule(".jrn-grid"))![1]);
-    expect(min).toBeLessThanOrEqual(56);
-    expect(rule(".jrn-grid-wrap")).toMatch(/background:[^;]*local/);
-    expect(rule(".jrn-grid-wrap")).toMatch(/to left/);
-    expect(rule(".jrn-grid-wrap")).toMatch(/to right/);
+  it("lets journal lines follow the workspace width before reflowing to labelled cards", () => {
+    expect(rule(".jrn-grid")).not.toMatch(/min-width/);
+    expect(rule(".jrn-grid")).toMatch(/table-layout: fixed/);
+    expect(css).toContain("@container journal-lines (max-width: 850px)");
+    expect(css).toContain('content: attr(data-label) / "";');
   });
 });
 
