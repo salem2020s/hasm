@@ -13,7 +13,7 @@ Neither track needs routine owner approval for its own work; Claude's independen
 ## (b) How each agent discovers work (a GitHub comment does not start a session)
 Session-start checklist, both agents, before any task:
 1. `git fetch origin`; identify `origin/main` HEAD; read THIS file from `origin/main` (`git show origin/main:docs/COORDINATION.md`), never from a stale branch.
-2. Own assignments: `gh api --paginate 'repos/salem2020s/hasm/issues?state=open&labels=track:codex&per_page=100'` (or `track:claude`).
+2. Own assignments: `gh api --paginate 'repos/salem2020s/hasm/issues?state=open&labels=track:codex&per_page=100'` (or `track:claude`); also run it for `labels=ui-task` and `labels=api-contract` (and issues assigned to you) so that an issue without a track label is not missed.
 3. Open PRs and discussion: `gh api 'repos/salem2020s/hasm/pulls?state=open&per_page=100'`; for each own PR: `gh api --paginate 'repos/salem2020s/hasm/pulls/<n>/reviews?per_page=100'`, `.../pulls/<n>/comments?per_page=100` (inline), `.../issues/<n>/comments?per_page=100`; check runs on the exact head: `gh api --paginate 'repos/salem2020s/hasm/commits/<sha>/check-runs?per_page=100'`. Use `--paginate` and `per_page=100` on every list query.
 3a. Main's own CI: before any handover or a new base, verify the post-merge (push) runs on the head SHA of `main`: `gh api 'repos/salem2020s/hasm/actions/runs?head_sha=<main-sha>&event=push&per_page=100'`; a failed or unfinished run is reported and recorded, and Claude suspends merges on a failure (CLAUDE.md, Main CI failure).
 4. Branches: `git ls-remote --heads origin`; verify the registered branch still exists and is based on the registered commit (`git merge-base`).
@@ -47,7 +47,7 @@ gh api "repos/$R/actions/runs?head_sha=$NEW&event=push&per_page=100" --jq '.work
 # 4 assignments changed since last sync (label-agnostic: both tracks), then open PRs and requested reviewers
 for L in track:codex track:claude; do gh api "repos/$R/issues?labels=$L&state=open&since=$LAST_TS&per_page=100" --jq '.[]|[.number,.updated_at,.title]|@tsv'; done
 gh api "repos/$R/pulls?state=open&sort=updated&direction=desc&per_page=100" --jq '.[]|select(.updated_at>"'$LAST_TS'")|[.number,.updated_at,.head.sha[0:7],([.requested_reviewers[].login]|join(","))]|@tsv'
-# 5 new comments on issues/PRs, then PR inline review comments (filter id > SEEN_IDS, ignore own)
+# 5 new comments on issues/PRs, then PR inline review comments (filter id > SEEN_IDS OR updated_at > LAST_TS so that EDITED older comments are not missed; ignore own)
 gh api --paginate "repos/$R/issues/comments?since=$LAST_TS&per_page=100" --jq '.[]|[.id,.issue_url,.user.login,.body[0:120]]|@tsv'
 gh api --paginate "repos/$R/pulls/comments?since=$LAST_TS&per_page=100" --jq '.[]|[.id,.pull_request_url,.user.login]|@tsv'
 # 6 per own PR <n>: reviews (endpoint has no `since`: keep only review ids greater than the stored SEEN_IDS) and check runs of the exact head
