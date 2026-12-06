@@ -29,10 +29,11 @@ public sealed record CostingTransferLine(Guid ItemId, decimal Quantity);
 /// <para>Phase 3.8B-3: <see cref="Provisional"/> allows an operation WITHOUT lines (a receipt fully matched to negative-stock obligations / an issue fully uncovered); PostgreSQL accepts it only when an obligation or a settlement
 /// references it at commit. <see cref="ObligationAware"/> names the positions whose open obligations the CALLER handles in the same transaction (a settling receipt, the reversal of the issue that created them): every other inflow
 /// into a position with an open obligation is refused (<c>negative_obligation_open</c>). Neither enters the idempotency hash unless set.</para>
-public sealed record CostingReceiptRequest(string Key, DateOnly EffectiveDate, CostingSource? Source, IReadOnlyList<CostingReceiptLine> Lines, bool Provisional = false, IReadOnlyCollection<(Guid ItemId, Guid WarehouseId)>? ObligationAware = null);
-public sealed record CostingIssueRequest(string Key, DateOnly EffectiveDate, CostingSource? Source, IReadOnlyList<CostingIssueLine> Lines, bool Provisional = false);
-public sealed record CostingTransferRequest(string Key, DateOnly EffectiveDate, CostingSource? Source, Guid FromWarehouseId, Guid ToWarehouseId, IReadOnlyList<CostingTransferLine> Lines);
-public sealed record CostingReversalRequest(string Key, string ReversesKey, DateOnly EffectiveDate, CostingSource? Source, IReadOnlyCollection<(Guid ItemId, Guid WarehouseId)>? ObligationAware = null);
+/// <para>Phase 3.8C S2.0 (design 5.2, T13): <c>TrackedItemsAccepted</c> (default false, on every request record and on <c>LockPositionsInWorkAsync</c>) is the explicit opt-in of a caller that writes complete tracking in the same transaction; without it a tracked item is refused (<c>tracked_item_not_supported_yet</c>). Nothing opts in yet.</para>
+public sealed record CostingReceiptRequest(string Key, DateOnly EffectiveDate, CostingSource? Source, IReadOnlyList<CostingReceiptLine> Lines, bool Provisional = false, IReadOnlyCollection<(Guid ItemId, Guid WarehouseId)>? ObligationAware = null, bool TrackedItemsAccepted = false);
+public sealed record CostingIssueRequest(string Key, DateOnly EffectiveDate, CostingSource? Source, IReadOnlyList<CostingIssueLine> Lines, bool Provisional = false, bool TrackedItemsAccepted = false);
+public sealed record CostingTransferRequest(string Key, DateOnly EffectiveDate, CostingSource? Source, Guid FromWarehouseId, Guid ToWarehouseId, IReadOnlyList<CostingTransferLine> Lines, bool TrackedItemsAccepted = false);
+public sealed record CostingReversalRequest(string Key, string ReversesKey, DateOnly EffectiveDate, CostingSource? Source, IReadOnlyCollection<(Guid ItemId, Guid WarehouseId)>? ObligationAware = null, bool TrackedItemsAccepted = false);
 
 public sealed record CostConsumptionView(Guid LayerId, decimal Quantity, decimal Amount, bool Restores);
 

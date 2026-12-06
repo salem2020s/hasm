@@ -156,9 +156,14 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
         return id;
     }
 
-    private async Task<ItemFacts> ItemAsync(Context cx, Guid itemId, bool requireDecidedPolicy, CancellationToken ct)
+    private async Task<ItemFacts> ItemAsync(Context cx, Guid itemId, bool requireDecidedPolicy, bool trackedAccepted, CancellationToken ct)
     {
-        if (cx.Items.TryGetValue(itemId, out var cached)) return cached;
+        // Phase 3.8C S2.0 (design 5.2, T13): the refusal stands unless the caller opted in; the cache never lets an earlier opt-in leak into a later lookup
+        if (cx.Items.TryGetValue(itemId, out var cached))
+        {
+            if (cached.Tracked && !trackedAccepted) throw new CostingException("tracked_item_not_supported_yet", itemId.ToString());
+            return cached;
+        }
         ItemFacts f;
         await using (var q = new NpgsqlCommand($"SELECT i.{I.ItemType}, (i.{I.IsLot} OR i.{I.IsSerial} OR i.{I.HasExpiry}), u.{U.Decimals} FROM {I.Table} i JOIN {U.Table} u ON u.{U.Id} = i.{I.BaseUnitId} WHERE i.{I.Id} = @i", cx.Work.Connection, cx.Work.Transaction))
         {
@@ -168,7 +173,7 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
             f = new ItemFacts(itemId, r.GetInt16(0), r.GetBoolean(1), r.GetInt16(2));
         }
         if (f.Type != (int)ItemType.Goods) throw new CostingException("item_not_stockable", itemId.ToString());
-        if (f.Tracked) throw new CostingException("tracked_item_not_supported_yet", itemId.ToString());
+        if (f.Tracked && !trackedAccepted) throw new CostingException("tracked_item_not_supported_yet", itemId.ToString());
         _ = requireDecidedPolicy;
         cx.Items[itemId] = f;
         return f;
@@ -192,7 +197,7 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
     private static decimal M(BigInteger u) => CostingMath.FromUnits(u, CostingMath.AmountScale);
 
     /// <summary>Creates the positions that do not exist yet and locks all of them, in the deterministic order (warehouse, item); validates the policy once per position.</summary>
-    private async Task LockPositionsAsync(Context cx, IEnumerable<(Guid Item, Guid Warehouse)> wanted, CancellationToken ct)
+    private async Task LockPositionsAsync(Context cx, IEnumerable<(Guid Item, Guid Warehouse)> wanted, bool trackedAccepted, CancellationToken ct)
     {
         foreach (var (item, wh) in wanted.Distinct().OrderBy(x => x.Warehouse).ThenBy(x => x.Item))
         {
@@ -201,7 +206,7 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
                 ex.Parameters.AddWithValue("w", wh);
                 if (await ex.ExecuteScalarAsync(ct) is null) throw new CostingException("warehouse_not_found", wh.ToString());
             }
-            var facts = await ItemAsync(cx, item, true, ct);
+            var facts = await ItemAsync(cx, item, true, trackedAccepted, ct);
             _ = facts;
             var resolved = await inventory.ResolveValuationInWorkAsync(cx.Work, item, ct) ?? throw new CostingException("valuation_method_unresolved", item.ToString());
             await using (var ins = new NpgsqlCommand($"INSERT INTO {PO.Table} ({PO.Id}, {PO.ItemId}, {PO.WarehouseId}, {PO.Method}, {PO.Quantity}, {PO.Value}, {PO.LastSeq}, {PO.CreatedAtUtc}, {PO.UpdatedAtUtc}) VALUES (gen_random_uuid(), @i, @w, @m, 0, 0, 0, @now, @now) ON CONFLICT ({PO.ItemId}, {PO.WarehouseId}) DO NOTHING", cx.Work.Connection, cx.Work.Transaction))
@@ -230,11 +235,11 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
     /// Phase 3.8B-3: creates the positions that do not exist yet (method fixed from the policy chain, exactly as for a first entry) and locks them <c>FOR UPDATE</c> in the deterministic order, inside the caller's transaction, so the
     /// negative-stock exception reads the same figures the engine will use. The same transaction may then call the engine, which takes the same locks again.
     /// </summary>
-    public async Task<IReadOnlyDictionary<(Guid ItemId, Guid WarehouseId), LockedPosition>> LockPositionsInWorkAsync(CompanyAuditedWork work, IEnumerable<(Guid ItemId, Guid WarehouseId)> wanted, CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<(Guid ItemId, Guid WarehouseId), LockedPosition>> LockPositionsInWorkAsync(CompanyAuditedWork work, IEnumerable<(Guid ItemId, Guid WarehouseId)> wanted, CancellationToken ct = default, bool trackedItemsAccepted = false)
     {
         var cx = await BeginAsync(work, ct);
         var list = wanted.Distinct().ToList();
-        await LockPositionsAsync(cx, list, ct);
+        await LockPositionsAsync(cx, list, trackedItemsAccepted, ct);
         return list.ToDictionary(k => k, k =>
         {
             var p = cx.Positions[k];
@@ -340,12 +345,12 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
         foreach (var p in request.ObligationAware ?? []) cx.ObligationAware.Add(p);
         var hash = Hash($"receipt|{request.EffectiveDate:yyyy-MM-dd}|{Src(request.Source)}|" + string.Join(";", request.Lines.Select(l => $"{l.ItemId}:{l.WarehouseId}:{D(l.Quantity)}:{D(l.Amount)}")) + (request.Provisional ? "|provisional" : ""));
         if (await FindReplayAsync(cx, request.Key, CostOperationKind.Receipt, hash, ct) is { } replay) return replay;
-        await LockPositionsAsync(cx, request.Lines.Select(l => (l.ItemId, l.WarehouseId)), ct);
+        await LockPositionsAsync(cx, request.Lines.Select(l => (l.ItemId, l.WarehouseId)), request.TrackedItemsAccepted, ct);
         var opId = await InsertOperationAsync(cx, request.Key, CostOperationKind.Receipt, hash, request.Source, request.EffectiveDate, actor, null, ct);
         var results = new List<CostLineResult>();
         foreach (var l in request.Lines)
         {
-            var item = await ItemAsync(cx, l.ItemId, true, ct);
+            var item = await ItemAsync(cx, l.ItemId, true, request.TrackedItemsAccepted, ct);
             var qty = Quantity(l.Quantity, item);
             var amount = Amount(l.Amount, cx.MoneyDecimals);
             var pos = cx.Positions[(l.ItemId, l.WarehouseId)];
@@ -389,12 +394,12 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
         var cx = await BeginAsync(work, ct);
         var hash = Hash($"issue|{request.EffectiveDate:yyyy-MM-dd}|{Src(request.Source)}|" + string.Join(";", request.Lines.Select(l => $"{l.ItemId}:{l.WarehouseId}:{D(l.Quantity)}")) + (request.Provisional ? "|provisional" : ""));
         if (await FindReplayAsync(cx, request.Key, CostOperationKind.Issue, hash, ct) is { } replay) return replay;
-        await LockPositionsAsync(cx, request.Lines.Select(l => (l.ItemId, l.WarehouseId)), ct);
+        await LockPositionsAsync(cx, request.Lines.Select(l => (l.ItemId, l.WarehouseId)), request.TrackedItemsAccepted, ct);
         var opId = await InsertOperationAsync(cx, request.Key, CostOperationKind.Issue, hash, request.Source, request.EffectiveDate, actor, null, ct);
         var results = new List<CostLineResult>();
         foreach (var l in request.Lines)
         {
-            var item = await ItemAsync(cx, l.ItemId, true, ct);
+            var item = await ItemAsync(cx, l.ItemId, true, request.TrackedItemsAccepted, ct);
             var qty = Quantity(l.Quantity, item);
             var pos = cx.Positions[(l.ItemId, l.WarehouseId)];
             var o = await OutflowAsync(cx, opId, pos, CostEntryKind.Issue, request.EffectiveDate, qty, ct);
@@ -419,12 +424,12 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
         var cx = await BeginAsync(work, ct);
         var hash = Hash($"transfer|{request.EffectiveDate:yyyy-MM-dd}|{Src(request.Source)}|{request.FromWarehouseId}>{request.ToWarehouseId}|" + string.Join(";", request.Lines.Select(l => $"{l.ItemId}:{D(l.Quantity)}")));
         if (await FindReplayAsync(cx, request.Key, CostOperationKind.Transfer, hash, ct) is { } replay) return replay;
-        await LockPositionsAsync(cx, request.Lines.SelectMany(l => new[] { (l.ItemId, request.FromWarehouseId), (l.ItemId, request.ToWarehouseId) }), ct);
+        await LockPositionsAsync(cx, request.Lines.SelectMany(l => new[] { (l.ItemId, request.FromWarehouseId), (l.ItemId, request.ToWarehouseId) }), request.TrackedItemsAccepted, ct);
         var opId = await InsertOperationAsync(cx, request.Key, CostOperationKind.Transfer, hash, request.Source, request.EffectiveDate, actor, null, ct);
         var results = new List<CostLineResult>();
         foreach (var l in request.Lines)
         {
-            var item = await ItemAsync(cx, l.ItemId, true, ct);
+            var item = await ItemAsync(cx, l.ItemId, true, request.TrackedItemsAccepted, ct);
             var qty = Quantity(l.Quantity, item);
             var from = cx.Positions[(l.ItemId, request.FromWarehouseId)];
             var to0 = cx.Positions[(l.ItemId, request.ToWarehouseId)];
@@ -479,7 +484,7 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
             await using var r = await q.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) originals.Add(new StoredEntry(r.GetInt64(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), (CostEntryKind)r.GetInt16(4), r.GetInt16(5), CostingMath.ToUnits(r.GetDecimal(6), CostingMath.QuantityScale), CostingMath.ToUnits(r.GetDecimal(7), CostingMath.AmountScale), r.GetInt64(8)));
         }
-        await LockPositionsAsync(cx, originals.Select(e => (e.ItemId, e.WarehouseId)), ct);
+        await LockPositionsAsync(cx, originals.Select(e => (e.ItemId, e.WarehouseId)), request.TrackedItemsAccepted, ct);
         var opId = await InsertOperationAsync(cx, request.Key, CostOperationKind.Reversal, hash, request.Source, request.EffectiveDate, actor, originalId, ct);
         var results = new List<CostLineResult>();
         foreach (var e in originals)                                                                        // newest first: a transfer's destination is undone before its source is restored
