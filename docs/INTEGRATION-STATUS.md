@@ -492,6 +492,14 @@ Long-lived Draft pull request (details in the next section): #48 (`357d43a`; fin
 * **Backup/restore (SRS 14.4, 16):** merged: slice 1 (#70), slice 2 PgBackupTool (#78, D-053), slice 3 registry-bound backup and trial restore with the 21.8 pre-cutover checks (#91, #94, D-058..D-062), slice 4 plan (#100, D-069..D-073); slice 4 implementation in #104. Remaining: multiple destinations, set encryption/signature, deletion of old sets, key-directory backup (approved with safeguards: D-085..D-088), full-installation restore, and cutover with the audited restore acknowledgement (approved with safeguards: D-081).
 * **Production-readiness hardening:** decision S (bundler/Tauri inspection) and decision C (Rust `cargo audit`) need the owner (protected gates).
 
+## Session 2026-12-06 final state (recorded once; authoritative text in docs/RESTART-HANDOFF.md END OF SESSION 2026-12-06)
+
+main `aa0af3a` (PR 553); company migration next free 0056; registry 2497. Open PRs: 569 (`5685ce02`, approved, CI pending), 567 (`f590c0a3`, approved, behind), 568 (`6004a302`, approved, behind, CI pending), 570 (`c19363b8`, green), 566 (`e2f404bf8`, Codex RM-6a, previously CHANGES_REQUESTED, re-review NOT VERIFIED, geometry pins need the owner's label), 528 and 529 (stale). Merge order: 569, 567, 568, 570, each with exact-head gates after merging main.
+
+- **OD-FIN-C (recorded here from this handover, OPEN for the owner):** the choice for inventory valuation-policy and inventory-account changes while stock exists. Option (a), refusal, is implemented fail-closed by D-464 (PKG-FIN-04, PR 569); the owner has not decided OD-FIN-C itself.
+- **Model and agent policy (D-466, owner-confirmed 2026-12-06):** Sonnet default; Opus only for complex accounting, security or architecture reviews; permanent limit of three agents including the lead.
+- **Claude-Codex (D-461, D-463):** Claude is Technical Lead with final merge authority; Codex works on `codex/<task>` branches and never merges its own PRs; Codex sessions are triggered manually by the owner; activation mechanisms NOT VERIFIED; D-470..D-499 reserved for Codex.
+
 ## Next development tasks
 
 See "Next tasks" in the cloud-team handoff section above (one slice at a time, each with an independent full-diff review).

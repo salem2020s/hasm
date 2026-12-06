@@ -1,11 +1,11 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-04",
+  "updatedAt": "2026-12-06",
   "main": {
-    "verifiedHead": "161935d95a23393c5ef48d73480011d769b67397",
-    "head": "e6f420377c1d2acf58b22e3b8e533444937ffcd9",
-    "note": "End of session 2026-12-04: main = e6f42037 (PR 494). Push runs verified green for 769c0b4a, 6cdfc4f1, 161935d9; 4653c70a failed (Frontend errorCodes gap fixed by PR 495; picomatch npm test not separately root-caused); e6f42037 NOT VERIFIED at writing. See docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-04 (authoritative). Next free D-424; registry 2390.",
-    "latestVerifiedGreenBackend": "31999168 (Backend success); a5c0204a Frontend/Desktop/Verification success, Backend in progress at writing"
+    "verifiedHead": "NOT VERIFIED",
+    "head": "aa0af3a7a82ac6123b0639b148d31be0945f4a5",
+    "note": "End of session 2026-12-06: main = aa0af3aa (PR 553); push CI NOT VERIFIED at writing. Open PRs 566, 567, 568, 569, 570, stale 528 and 529; merge order 569, 567, 568, 570. Company migration next free 0056; registry 2497. Authoritative: docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-06.",
+    "latestVerifiedGreenBackend": "NOT VERIFIED"
   },
   "baseline": {
     "roadmap": "docs/ROADMAP.md",
