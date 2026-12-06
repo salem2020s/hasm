@@ -436,15 +436,22 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .reauth ~ .dialog-backdrop { z-index: 70; }   /* the window-close question asked while locked sits above the sign-in-again dialog */
 .reauth-discard { margin-block-start: var(--space-4); text-align: center; }
 
-/* ---- Journal entry grid (QA-17): explicit column sizing so debit/credit are never squeezed; scrolls inside .table-wrap only when the window is genuinely narrow. ---- */
-.jrn-grid { min-width: 52rem; }
+/* ---- Journal entry grid (RM-6a): reflow against the workspace column, including with docked tools. ---- */
+.jrn-grid { table-layout: fixed; }
+.jrn-card-lines { container: journal-lines / inline-size; }
+.jrn-grid-wrap { overflow: visible; }
+.jrn-grid :is(th, td) { overflow-wrap: anywhere; }
+.data-table.jrn-grid thead th { box-sizing: border-box; white-space: normal; word-break: normal; overflow-wrap: normal; }
+.jrn-grid .jrn-col-currency { width: 6rem; }
+.jrn-grid .jrn-col-branch { width: 7rem; }
+.jrn-grid button { max-inline-size: 100%; white-space: normal; }
 .jrn-grid th, .jrn-grid td { padding-inline: var(--space-2); }
 .jrn-grid th, .jrn-grid td { vertical-align: top; }
 .jrn-grid .jrn-col-no { width: 4.5rem; white-space: nowrap; }
 .jrn-grid .jrn-col-no .jrn-line-no { display: inline-block; min-width: 1.25rem; font-weight: var(--weight-bold); }
-.jrn-grid .jrn-col-acct { min-width: 12rem; width: 26%; }
-.jrn-grid .jrn-col-desc { min-width: 9rem; width: 22%; }
-.jrn-grid .jrn-col-amt { min-width: 7.5rem; width: 9rem; }
+.jrn-grid .jrn-col-acct { min-width: 12rem; width: 19%; }
+.jrn-grid .jrn-col-desc { min-width: 9rem; width: 15%; }
+.jrn-grid .jrn-col-amt { min-width: 7.5rem; width: 10rem; }
 .jrn-grid input, .jrn-grid select { width: 100%; box-sizing: border-box; min-width: 0; }
 .jrn-grid .jrn-col-amt input { text-align: end; font-variant-numeric: tabular-nums; }
 .jrn-grid .jrn-remove { padding-inline: var(--space-2); }
@@ -453,8 +460,73 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .jrn-grid tbody th:first-child { background: var(--color-card); color: var(--color-text); font-weight: var(--weight-regular); font-size: var(--text-ui); text-transform: none; letter-spacing: normal; }
 .jrn-grid tbody tr:hover th:first-child { background: var(--color-surface); }
 .jrn-grid tfoot th:first-child { position: static; border-inline-end: 0; background: transparent; }
-/* F-011: when the grid is still wider than its card, scroll shadows on the edges that hide columns (CSS only, physical gradients mirrored for RTL). */
-.jrn-grid-wrap { --jrn-shadow: rgba(15, 23, 42, 0.22); background: linear-gradient(to right, var(--color-card) 30%, transparent) left center / 2rem 100% no-repeat local, linear-gradient(to left, var(--color-card) 30%, transparent) right center / 2rem 100% no-repeat local, radial-gradient(farthest-side at 0 50%, var(--jrn-shadow), transparent) left center / 0.75rem 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, var(--jrn-shadow), transparent) right center / 0.75rem 100% no-repeat scroll; }
+/* Let the headers follow the enclosing vertical scroll without adding a nested scroller. */
+@container journal-lines (width > 850px) {
+  .jrn-grid thead th { position: sticky; inset-block-start: 0; z-index: 2; }
+  .jrn-grid :is(input, select, button) { scroll-margin-block-start: 4rem; }
+}
+@container journal-lines (850px < width <= 1020px) {
+  .jrn-grid .jrn-col-no { width: 3.75rem; }
+  .jrn-grid .jrn-col-acct { width: 13%; }
+  .jrn-grid .jrn-col-desc { width: 11%; }
+  .jrn-grid .jrn-col-amt { width: 164px; }
+  .jrn-grid .jrn-col-branch { width: 5rem; }
+}
+
+@container journal-lines (max-width: 850px) {
+  .jrn-grid, .jrn-grid tbody, .jrn-grid tfoot { display: block; }
+  /* Leave the column headings available to assistive technology. */
+  .jrn-grid thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .jrn-grid tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-1) var(--space-2);
+    margin-block-end: var(--space-2);
+  }
+  .data-table.jrn-grid tr > :is(th, td) { position: static; width: auto; min-width: 0; padding-block: 0; border: 0; }
+  .jrn-grid tbody td:empty, .jrn-grid tfoot td:empty { display: none; }
+  .jrn-grid :is(.jrn-col-acct, .jrn-col-desc, .line-extra) { grid-column: 1 / -1; }
+  .data-table.jrn-grid tbody .jrn-col-no { position: absolute; inset-block-start: 0; inset-inline-end: var(--space-2); }
+  .jrn-grid .jrn-col-acct::before { padding-inline-end: 4.5rem; }
+  .jrn-grid [data-label]::before {
+    content: attr(data-label) / "";
+    display: block;
+    margin-block-end: var(--space-1);
+    font-size: var(--text-label);
+    font-weight: var(--weight-medium);
+  }
+}
+/* A short restored window can keep labels beside controls when the full-size inputs fit. */
+@container journal-lines (510px < width <= 850px) {
+  .jrn-grid tr { row-gap: 2px; padding-block: 2px; margin-block-end: var(--space-1); }
+  .jrn-grid [data-label]::before { margin-block-end: 0; }
+  .jrn-grid tbody .jrn-col-desc {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-1);
+    align-items: center;
+  }
+}
+@container journal-lines (640px <= width <= 850px) {
+  .jrn-grid tbody :is(.jrn-col-currency, .jrn-col-amt) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .jrn-grid tbody .jrn-col-amt input { flex: 1 1 9rem; min-inline-size: min(100%, 9rem); }
+}
+@container journal-lines (max-width: 510px) {
+  .jrn-grid tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jrn-grid :is(.jrn-col-currency, .jrn-col-branch, tfoot th) { grid-column: 1 / -1; }
+}
+@container journal-lines (max-width: 355px) {
+  .jrn-grid tr { grid-template-columns: minmax(0, 1fr); }
+}
 /* journal list (F-010): the type and the status are separate columns with room between them; a draft's missing number is a quiet dash (its meaning is read out) */
 .jrn-col-type { padding-inline-end: var(--space-5); }
 .jrn-col-number .jrn-dash { color: var(--color-text-muted); }
@@ -723,7 +795,9 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .card-head .card-title { margin: 0; padding: 0; border: 0; }
 .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .jrn-head-fields { border: 0; padding: 0; margin: 0; min-inline-size: 0; }   /* also a .field-row: date (S), branch (M) and description (Fluid) share one row, sized by role */
-.jrn-head-fields .field { margin-block-end: var(--space-1); }
+.jrn-head-fields .field { margin-block-end: 0; }
+/* Keep the memo on the same row when a dock leaves room for a short visible input. */
+.jrn-head-fields .field[data-field-size="fluid"] { --fs-min: 9rem; --fs-pref: 9rem; }
 .jrn-metrics { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2) var(--space-5); margin-block: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--color-surface); border-radius: var(--radius-sm); font-variant-numeric: tabular-nums; }
 .jrn-metric { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* The sticky editor bar's measured height (set by the editor while it is open) joins the workspace footer in the document's scroll padding, so a focused line input is never left under the bar. */

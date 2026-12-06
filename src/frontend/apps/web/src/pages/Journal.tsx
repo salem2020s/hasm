@@ -227,32 +227,32 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
     const foreign = l.currency && l.currency !== base;
     return (
       <tr key={l.key} data-testid={`jrn-line-${i}`}>
-        <th scope="row" className="jrn-col-no">
+        <th scope="row" className="jrn-col-no" aria-label={`${t("jrn.line_no")} ${i + 1}`}>
           <span className="jrn-line-no" aria-hidden="true">{i + 1}</span>
           {editable && <button type="button" className="ghost jrn-remove" aria-label={t("jrn.remove_line_n", { n: String(i + 1) })} title={t("jrn.remove_line")} disabled={lines.length <= 2} onClick={() => mark(() => setLines((ls) => ls.filter((x) => x.key !== l.key)))}>×</button>}
         </th>
-        <td className="jrn-col-acct" data-field-help="journal.line-account" data-tour={i === 0 ? "journal.line-account" : undefined}>
+        <td className="jrn-col-acct" data-label={t("jrn.account")} data-field-help="journal.line-account" data-tour={i === 0 ? "journal.line-account" : undefined}>
           {editable ? (
             <Combobox label={t("jrn.account")} value={l.accountId} options={accountOptions} placeholder={t("jrn.choose_account")}
               selectedLabel={acc ? `${acc.code} — ${localName(acc, locale)}` : undefined} testId={`jrn-account-${i}`}
               onChange={(v) => { setLine(l.key, { accountId: v }); if (v) emit(() => ({ type: "fieldCommitted", target: "journal.line-account" })); }} />
           ) : <span>{acc ? `${acc.code} — ${localName(acc, locale)}` : l.accountId}</span>}
         </td>
-        <td className="jrn-col-desc" data-field-help="journal.line-description">{editable ? <input aria-label={t("jrn.line_description")} maxLength={500} value={l.description} onChange={(e) => setLine(l.key, { description: e.target.value })} /> : l.description}</td>
-        <td>
+        <td className="jrn-col-desc" data-label={t("jrn.line_description")} data-field-help="journal.line-description">{editable ? <input aria-label={t("jrn.line_description")} maxLength={500} value={l.description} onChange={(e) => setLine(l.key, { description: e.target.value })} /> : l.description}</td>
+        <td className="jrn-col-currency" data-label={t("jrn.currency")}>
           {editable && lookups.currencies.length > 1 ? (
             <select aria-label={t("jrn.currency")} value={l.currency || base || ""} onChange={(e) => setLine(l.key, { currency: e.target.value })}>{lookups.currencies.map((c) => <option key={c} value={c}>{c}</option>)}</select>
           ) : <bdi dir="ltr">{l.currency || base}</bdi>}
         </td>
-        <td className="jrn-col-amt num" data-field-help="journal.line-debit" data-tour={i === 0 ? "journal.line-debit" : undefined}>{editable ? <input aria-label={t("jrn.debit")} data-calc-label={`${t("jrn.debit")} ${i + 1}`} {...calcInsertField} inputMode="decimal" dir="ltr" value={l.debit} onBlur={() => blurAmount(l.key, "debit")} aria-invalid={amountInvalid(l.debit)} aria-describedby={amountInvalid(l.debit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{money(l.debit, l.currency || base)}</bdi>}</td>
-        <td className="jrn-col-amt num" data-field-help="journal.line-credit" data-tour={i === 0 ? "journal.line-credit" : undefined}>{editable ? <input aria-label={t("jrn.credit")} data-calc-label={`${t("jrn.credit")} ${i + 1}`} {...calcInsertField} inputMode="decimal" dir="ltr" value={l.credit} onBlur={() => blurAmount(l.key, "credit")} aria-invalid={amountInvalid(l.credit)} aria-describedby={amountInvalid(l.credit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{money(l.credit, l.currency || base)}</bdi>}</td>
-        <td>
+        <td className="jrn-col-amt num" data-label={t("jrn.debit")} data-field-help="journal.line-debit" data-tour={i === 0 ? "journal.line-debit" : undefined}>{editable ? <input aria-label={t("jrn.debit")} data-calc-label={`${t("jrn.debit")} ${i + 1}`} {...calcInsertField} inputMode="decimal" dir="ltr" value={l.debit} onBlur={() => blurAmount(l.key, "debit")} aria-invalid={amountInvalid(l.debit)} aria-describedby={amountInvalid(l.debit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} /> : <bdi dir="ltr">{money(l.debit, l.currency || base)}</bdi>}</td>
+        <td className="jrn-col-amt num" data-label={t("jrn.credit")} data-field-help="journal.line-credit" data-tour={i === 0 ? "journal.line-credit" : undefined}>{editable ? <input aria-label={t("jrn.credit")} data-calc-label={`${t("jrn.credit")} ${i + 1}`} {...calcInsertField} inputMode="decimal" dir="ltr" value={l.credit} onBlur={() => blurAmount(l.key, "credit")} aria-invalid={amountInvalid(l.credit)} aria-describedby={amountInvalid(l.credit) ? "jrn-problems" : undefined} onChange={(e) => setLine(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} /> : <bdi dir="ltr">{money(l.credit, l.currency || base)}</bdi>}</td>
+        <td className="jrn-col-branch" data-label={editable && lookups.branches.length > 1 ? t("jrn.branch") : undefined}>
           {editable && lookups.branches.length > 1 ? (
             <select aria-label={t("jrn.branch")} value={l.branchId || branchId} onChange={(e) => setLine(l.key, { branchId: e.target.value })}>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>
           ) : null}
         </td>
         {(foreign && editable && can.rateOverride) || l.allocations.length > 0 || (editable && lookups.costCenters.length > 0) ? (
-          <td className="line-extra">
+          <td className="line-extra" data-label={t("jrn.extras")}>
             {foreign && editable && can.rateOverride && (
               <div>
                 <input aria-label={t("jrn.rate_override")} placeholder={t("jrn.rate_override")} inputMode="decimal" dir="ltr" value={l.rateOverride} onChange={(e) => setLine(l.key, { rateOverride: e.target.value })} />
@@ -313,11 +313,11 @@ function EntryScreen({ id, adjustsId, lookups, can, onBack, onOpen }: { id: stri
           </fieldset>
         </Card>
         <Card title={t("jrn.lines")} className="jrn-card-lines" actions={editable ? <button type="button" data-tour="journal.add-line" onClick={() => mark(() => setLines((ls) => [...ls, blankLine(base ?? "", branchId)]))}>{t("jrn.add_line")}</button> : undefined}>
-          <DataTable testId="jrn-lines" className="jrn-grid" wrapClassName="jrn-grid-wrap" tour="journal.lines" label={t("jrn.lines")} density="compact" columns={[
-            { key: "no", header: t("jrn.line_no"), className: "jrn-col-no" }, { key: "account", header: t("jrn.account") }, { key: "description", header: t("jrn.line_description") }, { key: "currency", header: t("jrn.currency") },
-            { key: "debit", header: t("jrn.debit"), numeric: true }, { key: "credit", header: t("jrn.credit"), numeric: true }, { key: "branch", header: t("jrn.branch") }, { key: "extras", header: t("jrn.extras") },
+          <DataTable testId="jrn-lines" className="jrn-grid" wrapClassName="jrn-grid-wrap" tour="journal.lines" label={t("jrn.lines")} density="compact" stickyHeader={false} columns={[
+            { key: "no", header: t("jrn.line_no"), className: "jrn-col-no" }, { key: "account", header: t("jrn.account"), className: "jrn-col-acct" }, { key: "description", header: t("jrn.line_description"), className: "jrn-col-desc" }, { key: "currency", header: t("jrn.currency"), className: "jrn-col-currency" },
+            { key: "debit", header: t("jrn.debit"), numeric: true, className: "jrn-col-amt" }, { key: "credit", header: t("jrn.credit"), numeric: true, className: "jrn-col-amt" }, { key: "branch", header: t("jrn.branch"), className: "jrn-col-branch" }, { key: "extras", header: t("jrn.extras") },
           ]} footer={[...sums.entries()].map(([cur, s]) => (
-            <tr key={cur} data-testid={`jrn-total-${cur}`}><th scope="row" colSpan={4}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td className="num"><bdi dir="ltr">{money(s.debit, cur)}</bdi></td><td className="num"><bdi dir="ltr">{money(s.credit, cur)}</bdi></td><td colSpan={2} /></tr>
+            <tr key={cur} data-testid={`jrn-total-${cur}`}><th scope="row" colSpan={4}>{t("jrn.total")} <bdi dir="ltr">{cur}</bdi></th><td className="num" data-label={t("jrn.debit")}><bdi dir="ltr">{money(s.debit, cur)}</bdi></td><td className="num" data-label={t("jrn.credit")}><bdi dir="ltr">{money(s.credit, cur)}</bdi></td><td colSpan={2} /></tr>
           ))}>
             {lines.map(lineView)}
           </DataTable>

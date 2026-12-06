@@ -85,13 +85,13 @@ const FROZEN = [
   "DF-04-no-editable-row|journal|*|960x600|calc|actionsInViewport|true|-",
   "DF-04-no-editable-row|journal|*|960x600|combined|actionsInViewport|true|-",
   "DF-04-no-editable-row|journal|ar|960x600|calc|jrnLinesAboveBar|1|-",
-  "DF-04-no-editable-row|journal|en|960x600|calc|jrnLinesAboveBar|0|-",
+  "DF-04-no-editable-row|journal|en|960x600|calc|jrnLinesAboveBar|1|-",
   "DF-04-no-editable-row|journal|ar|960x600|combined|jrnLinesAboveBar|1|-",
-  "DF-04-no-editable-row|journal|en|960x600|combined|jrnLinesAboveBar|0|-",
+  "DF-04-no-editable-row|journal|en|960x600|combined|jrnLinesAboveBar|1|-",
   "DF-05-unroled-fields|accounts|*|1920x1080|none|unroledFields|4|-",
   "DF-05-unroled-fields|commercial|*|1920x1080|none|unroledFields|3|-",
-  "DF-06-journal-grid-minimum|journal|*|960x600|none|jrnGridMinWidth|\"832px\"|-",
-  "DF-06-journal-grid-minimum|journal|*|960x600|none|jrnWrapScrolls|true|-"
+  "DF-06-journal-grid-minimum|journal|*|960x600|none|jrnGridMinWidth|\"0px\"|-",
+  "DF-06-journal-grid-minimum|journal|*|960x600|none|jrnWrapScrolls|false|-"
 ];
 const caseKey = (g, c) => [g.id, c.screens.join("+"), c.locale || "*", c.viewport, c.state, c.metric, JSON.stringify(c.expected), c.tolerance === undefined ? "-" : c.tolerance].join("|");
 
@@ -118,7 +118,7 @@ const PINNED = {
   "src/frontend/e2e-geometry/harness.ts": "ba4d67f352fa9ecca0100ec8dabcd16d8413d5acf8be40d1b58620d19d681788",
   "src/frontend/e2e-geometry/global-setup.ts": "71d0f7ab5413aa2f3ad4b4d7b48ffb15f80ff8d50888bc7191b4a0704858708d",
   "src/frontend/e2e-geometry/check-run.cjs": "a72ed2be7d1a978d11bbfbf09d3249e514a8252cf5b02f851da6dde98dcacb58",
-  "src/frontend/e2e-geometry/known-gaps.json": "58c5ceeb376f98566597baf6feeee3ab28d849bea79b1ee5e5b63a6eef3c2300",
+  "src/frontend/e2e-geometry/known-gaps.json": "ad6039d369e4cdc6dd34033f5a878ffbf66e6617f467ee48a3d1f4b3a09a3133",
   "src/frontend/e2e-geometry/tsconfig.json": "a67e3eba4ab298af16ba34a911de96401d927cb4afaeeadb0009d4f1484536e7",
   "src/frontend/playwright.geometry.config.ts": "650a47198899293143280946fb0282853c3b5cbf6b476e18f9b83887813a8ee1",
   ".github/workflows/ui-geometry.yml": "986c21dc8993fedcd44b101f876fc634d2063a9ca0a0065f31bb937bf32bbded"
