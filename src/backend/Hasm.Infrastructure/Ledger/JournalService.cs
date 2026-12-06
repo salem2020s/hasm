@@ -14,6 +14,7 @@ using CU = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Currency;
 using FP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalPeriod;
 using FY = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalYear;
 using JA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalAllocation;
+using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ClosingLogic;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
 using JV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEvent;
@@ -460,6 +461,16 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
             if ((bool)(await q.ExecuteScalarAsync(ct))!) throw new Abort(ConfigStatus.Conflict, "already_reversed");
         }
         var original = (await LoadViewAsync(work.Connection, work.Transaction, id, false, ct))!;
+        // PKG-FIN-01 (F-330, D-455): the reversal of a year-end closing entry is dated the closing date, and the reversal of an opening-balance entry the opening date, for every caller (PostgreSQL enforces the same for every writer, migration 0055).
+        short? yearEndKind;
+        await using (var kq = new NpgsqlCommand($"SELECT {CL.KindFunction}(@id)", work.Connection, work.Transaction))
+        {
+            kq.Parameters.AddWithValue("id", id);
+            var raw = await kq.ExecuteScalarAsync(ct);
+            yearEndKind = raw is null or DBNull ? null : Convert.ToInt16(raw);
+        }
+        if (yearEndKind == 1 && input.EntryDate != original.Header.EntryDate) throw new Abort(ConfigStatus.Conflict, "closing_reversal_must_be_dated_year_end");
+        if (yearEndKind == 2 && input.EntryDate != original.Header.EntryDate) throw new Abort(ConfigStatus.Conflict, "opening_reversal_must_be_dated_opening_date");
         var rid = Guid.NewGuid();
         var now = clock.GetUtcNow().UtcDateTime;
         await using (var ins = new NpgsqlCommand(
@@ -751,6 +762,8 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         _ when message.Contains("branch must be active") => "branch_inactive",
         _ when message.Contains("no longer matches the ledger") || message.Contains("do not match the balance sheet") => "year_end_stale",
         _ when message.Contains("reverse the opening balances") => "opening_balances_not_reversed",
+        _ when message.Contains("closing_reversal_must_be_dated_year_end") => "closing_reversal_must_be_dated_year_end",   // PKG-FIN-01 (migration 0055), before the generic "revers" rule
+        _ when message.Contains("opening_reversal_must_be_dated_opening_date") => "opening_reversal_must_be_dated_opening_date",
         _ when message.Contains("requires a cost center") => "cost_center_required",
         _ when message.Contains("not eligible for the branch") => "cost_center_not_eligible",
         _ when message.Contains("leaf cost centers") => "cost_center_not_allocatable",
