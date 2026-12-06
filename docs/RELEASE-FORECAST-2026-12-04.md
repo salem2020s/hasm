@@ -92,10 +92,10 @@ Of the expected 119 days to 1.0, 55 (alpha) combine measured throughput with jud
 
 ## 6. Assumptions
 
-* **Agent concurrency:** 4 including the lead until Revision 5 is complete, then 3 (OWNER-2026-12-03-TEMPORARY-AGENT-CAP). The measured rates were taken under 3 and 4. The conservative rate assumes 3.
+* **Agent concurrency:** 3 including the lead, permanent (superseded by D-466, owner 2026-12-06; the earlier temporary 4 has ended; originally OWNER-2026-12-03-TEMPORARY-AGENT-CAP). The measured rates were taken under 3 and 4. The conservative rate assumes 3.
 * **CI:** about 20 min per Backend run on `main` (measured). Merges are serialised, because each merge invalidates other heads, and docs-only merges also trigger full runs on `main`.
 * **CI-gate hardening freeze:** in effect per the briefing. It is modelled only as the 0 / 2 / 7 day allowance.
-* **Independent review:** a median of 2 review records per critical PR (measured). Opus reviews for accounting and security; never dropped.
+* **Independent review:** a median of 2 review records per critical PR (measured). Reviews are never dropped; Sonnet by default, Opus for complex accounting and security reviews (D-466).
 * **Accounting verification:** activation requires an independent accounting review (D-214, S4d-8). Human sign-off (V-5, V-6) is not available today.
 * **Installer:** E2 and E4-E11 not started. Signed packages need a code-signing certificate; no procurement is recorded.
 * **Security and performance testing:** no phase-level precedent (judgement allowances).

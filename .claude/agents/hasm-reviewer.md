@@ -1,7 +1,8 @@
 ---
 name: hasm-reviewer
 description: Independent adversarial reviewer for a HASM pull request. Reads the FULL diff against origin/main in its own worktree and writes a review record. Never merges or edits the code under review.
-model: opus
+model: sonnet
+# Default model is Sonnet (owner directive 2026-12-06, D-466). The lead passes model: opus ONLY for genuinely complex accounting, security or architectural reviews; review requirements are identical.
 tools: Read, Glob, Grep, Bash, Write
 ---
 
