@@ -107,6 +107,9 @@ public sealed class CompanyInventoryService(CompanyDatabaseResolver resolver, Co
         catch (Unchanged u) { return ConfigResult<T>.Ok((T)u.Value); }
         // Phase 3.8B-3 (R12): PostgreSQL refuses a guarded change (group, tracking, deactivation, valuation policy) while a negative-stock obligation is open
         catch (PostgresException ex) when (ex.MessageText == "negative_obligation_open") { return ConfigResult<T>.Fail(ConfigStatus.Conflict, "negative_obligation_open"); }
+        // Phase 3.8C S1b: the item tracking trigger (migration 0054) refused a write the service pre-check did not see (a concurrent document); the stable code is relayed, never an unmapped exception
+        catch (PostgresException ex) when (ex.MessageText is TrackingFlagCodes.ChangeItemInUse or TrackingFlagCodes.ChangeItemHasStock or TrackingFlagCodes.ChangeNegativeEligible) { return ConfigResult<T>.Fail(ConfigStatus.Conflict, ex.MessageText); }
+        catch (PostgresException ex) when (ex.MessageText == TrackingFlagCodes.SerialNeedsWholeUnit) { return ConfigResult<T>.Fail(ConfigStatus.Invalid, TrackingFlagCodes.SerialNeedsWholeUnit); }
     }
 
     private static object Db<T>(T? value) where T : class => (object?)value ?? DBNull.Value;

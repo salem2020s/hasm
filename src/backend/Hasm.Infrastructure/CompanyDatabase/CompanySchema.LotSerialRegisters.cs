@@ -14,12 +14,14 @@ public static partial class CompanySchema
         public const string ManufacturedOn = "c_da62e78a";
         public const string ExpiresOn = "c_c7d54883";
         public const string FirstDocumentId = "c_0f0a573a";
+        public const string FirstAdjustmentId = "c_9593d067";
         public const string CreatedAtUtc = "c_4b0cf441";
         public const string Pk = "k_880e3383";
         public const string UqItemCode = "k_a14fa701";
         public const string UqIdItem = "k_d6d7a5be";
         public const string FkItem = "k_2ae894ad";
         public const string FkDocument = "k_72f7f644";
+        public const string FkAdjustment = "k_03e396fa";
         public const string CkValues = "k_a6af9498";
         public const string IxItem = "k_0a225847";
         public const string FnGuard = "f_bdfc57c6";
@@ -36,6 +38,7 @@ public static partial class CompanySchema
         public const string LotId = "c_eb3368d2";
         public const string ExpiresOn = "c_49e7e7a8";
         public const string FirstDocumentId = "c_70c112bf";
+        public const string FirstAdjustmentId = "c_709a1ade";
         public const string State = "c_95fa87bd";
         public const string WarehouseId = "c_18919009";
         public const string CreatedAtUtc = "c_9148496a";
@@ -44,6 +47,7 @@ public static partial class CompanySchema
         public const string FkItem = "k_a8a1f2fb";
         public const string FkLot = "k_55241967";
         public const string FkDocument = "k_f5674ec4";
+        public const string FkAdjustment = "k_14299304";
         public const string FkWarehouse = "k_87881ba0";
         public const string CkValues = "k_42b1ed78";
         public const string IxItem = "k_ff2f19ad";
@@ -67,12 +71,14 @@ public static partial class CompanySchema
         ["ItemLot.ManufacturedOn"] = ItemLot.ManufacturedOn,
         ["ItemLot.ExpiresOn"] = ItemLot.ExpiresOn,
         ["ItemLot.FirstDocumentId"] = ItemLot.FirstDocumentId,
+        ["ItemLot.FirstAdjustmentId"] = ItemLot.FirstAdjustmentId,
         ["ItemLot.CreatedAtUtc"] = ItemLot.CreatedAtUtc,
         ["ItemLot.Pk"] = ItemLot.Pk,
         ["ItemLot.UqItemCode"] = ItemLot.UqItemCode,
         ["ItemLot.UqIdItem"] = ItemLot.UqIdItem,
         ["ItemLot.FkItem"] = ItemLot.FkItem,
         ["ItemLot.FkDocument"] = ItemLot.FkDocument,
+        ["ItemLot.FkAdjustment"] = ItemLot.FkAdjustment,
         ["ItemLot.CkValues"] = ItemLot.CkValues,
         ["ItemLot.IxItem"] = ItemLot.IxItem,
         ["ItemSerial"] = ItemSerial.Table,
@@ -82,6 +88,7 @@ public static partial class CompanySchema
         ["ItemSerial.LotId"] = ItemSerial.LotId,
         ["ItemSerial.ExpiresOn"] = ItemSerial.ExpiresOn,
         ["ItemSerial.FirstDocumentId"] = ItemSerial.FirstDocumentId,
+        ["ItemSerial.FirstAdjustmentId"] = ItemSerial.FirstAdjustmentId,
         ["ItemSerial.State"] = ItemSerial.State,
         ["ItemSerial.WarehouseId"] = ItemSerial.WarehouseId,
         ["ItemSerial.CreatedAtUtc"] = ItemSerial.CreatedAtUtc,
@@ -90,6 +97,7 @@ public static partial class CompanySchema
         ["ItemSerial.FkItem"] = ItemSerial.FkItem,
         ["ItemSerial.FkLot"] = ItemSerial.FkLot,
         ["ItemSerial.FkDocument"] = ItemSerial.FkDocument,
+        ["ItemSerial.FkAdjustment"] = ItemSerial.FkAdjustment,
         ["ItemSerial.FkWarehouse"] = ItemSerial.FkWarehouse,
         ["ItemSerial.CkValues"] = ItemSerial.CkValues,
         ["ItemSerial.IxItem"] = ItemSerial.IxItem,

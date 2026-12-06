@@ -33,7 +33,7 @@ public class LotSerialRegistersSchemaDerivationTests
     public void Every_name_is_the_deterministic_derivation_of_its_logical_token_and_collides_with_nothing()
     {
         var entries = CompanySchema.Map.Where(kv => Own(kv.Key)).ToList();
-        Assert.Equal(41, entries.Count);
+        Assert.Equal(45, entries.Count);
         foreach (var (token, physical) in entries) Assert.Equal(Derive(token), physical);
         var names = entries.Select(e => e.Value).ToList();
         Assert.Equal(names.Count, names.Distinct().Count());
@@ -90,6 +90,10 @@ public class LotSerialRegistersSchemaDerivationTests
         Assert.Contains($"CONSTRAINT {IL.UqItemCode} UNIQUE ({IL.ItemId}, {IL.LotCode})", sql);   // CQ-2: one lot per item and lot code
         Assert.Contains($"CONSTRAINT {IS.UqItemSerial} UNIQUE ({IS.ItemId}, {IS.SerialNo})", sql);   // CQ-1: unique per item for all time
         Assert.Contains($"FOREIGN KEY ({IS.LotId}, {IS.ItemId}) REFERENCES {IL.Table} ({IL.Id}, {IL.ItemId})", sql);   // a serial's lot belongs to the SAME item
+        Assert.Contains($"num_nonnulls({IL.FirstDocumentId}, {IL.FirstAdjustmentId}) = 1", sql);   // M-3 of the review of PR 543: exactly one registering source (stock document or stock adjustment)
+        Assert.Contains($"num_nonnulls({IS.FirstDocumentId}, {IS.FirstAdjustmentId}) = 1", sql);
+        Assert.Contains($"{IS.FirstAdjustmentId} IS DISTINCT FROM OLD.{IS.FirstAdjustmentId}", sql);   // frozen like every other column
+        Assert.Contains("(TG_OP = 'INSERT' OR NOT OLD.", fn);   // M-2: the whole-unit rule is checked on insert, when the serial flag switches on or when the base unit changes only
     }
 
     [Fact]

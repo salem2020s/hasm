@@ -35,11 +35,17 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
 
     private async Task<Guid> Doc() => (await Draft(Receipt(W1, "2026-03-10", L(Avg)))).Id;
 
-    private static string LotRow(Guid item, string code, Guid doc, string? mfg = null, string? exp = null) =>
-        $"INSERT INTO {IL.Table} ({IL.Id}, {IL.ItemId}, {IL.LotCode}, {IL.ManufacturedOn}, {IL.ExpiresOn}, {IL.FirstDocumentId}, {IL.CreatedAtUtc}) VALUES (gen_random_uuid(), '{item}', '{code}', {(mfg is null ? "NULL" : $"DATE '{mfg}'")}, {(exp is null ? "NULL" : $"DATE '{exp}'")}, '{doc}', now())";
+    private static string LotRow(Guid item, string code, Guid? doc, string? mfg = null, string? exp = null, Guid? adjustment = null) =>
+        $"INSERT INTO {IL.Table} ({IL.Id}, {IL.ItemId}, {IL.LotCode}, {IL.ManufacturedOn}, {IL.ExpiresOn}, {IL.FirstDocumentId}, {IL.FirstAdjustmentId}, {IL.CreatedAtUtc}) VALUES (gen_random_uuid(), '{item}', '{code}', {(mfg is null ? "NULL" : $"DATE '{mfg}'")}, {(exp is null ? "NULL" : $"DATE '{exp}'")}, {(doc is null ? "NULL" : $"'{doc}'")}, {(adjustment is null ? "NULL" : $"'{adjustment}'")}, now())";
 
-    private string SerialRow(Guid item, string no, Guid doc, Guid? lot = null, string? exp = null, int state = 1, Guid? warehouse = null) =>
-        $"INSERT INTO {IS.Table} ({IS.Id}, {IS.ItemId}, {IS.SerialNo}, {IS.LotId}, {IS.ExpiresOn}, {IS.FirstDocumentId}, {IS.State}, {IS.WarehouseId}, {IS.CreatedAtUtc}) VALUES (gen_random_uuid(), '{item}', '{no}', {(lot is null ? "NULL" : $"'{lot}'")}, {(exp is null ? "NULL" : $"DATE '{exp}'")}, '{doc}', {state}, {(state == 1 ? $"'{warehouse ?? W1.Id}'" : "NULL")}, now())";
+    private string SerialRow(Guid item, string no, Guid? doc, Guid? lot = null, string? exp = null, int state = 1, Guid? warehouse = null, Guid? adjustment = null) =>
+        $"INSERT INTO {IS.Table} ({IS.Id}, {IS.ItemId}, {IS.SerialNo}, {IS.LotId}, {IS.ExpiresOn}, {IS.FirstDocumentId}, {IS.FirstAdjustmentId}, {IS.State}, {IS.WarehouseId}, {IS.CreatedAtUtc}) VALUES (gen_random_uuid(), '{item}', '{no}', {(lot is null ? "NULL" : $"'{lot}'")}, {(exp is null ? "NULL" : $"DATE '{exp}'")}, {(doc is null ? "NULL" : $"'{doc}'")}, {(adjustment is null ? "NULL" : $"'{adjustment}'")}, {state}, {(state == 1 ? $"'{warehouse ?? W1.Id}'" : "NULL")}, now())";
+
+    private async Task<Guid> AdjustmentId()
+    {
+        var adj = await ApprovedTake(W1, C(Fifo2, Pcs, 3m));
+        return Ok(await Generate(adj)).Id;
+    }
 
     private async Task Flip(ItemView item, string set) => await Sql($"UPDATE {I.Table} SET {set}, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{item.Id}'");
 
@@ -62,10 +68,16 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
         Assert.Equal("23514", (await Err(LotRow(lot.Id, "l-4", doc))).State);                                  // codes are stored normalised (upper case)
         Assert.Equal("23514", (await Err(LotRow(lot.Id, " L-5 ", doc))).State);                                // trimmed
         Assert.Equal("23503", (await Err(LotRow(lot.Id, "L-6", Guid.NewGuid()))).State);                       // an existing first document
+        // the registering source is exactly ONE of a stock document or a stock adjustment (a stocktake surplus posts without a stock document)
+        var adjId = await AdjustmentId();
+        Assert.Null((await Err(LotRow(lot.Id, "L-7", null, adjustment: adjId))).State);
+        Assert.Equal("23514", (await Err(LotRow(lot.Id, "L-8", doc, adjustment: adjId))).State);               // both
+        Assert.Equal("23514", (await Err(LotRow(lot.Id, "L-9", null))).State);                                 // none
+        Assert.Equal("23503", (await Err(LotRow(lot.Id, "L-10", null, adjustment: Guid.NewGuid()))).State);    // an existing adjustment
         Assert.Contains("append-only", (await Err($"UPDATE {IL.Table} SET {IL.ExpiresOn} = NULL")).Message);
         Assert.Contains("append-only", (await Err($"DELETE FROM {IL.Table}")).Message);
         Assert.Contains("never emptied", (await Err($"TRUNCATE {IL.Table} CASCADE")).Message);   // CASCADE: the serial register references the lot register; the guard of the statement trigger still refuses
-        Assert.Equal(4L, await Sql<long>($"SELECT count(*) FROM {IL.Table}"));
+        Assert.Equal(5L, await Sql<long>($"SELECT count(*) FROM {IL.Table}"));
     }
 
     [PostgresFact]
@@ -99,6 +111,54 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
         var expItem = await Item("SER3", Pcs, serial: true, expiry: true);
         Assert.Contains("needs an expiry date", (await Err(SerialRow(expItem.Id, "SN-1", doc))).Message);
         Assert.Null((await Err(SerialRow(expItem.Id, "SN-1", doc, exp: "2027-01-01"))).State);
+        // the registering source: exactly one of a stock document or a stock adjustment
+        var adjId = await AdjustmentId();
+        Assert.Null((await Err(SerialRow(ser.Id, "SN-A", null, adjustment: adjId))).State);
+        Assert.Equal("23514", (await Err(SerialRow(ser.Id, "SN-B", doc, adjustment: adjId))).State);
+        Assert.Equal("23514", (await Err(SerialRow(ser.Id, "SN-C", null))).State);
+        Assert.Equal("23503", (await Err(SerialRow(ser.Id, "SN-D", null, adjustment: Guid.NewGuid()))).State);
+        Assert.Contains("only the state and the warehouse", (await Err($"UPDATE {IS.Table} SET {IS.FirstAdjustmentId} = NULL, {IS.FirstDocumentId} = '{doc}' WHERE {IS.SerialNo} = 'SN-A'")).Message);
+    }
+
+    [PostgresFact]
+    public async Task A_serial_that_has_left_stock_is_never_accepted_as_a_new_unit_and_every_frozen_column_refuses_an_update()
+    {
+        await PrepareAdjustments();
+        var doc = await Doc();
+        var ser = await Item("SER1", Pcs, serial: true);
+        var lotItem = await Item("SERL", Pcs, lot: true, serial: true);
+        Assert.Null((await Err(LotRow(lotItem.Id, "L-1", doc))).State);
+        Assert.Null((await Err(LotRow(lotItem.Id, "L-2", doc))).State);
+        var lotId = await Sql<Guid>($"SELECT {IL.Id} FROM {IL.Table} WHERE {IL.ItemId} = '{lotItem.Id}' AND {IL.LotCode} = 'L-1'");
+        var lotId2 = await Sql<Guid>($"SELECT {IL.Id} FROM {IL.Table} WHERE {IL.ItemId} = '{lotItem.Id}' AND {IL.LotCode} = 'L-2'");
+        Assert.Null((await Err(SerialRow(ser.Id, "SN-1", doc))).State);
+        Assert.Null((await Err(SerialRow(lotItem.Id, "SN-1", doc, lotId, exp: "2027-01-01"))).State);
+        Assert.Null((await Err($"UPDATE {IS.Table} SET {IS.State} = 2, {IS.WarehouseId} = NULL WHERE {IS.ItemId} = '{ser.Id}'")).State);   // the serial leaves stock
+        Assert.Equal("23505", (await Err(SerialRow(ser.Id, "SN-1", doc))).State);                            // CQ-1 "for all time": it is not accepted as a new unit again
+        var adjId = await AdjustmentId();
+        foreach (var change in new[]
+        {
+            $"{IS.Id} = gen_random_uuid()", $"{IS.ItemId} = '{ser.Id}'", $"{IS.SerialNo} = 'SN-2'", $"{IS.LotId} = '{lotId2}'", $"{IS.ExpiresOn} = DATE '2030-01-01'",
+            $"{IS.FirstDocumentId} = NULL, {IS.FirstAdjustmentId} = '{adjId}'", $"{IS.CreatedAtUtc} = now() + interval '1 day'",
+        })
+            Assert.Contains("only the state and the warehouse", (await Err($"UPDATE {IS.Table} SET {change} WHERE {IS.ItemId} = '{lotItem.Id}'")).Message ?? "x" + change);
+    }
+
+    [PostgresFact]
+    public async Task A_serial_item_on_a_decimal_unit_can_still_be_changed_in_ways_that_do_not_touch_the_unit_or_the_serial_flag()
+    {
+        await PrepareAdjustments();
+        var kg = await Item("KGLEGACY", Kg);
+        // a legacy serial item (possible before the rule existed): planted with the trigger disabled
+        await Sql($"ALTER TABLE {I.Table} DISABLE TRIGGER USER; UPDATE {I.Table} SET {I.IsSerial} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{kg.Id}'; ALTER TABLE {I.Table} ENABLE TRIGGER USER");
+        Assert.Null((await Err($"UPDATE {I.Table} SET {I.NameEn} = 'Renamed', {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{kg.Id}'")).State);
+        var off = Ok(await Inv.SetItemActiveAsync(Admin.Id, Company.Id, kg.Id, (await Inv.GetItemAsync(Company.Id, kg.Id))!.Revision, false));
+        Assert.False(off.IsActive);   // the activity path ends in a result, never an unmapped PostgreSQL exception
+        var back = Ok(await Inv.SetItemActiveAsync(Admin.Id, Company.Id, kg.Id, (await Inv.GetItemAsync(Company.Id, kg.Id))!.Revision, true));
+        Assert.True(back.IsActive);
+        // but switching the flag on again after it was off, or an unrelated item with a decimal unit, is still refused
+        await Sql($"ALTER TABLE {I.Table} DISABLE TRIGGER USER; UPDATE {I.Table} SET {I.IsSerial} = false, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{kg.Id}'; ALTER TABLE {I.Table} ENABLE TRIGGER USER");
+        Assert.Contains("serial_item_needs_whole_unit", (await Err($"UPDATE {I.Table} SET {I.IsSerial} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{kg.Id}'")).Message);
     }
 
     [PostgresFact]

@@ -35,14 +35,14 @@ const TEMPLATE = `-- Migration ${MIGRATION}: the lot and serial registers and th
 -- (logical dictionary: CompanySchema.LotSerialRegisters.cs). Do not edit by hand: re-run the generator.
 --
 -- WHAT THIS IS (1): the LOT REGISTER, one row per item and lot code for the whole company (CQ-2: the lot keeps its identity across warehouses), and the SERIAL REGISTER, one row per item and serial number for ALL TIME (CQ-1: a serial that has
--- left is never accepted as a new unit again). Both carry the document that first received the lot or serial. A lot belongs to an item with the lot flag or the expiry flag (CQ-8: an expiry-only item is tracked by expiry batches, lots whose code
+-- left is never accepted as a new unit again). Both carry the source that first registered the lot or serial: exactly ONE of a stock document (a receipt) or a stock adjustment (a stocktake surplus, which posts without a stock document); a later tracking reassignment document (CQ-14 a) only moves quantity between registered lots and creates none. A lot belongs to an item with the lot flag or the expiry flag (CQ-8: an expiry-only item is tracked by expiry batches, lots whose code
 -- is the date); a serial belongs to an item with the serial flag; an item with the expiry flag needs an expiry date on its lot or serial; the manufacturing date is not after the expiry date. A serial may belong to a lot of the SAME item
 -- (composite foreign key). A serial is in stock in exactly one warehouse (state 1 with a warehouse) or out (state 2 without); the only change a serial row ever allows is that state with its warehouse, written by the tracking ledger of
 -- slice S2 (the runtime role is granted no UPDATE before that slice). Lot rows are append-only. Codes are stored normalised (trimmed, upper case, 1 to 50 and 1 to 100 characters).
 -- Every row is refused DELETE and TRUNCATE; the lot register is refused every UPDATE.
 --
 -- WHAT THIS IS (2): the ITEM TRACKING FLAG TRIGGER (T6, T10), enforced for every writer including raw SQL (the services enforce the same rules first and map them to stable codes). It fires only when a tracking flag (lot, serial,
--- expiry) changes or a serial item is written. (a) A serial item needs a base unit without decimals. (b) Switching a flag ON is refused while the item holds a non-zero cost position in any warehouse (tracking_change_item_has_stock),
+-- expiry) changes or a serial item is written. (a) A serial item needs a base unit without decimals; checked when the item is created, when the serial flag switches on or when the base unit changes (so a legacy serial item on a decimal unit can still be activated or deactivated). (b) Switching a flag ON is refused while the item holds a non-zero cost position in any warehouse (tracking_change_item_has_stock),
 -- while it sits on a Draft or Submitted stock document, a Draft or Submitted stocktake, an Approved stock document that is not executed yet (no stock posting) or a generated stock adjustment that is not posted (tracking_change_item_in_use),
 -- and while the latest row of its negative-stock eligibility history is set (tracking_change_item_negative_eligible). The trigger is NOT stricter than the service rule (the service also treats an approved stocktake with a non-zero
 -- variance as open, which needs the current book quantity and stays a service rule). Switching a flag OFF is refused while the item has an open document of the kinds above (tracking_change_item_in_use); a tracking balance does not
@@ -55,14 +55,17 @@ CREATE TABLE {{ItemLot}} (
     {{ItemLot.LotCode}} varchar(50) NOT NULL,
     {{ItemLot.ManufacturedOn}} date NULL,
     {{ItemLot.ExpiresOn}} date NULL,
-    {{ItemLot.FirstDocumentId}} uuid NOT NULL,
+    {{ItemLot.FirstDocumentId}} uuid NULL,
+    {{ItemLot.FirstAdjustmentId}} uuid NULL,
     {{ItemLot.CreatedAtUtc}} timestamptz NOT NULL,
     CONSTRAINT {{ItemLot.Pk}} PRIMARY KEY ({{ItemLot.Id}}),
     CONSTRAINT {{ItemLot.UqItemCode}} UNIQUE ({{ItemLot.ItemId}}, {{ItemLot.LotCode}}),
     CONSTRAINT {{ItemLot.UqIdItem}} UNIQUE ({{ItemLot.Id}}, {{ItemLot.ItemId}}),
     CONSTRAINT {{ItemLot.FkItem}} FOREIGN KEY ({{ItemLot.ItemId}}) REFERENCES [[Item.Table]] ([[Item.Id]]),
     CONSTRAINT {{ItemLot.FkDocument}} FOREIGN KEY ({{ItemLot.FirstDocumentId}}) REFERENCES [[StockDocument.Table]] ([[StockDocument.Id]]),
+    CONSTRAINT {{ItemLot.FkAdjustment}} FOREIGN KEY ({{ItemLot.FirstAdjustmentId}}) REFERENCES [[StockAdjustment.Table]] ([[StockAdjustment.Id]]),
     CONSTRAINT {{ItemLot.CkValues}} CHECK ({{ItemLot.LotCode}} = upper(btrim({{ItemLot.LotCode}})) AND char_length({{ItemLot.LotCode}}) >= 1
+        AND num_nonnulls({{ItemLot.FirstDocumentId}}, {{ItemLot.FirstAdjustmentId}}) = 1
         AND ({{ItemLot.ManufacturedOn}} IS NULL OR {{ItemLot.ExpiresOn}} IS NULL OR {{ItemLot.ManufacturedOn}} <= {{ItemLot.ExpiresOn}}))
 );
 CREATE INDEX {{ItemLot.IxItem}} ON {{ItemLot}} ({{ItemLot.ItemId}}, {{ItemLot.ExpiresOn}});
@@ -73,7 +76,8 @@ CREATE TABLE {{ItemSerial}} (
     {{ItemSerial.SerialNo}} varchar(100) NOT NULL,
     {{ItemSerial.LotId}} uuid NULL,
     {{ItemSerial.ExpiresOn}} date NULL,
-    {{ItemSerial.FirstDocumentId}} uuid NOT NULL,
+    {{ItemSerial.FirstDocumentId}} uuid NULL,
+    {{ItemSerial.FirstAdjustmentId}} uuid NULL,
     {{ItemSerial.State}} smallint NOT NULL,
     {{ItemSerial.WarehouseId}} uuid NULL,
     {{ItemSerial.CreatedAtUtc}} timestamptz NOT NULL,
@@ -82,8 +86,10 @@ CREATE TABLE {{ItemSerial}} (
     CONSTRAINT {{ItemSerial.FkItem}} FOREIGN KEY ({{ItemSerial.ItemId}}) REFERENCES [[Item.Table]] ([[Item.Id]]),
     CONSTRAINT {{ItemSerial.FkLot}} FOREIGN KEY ({{ItemSerial.LotId}}, {{ItemSerial.ItemId}}) REFERENCES {{ItemLot}} ({{ItemLot.Id}}, {{ItemLot.ItemId}}),
     CONSTRAINT {{ItemSerial.FkDocument}} FOREIGN KEY ({{ItemSerial.FirstDocumentId}}) REFERENCES [[StockDocument.Table]] ([[StockDocument.Id]]),
+    CONSTRAINT {{ItemSerial.FkAdjustment}} FOREIGN KEY ({{ItemSerial.FirstAdjustmentId}}) REFERENCES [[StockAdjustment.Table]] ([[StockAdjustment.Id]]),
     CONSTRAINT {{ItemSerial.FkWarehouse}} FOREIGN KEY ({{ItemSerial.WarehouseId}}) REFERENCES [[Warehouse.Table]] ([[Warehouse.Id]]),
     CONSTRAINT {{ItemSerial.CkValues}} CHECK ({{ItemSerial.SerialNo}} = upper(btrim({{ItemSerial.SerialNo}})) AND char_length({{ItemSerial.SerialNo}}) >= 1
+        AND num_nonnulls({{ItemSerial.FirstDocumentId}}, {{ItemSerial.FirstAdjustmentId}}) = 1
         AND {{ItemSerial.State}} IN (1, 2) AND (({{ItemSerial.State}} = 1) = ({{ItemSerial.WarehouseId}} IS NOT NULL)))
 );
 CREATE INDEX {{ItemSerial.IxItem}} ON {{ItemSerial}} ({{ItemSerial.ItemId}}, {{ItemSerial.State}});
@@ -120,7 +126,7 @@ BEGIN
     END IF;
     IF NEW.{{ItemSerial.Id}} <> OLD.{{ItemSerial.Id}} OR NEW.{{ItemSerial.ItemId}} <> OLD.{{ItemSerial.ItemId}} OR NEW.{{ItemSerial.SerialNo}} <> OLD.{{ItemSerial.SerialNo}}
        OR NEW.{{ItemSerial.LotId}} IS DISTINCT FROM OLD.{{ItemSerial.LotId}} OR NEW.{{ItemSerial.ExpiresOn}} IS DISTINCT FROM OLD.{{ItemSerial.ExpiresOn}}
-       OR NEW.{{ItemSerial.FirstDocumentId}} <> OLD.{{ItemSerial.FirstDocumentId}} OR NEW.{{ItemSerial.CreatedAtUtc}} <> OLD.{{ItemSerial.CreatedAtUtc}} THEN
+       OR NEW.{{ItemSerial.FirstDocumentId}} IS DISTINCT FROM OLD.{{ItemSerial.FirstDocumentId}} OR NEW.{{ItemSerial.FirstAdjustmentId}} IS DISTINCT FROM OLD.{{ItemSerial.FirstAdjustmentId}} OR NEW.{{ItemSerial.CreatedAtUtc}} <> OLD.{{ItemSerial.CreatedAtUtc}} THEN
         RAISE EXCEPTION 'only the state and the warehouse of a serial number can change';
     END IF;
     RETURN NEW;
@@ -135,7 +141,7 @@ DECLARE
     switched_on boolean;
     switched_off boolean;
 BEGIN
-    IF NEW.[[Item.IsSerial]] THEN
+    IF NEW.[[Item.IsSerial]] AND (TG_OP = 'INSERT' OR NOT OLD.[[Item.IsSerial]] OR NEW.[[Item.BaseUnitId]] <> OLD.[[Item.BaseUnitId]]) THEN
         SELECT u.[[Unit.Decimals]] INTO decimals FROM [[Unit.Table]] u WHERE u.[[Unit.Id]] = NEW.[[Item.BaseUnitId]];
         IF COALESCE(decimals, 0) > 0 THEN RAISE EXCEPTION 'serial_item_needs_whole_unit'; END IF;
     END IF;

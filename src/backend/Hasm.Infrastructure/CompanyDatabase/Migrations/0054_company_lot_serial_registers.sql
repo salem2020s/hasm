@@ -5,14 +5,14 @@
 -- (logical dictionary: CompanySchema.LotSerialRegisters.cs). Do not edit by hand: re-run the generator.
 --
 -- WHAT THIS IS (1): the LOT REGISTER, one row per item and lot code for the whole company (CQ-2: the lot keeps its identity across warehouses), and the SERIAL REGISTER, one row per item and serial number for ALL TIME (CQ-1: a serial that has
--- left is never accepted as a new unit again). Both carry the document that first received the lot or serial. A lot belongs to an item with the lot flag or the expiry flag (CQ-8: an expiry-only item is tracked by expiry batches, lots whose code
+-- left is never accepted as a new unit again). Both carry the source that first registered the lot or serial: exactly ONE of a stock document (a receipt) or a stock adjustment (a stocktake surplus, which posts without a stock document); a later tracking reassignment document (CQ-14 a) only moves quantity between registered lots and creates none. A lot belongs to an item with the lot flag or the expiry flag (CQ-8: an expiry-only item is tracked by expiry batches, lots whose code
 -- is the date); a serial belongs to an item with the serial flag; an item with the expiry flag needs an expiry date on its lot or serial; the manufacturing date is not after the expiry date. A serial may belong to a lot of the SAME item
 -- (composite foreign key). A serial is in stock in exactly one warehouse (state 1 with a warehouse) or out (state 2 without); the only change a serial row ever allows is that state with its warehouse, written by the tracking ledger of
 -- slice S2 (the runtime role is granted no UPDATE before that slice). Lot rows are append-only. Codes are stored normalised (trimmed, upper case, 1 to 50 and 1 to 100 characters).
 -- Every row is refused DELETE and TRUNCATE; the lot register is refused every UPDATE.
 --
 -- WHAT THIS IS (2): the ITEM TRACKING FLAG TRIGGER (T6, T10), enforced for every writer including raw SQL (the services enforce the same rules first and map them to stable codes). It fires only when a tracking flag (lot, serial,
--- expiry) changes or a serial item is written. (a) A serial item needs a base unit without decimals. (b) Switching a flag ON is refused while the item holds a non-zero cost position in any warehouse (tracking_change_item_has_stock),
+-- expiry) changes or a serial item is written. (a) A serial item needs a base unit without decimals; checked when the item is created, when the serial flag switches on or when the base unit changes (so a legacy serial item on a decimal unit can still be activated or deactivated). (b) Switching a flag ON is refused while the item holds a non-zero cost position in any warehouse (tracking_change_item_has_stock),
 -- while it sits on a Draft or Submitted stock document, a Draft or Submitted stocktake, an Approved stock document that is not executed yet (no stock posting) or a generated stock adjustment that is not posted (tracking_change_item_in_use),
 -- and while the latest row of its negative-stock eligibility history is set (tracking_change_item_negative_eligible). The trigger is NOT stricter than the service rule (the service also treats an approved stocktake with a non-zero
 -- variance as open, which needs the current book quantity and stays a service rule). Switching a flag OFF is refused while the item has an open document of the kinds above (tracking_change_item_in_use); a tracking balance does not
@@ -25,14 +25,17 @@ CREATE TABLE t_e385f7b1 (
     c_37e54410 varchar(50) NOT NULL,
     c_da62e78a date NULL,
     c_c7d54883 date NULL,
-    c_0f0a573a uuid NOT NULL,
+    c_0f0a573a uuid NULL,
+    c_9593d067 uuid NULL,
     c_4b0cf441 timestamptz NOT NULL,
     CONSTRAINT k_880e3383 PRIMARY KEY (c_7e5bb70c),
     CONSTRAINT k_a14fa701 UNIQUE (c_08a3bc13, c_37e54410),
     CONSTRAINT k_d6d7a5be UNIQUE (c_7e5bb70c, c_08a3bc13),
     CONSTRAINT k_2ae894ad FOREIGN KEY (c_08a3bc13) REFERENCES t_2f2a7184 (c_be51f22e),
     CONSTRAINT k_72f7f644 FOREIGN KEY (c_0f0a573a) REFERENCES t_e92d29e5 (c_9a59d13e),
+    CONSTRAINT k_03e396fa FOREIGN KEY (c_9593d067) REFERENCES t_ef411fe9 (c_a56d5ec0),
     CONSTRAINT k_a6af9498 CHECK (c_37e54410 = upper(btrim(c_37e54410)) AND char_length(c_37e54410) >= 1
+        AND num_nonnulls(c_0f0a573a, c_9593d067) = 1
         AND (c_da62e78a IS NULL OR c_c7d54883 IS NULL OR c_da62e78a <= c_c7d54883))
 );
 CREATE INDEX k_0a225847 ON t_e385f7b1 (c_08a3bc13, c_c7d54883);
@@ -43,7 +46,8 @@ CREATE TABLE t_fa8fc346 (
     c_d8173537 varchar(100) NOT NULL,
     c_eb3368d2 uuid NULL,
     c_49e7e7a8 date NULL,
-    c_70c112bf uuid NOT NULL,
+    c_70c112bf uuid NULL,
+    c_709a1ade uuid NULL,
     c_95fa87bd smallint NOT NULL,
     c_18919009 uuid NULL,
     c_9148496a timestamptz NOT NULL,
@@ -52,8 +56,10 @@ CREATE TABLE t_fa8fc346 (
     CONSTRAINT k_a8a1f2fb FOREIGN KEY (c_b4b9d6e6) REFERENCES t_2f2a7184 (c_be51f22e),
     CONSTRAINT k_55241967 FOREIGN KEY (c_eb3368d2, c_b4b9d6e6) REFERENCES t_e385f7b1 (c_7e5bb70c, c_08a3bc13),
     CONSTRAINT k_f5674ec4 FOREIGN KEY (c_70c112bf) REFERENCES t_e92d29e5 (c_9a59d13e),
+    CONSTRAINT k_14299304 FOREIGN KEY (c_709a1ade) REFERENCES t_ef411fe9 (c_a56d5ec0),
     CONSTRAINT k_87881ba0 FOREIGN KEY (c_18919009) REFERENCES t_d2006f04 (c_a9f73cc2),
     CONSTRAINT k_42b1ed78 CHECK (c_d8173537 = upper(btrim(c_d8173537)) AND char_length(c_d8173537) >= 1
+        AND num_nonnulls(c_70c112bf, c_709a1ade) = 1
         AND c_95fa87bd IN (1, 2) AND ((c_95fa87bd = 1) = (c_18919009 IS NOT NULL)))
 );
 CREATE INDEX k_ff2f19ad ON t_fa8fc346 (c_b4b9d6e6, c_95fa87bd);
@@ -90,7 +96,7 @@ BEGIN
     END IF;
     IF NEW.c_70970188 <> OLD.c_70970188 OR NEW.c_b4b9d6e6 <> OLD.c_b4b9d6e6 OR NEW.c_d8173537 <> OLD.c_d8173537
        OR NEW.c_eb3368d2 IS DISTINCT FROM OLD.c_eb3368d2 OR NEW.c_49e7e7a8 IS DISTINCT FROM OLD.c_49e7e7a8
-       OR NEW.c_70c112bf <> OLD.c_70c112bf OR NEW.c_9148496a <> OLD.c_9148496a THEN
+       OR NEW.c_70c112bf IS DISTINCT FROM OLD.c_70c112bf OR NEW.c_709a1ade IS DISTINCT FROM OLD.c_709a1ade OR NEW.c_9148496a <> OLD.c_9148496a THEN
         RAISE EXCEPTION 'only the state and the warehouse of a serial number can change';
     END IF;
     RETURN NEW;
@@ -105,7 +111,7 @@ DECLARE
     switched_on boolean;
     switched_off boolean;
 BEGIN
-    IF NEW.c_f913e227 THEN
+    IF NEW.c_f913e227 AND (TG_OP = 'INSERT' OR NOT OLD.c_f913e227 OR NEW.c_63bb9134 <> OLD.c_63bb9134) THEN
         SELECT u.c_1ee2fd51 INTO decimals FROM t_aa91e313 u WHERE u.c_1a9eb66f = NEW.c_63bb9134;
         IF COALESCE(decimals, 0) > 0 THEN RAISE EXCEPTION 'serial_item_needs_whole_unit'; END IF;
     END IF;
