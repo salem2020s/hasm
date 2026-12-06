@@ -1,0 +1,17 @@
+.dialog.pinned-dialog {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-block-size: calc(100dvh - 2 * var(--space-4));
+}
+
+.pinned-dialog-options {
+  flex: 0 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.pinned-dialog > .actions {
+  flex-shrink: 0;
+}
