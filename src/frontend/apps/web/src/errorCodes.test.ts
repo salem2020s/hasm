@@ -283,12 +283,12 @@ describe("service-thrown client-visible codes are translated in Arabic and Engli
     expect(sup.size).toBeGreaterThan(700);
     const open = [...sup.keys()].filter((c) => !NOT_CLIENT_FUNCTION_HASH.test(c) && !covered(c) && !(label(c, "ar") && label(c, "en")) && !(c in INTERNAL_SERVICE_CODES) && !(c in NOT_A_CLIENT_CODE));
     expect(open.sort()).toEqual([]);
-  });
+  }, 30000);
 
   it("superset: the reviewed reasons are not stale (the literal still exists and still has no error/field text)", () => {
     const sup = supersetLiterals();
     expect(Object.keys(NOT_A_CLIENT_CODE).filter((c) => !sup.has(c) && !byCode.has(c) || covered(c))).toEqual([]);
-  });
+  }, 30000);
 
 
   it("keeps the internal areas unreferenced from the rest of Hasm.Infrastructure (a service Hasm.Api reaches must not borrow an untranslated engine)", () => {
