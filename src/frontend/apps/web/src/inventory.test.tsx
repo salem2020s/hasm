@@ -377,6 +377,15 @@ describe("units and item groups screens", () => {
     await waitFor(() => expect(client.putInventorySettings).toHaveBeenCalledWith(2, 0));
   });
 
+  it("shows the specific texts when a valuation policy save is refused because cost positions depend on it (409, PKG-FIN-04)", async () => {
+    setup({ putInventorySettings: vi.fn().mockRejectedValue(apiError(409, "valuation_policy_in_use")) });
+    await go("#/inventory/groups");
+    await screen.findByTestId("group-FRUIT");
+    await userEvent.selectOptions(screen.getByLabelText("طريقة التقييم الافتراضية"), "2");
+    await userEvent.click(within(screen.getByText("سياسة التقييم للشركة").closest("section")!).getByRole("button", { name: "حفظ" }));
+    expect(await screen.findByText(/لا يمكن تغيير طريقة التقييم لمواد لها مراكز تكلفة/)).toBeInTheDocument();
+  });
+
   it("creates a group under a parent with an explicit valuation", async () => {
     const client = setup({ createInventoryGroup: vi.fn().mockResolvedValue(group({ id: "g-new" })) });
     await go("#/inventory/groups");

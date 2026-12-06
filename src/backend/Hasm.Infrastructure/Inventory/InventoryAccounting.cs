@@ -239,6 +239,10 @@ public sealed class InventoryAccountingService(CompanyDatabaseResolver resolver,
                 if (fields.Count > 0) throw new Abort(ConfigStatus.Invalid, "validation_failed", fields: fields);
                 var hash = Hash(input, groups);
                 if (current.Version is { } cv && cv.ContentHash == hash && (note is null || string.Equals(note, cv.Note, StringComparison.Ordinal))) throw new Unchanged(current);   // a new note on an identical mapping is still recorded as a version
+                // PKG-FIN-04 (F-121, D-464): a mapping that changes the resolved inventory account of an item holding stock is refused (nothing is reclassified); judged under the lock every stock posting takes first
+                await InventoryPolicyImpact.LockAsync(work.Connection, work.Transaction, ct);
+                var policyBefore = await InventoryPolicyImpact.LoadAsync(work.Connection, work.Transaction, ct);
+                if (InventoryPolicyImpact.Evaluate(policyBefore, policyBefore.WithAccounts(input.DefaultInventoryAccountId, groups)) is { } policyRefusal) throw new Abort(ConfigStatus.Conflict, policyRefusal);
                 var versionId = Guid.NewGuid(); var no = currentNo + 1; var now = clock.GetUtcNow().UtcDateTime;
                 // the KC column is named ONLY when KC is set (possible under the flag only): flag off, the statement is exactly the one before 0050
                 var kcCol = input.CommercialIssueCounterAccountId is null ? "" : $", {KC.AccountId}"; var kcVal = input.CommercialIssueCounterAccountId is null ? "" : ", @kc";

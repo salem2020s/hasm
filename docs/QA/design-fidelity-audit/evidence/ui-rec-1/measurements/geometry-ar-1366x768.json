@@ -1,0 +1,980 @@
+[
+  {
+    "screen": "journal",
+    "state": "none",
+    "vw": 1366,
+    "vh": 768,
+    "navMode": "full",
+    "nav": {
+      "x": 1126,
+      "y": 0,
+      "w": 240,
+      "h": 768,
+      "b": 768
+    },
+    "appMain": {
+      "x": 0,
+      "y": 0,
+      "w": 1126,
+      "h": 768,
+      "b": 768
+    },
+    "wsMain": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "b": 0
+    },
+    "content": {
+      "x": 0,
+      "y": 69,
+      "w": 1126,
+      "h": 612,
+      "b": 681
+    },
+    "secondary": null,
+    "bottom": null,
+    "footer": null,
+    "calc": null,
+    "calcFloat": null,
+    "contentPct": 100,
+    "floatAriaDisabled": null,
+    "jrnRows": 2,
+    "jrnRowsAboveFooter": 2,
+    "jrnGridMinWidth": "832px",
+    "jrnWrapScrolls": false,
+    "actionsBar": {
+      "x": 16,
+      "y": 610,
+      "w": 1094,
+      "h": 55,
+      "b": 665
+    },
+    "actionsInViewport": true,
+    "calcInBay": false,
+    "calcWithinViewport": null,
+    "jrnLinesAboveBar": 2,
+    "secBottomOverlap": 0,
+    "navOverlap": 0,
+    "hScroll": false,
+    "unroledFields": 0,
+    "roledFields": 3,
+    "header": {
+      "w": 1094,
+      "h": 138,
+      "y": 156
+    },
+    "date": {
+      "w": 168,
+      "h": 38,
+      "y": 240
+    },
+    "description": {
+      "w": 612,
+      "h": 38,
+      "y": 240
+    },
+    "lines": {
+      "w": 1060,
+      "h": 133,
+      "y": 375
+    },
+    "wrap": {
+      "w": 1060,
+      "h": 133,
+      "y": 375
+    }
+  },
+  {
+    "screen": "journal",
+    "state": "calc",
+    "vw": 1366,
+    "vh": 768,
+    "navMode": "full",
+    "nav": {
+      "x": 1126,
+      "y": 0,
+      "w": 240,
+      "h": 768,
+      "b": 768
+    },
+    "appMain": {
+      "x": 0,
+      "y": 0,
+      "w": 1126,
+      "h": 887,
+      "b": 887
+    },
+    "wsMain": {
+      "x": 0,
+      "y": 69,
+      "w": 1126,
+      "h": 612,
+      "b": 681
+    },
+    "content": {
+      "x": 0,
+      "y": 69,
+      "w": 1126,
+      "h": 612,
+      "b": 681
+    },
+    "secondary": null,
+    "bottom": {
+      "x": 0,
+      "y": 568,
+      "w": 1126,
+      "h": 200,
+      "b": 768
+    },
+    "footer": {
+      "x": 0,
+      "y": 562,
+      "w": 1126,
+      "h": 206,
+      "b": 768
+    },
+    "calc": {
+      "x": 346,
+      "y": 628,
+      "w": 768,
+      "h": 231,
+      "b": 859
+    },
+    "calcFloat": null,
+    "contentPct": 100,
+    "floatAriaDisabled": true,
+    "jrnRows": 2,
+    "jrnRowsAboveFooter": 2,
+    "jrnGridMinWidth": "832px",
+    "jrnWrapScrolls": false,
+    "actionsBar": {
+      "x": 16,
+      "y": 507,
+      "w": 1094,
+      "h": 55,
+      "b": 562
+    },
+    "actionsInViewport": true,
+    "calcInBay": false,
+    "calcWithinViewport": false,
+    "jrnLinesAboveBar": 2,
+    "secBottomOverlap": 0,
+    "navOverlap": 0,
+    "hScroll": false,
+    "unroledFields": 0,
+    "roledFields": 3,
+    "header": {
+      "w": 1094,
+      "h": 138,
+      "y": 156
+    },
+    "date": {
+      "w": 168,
+      "h": 38,
+      "y": 240
+    },
+    "description": {
+      "w": 612,
+      "h": 38,
+      "y": 240
+    },
+    "lines": {
+      "w": 1060,
+      "h": 133,
+      "y": 375
+    },
+    "wrap": {
+      "w": 1060,
+      "h": 133,
+      "y": 375
+    }
+  },
+  {
+    "screen": "journal",
+    "state": "combined",
+    "vw": 1366,
+    "vh": 768,
+    "navMode": "full",
+    "nav": {
+      "x": 1126,
+      "y": 0,
+      "w": 240,
+      "h": 768,
+      "b": 768
+    },
+    "appMain": {
+      "x": 0,
+      "y": 0,
+      "w": 1126,
+      "h": 887,
+      "b": 887
+    },
+    "wsMain": {
+      "x": 326,
+      "y": 69,
+      "w": 800,
+      "h": 612,
+      "b": 681
+    },
+    "content": {
+      "x": 326,
+      "y": 69,
+      "w": 800,
+      "h": 612,
+      "b": 681
+    },
+    "secondary": {
+      "x": 0,
+      "y": 69,
+      "w": 320,
+      "h": 441,
+      "b": 510
+    },
+    "bottom": {
+      "x": 0,
+      "y": 568,
+      "w": 1126,
+      "h": 200,
+      "b": 768
+    },
+    "footer": {
+      "x": 0,
+      "y": 562,
+      "w": 1126,
+      "h": 206,
+      "b": 768
+    },
+    "calc": {
+      "x": 346,
+      "y": 628,
+      "w": 768,
+      "h": 231,
+      "b": 859
+    },
+    "calcFloat": null,
+    "contentPct": 100,
+    "floatAriaDisabled": true,
+    "jrnRows": 2,
+    "jrnRowsAboveFooter": 2,
+    "jrnGridMinWidth": "832px",
+    "jrnWrapScrolls": true,
+    "actionsBar": {
+      "x": 342,
+      "y": 507,
+      "w": 768,
+      "h": 55,
+      "b": 562
+    },
+    "actionsInViewport": true,
+    "calcInBay": false,
+    "calcWithinViewport": false,
+    "jrnLinesAboveBar": 2,
+    "secBottomOverlap": 0,
+    "navOverlap": 0,
+    "hScroll": false,
+    "unroledFields": 0,
+    "roledFields": 3,
+    "header": {
+      "w": 768,
+      "h": 138,
+      "y": 156
+    },
+    "date": {
+      "w": 144,
+      "h": 38,
+      "y": 240
+    },
+    "description": {
+      "w": 374,
+      "h": 38,
+      "y": 240
+    },
+    "lines": {
+      "w": 854,
+      "h": 133,
+      "y": 375
+    },
+    "wrap": {
+      "w": 734,
+      "h": 133,
+      "y": 375
+    }
+  },
+  {
+    "screen": "accounts",
+    "state": "none",
+    "vw": 1366,
+    "vh": 768,
+    "navMode": "full",
+    "nav": {
+      "x": 1126,
+      "y": 0,
+      "w": 240,
+      "h": 768,
+      "b": 768
+    },
+    "appMain": {
+      "x": 0,
+      "y": 0,
+      "w": 1126,
+      "h": 862,
+      "b": 862
+    },
+    "wsMain": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "b": 0
+    },
+    "content": {
+      "x": 0,
+      "y": 69,
+      "w": 1126,
+      "h": 793,
+      "b": 862
+    },
+    "secondary": null,
+    "bottom": null,
+    "footer": null,
+    "calc": null,
+    "calcFloat": null,
+    "contentPct": 100,
+    "floatAriaDisabled": null,
+    "jrnRows": 0,
+    "jrnRowsAboveFooter": 0,
+    "jrnGridMinWidth": null,
+    "jrnWrapScrolls": null,
+    "actionsBar": null,
+    "actionsInViewport": null,
+    "calcInBay": false,
+    "calcWithinViewport": null,
+    "jrnLinesAboveBar": 0,
+    "secBottomOverlap": 0,
+    "navOverlap": 0,
+    "hScroll": false,
+    "unroledFields": 4,
+    "roledFields": 0,
+    "header": null,
+    "date": null,
+    "description": null,
+    "lines": null,
+    "wrap": null
+  },
+  {
+    "screen": "accounts",
+    "state": "calc",
+    "vw": 1366,
+    "vh": 768,
+    "navMode": "full",
+    "nav": {
+      "x": 1126,
+      "y": 0,
+      "w": 240,
+      "h": 768,
+      "b": 768
+    },
+    "appMain": {
+      "x": 0,
+      "y": 0,
+      "w": 1126,
+      "h": 1068,
+      "b": 1068
+    },
+    "wsMain": {
+      "x": 0,
+      "y": 69,
+      "w": 1126,
+      "h": 793,
+      "b": 862
+    },
+    "content": {
+      "x": 0,
+      "y": 69,
+      "w": 1126,
+      "h": 793,
+      "b": 862
+    },
+    "secondary": null,
+    "bottom": {
+      "x": 0,
+      "y": 568,
+      "w": 1126,
+      "h": 200,
+      "b": 768
+    },
+    "footer": {
+      "x": 0,
+      "y": 562,
+      "w": 1126,
+      "h": 206,
+      "b": 768
+    },
+    "calc": {
+      "x": 346,
+      "y": 628,
+      "w": 768,
+      "h": 231,
+      "b": 859
+    },
+    "calcFloat": null,
+    "contentPct": 100,
+    "floatAriaDisabled": true,
+    "jrnRows": 0,
+    "jrnRowsAboveFooter": 0,
+    "jrnGridMinWidth": null,
+    "jrnWrapScrolls": null,
+    "actionsBar": null,
+    "actionsInViewport": null,
+    "calcInBay": false,
+    "calcWithinViewport": false,
+    "jrnLinesAboveBar": 0,
+    "secBottomOverlap": 0,
+    "navOverlap": 0,
+    "hScroll": false,
+    "unroledFields": 4,
+    "roledFields": 0,
+    "header": null,
+    "date": null,
+    "description": null,
+    "lines": null,
+    "wrap": null
+  },
+  {
+    "screen": "accounts",
+    "state": "combined",
+    "vw": 1366,
+    "vh": 768,
+    "navMode": "full",
+    "nav": {
+      "x": 1126,
+      "y": 0,
+      "w": 240,
+      "h": 768,
+      "b": 768
+    },
+    "appMain": {
+      "x": 0,
+      "y": 0,
+      "w": 1126,
+      "h": 1090,
+      "b": 1090
+    },
+    "wsMain": {
+      "x": 326,
+      "y": 69,
+      "w": 800,
+      "h": 815,
+      "b": 884
+    },
+    "content": {
+      "x": 326,
+      "y": 69,
+      "w": 800,
+      "h": 815,
+      "b": 884
+    },
+    "secondary": {
+      "x": 0,
+      "y": 69,
+      "w": 320,
+      "h": 201,
+      "b": 270
+    },
+    "bottom": {
+      "x": 0,
+      "y": 568,
+      "w": 1126,
+      "h": 200,
+      "b": 768
+    },
+    "footer": {
+      "x": 0,
+      "y": 562,
+      "w": 1126,
+      "h": 206,
+      "b": 768
+    },
+    "calc": {
+      "x": 346,
+      "y": 628,
+      "w": 768,
+      "h": 231,
+      "b": 859
+    },
+    "calcFloat": null,
+    "contentPct": 100,
+    "floatAriaDisabled": true,
+    "jrnRows": 0,
+    "jrnRowsAboveFooter": 0,
+    "jrnGridMinWidth": null,
+    "jrnWrapScrolls": null,
+    "actionsBar": null,
+    "actionsInViewport": null,
+    "calcInBay": false,
+    "calcWithinViewport": false,
+    "jrnLinesAboveBar": 0,
+    "secBottomOverlap": 0,
+    "navOverlap": 0,
+    "hScroll": false,
+    "unroledFields": 4,
+    "roledFields": 0,
+    "header": null,
+    "date": null,
+    "description": null,
+    "lines": null,
+    "wrap": null
+  },
+  {
+    "screen": "commercial",
+    "state": "none",
+    "vw": 1366,
+    "vh": 768,
+    "navMode": "full",
+    "nav": {
+      "x": 1126,
+      "y": 0,
+      "w": 240,
+      "h": 768,
+      "b": 768
+    },
+    "appMain": {
+      "x": 0,
+      "y": 0,
+      "w": 1126,
+      "h": 768,
+      "b": 768
+    },
+    "wsMain": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "b": 0
+    },
+    "content": {
+      "x": 0,
+      "y": 69,
+      "w": 1126,
+      "h": 547,
+      "b": 616
+    },
+    "secondary": null,
+    "bottom": null,
+    "footer": null,
+    "calc": null,
+    "calcFloat": null,
+    "contentPct": 100,
+    "floatAriaDisabled": null,
+    "jrnRows": 0,
+    "jrnRowsAboveFooter": 0,
+    "jrnGridMinWidth": null,
+    "jrnWrapScrolls": null,
+    "actionsBar": null,
+    "actionsInViewport": null,
+    "calcInBay": false,
+    "calcWithinViewport": null,
+    "jrnLinesAboveBar": 0,
+    "secBottomOverlap": 0,
+    "navOverlap": 0,
+    "hScroll": false,
+    "unroledFields": 3,
+    "roledFields": 0,
+    "header": null,
+    "date": null,
+    "description": null,
+    "lines": null,
+    "wrap": null
+  },
+  {
+    "screen": "commercial",
+    "state": "calc",
+    "vw": 1366,
+    "vh": 768,
+    "navMode": "full",
+    "nav": {
+      "x": 1126,
+      "y": 0,
+      "w": 240,
+      "h": 768,
+      "b": 768
+    },
+    "appMain": {
+      "x": 0,
+      "y": 0,
+      "w": 1126,
+      "h": 822,
+      "b": 822
+    },
+    "wsMain": {
+      "x": 0,
+      "y": 69,
+      "w": 1126,
+      "h": 547,
+      "b": 616
+    },
+    "content": {
+      "x": 0,
+      "y": 69,
+      "w": 1126,
+      "h": 547,
+      "b": 616
+    },
+    "secondary": null,
+    "bottom": {
+      "x": 0,
+      "y": 568,
+      "w": 1126,
+      "h": 200,
+      "b": 768
+    },
+    "footer": {
+      "x": 0,
+      "y": 562,
+      "w": 1126,
+      "h": 206,
+      "b": 768
+    },
+    "calc": {
+      "x": 346,
+      "y": 628,
+      "w": 768,
+      "h": 231,
+      "b": 859
+    },
+    "calcFloat": null,
+    "contentPct": 100,
+    "floatAriaDisabled": true,
+    "jrnRows": 0,
+    "jrnRowsAboveFooter": 0,
+    "jrnGridMinWidth": null,
+    "jrnWrapScrolls": null,
+    "actionsBar": null,
+    "actionsInViewport": null,
+    "calcInBay": false,
+    "calcWithinViewport": false,
+    "jrnLinesAboveBar": 0,
+    "secBottomOverlap": 0,
+    "navOverlap": 0,
+    "hScroll": false,
+    "unroledFields": 3,
+    "roledFields": 0,
+    "header": null,
+    "date": null,
+    "description": null,
+    "lines": null,
+    "wrap": null
+  },
+  {
+    "screen": "commercial",
+    "state": "combined",
+    "vw": 1366,
+    "vh": 768,
+    "navMode": "full",
+    "nav": {
+      "x": 1126,
+      "y": 0,
+      "w": 240,
+      "h": 768,
+      "b": 768
+    },
+    "appMain": {
+      "x": 0,
+      "y": 0,
+      "w": 1126,
+      "h": 822,
+      "b": 822
+    },
+    "wsMain": {
+      "x": 326,
+      "y": 69,
+      "w": 800,
+      "h": 547,
+      "b": 616
+    },
+    "content": {
+      "x": 326,
+      "y": 69,
+      "w": 800,
+      "h": 547,
+      "b": 616
+    },
+    "secondary": {
+      "x": 0,
+      "y": 69,
+      "w": 320,
+      "h": 166,
+      "b": 235
+    },
+    "bottom": {
+      "x": 0,
+      "y": 568,
+      "w": 1126,
+      "h": 200,
+      "b": 768
+    },
+    "footer": {
+      "x": 0,
+      "y": 562,
+      "w": 1126,
+      "h": 206,
+      "b": 768
+    },
+    "calc": {
+      "x": 346,
+      "y": 628,
+      "w": 768,
+      "h": 231,
+      "b": 859
+    },
+    "calcFloat": null,
+    "contentPct": 100,
+    "floatAriaDisabled": true,
+    "jrnRows": 0,
+    "jrnRowsAboveFooter": 0,
+    "jrnGridMinWidth": null,
+    "jrnWrapScrolls": null,
+    "actionsBar": null,
+    "actionsInViewport": null,
+    "calcInBay": false,
+    "calcWithinViewport": false,
+    "jrnLinesAboveBar": 0,
+    "secBottomOverlap": 0,
+    "navOverlap": 0,
+    "hScroll": false,
+    "unroledFields": 3,
+    "roledFields": 0,
+    "header": null,
+    "date": null,
+    "description": null,
+    "lines": null,
+    "wrap": null
+  },
+  {
+    "screen": "settings",
+    "state": "none",
+    "vw": 1366,
+    "vh": 768,
+    "navMode": "full",
+    "nav": {
+      "x": 1126,
+      "y": 0,
+      "w": 240,
+      "h": 768,
+      "b": 768
+    },
+    "appMain": {
+      "x": 0,
+      "y": 0,
+      "w": 1126,
+      "h": 768,
+      "b": 768
+    },
+    "wsMain": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "b": 0
+    },
+    "content": {
+      "x": 0,
+      "y": 69,
+      "w": 1126,
+      "h": 186,
+      "b": 255
+    },
+    "secondary": null,
+    "bottom": null,
+    "footer": null,
+    "calc": null,
+    "calcFloat": null,
+    "contentPct": 100,
+    "floatAriaDisabled": null,
+    "jrnRows": 0,
+    "jrnRowsAboveFooter": 0,
+    "jrnGridMinWidth": null,
+    "jrnWrapScrolls": null,
+    "actionsBar": null,
+    "actionsInViewport": null,
+    "calcInBay": false,
+    "calcWithinViewport": null,
+    "jrnLinesAboveBar": 0,
+    "secBottomOverlap": 0,
+    "navOverlap": 0,
+    "hScroll": false,
+    "unroledFields": 0,
+    "roledFields": 0,
+    "header": null,
+    "date": null,
+    "description": null,
+    "lines": null,
+    "wrap": null
+  },
+  {
+    "screen": "settings",
+    "state": "calc",
+    "vw": 1366,
+    "vh": 768,
+    "navMode": "full",
+    "nav": {
+      "x": 1126,
+      "y": 0,
+      "w": 240,
+      "h": 768,
+      "b": 768
+    },
+    "appMain": {
+      "x": 0,
+      "y": 0,
+      "w": 1126,
+      "h": 768,
+      "b": 768
+    },
+    "wsMain": {
+      "x": 0,
+      "y": 69,
+      "w": 1126,
+      "h": 493,
+      "b": 562
+    },
+    "content": {
+      "x": 0,
+      "y": 69,
+      "w": 1126,
+      "h": 186,
+      "b": 255
+    },
+    "secondary": null,
+    "bottom": {
+      "x": 0,
+      "y": 568,
+      "w": 1126,
+      "h": 200,
+      "b": 768
+    },
+    "footer": {
+      "x": 0,
+      "y": 562,
+      "w": 1126,
+      "h": 206,
+      "b": 768
+    },
+    "calc": {
+      "x": 346,
+      "y": 628,
+      "w": 768,
+      "h": 231,
+      "b": 859
+    },
+    "calcFloat": null,
+    "contentPct": 100,
+    "floatAriaDisabled": true,
+    "jrnRows": 0,
+    "jrnRowsAboveFooter": 0,
+    "jrnGridMinWidth": null,
+    "jrnWrapScrolls": null,
+    "actionsBar": null,
+    "actionsInViewport": null,
+    "calcInBay": false,
+    "calcWithinViewport": false,
+    "jrnLinesAboveBar": 0,
+    "secBottomOverlap": 0,
+    "navOverlap": 0,
+    "hScroll": false,
+    "unroledFields": 0,
+    "roledFields": 0,
+    "header": null,
+    "date": null,
+    "description": null,
+    "lines": null,
+    "wrap": null
+  },
+  {
+    "screen": "settings",
+    "state": "combined",
+    "vw": 1366,
+    "vh": 768,
+    "navMode": "full",
+    "nav": {
+      "x": 1126,
+      "y": 0,
+      "w": 240,
+      "h": 768,
+      "b": 768
+    },
+    "appMain": {
+      "x": 0,
+      "y": 0,
+      "w": 1126,
+      "h": 768,
+      "b": 768
+    },
+    "wsMain": {
+      "x": 326,
+      "y": 69,
+      "w": 800,
+      "h": 493,
+      "b": 562
+    },
+    "content": {
+      "x": 326,
+      "y": 69,
+      "w": 800,
+      "h": 186,
+      "b": 255
+    },
+    "secondary": {
+      "x": 0,
+      "y": 69,
+      "w": 320,
+      "h": 166,
+      "b": 235
+    },
+    "bottom": {
+      "x": 0,
+      "y": 568,
+      "w": 1126,
+      "h": 200,
+      "b": 768
+    },
+    "footer": {
+      "x": 0,
+      "y": 562,
+      "w": 1126,
+      "h": 206,
+      "b": 768
+    },
+    "calc": {
+      "x": 346,
+      "y": 628,
+      "w": 768,
+      "h": 231,
+      "b": 859
+    },
+    "calcFloat": null,
+    "contentPct": 100,
+    "floatAriaDisabled": true,
+    "jrnRows": 0,
+    "jrnRowsAboveFooter": 0,
+    "jrnGridMinWidth": null,
+    "jrnWrapScrolls": null,
+    "actionsBar": null,
+    "actionsInViewport": null,
+    "calcInBay": false,
+    "calcWithinViewport": false,
+    "jrnLinesAboveBar": 0,
+    "secBottomOverlap": 0,
+    "navOverlap": 0,
+    "hScroll": false,
+    "unroledFields": 0,
+    "roledFields": 0,
+    "header": null,
+    "date": null,
+    "description": null,
+    "lines": null,
+    "wrap": null
+  }
+]

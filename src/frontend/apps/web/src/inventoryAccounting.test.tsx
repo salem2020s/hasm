@@ -104,6 +104,16 @@ describe("inventory accounting configuration", () => {
     await waitFor(() => expect(client.getInventoryAccounting).toHaveBeenCalledTimes(2));
   });
 
+  it("shows the specific text when a remap is refused because items of the group hold stock (409, PKG-FIN-04)", async () => {
+    setup(configured, { putInventoryAccounting: vi.fn().mockRejectedValue(apiError(409, "inventory_account_change_item_has_stock")) });
+    await go("#/inventory/accounting");
+    await screen.findByTestId("inventory-accounting");
+    await userEvent.selectOptions(screen.getByLabelText("حساب المخزون الافتراضي"), "a2");
+    await userEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    expect(await screen.findByText(/لا يمكن تغيير حساب المخزون لمجموعة فيها مواد لها رصيد/)).toBeInTheDocument();
+    expect(screen.queryByText(/قيمة غير صالحة|Invalid value/)).toBeNull();
+  });
+
   it("lists the versions and shows a read-only view to a user who cannot configure", async () => {
     setup({ ...configured, canConfigure: false }, {}, [...ALL_PERMISSIONS, "company.inventoryaccounting.view"]);
     await go("#/inventory/accounting");
