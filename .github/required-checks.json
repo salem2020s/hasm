@@ -58,6 +58,18 @@
       ]
     },
     {
+      "name": "ui-geometry",
+      "count": 1,
+      "paths": [
+        "src/frontend/**",
+        "assets/branding/**",
+        ".github/workflows/ui-geometry.yml"
+      ],
+      "workflows": [
+        ".github/workflows/ui-geometry.yml"
+      ]
+    },
+    {
       "name": "e2e-fullstack",
       "count": 1,
       "paths": [

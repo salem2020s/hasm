@@ -12,19 +12,29 @@ const head = require("../verify-head.js");
 const ROOT = path.resolve(__dirname, "../../..");
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/required-checks.json"), "utf8"));
 const H = "e9ae1e92f0648c5163c687999ebccac1c954e462", OLD = "1".repeat(40), TIP = "9".repeat(40), repo = "salem2020s/hasm";
-const WF = { "backend-build-test": "backend", "postgres-integration": "backend", "frontend-build-test": "frontend", "e2e-smoke": "frontend", "desktop-build": "desktop",
+const WF = { "backend-build-test": "backend", "postgres-integration": "backend", "frontend-build-test": "frontend", "e2e-smoke": "frontend", "ui-geometry": "ui-geometry", "desktop-build": "desktop",
   "picomatch-policy-validation": "picomatch-validation", "picomatch-artifact-inspection": "picomatch-validation", "e2e-fullstack": "e2e-fullstack" };
 let nextRun = 1000;
 const run = (name, status = "completed", conclusion = "success", extra = {}) => ({ name, status, conclusion: status === "completed" ? conclusion : null, headSha: H, appId: head.GITHUB_ACTIONS_APP_ID,
   workflowPath: `.github/workflows/${WF[name] || "verification"}.yml`, runRepo: repo, runHeadSha: H, runEvent: "pull_request", jobOk: true, runId: ++nextRun * 10, attempt: 1, ...extra });
 const VER = ["docs-traceability", "ci-guard", "secret-scan", "dependency-scan", "guard-selftest"];
-const FE = ["frontend-build-test", "e2e-smoke", "desktop-build", "picomatch-policy-validation", "picomatch-artifact-inspection", "e2e-fullstack"];
+const FE = ["frontend-build-test", "e2e-smoke", "ui-geometry", "desktop-build", "picomatch-policy-validation", "picomatch-artifact-inspection", "e2e-fullstack"];
 const BE = ["backend-build-test", "postgres-integration"];
 const green = names => names.map(n => run(n));
 const baseOk = { ref: "main", tipSha: TIP, behindBy: 0 };
 const feFiles = ["src/frontend/apps/web/src/pages/CashVouchers.tsx", "docs/DECISIONS.md"];
 const ev = (o) => head.evaluate({ repo, headSha: H, expectSha: H, defaultBranch: "main", base: baseOk, manifest, files: [], checkRuns: [], ...o });
 const refused = (p, re, msg) => assert.ok(p.some(x => re.test(x)), (msg || String(re)) + "\n" + p.join("\n"));
+
+test("RM-2: ui-geometry is required on frontend paths (missing or red is refused) and not required on a documentation-only change", () => {
+  const rest = [...green(VER), ...green(FE.filter(n => n !== "ui-geometry"))];
+  refused(ev({ files: feFiles, checkRuns: rest }), /ui-geometry: expected 1 run/);
+  refused(ev({ files: feFiles, checkRuns: [...rest, run("ui-geometry", "completed", "failure")] }), /ui-geometry: conclusion failure/);
+  refused(ev({ files: feFiles, checkRuns: [...rest, run("ui-geometry", "completed", "skipped")] }), /ui-geometry/);
+  assert.deepStrictEqual(ev({ files: feFiles, checkRuns: [...rest, run("ui-geometry")] }), []);
+  assert.deepStrictEqual(ev({ files: ["src/frontend/e2e-geometry/known-gaps.json"], checkRuns: [...rest, run("ui-geometry")] }), []);
+  assert.ok(!ev({ files: ["docs/DECISIONS.md"], checkRuns: green(VER) }).some(x => /ui-geometry/.test(x)));
+});
 
 test("baseline: a frontend pull request with every applicable check green is accepted (PR 474 shape)", () => {
   assert.deepStrictEqual(ev({ files: feFiles, checkRuns: [...green(VER), ...green(FE)] }), []);

@@ -46,13 +46,17 @@ test("every known-gaps.json entry has a DF id, a title, a source, an existing re
   for (const df of ["DF-01", "DF-02", "DF-03", "DF-04", "DF-05", "DF-06"]) assert.ok(gaps.gaps.some(g => g.df === df), `${df} must be pinned while open`);
 });
 
-test("the ui-geometry workflow job exists, is mode-gated, runs the geometry spec, and no pixel baselines or bare expected-failure markers exist", () => {
+test("ui-geometry is a required check for the frontend paths, produced by ui-geometry.yml, and no pixel baselines exist", () => {
+  const m = JSON.parse(read(".github/required-checks.json")), c = m.checks.find(x => x.name === "ui-geometry");
+  assert.ok(c, "ui-geometry is listed");
+  assert.deepStrictEqual([...c.paths].sort(), ["src/frontend/**", "assets/branding/**", ".github/workflows/ui-geometry.yml"].sort(), "the frontend paths plus its own workflow");
+  assert.deepStrictEqual(c.workflows, [".github/workflows/ui-geometry.yml"]);
   const wf = read(".github/workflows/ui-geometry.yml");
   assert.match(wf, /^  ui-geometry:\n/m);
   const job = wf.slice(wf.indexOf("  ui-geometry:\n"));
   assert.ok(job.includes("if: ${{ vars.HASM_RUNNER_MODE != 'self-hosted' }}"), "gated by the runner mode like every hosted job (ci-migration.test.js)");
   assert.match(job, /npm run test:geometry/);
-  assert.match(wf, /paths: \["src\/frontend\/\*\*", "assets\/branding\/\*\*", "\.github\/workflows\/ui-geometry\.yml"\]/);
+  assert.match(read("tools/verify/check-docs.js"), /"ui-geometry": "ui-geometry\.yml"/);
   const specs = fs.readdirSync(path.join(root, "src/frontend/e2e-geometry"));
   assert.ok(!specs.some(f => /\.(png|jpe?g)$/i.test(f)) && !fs.existsSync(path.join(root, "src/frontend/e2e-geometry/geometry.spec.ts-snapshots")), "no pixel baselines");
   assert.ok(!/toHaveScreenshot|toMatchSnapshot/.test(read("src/frontend/e2e-geometry/geometry.spec.ts")), "no screenshot comparison");
