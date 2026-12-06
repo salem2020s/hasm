@@ -122,7 +122,7 @@ One migration-carrying PR at a time across the whole team. Next free numbers at 
 | Lead | session model | Coordination, merges, registry/migration allocation, owner package, review records |
 | Critical path | Sonnet (Opus for accounting/security reviews) | 3.15 S1 -> S2 -> S3 and other ROADMAP phases (priority) |
 | Workspace | Sonnet | W1/W3 slices in order (frontend only first) |
-Independent reviews need a third context: when a review agent runs, the workspace agent pauses (critical path keeps priority), or the lead takes the review turn of a small frontend slice to a separate agent while the workspace agent is idle. Critical-path reviews always win the slot. W3-S3/S4 content gets an accounting-content reviewer (Opus) once per content slice.
+Independent reviews need a third context: when a review agent runs, the workspace agent pauses (critical path keeps priority), or the lead takes the review turn of a small frontend slice to a separate agent while the workspace agent is idle. Critical-path reviews always win the slot. W3-S3/S4 content gets an accounting-content reviewer (Sonnet by default; Opus only if the review is genuinely complex, D-466) once per content slice.
 
 ## 7. Complexity estimates
 W1 overall M-L (S1 S, S2 S, S3 M, S4 M, S5 S, S6 M). W2 overall L (mostly S/M slices; cash balance read M). W3 overall M (S1 S, S2 M, S3 M, S4 M). W4 overall M (S1 M, S2 S).
