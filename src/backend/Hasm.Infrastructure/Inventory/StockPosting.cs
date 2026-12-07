@@ -299,7 +299,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         if (type == StockDocType.Receipt)
         {
             // Phase 3.8B-3: open obligations of these positions are settled first (oldest first); only the rest of each line enters the position
-            settling = await PrepareSettlementAsync(work, doc, warehouse, date, amounts, ct);
+            settling = await PrepareSettlementAsync(work, doc, warehouse, date, amounts, ct, trackedItems.Count > 0);
             // a tracked item never has an open obligation (its issue is refused), and a settled receipt would put less than the tracked quantity into the position: fail closed
             if (settling is not null && trackedItems.Count > 0) throw Conflict("tracked_item_not_supported_yet");
             var request = settling is null

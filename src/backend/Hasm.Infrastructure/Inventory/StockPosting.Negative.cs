@@ -146,10 +146,10 @@ public sealed partial class StockPostingService
     /// line, matched or entering). Refused when an open obligation is dated after the receipt (<c>negative_obligation_older</c>), when its issue journal failed (<c>issue_accounting_failed</c>), or when the receipt is dated
     /// before the last movement of the position (<c>backdated_not_supported</c>). Null when no obligation is open (the ordinary receipt).
     /// </summary>
-    private async Task<NegativeReceipt?> PrepareSettlementAsync(CompanyAuditedWork work, StockDocumentView doc, Guid warehouse, DateOnly date, IReadOnlyDictionary<int, decimal> amounts, CancellationToken ct)
+    private async Task<NegativeReceipt?> PrepareSettlementAsync(CompanyAuditedWork work, StockDocumentView doc, Guid warehouse, DateOnly date, IReadOnlyDictionary<int, decimal> amounts, CancellationToken ct, bool trackedItemsAccepted = false)
     {
         var pairs = doc.Lines.Select(l => (l.ItemId, warehouse)).Distinct().ToList();
-        var positions = await costing.LockPositionsInWorkAsync(work, pairs, ct);                          // R7: the position rows first, then their obligations
+        var positions = await costing.LockPositionsInWorkAsync(work, pairs, ct, trackedItemsAccepted);                 // S2c: the opt-in only of a receipt that writes complete tracking                          // R7: the position rows first, then their obligations
         var open = await NegativeStockPlanner.LockForPositionsAsync(work, pairs, true, ct);
         if (open.Count == 0) return null;
         if (open.Any(o => o.Date > date)) throw Conflict("negative_obligation_older");

@@ -5,6 +5,7 @@ using LOT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemLot;
 using SER = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemSerial;
 using TE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingEntry;
 using TB = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingBalance;
+using CP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostPosition;
 
 namespace Hasm.Infrastructure.Inventory;
 
@@ -98,6 +99,16 @@ internal static class TrackingLedger
             }
             await InsertEntryAsync(work, postingId, d, warehouseId, null, id, effective, now, ct);
             serialsRegistered++; entries++;
+        }
+        // 4. T1 with a clean refusal: the tracked quantity of each item in the warehouse equals the cost position (the deferred triggers of migration 0057 enforce the same at commit for every writer). A tracked item that already holds stock without tracking
+        // (a legacy item, plan CQ-15) cannot be received into until that stock is brought under tracking; the receipt is refused, nothing is written.
+        foreach (var item in details.Select(x => x.ItemId).Distinct().OrderBy(x => x.ToString("N"), StringComparer.Ordinal))
+        {
+            await using var q = new NpgsqlCommand(
+                $"SELECT coalesce((SELECT p.{CP.Quantity} FROM {CP.Table} p WHERE p.{CP.ItemId} = @i AND p.{CP.WarehouseId} = @w), 0) = " +
+                $"coalesce((SELECT sum(b.{TB.Quantity}) FROM {TB.Table} b WHERE b.{TB.ItemId} = @i AND b.{TB.WarehouseId} = @w), 0) + (SELECT count(*) FROM {SER.Table} s WHERE s.{SER.ItemId} = @i AND s.{SER.State} = 1 AND s.{SER.WarehouseId} = @w)", work.Connection, work.Transaction);
+            q.Parameters.AddWithValue("i", item); q.Parameters.AddWithValue("w", warehouseId);
+            if (await q.ExecuteScalarAsync(ct) is not true) throw new StockDocumentService.Abort(ConfigStatus.Conflict, "tracking_position_mismatch");
         }
         return new TrackingWriteResult(lotsCreated, serialsRegistered, entries);
     }
