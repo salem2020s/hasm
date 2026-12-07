@@ -16,6 +16,8 @@ using NG = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NegativeStockGuard;
 using I = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item;
 using U = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Unit;
 using W = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Warehouse;
+using TB = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingBalance;
+using ISR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemSerial;
 
 namespace Hasm.Infrastructure.Costing;
 
@@ -571,7 +573,7 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
     /// <summary>
     /// Verifies the invariants of the whole costing ledger of the company and returns every violation (empty = consistent): a position equals the signed sum of its entries and the figures after its last entry; FIFO:
     /// the open layers add up to the position and each layer's consumption equals what left it; an outflow's amount equals its consumptions; a transfer moves exactly the same value out as in; and the company total
-    /// value equals the signed sum of all entries.
+    /// value equals the signed sum of all entries; since Phase 3.8C S2b the tracked quantity equals the position quantity per item and warehouse (<c>tracking_equals_position</c>).
     /// </summary>
     public async Task<IReadOnlyList<CostDiscrepancy>> ReconcileAsync(Guid companyId, CancellationToken ct = default)
     {
@@ -603,6 +605,19 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
         await Check("last_average_equals_last_stocked_entry",
             $"SELECT p.{PO.Id}::text FROM {PO.Table} p WHERE p.{PO.LastAverageQuantity} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM (SELECT e.{EN.QuantityAfter} q, e.{EN.ValueAfter} v FROM {EN.Table} e " +
             $"WHERE e.{EN.PositionId} = p.{PO.Id} AND e.{EN.QuantityAfter} > 0 ORDER BY e.{EN.Seq} DESC LIMIT 1) l WHERE l.q = p.{PO.LastAverageQuantity} AND l.v = p.{PO.LastAverageValue})");
+        // Phase 3.8C S2b (design T1; company migration 0057 enforces the same at commit from both sides): for every item and warehouse that has tracking rows, or that is tracked and has a cost position, the tracked quantity (the sum of the lot balances plus the
+        // serial numbers in stock in the warehouse) equals the quantity of the cost position (no position counts as zero). Detail: "item/warehouse". A tracked item that holds stock with no tracking (a legacy item, plan CQ-15) is reported, so the check also
+        // keeps tracked-item activation closed for such a company. Nothing in a company without tracked items or tracking rows is reported.
+        await Check("tracking_equals_position",
+            $"WITH pairs AS (SELECT {TB.ItemId} i, {TB.WarehouseId} w FROM {TB.Table} UNION SELECT {ISR.ItemId}, {ISR.WarehouseId} FROM {ISR.Table} WHERE {ISR.State} = 1 " +
+            $"UNION SELECT p.{PO.ItemId}, p.{PO.WarehouseId} FROM {PO.Table} p JOIN {I.Table} it ON it.{I.Id} = p.{PO.ItemId} WHERE it.{I.IsLot} OR it.{I.IsSerial} OR it.{I.HasExpiry}) " +
+            $"SELECT pr.i::text || '/' || pr.w::text FROM pairs pr LEFT JOIN {PO.Table} p ON p.{PO.ItemId} = pr.i AND p.{PO.WarehouseId} = pr.w " +
+            $"WHERE (SELECT coalesce(sum(b.{TB.Quantity}), 0) FROM {TB.Table} b WHERE b.{TB.ItemId} = pr.i AND b.{TB.WarehouseId} = pr.w) + (SELECT count(*) FROM {ISR.Table} s WHERE s.{ISR.ItemId} = pr.i AND s.{ISR.State} = 1 AND s.{ISR.WarehouseId} = pr.w) <> coalesce(p.{PO.Quantity}, 0)");
+        // Phase 3.8C S2b (review L2 of PR 593): an item WITHOUT any tracking flag that still has a tracking balance (a lot balance other than zero or a serial in stock). The flag-OFF trigger refuses it; this reports what a REPEATABLE READ
+        // writer that missed a concurrent first receipt, or a restore with triggers off, could leave behind.
+        await Check("untracked_item_with_tracking_balance",
+            $"SELECT it.{I.Id}::text FROM {I.Table} it WHERE NOT (it.{I.IsLot} OR it.{I.IsSerial} OR it.{I.HasExpiry}) AND (EXISTS (SELECT 1 FROM {TB.Table} b WHERE b.{TB.ItemId} = it.{I.Id} AND b.{TB.Quantity} <> 0) " +
+            $"OR EXISTS (SELECT 1 FROM {ISR.Table} s WHERE s.{ISR.ItemId} = it.{I.Id} AND s.{ISR.State} = 1))");
         await Check("no_negative_balances",
             $"SELECT {PO.Id}::text FROM {PO.Table} WHERE {PO.Quantity} < 0 OR {PO.Value} < 0 OR ({PO.Quantity} = 0 AND {PO.Value} <> 0)");
         return found;
