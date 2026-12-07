@@ -72,20 +72,7 @@ internal static class TrackingLedger
             lotIds[key] = r.GetGuid(0);
         }
 
-        // 2. the lot entries and balances (the position lock of each item and warehouse is already held)
-        foreach (var d in details.Where(x => x.Row.Lot is not null).OrderBy(x => x.ItemId.ToString("N"), StringComparer.Ordinal).ThenBy(x => x.Row.Lot, StringComparer.Ordinal).ThenBy(x => x.LineIndex).ThenBy(x => x.RowIndex))
-        {
-            var lot = lotIds[(d.ItemId, d.Row.Lot!)];
-            await InsertEntryAsync(work, postingId, d, warehouseId, lot, null, effective, now, ct);
-            entries++;
-            await using var bal = new NpgsqlCommand(
-                $"INSERT INTO {TB.Table} ({TB.ItemId}, {TB.WarehouseId}, {TB.LotId}, {TB.Quantity}, {TB.UpdatedAtUtc}) VALUES (@i, @w, @l, @q, @now) " +
-                $"ON CONFLICT ({TB.ItemId}, {TB.WarehouseId}, {TB.LotId}) DO UPDATE SET {TB.Quantity} = {TB.Table}.{TB.Quantity} + EXCLUDED.{TB.Quantity}, {TB.UpdatedAtUtc} = EXCLUDED.{TB.UpdatedAtUtc}", work.Connection, work.Transaction);
-            bal.Parameters.AddWithValue("i", d.ItemId); bal.Parameters.AddWithValue("w", warehouseId); bal.Parameters.AddWithValue("l", lot); bal.Parameters.AddWithValue("q", d.Row.Quantity); bal.Parameters.AddWithValue("now", now);
-            await bal.ExecuteNonQueryAsync(ct);
-        }
-
-        // 3. serials: register each new serial (unique per item for all time, CQ-1) and its IN entry; the unique index decides a concurrent duplicate
+        // 2. serials: register each new serial (unique per item for all time, CQ-1) and its IN entry; the unique index decides a concurrent duplicate
         foreach (var d in details.Where(x => x.Row.Serial is not null).OrderBy(x => x.ItemId.ToString("N"), StringComparer.Ordinal).ThenBy(x => x.Row.Serial, StringComparer.Ordinal))
         {
             var id = Guid.NewGuid();
@@ -100,6 +87,19 @@ internal static class TrackingLedger
             await InsertEntryAsync(work, postingId, d, warehouseId, null, id, effective, now, ct);
             serialsRegistered++; entries++;
         }
+        // 3. the lot entries and balances (the position lock of each item and warehouse is already held)
+        foreach (var d in details.Where(x => x.Row.Lot is not null).OrderBy(x => x.ItemId.ToString("N"), StringComparer.Ordinal).ThenBy(x => x.Row.Lot, StringComparer.Ordinal).ThenBy(x => x.LineIndex).ThenBy(x => x.RowIndex))
+        {
+            var lot = lotIds[(d.ItemId, d.Row.Lot!)];
+            await InsertEntryAsync(work, postingId, d, warehouseId, lot, null, effective, now, ct);
+            entries++;
+            await using var bal = new NpgsqlCommand(
+                $"INSERT INTO {TB.Table} ({TB.ItemId}, {TB.WarehouseId}, {TB.LotId}, {TB.Quantity}, {TB.UpdatedAtUtc}) VALUES (@i, @w, @l, @q, @now) " +
+                $"ON CONFLICT ({TB.ItemId}, {TB.WarehouseId}, {TB.LotId}) DO UPDATE SET {TB.Quantity} = {TB.Table}.{TB.Quantity} + EXCLUDED.{TB.Quantity}, {TB.UpdatedAtUtc} = EXCLUDED.{TB.UpdatedAtUtc}", work.Connection, work.Transaction);
+            bal.Parameters.AddWithValue("i", d.ItemId); bal.Parameters.AddWithValue("w", warehouseId); bal.Parameters.AddWithValue("l", lot); bal.Parameters.AddWithValue("q", d.Row.Quantity); bal.Parameters.AddWithValue("now", now);
+            await bal.ExecuteNonQueryAsync(ct);
+        }
+
         // 4. T1 with a clean refusal: the tracked quantity of each item in the warehouse equals the cost position (the deferred triggers of migration 0057 enforce the same at commit for every writer). A tracked item that already holds stock without tracking
         // (a legacy item, plan CQ-15) cannot be received into until that stock is brought under tracking; the receipt is refused, nothing is written.
         foreach (var item in details.Select(x => x.ItemId).Distinct().OrderBy(x => x.ToString("N"), StringComparer.Ordinal))

@@ -51,14 +51,18 @@ public class EngineCallerEnumerationTests
         Assert.Contains("r.GetBoolean(1) || r.GetBoolean(2) || r.GetBoolean(3)) throw Unsupported();", snapshot);
     }
 
+    /// <summary>S2c (D-478): the RECEIPT posting is the first and only setter of the opt-in, and only from the set of tracked items of the document it writes complete tracking for (S2d and S2e add their own entries here, each reviewed).</summary>
     [Fact]
-    public void No_source_file_opts_in_to_tracked_items_so_every_caller_keeps_the_refusal()
+    public void Only_the_receipt_posting_opts_in_to_tracked_items_and_only_for_the_tracked_items_it_tracks_so_every_other_caller_keeps_the_refusal()
     {
-        var offenders = Sources(Backend())
+        var files = Sources(Backend())
             .Where(f => !f.EndsWith("CostingModel.cs", StringComparison.Ordinal))
-            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"[Tt]rackedItemsAccepted\s*(:|=)\s*(true|[^f\s])", RegexOptions.None))
-            .Select(f => Path.GetFileName(f)).ToArray();
-        Assert.Empty(offenders);
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"[Tt]rackedItemsAccepted\s*(:|=)\s*(true|[^f\s])", RegexOptions.None)).ToArray();
+        Assert.Equal(["StockPosting.cs"], files.Select(f => Path.GetFileName(f)).ToArray());
+        var text = File.ReadAllText(files[0]);
+        Assert.Single(Regex.Matches(text, @"TrackedItemsAccepted:\s*"), m => true);
+        Assert.Contains("TrackedItemsAccepted: trackedItems.Count > 0)", text);
+        Assert.Contains("PrepareSettlementAsync(work, doc, warehouse, date, amounts, ct, trackedItems.Count > 0)", text);
     }
 
     [Fact]

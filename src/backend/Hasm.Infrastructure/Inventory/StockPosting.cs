@@ -158,7 +158,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         if (expectedRevision is null) return ConfigResult<StockPostingView>.Fail(ConfigStatus.PreconditionRequired, "precondition_required");
         try
         {
-            return ConfigResult<StockPostingView>.Ok(await transactions.ExecuteAsync(companyId, work => PostCoreAsync(work, actor, documentId, expectedRevision.Value, input, ct), ct));
+            return ConfigResult<StockPostingView>.Ok(await WithRetryAsync(() => transactions.ExecuteAsync(companyId, work => PostCoreAsync(work, actor, documentId, expectedRevision.Value, input, ct), ct), ct));
         }
         catch (Replay r) { return ConfigResult<StockPostingView>.Ok(r.View); }
         catch (StockDocumentService.Abort a) { return a.To<StockPostingView>(); }
@@ -166,6 +166,19 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         catch (CostingException c) { return ConfigResult<StockPostingView>.Fail(ConfigStatus.Conflict, c.Code); }
         catch (JournalService.Abort j) { return j.To<StockPostingView>(); }
         catch (InvalidOperationException e) when (e.Message is "inventory_accounting_not_configured" or "inventory_account_not_configured") { return ConfigResult<StockPostingView>.Fail(ConfigStatus.Conflict, e.Message); }
+    }
+
+    /// <summary>
+    /// Phase 3.8C S2c (D-470 L11): a posting that PostgreSQL aborts for a deadlock (40P01) or a serialization failure (40001; the commit-time reconciliation takes the position row and a transaction whose snapshot predates a committed posting gets 40001) is repeated as a WHOLE
+    /// new transaction, at most three attempts; the aborted attempt was rolled back entirely (stock, tracking, journal, audit), and a repeated request is idempotent anyway. Every other failure is rethrown unchanged.
+    /// </summary>
+    private static async Task<T> WithRetryAsync<T>(Func<Task<T>> attempt, CancellationToken ct)
+    {
+        for (var n = 1; ; n++)
+        {
+            try { return await attempt(); }
+            catch (Npgsql.PostgresException e) when (n < 3 && e.SqlState is "40001" or "40P01") { await Task.Delay(TimeSpan.FromMilliseconds(25 * n), ct); }
+        }
     }
 
     /// <summary>

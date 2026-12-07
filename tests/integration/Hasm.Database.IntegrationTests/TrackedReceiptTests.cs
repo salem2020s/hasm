@@ -222,6 +222,19 @@ public class TrackedReceiptTests : StockPostingTestBase
         Ok(await Docs.CreateAsync(Admin.Id, Company.Id, Receipt(W1, "2026-03-10", new StockLineInput(SerialItem.Id, Box.Id, 2m, null, [Sr("S1"), Sr("S2"), Sr("S3"), Sr("S4"), Sr("S5")]))));
     }
 
+    [PostgresFact]
+    public async Task A_large_serial_receipt_posts_in_one_transaction_and_a_second_large_receipt_into_a_populated_warehouse_still_reconciles()
+    {
+        await PrepareTracked();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Ok(await Post(await Approved(Receipt(W1, "2026-03-10", TL_(SerialItem, 300, [.. Enumerable.Range(1, 300).Select(i => Sr($"A-{i:D4}"))]))), Amounts(300m)));
+        Ok(await Post(await Approved(Receipt(W1, "2026-03-11", TL_(SerialItem, 300, [.. Enumerable.Range(1, 300).Select(i => Sr($"B-{i:D4}"))]))), Amounts(300m)));
+        clock.Stop();
+        Assert.Equal((600L, 600L, 600m), (await Rows(SER.Table), await Rows(TE.Table), (await Pos(SerialItem)).Quantity));
+        Assert.True(clock.Elapsed < TimeSpan.FromMinutes(2), $"two 300-serial receipts took {clock.Elapsed}");     // F1/L8 measurement of D-470: a loose bound, the figure is recorded in the PR
+        Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+    }
+
     // ================================================================================================================ CT5
 
     [PostgresFact]
