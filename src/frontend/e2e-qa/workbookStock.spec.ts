@@ -115,6 +115,9 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const sample = async (state: string) => {
         if (vp.height !== 600) return;
         await measureRestoredEditor(page, "stock", locale, state, "sd-header", "line-0", "stock-actions");
+        expect(await page.evaluate(() => window.scrollY), `${state} stays at first paint`).toBe(0);
+        await expect(page.getByTestId("sd-header")).toBeInViewport({ ratio: 1 });
+        await expectFirstLineAboveBar(page, "line-0", "stock-actions", `stock ${locale} ${state}`);
         await shot(page, api, `rm8a-${state}`);
       };
       const openTool = async (id: string) => {
@@ -129,6 +132,18 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await openTool("info");
       await expect(page.getByTestId("secondary-tabs").getByRole("tab")).toHaveCount(2);
       await sample("S2");
+      if (vp.height === 600) {
+        const grid = page.getByRole("group", { name: t("stock.tab.lines"), exact: true });
+        const rail = grid.locator("..").locator(".horizontal-scroll-rail");
+        await expect(rail).toBeInViewport();
+        await rail.focus();
+        await page.keyboard.press("End");
+        await expect.poll(() => grid.evaluate((element) => Math.abs(element.scrollLeft))).toBeGreaterThan(0);
+        await rail.press("Home");
+        await expect.poll(() => grid.evaluate((element) => Math.abs(element.scrollLeft))).toBe(0);
+        const quantity = await page.locator("#sd-qty-0").boundingBox();
+        expect(quantity!.width).toBeGreaterThanOrEqual(72);
+      }
       await expect(page.getByTestId("calculator")).toBeVisible();
       for (const f of REQUIRED) await expect(page.locator(`#${f}`), f).toBeVisible();
       for (const name of [t("inv.cancel"), t("inv.save")]) await expect(page.getByTestId("stock-actions").getByRole("button", { name, exact: true })).toBeInViewport();
@@ -141,6 +156,12 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       });
       expect(r.bottom, "the focused line control ends above the sticky action row").toBeLessThanOrEqual(r.barTop + 1);
       await shot(page, api, "saved-tools");
+      const addLine = page.getByRole("button", { name: t("stock.add_line"), exact: true });
+      const addBox = (await addLine.boundingBox())!;
+      const actionBox = (await page.getByTestId("stock-actions").boundingBox())!;
+      expect(addBox.y + addBox.height).toBeLessThanOrEqual(actionBox.y + 1);
+      await addLine.press("Enter");
+      await expect(page.getByTestId("line-1")).toBeVisible();
       expect(writes).toEqual([]);
     });
 
