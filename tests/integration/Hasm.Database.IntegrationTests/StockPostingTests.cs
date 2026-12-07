@@ -242,10 +242,17 @@ public class StockPostingTests : StockPostingTestBase
         foreach (var sql in new[]
         {
             $"UPDATE {SP.Table} SET {SP.TotalValue} = 1", $"DELETE FROM {SP.Table}", $"TRUNCATE {SP.Table} CASCADE",
-            $"UPDATE {SPL.Table} SET {SPL.Amount} = 1", $"DELETE FROM {SPL.Table}", $"TRUNCATE {SPL.Table}",
+            $"UPDATE {SPL.Table} SET {SPL.Amount} = 1", $"DELETE FROM {SPL.Table}", $"TRUNCATE {SPL.Table} CASCADE",   // CASCADE since company 0056: the tracking ledger references the posting line, and PostgreSQL refuses a plain TRUNCATE of a referenced table (0A000) before any trigger runs; the guards still refuse it
             $"UPDATE {SPE.Table} SET {SPE.Kind} = 2", $"DELETE FROM {SPE.Table}", $"TRUNCATE {SPE.Table}",
         })
             Assert.Equal("P0001", await Raw(sql));
+        // L5b of the review of PR 583: with CASCADE the named table's own BEFORE TRUNCATE guard fires first, so its ORIGINAL message is asserted (not the cascaded ledger table's)
+        await using (var conn = new Npgsql.NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName)))
+        {
+            await conn.OpenAsync();
+            var ex = await Assert.ThrowsAsync<Npgsql.PostgresException>(async () => { await using var cmd = new Npgsql.NpgsqlCommand($"TRUNCATE {SPL.Table} CASCADE", conn); await cmd.ExecuteNonQueryAsync(); });
+            Assert.Equal("stock posting lines are append-only", ex.MessageText);
+        }
         Assert.Equal((1L, 1L, 1L, 1L), await Counts());
     }
 }

@@ -169,7 +169,11 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.RevenueRecognitionRecord.Table, ["SELECT", "INSERT"]),   // S4d-6c (company 0053): the revenue recognition / unbilled reconciliation record header, append-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE); SELECT is also what the late-link and cancellation guards read
         (CompanySchema.RevenueRecognitionRecordLine.Table, ["SELECT", "INSERT"]),   // S4d-6c (company 0053): its lines, append-only, written only in the transaction of their header
         (CompanySchema.ItemLot.Table, ["SELECT", "INSERT"]),   // Phase 3.8C S1b (company 0054): the lot register, append-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE); nothing writes it before slice S2
-        (CompanySchema.ItemSerial.Table, ["SELECT", "INSERT"]),   // Phase 3.8C S1b (company 0054): the serial register; INSERT only (the state and warehouse change is granted with the tracking ledger of slice S2); never DELETE or TRUNCATE
+        (CompanySchema.ItemSerial.Table, ["SELECT", "INSERT"]),   // Phase 3.8C S1b (company 0054): the serial register; INSERT, and UPDATE of the state and warehouse columns ONLY (see ColumnUpdates, company 0056); never DELETE or TRUNCATE
+        (CompanySchema.TrackingGate.Table, ["SELECT"]),   // Phase 3.8C S2a (company 0056): the per-company activation gate state (default OFF); SELECT ONLY, it changes through a guarded function that no runtime role may execute (PostgreSQL also refuses any other change); listed in the state tables below
+        (CompanySchema.ItemTrackingLine.Table, ["SELECT", "INSERT"]),   // Phase 3.8C S2a (company 0056): the lot and serial details of a draft stock document line, append-only per document revision (PostgreSQL refuses UPDATE, DELETE and TRUNCATE); nothing writes it before slice S2c
+        (CompanySchema.ItemTrackingEntry.Table, ["SELECT", "INSERT"]),   // Phase 3.8C S2a (company 0056): the tracking ledger, append-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE); the entry guard locks the serial row (FOR UPDATE), which the column-limited UPDATE below allows
+        (CompanySchema.ItemTrackingBalance.Table, ["SELECT", "INSERT"]),   // Phase 3.8C S2a (company 0056): the balance per item, warehouse and lot, never negative, never deleted; its quantity changes (column-limited UPDATE below) only together with entries (deferred check at commit)
         // Phase R slice R1 (company migration 0031): never DELETE or TRUNCATE (append-only guards in PostgreSQL as well). The rules of a version are written once with it.
         (CompanySchema.RetentionPolicy.Table, ["SELECT", "INSERT", "UPDATE"]),   // draft -> approved -> revoked or superseded
         (CompanySchema.RetentionRule.Table, ["SELECT", "INSERT"]),
@@ -208,6 +212,17 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.CashTransferEvent.Table, ["SELECT", "INSERT"]),
     ];
 
+    /// <summary>
+    /// Column-level UPDATE privileges, by physical table name and the EXACT columns (physical names) that may change; the role holds no table-level UPDATE on these tables and no UPDATE on any other column of them
+    /// (<see cref="FindViolationsAsync(NpgsqlConnection, string, CancellationToken)"/> reports <c>column_update_too_wide</c> otherwise). Phase 3.8C slice S2a (company 0056): the state and warehouse of a serial number
+    /// (the register of migration 0054 granted none) and the quantity of a tracking balance; PostgreSQL additionally lets them change only together with a tracking entry.
+    /// </summary>
+    public static IReadOnlyList<(string Table, string[] Columns)> ColumnUpdates { get; } =
+    [
+        (CompanySchema.ItemSerial.Table, [CompanySchema.ItemSerial.State, CompanySchema.ItemSerial.WarehouseId]),
+        (CompanySchema.ItemTrackingBalance.Table, [CompanySchema.ItemTrackingBalance.Quantity, CompanySchema.ItemTrackingBalance.UpdatedAtUtc]),
+    ];
+
     /// <summary>Privileges that must never reach a runtime role on the audit table or on the schema-state tables.</summary>
     internal static readonly string[] ForbiddenOnAudit = ["UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"];
     internal static readonly string[] ForbiddenOnBranch = ["DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"];
@@ -243,6 +258,8 @@ public static class CompanyRuntimePrivileges
         };
         foreach (var (table, privileges) in Tables)
             list.Add($"GRANT {string.Join(", ", privileges)} ON TABLE {Q(table)} TO {role}");
+        foreach (var (table, columns) in ColumnUpdates)
+            list.Add($"GRANT UPDATE ({string.Join(", ", columns.Select(Q))}) ON TABLE {Q(table)} TO {role}");
         return list;
     }
 
@@ -271,6 +288,11 @@ public static class CompanyRuntimePrivileges
           UNION ALL SELECT 'journal_draft_modifiable' FROM unnest(@journal_draft_tables::text[]) t WHERE to_regclass(t) IS NOT NULL AND EXISTS (SELECT 1 FROM unnest(@forbidden_draft::text[]) p WHERE has_table_privilege(@r::name, to_regclass(t), p))
           UNION ALL SELECT 'state_modifiable' FROM unnest(@state_tables::text[]) t
               WHERE to_regclass(t) IS NOT NULL AND EXISTS (SELECT 1 FROM unnest(@forbidden_state::text[]) p WHERE has_table_privilege(@r::name, to_regclass(t), p))
+          UNION ALL SELECT 'update_not_in_catalog' FROM unnest(@noupd_tables::text[]) t
+              WHERE to_regclass(t) IS NOT NULL AND has_any_column_privilege(@r::name, to_regclass(t), 'UPDATE')
+          UNION ALL SELECT 'column_update_too_wide' FROM unnest(@cu_tables::text[], @cu_columns::text[]) AS x(tbl, cols)
+              JOIN pg_attribute a ON a.attrelid = to_regclass(x.tbl) AND a.attnum > 0 AND NOT a.attisdropped
+              WHERE has_column_privilege(@r::name, a.attrelid, a.attnum, 'UPDATE') AND NOT (a.attname = ANY (string_to_array(x.cols, ',')))
         ) v
         """;
 
@@ -305,7 +327,11 @@ public static class CompanyRuntimePrivileges
         cmd.Parameters.AddWithValue("forbidden_draft", ForbiddenOnDraftTables);
         cmd.Parameters.AddWithValue("account_tables", new[] { CompanySchema.Account.Table, CompanySchema.AccountSettings.Table });
         cmd.Parameters.AddWithValue("fiscal_tables", new[] { CompanySchema.FiscalYear.Table, CompanySchema.FiscalPeriod.Table, CompanySchema.FiscalReopenRequest.Table });
-        cmd.Parameters.AddWithValue("state_tables", new[] { CoIdentity.Table, SystemSchema.MigrationJournalTable, CompanySchema.Currency.Table });
+        cmd.Parameters.AddWithValue("state_tables", new[] { CoIdentity.Table, SystemSchema.MigrationJournalTable, CompanySchema.Currency.Table, CompanySchema.TrackingGate.Table });
+        // a table the catalog lists WITHOUT UPDATE (and without a column-limited UPDATE) must not hold any UPDATE, table-level or on a single column (has_table_privilege ignores column grants)
+        cmd.Parameters.AddWithValue("noupd_tables", Tables.Where(t => !t.Privileges.Contains("UPDATE") && !ColumnUpdates.Any(c => c.Table == t.Table)).Select(t => t.Table).ToArray());
+        cmd.Parameters.AddWithValue("cu_tables", ColumnUpdates.Select(c => c.Table).ToArray());
+        cmd.Parameters.AddWithValue("cu_columns", ColumnUpdates.Select(c => string.Join(",", c.Columns)).ToArray());
         cmd.Parameters.AddWithValue("forbidden_state", ForbiddenOnState);
         var codes = new SortedSet<string>(StringComparer.Ordinal);
         await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -328,7 +354,10 @@ public static class CompanyRuntimePrivileges
             foreach (var privilege in held) { tables.Add(table); privileges.Add(privilege); }
         reserveCommand?.Invoke();
         await using var cmd = new NpgsqlCommand(
-            "SELECT NOT EXISTS (SELECT 1 FROM unnest(@t::text[], @p::text[]) AS x(tbl, priv) WHERE to_regclass(x.tbl) IS NULL OR NOT has_table_privilege(@r::name, to_regclass(x.tbl), x.priv))", conn);
+            "SELECT NOT EXISTS (SELECT 1 FROM unnest(@t::text[], @p::text[]) AS x(tbl, priv) WHERE to_regclass(x.tbl) IS NULL OR NOT has_table_privilege(@r::name, to_regclass(x.tbl), x.priv))" +
+            " AND NOT EXISTS (SELECT 1 FROM unnest(@cu_t::text[], @cu_c::text[]) AS y(tbl, cols) CROSS JOIN LATERAL unnest(string_to_array(y.cols, ',')) AS c(col) WHERE to_regclass(y.tbl) IS NULL OR NOT has_column_privilege(@r::name, to_regclass(y.tbl), c.col, 'UPDATE'))", conn);
+        cmd.Parameters.AddWithValue("cu_t", ColumnUpdates.Select(c => c.Table).ToArray());
+        cmd.Parameters.AddWithValue("cu_c", ColumnUpdates.Select(c => string.Join(",", c.Columns)).ToArray());
         cmd.Parameters.AddWithValue("r", roleName);
         cmd.Parameters.AddWithValue("t", tables.ToArray());
         cmd.Parameters.AddWithValue("p", privileges.ToArray());
