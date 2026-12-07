@@ -1,0 +1,146 @@
+{
+  "before": [
+    {
+      "locale": "ar",
+      "viewport": "960x600",
+      "top": 688,
+      "bottom": 732,
+      "scrollY": 0
+    },
+    {
+      "locale": "en",
+      "viewport": "960x600",
+      "top": 708,
+      "bottom": 753,
+      "scrollY": 0
+    }
+  ],
+  "after": [
+    {
+      "locale": "ar",
+      "viewport": "2560x1440",
+      "top": 518,
+      "bottom": 562,
+      "scrollY": 0,
+      "completeRows": 20
+    },
+    {
+      "locale": "ar",
+      "viewport": "1920x1080",
+      "top": 539,
+      "bottom": 584,
+      "scrollY": 0,
+      "completeRows": 12
+    },
+    {
+      "locale": "ar",
+      "viewport": "1600x900",
+      "top": 539,
+      "bottom": 584,
+      "scrollY": 0,
+      "completeRows": 8
+    },
+    {
+      "locale": "ar",
+      "viewport": "1366x768",
+      "top": 539,
+      "bottom": 584,
+      "scrollY": 0,
+      "completeRows": 4
+    },
+    {
+      "locale": "ar",
+      "viewport": "1280x720",
+      "top": 539,
+      "bottom": 584,
+      "scrollY": 0,
+      "completeRows": 3
+    },
+    {
+      "locale": "ar",
+      "viewport": "1024x768",
+      "top": 611,
+      "bottom": 655,
+      "scrollY": 0,
+      "completeRows": 2
+    },
+    {
+      "locale": "ar",
+      "viewport": "960x600",
+      "top": 493,
+      "bottom": 538,
+      "scrollY": 0,
+      "completeRows": 2
+    },
+    {
+      "locale": "en",
+      "viewport": "2560x1440",
+      "top": 525,
+      "bottom": 569,
+      "scrollY": 0,
+      "completeRows": 20
+    },
+    {
+      "locale": "en",
+      "viewport": "1920x1080",
+      "top": 525,
+      "bottom": 569,
+      "scrollY": 0,
+      "completeRows": 12
+    },
+    {
+      "locale": "en",
+      "viewport": "1600x900",
+      "top": 525,
+      "bottom": 569,
+      "scrollY": 0,
+      "completeRows": 8
+    },
+    {
+      "locale": "en",
+      "viewport": "1366x768",
+      "top": 544,
+      "bottom": 589,
+      "scrollY": 0,
+      "completeRows": 4
+    },
+    {
+      "locale": "en",
+      "viewport": "1280x720",
+      "top": 544,
+      "bottom": 589,
+      "scrollY": 0,
+      "completeRows": 3
+    },
+    {
+      "locale": "en",
+      "viewport": "1024x768",
+      "top": 633,
+      "bottom": 678,
+      "scrollY": 0,
+      "completeRows": 2
+    },
+    {
+      "locale": "en",
+      "viewport": "960x600",
+      "top": 498,
+      "bottom": 543,
+      "scrollY": 0,
+      "completeRows": 2
+    }
+  ],
+  "combined": [
+    {
+      "locale": "ar",
+      "top": 514.625,
+      "bottom": 559.125,
+      "overflow": 134
+    },
+    {
+      "locale": "en",
+      "top": 517.6875,
+      "bottom": 562.1875,
+      "overflow": 116
+    }
+  ]
+}
