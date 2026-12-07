@@ -318,44 +318,46 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       content: (
         <div>
           {errors.lines && <Banner kind="error">{errors.lines}</Banner>}
-          <p className="hint">{t("stock.lines_hint")}</p>
-          <div className="table-wrap">
-            <table className="data-table">
-              <caption className="visually-hidden">{t("stock.tab.lines")}</caption>
-              <thead><tr><th scope="col">#</th><th scope="col">{t("stock.item")}</th><th scope="col">{t("stock.unit")}</th><th scope="col">{t("stock.quantity")}</th><th scope="col">{t("stock.base_quantity")}</th><th scope="col">{t("stock.line_notes")}</th><th scope="col">{t("inv.actions")}</th></tr></thead>
-              <tbody>
-                {form.lines.map((l, i) => {
-                  const unit = unitOptions(l.item).find((u) => u.id === l.unitId);
-                  const q = parsePositiveDecimal(l.quantity);
-                  const baseQty = unit && Number.isFinite(q) && q > 0 ? multiplyDecimalText(q, unit.factor) : null;
-                  const preview = baseQty !== null ? `${stockQty(baseQty, format, unitOptions(l.item).find((u) => u.isBase)?.decimals)} ${unitOptions(l.item).find((u) => u.isBase)?.code ?? ""}` : "—";
-                  return (
-                    <tr key={l.key} data-testid={`line-${i}`}>
-                      <td>{i + 1}</td>
-                      <td>
-                        <ItemPicker id={`sd-item-${i}`} item={l.item} disabled={!canEdit} error={errors[`lines[${i}].itemId`]}
-                          onPick={(item) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, item, unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "" } : r)) }))} />
-                      </td>
-                      <td>
-                        <Field id={`sd-unit-${i}`} label={t("stock.unit")} error={errors[`lines[${i}].unitId`]}>
-                          {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit || !l.item} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, unitId: e.target.value } : r)) }))}><option value="">{t("form.select")}</option>{unitOptions(l.item).map((u) => <option key={u.id} value={u.id}>{u.code}{u.isBase ? "" : ` (×${u.factor})`}</option>)}</select>}
-                        </Field>
-                      </td>
-                      <td>
-                        <Field id={`sd-qty-${i}`} label={t("stock.quantity")} error={errors[`lines[${i}].quantity`]}>
-                          {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
-                        </Field>
-                      </td>
-                      <td><bdi dir="ltr" data-testid={`base-${i}`}>{doc && !dirty && doc.lines[i] ? `${stockQty(doc.lines[i]!.baseQuantity, format, l.item?.units.find((u) => u.isBase)?.decimals)} ${doc.lines[i]!.baseUnitCode}` : preview}</bdi></td>
-                      <td><input aria-label={t("stock.line_notes")} value={l.notes} readOnly={!canEdit} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, notes: e.target.value } : r)) }))} /></td>
-                      <td>{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("inv.item.remove")}</button>}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable label={t("stock.tab.lines")} density="compact" columns={[
+            { key: "line", header: "#" },
+            { key: "item", header: t("stock.item") },
+            { key: "unit", header: t("stock.unit") },
+            { key: "quantity", header: t("stock.quantity") },
+            { key: "base", header: t("stock.base_quantity") },
+            { key: "note", header: t("stock.line_notes") },
+            { key: "actions", header: t("inv.actions") },
+          ]}>
+            {form.lines.map((l, i) => {
+              const unit = unitOptions(l.item).find((u) => u.id === l.unitId);
+              const q = parsePositiveDecimal(l.quantity);
+              const baseQty = unit && Number.isFinite(q) && q > 0 ? multiplyDecimalText(q, unit.factor) : null;
+              const preview = baseQty !== null ? `${stockQty(baseQty, format, unitOptions(l.item).find((u) => u.isBase)?.decimals)} ${unitOptions(l.item).find((u) => u.isBase)?.code ?? ""}` : "—";
+              return (
+                <tr key={l.key} data-testid={`line-${i}`}>
+                  <td>{i + 1}</td>
+                  <td style={{ minInlineSize: "10rem" }}>
+                    <ItemPicker id={`sd-item-${i}`} item={l.item} disabled={!canEdit} error={errors[`lines[${i}].itemId`]}
+                      onPick={(item) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, item, unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "" } : r)) }))} />
+                  </td>
+                  <td style={{ minInlineSize: "6rem" }}>
+                    <Field id={`sd-unit-${i}`} label={t("stock.unit")} labelHidden error={errors[`lines[${i}].unitId`]}>
+                      {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit || !l.item} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, unitId: e.target.value } : r)) }))}><option value="">{t("form.select")}</option>{unitOptions(l.item).map((u) => <option key={u.id} value={u.id}>{u.code}{u.isBase ? "" : ` (×${u.factor})`}</option>)}</select>}
+                    </Field>
+                  </td>
+                  <td style={{ minInlineSize: "6rem" }}>
+                    <Field id={`sd-qty-${i}`} label={t("stock.quantity")} labelHidden error={errors[`lines[${i}].quantity`]}>
+                      {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
+                    </Field>
+                  </td>
+                  <td><bdi dir="ltr" data-testid={`base-${i}`}>{doc && !dirty && doc.lines[i] ? `${stockQty(doc.lines[i]!.baseQuantity, format, l.item?.units.find((u) => u.isBase)?.decimals)} ${doc.lines[i]!.baseUnitCode}` : preview}</bdi></td>
+                  <td><input aria-label={t("stock.line_notes")} value={l.notes} readOnly={!canEdit} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, notes: e.target.value } : r)) }))} /></td>
+                  <td>{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("inv.item.remove")}</button>}</td>
+                </tr>
+              );
+            })}
+          </DataTable>
           {canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, { key: ++rowKey, item: null, unitId: "", quantity: "", notes: "" }] }))}>{t("stock.add_line")}</button>}
+          <p className="hint">{t("stock.lines_hint")}</p>
         </div>
       ),
     },
@@ -471,7 +473,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
     <section aria-labelledby="page-title" data-testid="stock-editor">
       <PageHeader title={doc ? (doc.number ?? t("stock.unnumbered")) : t(`stock.new.${form.docType}`)} description={doc ? `${t(`stock.type.${doc.docType}`)} — ${doc.documentDate}` : t("stock.new_subtitle")}
         actions={doc && <span className={`chip ${status === 3 ? "chip-ok" : status >= 4 ? "chip-off" : ""}`} data-testid="doc-status">{t(`stock.status.${status}`)}</span>} />
-      <Banner kind="info" testId="no-posting-note">{t("stock.no_posting_note")}</Banner>
+      {isNew && <Banner kind="info" testId="no-posting-note">{t("stock.no_posting_note")}</Banner>}
       {!canEdit && status === 1 && !isNew && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}
       {conflict && <Banner kind="error" testId="form-conflict">{t("stock.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
@@ -479,6 +481,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         {header}
         <Tabs label={t("stock.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stock-tabs" />
+        {!isNew && <Banner kind="info" testId="no-posting-note">{t("stock.no_posting_note")}</Banner>}
         <div className="actions jrn-actions" data-testid="stock-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>
           {canEdit && <button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : t("inv.save")}</button>}
@@ -526,7 +529,7 @@ function ItemPicker({ id, item, disabled, error, onPick }: { id: string; item: S
     <div>
       {item && <div><bdi dir="ltr">{item.code}</bdi> — <bdi>{invName(item, locale)}</bdi></div>}
       {!disabled && (
-        <Field id={id} label={t("stock.find_item")} error={error}>
+        <Field id={id} label={t("stock.find_item")} labelHidden error={error}>
           {(aria) => <input {...aria} type="search" value={term} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}
         </Field>
       )}
