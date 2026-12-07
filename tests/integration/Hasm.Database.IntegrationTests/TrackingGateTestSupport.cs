@@ -3,6 +3,7 @@ using ISR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemSerial;
 using TB = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingBalance;
 using CE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostEntry;
 using TE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingEntry;
+using TL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingLine;
 using TG = Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingGate;
 using TR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingReconcile;
 
@@ -42,6 +43,8 @@ internal static class TrackingGateTestSupport
     /// </summary>
     internal static string PlaceholderColumns(string table) =>
         table == TB.Table ? $"placeholder integer, {TB.Quantity} numeric, {TB.UpdatedAtUtc} timestamptz, {TB.ItemId} uuid, {TB.WarehouseId} uuid"
+        : table == TL.Table ? $"placeholder integer, {TL.DocumentId} uuid, {TL.LineNo} integer, {TL.DocumentRevision} bigint, {TL.ItemId} uuid, {TL.LotCode} varchar, {TL.SerialNo} varchar, {TL.ManufacturedOn} date, {TL.ExpiresOn} date, {TL.BaseQuantity} numeric"   // S2c: the document read selects the tracking details
+        : table == TG.Table ? $"placeholder integer, {TG.Id} smallint, {TG.Active} boolean"                                                                                                                                                              // S2c: the receipt validation reads the gate
         : table == ISR.Table ? $"placeholder integer, {ISR.State} smallint, {ISR.WarehouseId} uuid, {ISR.ItemId} uuid"
         : "placeholder integer";
 }
