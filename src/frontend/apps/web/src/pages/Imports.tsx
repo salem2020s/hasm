@@ -713,7 +713,7 @@ function EventsCard({ id, revision }: { id: string; revision: number }) {
         {current?.events === null && (
           <Banner kind="error" testId="imp-events-error">
             {t("imp.events_error")}{" "}
-            <button type="button" onClick={() => { statusRef.current?.focus(); setAttempt((value) => value + 1); }}>{t("retry")}</button>
+            <button type="button" className="primary" onClick={() => { statusRef.current?.focus(); setAttempt((value) => value + 1); }}>{t("retry")}</button>
           </Banner>
         )}
         {current?.events?.length === 0 && <p className="hint" role="status">{t("imp.events_empty")}</p>}
