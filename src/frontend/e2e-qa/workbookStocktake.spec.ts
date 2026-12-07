@@ -117,6 +117,9 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const sample = async (state: string) => {
         if (vp.height !== 600) return;
         await measureRestoredEditor(page, "stocktake", locale, state, "stk-header", "stk-line-0", "stk-actions");
+        expect(await page.evaluate(() => window.scrollY), `${state} stays at first paint`).toBe(0);
+        await expect(page.getByTestId("stk-header")).toBeInViewport({ ratio: 1 });
+        await expectFirstLineAboveBar(page, "stk-line-0", "stk-actions", `stocktake ${locale} ${state}`);
         await shot(page, api, `rm8a-${state}`);
       };
       const openTool = async (id: string) => {
@@ -143,6 +146,16 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       });
       expect(r.bottom, "the focused line control ends above the sticky action row").toBeLessThanOrEqual(r.barTop + 1);
       await shot(page, api, "saved-tools");
+      const tools = page.getByTestId("stk-line-tools");
+      await tools.locator("summary").press("Enter");
+      await expect(tools).toHaveAttribute("open", "");
+      await expect(tools.getByTestId("generate")).toBeEnabled();
+      const picker = tools.getByRole("searchbox");
+      await picker.focus();
+      await expect(picker).toBeFocused();
+      const pickerBox = (await picker.boundingBox())!;
+      const actionBox = (await page.getByTestId("stk-actions").boundingBox())!;
+      expect(pickerBox.y + pickerBox.height).toBeLessThanOrEqual(actionBox.y + 1);
       expect(writes).toEqual([]);
     });
 
