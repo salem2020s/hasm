@@ -99,7 +99,7 @@ export function InventoryAccountingPage() {
     {
       id: "accounts", label: t("invacc.tab.accounts"), invalid: invalid((k) => !k.startsWith("groups")),
       content: (
-        <div className="fields">
+        <div className="field-row">
           {select("ia-default", t("invacc.default_inventory"), form.def, assets, (v) => setForm((f) => ({ ...f, def: v })), errors.defaultInventoryAccountId, t("invacc.default_hint"))}
           {select("ia-receipt", t("invacc.receipt_counter"), form.receipt, data.accounts, (v) => setForm((f) => ({ ...f, receipt: v })), errors.receiptCounterAccountId, t("invacc.receipt_hint"))}
           {select("ia-issue", t("invacc.issue_counter"), form.issue, data.accounts, (v) => setForm((f) => ({ ...f, issue: v })), errors.issueCounterAccountId, t("invacc.issue_hint"))}

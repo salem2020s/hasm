@@ -72,6 +72,93 @@
   },
   {
     "locale": "ar",
+    "screen": "party-roles",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "pr-rep-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "pr-rep-name-ar",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "party-approvals",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "ppa-status",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "negative-stock",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "neg-note",
+        "role": "fluid",
+        "width": 527
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "negative-exception",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "neg-reason",
+        "role": "fluid",
+        "width": 816
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "stock-adjustment",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "adj-number",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "adj-date",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "inventory-accounting",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "ia-default",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "ia-note",
+        "role": "fluid",
+        "width": 854
+      }
+    ]
+  },
+  {
+    "locale": "ar",
     "screen": "party",
     "size": "1366x768",
     "fields": [
@@ -143,6 +230,93 @@
   },
   {
     "locale": "ar",
+    "screen": "party-roles",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "pr-rep-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "pr-rep-name-ar",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "party-approvals",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "ppa-status",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "negative-stock",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "neg-note",
+        "role": "fluid",
+        "width": 343
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "negative-exception",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "neg-reason",
+        "role": "fluid",
+        "width": 539
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "stock-adjustment",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "adj-number",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "adj-date",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "inventory-accounting",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "ia-default",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "ia-note",
+        "role": "fluid",
+        "width": 300
+      }
+    ]
+  },
+  {
+    "locale": "ar",
     "screen": "party",
     "size": "960x600",
     "fields": [
@@ -209,6 +383,93 @@
         "id": "sb-asof",
         "role": "s",
         "width": 144
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "party-roles",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "pr-rep-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "pr-rep-name-ar",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "party-approvals",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "ppa-status",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "negative-stock",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "neg-note",
+        "role": "fluid",
+        "width": 319
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "negative-exception",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "neg-reason",
+        "role": "fluid",
+        "width": 336
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "stock-adjustment",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "adj-number",
+        "role": "m",
+        "width": 336
+      },
+      {
+        "id": "adj-date",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "inventory-accounting",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "ia-default",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "ia-note",
+        "role": "fluid",
+        "width": 654
       }
     ]
   },
@@ -285,6 +546,93 @@
   },
   {
     "locale": "en",
+    "screen": "party-roles",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "pr-rep-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "pr-rep-name-ar",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "party-approvals",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "ppa-status",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "negative-stock",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "neg-note",
+        "role": "fluid",
+        "width": 527
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "negative-exception",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "neg-reason",
+        "role": "fluid",
+        "width": 816
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "stock-adjustment",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "adj-number",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "adj-date",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "inventory-accounting",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "ia-default",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "ia-note",
+        "role": "fluid",
+        "width": 854
+      }
+    ]
+  },
+  {
+    "locale": "en",
     "screen": "party",
     "size": "1366x768",
     "fields": [
@@ -356,6 +704,93 @@
   },
   {
     "locale": "en",
+    "screen": "party-roles",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "pr-rep-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "pr-rep-name-ar",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "party-approvals",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "ppa-status",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "negative-stock",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "neg-note",
+        "role": "fluid",
+        "width": 343
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "negative-exception",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "neg-reason",
+        "role": "fluid",
+        "width": 539
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "stock-adjustment",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "adj-number",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "adj-date",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "inventory-accounting",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "ia-default",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "ia-note",
+        "role": "fluid",
+        "width": 300
+      }
+    ]
+  },
+  {
+    "locale": "en",
     "screen": "party",
     "size": "960x600",
     "fields": [
@@ -422,6 +857,93 @@
         "id": "sb-asof",
         "role": "s",
         "width": 144
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "party-roles",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "pr-rep-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "pr-rep-name-ar",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "party-approvals",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "ppa-status",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "negative-stock",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "neg-note",
+        "role": "fluid",
+        "width": 319
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "negative-exception",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "neg-reason",
+        "role": "fluid",
+        "width": 336
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "stock-adjustment",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "adj-number",
+        "role": "m",
+        "width": 336
+      },
+      {
+        "id": "adj-date",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "inventory-accounting",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "ia-default",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "ia-note",
+        "role": "fluid",
+        "width": 654
       }
     ]
   }

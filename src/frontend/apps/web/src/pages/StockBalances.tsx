@@ -283,9 +283,11 @@ export function StockBalancesPage() {
             <div className="field-row">
               <Field id="sl-item" size="L" label={t("stock.find_item")}>{(aria) => <input {...aria} type="search" value={itemTerm} dir="auto" autoComplete="off" onChange={(e) => setItemTerm(e.target.value)} />}</Field>
               {itemResults.length > 0 && (
-                <select aria-label={t("stock.pick_item")} value="" onChange={(e) => { const it = itemResults.find((r) => r.id === e.target.value); if (it) { setItem(it); setItemTerm(""); setItemResults([]); } }}>
+                <Field id="sl-pick" size="L" label={t("stock.pick_item")}>
+                  {(aria) => (<select {...aria} value="" onChange={(e) => { const it = itemResults.find((r) => r.id === e.target.value); if (it) { setItem(it); setItemTerm(""); setItemResults([]); } }}>
                   <option value="">{t("form.select")}</option>{itemResults.map((r) => <option key={r.id} value={r.id}>{r.code} — {invName(r, locale)}</option>)}
-                </select>
+                </select>)}
+                </Field>
               )}
               <Field id="sl-wh" size="L" label={t("stock.warehouse")}>
                 {(aria) => <select {...aria} value={ledgerWh} onChange={(e) => setLedgerWh(e.target.value)}><option value="">{t("form.select")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}

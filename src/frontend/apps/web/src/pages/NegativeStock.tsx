@@ -80,10 +80,8 @@ function SettingsTab() {
       {error && <Banner kind="error" testId="neg-error">{error}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <div className="fields">
-        {/* Semantic size exception: checkbox retains its intrinsic control width. */}
-          <Field id="neg-enabled" label={t("neg.enabled")} hint={t("neg.enabled_hint")}>{(aria) => <input {...aria} type="checkbox" checked={form.enabled} disabled={!canEdit} onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))} />}</Field>
-        {/* Semantic size exception: checkbox retains its intrinsic control width. */}
-          <Field id="neg-second" label={t("neg.second_approver")} hint={t("neg.second_approver_hint")}>{(aria) => <input {...aria} type="checkbox" checked={form.second} disabled={!canEdit} onChange={(e) => setForm((f) => ({ ...f, second: e.target.checked }))} />}</Field>
+        <Field id="neg-enabled" label={t("neg.enabled")} hint={t("neg.enabled_hint")}>{(aria) => <input {...aria} type="checkbox" checked={form.enabled} disabled={!canEdit} onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))} />}</Field>
+        <Field id="neg-second" label={t("neg.second_approver")} hint={t("neg.second_approver_hint")}>{(aria) => <input {...aria} type="checkbox" checked={form.second} disabled={!canEdit} onChange={(e) => setForm((f) => ({ ...f, second: e.target.checked }))} />}</Field>
         <Field id="neg-note" size="Fluid" label={t("neg.note_field")}>{(aria) => <input {...aria} value={form.note} readOnly={!canEdit} maxLength={500} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />}</Field>
       </div>
       <div className="actions">
