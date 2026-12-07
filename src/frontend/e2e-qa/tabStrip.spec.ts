@@ -102,6 +102,17 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await page.keyboard.press("End");
       await expect(last).toBeFocused();
       expect(writes, "tab switches and resizes send nothing").toEqual([]);
+      await page.addStyleTag({ content: ".tabs .tab { font-size: 1.15rem; }" });
+      await expect.poll(async () => { const g = await geo(); return g.a >= g.l - 1 && g.b <= g.r + 1; }).toBe(true);
+      await check("after increasing text size");
+      await page.getByRole("button", { name: locale === "ar" ? "English" : "العربية", exact: true }).click();
+      await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "ltr" : "rtl");
+      await expect(last).toHaveAttribute("aria-selected", "true");
+      await expect.poll(async () => { const g = await geo(); return g.a >= g.l - 1 && g.b <= g.r + 1; }).toBe(true);
+      await check("after changing direction");
+      expect(await list.locator('[role=tab][tabindex="0"]').count()).toBe(1);
+      await last.focus();
+      await expect(last).toBeFocused();
       const fy = await page.evaluate(() => { const a = document.querySelector(".tab.is-active")!; const l = document.querySelector(".tabs")!; return a.getBoundingClientRect().bottom <= l.getBoundingClientRect().bottom + 1 && a.getBoundingClientRect().top >= l.getBoundingClientRect().top - 1; });
       expect(fy, "focus ring box lies inside the strip vertically").toBe(true);
       await page.evaluate(() => document.fonts?.ready);
