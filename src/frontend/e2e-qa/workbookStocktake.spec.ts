@@ -117,6 +117,9 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const sample = async (state: string) => {
         if (vp.height !== 600) return;
         await measureRestoredEditor(page, "stocktake", locale, state, "stk-header", "stk-line-0", "stk-actions");
+        expect(await page.evaluate(() => window.scrollY), `${state} stays at first paint`).toBe(0);
+        await expect(page.getByTestId("stk-header")).toBeInViewport({ ratio: 1 });
+        await expectFirstLineAboveBar(page, "stk-line-0", "stk-actions", `stocktake ${locale} ${state}`);
         await shot(page, api, `rm8a-${state}`);
       };
       const openTool = async (id: string) => {

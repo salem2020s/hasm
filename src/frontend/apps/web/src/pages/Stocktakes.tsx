@@ -280,13 +280,6 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
         <div>
           {errors.lines && <Banner kind="error">{errors.lines}</Banner>}
           {errors.itemIds && <Banner kind="error">{errors.itemIds}</Banner>}
-          <p className="hint">{t("stk.lines_hint")}</p>
-          {canEdit && (
-            <div className="toolbar">
-              <button type="button" data-testid="generate" disabled={busy || dirty} title={dirty ? t("stk.save_first") : t("stk.generate_hint")} onClick={() => void act(() => auth.api.generateStocktakeSheet(doc.id, rev), t("stk.generated"))}>{t("stk.generate")}</button>
-              <ItemPicker onPick={(item) => { known.set(item.id, item); if (!form.lines.some((l) => l.item.id === item.id)) setForm((f) => ({ ...f, lines: [...f.lines, { key: ++rowKey, item, unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "", counted: "", reason: "", book: null }] })); }} />
-            </div>
-          )}
           <div className="table-wrap">
             <table className="data-table">
               <caption className="visually-hidden">{t("stk.tab.lines")}</caption>
@@ -306,12 +299,12 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
                       <td>{i + 1}</td>
                       <td><bdi dir="ltr">{l.item.code}</bdi> — <bdi>{invName(l.item, locale)}</bdi></td>
                       <td>
-                        <Field id={`stk-unit-${i}`} label={t("stk.unit")} error={errors[`lines[${i}].unitId`]}>
+                        <Field id={`stk-unit-${i}`} label={t("stk.unit")} labelHidden error={errors[`lines[${i}].unitId`]}>
                           {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit} onChange={(e) => setLine(l.key, { unitId: e.target.value })}>{l.item.units.map((u) => <option key={u.id} value={u.id}>{u.code}{u.isBase ? "" : ` (×${u.factor})`}</option>)}</select>}
                         </Field>
                       </td>
                       <td>
-                        <Field id={`stk-qty-${i}`} label={t("stk.counted")} error={errors[`lines[${i}].countedQuantity`] ?? errors[`lines[${i}].itemId`]}>
+                        <Field id={`stk-qty-${i}`} label={t("stk.counted")} labelHidden error={errors[`lines[${i}].countedQuantity`] ?? errors[`lines[${i}].itemId`]}>
                           {(aria) => <input {...aria} value={l.counted} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setLine(l.key, { counted: e.target.value })} />}
                         </Field>
                       </td>
@@ -322,7 +315,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
                       </td>
                       <td><bdi dir="ltr" data-testid={`stk-variance-${i}`} className={variance !== null && variance !== undefined && !isZeroAmount(String(variance)) ? "field-error" : undefined}>{variance === null || variance === undefined ? "—" : stockQty(variance, format)}</bdi></td>
                       <td>
-                        <Field id={`stk-reason-${i}`} label={t("stk.reason")} error={errors[`lines[${i}].reason`]}>
+                        <Field id={`stk-reason-${i}`} label={t("stk.reason")} labelHidden error={errors[`lines[${i}].reason`]}>
                           {(aria) => <input {...aria} value={l.reason} readOnly={!canEdit} maxLength={200} onChange={(e) => setLine(l.key, { reason: e.target.value })} />}
                         </Field>
                       </td>
@@ -333,6 +326,13 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
               </tbody>
             </table>
           </div>
+          <p className="hint">{t("stk.lines_hint")}</p>
+          {canEdit && (
+            <div className="toolbar">
+              <button type="button" data-testid="generate" disabled={busy || dirty} title={dirty ? t("stk.save_first") : t("stk.generate_hint")} onClick={() => void act(() => auth.api.generateStocktakeSheet(doc.id, rev), t("stk.generated"))}>{t("stk.generate")}</button>
+              <ItemPicker onPick={(item) => { known.set(item.id, item); if (!form.lines.some((l) => l.item.id === item.id)) setForm((f) => ({ ...f, lines: [...f.lines, { key: ++rowKey, item, unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "", counted: "", reason: "", book: null }] })); }} />
+            </div>
+          )}
         </div>
       ),
     } as TabItem, {
@@ -379,7 +379,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
     <section aria-labelledby="page-title" data-testid="stk-editor">
       <PageHeader title={doc ? (doc.number ?? t("stk.unnumbered")) : t("stk.new")} description={doc ? `${whName(warehouses.find((w) => w.id === doc.warehouseId), locale)} — ${doc.countDate}` : t("stk.new_subtitle")}
         actions={doc && <span className={`chip ${status === 3 ? "chip-ok" : status >= 4 ? "chip-off" : ""}`} data-testid="stk-status">{t(`stk.status.${status}`)}</span>} />
-      <Banner kind="info" testId="stk-no-posting">{t("stk.no_posting_note")}</Banner>
+      {!doc && <Banner kind="info" testId="stk-no-posting">{t("stk.no_posting_note")}</Banner>}
       {doc?.stale && status <= 3 && <Banner kind="warning" testId="stk-stale">{t("stk.stale")}</Banner>}
       {conflict && <Banner kind="error" testId="form-conflict">{t("stk.error.revision_conflict")} <button type="button" onClick={() => void load()}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
@@ -387,6 +387,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
         <ErrorSummary errors={errors} rules={rules} availableTabs={new Set(tabs.filter((x) => !x.disabled).map((x) => x.id))} reveal={setTab} rootRef={formRef} focusToken={summaryFocus} />
         {header}
         {tabs.length > 0 && <Tabs label={t("stk.tabs_label")} tabs={tabs} value={activeTab} onChange={setTab} testId="stk-tabs" />}   {/* a NEW stocktake: the header only, no placeholder tab, until a saved count exists */}
+        {doc && <Banner kind="info" testId="stk-no-posting">{t("stk.no_posting_note")}</Banner>}
         <div className="actions jrn-actions" data-testid="stk-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>
           {canEdit && <button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : isNew ? t("stk.create") : t("inv.save")}</button>}
