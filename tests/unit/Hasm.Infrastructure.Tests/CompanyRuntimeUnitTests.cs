@@ -220,7 +220,7 @@ public class CompanyRuntimePrivilegeCatalogTests
         var firstGrant = sql.ToList().FindIndex(s => s.StartsWith("GRANT"));
         Assert.All(sql.Take(firstGrant), s => Assert.StartsWith("REVOKE", s));
         var grants = sql.Where(s => s.StartsWith("GRANT")).ToList();
-        Assert.Equal(1 + CompanyRuntimePrivileges.Tables.Count, grants.Count);
+        Assert.Equal(1 + CompanyRuntimePrivileges.Tables.Count + CompanyRuntimePrivileges.ColumnUpdates.Count, grants.Count);   // the usage grant, one per table and one column-limited UPDATE per ColumnUpdates entry (S2a)
         Assert.Contains($"GRANT USAGE ON SCHEMA public TO \"{Role}\"", grants);
         Assert.All(grants, g => { Assert.DoesNotContain("ALL", g); Assert.DoesNotContain("CREATE", g); Assert.DoesNotContain("PUBLIC", g); Assert.DoesNotContain("WITH GRANT OPTION", g); });
         Assert.All(grants, g => Assert.EndsWith($"TO \"{Role}\"", g));
