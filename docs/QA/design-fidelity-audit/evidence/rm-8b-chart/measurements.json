@@ -1,0 +1,118 @@
+{
+  "before": [
+    {
+      "locale": "ar",
+      "viewport": "960x600",
+      "top": 688,
+      "bottom": 732,
+      "scrollY": 0
+    },
+    {
+      "locale": "en",
+      "viewport": "960x600",
+      "top": 708,
+      "bottom": 753,
+      "scrollY": 0
+    }
+  ],
+  "after": [
+    {
+      "locale": "ar",
+      "viewport": "2560x1440",
+      "top": 501,
+      "bottom": 546,
+      "scrollY": 0
+    },
+    {
+      "locale": "ar",
+      "viewport": "1920x1080",
+      "top": 501,
+      "bottom": 546,
+      "scrollY": 0
+    },
+    {
+      "locale": "ar",
+      "viewport": "1600x900",
+      "top": 501,
+      "bottom": 546,
+      "scrollY": 0
+    },
+    {
+      "locale": "ar",
+      "viewport": "1366x768",
+      "top": 501,
+      "bottom": 546,
+      "scrollY": 0
+    },
+    {
+      "locale": "ar",
+      "viewport": "1280x720",
+      "top": 501,
+      "bottom": 546,
+      "scrollY": 0
+    },
+    {
+      "locale": "ar",
+      "viewport": "1024x768",
+      "top": 551,
+      "bottom": 596,
+      "scrollY": 0
+    },
+    {
+      "locale": "ar",
+      "viewport": "960x600",
+      "top": 466,
+      "bottom": 511,
+      "scrollY": 0
+    },
+    {
+      "locale": "en",
+      "viewport": "2560x1440",
+      "top": 489,
+      "bottom": 533,
+      "scrollY": 0
+    },
+    {
+      "locale": "en",
+      "viewport": "1920x1080",
+      "top": 489,
+      "bottom": 533,
+      "scrollY": 0
+    },
+    {
+      "locale": "en",
+      "viewport": "1600x900",
+      "top": 489,
+      "bottom": 533,
+      "scrollY": 0
+    },
+    {
+      "locale": "en",
+      "viewport": "1366x768",
+      "top": 489,
+      "bottom": 533,
+      "scrollY": 0
+    },
+    {
+      "locale": "en",
+      "viewport": "1280x720",
+      "top": 489,
+      "bottom": 533,
+      "scrollY": 0
+    },
+    {
+      "locale": "en",
+      "viewport": "1024x768",
+      "top": 558,
+      "bottom": 603,
+      "scrollY": 0
+    },
+    {
+      "locale": "en",
+      "viewport": "960x600",
+      "top": 475,
+      "bottom": 520,
+      "scrollY": 0
+    }
+  ]
+}

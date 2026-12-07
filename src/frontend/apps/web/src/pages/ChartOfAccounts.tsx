@@ -43,6 +43,9 @@ const COA_COLUMN_LABEL: Record<string, string> = { code: "accounts.col_code", na
 
 export function ChartOfAccountsPage() {
   const { t, locale } = useI18n();
+  // Prefer showing business rows on short windows. Keep the initial default for
+  // this workspace so resizing cannot hide a filter the user is editing.
+  const [shortWorkspace] = useState(() => window.innerHeight <= 640);
   const tRef = useRef(t);
   tRef.current = t;
   const auth = useAuth();
@@ -293,10 +296,13 @@ export function ChartOfAccountsPage() {
         </>}
       />
       {!anyAction && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
-      <div className="notices">
-        <Banner kind="info" testId="outstanding">{t("accounts.outstanding")}</Banner>
-        {!data.usageChecksImplemented && <Banner kind="info" testId="usage-unverified">{t("accounts.usage_unverified")}</Banner>}
-      </div>
+      <details className="record-note" data-testid="account-list-notes">
+        <summary>{t("learning.details")}</summary>
+        <div className="notices">
+          <Banner kind="info" testId="outstanding">{t("accounts.outstanding")}</Banner>
+          {!data.usageChecksImplemented && <Banner kind="info" testId="usage-unverified">{t("accounts.usage_unverified")}</Banner>}
+        </div>
+      </details>
       {banners}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       {offerClassification && canReviewClassification && (
@@ -307,7 +313,7 @@ export function ChartOfAccountsPage() {
       )}
 
       <Card title={t("accounts.tree")}>
-        <CollapsibleFilters persistId="coa" summary={filterSummary} actions={<>
+        <CollapsibleFilters defaultCollapsed={shortWorkspace} persistId="coa" summary={filterSummary} actions={<>
           <button type="button" onClick={() => setExpanded(new Set(accounts.filter((a) => a.hasChildren).map((a) => a.id)))}>{t("accounts.expand_all")}</button>
           <button type="button" onClick={() => setExpanded(new Set())}>{t("accounts.collapse_all")}</button>
         </>}>
