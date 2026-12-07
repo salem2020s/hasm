@@ -1,0 +1,752 @@
+[
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "chart-editor",
+    "fields": [
+      {
+        "id": "ac-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "ac-nameAr",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ac-nameEn",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ac-type",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "cash-transfer",
+    "fields": [
+      {
+        "id": "cx-from",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cx-to",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cx-date",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "cx-amount",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cx-note",
+        "role": "fluid",
+        "width": 898
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "currencies",
+    "fields": [
+      {
+        "id": "c-base",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "c-extra",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "fiscal-years",
+    "fields": [
+      {
+        "id": "fy-name",
+        "role": "m",
+        "width": 260
+      },
+      {
+        "id": "fy-month",
+        "role": "m",
+        "width": 260
+      },
+      {
+        "id": "fy-year",
+        "role": "xs",
+        "width": 128
+      },
+      {
+        "id": "fy-type",
+        "role": "m",
+        "width": 260
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "numbering",
+    "fields": [
+      {
+        "id": "np-journal",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "ns-journal",
+        "role": "xs",
+        "width": 128
+      },
+      {
+        "id": "nw-journal",
+        "role": "xs",
+        "width": 128
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "chart-editor",
+    "fields": [
+      {
+        "id": "ac-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "ac-nameAr",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ac-nameEn",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ac-type",
+        "role": "m",
+        "width": 253
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "cash-transfer",
+    "fields": [
+      {
+        "id": "cx-from",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cx-to",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cx-date",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "cx-amount",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cx-note",
+        "role": "fluid",
+        "width": 344
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "currencies",
+    "fields": [
+      {
+        "id": "c-base",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "c-extra",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "fiscal-years",
+    "fields": [
+      {
+        "id": "fy-name",
+        "role": "m",
+        "width": 253
+      },
+      {
+        "id": "fy-month",
+        "role": "m",
+        "width": 253
+      },
+      {
+        "id": "fy-year",
+        "role": "xs",
+        "width": 128
+      },
+      {
+        "id": "fy-type",
+        "role": "m",
+        "width": 253
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "numbering",
+    "fields": [
+      {
+        "id": "np-journal",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "ns-journal",
+        "role": "xs",
+        "width": 128
+      },
+      {
+        "id": "nw-journal",
+        "role": "xs",
+        "width": 128
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "chart-editor",
+    "fields": [
+      {
+        "id": "ac-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "ac-nameAr",
+        "role": "l",
+        "width": 319
+      },
+      {
+        "id": "ac-nameEn",
+        "role": "l",
+        "width": 319
+      },
+      {
+        "id": "ac-type",
+        "role": "m",
+        "width": 319
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "cash-transfer",
+    "fields": [
+      {
+        "id": "cx-from",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "cx-to",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "cx-date",
+        "role": "s",
+        "width": 144
+      },
+      {
+        "id": "cx-amount",
+        "role": "m",
+        "width": 192
+      },
+      {
+        "id": "cx-note",
+        "role": "fluid",
+        "width": 654
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "currencies",
+    "fields": [
+      {
+        "id": "c-base",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "c-extra",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "fiscal-years",
+    "fields": [
+      {
+        "id": "fy-name",
+        "role": "m",
+        "width": 319
+      },
+      {
+        "id": "fy-month",
+        "role": "m",
+        "width": 319
+      },
+      {
+        "id": "fy-year",
+        "role": "xs",
+        "width": 128
+      },
+      {
+        "id": "fy-type",
+        "role": "m",
+        "width": 319
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "numbering",
+    "fields": [
+      {
+        "id": "np-journal",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "ns-journal",
+        "role": "xs",
+        "width": 128
+      },
+      {
+        "id": "nw-journal",
+        "role": "xs",
+        "width": 128
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "chart-editor",
+    "fields": [
+      {
+        "id": "ac-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "ac-nameAr",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ac-nameEn",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ac-type",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "cash-transfer",
+    "fields": [
+      {
+        "id": "cx-from",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cx-to",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cx-date",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "cx-amount",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cx-note",
+        "role": "fluid",
+        "width": 898
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "currencies",
+    "fields": [
+      {
+        "id": "c-base",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "c-extra",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "fiscal-years",
+    "fields": [
+      {
+        "id": "fy-name",
+        "role": "m",
+        "width": 260
+      },
+      {
+        "id": "fy-month",
+        "role": "m",
+        "width": 260
+      },
+      {
+        "id": "fy-year",
+        "role": "xs",
+        "width": 128
+      },
+      {
+        "id": "fy-type",
+        "role": "m",
+        "width": 260
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "numbering",
+    "fields": [
+      {
+        "id": "np-journal",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "ns-journal",
+        "role": "xs",
+        "width": 128
+      },
+      {
+        "id": "nw-journal",
+        "role": "xs",
+        "width": 128
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "chart-editor",
+    "fields": [
+      {
+        "id": "ac-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "ac-nameAr",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ac-nameEn",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ac-type",
+        "role": "m",
+        "width": 253
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "cash-transfer",
+    "fields": [
+      {
+        "id": "cx-from",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cx-to",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cx-date",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "cx-amount",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cx-note",
+        "role": "fluid",
+        "width": 344
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "currencies",
+    "fields": [
+      {
+        "id": "c-base",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "c-extra",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "fiscal-years",
+    "fields": [
+      {
+        "id": "fy-name",
+        "role": "m",
+        "width": 253
+      },
+      {
+        "id": "fy-month",
+        "role": "m",
+        "width": 253
+      },
+      {
+        "id": "fy-year",
+        "role": "xs",
+        "width": 128
+      },
+      {
+        "id": "fy-type",
+        "role": "m",
+        "width": 253
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "numbering",
+    "fields": [
+      {
+        "id": "np-journal",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "ns-journal",
+        "role": "xs",
+        "width": 128
+      },
+      {
+        "id": "nw-journal",
+        "role": "xs",
+        "width": 128
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "chart-editor",
+    "fields": [
+      {
+        "id": "ac-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "ac-nameAr",
+        "role": "l",
+        "width": 319
+      },
+      {
+        "id": "ac-nameEn",
+        "role": "l",
+        "width": 319
+      },
+      {
+        "id": "ac-type",
+        "role": "m",
+        "width": 319
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "cash-transfer",
+    "fields": [
+      {
+        "id": "cx-from",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "cx-to",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "cx-date",
+        "role": "s",
+        "width": 144
+      },
+      {
+        "id": "cx-amount",
+        "role": "m",
+        "width": 192
+      },
+      {
+        "id": "cx-note",
+        "role": "fluid",
+        "width": 654
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "currencies",
+    "fields": [
+      {
+        "id": "c-base",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "c-extra",
+        "role": "m",
+        "width": 256
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "fiscal-years",
+    "fields": [
+      {
+        "id": "fy-name",
+        "role": "m",
+        "width": 319
+      },
+      {
+        "id": "fy-month",
+        "role": "m",
+        "width": 319
+      },
+      {
+        "id": "fy-year",
+        "role": "xs",
+        "width": 128
+      },
+      {
+        "id": "fy-type",
+        "role": "m",
+        "width": 319
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "numbering",
+    "fields": [
+      {
+        "id": "np-journal",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "ns-journal",
+        "role": "xs",
+        "width": 128
+      },
+      {
+        "id": "nw-journal",
+        "role": "xs",
+        "width": 128
+      }
+    ]
+  }
+]

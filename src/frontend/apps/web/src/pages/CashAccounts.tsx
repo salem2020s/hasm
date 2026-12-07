@@ -118,10 +118,10 @@ export function CashAccountsPage() {
 
       <Card title={t("cash.list")}>
         <div className="toolbar">
-          <Field id="cash-search" label={t("cash.search")}>
+          <Field id="cash-search" size="L" label={t("cash.search")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />}
           </Field>
-          <Field id="cash-kind" label={t("cash.filter_kind")}>
+          <Field id="cash-kind" size="M" label={t("cash.filter_kind")}>
             {(aria) => (
               <select {...aria} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
                 <option value="all">{t("cash.filter_kind_all")}</option>
@@ -130,13 +130,13 @@ export function CashAccountsPage() {
               </select>
             )}
           </Field>
-          <Field id="cash-branch" label={t("cash.filter_branch")}>
+          <Field id="cash-branch" size="M" label={t("cash.filter_branch")}>
             {(aria) => (
               <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={branch} onChange={setBranch}
                 options={[{ value: "all", label: t("cash.filter_branch_all") }, ...data.branches.map((b): ComboboxOption => ({ value: b.id, code: b.code, label: branchName(b, locale), labelAr: b.nameAr, labelEn: b.nameEn }))]} />
             )}
           </Field>
-          <Field id="cash-status" label={t("cash.filter_status")}>
+          <Field id="cash-status" size="S" label={t("cash.filter_status")}>
             {(aria) => (
               <select {...aria} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
                 <option value="all">{t("cash.filter_all")}</option>
@@ -349,7 +349,7 @@ function CashAccountForm({ editor, branches, branchLabel, canEdit, canReveal, on
   }, [auth.api]);
 
   const text = (k: keyof Form, label: string, extra: { required?: boolean; dir?: "ltr" | "rtl"; hint?: string; readOnly?: boolean; tour?: string } = {}) => (
-    <Field id={`cash-${k}`} label={label} error={errors[k]} required={extra.required} hint={extra.hint} tour={extra.tour}>
+    <Field id={`cash-${k}`} size={k === "code" ? "S" : "L"} label={label} error={errors[k]} required={extra.required} hint={extra.hint} tour={extra.tour}>
       {(aria) => <input {...aria} name={k} value={form[k]} onChange={set(k)} readOnly={!canEdit || extra.readOnly} dir={extra.dir} type="text" autoComplete="off" />}
     </Field>
   );
@@ -360,14 +360,14 @@ function CashAccountForm({ editor, branches, branchLabel, canEdit, canReveal, on
     <div className="fields">
       {text("nameAr", t("cash.name_ar"), { dir: "rtl", hint: t("cash.names_hint") })}
       {text("nameEn", t("cash.name_en"), { dir: "ltr" })}
-      <Field id="cash-branchId" label={t("cash.branch_field")} error={errors.branchId} required hint={branches.length === 0 && isNew ? t("cash.no_branch") : t("cash.branch_hint")}>
+      <Field id="cash-branchId" size="M" label={t("cash.branch_field")} error={errors.branchId} required hint={branches.length === 0 && isNew ? t("cash.no_branch") : t("cash.branch_hint")}>
         {(aria) => (
           <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} required={aria["aria-required"]} value={form.branchId} disabled={!canEdit} placeholder={t("form.select")}
             options={branches.map((b): ComboboxOption => ({ value: b.id, code: b.code, label: branchName(b, locale), labelAr: b.nameAr, labelEn: b.nameEn }))}
             selectedLabel={form.branchId ? branchLabel(form.branchId) : undefined} onChange={(v) => setForm((f) => ({ ...f, branchId: v }))} />
         )}
       </Field>
-      <Field id="cash-accountId" label={t("cash.gl_field")} error={errors.accountId} required hint={t("cash.gl_hint")}>
+      <Field id="cash-accountId" size="L" label={t("cash.gl_field")} error={errors.accountId} required hint={t("cash.gl_hint")}>
         {(aria) => (
           <SearchPicker<CashAccountGl>
             id="cash-gl-list" label={t("cash.gl_field")} value={form.accountId} load={loadCandidates} getId={(g) => g.id} getLabel={(g) => glLabel(g, locale)}
@@ -376,7 +376,7 @@ function CashAccountForm({ editor, branches, branchLabel, canEdit, canReveal, on
           />
         )}
       </Field>
-      <Field id="cash-currency" label={t("cash.currency")} hint={t("cash.currency_hint")}>
+      <Field id="cash-currency" size="S" label={t("cash.currency")} hint={t("cash.currency_hint")}>
         {(aria) => <input {...aria} name="currency" value={editor.mode === "edit" ? editor.account.currency : "—"} readOnly dir="ltr" />}
       </Field>
     </div>
@@ -402,7 +402,7 @@ function CashAccountForm({ editor, branches, branchLabel, canEdit, canReveal, on
         </div>
       )}
       {(isNew || replacing) && (
-        <Field id="cash-accountNumber" label={t("cash.number_new")} error={errors.accountNumber} hint={isNew ? t("cash.number_hint") : t("cash.number_new_hint")}>
+        <Field id="cash-accountNumber" size="M" label={t("cash.number_new")} error={errors.accountNumber} hint={isNew ? t("cash.number_hint") : t("cash.number_new_hint")}>
           {(aria) => <input {...aria} name="accountNumber" value={newNumber} onChange={(e) => setNewNumber(e.target.value)} readOnly={!canEdit} dir="ltr" type="text" autoComplete="off" spellCheck={false} />}
         </Field>
       )}
@@ -426,7 +426,7 @@ function CashAccountForm({ editor, branches, branchLabel, canEdit, canReveal, on
       <form onSubmit={submit} noValidate className="form-grid" aria-label={t("cash.form_section")}>
         {/* the identity of the record stays visible whichever tab is open */}
         <div className="fields">
-          <Field id="cash-kind-field" label={t("cash.kind_field")} hint={t("cash.kind_hint")} error={errors.kind}>
+          <Field id="cash-kind-field" size="M" label={t("cash.kind_field")} hint={t("cash.kind_hint")} error={errors.kind}>
             {(aria) => isNew ? (
               <select {...aria} name="kind" value={form.kind} onChange={(e) => { setForm((f) => ({ ...f, kind: e.target.value as CashAccountKind })); setTab("details"); }} disabled={!canEdit}>
                 <option value="cashbox">{t("cash.kind.cashbox")}</option>

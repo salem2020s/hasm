@@ -129,10 +129,10 @@ export function BranchesPage() {
 
       <Card title={t("branches.list")}>
         <div className="toolbar">
-          <Field id="b-search" label={t("branches.search")}>
+          <Field id="b-search" size="L" label={t("branches.search")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />}
           </Field>
-          <Field id="b-status" label={t("branches.filter_status")}>
+          <Field id="b-status" size="S" label={t("branches.filter_status")}>
             {(aria) => (
               <select {...aria} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
                 <option value="all">{t("branches.filter_all")}</option>
@@ -225,7 +225,7 @@ function DeactivateDialog({ branch, candidates, onCancel, onConfirm }: { branch:
         <h2 id="confirm-title">{t("branches.deactivate_title")}</h2>
         <p id="confirm-message">{needsSuccessor ? t("branches.deactivate_main_message", { code: branch.code }) : t("branches.deactivate_message", { code: branch.code })}</p>
         {needsSuccessor && (blocked ? <Banner kind="warning" testId="no-successor">{t("branches.no_successor")}</Banner> : (
-          <Field id="b-successor" label={t("branches.successor")} required>
+          <Field id="b-successor" size="L" label={t("branches.successor")} required>
             {(aria) => (
               <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} required={aria["aria-required"]} value={successor} placeholder={t("form.select")} onChange={setSuccessor}
                 options={candidates.map((c): ComboboxOption => ({ value: c.id, code: c.code, label: branchName(c, locale), labelAr: c.nameAr, labelEn: c.nameEn }))} />
@@ -328,7 +328,7 @@ function BranchForm({ editor, canEdit, onClose, onSaved }: { editor: Editor; can
   }
 
   const text = (k: FieldKey, label: string, extra: { required?: boolean; dir?: "ltr" | "rtl"; type?: string; hint?: string; readOnly?: boolean } = {}) => (
-    <Field id={`b-${k}`} label={label} error={errors[k]} required={extra.required} hint={extra.hint}>
+    <Field id={`b-${k}`} size={k === "code" || k === "postalCode" ? "S" : k === "phone" || k === "city" || k === "region" ? "M" : "L"} label={label} error={errors[k]} required={extra.required} hint={extra.hint}>
       {(aria) => <input {...aria} name={k} value={form[k]} onChange={set(k)} readOnly={!canEdit || extra.readOnly} dir={extra.dir} type={extra.type ?? "text"} autoComplete="off" />}
     </Field>
   );

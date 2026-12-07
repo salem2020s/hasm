@@ -40,16 +40,16 @@ function RateForm({ overview, onSaved }: { overview: ExchangeRatesOverview; onSa
     <Card title={t("fx.enter")}>
       <form onSubmit={submit} noValidate data-testid="fx-form">
         <fieldset disabled={runner.busy}>
-          <Field id="fx-currency" label={t("fx.currency")} required>
+          <Field id="fx-currency" size="S" label={t("fx.currency")} required>
             {(a) => <Combobox id={a.id} invalid={a["aria-invalid"]} describedBy={a["aria-describedby"]} required={a["aria-required"]} value={f.currency} options={overview.currencies.map((c): ComboboxOption => ({ value: c.currencyCode, code: c.currencyCode, label: c.nameEn ?? "", labelEn: c.nameEn ?? undefined }))} onChange={(v) => set({ currency: v })} />}
           </Field>
-          <Field id="fx-rate" label={t("fx.rate")} required hint={t("fx.rate_hint").replace("{base}", overview.baseCurrency).replace("{foreign}", f.currency)} error={runner.fields.rate ?? (f.rate && !rateValid ? t("fx.rate_invalid") : undefined)}>
+          <Field id="fx-rate" size="M" label={t("fx.rate")} required hint={t("fx.rate_hint").replace("{base}", overview.baseCurrency).replace("{foreign}", f.currency)} error={runner.fields.rate ?? (f.rate && !rateValid ? t("fx.rate_invalid") : undefined)}>
             {(a) => <input {...a} inputMode="decimal" dir="ltr" value={f.rate} onChange={(e) => set({ rate: e.target.value })} />}
           </Field>
-          <Field id="fx-from" label={t("fx.valid_from")} required error={runner.fields.validFrom}>
+          <Field id="fx-from" size="S" label={t("fx.valid_from")} required error={runner.fields.validFrom}>
             {(a) => <input {...a} type="date" value={f.validFrom} onChange={(e) => set({ validFrom: e.target.value })} />}
           </Field>
-          <Field id="fx-note" label={t("fx.note")} error={runner.fields.note}>
+          <Field id="fx-note" size="Fluid" label={t("fx.note")} error={runner.fields.note}>
             {(a) => <input {...a} maxLength={200} value={f.note} onChange={(e) => set({ note: e.target.value })} />}
           </Field>
           <button type="submit" className="primary" disabled={!rateValid || !f.validFrom || !current}>{t("fx.save")}</button>
@@ -84,7 +84,7 @@ function RoundingSettings() {
     <Card title={t("lset.title")} hint={t("lset.hint")}>
       <form onSubmit={(e) => { e.preventDefault(); void runner.run(() => auth.api.putLedgerSettings(value || null, settings.revision), t("lset.saved")); }} data-testid="lset-form">
         <fieldset disabled={!canConfigure || runner.busy}>
-          <Field id="lset-account" label={t("lset.rounding_account")}>
+          <Field id="lset-account" size="L" label={t("lset.rounding_account")}>
             {(a) => (
               <Combobox id={a.id} describedBy={a["aria-describedby"]} value={value} clearable placeholder={t("lset.none")} onChange={setValue}
                 options={accounts.map((x): ComboboxOption => ({ value: x.id, code: x.code, label: localName(x, locale), labelAr: x.nameAr, labelEn: x.nameEn }))} />
@@ -148,7 +148,7 @@ export function ExchangeRatesPage() {
       {auth.can("company.ledgersettings.view") && <RoundingSettings />}
       <Card title={t("fx.history")}>
         <p className="hint" data-testid="time-zone-note">{t("history.time_note", { zone: format.timeZone ?? "UTC" })}</p>
-        <Field id="fx-filter" label={t("fx.filter_currency")}>
+        <Field id="fx-filter" size="S" label={t("fx.filter_currency")}>
           {(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} value={filter} clearable placeholder={t("common.all")} options={data.currencies.map((c): ComboboxOption => ({ value: c.currencyCode, code: c.currencyCode, label: c.nameEn ?? "", labelEn: c.nameEn ?? undefined }))} onChange={setFilter} />}
         </Field>
         <div className="table-wrap"><table className="data-table" data-testid="fx-history">
