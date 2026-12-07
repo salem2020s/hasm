@@ -70,6 +70,10 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) for (c
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
     console.log("RM7A", JSON.stringify({ locale, viewport: viewport.name, form: form.name, fields }));
+    if (form.name === "cash-transfer") {
+      await page.getByRole("form", { name: t("cashx.form_section") })
+        .evaluate((element) => element.scrollIntoView({ block: "center" }));
+    }
     await recorder(page, api, locale, viewport)("rm7a", form.name);
   });
 }
