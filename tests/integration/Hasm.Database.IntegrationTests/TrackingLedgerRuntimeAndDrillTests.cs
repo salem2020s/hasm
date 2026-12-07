@@ -110,6 +110,14 @@ public class TrackingLedgerRuntimeRoleTests : TrackingLedgerTestBase
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {TE.Table} WHERE {TE.SerialId} = '{s3}'"));
         Assert.Null((await Rt(cs, Ov(u.Issue, 2, 5000000000000000000L + 4), SerialState(s3, 2, null))).State);                                                                 // the proper exit still works
         Assert.Equal("1,2", await Sql<string>($"SELECT string_agg({TE.SerialSeq}::text, ',' ORDER BY {TE.SerialSeq}) FROM {TE.Table} WHERE {TE.SerialId} = '{s3}'"));
+        // L10 of the third review: a caller-supplied SerialSeq (7, then 3) is ignored; the stored positions are the guard's count (1, then 2)
+        var s4 = Guid.NewGuid();
+        string Seq(Guid posting, int direction, int seq, long id) =>
+            $"INSERT INTO {TE.Table} ({TE.Id}, {TE.PostingId}, {TE.PostingLineNo}, {TE.ItemId}, {TE.WarehouseId}, {TE.SerialId}, {TE.SerialSeq}, {TE.Direction}, {TE.BaseQuantity}, {TE.EffectiveDate}, {TE.CreatedAtUtc}) OVERRIDING SYSTEM VALUE " +
+            $"VALUES ({id}, '{posting}', 1, '{u.Item.Id}', '{W1.Id}', '{s4}', {seq}, {direction}, 1, DATE '2026-03-10', now())";
+        Assert.Null((await Rt(cs, SerialRow(s4, u.Item.Id, "RS4", u.ReceiptDoc, W1.Id), Seq(u.Receipt, 1, 7, 6000000000000000001L))).State);
+        Assert.Null((await Rt(cs, Seq(u.Issue, 2, 3, 6000000000000000002L), SerialState(s4, 2, null))).State);
+        Assert.Equal("1,2", await Sql<string>($"SELECT string_agg({TE.SerialSeq}::text, ',' ORDER BY {TE.Id}) FROM {TE.Table} WHERE {TE.SerialId} = '{s4}'"));
         // L3 of the review: a drifted COLUMN-level UPDATE grant (invisible to has_table_privilege) is reported
         Assert.Null((await Err($"GRANT UPDATE ({TG.Active}) ON TABLE {TG.Table} TO \"{role}\"")).State);
         await using (var rt = new NpgsqlConnection(cs.ConnectionString))
