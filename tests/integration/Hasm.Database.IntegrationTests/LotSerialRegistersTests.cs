@@ -101,13 +101,14 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
         Assert.Contains("is in stock", (await Err(SerialRow(ser.Id, "SN-4", doc, state: 2))).Message);         // a new serial is in stock
         Assert.Equal("23514", (await Err($"INSERT INTO {IS.Table} ({IS.Id}, {IS.ItemId}, {IS.SerialNo}, {IS.FirstDocumentId}, {IS.State}, {IS.WarehouseId}, {IS.CreatedAtUtc}) VALUES (gen_random_uuid(), '{ser.Id}', 'SN-5', '{doc}', 1, NULL, now())")).State);   // in stock needs a warehouse
         // the only change: state with its warehouse
-        Assert.Null((await Err($"UPDATE {IS.Table} SET {IS.State} = 2, {IS.WarehouseId} = NULL WHERE {IS.ItemId} = '{ser.Id}'")).State);
-        Assert.Null((await Err($"UPDATE {IS.Table} SET {IS.State} = 1, {IS.WarehouseId} = '{W2.Id}' WHERE {IS.ItemId} = '{ser.Id}'")).State);
+        // since company migration 0056 (Phase 3.8C S2a) the state with its warehouse changes ONLY together with a tracking entry (a deferred check at commit): a bare UPDATE is refused by that rule, not by the 0054 guard (TrackingLedgerTests carries the positive path with its entries)
+        Assert.Contains("only together with a tracking entry", (await Err($"UPDATE {IS.Table} SET {IS.State} = 2, {IS.WarehouseId} = NULL WHERE {IS.ItemId} = '{ser.Id}'")).Message);
+        Assert.Contains("only together with a tracking entry", (await Err($"UPDATE {IS.Table} SET {IS.State} = 1, {IS.WarehouseId} = '{W2.Id}' WHERE {IS.ItemId} = '{ser.Id}'")).Message);
         Assert.Equal("23514", (await Err($"UPDATE {IS.Table} SET {IS.State} = 2 WHERE {IS.ItemId} = '{ser.Id}'")).State);   // out of stock with a warehouse
         Assert.Contains("only the state and the warehouse", (await Err($"UPDATE {IS.Table} SET {IS.SerialNo} = 'SN-9' WHERE {IS.ItemId} = '{ser.Id}'")).Message);
         Assert.Contains("only the state and the warehouse", (await Err($"UPDATE {IS.Table} SET {IS.ExpiresOn} = DATE '2030-01-01' WHERE {IS.ItemId} = '{ser.Id}'")).Message);
         Assert.Contains("never deleted", (await Err($"DELETE FROM {IS.Table}")).Message);
-        Assert.Contains("never emptied", (await Err($"TRUNCATE {IS.Table}")).Message);
+        Assert.Contains("never emptied", (await Err($"TRUNCATE {IS.Table} CASCADE")).Message);   // CASCADE since 0056: the tracking ledger references the serial register
         var expItem = await Item("SER3", Pcs, serial: true, expiry: true);
         Assert.Contains("needs an expiry date", (await Err(SerialRow(expItem.Id, "SN-1", doc))).Message);
         Assert.Null((await Err(SerialRow(expItem.Id, "SN-1", doc, exp: "2027-01-01"))).State);
@@ -135,8 +136,8 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
         var lotId2 = await Sql<Guid>($"SELECT {IL.Id} FROM {IL.Table} WHERE {IL.ItemId} = '{lotItem.Id}' AND {IL.LotCode} = 'L-2'");
         Assert.Null((await Err(SerialRow(ser.Id, "SN-1", doc))).State);
         Assert.Null((await Err(SerialRow(lotItem.Id, "SN-1", doc, lotId, exp: "2027-01-01"))).State);
-        Assert.Null((await Err($"UPDATE {IS.Table} SET {IS.State} = 2, {IS.WarehouseId} = NULL WHERE {IS.ItemId} = '{ser.Id}'")).State);   // the serial leaves stock
-        Assert.Equal("23505", (await Err(SerialRow(ser.Id, "SN-1", doc))).State);                            // CQ-1 "for all time": it is not accepted as a new unit again
+        Assert.Contains("only together with a tracking entry", (await Err($"UPDATE {IS.Table} SET {IS.State} = 2, {IS.WarehouseId} = NULL WHERE {IS.ItemId} = '{ser.Id}'")).Message);   // since 0056 a serial leaves stock only together with its tracking entry (TrackingLedgerTests)
+        Assert.Equal("23505", (await Err(SerialRow(ser.Id, "SN-1", doc))).State);                            // CQ-1 "for all time": a registered serial is not accepted as a new unit again (the unique key does not depend on the state)
         var adjId = await AdjustmentId();
         foreach (var change in new[]
         {

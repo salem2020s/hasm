@@ -1008,7 +1008,7 @@ public class RevenueRecordMigrationDrillTests : RevenueRecordBase
         await conn.OpenAsync();
         foreach (var table in new[] { RR.Table, RRL.Table, CompanySchema.ItemLot.Table, CompanySchema.ItemSerial.Table, CompanySchema.TrackingGate.Table, CompanySchema.ItemTrackingLine.Table, CompanySchema.ItemTrackingEntry.Table, CompanySchema.ItemTrackingBalance.Table })   // the tables of 0054 and 0056 stay as placeholders: this drill migrates to 0053 only
         {
-            await using var create = new NpgsqlCommand($"CREATE TABLE {table} (placeholder integer)", conn);
+            await using var create = new NpgsqlCommand($"CREATE TABLE {table} ({TrackingGateTestSupport.PlaceholderColumns(table)})", conn);
             await create.ExecuteNonQueryAsync();
         }
     }

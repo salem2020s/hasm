@@ -5,8 +5,8 @@
 -- (logical dictionary: CompanySchema.TrackingLedger.cs). Do not edit by hand: re-run the generator.
 --
 -- WHAT THIS IS (1): the ACTIVATION GATE STATE (plan section 3 rule 4): exactly one row per company, OFF by default. The row changes ONLY through the guarded function below (the row trigger keeps every change a counted and dated revision and the row
--- permanent; the migration guard refuses set_config and SECURITY DEFINER, so the privileges are the barrier): EXECUTE on the function is revoked from PUBLIC, the grant code gives the runtime role SELECT on the table and no function, there is no endpoint or screen,
--- and nothing in production code calls it.
+-- permanent; the migration guard refuses set_config and SECURITY DEFINER, so the privileges are the barrier): the grant code gives the runtime role SELECT on the table and no function and re-applies a REVOKE of EXECUTE on the function from PUBLIC and from the role (a restore, which dumps no
+-- privileges, would lose a REVOKE written here), there is no endpoint or screen, and nothing in production code calls it.
 -- Activation (its audited action and its fail-closed checks) is slice S2f; the test-only helper that turns the gate ON lives in the test assembly. The row is never inserted again, deleted or truncated.
 --
 -- WHAT THIS IS (2): DOCUMENT LINE TRACKING: the lots (a lot code with a base quantity) or serial numbers (quantity one) named on a stock document line, for a revision of the document. They are written only while the document is a draft and are
@@ -47,7 +47,6 @@ BEGIN
     RETURN p_active;
 END;
 $$;
-REVOKE ALL ON FUNCTION f_4d4d0ac4(boolean) FROM PUBLIC;
 
 CREATE TABLE t_787ef515 (
     c_b1db8c10 uuid NOT NULL,

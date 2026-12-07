@@ -1,4 +1,6 @@
 using Npgsql;
+using ISR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemSerial;
+using TB = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingBalance;
 using TG = Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingGate;
 
 namespace Hasm.Database.IntegrationTests;
@@ -18,4 +20,13 @@ internal static class TrackingGateTestSupport
         cmd.Parameters.AddWithValue("a", active);
         await cmd.ExecuteScalarAsync();
     }
+
+    /// <summary>
+    /// The column list of an EMPTY placeholder table that a migration drill creates for a table of a later migration (the runtime-access check of this build requires the table to exist): plain, except the two tables whose COLUMN-level
+    /// UPDATE privileges the check also asks PostgreSQL about (<c>CompanyRuntimePrivileges.ColumnUpdates</c>), which need those columns to exist (the serial register already has them from 0054, a drill below 0054 does not).
+    /// </summary>
+    internal static string PlaceholderColumns(string table) =>
+        table == TB.Table ? $"placeholder integer, {TB.Quantity} numeric, {TB.UpdatedAtUtc} timestamptz"
+        : table == ISR.Table ? $"placeholder integer, {ISR.State} smallint, {ISR.WarehouseId} uuid"
+        : "placeholder integer";
 }

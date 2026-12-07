@@ -478,7 +478,7 @@ public class PurchaseFoundationExistingDataTests : PurchaseTestBase
         await conn.OpenAsync();
         foreach (var table in new[] { PH.Table, PL.Table, CompanySchema.ItemMinStock.Table }.Concat(FlowModeTestTables.All).Concat(CommercialAccountingTestTables.All))   // the last five belong to migrations 0047 and 0048, which the migrator applies after 0046
         {
-            await using var create = new NpgsqlCommand($"CREATE TABLE {table} (placeholder integer)", conn);
+            await using var create = new NpgsqlCommand($"CREATE TABLE {table} ({TrackingGateTestSupport.PlaceholderColumns(table)})", conn);
             await create.ExecuteNonQueryAsync();
         }
     }

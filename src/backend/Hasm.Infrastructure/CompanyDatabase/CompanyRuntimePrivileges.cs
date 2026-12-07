@@ -254,6 +254,9 @@ public static class CompanyRuntimePrivileges
             $"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {role}",
             "REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC",
             $"REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {role}",
+            // Phase 3.8C S2a (company 0056): the guarded writer of the tracking gate state is executable by nobody but its owner (functions are executable by PUBLIC by default; a restore dumps no privileges, so this is re-applied here).
+            $"REVOKE ALL ON FUNCTION {Q(CompanySchema.TrackingGate.FnSet)}(boolean) FROM PUBLIC",
+            $"REVOKE ALL ON FUNCTION {Q(CompanySchema.TrackingGate.FnSet)}(boolean) FROM {role}",
             $"GRANT USAGE ON SCHEMA public TO {role}",
         };
         foreach (var (table, privileges) in Tables)

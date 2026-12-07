@@ -70,6 +70,7 @@ public class TrackingLedgerRuntimeRoleTests : TrackingLedgerTestBase
         Assert.Equal("42501", (await Rt(cs, $"INSERT INTO {TG.Table} ({TG.Id}, {TG.Active}) VALUES (2, true)")).State);
         Assert.Equal("42501", (await Rt(cs, $"DELETE FROM {TG.Table}")).State);
         Assert.Equal("42501", (await Rt(cs, $"TRUNCATE {TG.Table}")).State);
+        Assert.True(await Sql<bool>($"SELECT NOT EXISTS (SELECT 1 FROM pg_proc p, aclexplode(p.proacl) a WHERE p.proname = '{TG.FnSet}' AND a.grantee IN (0, (SELECT oid FROM pg_roles WHERE rolname = '{role}')) AND a.privilege_type = 'EXECUTE') AND (SELECT p.proacl IS NOT NULL FROM pg_proc p WHERE p.proname = '{TG.FnSet}')"));   // the grant code revoked EXECUTE from PUBLIC and the role
         Assert.Equal("42501", (await Rt(cs, $"SELECT {TG.FnSet}(true)")).State);
         Assert.Equal("42501", (await Rt(cs, $"SELECT {TG.FnSet}(false)")).State);
         Assert.False(await Sql<bool>($"SELECT {TG.Active} FROM {TG.Table}"));
@@ -119,8 +120,7 @@ public class TrackingLedgerMigrationDrillTests : TrackingLedgerTestBase
         await conn.OpenAsync();
         foreach (var table in NewTables)
         {
-            // the balance placeholder carries the two columns the runtime-access check of this build asks column privileges for (the real table has them)
-            await using var create = new NpgsqlCommand(table == TB.Table ? $"CREATE TABLE {table} (placeholder integer, {TB.Quantity} numeric, {TB.UpdatedAtUtc} timestamptz)" : $"CREATE TABLE {table} (placeholder integer)", conn);
+            await using var create = new NpgsqlCommand($"CREATE TABLE {table} ({TrackingGateTestSupport.PlaceholderColumns(table)})", conn);
             await create.ExecuteNonQueryAsync();
         }
     }

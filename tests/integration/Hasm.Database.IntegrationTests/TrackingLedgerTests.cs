@@ -111,8 +111,6 @@ public class TrackingLedgerTests : TrackingLedgerTestBase
         Assert.Equal((true, 1L, false), (await Sql<bool>($"SELECT {TG.Active} FROM {TG.Table}"), await Sql<long>($"SELECT {TG.Revision} FROM {TG.Table}"), await Sql<bool>($"SELECT {TG.ChangedAtUtc} IS NULL FROM {TG.Table}")));
         await TrackingGateTestSupport.SetAsync(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName), false);
         Assert.Equal((false, 2L), (await Sql<bool>($"SELECT {TG.Active} FROM {TG.Table}"), await Sql<long>($"SELECT {TG.Revision} FROM {TG.Table}")));
-        // PUBLIC cannot execute the writer (the grant code never grants a function either)
-        Assert.True(await Sql<bool>($"SELECT NOT EXISTS (SELECT 1 FROM pg_proc p, aclexplode(p.proacl) a WHERE p.proname = '{TG.FnSet}' AND a.grantee = 0 AND a.privilege_type = 'EXECUTE') AND (SELECT p.proacl IS NOT NULL FROM pg_proc p WHERE p.proname = '{TG.FnSet}')"));
     }
 
     [PostgresFact]

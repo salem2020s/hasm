@@ -622,7 +622,7 @@ public class ExecutionIntegrityExistingDataTests : ExecutionTestBase
         foreach (var table in new[] { TR.Table, LS.Table, CompanySchema.PurchaseDocumentHeader.Table, CompanySchema.PurchaseDocumentLine.Table, CompanySchema.ItemMinStock.Table }.Concat(FlowModeTestTables.All).Concat(CommercialAccountingTestTables.All))   // the last seven belong to migrations 0046 to 0048, which the migrator applies after 0045
         {
             // S3h (D-303): the document service now reads the line sources of every document it loads, so THAT placeholder has the columns of the real table (still empty, no constraint, no trigger; dropped before the migration)
-            var columns = table == LS.Table ? $"placeholder integer, {LS.Id} uuid, {LS.TargetDocumentId} uuid, {LS.TargetLineNo} integer, {LS.SourceLineId} uuid, {LS.Kind} smallint, {LS.Quantity} numeric, {LS.CreatedBy} uuid, {LS.CreatedAtUtc} timestamptz" : "placeholder integer";
+            var columns = table == LS.Table ? $"placeholder integer, {LS.Id} uuid, {LS.TargetDocumentId} uuid, {LS.TargetLineNo} integer, {LS.SourceLineId} uuid, {LS.Kind} smallint, {LS.Quantity} numeric, {LS.CreatedBy} uuid, {LS.CreatedAtUtc} timestamptz" : TrackingGateTestSupport.PlaceholderColumns(table);
             await using var create = new NpgsqlCommand($"CREATE TABLE {table} ({columns})", conn);
             await create.ExecuteNonQueryAsync();
         }

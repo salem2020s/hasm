@@ -242,7 +242,7 @@ public class StockPostingTests : StockPostingTestBase
         foreach (var sql in new[]
         {
             $"UPDATE {SP.Table} SET {SP.TotalValue} = 1", $"DELETE FROM {SP.Table}", $"TRUNCATE {SP.Table} CASCADE",
-            $"UPDATE {SPL.Table} SET {SPL.Amount} = 1", $"DELETE FROM {SPL.Table}", $"TRUNCATE {SPL.Table}",
+            $"UPDATE {SPL.Table} SET {SPL.Amount} = 1", $"DELETE FROM {SPL.Table}", $"TRUNCATE {SPL.Table} CASCADE",   // CASCADE since company 0056: the tracking ledger references the posting line, and PostgreSQL refuses a plain TRUNCATE of a referenced table (0A000) before any trigger runs; the guards still refuse it
             $"UPDATE {SPE.Table} SET {SPE.Kind} = 2", $"DELETE FROM {SPE.Table}", $"TRUNCATE {SPE.Table}",
         })
             Assert.Equal("P0001", await Raw(sql));
