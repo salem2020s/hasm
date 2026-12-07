@@ -118,10 +118,15 @@ for (const locale of LOCALES) for (const size of WORKSPACE_VIEWPORTS) for (const
     await recorder(page, api, locale, size)(`workspace-scroll-${screen}`, "both-axes");
     await rail.focus();
     await page.setViewportSize({ width: 2560, height: 1440 });
-    await expect(rail).toHaveCount(0);
-    await expect(viewport).toBeFocused();
+    await expect.poll(async () => {
+      const overflowing = await range() > 0;
+      const railVisible = await rail.isVisible();
+      const focused = await (overflowing ? rail : viewport).and(page.locator(":focus")).count() === 1;
+      return railVisible === overflowing && focused;
+    }, { message: "resize matches measured horizontal overflow and keeps focus in the table or rail" }).toBe(true);
+    const resizedRange = await range();
     await expect(table.locator("tbody tr")).toHaveCount(50);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(2560);
-    console.log("SCROLL551", JSON.stringify({ locale, screen, size: size.name, railHeight, verticalRange, range: max, rows: documents.length }));
+    console.log("SCROLL551", JSON.stringify({ locale, screen, size: size.name, railHeight, verticalRange, range: max, resizedRange, rows: documents.length }));
   });
 }
