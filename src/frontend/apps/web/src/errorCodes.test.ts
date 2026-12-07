@@ -139,6 +139,7 @@ const NOT_A_CLIENT_CODE: Record<string, string> = {
   ...Object.fromEntries([
     "company_total_equals_entries", "entry_equals_consumptions", "fifo_layers_equal_position", "last_average_equals_last_stocked_entry",
     "layer_consumption_equals_outflow", "no_negative_balances", "position_equals_entries", "position_equals_last_entry", "transfer_value_conserved",
+    "tracking_equals_position", "untracked_item_with_tracking_balance",
   ].map((c) => [c, "cost-position invariant names of the costing self-check (diagnostics, never returned by an endpoint)"])),
   ...Object.fromEntries([
     "inventory_valuation", "multi_currency", "opening_balances", "posted_business_transactions", "inventory_valuation_differences", "pending_accounting_postings",
