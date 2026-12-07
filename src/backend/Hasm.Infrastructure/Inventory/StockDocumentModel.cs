@@ -198,7 +198,7 @@ public static class StockDocumentValidation
         return (b, null);
     }
 
-    private static bool FitsDecimals(decimal v, int decimals)
+    internal static bool FitsDecimals(decimal v, int decimals)
     {
         var scale = 1m;
         for (var i = 0; i < decimals; i++) scale *= 10m;

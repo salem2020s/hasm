@@ -299,6 +299,65 @@ public class TrackedReceiptTests : StockPostingTestBase
         Assert.Equal(4m, (await Pos(Twin)).Quantity);
     }
 
+    // ================================================================================================================ review of PR 604
+
+    [PostgresFact]
+    public async Task M1_a_stale_tracking_set_never_resurfaces_after_later_saves_and_a_flag_switch()
+    {
+        await PrepareTracked();
+        var x = Ok(await Inv.CreateItemAsync(Admin.Id, Company.Id, new ItemInput("TX", null, "TX", 1, Avg.GroupId, Pcs.Id, null, null, true, false, false, null, [])));
+        var d = Ok(await Docs.CreateAsync(Admin.Id, Company.Id, Receipt(W1, "2026-03-10", TL_(x, 5, Lt("OLD", 5)))));
+        var e = Ok(await Docs.UpdateAsync(Admin.Id, Company.Id, d.Id, d.Revision, Receipt(W1, "2026-03-10", L(Apple, Pcs, 1))));      // the save without tracking rows
+        await Sql($"UPDATE {IT.Table} SET {IT.IsLot} = false, {IT.Revision} = {IT.Revision} + 1 WHERE {IT.Id} = '{x.Id}'");           // X is no longer tracked
+        var f = Ok(await Docs.UpdateAsync(Admin.Id, Company.Id, d.Id, e.Revision, Receipt(W1, "2026-03-10", L(x, Pcs, 5))));
+        Assert.Null(f.Lines[0].Tracking);
+        Assert.Null((await Docs.GetAsync(Company.Id, d.Id))!.Lines[0].Tracking);
+        Ok(await Docs.SubmitAsync(Admin.Id, Company.Id, d.Id, f.Revision));                                                           // the stale row neither blocks nor is read
+    }
+
+    [PostgresFact]
+    public async Task M2_lot_and_serial_row_quantities_respect_the_decimals_of_the_base_unit()
+    {
+        await PrepareTracked();
+        Invalid(await Docs.CreateAsync(Admin.Id, Company.Id, Receipt(W1, "2026-03-10", TL_(LotItem, 1, Lt("A", 0.3333333333m), Lt("B", 0.6666666667m)))), "lines[0].tracking[0].baseQuantity", "base_quantity_precision_exceeded");
+        Assert.Equal(0L, await Rows(TL.Table));
+    }
+
+    [PostgresFact]
+    public async Task L1_the_in_work_entries_used_by_internal_callers_keep_refusing_a_tracked_item_even_with_the_gate_on()
+    {
+        await PrepareTracked();
+        var tx = new CompanyAuditedTransactions(Resolver, Audit, Clock);
+        var ex = await Assert.ThrowsAsync<StockDocumentService.Abort>(() => tx.ExecuteAsync(Company.Id, w => Docs.CreateInWorkAsync(w, Admin.Id, Receipt(W1, "2026-03-10", TL_(LotItem, 1, Lt("A", 1))), default), default));
+        Assert.Contains(ex.To<StockDocumentView>().Fields!, f => f.Code == "tracked_item_not_supported_yet");
+        var doc = await Approved(Receipt(W1, "2026-03-10", TL_(LotItem, 1, Lt("A", 1))));                                              // approved through the public entries
+        var ex2 = await Assert.ThrowsAsync<StockDocumentService.Abort>(() => tx.ExecuteAsync(Company.Id, w => Posting.PostInWorkAsync(w, Admin.Id, doc.Id, doc.Revision, Amounts(1m), default), default));
+        Assert.Contains(ex2.To<StockPostingView>().Fields!, f => f.Code == "tracked_item_not_supported_yet");
+        Assert.Equal(0L, await Rows(SP.Table));
+    }
+
+    [PostgresFact]
+    public async Task L2_an_untracked_item_that_sends_tracking_is_refused()
+    {
+        await PrepareTracked();
+        Invalid(await Docs.CreateAsync(Admin.Id, Company.Id, Receipt(W1, "2026-03-10", TL_(Twin, 1, Lt("A", 1)))), "lines[0].tracking", "tracking_not_allowed");
+    }
+
+    [Fact]
+    public async Task L3_a_posting_aborted_by_a_deadlock_or_serialization_failure_is_repeated_at_most_three_times_and_other_failures_are_not()
+    {
+        static Npgsql.PostgresException Pg(string state) => new("x", "ERROR", "ERROR", state);
+        var n = 0;
+        Assert.Equal(7, await StockPostingService.WithRetryAsync(() => ++n < 3 ? Task.FromException<int>(Pg(n == 1 ? "40001" : "40P01")) : Task.FromResult(7), default));
+        Assert.Equal(3, n);
+        n = 0;
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => StockPostingService.WithRetryAsync<int>(() => { n++; return Task.FromException<int>(Pg("40001")); }, default));
+        Assert.Equal(3, n);
+        n = 0;
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => StockPostingService.WithRetryAsync<int>(() => { n++; return Task.FromException<int>(Pg("23505")); }, default));
+        Assert.Equal(1, n);
+    }
+
     // ================================================================================================================ CT24
 
     [Fact]

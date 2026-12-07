@@ -13,7 +13,7 @@ internal static class StockTrackingRules
     internal static string BatchCode(DateOnly expiry) => expiry.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>Validates and returns the normalised rows (a date batch gets its lot code).</summary>
-    internal static IReadOnlyList<StockDocumentValidation.TrackingRow> CheckLine(StockDocumentService.ItemRow item, IReadOnlyList<StockDocumentValidation.TrackingRow>? rows, decimal baseQuantity, string line)
+    internal static IReadOnlyList<StockDocumentValidation.TrackingRow> CheckLine(StockDocumentService.ItemRow item, IReadOnlyList<StockDocumentValidation.TrackingRow>? rows, decimal baseQuantity, string line, int baseDecimals)
     {
         var field = line + ".tracking";
         if (rows is null || rows.Count == 0) throw StockDocumentService.Invalid(field, "tracking_required");
@@ -38,6 +38,7 @@ internal static class StockTrackingRules
             }
             else if (!item.IsSerial && lot is null) throw StockDocumentService.Invalid(f + ".lotCode", "required");
             if (!seen.Add(item.IsSerial ? "S" + r.Serial : "L" + lot)) throw StockDocumentService.Invalid(f + (item.IsSerial ? ".serial" : ".lotCode"), item.IsSerial ? "serial_duplicate" : "tracking_duplicate");
+            if (!StockDocumentValidation.FitsDecimals(r.Quantity, baseDecimals)) throw StockDocumentService.Invalid(f + ".baseQuantity", "base_quantity_precision_exceeded");   // never rounded: a row carries the base unit's decimals at most
             sum += r.Quantity;
             result.Add(r with { Lot = lot });
         }

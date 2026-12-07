@@ -100,7 +100,7 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
         // Phase 3.8C S2c: the tracking details of the CURRENT revision set of the document (every save of a draft writes a complete new set, so the highest revision is the current one); a row counts only for a line that still carries its item
         var tracking = new Dictionary<int, List<StockTrackingView>>();
         await using (var tc = new NpgsqlCommand(
-            $"SELECT t.{TL.LineNo}, t.{TL.LotCode}, t.{TL.SerialNo}, t.{TL.ExpiresOn}, t.{TL.ManufacturedOn}, t.{TL.BaseQuantity} FROM {TL.Table} t JOIN {L.Table} l ON l.{L.DocumentId} = t.{TL.DocumentId} AND l.{L.LineNo} = t.{TL.LineNo} AND l.{L.ItemId} = t.{TL.ItemId} " +
+            $"SELECT t.{TL.LineNo}, t.{TL.LotCode}, t.{TL.SerialNo}, t.{TL.ExpiresOn}, t.{TL.ManufacturedOn}, t.{TL.BaseQuantity} FROM {TL.Table} t JOIN {L.Table} l ON l.{L.DocumentId} = t.{TL.DocumentId} AND l.{L.LineNo} = t.{TL.LineNo} AND l.{L.ItemId} = t.{TL.ItemId} JOIN {I.Table} ti ON ti.{I.Id} = t.{TL.ItemId} AND (ti.{I.IsLot} OR ti.{I.IsSerial} OR ti.{I.HasExpiry}) " +
             $"WHERE t.{TL.DocumentId} = @id AND t.{TL.DocumentRevision} = (SELECT max(m.{TL.DocumentRevision}) FROM {TL.Table} m WHERE m.{TL.DocumentId} = @id) ORDER BY t.{TL.LineNo}, t.{TL.SerialNo}, t.{TL.LotCode}", conn, tx))
         {
             tc.Parameters.AddWithValue("id", id);
@@ -270,7 +270,7 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
             try { (baseQty, err) = StockDocumentValidation.Convert(l.Quantity, factor, unit.Decimals, baseDecimals); }
             catch (OverflowException) { (baseQty, err) = (0, "invalid_quantity"); }
             if (err is not null) throw Invalid(f + ".quantity", err);
-            var tracking = item.Tracked ? StockTrackingRules.CheckLine(item, l.Tracking, baseQty, f) : null;
+            var tracking = item.Tracked ? StockTrackingRules.CheckLine(item, l.Tracking, baseQty, f, baseDecimals) : null;
             result.Add(new Resolved(l.ItemId, l.UnitId, l.Quantity, factor, baseQty, l.Notes, tracking));
         }
         StockTrackingRules.CheckAcrossLines(result);
@@ -327,14 +327,14 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
     public async Task<ConfigResult<StockDocumentView>> CreateAsync(Guid actor, Guid companyId, StockDocumentInput? input, CancellationToken ct = default)
     {
         if (!StockDocumentValidation.TryNormalize(input, null, out var h, out var lines, out var errors)) return ConfigResult<StockDocumentView>.Invalid(errors);
-        return await Mutate(companyId, work => CreateCoreAsync(work, actor, h, lines, ct), ct);
+        return await Mutate(companyId, work => CreateCoreAsync(work, actor, h, lines, ct, true), ct);
     }
 
     /// <summary>The body of <see cref="CreateAsync"/> (unchanged, shared with <see cref="CreateInWorkAsync"/>).</summary>
-    private async Task<StockDocumentView> CreateCoreAsync(CompanyAuditedWork work, Guid actor, StockDocumentValidation.Header h, IReadOnlyList<StockDocumentValidation.Line> lines, CancellationToken ct)
+    private async Task<StockDocumentView> CreateCoreAsync(CompanyAuditedWork work, Guid actor, StockDocumentValidation.Header h, IReadOnlyList<StockDocumentValidation.Line> lines, CancellationToken ct, bool trackingAllowed = false)
     {
         var (branch, _) = await ResolveWarehouses(work, h, ct);
-        var resolved = await ResolveLines(work, lines, ct, h.Type == StockDocType.Receipt);
+        var resolved = await ResolveLines(work, lines, ct, trackingAllowed && h.Type == StockDocType.Receipt);
         var id = Guid.NewGuid();
         await using (var ins = new NpgsqlCommand(
             $"INSERT INTO {D.Table} ({D.Id}, {D.DocType}, {D.Status}, {D.BranchId}, {D.SourceWarehouseId}, {D.TargetWarehouseId}, {D.DocumentDate}, {D.Reference}, {D.Notes}, {D.CreatedBy}, {D.CreatedAtUtc}, {D.Revision}, {D.UpdatedAtUtc}) " +
@@ -399,12 +399,12 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
 
     /// <summary>Draft to submitted. The references are validated again against the CURRENT data (an item or warehouse may have been deactivated since the draft was saved).</summary>
     public Task<ConfigResult<StockDocumentView>> SubmitAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, CancellationToken ct = default) =>
-        Transition(companyId, id, expectedRevision, StockDocStatus.Draft, (work, cur) => SubmitBodyAsync(work, actor, id, cur, ct), ct);
+        Transition(companyId, id, expectedRevision, StockDocStatus.Draft, (work, cur) => SubmitBodyAsync(work, actor, id, cur, ct, true), ct);
 
-    private async Task SubmitBodyAsync(CompanyAuditedWork work, Guid actor, Guid id, StockDocumentView cur, CancellationToken ct)
+    private async Task SubmitBodyAsync(CompanyAuditedWork work, Guid actor, Guid id, StockDocumentView cur, CancellationToken ct, bool trackingAllowed = false)
     {
         await ResolveWarehouses(work, HeaderOf(cur), ct);
-        await ResolveLines(work, LinesOf(cur), ct, cur.DocType == (int)StockDocType.Receipt);
+        await ResolveLines(work, LinesOf(cur), ct, trackingAllowed && cur.DocType == (int)StockDocType.Receipt);
         await SetStatus(work, id, StockDocStatus.Submitted, Now, $"{D.SubmittedBy} = @who, {D.SubmittedAtUtc} = @now", c => c.Parameters.AddWithValue("who", actor), ct);
         await RecordAsync(work, StockEventKind.Submitted, actor, id, StockDocStatus.Draft, StockDocStatus.Submitted, null, "stock document submitted for approval", ct);
     }
@@ -422,14 +422,14 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
     /// and fiscal year as configured) in the same transaction, so a rollback leaves no gap. Approval records the decision only: it creates no movement, quantity or accounting entry.
     /// </summary>
     public Task<ConfigResult<StockDocumentView>> ApproveAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, CancellationToken ct = default) =>
-        Transition(companyId, id, expectedRevision, StockDocStatus.Submitted, (work, cur) => ApproveBodyAsync(work, actor, id, cur, ct), ct);
+        Transition(companyId, id, expectedRevision, StockDocStatus.Submitted, (work, cur) => ApproveBodyAsync(work, actor, id, cur, ct, true), ct);
 
-    private async Task ApproveBodyAsync(CompanyAuditedWork work, Guid actor, Guid id, StockDocumentView cur, CancellationToken ct)
+    private async Task ApproveBodyAsync(CompanyAuditedWork work, Guid actor, Guid id, StockDocumentView cur, CancellationToken ct, bool trackingAllowed = false)
     {
         if (cur.SubmittedBy == actor) throw new Abort(ConfigStatus.Conflict, "self_approval_not_allowed");
         var header = HeaderOf(cur);
         var (_, branchCode) = await ResolveWarehouses(work, header, ct);
-        await ResolveLines(work, LinesOf(cur), ct, cur.DocType == (int)StockDocType.Receipt);
+        await ResolveLines(work, LinesOf(cur), ct, trackingAllowed && cur.DocType == (int)StockDocType.Receipt);
         var check = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, header.Date, false, ct);
         if (!check.Allowed) throw new Abort(ConfigStatus.Conflict, check.Reason!);
         Guid yearId; int yearLabel;

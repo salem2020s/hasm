@@ -158,7 +158,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         if (expectedRevision is null) return ConfigResult<StockPostingView>.Fail(ConfigStatus.PreconditionRequired, "precondition_required");
         try
         {
-            return ConfigResult<StockPostingView>.Ok(await WithRetryAsync(() => transactions.ExecuteAsync(companyId, work => PostCoreAsync(work, actor, documentId, expectedRevision.Value, input, ct), ct), ct));
+            return ConfigResult<StockPostingView>.Ok(await WithRetryAsync(() => transactions.ExecuteAsync(companyId, work => PostCoreAsync(work, actor, documentId, expectedRevision.Value, input, ct, null, true), ct), ct));
         }
         catch (Replay r) { return ConfigResult<StockPostingView>.Ok(r.View); }
         catch (StockDocumentService.Abort a) { return a.To<StockPostingView>(); }
@@ -172,7 +172,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     /// Phase 3.8C S2c (D-470 L11): a posting that PostgreSQL aborts for a deadlock (40P01) or a serialization failure (40001; the commit-time reconciliation takes the position row and a transaction whose snapshot predates a committed posting gets 40001) is repeated as a WHOLE
     /// new transaction, at most three attempts; the aborted attempt was rolled back entirely (stock, tracking, journal, audit), and a repeated request is idempotent anyway. Every other failure is rethrown unchanged.
     /// </summary>
-    private static async Task<T> WithRetryAsync<T>(Func<Task<T>> attempt, CancellationToken ct)
+    internal static async Task<T> WithRetryAsync<T>(Func<Task<T>> attempt, CancellationToken ct)
     {
         for (var n = 1; ; n++)
         {
@@ -256,7 +256,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     }
 
     /// <summary>The body of the posting transaction (formerly the lambda of <see cref="PostAsync"/>, unchanged): throws <see cref="Replay"/> for an already posted document, so that the public entry ends its own transaction without a mutation.</summary>
-    private async Task<StockPostingView> PostCoreAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct, IssueCounterOverride? issueCounter = null)
+    private async Task<StockPostingView> PostCoreAsync(CompanyAuditedWork work, Guid actor, Guid documentId, long expectedRevision, StockPostInput? input, CancellationToken ct, IssueCounterOverride? issueCounter = null, bool trackingAllowed = false)
     {
         await using (var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", work.Connection, work.Transaction))
         {
@@ -278,17 +278,17 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         var amounts = ReadAmounts(doc, input);
         if (doc.Status != (int)StockDocStatus.Approved) throw Conflict("document_not_approved");
         if (expectedRevision != doc.Revision) throw new StockDocumentService.Abort(ConfigStatus.PreconditionFailed, "revision_conflict", null, doc.Revision);
-        return await ExecuteAsync(work, actor, doc, amounts, ct, issueCounter);
+        return await ExecuteAsync(work, actor, doc, amounts, ct, issueCounter, trackingAllowed);
     }
 
-    private async Task<StockPostingView> ExecuteAsync(CompanyAuditedWork work, Guid actor, StockDocumentView doc, IReadOnlyDictionary<int, decimal> amounts, CancellationToken ct, IssueCounterOverride? issueCounter = null)
+    private async Task<StockPostingView> ExecuteAsync(CompanyAuditedWork work, Guid actor, StockDocumentView doc, IReadOnlyDictionary<int, decimal> amounts, CancellationToken ct, IssueCounterOverride? issueCounter = null, bool trackingAllowed = false)
     {
         var type = (StockDocType)doc.DocType;
         var date = DateOnly.ParseExact(doc.DocumentDate, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         // 1. the document is checked again against the live data: nothing that was valid at approval is trusted
         var header = new StockDocumentValidation.Header(type, doc.SourceWarehouseId, doc.TargetWarehouseId, date, doc.Reference, doc.Notes);
         await StockDocumentService.ResolveWarehouses(work, header, ct);
-        var resolved = await StockDocumentService.ResolveLines(work, [.. doc.Lines.Select(l => new StockDocumentValidation.Line(l.ItemId, l.UnitId, l.Quantity, l.Notes, StockDocumentService.TrackingOf(l)))], ct, type == StockDocType.Receipt);
+        var resolved = await StockDocumentService.ResolveLines(work, [.. doc.Lines.Select(l => new StockDocumentValidation.Line(l.ItemId, l.UnitId, l.Quantity, l.Notes, StockDocumentService.TrackingOf(l)))], ct, trackingAllowed && type == StockDocType.Receipt);
         for (var i = 0; i < resolved.Count; i++)
             if (resolved[i].Base != doc.Lines[i].BaseQuantity) throw Conflict("line_conversion_changed");
         var gate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, date, false, ct);
