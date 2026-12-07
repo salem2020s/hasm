@@ -4,7 +4,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { API, MockApi, PASSWORD } from "../e2e/mockApi";
 import { LOCALES, makeDeterministic, settle, type Locale } from "./capture";
-import { expectFirstLineAboveBar, expectPairsOnOneLine, headerHeight } from "./workbookHeader";
+import { expectFirstLineAboveBar, expectPairsOnOneLine, headerHeight, measureRestoredEditor } from "./workbookHeader";
 
 /**
  * Workbook adoption of the commercial document editor (Revision 4, slice R4-7a): the Document tab is folded into a header above the tabs, so the required fields, the seal metadata and Save/Cancel are on screen from every tab
@@ -97,7 +97,23 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const api = await enter(page, locale, t, writes);
       await page.locator("table.data-table").getByRole("button", { name: t("commdoc.view") }).first().click();
       await expect(page.getByTestId("doc-header")).toBeVisible();
-      for (const id of ["learning", "info", "calculator"]) { await page.getByTestId("view-menu-button").click(); await page.getByTestId(`view-menu-${id}`).click(); }
+      const sample = async (state: string) => {
+        if (vp.height !== 600) return;
+        await measureRestoredEditor(page, "commercial", locale, state, "doc-header", "line-0", "commercial-actions");
+        await shot(page, api, `rm8a-${state}`);
+      };
+      const openTool = async (id: string) => {
+        await page.getByTestId("view-menu-button").click();
+        await page.getByTestId(`view-menu-${id}`).click();
+      };
+      await sample("S0");
+      await openTool("calculator");
+      await expect(page.getByTestId("calculator")).toBeVisible();
+      await sample("S1");
+      await openTool("learning");
+      await openTool("info");
+      await expect(page.getByTestId("secondary-tabs").getByRole("tab")).toHaveCount(2);
+      await sample("S2");
       await expect(page.getByTestId("calculator")).toBeVisible();
       for (const f of [...REQUIRED, "cd-number"]) await expect(page.locator(`#${f}`), f).toBeVisible();
       for (const name of [t("inv.cancel"), t("inv.save")]) await expect(page.getByTestId("commercial-actions").getByRole("button", { name, exact: true })).toBeInViewport();
