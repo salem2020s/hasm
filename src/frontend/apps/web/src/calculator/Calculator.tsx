@@ -46,10 +46,6 @@ interface PanelProps {
   mode: CalcPlacement;
   onOtherDock?: () => void;
   onToggleMode?: () => void;
-  /** No free room beside the editor for the default floating place: Float is unavailable (aria-disabled) and says why, the calculator stays docked. */
-  floatBlocked?: boolean;
-  /** Message key shown once when the panel appears (for example why the calculator was docked). */
-  notice?: string | null;
   /** When set, the Float button takes focus once (after a mode switch moved the panel). */
   focusRef?: MutableRefObject<CalcFocusControl | null>;
   /** The opted-in numeric field the user last focused (tracked above the panel, so it is known when the panel opens), or null. */
@@ -61,7 +57,7 @@ interface PanelProps {
  * exact decimal arithmetic (BigInt, no floating point), keyboard / Numpad and keypad operable, copy, history and an EXPLICIT "Insert into field" for opted-in numeric fields (insertTarget.ts). It reads no
  * application data and never creates, posts or changes anything by itself; it makes no API call.
  */
-export function CalculatorPanel({ state, dispatch, mode, onToggleMode, onOtherDock, floatBlocked, notice, focusRef, target }: PanelProps) {
+export function CalculatorPanel({ state, dispatch, mode, onToggleMode, onOtherDock, focusRef, target }: PanelProps) {
   const { t } = useI18n();
   const { format } = useDisplayFormat();
   const [note, setNote] = useState<Note>(null);
@@ -76,7 +72,6 @@ export function CalculatorPanel({ state, dispatch, mode, onToggleMode, onOtherDo
     panelRef.current?.querySelector<HTMLElement>(`[data-testid="${control}"]`)?.focus();
   }, [focusRef, mode]);
 
-  useEffect(() => { if (notice) flash({ key: notice }); }, [notice]);   // eslint-disable-line react-hooks/exhaustive-deps
   const text = currentText(state);
   const copy = copyText(state);
   const insertValue = insertText(state);
@@ -162,7 +157,7 @@ export function CalculatorPanel({ state, dispatch, mode, onToggleMode, onOtherDo
       <div className="calc-body">
         <div className="calc-main">
           <div className="calc-top">
-            {mode !== "floating" && onToggleMode && <button type="button" className="calc-bar-btn" data-testid="calc-mode" aria-disabled={floatBlocked || undefined} title={floatBlocked ? t("calc.float_no_room") : undefined} onClick={floatBlocked ? () => flash({ key: "calc.float_no_room" }) : onToggleMode}>{t("calc.float")}</button>}
+            {mode !== "floating" && onToggleMode && <button type="button" className="calc-bar-btn" data-testid="calc-mode" onClick={onToggleMode}>{t("calc.float")}</button>}
             {onOtherDock && <button type="button" className="calc-bar-btn" data-testid="calc-placement" onClick={onOtherDock}>{t(mode === "side" ? "calc.placement.bottom" : "calc.placement.side")}</button>}
             <div className="calc-trace" data-testid="calc-trace" dir="ltr" aria-hidden={pending ? undefined : true}>{pending || " "}</div>
           </div>
