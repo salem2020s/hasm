@@ -20,7 +20,7 @@ test("the harness covers exactly the screens, viewports and states the gap entri
 });
 
 test("every known-gaps.json entry has a DF id, a title, a source, an existing register row and pinned cases", () => {
-  assert.ok(Array.isArray(gaps.gaps) && gaps.gaps.length >= 7, "the initial gaps DF-01..DF-06 and the clipping are all listed");
+  assert.ok(Array.isArray(gaps.gaps) && gaps.gaps.length >= 6, "the remaining DF-01, DF-02, DF-03, DF-05, DF-06 gaps and the clipping are all listed");
   const registry = read("docs/INTEGRATION-STATUS.md"), ids = new Set();
   for (const g of gaps.gaps) {
     assert.match(g.id, /^DF-0[1-9]-[a-z0-9-]+$/, `id ${g.id}`);
@@ -43,7 +43,8 @@ test("every known-gaps.json entry has a DF id, a title, a source, an existing re
       else assert.ok(c.tolerance === undefined, `${g.id}: tolerance only for numbers`);
     }
   }
-  for (const df of ["DF-01", "DF-02", "DF-03", "DF-04", "DF-05", "DF-06"]) assert.ok(gaps.gaps.some(g => g.df === df), `${df} must be pinned while open`);
+  for (const df of ["DF-01", "DF-02", "DF-03", "DF-05", "DF-06"]) assert.ok(gaps.gaps.some(g => g.df === df), `${df} must be pinned while open`);
+  assert.ok(!gaps.gaps.some(g => g.df === "DF-04"), "DF-04 is closed by permanent exact journal assertions in geometry.spec.ts");
 });
 
 test("ui-geometry is a required check for the frontend paths, produced by ui-geometry.yml, and no pixel baselines exist", () => {
@@ -82,12 +83,6 @@ const FROZEN = [
   "DF-02-float-unavailable|journal+accounts+commercial+settings|*|960x600|calc|floatAriaDisabled|true|-",
   "DF-03-content-cap|journal+accounts+commercial|*|1920x1080|none|content.w|1680|2",
   "DF-03-content-cap|journal+accounts+commercial|*|1920x1080|none|contentPct|100|0.3",
-  "DF-04-no-editable-row|journal|*|960x600|calc|actionsInViewport|true|-",
-  "DF-04-no-editable-row|journal|*|960x600|combined|actionsInViewport|true|-",
-  "DF-04-no-editable-row|journal|ar|960x600|calc|jrnLinesAboveBar|1|-",
-  "DF-04-no-editable-row|journal|en|960x600|calc|jrnLinesAboveBar|1|-",
-  "DF-04-no-editable-row|journal|ar|960x600|combined|jrnLinesAboveBar|1|-",
-  "DF-04-no-editable-row|journal|en|960x600|combined|jrnLinesAboveBar|1|-",
   "DF-05-unroled-fields|accounts|*|1920x1080|none|unroledFields|0|-",
   "DF-05-unroled-fields|accounts|*|1920x1080|none|roledFields|4|-",
   "DF-05-unroled-fields|commercial|*|1920x1080|none|unroledFields|3|-",
@@ -115,11 +110,11 @@ test("the geometry coverage is frozen: locales, viewports, screens, states and e
 // M-3: the gate cannot be weakened without touching THIS protected file: the files that define what runs and what is asserted are pinned by SHA-256 (LF-normalised), and so is the exact test:geometry script.
 // A slice that fixes a gap changes known-gaps.json and geometry.spec.ts (and so these hashes) in the same PR: that is the intended, reviewed protected-file change. The CI job additionally checks the EXECUTED count (check-run.cjs).
 const PINNED = {
-  "src/frontend/e2e-geometry/geometry.spec.ts": "6e9368877ee6305b768f4c7bb1cd793274c7370736934216e945e73872ffea28",
+  "src/frontend/e2e-geometry/geometry.spec.ts": "80e11561edfd40595262474bf7918906d578a41053bbcae38ca44a0c22aed7e3",
   "src/frontend/e2e-geometry/harness.ts": "ba4d67f352fa9ecca0100ec8dabcd16d8413d5acf8be40d1b58620d19d681788",
   "src/frontend/e2e-geometry/global-setup.ts": "71d0f7ab5413aa2f3ad4b4d7b48ffb15f80ff8d50888bc7191b4a0704858708d",
   "src/frontend/e2e-geometry/check-run.cjs": "a72ed2be7d1a978d11bbfbf09d3249e514a8252cf5b02f851da6dde98dcacb58",
-  "src/frontend/e2e-geometry/known-gaps.json": "7ded0346749931b17b4b0fe619191ad0afa5b2d1c3bd6d499c10bd733b2b1f33",
+  "src/frontend/e2e-geometry/known-gaps.json": "83be9ba2f8c2eee63969a0c7d6ea6e73f2b085df5e992f9a93d9cf549e4a902f",
   "src/frontend/e2e-geometry/tsconfig.json": "a67e3eba4ab298af16ba34a911de96401d927cb4afaeeadb0009d4f1484536e7",
   "src/frontend/playwright.geometry.config.ts": "650a47198899293143280946fb0282853c3b5cbf6b476e18f9b83887813a8ee1",
   ".github/workflows/ui-geometry.yml": "986c21dc8993fedcd44b101f876fc634d2063a9ca0a0065f31bb937bf32bbded"
