@@ -49,6 +49,32 @@ describe("imports screen", () => {
     expect(screen.getByLabelText(new RegExp(A("imp.file")))).toBeInTheDocument();
   });
 
+  it("announces a history error and retries the same batch without reloading it", async () => {
+    const importEvents = vi.fn().mockRejectedValueOnce(apiError(503, "unavailable")).mockResolvedValueOnce({
+      events: [{ id: 1, kind: "uploaded", atUtc: "2026-01-03T10:00:00Z" }],
+    });
+    const client = render(batch("validated", { plan }), { importEvents });
+    await go("#/company/imports");
+    await userEvent.click(await screen.findByRole("button", { name: A("imp.open") }));
+    const historyError = await screen.findByTestId("imp-events-error");
+    expect(historyError).toHaveTextContent(A("imp.events_error"));
+    await userEvent.click(screen.getByRole("button", { name: A("retry") }));
+    const history = await screen.findByTestId("imp-events");
+    expect(history).toHaveTextContent("uploaded");
+    expect(history.querySelector("time")).toHaveAttribute("datetime", "2026-01-03T10:00:00Z");
+    expect(importEvents.mock.calls).toEqual([["b1"], ["b1"]]);
+    expect(client.getImport).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("imp-events-error")).toBeNull();
+  });
+
+  it("distinguishes empty import history from a request failure", async () => {
+    render(batch("validated", { plan }));
+    await go("#/company/imports");
+    await userEvent.click(await screen.findByRole("button", { name: A("imp.open") }));
+    expect(await screen.findByText(A("imp.events_empty"))).toHaveAttribute("role", "status");
+    expect(screen.queryByTestId("imp-events-error")).toBeNull();
+  });
+
   it("uploads the raw file with one idempotency key and opens the new batch", async () => {
     const uploadImport = vi.fn().mockResolvedValue(batch("uploaded"));
     const client = render(null, { uploadImport, getImport: vi.fn().mockResolvedValue(batch("uploaded")) });

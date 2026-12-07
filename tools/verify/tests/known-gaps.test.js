@@ -114,10 +114,11 @@ const PINNED = {
   "src/frontend/e2e-geometry/harness.ts": "ba4d67f352fa9ecca0100ec8dabcd16d8413d5acf8be40d1b58620d19d681788",
   "src/frontend/e2e-geometry/global-setup.ts": "71d0f7ab5413aa2f3ad4b4d7b48ffb15f80ff8d50888bc7191b4a0704858708d",
   "src/frontend/e2e-geometry/check-run.cjs": "a72ed2be7d1a978d11bbfbf09d3249e514a8252cf5b02f851da6dde98dcacb58",
+  "src/frontend/e2e-geometry/check-tab-strip-run.cjs": "3289a4a25e2c3cba1abb3412764e41cc4b33323e77d73744afa51c6562e95327",
   "src/frontend/e2e-geometry/known-gaps.json": "83be9ba2f8c2eee63969a0c7d6ea6e73f2b085df5e992f9a93d9cf549e4a902f",
   "src/frontend/e2e-geometry/tsconfig.json": "a67e3eba4ab298af16ba34a911de96401d927cb4afaeeadb0009d4f1484536e7",
   "src/frontend/playwright.geometry.config.ts": "650a47198899293143280946fb0282853c3b5cbf6b476e18f9b83887813a8ee1",
-  ".github/workflows/ui-geometry.yml": "986c21dc8993fedcd44b101f876fc634d2063a9ca0a0065f31bb937bf32bbded"
+  ".github/workflows/ui-geometry.yml": "ba2771eb4fbaec9574e8d923db4147b47340dd4a845e647d3c6446213fb68ac5"
 };
 const sha = f => require("node:crypto").createHash("sha256").update(read(f).replace(/\r\n/g, "\n")).digest("hex");
 
@@ -204,4 +205,57 @@ test("check-run.cjs verifies the executed spec file and the exact 24 titles", ()
   const want = []; for (const l of ["ar", "en"]) for (const v of ["1920x1080", "1366x768", "960x600"]) for (const sc of ["journal", "accounts", "commercial", "settings"]) want.push(`geometry ${l} ${v} ${sc}`);
   assert.deepStrictEqual(TITLES, want);
   assert.ok(read("src/frontend/e2e-geometry/check-run.cjs").includes('f !== "geometry.spec.ts"'));
+});
+
+test("the separate tab-strip workflow step requires its exact first-pass report", () => {
+  const wf = read(".github/workflows/ui-geometry.yml");
+  const originalCount = wf.indexOf('- run: node e2e-geometry/check-run.cjs');
+  const step = wf.split("      - name: Verify the 12 tab-strip cases\n")[1]?.split("\n      - if:")[0];
+  assert.ok(originalCount >= 0 && wf.indexOf("      - name: Verify the 12 tab-strip cases") > originalCount);
+  assert.ok(step?.includes("time npx --no-install playwright test -c playwright.qa.config.ts e2e-qa/tabStrip.spec.ts --reporter=list,json"));
+  assert.ok(step.includes('node e2e-geometry/check-tab-strip-run.cjs "$PLAYWRIGHT_JSON_OUTPUT_NAME"'));
+  assert.ok(step.includes("node --test ../../tools/verify/tests/known-gaps.test.js"));
+  assert.ok(step.includes('test -z "$(git status --porcelain)"'));
+  assert.ok(step.includes("/ui-tab-strip-report.json"));
+});
+
+test("the separate tab-strip checker rejects missing, duplicate, skipped, retried and unexpected results", () => {
+  const { verify } = require(path.join(root, "src/frontend/e2e-geometry/check-tab-strip-run.cjs"));
+  const file = "tabStrip.spec.ts";
+  const report = {
+    stats: { expected: 12, skipped: 0, unexpected: 0, flaky: 0 },
+    suites: [{ title: file, file, suites: ["ar", "en"].flatMap(locale =>
+      ["1920x1080", "1366x768", "960x600"].map(viewport => ({
+        title: `tab strip ${locale} ${viewport}`,
+        specs: [
+          "170 px strip: End reaches the last tab with its label visible; ring inside; selection and input kept across resize; one roving stop",
+          "a long single label wraps inside a 160 px strip instead of being clipped",
+        ].map(title => ({ file, title, tests: [{ expectedStatus: "passed", status: "expected", results: [{ status: "passed", retry: 0 }] }] })),
+      }))) }],
+  };
+  assert.doesNotThrow(() => verify(report));
+  // Alter one condition per report so redundant checks cannot hide a weakened guard.
+  for (const [name, mutate] of Object.entries({
+    "missing top-level suite": r => { r.suites = []; },
+    "extra top-level suite": r => { r.suites.push({ title: file, file, suites: [] }); },
+    "missing entire viewport suite": r => { r.suites[0].suites.pop(); },
+    "duplicate viewport suite": r => { r.suites[0].suites.push(r.suites[0].suites[0]); },
+    "wrong top-level suite file": r => { r.suites[0].file = "other.spec.ts"; },
+    "wrong top-level suite title": r => { r.suites[0].title = "other.spec.ts"; },
+    "wrong spec file": r => { r.suites[0].suites[0].specs[0].file = "other.spec.ts"; },
+    "missing spec with unchanged statistics": r => { r.suites[0].suites[0].specs.pop(); },
+    "extra spec with unchanged statistics": r => { r.suites[0].suites[0].specs.push(structuredClone(r.suites[0].suites[0].specs[0])); },
+    "wrong expected count with complete suite": r => { r.stats.expected = 13; },
+    "multiple tests in a spec": r => { r.suites[0].suites[0].specs[0].tests.push(structuredClone(r.suites[0].suites[0].specs[0].tests[0])); },
+    "nonzero skipped count": r => { r.stats.skipped = 1; },
+    "nonzero flaky count": r => { r.stats.flaky = 1; },
+    "nonzero failed count": r => { r.stats.unexpected = 1; },
+    "failed result": r => { r.suites[0].suites[0].specs[0].tests[0].results[0].status = "failed"; },
+    "single result with nonzero retry index": r => { r.suites[0].suites[0].specs[0].tests[0].results[0].retry = 1; },
+    "multiple passed results with zero retry indexes": r => { r.suites[0].suites[0].specs[0].tests[0].results.push({ status: "passed", retry: 0 }); },
+  })) {
+    const changed = structuredClone(report);
+    mutate(changed);
+    assert.throws(() => verify(changed), name);
+  }
 });
