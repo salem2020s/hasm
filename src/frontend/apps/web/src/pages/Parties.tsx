@@ -143,13 +143,13 @@ function IdentityFields({ prefix, value, onChange, errors, readOnly, change }: {
   const set = (p: Partial<IdentityForm>) => onChange({ ...value, ...p });
   return (
     <div className="fields">
-      <Field id="pty-kind" label={t("pty.kind")} required error={e("kind")}>{(aria) => <select {...aria} value={value.kind} disabled={readOnly} onChange={(x) => set({ kind: x.target.value })}><option value="1">{t("pty.kind.1")}</option><option value="2">{t("pty.kind.2")}</option></select>}</Field>
-      <Field id="pty-lar" label={t("pty.legal_name_ar")} required error={e("legalNameAr")}>{(aria) => <input {...aria} value={value.legalNameAr} readOnly={readOnly} maxLength={200} onChange={(x) => set({ legalNameAr: x.target.value })} />}</Field>
-      <Field id="pty-len" label={t("pty.legal_name_en")} error={e("legalNameEn")}>{(aria) => <input {...aria} dir="ltr" value={value.legalNameEn} readOnly={readOnly} maxLength={200} onChange={(x) => set({ legalNameEn: x.target.value })} />}</Field>
-      <Field id="pty-tax" label={t("pty.tax_number")} hint={t("pty.identifier_hint")} error={e("taxNumber")}>{(aria) => <input {...aria} dir="ltr" value={value.taxNumber} readOnly={readOnly} maxLength={60} onChange={(x) => set({ taxNumber: x.target.value })} />}</Field>
-      <Field id="pty-reg" label={t("pty.registration_number")} error={e("registrationNumber")}>{(aria) => <input {...aria} dir="ltr" value={value.registrationNumber} readOnly={readOnly} maxLength={60} onChange={(x) => set({ registrationNumber: x.target.value })} />}</Field>
-      {change && <Field id="pty-status" label={t("pty.identity_status")} error={e("status")}>{(aria) => <select {...aria} value={value.status} disabled={readOnly} onChange={(x) => set({ status: x.target.value })}><option value="1">{t("pty.identity_status.1")}</option><option value="2">{t("pty.identity_status.2")}</option></select>}</Field>}
-      <Field id="pty-note" label={t("pty.proposal_note")} error={e("note")}>{(aria) => <textarea {...aria} value={value.note} readOnly={readOnly} rows={2} maxLength={500} onChange={(x) => set({ note: x.target.value })} />}</Field>
+      <Field id="pty-kind" size="M" label={t("pty.kind")} required error={e("kind")}>{(aria) => <select {...aria} value={value.kind} disabled={readOnly} onChange={(x) => set({ kind: x.target.value })}><option value="1">{t("pty.kind.1")}</option><option value="2">{t("pty.kind.2")}</option></select>}</Field>
+      <Field id="pty-lar" size="L" label={t("pty.legal_name_ar")} required error={e("legalNameAr")}>{(aria) => <input {...aria} value={value.legalNameAr} readOnly={readOnly} maxLength={200} onChange={(x) => set({ legalNameAr: x.target.value })} />}</Field>
+      <Field id="pty-len" size="L" label={t("pty.legal_name_en")} error={e("legalNameEn")}>{(aria) => <input {...aria} dir="ltr" value={value.legalNameEn} readOnly={readOnly} maxLength={200} onChange={(x) => set({ legalNameEn: x.target.value })} />}</Field>
+      <Field id="pty-tax" size="L" label={t("pty.tax_number")} hint={t("pty.identifier_hint")} error={e("taxNumber")}>{(aria) => <input {...aria} dir="ltr" value={value.taxNumber} readOnly={readOnly} maxLength={60} onChange={(x) => set({ taxNumber: x.target.value })} />}</Field>
+      <Field id="pty-reg" size="L" label={t("pty.registration_number")} error={e("registrationNumber")}>{(aria) => <input {...aria} dir="ltr" value={value.registrationNumber} readOnly={readOnly} maxLength={60} onChange={(x) => set({ registrationNumber: x.target.value })} />}</Field>
+      {change && <Field id="pty-status" size="M" label={t("pty.identity_status")} error={e("status")}>{(aria) => <select {...aria} value={value.status} disabled={readOnly} onChange={(x) => set({ status: x.target.value })}><option value="1">{t("pty.identity_status.1")}</option><option value="2">{t("pty.identity_status.2")}</option></select>}</Field>}
+      <Field id="pty-note" size="Fluid" label={t("pty.proposal_note")} error={e("note")}>{(aria) => <textarea {...aria} value={value.note} readOnly={readOnly} rows={2} maxLength={500} onChange={(x) => set({ note: x.target.value })} />}</Field>
     </div>
   );
 }
@@ -253,9 +253,9 @@ function PartyEditor({ editor, caps, onClose, onChanged, onSwitch }: { editor: E
       id: "details", label: t("pty.tab.details"), invalid: invalid.has("details"), dirty: dirtyLocal,
       content: (
         <div className="fields">
-          <Field id="pty-code" label={t("pty.code")} required hint={t("pty.code_hint")} error={errors.code}>{(aria) => <input {...aria} dir="ltr" value={form.code} readOnly={!canEditLocal} maxLength={30} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} autoComplete="off" />}</Field>
-          <Field id="pty-name" label={t("pty.display_name")} required error={errors.displayName}>{(aria) => <input {...aria} value={form.displayName} readOnly={!canEditLocal} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))} />}</Field>
-          <Field id="pty-notes" label={t("pty.notes")} error={errors.notes}>{(aria) => <textarea {...aria} value={form.notes} readOnly={!canEditLocal} rows={3} maxLength={1000} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />}</Field>
+          <Field id="pty-code" size="S" label={t("pty.code")} required hint={t("pty.code_hint")} error={errors.code}>{(aria) => <input {...aria} dir="ltr" value={form.code} readOnly={!canEditLocal} maxLength={30} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} autoComplete="off" />}</Field>
+          <Field id="pty-name" size="L" label={t("pty.display_name")} required error={errors.displayName}>{(aria) => <input {...aria} value={form.displayName} readOnly={!canEditLocal} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))} />}</Field>
+          <Field id="pty-notes" size="Fluid" label={t("pty.notes")} error={errors.notes}>{(aria) => <textarea {...aria} value={form.notes} readOnly={!canEditLocal} rows={3} maxLength={1000} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />}</Field>
           <label className="check"><input type="checkbox" checked={form.isActive} disabled={!canEditLocal} onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))} /> {t("pty.active")}</label>
         </div>
       ),

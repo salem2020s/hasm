@@ -161,16 +161,16 @@ function RoleTab({ kind, resp, canSearchParties, accounts, reps, reload, onDirty
           {!editing && (!canSearchParties ? <p className="hint">{t("pr.party_unavailable")}</p> : (
             <PartyPicker id={`pr-${id}-party`} kind={kind} value={form.partyId} onChange={(v) => setForm({ ...form, partyId: v })} usedCount={used.size} error={runner.fields.partyId} />
           ))}
-          <Field id={`pr-${id}-mode`} label={t("pr.mode")} required error={runner.fields.paymentMode}>
+          <Field id={`pr-${id}-mode`} size="M" label={t("pr.mode")} required error={runner.fields.paymentMode}>
             {(a) => <select {...a} value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })}>{[1, 2, 3].map((n) => <option key={n} value={n}>{t(`pr.mode.${n}`)}</option>)}</select>}
           </Field>
-          {!cash && <Field id={`pr-${id}-days`} label={t("pr.term_days")} required error={bad(form.days) ? t("field.invalid") : runner.fields.termDays}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.days} onChange={(e) => setForm({ ...form, days: e.target.value })} />}</Field>}
-          <Field id={`pr-${id}-limit`} label={t("pr.credit_limit")} hint={t("pr.credit_limit_hint")} error={bad(form.limit) ? t("field.invalid") : runner.fields.creditLimit}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.limit} onChange={(e) => setForm({ ...form, limit: e.target.value })} />}</Field>
-          <Field id={`pr-${id}-account`} label={t(kind === 1 ? "pr.control_account_customer" : "pr.control_account_supplier")} error={runner.fields.controlAccountId}>
+          {!cash && <Field id={`pr-${id}-days`} size="XS" label={t("pr.term_days")} required error={bad(form.days) ? t("field.invalid") : runner.fields.termDays}>{(a) => <input {...a} dir="ltr" inputMode="numeric" value={form.days} onChange={(e) => setForm({ ...form, days: e.target.value })} />}</Field>}
+          <Field id={`pr-${id}-limit`} size="M" label={t("pr.credit_limit")} hint={t("pr.credit_limit_hint")} error={bad(form.limit) ? t("field.invalid") : runner.fields.creditLimit}>{(a) => <input {...a} dir="ltr" inputMode="decimal" value={form.limit} onChange={(e) => setForm({ ...form, limit: e.target.value })} />}</Field>
+          <Field id={`pr-${id}-account`} size="L" label={t(kind === 1 ? "pr.control_account_customer" : "pr.control_account_supplier")} error={runner.fields.controlAccountId}>
             {(a) => <select {...a} value={form.account} onChange={(e) => setForm({ ...form, account: e.target.value })}><option value="">{t("pr.none")}</option>{candidates.map((c) => <option key={c.id} value={c.id}>{c.code} — {localName(c, locale)}{c.isActive ? "" : ` (${t("pr.inactive")})`}</option>)}</select>}
           </Field>
           {kind === 1 && (
-            <Field id={`pr-${id}-rep`} label={t("pr.representative")} error={runner.fields.representativeId}>
+            <Field id={`pr-${id}-rep`} size="L" label={t("pr.representative")} error={runner.fields.representativeId}>
               {(a) => <select {...a} value={form.rep} onChange={(e) => setForm({ ...form, rep: e.target.value })}><option value="">{t("pr.none")}</option>{reps.filter((x) => x.isActive || x.id === form.rep).map((x) => <option key={x.id} value={x.id}>{x.code} — {localName(x, locale)}</option>)}</select>}
             </Field>
           )}
@@ -212,10 +212,10 @@ function RepsTab({ resp, reload, onDirty }: { resp: SalesRepresentativesResponse
       {configure && (
         <fieldset disabled={runner.busy} data-testid="pr-rep-form">
           <legend>{t("pr.add_rep")}</legend>
-          <Field id="pr-rep-code" label={t("pr.code")} required error={runner.fields.code}>{(a) => <input {...a} dir="ltr" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />}</Field>
-          <Field id="pr-rep-name-ar" label={t("pr.name_ar")} required error={runner.fields.nameAr}>{(a) => <input {...a} value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} />}</Field>
-          <Field id="pr-rep-name-en" label={t("pr.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
-          <Field id="pr-rep-user" label={t("pr.user")} error={runner.fields.userId}>{(a) => <input {...a} dir="ltr" value={form.userId} onChange={(e) => setForm({ ...form, userId: e.target.value })} />}</Field>
+          <Field id="pr-rep-code" size="S" label={t("pr.code")} required error={runner.fields.code}>{(a) => <input {...a} dir="ltr" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />}</Field>
+          <Field id="pr-rep-name-ar" size="L" label={t("pr.name_ar")} required error={runner.fields.nameAr}>{(a) => <input {...a} value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} />}</Field>
+          <Field id="pr-rep-name-en" size="L" label={t("pr.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />}</Field>
+          <Field id="pr-rep-user" size="L" label={t("pr.user")} error={runner.fields.userId}>{(a) => <input {...a} dir="ltr" value={form.userId} onChange={(e) => setForm({ ...form, userId: e.target.value })} />}</Field>
           <button type="button" className="primary" disabled={!form.code.trim() || !form.nameAr.trim()} onClick={() => void create()}>{t("pr.add_rep")}</button>
         </fieldset>
       )}
