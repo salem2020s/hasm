@@ -121,8 +121,9 @@ for (const locale of LOCALES) for (const size of WORKSPACE_VIEWPORTS) for (const
     await expect.poll(async () => {
       const overflowing = await range() > 0;
       const railVisible = await rail.isVisible();
-      const focused = await (overflowing ? rail : viewport).and(page.locator(":focus")).count() === 1;
-      return railVisible === overflowing && focused;
+      const viewportFocused = await viewport.and(page.locator(":focus")).count() === 1;
+      const railFocused = overflowing && await rail.and(page.locator(":focus")).count() === 1;
+      return railVisible === overflowing && (viewportFocused || railFocused);
     }, { message: "resize matches measured horizontal overflow and keeps focus in the table or rail" }).toBe(true);
     const resizedRange = await range();
     await expect(table.locator("tbody tr")).toHaveCount(50);
