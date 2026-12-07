@@ -14,3 +14,6 @@
 [Combined-state captures](screenshots/) show the first paint. The existing Cash Voucher test also scrolls the header into view and verifies focus reveals the line control. That behavior remains useful even though the stricter first-paint target is open.
 
 Each editor needs a focused layout change. Begin with Stocktake or Stock Documents, which have a smaller first-paint gap than Commercial. Cash Voucher also needs a deliberate editor-opening layout decision because it shares a page with the list. The [roadmap](../../REMEDIATION-ROADMAP.md) tracks the separate D-446 bottom-dock band as RM-8g. This PR changes only browser measurement and tracking. Native Windows/Tauri and real-backend verification remain open.
+
+
+The baseline is observational. The metrics can reproduce the layout gap while existing functional assertions still gate keyboard and sticky actions. Repeat the 960×600 selection with `npm run qa:screens -- workbookCommercial.spec.ts workbookStock.spec.ts workbookStocktake.spec.ts workbookCash.spec.ts -g '960x600.*all three tools'` and retain the JSON from the console lines prefixed `RM8A`. Repeated runs can move some Arabic row bottoms by about 19 CSS px. The observed margins are large enough that this variation did not change the acceptance verdict.
