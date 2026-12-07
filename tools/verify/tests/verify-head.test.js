@@ -336,3 +336,91 @@ test("M-2: a run started by workflow_dispatch (or schedule) on the head is termi
   const r2 = head.evaluateDetailed({ repo, headSha: H, expectSha: H, defaultBranch: "main", base: baseOk, manifest, files: feFiles, checkRuns: [...rest, run("e2e-fullstack"), { ...run("e2e-fullstack"), runEvent: undefined, jobOk: false }] });
   assert.ok(r2.problems.some(p => /could not be proven/.test(p.msg) && p.wait === true));
 });
+
+// ---- P3-4 option B (OWNER-2026-12-07-P3-4-AUTHORIZATION): a cancelled or skipped duplicate run that a superseding run replaces is pending, never a terminal failure ----
+// Verified symptom: PR 575, merge-gate run 47713461939 attempt 1: verify-head failed after 13 s with "guard-selftest: conclusion cancelled" because the cancelled duplicate (concurrency) was the only run listed yet.
+const wfr = (p, status, id, conclusion = status === "completed" ? "success" : null) => ({ id, path: `.github/workflows/${p}.yml`, status, conclusion });
+const detail = (checkRuns, workflowRuns, extra = {}) => head.evaluateDetailed({ repo, headSha: H, expectSha: H, defaultBranch: "main", base: baseOk, manifest, files: ["docs/X.md"], checkRuns, workflowRuns, ...extra });
+const VERx = n => VER.filter(x => x !== n);
+test("P3-4 B1: a cancelled latest run is PENDING while a newer run of its workflow exists (running, or finished but not yet listed); it is terminal when no successor exists", () => {
+  const cancelled = run("guard-selftest", "completed", "cancelled", { runId: 100 });
+  const rest = green(VERx("guard-selftest"));
+  const wfVerif = (status, id) => [wfr("verification", status, id)];
+  for (const wfs of [wfVerif("in_progress", 200), wfVerif("queued", 200), [wfr("verification", "completed", 200)]]) {
+    const r = detail([...rest, cancelled], wfs);
+    const p = r.problems.find(x => /guard-selftest: conclusion cancelled/.test(x.msg)); assert.ok(p, JSON.stringify(r.problems)); assert.strictEqual(p.wait, true, JSON.stringify(wfs));
+  }
+  // the superseded run itself (id 100) completing as cancelled is not a successor; an OLDER workflow run is not a successor either
+  for (const wfs of [[wfr("verification", "completed", 100, "cancelled")], [wfr("verification", "completed", 50)], [], undefined]) {
+    const p = detail([...rest, cancelled], wfs).problems.find(x => /guard-selftest: conclusion cancelled/.test(x.msg)); assert.ok(p); assert.strictEqual(p.wait, false, JSON.stringify(wfs));
+  }
+});
+test("P3-4 B2: gate loop: cancelled duplicate then superseding run green -> exit 0 (the PR 575 shape); cancelled and never replaced -> fails; replacement that stays pending -> times out closed", () => {
+  const cancelled = run("guard-selftest", "completed", "cancelled", { runId: 100 }), rest = green(VERx("guard-selftest"));
+  const docs = (cr, wfs) => ({ repo, headSha: H, defaultBranch: "main", files: ["docs/X.md"], changedFiles: 1, base: baseOk, state: "open", workflowRuns: wfs, checkRuns: cr });
+  const early = docs([...rest, cancelled], [wfr("verification", "queued", 200)]), later = docs([...rest, cancelled, run("guard-selftest", "completed", "success", { runId: 200 })], [wfr("verification", "completed", 200)]);
+  const r = gate([early, early, later]); assert.strictEqual(r.code, 0, r.problems.join()); assert.strictEqual(r.polls, 3); assert.ok(r.warnings.some(w => /guard-selftest: an earlier run 100 attempt 1 ended completed\/cancelled and was superseded by run 200/.test(w)));
+  const never = docs([...rest, cancelled], [wfr("verification", "completed", 100, "cancelled")]); const rn = gate([never]); assert.strictEqual(rn.code, 1); assert.strictEqual(rn.polls, 1); refused(rn.problems, /guard-selftest: conclusion cancelled/);
+  const stuck = gate([early], { waitSeconds: 100 }); assert.strictEqual(stuck.code, 1); assert.strictEqual(stuck.timedOut, true); refused(stuck.problems, /guard-selftest: conclusion cancelled/); refused(stuck.problems, /timed out after 100 s/);
+  // the superseding run FAILED: terminal at once, whatever the cancelled one said
+  const bad = docs([...rest, cancelled, run("guard-selftest", "completed", "failure", { runId: 200 })], [wfr("verification", "completed", 200)]); const rb = gate([early, bad]); assert.strictEqual(rb.code, 1); assert.strictEqual(rb.polls, 2); refused(rb.problems, /guard-selftest: conclusion failure/);
+});
+test("P3-4 B3: a green or failed LATEST run always wins over an older cancelled one; a cancelled latest still wins over an older green one (never a false green)", () => {
+  const rest = green(VERx("guard-selftest")), wfs = [wfr("verification", "completed", 300)];
+  assert.deepStrictEqual(detail([...rest, run("guard-selftest", "completed", "cancelled", { runId: 100 }), run("guard-selftest", "completed", "success", { runId: 200 })], wfs).problems, []);
+  refused(detail([...rest, run("guard-selftest", "completed", "cancelled", { runId: 100 }), run("guard-selftest", "completed", "failure", { runId: 200 })], wfs).problems.map(p => p.msg), /guard-selftest: conclusion failure/);
+  const r = detail([...rest, run("guard-selftest", "completed", "success", { runId: 100 }), run("guard-selftest", "completed", "cancelled", { runId: 200 })], [wfr("verification", "completed", 200, "cancelled")]);
+  const p = r.problems.find(x => /guard-selftest: conclusion cancelled/.test(x.msg)); assert.ok(p); assert.strictEqual(p.wait, false);
+  // a cancelled latest run next to a still-running one of the same name never hides the running one
+  refused(detail([...rest, run("guard-selftest", "completed", "cancelled", { runId: 100, workflowPath: ".github/workflows/verification.yml" }), run("guard-selftest", "in_progress", null, { runId: 100, attempt: 2 })], wfs).problems.map(p => p.msg), /guard-selftest: still in_progress/);
+});
+test("P3-4 B4: a skipped self-hosted twin never counts as the result of the required check: it neither fails a green hosted run nor satisfies a missing one; it waits only while the other mode's workflow may still produce the run", () => {
+  const rest = [...green(VER), ...green(FE.filter(n => n !== "e2e-smoke"))];
+  const hosted = (st = "completed", c = "success") => run("e2e-smoke", st, c, { runId: 500 });
+  const twin = run("e2e-smoke", "completed", "skipped", { runId: 600, workflowPath: ".github/workflows/frontend-selfhosted.yml" });
+  const fe = (cr, wfs, extra = {}) => detail(cr.concat(rest), wfs, { files: feFiles, ...extra });
+  const wfBoth = [wfr("frontend", "completed", 500), wfr("frontend-selfhosted", "completed", 600, "skipped")];
+  assert.deepStrictEqual(fe([hosted(), twin], wfBoth).problems, [], "hosted green + skipped twin");
+  refused(fe([hosted("completed", "failure"), twin], wfBoth).problems.map(p => p.msg), /e2e-smoke: conclusion failure/);
+  refused(fe([hosted("in_progress", null), twin], [wfr("frontend", "in_progress", 500), wfBoth[1]]).problems.map(p => p.msg), /e2e-smoke: still in_progress/);
+  // only the skipped twin exists: both workflows finished -> terminal (skipped everywhere); hosted workflow running -> wait; hosted workflow not started yet -> wait only inside the grace
+  const only = (wfs, inGrace) => fe([twin], wfs, { inGrace }).problems.find(p => /e2e-smoke: conclusion skipped/.test(p.msg));
+  assert.strictEqual(only(wfBoth, true).wait, false, "finished everywhere");
+  assert.strictEqual(only([wfr("frontend", "in_progress", 500), wfBoth[1]], false).wait, true, "hosted workflow running");
+  assert.strictEqual(only([wfBoth[1]], true).wait, true, "hosted workflow not started yet, inside the grace");
+  assert.strictEqual(only([wfBoth[1]], false).wait, false, "hosted workflow never started after the grace");
+  assert.strictEqual(only([], true).wait, false, "no workflow information at all stays terminal");
+  const g = gate([feData([...rest, twin], { workflowRuns: [wfBoth[1]] }), feData([...rest, twin, hosted()], { workflowRuns: wfBoth })]); assert.strictEqual(g.code, 0, g.problems.join()); assert.strictEqual(g.polls, 2);
+  const g2 = gate([feData([...rest, twin], { workflowRuns: [wfBoth[1]] })], { graceSeconds: 60, waitSeconds: 1000 }); assert.strictEqual(g2.code, 1); assert.ok(!g2.timedOut); refused(g2.problems, /e2e-smoke: conclusion skipped/);
+});
+test("P3-4 R1/R2 (review M1): a skipped twin of the OTHER workflow (higher run id) is no successor of a cancelled run: terminal at once; a successor of the SAME workflow still waits", () => {
+  const rest = [...green(VER), ...green(FE.filter(n => n !== "e2e-smoke"))];
+  const canc = run("e2e-smoke", "completed", "cancelled", { runId: 100 });
+  const twinWf = wfr("frontend-selfhosted", "completed", 150, "skipped");
+  const p1 = detail([...rest, canc], [wfr("frontend", "completed", 100, "cancelled"), twinWf], { files: feFiles }).problems.find(x => /e2e-smoke: conclusion cancelled/.test(x.msg));
+  assert.ok(p1); assert.strictEqual(p1.wait, false, "R1: only the skipped twin has a higher id");
+  assert.strictEqual(detail([...rest, canc], [wfr("frontend", "completed", 100, "cancelled"), wfr("frontend-selfhosted", "in_progress", 150)], { files: feFiles }).problems.find(x => /e2e-smoke: conclusion cancelled/.test(x.msg)).wait, false, "an unfinished twin run is no successor either");
+  const feD = wfs => feData([...rest, canc], { workflowRuns: wfs });
+  const g = gate([feD([wfr("frontend", "completed", 100, "cancelled"), twinWf])], { waitSeconds: 2700 }); assert.strictEqual(g.code, 1); assert.strictEqual(g.polls, 1); assert.strictEqual(g.time, 0); assert.ok(!g.timedOut, "R2: fails at once, not at the timeout");
+  const ok = feData([...rest, canc, run("e2e-smoke", "completed", "success", { runId: 200 })], { workflowRuns: [wfr("frontend", "completed", 200), twinWf] });
+  const g2 = gate([feD([wfr("frontend", "queued", 200), twinWf]), ok]); assert.strictEqual(g2.code, 0, g2.problems.join()); assert.strictEqual(g2.polls, 2);
+});
+test("P3-4 L1: with a cancelled run and a required count of 2, a live failed run of the same check is reported at once (never hidden until the timeout)", () => {
+  const m = { checks: [{ name: "x-check", count: 2, paths: ["**"], workflows: [".github/workflows/a.yml", ".github/workflows/b.yml"] }] };
+  const mk = (c, id, w) => run("x-check", "completed", c, { runId: id, workflowPath: `.github/workflows/${w}.yml` });
+  const r = head.evaluateDetailed({ repo, headSha: H, expectSha: H, defaultBranch: "main", base: baseOk, manifest: m, files: ["a"], checkRuns: [mk("cancelled", 100, "a"), mk("failure", 101, "b")], workflowRuns: [wfr("a", "queued", 300)] });
+  assert.ok(r.problems.some(p => /x-check: conclusion failure/.test(p.msg) && p.wait === false), JSON.stringify(r.problems));
+});
+test("P3-4 N1: a CANCELLED run of a required check is reported even when the live runs already reach the count (green hosted run + cancelled twin run): terminal without a same-workflow successor, pending with one, never a green gate", () => {
+  const rest = [...green(VER), ...green(FE.filter(n => n !== "e2e-smoke"))];
+  const hosted = run("e2e-smoke", "completed", "success", { runId: 500 });
+  const canc = run("e2e-smoke", "completed", "cancelled", { runId: 600, workflowPath: ".github/workflows/frontend-selfhosted.yml" });
+  const find = wfs => detail([...rest, hosted, canc], wfs, { files: feFiles }).problems.find(x => /e2e-smoke: conclusion cancelled/.test(x.msg));
+  const done = [wfr("frontend", "completed", 500), wfr("frontend-selfhosted", "completed", 600, "cancelled")];
+  assert.strictEqual(find(done).wait, false, "no same-workflow successor: terminal");
+  assert.strictEqual(find([...done, wfr("frontend", "completed", 700)]).wait, false, "a newer run of ANOTHER workflow is no successor");
+  assert.strictEqual(find([...done, wfr("frontend-selfhosted", "queued", 700)]).wait, true, "a same-workflow successor: pending");
+  const bad = feData([...rest, hosted, canc], { workflowRuns: done });
+  const g = gate([bad]); assert.strictEqual(g.code, 1); assert.strictEqual(g.polls, 1); refused(g.problems, /e2e-smoke: conclusion cancelled/);
+  const g2 = gate([feData([...rest, hosted, canc], { workflowRuns: [...done, wfr("frontend-selfhosted", "queued", 700)] })], { waitSeconds: 100 }); assert.strictEqual(g2.code, 1); assert.strictEqual(g2.timedOut, true);
+});

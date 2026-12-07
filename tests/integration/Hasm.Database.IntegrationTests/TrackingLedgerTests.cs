@@ -161,6 +161,7 @@ public class TrackingLedgerTests : TrackingLedgerTestBase
     public async Task A_lot_balance_never_goes_negative_changes_only_with_its_entries_from_both_sides_and_the_entries_are_append_only()
     {
         await PrepareAdjustments();
+        await Sql(TrackingGateTestSupport.DisableReconciliationSql);   // S2b (0057) compares the tracked quantity with the cost position at commit; these S2a tests pin the ledger guards with rows that deliberately have no position (the S2b tests pin the comparison)
         var t = await Tracked(lot: true);
         var other = await Tracked(lot: true);
         var lot = Guid.NewGuid(); var otherLot = Guid.NewGuid();
@@ -206,6 +207,7 @@ public class TrackingLedgerTests : TrackingLedgerTestBase
     public async Task A_serial_is_in_stock_in_one_warehouse_only_and_changes_state_only_together_with_a_tracking_entry()
     {
         await PrepareAdjustments();
+        await Sql(TrackingGateTestSupport.DisableReconciliationSql);   // S2b (0057) compares the tracked quantity with the cost position at commit; these S2a tests pin the ledger guards with rows that deliberately have no position (the S2b tests pin the comparison)
         var t = await Tracked(serial: true);
         var other = await Tracked(serial: true);
         var s1 = Guid.NewGuid(); var s2 = Guid.NewGuid(); var foreign = Guid.NewGuid();

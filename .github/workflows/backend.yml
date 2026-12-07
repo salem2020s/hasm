@@ -107,6 +107,8 @@ jobs:
         run: node tools/schema/company-0055-reversal-date-guard.cjs --check
       - name: Verify the company 0056 generated schema (tracking ledger and activation gate state, Phase 3.8C S2a) is current
         run: node tools/schema/company-0056-tracking-ledger.cjs --check
+      - name: Verify the company 0057 generated schema (tracking reconciliation triggers and the flag-OFF rule, Phase 3.8C S2b) is current
+        run: node tools/schema/company-0057-tracking-reconciliation.cjs --check
       - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
         run: node --test tools/loadtest/tests/smoke.test.js
       - run: dotnet restore src/backend/Hasm.slnx
@@ -292,7 +294,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2554 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (2575 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -364,7 +366,7 @@ jobs:
                 # slice S2 risk-based and ordered approval policies; slice S3 fiscal-year closing and opening balances.
                 "ApprovalStageTests": 9, "ApprovalPolicyDuplicateTests": 8, "ApprovalPolicyRuntimeRoleTests": 1, "FiscalClosingTests": 14,
                 # Phase 3.2C final review: mandatory independent year-end approval, unlimited year-end entry size, dimension carryforward, multi-year reporting and report authorization.
-                "YearEndApprovalTests": 4, "YearEndScaleTests": 1, "YearEndDimensionTests": 1, "MultiYearReportingTests": 1, "ReportAuthorizationTests": 1,
+                "YearEndApprovalTests": 4, "YearEndScaleTests": 1, "YearEndDimensionTests": 1, "MultiYearReportingTests": 2, "ReportAuthorizationTests": 1,
                 # Phase 3.2D generic import framework (company migration 0010, system migration 0013): S1 secure infrastructure, S2 mapping and dry run, S3 approval and controlled application.
                 "ImportDatabaseGuardTests": 3, "ImportServiceTests": 15, "ImportRetentionTests": 3, "ImportAccessTests": 2, "ImportApiTests": 4, "ImportDryRunTests": 8, "ImportApprovalTests": 7, "ChartImportTests": 11, "ChartBusinessTemplateTests": 8, "ChartBusinessTemplateApiTests": 2,
                 # Phase 3.3 financial reporting: S1 reporting foundation.
@@ -543,6 +545,8 @@ jobs:
                 "YearEndReversalDateTests": 6,
                 # Phase 3.8C slice S2a (company migration 0056; plan S2a): the tracking ledger and the activation gate state, INERT (nothing writes them before S2c): the gate (default OFF, SELECT-only for the runtime role: the table privilege is the barrier, the writer function is PUBLIC-executable but runs with the caller's privileges), the document line tracking, the append-only ledger, the lot balance (never negative, equal to its entries from both sides), the serial rules (one warehouse, registration and state change only with an entry, the INSERT bypass closed), the empty-table inertness, CT9 as the real runtime role (gate unchangeable) and the populated 0055 drill with the CT15 catalog comparison
                 "TrackingLedgerTests": 5, "TrackingLedgerRuntimeRoleTests": 1, "TrackingLedgerMigrationDrillTests": 1,
+                # Phase 3.8C slice S2b (company migration 0057; plan S2b): the reconciliation of the tracked quantity with the cost position at commit from BOTH sides (a deferred trigger on the tracking entries and balances and on the hot cost entry table, which leaves an untracked item after one item lookup), the position row lock (also under REPEATABLE READ), the extended ReconcileAsync, the flag-OFF rule (refused while a tracking balance exists, for the service and for raw SQL), the runtime-role attacks, the catalog comparison and the drill from a populated 0056 database; INERT (nothing writes the tracking tables before S2c)
+                "TrackingReconciliationTests": 10, "TrackingFlagOffRuleTests": 4, "TrackingReconciliationConcurrencyTests": 4, "TrackingReconciliationRuntimeRoleTests": 1, "TrackingReconciliationMigrationDrillTests": 1,
                 # Phase 3.8D executor slice E1b: the derived epoch content against the real engine (8 scenarios), the T2 column-pin test 4c (one PostgreSQL test and one pure test)
                 "EpochContentEngineOracleTests": 8, "EpochTextColumnPinTests": 2,
                 # Phase 3.13 S3h sub-slice 5 (D-312; no migration): the inventory-account part of the pre-lock phase with its deadlock test, and the property test with the short close and public link steps (own class, runs in parallel with the standard profile)

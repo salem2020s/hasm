@@ -109,6 +109,7 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
     public async Task The_serial_register_is_unique_per_item_for_all_time_and_only_the_state_with_its_warehouse_can_change()
     {
         await PrepareAdjustments();
+        await Sql(TrackingGateTestSupport.DisableReconciliationSql);   // S2b (0057): these S1b tests register serials with IN entries that have no cost position; they pin the register guards (the S2b tests pin the reconciliation)
         var doc = await Doc();
         var (ser, serPost, _) = await Posted("SER1", serial: true);
         var (serLot, serLotPost, _) = await Posted("SER2", lot: true, serial: true);
@@ -152,6 +153,7 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
     public async Task A_serial_that_has_left_stock_is_never_accepted_as_a_new_unit_and_every_frozen_column_refuses_an_update()
     {
         await PrepareAdjustments();
+        await Sql(TrackingGateTestSupport.DisableReconciliationSql);   // S2b (0057): these S1b tests register serials with IN entries that have no cost position; they pin the register guards (the S2b tests pin the reconciliation)
         var doc = await Doc();
         var (ser, serPost, serIssue) = await Posted("SER1", serial: true);
         var (lotItem, lotPost, _) = await Posted("SERL", lot: true, serial: true);
