@@ -70,6 +70,17 @@
       ]
     },
     {
+      "name": "errorcodes-parity",
+      "count": 1,
+      "paths": [
+        "src/backend/**",
+        ".github/workflows/error-code-parity.yml"
+      ],
+      "workflows": [
+        ".github/workflows/error-code-parity.yml"
+      ]
+    },
+    {
       "name": "e2e-fullstack",
       "count": 1,
       "paths": [
