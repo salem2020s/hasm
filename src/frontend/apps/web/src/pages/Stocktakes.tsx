@@ -280,6 +280,13 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
         <div>
           {errors.lines && <Banner kind="error">{errors.lines}</Banner>}
           {errors.itemIds && <Banner kind="error">{errors.itemIds}</Banner>}
+          {canEdit && <details className="record-note" data-testid="stk-line-tools">
+            <summary>{t("inv.actions")}</summary>
+            <div className="toolbar">
+              <button type="button" data-testid="generate" disabled={busy || dirty} title={dirty ? t("stk.save_first") : t("stk.generate_hint")} onClick={() => void act(() => auth.api.generateStocktakeSheet(doc.id, rev), t("stk.generated"))}>{t("stk.generate")}</button>
+              <ItemPicker onPick={(item) => { known.set(item.id, item); if (!form.lines.some((l) => l.item.id === item.id)) setForm((f) => ({ ...f, lines: [...f.lines, { key: ++rowKey, item, unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "", counted: "", reason: "", book: null }] })); }} />
+            </div>
+          </details>}
           <div className="table-wrap">
             <table className="data-table">
               <caption className="visually-hidden">{t("stk.tab.lines")}</caption>
@@ -327,12 +334,6 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
             </table>
           </div>
           <p className="hint">{t("stk.lines_hint")}</p>
-          {canEdit && (
-            <div className="toolbar">
-              <button type="button" data-testid="generate" disabled={busy || dirty} title={dirty ? t("stk.save_first") : t("stk.generate_hint")} onClick={() => void act(() => auth.api.generateStocktakeSheet(doc.id, rev), t("stk.generated"))}>{t("stk.generate")}</button>
-              <ItemPicker onPick={(item) => { known.set(item.id, item); if (!form.lines.some((l) => l.item.id === item.id)) setForm((f) => ({ ...f, lines: [...f.lines, { key: ++rowKey, item, unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "", counted: "", reason: "", book: null }] })); }} />
-            </div>
-          )}
         </div>
       ),
     } as TabItem, {
