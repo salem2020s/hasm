@@ -191,6 +191,7 @@ Owner: Codex (D-461)
   - RM-7b parties and inventory: `Parties.tsx` (10), `PartyRoles.tsx` (9), `PartyApprovals.tsx` (3), `InventoryUnits.tsx` (4), `StockBalances.tsx` (12), `NegativeStock.tsx` (5), `NegativeExceptionPanel.tsx` (3), `StockAdjustmentPanel.tsx` (8), `InventoryAccounting.tsx` (3).
   - RM-7c settings, policies, imports and reports: `Imports.tsx` (17), `AttachmentRetention.tsx` (15), `ApprovalPolicies.tsx` (11), `FlowModePolicy.tsx` (5), `LedgerReports.tsx` (12), `FinancialStatements.tsx` (9), `CashMovementReport.tsx` (3), `FiscalClosing.tsx` (2), `Settings.tsx` (4), `Notes.tsx` (4), `AttachmentsPanel.tsx` (2), `History.tsx` (1), `StatementMapping.tsx` (1).
   - Excluded (exceptions to record): `Login.tsx`, `MfaStep.tsx`, `Security.tsx`, `Profile.tsx` (centred auth/account cards), and the remaining `<Field>` uses in pages already adopted (recount).
+- RM-7c-1 (PR #608, review pending): company settings, Flow Mode Policy, and Approval Policy editor. Other RM-7c pages remain open.
 - Closes: DF-05, REQ-FIELD-1, R4-F05 master forms, D-447 "semantic field sizing applied consistently"; backlog item 8.
 - Classification: page-level (the shared mechanism exists: `ui/Field.tsx`, `ui/fieldSizing.ts`, role CSS).
 - Acceptance (G6, at 16 px root): wrapper widths XS 72..128, S 144..208, M 192..352, L 256..480, XL 320..672, Fluid >= 256 and <= 1024; no unroled input wider than 352 px on an operational screen at 1920; label and full value editable (no `maxlength` added, values never trimmed); AR and EN; 960x600 rows wrap on the role minimum (existing container rules) with no horizontal scroll; per-screen numbers in the PR for one representative form per page.
@@ -204,7 +205,7 @@ Each sub-slice starts with a fresh check of `main` (P-5), names its requirement 
 | Sub-slice | Scope | Requirement | Depends | Files (indicative) | Acceptance | Effort |
 |---|---|---|---|---|---|---|
 | RM-8a | Baseline recorded: 0 of 24 first-paint samples fit one complete row above the action bar | R4 tracker remaining item 3; R4-F11 | RM-5 merged | Workbook QA and [evidence](evidence/rm-8a/) | Production corrections tracked below | measured |
-| RM-8a-1 | Stocktake editor first-paint fit | RM-8a baseline | RM-5 merged | `Stocktakes.tsx` | Header, first complete row and action bar visible in S0–S2 at 960×600 AR/EN | M |
+| RM-8a-1 | Stocktake editor first-paint fit | RM-8a baseline | RM-5 merged | `Stocktakes.tsx` | Header, first complete row and action bar visible in S0–S2 at 960×600 AR/EN | M  PR #609 in review |
 | RM-8a-2 | Stock Documents editor first-paint fit | RM-8a baseline | RM-5 merged | `StockDocuments.tsx` | Same first-paint target as RM-8a-1 | M |
 | RM-8a-3 | Commercial Documents editor first-paint fit | RM-8a baseline | After Stocktake and Stock patterns are verified | `CommercialDocuments.tsx` | Same first-paint target as RM-8a-1 | M |
 | RM-8a-4 | Cash Voucher editor opening and first-paint layout | RM-8a baseline | Confirm editor-opening layout and reservation | `CashVouchers.tsx` | Editor opens with the header, first complete row and actions reachable at 960×600 AR/EN | M |
