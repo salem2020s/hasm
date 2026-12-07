@@ -37,7 +37,7 @@ public class PlanExecutionMigrationCompatibilityTests : PlanExecutionTestBase
             exists.Parameters.AddWithValue("t", table);
             if (await exists.ExecuteScalarAsync() is true) continue;
             placeholders.Add(table);
-            await using var create = new NpgsqlCommand($"CREATE TABLE {table} (placeholder integer)", conn);
+            await using var create = new NpgsqlCommand($"CREATE TABLE {table} ({TrackingGateTestSupport.PlaceholderColumns(table)})", conn);
             await create.ExecuteNonQueryAsync();
         }
     }

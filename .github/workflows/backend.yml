@@ -105,6 +105,8 @@ jobs:
         run: node tools/schema/company-0053-revenue-recognition-record.cjs --check
       - name: Verify the company 0055 generated schema (year-end reversal date guard, PKG-FIN-01) is current
         run: node tools/schema/company-0055-reversal-date-guard.cjs --check
+      - name: Verify the company 0056 generated schema (tracking ledger and activation gate state, Phase 3.8C S2a) is current
+        run: node tools/schema/company-0056-tracking-ledger.cjs --check
       - name: Load-test harness smoke test (no database; its route, query, enum and response-key contract is checked against the backend sources)
         run: node --test tools/loadtest/tests/smoke.test.js
       - run: dotnet restore src/backend/Hasm.slnx
@@ -290,7 +292,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2524 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (2531 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -539,6 +541,8 @@ jobs:
                 "RevenueRecognitionRecordGuardTests": 2, "RevenueRecognitionLineTests": 3, "RevenueReconciliationTests": 5, "RevenueRecordCancelGuardTests": 2, "RevenueRecordLateLinkTests": 2, "RevenueRecordConcurrencyTests": 2, "RevenueRecordMigrationDrillTests": 1, "RevenueRecordRuntimeRoleTests": 1,
                 # PKG-FIN-01 (F-330, F-331, D-455; company migration 0055): the reversal of a year-end closing or opening entry is dated the closing or opening date (service, generic journal path and PostgreSQL trigger for every writer), the date is optional and defaults to it on the dedicated endpoints, the correction workflow stays balanced, posted history is not re-evaluated and rule R3 (OD-FIN-A, OPEN) is still not enforced
                 "YearEndReversalDateTests": 6,
+                # Phase 3.8C slice S2a (company migration 0056; plan S2a): the tracking ledger and the activation gate state, INERT (nothing writes them before S2c): the gate (default OFF, SELECT-only for the runtime role: the table privilege is the barrier, the writer function is PUBLIC-executable but runs with the caller's privileges), the document line tracking, the append-only ledger, the lot balance (never negative, equal to its entries from both sides), the serial rules (one warehouse, registration and state change only with an entry, the INSERT bypass closed), the empty-table inertness, CT9 as the real runtime role (gate unchangeable) and the populated 0055 drill with the CT15 catalog comparison
+                "TrackingLedgerTests": 5, "TrackingLedgerRuntimeRoleTests": 1, "TrackingLedgerMigrationDrillTests": 1,
                 # Phase 3.8D executor slice E1b: the derived epoch content against the real engine (8 scenarios), the T2 column-pin test 4c (one PostgreSQL test and one pure test)
                 "EpochContentEngineOracleTests": 8, "EpochTextColumnPinTests": 2,
                 # Phase 3.13 S3h sub-slice 5 (D-312; no migration): the inventory-account part of the pre-lock phase with its deadlock test, and the property test with the short close and public link steps (own class, runs in parallel with the standard profile)
