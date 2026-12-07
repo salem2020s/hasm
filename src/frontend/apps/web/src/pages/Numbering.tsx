@@ -45,13 +45,13 @@ function RuleForm({ rule, canConfigure, onSaved }: { rule: NumberingRule; canCon
     <Card title={t(`numbering.doc.${rule.docType}`)} hint={rule.configured ? undefined : t("numbering.defaults_hint")}>
       <form onSubmit={save} noValidate data-testid={`numbering-form-${rule.docType}`}>
         <fieldset disabled={!canConfigure || runner.busy}>
-          <Field id={`np-${rule.docType}`} label={t("numbering.prefix")} error={runner.fields.prefix}>
+          <Field id={`np-${rule.docType}`} size="S" label={t("numbering.prefix")} error={runner.fields.prefix}>
             {(a) => <input {...a} value={f.prefix} maxLength={20} onChange={(e) => setF({ ...f, prefix: e.target.value })} />}
           </Field>
-          <Field id={`ns-${rule.docType}`} label={t("numbering.separator")} hint={t("numbering.separator_hint")} error={runner.fields.separator}>
+          <Field id={`ns-${rule.docType}`} size="XS" label={t("numbering.separator")} hint={t("numbering.separator_hint")} error={runner.fields.separator}>
             {(a) => <input {...a} value={f.separator} maxLength={3} onChange={(e) => setF({ ...f, separator: e.target.value })} />}
           </Field>
-          <Field id={`nw-${rule.docType}`} label={t("numbering.width")} hint={t("numbering.width_hint")} error={runner.fields.width}>
+          <Field id={`nw-${rule.docType}`} size="XS" label={t("numbering.width")} hint={t("numbering.width_hint")} error={runner.fields.width}>
             {(a) => <input {...a} inputMode="numeric" value={f.width} onChange={(e) => setF({ ...f, width: e.target.value })} />}
           </Field>
           <div className="field">

@@ -101,15 +101,15 @@ export function NegativeExceptionPanel({ doc, onApproved }: { doc: StockDocument
         <div className="fields" data-testid="neg-approve-form">
           {needsManual.map((l) => (
             <div key={l.lineNo} className="fields">
-              <Field id={`neg-amount-${l.lineNo}`} label={`${t("neg.manual_total")} #${l.lineNo}`} error={errors[`amount-${l.lineNo}`]}>
+              <Field id={`neg-amount-${l.lineNo}`} size="M" label={`${t("neg.manual_total")} #${l.lineNo}`} error={errors[`amount-${l.lineNo}`]}>
                 {(aria) => <input {...aria} inputMode="decimal" dir="ltr" value={manual[l.lineNo]?.amount ?? ""} onChange={(e) => setManual((m) => ({ ...m, [l.lineNo]: { amount: e.target.value, justification: m[l.lineNo]?.justification ?? "" } }))} />}
               </Field>
-              <Field id={`neg-just-${l.lineNo}`} label={`${t("neg.manual_justification")} #${l.lineNo}`} error={errors[`just-${l.lineNo}`]}>
+              <Field id={`neg-just-${l.lineNo}`} size="Fluid" label={`${t("neg.manual_justification")} #${l.lineNo}`} error={errors[`just-${l.lineNo}`]}>
                 {(aria) => <input {...aria} maxLength={500} value={manual[l.lineNo]?.justification ?? ""} onChange={(e) => setManual((m) => ({ ...m, [l.lineNo]: { amount: m[l.lineNo]?.amount ?? "", justification: e.target.value } }))} />}
               </Field>
             </div>
           ))}
-          <Field id="neg-reason" label={t("neg.reason")} error={errors.reason}>{(aria) => <input {...aria} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
+          <Field id="neg-reason" size="Fluid" label={t("neg.reason")} error={errors.reason}>{(aria) => <input {...aria} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
           <div className="actions"><button type="button" className="primary" disabled={busy} onClick={() => void approve()}>{busy ? t("loading") : t("neg.approve")}</button></div>
         </div>
       )}

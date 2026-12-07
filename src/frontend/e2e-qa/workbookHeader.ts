@@ -67,3 +67,19 @@ export async function expectVisibleInForcedColors(page: Page, label: string) {
   if (r.helpColor) expect(r.helpColor, `${label}: help "?" colour is not its background`).not.toBe(r.helpBg);
   await page.emulateMedia({ forcedColors: "none" });
 }
+
+/** Baseline for RM-8a. Sample before focusing a line, which can scroll it under the header. */
+export async function measureRestoredEditor(page: Page, screen: string, locale: string, state: string, headerId: string, rowId: string, actionsId: string) {
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const rect = async (id: string) => {
+    const box = await page.getByTestId(id).boundingBox();
+    if (!box) throw new Error(`Missing editor component: ${id}`);
+    return { top: Math.round(box.y), bottom: Math.round(box.y + box.height) };
+  };
+  const header = await rect(headerId);
+  const row = await rect(rowId);
+  const actions = await rect(actionsId);
+  const scrollY = await page.evaluate(() => window.scrollY);
+  console.log("RM8A", JSON.stringify({ screen, locale, state, header, row, actions, scrollY,
+    target: header.top >= 0 && row.top >= 0 && row.bottom <= actions.top && actions.bottom <= 600 }));
+}

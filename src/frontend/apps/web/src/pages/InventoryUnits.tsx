@@ -160,13 +160,13 @@ function UnitForm({ editor, canEdit, onClose, onSaved }: { editor: Editor; canEd
       {conflict && <Banner kind="error" testId="form-conflict">{t("inv.error.revision_conflict")} <button type="button" onClick={() => void reloadLatest()}>{t("form.reload_latest")}</button></Banner>}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
       <form onSubmit={submit} noValidate className="form-grid">
-        <div className="fields">
-          <Field id="u-code" label={t("inv.code")} error={errors.code} required={isNew} hint={isNew ? t("inv.code_hint") : t("inv.units.fixed_hint")}>
+        <div className="field-row">
+          <Field id="u-code" size="S" label={t("inv.code")} error={errors.code} required={isNew} hint={isNew ? t("inv.code_hint") : t("inv.units.fixed_hint")}>
             {(aria) => <input {...aria} name="code" value={form.code} onChange={set("code")} readOnly={!canEdit || !isNew} dir="ltr" autoComplete="off" />}
           </Field>
-          <Field id="u-nameAr" label={t("inv.name_ar")} error={errors.nameAr}>{(aria) => <input {...aria} name="nameAr" value={form.nameAr} onChange={set("nameAr")} readOnly={!canEdit} dir="rtl" autoComplete="off" />}</Field>
-          <Field id="u-nameEn" label={t("inv.name_en")} error={errors.nameEn}>{(aria) => <input {...aria} name="nameEn" value={form.nameEn} onChange={set("nameEn")} readOnly={!canEdit} dir="ltr" autoComplete="off" />}</Field>
-          <Field id="u-decimals" label={t("inv.units.decimals")} error={errors.decimals} required={isNew} hint={t("inv.units.decimals_hint")}>
+          <Field id="u-nameAr" size="L" label={t("inv.name_ar")} error={errors.nameAr}>{(aria) => <input {...aria} name="nameAr" value={form.nameAr} onChange={set("nameAr")} readOnly={!canEdit} dir="rtl" autoComplete="off" />}</Field>
+          <Field id="u-nameEn" size="L" label={t("inv.name_en")} error={errors.nameEn}>{(aria) => <input {...aria} name="nameEn" value={form.nameEn} onChange={set("nameEn")} readOnly={!canEdit} dir="ltr" autoComplete="off" />}</Field>
+          <Field id="u-decimals" size="XS" label={t("inv.units.decimals")} error={errors.decimals} required={isNew} hint={t("inv.units.decimals_hint")}>
             {(aria) => <input {...aria} name="decimals" inputMode="numeric" maxLength={1} value={form.decimals} onChange={(e) => setForm((f) => ({ ...f, decimals: e.target.value }))} readOnly={!canEdit || !isNew} dir="ltr" />}
           </Field>
         </div>

@@ -89,7 +89,7 @@ export function CashTransfersPage() {
       <Card title={t("cashx.list")}>
         <ListToolbar pager={pager} testId="cx-toolbar" dirty={status !== "all" || account !== "all"} onClear={() => { setStatus("all"); setAccount("all"); }}
           filters={{ summary: [status !== "all" ? t(`cashd.status.${status}`) : "", account !== "all" ? labels.account(account) : ""].filter(Boolean).join(" · ") || t("cashd.filter_all"), children: <>
-          <Field id="cx-f-status" label={t("cashd.filter_status")}>
+          <Field id="cx-f-status" size="M" label={t("cashd.filter_status")}>
             {(aria) => (
               <select {...aria} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
                 <option value="all">{t("cashd.filter_all")}</option>
@@ -97,7 +97,7 @@ export function CashTransfersPage() {
               </select>
             )}
           </Field>
-          <Field id="cx-f-account" label={t("cashd.filter_account")}>
+          <Field id="cx-f-account" size="L" label={t("cashd.filter_account")}>
             {(aria) => (
               <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={account} onChange={setAccount}
                 options={[{ value: "all", label: t("cashd.filter_account_all") }, ...lookups.accounts.map((a): ComboboxOption => ({ value: a.id, label: labels.account(a.id) }))]} />
@@ -240,7 +240,7 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
   }
 
   const accountSelect = (id: string, field: "fromAccountId" | "toAccountId", label: string, options: typeof creatable, hint: string, err?: string) => (
-    <Field id={id} label={label} error={err} required={isNew} hint={isNew ? (creatable.length < 2 ? t("cashx.no_account") : hint) : undefined}>
+    <Field id={id} size="L" label={label} error={err} required={isNew} hint={isNew ? (creatable.length < 2 ? t("cashx.no_account") : hint) : undefined}>
       {(aria) => isNew
         ? (
           <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} required={aria["aria-required"]} value={form[field]} disabled={!canEdit} placeholder={t("cashx.select_account")}
@@ -263,21 +263,23 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
       )}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
       <form onSubmit={(e) => void save(e)} noValidate className="form-grid" aria-label={t("cashx.form_section")}>
-        <div className="fields">
+        <div className="field-row">
           {accountSelect("cx-from", "fromAccountId", t("cashx.from"), creatable, t("cashx.from_hint"), errors.fromAccountId)}
           {accountSelect("cx-to", "toAccountId", t("cashx.to"), targets, t("cashx.to_hint"), errors.toAccountId)}
-          {branchId && <p className="hint" data-testid="cx-branch">{t("cashx.branch")}: <bdi>{labels.branch(branchId)}</bdi>{currency && <> · {t("cashx.currency")}: <bdi dir="ltr">{currency}</bdi></>}</p>}
-          {current && <p data-testid="cx-status">{t("cashd.status")}: <StatusChip status={current.status} /></p>}
-          <Field id="cx-date" label={t("cashx.date")} error={errors.transferDate} required>
+        </div>
+        {branchId && <p className="hint" data-testid="cx-branch">{t("cashx.branch")}: <bdi>{labels.branch(branchId)}</bdi>{currency && <> · {t("cashx.currency")}: <bdi dir="ltr">{currency}</bdi></>}</p>}
+        {current && <p data-testid="cx-status">{t("cashd.status")}: <StatusChip status={current.status} /></p>}
+        <div className="field-row">
+          <Field id="cx-date" size="S" label={t("cashx.date")} error={errors.transferDate} required>
             {(aria) => <input {...aria} name="transferDate" type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => set("date", e.target.value)} />}
           </Field>
-          <Field id="cx-amount" label={t("cashx.amount")} error={errors.amount} required hint={t("cashx.amount_hint")}>
+          <Field id="cx-amount" size="M" label={t("cashx.amount")} error={errors.amount} required hint={t("cashx.amount_hint")}>
             {(aria) => <input {...aria} name="amount" type="text" inputMode="decimal" dir="ltr" value={form.amount} readOnly={!canEdit} autoComplete="off" onChange={(e) => set("amount", e.target.value)} />}
           </Field>
-          <Field id="cx-reference" label={t("cashx.reference")} error={errors.reference}>
+          <Field id="cx-reference" size="M" label={t("cashx.reference")} error={errors.reference}>
             {(aria) => <input {...aria} name="reference" type="text" value={form.reference} readOnly={!canEdit} maxLength={100} autoComplete="off" onChange={(e) => set("reference", e.target.value)} />}
           </Field>
-          <Field id="cx-note" label={t("cashx.note")} error={errors.note}>
+          <Field id="cx-note" size="Fluid" label={t("cashx.note")} error={errors.note}>
             {(aria) => <textarea {...aria} name="note" value={form.note} readOnly={!canEdit} rows={3} maxLength={500} onChange={(e) => set("note", e.target.value)} />}
           </Field>
         </div>

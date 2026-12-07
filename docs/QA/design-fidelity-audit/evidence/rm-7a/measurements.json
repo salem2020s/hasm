@@ -1,0 +1,3474 @@
+[
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "cash-branch-filter-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 168
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "warehouse-branch-open",
+    "fields": [
+      {
+        "id": "w-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "w-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "w-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-branchId",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "w-nameAr",
+        "role": "l",
+        "width": 383
+      },
+      {
+        "id": "w-nameEn",
+        "role": "l",
+        "width": 383
+      },
+      {
+        "id": "w-addressLine1",
+        "role": "l",
+        "width": 303
+      },
+      {
+        "id": "w-addressLine2",
+        "role": "l",
+        "width": 303
+      },
+      {
+        "id": "w-city",
+        "role": "m",
+        "width": 303
+      },
+      {
+        "id": "w-region",
+        "role": "m",
+        "width": 303
+      },
+      {
+        "id": "w-postalCode",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-phone",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "w-email",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "w-website",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "cash-branch-editor-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "cash-kind-field",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cash-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cash-nameAr",
+        "role": "l",
+        "width": 310
+      },
+      {
+        "id": "cash-nameEn",
+        "role": "l",
+        "width": 310
+      },
+      {
+        "id": "cash-branchId",
+        "role": "m",
+        "width": 310
+      },
+      {
+        "id": "",
+        "role": "l",
+        "width": 310
+      },
+      {
+        "id": "cash-currency",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "branch-successor-open",
+    "fields": [
+      {
+        "id": "b-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "b-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "b-successor",
+        "role": "l",
+        "width": 448
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "cost-center-branch-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "cost-center-parent-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "fx-currency-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "fx-history-filter-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "ccp-account-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "rounding-account-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "rounding-account-long-wrapped",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1920x1080",
+    "form": "ccp-center-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "warehouse-branch-open",
+    "fields": [
+      {
+        "id": "w-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "w-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "w-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-branchId",
+        "role": "m",
+        "width": 245
+      },
+      {
+        "id": "w-nameAr",
+        "role": "l",
+        "width": 245
+      },
+      {
+        "id": "w-nameEn",
+        "role": "l",
+        "width": 245
+      },
+      {
+        "id": "w-addressLine1",
+        "role": "l",
+        "width": 245
+      },
+      {
+        "id": "w-addressLine2",
+        "role": "l",
+        "width": 245
+      },
+      {
+        "id": "w-city",
+        "role": "m",
+        "width": 245
+      },
+      {
+        "id": "w-region",
+        "role": "m",
+        "width": 245
+      },
+      {
+        "id": "w-postalCode",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-phone",
+        "role": "m",
+        "width": 331
+      },
+      {
+        "id": "w-email",
+        "role": "l",
+        "width": 331
+      },
+      {
+        "id": "w-website",
+        "role": "l",
+        "width": 331
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "cash-branch-filter-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 168
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "cash-branch-editor-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "cash-kind-field",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cash-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cash-nameAr",
+        "role": "l",
+        "width": 253
+      },
+      {
+        "id": "cash-nameEn",
+        "role": "l",
+        "width": 253
+      },
+      {
+        "id": "cash-branchId",
+        "role": "m",
+        "width": 253
+      },
+      {
+        "id": "",
+        "role": "l",
+        "width": 253
+      },
+      {
+        "id": "cash-currency",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "branch-successor-open",
+    "fields": [
+      {
+        "id": "b-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "b-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "b-successor",
+        "role": "l",
+        "width": 448
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "cost-center-branch-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "cost-center-parent-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "fx-currency-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "fx-history-filter-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "rounding-account-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "rounding-account-long-wrapped",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "ccp-account-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "1366x768",
+    "form": "ccp-center-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "warehouse-branch-open",
+    "fields": [
+      {
+        "id": "w-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "w-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "w-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-branchId",
+        "role": "m",
+        "width": 302
+      },
+      {
+        "id": "w-nameAr",
+        "role": "l",
+        "width": 302
+      },
+      {
+        "id": "w-nameEn",
+        "role": "l",
+        "width": 302
+      },
+      {
+        "id": "w-addressLine1",
+        "role": "l",
+        "width": 302
+      },
+      {
+        "id": "w-addressLine2",
+        "role": "l",
+        "width": 302
+      },
+      {
+        "id": "w-city",
+        "role": "m",
+        "width": 302
+      },
+      {
+        "id": "w-region",
+        "role": "m",
+        "width": 302
+      },
+      {
+        "id": "w-postalCode",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-phone",
+        "role": "m",
+        "width": 302
+      },
+      {
+        "id": "w-email",
+        "role": "l",
+        "width": 302
+      },
+      {
+        "id": "w-website",
+        "role": "l",
+        "width": 302
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "cash-branch-filter-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 168
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "cash-branch-editor-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "cash-kind-field",
+        "role": "m",
+        "width": 319
+      },
+      {
+        "id": "cash-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cash-nameAr",
+        "role": "l",
+        "width": 319
+      },
+      {
+        "id": "cash-nameEn",
+        "role": "l",
+        "width": 319
+      },
+      {
+        "id": "cash-branchId",
+        "role": "m",
+        "width": 319
+      },
+      {
+        "id": "",
+        "role": "l",
+        "width": 319
+      },
+      {
+        "id": "cash-currency",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "branch-successor-open",
+    "fields": [
+      {
+        "id": "b-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "b-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "b-successor",
+        "role": "l",
+        "width": 448
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "cost-center-branch-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "cost-center-parent-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "fx-currency-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 654
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "fx-history-filter-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 654
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "rounding-account-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 654
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "rounding-account-long-wrapped",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 654
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "ccp-account-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "960x600",
+    "form": "ccp-center-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "390x844",
+    "form": "warehouse-branch-open",
+    "fields": [
+      {
+        "id": "w-search",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "w-status",
+        "role": "s",
+        "width": 340
+      },
+      {
+        "id": "w-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-branchId",
+        "role": "m",
+        "width": 314
+      },
+      {
+        "id": "w-nameAr",
+        "role": "l",
+        "width": 314
+      },
+      {
+        "id": "w-nameEn",
+        "role": "l",
+        "width": 314
+      },
+      {
+        "id": "w-addressLine1",
+        "role": "l",
+        "width": 314
+      },
+      {
+        "id": "w-addressLine2",
+        "role": "l",
+        "width": 314
+      },
+      {
+        "id": "w-city",
+        "role": "m",
+        "width": 314
+      },
+      {
+        "id": "w-region",
+        "role": "m",
+        "width": 314
+      },
+      {
+        "id": "w-postalCode",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-phone",
+        "role": "m",
+        "width": 314
+      },
+      {
+        "id": "w-email",
+        "role": "l",
+        "width": 314
+      },
+      {
+        "id": "w-website",
+        "role": "l",
+        "width": 314
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "390x844",
+    "form": "cash-branch-filter-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 340
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "390x844",
+    "form": "cash-branch-editor-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 340
+      },
+      {
+        "id": "cash-kind-field",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cash-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cash-nameAr",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cash-nameEn",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cash-branchId",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cash-currency",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "390x844",
+    "form": "branch-successor-open",
+    "fields": [
+      {
+        "id": "b-search",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "b-status",
+        "role": "s",
+        "width": 340
+      },
+      {
+        "id": "b-successor",
+        "role": "l",
+        "width": 318
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "390x844",
+    "form": "cost-center-branch-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 340
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "390x844",
+    "form": "cost-center-parent-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 340
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "390x844",
+    "form": "fx-currency-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 340
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "390x844",
+    "form": "fx-history-filter-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 340
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "390x844",
+    "form": "rounding-account-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 340
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "390x844",
+    "form": "rounding-account-long-wrapped",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 340
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "390x844",
+    "form": "ccp-account-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 340
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "viewport": "390x844",
+    "form": "ccp-center-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 340
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "warehouse-branch-open",
+    "fields": [
+      {
+        "id": "w-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "w-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "w-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-branchId",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "w-nameAr",
+        "role": "l",
+        "width": 383
+      },
+      {
+        "id": "w-nameEn",
+        "role": "l",
+        "width": 383
+      },
+      {
+        "id": "w-addressLine1",
+        "role": "l",
+        "width": 303
+      },
+      {
+        "id": "w-addressLine2",
+        "role": "l",
+        "width": 303
+      },
+      {
+        "id": "w-city",
+        "role": "m",
+        "width": 303
+      },
+      {
+        "id": "w-region",
+        "role": "m",
+        "width": 303
+      },
+      {
+        "id": "w-postalCode",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-phone",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "w-email",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "w-website",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "cash-branch-filter-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 168
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "cash-branch-editor-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "cash-kind-field",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cash-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cash-nameAr",
+        "role": "l",
+        "width": 310
+      },
+      {
+        "id": "cash-nameEn",
+        "role": "l",
+        "width": 310
+      },
+      {
+        "id": "cash-branchId",
+        "role": "m",
+        "width": 310
+      },
+      {
+        "id": "",
+        "role": "l",
+        "width": 310
+      },
+      {
+        "id": "cash-currency",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "branch-successor-open",
+    "fields": [
+      {
+        "id": "b-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "b-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "b-successor",
+        "role": "l",
+        "width": 448
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "cost-center-branch-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "cost-center-parent-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "fx-currency-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "fx-history-filter-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "rounding-account-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "rounding-account-long-wrapped",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "ccp-account-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1920x1080",
+    "form": "ccp-center-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "warehouse-branch-open",
+    "fields": [
+      {
+        "id": "w-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "w-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "w-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-branchId",
+        "role": "m",
+        "width": 245
+      },
+      {
+        "id": "w-nameAr",
+        "role": "l",
+        "width": 245
+      },
+      {
+        "id": "w-nameEn",
+        "role": "l",
+        "width": 245
+      },
+      {
+        "id": "w-addressLine1",
+        "role": "l",
+        "width": 245
+      },
+      {
+        "id": "w-addressLine2",
+        "role": "l",
+        "width": 245
+      },
+      {
+        "id": "w-city",
+        "role": "m",
+        "width": 245
+      },
+      {
+        "id": "w-region",
+        "role": "m",
+        "width": 245
+      },
+      {
+        "id": "w-postalCode",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-phone",
+        "role": "m",
+        "width": 331
+      },
+      {
+        "id": "w-email",
+        "role": "l",
+        "width": 331
+      },
+      {
+        "id": "w-website",
+        "role": "l",
+        "width": 331
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "cash-branch-filter-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 168
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "cash-branch-editor-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "cash-kind-field",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cash-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cash-nameAr",
+        "role": "l",
+        "width": 253
+      },
+      {
+        "id": "cash-nameEn",
+        "role": "l",
+        "width": 253
+      },
+      {
+        "id": "cash-branchId",
+        "role": "m",
+        "width": 253
+      },
+      {
+        "id": "",
+        "role": "l",
+        "width": 253
+      },
+      {
+        "id": "cash-currency",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "branch-successor-open",
+    "fields": [
+      {
+        "id": "b-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "b-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "b-successor",
+        "role": "l",
+        "width": 448
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "cost-center-branch-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "cost-center-parent-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "fx-currency-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "fx-history-filter-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "rounding-account-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "rounding-account-long-wrapped",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 1024
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "ccp-account-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "1366x768",
+    "form": "ccp-center-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "warehouse-branch-open",
+    "fields": [
+      {
+        "id": "w-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "w-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "w-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-branchId",
+        "role": "m",
+        "width": 302
+      },
+      {
+        "id": "w-nameAr",
+        "role": "l",
+        "width": 302
+      },
+      {
+        "id": "w-nameEn",
+        "role": "l",
+        "width": 302
+      },
+      {
+        "id": "w-addressLine1",
+        "role": "l",
+        "width": 302
+      },
+      {
+        "id": "w-addressLine2",
+        "role": "l",
+        "width": 302
+      },
+      {
+        "id": "w-city",
+        "role": "m",
+        "width": 302
+      },
+      {
+        "id": "w-region",
+        "role": "m",
+        "width": 302
+      },
+      {
+        "id": "w-postalCode",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-phone",
+        "role": "m",
+        "width": 302
+      },
+      {
+        "id": "w-email",
+        "role": "l",
+        "width": 302
+      },
+      {
+        "id": "w-website",
+        "role": "l",
+        "width": 302
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "cash-branch-filter-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 168
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "cash-branch-editor-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 256
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "cash-kind-field",
+        "role": "m",
+        "width": 319
+      },
+      {
+        "id": "cash-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cash-nameAr",
+        "role": "l",
+        "width": 319
+      },
+      {
+        "id": "cash-nameEn",
+        "role": "l",
+        "width": 319
+      },
+      {
+        "id": "cash-branchId",
+        "role": "m",
+        "width": 319
+      },
+      {
+        "id": "",
+        "role": "l",
+        "width": 319
+      },
+      {
+        "id": "cash-currency",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "branch-successor-open",
+    "fields": [
+      {
+        "id": "b-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "b-status",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "b-successor",
+        "role": "l",
+        "width": 448
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "cost-center-branch-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "cost-center-parent-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "fx-currency-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 654
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "fx-history-filter-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 654
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "rounding-account-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 654
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "rounding-account-long-wrapped",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 352
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 654
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "ccp-account-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "960x600",
+    "form": "ccp-center-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 480
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 480
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "390x844",
+    "form": "warehouse-branch-open",
+    "fields": [
+      {
+        "id": "w-search",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "w-status",
+        "role": "s",
+        "width": 340
+      },
+      {
+        "id": "w-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-branchId",
+        "role": "m",
+        "width": 314
+      },
+      {
+        "id": "w-nameAr",
+        "role": "l",
+        "width": 314
+      },
+      {
+        "id": "w-nameEn",
+        "role": "l",
+        "width": 314
+      },
+      {
+        "id": "w-addressLine1",
+        "role": "l",
+        "width": 314
+      },
+      {
+        "id": "w-addressLine2",
+        "role": "l",
+        "width": 314
+      },
+      {
+        "id": "w-city",
+        "role": "m",
+        "width": 314
+      },
+      {
+        "id": "w-region",
+        "role": "m",
+        "width": 314
+      },
+      {
+        "id": "w-postalCode",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "w-phone",
+        "role": "m",
+        "width": 314
+      },
+      {
+        "id": "w-email",
+        "role": "l",
+        "width": 314
+      },
+      {
+        "id": "w-website",
+        "role": "l",
+        "width": 314
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "390x844",
+    "form": "cash-branch-filter-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 340
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "390x844",
+    "form": "cash-branch-editor-open",
+    "fields": [
+      {
+        "id": "cash-search",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cash-kind",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cash-branch",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cash-status",
+        "role": "s",
+        "width": 340
+      },
+      {
+        "id": "cash-kind-field",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cash-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cash-nameAr",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cash-nameEn",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cash-branchId",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cash-currency",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "390x844",
+    "form": "branch-successor-open",
+    "fields": [
+      {
+        "id": "b-search",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "b-status",
+        "role": "s",
+        "width": 340
+      },
+      {
+        "id": "b-successor",
+        "role": "l",
+        "width": 318
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "390x844",
+    "form": "cost-center-branch-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 340
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "390x844",
+    "form": "cost-center-parent-open",
+    "fields": [
+      {
+        "id": "cc-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "cc-name-ar",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cc-name-en",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "cc-branch",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "cc-parent",
+        "role": "l",
+        "width": 340
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "390x844",
+    "form": "fx-currency-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 340
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "390x844",
+    "form": "fx-history-filter-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 340
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "390x844",
+    "form": "rounding-account-open",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 340
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "390x844",
+    "form": "rounding-account-long-wrapped",
+    "fields": [
+      {
+        "id": "fx-currency",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-rate",
+        "role": "m",
+        "width": 340
+      },
+      {
+        "id": "fx-from",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "fx-note",
+        "role": "fluid",
+        "width": 340
+      },
+      {
+        "id": "lset-account",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "fx-filter",
+        "role": "s",
+        "width": 208
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "390x844",
+    "form": "ccp-account-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 340
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "viewport": "390x844",
+    "form": "ccp-center-open",
+    "fields": [
+      {
+        "id": "ccp-account",
+        "role": "l",
+        "width": 340
+      },
+      {
+        "id": "ccp-center",
+        "role": "l",
+        "width": 340
+      }
+    ]
+  }
+]

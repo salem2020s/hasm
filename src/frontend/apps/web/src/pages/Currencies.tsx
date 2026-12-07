@@ -122,7 +122,7 @@ export function CurrenciesPage() {
               </>
             )}
             <div className="inline-form">
-              <Field id="c-base" label={data.baseCurrencySelected ? t("currencies.change_base_to") : t("currencies.choose_base")}>
+              <Field id="c-base" size="M" label={data.baseCurrencySelected ? t("currencies.change_base_to") : t("currencies.choose_base")}>
                 {(aria) => (
                   <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={baseChoice} onChange={setBaseChoice} clearable
                     options={baseOptions}
@@ -164,7 +164,7 @@ export function CurrenciesPage() {
 
       {canEdit && data.baseCurrencySelected && (
         <div className="inline-form">
-          <Field id="c-extra" label={t("currencies.add")}>
+          <Field id="c-extra" size="M" label={t("currencies.add")}>
             {(aria) => (
               <Combobox id={aria.id} describedBy={trialSingle ? "c-extra-trial" : aria["aria-describedby"]} value={extraChoice} onChange={setExtraChoice} clearable
                 options={extraOptions} placeholder={t("form.select")} />
