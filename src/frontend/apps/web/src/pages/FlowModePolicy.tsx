@@ -167,7 +167,7 @@ function FlowModeScreen() {
 
   const policiesTab = (
     <div>
-      <div className="notes-layout notes-layout-wide">
+      <div className="notes-layout">
         <div>
           {FLOWS.map((f) => {
             const e = effective(f);
@@ -210,7 +210,7 @@ function FlowModeScreen() {
             <form className="form-grid" onSubmit={save} noValidate data-testid="fm-form" aria-busy={busy}>
               {conflict && <Banner kind="warning" testId="fm-conflict">{t("fm.conflict")} {selected !== NEW && <button type="button" className="link" data-testid="fm-reload" onClick={() => guardLeave(() => void load(selected))}>{t("fm.reload")}</button>}</Banner>}
               {!canConfigure && <p className="hint" data-testid="fm-view-only">{t("fm.view_only")}</p>}
-              <Field id="fm-flow" label={t("fm.flow")} required error={fieldError("flow")}>
+              <Field id="fm-flow" size="M" label={t("fm.flow")} required error={fieldError("flow")}>
                 {(aria) => (
                   <select {...aria} ref={flowRef} data-testid="fm-flow" value={form.flow} disabled={readOnly || selected !== NEW} onChange={(e) => setForm({ ...form, flow: e.target.value })}>
                     <option value="">{t("picker.none")}</option>
@@ -229,11 +229,11 @@ function FlowModeScreen() {
                 {form.mode === "both" && <Banner kind="warning" testId="fm-both-existing">{t("fm.both_existing")}</Banner>}
                 {fieldError("allowedModes") && <p className="field-error" role="alert">{fieldError("allowedModes")}</p>}
               </fieldset>
-              <Field id="fm-reason" label={t("fm.field.reason")} required error={fieldError("reason")} hint={t("fm.chars", { n: form.reason.length, max: MAX_REASON })}>
+              <Field id="fm-reason" size="Fluid" label={t("fm.field.reason")} required error={fieldError("reason")} hint={t("fm.chars", { n: form.reason.length, max: MAX_REASON })}>
                 {(aria) => <textarea {...aria} rows={4} dir="auto" maxLength={MAX_REASON} data-testid="fm-reason" value={form.reason} readOnly={readOnly} onChange={(e) => setForm({ ...form, reason: e.target.value })} />}
               </Field>
               {form.mode === "both" && (
-                <Field id="fm-ack" label={t("fm.field.ack")} error={fieldError("acknowledgementText")}>
+                <Field id="fm-ack" size="Fluid" label={t("fm.field.ack")} error={fieldError("acknowledgementText")}>
                   {(aria) => <textarea {...aria} rows={3} dir="auto" maxLength={1000} data-testid="fm-ack" value={form.ack} readOnly={readOnly} onChange={(e) => setForm({ ...form, ack: e.target.value })} />}
                 </Field>
               )}
@@ -264,7 +264,7 @@ function FlowModeScreen() {
 
   const historyTab = (
     <Card title={t("fm.history_title")}>
-      <Field id="fm-history-flow" label={t("fm.history_filter")}>
+      <Field id="fm-history-flow" size="M" label={t("fm.history_filter")}>
         {(aria) => (
           <select {...aria} data-testid="fm-history-flow" value={historyFlow} onChange={(e) => setHistoryFlow(e.target.value)}>
             <option value="">{t("fm.history_all")}</option>
@@ -304,7 +304,7 @@ function FlowModeScreen() {
       {dialog === "cancel" && loaded && <ConfirmDialog title={t("fm.cancel_title")} message={t("fm.cancel_message")} confirmLabel={t("fm.cancel_draft")} onConfirm={cancel} onCancel={() => setDialog(null)} />}
       {dialog === "reject" && loaded && (
         <ConfirmDialog title={t("fm.reject_title")} message={t("fm.reject_message")} confirmLabel={t("fm.reject")} confirmDisabled={rejectReason.trim() === ""} onConfirm={reject} onCancel={() => { setDialog(null); setRejectReason(""); }}>
-          <Field id="fm-reject-reason" label={t("fm.reject_reason")} required>
+          <Field id="fm-reject-reason" size="Fluid" label={t("fm.reject_reason")} required>
             {(aria) => <input {...aria} dir="auto" maxLength={MAX_REASON} data-testid="fm-reject-reason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />}
           </Field>
           {error && <Banner kind="error" testId="fm-reject-error">{error}</Banner>}

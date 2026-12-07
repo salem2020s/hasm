@@ -1,0 +1,1702 @@
+{
+  "before": [
+    {
+      "locale": "ar",
+      "viewport": "960x600",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 319
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 319
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 319
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 319
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "960x600",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 130
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 130
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "960x600",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 654
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 654
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 654
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 654
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "960x600",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 319
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 319
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 319
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 319
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "960x600",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 130
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 130
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "960x600",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 654
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 654
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 654
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 654
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 654
+        }
+      ]
+    }
+  ],
+  "after": [
+    {
+      "locale": "ar",
+      "viewport": "2560x1440",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "2560x1440",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 352
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 722
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "2560x1440",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1920x1080",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1920x1080",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 352
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 722
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1920x1080",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1600x900",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1600x900",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 352
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 722
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1600x900",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1366x768",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1366x768",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 352
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 696
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1366x768",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1280x720",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1280x720",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 352
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 610
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1280x720",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1024x768",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 256
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1024x768",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 352
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 354
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "1024x768",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 256
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 256
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 256
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "960x600",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 256
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "960x600",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 290
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 290
+        }
+      ]
+    },
+    {
+      "locale": "ar",
+      "viewport": "960x600",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 256
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 256
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 256
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "2560x1440",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "2560x1440",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 352
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 722
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "2560x1440",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1920x1080",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1920x1080",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 352
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 722
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1920x1080",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1600x900",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1600x900",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 352
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 722
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1600x900",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1366x768",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1366x768",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 352
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 696
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1366x768",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1280x720",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1280x720",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 352
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 610
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1280x720",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 256
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 368
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 368
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1024x768",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 256
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1024x768",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 352
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 354
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "1024x768",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 256
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 256
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 256
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "960x600",
+      "form": "settings",
+      "measures": [
+        {
+          "id": "s-lang",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "s-date",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "s-num",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "s-tz",
+          "role": "l",
+          "width": 256
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "960x600",
+      "form": "flow-policy",
+      "measures": [
+        {
+          "id": "fm-flow",
+          "role": "m",
+          "width": 290
+        },
+        {
+          "id": "fm-reason",
+          "role": "fluid",
+          "width": 290
+        }
+      ]
+    },
+    {
+      "locale": "en",
+      "viewport": "960x600",
+      "form": "approval-policy",
+      "measures": [
+        {
+          "id": "pol-doc",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-source",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-branch",
+          "role": "l",
+          "width": 256
+        },
+        {
+          "id": "pol-min",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-jtype",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-closing",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-rate",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-soft",
+          "role": "m",
+          "width": 192
+        },
+        {
+          "id": "pol-required",
+          "role": "xs",
+          "width": 128
+        },
+        {
+          "id": "pol-name-ar",
+          "role": "l",
+          "width": 256
+        },
+        {
+          "id": "pol-name-en",
+          "role": "l",
+          "width": 256
+        }
+      ]
+    }
+  ]
+}
