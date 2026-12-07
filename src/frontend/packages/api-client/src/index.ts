@@ -749,7 +749,11 @@ export type StockDocType = 1 | 2 | 3;
 export type StockDocStatus = 1 | 2 | 3 | 4 | 5;
 export interface StockDocumentLine {
   lineNo: number; itemId: string; itemCode: string; itemNameAr: string | null; itemNameEn: string | null; unitId: string; unitCode: string; quantity: number; factor: number; baseQuantity: number; baseUnitCode: string; notes: string | null;
+  /** Phase 3.8C S2c: the tracking details of a tracked item (docs/COORDINATION.md section (i)); absent for an untracked item. */
+  tracking?: StockTrackingDetail[] | null;
 }
+/** A stored lot row (lotCode, baseQuantity, optional dates) or serial row (serial, baseQuantity 1). Dates "yyyy-MM-dd". */
+export interface StockTrackingDetail { lotCode: string | null; baseQuantity: number; expiryDate: string | null; manufacturingDate: string | null; serial: string | null }
 /** kind: 1 created, 2 updated, 3 submitted, 4 withdrawn, 5 approved, 6 rejected, 7 cancelled. */
 export interface StockDocumentEvent { id: number; kind: number; fromStatus: number | null; toStatus: number; actorUserId: string; atUtc: string; note: string | null }
 export interface StockDocument {
@@ -761,7 +765,9 @@ export interface StockDocumentSummary {
   id: string; docType: StockDocType; status: StockDocStatus; number: string | null; documentDate: string; branchId: string; sourceWarehouseId: string | null; targetWarehouseId: string | null; reference: string | null;
   lineCount: number; revision: number; createdAtUtc: string; updatedAtUtc: string;
 }
-export interface StockDocumentLineInput { itemId: string; unitId: string; quantity: number; notes?: string | null }
+/** A tracking detail row to send: a lot row (lotCode + baseQuantity, or an expiryDate alone for an expiry-only item) or a serial row (serial). */
+export interface StockTrackingInput { lotCode?: string | null; baseQuantity?: number | null; expiryDate?: string | null; manufacturingDate?: string | null; serial?: string | null }
+export interface StockDocumentLineInput { itemId: string; unitId: string; quantity: number; notes?: string | null; tracking?: StockTrackingInput[] | null }
 export interface StockDocumentInput { docType?: StockDocType; sourceWarehouseId: string | null; targetWarehouseId: string | null; documentDate: string; reference: string | null; notes: string | null; lines: StockDocumentLineInput[] }
 export interface StockDocumentQuery { type?: StockDocType; status?: StockDocStatus; warehouseId?: string; from?: string; to?: string; search?: string; offset?: number; limit?: number }
 /** For each action, the ids of the warehouses on which the caller holds the permission. */

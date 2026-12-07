@@ -19,13 +19,22 @@ public static class StockAuditEvents
     public static short Of(StockEventKind kind) => (short)(Base + (short)kind);
 }
 
-public sealed record StockLineInput(Guid? ItemId, Guid? UnitId, decimal? Quantity, string? Notes);
+/// <summary>
+/// Phase 3.8C S2c (API contract: docs/COORDINATION.md section (i)): one tracking detail row of a line of a TRACKED item: a lot row (<see cref="LotCode"/> with <see cref="BaseQuantity"/>; an item with ONLY the expiry flag names its date batch by
+/// <see cref="ExpiryDate"/> alone, the lot code being that date, CQ-8) or a serial row (<see cref="Serial"/>, quantity one). Dates are "yyyy-MM-dd".
+/// </summary>
+public sealed record StockTrackingInput(string? LotCode, decimal? BaseQuantity, string? ExpiryDate, string? ManufacturingDate, string? Serial);
+
+/// <summary>A stored tracking detail row of a line (the current revision of the document).</summary>
+public sealed record StockTrackingView(string? LotCode, decimal BaseQuantity, string? ExpiryDate, string? ManufacturingDate, string? Serial);
+
+public sealed record StockLineInput(Guid? ItemId, Guid? UnitId, decimal? Quantity, string? Notes, IReadOnlyList<StockTrackingInput>? Tracking = null);
 
 /// <summary><see cref="DocType"/> is required on creation and can never change; the warehouses must fit the type (receipt: target; issue: source; transfer: both).</summary>
 public sealed record StockDocumentInput(int? DocType, Guid? SourceWarehouseId, Guid? TargetWarehouseId, string? DocumentDate, string? Reference, string? Notes, IReadOnlyList<StockLineInput>? Lines);
 
 public sealed record StockLineView(int LineNo, Guid ItemId, string ItemCode, string? ItemNameAr, string? ItemNameEn, Guid UnitId, string UnitCode, decimal Quantity, decimal Factor, decimal BaseQuantity,
-    string BaseUnitCode, string? Notes);
+    string BaseUnitCode, string? Notes, IReadOnlyList<StockTrackingView>? Tracking = null);
 
 public sealed record StockEventView(long Id, int Kind, int? FromStatus, int ToStatus, Guid ActorUserId, DateTimeOffset AtUtc, string? Note);
 
@@ -51,7 +60,12 @@ public static class StockDocumentValidation
     public const int MaxLines = 500;
 
     public sealed record Header(StockDocType Type, Guid? Source, Guid? Target, DateOnly Date, string? Reference, string? Notes);
-    public sealed record Line(Guid ItemId, Guid UnitId, decimal Quantity, string? Notes);
+    /// <summary>A normalised tracking detail: <see cref="Lot"/> (upper case, trimmed) or <see cref="Serial"/> (exactly one, except an expiry-date batch, which has neither: its lot code is the date) with its base quantity (a serial: one).</summary>
+    public sealed record TrackingRow(string? Lot, string? Serial, decimal Quantity, DateOnly? Expiry, DateOnly? Manufactured);
+    public sealed record Line(Guid ItemId, Guid UnitId, decimal Quantity, string? Notes, IReadOnlyList<TrackingRow>? Tracking = null);
+    public const int MaxTrackingRowsPerLine = 5000;
+    public const int MaxLotCodeLength = 50;
+    public const int MaxSerialLength = 100;
 
     private static string? Clean(string? v)
     {
@@ -114,11 +128,61 @@ public static class StockDocumentValidation
                 if (l.Quantity is null) errors.Add(new(f + ".quantity", "required"));
                 else if (!IsValidQuantity(l.Quantity.Value)) errors.Add(new(f + ".quantity", "invalid_quantity"));
                 var ln = Text(l.Notes, f + ".notes", 200, errors);
-                if (l.ItemId is { } item && l.UnitId is { } unit && l.Quantity is { } q && IsValidQuantity(q)) lines.Add(new Line(item, unit, q, ln));
+                var before = errors.Count;
+                var tracking = NormalizeTracking(l.Tracking, f, errors);
+                if (l.ItemId is { } item && l.UnitId is { } unit && l.Quantity is { } q && IsValidQuantity(q) && errors.Count == before) lines.Add(new Line(item, unit, q, ln, tracking));
             }
         if (errors.Count > 0) return false;
         header = new Header(type, source, target, date, reference, notes);
         return true;
+    }
+
+    private static string? Code(string? raw, int max, string field, List<FieldError> errors)
+    {
+        var v = Clean(raw)?.ToUpperInvariant();                                      // codes are stored trimmed and upper case (company migration 0054)
+        if (v is null) return null;
+        if (v.Length > max) errors.Add(new(field, "too_long"));
+        else if (v.Any(char.IsControl)) errors.Add(new(field, "invalid_characters"));
+        return v;
+    }
+
+    private static DateOnly? Day(string? raw, string field, List<FieldError> errors)
+    {
+        if (Clean(raw) is not { } d) return null;
+        if (!DateOnly.TryParseExact(d, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date)) { errors.Add(new(field, "invalid_date")); return null; }
+        return date;
+    }
+
+    /// <summary>Pure shape rules of the tracking detail rows of ONE line (the item flags and the quantity sums are checked against the real data in <c>ResolveLines</c>). Absent or empty gives null.</summary>
+    private static IReadOnlyList<TrackingRow>? NormalizeTracking(IReadOnlyList<StockTrackingInput>? rows, string line, List<FieldError> errors)
+    {
+        if (rows is null || rows.Count == 0) return null;
+        if (rows.Count > MaxTrackingRowsPerLine) { errors.Add(new(line + ".tracking", "too_many")); return null; }
+        var result = new List<TrackingRow>();
+        for (var m = 0; m < rows.Count; m++)
+        {
+            var r = rows[m];
+            var f = $"{line}.tracking[{m}]";
+            var lot = Code(r.LotCode, MaxLotCodeLength, f + ".lotCode", errors);
+            var serial = Code(r.Serial, MaxSerialLength, f + ".serial", errors);
+            var expiry = Day(r.ExpiryDate, f + ".expiryDate", errors);
+            var made = Day(r.ManufacturingDate, f + ".manufacturingDate", errors);
+            if (lot is not null && serial is not null) { errors.Add(new(f, "tracking_kind_mismatch")); continue; }
+            if (lot is null && serial is null && expiry is null) { errors.Add(new(f, "required")); continue; }
+            if (serial is not null)
+            {
+                if (r.BaseQuantity is { } sq && sq != 1m) { errors.Add(new(f + ".baseQuantity", "serial_quantity_must_be_one")); continue; }
+                result.Add(new TrackingRow(null, serial, 1m, expiry, made));
+            }
+            else
+            {
+                if (r.BaseQuantity is not { } q) { errors.Add(new(f + ".baseQuantity", "required")); continue; }
+                if (!IsValidQuantity(q)) { errors.Add(new(f + ".baseQuantity", "invalid_quantity")); continue; }
+                result.Add(new TrackingRow(lot, null, q, expiry, made));
+            }
+            if (expiry is { } e && made is { } mf && mf > e) errors.Add(new(f + ".manufacturingDate", "invalid_date_range"));
+        }
+        return result;
     }
 
     /// <summary>

@@ -275,7 +275,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         // 1. the document is checked again against the live data: nothing that was valid at approval is trusted
         var header = new StockDocumentValidation.Header(type, doc.SourceWarehouseId, doc.TargetWarehouseId, date, doc.Reference, doc.Notes);
         await StockDocumentService.ResolveWarehouses(work, header, ct);
-        var resolved = await StockDocumentService.ResolveLines(work, [.. doc.Lines.Select(l => new StockDocumentValidation.Line(l.ItemId, l.UnitId, l.Quantity, l.Notes))], ct);
+        var resolved = await StockDocumentService.ResolveLines(work, [.. doc.Lines.Select(l => new StockDocumentValidation.Line(l.ItemId, l.UnitId, l.Quantity, l.Notes, StockDocumentService.TrackingOf(l)))], ct, type == StockDocType.Receipt);
         for (var i = 0; i < resolved.Count; i++)
             if (resolved[i].Base != doc.Lines[i].BaseQuantity) throw Conflict("line_conversion_changed");
         var gate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, date, false, ct);
@@ -294,12 +294,16 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         NegativeIssue? negative = null;
         NegativeReceipt? settling = null;
         IReadOnlyList<StockPostingLineView>? journalLines = null;                       // the lines the journal books when they differ from what was posted (negative-stock exception, Phase 3.8B-3)
+        // Phase 3.8C S2c: the tracked items of a receipt (the gate was checked by ResolveLines above). ONLY this path sets the engine opt-in (T13): the complete tracking is written in this same transaction, below
+        var trackedItems = type == StockDocType.Receipt ? await TrackingLedger.TrackedItemsAsync(work, doc.Lines.Select(l => l.ItemId), ct) : [];
         if (type == StockDocType.Receipt)
         {
             // Phase 3.8B-3: open obligations of these positions are settled first (oldest first); only the rest of each line enters the position
             settling = await PrepareSettlementAsync(work, doc, warehouse, date, amounts, ct);
+            // a tracked item never has an open obligation (its issue is refused), and a settled receipt would put less than the tracked quantity into the position: fail closed
+            if (settling is not null && trackedItems.Count > 0) throw Conflict("tracked_item_not_supported_yet");
             var request = settling is null
-                ? new CostingReceiptRequest(key, date, source, [.. doc.Lines.Select(l => new CostingReceiptLine(l.ItemId, warehouse, l.BaseQuantity, amounts[l.LineNo]))])
+                ? new CostingReceiptRequest(key, date, source, [.. doc.Lines.Select(l => new CostingReceiptLine(l.ItemId, warehouse, l.BaseQuantity, amounts[l.LineNo]))], TrackedItemsAccepted: trackedItems.Count > 0)
                 : new CostingReceiptRequest(key, date, source, [.. settling.Remainders.Select(r => new CostingReceiptLine(r.ItemId, warehouse, r.Quantity, r.Amount))], settling.Remainders.Count == 0, settling.Positions);
             // accounting configuration is needed before the stock moves only when there is value to book
             if (doc.Lines.Sum(l => amounts[l.LineNo]) > 0) config = await EnsureConfiguredAsync(work, groups.Values.Distinct(), true, ct);
@@ -374,6 +378,8 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
             li.Parameters.AddWithValue("q", l.BaseQuantity); li.Parameters.AddWithValue("a", l.Amount);
             await li.ExecuteNonQueryAsync(ct);
         }
+        // Phase 3.8C S2c: lot and serial register rows, tracking entries and balances, in this transaction after the position lock (taken by the costing above) and the posting lines (the entry's parent)
+        var tracking = trackedItems.Count == 0 ? new TrackingWriteResult(0, 0, 0) : await TrackingLedger.WriteReceiptAsync(work, doc, postingId, warehouse, date, Now, ct);
         await using (var ev = new NpgsqlCommand($"INSERT INTO {PE.Table} ({PE.PostingId}, {PE.Kind}, {PE.JournalEntryId}, {PE.AtUtc}, {PE.ActorUserId}, {PE.Note}) VALUES (@p, @k, @j, @at, @a, @n)", work.Connection, work.Transaction))
         {
             ev.Parameters.AddWithValue("p", postingId); ev.Parameters.AddWithValue("k", (short)state); ev.Parameters.AddWithValue("j", (object?)journalId ?? DBNull.Value);
@@ -383,6 +389,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         }
         await work.AppendAuditAsync(new AuditEventData(StockPostingAuditEvents.Posted, ActorUserId: actor, SubjectId: doc.Id,
             Detail: $"stock document posted number={doc.Number} type={doc.DocType} value={total.ToString(CultureInfo.InvariantCulture)} accounting={(state == StockAccountingState.Pending ? "pending" : "not_required")}" +
+            (tracking.Entries == 0 ? "" : $" tracking_entries={tracking.Entries} lots_created={tracking.LotsCreated} serials_registered={tracking.SerialsRegistered}") +
             (issueCounter is null ? "" : $" issue_counter_override={issueCounter.AccountId:D} reason={issueCounter.Reason}")), ct);
         // 6. Phase 3.8B-3: the obligations of the uncovered parts, or the settlements of the open obligations this receipt matched, in the same transaction
         if (negative is not null) await RecordObligationsAsync(work, actor, doc, negative, postingId, result.OperationId, journalId!.Value, ct);
