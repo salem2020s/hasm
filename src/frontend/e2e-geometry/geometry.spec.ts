@@ -42,6 +42,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) for (const s
       if (screen === "journal") {
         expect.soft(g.jrnRows, `${at}: journal lines are rendered`).toBe(2);
         expect.soft(g.actionsInViewport, `${at}: Save bar fully inside the viewport`).toBe(true);
+        if (vp.name === "960x600" && (state === "calc" || state === "combined")) expect.soft(g.jrnLinesAboveBar, `${at}: exactly one complete journal line above Save and footer (DF-04)`).toBe(1);
         if (state === "none") expect.soft(g.jrnRowsAboveFooter, `${at}: both lines visible with no tools`).toBe(2);
       }
       if (screen === "settings") expect.soft(g.content!.w, `${at}: a settings page stays bounded (D-447)`).toBeLessThanOrEqual(1154);
