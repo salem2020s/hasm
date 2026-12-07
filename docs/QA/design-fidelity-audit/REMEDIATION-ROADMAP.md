@@ -205,7 +205,7 @@ Each sub-slice starts with a fresh check of `main` (P-5), names its requirement 
 | Sub-slice | Scope | Requirement | Depends | Files (indicative) | Acceptance | Effort |
 |---|---|---|---|---|---|---|
 | RM-8a | Baseline recorded: 0 of 24 first-paint samples fit one complete row above the action bar | R4 tracker remaining item 3; R4-F11 | RM-5 merged | Workbook QA and [evidence](evidence/rm-8a/) | Production corrections tracked below | measured |
-| RM-8a-1 | Stocktake editor first-paint fit | RM-8a baseline | RM-5 merged | `Stocktakes.tsx` | Header, first complete row and action bar visible in S0–S2 at 960×600 AR/EN | M |
+| RM-8a-1 | Stocktake editor first-paint fit | RM-8a baseline | RM-5 merged | `Stocktakes.tsx` | Header, first complete row and action bar visible in S0–S2 at 960×600 AR/EN | M  PR #609 in review |
 | RM-8a-2 | Stock Documents editor first-paint fit | RM-8a baseline | RM-5 merged | `StockDocuments.tsx` | Same first-paint target as RM-8a-1 | M |
 | RM-8a-3 | Commercial Documents editor first-paint fit | RM-8a baseline | After Stocktake and Stock patterns are verified | `CommercialDocuments.tsx` | Same first-paint target as RM-8a-1 | M |
 | RM-8a-4 | Cash Voucher editor opening and first-paint layout | RM-8a baseline | Confirm editor-opening layout and reservation | `CashVouchers.tsx` | Editor opens with the header, first complete row and actions reachable at 960×600 AR/EN | M |
