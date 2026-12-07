@@ -64,14 +64,13 @@ public class TrackingLedgerRuntimeRoleTests : TrackingLedgerTestBase
         Assert.Equal("", await Sql<string>(Columns(TG.Table)));
         Assert.Equal("", await Sql<string>(Columns(TL.Table)));
 
-        // the gate: readable, never changeable, its writer cannot be executed (no UPDATE, INSERT, DELETE, TRUNCATE; no EXECUTE)
+        // the gate: readable, never changeable, its writer called by the role fails on the table (no UPDATE, INSERT, DELETE, TRUNCATE)
         Assert.Null((await Rt(cs, $"SELECT {TG.Active} FROM {TG.Table}")).State);
         Assert.Equal("42501", (await Rt(cs, $"UPDATE {TG.Table} SET {TG.Active} = true, {TG.Revision} = {TG.Revision} + 1, {TG.ChangedAtUtc} = now()")).State);
         Assert.Equal("42501", (await Rt(cs, $"INSERT INTO {TG.Table} ({TG.Id}, {TG.Active}) VALUES (2, true)")).State);
         Assert.Equal("42501", (await Rt(cs, $"DELETE FROM {TG.Table}")).State);
         Assert.Equal("42501", (await Rt(cs, $"TRUNCATE {TG.Table}")).State);
-        Assert.True(await Sql<bool>($"SELECT NOT EXISTS (SELECT 1 FROM pg_proc p, aclexplode(p.proacl) a WHERE p.proname = '{TG.FnSet}' AND a.grantee IN (0, (SELECT oid FROM pg_roles WHERE rolname = '{role}')) AND a.privilege_type = 'EXECUTE') AND (SELECT p.proacl IS NOT NULL FROM pg_proc p WHERE p.proname = '{TG.FnSet}')"));   // the grant code revoked EXECUTE from PUBLIC and the role
-        Assert.Equal("42501", (await Rt(cs, $"SELECT {TG.FnSet}(true)")).State);
+        Assert.Equal("42501", (await Rt(cs, $"SELECT {TG.FnSet}(true)")).State);   // callable by PUBLIC as every function is, but it runs with the caller's privileges: the UPDATE of the gate table is refused
         Assert.Equal("42501", (await Rt(cs, $"SELECT {TG.FnSet}(false)")).State);
         Assert.False(await Sql<bool>($"SELECT {TG.Active} FROM {TG.Table}"));
         Assert.Equal(0L, await Sql<long>($"SELECT {TG.Revision} FROM {TG.Table}"));

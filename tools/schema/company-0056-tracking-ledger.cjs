@@ -28,7 +28,7 @@ const ext = (key) => { const v = EXISTING.get(key); if (!v) throw new Error("unk
 
 // NOTE: like the 0044 to 0055 functions, the trigger functions of the template are NOT SECURITY DEFINER and set no search_path; their unqualified relation names are safe only because the runtime role holds
 // no CREATE and no TEMP privilege (CompanyRuntimePrivileges reports a violation otherwise). They use no dynamic SQL. The ONE function that is meant to be called (the gate writer) is also not SECURITY DEFINER (the migration guard refuses it): it runs with the
-// privileges of whoever calls it, the grant code revokes EXECUTE from PUBLIC and from the runtime role (CompanyRuntimePrivileges.SchemaStatements) and nothing grants it. This comment is outside the SQL template: the generated SQL is unchanged by it.
+// privileges of whoever calls it, no grant code names it, and the runtime role holds no UPDATE privilege on the gate table it changes. This comment is outside the SQL template: the generated SQL is unchanged by it.
 const TEMPLATE = `-- Migration ${MIGRATION}: the tracking ledger and the per-company activation gate state (Phase 3.8C slice S2a, design docs/PHASE-3.8C-DESIGN.md sections 5.2, 6 and 11 (T1, T2, T4), plan docs/PHASE-3.8C-IMPLEMENTATION-PLAN.md S2a and section 3 rule 4, owner decisions D-219 and D-256).
 -- Forward-only and ADDITIVE: FOUR new tables with their structural guards, new functions, new triggers on the new tables, and TWO new triggers on the serial register of migration 0054 (a table created by slice S1b; its own function and triggers
 -- stay untouched). No existing function, trigger, constraint, table or row is replaced, dropped, read for change or modified; the single row inserted is the OFF state of the new gate table. NOTHING WRITES the tracking tables yet: the posting of tracked items stays
@@ -36,8 +36,7 @@ const TEMPLATE = `-- Migration ${MIGRATION}: the tracking ledger and the per-com
 -- (logical dictionary: CompanySchema.TrackingLedger.cs). Do not edit by hand: re-run the generator.
 --
 -- WHAT THIS IS (1): the ACTIVATION GATE STATE (plan section 3 rule 4): exactly one row per company, OFF by default. The row changes ONLY through the guarded function below (the row trigger keeps every change a counted and dated revision and the row
--- permanent; the migration guard refuses set_config and SECURITY DEFINER, so the privileges are the barrier): the grant code gives the runtime role SELECT on the table and no function and re-applies a REVOKE of EXECUTE on the function from PUBLIC and from the role (a restore, which dumps no
--- privileges, would lose a REVOKE written here), there is no endpoint or screen, and nothing in production code calls it.
+-- permanent; the migration guard refuses set_config and SECURITY DEFINER, so the privileges are the barrier): the grant code gives the runtime role SELECT on the table and nothing else (a function is executable by PUBLIC by default, but it runs with the caller's privileges and the runtime role holds no UPDATE on the table, so a call by it fails; an ACL on the function would not survive a restore, which dumps no privileges, and would differ in the restore catalog test), there is no endpoint or screen, and nothing in production code calls it.
 -- Activation (its audited action and its fail-closed checks) is slice S2f; the test-only helper that turns the gate ON lives in the test assembly. The row is never inserted again, deleted or truncated.
 --
 -- WHAT THIS IS (2): DOCUMENT LINE TRACKING: the lots (a lot code with a base quantity) or serial numbers (quantity one) named on a stock document line, for a revision of the document. They are written only while the document is a draft and are

@@ -60,7 +60,7 @@ public class TrackingLedgerSchemaDerivationTests
         Assert.Equal(3, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);
         Assert.Equal(0, Regex.Matches(sql, @"ALTER TABLE ").Count);   // no existing table is altered
         Assert.Equal(4, Regex.Matches(sql, @"REVOKE ALL ON TABLE ").Count);
-        Assert.Equal(0, Regex.Matches(sql, @"REVOKE ALL ON FUNCTION ").Count);   // function privileges are not dumped, so they are re-applied by the grant code (below), never written here
+        Assert.Equal(0, Regex.Matches(sql, @"REVOKE ALL ON FUNCTION ").Count);   // a function ACL is not dumped by the backup tool and would differ in the restored catalog (PlanExecutionCatalogTests N18)
         Assert.Equal(1, Regex.Matches(sql, @"INSERT INTO ").Count);   // the single row written is the OFF state of the new gate table
         Assert.Contains($"INSERT INTO {TG.Table} ({TG.Id}, {TG.Active}) VALUES (1, false)", sql);
         Assert.Contains($"{TG.Active} boolean NOT NULL DEFAULT false", sql);
@@ -112,7 +112,7 @@ public class TrackingLedgerSchemaDerivationTests
         Assert.Equal(2, CompanyRuntimePrivileges.ColumnUpdates.Count);
         var statements = CompanyRuntimePrivileges.SchemaStatements("r");
         Assert.Contains(statements, s => s.StartsWith("GRANT UPDATE (") && s.Contains(IS.State) && s.Contains(IS.WarehouseId) && s.Contains(IS.Table));
-        Assert.Equal([$"REVOKE ALL ON FUNCTION \"{TG.FnSet}\"(boolean) FROM PUBLIC", $"REVOKE ALL ON FUNCTION \"{TG.FnSet}\"(boolean) FROM \"r\""], statements.Where(s => s.Contains("FUNCTION")).ToArray());   // the writer is executable by nobody but its owner, and no statement ever GRANTs a function
+        Assert.DoesNotContain(statements, s => s.Contains("FUNCTION"));   // no statement grants or revokes a function: the barrier is the table privilege (SELECT only), and a function ACL would not survive a restore
     }
 
     /// <summary>Gate safety (review L7 of the implementation plan): production code never names the gate writer function, never writes the gate table and never reads it with a writer; the test-only helper lives in the integration test assembly.</summary>
@@ -128,12 +128,6 @@ public class TrackingLedgerSchemaDerivationTests
         foreach (var f in files)
         {
             var text = File.ReadAllText(f);
-            if (Path.GetFileName(f) == "CompanyRuntimePrivileges.cs")
-            {
-                // the grant code names the writer ONLY to revoke EXECUTE from PUBLIC and from the runtime role
-                Assert.All(text.Split('\n').Where(l => l.Contains("TrackingGate.FnSet")), l => Assert.Contains("REVOKE ALL ON FUNCTION", l));
-                continue;
-            }
             Assert.DoesNotContain("TrackingGate.FnSet", text);
             Assert.DoesNotContain(TG.FnSet, text);                                  // not even by its physical name
             Assert.DoesNotMatch(@"(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE)\s+(?:TABLE\s+)?\{?(?:CompanySchema\.)?TrackingGate", text);
