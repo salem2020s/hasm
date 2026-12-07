@@ -76,8 +76,10 @@ public class TrackedIssueTransferTests : StockPostingTestBase
         var before = await Footprint();
         Invalid(await Docs.CreateAsync(Admin.Id, Company.Id, Issue(W1, "2026-03-10", TL_(FifoLot, 1, Lt("A1", 1)))), "lines[0].itemId", "tracked_item_not_supported_yet");
         Invalid(await Docs.CreateAsync(Admin.Id, Company.Id, Transfer(W1, W2, "2026-03-10", TL_(FifoLot, 1, Lt("A1", 1)))), "lines[0].itemId", "tracked_item_not_supported_yet");
-        Assert.False((await Post(issue)).IsOk);
-        Assert.False((await Post(transfer)).IsOk);
+        var ri = await Post(issue); var rt = await Post(transfer);
+        Assert.NotNull(ri.Fields); Assert.NotNull(rt.Fields);
+        Assert.Contains(ri.Fields!, f => f.Field == "lines[0].itemId" && f.Code == "tracked_item_not_supported_yet");
+        Assert.Contains(rt.Fields!, f => f.Field == "lines[0].itemId" && f.Code == "tracked_item_not_supported_yet");
         Assert.Equal(before, await Footprint());
         Assert.Equal(5m, (await Pos(FifoLot)).Quantity);
     }
@@ -233,14 +235,14 @@ public class TrackedIssueTransferTests : StockPostingTestBase
     }
 
     [PostgresFact]
-    public async Task Rows_naming_one_lot_in_several_lines_are_summed_against_its_balance_and_a_lot_in_another_warehouse_is_not_available()
+    public async Task Rows_naming_one_lot_in_several_lines_are_summed_against_its_balance_and_a_lot_in_another_warehouse_yields_the_engines_insufficient_stock()
     {
         await Prepare();
         await Example71(LotExp);
         var before = await Footprint();
         // two lines of the same item name lot A for 6 and 6: 12 against a balance of 10
         Fails(await Post(await Approved(Issue(W1, "2026-05-01", TL_(LotExp, 6, Lt("A", 6)), TL_(LotExp, 6, Lt("A", 6))))), ConfigStatus.Conflict, "lot_quantity_insufficient");
-        Fails(await Post(await Approved(Issue(W2, "2026-05-01", TL_(LotExp, 1, Lt("A", 1))))), ConfigStatus.Conflict, "insufficient_stock");   // nothing of the item in W2: the engine's own refusal comes first
+        Fails(await Post(await Approved(Issue(W2, "2026-05-01", TL_(LotExp, 1, Lt("A", 1))))), ConfigStatus.Conflict, "insufficient_stock");   // nothing of the item in W2: the ENGINE's insufficient_stock comes first, not a lot refusal
         Assert.Equal(before.Entries, (await Footprint()).Entries);
         Assert.Equal((10m, 10m), (await Balance(LotExp, W1, "A"), await Balance(LotExp, W1, "B")));
         // 6 + 4 of lot A over two lines is exactly the balance: it leaves a zero balance row, never a negative one
@@ -364,5 +366,17 @@ public class TrackedIssueTransferTests : StockPostingTestBase
         Assert.Equal(3m, await Balance(FifoLot, W1, "R"));
         Assert.Equal(3m, (await Pos(FifoLot)).Quantity);
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+    }
+
+    [PostgresFact]
+    public async Task When_the_position_suffices_but_the_named_lot_does_not_the_refusal_is_lot_quantity_insufficient_and_nothing_is_written()
+    {
+        await Prepare();
+        await Example71(LotExp);                                                                                 // A 10 and B 10: the position is 20
+        Ok(await Post(await Approved(Receipt(W2, "2026-04-02", TL_(LotExp, 3, Lt("C", 3, "2027-01-01")))), Amounts(30m)));
+        var before = await Footprint();
+        Fails(await Post(await Approved(Issue(W2, "2026-05-01", TL_(LotExp, 2, Lt("A", 2))))), ConfigStatus.Conflict, "lot_quantity_insufficient");   // W2 holds 3 (position suffices) but none of lot A
+        Assert.Equal(before.Entries, (await Footprint()).Entries);
+        Assert.Equal(3m, (await Pos(LotExp, W2)).Quantity);
     }
 }

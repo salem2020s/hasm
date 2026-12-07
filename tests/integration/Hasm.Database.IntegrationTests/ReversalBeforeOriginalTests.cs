@@ -93,6 +93,37 @@ public class ReversalBeforeOriginalTests : YearEndHardeningBase
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_trigger WHERE tgname = '{Guard.TrGuard}' AND tgenabled = 'O'"));
     }
 
+    /// <summary>L-2 of the PR 595 review: with the 0058 trigger DISABLED (committed, always re-enabled) only the service pre-check can refuse. Deleting the service check would let the early reversal draft persist, failing this test.</summary>
+    [PostgresFact]
+    public async Task R3_the_service_pre_check_alone_refuses_an_early_reversal_with_the_trigger_disabled_and_writes_nothing()
+    {
+        await PrepareClosing();
+        var entry = await Posted(Entry("2026-06-15", Dr(Cash.Id, 10m), Cr(Sales.Id, 10m)));
+        var before = await EntryCount();
+        var linesBefore = await Sql<long>($"SELECT count(*) FROM {CompanySchema.JournalLine.Table}");
+        async Task Exec(string sql)
+        {
+            await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(sql, conn);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await Exec($"ALTER TABLE {Je.Table} DISABLE TRIGGER {Guard.TrGuard}");
+        try
+        {
+            Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_trigger WHERE tgname = '{Guard.TrGuard}' AND tgenabled = 'D'"));   // the trigger really is off
+            var r = await JMg.ReverseAsync(Admin.Id, Company.Id, entry.Header.Id, entry.Header.Revision, new ReversalInput(new DateOnly(2026, 6, 14), null));
+            Assert.Equal((ConfigStatus.Conflict, "reversal_before_original"), (r.Status, r.Code));
+            Assert.Equal(before, await EntryCount());                                                              // no reversal header
+            Assert.Equal(linesBefore, await Sql<long>($"SELECT count(*) FROM {CompanySchema.JournalLine.Table}"));   // no reversal lines
+            var reloaded = await Reload(entry.Header.Id);
+            Assert.Equal(JournalStatus.Posted, reloaded.Header.Status);
+            Assert.Equal(entry.Header.Revision, reloaded.Header.Revision);                                         // original untouched
+        }
+        finally { await Exec($"ALTER TABLE {Je.Table} ENABLE TRIGGER {Guard.TrGuard}"); }
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM pg_trigger WHERE tgname = '{Guard.TrGuard}' AND tgenabled = 'O'"));
+    }
+
     [PostgresFact]
     public async Task R3_closed_periods_stay_respected_a_reversal_dated_in_a_soft_or_final_closed_period_cannot_be_posted()
     {
