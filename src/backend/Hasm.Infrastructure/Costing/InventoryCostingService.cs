@@ -613,6 +613,11 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
             $"UNION SELECT p.{PO.ItemId}, p.{PO.WarehouseId} FROM {PO.Table} p JOIN {I.Table} it ON it.{I.Id} = p.{PO.ItemId} WHERE it.{I.IsLot} OR it.{I.IsSerial} OR it.{I.HasExpiry}) " +
             $"SELECT pr.i::text || '/' || pr.w::text FROM pairs pr LEFT JOIN {PO.Table} p ON p.{PO.ItemId} = pr.i AND p.{PO.WarehouseId} = pr.w " +
             $"WHERE (SELECT coalesce(sum(b.{TB.Quantity}), 0) FROM {TB.Table} b WHERE b.{TB.ItemId} = pr.i AND b.{TB.WarehouseId} = pr.w) + (SELECT count(*) FROM {ISR.Table} s WHERE s.{ISR.ItemId} = pr.i AND s.{ISR.State} = 1 AND s.{ISR.WarehouseId} = pr.w) <> coalesce(p.{PO.Quantity}, 0)");
+        // Phase 3.8C S2b (review L2 of PR 593): an item WITHOUT any tracking flag that still has a tracking balance (a lot balance other than zero or a serial in stock). The flag-OFF trigger refuses it; this reports what a REPEATABLE READ
+        // writer that missed a concurrent first receipt, or a restore with triggers off, could leave behind.
+        await Check("untracked_item_with_tracking_balance",
+            $"SELECT it.{I.Id}::text FROM {I.Table} it WHERE NOT (it.{I.IsLot} OR it.{I.IsSerial} OR it.{I.HasExpiry}) AND (EXISTS (SELECT 1 FROM {TB.Table} b WHERE b.{TB.ItemId} = it.{I.Id} AND b.{TB.Quantity} <> 0) " +
+            $"OR EXISTS (SELECT 1 FROM {ISR.Table} s WHERE s.{ISR.ItemId} = it.{I.Id} AND s.{ISR.State} = 1))");
         await Check("no_negative_balances",
             $"SELECT {PO.Id}::text FROM {PO.Table} WHERE {PO.Quantity} < 0 OR {PO.Value} < 0 OR ({PO.Quantity} = 0 AND {PO.Value} <> 0)");
         return found;
