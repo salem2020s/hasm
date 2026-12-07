@@ -761,7 +761,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .calc-resize-grip { position: absolute; z-index: 2; touch-action: none; user-select: none; }
 .calc-resize-n, .calc-resize-s { block-size: 7px; inset-inline: 12px; cursor: ns-resize; }
 .calc-resize-e, .calc-resize-w { inline-size: 7px; inset-block: 12px; cursor: ew-resize; }
-.calc-resize-ne, .calc-resize-nw, .calc-resize-se, .calc-resize-sw { width: 13px; height: 13px; }
+.calc-resize-ne, .calc-resize-nw, .calc-resize-se, .calc-resize-sw { inline-size: 13px; block-size: 13px; }
 .calc-resize-ne, .calc-resize-sw { cursor: nesw-resize; }
 .calc-resize-nw, .calc-resize-se { cursor: nwse-resize; }
 .calc-resize-n, .calc-resize-ne, .calc-resize-nw { inset-block-start: -3px; }

@@ -475,3 +475,64 @@ describe("workspace fit and non-obstructive default", () => {
     expect(chooseDefaultPosition(bounds, size, false, [])).toEqual(DEFAULT_POS);
   });
 });
+
+describe("D-477 floating workspace safeguards", () => {
+  it("releases the side bay and adds no editor reserve when floating or minimized", async () => {
+    await openCalc("en");
+    expect(screen.getByTestId("workspace-toolbay")).toBeInTheDocument();
+    await click("calc-mode");
+    expect(screen.queryByTestId("workspace-toolbay")).toBeNull();
+    await click("calc-minimize");
+    expect(screen.queryByTestId("workspace-toolbay")).toBeNull();
+    expect(document.documentElement.style.getPropertyValue("--calc-float-reserve")).toBe("");
+  });
+
+  it("resizes the physical east edge in RTL without moving its left edge", async () => {
+    await openCalc("ar");
+    await click("calc-mode");
+    const grip = screen.getByTestId("calc-resize-e");
+    expect(grip).toHaveAttribute("data-inline-edge", "start");
+    fireEvent.pointerDown(grip, { button: 0, pointerId: 7, clientX: 350, clientY: 100 });
+    fireEvent.pointerMove(grip, { pointerId: 7, clientX: 374, clientY: 100 });
+    fireEvent.pointerUp(grip, { pointerId: 7 });
+    expect(prefs.get(PREFERENCE_KEYS.calculator)).toMatchObject({ end: DEFAULT_POS.end, width: 376 });
+  });
+
+  it("closes a minimized floating window on Escape and returns keyboard focus", async () => {
+    await openCalc("en");
+    await choose("calculator-floating");
+    await click("calc-minimize");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByTestId("view-menu-button")).toHaveFocus());
+    expect(screen.queryByTestId("calc-float")).toBeNull();
+  });
+
+  it("hides Float below the usable minimum and offers it again when the width returns", async () => {
+    let width = 270;
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    const rects = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (!this.classList.contains("app-main")) return original.call(this);
+      return { x: 0, y: 0, top: 0, left: 0, right: width, bottom: 600, width, height: 600, toJSON: () => ({}) };
+    });
+    try {
+      await openCalc("en");
+      expect(screen.queryByTestId("calc-mode")).toBeNull();
+      await click("view-menu-button");
+      expect(screen.queryByTestId("view-menu-calculator-floating")).toBeNull();
+      width = 720;
+      fireEvent(window, new Event("resize"));
+      await screen.findByTestId("view-menu-calculator-floating");
+    } finally { rects.mockRestore(); }
+  });
+
+  it("chooses a clear interval between fields when the coarse starting points overlap", () => {
+    const bounds = { left: 0, top: 0, right: 750, bottom: 320 };
+    const position = chooseDefaultPosition(bounds, { w: 288, h: 320 }, false, [
+      { left: 0, top: 0, right: 105, bottom: 320 },
+      { left: 410, top: 0, right: 750, bottom: 320 },
+    ]);
+    const left = bounds.right - position.end - 288;
+    expect(left).toBeGreaterThanOrEqual(105);
+    expect(left + 288).toBeLessThanOrEqual(410);
+  });
+});

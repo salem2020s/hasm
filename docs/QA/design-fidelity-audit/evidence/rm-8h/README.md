@@ -1,6 +1,6 @@
 # RM-8h floating calculator acceptance
 
-Review base `09f294c543dbaace3d05711f09f9363d50e4c32a`. [Owner decision D-477](https://github.com/salem2020s/hasm/blob/cf1fe986db3023aed5bcef7deaaff774a64dace6/docs/DECISIONS.md) and [coordination](https://github.com/salem2020s/hasm/issues/559#issuecomment-7482425289).
+Review base `47370c728a4a84c3a44b00fca7ad8c5fbec88a60`. [Owner decision D-477](https://github.com/salem2020s/hasm/blob/47370c728a4a84c3a44b00fca7ad8c5fbec88a60/docs/DECISIONS.md) and [coordination](https://github.com/salem2020s/hasm/issues/559#issuecomment-7482425289).
 
 | Desktop viewport | Arabic RTL | English LTR |
 | --- | --- | --- |
@@ -15,6 +15,6 @@ Use the title grip to move the overlay with a pointer or the arrow keys. Drag an
 
 Side and bottom docking use the same calculation state as floating. Device-local preferences remember placement, position, dimensions, and minimized state. Viewport clamps preserve the saved geometry so it can be restored when space returns. Calculation and history remain in session memory. The existing decimal engine and opted-in insertion path are unchanged.
 
-DF-02 still pins Float as unavailable at 960×600. The protected assertion and integrity hash require separately recorded owner authorization. RM-8g remains tracked with #599 because it shares workspace-footer layout with other work. Native Windows/Tauri verification remains pending.
+The authorized final DF-02 commit asserts Float availability at 960×600 when the measured minimum fits. The historical gap identifier remains stable for the frozen check. DF-04, DF-05 and the 24-case execution count come from current main. RM-8g and native Windows/Tauri remain open.
 
-All 18 focused browser journeys, 58 calculator unit tests and 36 shared workspace layout tests passed. The touch cases used Chromium touch input and ran scoped axe scans in both languages. Strict typecheck, localization QA and all 13 integrity checks passed. The protected geometry run passed 16 of 24 cases. Each of the eight 960×600 failures was the unchanged DF-02 availability pin.
+The default location samples candidate space beside actual controls. At restored sizes some field overlap remains when the viewport has no completely clear position for the expanded window. Save stays reachable on the representative journal. This residual holds the design gate open for independent review. The 63 focused calculator cases include five new declarations for minimum-fit recovery, RTL edge resizing, minimized Escape focus, release of the side bay and a field-adjacent default.

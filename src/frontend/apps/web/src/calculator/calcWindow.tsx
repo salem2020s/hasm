@@ -64,10 +64,28 @@ export function chooseDefaultPosition(bounds: Bounds | null, size: CalcSize, rtl
   };
   let best = preferred;
   let least = overlap(best);
-  for (const top of tops) for (const end of ends) {
-    if (least === 0) return best;
-    const area = overlap({ end, top });
-    if (area < least) { best = { end, top }; least = area; }
+  const consider = (end: number, top: number) => {
+    const candidate = clampPos({ end, top }, bounds, size);
+    if (least === 0) return;
+    const area = overlap(candidate);
+    if (area < least) { best = candidate; least = area; }
+  };
+  for (const top of tops) for (const end of ends) consider(end, top);
+  // Try positions immediately beside visible controls as well as the evenly spaced candidates.
+  for (const obstacle of obstacles) {
+    if (least === 0) break;
+    if (obstacle.bottom <= bounds.top || obstacle.top >= bounds.bottom ||
+        obstacle.right <= bounds.left || obstacle.left >= bounds.right) continue;
+    const before = rtl ? obstacle.left - bounds.left - size.w : bounds.right - obstacle.right - size.w;
+    const after = rtl ? obstacle.right - bounds.left : bounds.right - obstacle.left;
+    for (const top of tops) {
+      consider(before, top);
+      consider(after, top);
+    }
+    for (const end of ends) {
+      consider(end, obstacle.top - bounds.top - size.h);
+      consider(end, obstacle.bottom - bounds.top);
+    }
   }
   return best;
 }
