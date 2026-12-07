@@ -140,8 +140,25 @@ Codex, in order: (1) UI-REC-1 reconciliation (also the source of the prioritised
 
 Claude (in flight or queued; PR state read 2026-12-06): PR 549 PKG-FIN-02 (review fix); PR 540 PKG-WIN-02 preflight; PR 548 review records batch 1; PRs 529 and 528 (handover, Windows preview docs); remaining packages of `docs/QA/findings/2026-12-05/remediation/NEXT-SESSION-EXECUTION-PLAN.md` on branch `origin/audit/weekly-budget-2026-12-05` (read with `git show`), excluding the merged ones listed in section (c): PKG-FIN-03, FIN-07, WIN-03..05, PERF-00 and the packages that wait for owner answers (wave 3); S4D3 and S1b accounting/inventory slices per `docs/INTEGRATION-STATUS.md` (branches `feature/phase-3-13-s4d3-5h-effect`, `feature/phase-3-8c-s1b`; S1b v2 merged as #543, rest NOT VERIFIED); Windows internal preview packages.
 
+## (i) API contract: tracked-item document lines (Claude-owned, `api-contract`; Phase 3.8C S2; written in S2.0, D-467)
+Status: CONTRACT ONLY. Nothing below is served yet: the backend still refuses a tracked item on every document (`tracked_item_not_supported_yet`) until the S2c activation gate is ON for a company, which is later than this slice (`docs/PHASE-3.8C-IMPLEMENTATION-PLAN.md`, S2a to S2f; design `docs/PHASE-3.8C-DESIGN.md` 5.2). Codex may plan the tracking dialog against this shape; fields and codes are mirrored 1:1 and a change to them is a contract change recorded here first. No UI work is requested of either track by this section.
+
+**Owner and dependency.** Backend: Claude (slices S2c to S2e). Frontend: Codex (when assigned in the table above). Mirror ONLY the DTO shape and the refusal codes; never re-implement a rule (sums, uniqueness, stock sufficiency, expiry are server rules).
+
+**Detail rows of one document line** (receipt, issue and transfer lines of a TRACKED item only; the line keeps its existing `StockLineInput` fields):
+* `tracking`: array, required (non-empty) for a tracked item, absent or empty for an untracked item. Each element is exactly one of
+  * lot row: `{ "lotCode": string, "baseQuantity": decimal, "expiryDate"?: "yyyy-MM-dd", "manufacturingDate"?: "yyyy-MM-dd" }` (a receipt may name a new lot code, which is created at posting; an issue or transfer must name an existing lot; dates are required or allowed only as the item flags say, and a receipt naming an existing lot with other dates is refused);
+  * serial row: `{ "serial": string }` (quantity is always one; a receipt may name new serials, an issue or transfer existing ones in the source warehouse; `expiryDate` as for lots when the item has the expiry flag).
+* The rows must add up to the line's base quantity exactly (in base units; the server converts the line unit). The details belong to the document revision: an edit after approval follows the existing re-approval rules. The server never picks lots or serials for the user (CQ-7 stays open).
+* Read side (documents): the same `tracking` array is returned on each line with the posted lot or serial state; balances and registers are separate S5 reads (their contract is added with their slice).
+
+**Refusal codes** (design 5.2, working names; the response envelope is the existing validation problem with the field path `lines[n].tracking[m]`): `tracking_required`, `tracking_incomplete`, `tracking_not_allowed` (details on an untracked item), `lot_not_found`, `lot_quantity_insufficient`, `serial_not_found`, `serial_not_in_warehouse`, `serial_duplicate`, `serial_quantity_must_be_one`, `serial_quantity_not_whole`, `lot_attribute_mismatch`; reversal: `tracking_lot_consumed`, `tracking_serial_moved`. Until activation every tracked line is refused with the EXISTING `tracked_item_not_supported_yet` (unchanged).
+
+**Permissions.** No new permission in S2: tracking details are part of the stock document and use the existing warehouse-scoped permissions (`company.stockdocs.view`, `.create`, `.update`, `.submit`, `.approve`, `.post`, `.reverse`); the Trial/paid license limits, RBAC, company scope and audit of stock documents apply unchanged to both clients. A permission added by a later slice (for example the privileged expiry correction of S3) is recorded here first.
+
 ## (h) Change log
 | Date | Change |
 |---|---|
 | 2026-12-06 | Register created (D-461). Rows reflect main 0d6c20f3 and the open PRs read via REST. |
 | 2026-12-06 | PR 550 review fixes: reviewer rule, audit trigger, merged rows refreshed, main CI step, pin-closing procedure, pagination. |
+| 2026-12-06 | Phase 3.8C S2.0: section (i) added (S2 tracked-item API contract, Claude-owned, contract only; D-467). |
