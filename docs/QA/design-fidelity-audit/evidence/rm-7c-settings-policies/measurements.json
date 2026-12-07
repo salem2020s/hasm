@@ -256,7 +256,8 @@
           "role": "fluid",
           "width": 722
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "ar",
@@ -362,7 +363,8 @@
           "role": "fluid",
           "width": 722
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "ar",
@@ -468,7 +470,8 @@
           "role": "fluid",
           "width": 722
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "ar",
@@ -574,7 +577,8 @@
           "role": "fluid",
           "width": 696
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "ar",
@@ -680,7 +684,8 @@
           "role": "fluid",
           "width": 610
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "ar",
@@ -786,7 +791,8 @@
           "role": "fluid",
           "width": 354
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "ar",
@@ -892,7 +898,8 @@
           "role": "fluid",
           "width": 290
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "ar",
@@ -998,7 +1005,8 @@
           "role": "fluid",
           "width": 722
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "en",
@@ -1104,7 +1112,8 @@
           "role": "fluid",
           "width": 722
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "en",
@@ -1210,7 +1219,8 @@
           "role": "fluid",
           "width": 722
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "en",
@@ -1316,7 +1326,8 @@
           "role": "fluid",
           "width": 696
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "en",
@@ -1422,7 +1433,8 @@
           "role": "fluid",
           "width": 610
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "en",
@@ -1528,7 +1540,8 @@
           "role": "fluid",
           "width": 354
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "en",
@@ -1634,7 +1647,8 @@
           "role": "fluid",
           "width": 290
         }
-      ]
+      ],
+      "draftColumnWidth": 352
     },
     {
       "locale": "en",

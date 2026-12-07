@@ -43,6 +43,7 @@ for (const locale of LOCALES) for (const [width, height] of viewports) {
       if (form.name === "approval-policy") await page.getByRole("button", { name: t("pol.new"), exact: true }).click();
 
       const measures = [];
+      const controlRects: { x: number; y: number; width: number; height: number }[] = [];
       for (const [id, role] of Object.entries(form.fields)) {
         const input = page.locator(`#${id}`);
         const field = page.locator(`.field:has(#${id})`);
@@ -53,10 +54,21 @@ for (const locale of LOCALES) for (const [width, height] of viewports) {
         await expect(field).toHaveAttribute("data-field-size", role);
         expect(control!.width, id).toBeGreaterThanOrEqual(min - 1);
         expect(control!.width, id).toBeLessThanOrEqual(max + 1);
+        const wrapper = (await field.boundingBox())!;
+        expect(control!.x, `${id} stays inside its field`).toBeGreaterThanOrEqual(wrapper.x - 1);
+        expect(control!.x + control!.width, `${id} stays inside its field`).toBeLessThanOrEqual(wrapper.x + wrapper.width + 1);
+        expect(await field.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), `${id} field text does not clip`).toBe(true);
+        for (const prior of controlRects) {
+          expect(control!.x + control!.width <= prior.x + 1 || prior.x + prior.width <= control!.x + 1 ||
+            control!.y + control!.height <= prior.y + 1 || prior.y + prior.height <= control!.y + 1, `${id} does not overlap another control`).toBe(true);
+        }
+        controlRects.push(control!);
         measures.push({ id, role, width: Math.round(control!.width) });
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
-      console.log("RM7C", JSON.stringify({ locale, viewport: viewport.name, form: form.name, measures }));
+      const draftColumnWidth = form.name === "flow-policy" ? await page.locator(".notes-layout > div").first()
+        .evaluate((element) => Math.round(element.getBoundingClientRect().width)) : undefined;
+      console.log("RM7C", JSON.stringify({ locale, viewport: viewport.name, form: form.name, measures, draftColumnWidth }));
       await recorder(page, api, locale, viewport)("rm7c", form.name);
     }
   });
