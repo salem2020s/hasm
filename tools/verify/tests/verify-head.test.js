@@ -411,3 +411,16 @@ test("P3-4 L1: with a cancelled run and a required count of 2, a live failed run
   const r = head.evaluateDetailed({ repo, headSha: H, expectSha: H, defaultBranch: "main", base: baseOk, manifest: m, files: ["a"], checkRuns: [mk("cancelled", 100, "a"), mk("failure", 101, "b")], workflowRuns: [wfr("a", "queued", 300)] });
   assert.ok(r.problems.some(p => /x-check: conclusion failure/.test(p.msg) && p.wait === false), JSON.stringify(r.problems));
 });
+test("P3-4 N1: a CANCELLED run of a required check is reported even when the live runs already reach the count (green hosted run + cancelled twin run): terminal without a same-workflow successor, pending with one, never a green gate", () => {
+  const rest = [...green(VER), ...green(FE.filter(n => n !== "e2e-smoke"))];
+  const hosted = run("e2e-smoke", "completed", "success", { runId: 500 });
+  const canc = run("e2e-smoke", "completed", "cancelled", { runId: 600, workflowPath: ".github/workflows/frontend-selfhosted.yml" });
+  const find = wfs => detail([...rest, hosted, canc], wfs, { files: feFiles }).problems.find(x => /e2e-smoke: conclusion cancelled/.test(x.msg));
+  const done = [wfr("frontend", "completed", 500), wfr("frontend-selfhosted", "completed", 600, "cancelled")];
+  assert.strictEqual(find(done).wait, false, "no same-workflow successor: terminal");
+  assert.strictEqual(find([...done, wfr("frontend", "completed", 700)]).wait, false, "a newer run of ANOTHER workflow is no successor");
+  assert.strictEqual(find([...done, wfr("frontend-selfhosted", "queued", 700)]).wait, true, "a same-workflow successor: pending");
+  const bad = feData([...rest, hosted, canc], { workflowRuns: done });
+  const g = gate([bad]); assert.strictEqual(g.code, 1); assert.strictEqual(g.polls, 1); refused(g.problems, /e2e-smoke: conclusion cancelled/);
+  const g2 = gate([feData([...rest, hosted, canc], { workflowRuns: [...done, wfr("frontend-selfhosted", "queued", 700)] })], { waitSeconds: 100 }); assert.strictEqual(g2.code, 1); assert.strictEqual(g2.timedOut, true);
+});
