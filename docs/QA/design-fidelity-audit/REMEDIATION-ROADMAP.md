@@ -284,8 +284,7 @@ Status vocabulary: NOT STARTED; PARTIAL (some code exists on `main`, the gap is 
 | DF-07 table body cap | audit | impact not measured with real row counts | RM-6a | NOT STARTED |
 | DF-05 / REQ-FIELD-1 / R4-F05 master forms | R4 checklist P1, D-447 | 71 of 379 roled at audit; batches 1..3 merged since | RM-3 guard, RM-7a/b/c | PARTIAL |
 | R4 remaining 3: document headers at 960×600 | R4 tracker | 24 baseline samples recorded, zero met the baseline target. RM-8a-2 correction in review (#610) | RM-8a-1 through RM-8a-4 | MEASURED, FIXES OPEN |
-| R4 remaining 3: document headers at 960×600 | R4 tracker | 24 baseline samples recorded, zero meet the complete-row target | RM-8a-1 through RM-8a-4 | MEASURED, FIXES OPEN |
->>>>>>> origin/main
+| R5 ACCEPTANCE A: first business row reachable at 960x600 on lists | R5 | chart first-row correction measured at 960×600; other list screens remain open | RM-8b | CHART CORRECTION IN REVIEW (#611) |
 | R4 remaining 4: shared record-header pattern | R4 tracker | per-screen compaction | RM-8c | NOT STARTED |
 | R4-F10 tab strip at new widths | R4 | spec not in CI | RM-8d | PARTIAL |
 | R5-2b remainder (snapshot contract, refresh) | R5 tracker | contract not done | RM-8e | PARTIAL |
