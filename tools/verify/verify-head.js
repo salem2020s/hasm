@@ -138,12 +138,13 @@ function evaluateDetailed(o) {
       P(`${c.name}: conclusion skipped (no run of this check executed on ${headSha.slice(0, 7)})`, notCompleted || otherNotStarted); continue;
     }
     // A CANCELLED latest run is usually a duplicate that the workflow concurrency cancelled because a newer run of the same workflow started (ready_for_review, synchronize, label events): the superseding run
-    // exists but its job may not be listed yet (PR 575, merge-gate run 47713461939: failed after 13 s). It is pending only while that successor is evidenced (a newer or an unfinished run of one of the check's workflows
-    // on the head); a cancelled run that nothing replaced stays a terminal failure, and the hard timeout still fails closed.
-    const successorOf = r => !!wfOfCheck && wfOfCheck.some(w => w.status !== "completed" || (Number.isFinite(w.id) && Number.isFinite(r.runId) && w.id > r.runId));
+    // exists but its job may not be listed yet (PR 575, merge-gate run 47713461939: failed after 13 s). It is pending only while that successor is evidenced (a newer or an unfinished run of the SAME workflow file as the cancelled run
+    // on the head; a skipped twin of the other runner mode is no successor); a cancelled run that nothing replaced stays a terminal failure, and the hard timeout still fails closed.
+    const samePath = (w, r) => String(w.path || "").replace(/@.*$/, "") === wfPath(r);
+    const successorOf = r => !!wfOfCheck && wfOfCheck.some(w => samePath(w, r) && (w.status !== "completed" || (Number.isFinite(w.id) && Number.isFinite(r.runId) && w.id > r.runId)));
     const live = onHead.filter(r => !isCancelled(r)), cancelled = onHead.filter(isCancelled);
     if (live.length < (c.count || 1)) {
-      if (cancelled.length) { P(`${c.name}: conclusion cancelled`, cancelled.every(successorOf)); continue; }
+      if (cancelled.length) { for (const r of live) if (r.status !== "completed") P(`${c.name}: still ${r.status}`, true); else if (r.conclusion !== "success") P(`${c.name}: conclusion ${r.conclusion}`); P(`${c.name}: conclusion cancelled`, cancelled.every(successorOf)); continue; }
       P(`${c.name}: expected ${c.count || 1} run(s) on ${headSha.slice(0, 7)}, found ${onHead.length}${runs.length > all.length || runs.some(r => r.headSha !== headSha) ? " (others belong to an older SHA)" : ""}`, missingCanWait); continue;
     }
     for (const r of live) if (r.status !== "completed") P(`${c.name}: still ${r.status}`, true);

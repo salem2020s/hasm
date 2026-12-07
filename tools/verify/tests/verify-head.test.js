@@ -393,3 +393,21 @@ test("P3-4 B4: a skipped self-hosted twin never counts as the result of the requ
   const g = gate([feData([...rest, twin], { workflowRuns: [wfBoth[1]] }), feData([...rest, twin, hosted()], { workflowRuns: wfBoth })]); assert.strictEqual(g.code, 0, g.problems.join()); assert.strictEqual(g.polls, 2);
   const g2 = gate([feData([...rest, twin], { workflowRuns: [wfBoth[1]] })], { graceSeconds: 60, waitSeconds: 1000 }); assert.strictEqual(g2.code, 1); assert.ok(!g2.timedOut); refused(g2.problems, /e2e-smoke: conclusion skipped/);
 });
+test("P3-4 R1/R2 (review M1): a skipped twin of the OTHER workflow (higher run id) is no successor of a cancelled run: terminal at once; a successor of the SAME workflow still waits", () => {
+  const rest = [...green(VER), ...green(FE.filter(n => n !== "e2e-smoke"))];
+  const canc = run("e2e-smoke", "completed", "cancelled", { runId: 100 });
+  const twinWf = wfr("frontend-selfhosted", "completed", 150, "skipped");
+  const p1 = detail([...rest, canc], [wfr("frontend", "completed", 100, "cancelled"), twinWf], { files: feFiles }).problems.find(x => /e2e-smoke: conclusion cancelled/.test(x.msg));
+  assert.ok(p1); assert.strictEqual(p1.wait, false, "R1: only the skipped twin has a higher id");
+  assert.strictEqual(detail([...rest, canc], [wfr("frontend", "completed", 100, "cancelled"), wfr("frontend-selfhosted", "in_progress", 150)], { files: feFiles }).problems.find(x => /e2e-smoke: conclusion cancelled/.test(x.msg)).wait, false, "an unfinished twin run is no successor either");
+  const feD = wfs => feData([...rest, canc], { workflowRuns: wfs });
+  const g = gate([feD([wfr("frontend", "completed", 100, "cancelled"), twinWf])], { waitSeconds: 2700 }); assert.strictEqual(g.code, 1); assert.strictEqual(g.polls, 1); assert.strictEqual(g.time, 0); assert.ok(!g.timedOut, "R2: fails at once, not at the timeout");
+  const ok = feData([...rest, canc, run("e2e-smoke", "completed", "success", { runId: 200 })], { workflowRuns: [wfr("frontend", "completed", 200), twinWf] });
+  const g2 = gate([feD([wfr("frontend", "queued", 200), twinWf]), ok]); assert.strictEqual(g2.code, 0, g2.problems.join()); assert.strictEqual(g2.polls, 2);
+});
+test("P3-4 L1: with a cancelled run and a required count of 2, a live failed run of the same check is reported at once (never hidden until the timeout)", () => {
+  const m = { checks: [{ name: "x-check", count: 2, paths: ["**"], workflows: [".github/workflows/a.yml", ".github/workflows/b.yml"] }] };
+  const mk = (c, id, w) => run("x-check", "completed", c, { runId: id, workflowPath: `.github/workflows/${w}.yml` });
+  const r = head.evaluateDetailed({ repo, headSha: H, expectSha: H, defaultBranch: "main", base: baseOk, manifest: m, files: ["a"], checkRuns: [mk("cancelled", 100, "a"), mk("failure", 101, "b")], workflowRuns: [wfr("a", "queued", 300)] });
+  assert.ok(r.problems.some(p => /x-check: conclusion failure/.test(p.msg) && p.wait === false), JSON.stringify(r.problems));
+});
