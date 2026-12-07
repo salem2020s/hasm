@@ -5,6 +5,8 @@ using I = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item;
 using IL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemLot;
 using IS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemSerial;
 using NF = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NegativeStockItemFlag;
+using SPo = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPosting;
+using TE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingEntry;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -38,8 +40,31 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
     private static string LotRow(Guid item, string code, Guid? doc, string? mfg = null, string? exp = null, Guid? adjustment = null) =>
         $"INSERT INTO {IL.Table} ({IL.Id}, {IL.ItemId}, {IL.LotCode}, {IL.ManufacturedOn}, {IL.ExpiresOn}, {IL.FirstDocumentId}, {IL.FirstAdjustmentId}, {IL.CreatedAtUtc}) VALUES (gen_random_uuid(), '{item}', '{code}', {(mfg is null ? "NULL" : $"DATE '{mfg}'")}, {(exp is null ? "NULL" : $"DATE '{exp}'")}, {(doc is null ? "NULL" : $"'{doc}'")}, {(adjustment is null ? "NULL" : $"'{adjustment}'")}, now())";
 
-    private string SerialRow(Guid item, string no, Guid? doc, Guid? lot = null, string? exp = null, int state = 1, Guid? warehouse = null, Guid? adjustment = null) =>
-        $"INSERT INTO {IS.Table} ({IS.Id}, {IS.ItemId}, {IS.SerialNo}, {IS.LotId}, {IS.ExpiresOn}, {IS.FirstDocumentId}, {IS.FirstAdjustmentId}, {IS.State}, {IS.WarehouseId}, {IS.CreatedAtUtc}) VALUES (gen_random_uuid(), '{item}', '{no}', {(lot is null ? "NULL" : $"'{lot}'")}, {(exp is null ? "NULL" : $"DATE '{exp}'")}, {(doc is null ? "NULL" : $"'{doc}'")}, {(adjustment is null ? "NULL" : $"'{adjustment}'")}, {state}, {(state == 1 ? $"'{warehouse ?? W1.Id}'" : "NULL")}, now())";
+    private string SerialRow(Guid item, string no, Guid? doc, Guid? lot = null, string? exp = null, int state = 1, Guid? warehouse = null, Guid? adjustment = null, Guid? id = null) =>
+        $"INSERT INTO {IS.Table} ({IS.Id}, {IS.ItemId}, {IS.SerialNo}, {IS.LotId}, {IS.ExpiresOn}, {IS.FirstDocumentId}, {IS.FirstAdjustmentId}, {IS.State}, {IS.WarehouseId}, {IS.CreatedAtUtc}) VALUES ({(id is null ? "gen_random_uuid()" : $"'{id}'")}, '{item}', '{no}', {(lot is null ? "NULL" : $"'{lot}'")}, {(exp is null ? "NULL" : $"DATE '{exp}'")}, {(doc is null ? "NULL" : $"'{doc}'")}, {(adjustment is null ? "NULL" : $"'{adjustment}'")}, {state}, {(state == 1 ? $"'{warehouse ?? W1.Id}'" : "NULL")}, now())";
+
+    /// <summary>Since company migration 0056 a serial row is registered in stock only together with its IN tracking entry (checked at commit), which needs a stock posting line of the SAME item: so the serial items of these tests are plain items that were received and issued back to zero (which leaves a posting) and then flagged, which the S1b trigger allows exactly then.</summary>
+    private async Task<(ItemView Item, Guid Receipt, Guid Issue)> Posted(string code, bool lot = false, bool serial = false, bool expiry = false)
+    {
+        var item = Ok(await Inv.CreateItemAsync(Admin.Id, Company.Id, new ItemInput(code, null, code, 1, Avg.GroupId, Pcs.Id, null, null, false, false, false, null, [])));
+        var rd = await Approved(Receipt(W1, "2026-03-10", L(item, Pcs, 5)));
+        Ok(await Post(rd, Amounts(50m)));
+        var idoc = await Approved(Issue(W1, "2026-03-10", L(item, Pcs, 5)));
+        Ok(await Post(idoc));
+        await Flip(item, $"{I.IsLot} = {lot.ToString().ToLowerInvariant()}, {I.IsSerial} = {serial.ToString().ToLowerInvariant()}, {I.HasExpiry} = {expiry.ToString().ToLowerInvariant()}");
+        return (item, await Sql<Guid>($"SELECT {SPo.Id} FROM {SPo.Table} WHERE {SPo.DocumentId} = '{rd.Id}'"), await Sql<Guid>($"SELECT {SPo.Id} FROM {SPo.Table} WHERE {SPo.DocumentId} = '{idoc.Id}'"));
+    }
+
+    private static string InEntry(Guid posting, Guid item, Guid serial) =>
+        $"INSERT INTO {TE.Table} ({TE.PostingId}, {TE.PostingLineNo}, {TE.ItemId}, {TE.WarehouseId}, {TE.SerialId}, {TE.Direction}, {TE.BaseQuantity}, {TE.EffectiveDate}, {TE.CreatedAtUtc}) VALUES ('{posting}', 1, '{item}', '{{WH}}', '{serial}', 1, 1, DATE '2026-03-10', now())";
+
+    /// <summary>Registers a serial in W1 together with its IN entry in one transaction (the receipt).</summary>
+    private async Task<Guid> Register(ItemView item, Guid posting, string no, Guid? doc, Guid? lot = null, string? exp = null, Guid? adjustment = null)
+    {
+        var id = Guid.NewGuid();
+        Assert.Null((await Err(SerialRow(item.Id, no, doc, lot, exp, 1, W1.Id, adjustment, id), InEntry(posting, item.Id, id).Replace("{WH}", W1.Id.ToString()))).State);
+        return id;
+    }
 
     private async Task<Guid> AdjustmentId(ItemView? item = null)
     {
@@ -85,14 +110,14 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
     {
         await PrepareAdjustments();
         var doc = await Doc();
-        var ser = await Item("SER1", Pcs, serial: true);
-        var serLot = await Item("SER2", Pcs, lot: true, serial: true);
+        var (ser, serPost, _) = await Posted("SER1", serial: true);
+        var (serLot, serLotPost, _) = await Posted("SER2", lot: true, serial: true);
         var other = await Item("LOT2", Pcs, lot: true);
         var plain = await Item("PLAIN", Pcs);
         Assert.Null((await Err(LotRow(serLot.Id, "L-1", doc))).State);
         var lotId = await Sql<Guid>($"SELECT {IL.Id} FROM {IL.Table} WHERE {IL.ItemId} = '{serLot.Id}'");
-        Assert.Null((await Err(SerialRow(ser.Id, "SN-1", doc))).State);
-        Assert.Null((await Err(SerialRow(serLot.Id, "SN-1", doc, lotId))).State);                              // the same number on another item is allowed; a serial may belong to a lot of the SAME item
+        await Register(ser, serPost, "SN-1", doc);
+        await Register(serLot, serLotPost, "SN-1", doc, lotId);                              // the same number on another item is allowed; a serial may belong to a lot of the SAME item
         Assert.Equal("23505", (await Err(SerialRow(ser.Id, "SN-1", doc))).State);                              // CQ-1: unique per item
         Assert.Equal("23503", (await Err(SerialRow(ser.Id, "SN-2", doc, lotId))).State);                       // a lot of ANOTHER item is refused (composite foreign key)
         Assert.Contains("serial flag", (await Err(SerialRow(plain.Id, "SN-1", doc))).Message);
@@ -109,12 +134,12 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
         Assert.Contains("only the state and the warehouse", (await Err($"UPDATE {IS.Table} SET {IS.ExpiresOn} = DATE '2030-01-01' WHERE {IS.ItemId} = '{ser.Id}'")).Message);
         Assert.Contains("never deleted", (await Err($"DELETE FROM {IS.Table}")).Message);
         Assert.Contains("never emptied", (await Err($"TRUNCATE {IS.Table} CASCADE")).Message);   // CASCADE since 0056: the tracking ledger references the serial register
-        var expItem = await Item("SER3", Pcs, serial: true, expiry: true);
+        var (expItem, expPost, _) = await Posted("SER3", serial: true, expiry: true);
         Assert.Contains("needs an expiry date", (await Err(SerialRow(expItem.Id, "SN-1", doc))).Message);
-        Assert.Null((await Err(SerialRow(expItem.Id, "SN-1", doc, exp: "2027-01-01"))).State);
+        await Register(expItem, expPost, "SN-1", doc, exp: "2027-01-01");
         // the registering source: exactly one of a stock document or a stock adjustment
         var adjId = await AdjustmentId();
-        Assert.Null((await Err(SerialRow(ser.Id, "SN-A", null, adjustment: adjId))).State);
+        await Register(ser, serPost, "SN-A", null, adjustment: adjId);
         Assert.Contains("exactly one source", (await Err(SerialRow(ser.Id, "SN-B", doc, adjustment: adjId))).Message);
         Assert.Contains("exactly one source", (await Err(SerialRow(ser.Id, "SN-C", null))).Message);
         Assert.Equal("23503", (await Err(SerialRow(ser.Id, "SN-D", null, adjustment: Guid.NewGuid()))).State);
@@ -128,16 +153,20 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
     {
         await PrepareAdjustments();
         var doc = await Doc();
-        var ser = await Item("SER1", Pcs, serial: true);
-        var lotItem = await Item("SERL", Pcs, lot: true, serial: true);
+        var (ser, serPost, serIssue) = await Posted("SER1", serial: true);
+        var (lotItem, lotPost, _) = await Posted("SERL", lot: true, serial: true);
         Assert.Null((await Err(LotRow(lotItem.Id, "L-1", doc))).State);
         Assert.Null((await Err(LotRow(lotItem.Id, "L-2", doc))).State);
         var lotId = await Sql<Guid>($"SELECT {IL.Id} FROM {IL.Table} WHERE {IL.ItemId} = '{lotItem.Id}' AND {IL.LotCode} = 'L-1'");
         var lotId2 = await Sql<Guid>($"SELECT {IL.Id} FROM {IL.Table} WHERE {IL.ItemId} = '{lotItem.Id}' AND {IL.LotCode} = 'L-2'");
-        Assert.Null((await Err(SerialRow(ser.Id, "SN-1", doc))).State);
-        Assert.Null((await Err(SerialRow(lotItem.Id, "SN-1", doc, lotId, exp: "2027-01-01"))).State);
-        Assert.Contains("only together with a tracking entry", (await Err($"UPDATE {IS.Table} SET {IS.State} = 2, {IS.WarehouseId} = NULL WHERE {IS.ItemId} = '{ser.Id}'")).Message);   // since 0056 a serial leaves stock only together with its tracking entry (TrackingLedgerTests)
-        Assert.Equal("23505", (await Err(SerialRow(ser.Id, "SN-1", doc))).State);                            // CQ-1 "for all time": a registered serial is not accepted as a new unit again (the unique key does not depend on the state)
+        var sn1 = await Register(ser, serPost, "SN-1", doc);
+        await Register(lotItem, lotPost, "SN-1", doc, lotId, exp: "2027-01-01");
+        // M2 of the review of PR 583: the serial HAS left stock, with its OUT entry and the state change in ONE transaction (since 0056 the only way), and is still not accepted as a new unit (CQ-1 "for all time")
+        Assert.Contains("only together with a tracking entry", (await Err($"UPDATE {IS.Table} SET {IS.State} = 2, {IS.WarehouseId} = NULL WHERE {IS.Id} = '{sn1}'")).Message);   // a bare UPDATE is refused
+        var outEntry = InEntry(serIssue, ser.Id, sn1).Replace("{WH}", W1.Id.ToString()).Replace(", 1, 1, DATE", ", 2, 1, DATE");
+        Assert.Null((await Err(outEntry, $"UPDATE {IS.Table} SET {IS.State} = 2, {IS.WarehouseId} = NULL WHERE {IS.Id} = '{sn1}'")).State);
+        Assert.Equal((short)2, await Sql<short>($"SELECT {IS.State} FROM {IS.Table} WHERE {IS.Id} = '{sn1}'"));
+        Assert.Equal("23505", (await Err(SerialRow(ser.Id, "SN-1", doc))).State);                            // CQ-1 "for all time": a serial that has left is not accepted as a new unit again (the unique key does not depend on the state)
         var adjId = await AdjustmentId();
         foreach (var change in new[]
         {

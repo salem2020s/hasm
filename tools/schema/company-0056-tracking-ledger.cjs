@@ -30,13 +30,13 @@ const ext = (key) => { const v = EXISTING.get(key); if (!v) throw new Error("unk
 // no CREATE and no TEMP privilege (CompanyRuntimePrivileges reports a violation otherwise). They use no dynamic SQL. The ONE function that is meant to be called (the gate writer) is also not SECURITY DEFINER (the migration guard refuses it): it runs with the
 // privileges of whoever calls it, no grant code names it, and the runtime role holds no UPDATE privilege on the gate table it changes. This comment is outside the SQL template: the generated SQL is unchanged by it.
 const TEMPLATE = `-- Migration ${MIGRATION}: the tracking ledger and the per-company activation gate state (Phase 3.8C slice S2a, design docs/PHASE-3.8C-DESIGN.md sections 5.2, 6 and 11 (T1, T2, T4), plan docs/PHASE-3.8C-IMPLEMENTATION-PLAN.md S2a and section 3 rule 4, owner decisions D-219 and D-256).
--- Forward-only and ADDITIVE: FOUR new tables with their structural guards, new functions, new triggers on the new tables, and TWO new triggers on the serial register of migration 0054 (a table created by slice S1b; its own function and triggers
+-- Forward-only and ADDITIVE: FOUR new tables with their structural guards, new functions, new triggers on the new tables, and TWO new triggers (and ONE new function) on the serial register of migration 0054 (a table created by slice S1b; its own function and triggers
 -- stay untouched). No existing function, trigger, constraint, table or row is replaced, dropped, read for change or modified; the single row inserted is the OFF state of the new gate table. NOTHING WRITES the tracking tables yet: the posting of tracked items stays
 -- refused by the services (tracked_item_not_supported_yet) until slice S2c, so production behaviour is unchanged. Opaque physical names (D-029) generated deterministically by tools/schema/company-0056-tracking-ledger.cjs
 -- (logical dictionary: CompanySchema.TrackingLedger.cs). Do not edit by hand: re-run the generator.
 --
--- WHAT THIS IS (1): the ACTIVATION GATE STATE (plan section 3 rule 4): exactly one row per company, OFF by default. The row changes ONLY through the guarded function below (the row trigger keeps every change a counted and dated revision and the row
--- permanent; the migration guard refuses set_config and SECURITY DEFINER, so the privileges are the barrier): the grant code gives the runtime role SELECT on the table and nothing else (a function is executable by PUBLIC by default, but it runs with the caller's privileges and the runtime role holds no UPDATE on the table, so a call by it fails; an ACL on the function would not survive a restore, which dumps no privileges, and would differ in the restore catalog test), there is no endpoint or screen, and nothing in production code calls it.
+-- WHAT THIS IS (1): the ACTIVATION GATE STATE (plan section 3 rule 4): exactly one row per company, OFF by default. The row is meant to change ONLY through the guarded function below; the row trigger keeps every change (also one made directly by the table owner, the only role with UPDATE) a counted and dated revision and the row
+-- permanent, and, because the migration guard refuses set_config and SECURITY DEFINER, the TABLE PRIVILEGE is the barrier against every other role: the grant code gives the runtime role SELECT on the table and nothing else (a function is executable by PUBLIC by default, but it runs with the caller's privileges and the runtime role holds no UPDATE on the table, so a call by it fails; an ACL on the function would not survive a restore, which dumps no privileges, and would differ in the restore catalog test), there is no endpoint or screen, and nothing in production code calls it.
 -- Activation (its audited action and its fail-closed checks) is slice S2f; the test-only helper that turns the gate ON lives in the test assembly. The row is never inserted again, deleted or truncated.
 --
 -- WHAT THIS IS (2): DOCUMENT LINE TRACKING: the lots (a lot code with a base quantity) or serial numbers (quantity one) named on a stock document line, for a revision of the document. They are written only while the document is a draft and are
@@ -244,7 +244,7 @@ END;
 $$;
 CREATE CONSTRAINT TRIGGER {{ItemTrackingBalance.TrCheck}} AFTER INSERT OR UPDATE ON {{ItemTrackingBalance}} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{ItemTrackingBalance.FnCheck}}();
 
--- Two NEW triggers on the serial register of migration 0054 (its function and triggers are untouched): the serial state changes only together with an entry, and a serial that is in stock is in exactly one warehouse.
+-- Two NEW triggers (one new function) on the serial register of migration 0054 (its own function and triggers are untouched): a serial row, new (INSERT) or changed (UPDATE of its state or warehouse), agrees at commit with its latest tracking entry, so a serial is never registered in stock without an IN entry for that warehouse and its state changes only together with an entry.
 CREATE FUNCTION {{ItemSerialTrace.FnCheck}}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     ss smallint;
@@ -254,12 +254,13 @@ DECLARE
 BEGIN
     SELECT s.[[ItemSerial.State]], s.[[ItemSerial.WarehouseId]] INTO ss, sw FROM [[ItemSerial.Table]] s WHERE s.[[ItemSerial.Id]] = NEW.[[ItemSerial.Id]];
     SELECT e.{{ItemTrackingEntry.Direction}}, e.{{ItemTrackingEntry.WarehouseId}} INTO ld, lw FROM {{ItemTrackingEntry}} e WHERE e.{{ItemTrackingEntry.SerialId}} = NEW.[[ItemSerial.Id]] ORDER BY e.{{ItemTrackingEntry.Id}} DESC LIMIT 1;
-    IF NOT COALESCE((ld = 1 AND ss = 1 AND sw = lw) OR (ld = 2 AND ss = 2 AND sw IS NULL), false) THEN RAISE EXCEPTION 'a serial number changes its state only together with a tracking entry'; END IF;
+    IF NOT COALESCE((ld = 1 AND ss = 1 AND sw = lw) OR (ld = 2 AND ss = 2 AND sw IS NULL), false) THEN RAISE EXCEPTION 'a serial number is registered in stock, or changes its state, only together with a tracking entry'; END IF;
     RETURN NULL;
 END;
 $$;
 CREATE CONSTRAINT TRIGGER {{ItemSerialTrace.TrCheck}} AFTER UPDATE ON [[ItemSerial.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
     WHEN (OLD.[[ItemSerial.State]] IS DISTINCT FROM NEW.[[ItemSerial.State]] OR OLD.[[ItemSerial.WarehouseId]] IS DISTINCT FROM NEW.[[ItemSerial.WarehouseId]]) EXECUTE FUNCTION {{ItemSerialTrace.FnCheck}}();
+CREATE CONSTRAINT TRIGGER {{ItemSerialTrace.TrInsertCheck}} AFTER INSERT ON [[ItemSerial.Table]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{ItemSerialTrace.FnCheck}}();
 
 REVOKE ALL ON TABLE {{TrackingGate}} FROM PUBLIC;
 REVOKE ALL ON TABLE {{ItemTrackingLine}} FROM PUBLIC;
@@ -277,18 +278,21 @@ function prefixOf(token) {
 }
 const physical = (token) => prefixOf(token) + crypto.createHash("sha256").update("hasm.company.tracking-ledger.v1:" + token).digest("hex").slice(0, 8);
 
+// Collision scan: every physical name used by an EARLIER migration (the numbered SQL files of both databases; every name a dictionary holds also appears in the SQL of its migration). Migrations of the same or a later number are
+// NOT scanned: they may legitimately reference the names this migration creates (a later migration, or this one for names it reuses), and scanning them would break a merged generator's --check.
 function existingNames() {
   const names = new Set();
-  const scan = (dir) => {
+  const scan = (dir, company) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
-      if (e.isDirectory()) { if (e.name !== "bin" && e.name !== "obj") scan(p); continue; }
-      if (p === outSql || p === outCs) continue;
-      if (!/\.(sql|cs)$/.test(e.name)) continue;
+      if (e.isDirectory()) { if (e.name !== "bin" && e.name !== "obj") scan(p, company); continue; }
+      if (p === outSql || !/\.sql$/.test(e.name)) continue;
+      const num = /^(\d{4})_/.exec(e.name);
+      if (company && num && num[1] >= MIGRATION) continue;
       for (const m of fs.readFileSync(p, "utf8").matchAll(/\b[tcfkr]_[0-9a-f]{8}\b/g)) names.add(m[0]);
     }
   };
-  scan(path.join(infra, "CompanyDatabase")); scan(path.join(infra, "SystemDatabase"));
+  scan(path.join(infra, "CompanyDatabase"), true); scan(path.join(infra, "SystemDatabase"), false);
   return names;
 }
 

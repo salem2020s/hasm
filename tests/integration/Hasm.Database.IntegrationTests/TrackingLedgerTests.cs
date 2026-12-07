@@ -209,26 +209,29 @@ public class TrackingLedgerTests : TrackingLedgerTestBase
         var t = await Tracked(serial: true);
         var other = await Tracked(serial: true);
         var s1 = Guid.NewGuid(); var s2 = Guid.NewGuid(); var foreign = Guid.NewGuid();
-        Assert.Null((await Err(SerialRow(s1, t.Item.Id, "SN-1", t.ReceiptDoc, W1.Id), SerialRow(s2, t.Item.Id, "SN-2", t.ReceiptDoc, W1.Id), SerialRow(foreign, other.Item.Id, "SN-1", other.ReceiptDoc, W1.Id))).State);
-        // receipt: the registered state (in stock, W1) and its IN entry agree
-        Assert.Contains("follow its latest tracking entry", (await Err(Entry(t.Receipt, t.Item.Id, W2.Id, null, s1, 1, 1m))).Message);               // the entry says W2, the serial row says W1
-        Assert.Null((await Err(Entry(t.Receipt, t.Item.Id, W1.Id, null, s1, 1, 1m))).State);
+        // M1 of the review of PR 583: a serial is registered in stock only together with its IN entry (the serial INSERT is checked at commit too)
+        Assert.Contains("only together with a tracking entry", (await Err(SerialRow(s1, t.Item.Id, "SN-1", t.ReceiptDoc, W1.Id))).Message);                                                           // registered in W1 with no entry
+        Assert.Matches("follow its latest tracking entry|only together with a tracking entry", (await Err(SerialRow(s1, t.Item.Id, "SN-1", t.ReceiptDoc, W1.Id), Entry(t.Receipt, t.Item.Id, W2.Id, null, s1, 1, 1m))).Message!);   // registered in W1, entered in W2
+        Assert.Equal(0L, await Count(ISR.Table));                                                                                                                                                       // so the bypass (a serial in W1 with no entry, later moved to W2 by an IN entry alone) cannot be built
+        Assert.Contains("leaves only the warehouse it is in", (await Err(SerialRow(s1, t.Item.Id, "SN-1", t.ReceiptDoc, W1.Id), Entry(t.Issue, t.Item.Id, W1.Id, null, s1, 2, 1m))).Message);          // an OUT entry is not a receipt
+        Assert.Null((await Err(SerialRow(s1, t.Item.Id, "SN-1", t.ReceiptDoc, W1.Id), Entry(t.Receipt, t.Item.Id, W1.Id, null, s1, 1, 1m),
+                                SerialRow(s2, t.Item.Id, "SN-2", t.ReceiptDoc, W1.Id), Entry(t.Receipt, t.Item.Id, W1.Id, null, s2, 1, 1m),
+                                SerialRow(foreign, other.Item.Id, "SN-1", other.ReceiptDoc, W1.Id), Entry(other.Receipt, other.Item.Id, W1.Id, null, foreign, 1, 1m))).State);   // the receipt: row and IN entry together
+        Assert.Contains("one warehouse only", (await Err(Entry(t.Receipt, t.Item.Id, W2.Id, null, s1, 1, 1m))).Message);               // already in stock in W1: an IN entry for W2 is refused at once (the row-versus-entry disagreement of a new serial is covered above)
         Assert.Contains("one warehouse only", (await Err(Entry(t.Receipt, t.Item.Id, W1.Id, null, s1, 1, 1m))).Message);                         // in stock twice
         Assert.Contains("one warehouse only", (await Err(Entry(t.Receipt, t.Item.Id, W2.Id, null, s1, 1, 1m), SerialState(s1, 1, W2.Id))).Message);   // in two warehouses
         Assert.Contains("leaves only the warehouse it is in", (await Err(Entry(t.Issue, t.Item.Id, W2.Id, null, s1, 2, 1m))).Message);
-        Assert.Contains("leaves only the warehouse it is in", (await Err(Entry(t.Issue, t.Item.Id, W1.Id, null, s2, 2, 1m))).Message);            // never received: no entry says it is in
         Assert.Equal("23514", (await Err(Entry(t.Receipt, t.Item.Id, W1.Id, null, s2, 1, 2m))).State);                                             // serial quantity one
         Assert.Contains("names the item of its serial number", (await Err(Entry(t.Receipt, t.Item.Id, W1.Id, null, foreign, 1, 1m))).Message);
         // the state change only together with its entry, from both sides
         Assert.Contains("follow its latest tracking entry", (await Err(Entry(t.Issue, t.Item.Id, W1.Id, null, s1, 2, 1m))).Message);               // an OUT entry with the serial still in stock
         Assert.Contains("only together with a tracking entry", (await Err(SerialState(s1, 2, null))).Message);                                     // state change with no entry
         Assert.Contains("only together with a tracking entry", (await Err(SerialState(s1, 1, W2.Id))).Message);                                    // warehouse change with no entry
-        Assert.Contains("only together with a tracking entry", (await Err(SerialState(s2, 2, null))).Message);                                     // a serial that never had an entry
         Assert.Null((await Err(Entry(t.Issue, t.Item.Id, W1.Id, null, s1, 2, 1m), SerialState(s1, 2, null))).State);                              // out
         Assert.Null((await Err(Entry(t.Receipt, t.Item.Id, W2.Id, null, s1, 1, 1m), SerialState(s1, 1, W2.Id))).State);                           // back in, in another warehouse
         Assert.Equal(W2.Id, await Sql<Guid>($"SELECT {ISR.WarehouseId} FROM {ISR.Table} WHERE {ISR.Id} = '{s1}'"));
         Assert.Null((await Err(SerialState(s1, 1, W2.Id))).State);                                                                                   // an update that changes nothing needs no entry
-        Assert.Equal(3L, await Count(TE.Table));
+        Assert.Equal(5L, await Count(TE.Table));
         Assert.Contains("only the state and the warehouse", (await Err($"UPDATE {ISR.Table} SET {ISR.SerialNo} = 'SN-9' WHERE {ISR.Id} = '{s1}'")).Message);   // the 0054 guard still holds
     }
 }

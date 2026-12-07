@@ -40,7 +40,7 @@ public class TrackingLedgerRuntimeRoleTests : TrackingLedgerTestBase
         var t = await Tracked(lot: true);
         var u = await Tracked(serial: true);
         var lot = Guid.NewGuid(); var s1 = Guid.NewGuid();
-        Assert.Null((await Err(LotRow(lot, t.Item.Id, "RL1", t.ReceiptDoc), SerialRow(s1, u.Item.Id, "RS1", u.ReceiptDoc, W1.Id))).State);
+        Assert.Null((await Err(LotRow(lot, t.Item.Id, "RL1", t.ReceiptDoc), SerialRow(s1, u.Item.Id, "RS1", u.ReceiptDoc, W1.Id), Entry(u.Receipt, u.Item.Id, W1.Id, null, s1, 1, 1m))).State);   // the receipt of the serial: row and IN entry
         await new CompanyRuntimeProvisioner(Configured(useRoleAdmin: true), Registry).GrantAsync(Company.Id);
         var db = Company.PhysicalDatabaseName;
         var role = CompanyRuntimeRole.NameFor(db);
@@ -90,13 +90,27 @@ public class TrackingLedgerRuntimeRoleTests : TrackingLedgerTestBase
         Assert.Null((await Rt(cs, BalanceSet(t.Item.Id, W1.Id, lot, 1m), Entry(t.Issue, t.Item.Id, W1.Id, lot, null, 2, 4m))).State);          // the real issue: the entry and the balance together
         Assert.Equal(1m, await Sql<decimal>($"SELECT {TB.Quantity} FROM {TB.Table}"));
         // a serial: into stock once, out again together with its state; never in two warehouses; the column-limited UPDATE and the entry guard's row lock work for the role
-        Assert.Null((await Rt(cs, Entry(u.Receipt, u.Item.Id, W1.Id, null, s1, 1, 1m))).State);
         Assert.Equal(Guard, (await Rt(cs, Entry(u.Receipt, u.Item.Id, W2.Id, null, s1, 1, 1m), SerialState(s1, 1, W2.Id))).State);             // in two warehouses
         Assert.Equal(Guard, (await Rt(cs, SerialState(s1, 1, W2.Id))).State);                                                                  // moved with no entry
         Assert.Equal(Guard, (await Rt(cs, SerialState(s1, 2, null))).State);                                                                   // left with no entry
         Assert.Null((await Rt(cs, Entry(u.Issue, u.Item.Id, W1.Id, null, s1, 2, 1m), SerialState(s1, 2, null))).State);
         Assert.Equal((short)2, await Sql<short>($"SELECT {ISR.State} FROM {ISR.Table} WHERE {ISR.Id} = '{s1}'"));
         Assert.Equal(4L, await Count(TE.Table));
+        // M1 of the review: the role holds INSERT on the serial register, but a serial registered in stock with no entry is refused at commit
+        Assert.Contains("only together with a tracking entry", (await Rt(cs, SerialRow(Guid.NewGuid(), u.Item.Id, "RS2", u.ReceiptDoc, W1.Id))).Message);
+        // L3 of the review: a drifted COLUMN-level UPDATE grant (invisible to has_table_privilege) is reported
+        Assert.Null((await Err($"GRANT UPDATE ({TG.Active}) ON TABLE {TG.Table} TO \"{role}\"")).State);
+        await using (var rt = new NpgsqlConnection(cs.ConnectionString))
+        {
+            await rt.OpenAsync();
+            Assert.Contains("update_not_in_catalog", await CompanyRuntimePrivileges.FindViolationsAsync(rt, role));
+        }
+        Assert.Null((await Err($"REVOKE UPDATE ({TG.Active}) ON TABLE {TG.Table} FROM \"{role}\"")).State);
+        await using (var rt = new NpgsqlConnection(cs.ConnectionString))
+        {
+            await rt.OpenAsync();
+            Assert.Empty(await CompanyRuntimePrivileges.FindViolationsAsync(rt, role));
+        }
     }
 }
 
@@ -172,10 +186,10 @@ public class TrackingLedgerMigrationDrillTests : TrackingLedgerTestBase
         Assert.Equal(NewTables.ToHashSet(), addedTables);
         Assert.Equal(8, after["functions"].Except(before["functions"]).Count());
         var addedTriggers = after["triggers"].Except(before["triggers"]).ToList();
-        Assert.Equal(11, addedTriggers.Count);
+        Assert.Equal(12, addedTriggers.Count);
         Assert.All(addedTriggers, a => Assert.Contains(a.Split(':')[0], NewTables.Append(ISR.Table)));                                     // on a new table, or the serial register of 0054
-        Assert.Equal(1, addedTriggers.Count(a => a.StartsWith(ISR.Table + ":")));
-        Assert.All(after["constraints"].Except(before["constraints"]), a => Assert.True(NewTables.Contains(a.Split(':')[0]) || a.StartsWith($"{ISR.Table}:{CompanySchema.ItemSerialTrace.TrCheck}:", StringComparison.Ordinal)));   // no constraint on an existing table (a constraint TRIGGER is listed as one: the deferred serial check is the only such)
+        Assert.Equal(2, addedTriggers.Count(a => a.StartsWith(ISR.Table + ":")));
+        Assert.All(after["constraints"].Except(before["constraints"]), a => Assert.True(NewTables.Contains(a.Split(':')[0]) || a.StartsWith($"{ISR.Table}:{CompanySchema.ItemSerialTrace.TrCheck}:", StringComparison.Ordinal) || a.StartsWith($"{ISR.Table}:{CompanySchema.ItemSerialTrace.TrInsertCheck}:", StringComparison.Ordinal)));   // no constraint on an existing table (a constraint TRIGGER is listed as one: the two deferred serial checks are the only such)
         Assert.All(after["indexes"].Except(before["indexes"]), a => Assert.Contains(a.Split(':')[0], NewTables));
         Assert.All(after["columns"].Except(before["columns"]), a => Assert.Contains(a.Split(':')[0], NewTables));                          // no existing table altered
         Assert.Equal(digest, await Digest(oldTables));                                                                                              // every old row is identical (the new tables are not in the old digest)

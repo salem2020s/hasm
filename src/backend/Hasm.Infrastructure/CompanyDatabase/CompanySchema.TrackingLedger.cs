@@ -100,6 +100,7 @@ public static partial class CompanySchema
     {
         public const string FnCheck = "f_0277ac4e";
         public const string TrCheck = "r_a02daf9f";
+        public const string TrInsertCheck = "r_8a3896b8";
     }
 
     private static IReadOnlyDictionary<string, string> TrackingLedgerMap { get; } = new Dictionary<string, string>
@@ -181,5 +182,6 @@ public static partial class CompanySchema
         ["ItemTrackingBalance.TrCheck"] = ItemTrackingBalance.TrCheck,
         ["ItemSerialTrace.FnCheck"] = ItemSerialTrace.FnCheck,
         ["ItemSerialTrace.TrCheck"] = ItemSerialTrace.TrCheck,
+        ["ItemSerialTrace.TrInsertCheck"] = ItemSerialTrace.TrInsertCheck,
     };
 }

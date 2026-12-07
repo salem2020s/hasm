@@ -14,8 +14,8 @@ namespace Hasm.Infrastructure.Tests;
 
 /// <summary>
 /// The tracking ledger and its activation gate state (Phase 3.8C slice S2a, company migration 0056; design docs/PHASE-3.8C-DESIGN.md 5.2, 6 and 11, plan section S2a and section 3 rule 4): the opaque names are DERIVED from their
-/// logical tokens, the migration is additive (four tables, eight functions, eleven triggers; no drop, no replacement, no dynamic SQL, no SECURITY DEFINER, no trigger switching, no row written except the OFF state of the gate),
-/// the only objects on an existing table are the two new serial-register triggers, nothing is granted in SQL, the runtime catalog grants no gate change and exactly the planned column-limited UPDATEs.
+/// logical tokens, the migration is additive (four tables, eight functions, twelve triggers; no drop, no replacement, no dynamic SQL, no SECURITY DEFINER, no trigger switching, no row written except the OFF state of the gate),
+/// the only objects on an existing table are the two new serial-register triggers (one new function), nothing is granted in SQL, the runtime catalog grants no gate change and exactly the planned column-limited UPDATEs.
 /// </summary>
 public class TrackingLedgerSchemaDerivationTests
 {
@@ -37,7 +37,7 @@ public class TrackingLedgerSchemaDerivationTests
     public void Every_name_is_the_deterministic_derivation_of_its_logical_token_and_collides_with_nothing()
     {
         var entries = CompanySchema.Map.Where(kv => Own(kv.Key)).ToList();
-        Assert.Equal(77, entries.Count);
+        Assert.Equal(78, entries.Count);
         foreach (var (token, physical) in entries) Assert.Equal(Derive(token), physical);
         var names = entries.Select(e => e.Value).ToList();
         Assert.Equal(names.Count, names.Distinct().Count());
@@ -57,7 +57,7 @@ public class TrackingLedgerSchemaDerivationTests
         Assert.Equal(6, Regex.Matches(sql, @"CREATE (?:UNIQUE )?INDEX ").Count);
         Assert.Equal(8, Regex.Matches(sql, @"CREATE FUNCTION ").Count);
         Assert.Equal(8, Regex.Matches(sql, @"CREATE TRIGGER ").Count);
-        Assert.Equal(3, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);
+        Assert.Equal(4, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);
         Assert.Equal(0, Regex.Matches(sql, @"ALTER TABLE ").Count);   // no existing table is altered
         Assert.Equal(4, Regex.Matches(sql, @"REVOKE ALL ON TABLE ").Count);
         Assert.Equal(0, Regex.Matches(sql, @"REVOKE ALL ON FUNCTION ").Count);   // a function ACL is not dumped by the backup tool and would differ in the restored catalog (PlanExecutionCatalogTests N18)
@@ -65,7 +65,8 @@ public class TrackingLedgerSchemaDerivationTests
         Assert.Contains($"INSERT INTO {TG.Table} ({TG.Id}, {TG.Active}) VALUES (1, false)", sql);
         Assert.Contains($"{TG.Active} boolean NOT NULL DEFAULT false", sql);
         Assert.Contains($"ON {IS.Table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW", sql);   // the ONLY trigger on an existing table (the serial register of 0054)
-        Assert.Equal(1, Regex.Matches(sql, @"ON " + IS.Table + @"\b").Count);
+        Assert.Equal(2, Regex.Matches(sql, @"ON " + IS.Table + @"\b").Count);   // the UPDATE check and the INSERT check (M1 of the review of PR 583)
+        Assert.Contains($"AFTER INSERT ON {IS.Table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {ST.FnCheck}()", sql);
         Assert.Contains($"EXECUTE FUNCTION {ST.FnCheck}()", sql);
         var onExisting = Regex.Matches(sql, @"(?:BEFORE|AFTER) [A-Z ]+ ON (t_[0-9a-f]{8})").Select(m => m.Groups[1].Value).Distinct().ToList();
         Assert.Equal(new[] { TG.Table, TL.Table, TE.Table, TB.Table, IS.Table }.Order(), onExisting.Order());
@@ -89,7 +90,7 @@ public class TrackingLedgerSchemaDerivationTests
                      "the tracking ledger is never emptied as a whole", "tracking ledger entries are append-only", "a tracking entry names the item of its stock posting line", "a serial number is in stock in one warehouse only",
                      "a serial number leaves only the warehouse it is in", "the state and warehouse of a serial number follow its latest tracking entry", "a lot entry needs its tracking balance row",
                      "the tracking balance of a lot equals the sum of its entries", "tracking balances are never emptied as a whole", "a tracking balance is never deleted", "only the quantity of a tracking balance can change",
-                     "a tracking balance changes only together with its entries", "a serial number changes its state only together with a tracking entry" })
+                     "a tracking balance changes only together with its entries", "a serial number is registered in stock, or changes its state, only together with a tracking entry" })
             Assert.Contains($"RAISE EXCEPTION '{message}'", sql);
         Assert.Contains($"CHECK ({TB.Quantity} >= 0)", sql);   // T2: never negative
         Assert.Contains($"{TE.BaseQuantity} > 0", sql);
@@ -128,7 +129,8 @@ public class TrackingLedgerSchemaDerivationTests
         foreach (var f in files)
         {
             var text = File.ReadAllText(f);
-            Assert.DoesNotContain("TrackingGate.FnSet", text);
+            Assert.DoesNotMatch(@"\bFnSet\b", text);                               // by any alias of CompanySchema.TrackingGate too (L2 of the review of PR 583)
+            Assert.DoesNotMatch(@"using\s+\w+\s*=\s*[\w.]*TrackingGate\b", text);   // no alias of the gate dictionary in production code at all
             Assert.DoesNotContain(TG.FnSet, text);                                  // not even by its physical name
             Assert.DoesNotMatch(@"(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE)\s+(?:TABLE\s+)?\{?(?:CompanySchema\.)?TrackingGate", text);
         }

@@ -288,6 +288,8 @@ public static class CompanyRuntimePrivileges
           UNION ALL SELECT 'journal_draft_modifiable' FROM unnest(@journal_draft_tables::text[]) t WHERE to_regclass(t) IS NOT NULL AND EXISTS (SELECT 1 FROM unnest(@forbidden_draft::text[]) p WHERE has_table_privilege(@r::name, to_regclass(t), p))
           UNION ALL SELECT 'state_modifiable' FROM unnest(@state_tables::text[]) t
               WHERE to_regclass(t) IS NOT NULL AND EXISTS (SELECT 1 FROM unnest(@forbidden_state::text[]) p WHERE has_table_privilege(@r::name, to_regclass(t), p))
+          UNION ALL SELECT 'update_not_in_catalog' FROM unnest(@noupd_tables::text[]) t
+              WHERE to_regclass(t) IS NOT NULL AND has_any_column_privilege(@r::name, to_regclass(t), 'UPDATE')
           UNION ALL SELECT 'column_update_too_wide' FROM unnest(@cu_tables::text[], @cu_columns::text[]) AS x(tbl, cols)
               JOIN pg_attribute a ON a.attrelid = to_regclass(x.tbl) AND a.attnum > 0 AND NOT a.attisdropped
               WHERE has_column_privilege(@r::name, a.attrelid, a.attnum, 'UPDATE') AND NOT (a.attname = ANY (string_to_array(x.cols, ',')))
@@ -326,6 +328,8 @@ public static class CompanyRuntimePrivileges
         cmd.Parameters.AddWithValue("account_tables", new[] { CompanySchema.Account.Table, CompanySchema.AccountSettings.Table });
         cmd.Parameters.AddWithValue("fiscal_tables", new[] { CompanySchema.FiscalYear.Table, CompanySchema.FiscalPeriod.Table, CompanySchema.FiscalReopenRequest.Table });
         cmd.Parameters.AddWithValue("state_tables", new[] { CoIdentity.Table, SystemSchema.MigrationJournalTable, CompanySchema.Currency.Table, CompanySchema.TrackingGate.Table });
+        // a table the catalog lists WITHOUT UPDATE (and without a column-limited UPDATE) must not hold any UPDATE, table-level or on a single column (has_table_privilege ignores column grants)
+        cmd.Parameters.AddWithValue("noupd_tables", Tables.Where(t => !t.Privileges.Contains("UPDATE") && !ColumnUpdates.Any(c => c.Table == t.Table)).Select(t => t.Table).ToArray());
         cmd.Parameters.AddWithValue("cu_tables", ColumnUpdates.Select(c => c.Table).ToArray());
         cmd.Parameters.AddWithValue("cu_columns", ColumnUpdates.Select(c => string.Join(",", c.Columns)).ToArray());
         cmd.Parameters.AddWithValue("forbidden_state", ForbiddenOnState);
