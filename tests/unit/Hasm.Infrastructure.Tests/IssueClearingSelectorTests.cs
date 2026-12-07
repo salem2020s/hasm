@@ -306,6 +306,9 @@ public class IssueClearingSelectorTests
         // S4d3-5h: the shape-1 reclass effect file (exact path) may name the holder kind, the account facts type (carried to the judge) and the options type (the activation flag, constructor parameter); nothing else of the selector family
         const string CogsReclassEffectFile = "Hasm.Infrastructure/CommercialAccounting/CommercialCogsReclassEffect.cs";
         string[] cogsReclassEffectMayUse = ["CostHolderKind", "ClearingAccountFacts", "CommercialClearingOptions"];
+        // S4d3-5j (D-473): the manual re-creation service (exact path) takes the options type as its fail-closed activation flag (like the 5h effect); its API composition file passes the registered instance. Nothing else of the selector family.
+        const string RecreateServiceFile = "Hasm.Infrastructure/CommercialAccounting/CogsReclassRecreateService.cs";
+        const string RecreateComposeFile = "Hasm.Api/Company/CommercialAccountingEndpoints.cs";
         foreach (var f in Sources().Where(f => !own.Contains(Rel(f))))
         {
             var text = File.ReadAllText(f);
@@ -326,6 +329,7 @@ public class IssueClearingSelectorTests
                 if (Rel(f) == IssueLineRecordFile && issueLineRecordMayUse.Contains(s)) continue;
                 if (Rel(f) == EffectJudgeFile && effectJudgeMayUse.Contains(s)) continue;
                 if (Rel(f) == CogsReclassEffectFile && cogsReclassEffectMayUse.Contains(s)) continue;
+                if ((Rel(f) == RecreateServiceFile || Rel(f) == RecreateComposeFile) && s == "CommercialClearingOptions") continue;
                 Assert.False(System.Text.RegularExpressions.Regex.IsMatch(text, $@"\b{s}\b"), $"{Rel(f)} refers to {s}");
             }
         }

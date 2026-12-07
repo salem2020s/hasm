@@ -443,7 +443,7 @@ public static class PresetRoles
     private static readonly string[] StockBalanceExportCodes = [PermissionCatalog.Codes.StockBalanceExport];
     /// <summary>The commercial accounting mapping permissions (Phase 3.13 S4a, D-322): in the catalog and in NO preset role (fail-closed).</summary>
     private static readonly string[] CommercialAccountingCodes =
-        [PermissionCatalog.Codes.CommercialAccountingView, PermissionCatalog.Codes.CommercialAccountingConfigure, PermissionCatalog.Codes.CommercialAccountingApprove];
+        [PermissionCatalog.Codes.CommercialAccountingView, PermissionCatalog.Codes.CommercialAccountingConfigure, PermissionCatalog.Codes.CommercialAccountingApprove, PermissionCatalog.Codes.CommercialAccountingRecreate];
 
     public static IReadOnlyDictionary<Guid, (string Key, IReadOnlySet<string> Permissions)> Definitions { get; } =
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
