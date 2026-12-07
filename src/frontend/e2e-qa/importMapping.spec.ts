@@ -24,7 +24,7 @@ const FIELDS = [
 ];
 const MAPPING = { fields: { code: { column: 0, default: null }, name: { column: 1, default: null } }, options: { decimalSeparator: ".", thousandsSeparator: ",", dateFormat: "yyyy-MM-dd" } };
 
-async function enter(page: Page, locale: Locale, t: (k: string) => string) {
+async function enter(page: Page, locale: Locale, t: (k: string) => string, events?: (route: Route) => Promise<void>) {
   const api = new MockApi("web");
   api.extraPermissions = ["company.imports.view", "company.imports.upload"];
   await makeDeterministic(page);
@@ -35,7 +35,7 @@ async function enter(page: Page, locale: Locale, t: (k: string) => string) {
   await page.route(`${API}/api/v1/company/imports/?**`, json({ imports: [B] }));
   await page.route(`${API}/api/v1/company/imports/`, json({ imports: [B] }));
   await page.route(`${API}/api/v1/company/imports/b1`, json(B));
-  await page.route(`${API}/api/v1/company/imports/b1/events`, json({ events: [] }));
+  await page.route(`${API}/api/v1/company/imports/b1/events`, events ?? json({ events: [] }));
   await page.route(`${API}/api/v1/company/imports/b1/decisions`, json({ decisions: [] }));
   await page.route(`${API}/api/v1/company/imports/b1/fields`, json({ fields: FIELDS, resolutions: [], options: { decimalSeparators: [".", ","], thousandsSeparators: ["", ","], dateFormats: ["yyyy-MM-dd"] } }));
   await page.route(`${API}/api/v1/company/imports/b1/mapping/suggestion`, json({ mapping: MAPPING }));
@@ -74,5 +74,42 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), "no horizontal page scroll").toBe(true);
       await shot("import-mapping", "duplicate", { evidence: [table, page.getByTestId("imp-map-dup-summary")] });
     });
+  });
+}
+
+const HISTORY_VIEWS = [...WORKSPACE_VIEWPORTS,
+  { name: "2560x1440", width: 2560, height: 1440 },
+  { name: "1600x900", width: 1600, height: 900 },
+  { name: "1280x720", width: 1280, height: 720 },
+  { name: "1024x768", width: 1024, height: 768 },
+] as const;
+
+for (const locale of LOCALES) for (const viewport of HISTORY_VIEWS) {
+  test(`RM-8e import history ${locale} ${viewport.name}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const t = (key: string) => catalog[locale][key]!;
+    let reads = 0;
+    const api = await enter(page, locale, t, async (route) => {
+      reads += 1;
+      if (reads === 1) {
+        await route.fulfill({ status: 503, json: { error: "unavailable" } });
+        return;
+      }
+      await route.fulfill({
+        json: { events: [{ id: 1, kind: "uploaded", atUtc: stamp }] },
+      });
+    });
+    const error = page.getByTestId("imp-events-error");
+    const shot = recorder(page, api, locale, viewport);
+    await expect(error).toHaveText(new RegExp(t("imp.events_error")));
+    await shot("import-history", "failed", { evidence: [error] });
+    await error.getByRole("button", { name: t("retry") }).press("Enter");
+    const history = page.getByTestId("imp-events");
+    await expect(history).toContainText("uploaded");
+    await expect(history.locator("time")).toHaveAttribute("datetime", stamp);
+    await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
+    expect(reads).toBe(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
+    await shot("import-history", "recovered", { evidence: [history] });
   });
 }

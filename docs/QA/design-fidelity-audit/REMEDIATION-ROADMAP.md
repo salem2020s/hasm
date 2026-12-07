@@ -292,7 +292,7 @@ Status vocabulary: NOT STARTED; PARTIAL (some code exists on `main`, the gap is 
 | R5-4a Quick Access Toolbar beyond palette pins | R5 tracker | reduced increment merged (511) | RM-8e | PARTIAL |
 | R5-B3 owner and reviewer-queue filters | R5 tracker | adapter filter merged (476) | RM-8e | PARTIAL (reviewer queue needs a backend slice) |
 | R5-B4 routine import wizard | R5 tracker | not started | RM-8e | NOT STARTED |
-| R5-B6 history and error-report views | R5 tracker | not started | RM-8e | NOT STARTED |
+| R5-B6 history and error-report views | R5 tracker | Import History loading, empty and retry states in review (#612); separate error-report views remain open | RM-8e | PARTIAL |
 | R5-B7 mapping aids | R5 tracker | PR 506 merged; acceptance not done | RM-9 evidence | PARTIAL |
 | R4-F12 density, R4-F13 page sizes / tab memory | R4 D1..D3 | owner | RM-8f | BLOCKED |
 | R4-F14 deferred screens | R4 | no routes | RM-8f | DEFERRED |
