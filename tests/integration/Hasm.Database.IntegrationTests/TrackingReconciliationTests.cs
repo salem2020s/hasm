@@ -318,7 +318,7 @@ public class TrackingReconciliationTests : TrackingReconciliationTestBase
         await PrepareAdjustments();
         var t = await StockedLot(2m);
         var eligible = await Err($"INSERT INTO {NF.Table} ({NF.ItemId}, {NF.Eligible}, {NF.Note}, {NF.ChangedBy}, {NF.ChangedAtUtc}) VALUES ('{t.Item.Id}', true, 'n', '{Admin.Id}', now())");
-        Assert.Equal(Guard, eligible.State);                                                      // the trigger of 0020 refuses it, unchanged
+        Assert.Equal((Guard, "negative_exception_item_not_eligible: only active goods without lot, serial or expiry tracking"), (eligible.State, eligible.Message));   // the trigger of 0020 refuses it, unchanged
         await Sql($"INSERT INTO {NF.Table} ({NF.ItemId}, {NF.Eligible}, {NF.Note}, {NF.ChangedBy}, {NF.ChangedAtUtc}) VALUES ('{Avg2.Id}', true, 'n', '{Admin.Id}', now())");
         Assert.Contains("tracking_change_item_negative_eligible", (await Err($"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg2.Id}'")).Message);   // the trigger of 0054, unchanged
     }
