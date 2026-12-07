@@ -1,0 +1,122 @@
+[
+  {
+    "locale": "ar",
+    "screen": "commercial",
+    "size": "1920x1080",
+    "railHeight": 19,
+    "verticalRange": 2672,
+    "range": 344,
+    "resizedRange": 0,
+    "rows": 50
+  },
+  {
+    "locale": "ar",
+    "screen": "stock",
+    "size": "1920x1080",
+    "railHeight": 19,
+    "verticalRange": 1728,
+    "range": 497,
+    "resizedRange": 0,
+    "rows": 50
+  },
+  {
+    "locale": "ar",
+    "screen": "commercial",
+    "size": "1366x768",
+    "railHeight": 19,
+    "verticalRange": 2813,
+    "range": 898,
+    "resizedRange": 0,
+    "rows": 50
+  },
+  {
+    "locale": "ar",
+    "screen": "stock",
+    "size": "1366x768",
+    "railHeight": 19,
+    "verticalRange": 1869,
+    "range": 1051,
+    "resizedRange": 0,
+    "rows": 50
+  },
+  {
+    "locale": "ar",
+    "screen": "commercial",
+    "size": "960x600",
+    "railHeight": 19,
+    "verticalRange": 2922,
+    "range": 1120,
+    "resizedRange": 0,
+    "rows": 50
+  },
+  {
+    "locale": "ar",
+    "screen": "stock",
+    "size": "960x600",
+    "railHeight": 19,
+    "verticalRange": 1978,
+    "range": 1273,
+    "resizedRange": 0,
+    "rows": 50
+  },
+  {
+    "locale": "en",
+    "screen": "commercial",
+    "size": "1920x1080",
+    "railHeight": 19,
+    "verticalRange": 1726,
+    "range": 458,
+    "resizedRange": 0,
+    "rows": 50
+  },
+  {
+    "locale": "en",
+    "screen": "stock",
+    "size": "1920x1080",
+    "railHeight": 19,
+    "verticalRange": 1726,
+    "range": 545,
+    "resizedRange": 0,
+    "rows": 50
+  },
+  {
+    "locale": "en",
+    "screen": "commercial",
+    "size": "1366x768",
+    "railHeight": 19,
+    "verticalRange": 1867,
+    "range": 1012,
+    "resizedRange": 0,
+    "rows": 50
+  },
+  {
+    "locale": "en",
+    "screen": "stock",
+    "size": "1366x768",
+    "railHeight": 19,
+    "verticalRange": 1867,
+    "range": 1099,
+    "resizedRange": 0,
+    "rows": 50
+  },
+  {
+    "locale": "en",
+    "screen": "commercial",
+    "size": "960x600",
+    "railHeight": 19,
+    "verticalRange": 1976,
+    "range": 1234,
+    "resizedRange": 0,
+    "rows": 50
+  },
+  {
+    "locale": "en",
+    "screen": "stock",
+    "size": "960x600",
+    "railHeight": 19,
+    "verticalRange": 1976,
+    "range": 1321,
+    "resizedRange": 0,
+    "rows": 50
+  }
+]

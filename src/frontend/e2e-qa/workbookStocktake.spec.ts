@@ -4,7 +4,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { MockApi, PASSWORD } from "../e2e/mockApi";
 import { LOCALES, makeDeterministic, settle, type Locale } from "./capture";
-import { expectChevronVertical, expectVisibleInForcedColors, expectFirstLineAboveBar, headerHeight } from "./workbookHeader";
+import { expectChevronVertical, expectVisibleInForcedColors, expectFirstLineAboveBar, headerHeight, measureRestoredEditor } from "./workbookHeader";
 
 /**
  * Workbook adoption of the stocktake editor (Revision 4, slice R4-7c): the Details tab is folded into a header above the tabs, so the warehouse, count date, reference, notes and Save/Cancel are on screen from every tab with zero tab changes; a NEW stocktake shows the header only. Arabic RTL and English LTR at 1920x1080, 1366x768 and 960x600. Evidence for a reviewer to LOOK at; it approves nothing. Screenshots are written outside qa-artifacts (R47C_SHOTS overrides).
@@ -114,7 +114,23 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const writes: string[] = [];
       const api = await enter(page, locale, t, writes);
       await openSaved(page);
-      for (const id of ["learning", "info", "calculator"]) { await page.getByTestId("view-menu-button").click(); await page.getByTestId(`view-menu-${id}`).click(); }
+      const sample = async (state: string) => {
+        if (vp.height !== 600) return;
+        await measureRestoredEditor(page, "stocktake", locale, state, "stk-header", "stk-line-0", "stk-actions");
+        await shot(page, api, `rm8a-${state}`);
+      };
+      const openTool = async (id: string) => {
+        await page.getByTestId("view-menu-button").click();
+        await page.getByTestId(`view-menu-${id}`).click();
+      };
+      await sample("S0");
+      await openTool("calculator");
+      await expect(page.getByTestId("calculator")).toBeVisible();
+      await sample("S1");
+      await openTool("learning");
+      await openTool("info");
+      await expect(page.getByTestId("secondary-tabs").getByRole("tab")).toHaveCount(2);
+      await sample("S2");
       await expect(page.getByTestId("calculator")).toBeVisible();
       for (const f of REQUIRED) await expect(page.locator(`#${f}`), f).toBeVisible();
       for (const name of [t("inv.cancel"), t("inv.save")]) await expect(page.getByTestId("stk-actions").getByRole("button", { name, exact: true })).toBeInViewport();
