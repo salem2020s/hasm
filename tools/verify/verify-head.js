@@ -129,11 +129,27 @@ function evaluateDetailed(o) {
     // A check name can be defined by two jobs, one per runner mode (HASM_RUNNER_MODE); the job of the other mode is SKIPPED. A skipped run never counts as passing:
     // it is ignored only when the required number of runs of that name really ran, so a check that was skipped everywhere is refused.
     const isSkipped = r => r.status === "completed" && r.conclusion === "skipped";
+    const isCancelled = r => r.status === "completed" && r.conclusion === "cancelled";
     const onHead = all.filter(r => !isSkipped(r));
-    if (onHead.length === 0 && all.length > 0) { P(`${c.name}: conclusion skipped (no run of this check executed on ${headSha.slice(0, 7)})`, notCompleted); continue; }
-    if (onHead.length < (c.count || 1)) { P(`${c.name}: expected ${c.count || 1} run(s) on ${headSha.slice(0, 7)}, found ${onHead.length}${runs.length > all.length || runs.some(r => r.headSha !== headSha) ? " (others belong to an older SHA)" : ""}`, missingCanWait); continue; }
-    for (const r of onHead) if (r.status !== "completed") P(`${c.name}: still ${r.status}`, true);
+    // A skipped twin never counts as the result of the check, and it never fails it either; but a check whose ONLY run is a skipped twin may still get its real run: the workflow of the other runner mode is still running, or has
+    // not started yet inside the start grace (some workflow of the check has no run on the head while another one already finished). Everything else (skipped everywhere, no workflow information) is terminal.
+    if (onHead.length === 0 && all.length > 0) {
+      const otherNotStarted = !!o.inGrace && wfOfCheck !== null && wfOfCheck.length > 0 && c.workflows.some(w => !wfOfCheck.some(x => String(x.path || "").replace(/@.*$/, "") === w));
+      P(`${c.name}: conclusion skipped (no run of this check executed on ${headSha.slice(0, 7)})`, notCompleted || otherNotStarted); continue;
+    }
+    // A CANCELLED latest run is usually a duplicate that the workflow concurrency cancelled because a newer run of the same workflow started (ready_for_review, synchronize, label events): the superseding run
+    // exists but its job may not be listed yet (PR 575, merge-gate run 47713461939: failed after 13 s). It is pending only while that successor is evidenced (a newer or an unfinished run of the SAME workflow file as the cancelled run
+    // on the head; a skipped twin of the other runner mode is no successor); a cancelled run that nothing replaced stays a terminal failure, and the hard timeout still fails closed.
+    const samePath = (w, r) => String(w.path || "").replace(/@.*$/, "") === wfPath(r);
+    const successorOf = r => !!wfOfCheck && wfOfCheck.some(w => samePath(w, r) && (w.status !== "completed" || (Number.isFinite(w.id) && Number.isFinite(r.runId) && w.id > r.runId)));
+    const live = onHead.filter(r => !isCancelled(r)), cancelled = onHead.filter(isCancelled);
+    if (live.length < (c.count || 1)) {
+      if (cancelled.length) { for (const r of live) if (r.status !== "completed") P(`${c.name}: still ${r.status}`, true); else if (r.conclusion !== "success") P(`${c.name}: conclusion ${r.conclusion}`); P(`${c.name}: conclusion cancelled`, cancelled.every(successorOf)); continue; }
+      P(`${c.name}: expected ${c.count || 1} run(s) on ${headSha.slice(0, 7)}, found ${onHead.length}${runs.length > all.length || runs.some(r => r.headSha !== headSha) ? " (others belong to an older SHA)" : ""}`, missingCanWait); continue;
+    }
+    for (const r of live) if (r.status !== "completed") P(`${c.name}: still ${r.status}`, true);
     else if (r.conclusion !== "success") P(`${c.name}: conclusion ${r.conclusion}`);
+    for (const r of cancelled) P(`${c.name}: conclusion cancelled`, successorOf(r));
   }
   return { problems, warnings };
 }
