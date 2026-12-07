@@ -221,7 +221,7 @@ public class TrackingLedgerTests : TrackingLedgerTestBase
         Assert.Contains("one warehouse only", (await Err(Entry(t.Receipt, t.Item.Id, W1.Id, null, s1, 1, 1m))).Message);                         // in stock twice
         Assert.Contains("one warehouse only", (await Err(Entry(t.Receipt, t.Item.Id, W2.Id, null, s1, 1, 1m), SerialState(s1, 1, W2.Id))).Message);   // in two warehouses
         Assert.Contains("leaves only the warehouse it is in", (await Err(Entry(t.Issue, t.Item.Id, W2.Id, null, s1, 2, 1m))).Message);
-        Assert.Equal("23514", (await Err(Entry(t.Receipt, t.Item.Id, W1.Id, null, s2, 1, 2m))).State);                                             // serial quantity one
+        Assert.Equal("23514", (await Err(Entry(t.Issue, t.Item.Id, W1.Id, null, s2, 2, 2m))).State);                                             // serial quantity one
         Assert.Contains("names the item of its serial number", (await Err(Entry(t.Receipt, t.Item.Id, W1.Id, null, foreign, 1, 1m))).Message);
         // the state change only together with its entry, from both sides
         Assert.Contains("follow its latest tracking entry", (await Err(Entry(t.Issue, t.Item.Id, W1.Id, null, s1, 2, 1m))).Message);               // an OUT entry with the serial still in stock
