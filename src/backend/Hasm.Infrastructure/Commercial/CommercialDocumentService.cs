@@ -92,6 +92,9 @@ public sealed partial class CommercialDocumentService(CompanyDatabaseResolver re
         r.IsDBNull(14) ? null : r.GetString(14), r.IsDBNull(15) ? null : r.GetGuid(15), r.IsDBNull(16) ? null : r.GetFieldValue<DateTimeOffset>(16), r.IsDBNull(17) ? null : r.GetFieldValue<DateTimeOffset>(17),
         r.IsDBNull(18) ? null : r.GetDecimal(18), r.IsDBNull(19) ? null : r.GetDecimal(19), r.IsDBNull(20) ? null : r.GetDecimal(20), r.IsDBNull(21) ? null : r.GetDecimal(21), r.IsDBNull(22) ? null : r.GetGuid(22), r.IsDBNull(23) ? null : r.GetString(23).Trim(), r.IsDBNull(24) ? null : r.GetGuid(24));
 
+    /// <summary>The document inside a company transaction (S4d3-5j re-creation): row-locked FOR UPDATE first, header only (no lines or events).</summary>
+    internal static Task<CommercialDocumentView?> LoadForUpdateInWorkAsync(CompanyAuditedWork work, Guid id, CancellationToken ct) => LoadAsync(work.Connection, work.Transaction, id, true, false, ct);
+
     private static async Task<CommercialDocumentView?> LoadAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid id, bool forUpdate, bool withChildren, CancellationToken ct)
     {
         CommercialDocumentView? head;

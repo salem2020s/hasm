@@ -206,6 +206,7 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
             ["POST /api/v1/company/commercial-accounting/drafts/{id:guid}/approve"] = "stale-revision race (one version)",
             ["POST /api/v1/company/commercial-accounting/drafts/{id:guid}/reject"] = "stale-revision race",
             ["POST /api/v1/company/commercial-accounting/drafts/{id:guid}/cancel"] = "stale-revision race",
+            ["POST /api/v1/company/commercial-accounting/documents/{id:guid}/cogs-reclass/recreate"] = "parallel calls, one stable 409 (flag off)",
         },
         [nameof(EndpointConstraintMatrixPart2FlowModeTests.Flow_mode_policies_end_in_a_mapped_4xx_never_a_5xx)] = new Dictionary<string, string>
         {
@@ -308,8 +309,8 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
         Assert.True(unclassified.Count == 0, "mutating company routes neither probed nor listed as pending (classify them in EndpointConstraintMatrixPart2Tests):\n" + string.Join("\n", unclassified));
         var stale = listed.Except(all).Order(StringComparer.Ordinal).ToList();
         Assert.True(stale.Count == 0, "listed routes the API no longer maps:\n" + string.Join("\n", stale));
-        Assert.Equal((134, 60, 0), (Probed.Count, CoveredByPart1.Count, Pending.Count));   // 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a: create, update, submit, cancel; there is no withdraw route), 120 with the four mutating cash transfer routes (3.14 S3a, the same four)
-        Assert.Equal([34, 5, 7, 5, 10, 10, 11, 9, 18, 5, 4, 4, 6, 6], Shares.Values.Select(share => share.Count));   // the commercial share is 9 with the short close (D-201); the cash voucher share is 4 (no withdraw route) and so is the cash transfer share
+        Assert.Equal((135, 60, 0), (Probed.Count, CoveredByPart1.Count, Pending.Count));   // 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a: create, update, submit, cancel; there is no withdraw route), 120 with the four mutating cash transfer routes (3.14 S3a, the same four)
+        Assert.Equal([34, 5, 7, 5, 10, 10, 11, 9, 18, 5, 4, 4, 7, 6], Shares.Values.Select(share => share.Count));   // the commercial share is 9 with the short close (D-201); the cash voucher share is 4 (no withdraw route) and so is the cash transfer share
         // AssertRan resolves each probed request to its route through the route table: every route must be reachable by exactly one template (no ambiguity)
         var ambiguous = all.Where(t => ConstraintRaces.TemplateOf(new HttpMethod(t[..t.IndexOf(' ')]), SamplePath(t[(t.IndexOf(' ') + 1)..]), all) != t).Order(StringComparer.Ordinal).ToList();
         Assert.True(ambiguous.Count == 0, "routes the probe resolver cannot tell apart:\n" + string.Join("\n", ambiguous));

@@ -94,50 +94,67 @@ public sealed class CommercialCogsReclassEffect(ICommercialAccountingEffect inne
         var result = await inner.ApplyAsync(work, document, quote, approver, ct);
         // Only a refusal aborts and only a document of another type (None) is skipped. A Pending or zero-value revenue outcome never suppresses the COGS reclassification: the goods were physically issued and the issued cost stays on the holder otherwise (owner mandate (4) of OWNER-S4D-6-ZERO-VALUE ANSWER: a zero sales amount never permits suppressing COGS postings; H-1 of the independent review).
         if (result.IsRefused || result.Kind == AccountingEffectKind.None || !options.ClearingEnabled) return result;
+        var outcome = await CogsReclassWriter.WriteAsync(work, journal, reader, document, DocType, approver, 1, CommercialAccountingAuditEvents.CogsReclassed, "cost of goods sold reclassification drafted", ct);
+        return outcome.Refusal is { } refused ? refused : result;
+    }
+}
+
+/// <summary>
+/// The shared writer of one attempt of the cost of goods sold reclassification (S4d3-5h, reused by the manual re-creation of S4d3-5j): the replay check, the facts re-read under lock, the effect-time judge, the planner, the period gate, the DRAFT journal under the event key, the event record
+/// (header and attribution lines, outside any savepoint, after the journal) and the audit event. Attempt 1 is the approval; attempt n+1 is the re-creation (the 0052 attempt guard refuses it unless the journal of attempt n is Cancelled).
+/// </summary>
+internal static class CogsReclassWriter
+{
+    internal sealed record Outcome(AccountingEffectResult? Refusal, bool Wrote, Guid JournalId);
+
+    public static async Task<Outcome> WriteAsync(CompanyAuditedWork work, JournalService journal, ICogsReclassFactsReader reader, CommercialDocumentView document, string docType, Guid actor, int attempt, short auditEvent, string auditDetail, CancellationToken ct)
+    {
         var key = CommercialAccountingEventKey.Of(document.Id, CommercialAccountingEventKey.Cogs);
         // replay: a document is approved once, so a journal or a record that exists already is an inconsistency, never ours
-        if (await KeyJournalAsync(work, key, ct)) return AccountingEffectResult.Refused(CommercialAccountingEffectCodes.EffectInconsistent);
-        var facts = await reader.ReadAsync(work, document, DocType, ct);
+        if (await KeyJournalAsync(work, key, ct)) return Refuse(CommercialAccountingEffectCodes.EffectInconsistent);
+        var facts = await reader.ReadAsync(work, document, docType, ct);
         var required = facts.Lines.Where(l => l.ReclassRequired).ToList();
-        if (required.Count == 0) return result;
+        if (required.Count == 0) return new Outcome(null, false, Guid.Empty);
         var judged = CogsClearingEffectJudge.JudgeEffectTime(new EffectClearingInput(facts.CompanyCounterId, facts.CogsAccountId, facts.CogsFacts, facts.BaseCurrencyCode, document.DocumentDate,
             [.. facts.Lines.Select(l => new EffectIssuedLine(l.ReclassRequired, l.HolderAccountId, l.Holder, l.HolderFacts, l.IssueJournalCancelledOrReversed, l.IssueDocumentDate))]));
-        if (judged is not null) return AccountingEffectResult.Refused(judged);
-        if (facts.MinorUnits is not (>= 0 and <= 8)) return AccountingEffectResult.Refused(CommercialAccountingPendingReasons.ConfigurationMissing);
+        if (judged is not null) return Refuse(judged);
+        if (facts.MinorUnits is not (>= 0 and <= 8)) return Refuse(CommercialAccountingPendingReasons.ConfigurationMissing);
         var cogs = facts.CogsAccountId!.Value;
         var links = required.Select(l => new CogsLinkInput($"{l.EventId:N}:{l.EventLineNo:D5}", new CogsDeliveryLineState($"{l.EventId:N}:{l.EventLineNo:D5}", l.IssuedCost, l.ExecutedQuantity, 0m, 0m, 0m, l.HolderAccountId, true), l.ExecutedQuantity, cogs)).ToList();
         var plan = CogsClearingPlanner.PlanReclass(links, facts.MinorUnits);
-        if (plan.IsRefused) return AccountingEffectResult.Refused(plan.Refusal!);
-        if (plan.NoJournalRequired) return result;
+        if (plan.IsRefused) return Refuse(plan.Refusal!);
+        if (plan.NoJournalRequired) return new Outcome(null, false, Guid.Empty);
         var gate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction!, document.DocumentDate, false, ct);
-        if (!gate.Allowed) return AccountingEffectResult.Refused(gate.Reason!);
+        if (!gate.Allowed) return Refuse(gate.Reason!);
         Guid journalId;
         try
         {
             var lines = plan.Lines.Select(l => new JournalLineInput(l.AccountId, null, null, l.Debit > 0m ? l.Debit : null, l.Credit > 0m ? l.Credit : null, document.BranchId, null, null, null)).ToList();
-            var entry = await journal.CreateInWorkAsync(work, approver, new JournalInput(document.DocumentDate, $"Cost of goods sold {document.OfficialNumber ?? document.Id.ToString("D")}", document.BranchId, lines, null), false, DocumentSource.Automatic, key, ct);
+            var entry = await journal.CreateInWorkAsync(work, actor, new JournalInput(document.DocumentDate, $"Cost of goods sold {document.OfficialNumber ?? document.Id.ToString("D")}", document.BranchId, lines, null), false, DocumentSource.Automatic, key, ct);
             journalId = entry.Header.Id;
         }
-        catch (JournalService.Abort a) { return AccountingEffectResult.Refused(a.Message == "duplicate_source" ? CommercialAccountingEffectCodes.EffectInconsistent : a.Message); }
+        catch (JournalService.Abort a) { return Refuse(a.Message == "duplicate_source" ? CommercialAccountingEffectCodes.EffectInconsistent : a.Message); }
         // the record: header (attempt 1) and one attribution line per issued line, in THIS transaction and outside any savepoint (the 0052 guards compare the header's xmin with the transaction id)
         var first = required.OrderBy(l => l.EventId).ThenBy(l => l.EventLineNo).First();
-        await using (var h = new NpgsqlCommand($"INSERT INTO {AER.Table} ({AER.DocumentId}, {AER.EventKind}, {AER.Attempt}, {AER.EventKey}, {AER.MappingVersionId}, {AER.HolderAccountId}, {AER.CogsAccountId}, {AER.JournalEntryId}, {AER.RecordedAtUtc}) VALUES (@d, 1, 1, @k, @m, @h, @c, @j, now())", work.Connection, work.Transaction))
+        await using (var h = new NpgsqlCommand($"INSERT INTO {AER.Table} ({AER.DocumentId}, {AER.EventKind}, {AER.Attempt}, {AER.EventKey}, {AER.MappingVersionId}, {AER.HolderAccountId}, {AER.CogsAccountId}, {AER.JournalEntryId}, {AER.RecordedAtUtc}) VALUES (@d, 1, @a, @k, @m, @h, @c, @j, now())", work.Connection, work.Transaction))
         {
-            h.Parameters.AddWithValue("d", document.Id); h.Parameters.AddWithValue("k", key); h.Parameters.AddWithValue("m", facts.MappingVersionId!.Value); h.Parameters.AddWithValue("h", first.HolderAccountId); h.Parameters.AddWithValue("c", cogs); h.Parameters.AddWithValue("j", journalId);
+            h.Parameters.AddWithValue("d", document.Id); h.Parameters.AddWithValue("a", attempt); h.Parameters.AddWithValue("k", key); h.Parameters.AddWithValue("m", facts.MappingVersionId!.Value); h.Parameters.AddWithValue("h", first.HolderAccountId); h.Parameters.AddWithValue("c", cogs); h.Parameters.AddWithValue("j", journalId);
             await h.ExecuteNonQueryAsync(ct);
         }
         var no = 0;
         foreach (var a in plan.Attributions)
         {
             var src = required.Single(l => $"{l.EventId:N}:{l.EventLineNo:D5}" == a.LineKey);
-            await using var il = new NpgsqlCommand($"INSERT INTO {AERL.Table} ({AERL.DocumentId}, {AERL.EventKind}, {AERL.Attempt}, {AERL.LineNo}, {AERL.EventId}, {AERL.EventLineNo}, {AERL.LinkId}, {AERL.Quantity}, {AERL.KAmount}, {AERL.OtherAmount}, {AERL.IsFinal}) VALUES (@d, 1, 1, @n, @e, @en, NULL, @q, @k, @o, @f)", work.Connection, work.Transaction);
-            il.Parameters.AddWithValue("d", document.Id); il.Parameters.AddWithValue("n", ++no); il.Parameters.AddWithValue("e", src.EventId); il.Parameters.AddWithValue("en", src.EventLineNo);
+            await using var il = new NpgsqlCommand($"INSERT INTO {AERL.Table} ({AERL.DocumentId}, {AERL.EventKind}, {AERL.Attempt}, {AERL.LineNo}, {AERL.EventId}, {AERL.EventLineNo}, {AERL.LinkId}, {AERL.Quantity}, {AERL.KAmount}, {AERL.OtherAmount}, {AERL.IsFinal}) VALUES (@d, 1, @a, @n, @e, @en, NULL, @q, @k, @o, @f)", work.Connection, work.Transaction);
+            il.Parameters.AddWithValue("d", document.Id); il.Parameters.AddWithValue("a", attempt); il.Parameters.AddWithValue("n", ++no); il.Parameters.AddWithValue("e", src.EventId); il.Parameters.AddWithValue("en", src.EventLineNo);
             il.Parameters.AddWithValue("q", a.Quantity); il.Parameters.AddWithValue("k", a.KAmount); il.Parameters.AddWithValue("o", a.OtherAmount); il.Parameters.AddWithValue("f", a.Final);
             await il.ExecuteNonQueryAsync(ct);
         }
-        await work.AppendAuditAsync(new AuditEventData(CommercialAccountingAuditEvents.CogsReclassed, ActorUserId: approver, SubjectId: document.Id, Detail: $"cost of goods sold reclassification drafted journal={journalId:N} lines={no}"), ct);
-        return result;
+        await work.AppendAuditAsync(new AuditEventData(auditEvent, ActorUserId: actor, SubjectId: document.Id, Detail: $"{auditDetail} journal={journalId:N} attempt={attempt} lines={no}"), ct);
+        return new Outcome(null, true, journalId);
     }
+
+    private static Outcome Refuse(string code) => new(AccountingEffectResult.Refused(code), false, Guid.Empty);
 
     private static async Task<bool> KeyJournalAsync(CompanyAuditedWork work, string key, CancellationToken ct)
     {
