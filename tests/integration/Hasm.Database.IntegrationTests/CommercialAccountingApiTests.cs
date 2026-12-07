@@ -127,6 +127,9 @@ public class EndpointConstraintMatrixPart2CommercialAccountingTests : Commercial
         await Race("draft reject", ["412:revision_conflict"], HttpMethod.Post, $"{C}/drafts/{rejectId}/reject", new { reason = "matrix" }, checker, ConstraintRaces.EtagOf(rejectSub));
         var toCancel = await NewDraft(maker);
         await Race("draft cancel", ["412:revision_conflict"], HttpMethod.Post, $"{C}/drafts/{ConstraintRaces.IdOf(toCancel)}/cancel", new { }, maker, ConstraintRaces.EtagOf(toCancel));
+        // S4d3-5j (D-473): the re-creation route; with the production composition (clearing flag off) every parallel call answers the same stable 409 and nothing is written (the real race of two re-creations is proved against PostgreSQL in CogsReclassRecreateTests)
+        var recreator = await AsMember([PermissionCatalog.Codes.CommercialAccountingRecreate]);
+        await Race("cogs reclass recreate", ["409:clearing_not_enabled"], HttpMethod.Post, $"{C}/documents/{Guid.NewGuid()}/cogs-reclass/recreate", new { }, recreator, "\"1\"", mode: Mode.Same);
         Assert.NotNull(created);
         races.AssertNoFindings();
         races.AssertRan(EndpointConstraintMatrixPart2Tests.Shares[nameof(Commercial_accounting_mappings_end_in_a_mapped_4xx_never_a_5xx)]);
