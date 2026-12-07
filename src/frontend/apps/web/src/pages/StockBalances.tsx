@@ -151,11 +151,13 @@ export function StockBalancesPage() {
       content: (
         <div>
           <CollapsibleFilters persistId="stock.balances" summary={filterSummary}>
-            <Field id="sb-search" label={t("stockbal.search")} hint={t("stockbal.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}</Field>
-            <Field id="sb-wh" label={t("stock.warehouse")}>
-              {(aria) => <select {...aria} value={warehouse} onChange={(e) => { setOffset(0); setWarehouse(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
-            </Field>
-            <Field id="sb-asof" label={t("stockbal.as_of")} hint={t("stockbal.as_of_hint")}>{(aria) => <input {...aria} type="date" value={asOf} onChange={(e) => { setOffset(0); setAsOf(e.target.value); }} dir="ltr" />}</Field>
+            <div className="field-row">
+              <Field id="sb-search" size="L" label={t("stockbal.search")} hint={t("stockbal.search_hint")}>{(aria) => <input {...aria} type="search" value={search} onChange={(e) => { setOffset(0); setSearch(e.target.value); }} autoComplete="off" />}</Field>
+              <Field id="sb-wh" size="L" label={t("stock.warehouse")}>
+                {(aria) => <select {...aria} value={warehouse} onChange={(e) => { setOffset(0); setWarehouse(e.target.value); }}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
+              </Field>
+              <Field id="sb-asof" size="S" label={t("stockbal.as_of")} hint={t("stockbal.as_of_hint")}>{(aria) => <input {...aria} type="date" value={asOf} onChange={(e) => { setOffset(0); setAsOf(e.target.value); }} dir="ltr" />}</Field>
+            </div>
             <label className="check"><input type="checkbox" checked={zero} onChange={(e) => { setOffset(0); setZero(e.target.checked); }} /> {t("stockbal.include_zero")}</label>
           </CollapsibleFilters>
           <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(BAL_COLUMN_LABEL[k] ?? k)} testId="balances-columns" /></div>
@@ -199,12 +201,14 @@ export function StockBalancesPage() {
         <div>
           <p className="hint">{t("stockbal.mv.hint")}</p>
           <div className="toolbar">
-            <Field id="mv-from" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={mvFrom} onChange={(e) => setMvFrom(e.target.value)} dir="ltr" />}</Field>
-            <Field id="mv-to" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={mvTo} onChange={(e) => setMvTo(e.target.value)} dir="ltr" />}</Field>
-            <Field id="mv-wh" label={t("stock.warehouse")}>
-              {(aria) => <select {...aria} value={mvWh} onChange={(e) => setMvWh(e.target.value)}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
-            </Field>
-            <Field id="mv-search" label={t("stockbal.search")} hint={t("stockbal.search_hint")}>{(aria) => <input {...aria} type="search" value={mvSearch} onChange={(e) => setMvSearch(e.target.value)} autoComplete="off" />}</Field>
+            <div className="field-row">
+              <Field id="mv-from" size="S" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={mvFrom} onChange={(e) => setMvFrom(e.target.value)} dir="ltr" />}</Field>
+              <Field id="mv-to" size="S" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={mvTo} onChange={(e) => setMvTo(e.target.value)} dir="ltr" />}</Field>
+              <Field id="mv-wh" size="L" label={t("stock.warehouse")}>
+                {(aria) => <select {...aria} value={mvWh} onChange={(e) => setMvWh(e.target.value)}><option value="">{t("inv.filter_all")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
+              </Field>
+              <Field id="mv-search" size="L" label={t("stockbal.search")} hint={t("stockbal.search_hint")}>{(aria) => <input {...aria} type="search" value={mvSearch} onChange={(e) => setMvSearch(e.target.value)} autoComplete="off" />}</Field>
+            </div>
             <label className="check"><input type="checkbox" checked={mvZero} onChange={(e) => setMvZero(e.target.checked)} /> {t("stockbal.mv.include_zero")}</label>
             <button type="button" className="primary" onClick={() => void runMovement(0, true)}>{t("stockbal.mv.run")}</button>
           </div>
@@ -276,17 +280,19 @@ export function StockBalancesPage() {
         <div>
           <p className="hint">{t("stockbal.ledger_hint")}</p>
           <div className="toolbar">
-            <Field id="sl-item" label={t("stock.find_item")}>{(aria) => <input {...aria} type="search" value={itemTerm} dir="auto" autoComplete="off" onChange={(e) => setItemTerm(e.target.value)} />}</Field>
-            {itemResults.length > 0 && (
-              <select aria-label={t("stock.pick_item")} value="" onChange={(e) => { const it = itemResults.find((r) => r.id === e.target.value); if (it) { setItem(it); setItemTerm(""); setItemResults([]); } }}>
-                <option value="">{t("form.select")}</option>{itemResults.map((r) => <option key={r.id} value={r.id}>{r.code} — {invName(r, locale)}</option>)}
-              </select>
-            )}
-            <Field id="sl-wh" label={t("stock.warehouse")}>
-              {(aria) => <select {...aria} value={ledgerWh} onChange={(e) => setLedgerWh(e.target.value)}><option value="">{t("form.select")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
-            </Field>
-            <Field id="sl-from" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => setFrom(e.target.value)} dir="ltr" />}</Field>
-            <Field id="sl-to" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => setTo(e.target.value)} dir="ltr" />}</Field>
+            <div className="field-row">
+              <Field id="sl-item" size="L" label={t("stock.find_item")}>{(aria) => <input {...aria} type="search" value={itemTerm} dir="auto" autoComplete="off" onChange={(e) => setItemTerm(e.target.value)} />}</Field>
+              {itemResults.length > 0 && (
+                <select aria-label={t("stock.pick_item")} value="" onChange={(e) => { const it = itemResults.find((r) => r.id === e.target.value); if (it) { setItem(it); setItemTerm(""); setItemResults([]); } }}>
+                  <option value="">{t("form.select")}</option>{itemResults.map((r) => <option key={r.id} value={r.id}>{r.code} — {invName(r, locale)}</option>)}
+                </select>
+              )}
+              <Field id="sl-wh" size="L" label={t("stock.warehouse")}>
+                {(aria) => <select {...aria} value={ledgerWh} onChange={(e) => setLedgerWh(e.target.value)}><option value="">{t("form.select")}</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{`${w.code} — ${invName(w, locale)}`}</option>)}</select>}
+              </Field>
+              <Field id="sl-from" size="S" label={t("stock.from")}>{(aria) => <input {...aria} type="date" value={from} onChange={(e) => setFrom(e.target.value)} dir="ltr" />}</Field>
+              <Field id="sl-to" size="S" label={t("stock.to")}>{(aria) => <input {...aria} type="date" value={to} onChange={(e) => setTo(e.target.value)} dir="ltr" />}</Field>
+            </div>
             <button type="button" className="primary" disabled={!item || !ledgerWh} onClick={() => item && void runLedger(item.id, ledgerWh)}>{t("stockbal.show_ledger")}</button>
           </div>
           {item && <p data-testid="ledger-item"><bdi dir="ltr">{item.code}</bdi> — <bdi>{invName(item, locale)}</bdi></p>}
@@ -320,7 +326,7 @@ export function StockBalancesPage() {
         <div>
           <p className="hint">{t("stockbal.rec_hint")}</p>
           <div className="toolbar">
-            <Field id="sr-date" label={t("stockbal.as_of")}>{(aria) => <input {...aria} type="date" value={recDate} onChange={(e) => setRecDate(e.target.value)} dir="ltr" />}</Field>
+            <Field id="sr-date" size="S" label={t("stockbal.as_of")}>{(aria) => <input {...aria} type="date" value={recDate} onChange={(e) => setRecDate(e.target.value)} dir="ltr" />}</Field>
             <button type="button" className="primary" disabled={!recDate} onClick={() => void runRec()}>{t("stockbal.run_reconciliation")}</button>
           </div>
           {recError && <Banner kind="error" testId="rec-error">{recError}</Banner>}

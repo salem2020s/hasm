@@ -80,9 +80,11 @@ function SettingsTab() {
       {error && <Banner kind="error" testId="neg-error">{error}</Banner>}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       <div className="fields">
-        <Field id="neg-enabled" label={t("neg.enabled")} hint={t("neg.enabled_hint")}>{(aria) => <input {...aria} type="checkbox" checked={form.enabled} disabled={!canEdit} onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))} />}</Field>
-        <Field id="neg-second" label={t("neg.second_approver")} hint={t("neg.second_approver_hint")}>{(aria) => <input {...aria} type="checkbox" checked={form.second} disabled={!canEdit} onChange={(e) => setForm((f) => ({ ...f, second: e.target.checked }))} />}</Field>
-        <Field id="neg-note" label={t("neg.note_field")}>{(aria) => <input {...aria} value={form.note} readOnly={!canEdit} maxLength={500} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />}</Field>
+        {/* Semantic size exception: checkbox retains its intrinsic control width. */}
+          <Field id="neg-enabled" label={t("neg.enabled")} hint={t("neg.enabled_hint")}>{(aria) => <input {...aria} type="checkbox" checked={form.enabled} disabled={!canEdit} onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))} />}</Field>
+        {/* Semantic size exception: checkbox retains its intrinsic control width. */}
+          <Field id="neg-second" label={t("neg.second_approver")} hint={t("neg.second_approver_hint")}>{(aria) => <input {...aria} type="checkbox" checked={form.second} disabled={!canEdit} onChange={(e) => setForm((f) => ({ ...f, second: e.target.checked }))} />}</Field>
+        <Field id="neg-note" size="Fluid" label={t("neg.note_field")}>{(aria) => <input {...aria} value={form.note} readOnly={!canEdit} maxLength={500} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />}</Field>
       </div>
       <div className="actions">
         <button type="button" disabled={!dirty || busy} onClick={() => setForm({ enabled: data.settings.enabled, second: data.settings.requireSecondApprover, note: "" })}>{t("inv.cancel")}</button>
@@ -194,7 +196,7 @@ function ObligationsTab() {
   return (
     <div data-testid="neg-obligations-tab">
       <div className="fields">
-        <Field id="neg-status" label={t("neg.filter")}>
+        <Field id="neg-status" size="M" label={t("neg.filter")}>
           {(aria) => (
             <select {...aria} value={status} onChange={(e) => setStatus(e.target.value as "open" | "all")}>
               <option value="open">{t("neg.filter.open")}</option>
@@ -229,7 +231,7 @@ function CloseTab() {
     <div data-testid="neg-close">
       <p className="hint">{t("neg.close_hint")}</p>
       <form onSubmit={show} noValidate className="fields">
-        <Field id="neg-end" label={t("neg.period_end")}>{(aria) => <input {...aria} type="date" dir="ltr" value={end} onChange={(e) => setEnd(e.target.value)} />}</Field>
+        <Field id="neg-end" size="S" label={t("neg.period_end")}>{(aria) => <input {...aria} type="date" dir="ltr" value={end} onChange={(e) => setEnd(e.target.value)} />}</Field>
         <div className="actions"><button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : t("neg.show_report")}</button></div>
       </form>
       {error && <Banner kind="error" testId="neg-close-error">{error}</Banner>}

@@ -53,7 +53,7 @@ export function InventoryAccountingPage() {
   const accountLabel = (a: InventoryAccountingAccountRef) => `${a.code} — ${invName(a, locale)}`;
   const assets = data.accounts.filter((a) => a.type === 1 || Object.values(form.groups).includes(a.id) || form.def === a.id);
   const select = (id: string, label: string, value: string, options: InventoryAccountingAccountRef[], onChange: (v: string) => void, err?: string, hint?: string) => (
-    <Field id={id} label={label} error={err} hint={hint}>
+    <Field id={id} size="L" label={label} error={err} hint={hint}>
       {(aria) => (
         <select {...aria} value={value} disabled={!canEdit} onChange={(e) => onChange(e.target.value)}>
           <option value="">{t("invacc.not_configured")}</option>
@@ -109,7 +109,7 @@ export function InventoryAccountingPage() {
           {select("ia-variance", t("invacc.variance_account"), form.variance, data.accounts, (v) => setForm((f) => ({ ...f, variance: v })), errors.varianceAccountId, t("invacc.variance_hint"))}
           {/* Phase 3.13 S4d3-5d: the commercial issue counter KC (asset class); HIDDEN until the COGS clearing is activated (production: never shown) */}
           {data.clearingEnabled && select("ia-commercial", t("invacc.commercial_counter"), form.commercial, data.accounts.filter((a) => a.type === 1 || a.id === form.commercial), (v) => setForm((f) => ({ ...f, commercial: v })), errors.commercialIssueCounterAccountId, t("invacc.commercial_hint"))}
-          <Field id="ia-note" label={t("invacc.note")}>{(aria) => <input {...aria} value={form.note} readOnly={!canEdit} maxLength={500} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />}</Field>
+          <Field id="ia-note" size="Fluid" label={t("invacc.note")}>{(aria) => <input {...aria} value={form.note} readOnly={!canEdit} maxLength={500} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />}</Field>
         </div>
       ),
     },
@@ -128,7 +128,7 @@ export function InventoryAccountingPage() {
                   <tr key={g.id} data-testid={`ia-group-${g.code}`}>
                     <td><bdi dir="ltr" style={{ paddingInlineStart: `${depth * 1.25}rem` }}>{g.code}</bdi></td><td><bdi>{invName(g, locale)}</bdi></td>
                     <td>
-                      <Field id={`ia-g-${i}`} label={`${t("invacc.account")} ${g.code}`} error={errors[`groups[${Object.entries(form.groups).filter(([, a]) => a).findIndex(([k]) => k === g.id)}].accountId`]}>
+                      <Field id={`ia-g-${i}`} size="L" label={`${t("invacc.account")} ${g.code}`} error={errors[`groups[${Object.entries(form.groups).filter(([, a]) => a).findIndex(([k]) => k === g.id)}].accountId`]}>
                         {(aria) => (
                           <select {...aria} value={form.groups[g.id] ?? ""} disabled={!canEdit} onChange={(e) => setForm((f) => ({ ...f, groups: { ...f.groups, [g.id]: e.target.value } }))}>
                             <option value="">{t("invacc.inherit")}</option>

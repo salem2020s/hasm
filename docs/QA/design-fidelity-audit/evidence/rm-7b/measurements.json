@@ -1,0 +1,428 @@
+[
+  {
+    "locale": "ar",
+    "screen": "party",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "pty-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "pty-name",
+        "role": "l",
+        "width": 400
+      },
+      {
+        "id": "pty-notes",
+        "role": "fluid",
+        "width": 400
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "unit",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "u-code",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "u-nameAr",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "u-nameEn",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "u-decimals",
+        "role": "xs",
+        "width": 96
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "stock-balances",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "sb-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "sb-wh",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "sb-asof",
+        "role": "s",
+        "width": 168
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "party",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "pty-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "pty-name",
+        "role": "l",
+        "width": 262
+      },
+      {
+        "id": "pty-notes",
+        "role": "fluid",
+        "width": 262
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "unit",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "u-code",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "u-nameAr",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "u-nameEn",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "u-decimals",
+        "role": "xs",
+        "width": 96
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "stock-balances",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "sb-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "sb-wh",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "sb-asof",
+        "role": "s",
+        "width": 168
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "party",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "pty-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "pty-name",
+        "role": "l",
+        "width": 336
+      },
+      {
+        "id": "pty-notes",
+        "role": "fluid",
+        "width": 336
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "unit",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "u-code",
+        "role": "s",
+        "width": 144
+      },
+      {
+        "id": "u-nameAr",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "u-nameEn",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "u-decimals",
+        "role": "xs",
+        "width": 72
+      }
+    ]
+  },
+  {
+    "locale": "ar",
+    "screen": "stock-balances",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "sb-search",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "sb-wh",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "sb-asof",
+        "role": "s",
+        "width": 144
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "party",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "pty-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "pty-name",
+        "role": "l",
+        "width": 400
+      },
+      {
+        "id": "pty-notes",
+        "role": "fluid",
+        "width": 400
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "unit",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "u-code",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "u-nameAr",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "u-nameEn",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "u-decimals",
+        "role": "xs",
+        "width": 96
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "stock-balances",
+    "size": "1920x1080",
+    "fields": [
+      {
+        "id": "sb-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "sb-wh",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "sb-asof",
+        "role": "s",
+        "width": 168
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "party",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "pty-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "pty-name",
+        "role": "l",
+        "width": 262
+      },
+      {
+        "id": "pty-notes",
+        "role": "fluid",
+        "width": 262
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "unit",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "u-code",
+        "role": "s",
+        "width": 168
+      },
+      {
+        "id": "u-nameAr",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "u-nameEn",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "u-decimals",
+        "role": "xs",
+        "width": 96
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "stock-balances",
+    "size": "1366x768",
+    "fields": [
+      {
+        "id": "sb-search",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "sb-wh",
+        "role": "l",
+        "width": 368
+      },
+      {
+        "id": "sb-asof",
+        "role": "s",
+        "width": 168
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "party",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "pty-code",
+        "role": "s",
+        "width": 208
+      },
+      {
+        "id": "pty-name",
+        "role": "l",
+        "width": 336
+      },
+      {
+        "id": "pty-notes",
+        "role": "fluid",
+        "width": 336
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "unit",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "u-code",
+        "role": "s",
+        "width": 144
+      },
+      {
+        "id": "u-nameAr",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "u-nameEn",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "u-decimals",
+        "role": "xs",
+        "width": 72
+      }
+    ]
+  },
+  {
+    "locale": "en",
+    "screen": "stock-balances",
+    "size": "960x600",
+    "fields": [
+      {
+        "id": "sb-search",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "sb-wh",
+        "role": "l",
+        "width": 256
+      },
+      {
+        "id": "sb-asof",
+        "role": "s",
+        "width": 144
+      }
+    ]
+  }
+]

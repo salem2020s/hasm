@@ -98,7 +98,7 @@ export function PartyApprovalsPage() {
         {open.kind === 1 && pending && (
           <Card title={t("ppa.matches")}>
             <div className="toolbar">
-              <Field id="ppa-search" label={t("ppa.search")} hint={t("ppa.search_hint")}>{(aria) => <input {...aria} type="search" value={term} onChange={(e) => setTerm(e.target.value)} />}</Field>
+              <Field id="ppa-search" size="L" label={t("ppa.search")} hint={t("ppa.search_hint")}>{(aria) => <input {...aria} type="search" value={term} onChange={(e) => setTerm(e.target.value)} />}</Field>
               <button type="button" disabled={term.trim().length < 2} onClick={() => void auth.api.searchSharedIdentities(term.trim()).then((r) => setFound(r.identities)).catch((e) => setError(errText(e)))}>{t("ppa.search")}</button>
             </div>
             {candidates.length === 0 ? <p className="hint">{t("ppa.no_matches")}</p> : (
@@ -117,7 +117,7 @@ export function PartyApprovalsPage() {
         {rejecting && (
           <ConfirmDialog title={t("ppa.reject")} message={t("ppa.reject_note")} confirmLabel={t("form.confirm")} onCancel={() => setRejecting(false)}
             onConfirm={() => { setRejecting(false); if (!note.trim()) { setError(t("ppa.note_required")); return; } void act(() => auth.api.rejectPartyProposal(open.id, note.trim(), open.revision), t("ppa.rejected")); }}>
-            <Field id="ppa-note" label={t("ppa.reject_note")} required>{(aria) => <textarea {...aria} value={note} rows={3} maxLength={500} onChange={(e) => setNote(e.target.value)} />}</Field>
+            <Field id="ppa-note" size="Fluid" label={t("ppa.reject_note")} required>{(aria) => <textarea {...aria} value={note} rows={3} maxLength={500} onChange={(e) => setNote(e.target.value)} />}</Field>
           </ConfirmDialog>
         )}
       </section>
@@ -131,7 +131,7 @@ export function PartyApprovalsPage() {
       {error && <Banner kind="error">{error}</Banner>}
       <Card title={t("ppa.title")}>
         <div className="toolbar">
-          <Field id="ppa-status" label={t("ppa.status")}>{(aria) => <select {...aria} value={status} onChange={(e) => { setOffset(0); setStatus(e.target.value as typeof status); }}><option value="">{t("inv.filter_all")}</option>{(["1", "2", "3"] as const).map((s) => <option key={s} value={s}>{t(`ppa.status.${s}`)}</option>)}</select>}</Field>
+          <Field id="ppa-status" size="M" label={t("ppa.status")}>{(aria) => <select {...aria} value={status} onChange={(e) => { setOffset(0); setStatus(e.target.value as typeof status); }}><option value="">{t("inv.filter_all")}</option>{(["1", "2", "3"] as const).map((s) => <option key={s} value={s}>{t(`ppa.status.${s}`)}</option>)}</select>}</Field>
         </div>
         <div className="table-wrap">
           <table className="data-table">
