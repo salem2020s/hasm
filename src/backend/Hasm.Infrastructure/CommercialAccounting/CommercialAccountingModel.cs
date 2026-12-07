@@ -21,6 +21,8 @@ public static class CommercialAccountingAuditEvents
     public const short ZeroValueRecorded = 2316;
     /// <summary>S4d3-5h (plan 5h): the cost of goods sold reclassification of a document was DRAFTED in its approval transaction (journal under the cogs key and its event record).</summary>
     public const short CogsReclassed = 2317;
+    /// <summary>S4d3-5j (D-473): a CANCELLED cost of goods sold reclassification was manually RE-CREATED by a holder of <c>company.commercialaccounting.recreate</c> (new attempt, new Draft journal under the freed key).</summary>
+    public const short CogsReclassRecreated = 2318;
 }
 
 /// <summary>Status of a mapping draft (the persisted value).</summary>
