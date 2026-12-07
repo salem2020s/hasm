@@ -95,29 +95,29 @@ export function SettingsPage({ embedded = false, onDirty }: { embedded?: boolean
       {saved && <Banner kind="success" testId="saved">{t("form.saved")}</Banner>}
       <form onSubmit={submit} noValidate className="form-grid">
        <Card title={t("settings.group_regional")}>
-        <div className="fields">
-        <Field id="s-lang" label={t("settings.default_language")} hint={t("settings.default_language_hint")} error={errors.defaultLanguage}>
+        <div className="field-row">
+        <Field id="s-lang" size="M" label={t("settings.default_language")} hint={t("settings.default_language_hint")} error={errors.defaultLanguage}>
           {(aria) => (
             <select {...aria} value={form.defaultLanguage} disabled={!canEdit} onChange={(e) => setForm({ ...form, defaultLanguage: e.target.value })}>
               {loaded.options.languages.map((v) => <option key={v} value={v}>{optionLabel("language", v)}</option>)}
             </select>
           )}
         </Field>
-        <Field id="s-date" label={t("settings.date_format")} error={errors.dateFormat}>
+        <Field id="s-date" size="M" label={t("settings.date_format")} error={errors.dateFormat}>
           {(aria) => (
             <select {...aria} value={form.dateFormat} disabled={!canEdit} onChange={(e) => setForm({ ...form, dateFormat: e.target.value })}>
               {loaded.options.dateFormats.map((v) => <option key={v} value={v}>{v}</option>)}
             </select>
           )}
         </Field>
-        <Field id="s-num" label={t("settings.numeral_system")} error={errors.numeralSystem}>
+        <Field id="s-num" size="M" label={t("settings.numeral_system")} error={errors.numeralSystem}>
           {(aria) => (
             <select {...aria} value={form.numeralSystem} disabled={!canEdit} onChange={(e) => setForm({ ...form, numeralSystem: e.target.value })}>
               {loaded.options.numeralSystems.map((v) => <option key={v} value={v}>{optionLabel("numerals", v)}</option>)}
             </select>
           )}
         </Field>
-        <Field id="s-tz" label={t("settings.time_zone")} hint={t("settings.time_zone_hint")} error={errors.timeZone}>
+        <Field id="s-tz" size="L" label={t("settings.time_zone")} hint={t("settings.time_zone_hint")} error={errors.timeZone}>
           {(aria) => (
             <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={form.timeZone ?? ""} options={zones} clearable
               placeholder={t("settings.time_zone_unset")} disabled={!canEdit} onChange={(v) => setForm({ ...form, timeZone: v || null })} />
