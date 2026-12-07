@@ -330,6 +330,7 @@ public class IssueClearingSelectorTests
                 if (Rel(f) == EffectJudgeFile && effectJudgeMayUse.Contains(s)) continue;
                 if (Rel(f) == CogsReclassEffectFile && cogsReclassEffectMayUse.Contains(s)) continue;
                 if ((Rel(f) == RecreateServiceFile || Rel(f) == RecreateComposeFile) && s == "CommercialClearingOptions") continue;
+                if (Rel(f) == RecreateServiceFile && s == "ClearingAccountFacts") continue;   // the recorded-C decorator builds the account facts the shared judge needs (review H-1)
                 Assert.False(System.Text.RegularExpressions.Regex.IsMatch(text, $@"\b{s}\b"), $"{Rel(f)} refers to {s}");
             }
         }
