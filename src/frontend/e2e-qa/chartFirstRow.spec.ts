@@ -31,17 +31,45 @@ for (const locale of LOCALES) for (const [width, height] of viewports) {
     const row = (await first.boundingBox())!;
     const bottom = row.y + row.height;
     const scrollY = await page.evaluate(() => window.scrollY);
-    console.log("RM8B", JSON.stringify({ locale, viewport: viewport.name, top: Math.round(row.y), bottom: Math.round(bottom), scrollY }));
+    const completeRows = await table.locator("tbody tr").evaluateAll((rows) => rows.filter((entry) => {
+      const rect = entry.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= window.innerHeight;
+    }).length);
+    console.log("RM8B", JSON.stringify({ locale, viewport: viewport.name, top: Math.round(row.y), bottom: Math.round(bottom), scrollY, completeRows }));
     expect(scrollY).toBe(0);
     expect(row.y).toBeGreaterThanOrEqual(0);
     expect(bottom, "complete first row visible at first paint").toBeLessThanOrEqual(height);
     await recorder(page, api, locale, viewport)("rm8b", "first-row");
 
-    await page.getByTestId("account-list-notes").locator("summary").press("Enter");
+    await expect(page.getByTestId("usage-unverified")).toBeInViewport();
+    if (height === 600) await page.getByTestId("account-list-notes").locator("summary").press("Enter");
     await expect(page.getByTestId("outstanding")).toBeInViewport();
     await expect(page.getByTestId("usage-unverified")).toBeVisible();
 
     if (height === 600) {
+      await page.getByTestId("account-list-notes").locator("summary").press("Enter");
+      for (const id of ["calculator", "learning", "info"]) {
+        await page.getByTestId("view-menu-button").click();
+        await page.getByTestId(`view-menu-${id}`).click();
+      }
+      await expect(page.getByTestId("calculator")).toBeVisible();
+      await expect(page.getByTestId("secondary-tabs").getByRole("tab")).toHaveCount(2);
+      const combinedRow = (await first.boundingBox())!;
+      expect(combinedRow.y).toBeGreaterThanOrEqual(0);
+      expect(combinedRow.y + combinedRow.height, "the first row fits vertically with all tools").toBeLessThanOrEqual(height);
+      const scrollport = page.getByRole("group", { name: t("accounts.tree"), exact: true });
+      const overflow = await scrollport.evaluate((element) => element.scrollWidth - element.clientWidth);
+      if (overflow > 1) {
+        const rail = page.getByRole("region", { name: t("workspace.table_scroll").replace("{table}", t("accounts.tree")) });
+        await expect(rail).toBeInViewport();
+        await rail.press("End");
+        await expect.poll(() => scrollport.evaluate((element) => Math.abs(element.scrollLeft))).toBeGreaterThan(0);
+        await rail.press("Home");
+        await expect.poll(() => scrollport.evaluate((element) => Math.abs(element.scrollLeft))).toBe(0);
+      }
+      console.log("RM8B-COMBINED", JSON.stringify({ locale, top: combinedRow.y, bottom: combinedRow.y + combinedRow.height, overflow }));
+      await expect(page.getByTestId("usage-unverified")).toBeInViewport();
+      await recorder(page, api, locale, viewport)("rm8b", "combined");
       const toggle = page.getByTestId("report-filters-toggle");
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
       await toggle.press("Enter");
