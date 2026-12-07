@@ -364,7 +364,7 @@ jobs:
                 # slice S2 risk-based and ordered approval policies; slice S3 fiscal-year closing and opening balances.
                 "ApprovalStageTests": 9, "ApprovalPolicyDuplicateTests": 8, "ApprovalPolicyRuntimeRoleTests": 1, "FiscalClosingTests": 14,
                 # Phase 3.2C final review: mandatory independent year-end approval, unlimited year-end entry size, dimension carryforward, multi-year reporting and report authorization.
-                "YearEndApprovalTests": 4, "YearEndScaleTests": 1, "YearEndDimensionTests": 1, "MultiYearReportingTests": 1, "ReportAuthorizationTests": 1,
+                "YearEndApprovalTests": 4, "YearEndScaleTests": 1, "YearEndDimensionTests": 1, "MultiYearReportingTests": 2, "ReportAuthorizationTests": 1,
                 # Phase 3.2D generic import framework (company migration 0010, system migration 0013): S1 secure infrastructure, S2 mapping and dry run, S3 approval and controlled application.
                 "ImportDatabaseGuardTests": 3, "ImportServiceTests": 15, "ImportRetentionTests": 3, "ImportAccessTests": 2, "ImportApiTests": 4, "ImportDryRunTests": 8, "ImportApprovalTests": 7, "ChartImportTests": 11, "ChartBusinessTemplateTests": 8, "ChartBusinessTemplateApiTests": 2,
                 # Phase 3.3 financial reporting: S1 reporting foundation.
