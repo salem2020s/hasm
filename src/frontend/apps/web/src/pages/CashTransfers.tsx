@@ -263,11 +263,13 @@ function TransferForm({ initial, lookups, onClose, onChanged, onCreated, onNotic
       )}
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
       <form onSubmit={(e) => void save(e)} noValidate className="form-grid" aria-label={t("cashx.form_section")}>
-        <div className="fields">
+        <div className="field-row">
           {accountSelect("cx-from", "fromAccountId", t("cashx.from"), creatable, t("cashx.from_hint"), errors.fromAccountId)}
           {accountSelect("cx-to", "toAccountId", t("cashx.to"), targets, t("cashx.to_hint"), errors.toAccountId)}
-          {branchId && <p className="hint" data-testid="cx-branch">{t("cashx.branch")}: <bdi>{labels.branch(branchId)}</bdi>{currency && <> · {t("cashx.currency")}: <bdi dir="ltr">{currency}</bdi></>}</p>}
-          {current && <p data-testid="cx-status">{t("cashd.status")}: <StatusChip status={current.status} /></p>}
+        </div>
+        {branchId && <p className="hint" data-testid="cx-branch">{t("cashx.branch")}: <bdi>{labels.branch(branchId)}</bdi>{currency && <> · {t("cashx.currency")}: <bdi dir="ltr">{currency}</bdi></>}</p>}
+        {current && <p data-testid="cx-status">{t("cashd.status")}: <StatusChip status={current.status} /></p>}
+        <div className="field-row">
           <Field id="cx-date" size="S" label={t("cashx.date")} error={errors.transferDate} required>
             {(aria) => <input {...aria} name="transferDate" type="date" value={form.date} readOnly={!canEdit} dir="ltr" onChange={(e) => set("date", e.target.value)} />}
           </Field>
