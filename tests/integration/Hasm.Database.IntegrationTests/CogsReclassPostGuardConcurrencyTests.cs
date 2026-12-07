@@ -53,6 +53,7 @@ public class CogsReclassPostGuardConcurrencyTests : CogsReclassBase
     /// </summary>
     private async Task<ConfigResult<JournalEntryView>> PostWhileWriterHolds(Guid reclass, Guid issue, string? triggerTable, string change)
     {
+        // Test-only (isolated database): the user triggers of the held table are disabled while the writer holds the row lock and re-enabled in finally (review L-2).
         if (triggerTable is not null) await Sql($"ALTER TABLE {triggerTable} DISABLE TRIGGER USER");
         try
         {
