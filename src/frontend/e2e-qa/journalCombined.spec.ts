@@ -12,10 +12,16 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     mkdirSync(dir, { recursive: true });
     for (const state of ["none", "calc", "combined", "bottom"] as const) {
       if (state === "bottom") {
-        for (const id of ["learning", "info", "calculator-bottom"]) {
-          await page.getByTestId("view-menu-button").click();
-          await page.getByTestId(`view-menu-${id}`).click();
+        await page.getByTestId("view-menu-button").click();
+        await page.getByTestId("view-menu-calculator-bottom").click();
+        const calculator = page.getByTestId("calculator");
+        if (viewport.height >= 768) {
+          await expect(page.locator(".workspace-bottom").getByTestId("calculator")).toBeVisible();
+        } else {
+          await expect(calculator).toBeVisible();
+          await expect(page.locator(".workspace-bottom").getByTestId("calculator")).toHaveCount(0);
         }
+        await expect(page.getByTestId("secondary-tabs").getByRole("tab")).toHaveCount(2);
       } else {
         await setState(page, state);
       }
@@ -37,6 +43,14 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
       expect(g.hScroll).toBe(false);
       expect(g.actionsInViewport).toBe(true);
       expect(g.jrnLinesAboveBar).toBeGreaterThanOrEqual(viewport.width === 960 ? 1 : 2);
+      if (state === "bottom" && viewport.width === 1366) {
+        const totals = page.getByTestId("jrn-metrics");
+        await totals.evaluate((element) => element.scrollIntoView({ block: "center" }));
+        await expect(totals).toBeInViewport({ ratio: 1 });
+        const afterScroll = await measure(page);
+        const box = (await totals.boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual(afterScroll.actionsBar!.y + 1);
+      }
       if (state === "combined" && viewport.width === 960) {
         expect(sizes.header).toBeLessThanOrEqual(locale === "ar" ? 138 : 134);
         expect(sizes.date).toBeGreaterThanOrEqual(166);

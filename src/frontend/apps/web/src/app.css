@@ -520,6 +520,27 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
   }
   .jrn-grid tbody .jrn-col-amt input { flex: 1 1 9rem; min-inline-size: min(100%, 9rem); }
 }
+/* The restored desktop can keep the memo beside the Account picker when the bottom dock takes height. */
+@container journal-lines (680px <= width <= 850px) {
+  .workspace:has(.workspace-bottom:not(.is-collapsed, .is-drawer) .calc) .jrn-grid tbody tr {
+    margin-block-end: 2px;
+    row-gap: 0;
+  }
+  .workspace:has(.workspace-bottom:not(.is-collapsed, .is-drawer) .calc) .jrn-grid tbody .jrn-col-acct {
+    grid-column: span 2;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-1);
+    align-items: center;
+  }
+  .workspace:has(.workspace-bottom:not(.is-collapsed, .is-drawer) .calc) .jrn-grid tbody .jrn-col-acct::before {
+    padding-inline-end: 0;
+  }
+  .workspace:has(.workspace-bottom:not(.is-collapsed, .is-drawer) .calc) .jrn-grid tbody .jrn-col-desc {
+    grid-column: auto;
+    padding-inline-end: 2rem;
+  }
+}
 @container journal-lines (max-width: 510px) {
   .jrn-grid tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .jrn-grid :is(.jrn-col-currency, .jrn-col-branch, tfoot th) { grid-column: 1 / -1; }
