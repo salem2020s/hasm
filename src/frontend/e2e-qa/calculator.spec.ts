@@ -261,7 +261,8 @@ for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
     await expect(display).toHaveValue("0.3");
     await page.setViewportSize(vp);
     await expect.poll(async () => {
-      const current = (await geometry()).win!;
+      const current = (await geometry()).win;
+      if (!current) return Number.POSITIVE_INFINITY;
       const original = expanded.win!;
       return Math.max(Math.abs(current.x - original.x), Math.abs(current.y - original.y),
         Math.abs(current.w - original.w), Math.abs(current.h - original.h));
@@ -285,7 +286,8 @@ for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await toggle.click();
     await expect.poll(async () => {
-      const current = (await geometry()).win!;
+      const current = (await geometry()).win;
+      if (!current) return Number.POSITIVE_INFINITY;
       const original = expanded.win!;
       return Math.max(Math.abs(current.x - original.x), Math.abs(current.y - original.y),
         Math.abs(current.w - original.w), Math.abs(current.h - original.h));
