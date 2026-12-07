@@ -59,7 +59,7 @@ public class AccessModelTests
         // The reconciliation report code (Phase 3.13 S4-R1, D-318) is likewise in the catalog and in NO preset role (fail-closed).
         string[] noPresetReconciliation = [PermissionCatalog.Codes.ReconciliationView];
         // The commercial accounting mapping codes (Phase 3.13 S4a, D-322) are likewise in the catalog and in NO preset role (fail-closed).
-        string[] noPresetCommercialAccounting = [PermissionCatalog.Codes.CommercialAccountingView, PermissionCatalog.Codes.CommercialAccountingConfigure, PermissionCatalog.Codes.CommercialAccountingApprove];
+        string[] noPresetCommercialAccounting = [PermissionCatalog.Codes.CommercialAccountingView, PermissionCatalog.Codes.CommercialAccountingConfigure, PermissionCatalog.Codes.CommercialAccountingApprove, PermissionCatalog.Codes.CommercialAccountingRecreate];
         Assert.All(noPresetCommercialAccounting, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.All(noPresetReconciliation, code => Assert.DoesNotContain(PresetRoles.Definitions, d => d.Value.Permissions.Contains(code)));
         Assert.Equal(PresetRoles.CommercialDocumentCloserId, Assert.Single(PresetRoles.Definitions, d => d.Value.Permissions.Contains(PermissionCatalog.Codes.CommercialClose)).Key);

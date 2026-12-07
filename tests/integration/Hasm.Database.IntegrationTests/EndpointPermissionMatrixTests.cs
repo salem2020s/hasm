@@ -119,6 +119,8 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         // commercial accounting mapping and recognition policies (Phase 3.13 S4a, company 0049): configure (create, edit, submit, cancel) and approve (approve, reject) are company-scoped codes held by no preset role
         P("/api/v1/company/commercial-accounting/drafts"), U("/api/v1/company/commercial-accounting/drafts/{id:guid}"), P("/api/v1/company/commercial-accounting/drafts/{id:guid}/submit"), P("/api/v1/company/commercial-accounting/drafts/{id:guid}/approve"),
         P("/api/v1/company/commercial-accounting/drafts/{id:guid}/reject"), P("/api/v1/company/commercial-accounting/drafts/{id:guid}/cancel"),
+        // manual re-creation of a cancelled COGS reclassification journal (Phase 3.13 S4d3-5j, D-473): the company-scoped recreate code, held by no preset role
+        P("/api/v1/company/commercial-accounting/documents/{id:guid}/cogs-reclass/recreate"),
         // inventory: accounting, settings, units, groups, items, barcodes
         U("/api/v1/company/inventory/accounting/"), U("/api/v1/company/inventory/settings"),
         P("/api/v1/company/inventory/units"), U("/api/v1/company/inventory/units/{id:guid}"), P("/api/v1/company/inventory/units/{id:guid}/deactivate"), P("/api/v1/company/inventory/units/{id:guid}/activate"),

@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Hasm.Infrastructure.Access;
 
 /// <summary>What a permission allows. Names are persisted as lower-case suffixes of permission codes; never rename.</summary>
-public enum PermissionAction { View, Create, Update, Delete, Approve, Post, Export, Print, Activate, Designate, Close, FinalClose, Reopen, Recode, Restructure, Configure, Submit, Reverse, Override, Upload, Apply, Cancel, NegativeException, Hold, Execute }
+public enum PermissionAction { View, Create, Update, Delete, Approve, Post, Export, Print, Activate, Designate, Close, FinalClose, Reopen, Recode, Restructure, Configure, Submit, Reverse, Override, Upload, Apply, Cancel, NegativeException, Hold, Execute, Recreate }
 
 /// <summary>
 /// Granularity at which a role assignment applies. Numeric values are persisted; never renumber.
@@ -193,7 +193,9 @@ public sealed partial class PermissionCatalog
         new("company.reconciliation", ScopeKind.Company, [PermissionAction.View]),
         // Commercial accounting mapping and recognition policies (Phase 3.13 S4a, D-322): COMPANY-scoped (one mapping per company). View, configure (draft, edit, submit, cancel) and approve (approve, reject). In NO preset role (the Company
         // Administrator is not widened): nobody can obtain them until a reviewed preset migration (D-254); the whole resource is privileged (PrivilegedAccess).
-        new("company.commercialaccounting", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure, PermissionAction.Approve]),
+        new("company.commercialaccounting", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure, PermissionAction.Approve, PermissionAction.Recreate]),
+        // S4d3-5j (owner decision P1-2 of D-471, D-473): `company.commercialaccounting.recreate`, the manual re-creation of a CANCELLED cost of goods sold reclassification journal. CATALOG ONLY: no migration, in NO preset role (a test proves it), independent of the view, configure,
+        // approve, journal and posting permissions; the resource is already privileged, so the code is privileged too.
     ]);
 
     public static class Codes
@@ -362,6 +364,7 @@ public sealed partial class PermissionCatalog
         public const string CommercialAccountingView = "company.commercialaccounting.view";
         public const string CommercialAccountingConfigure = "company.commercialaccounting.configure";
         public const string CommercialAccountingApprove = "company.commercialaccounting.approve";
+        public const string CommercialAccountingRecreate = "company.commercialaccounting.recreate";
         public const string RetentionView = "company.attachmentretention.view";
         public const string RetentionConfigure = "company.attachmentretention.configure";
         public const string RetentionHold = "company.attachmentretention.hold";
@@ -440,7 +443,7 @@ public static class PresetRoles
     private static readonly string[] StockBalanceExportCodes = [PermissionCatalog.Codes.StockBalanceExport];
     /// <summary>The commercial accounting mapping permissions (Phase 3.13 S4a, D-322): in the catalog and in NO preset role (fail-closed).</summary>
     private static readonly string[] CommercialAccountingCodes =
-        [PermissionCatalog.Codes.CommercialAccountingView, PermissionCatalog.Codes.CommercialAccountingConfigure, PermissionCatalog.Codes.CommercialAccountingApprove];
+        [PermissionCatalog.Codes.CommercialAccountingView, PermissionCatalog.Codes.CommercialAccountingConfigure, PermissionCatalog.Codes.CommercialAccountingApprove, PermissionCatalog.Codes.CommercialAccountingRecreate];
 
     public static IReadOnlyDictionary<Guid, (string Key, IReadOnlySet<string> Permissions)> Definitions { get; } =
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
