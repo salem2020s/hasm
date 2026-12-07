@@ -134,10 +134,10 @@ export function WarehousesPage() {
 
       <Card title={t("warehouses.list")}>
         <div className="toolbar">
-          <Field id="w-search" label={t("warehouses.search")}>
+          <Field id="w-search" size="L" label={t("warehouses.search")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />}
           </Field>
-          <Field id="w-status" label={t("warehouses.filter_status")}>
+          <Field id="w-status" size="S" label={t("warehouses.filter_status")}>
             {(aria) => (
               <select {...aria} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
                 <option value="all">{t("warehouses.filter_all")}</option>
@@ -297,7 +297,7 @@ function WarehouseForm({ editor, branches, branchLabel, canEdit, onClose, onSave
   }
 
   const text = (k: FieldKey, label: string, extra: { required?: boolean; dir?: "ltr" | "rtl"; type?: string; hint?: string; readOnly?: boolean } = {}) => (
-    <Field id={`w-${k}`} label={label} error={errors[k]} required={extra.required} hint={extra.hint}>
+    <Field id={`w-${k}`} size={k === "code" || k === "postalCode" ? "S" : k === "phone" || k === "city" || k === "region" ? "M" : "L"} label={label} error={errors[k]} required={extra.required} hint={extra.hint}>
       {(aria) => <input {...aria} name={k} value={form[k]} onChange={set(k)} readOnly={!canEdit || extra.readOnly} dir={extra.dir} type={extra.type ?? "text"} autoComplete="off" />}
     </Field>
   );
@@ -316,14 +316,14 @@ function WarehouseForm({ editor, branches, branchLabel, canEdit, onClose, onSave
           <div className="fields">
             {text("code", t("warehouses.code"), { required: isNew, dir: "ltr", readOnly: !isNew, hint: isNew ? t("warehouses.code_hint") : undefined })}
             {isNew ? (
-              <Field id="w-branchId" label={t("warehouses.branch_field")} error={errors.branchId} required hint={branches.length === 0 ? t("warehouses.no_branch") : t("warehouses.branch_hint")}>
+              <Field id="w-branchId" size="M" label={t("warehouses.branch_field")} error={errors.branchId} required hint={branches.length === 0 ? t("warehouses.no_branch") : t("warehouses.branch_hint")}>
                 {(aria) => (
                   <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} required={aria["aria-required"]} value={branchId} disabled={!canEdit} placeholder={t("form.select")} onChange={setBranchId}
                     options={branches.map((b): ComboboxOption => ({ value: b.id, code: b.code, label: branchName(b, locale), labelAr: b.nameAr, labelEn: b.nameEn }))} />
                 )}
               </Field>
             ) : (
-              <Field id="w-branchId" label={t("warehouses.branch_field")} hint={t("warehouses.branch_hint")}>
+              <Field id="w-branchId" size="M" label={t("warehouses.branch_field")} hint={t("warehouses.branch_hint")}>
                 {(aria) => <input {...aria} name="branchId" value={branchLabel(editor.warehouse.branchId)} readOnly />}
               </Field>
             )}

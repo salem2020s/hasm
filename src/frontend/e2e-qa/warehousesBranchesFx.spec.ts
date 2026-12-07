@@ -50,6 +50,14 @@ for (const locale of LOCALES) for (const vp of VIEWPORTS) {
     test.use({ viewport: { width: vp.width, height: vp.height } });
     const snap = async (page: Page, name: string) => {
       await page.evaluate(() => document.fonts.ready.then(() => true));
+      const fields = await page.locator(".field[data-field-size]:visible").evaluateAll((nodes) => nodes.map((node) => ({
+        id: node.querySelector("input, select, textarea")?.id,
+        role: node.getAttribute("data-field-size"),
+        width: Math.round(node.getBoundingClientRect().width),
+      })));
+      expect(fields.length).toBeGreaterThan(0);
+      console.log("RM7A", JSON.stringify({ locale, viewport: vp.name, form: name, fields }));
+
       mkdirSync(join(OUT, locale, vp.name), { recursive: true });
       await page.screenshot({ path: join(OUT, locale, vp.name, `qa08-family3--${name}.png`), animations: "disabled", caret: "hide" });
     };

@@ -311,10 +311,10 @@ export function ChartOfAccountsPage() {
           <button type="button" onClick={() => setExpanded(new Set(accounts.filter((a) => a.hasChildren).map((a) => a.id)))}>{t("accounts.expand_all")}</button>
           <button type="button" onClick={() => setExpanded(new Set())}>{t("accounts.collapse_all")}</button>
         </>}>
-          <Field id="a-search" label={t("accounts.search")}>
+          <Field id="a-search" size="L" label={t("accounts.search")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />}
           </Field>
-          <Field id="a-type" label={t("accounts.filter_type")}>
+          <Field id="a-type" size="M" label={t("accounts.filter_type")}>
             {(aria) => (
               <select {...aria} value={type} onChange={(e) => setType(e.target.value as typeof type)}>
                 <option value="all">{t("accounts.filter_all")}</option>
@@ -322,7 +322,7 @@ export function ChartOfAccountsPage() {
               </select>
             )}
           </Field>
-          <Field id="a-status" label={t("accounts.filter_status")}>
+          <Field id="a-status" size="S" label={t("accounts.filter_status")}>
             {(aria) => (
               <select {...aria} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
                 <option value="all">{t("accounts.filter_all")}</option>
@@ -381,7 +381,7 @@ export function ChartOfAccountsPage() {
           onConfirm={() => { setDialog(null); void run(() => auth.api.applyChartTemplate(template.key), t("accounts.template_applied")).then((ok) => { if (ok) setOfferClassification(true); }); }}
         >
           {data.templates.length > 1 && (
-            <Field id="template-choice" label={t("accounts.template_choose")}>
+            <Field id="template-choice" size="L" label={t("accounts.template_choose")}>
               {(a) => (
                 <select {...a} value={template.key} onChange={(e) => setTemplateKey(e.target.value)}>
                   {data.templates.map((x) => <option key={x.key} value={x.key}>{contentLanguageOf(locale) === "en" ? x.nameEn : x.nameAr} ({x.accounts})</option>)}
@@ -423,7 +423,7 @@ function SettingsCard({ settings, canConfigure, onSaved }: { settings: NonNullab
       {error && <Banner kind="error">{error}</Banner>}
       <form onSubmit={save} noValidate className="fields">
         <label className="check"><input type="checkbox" checked={auto} disabled={!canConfigure} onChange={(e) => setAuto(e.target.checked)} /> {t("accounts.settings_auto")}</label>
-        <Field id="cs-width" label={t("accounts.settings_width")}>
+        <Field id="cs-width" size="XS" label={t("accounts.settings_width")}>
           {(aria) => (
             <select {...aria} value={width} disabled={!canConfigure} onChange={(e) => setWidth(e.target.value)}>
               {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
@@ -563,12 +563,12 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
               <>
                 <label className="check"><input type="checkbox" checked={f.auto} disabled={!canEdit || !autoCodes} onChange={(e) => set("auto", e.target.checked)} /> {t("accounts.code_auto")}</label>
                 <p className="hint"><span className={`chip ${f.auto ? "chip-ok" : "chip-off"}`} data-testid="code-mode" role="status">{f.auto ? t("accounts.code_mode_auto") : t("accounts.code_mode_manual")}</span></p>
-                <Field id="ac-code" tour="account.code" label={t("accounts.code")} error={errors.code} required={!f.auto} hint={f.auto ? t("accounts.code_auto_hint") : t("accounts.code_hint")}>
+                <Field id="ac-code" size="S" tour="account.code" label={t("accounts.code")} error={errors.code} required={!f.auto} hint={f.auto ? t("accounts.code_auto_hint") : t("accounts.code_hint")}>
                   {(aria) => <input {...aria} name="code" value={f.code} onChange={(e) => set("code", e.target.value)} readOnly={!canEdit} disabled={f.auto} dir="ltr" autoComplete="off" placeholder={f.auto ? t("accounts.code_auto_placeholder") : undefined} />}
                 </Field>
               </>
             ) : (
-              <Field id="ac-code" label={t("accounts.code")}>
+              <Field id="ac-code" size="S" label={t("accounts.code")}>
                 {(aria) => (
                   <span className="inline">
                     <input {...aria} name="code" value={existing!.code} readOnly dir="ltr" />
@@ -580,10 +580,10 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
             <fieldset className="name-group field-pair" aria-describedby={errors.names ? "ac-names-error" : "ac-names-hint"}>
               <legend>{t("accounts.names")}</legend>
               <div className="fields">
-                <Field id="ac-nameAr" tour={isNew ? "account.name-ar" : undefined} label={t("accounts.name_ar")} describedBy={errors.names ? "ac-names-error" : undefined}>
+                <Field id="ac-nameAr" size="L" tour={isNew ? "account.name-ar" : undefined} label={t("accounts.name_ar")} describedBy={errors.names ? "ac-names-error" : undefined}>
                   {(aria) => <input {...aria} aria-invalid={!!errors.names} name="nameAr" value={f.nameAr} onChange={(e) => set("nameAr", e.target.value)} readOnly={!canEdit} dir="rtl" autoComplete="off" />}
                 </Field>
-                <Field id="ac-nameEn" tour={isNew ? "account.name-en" : undefined} label={t("accounts.name_en")} describedBy={errors.names ? "ac-names-error" : undefined}>
+                <Field id="ac-nameEn" size="L" tour={isNew ? "account.name-en" : undefined} label={t("accounts.name_en")} describedBy={errors.names ? "ac-names-error" : undefined}>
                   {(aria) => <input {...aria} aria-invalid={!!errors.names} name="nameEn" value={f.nameEn} onChange={(e) => set("nameEn", e.target.value)} readOnly={!canEdit} dir="ltr" autoComplete="off" />}
                 </Field>
               </div>
@@ -591,7 +591,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
             </fieldset>
             <div className="field-wide">
             {isNew ? (
-              <Field id="ac-parent" tour="account.parent" label={t("accounts.parent")} error={errors.parentId} hint={t("accounts.parent_hint")}>
+              <Field id="ac-parent" size="L" tour="account.parent" label={t("accounts.parent")} error={errors.parentId} hint={t("accounts.parent_hint")}>
                 {(aria) => (
                   <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={f.parentId} clearable disabled={!canEdit}
                     options={parentOptions}
@@ -599,7 +599,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
                 )}
               </Field>
             ) : (
-              <Field id="ac-parent" label={t("accounts.parent")}>
+              <Field id="ac-parent" size="L" label={t("accounts.parent")}>
                 {(aria) => (
                   <span className="inline">
                     <input {...aria} name="parentId" value={parent ? parentLabel(parent) : t("accounts.parent_none")} readOnly />
@@ -613,7 +613,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
         </Card>
         <Card title={t("accounts.classification")}>
           <div className="fields">
-            <Field id="ac-type" tour={isNew ? "account.type" : undefined} label={t("accounts.type")} error={errors.type} required={isNew && !parent} hint={parent || !isNew ? t("accounts.type_inherited") : undefined}>
+            <Field id="ac-type" size="M" tour={isNew ? "account.type" : undefined} label={t("accounts.type")} error={errors.type} required={isNew && !parent} hint={parent || !isNew ? t("accounts.type_inherited") : undefined}>
               {(aria) => (
                 <select {...aria} name="type" value={effectiveType} onChange={(e) => set("type", e.target.value as AccountType)} disabled={!canEdit || !isNew || !!parent}>
                   <option value="">{t("form.select")}</option>
@@ -621,7 +621,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
                 </select>
               )}
             </Field>
-            <Field id="ac-nature" tour={isNew ? "account.nature" : undefined} label={t("accounts.nature")} hint={t("accounts.nature_hint")}>
+            <Field id="ac-nature" size="M" tour={isNew ? "account.nature" : undefined} label={t("accounts.nature")} hint={t("accounts.nature_hint")}>
               {(aria) => (
                 <select {...aria} name="nature" value={nature} onChange={(e) => set("nature", e.target.value as AccountNature)} disabled={!canEdit}>
                   <option value="debit">{t("accounts.nature.debit")}</option>
@@ -629,7 +629,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
                 </select>
               )}
             </Field>
-            <Field id="ac-statement" label={t("accounts.statement")}>
+            <Field id="ac-statement" size="M" label={t("accounts.statement")}>
               {(aria) => <input {...aria} value={statement ? t(`accounts.statement.${statement}`) : "—"} readOnly />}
             </Field>
             <p className="hint kind-line" data-testid="kind-line">
@@ -642,7 +642,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
         </Card>
         <Card title={t("accounts.currency")}>
           <div className="fields">
-            <Field id="ac-policy" tour={isNew ? "account.currency-policy" : undefined} label={t("accounts.currency_policy")}>
+            <Field id="ac-policy" size="M" tour={isNew ? "account.currency-policy" : undefined} label={t("accounts.currency_policy")}>
               {(aria) => (
                 <select {...aria} name="currencyPolicy" value={f.policy} onChange={(e) => set("policy", e.target.value as AccountCurrencyPolicy)} disabled={!canEdit}>
                   <option value="base">{t("accounts.currency_base")}</option>
@@ -652,7 +652,7 @@ function AccountForm({ editor, accounts, currencies, autoCodes, can, onClose, on
               )}
             </Field>
             {f.policy === "specific" && (
-              <Field id="ac-currency" label={t("accounts.currency_code")} error={errors.currencyCode} required>
+              <Field id="ac-currency" size="S" label={t("accounts.currency_code")} error={errors.currencyCode} required>
                 {(aria) => (
                   <select {...aria} name="currencyCode" value={f.currency} onChange={(e) => set("currency", e.target.value)} disabled={!canEdit}>
                     <option value="">{currencies.length === 0 ? t("accounts.currency_none") : t("form.select")}</option>
@@ -683,7 +683,7 @@ function CodeDialog({ account, onCancel, onConfirm }: { account: Account; onCanc
       <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" className="dialog" onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
         <h2 id="confirm-title">{t("accounts.recode_title")}</h2>
         <p id="confirm-message">{t("accounts.recode_message")}</p>
-        <Field id="rc-code" label={t("accounts.code")} error={error} required hint={t("accounts.code_hint")}>
+        <Field id="rc-code" size="S" label={t("accounts.code")} error={error} required hint={t("accounts.code_hint")}>
           {(aria) => <input {...aria} value={code} onChange={(e) => setCode(e.target.value)} dir="ltr" autoComplete="off" />}
         </Field>
         <div className="actions">
@@ -713,7 +713,7 @@ function MoveDialog({ account, accounts, onCancel, onConfirm }: { account: Accou
       <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" className="dialog" onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
         <h2 id="confirm-title">{t("accounts.move_title")}</h2>
         <p id="confirm-message">{t("accounts.move_message")}</p>
-        <Field id="mv-parent" label={t("accounts.parent")}>
+        <Field id="mv-parent" size="L" label={t("accounts.parent")}>
           {(aria) => (
             <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={parentId} onChange={setParentId} clearable placeholder={t("accounts.parent_none")}
               options={options} />
