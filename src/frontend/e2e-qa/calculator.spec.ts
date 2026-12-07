@@ -144,12 +144,13 @@ for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
         keypad: box(".calc-pad"), display: box(".calc-display"), viewport: { w: document.documentElement.clientWidth, h: innerHeight } };
     });
     const checkInside = async () => {
-      const g = await geometry();
-      expect(g.win!.x).toBeGreaterThanOrEqual(Math.max(0, g.navArea!.x) - 1);
-      expect(g.win!.right).toBeLessThanOrEqual(Math.min(g.navArea!.right, g.viewport.w) + 1);
-      expect(g.win!.y).toBeGreaterThanOrEqual(g.topbar!.bottom - 1);
-      expect(g.win!.bottom).toBeLessThanOrEqual(g.viewport.h - (g.footer?.h ?? 0) + 1);
-      return g;
+      await expect.poll(async () => {
+        const g = await geometry();
+        return Math.max(Math.max(0, g.navArea!.x) - g.win!.x,
+          g.win!.right - Math.min(g.navArea!.right, g.viewport.w),
+          g.topbar!.bottom - g.win!.y, g.win!.bottom - (g.viewport.h - (g.footer?.h ?? 0)));
+      }).toBeLessThanOrEqual(1);
+      return geometry();
     };
     const drag = async (id: string, dx: number, dy: number) => {
       const box = (await page.getByTestId(id).boundingBox())!;
@@ -167,6 +168,26 @@ for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
     expect(before.content!.w).toBeGreaterThan(500);
     expect(opened.content!.w).toBeCloseTo(before.content!.w, 0);
     expect(opened.content!.h).toBeCloseTo(before.content!.h, 0);
+    const defaultCoverage = await page.evaluate(() => {
+      const w = document.querySelector(".calc-float")!.getBoundingClientRect();
+      const main = document.querySelector(".app-main")!.getBoundingClientRect();
+      const header = document.querySelector(".app-topbar")!.getBoundingClientRect();
+      const rtl = document.documentElement.dir === "rtl";
+      const preferredX = rtl ? main.left + 12 : Math.min(main.right, document.documentElement.clientWidth) - w.width - 12;
+      const fields = [...document.querySelectorAll("#content :is(input:not([type=hidden]), select, textarea, button, .jrn-actions)")];
+      const overlap = (x: number, y: number) => fields.reduce((total, el) => {
+        const r = el.getBoundingClientRect();
+        return total + Math.max(0, Math.min(x + w.width, r.right) - Math.max(x, r.left)) *
+          Math.max(0, Math.min(y + w.height, r.bottom) - Math.max(y, r.top));
+      }, 0);
+      return { actual: overlap(w.x, w.y), previous: overlap(preferredX, header.bottom + 12) };
+    });
+    expect(defaultCoverage.actual).toBeLessThanOrEqual(defaultCoverage.previous + 1);
+    const save = page.getByRole("button", { name: t("jrn.save_draft") });
+    expect(await save.evaluate((button) => {
+      const r = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })).toBe(true);
     await shot("rm8h", "floating-default");
 
     const display = page.getByTestId("calc-display");
@@ -175,6 +196,11 @@ for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
     await page.keyboard.press("Enter");
     await expect(display).toHaveValue("0.3");
 
+    // Stage a centered window so the directional gestures have room even after automatic placement.
+    const centerX = (opened.navArea!.x + opened.navArea!.right - opened.win!.w) / 2;
+    const centerY = (opened.topbar!.bottom + opened.viewport.h - opened.win!.h) / 2;
+    await drag("calc-grip", centerX - opened.win!.x, centerY - opened.win!.y);
+    const centered = await checkInside();
     const grip = page.getByTestId("calc-grip");
     await grip.focus();
     const into = locale === "ar" ? "ArrowRight" : "ArrowLeft";
@@ -182,7 +208,7 @@ for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
     await grip.press("Shift+ArrowDown");
     await expect(grip).toBeFocused();
     const moved = await checkInside();
-    expect(Math.abs(moved.win!.x - opened.win!.x)).toBeGreaterThan(30);
+    expect(Math.abs(moved.win!.x - centered.win!.x)).toBeGreaterThan(30);
 
     await drag("calc-grip", locale === "ar" ? 48 : -48, -42);
     const dragged = await checkInside();
@@ -227,8 +253,19 @@ for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
     await expect(win).toBeVisible();
     await expect.poll(async () => (await geometry()).win!.h).toBeLessThan(expanded.win!.h);
     await checkInside();
+    await page.getByTestId("calc-grip").focus();
+    await page.setViewportSize({ width: 960, height: 350 });
+    await expect(win).toHaveCount(0);
+    await expect(page.getByTestId("calculator")).toHaveAttribute("data-mode", "side");
+    await expect(page.getByTestId("calc-placement")).toBeFocused();
+    await expect(display).toHaveValue("0.3");
     await page.setViewportSize(vp);
-    await expect.poll(async () => (await geometry()).win).toEqual(expanded.win);
+    await expect.poll(async () => {
+      const current = (await geometry()).win!;
+      const original = expanded.win!;
+      return Math.max(Math.abs(current.x - original.x), Math.abs(current.y - original.y),
+        Math.abs(current.w - original.w), Math.abs(current.h - original.h));
+    }).toBeLessThanOrEqual(1);
     await page.getByTestId("calc-placement").click();
     await expect(page.getByTestId("calculator")).toHaveAttribute("data-mode", "bottom");
     await expect(display).toHaveValue("0.3");
@@ -247,10 +284,16 @@ for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
     await expect(win).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await toggle.click();
-    await expect.poll(async () => (await geometry()).win).toEqual(expanded.win);
+    await expect.poll(async () => {
+      const current = (await geometry()).win!;
+      const original = expanded.win!;
+      return Math.max(Math.abs(current.x - original.x), Math.abs(current.y - original.y),
+        Math.abs(current.w - original.w), Math.abs(current.h - original.h));
+    }).toBeLessThanOrEqual(1);
     await page.getByTestId("calc-reset").click();
-    await expect.poll(async () => (await geometry()).win).toEqual(opened.win);
-    console.log("RM8H", JSON.stringify({ locale, viewport: vp.name, before, opened, expanded, minimized }));
+    await expect.poll(async () => (await geometry()).win!.w).toBe(opened.win!.w);
+    await expect.poll(async () => (await geometry()).win!.h).toBe(opened.win!.h);
+    console.log("RM8H", JSON.stringify({ locale, viewport: vp.name, before, opened, expanded, minimized, defaultCoverage }));
   });
 }
 

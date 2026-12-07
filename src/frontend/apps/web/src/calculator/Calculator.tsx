@@ -69,7 +69,10 @@ export function CalculatorPanel({ state, dispatch, mode, onToggleMode, onOtherDo
     const control = focusRef?.current;
     if (!control || mode === "floating") return;
     focusRef.current = null;
-    panelRef.current?.querySelector<HTMLElement>(`[data-testid="${control}"]`)?.focus();
+    const next = panelRef.current?.querySelector<HTMLElement>(`[data-testid="${control}"]`)
+      ?? panelRef.current?.querySelector<HTMLElement>('[data-testid="calc-placement"]')
+      ?? displayRef.current;
+    next?.focus();
   }, [focusRef, mode]);
 
   const text = currentText(state);

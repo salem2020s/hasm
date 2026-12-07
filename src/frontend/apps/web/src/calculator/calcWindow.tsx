@@ -47,6 +47,49 @@ export function readBounds(): Bounds | null {
   return { left: Math.max(0, r.left), right: Math.min((document.documentElement.clientWidth || window.innerWidth), r.right), top: Math.max(0, barBottom), bottom: window.innerHeight - footer };
 }
 
+/** Prefer a clear opening position without shrinking the editor. If everything is occupied, cover the least field area. */
+export function chooseDefaultPosition(bounds: Bounds | null, size: CalcSize, rtl: boolean, obstacles: Bounds[]): CalcPos {
+  const preferred = clampPos(DEFAULT_POS, bounds, size);
+  if (!bounds || !obstacles.length) return preferred;
+  const maxEnd = Math.max(0, bounds.right - bounds.left - size.w);
+  const maxTop = Math.max(0, bounds.bottom - bounds.top - size.h);
+  const ends = [preferred.end, maxEnd / 2, maxEnd];
+  const tops = [preferred.top, maxTop / 3, 2 * maxTop / 3, maxTop];
+  const overlap = ({ end, top }: CalcPos) => {
+    const x = rtl ? bounds.left + end : bounds.right - end - size.w;
+    const y = bounds.top + top;
+    return obstacles.reduce((area, obstacle) => area +
+      Math.max(0, Math.min(x + size.w, obstacle.right) - Math.max(x, obstacle.left)) *
+      Math.max(0, Math.min(y + size.h, obstacle.bottom) - Math.max(y, obstacle.top)), 0);
+  };
+  let best = preferred;
+  let least = overlap(best);
+  for (const top of tops) for (const end of ends) {
+    if (least === 0) return best;
+    const area = overlap({ end, top });
+    if (area < least) { best = { end, top }; least = area; }
+  }
+  return best;
+}
+
+export function canFitFloating(bounds: Bounds | null, root: number): boolean {
+  return !bounds || (bounds.right - bounds.left >= 18 * root && bounds.bottom - bounds.top >= 20 * root);
+}
+
+export function useFloatingFits(): boolean {
+  const [fits, setFits] = useState(() => canFitFloating(readBounds(), rootPx()));
+  useLayoutEffect(() => {
+    const measure = () => setFits(canFitFloating(readBounds(), rootPx()));
+    measure();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    const main = document.querySelector(".app-main");
+    if (main) observer?.observe(main);
+    window.addEventListener("resize", measure);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
+  }, []);
+  return fits;
+}
+
 const NARROW = "(max-width: 48rem)";
 /** Phone width: the floating window is not offered (the bottom region is a drawer there and keeps its existing behaviour). */
 export function useNarrowViewport(): boolean {
@@ -129,6 +172,7 @@ export function FloatingCalculator({ title, pos, size, minimized, onChange, onDo
   const barRef = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
   const [area, setArea] = useState(() => ({ bounds: readBounds(), barHeight: 36, root: rootPx() }));
+  const [automatic, setAutomatic] = useState(DEFAULT_POS);
   const [live, setLive] = useState<CalcGeometry | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const closing = useRef(false);
@@ -185,7 +229,13 @@ export function FloatingCalculator({ title, pos, size, minimized, onChange, onDo
   const w = clamp(minimized ? 18 * root : live?.size.w ?? size?.w ?? 22 * root, Math.min(18 * root, availableW), Math.min(40 * root, availableW));
   const h = minimized ? Math.min(barHeight, availableH) :
     clamp(live?.size.h ?? size?.h ?? 25 * root, Math.min(20 * root, availableH), Math.min(38 * root, availableH));
-  const effective = { size: { w, h }, pos: clampPos(live?.pos ?? pos ?? DEFAULT_POS, bounds, { w, h }) };
+  useLayoutEffect(() => {
+    if (pos || live) return;
+    const obstacles = [...document.querySelectorAll<HTMLElement>("#content :is(input:not([type=hidden]), select, textarea, button, .jrn-actions)")]
+      .map((field) => field.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
+    setAutomatic(chooseDefaultPosition(bounds, { w, h }, rtl, obstacles));
+  }, [bounds, w, h, rtl, pos, live]);
+  const effective = { size: { w, h }, pos: clampPos(live?.pos ?? pos ?? automatic, bounds, { w, h }) };
   const edge = bounds ? (rtl ? bounds.left : (document.documentElement.clientWidth || window.innerWidth) - bounds.right) : 0;
   const style = { insetInlineEnd: edge + effective.pos.end, insetBlockStart: (bounds?.top ?? 0) + effective.pos.top, width: w, height: h };
 
@@ -250,6 +300,7 @@ export function FloatingCalculator({ title, pos, size, minimized, onChange, onDo
       <div className="calc-float-body" hidden={minimized}>{children}</div>
       {!minimized && GRIPS.map((grip) => (
         <span key={grip} aria-hidden="true" className={`calc-resize-grip calc-resize-${grip}`} data-testid={`calc-resize-${grip}`}
+          data-inline-edge={grip.includes(rtl ? "e" : "w") ? "start" : grip.includes(rtl ? "w" : "e") ? "end" : undefined}
           onPointerDown={(e) => start(e, grip)} onPointerMove={update} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} />
       ))}
 

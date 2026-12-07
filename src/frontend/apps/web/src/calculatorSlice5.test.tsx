@@ -6,7 +6,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { checkInsert, calcInsertField, calcInsertFieldSigned, insertInto } from "./calculator/insertTarget";
-import { DEFAULT_POS, clampPos, readCalcWindow } from "./calculator/calcWindow";
+import { DEFAULT_POS, canFitFloating, chooseDefaultPosition, clampPos, readCalcWindow } from "./calculator/calcWindow";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, chooseOption, signedIn } from "./test-utils";
 
@@ -444,5 +444,34 @@ describe("resizable floating window", () => {
     fireEvent(window, new Event("resize"));
     expect(screen.queryByTestId("calc-float")).toBeNull();
     expect(screen.queryByTestId("calculator")).toBeNull();
+  });
+});
+
+describe("workspace fit and non-obstructive default", () => {
+  const bounds = { left: 40, right: 760, top: 60, bottom: 591 };
+  const size = { w: 288, h: 320 };
+
+  it.each([
+    { width: 288, height: 320, root: 16, fits: true },
+    { width: 287, height: 600, root: 16, fits: false },
+    { width: 680, height: 319, root: 16, fits: false },
+    { width: 359, height: 400, root: 20, fits: false },
+    { width: 360, height: 400, root: 20, fits: true },
+  ])("minimum sizing at $width × $height with $root px text", ({ width, height, root, fits }) => {
+    expect(canFitFloating({ left: 0, top: 0, right: width, bottom: height }, root)).toBe(fits);
+  });
+
+  it.each([false, true])("avoids a visible field and the action bar when a clear site exists (RTL %s)", (rtl) => {
+    const field = rtl ? { left: 40, right: 300, top: 60, bottom: 350 } : { left: 495, right: 760, top: 60, bottom: 350 };
+    const actions = { left: 40, right: 760, top: 550, bottom: 591 };
+    const pos = chooseDefaultPosition(bounds, size, rtl, [field, actions]);
+    const left = rtl ? bounds.left + pos.end : bounds.right - pos.end - size.w;
+    expect(pos).not.toEqual(DEFAULT_POS);
+    expect(rtl ? left >= field.right : left + size.w <= field.left).toBe(true);
+    expect(bounds.top + pos.top + size.h).toBeLessThanOrEqual(actions.top);
+  });
+
+  it("keeps the normal default in a clear workspace", () => {
+    expect(chooseDefaultPosition(bounds, size, false, [])).toEqual(DEFAULT_POS);
   });
 });

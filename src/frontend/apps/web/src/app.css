@@ -759,15 +759,15 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .calc-float-bar .calc-grip { cursor: grab; }
 .calc-float-bar button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .calc-resize-grip { position: absolute; z-index: 2; touch-action: none; user-select: none; }
-.calc-resize-n, .calc-resize-s { height: 7px; left: 12px; right: 12px; cursor: ns-resize; }
-.calc-resize-e, .calc-resize-w { width: 7px; top: 12px; bottom: 12px; cursor: ew-resize; }
+.calc-resize-n, .calc-resize-s { block-size: 7px; inset-inline: 12px; cursor: ns-resize; }
+.calc-resize-e, .calc-resize-w { inline-size: 7px; inset-block: 12px; cursor: ew-resize; }
 .calc-resize-ne, .calc-resize-nw, .calc-resize-se, .calc-resize-sw { width: 13px; height: 13px; }
 .calc-resize-ne, .calc-resize-sw { cursor: nesw-resize; }
 .calc-resize-nw, .calc-resize-se { cursor: nwse-resize; }
-.calc-resize-n, .calc-resize-ne, .calc-resize-nw { top: -3px; }
-.calc-resize-s, .calc-resize-se, .calc-resize-sw { bottom: -3px; }
-.calc-resize-e, .calc-resize-ne, .calc-resize-se { right: -3px; }
-.calc-resize-w, .calc-resize-nw, .calc-resize-sw { left: -3px; }
+.calc-resize-n, .calc-resize-ne, .calc-resize-nw { inset-block-start: -3px; }
+.calc-resize-s, .calc-resize-se, .calc-resize-sw { inset-block-end: -3px; }
+.calc-resize-grip[data-inline-edge="start"] { inset-inline-start: -3px; }
+.calc-resize-grip[data-inline-edge="end"] { inset-inline-end: -3px; }
 @media (max-width: 48rem) { .calc-key { min-block-size: 2.5rem; } }
 /* ---- Bottom-panel widgets (W2-S6, D-307): logical properties only. ---- */
 .widgets { display: flex; flex-direction: column; gap: var(--space-3); }
