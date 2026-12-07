@@ -2,6 +2,8 @@ using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Npgsql;
 using CP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostPosition;
+using ISR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemSerial;
+using TB = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingBalance;
 using NF = Hasm.Infrastructure.CompanyDatabase.CompanySchema.NegativeStockItemFlag;
 using SA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockAdjustment;
 using SD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockDocument;
@@ -21,6 +23,8 @@ public static class TrackingFlagCodes
     public const string ChangeItemHasStock = "tracking_change_item_has_stock";
     public const string ChangeItemInUse = "tracking_change_item_in_use";
     public const string ChangeNegativeEligible = "tracking_change_item_negative_eligible";
+    /// <summary>Phase 3.8C slice S2b (company migration 0057, T10): switching a tracking flag OFF is refused while the item has a tracking balance (a lot balance other than zero or a serial number in stock).</summary>
+    public const string ChangeItemHasTrackingBalance = "tracking_change_item_has_tracking_balance";
 }
 
 /// <summary>A refusal of a tracking flag rule: the status and code the item writers relay, and the field the code belongs to (null for a conflict of the whole record).</summary>
@@ -29,8 +33,7 @@ public sealed record TrackingFlagRefusal(ConfigStatus Status, string Code, strin
 /// <summary>
 /// Phase 3.8C slice S1a (design `docs/PHASE-3.8C-DESIGN.md` 5.1, invariants T6 and T10, owner decisions D-219 and D-256; no migration, nothing activated): the ONE shared rule of the three tracking flags
 /// (lot, serial, expiry) of an item, used by every item writer through <c>CompanyInventoryService</c> (create, update, and the items import, which creates through the same function). (1) A serial item needs a base unit
-/// without decimals. (2) Switching a flag ON is refused while the item holds a non-zero cost position in any warehouse, or sits on an open stock document, stocktake or adjustment (an approved stocktake that can still produce an adjustment line for it counts as open), or has the negative-stock eligibility flag set (latest row of the flag history). Switching a flag OFF is allowed: no tracking balance exists before the tracking ledger
-/// slice (S2), so the check "no tracking balance" is vacuously true here and must be wired to the ledger there. The rule is a SERVICE rule: raw SQL is not stopped before the database trigger of slice S1b. The refusal
+/// without decimals. (2) Switching a flag ON is refused while the item holds a non-zero cost position in any warehouse, or sits on an open stock document, stocktake or adjustment (an approved stocktake that can still produce an adjustment line for it counts as open), or has the negative-stock eligibility flag set (latest row of the flag history). Switching a flag OFF is refused while the item is on an open obligation and, since slice S2b (company migration 0057), while it has a tracking balance (the database trigger of 0057 enforces the same for every writer). The rule is a SERVICE rule: raw SQL is not stopped before the database trigger of slice S1b. The refusal
 /// <c>tracked_item_not_supported_yet</c> of the costing, stock document and stocktake services is untouched: a tracked item still cannot be moved, counted or costed.
 /// </summary>
 public static class TrackingFlagRules
@@ -64,8 +67,18 @@ public static class TrackingFlagRules
         return await CheckOpenAsync(conn, tx, itemId, ct);
     }
 
-    /// <summary>Switching a flag OFF (design T10, closing the S1a deviation): refused while the item is on an open obligation, the same definition as for switching ON; the check against a tracking balance belongs to slice S2 (no balance exists before it).</summary>
-    public static Task<TrackingFlagRefusal?> CheckSwitchOffAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid itemId, CancellationToken ct) => CheckOpenAsync(conn, tx, itemId, ct);
+    /// <summary>
+    /// Switching a flag OFF (design T10): refused while the item is on an open obligation (the same definition as for switching ON) and, since slice S2b (company migration 0057), while it has a tracking balance (a lot balance other than zero or
+    /// a serial number in stock; the database trigger of 0057 enforces the same rule for every other writer). The service answers first with the stable code.
+    /// </summary>
+    public static async Task<TrackingFlagRefusal?> CheckSwitchOffAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid itemId, CancellationToken ct)
+    {
+        if (await CheckOpenAsync(conn, tx, itemId, ct) is { } open) return open;
+        await using var q = new NpgsqlCommand(
+            $"SELECT EXISTS (SELECT 1 FROM {TB.Table} WHERE {TB.ItemId} = @i AND {TB.Quantity} <> 0) OR EXISTS (SELECT 1 FROM {ISR.Table} WHERE {ISR.ItemId} = @i AND {ISR.State} = 1)", conn, tx);
+        q.Parameters.AddWithValue("i", itemId);
+        return (bool)(await q.ExecuteScalarAsync(ct))! ? new TrackingFlagRefusal(ConfigStatus.Conflict, TrackingFlagCodes.ChangeItemHasTrackingBalance, null) : null;
+    }
 
     /// <summary>Open obligations (the definition shared by switching on and off).</summary>
     private static async Task<TrackingFlagRefusal?> CheckOpenAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid itemId, CancellationToken ct)

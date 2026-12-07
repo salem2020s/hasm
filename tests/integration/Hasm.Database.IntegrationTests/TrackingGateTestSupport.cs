@@ -1,7 +1,10 @@
 using Npgsql;
 using ISR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemSerial;
 using TB = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingBalance;
+using CE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostEntry;
+using TE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingEntry;
 using TG = Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingGate;
+using TR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingReconcile;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -20,6 +23,14 @@ internal static class TrackingGateTestSupport
         cmd.Parameters.AddWithValue("a", active);
         await cmd.ExecuteScalarAsync();
     }
+
+    /// <summary>
+    /// TEST-ONLY (owner statements on the isolated test cluster): switches the three deferred reconciliation triggers of company migration 0057 (Phase 3.8C S2b) OFF for one disposable test company, so that a test of an EARLIER slice
+    /// (the S1b registers, the S2a ledger guards, the S2.0 engine opt-in) can write tracking rows or opted-in cost entries without a matching cost position: those tests pin the guards of their own slice, the S2b tests pin the
+    /// reconciliation itself with the triggers ON. A migration can never do this (the migration guard refuses trigger switching of this form outside its own re-enable rule); production code never references it.
+    /// </summary>
+    internal static string DisableReconciliationSql =>
+        $"ALTER TABLE {TE.Table} DISABLE TRIGGER {TR.TrEntry}; ALTER TABLE {TB.Table} DISABLE TRIGGER {TR.TrBalance}; ALTER TABLE {CE.Table} DISABLE TRIGGER {TR.TrCost}";
 
     /// <summary>
     /// The column list of an EMPTY placeholder table that a migration drill creates for a table of a later migration (the runtime-access check of this build requires the table to exist): plain, except the two tables whose COLUMN-level

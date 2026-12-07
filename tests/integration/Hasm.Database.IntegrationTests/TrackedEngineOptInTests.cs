@@ -17,6 +17,7 @@ public class TrackedEngineOptInTests : CostingTestBase
     private async Task<ItemView> TrackedItem()
     {
         await PrepareCosting("USD");
+        await Sql(TrackingGateTestSupport.DisableReconciliationSql);   // S2b (0057): these S2.0 tests pin the ENGINE's opt-in with cost entries that carry no tracking rows; the S2b tests pin the commit-time reconciliation that refuses exactly that
         var group = Ok(await Inv.CreateGroupAsync(Admin.Id, Company.Id, new ItemGroupInput("TRKG", "x", "Trk", null, 2)));
         return Ok(await Inv.CreateItemAsync(Admin.Id, Company.Id, new ItemInput("TRK1", null, "TRK1", 1, group.Id, Pcs.Id, null, null, true, false, false, null, [])));
     }
