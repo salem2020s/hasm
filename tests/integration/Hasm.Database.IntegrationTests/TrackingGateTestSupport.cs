@@ -32,6 +32,10 @@ internal static class TrackingGateTestSupport
     internal static string DisableReconciliationSql =>
         $"ALTER TABLE {TE.Table} DISABLE TRIGGER {TR.TrEntry}; ALTER TABLE {TB.Table} DISABLE TRIGGER {TR.TrBalance}; ALTER TABLE {CE.Table} DISABLE TRIGGER {TR.TrCost}";
 
+    /// <summary>TEST-ONLY: the inverse of <see cref="DisableReconciliationSql"/> (the owner switches the three triggers of 0057 back on).</summary>
+    internal static string EnableReconciliationSql =>
+        $"ALTER TABLE {TE.Table} ENABLE TRIGGER {TR.TrEntry}; ALTER TABLE {TB.Table} ENABLE TRIGGER {TR.TrBalance}; ALTER TABLE {CE.Table} ENABLE TRIGGER {TR.TrCost}";
+
     /// <summary>
     /// The column list of an EMPTY placeholder table that a migration drill creates for a table of a later migration (the runtime-access check of this build requires the table to exist): plain, except the two tables whose COLUMN-level
     /// UPDATE privileges the check also asks PostgreSQL about (<c>CompanyRuntimePrivileges.ColumnUpdates</c>), which need those columns to exist (the serial register already has them from 0054, a drill below 0054 does not).

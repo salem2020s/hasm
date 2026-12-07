@@ -212,6 +212,13 @@ public class TrackingReconciliationTests : TrackingReconciliationTestBase
         Assert.Null((await Err(LotRow(lot, s.Item.Id, "Z", s.Doc))).State);
         Assert.Equal((Guard, Desync), await Err(BalanceRow(s.Item.Id, W1.Id, lot, 0m)));      // no entry, no quantity: only the balance trigger sees the difference
         Assert.Equal(0L, await Count(TB.Table));
+        // an UPDATE of a balance row (no quantity change, no entry) is checked too: a difference built while the triggers were off is found by the first touch of the row
+        await Sql(TrackingGateTestSupport.DisableReconciliationSql);
+        Assert.Null((await Err(BalanceRow(s.Item.Id, W1.Id, lot, 2m), Entry(s.Posting, s.Item.Id, W1.Id, lot, null, 1, 2m))).State);   // 2 of 5, written with the comparison off
+        await Sql(TrackingGateTestSupport.EnableReconciliationSql);
+        Assert.Equal((Guard, Desync), await Err($"UPDATE {TB.Table} SET {TB.UpdatedAtUtc} = now()"));
+        Assert.Equal((Guard, Desync), await Err(Entry(s.Posting, s.Item.Id, W1.Id, lot, null, 1, 0.5m), BalanceSet(s.Item.Id, W1.Id, lot, 2.5m)));   // a further change on the already different item is refused as well
+        Assert.Equal(2m, await Sql<decimal>($"SELECT {TB.Quantity} FROM {TB.Table}"));
     }
 
     [PostgresFact]
