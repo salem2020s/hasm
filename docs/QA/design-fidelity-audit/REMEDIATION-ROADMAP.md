@@ -205,8 +205,8 @@ Each sub-slice starts with a fresh check of `main` (P-5), names its requirement 
 | Sub-slice | Scope | Requirement | Depends | Files (indicative) | Acceptance | Effort |
 |---|---|---|---|---|---|---|
 | RM-8a | Baseline recorded: 0 of 24 first-paint samples fit one complete row above the action bar | R4 tracker remaining item 3; R4-F11 | RM-5 merged | Workbook QA and [evidence](evidence/rm-8a/) | Production corrections tracked below | measured |
-| RM-8a-1 | Stocktake editor first-paint fit | RM-8a baseline | RM-5 merged | `Stocktakes.tsx` | Header, first complete row and action bar visible in S0–S2 at 960×600 AR/EN | M  PR #609 in review |
-| RM-8a-2 | Stock Documents editor first-paint fit | RM-8a baseline | RM-5 merged | `StockDocuments.tsx` | Same first-paint target as RM-8a-1 | M |
+| RM-8a-1 | Stocktake editor first-paint fit | RM-8a baseline | RM-5 merged | `Stocktakes.tsx` | Header, first complete row and action bar visible in S0–S2 at 960×600 AR/EN | M |
+| RM-8a-2 | Stock Documents editor first-paint fit | RM-8a baseline | RM-5 merged | `StockDocuments.tsx` | Same first-paint target as RM-8a-1 | M  PR #610 in review |
 | RM-8a-3 | Commercial Documents editor first-paint fit | RM-8a baseline | After Stocktake and Stock patterns are verified | `CommercialDocuments.tsx` | Same first-paint target as RM-8a-1 | M |
 | RM-8a-4 | Cash Voucher editor opening and first-paint layout | RM-8a baseline | Confirm editor-opening layout and reservation | `CashVouchers.tsx` | Editor opens with the header, first complete row and actions reachable at 960×600 AR/EN | M |
 | RM-8b | List screens at 960x600: first table row visible without page scroll (chart of accounts first row at y 672..720 today, intro + two hint cards + filters above) | REQ-ADAPT-2, R5 ACCEPTANCE A; audit P4 | RM-3 | `ChartOfAccounts.tsx` and the shared list header pattern (`ListToolbar`, hint cards) | first data row fully visible at 960x600 S0 and S2 in AR/EN; R3 reference shows 7/10 rows | M  PR #611 in review |
@@ -284,7 +284,7 @@ Status vocabulary: NOT STARTED; PARTIAL (some code exists on `main`, the gap is 
 | REQ-JRN-1: header <= 134 EN / 138 AR at 960x600 combined | R4 REGRESSION-SPEC | 201 / 208 | RM-6a, RM-6b | NOT STARTED (1366 closed part met per R4-1 evidence; re-verified in RM-6a) |
 | DF-07 table body cap | audit | impact not measured with real row counts | RM-6a | NOT STARTED |
 | DF-05 / REQ-FIELD-1 / R4-F05 master forms | R4 checklist P1, D-447 | 71 of 379 roled at audit; batches 1..3 merged since | RM-3 guard, RM-7a/b/c | PARTIAL |
-| R4 remaining 3: document headers at 960×600 | R4 tracker | 24 baseline samples recorded, zero meet the complete-row target | RM-8a-1 through RM-8a-4 | MEASURED, FIXES OPEN |
+| R4 remaining 3: document headers at 960×600 | R4 tracker | 24 baseline samples recorded, zero met the baseline target. RM-8a-2 correction in review (#610) | RM-8a-1 through RM-8a-4 | MEASURED, FIXES OPEN |
 | R5 ACCEPTANCE A: first business row reachable at 960x600 on lists | R5 | chart first-row correction measured at 960×600; other list screens remain open | RM-8b | CHART CORRECTION IN REVIEW (#611) |
 | R4 remaining 4: shared record-header pattern | R4 tracker | per-screen compaction | RM-8c | NOT STARTED |
 | R4-F10 tab strip at new widths | R4 | spec not in CI | RM-8d | PARTIAL |
