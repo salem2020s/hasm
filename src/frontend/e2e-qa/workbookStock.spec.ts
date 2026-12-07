@@ -156,6 +156,12 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       });
       expect(r.bottom, "the focused line control ends above the sticky action row").toBeLessThanOrEqual(r.barTop + 1);
       await shot(page, api, "saved-tools");
+      const addLine = page.getByRole("button", { name: t("stock.add_line"), exact: true });
+      const addBox = (await addLine.boundingBox())!;
+      const actionBox = (await page.getByTestId("stock-actions").boundingBox())!;
+      expect(addBox.y + addBox.height).toBeLessThanOrEqual(actionBox.y + 1);
+      await addLine.press("Enter");
+      await expect(page.getByTestId("line-1")).toBeVisible();
       expect(writes).toEqual([]);
     });
 

@@ -318,6 +318,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       content: (
         <div>
           {errors.lines && <Banner kind="error">{errors.lines}</Banner>}
+          {canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, { key: ++rowKey, item: null, unitId: "", quantity: "", notes: "" }] }))}>{t("stock.add_line")}</button>}
           <DataTable label={t("stock.tab.lines")} density="compact" columns={[
             { key: "line", header: "#" },
             { key: "item", header: t("stock.item") },
@@ -335,16 +336,16 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
               return (
                 <tr key={l.key} data-testid={`line-${i}`}>
                   <td>{i + 1}</td>
-                  <td style={{ minInlineSize: "10rem" }}>
+                  <td style={{ minInlineSize: "var(--field-s-min)" }}>
                     <ItemPicker id={`sd-item-${i}`} item={l.item} disabled={!canEdit} error={errors[`lines[${i}].itemId`]}
                       onPick={(item) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, item, unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "" } : r)) }))} />
                   </td>
-                  <td style={{ minInlineSize: "6rem" }}>
+                  <td style={{ minInlineSize: "var(--field-xs-pref)" }}>
                     <Field id={`sd-unit-${i}`} label={t("stock.unit")} labelHidden error={errors[`lines[${i}].unitId`]}>
                       {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit || !l.item} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, unitId: e.target.value } : r)) }))}><option value="">{t("form.select")}</option>{unitOptions(l.item).map((u) => <option key={u.id} value={u.id}>{u.code}{u.isBase ? "" : ` (×${u.factor})`}</option>)}</select>}
                     </Field>
                   </td>
-                  <td style={{ minInlineSize: "6rem" }}>
+                  <td style={{ minInlineSize: "var(--field-xs-pref)" }}>
                     <Field id={`sd-qty-${i}`} label={t("stock.quantity")} labelHidden error={errors[`lines[${i}].quantity`]}>
                       {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
                     </Field>
@@ -356,7 +357,6 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
               );
             })}
           </DataTable>
-          {canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, { key: ++rowKey, item: null, unitId: "", quantity: "", notes: "" }] }))}>{t("stock.add_line")}</button>}
           <p className="hint">{t("stock.lines_hint")}</p>
         </div>
       ),
