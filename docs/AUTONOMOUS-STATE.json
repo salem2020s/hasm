@@ -1,10 +1,10 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-06",
+  "updatedAt": "2026-12-07",
   "main": {
     "verifiedHead": "NOT VERIFIED",
-    "head": "fff641430c217bfc82629d1b676d2b5bb49cba07",
-    "note": "End of session 2026-12-06: main = fff64143 (PR 570 merge; 569, 568, 567 merged before it); push CI on c4a5728e, 7113e556 and fff64143 NOT VERIFIED at writing (Backend green on f419d435). Open: 566 (Codex RM-6a, approved conditional on the owner's ci-change-approved label for a separate protected pin commit), stale 528 and 529, the handover PR. Company migration next free 0056; PostgreSQL registry 2520. Authoritative: docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-06.",
+    "head": "0c334881d0bf2d75a53c9fe766eee3d2d415861f",
+    "note": "End of session 2026-12-07: main = 0c334881 (PR 607). GitHub Actions stopped starting runs ~19:30 UTC (startup_failure); open PRs 603, 606, 608, 609, 610 independently approved but without exact-head CI; 611 and 612 need delta review. Authoritative: docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-07.",
     "latestVerifiedGreenBackend": "NOT VERIFIED"
   },
   "baseline": {

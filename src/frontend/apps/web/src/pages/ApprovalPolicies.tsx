@@ -53,30 +53,34 @@ function Form({ editor, docTypes, branches, onDone, reload }: { editor: Editor; 
     <Card title={t(editor.mode === "new" ? "pol.form_new" : "pol.form_edit")}>
       <form onSubmit={submit} noValidate data-testid="pol-form">
         <fieldset disabled={runner.busy}>
-          <Field id="pol-doc" label={t("pol.doc_type")}>
-            {(a) => <select {...a} value={f.docType} disabled={editor.mode === "edit"} onChange={(e) => setF({ ...f, docType: e.target.value })}>{docTypes.map((d) => <option key={d} value={d}>{t(`numbering.doc.${d}`)}</option>)}</select>}
-          </Field>
-          <Field id="pol-source" label={t("pol.source")}>
-            {(a) => <select {...a} value={f.source} onChange={(e) => setF({ ...f, source: e.target.value as PolicySource })}>{(["any", "manual", "automatic"] as const).map((s) => <option key={s} value={s}>{t(`pol.source_${s}`)}</option>)}</select>}
-          </Field>
-          <Field id="pol-branch" label={t("pol.branch")} hint={t("pol.branch_hint")}>
-            {(a) => <select {...a} value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })}><option value="">{t("pol.all_branches")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>}
-          </Field>
-          <Field id="pol-min" label={t("pol.min_amount")} hint={t("pol.min_hint")} required error={runner.fields.minAmount ?? (f.minAmount && !isDecimal(min, 4) ? t("pol.min_invalid") : undefined)}>
-            {(a) => <input {...a} inputMode="decimal" dir="ltr" value={f.minAmount} onChange={(e) => setF({ ...f, minAmount: e.target.value })} />}
-          </Field>
-          <Field id="pol-jtype" label={t("pol.cond_type")} hint={t("pol.cond_hint")}>
-            {(a) => <select {...a} value={f.journalType} onChange={(e) => setF({ ...f, journalType: e.target.value as PolicyJournalType | "" })}><option value="">{t("pol.cond_any")}</option>{(["normal", "reversal", "adjusting"] as const).map((x) => <option key={x} value={x}>{t(`pol.type_${x}`)}</option>)}</select>}
-          </Field>
-          <Field id="pol-closing" label={t("pol.cond_closing")} hint={t("pol.cond_closing_hint")}>
-            {(a) => <select {...a} value={f.closingKind} onChange={(e) => setF({ ...f, closingKind: e.target.value as "closing" | "opening" | "" })}><option value="">{t("pol.cond_any")}</option><option value="closing">{t("pol.closing_closing")}</option><option value="opening">{t("pol.closing_opening")}</option></select>}
-          </Field>
-          <Field id="pol-rate" label={t("pol.cond_rate")}>
-            {(a) => <select {...a} value={f.rateOverride} onChange={(e) => setF({ ...f, rateOverride: e.target.value })}><option value="">{t("pol.cond_any")}</option><option value="yes">{t("pol.cond_yes")}</option><option value="no">{t("pol.cond_no")}</option></select>}
-          </Field>
-          <Field id="pol-soft" label={t("pol.cond_soft")}>
-            {(a) => <select {...a} value={f.softClosed} onChange={(e) => setF({ ...f, softClosed: e.target.value })}><option value="">{t("pol.cond_any")}</option><option value="yes">{t("pol.cond_yes")}</option><option value="no">{t("pol.cond_no")}</option></select>}
-          </Field>
+          <div className="field-row">
+            <Field id="pol-doc" size="M" label={t("pol.doc_type")}>
+              {(a) => <select {...a} value={f.docType} disabled={editor.mode === "edit"} onChange={(e) => setF({ ...f, docType: e.target.value })}>{docTypes.map((d) => <option key={d} value={d}>{t(`numbering.doc.${d}`)}</option>)}</select>}
+            </Field>
+            <Field id="pol-source" size="M" label={t("pol.source")}>
+              {(a) => <select {...a} value={f.source} onChange={(e) => setF({ ...f, source: e.target.value as PolicySource })}>{(["any", "manual", "automatic"] as const).map((s) => <option key={s} value={s}>{t(`pol.source_${s}`)}</option>)}</select>}
+            </Field>
+            <Field id="pol-branch" size="L" label={t("pol.branch")} hint={t("pol.branch_hint")}>
+              {(a) => <select {...a} value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })}><option value="">{t("pol.all_branches")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{localName(b, locale)}</option>)}</select>}
+            </Field>
+            <Field id="pol-min" size="M" label={t("pol.min_amount")} hint={t("pol.min_hint")} required error={runner.fields.minAmount ?? (f.minAmount && !isDecimal(min, 4) ? t("pol.min_invalid") : undefined)}>
+              {(a) => <input {...a} inputMode="decimal" dir="ltr" value={f.minAmount} onChange={(e) => setF({ ...f, minAmount: e.target.value })} />}
+            </Field>
+          </div>
+          <div className="field-row">
+            <Field id="pol-jtype" size="M" label={t("pol.cond_type")} hint={t("pol.cond_hint")}>
+              {(a) => <select {...a} value={f.journalType} onChange={(e) => setF({ ...f, journalType: e.target.value as PolicyJournalType | "" })}><option value="">{t("pol.cond_any")}</option>{(["normal", "reversal", "adjusting"] as const).map((x) => <option key={x} value={x}>{t(`pol.type_${x}`)}</option>)}</select>}
+            </Field>
+            <Field id="pol-closing" size="M" label={t("pol.cond_closing")} hint={t("pol.cond_closing_hint")}>
+              {(a) => <select {...a} value={f.closingKind} onChange={(e) => setF({ ...f, closingKind: e.target.value as "closing" | "opening" | "" })}><option value="">{t("pol.cond_any")}</option><option value="closing">{t("pol.closing_closing")}</option><option value="opening">{t("pol.closing_opening")}</option></select>}
+            </Field>
+            <Field id="pol-rate" size="M" label={t("pol.cond_rate")}>
+              {(a) => <select {...a} value={f.rateOverride} onChange={(e) => setF({ ...f, rateOverride: e.target.value })}><option value="">{t("pol.cond_any")}</option><option value="yes">{t("pol.cond_yes")}</option><option value="no">{t("pol.cond_no")}</option></select>}
+            </Field>
+            <Field id="pol-soft" size="M" label={t("pol.cond_soft")}>
+              {(a) => <select {...a} value={f.softClosed} onChange={(e) => setF({ ...f, softClosed: e.target.value })}><option value="">{t("pol.cond_any")}</option><option value="yes">{t("pol.cond_yes")}</option><option value="no">{t("pol.cond_no")}</option></select>}
+            </Field>
+          </div>
           <div className="field"><label><input type="checkbox" checked={f.staged} onChange={(e) => setF({ ...f, staged: e.target.checked })} /> {t("pol.staged")}</label><p className="hint">{t("pol.staged_hint")}</p></div>
           {f.staged ? (
             <div data-testid="pol-stages">
@@ -91,12 +95,14 @@ function Form({ editor, docTypes, branches, onDone, reload }: { editor: Editor; 
               {runner.fields.stages && <p role="alert">{runner.fields.stages}</p>}
             </div>
           ) : (
-            <Field id="pol-required" label={t("pol.required")} hint={t("pol.required_hint")} required error={runner.fields.requiredApprovals}>
+            <Field id="pol-required" size="XS" label={t("pol.required")} hint={t("pol.required_hint")} required error={runner.fields.requiredApprovals}>
               {(a) => <input {...a} inputMode="numeric" value={f.required} onChange={(e) => setF({ ...f, required: e.target.value })} />}
             </Field>
           )}
-          <Field id="pol-name-ar" label={t("cc.name_ar")} error={runner.fields.nameAr}>{(a) => <input {...a} dir="rtl" maxLength={200} value={f.nameAr} onChange={(e) => setF({ ...f, nameAr: e.target.value })} />}</Field>
-          <Field id="pol-name-en" label={t("cc.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" maxLength={200} value={f.nameEn} onChange={(e) => setF({ ...f, nameEn: e.target.value })} />}</Field>
+          <div className="field-row">
+            <Field id="pol-name-ar" size="L" label={t("cc.name_ar")} error={runner.fields.nameAr}>{(a) => <input {...a} dir="rtl" maxLength={200} value={f.nameAr} onChange={(e) => setF({ ...f, nameAr: e.target.value })} />}</Field>
+            <Field id="pol-name-en" size="L" label={t("cc.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" maxLength={200} value={f.nameEn} onChange={(e) => setF({ ...f, nameEn: e.target.value })} />}</Field>
+          </div>
           <button type="submit" className="primary" disabled={!valid}>{t("common.save")}</button>
           <button type="button" onClick={onDone}>{t("common.close")}</button>
         </fieldset>
