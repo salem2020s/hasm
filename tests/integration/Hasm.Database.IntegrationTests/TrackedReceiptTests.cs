@@ -54,12 +54,10 @@ public class TrackedReceiptTests : StockPostingTestBase
     }
 
     [PostgresFact]
-    public async Task With_the_gate_on_issues_and_transfers_of_a_tracked_item_are_still_refused_and_a_gate_turned_off_after_approval_refuses_the_posting()
+    public async Task A_gate_turned_off_after_approval_refuses_the_posting_of_a_tracked_receipt()
     {
         await PrepareTracked();
-        Invalid(await Docs.CreateAsync(Admin.Id, Company.Id, Issue(W1, "2026-03-10", TL_(LotItem, 1, Lt("A1", 1)))), "lines[0].itemId", "tracked_item_not_supported_yet");
-        Invalid(await Docs.CreateAsync(Admin.Id, Company.Id, Transfer(W1, W2, "2026-03-10", TL_(LotItem, 1, Lt("A1", 1)))), "lines[0].itemId", "tracked_item_not_supported_yet");
-        var doc = await Approved(Receipt(W1, "2026-03-10", TL_(LotItem, 5, Lt("A1", 5))));
+        var doc = await Approved(Receipt(W1, "2026-03-10", TL_(LotItem, 5, Lt("A1", 5))));        // issues and transfers of tracked items are slice S2d (TrackedIssueTransferTests)
         await Gate(false);
         var r = await Post(doc, Amounts(50m));
         Assert.False(r.IsOk);
