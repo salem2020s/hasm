@@ -114,6 +114,7 @@ const PINNED = {
   "src/frontend/e2e-geometry/harness.ts": "ba4d67f352fa9ecca0100ec8dabcd16d8413d5acf8be40d1b58620d19d681788",
   "src/frontend/e2e-geometry/global-setup.ts": "71d0f7ab5413aa2f3ad4b4d7b48ffb15f80ff8d50888bc7191b4a0704858708d",
   "src/frontend/e2e-geometry/check-run.cjs": "a72ed2be7d1a978d11bbfbf09d3249e514a8252cf5b02f851da6dde98dcacb58",
+  "src/frontend/e2e-geometry/check-tab-strip-run.cjs": "3289a4a25e2c3cba1abb3412764e41cc4b33323e77d73744afa51c6562e95327",
   "src/frontend/e2e-geometry/known-gaps.json": "83be9ba2f8c2eee63969a0c7d6ea6e73f2b085df5e992f9a93d9cf549e4a902f",
   "src/frontend/e2e-geometry/tsconfig.json": "a67e3eba4ab298af16ba34a911de96401d927cb4afaeeadb0009d4f1484536e7",
   "src/frontend/playwright.geometry.config.ts": "650a47198899293143280946fb0282853c3b5cbf6b476e18f9b83887813a8ee1",
@@ -233,19 +234,28 @@ test("the separate tab-strip checker rejects missing, duplicate, skipped, retrie
       }))) }],
   };
   assert.doesNotThrow(() => verify(report));
-  for (const mutate of [
-    r => { r.suites = []; },
-    r => { r.suites.push({ title: file, file, suites: [] }); },
-    r => { r.suites[0].suites.pop(); },
-    r => { r.suites[0].suites.push(r.suites[0].suites[0]); },
-    r => { r.suites[0].suites[0].specs[0].file = "other.spec.ts"; },
-    r => { r.stats.skipped = 1; },
-    r => { r.stats.flaky = 1; },
-    r => { r.suites[0].suites[0].specs[0].tests[0].results[0].status = "failed"; },
-    r => { r.suites[0].suites[0].specs[0].tests[0].results.push({ status: "passed", retry: 1 }); },
-  ]) {
+  // Alter one condition per report so redundant checks cannot hide a weakened guard.
+  for (const [name, mutate] of Object.entries({
+    "missing top-level suite": r => { r.suites = []; },
+    "extra top-level suite": r => { r.suites.push({ title: file, file, suites: [] }); },
+    "missing entire viewport suite": r => { r.suites[0].suites.pop(); },
+    "duplicate viewport suite": r => { r.suites[0].suites.push(r.suites[0].suites[0]); },
+    "wrong top-level suite file": r => { r.suites[0].file = "other.spec.ts"; },
+    "wrong top-level suite title": r => { r.suites[0].title = "other.spec.ts"; },
+    "wrong spec file": r => { r.suites[0].suites[0].specs[0].file = "other.spec.ts"; },
+    "missing spec with unchanged statistics": r => { r.suites[0].suites[0].specs.pop(); },
+    "extra spec with unchanged statistics": r => { r.suites[0].suites[0].specs.push(structuredClone(r.suites[0].suites[0].specs[0])); },
+    "wrong expected count with complete suite": r => { r.stats.expected = 13; },
+    "multiple tests in a spec": r => { r.suites[0].suites[0].specs[0].tests.push(structuredClone(r.suites[0].suites[0].specs[0].tests[0])); },
+    "nonzero skipped count": r => { r.stats.skipped = 1; },
+    "nonzero flaky count": r => { r.stats.flaky = 1; },
+    "nonzero failed count": r => { r.stats.unexpected = 1; },
+    "failed result": r => { r.suites[0].suites[0].specs[0].tests[0].results[0].status = "failed"; },
+    "single result with nonzero retry index": r => { r.suites[0].suites[0].specs[0].tests[0].results[0].retry = 1; },
+    "multiple passed results with zero retry indexes": r => { r.suites[0].suites[0].specs[0].tests[0].results.push({ status: "passed", retry: 0 }); },
+  })) {
     const changed = structuredClone(report);
     mutate(changed);
-    assert.throws(() => verify(changed));
+    assert.throws(() => verify(changed), name);
   }
 });
