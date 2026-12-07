@@ -471,6 +471,8 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         }
         if (yearEndKind == 1 && input.EntryDate != original.Header.EntryDate) throw new Abort(ConfigStatus.Conflict, "closing_reversal_must_be_dated_year_end");
         if (yearEndKind == 2 && input.EntryDate != original.Header.EntryDate) throw new Abort(ConfigStatus.Conflict, "opening_reversal_must_be_dated_opening_date");
+        // PKG-FIN-01 rule R3 (owner decision OD-FIN-A option A, D-472, D-476): a reversal is never dated before its original (same day and later are allowed; closed periods stay with the posting-grade period gate). PostgreSQL enforces it for every writer (migration 0058).
+        if (input.EntryDate < original.Header.EntryDate) throw new Abort(ConfigStatus.Conflict, "reversal_before_original");
         var rid = Guid.NewGuid();
         var now = clock.GetUtcNow().UtcDateTime;
         await using (var ins = new NpgsqlCommand(
@@ -764,6 +766,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         _ when message.Contains("reverse the opening balances") => "opening_balances_not_reversed",
         _ when message.Contains("closing_reversal_must_be_dated_year_end") => "closing_reversal_must_be_dated_year_end",   // PKG-FIN-01 (migration 0055), before the generic "revers" rule
         _ when message.Contains("opening_reversal_must_be_dated_opening_date") => "opening_reversal_must_be_dated_opening_date",
+        _ when message.Contains("reversal_before_original") => "reversal_before_original",   // PKG-FIN-01 R3 (migration 0058), before the generic "revers" rule
         _ when message.Contains("requires a cost center") => "cost_center_required",
         _ when message.Contains("not eligible for the branch") => "cost_center_not_eligible",
         _ when message.Contains("leaf cost centers") => "cost_center_not_allocatable",

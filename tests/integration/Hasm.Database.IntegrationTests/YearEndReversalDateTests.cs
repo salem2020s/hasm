@@ -8,7 +8,7 @@ namespace Hasm.Database.IntegrationTests;
 /// <summary>
 /// PKG-FIN-01 (F-330, F-331; decision D-455; company migration 0055) against real PostgreSQL, disposable cluster only. The reversal of a year-end closing entry is dated the closing date (the
 /// fiscal year end), the reversal of an opening-balance entry is dated the opening date (R1, R2); the date is optional on the dedicated endpoints and defaults to exactly that date. The general
-/// "a reversal is not dated before its original" rule R3 is held back (owner decision OD-FIN-A is OPEN) and is NOT tested as enforced; one test pins that it is still not enforced.
+/// "a reversal is not dated before its original" rule R3 (OD-FIN-A option A, D-476, migration 0058) is tested in ReversalBeforeOriginalTests; one test here pins that it now applies to an ordinary reversal.
 /// </summary>
 public class YearEndReversalDateTests : YearEndHardeningBase
 {
@@ -124,7 +124,7 @@ public class YearEndReversalDateTests : YearEndHardeningBase
     }
 
     [PostgresFact]
-    public async Task OD_FIN_A_is_open_an_ordinary_reversal_dated_before_its_original_is_still_accepted_rule_R3_is_not_enforced_and_an_ordinary_reversal_is_unaffected()
+    public async Task R3_since_OD_FIN_A_an_ordinary_reversal_dated_before_its_original_is_refused_and_a_same_day_or_later_one_is_unaffected()
     {
         await PrepareClosing();
         var entry = await Posted(Entry("2026-06-15", Dr(Cash.Id, 10m), Cr(Sales.Id, 10m)));
@@ -132,6 +132,6 @@ public class YearEndReversalDateTests : YearEndHardeningBase
         Assert.True(r.IsOk, $"{r.Status} {r.Code}");
         var entry2 = await Posted(Entry("2026-06-16", Dr(Cash.Id, 10m), Cr(Sales.Id, 10m)));
         var early = await JMg.ReverseAsync(Admin.Id, Company.Id, entry2.Header.Id, entry2.Header.Revision, new ReversalInput(new DateOnly(2026, 1, 1), null));
-        Assert.True(early.IsOk, $"{early.Status} {early.Code}");   // R3 (OD-FIN-A) is OPEN: today's behaviour is kept until the owner decides
+        Assert.Equal((ConfigStatus.Conflict, "reversal_before_original"), (early.Status, early.Code));   // R3 (OD-FIN-A option A, migration 0058); the full R3 tests are in ReversalBeforeOriginalTests
     }
 }
