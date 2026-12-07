@@ -1,6 +1,6 @@
 import { ApiError, ImportRowStatus } from "@hasm/api-client";
 import type { ImportRowItem, ImportAdapterInfo, ImportAdaptersResponse, ImportBatch, ImportDecision, ImportEvent, ImportFieldDef, ImportFieldsResponse, ImportMapping, ImportRowsPage, ImportSettings, ImportStatus, ImportTemplate } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { DataTable, useI18n } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, Loading, PageHeader, RowAction, useLoadRetry } from "../components";
@@ -693,20 +693,44 @@ function ApprovalCard({ batch, act, canSubmit }: { batch: ImportBatch; act: Act;
 
 function EventsCard({ id, revision }: { id: string; revision: number }) {
   const { t } = useI18n();
-  const auth = useAuth();
-  const [events, setEvents] = useState<ImportEvent[]>([]);
+  const { api } = useAuth();
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ revision: number; attempt: number; events: ImportEvent[] | null }>();
+  const statusRef = useRef<HTMLDivElement>(null);
+  const current = result?.revision === revision && result.attempt === attempt ? result : undefined;
   useEffect(() => {
     let alive = true;
-    void auth.api.importEvents(id).then((e) => { if (alive) setEvents(e.events); }).catch(() => undefined);
+    const finish = (events: ImportEvent[] | null) => {
+      if (alive) setResult({ revision, attempt, events });
+    };
+    void api.importEvents(id).then(({ events }) => finish(events), () => finish(null));
     return () => { alive = false; };
-  }, [id, revision]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (events.length === 0) return null;
+  }, [api, id, revision, attempt]);
   return (
     <Card title={t("imp.events_title")}>
-      <div className="table-wrap"><table className="data-table" data-testid="imp-events">
-        <thead><tr><th>{t("imp.event.col.event")}</th><th>{t("imp.event.col.when")}</th></tr></thead>
-        <tbody>{events.map((e) => <tr key={e.id}><td className="nowrap"><bdi dir="ltr">{e.kind}</bdi></td><td className="nowrap"><bdi dir="ltr">{e.atUtc.slice(0, 19).replace("T", " ")}</bdi></td></tr>)}</tbody>
-      </table></div>
+      <div ref={statusRef} tabIndex={-1} aria-label={t("imp.events_title")}>
+        {!current && <p role="status">{t("loading")}</p>}
+        {current?.events === null && (
+          <Banner kind="error" testId="imp-events-error">
+            {t("imp.events_error")}{" "}
+            <button type="button" onClick={() => { statusRef.current?.focus(); setAttempt((value) => value + 1); }}>{t("retry")}</button>
+          </Banner>
+        )}
+        {current?.events?.length === 0 && <p className="hint" role="status">{t("imp.events_empty")}</p>}
+        {current?.events && current.events.length > 0 && (
+          <DataTable label={t("imp.events_title")} density="compact" testId="imp-events" columns={[
+            { key: "kind", header: t("imp.event.col.event") },
+            { key: "time", header: t("imp.event.col.when") },
+          ]}>
+            {current.events.map((event) => (
+              <tr key={event.id}>
+                <td><bdi dir="auto">{event.kind}</bdi></td>
+                <td className="nowrap"><time dateTime={event.atUtc} dir="ltr">{event.atUtc.slice(0, 19).replace("T", " ")}</time></td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
+      </div>
     </Card>
   );
 }
