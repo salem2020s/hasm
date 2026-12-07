@@ -81,10 +81,11 @@ for (const locale of LOCALES) for (const size of WORKSPACE_VIEWPORTS) for (const
     const verticalRange = await viewport.evaluate((el) => el.scrollHeight - el.clientHeight);
     expect(verticalRange).toBeGreaterThan(0);
     const scrollbars = await viewport.evaluate((el) => {
-      const css = getComputedStyle(el);
+      const owner = el as HTMLDivElement;
+      const css = getComputedStyle(owner);
       return {
-        horizontal: el.offsetHeight - el.clientHeight - parseFloat(css.borderTopWidth) - parseFloat(css.borderBottomWidth),
-        vertical: el.offsetWidth - el.clientWidth - parseFloat(css.borderLeftWidth) - parseFloat(css.borderRightWidth),
+        horizontal: owner.offsetHeight - owner.clientHeight - parseFloat(css.borderTopWidth) - parseFloat(css.borderBottomWidth),
+        vertical: owner.offsetWidth - owner.clientWidth - parseFloat(css.borderLeftWidth) - parseFloat(css.borderRightWidth),
       };
     });
     expect(scrollbars.horizontal, "only the rail occupies horizontal scrollbar space").toBeLessThanOrEqual(1);
