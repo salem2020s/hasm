@@ -93,11 +93,11 @@ export function StockAdjustmentPanel({ id, canPost, canReverse, onChanged }: { i
     <div data-testid="stk-adjustment">
       {error && <Banner kind="error" testId="adj-error">{error}</Banner>}
       <div className="fields">
-        <Field id="adj-number" label={t("stk.adj.number")}>{(aria) => <input {...aria} readOnly dir="ltr" value={adj.number} />}</Field>
-        <Field id="adj-date" label={t("stk.adj.date")}>{(aria) => <input {...aria} readOnly dir="ltr" value={adj.adjustmentDate} />}</Field>
-        <Field id="adj-state" label={t("stock.posting.state")}>{(aria) => <input {...aria} readOnly data-testid="adj-state" value={p ? t(`stock.posting.state.${p.accountingState}`) : t("stock.posting.not_executed")} />}</Field>
-        {p && <Field id="adj-total" label={t("stock.posting.total")}>{(aria) => <input {...aria} readOnly dir="ltr" data-testid="adj-total" value={stockCost(p.totalValue, format)} />}</Field>}
-        {p?.journalStatus && <Field id="adj-journal" label={t("stock.posting.journal_status")}>{(aria) => <input {...aria} readOnly value={t(`stock.posting.journal_status.${p.journalStatus}`)} />}</Field>}
+        <Field id="adj-number" size="M" label={t("stk.adj.number")}>{(aria) => <input {...aria} readOnly dir="ltr" value={adj.number} />}</Field>
+        <Field id="adj-date" size="S" label={t("stk.adj.date")}>{(aria) => <input {...aria} readOnly dir="ltr" value={adj.adjustmentDate} />}</Field>
+        <Field id="adj-state" size="M" label={t("stock.posting.state")}>{(aria) => <input {...aria} readOnly data-testid="adj-state" value={p ? t(`stock.posting.state.${p.accountingState}`) : t("stock.posting.not_executed")} />}</Field>
+        {p && <Field id="adj-total" size="M" label={t("stock.posting.total")}>{(aria) => <input {...aria} readOnly dir="ltr" data-testid="adj-total" value={stockCost(p.totalValue, format)} />}</Field>}
+        {p?.journalStatus && <Field id="adj-journal" size="M" label={t("stock.posting.journal_status")}>{(aria) => <input {...aria} readOnly value={t(`stock.posting.journal_status.${p.journalStatus}`)} />}</Field>}
       </div>
       <p className="hint">{t("stk.adj.hint")}</p>
       <div className="table-wrap">
@@ -117,7 +117,7 @@ export function StockAdjustmentPanel({ id, canPost, canReverse, onChanged }: { i
                 <td>
                   {l.amount !== null ? <bdi dir="ltr" data-testid={`adj-amount-${l.lineNo}`}>{stockCost(l.amount, format)}</bdi>
                     : l.direction === 1 && editable ? (
-                      <Field id={`adj-amt-${l.lineNo}`} label={t("stock.posting.amount")} error={errors[`amount-${l.lineNo}`]}>
+                      <Field id={`adj-amt-${l.lineNo}`} size="M" label={t("stock.posting.amount")} error={errors[`amount-${l.lineNo}`]}>
                         {(aria) => <input {...aria} value={amounts[l.lineNo] ?? ""} inputMode="decimal" dir="ltr" onChange={(e) => setAmounts((a) => ({ ...a, [l.lineNo]: e.target.value }))} />}
                       </Field>)
                       : <span className="hint">{l.direction < 0 ? t("stock.posting.cost_computed") : "—"}</span>}
@@ -132,8 +132,8 @@ export function StockAdjustmentPanel({ id, canPost, canReverse, onChanged }: { i
       {p?.reversal && <Banner kind="info" testId="adj-reversed">{`${t("stock.posting.reversed")}: ${p.reversal.effectiveDate} — ${p.reversal.reason}`}</Banner>}
       {p && !p.reversal && canReverse && (
         <div className="fields" data-testid="adj-reverse">
-          <Field id="adj-rev-date" label={t("stock.reverse_date")} required error={errors.effectiveDate}>{(aria) => <input {...aria} type="date" dir="ltr" value={revDate} onChange={(e) => setRevDate(e.target.value)} />}</Field>
-          <Field id="adj-rev-reason" label={t("stock.reverse_reason")} required error={errors.reason}>{(aria) => <input {...aria} value={revReason} maxLength={500} onChange={(e) => setRevReason(e.target.value)} />}</Field>
+          <Field id="adj-rev-date" size="S" label={t("stock.reverse_date")} required error={errors.effectiveDate}>{(aria) => <input {...aria} type="date" dir="ltr" value={revDate} onChange={(e) => setRevDate(e.target.value)} />}</Field>
+          <Field id="adj-rev-reason" size="Fluid" label={t("stock.reverse_reason")} required error={errors.reason}>{(aria) => <input {...aria} value={revReason} maxLength={500} onChange={(e) => setRevReason(e.target.value)} />}</Field>
           <div className="actions"><button type="button" className="danger" data-testid="adj-reverse-button" disabled={busy} onClick={() => void reverse()}>{t("stock.reverse")}</button></div>
         </div>
       )}
