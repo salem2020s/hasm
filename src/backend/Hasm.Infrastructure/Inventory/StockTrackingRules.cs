@@ -13,7 +13,7 @@ internal static class StockTrackingRules
     internal static string BatchCode(DateOnly expiry) => expiry.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>Validates and returns the normalised rows (a date batch gets its lot code).</summary>
-    internal static IReadOnlyList<StockDocumentValidation.TrackingRow> CheckLine(StockDocumentService.ItemRow item, IReadOnlyList<StockDocumentValidation.TrackingRow>? rows, decimal baseQuantity, string line, int baseDecimals)
+    internal static IReadOnlyList<StockDocumentValidation.TrackingRow> CheckLine(StockDocumentService.ItemRow item, IReadOnlyList<StockDocumentValidation.TrackingRow>? rows, decimal baseQuantity, string line, int baseDecimals, bool outflow = false)
     {
         var field = line + ".tracking";
         if (rows is null || rows.Count == 0) throw StockDocumentService.Invalid(field, "tracking_required");
@@ -27,9 +27,15 @@ internal static class StockTrackingRules
             var r = rows[m];
             var f = $"{field}[{m}]";
             if (item.IsSerial != (r.Serial is not null)) throw StockDocumentService.Invalid(f, "tracking_kind_mismatch");
-            if (item.HasExpiry && r.Expiry is null) throw StockDocumentService.Invalid(f + ".expiryDate", "expiry_date_required");
-            if (!item.HasExpiry && r.Expiry is not null) throw StockDocumentService.Invalid(f + ".expiryDate", "tracking_not_allowed");
-            if (item.IsSerial && r.Manufactured is not null) throw StockDocumentService.Invalid(f + ".manufacturingDate", "tracking_not_allowed");
+            // Phase 3.8C S2d (CQ-7): an ISSUE or TRANSFER row only NAMES an existing lot (code) or serial; the dates belong to the register and are never restated (a date batch of an expiry-only item is named by its expiry date, which is its code, CQ-8)
+            if (outflow)
+            {
+                if (r.Manufactured is not null || (r.Expiry is not null && !dateBatch)) throw StockDocumentService.Invalid(f + (r.Manufactured is not null ? ".manufacturingDate" : ".expiryDate"), "tracking_not_allowed");
+                if (dateBatch && r.Expiry is null) throw StockDocumentService.Invalid(f + ".expiryDate", "expiry_date_required");
+            }
+            else if (item.HasExpiry && r.Expiry is null) throw StockDocumentService.Invalid(f + ".expiryDate", "expiry_date_required");
+            if (!outflow && !item.HasExpiry && r.Expiry is not null) throw StockDocumentService.Invalid(f + ".expiryDate", "tracking_not_allowed");
+            if (!outflow && item.IsSerial && r.Manufactured is not null) throw StockDocumentService.Invalid(f + ".manufacturingDate", "tracking_not_allowed");
             var lot = r.Lot;
             if (dateBatch)
             {

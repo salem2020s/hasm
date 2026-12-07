@@ -181,6 +181,15 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         }
     }
 
+    /// <summary>S2d: the posting line a document line's tracking entries hang on: an issue posts one line per document line (same number); a transfer posts one line per item (equal items of the document are summed first).</summary>
+    private static Func<int, int> PostingLineOf(StockDocType type, StockDocumentView doc, IReadOnlyList<StockPostingLineView> postingLines)
+    {
+        if (type != StockDocType.Transfer) return lineNo => lineNo;
+        var byItem = postingLines.ToDictionary(l => l.ItemId, l => l.LineNo);
+        var itemOf = doc.Lines.ToDictionary(l => l.LineNo, l => l.ItemId);
+        return lineNo => byItem[itemOf[lineNo]];
+    }
+
     /// <summary>
     /// The posting INSIDE an ambient company transaction supplied by the caller (Phase 3.13 S3: an invoice approval executes its stock document in the SAME transaction as the approval), the same refactor
     /// pattern as <see cref="JournalService.CancelInWorkAsync"/> / <see cref="JournalService.ReverseInWorkAsync"/>: validation, locks, costing, journal creation and audit are exactly those of <see cref="PostAsync"/>
@@ -288,7 +297,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         // 1. the document is checked again against the live data: nothing that was valid at approval is trusted
         var header = new StockDocumentValidation.Header(type, doc.SourceWarehouseId, doc.TargetWarehouseId, date, doc.Reference, doc.Notes);
         await StockDocumentService.ResolveWarehouses(work, header, ct);
-        var resolved = await StockDocumentService.ResolveLines(work, [.. doc.Lines.Select(l => new StockDocumentValidation.Line(l.ItemId, l.UnitId, l.Quantity, l.Notes, StockDocumentService.TrackingOf(l)))], ct, trackingAllowed && type == StockDocType.Receipt);
+        var resolved = await StockDocumentService.ResolveLines(work, [.. doc.Lines.Select(l => new StockDocumentValidation.Line(l.ItemId, l.UnitId, l.Quantity, l.Notes, StockDocumentService.TrackingOf(l)))], ct, trackingAllowed, type != StockDocType.Receipt);
         for (var i = 0; i < resolved.Count; i++)
             if (resolved[i].Base != doc.Lines[i].BaseQuantity) throw Conflict("line_conversion_changed");
         var gate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, date, false, ct);
@@ -307,8 +316,8 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         NegativeIssue? negative = null;
         NegativeReceipt? settling = null;
         IReadOnlyList<StockPostingLineView>? journalLines = null;                       // the lines the journal books when they differ from what was posted (negative-stock exception, Phase 3.8B-3)
-        // Phase 3.8C S2c: the tracked items of a receipt (the gate was checked by ResolveLines above). ONLY this path sets the engine opt-in (T13): the complete tracking is written in this same transaction, below
-        var trackedItems = type == StockDocType.Receipt ? await TrackingLedger.TrackedItemsAsync(work, doc.Lines.Select(l => l.ItemId), ct) : [];
+        // Phase 3.8C S2c/S2d: the tracked items of the document (the gate was checked by ResolveLines above). ONLY these paths set the engine opt-in (T13): the complete tracking is written in this same transaction, below
+        var trackedItems = await TrackingLedger.TrackedItemsAsync(work, doc.Lines.Select(l => l.ItemId), ct);
         if (type == StockDocType.Receipt)
         {
             // Phase 3.8B-3: open obligations of these positions are settled first (oldest first); only the rest of each line enters the position
@@ -328,11 +337,12 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         else if (type == StockDocType.Issue)
         {
             // Phase 3.8B-3: an issue above the stock of an eligible item may use the approved exception; otherwise the engine refuses it exactly as before (insufficient_stock)
-            negative = await PrepareNegativeIssueAsync(work, actor, doc, ct);
+            negative = await PrepareNegativeIssueAsync(work, actor, doc, ct, trackedItems.Count > 0);
+            if (negative is not null && trackedItems.Count > 0) throw Conflict("tracked_item_not_supported_yet");   // S2d: a tracked item is never part of an obligation; a document that mixes both fails closed
             if (negative is not null && issueCounter is not null) throw Conflict(IssueClearingRefusals.IssueSourceUnreadable);   // design C1: the negative-stock variant adds a provisional value the reclassification could not read
             if (negative is null)
             {
-                result = await costing.IssueAsync(work, actor, new CostingIssueRequest(key, date, source, [.. doc.Lines.Select(l => new CostingIssueLine(l.ItemId, warehouse, l.BaseQuantity))]), ct);
+                result = await costing.IssueAsync(work, actor, new CostingIssueRequest(key, date, source, [.. doc.Lines.Select(l => new CostingIssueLine(l.ItemId, warehouse, l.BaseQuantity))], TrackedItemsAccepted: trackedItems.Count > 0), ct);
                 for (var i = 0; i < doc.Lines.Count; i++) postingLines.Add(new StockPostingLineView(doc.Lines[i].LineNo, doc.Lines[i].ItemId, warehouse, doc.Lines[i].BaseQuantity, result.Lines[i].Amount));
                 if (result.Lines.Sum(l => l.Amount) > 0)
                 {
@@ -356,7 +366,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         {
             // the engine refuses duplicate items in one transfer, so equal items of the document are summed first (the sum is exact decimal arithmetic)
             var perItem = doc.Lines.GroupBy(l => l.ItemId).Select(g => new CostingTransferLine(g.Key, g.Sum(l => l.BaseQuantity))).ToList();
-            result = await costing.TransferAsync(work, actor, new CostingTransferRequest(key, date, source, doc.SourceWarehouseId!.Value, doc.TargetWarehouseId!.Value, perItem), ct);
+            result = await costing.TransferAsync(work, actor, new CostingTransferRequest(key, date, source, doc.SourceWarehouseId!.Value, doc.TargetWarehouseId!.Value, perItem, TrackedItemsAccepted: trackedItems.Count > 0), ct);
             var n = 0;
             foreach (var o in result.Lines.Where(l => l.Direction < 0)) postingLines.Add(new StockPostingLineView(++n, o.ItemId, o.WarehouseId, o.Quantity, o.Amount));
         }
@@ -392,7 +402,9 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
             await li.ExecuteNonQueryAsync(ct);
         }
         // Phase 3.8C S2c: lot and serial register rows, tracking entries and balances, in this transaction after the position lock (taken by the costing above) and the posting lines (the entry's parent)
-        var tracking = trackedItems.Count == 0 ? new TrackingWriteResult(0, 0, 0) : await TrackingLedger.WriteReceiptAsync(work, doc, postingId, warehouse, date, Now, ct);
+        var tracking = trackedItems.Count == 0 ? new TrackingWriteResult(0, 0, 0)
+            : type == StockDocType.Receipt ? await TrackingLedger.WriteReceiptAsync(work, doc, postingId, warehouse, date, Now, ct)
+            : await TrackingLedger.WriteOutflowAsync(work, doc, postingId, PostingLineOf(type, doc, postingLines), warehouse, type == StockDocType.Transfer ? doc.TargetWarehouseId : null, date, Now, ct);
         await using (var ev = new NpgsqlCommand($"INSERT INTO {PE.Table} ({PE.PostingId}, {PE.Kind}, {PE.JournalEntryId}, {PE.AtUtc}, {PE.ActorUserId}, {PE.Note}) VALUES (@p, @k, @j, @at, @a, @n)", work.Connection, work.Transaction))
         {
             ev.Parameters.AddWithValue("p", postingId); ev.Parameters.AddWithValue("k", (short)state); ev.Parameters.AddWithValue("j", (object?)journalId ?? DBNull.Value);

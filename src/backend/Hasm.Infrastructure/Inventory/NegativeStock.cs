@@ -211,7 +211,7 @@ internal static class NegativeStockPlanner
     /// order from the quantity on hand BEFORE the document; the uncovered rest is priced by source 1 (the position's current average, else its stored last pair; a zero value is no valid average), 2 (latest
     /// stock-document receipt) or 3 (<paramref name="manual"/>, only when 1 and 2 are unavailable). Nothing is written except a missing position row.
     /// </summary>
-    internal static async Task<NegativeExceptionPlan> PlanAsync(CompanyAuditedWork work, InventoryCostingService costing, StockDocumentView doc, IReadOnlyDictionary<int, Manual>? manual, bool create, CancellationToken ct)
+    internal static async Task<NegativeExceptionPlan> PlanAsync(CompanyAuditedWork work, InventoryCostingService costing, StockDocumentView doc, IReadOnlyDictionary<int, Manual>? manual, bool create, CancellationToken ct, bool trackedAccepted = false)
     {
         var date = DateOnly.ParseExact(doc.DocumentDate, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var problems = new List<string>();
@@ -220,7 +220,7 @@ internal static class NegativeStockPlanner
             return new NegativeExceptionPlan(doc.Id, doc.Revision, doc.DocumentDate, false, null, null, null, null, [], [doc.DocType == (int)StockDocType.Transfer ? "negative_exception_transfer_not_allowed" : "negative_exception_issue_only"], "");
         var decimals = await MoneyDecimalsAsync(work.Connection, work.Transaction, ct);
         // posting locks (and creates) the positions; an approval or a preview only READS them (review M2/M4: nothing is written, a missing position is an empty one whose method the policy will fix at posting)
-        var positions = create ? await costing.LockPositionsInWorkAsync(work, doc.Lines.Select(l => (l.ItemId, wh)), ct) : await ReadPositionsAsync(work, doc.Lines.Select(l => (l.ItemId, wh)), ct);
+        var positions = create ? await costing.LockPositionsInWorkAsync(work, doc.Lines.Select(l => (l.ItemId, wh)), ct, trackedAccepted) : await ReadPositionsAsync(work, doc.Lines.Select(l => (l.ItemId, wh)), ct);
         var onHand = positions.ToDictionary(p => p.Key, p => p.Value.Quantity);
         foreach (var l in doc.Lines)
         {
