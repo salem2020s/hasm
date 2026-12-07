@@ -14,6 +14,8 @@ public static class CommercialAccountingSetup
     {
         services.AddSingleton(sp => new CommercialAccountingService(sp.GetRequiredService<CompanyDatabaseResolver>(), sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<ICommercialDocumentTypeRegistry>(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new CommercialAccountingManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<CommercialAccountingService>()));
+        services.AddSingleton(sp => new CogsReclassRecreateService(sp.GetRequiredService<CompanyAuditedTransactions>(), sp.GetRequiredService<Hasm.Infrastructure.Ledger.JournalService>(), new DbCogsReclassFactsReader(), sp.GetRequiredService<CommercialClearingOptions>()));
+        services.AddSingleton(sp => new CogsReclassRecreateManagementService(sp.GetRequiredService<AccessService>(), sp.GetRequiredService<CogsReclassRecreateService>()));
         return services;
     }
 }
@@ -44,6 +46,8 @@ public static class CommercialAccountingEndpoints
         g.MapPost("/drafts/{id:guid}/approve", Approve).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
         g.MapPost("/drafts/{id:guid}/reject", Reject).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
         g.MapPost("/drafts/{id:guid}/cancel", Cancel).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
+        // S4d3-5j (D-473): manual re-creation of a cancelled cost of goods sold reclassification journal; only company.commercialaccounting.recreate; If-Match = the attempt number the caller saw (428 missing, 412 stale)
+        g.MapPost("/documents/{id:guid}/cogs-reclass/recreate", RecreateCogsReclass).WithMetadata(Hasm.Api.Hosting.RequestLimits.Action);
     }
 
     private static string StatusName(MappingDraftStatus s) => s switch { MappingDraftStatus.Draft => "draft", MappingDraftStatus.Submitted => "submitted", MappingDraftStatus.Approved => "approved", MappingDraftStatus.Rejected => "rejected", _ => "cancelled" };
@@ -117,6 +121,14 @@ public static class CommercialAccountingEndpoints
         if (failure is not null) return failure;
         if (!CompanyConfigurationEndpoints.TryReadIfMatch(http, out var expected)) return CompanyConfigurationEndpoints.Error(400, "invalid_if_match");
         return CompanyConfigurationEndpoints.Map(await svc.ApproveAsync(actor!.UserId, actor.CompanyId, id, expected, http.RequestAborted), VersionJson);
+    }
+
+    private static async Task<IResult> RecreateCogsReclass(Guid id, HttpContext http, AccessService access, CogsReclassRecreateManagementService svc)
+    {
+        var (actor, failure) = await AccessEndpoints.ResolveActor(http, access);
+        if (failure is not null) return failure;
+        if (!CompanyConfigurationEndpoints.TryReadIfMatch(http, out var expected)) return CompanyConfigurationEndpoints.Error(400, "invalid_if_match");
+        return CompanyConfigurationEndpoints.Map(await svc.RecreateAsync(actor!.UserId, actor.CompanyId, id, expected, http.RequestAborted), v => new { documentId = v.DocumentId, attempt = v.Attempt, journalEntryId = v.JournalEntryId, previousJournalEntryId = v.PreviousJournalEntryId }, v => v.Attempt);
     }
 
     private sealed class CreatedEtag(Guid id, long revision, object body) : IResult
