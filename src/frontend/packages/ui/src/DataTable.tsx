@@ -1,4 +1,6 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { HorizontalScrollRail } from "./HorizontalScrollRail";
+import { WorkspaceScrollDirection } from "./WorkspaceFrame";
 
 /**
  * The shared table (UI roadmap slice 3a): one implementation of the scroll wrapper, header, sort indication, empty and loading states, used first by the journal lines grid.
@@ -47,11 +49,15 @@ export interface DataTableProps {
 const nextSort = (key: string, current?: TableSort | null): TableSort => ({ key, direction: current?.key === key && current.direction === "asc" ? "desc" : "asc" });
 
 export function DataTable({ columns, label, children, footer, testId, className = "", wrapClassName = "", tour, density = "comfortable", stickyHeader = true, sort, onSortChange, loading = false, loadingText, isEmpty = false, empty }: DataTableProps) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const table = useRef<HTMLTableElement>(null);
+  const direction = useContext(WorkspaceScrollDirection);
+  const rail = stickyHeader && direction !== null;
   const span = columns.length;
   const wrap = ["table-wrap", "dt-wrap", stickyHeader ? "sticky-head" : "", `dt-${density}`, wrapClassName].filter(Boolean).join(" ");
-  return (
-    <div className={wrap} data-tour={tour} tabIndex={0} role="group" aria-label={label}>
-      <table className={`data-table dt ${className}`.trim()} data-testid={testId} aria-busy={loading || undefined}>
+  const scrollport = (
+    <div ref={viewport} className={wrap} data-tour={tour} tabIndex={0} role="group" aria-label={label}>
+      <table ref={table} className={`data-table dt ${className}`.trim()} data-testid={testId} aria-busy={loading || undefined}>
         <thead>
           <tr>
             {columns.map((c) => {
@@ -80,6 +86,12 @@ export function DataTable({ columns, label, children, footer, testId, className 
       </table>
     </div>
   );
+  return rail ? (
+    <div className="workspace-table-scroll">
+      {scrollport}
+      <HorizontalScrollRail viewport={viewport} content={table} label={label} direction={direction} />
+    </div>
+  ) : scrollport;
 }
 
 /** Optional row-selection state for screens that need it (the journal lines grid does not). Keys are the screen's own stable row ids. */
