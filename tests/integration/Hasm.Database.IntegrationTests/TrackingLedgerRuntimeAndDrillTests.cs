@@ -37,6 +37,7 @@ public class TrackingLedgerRuntimeRoleTests : TrackingLedgerTestBase
     public async Task As_the_runtime_role_the_gate_cannot_be_changed_entries_cannot_be_updated_or_deleted_a_balance_cannot_go_negative_and_a_serial_cannot_be_in_two_warehouses()
     {
         await PrepareAdjustments();
+        await Sql(TrackingGateTestSupport.DisableReconciliationSql);   // S2b (0057): this S2a test writes ledger rows with no cost position; the S2b role test pins the reconciliation as the role
         var t = await Tracked(lot: true);
         var u = await Tracked(serial: true);
         var lot = Guid.NewGuid(); var s1 = Guid.NewGuid();
