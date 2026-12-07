@@ -1,0 +1,110 @@
+[
+  {
+    "locale": "ar",
+    "screen": "commercial",
+    "size": "1920x1080",
+    "railHeight": 19,
+    "verticalRange": 2672,
+    "range": 344,
+    "rows": 50
+  },
+  {
+    "locale": "ar",
+    "screen": "stock",
+    "size": "1920x1080",
+    "railHeight": 19,
+    "verticalRange": 1728,
+    "range": 497,
+    "rows": 50
+  },
+  {
+    "locale": "ar",
+    "screen": "commercial",
+    "size": "1366x768",
+    "railHeight": 19,
+    "verticalRange": 2813,
+    "range": 898,
+    "rows": 50
+  },
+  {
+    "locale": "ar",
+    "screen": "stock",
+    "size": "1366x768",
+    "railHeight": 19,
+    "verticalRange": 1869,
+    "range": 1051,
+    "rows": 50
+  },
+  {
+    "locale": "ar",
+    "screen": "commercial",
+    "size": "960x600",
+    "railHeight": 19,
+    "verticalRange": 2922,
+    "range": 1120,
+    "rows": 50
+  },
+  {
+    "locale": "ar",
+    "screen": "stock",
+    "size": "960x600",
+    "railHeight": 19,
+    "verticalRange": 1978,
+    "range": 1273,
+    "rows": 50
+  },
+  {
+    "locale": "en",
+    "screen": "commercial",
+    "size": "1920x1080",
+    "railHeight": 19,
+    "verticalRange": 1726,
+    "range": 458,
+    "rows": 50
+  },
+  {
+    "locale": "en",
+    "screen": "stock",
+    "size": "1920x1080",
+    "railHeight": 19,
+    "verticalRange": 1726,
+    "range": 545,
+    "rows": 50
+  },
+  {
+    "locale": "en",
+    "screen": "commercial",
+    "size": "1366x768",
+    "railHeight": 19,
+    "verticalRange": 1867,
+    "range": 1012,
+    "rows": 50
+  },
+  {
+    "locale": "en",
+    "screen": "stock",
+    "size": "1366x768",
+    "railHeight": 19,
+    "verticalRange": 1867,
+    "range": 1099,
+    "rows": 50
+  },
+  {
+    "locale": "en",
+    "screen": "commercial",
+    "size": "960x600",
+    "railHeight": 19,
+    "verticalRange": 1976,
+    "range": 1234,
+    "rows": 50
+  },
+  {
+    "locale": "en",
+    "screen": "stock",
+    "size": "960x600",
+    "railHeight": 19,
+    "verticalRange": 1976,
+    "range": 1321,
+    "rows": 50
+  }
+]

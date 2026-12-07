@@ -1,6 +1,6 @@
 import { useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { HorizontalScrollRail } from "./HorizontalScrollRail";
-import { WorkspaceScrollDirection } from "./WorkspaceFrame";
+import { WorkspaceTableScroll } from "./WorkspaceFrame";
 
 /**
  * The shared table (UI roadmap slice 3a): one implementation of the scroll wrapper, header, sort indication, empty and loading states, used first by the journal lines grid.
@@ -51,8 +51,7 @@ const nextSort = (key: string, current?: TableSort | null): TableSort => ({ key,
 export function DataTable({ columns, label, children, footer, testId, className = "", wrapClassName = "", tour, density = "comfortable", stickyHeader = true, sort, onSortChange, loading = false, loadingText, isEmpty = false, empty }: DataTableProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
-  const direction = useContext(WorkspaceScrollDirection);
-  const rail = stickyHeader && direction !== null;
+  const workspaceScroll = useContext(WorkspaceTableScroll);
   const span = columns.length;
   const wrap = ["table-wrap", "dt-wrap", stickyHeader ? "sticky-head" : "", `dt-${density}`, wrapClassName].filter(Boolean).join(" ");
   const scrollport = (
@@ -86,10 +85,10 @@ export function DataTable({ columns, label, children, footer, testId, className 
       </table>
     </div>
   );
-  return rail ? (
+  return stickyHeader && workspaceScroll ? (
     <div className="workspace-table-scroll">
       {scrollport}
-      <HorizontalScrollRail viewport={viewport} content={table} label={label} direction={direction} />
+      <HorizontalScrollRail viewport={viewport} content={table} label={workspaceScroll.label(label)} direction={workspaceScroll.direction} />
     </div>
   ) : scrollport;
 }

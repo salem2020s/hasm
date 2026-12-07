@@ -101,7 +101,7 @@ interface FrameProps {
 }
 
 /** Locale direction for tables that participate in the workspace scroll policy. */
-export const WorkspaceScrollDirection = createContext<"ltr" | "rtl" | null>(null);
+export const WorkspaceTableScroll = createContext<{ direction: "ltr" | "rtl"; label: (table: string) => string } | null>(null);
 
 /**
  * The workspace body below the top bar. The DOM structure is the same whatever is visible, so the main content is never remounted by a layout change.
@@ -295,7 +295,7 @@ export function WorkspaceFrame({ narrow, secondaryMode, bottomMode, columnWidth,
       <div ref={rootEl} className={active ? "workspace has-regions" : "workspace"} data-testid="workspace" data-focus-mode={focus || undefined} onFocusCapture={(e) => { const box = (e.target as HTMLElement).closest("[data-region-source]"); focusSource.current = box ? { source: box.getAttribute("data-region-source")!, index: focusables(box as HTMLElement).indexOf(e.target as HTMLElement) } : null; }}>
         <div className="workspace-row">
           <div className="workspace-main" inert={modal}>
-            <WorkspaceScrollDirection.Provider value={direction}>{children}</WorkspaceScrollDirection.Provider>
+            <WorkspaceTableScroll.Provider value={{ direction, label: (table) => t("workspace.table_scroll", { table }) }}>{children}</WorkspaceTableScroll.Provider>
           </div>
           {showSecondary && region("secondary")}
         </div>

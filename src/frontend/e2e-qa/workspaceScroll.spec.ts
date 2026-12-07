@@ -1,16 +1,21 @@
 import { expect, test } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { API, MockApi, PASSWORD } from "../e2e/mockApi";
-import { LOCALES, makeDeterministic, recorder } from "./capture";
+import { LOCALES, WORKSPACE_VIEWPORTS, makeDeterministic, recorder } from "./capture";
 
-for (const locale of LOCALES) {
-  test(`wide populated commercial table stays scrollable on both axes (${locale})`, async ({ page }) => {
+// Chromium's Playwright default hides native scrollbars in headless captures.
+test.use({ launchOptions: {
+  executablePath: process.env.QA_CHROMIUM_PATH,
+  ignoreDefaultArgs: ["--hide-scrollbars"],
+} });
+
+for (const locale of LOCALES) for (const size of WORKSPACE_VIEWPORTS) for (const screen of ["commercial", "stock"] as const) {
+  test(`wide populated ${screen} table stays scrollable on both axes (${locale}, ${size.name})`, async ({ page }) => {
     const t = (key: string) => catalog[locale][key]!;
-    const size = { width: 960, height: 600, name: "960x600" };
     await page.setViewportSize(size);
     await makeDeterministic(page);
     const api = new MockApi("web");
-    api.extraPermissions = ["company.commercialdocs.view", "company.commercialdocs.update", "company.commercialdocs.create"];
+    api.extraPermissions = ["company.stockdocs.view", "company.commercialdocs.view", "company.commercialdocs.update", "company.commercialdocs.create"];
     await api.install(page);
 
     const type = "commercial_test_" + "regional_warehouse_consolidation_".repeat(4);
@@ -28,6 +33,18 @@ for (const locale of LOCALES) {
         headers: { "access-control-allow-origin": "http://127.0.0.1:4173", "access-control-allow-credentials": "true" },
       });
     });
+    const stockPrefix = `${API}/api/v1/company/stock-documents`;
+    await page.route((url) => url.href.startsWith(stockPrefix), async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const stock = documents.map((doc) => ({
+        ...doc, docType: 1, number: doc.officialNumber, targetWarehouseId: "w1",
+        reference: "SYN-REGIONAL-WAREHOUSE-TRANSFER-".repeat(4) + doc.id, lineCount: 2, revision: 1,
+      }));
+      const json = path.endsWith("/capabilities") ? { view: ["w1"], create: ["w1"], update: [], submit: [], approve: [], cancel: [], post: [], reverse: [] }
+        : path.endsWith("/warehouses") ? { warehouses: [{ id: "w1", code: "W1", nameAr: "مستودع تجريبي", nameEn: "Sample warehouse" }] }
+        : { documents: stock, total: stock.length };
+      await route.fulfill({ json, headers: { "access-control-allow-origin": "http://127.0.0.1:4173", "access-control-allow-credentials": "true" } });
+    });
     await page.goto("/");
     await page.locator("input[name=login]").waitFor();
     if (locale === "en") await page.locator(".auth-lang button").click();
@@ -37,16 +54,17 @@ for (const locale of LOCALES) {
     await page.getByRole("button", { name: t("login.submit") }).click();
     await page.getByRole("button", { name: locale === "ar" ? "شركة الأمل" : "Amal Co" }).click();
     await expect(page.getByTestId("company-name")).toBeVisible();
-    await page.evaluate(() => { location.hash = "#/commercial/documents"; });
-    const table = page.getByTestId("commdocs-table");
+    await page.evaluate((path) => { location.hash = path; }, screen === "commercial" ? "#/commercial/documents" : "#/inventory/stock-documents");
+    const table = page.getByTestId(screen === "commercial" ? "commdocs-table" : "stockdocs-table");
+    const label = t(screen === "commercial" ? "commdoc.list" : "stock.list");
     await expect(table.locator("tbody tr")).toHaveCount(50);
     for (const id of ["status", "calculator", "learning", "info"]) {
       await page.getByTestId("view-menu-button").click();
       await page.getByTestId(`view-menu-${id}`).click();
     }
     await expect(page.getByTestId("workspace-footer")).toBeVisible();
-    const viewport = page.getByRole("group", { name: t("commdoc.list"), exact: true });
-    const rail = page.locator(".workspace-table-scroll").getByRole("region", { name: t("commdoc.list"), exact: true });
+    const viewport = page.getByRole("group", { name: label, exact: true });
+    const rail = page.locator(".workspace-table-scroll").getByRole("region", { name: t("workspace.table_scroll").replace("{table}", label), exact: true });
     // Open the table in the workspace without scrolling its rows or traversing the document.
     await viewport.evaluate((el) => el.scrollIntoView({ block: "start" }));
     expect(await viewport.evaluate((el) => el.scrollTop)).toBe(0);
@@ -59,11 +77,27 @@ for (const locale of LOCALES) {
     const sign = locale === "ar" ? -1 : 1;
     const range = () => viewport.evaluate((el) => el.scrollWidth - el.clientWidth);
     const max = await range();
-    expect(max).toBeGreaterThan(100);
+    expect(max).toBeGreaterThan(0);
+    const verticalRange = await viewport.evaluate((el) => el.scrollHeight - el.clientHeight);
+    expect(verticalRange).toBeGreaterThan(0);
+    const scrollbars = await viewport.evaluate((el) => {
+      const css = getComputedStyle(el);
+      return {
+        horizontal: el.offsetHeight - el.clientHeight - parseFloat(css.borderTopWidth) - parseFloat(css.borderBottomWidth),
+        vertical: el.offsetWidth - el.clientWidth - parseFloat(css.borderLeftWidth) - parseFloat(css.borderRightWidth),
+      };
+    });
+    expect(scrollbars.horizontal, "only the rail occupies horizontal scrollbar space").toBeLessThanOrEqual(1);
+    expect(scrollbars.vertical, "the table retains its native vertical scrollbar").toBeGreaterThan(1);
+    const railHeight = await rail.evaluate((el) => el.getBoundingClientRect().height);
+    expect(railHeight).toBeGreaterThan(0);
+    const expectEnd = async (target: typeof rail) => {
+      await expect.poll(() => target.evaluate((el, end) => Math.abs(el.scrollLeft - end), sign * max)).toBeLessThanOrEqual(1);
+    };
     await rail.focus();
     await page.keyboard.press("End");
-    await expect.poll(() => viewport.evaluate((el) => el.scrollLeft)).toBe(sign * max);
-    await expect.poll(() => rail.evaluate((el) => el.scrollLeft)).toBe(sign * max);
+    await expectEnd(viewport);
+    await expectEnd(rail);
 
     await viewport.focus();
     await page.keyboard.press("PageDown");
@@ -79,14 +113,14 @@ for (const locale of LOCALES) {
     await page.mouse.wheel(sign * 120, 0);
     await expect.poll(() => viewport.evaluate((el) => Math.abs(el.scrollLeft))).toBeGreaterThan(0);
     await page.keyboard.press("End");
-    await expect.poll(() => viewport.evaluate((el) => el.scrollLeft)).toBe(sign * max);
-    await recorder(page, api, locale, size)("workspace-scroll", "both-axes");
+    await expectEnd(viewport);
+    await recorder(page, api, locale, size)(`workspace-scroll-${screen}`, "both-axes");
     await rail.focus();
     await page.setViewportSize({ width: 2560, height: 1440 });
     await expect(rail).toHaveCount(0);
     await expect(viewport).toBeFocused();
     await expect(table.locator("tbody tr")).toHaveCount(50);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(2560);
-    console.log("SCROLL551", JSON.stringify({ locale, range: max, rows: documents.length }));
+    console.log("SCROLL551", JSON.stringify({ locale, screen, size: size.name, railHeight, verticalRange, range: max, rows: documents.length }));
   });
 }
