@@ -64,7 +64,7 @@ public sealed class LedgerReportService(CompanyDatabaseResolver resolver)
 
     /// <summary>
     /// Year-end OPENING entries (and their reversals) never count: they only restate balances that the ledger history already holds, so every balance is the same whatever the carryforward state
-    /// (no double counting, earlier years and comparatives never change, any date range is reproducible). Closing entries count (they move profit and loss into equity) unless the report excludes them.
+    /// (no double counting, earlier years and comparatives never change, any date range is reproducible). Closing entries count (they move profit and loss into equity) unless the report excludes them; the exclusion applies only to entries dated inside the report range (never to the opening balance, F-312).
     /// The lines that count for a scope, as (account, entry date, base debit, base credit): posted or reversed entries up to the end date, filtered by branch restriction, branch and cost center.
     /// With a cost center (and its descendants), each line contributes its ALLOCATED base share on its own side; lines without allocation are outside that dimension.
     /// Viewer restriction (applied INSIDE the query): a line whose branch the viewer may see counts in full (company-wide viewers: every line); every other line counts only through
@@ -96,7 +96,7 @@ scoped AS (
     LEFT JOIN alloc a ON a.line = l.{JL.Id}
     LEFT JOIN alloc_v v ON v.line = l.{JL.Id}
     WHERE e.{JE.Status} IN {PostedStatuses} AND e.{JE.Date} <= @to
-      AND (NOT @exclclose OR COALESCE({CompanySchema.ClosingLogic.KindFunction}(e.{JE.Id}), 0) NOT IN (1, 3))
+      AND (NOT @exclclose OR e.{JE.Date} < @from OR COALESCE({CompanySchema.ClosingLogic.KindFunction}(e.{JE.Id}), 0) NOT IN (1, 3))
       AND NOT EXISTS (SELECT 1 FROM {CompanySchema.FiscalYearCarryforward.Table} k WHERE k.{CompanySchema.FiscalYearCarryforward.EntryId} IN (e.{JE.Id}, e.{JE.Reverses}))
       AND (@branch::uuid IS NULL OR l.{JL.Branch} = @branch)
       AND ((x.full AND (@cc::uuid IS NULL OR a.line IS NOT NULL)) OR (NOT x.full AND v.line IS NOT NULL)))";

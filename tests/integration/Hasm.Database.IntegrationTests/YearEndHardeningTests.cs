@@ -382,6 +382,38 @@ public class MultiYearReportingTests : YearEndHardeningBase
         Assert.Equal((1460m, 1510m, 1), (gl.OpeningBalance, gl.ClosingBalance, gl.Lines.Count));                          // the carried balance is the opening balance, not an extra line
         Assert.NotNull(year28);
     }
+
+    [PostgresFact]
+    public async Task Exclude_closing_entries_applies_only_inside_the_report_range_and_never_to_the_opening_balance()
+    {
+        await PrepareClosing(ledger: false);
+        Ok(await Cal.CreateYearAsync(Admin.Id, Company.Id, new FiscalYearInput("FY2028", new DateOnly(2028, 1, 1), "monthly")));
+        await Posted(Entry("2026-03-10", Dr(Cash.Id, 1300m), Cr(Sales.Id, 1300m)));
+        await Posted(Entry("2026-06-01", Dr(Expense.Id, 200m), Cr(Cash.Id, 200m)));
+        await YearEnd(Year.Id);                                                                                            // closing entry of 2026 moves 1,100 profit into equity
+        await Posted(Entry("2027-02-02", Dr(Cash.Id, 500m), Cr(Sales.Id, 500m)));
+        await Posted(Entry("2027-03-03", Dr(Expense.Id, 100m), Cr(Cash.Id, 100m)));
+        await YearEnd(Year27.Id);
+
+        var with = await TbOf("2027-01-01", "2027-12-31");
+        var without = await TbOf("2027-01-01", "2027-12-31", excludeClosing: true);
+        // The opening column never depends on the option (the 2026 closing lies before the range).
+        foreach (var a in new[] { Cash.Id, Sales.Id, Expense.Id, Equity.Id })
+            Assert.Equal(Row(with, a).OpeningBalance, Row(without, a).OpeningBalance);
+        Assert.Equal((0m, -1100m), (Row(without, Sales.Id).OpeningBalance, Row(without, Equity.Id).OpeningBalance));
+        // The 2027 closing entry (inside the range) is excluded from the movements and the closing balances.
+        Assert.Equal((0m, 0m, 500m, -500m), (Row(without, Sales.Id).OpeningBalance, Row(without, Sales.Id).PeriodDebit, Row(without, Sales.Id).PeriodCredit, Row(without, Sales.Id).ClosingBalance));
+        Assert.Equal((0m, 100m, 0m, 100m), (Row(without, Expense.Id).OpeningBalance, Row(without, Expense.Id).PeriodDebit, Row(without, Expense.Id).PeriodCredit, Row(without, Expense.Id).ClosingBalance));
+        Assert.Equal(-1100m, Row(without, Equity.Id).ClosingBalance);
+        Assert.NotEqual(Row(with, Sales.Id).ClosingBalance, Row(without, Sales.Id).ClosingBalance);
+        Assert.True(without.Balanced);
+        // The general ledger header follows the same rule.
+        var glWith = Ok(await RMg.GeneralLedgerAsync(Admin.Id, Company.Id, Sales.Id, new DateOnly(2027, 1, 1), new DateOnly(2027, 12, 31), null, null, 100, 0, false));
+        var glWithout = Ok(await RMg.GeneralLedgerAsync(Admin.Id, Company.Id, Sales.Id, new DateOnly(2027, 1, 1), new DateOnly(2027, 12, 31), null, null, 100, 0, false, default, true));
+        Assert.Equal(glWith.OpeningBalance, glWithout.OpeningBalance);
+        Assert.Equal(0m, glWithout.OpeningBalance);
+        Assert.Equal(-500m, glWithout.ClosingBalance);
+    }
 }
 
 public class ReportAuthorizationTests : CostCenterPolicyTestBase
