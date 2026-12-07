@@ -184,18 +184,21 @@ function prefixOf(token) {
 }
 const physical = (token) => prefixOf(token) + crypto.createHash("sha256").update("hasm.company.lot-serial-registers.v1:" + token).digest("hex").slice(0, 8);
 
+// Collision scan: every physical name used by an EARLIER migration (the numbered SQL files of both databases; every name a dictionary holds also appears in the SQL of its migration). Migrations of the same or a later number are
+// NOT scanned: they may legitimately reference the names this migration creates (a later migration, or this one for names it reuses), and scanning them would break a merged generator's --check.
 function existingNames() {
   const names = new Set();
-  const scan = (dir) => {
+  const scan = (dir, company) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
-      if (e.isDirectory()) { if (e.name !== "bin" && e.name !== "obj") scan(p); continue; }
-      if (p === outSql || p === outCs) continue;
-      if (!/\.(sql|cs)$/.test(e.name)) continue;
+      if (e.isDirectory()) { if (e.name !== "bin" && e.name !== "obj") scan(p, company); continue; }
+      if (p === outSql || !/\.sql$/.test(e.name)) continue;
+      const num = /^(\d{4})_/.exec(e.name);
+      if (company && num && num[1] >= MIGRATION) continue;
       for (const m of fs.readFileSync(p, "utf8").matchAll(/\b[tcfkr]_[0-9a-f]{8}\b/g)) names.add(m[0]);
     }
   };
-  scan(path.join(infra, "CompanyDatabase")); scan(path.join(infra, "SystemDatabase"));
+  scan(path.join(infra, "CompanyDatabase"), true); scan(path.join(infra, "SystemDatabase"), false);
   return names;
 }
 
