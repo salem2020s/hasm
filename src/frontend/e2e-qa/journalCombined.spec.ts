@@ -44,6 +44,9 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
       expect(g.actionsInViewport).toBe(true);
       expect(g.jrnLinesAboveBar).toBeGreaterThanOrEqual(viewport.width === 960 ? 1 : 2);
       if (state === "bottom" && viewport.width === 1366) {
+        const firstRow = page.getByTestId("jrn-lines").locator("tbody tr").first();
+        const memo = (await firstRow.locator(".jrn-col-desc input").boundingBox())!;
+        expect(memo.width, "the line memo keeps its usable minimum").toBeGreaterThanOrEqual(144);
         const totals = page.getByTestId("jrn-metrics");
         await totals.evaluate((element) => element.scrollIntoView({ block: "center" }));
         await expect(totals).toBeInViewport({ ratio: 1 });

@@ -6,7 +6,7 @@
 - [Corrected bottom-dock screenshots](production/) show the calculator in the bottom dock and both Learning Mode and Information Panel tabs enabled at 1366×768.
 - [Geometry readings](measurements/) capture 24 candidate samples. The main baseline contains 18 comparable cases. The original bottom samples toggled both panels off and have been withdrawn. `pre-review-combined-bottom.json` measures the real combined state on the first revision of the PR.
 
-At 1366×768 both complete lines fit above Save with all three tools enabled. In Arabic the second row bottom moved from 537.6 to 440.1 CSS pixels and Save starts at 445. In English the row bottom moved from 528.8 to 431.3 and Save starts at 447. A scroll action reveals the complete totals above Save in both languages. At 960×600 a bottom-placement request uses the approved side fallback. Both languages show one complete row in the combined state, retain a 168-pixel date field and keep Save reachable.
+At 1366×768 both complete lines fit above Save with all three tools enabled. In Arabic the second row bottom moved from 537.6 to 440.1 CSS pixels and Save starts at 445. In English the row bottom moved from 528.8 to 431.3 and Save starts at 447. The line memo remains at least 144 CSS pixels wide. A scroll action reveals the complete totals above Save in both languages. At 960×600 a bottom-placement request uses the approved side fallback. Both languages show one complete row in the combined state, retain a 168-pixel date field and keep Save reachable.
 
 The six focused synthetic Chromium journeys passed. Native Windows/Tauri and workflows against a real backend remain for release acceptance.
 

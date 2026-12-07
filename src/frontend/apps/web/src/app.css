@@ -523,6 +523,7 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 /* The restored desktop can keep the memo beside the Account picker when the bottom dock takes height. */
 @container journal-lines (680px <= width <= 850px) {
   .workspace:has(.workspace-bottom:not(.is-collapsed, .is-drawer) .calc) .jrn-grid tbody tr {
+    grid-template-columns: minmax(7.5rem, 0.6fr) minmax(12rem, 1fr) minmax(18.5rem, 1.5fr);
     margin-block-end: 2px;
     row-gap: 0;
   }
