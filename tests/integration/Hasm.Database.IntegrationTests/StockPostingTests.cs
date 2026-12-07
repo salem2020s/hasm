@@ -246,6 +246,13 @@ public class StockPostingTests : StockPostingTestBase
             $"UPDATE {SPE.Table} SET {SPE.Kind} = 2", $"DELETE FROM {SPE.Table}", $"TRUNCATE {SPE.Table}",
         })
             Assert.Equal("P0001", await Raw(sql));
+        // L5b of the review of PR 583: with CASCADE the named table's own BEFORE TRUNCATE guard fires first, so its ORIGINAL message is asserted (not the cascaded ledger table's)
+        await using (var conn = new Npgsql.NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName)))
+        {
+            await conn.OpenAsync();
+            var ex = await Assert.ThrowsAsync<Npgsql.PostgresException>(async () => { await using var cmd = new Npgsql.NpgsqlCommand($"TRUNCATE {SPL.Table} CASCADE", conn); await cmd.ExecuteNonQueryAsync(); });
+            Assert.Equal("stock posting lines are append-only", ex.MessageText);
+        }
         Assert.Equal((1L, 1L, 1L, 1L), await Counts());
     }
 }

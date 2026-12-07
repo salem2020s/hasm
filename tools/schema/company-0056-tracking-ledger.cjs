@@ -45,6 +45,8 @@ const TEMPLATE = `-- Migration ${MIGRATION}: the tracking ledger and the per-com
 -- WHAT THIS IS (3): the TRACKING ENTRY LEDGER, append-only (T4): one row per lot or serial movement, with the stock posting line as its single parent (a second parent arrives with slice S4b), the direction (1 in, 2 out), the base quantity
 -- (serial: one), the warehouse and the effective date. An entry of a serial is refused when it would put the serial in stock twice or take it out of a warehouse it is not in.
 --
+-- ORDER OF A SERIAL'S ENTRIES: the guard (under the serial row lock) assigns each serial entry its position SerialSeq = the number of entries the serial already has plus one, whatever the caller supplied; the serial rules read the "latest" entry by that position, never by the identity id (a role with INSERT can choose an id with OVERRIDING SYSTEM VALUE). Unique per serial.
+--
 -- WHAT THIS IS (4): the TRACKING BALANCE per item, warehouse and lot, never negative (T2); it can only equal the sum of its entries: a deferred check at commit compares the balance with its entries from both sides (a changed balance with no
 -- entry and an entry with no matching balance both abort), so a balance changes only together with an entry. The state and warehouse of a serial row (migration 0054; the only columns the runtime role may UPDATE) follow its latest entry the same way.
 -- The runtime role holds SELECT and INSERT on the entry, balance and line tables (and column-limited UPDATE on the balance quantity and the serial state), never DELETE or TRUNCATE (grants are outside the migration, see CompanyRuntimePrivileges).
@@ -135,6 +137,7 @@ CREATE TABLE {{ItemTrackingEntry}} (
     {{ItemTrackingEntry.WarehouseId}} uuid NOT NULL,
     {{ItemTrackingEntry.LotId}} uuid NULL,
     {{ItemTrackingEntry.SerialId}} uuid NULL,
+    {{ItemTrackingEntry.SerialSeq}} integer NULL,
     {{ItemTrackingEntry.Direction}} smallint NOT NULL,
     {{ItemTrackingEntry.BaseQuantity}} numeric(28,10) NOT NULL,
     {{ItemTrackingEntry.EffectiveDate}} date NOT NULL,
@@ -147,8 +150,10 @@ CREATE TABLE {{ItemTrackingEntry}} (
     CONSTRAINT {{ItemTrackingEntry.FkSerial}} FOREIGN KEY ({{ItemTrackingEntry.SerialId}}) REFERENCES [[ItemSerial.Table]] ([[ItemSerial.Id]]),
     CONSTRAINT {{ItemTrackingEntry.CkValues}} CHECK ({{ItemTrackingEntry.Direction}} IN (1, 2) AND {{ItemTrackingEntry.BaseQuantity}} > 0
         AND num_nonnulls({{ItemTrackingEntry.LotId}}, {{ItemTrackingEntry.SerialId}}) = 1
-        AND ({{ItemTrackingEntry.SerialId}} IS NULL OR {{ItemTrackingEntry.BaseQuantity}} = 1))
+        AND ({{ItemTrackingEntry.SerialId}} IS NULL OR {{ItemTrackingEntry.BaseQuantity}} = 1)
+        AND (({{ItemTrackingEntry.SerialId}} IS NULL) = ({{ItemTrackingEntry.SerialSeq}} IS NULL)))
 );
+CREATE UNIQUE INDEX {{ItemTrackingEntry.UqSerialSeq}} ON {{ItemTrackingEntry}} ({{ItemTrackingEntry.SerialId}}, {{ItemTrackingEntry.SerialSeq}}) WHERE {{ItemTrackingEntry.SerialId}} IS NOT NULL;
 CREATE INDEX {{ItemTrackingEntry.IxLot}} ON {{ItemTrackingEntry}} ({{ItemTrackingEntry.ItemId}}, {{ItemTrackingEntry.WarehouseId}}, {{ItemTrackingEntry.LotId}});
 CREATE INDEX {{ItemTrackingEntry.IxSerial}} ON {{ItemTrackingEntry}} ({{ItemTrackingEntry.SerialId}}, {{ItemTrackingEntry.Id}});
 CREATE INDEX {{ItemTrackingEntry.IxPosting}} ON {{ItemTrackingEntry}} ({{ItemTrackingEntry.PostingId}}, {{ItemTrackingEntry.PostingLineNo}});
@@ -171,6 +176,7 @@ DECLARE
     serial_item uuid;
     last_dir smallint;
     last_wh uuid;
+    seq_no integer;
 BEGIN
     IF TG_LEVEL = 'STATEMENT' THEN RAISE EXCEPTION 'the tracking ledger is never emptied as a whole'; END IF;
     IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'tracking ledger entries are append-only'; END IF;
@@ -179,7 +185,9 @@ BEGIN
     IF NEW.{{ItemTrackingEntry.SerialId}} IS NOT NULL THEN
         SELECT s.[[ItemSerial.ItemId]] INTO serial_item FROM [[ItemSerial.Table]] s WHERE s.[[ItemSerial.Id]] = NEW.{{ItemTrackingEntry.SerialId}} FOR UPDATE;
         IF serial_item IS DISTINCT FROM NEW.{{ItemTrackingEntry.ItemId}} THEN RAISE EXCEPTION 'a serial entry names the item of its serial number'; END IF;
-        SELECT e.{{ItemTrackingEntry.Direction}}, e.{{ItemTrackingEntry.WarehouseId}} INTO last_dir, last_wh FROM {{ItemTrackingEntry}} e WHERE e.{{ItemTrackingEntry.SerialId}} = NEW.{{ItemTrackingEntry.SerialId}} ORDER BY e.{{ItemTrackingEntry.Id}} DESC LIMIT 1;
+        SELECT count(*) INTO seq_no FROM {{ItemTrackingEntry}} c WHERE c.{{ItemTrackingEntry.SerialId}} = NEW.{{ItemTrackingEntry.SerialId}};
+        NEW.{{ItemTrackingEntry.SerialSeq}} := seq_no + 1;
+        SELECT e.{{ItemTrackingEntry.Direction}}, e.{{ItemTrackingEntry.WarehouseId}} INTO last_dir, last_wh FROM {{ItemTrackingEntry}} e WHERE e.{{ItemTrackingEntry.SerialId}} = NEW.{{ItemTrackingEntry.SerialId}} ORDER BY e.{{ItemTrackingEntry.SerialSeq}} DESC LIMIT 1;
         IF NEW.{{ItemTrackingEntry.Direction}} = 1 AND last_dir = 1 THEN RAISE EXCEPTION 'a serial number is in stock in one warehouse only'; END IF;
         IF NEW.{{ItemTrackingEntry.Direction}} = 2 AND (last_dir IS DISTINCT FROM 1 OR last_wh <> NEW.{{ItemTrackingEntry.WarehouseId}}) THEN RAISE EXCEPTION 'a serial number leaves only the warehouse it is in'; END IF;
     END IF;
@@ -201,7 +209,7 @@ DECLARE
 BEGIN
     IF NEW.{{ItemTrackingEntry.SerialId}} IS NOT NULL THEN
         SELECT s.[[ItemSerial.State]], s.[[ItemSerial.WarehouseId]] INTO ss, sw FROM [[ItemSerial.Table]] s WHERE s.[[ItemSerial.Id]] = NEW.{{ItemTrackingEntry.SerialId}};
-        SELECT e.{{ItemTrackingEntry.Direction}}, e.{{ItemTrackingEntry.WarehouseId}} INTO ld, lw FROM {{ItemTrackingEntry}} e WHERE e.{{ItemTrackingEntry.SerialId}} = NEW.{{ItemTrackingEntry.SerialId}} ORDER BY e.{{ItemTrackingEntry.Id}} DESC LIMIT 1;
+        SELECT e.{{ItemTrackingEntry.Direction}}, e.{{ItemTrackingEntry.WarehouseId}} INTO ld, lw FROM {{ItemTrackingEntry}} e WHERE e.{{ItemTrackingEntry.SerialId}} = NEW.{{ItemTrackingEntry.SerialId}} ORDER BY e.{{ItemTrackingEntry.SerialSeq}} DESC LIMIT 1;
         IF NOT COALESCE((ld = 1 AND ss = 1 AND sw = lw) OR (ld = 2 AND ss = 2 AND sw IS NULL), false) THEN RAISE EXCEPTION 'the state and warehouse of a serial number follow its latest tracking entry'; END IF;
     ELSE
         SELECT b.{{ItemTrackingBalance.Quantity}} INTO cur FROM {{ItemTrackingBalance}} b
@@ -253,7 +261,7 @@ DECLARE
     lw uuid;
 BEGIN
     SELECT s.[[ItemSerial.State]], s.[[ItemSerial.WarehouseId]] INTO ss, sw FROM [[ItemSerial.Table]] s WHERE s.[[ItemSerial.Id]] = NEW.[[ItemSerial.Id]];
-    SELECT e.{{ItemTrackingEntry.Direction}}, e.{{ItemTrackingEntry.WarehouseId}} INTO ld, lw FROM {{ItemTrackingEntry}} e WHERE e.{{ItemTrackingEntry.SerialId}} = NEW.[[ItemSerial.Id]] ORDER BY e.{{ItemTrackingEntry.Id}} DESC LIMIT 1;
+    SELECT e.{{ItemTrackingEntry.Direction}}, e.{{ItemTrackingEntry.WarehouseId}} INTO ld, lw FROM {{ItemTrackingEntry}} e WHERE e.{{ItemTrackingEntry.SerialId}} = NEW.[[ItemSerial.Id]] ORDER BY e.{{ItemTrackingEntry.SerialSeq}} DESC LIMIT 1;
     IF NOT COALESCE((ld = 1 AND ss = 1 AND sw = lw) OR (ld = 2 AND ss = 2 AND sw IS NULL), false) THEN RAISE EXCEPTION 'a serial number is registered in stock, or changes its state, only together with a tracking entry'; END IF;
     RETURN NULL;
 END;

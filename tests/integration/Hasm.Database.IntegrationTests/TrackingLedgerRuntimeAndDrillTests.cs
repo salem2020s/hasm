@@ -98,6 +98,18 @@ public class TrackingLedgerRuntimeRoleTests : TrackingLedgerTestBase
         Assert.Equal(4L, await Count(TE.Table));
         // M1 of the review: the role holds INSERT on the serial register, but a serial registered in stock with no entry is refused at commit
         Assert.Contains("only together with a tracking entry", (await Rt(cs, SerialRow(Guid.NewGuid(), u.Item.Id, "RS2", u.ReceiptDoc, W1.Id))).Message);
+        // N1 of the delta review of PR 583: the role can choose the identity id of its entries (OVERRIDING SYSTEM VALUE), so the serial rules must not order by it: an IN entry with a huge id, then OUT entries
+        var s3 = Guid.NewGuid();
+        string Ov(Guid posting, int direction, long id) =>
+            $"INSERT INTO {TE.Table} ({TE.Id}, {TE.PostingId}, {TE.PostingLineNo}, {TE.ItemId}, {TE.WarehouseId}, {TE.SerialId}, {TE.Direction}, {TE.BaseQuantity}, {TE.EffectiveDate}, {TE.CreatedAtUtc}) OVERRIDING SYSTEM VALUE " +
+            $"VALUES ({id}, '{posting}', 1, '{u.Item.Id}', '{W1.Id}', '{s3}', {direction}, 1, DATE '2026-03-10', now())";
+        Assert.Null((await Rt(cs, SerialRow(s3, u.Item.Id, "RS3", u.ReceiptDoc, W1.Id), Ov(u.Receipt, 1, 9000000000000000000L))).State);                  // registered with an IN entry whose id is 9e18
+        Assert.Equal(1, await Sql<int>($"SELECT {TE.SerialSeq} FROM {TE.Table} WHERE {TE.SerialId} = '{s3}'"));                                          // its position is the guard's count, not the id
+        Assert.Equal(Guard, (await Rt(cs, Ov(u.Issue, 2, 5000000000000000000L + 1))).State);                                                                                   // an OUT entry with no state change: refused at commit
+        Assert.Equal(Guard, (await Rt(cs, Ov(u.Issue, 2, 5000000000000000000L + 2), Ov(u.Issue, 2, 5000000000000000000L + 3))).State);                                                              // two OUT entries (ids 2 and 3 are LOWER than the IN id): the second leaves a serial that is not in
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {TE.Table} WHERE {TE.SerialId} = '{s3}'"));
+        Assert.Null((await Rt(cs, Ov(u.Issue, 2, 5000000000000000000L + 4), SerialState(s3, 2, null))).State);                                                                 // the proper exit still works
+        Assert.Equal("1,2", await Sql<string>($"SELECT string_agg({TE.SerialSeq}::text, ',' ORDER BY {TE.SerialSeq}) FROM {TE.Table} WHERE {TE.SerialId} = '{s3}'"));
         // L3 of the review: a drifted COLUMN-level UPDATE grant (invisible to has_table_privilege) is reported
         Assert.Null((await Err($"GRANT UPDATE ({TG.Active}) ON TABLE {TG.Table} TO \"{role}\"")).State);
         await using (var rt = new NpgsqlConnection(cs.ConnectionString))

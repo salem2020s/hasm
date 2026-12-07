@@ -37,7 +37,7 @@ public class TrackingLedgerSchemaDerivationTests
     public void Every_name_is_the_deterministic_derivation_of_its_logical_token_and_collides_with_nothing()
     {
         var entries = CompanySchema.Map.Where(kv => Own(kv.Key)).ToList();
-        Assert.Equal(78, entries.Count);
+        Assert.Equal(80, entries.Count);
         foreach (var (token, physical) in entries) Assert.Equal(Derive(token), physical);
         var names = entries.Select(e => e.Value).ToList();
         Assert.Equal(names.Count, names.Distinct().Count());
@@ -54,7 +54,7 @@ public class TrackingLedgerSchemaDerivationTests
     {
         var sql = Sql();
         Assert.Equal(4, Regex.Matches(sql, @"CREATE TABLE ").Count);
-        Assert.Equal(6, Regex.Matches(sql, @"CREATE (?:UNIQUE )?INDEX ").Count);
+        Assert.Equal(7, Regex.Matches(sql, @"CREATE (?:UNIQUE )?INDEX ").Count);
         Assert.Equal(8, Regex.Matches(sql, @"CREATE FUNCTION ").Count);
         Assert.Equal(8, Regex.Matches(sql, @"CREATE TRIGGER ").Count);
         Assert.Equal(4, Regex.Matches(sql, @"CREATE CONSTRAINT TRIGGER ").Count);
@@ -99,6 +99,10 @@ public class TrackingLedgerSchemaDerivationTests
         Assert.Contains($"{TL.BaseQuantity} = 1 AND {TL.ManufacturedOn} IS NULL", sql);   // a serial detail has quantity one
         Assert.Contains($"FOREIGN KEY ({TE.PostingId}, {TE.PostingLineNo}) REFERENCES {CompanySchema.StockPostingLine.Table}", sql);   // T4: the single parent is the stock posting line
         Assert.Contains($"{TE.Id} bigint GENERATED ALWAYS AS IDENTITY", sql);
+        // N1 of the delta review of PR 583: the position of a serial entry is the guard's own count, never the caller-choosable identity id
+        Assert.Contains($"NEW.{TE.SerialSeq} := seq_no + 1", sql);
+        Assert.Equal(3, Regex.Matches(sql, $@"ORDER BY e\.{TE.SerialSeq} DESC LIMIT 1").Count);
+        Assert.DoesNotMatch($@"ORDER BY e\.{TE.Id}\b", sql);
         Assert.DoesNotContain("FOREIGN KEY (" + TL.DocumentId + ", " + TL.LineNo, sql);   // a draft edit replaces document lines: no foreign key to the line
     }
 

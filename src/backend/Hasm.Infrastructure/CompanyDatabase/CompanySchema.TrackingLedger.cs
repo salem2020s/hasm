@@ -56,6 +56,7 @@ public static partial class CompanySchema
         public const string WarehouseId = "c_7d803671";
         public const string LotId = "c_c6a496d7";
         public const string SerialId = "c_e5da5d67";
+        public const string SerialSeq = "c_d11aa424";
         public const string Direction = "c_32e6bf7f";
         public const string BaseQuantity = "c_6a20081e";
         public const string EffectiveDate = "c_9f58e631";
@@ -67,6 +68,7 @@ public static partial class CompanySchema
         public const string FkLot = "k_30b9db1d";
         public const string FkSerial = "k_c95c7a91";
         public const string CkValues = "k_631a6fff";
+        public const string UqSerialSeq = "k_c4769683";
         public const string IxLot = "k_f50b3262";
         public const string IxSerial = "k_8b0f3b41";
         public const string IxPosting = "k_e234a72e";
@@ -146,6 +148,7 @@ public static partial class CompanySchema
         ["ItemTrackingEntry.WarehouseId"] = ItemTrackingEntry.WarehouseId,
         ["ItemTrackingEntry.LotId"] = ItemTrackingEntry.LotId,
         ["ItemTrackingEntry.SerialId"] = ItemTrackingEntry.SerialId,
+        ["ItemTrackingEntry.SerialSeq"] = ItemTrackingEntry.SerialSeq,
         ["ItemTrackingEntry.Direction"] = ItemTrackingEntry.Direction,
         ["ItemTrackingEntry.BaseQuantity"] = ItemTrackingEntry.BaseQuantity,
         ["ItemTrackingEntry.EffectiveDate"] = ItemTrackingEntry.EffectiveDate,
@@ -157,6 +160,7 @@ public static partial class CompanySchema
         ["ItemTrackingEntry.FkLot"] = ItemTrackingEntry.FkLot,
         ["ItemTrackingEntry.FkSerial"] = ItemTrackingEntry.FkSerial,
         ["ItemTrackingEntry.CkValues"] = ItemTrackingEntry.CkValues,
+        ["ItemTrackingEntry.UqSerialSeq"] = ItemTrackingEntry.UqSerialSeq,
         ["ItemTrackingEntry.IxLot"] = ItemTrackingEntry.IxLot,
         ["ItemTrackingEntry.IxSerial"] = ItemTrackingEntry.IxSerial,
         ["ItemTrackingEntry.IxPosting"] = ItemTrackingEntry.IxPosting,

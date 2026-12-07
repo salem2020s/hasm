@@ -133,7 +133,7 @@ public class LotSerialRegistersTests : StockAdjustmentTestBase
         Assert.Contains("only the state and the warehouse", (await Err($"UPDATE {IS.Table} SET {IS.SerialNo} = 'SN-9' WHERE {IS.ItemId} = '{ser.Id}'")).Message);
         Assert.Contains("only the state and the warehouse", (await Err($"UPDATE {IS.Table} SET {IS.ExpiresOn} = DATE '2030-01-01' WHERE {IS.ItemId} = '{ser.Id}'")).Message);
         Assert.Contains("never deleted", (await Err($"DELETE FROM {IS.Table}")).Message);
-        Assert.Contains("never emptied", (await Err($"TRUNCATE {IS.Table} CASCADE")).Message);   // CASCADE since 0056: the tracking ledger references the serial register
+        Assert.Equal("the serial register is never emptied as a whole", (await Err($"TRUNCATE {IS.Table} CASCADE")).Message);   // CASCADE since 0056: the tracking ledger references the serial register
         var (expItem, expPost, _) = await Posted("SER3", serial: true, expiry: true);
         Assert.Contains("needs an expiry date", (await Err(SerialRow(expItem.Id, "SN-1", doc))).Message);
         await Register(expItem, expPost, "SN-1", doc, exp: "2027-01-01");

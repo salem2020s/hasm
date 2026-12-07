@@ -14,6 +14,8 @@
 -- WHAT THIS IS (3): the TRACKING ENTRY LEDGER, append-only (T4): one row per lot or serial movement, with the stock posting line as its single parent (a second parent arrives with slice S4b), the direction (1 in, 2 out), the base quantity
 -- (serial: one), the warehouse and the effective date. An entry of a serial is refused when it would put the serial in stock twice or take it out of a warehouse it is not in.
 --
+-- ORDER OF A SERIAL'S ENTRIES: the guard (under the serial row lock) assigns each serial entry its position SerialSeq = the number of entries the serial already has plus one, whatever the caller supplied; the serial rules read the "latest" entry by that position, never by the identity id (a role with INSERT can choose an id with OVERRIDING SYSTEM VALUE). Unique per serial.
+--
 -- WHAT THIS IS (4): the TRACKING BALANCE per item, warehouse and lot, never negative (T2); it can only equal the sum of its entries: a deferred check at commit compares the balance with its entries from both sides (a changed balance with no
 -- entry and an entry with no matching balance both abort), so a balance changes only together with an entry. The state and warehouse of a serial row (migration 0054; the only columns the runtime role may UPDATE) follow its latest entry the same way.
 -- The runtime role holds SELECT and INSERT on the entry, balance and line tables (and column-limited UPDATE on the balance quantity and the serial state), never DELETE or TRUNCATE (grants are outside the migration, see CompanyRuntimePrivileges).
@@ -104,6 +106,7 @@ CREATE TABLE t_4c535941 (
     c_7d803671 uuid NOT NULL,
     c_c6a496d7 uuid NULL,
     c_e5da5d67 uuid NULL,
+    c_d11aa424 integer NULL,
     c_32e6bf7f smallint NOT NULL,
     c_6a20081e numeric(28,10) NOT NULL,
     c_9f58e631 date NOT NULL,
@@ -116,8 +119,10 @@ CREATE TABLE t_4c535941 (
     CONSTRAINT k_c95c7a91 FOREIGN KEY (c_e5da5d67) REFERENCES t_fa8fc346 (c_70970188),
     CONSTRAINT k_631a6fff CHECK (c_32e6bf7f IN (1, 2) AND c_6a20081e > 0
         AND num_nonnulls(c_c6a496d7, c_e5da5d67) = 1
-        AND (c_e5da5d67 IS NULL OR c_6a20081e = 1))
+        AND (c_e5da5d67 IS NULL OR c_6a20081e = 1)
+        AND ((c_e5da5d67 IS NULL) = (c_d11aa424 IS NULL)))
 );
+CREATE UNIQUE INDEX k_c4769683 ON t_4c535941 (c_e5da5d67, c_d11aa424) WHERE c_e5da5d67 IS NOT NULL;
 CREATE INDEX k_f50b3262 ON t_4c535941 (c_511f5f2e, c_7d803671, c_c6a496d7);
 CREATE INDEX k_8b0f3b41 ON t_4c535941 (c_e5da5d67, c_39e088ce);
 CREATE INDEX k_e234a72e ON t_4c535941 (c_f3e0bb7a, c_f03579cb);
@@ -140,6 +145,7 @@ DECLARE
     serial_item uuid;
     last_dir smallint;
     last_wh uuid;
+    seq_no integer;
 BEGIN
     IF TG_LEVEL = 'STATEMENT' THEN RAISE EXCEPTION 'the tracking ledger is never emptied as a whole'; END IF;
     IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'tracking ledger entries are append-only'; END IF;
@@ -148,7 +154,9 @@ BEGIN
     IF NEW.c_e5da5d67 IS NOT NULL THEN
         SELECT s.c_b4b9d6e6 INTO serial_item FROM t_fa8fc346 s WHERE s.c_70970188 = NEW.c_e5da5d67 FOR UPDATE;
         IF serial_item IS DISTINCT FROM NEW.c_511f5f2e THEN RAISE EXCEPTION 'a serial entry names the item of its serial number'; END IF;
-        SELECT e.c_32e6bf7f, e.c_7d803671 INTO last_dir, last_wh FROM t_4c535941 e WHERE e.c_e5da5d67 = NEW.c_e5da5d67 ORDER BY e.c_39e088ce DESC LIMIT 1;
+        SELECT count(*) INTO seq_no FROM t_4c535941 c WHERE c.c_e5da5d67 = NEW.c_e5da5d67;
+        NEW.c_d11aa424 := seq_no + 1;
+        SELECT e.c_32e6bf7f, e.c_7d803671 INTO last_dir, last_wh FROM t_4c535941 e WHERE e.c_e5da5d67 = NEW.c_e5da5d67 ORDER BY e.c_d11aa424 DESC LIMIT 1;
         IF NEW.c_32e6bf7f = 1 AND last_dir = 1 THEN RAISE EXCEPTION 'a serial number is in stock in one warehouse only'; END IF;
         IF NEW.c_32e6bf7f = 2 AND (last_dir IS DISTINCT FROM 1 OR last_wh <> NEW.c_7d803671) THEN RAISE EXCEPTION 'a serial number leaves only the warehouse it is in'; END IF;
     END IF;
@@ -170,7 +178,7 @@ DECLARE
 BEGIN
     IF NEW.c_e5da5d67 IS NOT NULL THEN
         SELECT s.c_95fa87bd, s.c_18919009 INTO ss, sw FROM t_fa8fc346 s WHERE s.c_70970188 = NEW.c_e5da5d67;
-        SELECT e.c_32e6bf7f, e.c_7d803671 INTO ld, lw FROM t_4c535941 e WHERE e.c_e5da5d67 = NEW.c_e5da5d67 ORDER BY e.c_39e088ce DESC LIMIT 1;
+        SELECT e.c_32e6bf7f, e.c_7d803671 INTO ld, lw FROM t_4c535941 e WHERE e.c_e5da5d67 = NEW.c_e5da5d67 ORDER BY e.c_d11aa424 DESC LIMIT 1;
         IF NOT COALESCE((ld = 1 AND ss = 1 AND sw = lw) OR (ld = 2 AND ss = 2 AND sw IS NULL), false) THEN RAISE EXCEPTION 'the state and warehouse of a serial number follow its latest tracking entry'; END IF;
     ELSE
         SELECT b.c_656dcd93 INTO cur FROM t_5c3b7820 b
@@ -222,7 +230,7 @@ DECLARE
     lw uuid;
 BEGIN
     SELECT s.c_95fa87bd, s.c_18919009 INTO ss, sw FROM t_fa8fc346 s WHERE s.c_70970188 = NEW.c_70970188;
-    SELECT e.c_32e6bf7f, e.c_7d803671 INTO ld, lw FROM t_4c535941 e WHERE e.c_e5da5d67 = NEW.c_70970188 ORDER BY e.c_39e088ce DESC LIMIT 1;
+    SELECT e.c_32e6bf7f, e.c_7d803671 INTO ld, lw FROM t_4c535941 e WHERE e.c_e5da5d67 = NEW.c_70970188 ORDER BY e.c_d11aa424 DESC LIMIT 1;
     IF NOT COALESCE((ld = 1 AND ss = 1 AND sw = lw) OR (ld = 2 AND ss = 2 AND sw IS NULL), false) THEN RAISE EXCEPTION 'a serial number is registered in stock, or changes its state, only together with a tracking entry'; END IF;
     RETURN NULL;
 END;
