@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "../../..");
 const read = f => fs.readFileSync(path.join(root, f), "utf8");
 const gaps = JSON.parse(read("src/frontend/e2e-geometry/known-gaps.json"));
 const SCREENS = ["journal", "accounts", "commercial", "settings"], VIEWPORTS = ["1920x1080", "1366x768", "960x600"], STATES = ["none", "calc", "combined"], LOCALES = ["ar", "en"];
-const METRICS = ["bottom.w", "calc.b", "floatAriaDisabled", "content.w", "contentPct", "jrnRowsAboveFooter", "secBottomOverlap", "unroledFields", "jrnGridMinWidth", "jrnWrapScrolls", "bottom", "calcInBay", "secondary.w", "secondary.x", "wsMain.w", "calcWithinViewport", "actionsInViewport", "jrnLinesAboveBar"];
+const METRICS = ["bottom.w", "calc.b", "floatAriaDisabled", "content.w", "contentPct", "jrnRowsAboveFooter", "secBottomOverlap", "unroledFields", "roledFields", "jrnGridMinWidth", "jrnWrapScrolls", "bottom", "calcInBay", "secondary.w", "secondary.x", "wsMain.w", "calcWithinViewport", "actionsInViewport", "jrnLinesAboveBar"];
 
 test("the harness covers exactly the screens, viewports and states the gap entries may use", () => {
   const h = read("src/frontend/e2e-geometry/harness.ts");
@@ -88,7 +88,8 @@ const FROZEN = [
   "DF-04-no-editable-row|journal|en|960x600|calc|jrnLinesAboveBar|1|-",
   "DF-04-no-editable-row|journal|ar|960x600|combined|jrnLinesAboveBar|1|-",
   "DF-04-no-editable-row|journal|en|960x600|combined|jrnLinesAboveBar|1|-",
-  "DF-05-unroled-fields|accounts|*|1920x1080|none|unroledFields|4|-",
+  "DF-05-unroled-fields|accounts|*|1920x1080|none|unroledFields|0|-",
+  "DF-05-unroled-fields|accounts|*|1920x1080|none|roledFields|4|-",
   "DF-05-unroled-fields|commercial|*|1920x1080|none|unroledFields|3|-",
   "DF-06-journal-grid-minimum|journal|*|960x600|none|jrnGridMinWidth|\"0px\"|-",
   "DF-06-journal-grid-minimum|journal|*|960x600|none|jrnWrapScrolls|false|-"
@@ -118,7 +119,7 @@ const PINNED = {
   "src/frontend/e2e-geometry/harness.ts": "ba4d67f352fa9ecca0100ec8dabcd16d8413d5acf8be40d1b58620d19d681788",
   "src/frontend/e2e-geometry/global-setup.ts": "71d0f7ab5413aa2f3ad4b4d7b48ffb15f80ff8d50888bc7191b4a0704858708d",
   "src/frontend/e2e-geometry/check-run.cjs": "a72ed2be7d1a978d11bbfbf09d3249e514a8252cf5b02f851da6dde98dcacb58",
-  "src/frontend/e2e-geometry/known-gaps.json": "8fe61cebd33aab9847a7a14eab54f5235aa46d3008e017e36bb870b4780701bc",
+  "src/frontend/e2e-geometry/known-gaps.json": "7ded0346749931b17b4b0fe619191ad0afa5b2d1c3bd6d499c10bd733b2b1f33",
   "src/frontend/e2e-geometry/tsconfig.json": "a67e3eba4ab298af16ba34a911de96401d927cb4afaeeadb0009d4f1484536e7",
   "src/frontend/playwright.geometry.config.ts": "650a47198899293143280946fb0282853c3b5cbf6b476e18f9b83887813a8ee1",
   ".github/workflows/ui-geometry.yml": "986c21dc8993fedcd44b101f876fc634d2063a9ca0a0065f31bb937bf32bbded"

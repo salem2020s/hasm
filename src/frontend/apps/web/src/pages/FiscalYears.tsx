@@ -274,7 +274,7 @@ function ReasonDialog({ title, message, label, confirmLabel, minLength, onCancel
       <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" className="dialog" onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
         <h2 id="confirm-title">{title}</h2>
         <p id="confirm-message">{message}</p>
-        <Field id="f-reason" label={label} error={error} required={minLength > 0}>
+        <Field id="f-reason" size="Fluid" label={label} error={error} required={minLength > 0}>
           {(aria) => <textarea {...aria} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}
         </Field>
         <div className="actions">
@@ -336,20 +336,20 @@ function YearForm({ years, today, onClose, onSaved }: { years: FiscalYear[]; tod
       {error && <Banner kind="error" testId="form-error">{error}</Banner>}
       <form onSubmit={submit} noValidate className="form-grid">
         <div className="fields">
-          <Field id="fy-name" label={t("fiscal.name")} error={errors.name} required>
+          <Field id="fy-name" size="M" label={t("fiscal.name")} error={errors.name} required>
             {(aria) => <input {...aria} name="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoComplete="off" />}
           </Field>
-          <Field id="fy-month" label={t("fiscal.start_month")} error={errors.startDate} hint={next ? t("fiscal.start_fixed") : t("fiscal.start_hint")}>
+          <Field id="fy-month" size="M" label={t("fiscal.start_month")} error={errors.startDate} hint={next ? t("fiscal.start_fixed") : t("fiscal.start_hint")}>
             {(aria) => (
               <select {...aria} name="month" value={month} onChange={(e) => setMonth(Number(e.target.value))} disabled={next !== null}>
                 {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{monthName(i + 1)}</option>)}
               </select>
             )}
           </Field>
-          <Field id="fy-year" label={t("fiscal.start_year")} error={errors.startYear} required>
+          <Field id="fy-year" size="XS" label={t("fiscal.start_year")} error={errors.startYear} required>
             {(aria) => <input {...aria} name="startYear" value={year} onChange={(e) => setYear(e.target.value)} readOnly={next !== null} dir="ltr" inputMode="numeric" maxLength={4} autoComplete="off" />}
           </Field>
-          <Field id="fy-type" label={t("fiscal.period_type")} error={errors.periodType}>
+          <Field id="fy-type" size="M" label={t("fiscal.period_type")} error={errors.periodType}>
             {(aria) => (
               <select {...aria} name="periodType" value={periodType} onChange={(e) => setPeriodType(e.target.value as typeof periodType)}>
                 <option value="monthly">{t("fiscal.period_monthly")}</option>

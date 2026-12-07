@@ -53,22 +53,22 @@ function Form({ editor, data, branches, onDone, reload }: { editor: Editor; data
       <form onSubmit={submit} noValidate data-testid="cc-form">
         <fieldset disabled={runner.busy}>
           {(editor.mode === "new" || editor.mode === "recode") && (
-            <Field id="cc-code" label={t("cc.code")} required error={runner.fields.code ?? (f.code && !codeOk ? t("field.invalid_format") : undefined)}>
+            <Field id="cc-code" size="S" label={t("cc.code")} required error={runner.fields.code ?? (f.code && !codeOk ? t("field.invalid_format") : undefined)}>
               {(a) => <input {...a} dir="ltr" maxLength={30} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} />}
             </Field>
           )}
           {(editor.mode === "new" || editor.mode === "edit") && (
             <>
-              <Field id="cc-name-ar" label={t("cc.name_ar")} error={runner.fields.nameAr}>{(a) => <input {...a} dir="rtl" maxLength={200} value={f.nameAr} onChange={(e) => setF({ ...f, nameAr: e.target.value })} />}</Field>
-              <Field id="cc-name-en" label={t("cc.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" maxLength={200} value={f.nameEn} onChange={(e) => setF({ ...f, nameEn: e.target.value })} />}</Field>
+              <Field id="cc-name-ar" size="L" label={t("cc.name_ar")} error={runner.fields.nameAr}>{(a) => <input {...a} dir="rtl" maxLength={200} value={f.nameAr} onChange={(e) => setF({ ...f, nameAr: e.target.value })} />}</Field>
+              <Field id="cc-name-en" size="L" label={t("cc.name_en")} error={runner.fields.nameEn}>{(a) => <input {...a} dir="ltr" maxLength={200} value={f.nameEn} onChange={(e) => setF({ ...f, nameEn: e.target.value })} />}</Field>
               <div className="field"><label><input type="checkbox" checked={f.isGroup} onChange={(e) => setF({ ...f, isGroup: e.target.checked })} /> {t("cc.is_group")}</label><p className="hint">{t("cc.group_hint")}</p></div>
-              <Field id="cc-branch" label={t("cc.branch")} hint={t("cc.branch_hint")}>
+              <Field id="cc-branch" size="M" label={t("cc.branch")} hint={t("cc.branch_hint")}>
                 {(a) => <Combobox id={a.id} describedBy={a["aria-describedby"]} value={f.branchId} clearable placeholder={t("cc.no_branch")} options={branches.map((b): ComboboxOption => ({ value: b.id, code: b.code, label: localName(b, locale), labelAr: b.nameAr, labelEn: b.nameEn }))} onChange={(v) => setF({ ...f, branchId: v })} />}
               </Field>
             </>
           )}
           {(editor.mode === "new" || editor.mode === "move") && (
-            <Field id="cc-parent" label={t("cc.parent")} error={runner.fields.parentId}>
+            <Field id="cc-parent" size="L" label={t("cc.parent")} error={runner.fields.parentId}>
               {(a) => <Combobox id={a.id} invalid={a["aria-invalid"]} describedBy={a["aria-describedby"]} value={f.parentId} clearable placeholder={t("cc.root")} options={parents.map((p): ComboboxOption => ({ value: p.id, code: p.code, label: localName(p, locale), labelAr: p.nameAr, labelEn: p.nameEn }))} onChange={(v) => setF({ ...f, parentId: v })} />}
             </Field>
           )}

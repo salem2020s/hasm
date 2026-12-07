@@ -47,7 +47,7 @@ function RequiredAccounts({ data, accounts, reload }: { data: AccountCostCenterR
       )}
       {configure && (
         <div className="field" data-testid="ccp-add-account">
-          <Field id="ccp-account" label={t("ccp.require_for")}>
+          <Field id="ccp-account" size="L" label={t("ccp.require_for")}>
             {(a) => (
               <Combobox id={a.id} describedBy={a["aria-describedby"]} value={pick} disabled={runner.busy} placeholder={t("ccp.choose_account")} onChange={setPick}
                 options={candidates.map((c): ComboboxOption => ({ value: c.id, code: c.code, label: localName(c, locale), labelAr: c.nameAr, labelEn: c.nameEn }))} />
@@ -92,7 +92,7 @@ function BranchEligibility({ data, centers, branches, reload }: { data: CostCent
       {runner.conflict && <Banner kind="warning" testId="ccp-branches-conflict">{t("common.conflict")}</Banner>}
       {runner.notice && <Banner kind="success">{runner.notice}</Banner>}
       <p data-testid="ccp-restricted-count">{t("ccp.restricted_count", { n: String(data.costCenters.length) })}</p>
-      <Field id="ccp-center" label={t("ccp.cost_center")}>
+      <Field id="ccp-center" size="L" label={t("ccp.cost_center")}>
         {(a) => (
           <Combobox id={a.id} describedBy={a["aria-describedby"]} value={centerId} disabled={runner.busy} placeholder={t("ccp.choose_cost_center")} onChange={(v) => void choose(v)}
             options={leaves.map((c): ComboboxOption => ({ value: c.id, code: c.code, label: localName(c, locale), labelAr: c.nameAr, labelEn: c.nameEn }))} />
