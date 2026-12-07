@@ -100,9 +100,16 @@ internal static class TrackingLedger
             await bal.ExecuteNonQueryAsync(ct);
         }
 
-        // 4. T1 with a clean refusal: the tracked quantity of each item in the warehouse equals the cost position (the deferred triggers of migration 0057 enforce the same at commit for every writer). A tracked item that already holds stock without tracking
-        // (a legacy item, plan CQ-15) cannot be received into until that stock is brought under tracking; the receipt is refused, nothing is written.
-        foreach (var item in details.Select(x => x.ItemId).Distinct().OrderBy(x => x.ToString("N"), StringComparer.Ordinal))
+        // 4. T1 with a clean refusal (see CheckPositionsAsync)
+        await CheckPositionsAsync(work, details.Select(x => x.ItemId), warehouseId, ct);
+        return new TrackingWriteResult(lotsCreated, serialsRegistered, entries);
+    }
+
+    /// <summary>T1 with a clean refusal: the tracked quantity of each item in the warehouse equals the cost position (the deferred triggers of migration 0057 enforce the same at commit for every writer). A tracked item that already holds stock without tracking
+    /// (a legacy item, plan CQ-15) cannot be moved until that stock is brought under tracking; the posting is refused, nothing is written.</summary>
+    private static async Task CheckPositionsAsync(CompanyAuditedWork work, IEnumerable<Guid> itemIds, Guid warehouseId, CancellationToken ct)
+    {
+        foreach (var item in itemIds.Distinct().OrderBy(x => x.ToString("N"), StringComparer.Ordinal))
         {
             await using var q = new NpgsqlCommand(
                 $"SELECT coalesce((SELECT p.{CP.Quantity} FROM {CP.Table} p WHERE p.{CP.ItemId} = @i AND p.{CP.WarehouseId} = @w), 0) = " +
@@ -110,7 +117,92 @@ internal static class TrackingLedger
             q.Parameters.AddWithValue("i", item); q.Parameters.AddWithValue("w", warehouseId);
             if (await q.ExecuteScalarAsync(ct) is not true) throw new StockDocumentService.Abort(ConfigStatus.Conflict, "tracking_position_mismatch");
         }
-        return new TrackingWriteResult(lotsCreated, serialsRegistered, entries);
+    }
+
+    /// <summary>
+    /// Phase 3.8C S2d (design 5.2 and 7.1 to 7.3, CQ-7): the tracking of an ISSUE (<paramref name="targetWarehouseId"/> null) or of a TRANSFER (one outflow in the source warehouse and one inflow of the SAME lot or serial identity in the target warehouse; no new lot or serial is
+    /// ever created). The rows NAME existing lots and serials; the server never picks. Runs after the costing engine took the position locks (position lock first) and after the posting lines exist. Lock order beyond the position lock: lot balances in (item, lot code)
+    /// order (a guarded UPDATE that refuses an overdraft), then serial rows in (item, serial) order (FOR UPDATE), then the entries. Refusals: <c>lot_not_found</c>, <c>lot_quantity_insufficient</c>, <c>serial_not_found</c>, <c>serial_not_in_warehouse</c>.
+    /// Tracking never changes cost (T5): nothing here reads or writes a cost figure; the cost effect of a transfer is the engine's (D-018). No expiry refusal here (S3a).
+    /// </summary>
+    internal static async Task<TrackingWriteResult> WriteOutflowAsync(CompanyAuditedWork work, StockDocumentView doc, Guid postingId, Func<int, int> postingLineOf, Guid sourceWarehouseId, Guid? targetWarehouseId, DateOnly effective, DateTime now, CancellationToken ct)
+    {
+        var details = new List<Detail>();
+        for (var i = 0; i < doc.Lines.Count; i++)
+        {
+            var rows = StockDocumentService.TrackingOf(doc.Lines[i]);
+            if (rows is null) continue;
+            for (var m = 0; m < rows.Count; m++) details.Add(new Detail(i, m, doc.Lines[i].LineNo, doc.Lines[i].ItemId, rows[m]));
+        }
+        if (details.Count == 0) return new TrackingWriteResult(0, 0, 0);
+        int entries = 0;
+        string Field(Detail d, string? sub = null) => $"lines[{d.LineIndex}].tracking[{d.RowIndex}]" + sub;
+
+        // 1. lots: the quantity of each (item, lot) named by the document (several rows may name one lot) leaves the source balance by ONE guarded UPDATE that refuses an overdraft
+        foreach (var g in details.Where(x => x.Row.Lot is not null).GroupBy(x => (x.ItemId, Lot: x.Row.Lot!)).OrderBy(x => x.Key.ItemId.ToString("N"), StringComparer.Ordinal).ThenBy(x => x.Key.Lot, StringComparer.Ordinal))
+        {
+            var first = g.OrderBy(x => x.LineIndex).ThenBy(x => x.RowIndex).First();
+            Guid? lotId = null;
+            await using (var sel = new NpgsqlCommand($"SELECT {LOT.Id} FROM {LOT.Table} WHERE {LOT.ItemId} = @i AND {LOT.LotCode} = @c", work.Connection, work.Transaction))
+            {
+                sel.Parameters.AddWithValue("i", g.Key.ItemId); sel.Parameters.AddWithValue("c", g.Key.Lot);
+                lotId = await sel.ExecuteScalarAsync(ct) as Guid?;
+            }
+            if (lotId is null) throw new StockDocumentService.Abort(ConfigStatus.Conflict, "lot_not_found", [new FieldError(Field(first, ".lotCode"), "lot_not_found")]);
+            var quantity = g.Sum(x => x.Row.Quantity);
+            await using (var dec = new NpgsqlCommand(
+                $"UPDATE {TB.Table} SET {TB.Quantity} = {TB.Quantity} - @q, {TB.UpdatedAtUtc} = @now WHERE {TB.ItemId} = @i AND {TB.WarehouseId} = @w AND {TB.LotId} = @l AND {TB.Quantity} >= @q", work.Connection, work.Transaction))
+            {
+                dec.Parameters.AddWithValue("q", quantity); dec.Parameters.AddWithValue("now", now); dec.Parameters.AddWithValue("i", g.Key.ItemId); dec.Parameters.AddWithValue("w", sourceWarehouseId); dec.Parameters.AddWithValue("l", lotId.Value);
+                if (await dec.ExecuteNonQueryAsync(ct) != 1) throw new StockDocumentService.Abort(ConfigStatus.Conflict, "lot_quantity_insufficient", [new FieldError(Field(first, ".baseQuantity"), "lot_quantity_insufficient")]);
+            }
+            if (targetWarehouseId is { } target)
+            {
+                await using var inc = new NpgsqlCommand(
+                    $"INSERT INTO {TB.Table} ({TB.ItemId}, {TB.WarehouseId}, {TB.LotId}, {TB.Quantity}, {TB.UpdatedAtUtc}) VALUES (@i, @w, @l, @q, @now) " +
+                    $"ON CONFLICT ({TB.ItemId}, {TB.WarehouseId}, {TB.LotId}) DO UPDATE SET {TB.Quantity} = {TB.Table}.{TB.Quantity} + EXCLUDED.{TB.Quantity}, {TB.UpdatedAtUtc} = EXCLUDED.{TB.UpdatedAtUtc}", work.Connection, work.Transaction);
+                inc.Parameters.AddWithValue("i", g.Key.ItemId); inc.Parameters.AddWithValue("w", target); inc.Parameters.AddWithValue("l", lotId.Value); inc.Parameters.AddWithValue("q", quantity); inc.Parameters.AddWithValue("now", now);
+                await inc.ExecuteNonQueryAsync(ct);
+            }
+            foreach (var d in g.OrderBy(x => x.LineIndex).ThenBy(x => x.RowIndex))
+            {
+                await InsertMovementEntryAsync(work, postingId, postingLineOf(d.LineNo), d, sourceWarehouseId, lotId, null, 2, effective, now, ct); entries++;
+                if (targetWarehouseId is { } t) { await InsertMovementEntryAsync(work, postingId, postingLineOf(d.LineNo), d, t, lotId, null, 1, effective, now, ct); entries++; }
+            }
+        }
+        // 2. serials: each must exist and be in stock in the source warehouse (the row is locked FOR UPDATE); an issue marks it out, a transfer takes it out and puts it in the target warehouse (one unit, one place)
+        foreach (var d in details.Where(x => x.Row.Serial is not null).OrderBy(x => x.ItemId.ToString("N"), StringComparer.Ordinal).ThenBy(x => x.Row.Serial, StringComparer.Ordinal))
+        {
+            Guid serialId; short state; Guid? at;
+            await using (var sel = new NpgsqlCommand($"SELECT {SER.Id}, {SER.State}, {SER.WarehouseId} FROM {SER.Table} WHERE {SER.ItemId} = @i AND {SER.SerialNo} = @s FOR UPDATE", work.Connection, work.Transaction))
+            {
+                sel.Parameters.AddWithValue("i", d.ItemId); sel.Parameters.AddWithValue("s", d.Row.Serial!);
+                await using var r = await sel.ExecuteReaderAsync(ct);
+                if (!await r.ReadAsync(ct)) throw new StockDocumentService.Abort(ConfigStatus.Conflict, "serial_not_found", [new FieldError(Field(d, ".serial"), "serial_not_found")]);
+                serialId = r.GetGuid(0); state = r.GetInt16(1); at = r.IsDBNull(2) ? null : r.GetGuid(2);
+            }
+            if (state != 1 || at != sourceWarehouseId) throw new StockDocumentService.Abort(ConfigStatus.Conflict, "serial_not_in_warehouse", [new FieldError(Field(d, ".serial"), "serial_not_in_warehouse")]);
+            await InsertMovementEntryAsync(work, postingId, postingLineOf(d.LineNo), d, sourceWarehouseId, null, serialId, 2, effective, now, ct); entries++;
+            if (targetWarehouseId is { } t) { await InsertMovementEntryAsync(work, postingId, postingLineOf(d.LineNo), d, t, null, serialId, 1, effective, now, ct); entries++; }
+            await using var upd = new NpgsqlCommand($"UPDATE {SER.Table} SET {SER.State} = @st, {SER.WarehouseId} = @w WHERE {SER.Id} = @id", work.Connection, work.Transaction);
+            upd.Parameters.AddWithValue("st", (short)(targetWarehouseId is null ? 2 : 1)); upd.Parameters.AddWithValue("w", (object?)targetWarehouseId ?? DBNull.Value); upd.Parameters.AddWithValue("id", serialId);
+            await upd.ExecuteNonQueryAsync(ct);
+        }
+        // 3. T1 with a clean refusal in every warehouse the posting touched
+        var items = details.Select(x => x.ItemId).ToList();
+        await CheckPositionsAsync(work, items, sourceWarehouseId, ct);
+        if (targetWarehouseId is { } tw) await CheckPositionsAsync(work, items, tw, ct);
+        return new TrackingWriteResult(0, 0, entries);
+    }
+
+    private static async Task InsertMovementEntryAsync(CompanyAuditedWork work, Guid postingId, int postingLineNo, Detail d, Guid warehouseId, Guid? lotId, Guid? serialId, short direction, DateOnly effective, DateTime now, CancellationToken ct)
+    {
+        await using var e = new NpgsqlCommand(
+            $"INSERT INTO {TE.Table} ({TE.PostingId}, {TE.PostingLineNo}, {TE.ItemId}, {TE.WarehouseId}, {TE.LotId}, {TE.SerialId}, {TE.Direction}, {TE.BaseQuantity}, {TE.EffectiveDate}, {TE.CreatedAtUtc}) VALUES (@p, @n, @i, @w, @l, @s, @dir, @q, @d, @now)", work.Connection, work.Transaction);
+        e.Parameters.AddWithValue("p", postingId); e.Parameters.AddWithValue("n", postingLineNo); e.Parameters.AddWithValue("i", d.ItemId); e.Parameters.AddWithValue("w", warehouseId);
+        e.Parameters.AddWithValue("l", (object?)lotId ?? DBNull.Value); e.Parameters.AddWithValue("s", (object?)serialId ?? DBNull.Value); e.Parameters.AddWithValue("dir", direction);
+        e.Parameters.AddWithValue("q", d.Row.Quantity); e.Parameters.AddWithValue("d", effective); e.Parameters.AddWithValue("now", now);
+        await e.ExecuteNonQueryAsync(ct);
     }
 
     private static async Task InsertEntryAsync(CompanyAuditedWork work, Guid postingId, Detail d, Guid warehouseId, Guid? lotId, Guid? serialId, DateOnly effective, DateTime now, CancellationToken ct)

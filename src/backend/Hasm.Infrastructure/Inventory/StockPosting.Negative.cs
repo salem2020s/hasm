@@ -35,10 +35,10 @@ public sealed partial class StockPostingService
     /// <c>insufficient_stock</c>, R18); no approval (<c>negative_exception_approval_required</c>); the latest approval's snapshot differs from the live plan (<c>negative_exception_stale</c>); not enough distinct approvers
     /// other than the poster and the creator (<c>negative_exception_self_approval</c> when the poster approved, else <c>negative_exception_approval_required</c>); any other line problem (its code).
     /// </summary>
-    private async Task<NegativeIssue?> PrepareNegativeIssueAsync(CompanyAuditedWork work, Guid actor, StockDocumentView doc, CancellationToken ct)
+    private async Task<NegativeIssue?> PrepareNegativeIssueAsync(CompanyAuditedWork work, Guid actor, StockDocumentView doc, CancellationToken ct, bool trackedAccepted = false)
     {
         await RefuseIneligibleUnderLocksAsync(work, doc, ct);
-        var first = await NegativeStockPlanner.PlanAsync(work, costing, doc, null, true, ct);
+        var first = await NegativeStockPlanner.PlanAsync(work, costing, doc, null, true, ct, trackedAccepted);   // S2d: the opt-in of a document whose tracked lines write complete tracking; a tracked item has no negative exception (checked by the caller)
         if (!first.Needed) return null;
         var settings = await NegativeStockPlanner.SettingsAsync(work.Connection, work.Transaction, ct);
         if (!settings.Enabled || first.Lines.Any(l => l.Problem == "negative_exception_item_not_eligible")) throw Conflict("insufficient_stock");
