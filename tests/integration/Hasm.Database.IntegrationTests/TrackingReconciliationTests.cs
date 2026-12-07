@@ -272,6 +272,19 @@ public class TrackingReconciliationTests : TrackingReconciliationTestBase
     }
 
     [PostgresFact]
+    public async Task ReconcileAsync_reports_an_item_without_any_tracking_flag_that_still_has_a_tracking_balance()
+    {
+        await PrepareAdjustments();
+        var t = await StockedLot(2m, "U1");
+        Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+        // the flag-OFF trigger refuses this; the owner builds the state the trigger would have prevented (a REPEATABLE READ miss or a restore with triggers off)
+        await Sql($"ALTER TABLE {I.Table} DISABLE TRIGGER {TO.TrGuard}");
+        await Sql($"UPDATE {I.Table} SET {I.IsLot} = false, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{t.Item.Id}'");
+        await Sql($"ALTER TABLE {I.Table} ENABLE TRIGGER {TO.TrGuard}");
+        Assert.Equal([new CostDiscrepancy("untracked_item_with_tracking_balance", t.Item.Id.ToString())], await Cost.ReconcileAsync(Company.Id));
+    }
+
+    [PostgresFact]
     public async Task CT21_skeleton_a_deterministic_random_scenario_of_tracked_and_untracked_postings_keeps_the_tracked_quantity_equal_to_the_position_at_every_step()
     {
         await PrepareAdjustments();
@@ -320,7 +333,7 @@ public class TrackingReconciliationTests : TrackingReconciliationTestBase
         var eligible = await Err($"INSERT INTO {NF.Table} ({NF.ItemId}, {NF.Eligible}, {NF.Note}, {NF.ChangedBy}, {NF.ChangedAtUtc}) VALUES ('{t.Item.Id}', true, 'n', '{Admin.Id}', now())");
         Assert.Equal((Guard, "negative_exception_item_not_eligible: only active goods without lot, serial or expiry tracking"), (eligible.State, eligible.Message));   // the trigger of 0020 refuses it, unchanged
         await Sql($"INSERT INTO {NF.Table} ({NF.ItemId}, {NF.Eligible}, {NF.Note}, {NF.ChangedBy}, {NF.ChangedAtUtc}) VALUES ('{Avg2.Id}', true, 'n', '{Admin.Id}', now())");
-        Assert.Contains("tracking_change_item_negative_eligible", (await Err($"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg2.Id}'")).Message);   // the trigger of 0054, unchanged
+        Assert.Equal((Guard, "tracking_change_item_negative_eligible"), await Err($"UPDATE {I.Table} SET {I.IsLot} = true, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{Avg2.Id}'"));   // the trigger of 0054, unchanged
     }
 }
 
@@ -549,6 +562,9 @@ public class TrackingReconciliationRuntimeRoleTests : TrackingReconciliationTest
         Assert.Equal((Guard, OffRefused), await Rt(cs, $"UPDATE {I.Table} SET {I.IsLot} = false, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{t.Item.Id}'"));
         Assert.Equal((Guard, OffRefused), await Rt(cs, $"UPDATE {I.Table} SET {I.IsLot} = false, {I.NameEn} = 'x', {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{t.Item.Id}'"));
         Assert.True(await Sql<bool>($"SELECT {I.IsLot} FROM {I.Table} WHERE {I.Id} = '{t.Item.Id}'"));
+        // L1 of the review of PR 593 (pre-existing, recorded in D-470): a raw UPDATE of a tracked item's cost POSITION with no cost entry fires no cost-entry trigger and commits; ReconcileAsync reports it
+        Assert.Equal<(string?, string?)>((null, null), await Rt(cs, $"UPDATE {CP.Table} SET {CP.Quantity} = {CP.Quantity} + 1, {CP.LastSeq} = {CP.LastSeq} + 1, {CP.LastAverageQuantity} = {CP.Quantity} + 1, {CP.LastAverageValue} = {CP.Value} WHERE {CP.ItemId} = '{t.Item.Id}' AND {CP.WarehouseId} = '{W1.Id}'"));
+        Assert.Contains(await Cost.ReconcileAsync(Company.Id), d => d.Check == "tracking_equals_position" && d.Detail == $"{t.Item.Id}/{W1.Id}");
         // a serial in stock: leaving with no cost movement is refused, and its flag cannot be switched off
         Assert.Equal((Guard, Desync), await Rt(cs, Entry(u.Posting, u.Item.Id, W1.Id, null, sa, 2, 1m), SerialState(sa, 2, null)));
         Assert.Equal((Guard, OffRefused), await Rt(cs, $"UPDATE {I.Table} SET {I.IsSerial} = false, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{u.Item.Id}'"));
