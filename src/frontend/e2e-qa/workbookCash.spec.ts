@@ -4,7 +4,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { catalog } from "../apps/web/src/messages";
 import { MockApi, PASSWORD } from "../e2e/mockApi";
 import { LOCALES, makeDeterministic, settle, type Locale } from "./capture";
-import { expectChevronVertical, expectVisibleInForcedColors, expectFirstLineAboveBar, headerHeight } from "./workbookHeader";
+import { expectChevronVertical, expectVisibleInForcedColors, expectFirstLineAboveBar, headerHeight, measureRestoredEditor } from "./workbookHeader";
 
 /**
  * Workbook adoption of the cash voucher editor (Revision 4, slice R4-7d): the Details tab is folded into a header above the tabs, so kind, cash account, date, party, reference, the status, currency and total, the note and Save/Cancel are on screen from every tab with zero tab changes. Arabic RTL and English LTR at 1920x1080, 1366x768 and 960x600. Evidence for a reviewer to LOOK at; it approves nothing. Screenshots are written outside qa-artifacts (R47D_SHOTS overrides).
@@ -106,7 +106,23 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const writes: string[] = [];
       const api = await enter(page, locale, t, writes);
       await openSaved(page);
-      for (const id of ["learning", "info", "calculator"]) { await page.getByTestId("view-menu-button").click(); await page.getByTestId(`view-menu-${id}`).click(); }
+      const sample = async (state: string) => {
+        if (vp.height !== 600) return;
+        await measureRestoredEditor(page, "cash", locale, state, "cv-header", "cv-line-0", "cv-actions");
+        await shot(page, api, `rm8a-${state}`);
+      };
+      const openTool = async (id: string) => {
+        await page.getByTestId("view-menu-button").click();
+        await page.getByTestId(`view-menu-${id}`).click();
+      };
+      await sample("S0");
+      await openTool("calculator");
+      await expect(page.getByTestId("calculator")).toBeVisible();
+      await sample("S1");
+      await openTool("learning");
+      await openTool("info");
+      await expect(page.getByTestId("secondary-tabs").getByRole("tab")).toHaveCount(2);
+      await sample("S2");
       await expect(page.getByTestId("calculator")).toBeVisible();
       await page.getByTestId("cv-header").scrollIntoViewIfNeeded();   // the editor sits below the list (unchanged layout): docking the tools resets the scroll
       for (const f of REQUIRED) await expect(page.locator(`#${f}`), f).toBeVisible();
