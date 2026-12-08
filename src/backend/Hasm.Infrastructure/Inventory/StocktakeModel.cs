@@ -18,7 +18,16 @@ public static class StocktakeAuditEvents
 }
 
 /// <summary>A counted line: the counted quantity is optional while the sheet is a draft (not counted yet) and may be zero; a reason is required at submit when the line has a variance.</summary>
-public sealed record StocktakeLineInput(Guid? ItemId, Guid? UnitId, decimal? CountedQuantity, string? Reason);
+public sealed record StocktakeLineInput(Guid? ItemId, Guid? UnitId, decimal? CountedQuantity, string? Reason, IReadOnlyList<StocktakeTrackingCountInput>? Tracking = null);
+
+/// <summary>
+/// Phase 3.8C S4a (CQ-14, D-491): one count row of a TRACKED item, per lot or per serial: exactly ONE of <see cref="LotId"/> / <see cref="SerialId"/> (a registered lot or serial) or <see cref="LotCode"/> / <see cref="SerialNo"/> (a lot or serial that is not registered
+/// yet, the surplus case, with its dates). <see cref="CountedQuantity"/> is in the BASE unit (a serial is counted 1 or 0). The counted quantity of the line is the exact sum of its rows.
+/// </summary>
+public sealed record StocktakeTrackingCountInput(Guid? LotId, Guid? SerialId, string? LotCode, string? SerialNo, string? ManufacturedOn, string? ExpiresOn, decimal? CountedQuantity);
+
+/// <summary>A count row as stored: <see cref="BookQuantity"/> is the book quantity of that lot or serial in the warehouse as of the count date (0 when unregistered); <see cref="Variance"/> = counted - book (derived, never stored).</summary>
+public sealed record StocktakeTrackingCountView(int RowNo, Guid? LotId, string? LotCode, Guid? SerialId, string? SerialNo, string? ManufacturedOn, string? ExpiresOn, decimal CountedQuantity, decimal BookQuantity, decimal Variance, bool Registered);
 
 /// <summary>The warehouse is chosen on creation and never changes. The count date is also the as-of date of the book quantities.</summary>
 public sealed record StocktakeInput(Guid? WarehouseId, string? CountDate, string? Reference, string? Notes, IReadOnlyList<StocktakeLineInput>? Lines);
@@ -31,7 +40,8 @@ public sealed record StocktakeSheetInput(IReadOnlyList<Guid>? ItemIds);
 /// only if a movement dated on or before the count date was posted or reversed after the snapshot. Information only: the adjustment of 3.8B-2 uses the current book quantity.
 /// </summary>
 public sealed record StocktakeLineView(int LineNo, Guid ItemId, string ItemCode, string? ItemNameAr, string? ItemNameEn, Guid UnitId, string UnitCode, decimal? CountedQuantity, decimal Factor, decimal? CountedBaseQuantity,
-    decimal BookQuantity, decimal? Variance, string BaseUnitCode, string? Reason, decimal CurrentBookQuantity, bool Stale, IReadOnlyList<StockUnitRef>? Units = null);
+    decimal BookQuantity, decimal? Variance, string BaseUnitCode, string? Reason, decimal CurrentBookQuantity, bool Stale, IReadOnlyList<StockUnitRef>? Units = null,
+    IReadOnlyList<StocktakeTrackingCountView>? Tracking = null);
 
 public sealed record StocktakeView(
     Guid Id, int Status, Guid BranchId, Guid WarehouseId, string CountDate, string? Reference, string? Notes, string? Number, Guid? FiscalYearId, DateTimeOffset SnapshotAtUtc,
@@ -60,7 +70,43 @@ public static class StocktakeValidation
     public const int MaxLines = 2000;
 
     public sealed record Header(Guid WarehouseId, DateOnly CountDate, string? Reference, string? Notes);
-    public sealed record Line(Guid ItemId, Guid UnitId, decimal? Counted, string? Reason);
+    public sealed record Line(Guid ItemId, Guid UnitId, decimal? Counted, string? Reason, IReadOnlyList<TrackingCount>? Tracking = null);
+
+    /// <summary>A normalised tracking count row (codes trimmed, upper case; dates parsed).</summary>
+    public sealed record TrackingCount(Guid? LotId, Guid? SerialId, string? LotCode, string? SerialNo, DateOnly? Mfg, DateOnly? Exp, decimal Counted);
+
+    private static string? Code(string? v, int max) => Clean(v) is { } t && t.Length <= max ? t.ToUpperInvariant() : null;
+
+    /// <summary>Shape of the tracking rows of one line (pure): exactly one identification per row, a counted quantity that is a valid exact decimal, dates that parse, a serial counted 1 or 0, no duplicate lot or serial.</summary>
+    internal static List<TrackingCount>? NormalizeTracking(IReadOnlyList<StocktakeTrackingCountInput>? rows, string field, List<FieldError> errors)
+    {
+        if (rows is null || rows.Count == 0) return null;
+        if (rows.Count > MaxLines) { errors.Add(new(field, "too_many")); return null; }
+        var result = new List<TrackingCount>(rows.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var m = 0; m < rows.Count; m++)
+        {
+            var r = rows[m];
+            var f = $"{field}[{m}]";
+            var lotId = r.LotId == Guid.Empty ? null : r.LotId; var serialId = r.SerialId == Guid.Empty ? null : r.SerialId;
+            var rawLot = Clean(r.LotCode); var rawSerial = Clean(r.SerialNo);
+            var lotCode = Code(r.LotCode, 50); var serialNo = Code(r.SerialNo, 100);
+            if ((rawLot is not null && lotCode is null) || (rawSerial is not null && serialNo is null)) { errors.Add(new(f + (rawLot is not null ? ".lotCode" : ".serialNo"), "too_long")); continue; }
+            if ((lotCode ?? serialNo) is { } ctl && ctl.Any(char.IsControl)) { errors.Add(new(f + (lotCode is not null ? ".lotCode" : ".serialNo"), "invalid_characters")); continue; }
+            if ((lotId is not null ? 1 : 0) + (serialId is not null ? 1 : 0) + (lotCode is not null ? 1 : 0) + (serialNo is not null ? 1 : 0) != 1) { errors.Add(new(f, "tracking_row_identification")); continue; }
+            if (r.CountedQuantity is not { } q) { errors.Add(new(f + ".countedQuantity", "required")); continue; }
+            if (!IsValidCount(q)) { errors.Add(new(f + ".countedQuantity", "invalid_quantity")); continue; }
+            if ((serialId is not null || serialNo is not null) && q is not (0m or 1m)) { errors.Add(new(f + ".countedQuantity", "serial_quantity_not_whole")); continue; }
+            DateOnly? mfg = null, exp = null;
+            if (Clean(r.ManufacturedOn) is { } ms) { if (!DateOnly.TryParseExact(ms, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) { errors.Add(new(f + ".manufacturingDate", "invalid_date")); continue; } mfg = d; }
+            if (Clean(r.ExpiresOn) is { } es) { if (!DateOnly.TryParseExact(es, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) { errors.Add(new(f + ".expiryDate", "invalid_date")); continue; } exp = d; }
+            if ((lotId is not null || serialId is not null) && (mfg is not null || exp is not null)) { errors.Add(new(f + (mfg is not null ? ".manufacturingDate" : ".expiryDate"), "tracking_not_allowed")); continue; }   // a registered lot or serial keeps the dates of its register
+            var key = lotId is { } l ? "L" + l : serialId is { } s ? "S" + s : lotCode is not null ? "C" + lotCode : "N" + serialNo;
+            if (!seen.Add(key)) { errors.Add(new(f, serialId is not null || serialNo is not null ? "serial_duplicate" : "tracking_duplicate")); continue; }
+            result.Add(new TrackingCount(lotId, serialId, lotCode, serialNo, mfg, exp, q));
+        }
+        return result;
+    }
 
     private static string? Clean(string? v)
     {
@@ -116,7 +162,8 @@ public static class StocktakeValidation
                 if (l.UnitId is null || l.UnitId == Guid.Empty) errors.Add(new(f + ".unitId", "required"));
                 if (l.CountedQuantity is { } q && !IsValidCount(q)) errors.Add(new(f + ".countedQuantity", "invalid_quantity"));
                 var reason = Text(l.Reason, f + ".reason", 200, errors);
-                if (l.ItemId is { } item && item != Guid.Empty && l.UnitId is { } unit && unit != Guid.Empty) lines.Add(new Line(item, unit, l.CountedQuantity, reason));
+                var tracking = NormalizeTracking(l.Tracking, f + ".tracking", errors);
+                if (l.ItemId is { } item && item != Guid.Empty && l.UnitId is { } unit && unit != Guid.Empty) lines.Add(new Line(item, unit, l.CountedQuantity, reason, tracking));
             }
         }
         if (errors.Count > 0) return false;

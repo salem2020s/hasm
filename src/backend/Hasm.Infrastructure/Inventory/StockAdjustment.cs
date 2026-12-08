@@ -188,6 +188,13 @@ public sealed class StockAdjustmentService(CompanyDatabaseResolver resolver, Com
                     planned.Add((l.ItemId, baseUnits[l.ItemId], (short)Math.Sign(variance), Math.Abs(variance), counted, current, l.Reason));
                 }
                 if (planned.Count == 0) throw Conflict("no_variance");
+                // Phase 3.8C S4a (D-490, D-491): the NET variance of a tracked item needs tracking entries naming the lots or serials that carry it, and the tracking entry table has no parent that a stock adjustment may write
+                // (open question OQ-8 of the plan: it needs a safeguard change that is the owner's). Fail closed with a clear code once the per-company gate is ON; with the gate OFF the old refusal (tracked_item_not_supported_yet) stays.
+                await using (var tq = new NpgsqlCommand($"SELECT count(*) FROM {I.Table} WHERE {I.Id} = ANY(@ids) AND ({I.IsLot} OR {I.IsSerial} OR {I.HasExpiry})", work.Connection, work.Transaction))
+                {
+                    tq.Parameters.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = planned.Select(p => p.Item).Distinct().ToArray() });
+                    if (Convert.ToInt64(await tq.ExecuteScalarAsync(ct)) > 0 && await StockDocumentService.TrackingGateOnAsync(work.Connection, work.Transaction, ct)) throw Conflict("tracked_adjustment_posting_not_available");
+                }
                 // the same item and unit checks as any stock movement line (active, stockable, untracked item; active base unit; the base unit's precision)
                 await StockDocumentService.ResolveLines(work, [.. planned.Select(p => new StockDocumentValidation.Line(p.Item, p.Unit, p.Quantity, null))], ct);
                 var gate = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, date, false, ct);

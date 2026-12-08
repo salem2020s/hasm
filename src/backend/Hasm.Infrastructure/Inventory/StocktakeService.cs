@@ -17,6 +17,10 @@ using I = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item;
 using IU = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemUnit;
 using U = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Unit;
 using FY = Hasm.Infrastructure.CompanyDatabase.CompanySchema.FiscalYear;
+using TC = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StocktakeTrackingCount;
+using TE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingEntry;
+using LT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemLot;
+using SR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemSerial;
 
 namespace Hasm.Infrastructure.Inventory;
 
@@ -126,6 +130,22 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
                 list.Add(new StockUnitRef(unit, ur.GetString(2), Str(ur, 3), Str(ur, 4), ur.GetInt16(5), ur.GetDecimal(6), isBase));
             }
         }
+        var counts = new Dictionary<int, List<StocktakeTrackingCountView>>();
+        await using (var tq = new NpgsqlCommand(
+            $"SELECT c.{TC.LineNo}, c.{TC.RowNo}, c.{TC.LotId}, COALESCE(lt.{LT.LotCode}, c.{TC.LotCode}), c.{TC.SerialId}, COALESCE(sr.{SR.SerialNo}, c.{TC.SerialNo}), COALESCE(lt.{LT.ManufacturedOn}, c.{TC.ManufacturedOn}), " +
+            $"COALESCE(lt.{LT.ExpiresOn}, sr.{SR.ExpiresOn}, c.{TC.ExpiresOn}), c.{TC.CountedQuantity}, c.{TC.BookQuantity} FROM {TC.Table} c LEFT JOIN {LT.Table} lt ON lt.{LT.Id} = c.{TC.LotId} LEFT JOIN {SR.Table} sr ON sr.{SR.Id} = c.{TC.SerialId} " +
+            $"WHERE c.{TC.StocktakeId} = @id ORDER BY c.{TC.LineNo}, c.{TC.RowNo}", conn, tx))
+        {
+            tq.Parameters.AddWithValue("id", id);
+            await using var tr = await tq.ExecuteReaderAsync(ct);
+            while (await tr.ReadAsync(ct))
+            {
+                var line = tr.GetInt32(0);
+                if (!counts.TryGetValue(line, out var list)) counts[line] = list = [];
+                var counted = tr.GetDecimal(8); var bookQ = tr.GetDecimal(9);
+                list.Add(new StocktakeTrackingCountView(tr.GetInt32(1), G(tr, 2), Str(tr, 3), G(tr, 4), Str(tr, 5), tr.IsDBNull(6) ? null : Iso(tr.GetFieldValue<DateOnly>(6)), tr.IsDBNull(7) ? null : Iso(tr.GetFieldValue<DateOnly>(7)), counted, bookQ, counted - bookQ, !tr.IsDBNull(2) || !tr.IsDBNull(4)));
+            }
+        }
         Guid? adjustment = null; string? adjustmentNumber = null;
         await using (var aq = new NpgsqlCommand($"SELECT {CompanySchema.StockAdjustment.Id}, {CompanySchema.StockAdjustment.Number} FROM {CompanySchema.StockAdjustment.Table} WHERE {CompanySchema.StockAdjustment.StocktakeId} = @id", conn, tx))
         {
@@ -133,7 +153,7 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
             await using var ar = await aq.ExecuteReaderAsync(ct);
             if (await ar.ReadAsync(ct)) { adjustment = ar.GetGuid(0); adjustmentNumber = Str(ar, 1); }
         }
-        return h with { Lines = [.. lines.Select(l => l with { Units = units.GetValueOrDefault(l.ItemId) ?? [] })], Events = events, AdjustmentId = adjustment, AdjustmentNumber = adjustmentNumber };
+        return h with { Lines = [.. lines.Select(l => l with { Units = units.GetValueOrDefault(l.ItemId) ?? [], Tracking = counts.TryGetValue(l.LineNo, out var tl) ? tl : null })], Events = events, AdjustmentId = adjustment, AdjustmentNumber = adjustmentNumber };
     }
 
     public async Task<StocktakeView?> GetAsync(Guid companyId, Guid id, CancellationToken ct = default)
@@ -225,8 +245,10 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
         return book;
     }
 
-    private sealed record ItemRow(Guid Id, int Type, Guid BaseUnitId, bool Tracked);
-    private sealed record Resolved(Guid ItemId, Guid UnitId, decimal? Counted, decimal Factor, decimal? CountedBase, decimal Book, string? Reason);
+    private sealed record ItemRow(Guid Id, int Type, Guid BaseUnitId, bool Tracked, bool IsLot, bool IsSerial, bool HasExpiry);
+    private sealed record TrackingRowR(Guid? LotId, Guid? SerialId, string? LotCode, string? SerialNo, DateOnly? Mfg, DateOnly? Exp, decimal Counted, decimal Book);
+    /// <summary><see cref="Tracking"/> is set for a TRACKED item with count rows; <see cref="Uncovered"/> = lots and serials with a non-zero book quantity that no row names; <see cref="TrackedBook"/> = the sum of every lot or serial book quantity (must equal <see cref="Book"/>).</summary>
+    private sealed record Resolved(Guid ItemId, Guid UnitId, decimal? Counted, decimal Factor, decimal? CountedBase, decimal Book, string? Reason, IReadOnlyList<TrackingRowR>? Tracking = null, int Uncovered = 0, decimal TrackedBook = 0);
 
     /// <summary>
     /// Resolves lines against the current items and units and takes the book snapshot. An inactive item is accepted (it may still hold stock that must be counted); a service and an item tracked by lot, serial
@@ -236,11 +258,11 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
     {
         var itemIds = lines.Select(l => l.ItemId).Distinct().ToArray();
         var items = new Dictionary<Guid, ItemRow>();
-        await using (var q = new NpgsqlCommand($"SELECT {I.Id}, {I.ItemType}, {I.BaseUnitId}, ({I.IsLot} OR {I.IsSerial} OR {I.HasExpiry}) FROM {I.Table} WHERE {I.Id} = ANY(@ids) FOR SHARE", work.Connection, work.Transaction))
+        await using (var q = new NpgsqlCommand($"SELECT {I.Id}, {I.ItemType}, {I.BaseUnitId}, ({I.IsLot} OR {I.IsSerial} OR {I.HasExpiry}), {I.IsLot}, {I.IsSerial}, {I.HasExpiry} FROM {I.Table} WHERE {I.Id} = ANY(@ids) FOR SHARE", work.Connection, work.Transaction))
         {
             q.Parameters.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = itemIds });
             await using var r = await q.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct)) items[r.GetGuid(0)] = new ItemRow(r.GetGuid(0), r.GetInt16(1), r.GetGuid(2), r.GetBoolean(3));
+            while (await r.ReadAsync(ct)) items[r.GetGuid(0)] = new ItemRow(r.GetGuid(0), r.GetInt16(1), r.GetGuid(2), r.GetBoolean(3), r.GetBoolean(4), r.GetBoolean(5), r.GetBoolean(6));
         }
         var units = new Dictionary<Guid, (bool Active, int Decimals)>();
         await using (var q = new NpgsqlCommand($"SELECT {U.Id}, {U.IsActive}, {U.Decimals} FROM {U.Table}", work.Connection, work.Transaction))
@@ -257,19 +279,27 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
         }
         var book = await BookAsync(work.Connection, work.Transaction, warehouseId, asOf, itemIds, ct);
         var result = new List<Resolved>();
+        bool? gateOn = null;
         for (var i = 0; i < lines.Count; i++)
         {
             var l = lines[i];
             var f = $"lines[{i}]";
             if (!items.TryGetValue(l.ItemId, out var item)) throw Invalid(f + ".itemId", "item_not_found");
             if (item.Type != (int)ItemType.Goods) throw Invalid(f + ".itemId", "item_not_stockable");
-            if (item.Tracked) throw Invalid(f + ".itemId", "tracked_item_not_supported_yet");
+            if (item.Tracked && !(gateOn ??= await StockDocumentService.TrackingGateOnAsync(work.Connection, work.Transaction, ct))) throw Invalid(f + ".itemId", "tracked_item_not_supported_yet");
+            if (!item.Tracked && l.Tracking is { Count: > 0 }) throw Invalid(f + ".tracking", "tracking_not_allowed");
             if (!units.TryGetValue(l.UnitId, out var unit)) throw Invalid(f + ".unitId", "unit_not_found");
             decimal factor;
             if (l.UnitId == item.BaseUnitId) factor = 1m;
             else if (factors.TryGetValue((l.ItemId, l.UnitId), out var fa)) factor = fa;
             else throw Invalid(f + ".unitId", "unit_not_defined_for_item");
             if (!unit.Active && l.UnitId != item.BaseUnitId) throw Invalid(f + ".unitId", "unit_inactive");
+            if (item.Tracked)
+            {
+                if (l.UnitId != item.BaseUnitId) throw Invalid(f + ".unitId", "tracked_count_base_unit_required");   // a tracked count is entered in the base unit: the rows are base quantities and add up exactly to the line
+                result.Add(await ResolveTrackedAsync(work, item, l, f, warehouseId, asOf, units[item.BaseUnitId].Decimals, book.GetValueOrDefault(l.ItemId), ct));
+                continue;
+            }
             decimal? countedBase = null;
             if (l.Counted is { } counted)
             {
@@ -282,6 +312,114 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
             result.Add(new Resolved(l.ItemId, l.UnitId, l.Counted, factor, countedBase, book.GetValueOrDefault(l.ItemId), l.Reason));
         }
         return result;
+    }
+
+    private sealed record RegLot(Guid Id, string Code, DateOnly? Mfg, DateOnly? Exp);
+    private sealed record RegSerial(Guid Id, string No, DateOnly? Exp);
+
+    /// <summary>
+    /// Phase 3.8C S4a (CQ-14, D-491): the lot and serial books of one item and warehouse as of the count date from the append-only tracking ledger (entries effective on or before the date; same rule as the costing book).
+    /// </summary>
+    private static async Task<(Dictionary<Guid, decimal> Lots, Dictionary<Guid, decimal> Serials)> TrackedBookAsync(CompanyAuditedWork work, Guid itemId, Guid warehouseId, DateOnly asOf, CancellationToken ct)
+    {
+        var lots = new Dictionary<Guid, decimal>(); var serials = new Dictionary<Guid, decimal>();
+        await using var q = new NpgsqlCommand(
+            $"SELECT {TE.LotId}, {TE.SerialId}, SUM(CASE {TE.Direction} WHEN 1 THEN {TE.BaseQuantity} ELSE -{TE.BaseQuantity} END) FROM {TE.Table} WHERE {TE.ItemId} = @i AND {TE.WarehouseId} = @w AND {TE.EffectiveDate} <= @d " +
+            $"GROUP BY {TE.LotId}, {TE.SerialId} HAVING SUM(CASE {TE.Direction} WHEN 1 THEN {TE.BaseQuantity} ELSE -{TE.BaseQuantity} END) <> 0", work.Connection, work.Transaction);
+        q.Parameters.AddWithValue("i", itemId); q.Parameters.AddWithValue("w", warehouseId); q.Parameters.Add(DateParam("d", asOf));
+        await using var r = await q.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) { if (!r.IsDBNull(0)) lots[r.GetGuid(0)] = r.GetDecimal(2); else serials[r.GetGuid(1)] = r.GetDecimal(2); }
+        return (lots, serials);
+    }
+
+    /// <summary>
+    /// Resolves the per-lot / per-serial count rows of ONE tracked line (gate ON, base unit): every named lot or serial must exist for the item (a code that is already registered is resolved to its register row, a code that is not is a surplus lot or serial
+    /// whose dates follow the item flags like a receipt); the counted quantity of the line is the EXACT sum of the rows; each row carries the book quantity of its lot or serial as of the count date. A line without rows is an uncounted line.
+    /// </summary>
+    private static async Task<Resolved> ResolveTrackedAsync(CompanyAuditedWork work, ItemRow item, StocktakeValidation.Line l, string f, Guid warehouseId, DateOnly asOf, int baseDecimals, decimal itemBook, CancellationToken ct)
+    {
+        var rows = l.Tracking;
+        if (rows is not { Count: > 0 })
+        {
+            if (l.Counted is not null) throw Invalid(f + ".tracking", "tracking_required");        // a counted tracked line is counted per lot or serial, never as one figure
+            return new Resolved(l.ItemId, l.UnitId, null, 1m, null, itemBook, l.Reason);
+        }
+        var regLots = new Dictionary<Guid, RegLot>(); var regSerials = new Dictionary<Guid, RegSerial>();
+        await using (var q = new NpgsqlCommand($"SELECT {LT.Id}, {LT.LotCode}, {LT.ManufacturedOn}, {LT.ExpiresOn} FROM {LT.Table} WHERE {LT.ItemId} = @i AND ({LT.Id} = ANY(@ids) OR {LT.LotCode} = ANY(@codes))", work.Connection, work.Transaction))
+        {
+            q.Parameters.AddWithValue("i", item.Id);
+            q.Parameters.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = rows.Where(r => r.LotId is not null).Select(r => r.LotId!.Value).ToArray() });
+            q.Parameters.Add(new NpgsqlParameter("codes", NpgsqlDbType.Array | NpgsqlDbType.Varchar) { Value = rows.Where(r => r.LotCode is not null).Select(r => r.LotCode!).ToArray() });
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) regLots[r.GetGuid(0)] = new RegLot(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetFieldValue<DateOnly>(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateOnly>(3));
+        }
+        await using (var q = new NpgsqlCommand($"SELECT {SR.Id}, {SR.SerialNo}, {SR.ExpiresOn} FROM {SR.Table} WHERE {SR.ItemId} = @i AND ({SR.Id} = ANY(@ids) OR {SR.SerialNo} = ANY(@codes))", work.Connection, work.Transaction))
+        {
+            q.Parameters.AddWithValue("i", item.Id);
+            q.Parameters.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = rows.Where(r => r.SerialId is not null).Select(r => r.SerialId!.Value).ToArray() });
+            q.Parameters.Add(new NpgsqlParameter("codes", NpgsqlDbType.Array | NpgsqlDbType.Varchar) { Value = rows.Where(r => r.SerialNo is not null).Select(r => r.SerialNo!).ToArray() });
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) regSerials[r.GetGuid(0)] = new RegSerial(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetFieldValue<DateOnly>(2));
+        }
+        var (lotBook, serialBook) = await TrackedBookAsync(work, item.Id, warehouseId, asOf, ct);
+        var dateBatch = item.HasExpiry && !item.IsLot && !item.IsSerial;
+        var resolved = new List<TrackingRowR>(rows.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var m = 0; m < rows.Count; m++)
+        {
+            var r = rows[m];
+            var rf = $"{f}.tracking[{m}]";
+            var serialRow = r.SerialId is not null || r.SerialNo is not null;
+            if (item.IsSerial != serialRow) throw Invalid(rf, "tracking_kind_mismatch");
+            if (!StockDocumentValidation.FitsDecimals(r.Counted, baseDecimals)) throw Invalid(rf + ".countedQuantity", "base_quantity_precision_exceeded");   // never rounded
+            Guid? lotId = null, serialId = null; string? lotCode = null, serialNo = null; DateOnly? mfg = null, exp = null; decimal book = 0;
+            if (serialRow)
+            {
+                RegSerial? reg = null;
+                if (r.SerialId is { } sid) { if (!regSerials.TryGetValue(sid, out reg)) throw Invalid(rf + ".serialId", "tracking_not_found"); }
+                else reg = regSerials.Values.FirstOrDefault(x => x.No == r.SerialNo);
+                if (reg is not null)
+                {
+                    if (r.Exp is not null && r.Exp != reg.Exp) throw Invalid(rf + ".expiryDate", "lot_attribute_mismatch");
+                    if (r.Mfg is not null) throw Invalid(rf + ".manufacturingDate", "tracking_not_allowed");
+                    serialId = reg.Id; book = serialBook.GetValueOrDefault(reg.Id);
+                }
+                else
+                {
+                    if (item.HasExpiry && r.Exp is null) throw Invalid(rf + ".expiryDate", "expiry_date_required");
+                    if (!item.HasExpiry && r.Exp is not null) throw Invalid(rf + ".expiryDate", "tracking_not_allowed");
+                    if (r.Mfg is not null) throw Invalid(rf + ".manufacturingDate", "tracking_not_allowed");
+                    serialNo = r.SerialNo; exp = r.Exp;
+                }
+            }
+            else
+            {
+                RegLot? reg = null;
+                if (r.LotId is { } lid) { if (!regLots.TryGetValue(lid, out reg)) throw Invalid(rf + ".lotId", "tracking_not_found"); }
+                else reg = regLots.Values.FirstOrDefault(x => x.Code == r.LotCode);
+                if (reg is not null)
+                {
+                    if ((r.Exp is not null && r.Exp != reg.Exp) || (r.Mfg is not null && r.Mfg != reg.Mfg)) throw Invalid(rf, "lot_attribute_mismatch");
+                    lotId = reg.Id; book = lotBook.GetValueOrDefault(reg.Id);
+                }
+                else
+                {
+                    if (item.HasExpiry && r.Exp is null) throw Invalid(rf + ".expiryDate", "expiry_date_required");
+                    if (!item.HasExpiry && r.Exp is not null) throw Invalid(rf + ".expiryDate", "tracking_not_allowed");
+                    if (dateBatch && r.LotCode != StockTrackingRules.BatchCode(r.Exp!.Value)) throw Invalid(rf + ".lotCode", "lot_attribute_mismatch");   // CQ-8: the lot code of an expiry-only item is its expiry date
+                    if (r.Mfg is not null && r.Exp is not null && r.Mfg > r.Exp) throw Invalid(rf + ".manufacturingDate", "invalid_date");
+                    lotCode = r.LotCode; mfg = r.Mfg; exp = r.Exp;
+                }
+            }
+            var key = lotId is { } a ? "L" + a : serialId is { } b ? "S" + b : lotCode is not null ? "C" + lotCode : "N" + serialNo;
+            if (!seen.Add(key)) throw Invalid(rf, serialRow ? "serial_duplicate" : "tracking_duplicate");
+            resolved.Add(new TrackingRowR(lotId, serialId, lotCode, serialNo, mfg, exp, r.Counted, book));
+        }
+        var sum = resolved.Sum(x => x.Counted);
+        if (l.Counted is { } given && given != sum) throw Invalid(f + ".countedQuantity", "tracking_incomplete");   // the rows add up to the counted quantity EXACTLY
+        var named = resolved.Where(x => x.LotId is not null).Select(x => x.LotId!.Value).ToHashSet(); var namedSerials = resolved.Where(x => x.SerialId is not null).Select(x => x.SerialId!.Value).ToHashSet();
+        var uncovered = lotBook.Keys.Count(k => !named.Contains(k)) + serialBook.Keys.Count(k => !namedSerials.Contains(k));
+        return new Resolved(l.ItemId, l.UnitId, sum, 1m, sum, itemBook, l.Reason, resolved, uncovered, lotBook.Values.Sum() + serialBook.Values.Sum());
     }
 
     // ================================================================================================================ writes
@@ -305,6 +443,11 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
 
     private static async Task WriteLines(CompanyAuditedWork work, Guid id, IReadOnlyList<Resolved> lines, CancellationToken ct)
     {
+        await using (var delc = new NpgsqlCommand($"DELETE FROM {TC.Table} WHERE {TC.StocktakeId} = @d", work.Connection, work.Transaction))   // the count rows first (they reference their line)
+        {
+            delc.Parameters.AddWithValue("d", id);
+            await delc.ExecuteNonQueryAsync(ct);
+        }
         await using (var del = new NpgsqlCommand($"DELETE FROM {L.Table} WHERE {L.StocktakeId} = @d", work.Connection, work.Transaction))
         {
             del.Parameters.AddWithValue("d", id);
@@ -324,10 +467,27 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
             ins.Parameters.Add(new NpgsqlParameter("v", NpgsqlDbType.Numeric) { Value = DbN(StocktakeValidation.Variance(l.CountedBase, l.Book)) });
             ins.Parameters.AddWithValue("r", Db(l.Reason));
             await ins.ExecuteNonQueryAsync(ct);
+            for (var m = 0; l.Tracking is not null && m < l.Tracking.Count; m++)
+            {
+                var t = l.Tracking[m];
+                await using var tin = new NpgsqlCommand(
+                    $"INSERT INTO {TC.Table} ({TC.StocktakeId}, {TC.LineNo}, {TC.RowNo}, {TC.ItemId}, {TC.LotId}, {TC.SerialId}, {TC.LotCode}, {TC.SerialNo}, {TC.ManufacturedOn}, {TC.ExpiresOn}, {TC.CountedQuantity}, {TC.BookQuantity}) " +
+                    "VALUES (@d, @n, @m, @i, @lot, @ser, @lc, @sn, @mf, @ex, @c, @b)", work.Connection, work.Transaction);
+                tin.Parameters.AddWithValue("d", id); tin.Parameters.AddWithValue("n", i + 1); tin.Parameters.AddWithValue("m", m + 1); tin.Parameters.AddWithValue("i", l.ItemId);
+                tin.Parameters.Add(new NpgsqlParameter("lot", NpgsqlDbType.Uuid) { Value = DbN(t.LotId) }); tin.Parameters.Add(new NpgsqlParameter("ser", NpgsqlDbType.Uuid) { Value = DbN(t.SerialId) });
+                tin.Parameters.Add(new NpgsqlParameter("lc", NpgsqlDbType.Varchar) { Value = Db(t.LotCode) }); tin.Parameters.Add(new NpgsqlParameter("sn", NpgsqlDbType.Varchar) { Value = Db(t.SerialNo) });
+                tin.Parameters.Add(new NpgsqlParameter("mf", NpgsqlDbType.Date) { Value = t.Mfg is { } mf ? mf.ToDateTime(TimeOnly.MinValue) : DBNull.Value });
+                tin.Parameters.Add(new NpgsqlParameter("ex", NpgsqlDbType.Date) { Value = t.Exp is { } ex ? ex.ToDateTime(TimeOnly.MinValue) : DBNull.Value });
+                tin.Parameters.AddWithValue("c", t.Counted); tin.Parameters.AddWithValue("b", t.Book);
+                await tin.ExecuteNonQueryAsync(ct);
+            }
         }
     }
 
-    private static List<StocktakeValidation.Line> LinesOf(StocktakeView v) => [.. v.Lines.Select(l => new StocktakeValidation.Line(l.ItemId, l.UnitId, l.CountedQuantity, l.Reason))];
+    private static List<StocktakeValidation.Line> LinesOf(StocktakeView v) => [.. v.Lines.Select(l => new StocktakeValidation.Line(l.ItemId, l.UnitId, l.CountedQuantity, l.Reason,
+        l.Tracking is { Count: > 0 } t ? [.. t.Select(x => x.Registered
+            ? new StocktakeValidation.TrackingCount(x.LotId, x.SerialId, null, null, null, null, x.CountedQuantity)
+            : new StocktakeValidation.TrackingCount(null, null, x.LotCode, x.SerialNo, x.ManufacturedOn is { } mf ? DateOnly.ParseExact(mf, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null, x.ExpiresOn is { } ex ? DateOnly.ParseExact(ex, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null, x.CountedQuantity))] : null))];
     private static DateOnly DateOf(StocktakeView v) => DateOnly.ParseExact(v.CountDate, "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     public async Task<ConfigResult<StocktakeView>> CreateAsync(Guid actor, Guid companyId, StocktakeInput? input, CancellationToken ct = default)
@@ -460,6 +620,14 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
             for (var i = 0; i < resolved.Count; i++)
             {
                 if (resolved[i].CountedBase is null) missing.Add(new($"lines[{i}].countedQuantity", "required"));
+                else if (resolved[i].Tracking is { } rows)
+                {
+                    // Phase 3.8C S4a: a tracked line is submitted only when EVERY lot and serial that holds stock at the count date is named (a lot or serial that exists but is not counted is never silently taken as zero),
+                    // and when the lot and serial books agree with the costing book of the item (the T1 reconciliation, read at the count date)
+                    if (resolved[i].Uncovered > 0) missing.Add(new($"lines[{i}].tracking", "tracked_count_incomplete"));
+                    else if (resolved[i].TrackedBook != resolved[i].Book) missing.Add(new($"lines[{i}].tracking", "tracked_book_mismatch"));
+                    else if ((StocktakeValidation.Variance(resolved[i].CountedBase, resolved[i].Book) != 0 || rows.Any(r => r.Counted != r.Book)) && resolved[i].Reason is null) missing.Add(new($"lines[{i}].reason", "required_for_variance"));
+                }
                 else if (StocktakeValidation.Variance(resolved[i].CountedBase, resolved[i].Book) != 0 && resolved[i].Reason is null) missing.Add(new($"lines[{i}].reason", "required_for_variance"));
             }
             if (missing.Count > 0) throw new Abort(ConfigStatus.Invalid, "validation_failed", missing);
