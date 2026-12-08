@@ -7,7 +7,7 @@ public static partial class MigrationGuard
     /// SAFEGUARD-CHANGE ALLOWLIST. A migration may replace (CREATE OR REPLACE) a function that an earlier migration created ONLY when
     /// it is listed here. Adding an entry is a safeguard change: it needs an explicit owner approval recorded in the owner-decision
     /// register, an independent security review of the full new function body, and a before/after catalog test (procedure:
-    /// docs/DEVELOPMENT.md, "Migration guard"). The six entries below (each bound to the checksum of its migration) are the replacements that already existed in applied company
+    /// docs/DEVELOPMENT.md, "Migration guard"). The entries below (each bound to the checksum of its migration) are the replacements that already existed in applied company
     /// migrations when the rule was introduced; applied migrations are immutable, so they are listed, never rewritten.
     /// </summary>
     public static IReadOnlyList<GuardFunctionReplacement> ApprovedFunctionReplacements { get; } =
@@ -27,5 +27,8 @@ public static partial class MigrationGuard
             "Pre-existing in an applied migration. The document state guard of 0028 is extended with the approved and rejected states, the official number and the sealed quote of the approval workflow."),
         new("0029_company_commercial_approval.sql", "c389037260353fc31db7f3986ee87cea175b3663e7017bff7e9db8665742b83a", "f_7d3cbe20",
             "Pre-existing in an applied migration. The document event guard of 0028 is extended with the event kinds and transition checks of the approval workflow."),
+        // Company 0061 (tracking reassignment, owner decision D-485, OQ-7 option (a)) replaces EXACTLY ONE function of company 0056: the guard function of the tracking entry table. For a stock posting parent the body is the old one; a second parent (a reassignment line) is added.
+        new("0061_company_tracking_reassignment.sql", "ea420b81d6db5a7bcff4e6ec4837c83c994faea2725a02025f4622760ed2076f", "f_b19bfe10",
+            "Owner decision D-485 (OQ-7 option (a)), independent security and database-integrity review required: the entry guard of 0056 keeps its posting-parent rules word for word and additionally validates the reassignment parent (document submitted, line exists, item, warehouse, date and quantity taken from the line, direction and lot bound to the line, no expired source lot by its effective expiry, no serial, exactly one parent)."),
     ];
 }

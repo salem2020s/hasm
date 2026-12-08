@@ -114,7 +114,14 @@ public class TrackingLedgerSchemaDerivationTests
             Assert.Equal(["SELECT", "INSERT"], Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == table).Privileges);   // never table-level UPDATE, DELETE or TRUNCATE
         Assert.Equal([IS.State, IS.WarehouseId], Assert.Single(CompanyRuntimePrivileges.ColumnUpdates, c => c.Table == IS.Table).Columns);
         Assert.Equal([TB.Quantity, TB.UpdatedAtUtc], Assert.Single(CompanyRuntimePrivileges.ColumnUpdates, c => c.Table == TB.Table).Columns);
-        Assert.Equal(2, CompanyRuntimePrivileges.ColumnUpdates.Count);
+        // Phase 3.8C S4b (company 0061): the third column-limited UPDATE is the transition columns of the tracking reassignment header (never its identity, warehouse, date, creator or creation time)
+        var header = Assert.Single(CompanyRuntimePrivileges.ColumnUpdates, c => c.Table == CompanySchema.TrackingReassignment.Table).Columns;
+        Assert.Equal(16, header.Length);
+        Assert.DoesNotContain(CompanySchema.TrackingReassignment.Id, header); Assert.DoesNotContain(CompanySchema.TrackingReassignment.WarehouseId, header); Assert.DoesNotContain(CompanySchema.TrackingReassignment.DocumentDate, header);
+        Assert.DoesNotContain(CompanySchema.TrackingReassignment.CreatedBy, header); Assert.DoesNotContain(CompanySchema.TrackingReassignment.CreatedAtUtc, header);
+        Assert.Equal(["SELECT", "INSERT"], Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == CompanySchema.TrackingReassignment.Table).Privileges);
+        Assert.Equal(["SELECT", "INSERT"], Assert.Single(CompanyRuntimePrivileges.Tables, t => t.Table == CompanySchema.TrackingReassignmentLine.Table).Privileges);
+        Assert.Equal(3, CompanyRuntimePrivileges.ColumnUpdates.Count);
         var statements = CompanyRuntimePrivileges.SchemaStatements("r");
         Assert.Contains(statements, s => s.StartsWith("GRANT UPDATE (") && s.Contains(IS.State) && s.Contains(IS.WarehouseId) && s.Contains(IS.Table));
         Assert.DoesNotContain(statements, s => s.Contains("FUNCTION"));   // no statement grants or revokes a function: the barrier is the table privilege (SELECT only), and a function ACL would not survive a restore
