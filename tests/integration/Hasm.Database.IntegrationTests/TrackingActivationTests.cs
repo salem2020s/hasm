@@ -11,6 +11,7 @@ using LOT = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemLot;
 using SER = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemSerial;
 using TO = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingOff;
 using I = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item;
+using ACK = Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingQuantityOnlyAck;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -20,7 +21,13 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public class TrackingActivationTests : TrackingReconciliationTestBase
 {
-    private TrackingActivationService Svc() => new(Options, new CompanyRegistry(Options.BuildSystemConnectionString(admin: true)), Audit, Clock) { Oq3AnsweredForTests = () => true };      // TEST SEAM: the guard of OQ-3 is lifted only here, to reach the remaining logic
+    private TrackingActivationService Svc() => new(Options, new CompanyRegistry(Options.BuildSystemConnectionString(admin: true)), Audit, Clock);      // production wiring: no seam; tests that must reach the remaining logic record the OQ-3 acknowledgement first
+    private async Task<TrackingActivationService> AckedSvc()
+    {
+        var svc = Svc();
+        Assert.Equal(TrackingAcknowledgementOutcome.Recorded, await svc.AcknowledgeQuantityOnlyAsync(Company.Id, "Owner Representative", "serial tracking is quantity-only"));   // the explicit, audited company acknowledgement (OQ-3 (b), D-488)
+        return svc;
+    }
     private Task<bool> GateOn() => Sql<bool>($"SELECT {TG.Active} FROM {TG.Table} WHERE {TG.Id} = 1");
     private Task<long> Events(short type) => Sql<long>($"SELECT count(*) FROM {Audit_.Table} WHERE {Audit_.EventType} = {type}");
 
@@ -32,7 +39,7 @@ public class TrackingActivationTests : TrackingReconciliationTestBase
     {
         await PrepareAdjustments();
         Assert.False(await GateOn());                                                                       // default OFF in a fresh company
-        var svc = Svc();
+        var svc = await AckedSvc();
         Assert.Empty((await svc.PreCheckAsync(Company.Id))!);
         var legacy = await Stocked(5m, lot: true);                                                          // tracked and holds stock, no tracking (CQ-15)
         var plain = await Stocked(3m);                                                                      // untracked stock never listed
@@ -71,7 +78,7 @@ public class TrackingActivationTests : TrackingReconciliationTestBase
         await Sql($"ALTER TABLE {I.Table} DISABLE TRIGGER {TO.TrGuard}");
         await Sql($"UPDATE {I.Table} SET {I.IsLot} = false, {I.Revision} = {I.Revision} + 1 WHERE {I.Id} = '{t.Item.Id}'");
         await Sql($"ALTER TABLE {I.Table} ENABLE TRIGGER {TO.TrGuard}");
-        var svc = Svc();
+        var svc = await AckedSvc();
         var r = await svc.ActivateAsync(Company.Id, "go live");
         Assert.Equal(TrackingActivationOutcome.RefusedReconciliation, r.Outcome);
         Assert.Equal(["untracked_item_with_tracking_balance"], r.Discrepancies.Select(d => d.Check));
@@ -83,19 +90,27 @@ public class TrackingActivationTests : TrackingReconciliationTestBase
     }
 
     [PostgresFact]
-    public async Task Activation_is_refused_and_audited_until_OQ3_is_answered_even_when_the_precheck_list_and_the_reconciliation_are_clean()
+    public async Task Activation_is_refused_and_audited_until_the_company_acknowledges_quantity_only_tracking_even_when_the_precheck_list_and_the_reconciliation_are_clean_then_it_is_allowed()
     {
         await PrepareAdjustments();
-        var real = new TrackingActivationService(Options, new CompanyRegistry(Options.BuildSystemConnectionString(admin: true)), Audit, Clock);   // production wiring: no seam
-        Assert.Empty((await real.PreCheckAsync(Company.Id))!);                                              // the pre-check stays available
+        var svc = Svc();                                                                                    // production wiring: no seam
+        Assert.Empty((await svc.PreCheckAsync(Company.Id))!);                                              // the pre-check stays available
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
-        var r = await real.ActivateAsync(Company.Id, "go live");
-        Assert.Equal(TrackingActivationOutcome.RefusedOpenDecision, r.Outcome);
+        Assert.Null(await svc.GetAcknowledgementAsync(Company.Id));
+        var r = await svc.ActivateAsync(Company.Id, "go live");
+        Assert.Equal(TrackingActivationOutcome.RefusedNotAcknowledged, r.Outcome);
         Assert.False(await GateOn());
         Assert.Equal(0L, await Sql<long>($"SELECT {TG.Revision} FROM {TG.Table}"));
         Assert.Equal((0L, 1L), (await Events(TrackingAuditEvents.GateActivated), await Events(TrackingAuditEvents.GateActivationRefused)));
-        Assert.Contains(TrackingActivationCodes.OpenDecisionOq3, await Sql<string>($"SELECT {Audit_.Detail} FROM {Audit_.Table} WHERE {Audit_.EventType} = {TrackingAuditEvents.GateActivationRefused}"));
-        Assert.False(TrackingActivationPolicy.Oq3Answered);                                                 // flipped only by the slice that implements the owner's answer
+        Assert.Contains(TrackingActivationCodes.QuantityOnlyNotAcknowledged, await Sql<string>($"SELECT {Audit_.Detail} FROM {Audit_.Table} WHERE {Audit_.EventType} = {TrackingAuditEvents.GateActivationRefused}"));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {ACK.Table}"));                           // a refusal records nothing
+
+        // the acknowledgement alone does not activate anything (and records no cost effect); activation stays a separate, explicit act
+        Assert.Equal(TrackingAcknowledgementOutcome.Recorded, await svc.AcknowledgeQuantityOnlyAsync(Company.Id, "Owner Representative", "serial tracking is quantity-only"));
+        Assert.False(await GateOn());
+        var a = await svc.ActivateAsync(Company.Id, "go live");                                             // only in this disposable test database
+        Assert.Equal((TrackingActivationOutcome.Activated, 1L), (a.Outcome, a.Revision));
+        Assert.True(await GateOn());
     }
 
     [PostgresFact]
@@ -150,7 +165,8 @@ public class TrackingScenarioTests : TrackingReconciliationTestBase
     public async Task CT21_a_150_step_deterministic_random_scenario_keeps_the_tracked_quantity_equal_to_the_position_and_the_reconciliation_clean_at_every_step()
     {
         await PrepareAdjustments();
-        var svc = new TrackingActivationService(Options, new CompanyRegistry(Options.BuildSystemConnectionString(admin: true)), Audit, Clock) { Oq3AnsweredForTests = () => true };
+        var svc = new TrackingActivationService(Options, new CompanyRegistry(Options.BuildSystemConnectionString(admin: true)), Audit, Clock);
+        Assert.Equal(TrackingAcknowledgementOutcome.Recorded, await svc.AcknowledgeQuantityOnlyAsync(Company.Id, "Owner Representative", "CT21"));
         Assert.Equal(TrackingActivationOutcome.Activated, (await svc.ActivateAsync(Company.Id, "CT21")).Outcome);
         Task<ItemView> Make(string code, Guid group, bool lot, bool serial) => Inv.CreateItemAsync(Admin.Id, Company.Id, new ItemInput(code, null, code, 1, group, Pcs.Id, null, null, lot, serial, false, null, [])).ContinueWith(t => Ok(t.Result));
         var lotF = await Make("RLF", Fifo.GroupId, true, false);

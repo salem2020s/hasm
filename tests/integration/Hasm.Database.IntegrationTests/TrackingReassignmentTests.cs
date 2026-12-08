@@ -196,8 +196,10 @@ public class TrackingReassignmentTests : TrackingReassignmentTestBase
         await TrackingGateTestSupport.SetAsync(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName), false);
         Fails(await Approve(s), ConfigStatus.Conflict, "reassignment_tracking_not_active");
         Assert.Equal(0L, await Entries());
-        // the activation (S2f) still refuses until the OQ-3 decision is implemented: the refusal code is still in force
-        Assert.Contains("tracking_activation_awaits_owner_decision_oq3", System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "src", "backend", "Hasm.Infrastructure", "Inventory", "TrackingActivation.cs")));
+        // the activation (S2f) still refuses until the company has recorded the OQ-3 acknowledgement (D-488): the refusal code is in force and no constant answers the question
+        var activation = System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "src", "backend", "Hasm.Infrastructure", "Inventory", "TrackingActivation.cs"));
+        Assert.Contains("tracking_activation_awaits_quantity_only_acknowledgement", activation);
+        Assert.DoesNotContain("Oq3Answered", activation);
     }
 
     [PostgresFact]

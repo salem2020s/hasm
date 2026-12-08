@@ -15,5 +15,6 @@ internal static class CommercialAccountingTestTables
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemExpiryCorrection.Table,   // Phase 3.8C S3b (migration 0059)
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingSettings.Table,   // Phase 3.8C S3a (migration 0060)
         Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingReassignment.Table, Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingReassignmentLine.Table,   // Phase 3.8C S4b (migration 0061)
+        Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingQuantityOnlyAck.Table,   // Phase 3.8C OQ-3 (migration 0062, D-488)
     ];
 }
