@@ -25,6 +25,9 @@ Research run 2026-12-08 (owner-report 3.13 reassessment; one attempt per host, n
 - Still NOT read: any Syrian Civil Code text (sale, delivery, transfer of ownership), the Companies Law (Legislative Decree 29/2011), the auditing-profession law, any Syrian indirect-tax (sales or consumption) law or tax rounding rule, any Ministry of Finance decision under Income Tax Law Art. 6(b), the executive instructions of Commercial Law Art. 22, any Arabic IFRS translation, and any professional (SOCPA, IASCA, Syrian association) text.
 
 ## 3. Index
+
+**Prospective Release 1 lookup:** [Accounting reference playbook](ACCOUNTING-REFERENCE-PLAYBOOK.md) maps future phases and common transaction questions to AR-01–AR-44, source paragraphs, illustrative entries and proposed tests. It is supplementary research under D-472, not an approved policy or activation; follow its review and applicability limitations. This canonical register remains authoritative.
+
 | ID | Topic | Status | Product behaviour now |
 |---|---|---|---|
 | F-1 | Framework applicability for Syrian entities (IFRS Syria profile) | EVIDENCE READ (ifrs.org profile, last updated 2016); unlisted-entity applicability UNRESOLVED, PENDING-EVIDENCE (V-13) | none; no product change |
