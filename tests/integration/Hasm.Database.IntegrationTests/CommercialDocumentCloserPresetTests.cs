@@ -110,8 +110,8 @@ public class CommercialDocumentCloserToolTests : FileEvidenceTestBase
         Assert.Equal(2, (await AdminTool.RunWith(Options, env, "revoke-commercial-document-closer", member.Login, "not-a-guid")).Exit);
         foreach (var text in new[] { grant.All, again.All, revoke.All, missing.All }) { Assert.DoesNotContain(Options.AdminPassword!, text); Assert.DoesNotContain(Options.SystemDatabaseName!, text); }
         var audit = SystemSchema.AccessAudit.Table;
-        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} = 'scope: company; offline commercial document closer delegation' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
-        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} = 'scope: company; offline commercial document closer removal' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} = 'scope: company; offline commercial document closer delegation; operator: {Hasm.Infrastructure.Security.OfflineOperator.Current()}' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} = 'scope: company; offline commercial document closer removal; operator: {Hasm.Infrastructure.Security.OfflineOperator.Current()}' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
     }
 }
 
