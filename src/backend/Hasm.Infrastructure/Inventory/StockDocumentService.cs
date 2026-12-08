@@ -100,8 +100,8 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
         // Phase 3.8C S2c: the tracking details of the CURRENT revision set of the document (every save of a draft writes a complete new set, so the highest revision is the current one); a row counts only for a line that still carries its item
         var tracking = new Dictionary<int, List<StockTrackingView>>();
         await using (var tc = new NpgsqlCommand(
-            $"SELECT t.{TL.LineNo}, t.{TL.LotCode}, t.{TL.SerialNo}, t.{TL.ExpiresOn}, t.{TL.ManufacturedOn}, t.{TL.BaseQuantity} FROM {TL.Table} t JOIN {L.Table} l ON l.{L.DocumentId} = t.{TL.DocumentId} AND l.{L.LineNo} = t.{TL.LineNo} AND l.{L.ItemId} = t.{TL.ItemId} JOIN {I.Table} ti ON ti.{I.Id} = t.{TL.ItemId} AND (ti.{I.IsLot} OR ti.{I.IsSerial} OR ti.{I.HasExpiry}) " +
-            $"WHERE t.{TL.DocumentId} = @id AND t.{TL.DocumentRevision} = (SELECT max(m.{TL.DocumentRevision}) FROM {TL.Table} m WHERE m.{TL.DocumentId} = @id) ORDER BY t.{TL.LineNo}, t.{TL.SerialNo}, t.{TL.LotCode}", conn, tx))
+            $"SELECT t.{TL.LineNo}, t.{TL.LotCode}, t.{TL.SerialNo}, t.{TL.ExpiresOn}, t.{TL.ManufacturedOn}, t.{TL.BaseQuantity} FROM {TrackingLineCurrentSet.From("l")} " +
+            $"WHERE {TrackingLineCurrentSet.Predicate("@id")} ORDER BY t.{TL.LineNo}, t.{TL.SerialNo}, t.{TL.LotCode}", conn, tx))
         {
             tc.Parameters.AddWithValue("id", id);
             await using var tr = await tc.ExecuteReaderAsync(ct);
