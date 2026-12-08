@@ -49,6 +49,12 @@ describe("Learning panel (W3-S2)", () => {
     expect(panel).toHaveAttribute("data-page-id", "accounting.journal");
     expect(panel).toHaveAttribute("dir", "rtl");
     expect(within(panel).getByTestId("learning-what")).toHaveTextContent("شاشة قيود اليومية");
+    for (const key of ["what", "why", "when"]) {
+      const paragraph = within(panel).getByTestId(`learning-${key}`);
+      expect(paragraph.tagName).toBe("P");
+      expect(paragraph.parentElement?.querySelector("h3")).toBeNull();
+    }
+    expect(within(panel).getByRole("heading", { name: "كيف تعمل في حسم" })).toBeInTheDocument();
     expect(screen.getByTestId("workspace-secondary")).toHaveAttribute("aria-label", "وضع التعلّم");
     // no Tabs and no placeholder tab while there is a single view
     expect(screen.queryByRole("tablist")).toBeNull();
@@ -73,6 +79,12 @@ describe("Learning panel (W3-S2)", () => {
     const panel = await screen.findByTestId("learning-panel");
     await waitFor(() => expect(panel).toHaveAttribute("dir", "ltr"));
     expect(within(panel).getByTestId("learning-what")).toHaveTextContent("The journal entries screen");
+    for (const key of ["what", "why", "when"]) {
+      const paragraph = within(panel).getByTestId(`learning-${key}`);
+      expect(paragraph.tagName).toBe("P");
+      expect(paragraph.parentElement?.querySelector("h3")).toBeNull();
+    }
+    expect(within(panel).getByRole("heading", { name: "How it works in HASM" })).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("view-menu-button"));
     expect(screen.getByTestId("view-menu-learning")).toHaveTextContent("Learning Mode");
     await userEvent.keyboard("{Escape}");
