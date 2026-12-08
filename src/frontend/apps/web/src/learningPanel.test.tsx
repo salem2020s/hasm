@@ -38,6 +38,16 @@ const learningOn = async () => {
 beforeEach(() => { persist = false; localStorage.clear(); window.location.hash = ""; });
 
 describe("Learning panel (W3-S2)", () => {
+  it("never exposes obsolete generic question headings in the bilingual catalog", () => {
+    for (const locale of ["ar", "en"] as const) {
+      for (const key of ["what", "why", "when"]) expect(catalog[locale][`learning.${key}`]).toBeUndefined();
+      const entries = Object.entries(catalog[locale]).filter(([key]) => key.startsWith("learning."));
+      for (const [key, value] of entries) {
+        expect(value, key).not.toMatch(/^(?:ما هذه الشاشة|لماذا نستخدمها|متى نستخدمها|الغرض والاستخدام|الأهمية والأثر|حالات الاستخدام|What this page is|Why it is used|When to use it|Purpose and use|Importance and impact|Use cases)(?:[؟?]|$)/i);
+      }
+    }
+  });
+
   it("is hidden by default, opens from the toggle and shows the current page's content (Arabic RTL)", async () => {
     await enter("#/accounting/journal");
     expect(await learningOn()).toBe(false);
