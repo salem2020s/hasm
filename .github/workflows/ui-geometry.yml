@@ -63,6 +63,14 @@ jobs:
         working-directory: .
       # The EXECUTED count, not the declared one: exactly 24 tests, none skipped, flaky or retried (a --grep, a retries setting or a skipped test fails here).
       - run: node e2e-geometry/check-run.cjs "${{ runner.temp }}/ui-geometry-report.json"
+      - name: Verify the 12 tab-strip cases
+        run: |
+          time npx --no-install playwright test -c playwright.qa.config.ts e2e-qa/tabStrip.spec.ts --reporter=list,json
+          node e2e-geometry/check-tab-strip-run.cjs "$PLAYWRIGHT_JSON_OUTPUT_NAME"
+          node --test ../../tools/verify/tests/known-gaps.test.js
+          test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/ui-tab-strip-report.json
       - if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:

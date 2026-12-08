@@ -51,7 +51,8 @@ public static class StockDocumentEndpoints
         reference = d.Reference, notes = d.Notes, number = d.Number, fiscalYearId = d.FiscalYearId, createdBy = d.CreatedBy, createdAtUtc = d.CreatedAtUtc, submittedBy = d.SubmittedBy, submittedAtUtc = d.SubmittedAtUtc,
         decidedBy = d.DecidedBy, decidedAtUtc = d.DecidedAtUtc, decisionNote = d.DecisionNote, cancelledBy = d.CancelledBy, cancelledAtUtc = d.CancelledAtUtc, cancelReason = d.CancelReason, revision = d.Revision, updatedAtUtc = d.UpdatedAtUtc,
         lines = d.Lines.Select(l => new { lineNo = l.LineNo, itemId = l.ItemId, itemCode = l.ItemCode, itemNameAr = l.ItemNameAr, itemNameEn = l.ItemNameEn, unitId = l.UnitId, unitCode = l.UnitCode, quantity = l.Quantity,
-            factor = l.Factor, baseQuantity = l.BaseQuantity, baseUnitCode = l.BaseUnitCode, notes = l.Notes }),
+            factor = l.Factor, baseQuantity = l.BaseQuantity, baseUnitCode = l.BaseUnitCode, notes = l.Notes,
+            tracking = (l.Tracking ?? []).Select(t => new { lotCode = t.LotCode, baseQuantity = t.BaseQuantity, expiryDate = t.ExpiryDate, manufacturingDate = t.ManufacturingDate, serial = t.Serial }) }),
         events = d.Events.Select(e => new { id = e.Id, kind = e.Kind, fromStatus = e.FromStatus, toStatus = e.ToStatus, actorUserId = e.ActorUserId, atUtc = e.AtUtc, note = e.Note }),
     };
 

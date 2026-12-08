@@ -18,12 +18,15 @@ public static class DocumentTypes
     /// <summary>Purchase orders (Phase 3.15 S2): numbered at approval by the commercial document service; an order has no stock or ledger effect.</summary>
     public const string PurchaseOrder = "purchase_order";
 
-    public static IReadOnlyList<string> All { get; } = [JournalEntry, StockReceipt, StockIssue, StockTransfer, Stocktake, StockAdjustment, PurchaseOrder];
+    /// <summary>Tracking reassignments (Phase 3.8C S4b, CQ-14 (a)): numbered when the independent approver approves and posts them (quantity-only: no stock value, no journal).</summary>
+    public const string TrackingReassignment = "tracking_reassignment";
+
+    public static IReadOnlyList<string> All { get; } = [JournalEntry, StockReceipt, StockIssue, StockTransfer, Stocktake, StockAdjustment, PurchaseOrder, TrackingReassignment];
 
     /// <summary>Only journal entries run through the ordered approval-policy engine; stock documents use the independent-approver rule of their own service.</summary>
     public static bool UsesApprovalPolicies(string? docType) => docType == JournalEntry;
 
-    public static string DefaultPrefix(string docType) => docType switch { JournalEntry => "JV", StockReceipt => "SR", StockIssue => "SI", StockTransfer => "ST", Stocktake => "STK", StockAdjustment => "SA", PurchaseOrder => "PO", _ => "" };
+    public static string DefaultPrefix(string docType) => docType switch { JournalEntry => "JV", StockReceipt => "SR", StockIssue => "SI", StockTransfer => "ST", Stocktake => "STK", StockAdjustment => "SA", PurchaseOrder => "PO", TrackingReassignment => "TR", _ => "" };
 
     public static bool IsKnown(string? docType) => docType is not null && All.Contains(docType, StringComparer.Ordinal);
 }

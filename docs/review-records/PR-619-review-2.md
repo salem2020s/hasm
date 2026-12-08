@@ -1,0 +1,19 @@
+# Independent review record (delta confirmation, round 2)
+
+* **Pull request:** #619
+* **Head SHA reviewed (full 40 characters):** 172b6fa3e8c9c7e2cb8f441c9c480443e5b2dacc
+* **Reviewer context:** separate Claude subagent (model family Sonnet 5.5), not the author's context; prompt summary: delta confirmation of round-1 findings H-1, L-1, L-2, L-3 over `git diff d826a809..HEAD`, targeted tests on the isolated 5433 cluster only, CI check on the exact head, no merge.
+* **Scope read:** `git diff d826a809..HEAD` (backend.yml registry, DECISIONS D-482, Hasm.Admin/Program.cs, Inventory/TrackingActivation.cs, messages.stock.ts, TrackingActivationTests.cs, TrackingLedgerSchemaDerivationTests.cs, round-1 record); InternalsVisibleTo declarations; grep of all audit codes 1180-1199.
+* **Checks run (commands and results):** `scripts/test-pg/run-isolated.sh <worktree> --build --filter TrackingActivationTests|TrackingScenarioTests` on the private 5433 cluster: 6/6 passed (subset, not the full registry check); `dotnet test tests/unit/Hasm.Infrastructure.Tests --filter TrackingLedgerSchemaDerivation`: 6/6 passed; counted Fact/PostgresFact rows: TrackingActivationTests 5, TrackingScenarioTests 1, backend.yml registry shows 5 and 1 and total 2636 (= 2635 + 1, the only registry change in the diff is 4 to 5); grep for `Oq3Answered`, `Oq3AnsweredForTests`: production reference only inside TrackingActivation.cs, none in Hasm.Admin; InternalsVisibleTo only Hasm.Infrastructure.Tests and Hasm.Database.IntegrationTests; audit codes 1190/1191 occur only in TrackingActivation.cs (negative stock uses 1180-1186; no other 1187-1199 constant in src/backend).
+* **Findings:** H-1 closed (ActivateAsync refuses every activation with `tracking_activation_awaits_owner_decision_oq3` via `TrackingActivationPolicy.Oq3Answered = false`, audited, rolled back before any gate write; the seam is internal, an init property, unreachable from Hasm.Admin and production wiring; the new test uses the unseamed service and also asserts the policy value is false; AR and EN texts correct; Admin prints the code and exits failed). L-1 closed (1190/1191 unique, no clash). L-2 closed (exact relative-path comparison, not suffix). L-3 closed (CT21 orders lots and serials by a stable key independent of per-run GUIDs; refused receipts assert Conflict). No test loosened: the seam only lifts the new guard in existing activation tests, a refusal test was added. D-482 text accurate (states the refusal, guard, seam, 1190/1191). No new findings.
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** hosted CI on the exact head was NOT complete when checked (backend-build-test, pg-shard 1-4, errorcodes-parity, merge-gate queued or in progress; the other jobs skipped); full-suite registry run and Tauri/frontend build not run by me (frontend change is two message strings only; no UI effect). Merge requires `verify-head.js` green on this SHA.
+* **Verdict:** approve
+
+## Design fidelity
+* **References inspected (path or image name; the reviewer opened each personally):** none; no UI effect (only two bilingual error message strings added to messages.stock.ts, no layout, component or token change); functional-only.
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** not applicable, no UI effect.
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** none.
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** none.
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** source and real-backend (isolated PostgreSQL) only; browser and native NOT VERIFIED.
+* **Design verdict:** no UI effect; functional-only review, design gate not applicable.

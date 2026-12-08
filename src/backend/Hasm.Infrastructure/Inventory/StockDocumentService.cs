@@ -56,7 +56,7 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
     }
 
     /// <summary>The company's branch-change advisory lock, always the FIRST lock of a stock-document mutation (before any row lock; the audit stream lock comes last). Re-entrant inside one transaction.</summary>
-    private static async Task LockBranchChangesAsync(CompanyAuditedWork w, CancellationToken ct)
+    internal static async Task LockBranchChangesAsync(CompanyAuditedWork w, CancellationToken ct)
     {
         await using var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", w.Connection, w.Transaction);
         lk.Parameters.AddWithValue("a", CompanyBranchService.LockKey1);
@@ -206,8 +206,8 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
     internal sealed record Resolved(Guid ItemId, Guid UnitId, decimal Quantity, decimal Factor, decimal Base, string? Notes, IReadOnlyList<StockDocumentValidation.TrackingRow>? Tracking = null);
 
     /// <param name="trackingCapable">Phase 3.8C S2c: true ONLY for the receipt paths of the document service and the posting, which write complete tracking; a tracked item is then let through when the per-company gate is ON (default OFF keeps <c>tracked_item_not_supported_yet</c>) and its tracking details are validated. Every other caller keeps the refusal.</param>
-    internal static Task<List<Resolved>> ResolveLines(CompanyAuditedWork work, IReadOnlyList<StockDocumentValidation.Line> lines, CancellationToken ct, bool trackingCapable = false)
-        => ResolveLinesCore(work.Connection, work.Transaction, lines, false, null, null, ct, trackingCapable);
+    internal static Task<List<Resolved>> ResolveLines(CompanyAuditedWork work, IReadOnlyList<StockDocumentValidation.Line> lines, CancellationToken ct, bool trackingCapable = false, bool outflow = false)
+        => ResolveLinesCore(work.Connection, work.Transaction, lines, false, null, null, ct, trackingCapable, outflow);
 
     /// <summary>The per-company tracking activation gate (company migration 0056; default OFF, changed only by the guarded function of slice S2f). Read-only: the runtime role holds SELECT on it.</summary>
     internal static async Task<bool> TrackingGateOnAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, CancellationToken ct)
@@ -217,7 +217,7 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
     }
 
     private static async Task<List<Resolved>> ResolveLinesCore(NpgsqlConnection conn, NpgsqlTransaction tx,
-        IReadOnlyList<StockDocumentValidation.Line> lines, bool readOnly, Action? reserveCommand, Action? reserveRow, CancellationToken ct, bool trackingCapable = false)
+        IReadOnlyList<StockDocumentValidation.Line> lines, bool readOnly, Action? reserveCommand, Action? reserveRow, CancellationToken ct, bool trackingCapable = false, bool outflow = false)
     {
         var trackedAllowed = trackingCapable && !readOnly && lines.Count > 0 && await TrackingGateOnAsync(conn, tx, ct);
         var itemIds = lines.Select(l => l.ItemId).Distinct().ToArray();
@@ -270,7 +270,7 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
             try { (baseQty, err) = StockDocumentValidation.Convert(l.Quantity, factor, unit.Decimals, baseDecimals); }
             catch (OverflowException) { (baseQty, err) = (0, "invalid_quantity"); }
             if (err is not null) throw Invalid(f + ".quantity", err);
-            var tracking = item.Tracked ? StockTrackingRules.CheckLine(item, l.Tracking, baseQty, f, baseDecimals) : null;
+            var tracking = item.Tracked ? StockTrackingRules.CheckLine(item, l.Tracking, baseQty, f, baseDecimals, outflow) : null;
             result.Add(new Resolved(l.ItemId, l.UnitId, l.Quantity, factor, baseQty, l.Notes, tracking));
         }
         StockTrackingRules.CheckAcrossLines(result);
@@ -334,7 +334,7 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
     private async Task<StockDocumentView> CreateCoreAsync(CompanyAuditedWork work, Guid actor, StockDocumentValidation.Header h, IReadOnlyList<StockDocumentValidation.Line> lines, CancellationToken ct, bool trackingAllowed = false)
     {
         var (branch, _) = await ResolveWarehouses(work, h, ct);
-        var resolved = await ResolveLines(work, lines, ct, trackingAllowed && h.Type == StockDocType.Receipt);
+        var resolved = await ResolveLines(work, lines, ct, trackingAllowed, h.Type != StockDocType.Receipt);
         var id = Guid.NewGuid();
         await using (var ins = new NpgsqlCommand(
             $"INSERT INTO {D.Table} ({D.Id}, {D.DocType}, {D.Status}, {D.BranchId}, {D.SourceWarehouseId}, {D.TargetWarehouseId}, {D.DocumentDate}, {D.Reference}, {D.Notes}, {D.CreatedBy}, {D.CreatedAtUtc}, {D.Revision}, {D.UpdatedAtUtc}) " +
@@ -383,7 +383,7 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
             var cur = await Require(work, id, expectedRevision, StockDocStatus.Draft, ct);
             if (!StockDocumentValidation.TryNormalize(input, (StockDocType)cur.DocType, out var h, out var lines, out var errors)) throw new Abort(ConfigStatus.Invalid, "validation_failed", errors);
             await ResolveWarehouses(work, h, ct);
-            var resolved = await ResolveLines(work, lines, ct, h.Type == StockDocType.Receipt);
+            var resolved = await ResolveLines(work, lines, ct, true, h.Type != StockDocType.Receipt);
             await using (var upd = new NpgsqlCommand(
                 $"UPDATE {D.Table} SET {D.SourceWarehouseId} = @s, {D.TargetWarehouseId} = @tg, {D.DocumentDate} = @date, {D.Reference} = @ref, {D.Notes} = @notes, {D.Revision} = {D.Revision} + 1, {D.UpdatedAtUtc} = @now WHERE {D.Id} = @id", work.Connection, work.Transaction))
             {
@@ -404,7 +404,7 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
     private async Task SubmitBodyAsync(CompanyAuditedWork work, Guid actor, Guid id, StockDocumentView cur, CancellationToken ct, bool trackingAllowed = false)
     {
         await ResolveWarehouses(work, HeaderOf(cur), ct);
-        await ResolveLines(work, LinesOf(cur), ct, trackingAllowed && cur.DocType == (int)StockDocType.Receipt);
+        await ResolveLines(work, LinesOf(cur), ct, trackingAllowed, cur.DocType != (int)StockDocType.Receipt);
         await SetStatus(work, id, StockDocStatus.Submitted, Now, $"{D.SubmittedBy} = @who, {D.SubmittedAtUtc} = @now", c => c.Parameters.AddWithValue("who", actor), ct);
         await RecordAsync(work, StockEventKind.Submitted, actor, id, StockDocStatus.Draft, StockDocStatus.Submitted, null, "stock document submitted for approval", ct);
     }
@@ -429,7 +429,7 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
         if (cur.SubmittedBy == actor) throw new Abort(ConfigStatus.Conflict, "self_approval_not_allowed");
         var header = HeaderOf(cur);
         var (_, branchCode) = await ResolveWarehouses(work, header, ct);
-        await ResolveLines(work, LinesOf(cur), ct, trackingAllowed && cur.DocType == (int)StockDocType.Receipt);
+        await ResolveLines(work, LinesOf(cur), ct, trackingAllowed, cur.DocType != (int)StockDocType.Receipt);
         var check = await FiscalPeriodGate.CheckAsync(work.Connection, work.Transaction, header.Date, false, ct);
         if (!check.Allowed) throw new Abort(ConfigStatus.Conflict, check.Reason!);
         Guid yearId; int yearLabel;

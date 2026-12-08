@@ -569,6 +569,7 @@ public class MigrationGuardTests
                 "0009_company_gl_completion.sql:f_660e4c73", "0009_company_gl_completion.sql:f_ba4c6a0d",
                 "0027_company_customer_groups.sql:f_4fab1a41", "0027_company_customer_groups.sql:f_86f87c19",
                 "0029_company_commercial_approval.sql:f_7d3cbe20", "0029_company_commercial_approval.sql:f_bc72c55d",
+                "0061_company_tracking_reassignment.sql:f_b19bfe10",   // owner decision D-485 (OQ-7 option (a)): the ONE entry guard function of migration 0056, replaced by 0061 (independent security and database-integrity review)
             },
             allowed.Select(a => $"{a.Migration}:{a.Function}").Order(StringComparer.Ordinal));
     }
@@ -614,5 +615,107 @@ public class MigrationGuardTests
             var expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(script.Sql.Replace("\r\n", "\n")))).ToLowerInvariant();
             Assert.Equal(expected, script.Checksum);
         }
+    }
+
+    // ---------------------------------------------------------------- owner decision D-485 (OQ-7 option (a)): the ONE narrow allow path for "DROP NOT NULL"
+
+    private const string TrackingEntryTable = "t_4c535941";
+    private const string Drop1 = "ALTER TABLE t_4c535941 ALTER COLUMN c_f3e0bb7a DROP NOT NULL;";
+    private const string Drop2 = "ALTER TABLE t_4c535941 ALTER COLUMN c_f03579cb DROP NOT NULL;";
+
+    private static MigrationScript Embedded(int version) => MigrationScript.LoadEmbeddedCompany().Single(s => s.Version == version);
+
+    [Fact]
+    public void Dropping_not_null_is_refused_for_every_migration_that_is_not_on_the_allowlist_even_in_the_exact_statement_form()
+    {
+        foreach (var sql in new[] { Drop1, Drop2, "ALTER TABLE t_other ALTER COLUMN c_other DROP NOT NULL;", "alter table t_a alter column c_a drop not null" })
+            Assert.Contains("safeguard change", Refused(sql));
+    }
+
+    [Fact]
+    public void The_exact_reviewed_migration_0061_is_accepted_and_carries_exactly_the_two_allowlisted_statements()
+    {
+        var m = Embedded(61);
+        Assert.Equal("0061_company_tracking_reassignment.sql", m.Name);
+        var analysis = MigrationGuard.Analyze(m.Sql);
+        Assert.Null(analysis.Violation);
+        Assert.Equal([(TrackingEntryTable, "c_f3e0bb7a"), (TrackingEntryTable, "c_f03579cb")], analysis.DroppedNotNull);
+        Assert.Null(MigrationGuard.NotNullDropProblem(MigrationGuard.ApprovedNotNullDrops, m.Name, m.Checksum, analysis));
+        MigrationScript.Validate(MigrationScript.LoadEmbeddedCompany());
+    }
+
+    [Fact]
+    public void The_allowlist_of_not_null_drops_is_exactly_the_two_columns_found_independently_in_the_embedded_migrations()
+    {
+        // Found independently of the guard's own parser: every text "DROP NOT NULL" of every embedded migration of both sets (comments removed).
+        var found = new List<string>();
+        foreach (var script in MigrationScript.LoadEmbedded().Concat(MigrationScript.LoadEmbeddedCompany()))
+        {
+            var code = System.Text.RegularExpressions.Regex.Replace(script.Sql, "--[^\n]*", "");
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(code, @"ALTER\s+TABLE\s+(\w+)\s+ALTER\s+COLUMN\s+(\w+)\s+DROP\s+NOT\s+NULL", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                found.Add($"{script.Name}:{script.Checksum}:{m.Groups[1].Value}:{m.Groups[2].Value}");
+            Assert.Equal(System.Text.RegularExpressions.Regex.Matches(code, @"DROP\s+NOT\s+NULL", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count,
+                System.Text.RegularExpressions.Regex.Matches(code, @"ALTER\s+TABLE\s+\w+\s+ALTER\s+COLUMN\s+\w+\s+DROP\s+NOT\s+NULL", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count);
+        }
+        var allowed = MigrationGuard.ApprovedNotNullDrops;
+        Assert.Equal(found.Order(StringComparer.Ordinal), allowed.Select(a => $"{a.Migration}:{a.Checksum}:{a.Table}:{a.Column}").Order(StringComparer.Ordinal));
+        Assert.All(allowed, a => Assert.False(string.IsNullOrWhiteSpace(a.Justification)));
+        // the pinned list: a new entry is a safeguard change (owner approval, independent security and database-integrity reviews) and extends THIS list in the same reviewed change
+        Assert.Equal(
+            ["0061_company_tracking_reassignment.sql:t_4c535941:c_f03579cb", "0061_company_tracking_reassignment.sql:t_4c535941:c_f3e0bb7a"],
+            allowed.Select(a => $"{a.Migration}:{a.Table}:{a.Column}").Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void The_allowlisted_drops_do_not_travel_to_other_content_names_tables_columns_or_forms()
+    {
+        var m = Embedded(61);
+        var set = MigrationScript.LoadEmbeddedCompany().Where(s => s.Version < 61).ToList();
+        void Refused61(MigrationScript script) => Assert.Throws<MigrationException>(() => MigrationScript.Validate([.. set, script]));
+        // one more line of content: the checksum no longer matches
+        Refused61(new MigrationScript(61, m.Name, m.Sql + "\nSELECT 1;") { Set = MigrationSet.Company });
+        // the same content under another name
+        Refused61(new MigrationScript(61, "0061_company_other.sql", m.Sql) { Set = MigrationSet.Company });
+        // another column of the same table, another table: refused by the allowlist even when the rest is unchanged in form
+        Refused61(new MigrationScript(61, m.Name, m.Sql.Replace("c_f03579cb DROP NOT NULL", "c_511f5f2e DROP NOT NULL")) { Set = MigrationSet.Company });
+        Refused61(new MigrationScript(61, m.Name, m.Sql.Replace("ALTER TABLE t_4c535941 ALTER COLUMN c_f3e0bb7a DROP NOT NULL", "ALTER TABLE t_a2903683 ALTER COLUMN c_f3e0bb7a DROP NOT NULL")) { Set = MigrationSet.Company });
+        // a third drop appended
+        Refused61(new MigrationScript(61, m.Name, m.Sql + "\nALTER TABLE t_4c535941 ALTER COLUMN c_511f5f2e DROP NOT NULL;") { Set = MigrationSet.Company });
+    }
+
+    [Theory]
+    [InlineData("ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL, DROP COLUMN c_b;")]                   // combined with another DROP
+    [InlineData("ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL; ALTER TABLE t_a DROP COLUMN c_b;")]   // the statement next to another DROP
+    [InlineData("ALTER TABLE ONLY t_a ALTER COLUMN c_a DROP NOT NULL;")]                                // another form of the statement
+    [InlineData("ALTER TABLE t_a ALTER COLUMN c_a DROP DEFAULT;")]
+    [InlineData("ALTER TABLE t_a ALTER COLUMN c_a DROP IDENTITY;")]
+    [InlineData("ALTER TABLE t_a DROP CONSTRAINT k_a;")]
+    [InlineData("DROP TABLE t_a;")]
+    [InlineData("DROP TRIGGER r_a ON t_a;")]
+    [InlineData("DROP FUNCTION f_a();")]
+    [InlineData("ALTER TABLE t_a ALTER COLUMN c_a SET DATA TYPE text, ALTER COLUMN c_b DROP NOT NULL;")]
+    [InlineData("DO $$ BEGIN ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL; END $$;")]               // inside a block: not a top-level statement
+    [InlineData("CREATE FUNCTION f_x() RETURNS int LANGUAGE sql AS $$ SELECT 1 /* ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL */ $$; SELECT 'ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL';")]
+    public void Every_other_drop_and_every_other_form_of_the_not_null_drop_stays_refused(string sql) => Assert.Throws<MigrationException>(() => P(sql));
+
+    [Fact]
+    public void A_not_null_drop_text_inside_a_real_comment_is_ignored()
+    {
+        P("-- ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL;\nCREATE TABLE x (a int);");
+        P("/* ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL; */ CREATE TABLE x (a int);");
+    }
+
+    [Fact]
+    public void The_problem_check_is_bound_to_migration_checksum_table_and_column_each_on_its_own()
+    {
+        var analysis = MigrationGuard.Analyze("ALTER TABLE t_a ALTER COLUMN c_a DROP NOT NULL;");
+        var entry = new GuardNotNullDrop("0002_x.sql", "abc", "t_a", "c_a", "test");
+        Assert.Null(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abc", analysis));
+        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry], "0003_x.sql", "abc", analysis));
+        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry], "0002_x.sql", "abd", analysis));
+        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry with { Table = "t_b" }], "0002_x.sql", "abc", analysis));
+        Assert.NotNull(MigrationGuard.NotNullDropProblem([entry with { Column = "c_b" }], "0002_x.sql", "abc", analysis));
+        Assert.NotNull(MigrationGuard.NotNullDropProblem([], "0002_x.sql", "abc", analysis));
+        Assert.Null(MigrationGuard.NotNullDropProblem([], "0002_x.sql", "abc", MigrationGuard.Analyze("SELECT 1;")));
     }
 }

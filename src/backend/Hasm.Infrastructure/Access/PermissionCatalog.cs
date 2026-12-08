@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Hasm.Infrastructure.Access;
 
 /// <summary>What a permission allows. Names are persisted as lower-case suffixes of permission codes; never rename.</summary>
-public enum PermissionAction { View, Create, Update, Delete, Approve, Post, Export, Print, Activate, Designate, Close, FinalClose, Reopen, Recode, Restructure, Configure, Submit, Reverse, Override, Upload, Apply, Cancel, NegativeException, Hold, Execute, Recreate }
+public enum PermissionAction { View, Create, Update, Delete, Approve, Post, Export, Print, Activate, Designate, Close, FinalClose, Reopen, Recode, Restructure, Configure, Submit, Reverse, Override, Upload, Apply, Cancel, NegativeException, Hold, Execute, Recreate, Correct }
 
 /// <summary>
 /// Granularity at which a role assignment applies. Numeric values are persisted; never renumber.
@@ -147,6 +147,15 @@ public sealed partial class PermissionCatalog
         // Export (Phase 3.8E, owner decision of 2026-12-02 section 4, D-339): a SEPARATE warehouse-scoped export permission of the stock reports. It is in NO preset role (the Company Administrator is not widened); a company
         // administrator may assign it explicitly through the ordinary role model. It never replaces the view permission: the export endpoint requires BOTH, per warehouse.
         new("company.stockbalance", ScopeKind.Warehouse, [PermissionAction.View, PermissionAction.Export]),
+        // Phase 3.8C slice S3b (D-483; design 5.3, D-256 CQ-5): correct = the ONE privileged, reasoned and audited change of the expiry date of a lot or serial (a new append-only correction row; the register date never changes). Company-wide because a lot
+        // and a serial keep one identity across warehouses. The resource is privileged (D-096) and NO preset role holds the code (the Company Administrator is not widened); a preset or grant path is its own reviewed change.
+        new("company.stockexpiry", ScopeKind.Company, [PermissionAction.Correct]),
+        // Phase 3.8C slice S3a (D-486): view = the balance-by-lot/serial read with the derived expiry state; configure = the company "expiring soon" window. Company-wide (a lot and a serial keep one identity across warehouses, so the
+        // read is not warehouse-restricted); privileged (D-096) and NO preset role holds either code (fail-closed; the Company Administrator is not widened).
+        new("company.stocktracking", ScopeKind.Company, [PermissionAction.View, PermissionAction.Configure]),
+        // Phase 3.8C slice S4b (D-485, CQ-14 (a)): the tracking reassignment document (quantity-only move between lots of one item and warehouse). Company-wide; privileged (D-096: it changes which lot holds stock, hence what can be dispatched) and NO preset role
+        // holds any of the four codes (fail-closed; the Company Administrator is not widened). Approve = approve AND post (one act); the approver must differ from creator, last editor and submitter (service and database).
+        new("company.stockreassignment", ScopeKind.Company, [PermissionAction.View, PermissionAction.Create, PermissionAction.Submit, PermissionAction.Approve]),
         // Compensation plans of a back-dated stock event (Phase 3.8D step 5): warehouse-scoped on the plan's root warehouse. Create = write a plan from the read-only planner output; Approve = approve or reject a plan
         // (never the creator, last editor or submitter of the plan or of the event document: service AND PostgreSQL). The resource is privileged (D-096) and NO preset role holds either code (owner decision X4 is open).
         new("company.compensationplans", ScopeKind.Warehouse, [PermissionAction.Create, PermissionAction.Approve]),
@@ -305,6 +314,13 @@ public sealed partial class PermissionCatalog
         public const string StockDocsNegativeException = "company.stockdocs.negativeexception";
         public const string StockBalanceView = "company.stockbalance.view";
         public const string StockBalanceExport = "company.stockbalance.export";
+        public const string StockExpiryCorrect = "company.stockexpiry.correct";
+        public const string StockTrackingView = "company.stocktracking.view";
+        public const string StockTrackingConfigure = "company.stocktracking.configure";
+        public const string StockReassignmentView = "company.stockreassignment.view";
+        public const string StockReassignmentCreate = "company.stockreassignment.create";
+        public const string StockReassignmentSubmit = "company.stockreassignment.submit";
+        public const string StockReassignmentApprove = "company.stockreassignment.approve";
         public const string CompensationPlansCreate = "company.compensationplans.create";
         public const string CompensationPlansApprove = "company.compensationplans.approve";
         public const string StocktakeView = "company.stocktake.view";
@@ -441,6 +457,9 @@ public static class PresetRoles
     private static readonly string[] ReconciliationCodes = [PermissionCatalog.Codes.ReconciliationView];
     /// <summary>The stock report export permission (Phase 3.8E, owner decision 2026-12-02 section 4, D-339): in the catalog and in NO preset role (assigned explicitly by a company administrator).</summary>
     private static readonly string[] StockBalanceExportCodes = [PermissionCatalog.Codes.StockBalanceExport];
+    /// <summary>The expiry correction permission (Phase 3.8C S3b, D-483): in the catalog and in NO preset role (fail-closed; the Company Administrator is not widened).</summary>
+    private static readonly string[] StockExpiryCodes = [PermissionCatalog.Codes.StockExpiryCorrect, PermissionCatalog.Codes.StockTrackingView, PermissionCatalog.Codes.StockTrackingConfigure,
+         PermissionCatalog.Codes.StockReassignmentView, PermissionCatalog.Codes.StockReassignmentCreate, PermissionCatalog.Codes.StockReassignmentSubmit, PermissionCatalog.Codes.StockReassignmentApprove];
     /// <summary>The commercial accounting mapping permissions (Phase 3.13 S4a, D-322): in the catalog and in NO preset role (fail-closed).</summary>
     private static readonly string[] CommercialAccountingCodes =
         [PermissionCatalog.Codes.CommercialAccountingView, PermissionCatalog.Codes.CommercialAccountingConfigure, PermissionCatalog.Codes.CommercialAccountingApprove, PermissionCatalog.Codes.CommercialAccountingRecreate];
@@ -449,7 +468,7 @@ public static class PresetRoles
         new Dictionary<Guid, (string, IReadOnlySet<string>)>
         {
             // The approval of exceptional reopenings is deliberately outside this preset (segregation of duties); it belongs to Fiscal Approver.
-            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. StockBalanceExportCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
+            [CompanyAdministratorId] = (CompanyAdministratorKey, PermissionCatalog.Default.All.Select(p => p.Code).Except([PermissionCatalog.Codes.FiscalReopenApprove, PermissionCatalog.Codes.JournalApprove, PermissionCatalog.Codes.ImportsApprove, PermissionCatalog.Codes.CommercialApprove, PermissionCatalog.Codes.RetentionApprove, PermissionCatalog.Codes.CommercialClose, .. CashAccountCodes, .. CashVoucherCodes, .. CashTransferCodes, .. PurchasingCodes, .. FlowModeCodes, .. CommercialAccountingCodes, .. ReconciliationCodes, .. StockBalanceExportCodes, .. StockExpiryCodes, PermissionCatalog.Codes.CompensationPlansCreate, PermissionCatalog.Codes.CompensationPlansApprove]).ToHashSet()),
             [AccessManagerId] = ("access-manager", new HashSet<string>
             {
                 PermissionCatalog.Codes.MembersView, PermissionCatalog.Codes.MembersCreate, PermissionCatalog.Codes.MembersDelete,
