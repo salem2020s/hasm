@@ -16,7 +16,7 @@ const initial = <T,>(): ReadState<T> => ({ page: null, error: null, loading: tru
 /** The read-side uses only the privileged company tracking contract. In
  * particular, expiry state and total are returned by the server, not derived
  * from local dates or from a partially loaded page. */
-export function StockTrackingBalances({ warehouses }: { warehouses: StockWarehouseRef[] }) {
+export function StockTrackingBalances({ warehouses, active }: { warehouses: StockWarehouseRef[]; active: boolean }) {
   const { t, locale } = useI18n();
   const auth = useAuth();
   const { format } = useDisplayFormat();
@@ -36,7 +36,7 @@ export function StockTrackingBalances({ warehouses }: { warehouses: StockWarehou
   useEffect(() => {
     let live = true;
     setResult(initial());
-    if (!canView) return () => { live = false; };
+    if (!canView || !active) return () => { live = false; };
     void auth.api.listStockTrackingBalances({
       kind: kind || undefined, state: state || undefined,
       warehouseId: warehouseId || undefined, asOf: asOf || undefined,
@@ -50,9 +50,9 @@ export function StockTrackingBalances({ warehouses }: { warehouses: StockWarehou
       if (!auth.handleError(e)) setResult({ page: null, error: errorText(tRef.current, e, "stock.error."), loading: false });
     });
     return () => { live = false; };
-  }, [auth.api, auth.handleError, auth.companyId, canView, kind, state, warehouseId, asOf, pager.offset, pager.limit, retry]);
+  }, [auth.api, auth.handleError, auth.companyId, canView, active, kind, state, warehouseId, asOf, pager.offset, pager.limit, retry]);
 
-  if (!canView) return null;
+  if (!canView || !active) return null;
   if (trace) return <StockTrackingTrace key={JSON.stringify([trace.kind, trace.itemId, trace.lotCode, trace.serial])} row={trace} onBack={() => setTrace(null)} />;
   const page = result.page;
   return <section data-testid="stock-tracking-balances">
