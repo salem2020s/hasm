@@ -86,9 +86,17 @@ public sealed partial class StockPostingService
                 if (!gate.Allowed) throw Conflict(gate.Reason!);
                 // Phase 3.8B-3: the obligations of an issue, or the settlements of a receipt, are checked before anything is written; settlement journals follow the 3.7C rule like the document's own journal
                 var negative = await PrepareReversalAsync(work, posting, ct);
+                // Phase 3.8C S2e (D-480): a posting of tracked items is reversed only with the gate ON and only when EVERY currently tracked item of the posting has its tracking entries on it (a posting from before the item was tracked fails closed); a document that
+                // mixes tracked items with a negative-stock obligation fails closed as when posting
+                var trackedNow = await TrackingLedger.TrackedItemsAsync(work, posting.Lines.Select(l => l.ItemId), ct);
+                var withEntries = trackedNow.Count > 0 ? await TrackingLedger.ItemsWithEntriesAsync(work, posting.Id, ct) : [];   // the ledger is read only for a posting with a currently tracked item (older schemas, untracked items: untouched path)
+                var tracked = trackedNow.Count > 0;
+                if (tracked && (negative is not null || !trackedNow.IsSubsetOf(withEntries) || !await StockDocumentService.TrackingGateOnAsync(work.Connection, work.Transaction, ct))) throw Conflict("tracked_item_not_supported_yet");
                 var settlementJournals = negative is { Settlements.Count: > 0 } ? await ReverseSettlementJournalsAsync(work, actor, doc, negative, postedOn, date, ct) : [];
                 // the stock effect first (the engine refuses when the goods were consumed or later movements exist), then the accounting side
-                var operation = await costing.ReverseAsync(work, actor, new CostingReversalRequest(ReversalKeyOf(documentId), KeyOf(documentId), date, new CostingSource("stock_document_reversal", documentId), negative?.Aware), ct);
+                var operation = await costing.ReverseAsync(work, actor, new CostingReversalRequest(ReversalKeyOf(documentId), KeyOf(documentId), date, new CostingSource("stock_document_reversal", documentId), negative?.Aware, TrackedItemsAccepted: tracked), ct);
+                // the tracking ledger takes the same goods back (after the engine took the position locks and applied its own cost rule), in this transaction
+                var trackingBack = tracked ? await TrackingLedger.ReversePostingAsync(work, posting.Id, date, Now, ct) : new TrackingWriteResult(0, 0, 0);
                 short action = 0; Guid? journalRef = null;
                 if (posting.JournalEntryId is { } jid)
                 {
@@ -133,7 +141,7 @@ public sealed partial class StockPostingService
                     await ev.ExecuteNonQueryAsync(ct);
                 }
                 await work.AppendAuditAsync(new AuditEventData(StockPostingAuditEvents.Reversed, ActorUserId: actor, SubjectId: documentId,
-                    Detail: $"stock document reversed number={doc.Number} journalAction={action} value={posting.TotalValue.ToString(CultureInfo.InvariantCulture)}"), ct);
+                    Detail: $"stock document reversed number={doc.Number} journalAction={action} value={posting.TotalValue.ToString(CultureInfo.InvariantCulture)}" + (trackingBack.Entries == 0 ? "" : $" tracking_entries={trackingBack.Entries}")), ct);
                 return (await LoadByDocumentAsync(work.Connection, work.Transaction, documentId, false, ct))!;
             }, ct));
         }

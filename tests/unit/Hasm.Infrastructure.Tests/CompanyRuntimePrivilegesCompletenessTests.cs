@@ -9,8 +9,11 @@ namespace Hasm.Infrastructure.Tests;
 /// </summary>
 public class CompanyRuntimePrivilegesCompletenessTests
 {
-    /// <summary>Tables the runtime role is deliberately NOT granted, each with the reason. Empty today: every company table is used by a service.</summary>
-    private static readonly IReadOnlyDictionary<string, string> Excluded = new Dictionary<string, string>();
+    /// <summary>Tables the runtime role is deliberately NOT granted, each with the reason. Every other company table is used by a service.</summary>
+    private static readonly IReadOnlyDictionary<string, string> Excluded = new Dictionary<string, string>
+    {
+        ["TrackingQuantityOnlyAck"] = "Phase 3.8C OQ-3 option (b) (company 0062, D-485 (2), D-488): the company's audited acknowledgement that serial tracking is quantity-only is read and written ONLY by the offline Hasm.Admin command on the owner connection; the runtime role (and so every endpoint) must be unable to read, forge, change or remove it (tests as the real runtime role: TrackingAcknowledgementRuntimeRoleTests)",
+    };
 
     private static IEnumerable<KeyValuePair<string, string>> TableTokens() => CompanySchema.Map.Where(kv => !kv.Key.Contains('.'));
 

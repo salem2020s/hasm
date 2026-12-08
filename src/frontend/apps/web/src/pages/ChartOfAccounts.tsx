@@ -1,6 +1,6 @@
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Account, type AccountCurrencyPolicy, type AccountNature, type AccountsResponse, type AccountType } from "@hasm/api-client";
-import { Combobox, CollapsibleFilters, ColumnChooser, useColumnVisibility, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
+import { Combobox, CollapsibleFilters, ColumnChooser, HorizontalScrollRail, useColumnVisibility, useI18n, type ColumnDef, contentLanguageOf } from "@hasm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { useAuth } from "../auth";
 import { navigate } from "../router";
@@ -9,6 +9,8 @@ import { Banner, Card, ConfirmDialog, ErrorState, errorText, Field, fieldErrors,
 import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { useInfoPublisher } from "../infoPanel/infoStore";
 import { ACCOUNTS_PAGE, type AccountInfo } from "../infoPanel/providers";
+
+const COMPACT_LIST_HEIGHT = 640;
 
 /**
  * Chart of Accounts (Phase 3.2A). ONE implementation for the Web app and the Windows Desktop app. The tree, the uniqueness of codes, the group/leaf
@@ -42,7 +44,12 @@ const COA_COLUMNS: ColumnDef[] = [{ key: "code", required: true }, { key: "name"
 const COA_COLUMN_LABEL: Record<string, string> = { code: "accounts.col_code", name: "accounts.col_name", type: "accounts.col_type", kind: "accounts.col_kind", status: "accounts.col_status" };
 
 export function ChartOfAccountsPage() {
-  const { t, locale } = useI18n();
+  const { t, locale, direction } = useI18n();
+  // Prefer showing business rows on short windows. Keep the initial default for
+  // this workspace so resizing cannot hide a filter the user is editing.
+  const [shortWorkspace] = useState(() => window.innerHeight <= COMPACT_LIST_HEIGHT);
+  const treeScrollport = useRef<HTMLDivElement>(null);
+  const treeTable = useRef<HTMLTableElement>(null);
   const tRef = useRef(t);
   tRef.current = t;
   const auth = useAuth();
@@ -279,6 +286,7 @@ export function ChartOfAccountsPage() {
   }
 
   const tableRows = rows(null, 0);
+  const columns = <ColumnChooser visibility={cols} labelOf={(key) => t(COA_COLUMN_LABEL[key] ?? key)} testId="coa-columns" />;
   const filterSummary = [search.trim(), type !== "all" ? t(`accounts.type.${type}`) : "", status !== "all" ? t(status === "active" ? "accounts.filter_active" : "accounts.filter_inactive") : ""].filter(Boolean).join(" · ") || t("accounts.filter_all");
   const template = data.templates.find((x) => x.key === templateKey) ?? data.templates[0];
 
@@ -294,9 +302,13 @@ export function ChartOfAccountsPage() {
       />
       {!anyAction && <Banner kind="info" testId="read-only">{t("form.read_only")}</Banner>}
       <div className="notices">
-        <Banner kind="info" testId="outstanding">{t("accounts.outstanding")}</Banner>
+        {!shortWorkspace && <Banner kind="info" testId="outstanding">{t("accounts.outstanding")}</Banner>}
         {!data.usageChecksImplemented && <Banner kind="info" testId="usage-unverified">{t("accounts.usage_unverified")}</Banner>}
       </div>
+      {shortWorkspace && <details className="record-note" data-testid="account-list-notes">
+        <summary>{t("learning.details")}</summary>
+        <Banner kind="info" testId="outstanding">{t("accounts.outstanding")}</Banner>
+      </details>}
       {banners}
       {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
       {offerClassification && canReviewClassification && (
@@ -307,9 +319,10 @@ export function ChartOfAccountsPage() {
       )}
 
       <Card title={t("accounts.tree")}>
-        <CollapsibleFilters persistId="coa" summary={filterSummary} actions={<>
+        <CollapsibleFilters defaultCollapsed={shortWorkspace} persistId="coa" summary={filterSummary} actions={<>
           <button type="button" onClick={() => setExpanded(new Set(accounts.filter((a) => a.hasChildren).map((a) => a.id)))}>{t("accounts.expand_all")}</button>
           <button type="button" onClick={() => setExpanded(new Set())}>{t("accounts.collapse_all")}</button>
+          {shortWorkspace && columns}
         </>}>
           <Field id="a-search" size="L" label={t("accounts.search")}>
             {(aria) => <input {...aria} type="search" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />}
@@ -332,21 +345,25 @@ export function ChartOfAccountsPage() {
             )}
           </Field>
         </CollapsibleFilters>
-        <div className="table-toolbar"><ColumnChooser visibility={cols} labelOf={(k) => t(COA_COLUMN_LABEL[k] ?? k)} testId="coa-columns" /></div>
-        <div className="table-wrap">
-          <table className="data-table">
-            <caption className="visually-hidden">{t("accounts.tree")}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t("accounts.col_code")}</th><th scope="col">{t("accounts.col_name")}</th>{cols.isVisible("type") && <th scope="col">{t("accounts.col_type")}</th>}
-                {cols.isVisible("kind") && <th scope="col">{t("accounts.col_kind")}</th>}<th scope="col">{t("accounts.col_status")}</th><th scope="col">{t("accounts.col_actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tableRows.length === 0 && <tr><td colSpan={cols.visibleKeys.length + 1}>{accounts.length === 0 ? t("accounts.none") : t("accounts.none_filtered")}</td></tr>}
-              {tableRows}
-            </tbody>
-          </table>
+        {!shortWorkspace && <div className="table-toolbar">{columns}</div>}
+        <div className="workspace-table-scroll">
+          <div className="table-wrap dt-wrap" ref={treeScrollport} tabIndex={0} role="group" aria-label={t("accounts.tree")}>
+            <table ref={treeTable} className="data-table">
+              <caption className="visually-hidden">{t("accounts.tree")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t("accounts.col_code")}</th><th scope="col">{t("accounts.col_name")}</th>{cols.isVisible("type") && <th scope="col">{t("accounts.col_type")}</th>}
+                  {cols.isVisible("kind") && <th scope="col">{t("accounts.col_kind")}</th>}<th scope="col">{t("accounts.col_status")}</th><th scope="col">{t("accounts.col_actions")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tableRows.length === 0 && <tr><td colSpan={cols.visibleKeys.length + 1}>{accounts.length === 0 ? t("accounts.none") : t("accounts.none_filtered")}</td></tr>}
+                {tableRows}
+              </tbody>
+            </table>
+          </div>
+          <HorizontalScrollRail viewport={treeScrollport} content={treeTable}
+            label={t("workspace.table_scroll", { table: t("accounts.tree") })} direction={direction} />
         </div>
         {accounts.length === 0 && (
           <p className="hint" data-testid="empty-hint">

@@ -1,3 +1,4 @@
+using Hasm.Infrastructure.CompanyDatabase;
 using Npgsql;
 using ISR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemSerial;
 using TB = Hasm.Infrastructure.CompanyDatabase.CompanySchema.ItemTrackingBalance;
@@ -45,6 +46,7 @@ internal static class TrackingGateTestSupport
         table == TB.Table ? $"placeholder integer, {TB.Quantity} numeric, {TB.UpdatedAtUtc} timestamptz, {TB.ItemId} uuid, {TB.WarehouseId} uuid"
         : table == TL.Table ? $"placeholder integer, {TL.DocumentId} uuid, {TL.LineNo} integer, {TL.DocumentRevision} bigint, {TL.ItemId} uuid, {TL.LotCode} varchar, {TL.SerialNo} varchar, {TL.ManufacturedOn} date, {TL.ExpiresOn} date, {TL.BaseQuantity} numeric"   // S2c: the document read selects the tracking details
         : table == TG.Table ? $"placeholder integer, {TG.Id} smallint, {TG.Active} boolean"                                                                                                                                                              // S2c: the receipt validation reads the gate
+        : table == CompanySchema.TrackingReassignment.Table ? "placeholder integer, " + string.Join(", ", CompanyRuntimePrivileges.ColumnUpdates.Single(c => c.Table == table).Columns.Select(c => c + " integer"))
         : table == ISR.Table ? $"placeholder integer, {ISR.State} smallint, {ISR.WarehouseId} uuid, {ISR.ItemId} uuid"
         : "placeholder integer";
 }

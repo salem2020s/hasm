@@ -1,0 +1,116 @@
+[
+  {
+    "screen": "stocktake",
+    "locale": "ar",
+    "state": "S0",
+    "header": {
+      "top": 156,
+      "bottom": 325
+    },
+    "row": {
+      "top": 457,
+      "bottom": 524
+    },
+    "actions": {
+      "top": 545,
+      "bottom": 600
+    },
+    "scrollY": 0,
+    "target": true
+  },
+  {
+    "screen": "stocktake",
+    "locale": "ar",
+    "state": "S1",
+    "header": {
+      "top": 156,
+      "bottom": 325
+    },
+    "row": {
+      "top": 457,
+      "bottom": 530
+    },
+    "actions": {
+      "top": 545,
+      "bottom": 600
+    },
+    "scrollY": 0,
+    "target": true
+  },
+  {
+    "screen": "stocktake",
+    "locale": "ar",
+    "state": "S2",
+    "header": {
+      "top": 156,
+      "bottom": 325
+    },
+    "row": {
+      "top": 457,
+      "bottom": 530
+    },
+    "actions": {
+      "top": 545,
+      "bottom": 600
+    },
+    "scrollY": 0,
+    "target": true
+  },
+  {
+    "screen": "stocktake",
+    "locale": "en",
+    "state": "S0",
+    "header": {
+      "top": 152,
+      "bottom": 315
+    },
+    "row": {
+      "top": 443,
+      "bottom": 516
+    },
+    "actions": {
+      "top": 545,
+      "bottom": 600
+    },
+    "scrollY": 0,
+    "target": true
+  },
+  {
+    "screen": "stocktake",
+    "locale": "en",
+    "state": "S1",
+    "header": {
+      "top": 152,
+      "bottom": 315
+    },
+    "row": {
+      "top": 443,
+      "bottom": 516
+    },
+    "actions": {
+      "top": 545,
+      "bottom": 600
+    },
+    "scrollY": 0,
+    "target": true
+  },
+  {
+    "screen": "stocktake",
+    "locale": "en",
+    "state": "S2",
+    "header": {
+      "top": 152,
+      "bottom": 315
+    },
+    "row": {
+      "top": 443,
+      "bottom": 516
+    },
+    "actions": {
+      "top": 545,
+      "bottom": 600
+    },
+    "scrollY": 0,
+    "target": true
+  }
+]

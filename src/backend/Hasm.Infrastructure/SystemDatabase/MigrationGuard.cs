@@ -11,6 +11,12 @@ namespace Hasm.Infrastructure.SystemDatabase;
 public sealed record GuardFunctionReplacement(string Migration, string Checksum, string Function, string Justification);
 
 /// <summary>
+/// One owner-approved removal of NOT NULL from ONE column (the statement "ALTER TABLE t ALTER COLUMN c DROP NOT NULL", nothing else of DROP exists as an allowed form). The entry is bound to the exact content of the
+/// migration (its checksum), the table and the column, so an edited migration, another column or another table can never reuse it. Owner decision D-485 (OQ-7 option (a)).
+/// </summary>
+public sealed record GuardNotNullDrop(string Migration, string Checksum, string Table, string Column, string Justification);
+
+/// <summary>
 /// The migration guard (owner decision 2026-11-21, Q5 of docs/PHASE-3.8D-RESUME-REVIEW.md; design: docs/MIGRATION-GUARD.md).
 /// It refuses, before anything is executed, a migration that could remove or neutralize a database safeguard:
 /// destructive statements, unsafe trigger switching, replacement of a function of an earlier migration that is not on the
@@ -24,7 +30,7 @@ public static partial class MigrationGuard
     // physical names that are already taken, and the allowlist has to spell the names of the functions it authorises.
 
     /// <summary>What one migration does that matters across migrations; <see cref="Violation"/> is null when the script itself is acceptable.</summary>
-    internal sealed record Analysis(string? Violation, IReadOnlySet<string> CreatedFunctions, IReadOnlySet<string> ReplacedFunctions, IReadOnlyList<string> SwitchedTriggers);
+    internal sealed record Analysis(string? Violation, IReadOnlySet<string> CreatedFunctions, IReadOnlySet<string> ReplacedFunctions, IReadOnlyList<string> SwitchedTriggers, IReadOnlyList<(string Table, string Column)>? DroppedNotNull = null);
 
     private static readonly ConcurrentDictionary<string, Analysis> Cache = new(StringComparer.Ordinal);
 
@@ -37,6 +43,17 @@ public static partial class MigrationGuard
     // "BEFORE TRUNCATE" is the append-only guard trigger (protective); every other TRUNCATE statement stays forbidden.
     [GeneratedRegex(@"\bDROP\b|(?<!\bBEFORE\s+)\bTRUNCATE\b|\bDELETE\s+FROM\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Destructive();
+
+    // The ONLY form of DROP that has an allow path (owner decision D-485, OQ-7 option (a)): the whole top-level statement removing NOT NULL from one named column of one named table.
+    // Where it is allowed (exact migration, checksum, table and column) is MigrationSafety/ApprovedNotNullDrops.cs; every other DROP stays refused.
+    [GeneratedRegex(@"\bALTER\s+TABLE\s+" + QualifiedIdent + @"\s+ALTER\s+COLUMN\s+" + Ident + @"\s+DROP\s+NOT\s+NULL\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NotNullDropText();
+
+    [GeneratedRegex(@"^ALTER\s+TABLE\s+(" + QualifiedIdent + @")\s+ALTER\s+COLUMN\s+(" + Ident + @")\s+DROP\s+NOT\s+NULL$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CanonicalNotNullDrop();
+
+    [GeneratedRegex(@"\bDROP\s+NOT\s+NULL\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AnyNotNullDrop();
 
     [GeneratedRegex(@"\b(?:DISABLE|ENABLE)\s+(?:(?:REPLICA|ALWAYS)\s+)?(?:TRIGGER|RULE)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TriggerSwitch();
@@ -117,6 +134,8 @@ public static partial class MigrationGuard
     {
         var analysis = Analyze(sql);
         if (analysis.Violation is not null) throw new MigrationException($"Migration {fileName} {analysis.Violation}");
+        var problem = NotNullDropProblem(ApprovedNotNullDrops, fileName, new MigrationScript(0, fileName, sql).Checksum, analysis);
+        if (problem is not null) throw new MigrationException(problem);
     }
 
     /// <summary>
@@ -132,6 +151,8 @@ public static partial class MigrationGuard
             var analysis = Analyze(script.Sql);
             if (analysis.Violation is not null) throw new MigrationException($"Migration {script.Name} {analysis.Violation}");
             EnsureTriggerSwitchesApproved(script, analysis);
+            var dropProblem = NotNullDropProblem(ApprovedNotNullDrops, script.Name, script.Checksum, analysis);
+            if (dropProblem is not null) throw new MigrationException(dropProblem);
             foreach (var function in analysis.ReplacedFunctions)
             {
                 if (!createdEarlier.TryGetValue(function, out var origin)) continue;
@@ -153,6 +174,18 @@ public static partial class MigrationGuard
     {
         var problem = TriggerSwitchProblem(ApprovedTriggerSwitches, script, analysis.SwitchedTriggers);
         if (problem is not null) throw new MigrationException(problem);
+    }
+
+    /// <summary>The refusal for a script that removes NOT NULL from a column that is not listed (for exactly this migration name, checksum, table and column) in <paramref name="approved"/>, or null. The list is a parameter so the tests can prove each condition on its own.</summary>
+    internal static string? NotNullDropProblem(IReadOnlyList<GuardNotNullDrop> approved, string migration, string checksum, Analysis analysis)
+    {
+        foreach (var (table, column) in analysis.DroppedNotNull ?? [])
+        {
+            if (approved.Any(a => a.Migration == migration && a.Checksum == checksum && Key(a.Table) == table && Key(a.Column) == column)) continue;
+            return $"Migration {migration} (checksum {checksum}) removes NOT NULL from column {Show(column)} of table {Show(table)}. Relaxing a column constraint is a safeguard change and is refused unless the exact migration, checksum, table and column " +
+                   "are on the owner-approved allowlist (MigrationGuard.ApprovedNotNullDrops; procedure in docs/DEVELOPMENT.md and docs/MIGRATION-GUARD.md). This migration is refused.";
+        }
+        return null;
     }
 
     /// <summary>The refusal for a script that switches triggers and is not covered by <paramref name="approved"/>, or null. The list is a parameter so the tests can prove each condition on its own.</summary>
@@ -180,8 +213,9 @@ public static partial class MigrationGuard
         var none = new HashSet<string>();
         Analysis Refuse(string violation) => new(violation, none, none, []);
 
-        // The original check, unchanged: every "--" to the end of the line is ignored, everything else is read.
-        if (Destructive().IsMatch(LegacyLineComment().Replace(sql, "")))
+        // The original check: every "--" to the end of the line is ignored, everything else is read. The ONLY text taken out first is the statement text "ALTER TABLE t ALTER COLUMN c DROP NOT NULL" (owner decision D-485): every such text must turn out to be
+        // a whole top-level statement (counted below), and each of them is then judged against the exact allowlist; any other DROP, also one attached to such a statement (", DROP COLUMN x"), is still found here.
+        if (Destructive().IsMatch(NotNullDropText().Replace(LegacyLineComment().Replace(sql, ""), " ")))
             return Refuse("contains a destructive statement (DROP/TRUNCATE/DELETE); not allowed.");
 
         MigrationSqlLexer.Result lexed;
@@ -189,7 +223,7 @@ public static partial class MigrationGuard
         catch (MigrationException e) { return Refuse($"cannot be read safely ({e.Message}); not allowed."); }
 
         // The same check on the accurately read text, so a statement cannot hide behind "--" inside a string literal or a quoted name.
-        if (Destructive().IsMatch(lexed.Scan))
+        if (Destructive().IsMatch(NotNullDropText().Replace(lexed.Scan, " ")))
             return Refuse("contains a destructive statement (DROP/TRUNCATE/DELETE); not allowed.");
 
         foreach (var (pattern, reason) in Neutralizers)
@@ -213,6 +247,7 @@ public static partial class MigrationGuard
         var disabled = new List<(string Table, string Trigger)>();
         var switched = new List<string>();     // every DISABLE of an accepted pair, as "table/trigger" (owner decision Q1: see EnsureAcceptableSet)
         var canonical = 0;
+        var notNullDrops = new List<(string Table, string Column)>();
         var acceptedExecutes = 0;
         foreach (var raw in lexed.Statements)
         {
@@ -222,6 +257,8 @@ public static partial class MigrationGuard
                 return Refuse("contains a transaction-control statement (BEGIN/COMMIT/ROLLBACK/SAVEPOINT...); a migration runs in the runner's single transaction; not allowed.");
             if (CreateTriggerStatement().IsMatch(statement) && AnyExecute().Count(statement) == 1 && TriggerExecute().Count(statement) == 1) acceptedExecutes++;
             else if (PrivilegeStatement().IsMatch(statement) && AnyExecute().Count(statement) == PrivilegeExecute().Count(statement)) acceptedExecutes += AnyExecute().Count(statement);
+            var drop = CanonicalNotNullDrop().Match(statement);
+            if (drop.Success) { notNullDrops.Add((Key(drop.Groups[1].Value), Key(drop.Groups[2].Value))); continue; }
             var m = CanonicalTriggerSwitch().Match(statement);
             if (!m.Success) continue;
             canonical++;
@@ -246,6 +283,8 @@ public static partial class MigrationGuard
         if (TriggerSwitch().Count(lexed.Scan) != canonical)
             return Refuse("switches a trigger or rule in a form other than the whole top-level statements \"ALTER TABLE <table> DISABLE TRIGGER <name>\" / " +
                           "\"ALTER TABLE <table> ENABLE TRIGGER <name>\" (for example ALL, USER, REPLICA, ALWAYS, RULE, several actions in one ALTER TABLE, or inside a DO block, function or string); not allowed.");
+        if (AnyNotNullDrop().Count(lexed.Scan) != notNullDrops.Count)
+            return Refuse("removes NOT NULL in a form other than the whole top-level statement \"ALTER TABLE <table> ALTER COLUMN <column> DROP NOT NULL\" (for example inside a DO block, a function, a string or combined with other actions); not allowed.");
         if (AnyExecute().Count(lexed.Code) != acceptedExecutes)
             return Refuse("contains EXECUTE outside the two accepted forms (\"EXECUTE FUNCTION|PROCEDURE <name>(\" in a top-level CREATE TRIGGER, \"EXECUTE ON\" in a top-level GRANT/REVOKE): " +
                           "dynamic SQL, PREPARE/EXECUTE and any EXECUTE inside a DO block or function body cannot be read by the guard; not allowed.");
@@ -263,7 +302,7 @@ public static partial class MigrationGuard
             if (m.Groups[1].Success) replaced.Add(name);
         }
         switched.Sort(StringComparer.Ordinal);
-        return new Analysis(null, created, replaced, switched);
+        return new Analysis(null, created, replaced, switched, notNullDrops);
     }
 
     /// <summary>The parts of a (possibly schema-qualified) name: unquoted parts fold to lower case as PostgreSQL does, quoted ones keep their exact spelling.</summary>
