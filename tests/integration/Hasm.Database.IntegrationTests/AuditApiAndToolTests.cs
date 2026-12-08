@@ -254,6 +254,50 @@ public class AuditAdminToolTests : FileEvidenceTestBase
     }
 
     [PostgresFact]
+    public async Task F393_the_identity_audit_report_out_file_is_owner_only_and_never_overwritten_without_the_flag()
+    {
+        await StartAccess();
+        FileAuditKeyRing.Generate(KeyDir, "k1");
+        var store = new IdentityStore(Options.BuildSystemConnectionString(admin: true), Clock, AuditTrail.FromOptions(Opts("k1"), Clock), keys: TestIdentityKeys.Instance);
+        Assert.Equal(CreateUserStatus.Created, (await new AuthService(store, Passwords, AuthSettings).CreateUserAsync("reported2", "Reported", Pw, true)).Status);
+        var encryption = new Dictionary<string, string?>
+        {
+            ["Hasm__Encryption__KeyDirectory"] = Environment.GetEnvironmentVariable("Hasm__Encryption__KeyDirectory"), ["Hasm__Encryption__ActiveKeyId"] = "k1", ["Hasm__Encryption__AllowInsecureFilePermissions"] = "true"
+        };
+        var dir = Path.Combine(Path.GetTempPath(), "hasm-f393-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "report.txt");
+            var first = await Tool(encryption, "identity-audit-report", "--out", path);
+            Assert.True(first.Exit == 0, first.All);
+            Assert.Equal(first.Out, await File.ReadAllTextAsync(path));
+            if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+            await File.WriteAllTextAsync(path, "precious");
+            var refused = await Tool(encryption, "identity-audit-report", "--out", path);
+            Assert.NotEqual(0, refused.Exit);
+            Assert.Equal("precious", await File.ReadAllTextAsync(path));
+            Assert.Equal(2, (await Tool(encryption, "identity-audit-report", "--out", path, "--force")).Exit);                // unknown flag: usage error, file untouched
+            Assert.Equal("precious", await File.ReadAllTextAsync(path));
+            Assert.Equal(0, (await Tool(encryption, "identity-audit-report", "--out", path, "--overwrite")).Exit);
+            Assert.Equal(first.Out, await File.ReadAllTextAsync(path));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [PostgresFact]
+    public async Task F392_the_admin_tool_itself_records_the_operator_in_the_offline_grant_audit_detail()
+    {
+        // fails when the Hasm.Admin wiring (OfflineOperator on the AccessService) is removed
+        var (company, admin, _, service) = await Written();
+        await using var _s = service;
+        var run = await Tool(new() { ["Hasm__Database__AdminUsername"] = Options.AdminUsername, ["Hasm__Database__AdminPassword"] = Options.AdminPassword }, "grant-fiscal-approver", admin.Login, company.ToString());
+        Assert.True(run.Exit == 0, run.All);
+        var detail = await Scalar<string>($"SELECT {Hasm.Infrastructure.SystemDatabase.SystemSchema.AccessAudit.Detail} FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.AccessAudit.Table} WHERE {Hasm.Infrastructure.SystemDatabase.SystemSchema.AccessAudit.Detail} LIKE 'scope: company; offline fiscal approver delegation%'");
+        Assert.Equal("scope: company; offline fiscal approver delegation; operator: " + Hasm.Infrastructure.Security.OfflineOperator.Current(), detail);
+    }
+
+    [PostgresFact]
     public async Task Verification_of_an_intact_stream_exits_zero_and_prints_the_verified_range_without_secrets()
     {
         var (company, admin, stream, service) = await Written();
