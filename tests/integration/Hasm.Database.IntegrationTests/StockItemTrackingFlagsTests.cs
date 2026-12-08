@@ -80,6 +80,23 @@ public class StockItemTrackingFlagsTests : StocktakeTestBase
         Assert.Equal((false, false, false), (take.Lines[0].IsLot, take.Lines[0].IsSerial, take.Lines[0].HasExpiry));
     }
 
+    [PostgresFact]
+    public async Task Stocktake_lines_of_lot_serial_and_expiry_items_carry_their_flags_when_counted_per_lot_and_serial()
+    {
+        await Prepare_(true);
+        StocktakeTrackingCountInput Row(string? lot, string? serial, string? exp, decimal q) => new(null, null, lot, serial, null, exp, q);
+        StocktakeLineInput Line(ItemView item, decimal q, StocktakeTrackingCountInput row) => new(item.Id, Pcs.Id, q, null, [row]);
+        var take = Ok(await Takes.CreateAsync(Admin.Id, Company.Id, Head(W1, CountDate,
+            Line(LotI, 2m, Row("N1", null, null, 2m)), Line(SerI, 1m, Row(null, "SN1", null, 1m)), Line(ExpI, 1m, Row("2027-01-31", null, "2027-01-31", 1m)), C(Apple, Pcs, 1m))));
+        var byCode = take.Lines.ToDictionary(l => l.ItemCode, l => (l.IsLot, l.IsSerial, l.HasExpiry));
+        Assert.Equal((true, false, false), byCode["FLOT"]);
+        Assert.Equal((false, true, false), byCode["FSER"]);
+        Assert.Equal((false, false, true), byCode["FEXP"]);
+        Assert.Equal((false, false, false), byCode["APPLE"]);
+        var read = (await Takes.GetAsync(Company.Id, take.Id))!;                                                       // the same flags on a later read
+        Assert.Equal(byCode, read.Lines.ToDictionary(l => l.ItemCode, l => (l.IsLot, l.IsSerial, l.HasExpiry)));
+    }
+
     private async Task<StocktakeView> Draft2(StocktakeLineInput[] L) => Ok(await Takes.CreateAsync(Admin.Id, Company.Id, Head(W1, CountDate, L)));
 
     [PostgresFact]
