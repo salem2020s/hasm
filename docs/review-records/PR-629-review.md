@@ -1,0 +1,19 @@
+# Independent review record
+
+* **Pull request:** #629
+* **Head SHA reviewed (full 40 characters):** 45cc7c54aa8ffdcebcb87a3f40f36222b1cfa686
+* **Reviewer context:** separate Claude agent (Sonnet 5.5), not the author's or the lead's context. Prompt summary: full-diff review of a docs-only PR vs origin/main (f7f758b4): faithful recording of the owner's OQ-2 decision, D-490 unique, table cell counts, roadmap row RM-8h-M2 checked against PR 603 review round 4 (M2), no secrets. The owner text was given only as a lead paraphrase, not the owner's original message.
+* **Scope read:** full diff origin/main...45cc7c54 (4 files, 4 insertions, 1 deletion): docs/DECISIONS.md, docs/INTEGRATION-STATUS.md, docs/PHASE-3.8C-IMPLEMENTATION-PLAN.md, docs/QA/design-fidelity-audit/REMEDIATION-ROADMAP.md; docs/review-records/PR-603-review-4.md on origin/docs/review-pr603-r4 (line 8).
+* **Checks run (commands and results):** GitHub REST head = 45cc7c54 (matches). D-490: one row in DECISIONS.md, absent on origin/main, and on no other remote docs/ or feature/ branch except this one. awk -F'|' field counts: D-488, D-489, D-490 rows all 5; RM-8f, RM-8g, RM-8h-M2 rows all 9 (same as neighbours). Grep of added lines for secret/password/token/key/BEGIN: nothing. gh api pulls/603: merged=false, state=open. git grep for RM-8h on origin/main roadmap: no match.
+* **Findings:** (1) Medium, REMEDIATION-ROADMAP.md row RM-8h-M2, Dependencies column: states "PR 603 merged (RM-8h)", but PR 603 is still OPEN (not merged) and no RM-8h row exists on origin/main, so the dependency is false and the tracker reference dangling; fix: write "PR 603 (open; becomes dependency-ready on its merge)" or equivalent, and name the RM-8h row only when it exists. (2) Medium, same row, requirement text: "covers the Branch field and line fields at 960x600 and 1366x768" overstates PR-603-review-4 M2, which says at 960x600 the default covers the Branch field, parts of Date/Description and the first journal line, and at 1366x768 only part of the Debit/Credit columns (not Branch); fix: restate per viewport. The follow-up is otherwise correctly OPEN, tracked, same 9 columns as RM-8g, and consistent with D-477 (non-covering default preferred, not mandatory). (3) Low: D-490 and the register add "Unblocks S4a (company migration 0063 ...)": consistent with the plan's own "blocks the deterministic part of S4a", but it is an inference beyond the owner's words; acceptable, no accounting rule is added. Owner text check: option (b) binding and option (a) only as non-binding UI suggestion matches the paraphrase, nothing extended; the rationale sentences ("explicit, reproducible", CQ-7) are copied from the plan's original recommendation, not owner words, and are labelled as such in the plan line ("Original recommendation").
+* **Blocker or High findings open:** none (two Medium open, see Findings)
+* **NOT VERIFIED:** the owner's original message (only the lead's paraphrase seen); hosted CI status on this head; the claim about the screenshots themselves (relied on the PR 603 round-4 reviewer record, screenshots not opened).
+* **Verdict:** request changes
+
+## Design fidelity
+* **References inspected (path or image name; the reviewer opened each personally):** no UI effect (documentation and tracker rows only); none opened.
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** RM-8h-M2 added as OPEN tracker row (documentation only).
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** none, no UI effect.
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable.
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** documentation only; others not applicable.
+* **Design verdict:** no UI effect; design gate not applicable.
