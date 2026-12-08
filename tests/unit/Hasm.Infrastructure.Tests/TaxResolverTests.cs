@@ -174,8 +174,9 @@ public class TaxResolverTests
         var vatEnded = Rule(Vat, 1, to: "2026-02-28"); var luxOpen = Rule(Lux, 2);
         Assert.Equal("no_tax_rule", Refusal(Ctx(date: "2026-03-01"), rates, vatEnded, luxOpen));                 // VAT ended, excise open: not excise alone
         Assert.Equal(2, Resolve(Ctx(date: "2026-02-28"), rates, vatEnded, luxOpen).Count);                       // the end date is inclusive
-        Assert.Equal("no_tax_rule", Refusal(Ctx(date: "2025-01-01"), rates, Rule(Vat, 1, from: "2026-01-01"), luxOpen));   // not yet valid
-        Assert.Single(Resolve(Ctx(date: "2026-03-01"), rates, Rule(Vat, 1, to: "2026-02-28", active: false), luxOpen));   // a deliberate end is a deactivated rule
+        Assert.Equal("LUX", Assert.Single(Resolve(Ctx(date: "2025-01-01"), rates, Rule(Vat, 1, from: "2026-01-01"), luxOpen)).Code);   // a tax configured in advance (VAT from a future date) never refuses current documents: excise only
+        Assert.Single(Resolve(Ctx(date: "2026-03-01"), rates, Rule(Vat, 1, to: "2026-02-28", active: false), luxOpen));   // an inactive rule is not a required rule (but a successor explicit rule is the deliberate end, see D-520)
+        Assert.Equal(TaxTreatment.NotApplicable, Resolve(Ctx(date: "2026-03-01"), rates, vatEnded, Rule(Vat, 3, from: "2026-03-01", over: TaxTreatment.NotApplicable), luxOpen).Single(c => c.Code == "VAT").Treatment);
         Assert.Equal(2, Resolve(Ctx(date: "2026-03-01"), rates, vatEnded, Rule(Vat, 1, from: "2026-03-01"), luxOpen).Count);   // a successor version covers the gap-free change
         Assert.Single(Resolve(Ctx(item: Medicine, date: "2026-03-01"), rates, Rule(Vat, 1, item: Food, to: "2026-02-28"), luxOpen));   // an ended rule of ANOTHER class does not matter
     }
@@ -207,14 +208,14 @@ public class TaxResolverTests
     [Fact]
     public void NoHardcodedRateConstants()
     {
-        // no tax source names a rate: any decimal, fraction or double literal other than 0, 1, 100 and the unit scale 1.0m in the resolver, the engine and the snapshot builder fails; every rate comes from the supplied dated versions
+        // no tax source names a rate: any numeric literal (integer, decimal, fraction, double) other than 0, 1, 100 and the unit scale 1.0m (the engine's structural integer limits are exempt, its decimals and fractions are not) in the resolver, the engine and the snapshot builder fails; every rate comes from the supplied dated versions
         var dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../src/backend/Hasm.Infrastructure/Taxes"));
         Assert.True(Directory.Exists(dir));
         foreach (var name in new[] { "TaxResolver.cs", "TaxEngine.cs", "TaxSnapshot.cs" })
         {
             var code = string.Join("\n", File.ReadAllLines(Path.Combine(dir, name)).Select(l => { var c = l.IndexOf("//", StringComparison.Ordinal); return c >= 0 ? l[..c] : l; }));
             code = System.Text.RegularExpressions.Regex.Replace(code, "\"([^\"\\\\]|\\\\.)*\"", "\"\"");   // string literals do not count
-            var bad = System.Text.RegularExpressions.Regex.Matches(code, @"(?<![\w.])\d+(\.\d+[mMdDfF]?|[mMdDfF])(?![\w])").Select(m => m.Value).Where(v => !new[] { "0m", "1m", "100m", "1.0000000000000000000000000000m" }.Contains(v)).ToArray();
+            var bad = System.Text.RegularExpressions.Regex.Matches(code, name == "TaxEngine.cs" ? @"(?<![\w.])\d+(\.\d+[mMdDfF]?|[mMdDfF])(?![\w])" : @"(?<![\w.])\d+(\.\d+)?[mMdDfF]?(?![\w])").Select(m => m.Value).Where(v => !new[] { "0", "1", "100", "0m", "1m", "100m", "1.0000000000000000000000000000m" }.Contains(v)).ToArray();
             Assert.True(bad.Length == 0, $"{name}: {string.Join(",", bad)}");
         }
     }
