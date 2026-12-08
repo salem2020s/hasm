@@ -1,8 +1,33 @@
-# Owner decision report: Phase 3.13 (commercial document framework), 2026-12-08
+# Owner decision report: Phase 3.13 (commercial document framework), 2026-12-08 (revised after D-472 research)
 
-**What this is.** One consolidated report of every open decision that still stops Phase 3.13 (sales and purchase documents: quotes, orders, deliveries, receipts, invoices, and their stock and accounting effects) or the phases that wait for it. It was prepared from `origin/main` at `ac19fa05388a7f3c6ee3bbca26b477f3cde54319` (PR 623) on 2026-12-08.
+## 0. Revision summary (D-472 evidence reassessment, 2026-12-08)
 
-**What this is not.** Nothing in this file is decided. Every "Recommended" entry is a proposal from the preparing agent. Once you answer, your answer is recorded once in `docs/DECISIONS.md` and in the owner-decision register of `docs/INTEGRATION-STATUS.md`, as `CLAUDE.md` requires. Until then the affected behaviour stays fail-closed: the product refuses, or leaves the document in an explicit "accounting pending" state, and posts nothing.
+All 24 decisions were reassessed under D-472. Accounting treatments must come from authoritative sources that apply, not from assumptions. The research entries (sources, quotes, examples, tests) are in `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md`, section 4b (OR-1 to OR-24), with the source entries S-2 (IFRS texts), L-1 (Commercial Law 33/2007) and L-2 (Income Tax Law 24/2003). Sources the agents could not read are listed in `docs/ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS.md`.
+
+**What changed in the evidence.** On 2026-12-08 the FULL texts of IFRS 15, IAS 2, IAS 8, IAS 21 and IFRS for SMEs (third edition) were read from the IFRS Foundation's public HTML editions on `www.ifrs.org`. Syrian Income Tax Law 24/2003 was read from WIPO Lex. The earlier statement "no IFRS 15, IAS 8 or IAS 21 text was readable" no longer holds. Still NOT read: the Syrian Civil Code (sale and delivery), the Companies Law 29/2011, any Syrian indirect-tax law or tax-rounding rule, and any Arabic professional reference. Whether IFRS applies to an unlisted Syrian entity therefore stays UNRESOLVED (F-1).
+
+| Resolution | Count | Decisions | Reason |
+|---|---|---|---|
+| EVIDENCE-RESOLVED (independent review pending) | 1 | OR-20 | IAS 21 paras 23 and 28 (and IFRS for SMEs 30.9 and 30.10) were read. They fix the Phase 3.18 target rule: monetary items are retranslated at the closing rate, and the difference goes to profit or loss. The D-459 guard stays as the interim. |
+| OWNER-DIRECTION | 4 | OR-2, OR-4, OR-11, OR-19 | Your earlier directions already answer them: D-472 P1-3 (cumulative allocation), D-350 Q1/Q9, P1-7, D-471 P1-4, P1-9/P1-10. The IFRS texts read do not contradict them. |
+| PENDING-EVIDENCE | 2 | OR-18, OR-24 | Gifts and zero-value goods have no source that was read. Professional validation (V-13) and the Syrian texts are missing. |
+| FAIL-CLOSED | 2 | OR-3, OR-5 | Option A invents no rule. It is your D-351 or the fail-closed default, so Release 1 needs no answer. |
+| TEAM (technical, D-048) | 3 | OR-6, OR-8, OR-17 | These are technical choices or the status quo, settled with independent review. No accounting source question arises. |
+| ESCALATE (owner) | 12 | OR-1, OR-7, OR-9, OR-10, OR-12, OR-13, OR-14, OR-15, OR-16, OR-21, OR-22, OR-23 | OR-1: a conflict between your own statements that you recorded as open (D-472). The evidence now supports A. OR-7, 9, 10, 13 (migration only), 14, 15, 16, 23: security, database-safeguard or protected-guard authorizations. OR-12, OR-21, OR-22: business workflows or conflicting requirements. |
+
+Partial results inside other decisions:
+- In OR-18, the bonus units of the same purchase are EVIDENCE-RESOLVED (independent review pending) by IAS 2 paras 10 and 11.
+- In OR-13, the margin cost basis is consistent with IAS 2 para 25.
+- In OR-1, the substance (date at transfer of control) follows from IFRS 15 paras 31 and 38.
+
+No decision is marked as professionally or independently validated. Every entry still needs the independent review, and V-13 before commercial Release 1.
+
+**Owner decisions needed now for Phase 3.13: 9** (previously 13): OR-1, 7, 9, 10, 12, 13 (migration only), 14, 15 and 16. OR-2, OR-3, OR-4 and OR-5 left the owner set: OR-2 and OR-4 follow your existing directions, and OR-3 and OR-5 stay fail-closed under D-351. OR-20 no longer needs a confirmation. Outside 3.13: OR-21, OR-22 and OR-23 (owner), and OR-24 (you arrange the validation).
+
+
+**What this is.** One consolidated report of every open decision that still stops Phase 3.13 (sales and purchase documents: quotes, orders, deliveries, receipts, invoices, and their stock and accounting effects) or the phases that wait for it. It was prepared from `origin/main` at `ac19fa05388a7f3c6ee3bbca26b477f3cde54319` (PR 623) on 2026-12-08, and revised under D-472 from `origin/main` at `b7c877e0` (PR 630) on 2026-12-08 (section 0 and the "Reassessment" notes per decision).
+
+**What this is not.** Nothing in this file is decided by you yet. Every "Recommended" entry is a proposal from the preparing agent. Section 0 records which entries are settled by your existing directions, by evidence, or by the fail-closed default; those need no answer, but you may object to any of them. Once you answer, your answer is recorded once in `docs/DECISIONS.md` and in the owner-decision register of `docs/INTEGRATION-STATUS.md`, as `CLAUDE.md` requires. Until then the affected behaviour stays fail-closed: the product refuses, or leaves the document in an explicit "accounting pending" state, and posts nothing.
 
 **How to answer.** Reply by id, for example `OR-1 A; OR-2 B; OR-3 A ...`, or "accept all recommendations except ...".
 
@@ -18,39 +43,47 @@ There is also one open accounting item the lead's list did not name: the reconci
 
 ## 1. Executive summary (one page)
 
-| Id | Decision (short) | Recommended | Urgency | What it unblocks | Owner needed? |
-|---|---|---|---|---|---|
-| OR-1 | P1-1R: when an invoice carries the revenue for goods already delivered, is the revenue dated at delivery (transfer of control) or at invoice approval? | A, with the cross-period case kept Pending in Release 1 | HIGH | Slice 5i (shape 2), recovery of shape-2 documents, activation step R7 | YES (two of your own statements conflict) |
-| OR-2 | Rounding of partial deliveries and of the later invoices (V-12, D-353 M1, S4d-6 OQ-2 a/b, OQ-3) | (i) measure first; provisional preference cumulative gross/discount rounding (it reduces but does not remove refusals), (ii) confirm cumulative unbilled release, (iii) refuse, plus the recovery path, (iv) keep "post the delivery journal first" | HIGH | S4d-5b activation, the S4d-6 reconciliation activation, V-12, S4d-8 | YES (changes the approved rounding rule D-204) |
-| OR-3 | S4d-8 Q1: what may be done with an approved, stock-issued document that cannot be posted because an amount cannot be represented exactly? | A (stays Pending in Release 1) | HIGH | Recovery slice R5 scope; whether a migration is needed | YES (accounting policy, D-351) |
-| OR-4 | S4d-8 Q2: may recovery cancel an approved document that has already issued stock? | A (no; correction by a return or credit document) | HIGH | R5 scope | YES (business workflow) |
-| OR-5 | S4d-8 Q10: which mapping version governs a recovered revenue when the cost-of-sales part used an older one? | A (refuse on mismatch) in Release 1 | MEDIUM | Recovery slice R3 | YES (accounting rule) |
-| OR-6 | S4d-8 Q3: new revenue attempt after a reversed revenue journal? | A (no; manual correcting entry) | LOW | R3 | NO, unless you want B |
-| OR-7 | S4d-8 Q4: names of the recovery permissions and the rule that an approver may not resolve their own document | A (new codes, in no role preset; identity rule consistent with OR-14) | MEDIUM | R3, R5 | YES (confirmation; the design says the owner confirms) |
-| OR-8 | S4d-8 Q5, Q8, Q9 (technical) | as the design recommends | LOW | R1 to R3 | NO |
-| OR-9 | Standing rule for future additive migrations (P3-6) and what "own authorization" means for S4d-5b | B (two classes) | HIGH | Every 3.13 migration below | YES (governance) |
-| OR-10 | S4d-7 tax: authorization of its migration, and notice that it must also replace the protected function `f_8b49ace7` | Authorize the migration under the usual gates; agree now to the two-step guard procedure | MEDIUM | Taxed sales documents (today every taxed document stays Pending) | YES |
-| OR-11 | Slice 5k: replacement of the protected guard `f_8b49ace7` | Nothing to decide now (D-471 P1-4); the team builds 5k and presents the exact body | n/a now | COGS accounts that differ from the issue counter | YES, but only when 5k is presented |
-| OR-12 | S5b Q9: does a below-minimum-margin line force an approval round even when no approval policy matches? | A (yes) | LOW | Margin control in S5b | YES (business workflow) |
-| OR-13 | S5b: which cost the margin control uses, and where the cost snapshot is stored | Team default from the SRS; migration authorized under OR-9 | LOW | S5b | Migration only |
-| OR-14 | D-473: may the person who re-creates a cancelled COGS journal be the same person who approved or posted the original? | Forbid the same person (any earlier approver or poster) | MEDIUM | Release hardening of 5j; consistent with P3-10 SoD-1 | YES (security policy) |
-| OR-15 | Database gap: reversal rows inserted directly in status 5 or 6 are not checked by guards 0055 and 0058 | Authorize one small additive guard migration (low priority) | LOW | Defence in depth only | YES (guard migration) |
-| OR-16 | P3-9: the commercial-accounting permissions are held by no role, so even an administrator cannot test the 3.13 accounting functions | C for the families accepted for Release 1 | MEDIUM | Acceptance testing of 3.13 and 3.14 | YES (security) |
-| OR-17 | S4d-5b: does delivery revenue need a new migration at all? | Team checks in the 5b design | MEDIUM | S4d-5b | NO (team, unless OR-9 says otherwise) |
-| OR-18 | P1-5 rest: gifts and genuinely zero-value inbound goods (S3e) | Keep the refusal; research | LOW | S3e zero-amount lines | NO now (evidence, then V-13) |
-| OR-19 | P1-9 and P1-10 inside 3.13: refuse a missing tax rule; tax rounding | Team implements P1-9; P1-10 stays fail-closed | MEDIUM | S4d-7 | NO (already your direction) |
-| OR-20..24 | Open items outside 3.13: P1-11, P1-14, P1-15, V-10/V-11, V-13 | see section 4 | LOW for 3.13 | Not 3.13 | YES (but they do not block 3.13) |
+Classification key: MAND = mandatory accounting requirement (for an entity that applies IFRS); CONF = configurable accounting policy; BIZ = business-workflow preference; TECH = technical implementation decision; SEC = security authorization (protected file, permission or database safeguard).
 
-**Count.** 24 entries (OR-20 to OR-24 are five separate items). For Phase 3.13, **13 need your decision now**: OR-1, 2, 3, 4, 5, 7 (confirmation), 9, 10, 12, 13 (migration only), 14, 15 and 16. One more (OR-11) needs you later, when 5k is presented. The team can settle five with independent review only: OR-6, 8, 17, 18 and 19. OR-20 to OR-24 are your decisions but do not block 3.13.
+| Id | Decision (short) | Class | Resolution (D-472) | Recommended / settled answer | Urgency | Owner needed? |
+|---|---|---|---|---|---|---|
+| OR-1 | P1-1R: when an invoice carries the revenue for goods already delivered, is the revenue dated at delivery (transfer of control) or at invoice approval? | MAND | ESCALATE (confirmation; evidence supports A: IFRS 15 paras 31 and 38, IAS 2 para 34) | A, with the cross-period case kept Pending in Release 1 | HIGH | YES (you recorded the conflict as open, D-472) |
+| OR-2 | Rounding of partial deliveries and of the later invoices (V-12, D-353 M1, S4d-6 OQ-2 a/b, OQ-3) | CONF | OWNER-DIRECTION (D-472 P1-3 "cumulative allocation", D-350 Q1/Q9, D-351, D-471 P1-3); tax rounding PENDING-EVIDENCE | Settled: (i) B after the team pins the A/B measurement; (ii) A; (iii) A; (iv) A; residual refusals stay Pending | HIGH | NO (object only if you disagree) |
+| OR-3 | S4d-8 Q1: approved, stock-issued document that cannot be posted exactly | CONF | FAIL-CLOSED (D-351) | Settled for Release 1: A (stays Pending); B returns to you only with a design (V-12) | HIGH | NO now |
+| OR-4 | S4d-8 Q2: may recovery cancel an approved document that issued stock? | BIZ | OWNER-DIRECTION (P1-7; O-3, D-336) | Settled: A (correction by a return or credit document) | HIGH | NO (YES only if you want B) |
+| OR-5 | S4d-8 Q10: mapping version for a recovered revenue | CONF | FAIL-CLOSED | Settled for Release 1: A (refuse on mismatch); B optional later | MEDIUM | NO now (optional) |
+| OR-6 | S4d-8 Q3: new revenue attempt after a reversed revenue journal? | TECH | TEAM (D-327 status quo) | A | LOW | NO |
+| OR-7 | S4d-8 Q4: recovery permission names and the identity rule | SEC | ESCALATE | A, answered with OR-14 and SoD-1 | MEDIUM | YES (confirmation) |
+| OR-8 | S4d-8 Q5, Q8, Q9 (technical) | TECH | TEAM | as the design recommends | LOW | NO |
+| OR-9 | Standing rule for additive migrations (P3-6) and the S4d-5b wording | SEC | ESCALATE | B (two classes) | HIGH | YES (governance) |
+| OR-10 | S4d-7 tax: migration and the second replacement of `f_8b49ace7` | SEC | ESCALATE; Syrian tax PENDING-EVIDENCE | Authorize under the usual gates; two-step guard procedure | MEDIUM | YES |
+| OR-11 | Slice 5k: replacement of the protected guard `f_8b49ace7` | SEC | OWNER-DIRECTION (D-471 P1-4) | Team builds 5k and presents the exact body | n/a now | YES, only at presentation |
+| OR-12 | S5b Q9: does a below-minimum-margin line force an approval round? | BIZ | ESCALATE | A (yes) | LOW | YES |
+| OR-13 | S5b: margin cost source and cost snapshot | TECH + SEC | ESCALATE (migration only); cost basis consistent with IAS 2 para 25 | Team default A; migration under OR-9 | LOW | Migration only |
+| OR-14 | D-473: may the re-creator of a cancelled COGS journal be its original approver or poster? | SEC | ESCALATE | Forbid the same person | MEDIUM | YES (security) |
+| OR-15 | Reversal rows inserted directly in status 5 or 6 escape guards 0055/0058 | SEC | ESCALATE | One small additive guard migration (low priority) | LOW | YES (guard migration) |
+| OR-16 | P3-9: no role holds the commercial-accounting permissions | SEC | ESCALATE | C for the families accepted for Release 1 | MEDIUM | YES (security) |
+| OR-17 | S4d-5b: does delivery revenue need a new migration? | TECH | TEAM | Team checks in the 5b design | MEDIUM | NO |
+| OR-18 | P1-5 rest: gifts and genuinely zero-value inbound goods (S3e) | MAND | PENDING-EVIDENCE (same-purchase bonus EVIDENCE-RESOLVED, review pending: IAS 2 paras 10 and 11) | Keep the refusal; the team designs the bonus allocation | LOW | NO now |
+| OR-19 | P1-9 and P1-10 inside 3.13 | MAND | OWNER-DIRECTION; tax rounding PENDING-EVIDENCE | Team implements P1-9; P1-10 stays fail-closed | MEDIUM | NO |
+| OR-20 | P1-11: foreign-currency base residual blocks the year end | MAND | EVIDENCE-RESOLVED (review pending; IAS 21 paras 23 and 28) for the Phase 3.18 rule; guard D-459 interim | Interim guard stays; 3.18 implements retranslation | LOW | NO |
+| OR-21 | P1-14: informational valuation columns | BIZ | ESCALATE | B, with C as fallback | LOW for 3.13 | YES |
+| OR-22 | P1-15: data migration and opening balances (12 topics) | BIZ | ESCALATE plus professional validation | Accept recommendations; answer topics 6 and 8 | LOW for 3.13 | YES (blocks 3.27) |
+| OR-23 | V-10 and V-11 | SEC | ESCALATE | Keep open and release-blocking | LOW for 3.13 | YES (release) |
+| OR-24 | V-13 professional validation; supply of the listed sources | (validation) | PENDING-EVIDENCE | Arrange before commercial Release 1 | LOW for 3.13 | YES (you arrange it) |
+
+**Count.** 24 entries (OR-20 to OR-24 are five separate items). For Phase 3.13, **9 need your decision now**: OR-1, 7, 9, 10, 12, 13 (migration only), 14, 15 and 16. One more (OR-11) needs you later, when 5k is presented. **Seven 3.13 items need no answer from you**: OR-2, 3, 4 and 5 (your existing directions or the fail-closed default), OR-6, 8 and 17 (team, with independent review). Two more 3.13 items need none either: OR-18 (evidence first) and OR-19 (your direction exists). Outside 3.13: OR-21, OR-22 and OR-23 are your decisions; OR-24 is an arrangement you make; OR-20 needs nothing.
 
 ### Recommended order of answering
-1. **OR-1** (one letter; unblocks the 5i design).
-2. **OR-2** (rounding; the largest functional blocker of delivery-based sales and of V-12).
-3. **OR-3, OR-4, OR-5, OR-7**, the S4d-8 recovery package. With A, A, A, no migration is needed for recovery (design section 14, Q7).
-4. **OR-9** (migration framework). It decides how OR-10, OR-13, OR-15 and possibly OR-17 are authorized, and saves repeated questions.
-5. **OR-14 and OR-16** (separation of duties and permissions; answer OR-14 together with OR-7 and P3-10 SoD-1 so one identity rule applies everywhere). Both are needed before anyone can test 3.13 accounting with real roles.
-6. **OR-10** (tax migration; it can wait until the S4d-5b and recovery migrations are through the one-at-a-time slot).
-7. **OR-12, OR-13, OR-15** (low urgency).
+1. **OR-1** (one letter, now backed by the IFRS 15 text; unblocks the 5i design).
+2. **OR-9** (migration framework). It decides how OR-10, OR-13, OR-15 and possibly OR-17 are authorized, and saves repeated questions.
+3. **OR-7 with OR-14** (and P3-10 SoD-1), so that one identity rule applies everywhere.
+4. **OR-16** (permissions). Without it nobody can acceptance-test 3.13 accounting with real roles.
+5. **OR-10** (tax migration; it can wait until the S4d-5b and recovery migrations have passed through the one-at-a-time slot).
+6. **OR-12, OR-13, OR-15** (low urgency).
+7. Outside 3.13, whenever convenient: **OR-21, OR-22, OR-23**. Then arrange **OR-24** (V-13 validation) and, optionally, the documents of `docs/ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS.md`.
+
+You may object to any settled item (OR-2, 3, 4, 5, 6, 8, 17, 18, 19, 20). An objection reopens that item. Otherwise the team proceeds as stated, under independent review.
 
 ---
 
@@ -76,13 +109,15 @@ There is also one open accounting item the lead's list did not name: the reconci
 
 ### OR-1. P1-1R: revenue date when the invoice carries the revenue (slice 5i)
 
+> **Reassessment 2026-12-08 (D-472).** Class: MAND (timing, for an entity that applies IFRS) and a conflict between two owner statements. Evidence read: IFRS 15 para 31 (revenue "when (or as) the entity satisfies a performance obligation by transferring" control), para 38 (indicators: present right to payment, legal title, physical possession, and others), paras 105 to 108 (contract asset and receivable); IFRS for SMEs 23.49 and 23.58; IAS 2 para 34 (cost of sales in the period of the related revenue). No read source supports dating revenue at invoice approval when control passed earlier. Syrian sale law (Civil Code, referred to by Commercial Law Art. 116) NOT read. Resolution: ESCALATE (confirmation only): D-472 records P1-1R as your open confirmation, so the team does not close it. The evidence now supports A. The closed-period case stays FAIL-CLOSED. Applicability to non-IFRS Syrian entities: PENDING-EVIDENCE (request R-01). Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-1.
+
 **Question.** In separate mode (delivery note first, invoice later), where both document types are set to invoice-based revenue, D-471 decided that the invoice carries the single revenue entry. Is that entry dated at the **delivery** (when control of the goods passed to the customer) or at the **invoice approval**?
 
 **Why it is open.** Two of your statements of 2026-12-07 differ:
 - D-471 P1-1 says the invoice carries the revenue event "at its approval" (`docs/DECISIONS.md` line 443).
-- The evidence-based clarification (D-472) says the recognition date follows the satisfaction of the performance obligation, not merely the invoice approval (`docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` lines 60-61).
+- The evidence-based clarification (D-472) says the recognition date follows the satisfaction of the performance obligation, not merely the invoice approval (`docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry P1-1).
 
-The knowledge base records this as a conflict that needs your confirmation (line 61; `docs/OWNER-DECISION-PACKAGE-LATEST.md` line 47).
+The knowledge base records this as a conflict that needs your confirmation (entry P1-1; `docs/OWNER-DECISION-PACKAGE-LATEST.md` line 47).
 
 **What it blocks.** Slice 5i stays design-only. Shape-2 documents stay "accounting pending: trigger unresolved", which blocks the period close for such a company. Recovery design section 13 marks shape-2 recovery as "undefined until P1-1 is answered". Recovery step R7 depends on P1-1. User-visible effect: a company configured "invoice-based, separate delivery" cannot post its sales.
 
@@ -94,7 +129,7 @@ The knowledge base records this as a conflict that needs your confirmation (line
 **Accounting implications.**
 - *A.*
   - Revenue and receivable fall in the period of delivery, even though the invoice is approved later.
-  - Cost of sales follows revenue. This is the one IAS 2 fact actually read: "the carrying amount of sold inventory is recognised as an expense in the period in which the related revenue is recognised" (IAS 2 summary page; knowledge base line 64). So the cost-of-sales reclass journal of 5i is dated with the revenue.
+  - Cost of sales follows revenue. This is the one IAS 2 fact actually read: "the carrying amount of sold inventory is recognised as an expense in the period in which the related revenue is recognised" (IAS 2 summary page; knowledge base entry P1-1; full text now read, entry S-2). So the cost-of-sales reclass journal of 5i is dated with the revenue.
   - Cross-period problem: when the delivery is in an earlier and already closed period, a journal dated there is refused by the period gate. Your direction P1-6 says closed periods are respected (D-472; D-476 line 454). The case therefore needs either an accrual (unbilled receivable) at delivery, which is exactly the delivery-based model, or a Pending state.
   - The derived pending check uses the DOCUMENT date (D-327, `docs/PHASE-3.13-S4D-IMPLEMENTATION-PLAN.md` line 10), so dating the entry at the delivery needs that derivation changed. This is a technical change, not a new rule.
   - Tax is an independent policy (D-322) and is unaffected.
@@ -102,7 +137,7 @@ The knowledge base records this as a conflict that needs your confirmation (line
 - *B.*
   - Revenue is recognised when the invoice is approved. When delivery and invoice fall in different periods, revenue (and, through IAS 2, cost of sales) lands in the later period, although control passed earlier.
   - Between the two dates the issued cost sits in the clearing account KC (designed in `docs/PHASE-3.13-S4D3-COGS-CLEARING-DESIGN.md`, approved by D-336).
-  - Under IFRS 15 this is generally regarded as a departure when the periods differ. NOT VERIFIED: no IFRS 15 text has been read (knowledge base lines 18 and 64).
+  - Under IFRS 15 this is a departure when the periods differ: para 31 ties recognition to the transfer of control, not to invoicing (text read 2026-12-08, knowledge base S-2 and OR-1).
 - *C.* No new accounting. The configuration simply stays unsupported. Revenue at delivery is available through delivery-based recognition (unbilled receivable, then reconciliation at invoicing, D-350).
 
 **Risks.**
@@ -115,11 +150,13 @@ The knowledge base records this as a conflict that needs your confirmation (line
 
 **Recommended: A**, with the cross-period case (delivery in an earlier period than the invoice approval) kept Pending (fail-closed) in Release 1, and those companies directed to delivery-based recognition. This matches the evidence-based direction, avoids misdated revenue, and needs no new rule beyond your confirmation. The knowledge base and the LATEST package also recommend A, subject to independent accounting review and a qualified accountant for Syrian specifics (V-13).
 
-**Owner needed: YES.** It reconciles two owner statements and changes an approved requirement: the knowledge-base escalation rule (line 10) and the `CLAUDE.md` escalation list.
+**Owner needed: YES (confirmation only).** It reconciles two of your statements, and D-472 records it as your open confirmation: the knowledge-base escalation rule (section 1) and the `CLAUDE.md` escalation list. The IFRS 15 text now read supports A.
 
 ---
 
 ### OR-2. Rounding of partial deliveries and of the invoices that follow (V-12; D-353 M1; S4d-6 OQ-2 (a), OQ-2 (b), OQ-3)
+
+> **Reassessment 2026-12-08 (D-472).** Class: CONF (rounding allocation inside approved rules); (iv) TECH. Evidence read: No rounding rule exists in IFRS 15, IAS 2, IAS 8 or IAS 21 (text search). IFRS 15 paras 73 and 74 cover allocation only. Your directions apply: D-472 P1-3 ("deterministic cumulative allocation with residual reconciliation where supported by the applicable accounting and tax policy"), D-350 Q1 ("Refuse unreconciled differences") and Q9 (residual to the final delivery, prevent over-allocation), D-351 (no invented gross/discount rule), D-471 P1-3 (Pending for internal development; V-12). Verified arithmetic, including the D-353 case that B still refuses (net 1 / -1 / 1): see knowledge base OR-2. Resolution: OWNER-DIRECTION. Settled: (i) B, implemented after the team has pinned the A/B measurement in a test (the 168/399 figures are still unverified); (ii) A; (iii) A (D-350 Q1); (iv) A. (i) C is NOT adopted (it needs a new rule, D-351). Tax rounding: PENDING-EVIDENCE (request R-04). Negative non-final parts: FAIL-CLOSED. V-12 still needs the recovery path. Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-2.
 
 **Question.** When one order line is delivered or invoiced in several parts, how are the amounts of each part rounded so that no part is refused forever?
 
@@ -128,7 +165,7 @@ The knowledge base records this as a conflict that needs your confirmation (line
 - (ii) The unbilled balance is released at invoicing by cumulative rounding. This was built unwired as a team choice (D-375, line 358). The S4d-6 design marks it "YES owner" before S4d-8 (`docs/PHASE-3.13-S4D-6-DESIGN.md` line 96).
 - (iii) When invoices and deliveries split a line differently, the invoice's own D-204 amount can differ by one minor unit from the amount released. Read literally, D-350 Q1 refuses that invoice, so it is permanently unapprovable (reachability report, "Reading" item 2; design line 96, OQ-2 (b)).
 - (iv) OQ-3: an invoice can be approved only after its delivery's revenue journal is Posted. This is a change in working order and needs you only if billing must come first (design line 97).
-- Your direction of 2026-12-07 (knowledge base P1-3, line 70) already speaks of "deterministic cumulative allocation with residual reconciliation where supported by the applicable accounting and tax policy". It says unresolved rounding stays Pending during internal development and that a verified recovery mechanism is required before final acceptance (V-12, `docs/VERIFICATION-BACKLOG.md` line 18). Which cumulative rule the product adopts is recorded as PENDING-EVIDENCE (line 71).
+- Your direction of 2026-12-07 (knowledge base entry P1-3) already speaks of "deterministic cumulative allocation with residual reconciliation where supported by the applicable accounting and tax policy". It says unresolved rounding stays Pending during internal development and that a verified recovery mechanism is required before final acceptance (V-12, `docs/VERIFICATION-BACKLOG.md` line 18). Which cumulative rule the product adopts is recorded as PENDING-EVIDENCE (same entry).
 
 **What it blocks.** Activation of delivery-based revenue (S4d-5b) and of the invoice reconciliation (S4d-6d, merged but inert), V-12, and S4d-8. User-visible effect: deliveries and invoices that happen to round badly stay "accounting pending" with no way out.
 
@@ -143,11 +180,11 @@ The knowledge base records this as a conflict that needs your confirmation (line
 
 **Accounting implications.**
 - Totals per order line are identical under every option: the sum of the parts always equals the approved total (D-204, D-350, P1-3). Only the split between parts and periods differs, by at most one minor unit per part.
-- (i) B and C move at most one minor unit of each amount between partial deliveries compared with A. If the deliveries fall in different periods, revenue moves between periods by that amount. The knowledge base gives the net-only 100.00 → 33.33 / 33.34 / 33.33 example (line 71). That example has no discount, so it does not show the gross/discount problem of B.
+- (i) B and C move at most one minor unit of each amount between partial deliveries compared with A. If the deliveries fall in different periods, revenue moves between periods by that amount. The knowledge base gives the net-only 100.00 → 33.33 / 33.34 / 33.33 example (knowledge base entry P1-3). That example has no discount, so it does not show the gross/discount problem of B.
 - (i) C additionally changes how gross and discount are presented per delivery (a D-351 matter). The net and the line totals are unchanged.
 - (ii) A never releases more than was recognised (invariant I2) and is exact at the final link.
 - (iii) B leaves a temporary one-minor-unit difference between receivable and unbilled receivable, which disappears at the final link. A leaves the invoice unapprovable.
-- Tax rounding is NOT covered: tax stays refused until S4d-7, and the tax rounding rule is PENDING-EVIDENCE (P1-10, knowledge base line 99).
+- Tax rounding is NOT covered: tax stays refused until S4d-7, and the tax rounding rule is PENDING-EVIDENCE (P1-10, knowledge base entry P1-10).
 - Audit trail: every allocation is deterministic and recomputable from the sealed snapshots.
 
 **Risks.**
@@ -166,11 +203,13 @@ The knowledge base records this as a conflict that needs your confirmation (line
 - **(iv) A.**
 - **Honest consequence:** no option available today removes every permanently Pending partial delivery. V-12 therefore still needs the recovery mechanism, whichever option you choose.
 
-**Owner needed: YES.** D-353 classifies (i) B as a change to the approved rule D-204; (i) C would also change D-351, and the S4d-6 design marks (ii) and (iii) as owner items. A one-line confirmation suffices if you agree.
+**Owner needed: NO (revised 2026-12-08).** D-353 had classified (i) B as a change to D-204 for the owner. Your later direction D-472 P1-3 ("deterministic cumulative allocation with residual reconciliation") supplies that answer. (ii) is the same direction. (iii) A is D-350 Q1 verbatim ("Refuse unreconciled differences"). (i) C stays excluded, because it would change D-351. Object if you meant something else.
 
 ---
 
 ### OR-3. S4d-8 Q1: an approved, stock-issued document whose amount cannot be posted exactly
+
+> **Reassessment 2026-12-08 (D-472).** Class: CONF (D-351 territory). Evidence read: No read source sets a gross/discount split rounding rule. D-351 (your words): "fail closed for inexact amounts ... Do not silently invent a gross rounding or discount adjustment rule". Option C is excluded on evidence: cost expensed with no revenue contradicts IFRS 15 para 31 and IAS 2 para 34. Resolution: FAIL-CLOSED (A) under D-351. Nothing for you to answer for Release 1 internal development. Option B comes back to you only with a written design, as part of the V-12 acceptance item. Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-3.
 
 **Question.** What may be done with an approved document that has already moved stock but cannot be posted? Either its amounts cannot be represented exactly in minor units (D-351), or a delivery was refused by rounding. Source: `docs/PHASE-3.13-S4D-8-RECOVERY-DESIGN.md` lines 179-181.
 
@@ -195,29 +234,33 @@ The knowledge base records this as a conflict that needs your confirmation (line
 
 **Recommended: A** for Release 1, with B recorded as the future enhancement that D-351 already names. This is the design's recommendation (line 181). OR-2 (i) B reduces but does not remove refused deliveries (reviewer sketch: 168 of 5,670 band-1 cases still refused, NOT VERIFIED by a pinned test), so class B delivery cases remain alongside inexact snapshots.
 
-**Owner needed: YES** (accounting policy, D-351).
+**Owner needed: NO for Release 1 (revised 2026-12-08).** A is your D-351 applied literally. Option B comes back to you with a design (V-12).
 
 ---
 
 ### OR-4. S4d-8 Q2: may recovery cancel an approved document that issued stock?
+
+> **Reassessment 2026-12-08 (D-472).** Class: BIZ. Evidence read: Your direction P1-7 (no generic cancellation of inventory-generated journals; controlled source-document workflows) and O-3 returns (D-336). Commercial Law 33/2007 Art. 17 (books without erasure). IAS 2 para 34. Resolution: OWNER-DIRECTION: A. Option B would be a new business workflow and needs you only if you want it. Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-4.
 
 **Options** (design lines 182-183).
 - **A. No.** Cancel stays refused (`document_has_effects`). Correction goes through a return or credit document, a business workflow outside this design.
 - **B. Yes, for class B documents only.** Cancellation reverses the stock issue and the journals, with a mandatory reason and separation of duties.
 
 **Accounting implications.**
-- A: the original stays as issued, and the correction is a new dated document. This matches your direction P1-7 (no generic edit or cancellation of inventory-generated journals; controlled source-document workflows, knowledge base line 89). It also matches the dated-correction principle of Commercial Law 33/2007 Art. 17 (books without erasure; knowledge base line 54; evidence read, not reviewed).
+- A: the original stays as issued, and the correction is a new dated document. This matches your direction P1-7 (no generic edit or cancellation of inventory-generated journals; controlled source-document workflows, knowledge base entry P1-7). It also matches the dated-correction principle of Commercial Law 33/2007 Art. 17 (books without erasure; knowledge base entry L-1; evidence read, not reviewed).
 - B: voids the official number and reverses stock and cost. The stock-reversal semantics for commercial documents are NOT VERIFIED (design line 197).
 
 **Risks.**
 - A: none to integrity. Returns are not built yet (S4f/S3f; O-3 decided, D-336), so the remedy arrives later.
 - B: reverses posted inventory history; it is more complex and needs a new business workflow.
 
-**Recommended: A.** **Owner needed: YES** (a business workflow).
+**Recommended: A.** **Owner needed: NO (revised 2026-12-08)** for A, which follows your P1-7 and O-3. YES only if you want the new workflow B.
 
 ---
 
 ### OR-5. S4d-8 Q10: mapping version for a recovered revenue
+
+> **Reassessment 2026-12-08 (D-472).** Class: CONF (account mapping). Evidence read: No standard governs which configuration version maps a late journal. IAS 8 para 13 (consistency) concerns policies, not account codes. D-473 explicitly leaves Q10 open. Resolution: FAIL-CLOSED (A, refuse on mismatch; no rule invented). Your input is optional and not blocking: choose B only if recovery across a mapping change must work in Release 1. Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-5.
 
 **Question.** When the cost-of-sales leg was drafted under an older accounting-mapping version and the revenue is recovered after a newer version was approved, which version governs (design line 192)?
 
@@ -233,11 +276,13 @@ The knowledge base records this as a conflict that needs your confirmation (line
 
 **Risks.** A: permanent Pending. B: small, mirrors D-473. C: inconsistent account pairing.
 
-**Recommended.** The design recommends A for Release 1 (no rule invented). The preparing agent notes that B matches D-473 and the approved "recorded version" principle for the COGS leg; if you prefer consistency with D-473, choose B. **Owner needed: YES** (which accounts a recovered revenue posts to).
+**Recommended.** The design recommends A for Release 1 (no rule invented). The preparing agent notes that B matches D-473 and the approved "recorded version" principle for the COGS leg; if you prefer consistency with D-473, choose B. **Owner needed: NO for Release 1 (revised 2026-12-08).** A invents no rule and fails closed. Choosing B is optional and not blocking.
 
 ---
 
 ### OR-6. S4d-8 Q3: corrected revenue after a Reversed revenue journal
+
+> **Reassessment 2026-12-08 (D-472).** Class: TECH. Evidence read: IAS 8 paras 41 and 42 (errors are corrected; material prior-period errors are restated in the statements) and Commercial Law Art. 17 are consistent with a separate dated correcting entry. Resolution: TEAM (status quo D-327, independent review). Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-6.
 
 **Options** (line 184).
 - **A. No new attempt.** The correction is a separate manual entry. A reversed journal keeps its key (D-327); this is today's behaviour.
@@ -250,6 +295,8 @@ The knowledge base records this as a conflict that needs your confirmation (line
 ---
 
 ### OR-7. S4d-8 Q4: recovery permissions
+
+> **Reassessment 2026-12-08 (D-472).** Class: SEC. Evidence read: No accounting source applies (permission and separation-of-duties policy). Resolution: ESCALATE (security authorization). Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-7.
 
 **Options** (line 185).
 - **A.** New catalog-only codes `company.commercialaccounting.recover` and `...resolve`, held by no preset. An approver may not resolve their own document.
@@ -267,6 +314,8 @@ The knowledge base records this as a conflict that needs your confirmation (line
 
 ### OR-8. S4d-8 Q5, Q8, Q9 (technical)
 
+> **Reassessment 2026-12-08 (D-472).** Class: TECH. Evidence read: Not a source question; Q9 follows D-348 (2). Resolution: TEAM. Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-8.
+
 - **Q5:** keep refusing the approval when a configuration problem also leaves the COGS account unresolvable.
 - **Q8:** compute the pending reason on demand, with no storage.
 - **Q9:** the recovered journal's creator stays the approver, as decided in D-348 (2), and the recovering person is recorded in the audit.
@@ -276,6 +325,8 @@ Source: design lines 186, 189 and 191. **Owner needed: NO**: these are technical
 ---
 
 ### OR-9. Standing rule for additive migrations (P3-6), and the S4d-5b wording
+
+> **Reassessment 2026-12-08 (D-472).** Class: SEC (database-safeguard governance). Evidence read: Not a source question. Resolution: ESCALATE. Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-9.
 
 **Question.** May additive company migrations inside an approved, reviewed design proceed under a standing two-class framework, instead of one owner authorization each? (`docs/OWNER-DECISION-PACKAGE-LATEST.md` line 76.)
 
@@ -300,6 +351,8 @@ Source: design lines 186, 189 and 191. **Owner needed: NO**: these are technical
 ---
 
 ### OR-10. S4d-7 tax wiring: migration authorization and the second guard replacement
+
+> **Reassessment 2026-12-08 (D-472).** Class: SEC (migration, protected guard) plus tax policy. Evidence read: IFRS 15 para 47: the transaction price excludes "amounts collected on behalf of third parties (for example, some sales taxes)", so output tax is a liability. IAS 2 para 11: recoverable taxes are excluded from inventory cost. No Syrian indirect-tax law was read (Income Tax Law 24/2003 does not cover it). Resolution: ESCALATE (authorizations). Syrian tax applicability and rounding: PENDING-EVIDENCE (R-04). Taxed documents: FAIL-CLOSED until then. Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-10.
 
 **Facts.**
 - Your OQ-4 answer exists. Each tax trigger is a company-specific capability that needs an audited confirmation by an authorized accounting administrator, and is never enabled globally (`docs/OWNER-DECISIONS-2026-12-02.md` line 17; D-336).
@@ -330,6 +383,8 @@ Source: design lines 186, 189 and 191. **Owner needed: NO**: these are technical
 
 ### OR-11. Slice 5k: the `f_8b49ace7` replacement (already decided procedure)
 
+> **Reassessment 2026-12-08 (D-472).** Class: SEC (protected guard). Evidence read: IAS 2 para 34 supports reclassifying cost to the revenue period without duplicating it. Resolution: OWNER-DIRECTION (D-471 P1-4 procedure). Nothing to answer now. Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-11.
+
 **Fact.** D-471 P1-4 (line 443): no advance authorization. When 5k is ready, the exact body, an independent line-by-line review, the interim safety state and the merge request are presented together. The plan's lift conditions (section 4, line 82) allow 5k without 5i, provided shape-2 types stay refused (condition 3).
 
 **What the team does now.** Build 5k on a branch and obtain the database-safety and line-by-line reviews, then present it. There is **no question for you today**; you will be asked once, with the body.
@@ -343,6 +398,8 @@ Source: design lines 186, 189 and 191. **Owner needed: NO**: these are technical
 ---
 
 ### OR-12. S5b Q9: does a below-minimum margin force an approval round?
+
+> **Reassessment 2026-12-08 (D-472).** Class: BIZ (internal control). Evidence read: No accounting standard governs approval routing. SRS section 8 allows both readings. Resolution: ESCALATE (business workflow). Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-12.
 
 **Facts.**
 - SRS section 8 (`docs/SRS.md` line 76) requires margin control with minimum limits "or an exceptional approval according to policy".
@@ -361,6 +418,8 @@ Source: design lines 186, 189 and 191. **Owner needed: NO**: these are technical
 ---
 
 ### OR-13. S5b: cost source and cost snapshot
+
+> **Reassessment 2026-12-08 (D-472).** Class: TECH (cost definition, configurable default) plus SEC (migration). Evidence read: IAS 2 para 25 and IFRS for SMEs 13.18 (FIFO or weighted average; the same formula for similar inventories). Using the costing engine's own formula cost keeps the margin consistent with the official valuation. Example: cost 1,000.00 / 110 = 9.0909..., price 12.00, margin 2.91 (24.24 percent). Resolution: ESCALATE for the migration only. The cost definition is the team default A. Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-13.
 
 **Facts.**
 - Pricing still takes the unit cost from the caller. A document that seals a price must get the cost from the server (`docs/PHASE-3.11.md` line 62).
@@ -384,6 +443,8 @@ Source: design lines 186, 189 and 191. **Owner needed: NO**: these are technical
 
 ### OR-14. D-473: identity rule for re-creating a cancelled COGS journal
 
+> **Reassessment 2026-12-08 (D-472).** Class: SEC. Evidence read: Not a source question. Resolution: ESCALATE (security). Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-14.
+
 **Fact.** D-473 (line 445) built re-creation with an independent permission held by nobody by default. It records that "NO identity rule between the original approver/poster and the re-creator is invented ... recorded for the owner, not blocking". This is the same family as P3-10 SoD-1 (exclude only the last editor or any editor; LATEST package line 80).
 
 **Options.**
@@ -400,6 +461,8 @@ Source: design lines 186, 189 and 191. **Owner needed: NO**: these are technical
 ---
 
 ### OR-15. Gap in guards 0055 and 0058 for reversal rows inserted directly in status 5 or 6
+
+> **Reassessment 2026-12-08 (D-472).** Class: SEC (guard migration). Evidence read: Commercial Law Art. 17 supports the guarantee but says nothing about database privileges. Resolution: ESCALATE (guard migration). Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-15.
 
 **Fact.**
 - The reversal-date triggers judge only rows in statuses 1 to 4. A direct database writer could insert an early-dated reversal row already in status 5 (Reversed) or 6 (Cancelled). See `docs/review-records/PR-595-review.md` line 8 (L-1) and `docs/review-records/PR-607-review.md` line 8.
@@ -420,6 +483,8 @@ Source: design lines 186, 189 and 191. **Owner needed: NO**: these are technical
 
 ### OR-16. P3-9: nobody can hold the commercial-accounting permissions
 
+> **Reassessment 2026-12-08 (D-472).** Class: SEC. Evidence read: Not a source question. Resolution: ESCALATE (security). Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-16.
+
 **Fact.** Preset roles exclude whole feature families, including commercial accounting, purchasing, cash vouchers and transfers, and reconciliation. There is no roles editor, so even the bootstrap administrator cannot obtain these codes (LATEST package line 79).
 
 **Options.**
@@ -438,6 +503,8 @@ Source: design lines 186, 189 and 191. **Owner needed: NO**: these are technical
 
 ### OR-17. S4d-5b: is a new migration needed? (team)
 
+> **Reassessment 2026-12-08 (D-472).** Class: TECH. Evidence read: Not a source question. Resolution: TEAM. Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-17.
+
 **Fact.** The S4d-6 design lists S4d-5b with migration "none": delivery revenue writes the kind-1 record of migration 0053, which is merged (`docs/PHASE-3.13-S4D-6-DESIGN.md` line 111). D-471 released the design on the original order-line terms (P1-3). Whether the order-line reference must be stored beyond 0053 is NOT VERIFIED.
 
 **What the team does.** Write the 5b design and establish whether 0053 suffices. If a migration is needed, it is a recognized-amount record within D-354's list, handled per your OR-9 clarification.
@@ -448,10 +515,12 @@ Source: design lines 186, 189 and 191. **Owner needed: NO**: these are technical
 
 ### OR-18. P1-5 rest: gifts and genuinely zero-value inbound goods (S3e)
 
+> **Reassessment 2026-12-08 (D-472).** Class: MAND (inventory cost where IAS 2 applies). Evidence read: IAS 2 para 10 and para 11 ("The costs of purchase of inventories comprise the purchase price ... Trade discounts, rebates and other similar items are deducted"); IFRS for SMEs 13.6 (same). Nothing read covers inventory received without consideration. The Syrian tax view of free goods was NOT read. Resolution: PENDING-EVIDENCE for gifts and zero-value goods (refusal stays, FAIL-CLOSED; request R-08). Same-purchase bonus units: EVIDENCE-RESOLVED (independent review pending). The team designs 1,000.00 over 110 units = 9.0909... per unit, never rounded before multiplying. Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-18.
+
 **Fact.**
-- Bonus goods of the same purchase: your direction applies. The total cost is spread over the total quantity; for example, 1,000 over 110 units = 9.0909... per unit (knowledge base line 79).
+- Bonus goods of the same purchase: your direction applies. The total cost is spread over the total quantity; for example, 1,000 over 110 units = 9.0909... per unit (knowledge base entry P1-5).
 - Gifts and genuinely zero-value goods are PENDING-EVIDENCE.
-- The S3e refusal `receipt_amount_required` stays (D-422, line 407; knowledge base lines 77-82).
+- The S3e refusal `receipt_amount_required` stays (D-422, line 407; knowledge base entry P1-5).
 
 **Recommended.** The team designs the same-purchase bonus allocation under your direction. Gifts stay refused until the evidence and the V-13 professional validation exist. **Owner needed: NO now.** It needs evidence first, then possibly you, if sources conflict.
 
@@ -459,9 +528,11 @@ Source: design lines 186, 189 and 191. **Owner needed: NO**: these are technical
 
 ### OR-19. P1-9 and P1-10 inside 3.13
 
+> **Reassessment 2026-12-08 (D-472).** Class: MAND (no invented tax) under your direction; the tax rounding rule depends on law. Evidence read: IFRS 15 para 47 (sales taxes collected for third parties are excluded from revenue). No Syrian indirect-tax text or rounding rule was read. Resolution: OWNER-DIRECTION (P1-9, P1-10). Tax rounding: PENDING-EVIDENCE (R-04). Mismatches: FAIL-CLOSED. Details: `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md` entry OR-19.
+
 **Facts.**
-- P1-9: a missing or expired required tax rule must be refused, not treated as zero tax (knowledge base line 96). This means changing today's "untaxed" behaviour, and existing tests must be changed deliberately, with review.
-- P1-10: the pricing engine governs the net amount; the tax rounding rule is PENDING-EVIDENCE, and mismatches are refused early (line 99).
+- P1-9: a missing or expired required tax rule must be refused, not treated as zero tax (knowledge base entry P1-9). This means changing today's "untaxed" behaviour, and existing tests must be changed deliberately, with review.
+- P1-10: the pricing engine governs the net amount; the tax rounding rule is PENDING-EVIDENCE, and mismatches are refused early (knowledge base entry P1-10).
 
 **Recommended.** The team implements P1-9 before S4d-7, and P1-10 stays fail-closed. **Owner needed: NO** (your direction exists; this is implementation plus independent review).
 
@@ -469,15 +540,15 @@ Source: design lines 186, 189 and 191. **Owner needed: NO**: these are technical
 
 ## 4. Open items outside Phase 3.13 (they do not block 3.13; listed so nothing is missed)
 
-| Id | Item | Recommended | Owner? | Source |
-|---|---|---|---|---|
-| OR-20 | P1-11: years with a foreign-currency base residual stay blocked until Phase 3.18 | A (confirm; guard D-459 is in force) | YES (confirmation only; the default already applies) | LATEST line 48; knowledge base line 102 |
-| OR-21 | P1-14: definition of informational "last purchase price" and "average cost as of a date" | B, with C as fallback | YES (BIZ) | LATEST line 49 |
-| OR-22 | P1-15: data migration and opening balances (12 topics) | accept recommendations; answer topics 6 and 8 separately | YES; blocks Phase 3.27 | LATEST line 50 |
-| OR-23 | V-10 and V-11: independent approver identity; protection of workflow and verify files | keep open and release-blocking; you ask Anthropic (P2-3) | YES (release only) | `docs/VERIFICATION-BACKLOG.md` lines 16-17 |
-| OR-24 | V-13: professional validation by a qualified Syrian accountant; allow source hosts or supply documents (IFRS 15, IAS 8, IAS 21 texts were not readable) | arrange before commercial Release 1 | YES (you arrange it) | `docs/VERIFICATION-BACKLOG.md` line 19; knowledge base lines 14-19 |
+| Id | Item | Class | Resolution (D-472, 2026-12-08) | Recommended / settled | Owner? | Source |
+|---|---|---|---|---|---|---|
+| OR-20 | P1-11: years with a foreign-currency base residual stay blocked until Phase 3.18 | MAND | EVIDENCE-RESOLVED (independent review pending) for the Phase 3.18 rule: IAS 21 para 23(a) ("foreign currency monetary items shall be translated using the closing rate") and para 28 (exchange differences "recognised in profit or loss in the period in which they arise"); IFRS for SMEs 30.9 and 30.10. Interim guard D-459 FAIL-CLOSED | Interim guard stays; 3.18 implements retranslation of monetary items only (inventory and prepayments are non-monetary, IAS 21 para 16). How a pure rounding residual at an unchanged rate is cleared is a 3.18 design point | NO (the fail-closed default needs no confirmation) | LATEST line 48; knowledge base OR-20 |
+| OR-21 | P1-14: definition of informational "last purchase price" and "average cost as of a date" | BIZ | ESCALATE (D-319 versus OD-4). IAS 2 paras 25 and 36 cover only the official valuation; such columns must never feed statements | B, with C as fallback | YES (BIZ) | LATEST line 49; knowledge base OR-21 |
+| OR-22 | P1-15: data migration and opening balances (12 topics) | BIZ | ESCALATE plus professional validation (PENDING-EVIDENCE) | accept recommendations; answer topics 6 and 8 separately | YES; blocks Phase 3.27 | LATEST line 50 |
+| OR-23 | V-10 and V-11: independent approver identity; protection of workflow and verify files | SEC | ESCALATE | keep open and release-blocking; you ask Anthropic (P2-3) | YES (release only) | `docs/VERIFICATION-BACKLOG.md` lines 16-17 |
+| OR-24 | V-13: professional validation by a qualified Syrian accountant; supply of the sources the agents could not read | validation | PENDING-EVIDENCE. The IFRS 15, IAS 8 and IAS 21 texts ARE now read (knowledge base S-2). What is still missing is listed in `docs/ACCOUNTING-EXTERNAL-RESEARCH-REQUESTS.md` (R-01 to R-09: Civil Code sale articles, Companies Law 29/2011, auditing-profession law, indirect-tax law and rounding, Ministry of Finance accounting rules, Commerce Ministry e-books instructions, Arabic IFRS terms, gift inventory, validation) | arrange before commercial Release 1 | YES (you arrange it) | `docs/VERIFICATION-BACKLOG.md` line 19 |
 
-Standards status that matters for this report: only the IFRS Syria profile, the IAS 2 summary page and Commercial Law 33/2007 were read. Nothing is independently reviewed or EVIDENCE-RESOLVED (knowledge base section 2, lines 14-19; D-472 line 444). **No question in this report is settled by an authoritative source that has actually been read.** The closest is the IAS 2 statement that cost of sales follows revenue (used in OR-1). For that reason, no accounting item above is marked "answerable by the team on the strength of a standard". The team-settleable items (OR-6, 8, 17, 18, 19) rest on approved decisions or on technical grounds, not on standards.
+Standards status that matters for this report (revised 2026-12-08): the full texts of IFRS 15, IAS 2, IAS 8, IAS 21 and IFRS for SMEs (third edition) were read on `www.ifrs.org`, together with Syrian Commercial Law 33/2007 and Income Tax Law 24/2003 (WIPO Lex). On that evidence OR-20 and the same-purchase bonus part of OR-18 are EVIDENCE-RESOLVED (independent review pending). OR-1 is evidence-backed but stays with you as a confirmation. OR-2, OR-4 and OR-19 follow your existing directions, and the read texts do not contradict them. Nothing is independently reviewed yet, and nothing is professionally validated. Whether IFRS applies to an unlisted Syrian entity stays UNRESOLVED (knowledge base F-1; requests R-02 and R-03), so every IFRS-based conclusion holds for entities that apply IFRS and, for the others, holds only as accepted professional practice.
 
 ---
 
@@ -508,5 +579,5 @@ Standards status that matters for this report: only the IFRS Syria profile, the 
 2. The intended meaning of "with its own authorization" for the S4d-5b migration (register line 521), and whether 5b needs a migration at all.
 3. The final numbering: S4a uses 0063 (D-490, on the PR 629 branch, not yet on `main`); 0064 onward for 3.13 holds only if no other migration PR merges first.
 6. The reviewer's figure of 168 of 5,670 band-1 deliveries still refused under cumulative gross/discount rounding (OR-2): scratch arithmetic, not the product planner and not a pinned test.
-4. Any IFRS 15, IAS 8, IAS 21 or Syrian tax text. None was readable (knowledge base section 2).
+4. Any Syrian Civil Code, Companies Law or indirect-tax text (requests R-01 to R-05). The IFRS 15, IAS 2, IAS 8 and IAS 21 texts were read on 2026-12-08 (knowledge base S-2); the earlier statement that none was readable is withdrawn.
 5. The full list of the 11 not-started 3.13 sub-slices named in `tools/roadmap/phases.js`. Only the owner-blocked ones are covered here.
