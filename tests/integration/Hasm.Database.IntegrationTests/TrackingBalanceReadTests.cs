@@ -186,6 +186,11 @@ public class TrackingBalanceReadTests : StockPostingTestBase
 
         Ok(await Corr.CorrectAsync(Admin.Id, Company.Id, new ExpiryCorrectionInput(SerExp.Id, null, "S-1", D("2027-01-01"), "re-tested", null)));       // chained: the latest correction wins
         Assert.Equal(("valid", D("2027-01-01")), ((await List(new(Kind: "serial"))).Items.Single(r => r.Serial == "S-1").State, (await List(new(Kind: "serial"))).Items.Single(r => r.Serial == "S-1").ExpiresOn));
+
+        // PR 624 L-3 (documented contract): the flag means "effective differs from the register date", so a chain that returns to the register date reads false again, with the same effective date
+        Ok(await Corr.CorrectAsync(Admin.Id, Company.Id, new ExpiryCorrectionInput(SerExp.Id, null, "S-1", D("2026-11-20"), "back to the label", null)));
+        var back = (await List(new(Kind: "serial"))).Items.Single(r => r.Serial == "S-1");
+        Assert.Equal((false, D("2026-11-20"), D("2026-11-20")), (back.ExpiryCorrected, back.ExpiresOn, back.RegisteredExpiresOn));
     }
 
     [PostgresFact]
