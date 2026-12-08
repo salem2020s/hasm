@@ -175,6 +175,7 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.ItemTrackingEntry.Table, ["SELECT", "INSERT"]),   // Phase 3.8C S2a (company 0056): the tracking ledger, append-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE); the entry guard locks the serial row (FOR UPDATE), which the column-limited UPDATE below allows
         (CompanySchema.ItemTrackingBalance.Table, ["SELECT", "INSERT"]),   // Phase 3.8C S2a (company 0056): the balance per item, warehouse and lot, never negative, never deleted; its quantity changes (column-limited UPDATE below) only together with entries (deferred check at commit)
         (CompanySchema.ItemExpiryCorrection.Table, ["SELECT", "INSERT"]),   // Phase 3.8C S3b (company 0059): the privileged expiry correction register, append-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE); the effective expiry of a lot or serial is the new date of its latest correction
+        (CompanySchema.TrackingSettings.Table, ["SELECT", "UPDATE"]),   // Phase 3.8C S3a (company 0060): the singleton "expiring soon" window (seeded, permanent); UPDATE as a counted revision only (the guard refuses INSERT, DELETE, TRUNCATE for every writer); display only
         // Phase R slice R1 (company migration 0031): never DELETE or TRUNCATE (append-only guards in PostgreSQL as well). The rules of a version are written once with it.
         (CompanySchema.RetentionPolicy.Table, ["SELECT", "INSERT", "UPDATE"]),   // draft -> approved -> revoked or superseded
         (CompanySchema.RetentionRule.Table, ["SELECT", "INSERT"]),
