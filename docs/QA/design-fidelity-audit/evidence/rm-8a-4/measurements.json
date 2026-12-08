@@ -1,0 +1,116 @@
+[
+  {
+    "screen": "cash",
+    "locale": "ar",
+    "state": "S0",
+    "header": {
+      "top": 128,
+      "bottom": 323
+    },
+    "row": {
+      "top": 419,
+      "bottom": 486
+    },
+    "actions": {
+      "top": 545,
+      "bottom": 600
+    },
+    "scrollY": 0,
+    "target": true
+  },
+  {
+    "screen": "cash",
+    "locale": "ar",
+    "state": "S1",
+    "header": {
+      "top": 128,
+      "bottom": 323
+    },
+    "row": {
+      "top": 419,
+      "bottom": 486
+    },
+    "actions": {
+      "top": 545,
+      "bottom": 600
+    },
+    "scrollY": 0,
+    "target": true
+  },
+  {
+    "screen": "cash",
+    "locale": "ar",
+    "state": "S2",
+    "header": {
+      "top": 128,
+      "bottom": 323
+    },
+    "row": {
+      "top": 419,
+      "bottom": 486
+    },
+    "actions": {
+      "top": 545,
+      "bottom": 600
+    },
+    "scrollY": 0,
+    "target": true
+  },
+  {
+    "screen": "cash",
+    "locale": "en",
+    "state": "S0",
+    "header": {
+      "top": 126,
+      "bottom": 312
+    },
+    "row": {
+      "top": 407,
+      "bottom": 474
+    },
+    "actions": {
+      "top": 545,
+      "bottom": 600
+    },
+    "scrollY": 0,
+    "target": true
+  },
+  {
+    "screen": "cash",
+    "locale": "en",
+    "state": "S1",
+    "header": {
+      "top": 126,
+      "bottom": 312
+    },
+    "row": {
+      "top": 407,
+      "bottom": 474
+    },
+    "actions": {
+      "top": 545,
+      "bottom": 600
+    },
+    "scrollY": 0,
+    "target": true
+  },
+  {
+    "screen": "cash",
+    "locale": "en",
+    "state": "S2",
+    "header": {
+      "top": 126,
+      "bottom": 312
+    },
+    "row": {
+      "top": 407,
+      "bottom": 474
+    },
+    "actions": {
+      "top": 545,
+      "bottom": 600
+    },
+    "scrollY": 0,
+    "target": true
+  }
+]

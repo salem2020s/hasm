@@ -19,7 +19,7 @@ const DOC = { id: DOC_ID, kind: "receipt", cashAccountId: "ca1", branchId: "b1",
   lines: [{ lineNo: 1, accountId: "a1", amount: 100, description: "Line one" }, { lineNo: 2, accountId: "a2", amount: 50, description: null }],
   events: [{ kind: 1, fromStatus: null, toStatus: "draft", revision: 1, actorUserId: "aaaaaaaa-0000-0000-0000-000000000000", reason: null, atUtc: STAMP }] };
 
-async function enter(page: Page, locale: Locale, t: (k: string) => string, writes: string[]) {
+async function enter(page: Page, locale: Locale, t: (k: string) => string, writes: string[], vouchers = [DOC]) {
   const api = new MockApi("web");
   api.extraPermissions = ["company.cashvouchers.view", "company.cashvouchers.create", "company.cashvouchers.update", "company.cashvouchers.submit", "company.cashvouchers.cancel", "company.cashaccounts.view"];
   await makeDeterministic(page);
@@ -29,7 +29,7 @@ async function enter(page: Page, locale: Locale, t: (k: string) => string, write
   await page.route((u) => u.pathname.startsWith("/api/v1/company/cash-vouchers"), (route) => {
     const req = route.request();
     if (req.method() !== "GET" && req.method() !== "OPTIONS") writes.push(`${req.method()} ${req.url()}`);
-    return new URL(req.url()).pathname.endsWith(DOC_ID) ? ok(route, DOC) : ok(route, { vouchers: [DOC], total: 1, offset: 0, limit: 50 });
+    return new URL(req.url()).pathname.endsWith(DOC_ID) ? ok(route, DOC) : ok(route, { vouchers, total: vouchers.length, offset: 0, limit: 50 });
   });
   await page.route((u) => u.pathname === "/api/v1/company/cash-accounts", (route) => ok(route, { accounts: [ACCOUNT], branches: [{ id: "b1", code: "MAIN", nameAr: "الرئيسي", nameEn: "Main", isActive: true }], can: { create: [], update: [], activate: [], revealNumber: [] } }));
   await page.goto("/");
@@ -57,6 +57,37 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
     const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), "no horizontal page scroll").toBe(true);
     const bar = (page: Page) => page.getByTestId("cv-actions");
     const openSaved = async (page: Page) => { await page.getByTestId(`cv-${DOC_ID}`).getByRole("button").first().click(); await expect(page.getByTestId("cv-header")).toBeVisible(); };
+
+    test("opening a voucher preserves the list filter, scroll and return focus", async ({ page }) => {
+      const writes: string[] = [];
+      const populated = [...Array.from({ length: 30 }, (_, i) => ({ ...DOC, id: `voucher-${i}`, reference: `RCT-${i}` })), DOC];
+      await enter(page, locale, t, writes, populated);
+      const filter = page.locator("#cv-f-kind");
+      await filter.selectOption("receipt");
+      const trigger = page.getByTestId(`cv-${DOC_ID}`).getByRole("button").first();
+      await trigger.scrollIntoViewIfNeeded();
+      const before = await page.evaluate(() => window.scrollY);
+      expect(before).toBeGreaterThan(0);
+      await trigger.press("Enter");
+      const list = (await page.getByTestId("cv-list-workspace").boundingBox())!;
+      const header = (await page.getByTestId("cv-header").boundingBox())!;
+      expect(list.y).toBeGreaterThan(header.y + header.height);
+      await expect(page.getByTestId("cv-header")).toBeInViewport();
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+      const reference = page.locator("#cv-reference");
+      await reference.fill("RESIZE-KEEPS-DRAFT");
+      await reference.focus();
+      await page.setViewportSize({ width: 960, height: 600 });
+      await expect(reference).toBeFocused();
+      await expect(reference).toHaveValue("RESIZE-KEEPS-DRAFT");
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await reference.fill(DOC.reference);
+      await bar(page).getByRole("button", { name: t("cashd.close_form"), exact: true }).press("Enter");
+      await expect(trigger).toBeFocused();
+      await expect(filter).toHaveValue("receipt");
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(before);
+      expect(writes).toEqual([]);
+    });
 
     test("saved voucher: the header fields, total and Save are on screen from every tab with zero tab changes; the first line row is complete above the bar", async ({ page }) => {
       const writes: string[] = [];
@@ -109,6 +140,9 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       const sample = async (state: string) => {
         if (vp.height !== 600) return;
         await measureRestoredEditor(page, "cash", locale, state, "cv-header", "cv-line-0", "cv-actions");
+        expect(await page.evaluate(() => window.scrollY), `${state} stays at first paint`).toBe(0);
+        await expect(page.getByTestId("cv-header")).toBeInViewport({ ratio: 1 });
+        await expectFirstLineAboveBar(page, "cv-line-0", "cv-actions", `cash voucher ${locale} ${state}`);
         await shot(page, api, `rm8a-${state}`);
       };
       const openTool = async (id: string) => {
@@ -124,7 +158,7 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await expect(page.getByTestId("secondary-tabs").getByRole("tab")).toHaveCount(2);
       await sample("S2");
       await expect(page.getByTestId("calculator")).toBeVisible();
-      await page.getByTestId("cv-header").scrollIntoViewIfNeeded();   // the editor sits below the list (unchanged layout): docking the tools resets the scroll
+      await expect(page.getByTestId("cv-header")).toBeInViewport();
       for (const f of REQUIRED) await expect(page.locator(`#${f}`), f).toBeVisible();
       for (const label of [t("cashd.close_form"), t("cashd.save")]) await expect(bar(page).getByRole("button", { name: label, exact: true })).toBeInViewport();
       await noOverflow(page);
@@ -145,7 +179,8 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       await page.getByRole("button", { name: t("cashv.new"), exact: true }).click();
       await expect(page.getByTestId("cv-header")).toBeVisible();
       await expect(page.getByRole("tab"), "Lines only before a first save: no History, no placeholder tab").toHaveCount(1);
-      await page.getByTestId("cv-header").scrollIntoViewIfNeeded();   // the editor opens below the list (unchanged layout); bring it up, then every header field must fit with no tab change
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      await expect(page.getByTestId("cv-header")).toBeInViewport({ ratio: 1 });
       for (const f of [...REQUIRED, "cv-party"]) await expect(page.locator(`#${f}`), f).toBeInViewport();
       console.log(`R4-7d cash voucher ${locale} ${vp.name} new header-height=${await headerHeight(page, "cv-header")}`);
       await shot(page, api, "new-empty");
