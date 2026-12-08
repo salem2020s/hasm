@@ -3,8 +3,8 @@
   "updatedAt": "2026-12-08",
   "main": {
     "verifiedHead": "NOT VERIFIED",
-    "head": "0a815468e7438bef51c0e8c1b814260f72d5d2ed",
-    "note": "Session 2ea67414 (2026-12-08 21:30 Vienna): PR 642 (3.8D E2a, guard-test hardening, owner approval OWNER-2026-12-08-PR642-E2A-GUARD-APPROVAL) merged as 0a815468 on exact-head green (verify-head); post-merge push CI NOT VERIFIED at writing. Open: 643 (ChatGPT, changes requested), 645 (calculator, Draft, review round 2), 646 (A-2 no_tax_rule, Draft, independent review in progress), stock tracking flags PR for issue 628 (Draft, in progress). Authoritative: docs/RESTART-HANDOFF.md.",
+    "head": "c23741f579a3c20d0367e8de9da7f02f505295a8",
+    "note": "Session 2ea67414 (2026-12-08 21:30 Vienna): PR 642 (3.8D E2a, guard-test hardening, owner approval OWNER-2026-12-08-PR642-E2A-GUARD-APPROVAL) merged as 0a815468 on exact-head green (verify-head); post-merge push CI NOT VERIFIED at writing. Merged after 642: PR 645 (issue 631 unified calculator, D-497/D-498, merge c23741f5, exact-head green, independent review round 2 approve; post-merge CI NOT VERIFIED). Open: 643 (ChatGPT, changes requested), 646 (A-2 no_tax_rule, Draft, independent review in progress), 648 (stock tracking flags for issue 628, Draft, review approved round 2). Authoritative: docs/RESTART-HANDOFF.md.",
     "latestVerifiedGreenBackend": "NOT VERIFIED"
   },
   "baseline": {
