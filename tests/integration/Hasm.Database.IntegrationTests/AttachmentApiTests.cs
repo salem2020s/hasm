@@ -101,7 +101,12 @@ public class AttachmentApiTests : HttpApiTestBase
         await Start();
         var cookie = await SignIn(Admin);
         var id = (await Upload(cookie, Pdf)).Json.GetProperty("id").GetGuid();
-        var answers = await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(() => Send(HttpMethod.Post, $"{Base}/{id}/remove", new { reason = $"reason {i}" }, cookie, ifMatch: "\"1\""))));
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = 0;
+        var calls = Enumerable.Range(0, 8).Select(i => Task.Run(async () => { Interlocked.Increment(ref started); await gate.Task; return await Send(HttpMethod.Post, $"{Base}/{id}/remove", new { reason = $"reason {i}" }, cookie, ifMatch: "\"1\""); })).ToArray();
+        while (Volatile.Read(ref started) < 8) await Task.Delay(5);
+        gate.SetResult();                                                                                                    // all eight requests leave together
+        var answers = await Task.WhenAll(calls);
         Assert.Equal(1, answers.Count(a => a.Status == HttpStatusCode.OK));
         Assert.All(answers.Where(a => a.Status != HttpStatusCode.OK), a => Assert.True(a.Status is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict or HttpStatusCode.NotFound, a.Status.ToString()));
         Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {AT.Table} WHERE {AT.State} = 2"));

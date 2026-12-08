@@ -243,13 +243,14 @@ public static class AttachmentRetentionEligibility
             // D-221: the LATER of the removal-based date and the related record's own boundary. An unknown boundary is applied after the other refusals (it blocks eligibility, never shortens anything).
             var boundary = a.EffectiveBoundary;
             var boundaryUnknown = boundary.State == RelatedBoundaryState.Unknown || (boundary.State == RelatedBoundaryState.Known && boundary.EndsAtUtc is null) || !Enum.IsDefined(boundary.State);
-            if (!boundaryUnknown && boundary.State == RelatedBoundaryState.Known && boundary.EndsAtUtc!.Value > eligibleAt) eligibleAt = boundary.EndsAtUtc.Value;
+            // D-221: with an unknown legal basis the ONLY answer is legal_basis_unknown and NO eligibility date is given (the removal date stays in the item; it is not an eligibility date).
+            if (boundaryUnknown) return new(EligibilityReason.LegalBasisUnknown, null, null, current.Version);
+            if (boundary.State == RelatedBoundaryState.Known && boundary.EndsAtUtc!.Value > eligibleAt) eligibleAt = boundary.EndsAtUtc.Value;
             if (now < eligibleAt) return new(EligibilityReason.NotYetEligible, eligibleAt, null, current.Version);
             var hold = holds.FirstOrDefault(h => h.IsActive && Covers(h, a));
             if (hold is not null) return new(EligibilityReason.LegalHold, eligibleAt, hold.Id, current.Version);
             if (a.IsSensitive && string.IsNullOrEmpty(a.KeyId)) return new(EligibilityReason.KeyStateUnknown, eligibleAt, null, current.Version);
             if (env.CompanyBusy) return new(EligibilityReason.CompanyBusy, eligibleAt, null, current.Version);
-            if (boundaryUnknown) return new(EligibilityReason.LegalBasisUnknown, eligibleAt, null, current.Version);
             if (!env.BasisConfirmed) return new(EligibilityReason.RetentionBasisPending, eligibleAt, null, current.Version);   // D-109 owner-pending: never eligible
             return new(EligibilityReason.Eligible, eligibleAt, null, current.Version);
         }

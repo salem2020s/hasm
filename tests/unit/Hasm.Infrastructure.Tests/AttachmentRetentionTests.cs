@@ -214,7 +214,7 @@ public class AttachmentRetentionTests
         var r = Check(facts, [policy], basis: true);
         Assert.Equal("legal_basis_unknown", r.Code);
         Assert.False(r.IsEligible);
-        Assert.Equal(Now.AddYears(-5).AddMonths(1), r.EligibleAtUtc);                                  // the removal-based date is still shown for information
+        Assert.Null(r.EligibleAtUtc);                                                                  // D-221: no eligibility date is ever presented while the basis is unknown
         Assert.Equal("legal_basis_unknown", Check(Removed(Now.AddYears(-5), boundary: RelatedRecordBoundary.Unknown), [policy], basis: true).Code);
     }
 
@@ -267,18 +267,33 @@ public class AttachmentRetentionTests
     }
 
     [Fact]
-    public void The_other_refusals_outrank_an_unknown_boundary_and_the_unknown_boundary_outranks_the_pending_basis()
+    public void With_an_unknown_boundary_the_only_answer_is_legal_basis_unknown_with_no_date_whatever_the_age_hold_key_or_busy_state()
     {
         var policy = Policy(1, [Months("*", 1)]);
         var unknown = RelatedRecordBoundary.Unknown;
-        Assert.Equal("not_yet_eligible", Check(Removed(Now.AddDays(-3), boundary: unknown), [policy]).Code);
-        Assert.Equal("legal_hold", Check(Removed(Now.AddYears(-5), boundary: unknown), [policy], [Hold(LegalHoldScope.Company)]).Code);
-        Assert.Equal("key_state_unknown", Check(Removed(Now.AddYears(-5), sensitive: true, keyId: null, boundary: unknown), [policy]).Code);
-        Assert.Equal("company_busy", Check(Removed(Now.AddYears(-5), boundary: unknown), [policy], busy: true).Code);
+        foreach (var r in new[]
+        {
+            Check(Removed(Now.AddDays(-3), boundary: unknown), [policy]),                                                         // younger than the period: NOT not_yet_eligible
+            Check(Removed(Now.AddYears(-5), boundary: unknown), [policy], [Hold(LegalHoldScope.Company)]),
+            Check(Removed(Now.AddYears(-5), sensitive: true, keyId: null, boundary: unknown), [policy]),
+            Check(Removed(Now.AddYears(-5), boundary: unknown), [policy], busy: true),
+            Check(Removed(Now.AddYears(-5), boundary: unknown), [policy], basis: false),
+            Check(Removed(Now.AddYears(-5), boundary: unknown), [policy], basis: true),
+        })
+        {
+            Assert.Equal("legal_basis_unknown", r.Code);
+            Assert.Null(r.EligibleAtUtc);
+            Assert.False(r.IsEligible);
+        }
+        // the structural refusals that do not depend on the boundary still answer first
         Assert.Equal("indefinite", Check(Removed(Now.AddYears(-5), boundary: unknown), [Policy(1, [Forever("*")])]).Code);
-        Assert.Equal("legal_basis_unknown", Check(Removed(Now.AddYears(-5), boundary: unknown), [policy], basis: false).Code);
-        // a released hold does not block, a known boundary plus a pending basis answers retention_basis_pending
-        Assert.Equal("retention_basis_pending", Check(Removed(Now.AddYears(-5), boundary: RelatedRecordBoundary.KnownAt(Now.AddYears(-1))), [policy], [Hold(LegalHoldScope.Company, released: true)], basis: false).Code);
+        Assert.Equal("no_valid_policy", Check(Removed(Now.AddYears(-5), boundary: unknown), []).Code);
+        Assert.Equal("already_purged", Check(Removed(Now.AddYears(-5), purged: true, boundary: unknown), [policy]).Code);
+        // a KNOWN boundary keeps the other refusals and the pending basis, with dates
+        var known = RelatedRecordBoundary.KnownAt(Now.AddYears(-1));
+        Assert.Equal("retention_basis_pending", Check(Removed(Now.AddYears(-5), boundary: known), [policy], [Hold(LegalHoldScope.Company, released: true)], basis: false).Code);
+        Assert.Equal("legal_hold", Check(Removed(Now.AddYears(-5), boundary: known), [policy], [Hold(LegalHoldScope.Company)]).Code);
+        Assert.Equal("not_yet_eligible", Check(Removed(Now.AddDays(-3), boundary: known), [policy]).Code);
     }
 
     [Fact]
