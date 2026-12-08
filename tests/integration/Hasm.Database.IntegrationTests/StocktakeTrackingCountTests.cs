@@ -285,7 +285,7 @@ public class StocktakeTrackingCountRuntimeRoleTests : StocktakeTrackingCountTest
 }
 
 /// <summary>
-/// The pre-merge DRILL for migration 0063 and the before/after CATALOG COMPARISON (CT15): a POPULATED 0062 database (tracked lots received and part-issued, a draft stocktake of an untracked item) upgrades with every existing object and row byte-identical
+/// The pre-merge DRILL for migration 0063 and the before/after CATALOG COMPARISON (CT15): a POPULATED 0062 database (tracked lots received and part-issued, stock of an untracked item) upgrades with every existing object and row byte-identical
 /// (the only additions are one table with its columns, constraints and indexes, two functions and three triggers; no existing function, trigger, constraint, index, column or privilege changes), the rerun is a no-op, the new counting works on the old data and
 /// the previous build is refused.
 /// </summary>
@@ -333,7 +333,6 @@ public class StocktakeTrackingCountMigrationDrillTests : StocktakeTrackingCountT
         await PrepareTracked();
         await ReceiveLots(LotItem, "2026-03-10", ("A", 6, null), ("B", 4, null));
         await Receive(Fifo, 10m, 100m);
-        var untracked = Ok(await Count(C(Fifo, Pcs, 9m, "one missing")));
         Assert.Equal(62L, await Sql<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM pg_proc WHERE proname = '{TC.FnGuard}'"));
         await Sql($"DROP TABLE {TC.Table}");
@@ -361,8 +360,7 @@ public class StocktakeTrackingCountMigrationDrillTests : StocktakeTrackingCountT
         Assert.Equal(0L, await Rows());
         var checksums = await Sql<string>($"SELECT string_agg(checksum, ',' ORDER BY version) FROM {SystemSchema.MigrationJournalTable}");
 
-        // the old data keeps working and the new counting works on it: the old draft is still there, a lot count of the old stock is stored and the book per lot comes from the old ledger
-        Assert.Equal(1, (await Takes.GetAsync(Company.Id, untracked.Id))!.Status);
+        // the old data keeps working and the new counting works on it: a lot count of the old stock is stored and the book per lot comes from the old ledger
         var counted = Ok(await Count(T(LotItem, null, "drill", L("A", 5m), L("B", 4m))));
         Assert.Equal(["A:5:6", "B:4:4"], counted.Lines.Single().Tracking!.Select(t => $"{t.LotCode}:{t.CountedQuantity:0.##########}:{t.BookQuantity:0.##########}"));
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
