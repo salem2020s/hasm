@@ -269,7 +269,11 @@ for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
       return Math.max(Math.abs(current.x - original.x), Math.abs(current.y - original.y),
         Math.abs(current.w - original.w), Math.abs(current.h - original.h));
     }).toBeLessThanOrEqual(1);
-    await page.getByTestId("calc-mode").click();
+    await page.getByTestId("calc-mode").click();                                  // Dock: the window becomes the side dock (no bottom dock exists, D-497)
+    await expect(page.getByTestId("calculator")).toHaveAttribute("data-mode", "side");
+    await expect(display).toHaveValue("0.3");
+    await page.getByTestId("calc-mode").click();                                  // Float again
+    await expect(page.getByTestId("calculator")).toHaveAttribute("data-mode", "floating");
     await expect(display).toHaveValue("0.3");
     await expect(page.locator("#jrn-desc")).toHaveValue("Unsaved calculator window draft");
     await expect(debit).toHaveValue("7");
@@ -290,8 +294,15 @@ for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
         Math.abs(current.w - original.w), Math.abs(current.h - original.h));
     }).toBeLessThanOrEqual(1);
     await page.getByTestId("calc-reset").click();
-    await expect.poll(async () => (await geometry()).win!.w).toBe(opened.win!.w);
-    await expect.poll(async () => (await geometry()).win!.h).toBe(opened.win!.h);
+    // After the reload the journal list (no entry form) is shown, so the automatic default has no entry field to clear and uses the usual size; with the form open (as at the first opening) the reset reproduces the opened size exactly (RM-8h-M2 may open the AUTOMATIC default smaller, never below the minimum).
+    const formOpen = await page.evaluate(() => document.querySelector("#jrn-branch") !== null);
+    if (formOpen) {
+      await expect.poll(async () => (await geometry()).win!.w).toBe(opened.win!.w);
+      await expect.poll(async () => (await geometry()).win!.h).toBe(opened.win!.h);
+    } else {
+      await expect.poll(async () => (await geometry()).win!.w).toBeGreaterThanOrEqual(opened.win!.w);
+      await expect.poll(async () => (await geometry()).win!.h).toBeGreaterThanOrEqual(opened.win!.h);
+    }
     console.log("RM8H", JSON.stringify({ locale, viewport: vp.name, before, opened, expanded, minimized, defaultCoverage }));
   });
 }

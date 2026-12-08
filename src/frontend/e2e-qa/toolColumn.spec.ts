@@ -154,7 +154,7 @@ test("RM-4 M2 a calculator-only column has no inert collapse control, a close co
   await toggle(page, "calculator-side");
   await expect(page.locator("[data-testid=workspace-toolbay] [data-testid=calculator]")).toBeVisible();
   await expect(page.getByTestId("workspace-collapse-secondary")).toHaveCount(0);
-  await page.getByTestId("workspace-toolbay-close-bottom").click();            // closes the calculator
+  await page.getByTestId("workspace-toolbay-close-tool").click();            // closes the calculator
   await expect(page.getByTestId("calculator")).toHaveCount(0);
   await expect(page.getByTestId("workspace-secondary")).toHaveCount(0);
   await toggle(page, "learning");                                               // opens an UNFOLDED column

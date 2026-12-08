@@ -38,7 +38,7 @@ async function snapshot(page: Page, locale: string, vp: string, state: string, e
     };
   });
   const g = await measure(page);
-  const line = { locale, viewport: vp, state, ...m, jrnLinesAboveBar: g.jrnLinesAboveBar, actionsInViewport: g.actionsInViewport, ...extra };
+  const line = { locale, viewportName: vp, state, ...m, jrnLinesAboveBar: g.jrnLinesAboveBar, actionsInViewport: g.actionsInViewport, ...extra };
   if (OUT) {
     mkdirSync(OUT, { recursive: true });
     appendFileSync(join(OUT, "measurements.jsonl"), JSON.stringify(line) + "\n");
