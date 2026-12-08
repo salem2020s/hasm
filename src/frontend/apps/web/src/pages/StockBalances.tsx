@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { Banner, Card, ErrorState, errorText, Field, Loading, PageHeader, RowAction, saveBlob, useLoadRetry } from "../components";
 import { useDisplayFormat } from "../useDisplayFormat";
 import { invName, stockCost, stockQty } from "./inventoryCommon";
+import { StockTrackingBalances } from "./StockTrackingBalances";
 
 /**
  * Stock balances, item ledger and the reconciliation with the General Ledger (Phase 3.8A): ONE read-only screen for Web and Desktop. It never writes. Every number comes from the costing ledger (the exact,
@@ -352,13 +353,17 @@ export function StockBalancesPage() {
         </div>
       ),
     },
+    ...(auth.can("company.stocktracking.view") ? [{
+      id: "tracking", label: t("stock.tracking_read.balances"),
+      content: <StockTrackingBalances warehouses={warehouses} active={tab === "tracking"} />,
+    }] : []),
   ];
 
   return (
     <section aria-labelledby="page-title" data-testid="stock-balances">
       <PageHeader title={t("stockbal.title")} description={t("stockbal.subtitle")} />
       <Card title={t("stockbal.title")}>
-        <Tabs label={t("stockbal.tabs_label")} tabs={tabs} value={tab} onChange={setTab} testId="stockbal-tabs" />
+        <Tabs label={t("stockbal.tabs_label")} tabs={tabs} value={tabs.some((item) => item.id === tab) ? tab : "balances"} onChange={setTab} testId="stockbal-tabs" />
       </Card>
     </section>
   );
