@@ -28,6 +28,7 @@ public sealed record TaxContext(string DocumentType, string Operation, Guid? Ite
 /// <item>Candidate rules are active, dated around the tax date, and match document type and operation; item/party constraints match only an equal classification (null matches any).</item>
 /// <item>For each tax the MOST SPECIFIC candidate wins (two constrained dimensions beat one, one beats none). Two candidates of the same specificity for the same tax are
 /// <c>ambiguous_tax_rule</c> (item-only against party-only included): the company must fix its rules.</item>
+/// <item>No candidate rule at all is <c>no_tax_rule</c> (P1-9, D-520): a missing, expired, inactive or non-matching rule is refused, never treated as untaxed; explicit untaxed categories are rules with a treatment override.</item>
 /// <item>The treatment and rate come from the latest dated version at or before the tax date; none is <c>no_tax_rate</c>. A rule's treatment override (exemption, zero rating, not applicable) replaces them.</item>
 /// <item>A base reference may only name an EARLIER tax (lower priority); a referenced tax that does not apply to this line is simply not part of its base.</item>
 /// </list>
@@ -47,6 +48,10 @@ public static class TaxResolver
         var candidates = rules.Where(r => r.IsActive && r.ValidFrom <= date && (r.ValidTo is null || date <= r.ValidTo)
             && string.Equals(r.DocumentType, context.DocumentType, StringComparison.Ordinal) && string.Equals(r.Operation, context.Operation, StringComparison.Ordinal)
             && (r.ItemClassId is null || r.ItemClassId == context.ItemClassId) && (r.PartyClassId is null || r.PartyClassId == context.PartyClassId)).ToArray();
+
+        // P1-9 / OR-19 (D-520): a missing or expired rule is never read as zero tax. No candidate (no rule at all, every rule expired or not yet valid, inactive, or constrained to another class) is refused;
+        // an untaxed line must be made explicit by a rule with a ZeroRated, Exempt or NotApplicable treatment (outside scope and not tax-registered are NotApplicable rules on their own tax code).
+        if (candidates.Length == 0) throw Refuse("no_tax_rule");
 
         var chosen = new List<(TaxRuleRecord Rule, TaxDefinitionRecord Tax, TaxRateRecord? Rate)>();
         foreach (var group in candidates.GroupBy(r => r.TaxId).OrderBy(g => g.Key))

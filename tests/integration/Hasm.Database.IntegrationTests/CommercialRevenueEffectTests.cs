@@ -213,6 +213,7 @@ public class CommercialRevenueEffectTests : RevenueEffectBase
         await ApproveMapping(Line(InvoiceType, 1));                                                                 // now invoice-based: the same kind of document posts ...
         var vat = Ok(await Tax.CreateTaxAsync(Admin.Id, Company.Id, new TaxInput("VAT", "ضريبة", "VAT")));
         Ok(await Tax.AddRateAsync(Admin.Id, Company.Id, vat.Id, new TaxRateInput(new DateOnly(2026, 1, 1), TaxTreatment.Standard, 16m)));
+        await NoDefaultUntaxed(InvoiceType, CommercialDefaults.TaxOperation);
         Ok(await Tax.CreateRuleAsync(Admin.Id, Company.Id, new TaxRuleInput(InvoiceType, CommercialDefaults.TaxOperation, null, null, vat.Id, 10, [], new DateOnly(2026, 1, 1), null)));
         var taxed = Ok(await Approve(await On(InvoiceType, 1, Day, 1m)));                                           // ... unless it carries tax (no tax recognition policy exists before S4d-7): pending, never a guess
         Assert.Empty(await KeyJournals(taxed.Id));
