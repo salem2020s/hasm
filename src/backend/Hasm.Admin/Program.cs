@@ -101,7 +101,7 @@ var validUsage = command switch
     "init-system-db" or "register-company" or "grant-system-runtime" => args.Length == 1,
     "bootstrap-admin" => args.Length is 2 or 3,
     "identity-tag" => args.Length is 1 or 2,
-    "identity-audit-report" => args.Length is 1 or 3 && (args.Length == 1 || args[1] == "--out"),
+    "identity-audit-report" => args.Length == 1 || (args.Length is 3 or 4 && args[1] == "--out" && !string.IsNullOrWhiteSpace(args[2]) && (args.Length == 3 || args[3] == "--overwrite")),
     "provision-company" => args.Length == 2 && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty,
     "migrate-companies" => args.Length == 1
         || (args.Length == 3 && args[1] == "--company" && Guid.TryParse(args[2], out var only) && only != Guid.Empty && (onlyCompany = only) is not null),
@@ -145,7 +145,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file>] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file> [--overwrite]] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | acknowledge-tracking-quantity-only <company-id> --by <responsible person> --reason <text> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 
@@ -421,7 +421,7 @@ try
         case "grant-company-admin":
         {
             // Offline initial/recovery administration: no HTTP endpoint exists for this. Audited without an actor user.
-            await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance));
+            await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance)) { OfflineOperator = OfflineOperator.Current() };
             var status = await access.BootstrapCompanyAdministratorAsync(args[1], companyId);
             switch (status)
             {
@@ -454,7 +454,7 @@ try
         {
             // Offline delegation of the Fiscal Approver role (approval of exceptional fiscal reopenings). No HTTP endpoint exists for this: a company administrator
             // cannot grant a permission they do not hold, so this is the supported way to create the first approver and the recovery path. Audited without an actor user.
-            await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance));
+            await using var access = new AccessService(options.BuildSystemConnectionString(admin: true), TimeProvider.System, PermissionCatalog.Default, AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance)) { OfflineOperator = OfflineOperator.Current() };
             var importRole = command.EndsWith("import-approver", StringComparison.Ordinal);
             var journalRole = command.EndsWith("journal-approver", StringComparison.Ordinal);
             var cashManager = command.EndsWith("cash-account-manager", StringComparison.Ordinal);
@@ -517,7 +517,13 @@ try
             var result = await IdentityAuditReport.BuildAsync(reportConnection, new AuditVerifier(reportConnection, keys, store), identityKeys);
             var text = IdentityAuditReport.Render(result);
             Console.Write(text);
-            if (args.Length == 3 && !result.Refused) await File.WriteAllTextAsync(args[2], text);
+            if (args.Length >= 3 && !result.Refused)
+            {
+                // F-393: owner-only file from creation, no write through a link, never replaced without --overwrite (atomic replace); a relative --out is resolved against the current directory.
+                var written = await ReportFileWriter.WriteAsync(args[2], text, overwrite: args.Length == 4);
+                if (written.Outcome == ReportFileWriter.Outcome.AlreadyExists) { Console.Error.WriteLine("The --out file already exists; nothing was written (pass --overwrite to replace it)."); return Failed; }
+                if (written.Outcome != ReportFileWriter.Outcome.Written) { Console.Error.WriteLine($"The --out file could not be written ({(written.Outcome == ReportFileWriter.Outcome.Failed ? written.Error : "missing folder, directory or no permission")}); nothing was written."); return Failed; }
+            }
             return result.Refused ? AuditFailed : Ok;
         }
         case "audit-anchor":
