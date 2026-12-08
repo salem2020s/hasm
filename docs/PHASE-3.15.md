@@ -87,6 +87,8 @@ Per-slice migration flags: S1 company; S2 none expected; S3 company; S4 none or 
 
 **Slice prerequisites verified on `main` (not assumptions):** (a) tracked items are refused by the stock engine: `StockDocumentService.cs` line 229, `tracked_item_not_supported_yet` (the earlier plan text used `tracked_item_not_supported`; the code name is the `_yet` form and S5 pins it); (b) `DocumentTypes.DefaultPrefix` returns "" for any type outside its list, so S2 and S3 add the prefixes of the new types in code and test that a purchase type never issues a number with an empty prefix.
 
+**S3 as built (D-492):** no migration (see D-492 for why the company-migration flag of this row turned out unnecessary), the five pairs are `PurchaseLinkPairs.All` used by the TEST composition only, and the receipt-line pricing sentence of this row is NOT built (open for S5 with Q-P1/Q-P4). Tests: `PurchaseSkeletonLifecycleTests` (6, PostgreSQL) and `PurchaseLinkPairsUnitTests` (2).
+
 ## 6. State machines, rules, permissions
 
 * **Commercial status (inherited, 3.13):** draft, submitted, approved (official number at approval, document sealed), rejected, cancelled; never edited after approval except as 3.13 defines. **Purchase order:** approval creates no effect (D-200). **Receipt (separate mode):** the physical event happens at approval (SRS 7.2; one stock document, one journal in the approval transaction). **Invoice, direct mode:** approval creates the physical event and the accounting effect in one transaction; **separate mode:** accounting effect only, never a stock movement.
