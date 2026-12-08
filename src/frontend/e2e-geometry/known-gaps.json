@@ -189,8 +189,8 @@
     {
       "id": "DF-02-float-unavailable",
       "df": "DF-02",
-      "title": "FIXED at 1366x768 by RM-5: Float is available with the side-docked calculator. At 960x600 Float remains aria-disabled because the editor needs the space.",
-      "source": "docs/QA/design-fidelity-audit/RENDERED-GEOMETRY-EVIDENCE.md table P2 and Calculator.tsx floatBlocked",
+      "title": "Float is available at 1366x768 and 960x600 in the measured desktop workspaces, where the minimum floating size fits (D-477).",
+      "source": "D-477 and docs/QA/design-fidelity-audit/evidence/rm-8h/README.md",
       "register": "OWNER-2026-12-05-DESIGN-FIDELITY",
       "cases": [
         {
@@ -215,7 +215,7 @@
           "viewport": "960x600",
           "state": "calc",
           "metric": "floatAriaDisabled",
-          "expected": true
+          "expected": false
         }
       ]
     },

@@ -80,7 +80,7 @@ const FROZEN = [
   "DF-01-calculator-clipped|journal+accounts+commercial+settings|ar|1366x768|calc|calcWithinViewport|true|-",
   "DF-01-calculator-clipped|journal+accounts+commercial+settings|*|960x600|calc|calcWithinViewport|true|-",
   "DF-02-float-unavailable|journal+accounts+commercial+settings|*|1366x768|calc|floatAriaDisabled|false|-",
-  "DF-02-float-unavailable|journal+accounts+commercial+settings|*|960x600|calc|floatAriaDisabled|true|-",
+  "DF-02-float-unavailable|journal+accounts+commercial+settings|*|960x600|calc|floatAriaDisabled|false|-",
   "DF-03-content-cap|journal+accounts+commercial|*|1920x1080|none|content.w|1680|2",
   "DF-03-content-cap|journal+accounts+commercial|*|1920x1080|none|contentPct|100|0.3",
   "DF-05-unroled-fields|accounts|*|1920x1080|none|unroledFields|0|-",
@@ -115,7 +115,7 @@ const PINNED = {
   "src/frontend/e2e-geometry/global-setup.ts": "71d0f7ab5413aa2f3ad4b4d7b48ffb15f80ff8d50888bc7191b4a0704858708d",
   "src/frontend/e2e-geometry/check-run.cjs": "a72ed2be7d1a978d11bbfbf09d3249e514a8252cf5b02f851da6dde98dcacb58",
   "src/frontend/e2e-geometry/check-tab-strip-run.cjs": "3289a4a25e2c3cba1abb3412764e41cc4b33323e77d73744afa51c6562e95327",
-  "src/frontend/e2e-geometry/known-gaps.json": "83be9ba2f8c2eee63969a0c7d6ea6e73f2b085df5e992f9a93d9cf549e4a902f",
+  "src/frontend/e2e-geometry/known-gaps.json": "3fe41ca8c8096ace892517b64dc4238947497bbdb2951fad05902056daaad5b0",
   "src/frontend/e2e-geometry/tsconfig.json": "a67e3eba4ab298af16ba34a911de96401d927cb4afaeeadb0009d4f1484536e7",
   "src/frontend/playwright.geometry.config.ts": "650a47198899293143280946fb0282853c3b5cbf6b476e18f9b83887813a8ee1",
   ".github/workflows/ui-geometry.yml": "ba2771eb4fbaec9574e8d923db4147b47340dd4a845e647d3c6446213fb68ac5"
