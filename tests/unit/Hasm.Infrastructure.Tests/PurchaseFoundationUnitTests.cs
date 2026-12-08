@@ -206,3 +206,37 @@ public class PurchaseFoundationUnitTests
         Assert.False(PurchaseDocumentTypes.IsPurchaseType(null));
     }
 }
+
+public class PurchaseLinkPairsUnitTests
+{
+    [Fact]
+    public void The_plan_pairs_are_exactly_five_between_purchase_types_and_never_target_an_order_or_link_a_type_to_itself()
+    {
+        Assert.Equal(5, PurchaseLinkPairs.All.Count);
+        Assert.Equal(5, PurchaseLinkPairs.All.Distinct().Count());
+        Assert.All(PurchaseLinkPairs.All, p =>
+        {
+            Assert.True(PurchaseDocumentTypes.IsPurchaseType(p.From));
+            Assert.True(PurchaseDocumentTypes.IsPurchaseType(p.To));
+            Assert.NotEqual(p.From, p.To);
+            Assert.NotEqual(PurchaseDocumentTypes.PurchaseOrder, p.To);
+            Assert.NotEqual(Hasm.Infrastructure.Commercial.CommercialLinkKind.Amends, p.Kind);
+        });
+        Assert.Contains((PurchaseDocumentTypes.PurchaseOrder, PurchaseDocumentTypes.GoodsReceipt, Hasm.Infrastructure.Commercial.CommercialLinkKind.Fulfils), PurchaseLinkPairs.All);
+        Assert.Contains((PurchaseDocumentTypes.GoodsReceipt, PurchaseDocumentTypes.PurchaseReturn, Hasm.Infrastructure.Commercial.CommercialLinkKind.Returns), PurchaseLinkPairs.All);
+    }
+
+    [Fact]
+    public void Production_registers_no_purchase_link_pair()
+    {
+        var src = File.ReadAllText(Path.Combine(FindRoot(), "src/backend/Hasm.Api/Company/CommercialEndpoints.cs"));
+        Assert.DoesNotContain("PurchaseLinkPairs", src);
+    }
+
+    private static string FindRoot()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !File.Exists(Path.Combine(d.FullName, "CLAUDE.md"))) d = d.Parent;
+        return d?.FullName ?? throw new InvalidOperationException("repository root not found");
+    }
+}

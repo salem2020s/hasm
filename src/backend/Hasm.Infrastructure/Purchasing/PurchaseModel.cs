@@ -27,6 +27,23 @@ public static class PurchaseDocumentTypes
 }
 
 /// <summary>
+/// The link pairs of the purchase documents (Phase 3.15 slice S3, docs/PHASE-3.15.md section 5; the source is the EARLIER document): a purchase order is fulfilled by a goods receipt and invoiced by a supplier invoice; a goods receipt
+/// is invoiced by a supplier invoice; a goods receipt or a supplier invoice is returned by a purchase return. <b>Definition only, INERT:</b> production registers none of these pairs (it registers only <c>purchase_order</c>, no pair, no
+/// effect); the pairs are used by the TEST composition until the activation conditions of the plan (section 6) hold. Nothing here has a stock, journal, GRNI, payable or cash effect.
+/// </summary>
+public static class PurchaseLinkPairs
+{
+    public static IReadOnlyList<(string From, string To, CommercialLinkKind Kind)> All { get; } =
+    [
+        (PurchaseDocumentTypes.PurchaseOrder, PurchaseDocumentTypes.GoodsReceipt, CommercialLinkKind.Fulfils),
+        (PurchaseDocumentTypes.PurchaseOrder, PurchaseDocumentTypes.SupplierInvoice, CommercialLinkKind.Invoices),
+        (PurchaseDocumentTypes.GoodsReceipt, PurchaseDocumentTypes.SupplierInvoice, CommercialLinkKind.Invoices),
+        (PurchaseDocumentTypes.GoodsReceipt, PurchaseDocumentTypes.PurchaseReturn, CommercialLinkKind.Returns),
+        (PurchaseDocumentTypes.SupplierInvoice, PurchaseDocumentTypes.PurchaseReturn, CommercialLinkKind.Returns),
+    ];
+}
+
+/// <summary>
 /// Body of the purchase header. All three values are optional (a draft); null or blank clears one. The supplier document number is the supplier's OWN number (1-64 characters); for a supplier invoice it is unique per
 /// supplier among the non-cancelled invoices (Q-P6). The date is the supplier's own document date. Nothing here is a total, a price or a cost.
 /// </summary>
