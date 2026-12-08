@@ -1,5 +1,10 @@
 // Stock movement documents (Phase 3.5): receipt, issue, transfer up to approval. Arabic and English; merged into the catalog by messages.ts.
 export const stockAr: Record<string, string> = {
+  "stock.tracking_read.settings": "إعدادات التتبع",
+  "stock.tracking_read.reload_settings": "إعادة تحميل الإعداد",
+  "stock.tracking_read.save_settings": "حفظ الإعداد",
+  "stock.tracking_read.window_hint": "من 0 إلى 365 يوماً. القيمة صفر تلغي حالة قرب انتهاء الصلاحية.",
+  "stock.tracking_read.settings_saved": "تم حفظ إعداد التتبع.",
   "stock.tracking_read.balances": "أرصدة التتبع",
   "stock.tracking_read.kind": "نوع التتبع",
   "stock.tracking_read.lot": "دفعة",
@@ -163,6 +168,11 @@ export const stockAr: Record<string, string> = {
 };
 
 export const stockEn: Record<string, string> = {
+  "stock.tracking_read.settings": "Tracking settings",
+  "stock.tracking_read.reload_settings": "Reload setting",
+  "stock.tracking_read.save_settings": "Save setting",
+  "stock.tracking_read.window_hint": "0 to 365 days. Zero disables the expiring-soon state.",
+  "stock.tracking_read.settings_saved": "Tracking setting saved.",
   "stock.tracking_read.balances": "Tracking balances",
   "stock.tracking_read.kind": "Tracking type",
   "stock.tracking_read.lot": "Lot",
