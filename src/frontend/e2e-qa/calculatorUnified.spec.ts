@@ -91,7 +91,7 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await toggle(page, "info");
     await toggle(page, "learning");
 
-    // S3: floating window, default position: never over the primary entry fields, the editor is unchanged.
+    // S3: floating window chosen explicitly (user choice): not over Branch/Debit/Credit/Save at its default position, the editor is unchanged.
     await page.getByTestId("calc-display").focus();
     await page.keyboard.type("0.1+0.2");
     await page.keyboard.press("Enter");
@@ -112,7 +112,7 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
         .filter((r) => r.width > 0 && r.height > 0 && r.bottom > top && r.top < innerHeight && r.right > 0 && r.left < innerWidth)
         .map((r) => Math.max(0, Math.min(w.right, r.right) - Math.max(w.left, r.left)) * Math.max(0, Math.min(w.bottom, r.bottom) - Math.max(w.top, r.top)));
       const rects = (sel: string) => [...document.querySelectorAll(sel)].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; });
-      return { branch: overlap("#jrn-branch"), amounts: overlap(".jrn-col-amt input"), actions: overlap(".jrn-actions button"),
+      return { desc: overlap("#jrn-desc"), branch: overlap("#jrn-branch"), amounts: overlap(".jrn-col-amt input"), actions: overlap(".jrn-actions button"),
         rects: { float: rects(".calc-float"), bounds: rects(".app-main"), branch: rects("#jrn-branch"), amounts: rects(".jrn-col-amt input").slice(0, 4) } };
     });
     const floating = await snapshot(page, locale, viewport.name, "s3-floating-default", { primary });
@@ -130,6 +130,39 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await expect(page.getByTestId("calc-display")).toHaveValue("0.3");
     await expect(page.getByTestId("calc-mode")).toBeFocused();
     await expect(page.getByRole("button", { name: t("jrn.save_draft") })).toBeVisible();
+
+    // S4: the AUTOMATIC floating default (stored floating placement restored after a reload, no saved position or size, D-498): it never covers Description, Branch, Debit/Credit or Save;
+    // where no clear site exists (960x600 journal header row) the side dock opens instead.
+    await toggle(page, "calculator-floating");
+    await expect(page.getByTestId("calc-float")).toBeVisible();
+    await page.reload();
+    const newEntry = page.getByRole("button", { name: t("jrn.new") });   // the list view has no essential entry field, so the floating window may sit over this button: activate it by keyboard
+    await newEntry.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#jrn-desc")).toBeVisible();
+    await page.waitForTimeout(500);
+    if (viewport.width === 960) {
+      await expect(page.getByTestId("calculator")).toHaveAttribute("data-mode", "side");
+      await expect(page.getByTestId("calc-float")).toHaveCount(0);
+      await expect(page.locator("[data-testid=workspace-toolbay] [data-testid=calculator]")).toBeVisible();
+      await snapshot(page, locale, viewport.name, "s4-automatic-docked-fallback");
+    } else {
+      await expect(page.getByTestId("calc-float")).toBeVisible();
+      const auto = await page.evaluate(() => {
+        const w = document.querySelector(".calc-float")!.getBoundingClientRect();
+        const top = document.querySelector(".app-topbar")!.getBoundingClientRect().bottom;
+        const overlap = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect())
+          .filter((r) => r.width > 0 && r.height > 0 && r.bottom > top && r.top < innerHeight)
+          .map((r) => Math.max(0, Math.min(w.right, r.right) - Math.max(w.left, r.left)) * Math.max(0, Math.min(w.bottom, r.bottom) - Math.max(w.top, r.top)));
+        return { desc: overlap("#jrn-desc"), branch: overlap("#jrn-branch"), amounts: overlap(".jrn-col-amt input"), actions: overlap(".jrn-actions button") };
+      });
+      expect(auto.desc.length, "Description is on screen").toBeGreaterThan(0);
+      expect(Math.max(0, ...auto.desc), "Description is not covered by the automatic default").toBeLessThanOrEqual(1);
+      expect(Math.max(0, ...auto.branch), "Branch is not covered by the automatic default").toBeLessThanOrEqual(1);
+      expect(Math.max(0, ...auto.amounts), "Debit/Credit are not covered by the automatic default").toBeLessThanOrEqual(1);
+      expect(Math.max(0, ...auto.actions), "Save and Cancel are not covered by the automatic default").toBeLessThanOrEqual(1);
+      await snapshot(page, locale, viewport.name, "s4-automatic-floating");
+    }
   });
 }
 

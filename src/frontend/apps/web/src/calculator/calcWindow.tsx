@@ -133,6 +133,34 @@ export function needsCalcMigration(raw: unknown): boolean {
   return o.placement !== undefined && o.placement !== "side" && o.placement !== "floating" || (o.placement === undefined && o.mode !== undefined);
 }
 
+const rects = (selector: string): Bounds[] => [...document.querySelectorAll<HTMLElement>(selector)]
+  .map((field) => field.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
+/** The entry fields the automatic floating default must avoid (all fields, and the essential ones that take priority: Branch, Description, Debit/Credit and the action bar). */
+function readEntryFields(withDescription = false): { obstacles: Bounds[]; essential: Bounds[] } {
+  return {
+    obstacles: rects("#content :is(input:not([type=hidden]), select, textarea, button, .jrn-actions)"),
+    essential: rects(`#content :is(#jrn-branch, ${withDescription ? "#jrn-desc, " : ""}.jrn-col-amt input, .jrn-actions)`),
+  };
+}
+/**
+ * True when the AUTOMATIC floating default (usual size, or the minimum size) can open without covering any essential entry control (D-498). When it cannot (for example the
+ * 960x600 journal header row, where Date, Branch and Description fill the editor), the host opens the side dock instead. Never consulted for a saved or user-chosen geometry.
+ */
+export function automaticDefaultClears(): boolean {
+  const bounds = readBounds();
+  if (!bounds) return true;
+  const root = rootPx(), rtl = document.documentElement.dir === "rtl";
+  const aw = bounds.right - bounds.left, ah = bounds.bottom - bounds.top;
+  const minW = Math.min(18 * root, aw), minH = Math.min(20 * root, ah);
+  const baseW = clamp(22 * root, minW, Math.min(40 * root, aw)), baseH = clamp(25 * root, minH, Math.min(38 * root, ah));
+  const { obstacles, essential } = readEntryFields(true);
+  if (!essential.length) return true;
+  const placed = chooseDefaultPlacement(bounds, { w: baseW, h: baseH }, { w: minW, h: minH }, rtl, obstacles, essential);
+  const pos = clampPos(placed.pos, bounds, placed.size);
+  const left = rtl ? bounds.left + pos.end : bounds.right - pos.end - placed.size.w, top = bounds.top + pos.top;
+  return essential.every((box) => Math.min(left + placed.size.w, box.right) - Math.max(left, box.left) <= 0.5 || Math.min(top + placed.size.h, box.bottom) - Math.max(top, box.top) <= 0.5);
+}
+
 export function canFitFloating(bounds: Bounds | null, root: number): boolean {
   return !bounds || (bounds.right - bounds.left >= 18 * root && bounds.bottom - bounds.top >= 20 * root);
 }
@@ -223,6 +251,8 @@ function resize(from: CalcGeometry, edge: Grip, dx: number, dy: number, rtl: boo
 }
 
 interface FrameProps {
+  /** The automatic default (not an explicit user choice in this session) also keeps the Description clear (D-498). */
+  strict?: boolean;
   title: string;
   pos: CalcPos | null;
   size: CalcSize | null;
@@ -234,7 +264,7 @@ interface FrameProps {
   children: ReactNode;
 }
 
-export function FloatingCalculator({ title, pos, size, minimized, onChange, onDock, onClose, focusRef, children }: FrameProps) {
+export function FloatingCalculator({ strict, title, pos, size, minimized, onChange, onDock, onClose, focusRef, children }: FrameProps) {
   const { t, direction } = useI18n();
   const rtl = direction === "rtl";
   const ref = useRef<HTMLDivElement>(null);
@@ -303,15 +333,22 @@ export function FloatingCalculator({ title, pos, size, minimized, onChange, onDo
   const shrinkable = !pos && !live && !size && !minimized;
   const w = shrinkable && automatic.size ? automatic.size.w : baseW;
   const h = shrinkable && automatic.size ? automatic.size.h : baseH;
+  const [layoutTick, setLayoutTick] = useState(0);
+  useEffect(() => {   // the automatic default follows the entry form when it opens or closes after the window
+    if (pos || live || typeof MutationObserver === "undefined") return;
+    const content = document.getElementById("content");
+    if (!content) return;
+    let frame = 0;
+    const observer = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => setLayoutTick((n) => n + 1)); });
+    observer.observe(content, { childList: true, subtree: true });
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, [pos, live]);
   useLayoutEffect(() => {
     if (pos || live) return;
-    const obstacles = [...document.querySelectorAll<HTMLElement>("#content :is(input:not([type=hidden]), select, textarea, button, .jrn-actions)")]
-      .map((field) => field.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
-    const essential = [...document.querySelectorAll<HTMLElement>("#content :is(#jrn-branch, .jrn-col-amt input, .jrn-actions)")]
-      .map((field) => field.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
+    const { obstacles, essential } = readEntryFields(!!strict);
     const placed = chooseDefaultPlacement(bounds, { w: baseW, h: baseH }, shrinkable ? { w: minW, h: minH } : { w: baseW, h: baseH }, rtl, obstacles, essential);
     setAutomatic({ pos: placed.pos, size: shrinkable && (placed.size.w !== baseW || placed.size.h !== baseH) ? placed.size : null });
-  }, [bounds, baseW, baseH, minW, minH, rtl, pos, live, shrinkable]);
+  }, [bounds, baseW, baseH, minW, minH, rtl, pos, live, shrinkable, strict, layoutTick]);
   const effective = { size: { w, h }, pos: clampPos(live?.pos ?? pos ?? automatic.pos, bounds, { w, h }) };
   const edge = bounds ? (rtl ? bounds.left : (document.documentElement.clientWidth || window.innerWidth) - bounds.right) : 0;
   const style = { insetInlineEnd: edge + effective.pos.end, insetBlockStart: (bounds?.top ?? 0) + effective.pos.top, width: w, height: h };

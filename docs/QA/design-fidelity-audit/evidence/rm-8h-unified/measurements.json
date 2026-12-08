@@ -189,6 +189,9 @@
    "jrnLinesAboveBar": 2,
    "actionsInViewport": true,
    "primary": {
+    "desc": [
+     0
+    ],
     "branch": [
      0
     ],
@@ -254,6 +257,53 @@
      ]
     }
    }
+  },
+  {
+   "locale": "ar",
+   "viewportName": "1920x1080",
+   "state": "s4-automatic-floating",
+   "viewport": {
+    "w": 1920,
+    "h": 1080
+   },
+   "editor": {
+    "x": 0,
+    "y": 69,
+    "w": 1680,
+    "h": 608.296875,
+    "r": 1680,
+    "b": 677.296875
+   },
+   "column": null,
+   "toolbay": null,
+   "calc": {
+    "x": 13,
+    "y": 694.296875,
+    "w": 350,
+    "h": 370.109375,
+    "r": 363,
+    "b": 1064.40625
+   },
+   "float": {
+    "x": 12,
+    "y": 661.296875,
+    "w": 352,
+    "h": 400,
+    "r": 364,
+    "b": 1061.296875
+   },
+   "bottomRegion": false,
+   "calcInBay": false,
+   "hScroll": false,
+   "essentialVisible": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "jrnLinesAboveBar": 2,
+   "actionsInViewport": true
   },
   {
    "locale": "ar",
@@ -443,6 +493,9 @@
    "jrnLinesAboveBar": 2,
    "actionsInViewport": true,
    "primary": {
+    "desc": [
+     0
+    ],
     "branch": [
      0
     ],
@@ -508,6 +561,53 @@
      ]
     }
    }
+  },
+  {
+   "locale": "ar",
+   "viewportName": "1366x768",
+   "state": "s4-automatic-floating",
+   "viewport": {
+    "w": 1366,
+    "h": 768
+   },
+   "editor": {
+    "x": 0,
+    "y": 69,
+    "w": 1126,
+    "h": 608.296875,
+    "r": 1126,
+    "b": 677.296875
+   },
+   "column": null,
+   "toolbay": null,
+   "calc": {
+    "x": 557.625,
+    "y": 310.515625,
+    "w": 286,
+    "h": 319.875,
+    "r": 843.625,
+    "b": 630.390625
+   },
+   "float": {
+    "x": 556.625,
+    "y": 277.515625,
+    "w": 288,
+    "h": 320,
+    "r": 844.625,
+    "b": 597.515625
+   },
+   "bottomRegion": false,
+   "calcInBay": false,
+   "hScroll": false,
+   "essentialVisible": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "jrnLinesAboveBar": 2,
+   "actionsInViewport": true
   },
   {
    "locale": "ar",
@@ -697,6 +797,9 @@
    "jrnLinesAboveBar": 1,
    "actionsInViewport": true,
    "primary": {
+    "desc": [
+     9690
+    ],
     "branch": [
      0
     ],
@@ -762,6 +865,60 @@
      ]
     }
    }
+  },
+  {
+   "locale": "ar",
+   "viewportName": "960x600",
+   "state": "s4-automatic-docked-fallback",
+   "viewport": {
+    "w": 960,
+    "h": 600
+   },
+   "editor": {
+    "x": 326,
+    "y": 69,
+    "w": 578,
+    "h": 772.390625,
+    "r": 904,
+    "b": 841.390625
+   },
+   "column": {
+    "x": 0,
+    "y": 69,
+    "w": 320,
+    "h": 400,
+    "r": 320,
+    "b": 469
+   },
+   "toolbay": {
+    "x": 0,
+    "y": 101.09375,
+    "w": 319,
+    "h": 367.90625,
+    "r": 319,
+    "b": 469
+   },
+   "calc": {
+    "x": 12,
+    "y": 147.09375,
+    "w": 295,
+    "h": 313.90625,
+    "r": 307,
+    "b": 461
+   },
+   "float": null,
+   "bottomRegion": false,
+   "calcInBay": true,
+   "hScroll": false,
+   "essentialVisible": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "jrnLinesAboveBar": 1,
+   "actionsInViewport": true
   },
   {
    "locale": "en",
@@ -951,6 +1108,9 @@
    "jrnLinesAboveBar": 2,
    "actionsInViewport": true,
    "primary": {
+    "desc": [
+     0
+    ],
     "branch": [
      0
     ],
@@ -1016,6 +1176,53 @@
      ]
     }
    }
+  },
+  {
+   "locale": "en",
+   "viewportName": "1920x1080",
+   "state": "s4-automatic-floating",
+   "viewport": {
+    "w": 1920,
+    "h": 1080
+   },
+   "editor": {
+    "x": 240,
+    "y": 69,
+    "w": 1680,
+    "h": 592.578125,
+    "r": 1920,
+    "b": 661.578125
+   },
+   "column": null,
+   "toolbay": null,
+   "calc": {
+    "x": 1557,
+    "y": 678.578125,
+    "w": 350,
+    "h": 380.765625,
+    "r": 1907,
+    "b": 1059.34375
+   },
+   "float": {
+    "x": 1556,
+    "y": 645.578125,
+    "w": 352,
+    "h": 400,
+    "r": 1908,
+    "b": 1045.578125
+   },
+   "bottomRegion": false,
+   "calcInBay": false,
+   "hScroll": false,
+   "essentialVisible": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "jrnLinesAboveBar": 2,
+   "actionsInViewport": true
   },
   {
    "locale": "en",
@@ -1205,6 +1412,9 @@
    "jrnLinesAboveBar": 2,
    "actionsInViewport": true,
    "primary": {
+    "desc": [
+     0
+    ],
     "branch": [
      0
     ],
@@ -1270,6 +1480,53 @@
      ]
     }
    }
+  },
+  {
+   "locale": "en",
+   "viewportName": "1366x768",
+   "state": "s4-automatic-floating",
+   "viewport": {
+    "w": 1366,
+    "h": 768
+   },
+   "editor": {
+    "x": 240,
+    "y": 69,
+    "w": 1126,
+    "h": 610.578125,
+    "r": 1366,
+    "b": 679.578125
+   },
+   "column": null,
+   "toolbay": null,
+   "calc": {
+    "x": 522.375,
+    "y": 301.6875,
+    "w": 286,
+    "h": 306,
+    "r": 808.375,
+    "b": 607.6875
+   },
+   "float": {
+    "x": 521.375,
+    "y": 268.6875,
+    "w": 288,
+    "h": 320,
+    "r": 809.375,
+    "b": 588.6875
+   },
+   "bottomRegion": false,
+   "calcInBay": false,
+   "hScroll": false,
+   "essentialVisible": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "jrnLinesAboveBar": 2,
+   "actionsInViewport": true
   },
   {
    "locale": "en",
@@ -1459,6 +1716,9 @@
    "jrnLinesAboveBar": 1,
    "actionsInViewport": true,
    "primary": {
+    "desc": [
+     9690
+    ],
     "branch": [
      0
     ],
@@ -1524,6 +1784,60 @@
      ]
     }
    }
+  },
+  {
+   "locale": "en",
+   "viewportName": "960x600",
+   "state": "s4-automatic-docked-fallback",
+   "viewport": {
+    "w": 960,
+    "h": 600
+   },
+   "editor": {
+    "x": 56,
+    "y": 69,
+    "w": 578,
+    "h": 809.375,
+    "r": 634,
+    "b": 878.375
+   },
+   "column": {
+    "x": 640,
+    "y": 69,
+    "w": 320,
+    "h": 394.25,
+    "r": 960,
+    "b": 463.25
+   },
+   "toolbay": {
+    "x": 641,
+    "y": 99,
+    "w": 319,
+    "h": 364.25,
+    "r": 960,
+    "b": 463.25
+   },
+   "calc": {
+    "x": 653,
+    "y": 145,
+    "w": 295,
+    "h": 310.25,
+    "r": 948,
+    "b": 455.25
+   },
+   "float": null,
+   "bottomRegion": false,
+   "calcInBay": true,
+   "hScroll": false,
+   "essentialVisible": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "jrnLinesAboveBar": 1,
+   "actionsInViewport": true
   },
   {
    "locale": "ar",
