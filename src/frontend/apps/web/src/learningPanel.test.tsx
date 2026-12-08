@@ -54,7 +54,7 @@ describe("Learning panel (W3-S2)", () => {
       expect(paragraph.tagName).toBe("P");
       expect(paragraph.parentElement?.querySelector("h3")).toBeNull();
     }
-    expect(within(panel).getByRole("heading", { name: "كيف تعمل في حسم" })).toBeInTheDocument();
+    expect(within(panel).getByRole("heading", { name: "خطوات العمل" })).toBeInTheDocument();
     expect(screen.getByTestId("workspace-secondary")).toHaveAttribute("aria-label", "وضع التعلّم");
     // no Tabs and no placeholder tab while there is a single view
     expect(screen.queryByRole("tablist")).toBeNull();
@@ -84,7 +84,7 @@ describe("Learning panel (W3-S2)", () => {
       expect(paragraph.tagName).toBe("P");
       expect(paragraph.parentElement?.querySelector("h3")).toBeNull();
     }
-    expect(within(panel).getByRole("heading", { name: "How it works in HASM" })).toBeInTheDocument();
+    expect(within(panel).getByRole("heading", { name: "Procedure" })).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("view-menu-button"));
     expect(screen.getByTestId("view-menu-learning")).toHaveTextContent("Learning Mode");
     await userEvent.keyboard("{Escape}");
