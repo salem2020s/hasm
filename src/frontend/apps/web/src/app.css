@@ -713,9 +713,8 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
 .calc-history li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .calc-history .calc-history-text { overflow-wrap: anywhere; }
 .calc-history button { min-block-size: 0; padding: 0 var(--space-1); }
-/* RM-5 uses the same keypad for the side bay and the two-column bottom placement. */
-.calc-bottom-fallback, .calc-message:empty { display: none; }
-.workspace-toolbay .calc-bottom-fallback { display: block; margin: 0; font-size: var(--text-xs); }
+/* The same keypad serves the side bay, the floating window and the phone drawer; the desktop bottom dock was removed (D-497). */
+.calc-message:empty { display: none; }
 .workspace-toolbay .calc-top { flex-wrap: wrap; gap: var(--space-1); }
 .workspace-toolbay .calc-key { min-block-size: 1.75rem; }
 @media (max-height: 680px) {
@@ -727,19 +726,6 @@ fieldset.name-group:has(> legend) { margin: 0 0 var(--space-2); padding: 0; bord
   .workspace-toolbay .calc-target { line-height: 1.25; }
   .workspace-secondary.has-bay .workspace-tabsection { max-block-size: min(7.5rem, 28vh); }
 }
-.workspace-bottom:not(.is-drawer):not(.is-collapsed):has(.calc[data-mode="bottom"]) {
-  block-size: auto;
-  min-block-size: min(var(--region-size, 12.5rem), 34vh);
-}
-.workspace-bottom:not(.is-drawer):has(.calc[data-mode="bottom"]):not(:has(.widgets)) { max-inline-size: 50rem; }
-.workspace-bottom:not(.is-drawer) .calc[data-mode="bottom"] {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-  align-content: start;
-}
-.workspace-bottom:not(.is-drawer) .calc[data-mode="bottom"] .calc-body { display: contents; }
-.workspace-bottom:not(.is-drawer) .calc[data-mode="bottom"] .calc-pad { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
-.workspace-bottom:not(.is-drawer) .calc[data-mode="bottom"] .calc-more { grid-column: 1; align-self: start; }
-.workspace-bottom:not(.is-drawer) .calc[data-mode="bottom"] .calc-key { min-block-size: 1.5rem; }
 /* The floating window: fixed inside the workspace (position set inline, clamped in script), above the editor and below menus, drawers and tours. */
 .calc-float { position: fixed; z-index: 44; box-sizing: border-box; display: flex; flex-direction: column; background: var(--color-card); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
 .calc-float-body { min-block-size: 0; flex: 1 1 auto; overflow: auto; container: calc-window / size; }

@@ -59,17 +59,13 @@ for (const mode of ["web", "desktop"] as const) {
       await expect(page.getByTestId("lowstock-available-A-1-W1")).toHaveText(/Not tracked \(no reservations yet\)/);
       expect(calls).toHaveLength(1);
       await expect(page.getByRole("tablist")).toHaveCount(0);
-      await choose(page, "calculator-bottom");
-      await expect(page.getByTestId("workspace-bottom")).toBeVisible();
-      await expect(page.getByRole("tablist")).toBeVisible();
-      await expect(page.getByTestId("lowstock-A-1-W1")).toBeAttached();   // the panel stays mounted behind the newly chosen tab
-      const afterTabs = calls.length;   // the layout changed from one panel to two: at most one more read
-      expect(afterTabs).toBeLessThanOrEqual(2);
-      await page.getByRole("tab", { name: E("calc.title") }).click();
-      await expect(page.getByTestId("calculator")).toBeVisible();
-      await page.getByRole("tab", { name: E("widgets.title") }).click();
+      await choose(page, "calculator-side");   // desktop: the calculator lives in the side tool bay, the widgets keep the bottom region (tabs share it only on phones)
+      await expect(page.getByTestId("workspace-toolbay").getByTestId("calculator")).toBeVisible();
+      await expect(page.getByRole("tablist")).toHaveCount(0);
       await expect(page.getByTestId("lowstock-A-1-W1")).toBeVisible();
-      expect(calls).toHaveLength(afterTabs);   // switching tabs never re-requests
+      const afterTabs = calls.length;
+      expect(afterTabs).toBeLessThanOrEqual(2);
+      expect(calls).toHaveLength(afterTabs);
       await page.getByTestId("widget-remove-low-stock").focus();
       await page.keyboard.press("Enter");
       await expect(page.getByTestId("widget-lowstock")).toHaveCount(0);
