@@ -22,7 +22,7 @@ public class PrivilegedAccessTests
         // review L1 of PR #172: an explicit expected list, not a rule derived from the table under test. Changing the classification is a deliberate, reviewed change to THIS list.
         Assert.Equal(
             ["access.assignments", "access.audit", "access.members", "access.mfapolicy", "access.roles", "company.approvalpolicies", "company.attachmentretention", "company.attachmentssensitive",
-             "company.cashaccountssensitive", "company.commercialaccounting", "company.compensationplans", "company.costcenterpolicies", "company.flowmode", "company.journalsoftclosed", "company.ledgersettings", "company.purchasing.pricing", "company.reconciliation", "company.settings", "company.stockexpiry"],
+             "company.cashaccountssensitive", "company.commercialaccounting", "company.compensationplans", "company.costcenterpolicies", "company.flowmode", "company.journalsoftclosed", "company.ledgersettings", "company.purchasing.pricing", "company.reconciliation", "company.settings", "company.stockexpiry", "company.stockreassignment", "company.stocktracking"],
             PrivilegedAccess.PrivilegedResources.OrderBy(x => x, StringComparer.Ordinal).ToArray());
         Assert.Equal(["company.cashaccounts.activate", "company.cashaccounts.update", "company.cashtransfers.update", "company.cashvouchers.update", "company.imports.configure", "company.purchasing.update"], PrivilegedAccess.PrivilegedPermissions.OrderBy(x => x, StringComparer.Ordinal).ToArray());
         Assert.Equal(
@@ -64,6 +64,12 @@ public class PrivilegedAccessTests
     [InlineData("company.attachmentretention.execute")]
     [InlineData("company.compensationplans.create")]              // Phase 3.8D step 5: planning, approving and executing a compensation plan rewrites the cost history
     [InlineData("company.compensationplans.approve")]
+    [InlineData("company.stocktracking.view")]                      // Phase 3.8C S3a (D-486)
+    [InlineData("company.stocktracking.configure")]                 // Phase 3.8C S3a (D-486)
+    [InlineData("company.stockreassignment.view")]                  // Phase 3.8C S4b (D-485): the reassignment changes which lot holds stock
+    [InlineData("company.stockreassignment.create")]
+    [InlineData("company.stockreassignment.submit")]
+    [InlineData("company.stockreassignment.approve")]
     [InlineData("company.stockexpiry.correct")]                     // Phase 3.8C S3b (D-483): correcting an expiry date can make expired stock dispatchable again
     public void Permissions_that_authorize_key_rewrap_or_override_a_control_are_privileged(string code) => Assert.True(PrivilegedAccess.IsPrivilegedPermission(code), code);
 

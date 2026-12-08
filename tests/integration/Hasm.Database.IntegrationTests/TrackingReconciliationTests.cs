@@ -588,6 +588,13 @@ public class TrackingReconciliationMigrationDrillTests : TrackingReconciliationT
         await conn.OpenAsync();
         await using var create = new NpgsqlCommand($"CREATE TABLE {CompanySchema.ItemExpiryCorrection.Table} (placeholder integer)", conn);
         await create.ExecuteNonQueryAsync();
+        await using var create2 = new NpgsqlCommand($"CREATE TABLE {CompanySchema.TrackingSettings.Table} (placeholder integer)", conn);
+        await create2.ExecuteNonQueryAsync();
+        foreach (var table in new[] { CompanySchema.TrackingReassignment.Table, CompanySchema.TrackingReassignmentLine.Table })   // Phase 3.8C S4b (migration 0061): placeholders in this pre-0061 drill
+        {
+            await using var createReassign = new NpgsqlCommand($"CREATE TABLE {table} ({TrackingGateTestSupport.PlaceholderColumns(table)})", conn);
+            await createReassign.ExecuteNonQueryAsync();
+        }
     }
 
     private async Task<HashSet<string>> Lines(string sql) => [.. (await Sql<string?>(sql) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)];
