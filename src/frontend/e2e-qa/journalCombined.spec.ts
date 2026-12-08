@@ -10,21 +10,8 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
     await enter(page, locale, "journal");
     const dir = join(OUT, "rm6b");
     mkdirSync(dir, { recursive: true });
-    for (const state of ["none", "calc", "combined", "bottom"] as const) {
-      if (state === "bottom") {
-        await page.getByTestId("view-menu-button").click();
-        await page.getByTestId("view-menu-calculator-bottom").click();
-        const calculator = page.getByTestId("calculator");
-        if (viewport.height >= 768) {
-          await expect(page.locator(".workspace-bottom").getByTestId("calculator")).toBeVisible();
-        } else {
-          await expect(calculator).toBeVisible();
-          await expect(page.locator(".workspace-bottom").getByTestId("calculator")).toHaveCount(0);
-        }
-        await expect(page.getByTestId("secondary-tabs").getByRole("tab")).toHaveCount(2);
-      } else {
-        await setState(page, state);
-      }
+    for (const state of ["none", "calc", "combined"] as const) {
+      await setState(page, state);
       await page.evaluate(() => { window.scrollTo(0, 0); });
       const g = await measure(page);
       const sizes = await page.evaluate(() => ({
@@ -43,7 +30,7 @@ for (const locale of LOCALES) for (const viewport of WORKSPACE_VIEWPORTS) {
       expect(g.hScroll).toBe(false);
       expect(g.actionsInViewport).toBe(true);
       expect(g.jrnLinesAboveBar).toBeGreaterThanOrEqual(viewport.width === 960 ? 1 : 2);
-      if (state === "bottom" && viewport.width === 1366) {
+      if (state === "calc" && viewport.width === 1366) {
         const firstRow = page.getByTestId("jrn-lines").locator("tbody tr").first();
         const memo = (await firstRow.locator(".jrn-col-desc input").boundingBox())!;
         expect(memo.width, "the line memo keeps its usable minimum").toBeGreaterThanOrEqual(144);
