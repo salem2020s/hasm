@@ -55,11 +55,11 @@ public class TrackedIssueTransferTests : StockPostingTestBase
         return ((int)r.GetInt16(0), r.IsDBNull(1) ? null : r.GetGuid(1));
     }
 
-    /// <summary>The stock of example 7.1: lot A (10 units for 100.00, expires 2026-09-30) and lot B (10 units for 120.00, expires 2027-03-31) in warehouse W1.</summary>
+    /// <summary>The stock of example 7.1: lot A (10 units for 100.00, expires 2027-09-30) and lot B (10 units for 120.00, expires 2027-03-31) in warehouse W1.</summary>
     private async Task Example71(ItemView item)
     {
         var dated = item.Id == LotExp.Id;                                                                         // the expiry dates are carried only by an item with the expiry flag
-        Ok(await Post(await Approved(Receipt(W1, "2026-03-01", TL_(item, 10, Lt("A", 10, dated ? "2026-09-30" : null)))), Amounts(100m)));
+        Ok(await Post(await Approved(Receipt(W1, "2026-03-01", TL_(item, 10, Lt("A", 10, dated ? "2027-09-30" : null)))), Amounts(100m)));
         Ok(await Post(await Approved(Receipt(W1, "2026-04-01", TL_(item, 10, Lt("B", 10, dated ? "2027-03-31" : null)))), Amounts(120m)));
     }
 
