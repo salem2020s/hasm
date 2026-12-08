@@ -178,6 +178,7 @@ public static class CompanyRuntimePrivileges
         (CompanySchema.TrackingSettings.Table, ["SELECT", "UPDATE"]),   // Phase 3.8C S3a (company 0060): the singleton "expiring soon" window (seeded, permanent); UPDATE as a counted revision only (the guard refuses INSERT, DELETE, TRUNCATE for every writer); display only
         (CompanySchema.TrackingReassignment.Table, ["SELECT", "INSERT"]),   // Phase 3.8C S4b (company 0061): the tracking reassignment document header; never deleted; only the status and decision columns change (column-limited UPDATE below), as a guarded transition
         (CompanySchema.TrackingReassignmentLine.Table, ["SELECT", "INSERT"]),   // Phase 3.8C S4b (company 0061): its lines, append-only (PostgreSQL refuses UPDATE, DELETE and TRUNCATE)
+        (CompanySchema.StocktakeTrackingCount.Table, ["SELECT", "INSERT", "DELETE"]),   // Phase 3.8C S4a (company 0063): the per-lot and per-serial count rows of a DRAFT stocktake line; a draft save replaces them (DELETE and INSERT, only while the stocktake is a draft: PostgreSQL refuses both afterwards, and every UPDATE and TRUNCATE always); no cost, journal or stock effect
         // Phase R slice R1 (company migration 0031): never DELETE or TRUNCATE (append-only guards in PostgreSQL as well). The rules of a version are written once with it.
         (CompanySchema.RetentionPolicy.Table, ["SELECT", "INSERT", "UPDATE"]),   // draft -> approved -> revoked or superseded
         (CompanySchema.RetentionRule.Table, ["SELECT", "INSERT"]),
