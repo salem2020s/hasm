@@ -32,6 +32,8 @@ public static class PrivilegedAccess
         "company.stockexpiry",
         // Phase 3.8C S3a (D-486): the expiry-state balance read and the "expiring soon" window (D-096: privileged, every action)
         "company.stocktracking",
+        // Phase 3.8C S4b (D-485): the tracking reassignment changes which lot holds stock (D-096: privileged, every action)
+        "company.stockreassignment",
         // review L2 of PR #172 (when in doubt, privileged): the ledger settings and the cost-center policies configure which controls apply to postings (the journal controls and the cost-center requirement), so changing them changes what the ledger lets through
         "company.ledgersettings", "company.costcenterpolicies",
     };

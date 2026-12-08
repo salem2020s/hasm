@@ -56,7 +56,7 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
     }
 
     /// <summary>The company's branch-change advisory lock, always the FIRST lock of a stock-document mutation (before any row lock; the audit stream lock comes last). Re-entrant inside one transaction.</summary>
-    private static async Task LockBranchChangesAsync(CompanyAuditedWork w, CancellationToken ct)
+    internal static async Task LockBranchChangesAsync(CompanyAuditedWork w, CancellationToken ct)
     {
         await using var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", w.Connection, w.Transaction);
         lk.Parameters.AddWithValue("a", CompanyBranchService.LockKey1);
