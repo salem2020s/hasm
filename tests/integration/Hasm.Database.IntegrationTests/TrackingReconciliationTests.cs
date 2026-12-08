@@ -588,6 +588,8 @@ public class TrackingReconciliationMigrationDrillTests : TrackingReconciliationT
         await conn.OpenAsync();
         await using var create = new NpgsqlCommand($"CREATE TABLE {CompanySchema.ItemExpiryCorrection.Table} (placeholder integer)", conn);
         await create.ExecuteNonQueryAsync();
+        await using var create2 = new NpgsqlCommand($"CREATE TABLE {CompanySchema.TrackingSettings.Table} (placeholder integer)", conn);
+        await create2.ExecuteNonQueryAsync();
     }
 
     private async Task<HashSet<string>> Lines(string sql) => [.. (await Sql<string?>(sql) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)];

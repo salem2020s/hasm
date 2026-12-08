@@ -27,6 +27,8 @@ public class ExpiryCorrectionMigrationDrillTests : StockPostingTestBase
         await conn.OpenAsync();
         await using var create = new NpgsqlCommand($"CREATE TABLE {XC.Table} (placeholder integer, {XC.Seq} bigint, {XC.NewExpiresOn} date, {XC.LotId} uuid, {XC.SerialId} uuid)", conn);
         await create.ExecuteNonQueryAsync();
+        await using var settings = new NpgsqlCommand($"CREATE TABLE {Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingSettings.Table} (placeholder integer)", conn);   // the table of 0060 stays a placeholder throughout: this drill migrates to 0059 only
+        await settings.ExecuteNonQueryAsync();
     }
 
     private async Task<HashSet<string>> Lines(string sql) => [.. (await Sql<string?>(sql) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)];

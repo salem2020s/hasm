@@ -155,6 +155,8 @@ public class ReversalBeforeOriginalMigrationDrillTests : YearEndHardeningBase
         await conn.OpenAsync();
         await using var create = new NpgsqlCommand($"CREATE TABLE {CompanySchema.ItemExpiryCorrection.Table} (placeholder integer)", conn);
         await create.ExecuteNonQueryAsync();
+        await using var create2 = new NpgsqlCommand($"CREATE TABLE {CompanySchema.TrackingSettings.Table} (placeholder integer)", conn);
+        await create2.ExecuteNonQueryAsync();
     }
     private static IReadOnlyList<MigrationScript> UpTo58 => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 58)];
     private async Task<string?> Probe2(params string[] statements) => await MessageOf(statements);   // committed (the drill needs the legacy rows)
