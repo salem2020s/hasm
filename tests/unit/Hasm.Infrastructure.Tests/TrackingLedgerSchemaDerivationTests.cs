@@ -128,7 +128,8 @@ public class TrackingLedgerSchemaDerivationTests
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "backend", "Hasm.slnx"))) dir = dir.Parent;
         Assert.NotNull(dir);
         var files = Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src", "backend"), "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && !f.EndsWith("CompanySchema.TrackingLedger.cs", StringComparison.Ordinal)).ToList();
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && !f.EndsWith("CompanySchema.TrackingLedger.cs", StringComparison.Ordinal)
+                && !f.EndsWith($"Inventory{Path.DirectorySeparatorChar}TrackingActivation.cs", StringComparison.Ordinal)).ToList();     // S2f (D-482): the ONE audited activation action, an owner-run Hasm.Admin command; see the next test
         Assert.NotEmpty(files);
         foreach (var f in files)
         {
@@ -140,5 +141,25 @@ public class TrackingLedgerSchemaDerivationTests
         }
         // the privilege catalog lists the table (SELECT only, asserted above) and no code applies a GRANT on a function
         Assert.DoesNotContain(files, f => Regex.IsMatch(File.ReadAllText(f), @"GRANT\s+[A-Z, ]*\s+ON\s+FUNCTION", RegexOptions.IgnoreCase));
+    }
+
+    /// <summary>S2f (D-482): the single file that names the gate writer is the offline activation service; it is reached only from Hasm.Admin (the owner tool), never from the API or any runtime service, and it writes the gate through the guarded function only (no direct UPDATE).</summary>
+    [Fact]
+    public void Only_the_admin_tool_reaches_the_tracking_activation_service_and_it_writes_the_gate_only_through_the_guarded_function()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "backend", "Hasm.slnx"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var root = Path.Combine(dir!.FullName, "src", "backend");
+        var sep = Path.DirectorySeparatorChar;
+        var files = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}")).ToList();
+        var users = files.Where(f => Regex.IsMatch(File.ReadAllText(f), @"\bTrackingActivationService\b") && !f.EndsWith($"Inventory{sep}TrackingActivation.cs", StringComparison.Ordinal)).Select(f => Path.GetRelativePath(root, f)).ToList();
+        Assert.Equal([$"Hasm.Admin{sep}Program.cs"], users);
+        var own = File.ReadAllText(files.Single(f => f.EndsWith($"Inventory{sep}TrackingActivation.cs", StringComparison.Ordinal)));
+        Assert.DoesNotMatch(@"(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE)\s+(?:TABLE\s+)?\{?(?:CompanySchema\.)?(?:TG|TrackingGate)", own);
+        Assert.Contains("TG.FnSet}(true)", own);
+        Assert.DoesNotContain("FnSet}(false)", own);        // there is no OFF path for the gate
+        // nothing seeds, presets or defaults the gate ON: no migration or schema file sets it, the one INSERT of 0056 is the OFF row
+        Assert.DoesNotContain(files, f => !f.EndsWith("TrackingActivation.cs", StringComparison.Ordinal) && Regex.IsMatch(File.ReadAllText(f), @"\bFnSet\b") && !f.EndsWith("CompanySchema.TrackingLedger.cs", StringComparison.Ordinal));
     }
 }

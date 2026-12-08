@@ -578,6 +578,12 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
     public async Task<IReadOnlyList<CostDiscrepancy>> ReconcileAsync(Guid companyId, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
+        return await ReconcileAsync(conn, ct);
+    }
+
+    /// <summary>The same checks on a given company connection (Phase 3.8C S2f: the offline tracking activation runs them on its own owner connection and transaction, so the answer and the gate change see one snapshot). Read-only.</summary>
+    internal static async Task<IReadOnlyList<CostDiscrepancy>> ReconcileAsync(NpgsqlConnection conn, CancellationToken ct = default)
+    {
         var found = new List<CostDiscrepancy>();
         async Task Check(string name, string sql)
         {
