@@ -20,6 +20,26 @@ namespace Hasm.Database.IntegrationTests;
 public class CommercialDocumentCloserPresetTests : CommercialTestBase
 {
     [PostgresFact]
+    public async Task F392_the_offline_grant_and_revoke_record_the_operator_in_the_audit_detail_and_a_hostile_operator_name_cannot_inject_text()
+    {
+        await Prepare();
+        var member = await NewUser("operator-audited");
+        Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, member.Login)).IsOk);
+        await using var offline = new AccessService(Options.BuildSystemConnectionString(admin: true), Clock, PermissionCatalog.Default, Audit, new KnownScopeValidator(), keys: TestIdentityKeys.Instance)
+        { OfflineOperator = Hasm.Infrastructure.Security.OfflineOperator.Sanitize("ops1; operator: root\n") };
+        var audit = SystemSchema.AccessAudit.Table;
+        Task<long> Count(string detail) => Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} = @d AND {SystemSchema.AccessAudit.ActorUserId} IS NULL AND {SystemSchema.AccessAudit.TargetUserId} = @u", ("d", detail), ("u", member.Id));
+        Assert.Equal(AccessService.FiscalApproverStatus.Granted, await offline.GrantCommercialDocumentCloserOfflineAsync(member.Login, Company.Id));
+        Assert.Equal(1L, await Count("scope: company; offline commercial document closer delegation; operator: ops1__operator:_root"));
+        Assert.Equal(AccessService.FiscalApproverStatus.Revoked, await offline.RevokeCommercialDocumentCloserOfflineAsync(member.Login, Company.Id));
+        Assert.Equal(1L, await Count("scope: company; offline commercial document closer removal; operator: ops1__operator:_root"));
+        // a refused grant (unknown login) writes no audit row at all and the plain service (no operator) keeps the unchanged detail
+        var before = await Scalar<long>($"SELECT count(*) FROM {audit}");
+        Assert.Equal(AccessService.FiscalApproverStatus.UserNotFound, await offline.GrantCommercialDocumentCloserOfflineAsync("no-such-login", Company.Id));
+        Assert.Equal(before, await Scalar<long>($"SELECT count(*) FROM {audit}"));
+    }
+
+    [PostgresFact]
     public async Task The_preset_is_delegated_offline_only_never_by_a_company_administrator_and_every_grant_and_revoke_is_audited()
     {
         await Prepare();
@@ -90,8 +110,8 @@ public class CommercialDocumentCloserToolTests : FileEvidenceTestBase
         Assert.Equal(2, (await AdminTool.RunWith(Options, env, "revoke-commercial-document-closer", member.Login, "not-a-guid")).Exit);
         foreach (var text in new[] { grant.All, again.All, revoke.All, missing.All }) { Assert.DoesNotContain(Options.AdminPassword!, text); Assert.DoesNotContain(Options.SystemDatabaseName!, text); }
         var audit = SystemSchema.AccessAudit.Table;
-        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} = 'scope: company; offline commercial document closer delegation' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
-        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} = 'scope: company; offline commercial document closer removal' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} = 'scope: company; offline commercial document closer delegation; operator: {Hasm.Infrastructure.Security.OfflineOperator.Current()}' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
+        Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} = 'scope: company; offline commercial document closer removal; operator: {Hasm.Infrastructure.Security.OfflineOperator.Current()}' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
     }
 }
 
