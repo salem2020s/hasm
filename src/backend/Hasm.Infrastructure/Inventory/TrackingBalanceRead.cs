@@ -34,7 +34,7 @@ public sealed record TrackingSettingsView(int ExpiringSoonDays, long Revision, b
 
 /// <summary>
 /// One row of the balance-by-lot/serial read. <see cref="Kind"/> is "lot" (a lot or date batch of an item in a warehouse with its on-hand base quantity) or "serial" (one serial number in stock in a warehouse, quantity 1).
-/// <see cref="ExpiresOn"/> is the EFFECTIVE expiry (the latest S3b correction, otherwise the register date); <see cref="RegisteredExpiresOn"/> is the register date; <see cref="ExpiryCorrected"/> says they differ by a correction.
+/// <see cref="ExpiresOn"/> is the EFFECTIVE expiry (the latest S3b correction, otherwise the register date); <see cref="RegisteredExpiresOn"/> is the register date; <see cref="ExpiryCorrected"/> is true exactly when the effective expiry DIFFERS from the register date (it is false again when a chain of corrections returns to the register date; PR 624 L-3, contract wording "effective differs from register").
 /// <see cref="State"/> is derived on every read ("valid", "expiring_soon", "expired"); an item without an expiry date is always valid. <see cref="DaysToExpiry"/> is negative or zero once expired. No reservation, no badge.
 /// </summary>
 public sealed record TrackingBalanceRow(string Kind, Guid ItemId, string ItemCode, Guid WarehouseId, string WarehouseCode, string? LotCode, string? Serial, decimal Quantity, DateOnly? ManufacturedOn,
@@ -129,7 +129,9 @@ public sealed class TrackingBalanceService(CompanyDatabaseResolver resolver, Tim
         var now = clock.GetUtcNow().UtcDateTime;
         var operative = TrackingExpiry.OperativeDate(query.AsOf ?? DateOnly.FromDateTime(now), now);
         await using var conn = await resolver.OpenAsync(companyId, ct);
-        var window = (await TrackingSettingsService.LoadAsync(conn, null, false, ct)).ExpiringSoonDays;
+        // one REPEATABLE READ snapshot for the window, the count and the page, so `total` always agrees with the page under concurrent postings (PR 624 L-4); read only, nothing is written
+        await using var snapshot = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var window = (await TrackingSettingsService.LoadAsync(conn, snapshot, false, ct)).ExpiringSoonDays;
 
         var lots =
             $"SELECT 'lot' kind, it.{I.Id} item_id, it.{I.Code} item_code, w.{W.Id} wh_id, w.{W.Code} wh_code, l.{LOT.LotCode} lot_code, NULL::varchar serial_no, b.{TB.Quantity} qty, l.{LOT.ManufacturedOn} mfg, l.{LOT.ExpiresOn} reg_exp, {ExpiryCorrections.LotEffective("l")} eff_exp " +
@@ -145,7 +147,7 @@ public sealed class TrackingBalanceService(CompanyDatabaseResolver resolver, Tim
 
         NpgsqlCommand Cmd(string sql)
         {
-            var c = new NpgsqlCommand(sql, conn);
+            var c = new NpgsqlCommand(sql, conn, snapshot);
             c.Parameters.Add(new NpgsqlParameter("i", NpgsqlDbType.Uuid) { Value = (object?)query.ItemId ?? DBNull.Value });
             c.Parameters.Add(new NpgsqlParameter("w", NpgsqlDbType.Uuid) { Value = (object?)query.WarehouseId ?? DBNull.Value });
             c.Parameters.Add(new NpgsqlParameter("st", NpgsqlDbType.Text) { Value = (object?)query.State ?? DBNull.Value });
@@ -169,6 +171,7 @@ public sealed class TrackingBalanceService(CompanyDatabaseResolver resolver, Tim
                     r.IsDBNull(8) ? null : r.GetFieldValue<DateOnly>(8), eff, reg, reg != eff, TrackingExpiryStates.Name(TrackingExpiry.StateOf(eff, operative, window)), eff is { } e ? e.DayNumber - operative.DayNumber : null));
             }
         }
+        await snapshot.CommitAsync(ct);
         return ConfigResult<TrackingBalancePage>.Ok(new TrackingBalancePage(items, total, window, operative));
     }
 }
