@@ -183,6 +183,24 @@ for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
       return { actual: overlap(w.x, w.y), previous: overlap(preferredX, header.bottom + 12) };
     });
     expect(defaultCoverage.actual).toBeLessThanOrEqual(defaultCoverage.previous + 1);
+    // RM-8h-M2: the aggregate overlap metric alone can hide a regression on a
+    // primary accounting field. Inspect the actual field rectangles separately.
+    if (vp.width === 960 || vp.width === 1366) {
+      const selector = vp.width === 960 ? "#jrn-branch" : ".jrn-col-amt input";
+      const primary = await page.evaluate((selector) => {
+        const overlay = document.querySelector(".calc-float")!.getBoundingClientRect();
+        const top = document.querySelector(".app-topbar")!.getBoundingClientRect().bottom;
+        const bottom = innerHeight - (document.querySelector(".workspace-footer")?.getBoundingClientRect().height ?? 0);
+        const fields = [...document.querySelectorAll(selector)].map((field) => field.getBoundingClientRect())
+          .filter((r) => r.width > 0 && r.height > 0 && r.bottom > top && r.top < bottom && r.right > 0 && r.left < innerWidth);
+        return { count: fields.length, overlaps: fields.map((r) =>
+          Math.max(0, Math.min(overlay.right, r.right) - Math.max(overlay.left, r.left)) *
+          Math.max(0, Math.min(overlay.bottom, r.bottom) - Math.max(overlay.top, r.top))) };
+      }, selector);
+      expect(primary.count, "expected visible primary accounting fields").toBeGreaterThan(0);
+      expect(Math.max(...primary.overlaps), "default floating calculator must not obscure primary entry fields").toBeLessThanOrEqual(1);
+      console.log("RM8H-M2", JSON.stringify({ locale, viewport: vp.name, primary }));
+    }
     const save = page.getByRole("button", { name: t("jrn.save_draft") });
     expect(await save.evaluate((button) => {
       const r = button.getBoundingClientRect();
