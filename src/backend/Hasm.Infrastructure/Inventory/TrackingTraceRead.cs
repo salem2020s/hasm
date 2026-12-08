@@ -153,10 +153,9 @@ public sealed class TrackingTraceService(CompanyDatabaseResolver resolver)
             number = r.IsDBNull(0) ? null : r.GetString(0); docType = r.GetInt16(1); status = r.GetInt16(2); itemId = r.GetGuid(3); itemCode = r.GetString(4); baseQty = r.GetDecimal(5);
             posted = r.GetInt64(6) > 0; reversed = r.GetInt64(7) > 0;
         }
-        const string Latest = "(SELECT max(m.{0}) FROM {1} m WHERE m.{2} = @d)";
-        // the same validity rule as the document read (StockDocumentService, PR 604 M1): a row counts only for a line that still carries its item and while that item is tracked
-        var from = $"{TL.Table} t JOIN {L.Table} dl ON dl.{L.DocumentId} = t.{TL.DocumentId} AND dl.{L.LineNo} = t.{TL.LineNo} AND dl.{L.ItemId} = t.{TL.ItemId} JOIN {I.Table} ti ON ti.{I.Id} = t.{TL.ItemId} AND (ti.{I.IsLot} OR ti.{I.IsSerial} OR ti.{I.HasExpiry})";
-        var where = $"WHERE t.{TL.DocumentId} = @d AND t.{TL.LineNo} = @n AND t.{TL.DocumentRevision} = " + string.Format(Latest, TL.DocumentRevision, TL.Table, TL.DocumentId);
+        // the same validity rule as the document read, from the ONE shared definition (PR 604 M1, PR 627 L-5)
+        var from = TrackingLineCurrentSet.From("dl");
+        var where = $"WHERE {TrackingLineCurrentSet.Predicate("@d")} AND t.{TL.LineNo} = @n";
         long total;
         await using (var c = new NpgsqlCommand($"SELECT count(*) FROM {from} {where}", conn)) { c.Parameters.AddWithValue("d", documentId.Value); c.Parameters.AddWithValue("n", lineNo.Value); total = (long)(await c.ExecuteScalarAsync(ct))!; }
         var items = new List<TrackingLineTraceRow>();
