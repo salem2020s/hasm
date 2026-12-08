@@ -68,7 +68,7 @@ public static class TaxResolver
             chosen.Add((rule, tax, rate));
         }
         // per tax: an ACTIVE rule that matches the line's document type, operation and classes but whose dates do not cover the tax date (ended, or not yet valid) while the tax has no current candidate is an expired required rule:
-        // refused, never silently left out (a deliberate end of a tax is a successor explicit rule starting at the end date). Example: VAT valid to 2026-02-28 and an open-ended excise on 2026-03-01 refuses, it does not resolve to the excise alone.
+        // refused, never silently left out (a deliberate end of a tax is a successor explicit rule starting the day after the end date). Example: VAT valid to 2026-02-28 and an open-ended excise on 2026-03-01 refuses, it does not resolve to the excise alone.
         var covered = candidates.Select(r => r.TaxId).ToHashSet();
         if (rules.Any(r => r.IsActive && r.ValidTo is { } ended && ended < date && !covered.Contains(r.TaxId) && string.Equals(r.DocumentType, context.DocumentType, StringComparison.Ordinal) && string.Equals(r.Operation, context.Operation, StringComparison.Ordinal)
             && (r.ItemClassId is null || r.ItemClassId == context.ItemClassId) && (r.PartyClassId is null || r.PartyClassId == context.PartyClassId)))
