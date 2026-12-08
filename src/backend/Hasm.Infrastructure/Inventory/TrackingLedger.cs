@@ -48,10 +48,15 @@ internal static class TrackingLedger
         // CQ-6 (S3a): a lot or serial whose expiry date is not after the receipt date is refused, nothing is written (the whole posting transaction rolls back)
         var receiptDate = TrackingExpiry.OperativeDate(effective, now);
         foreach (var d in details.Where(x => x.Row.Expiry is not null).OrderBy(x => x.LineIndex).ThenBy(x => x.RowIndex))
-            if (TrackingExpiry.IsExpired(d.Row.Expiry, receiptDate))
+        {
+            // S3b (D-483): a row that names an EXISTING lot and states its register date or its effective date is judged by the EFFECTIVE date (a corrected lot is not refused for its stale original date); any other date is judged as stated
+            var judged = d.Row.Expiry;
+            if (d.Row.Lot is not null && await ExistingLotDatesAsync(work, d.ItemId, d.Row.Lot, ct) is { } known && (d.Row.Expiry == known.Registered || d.Row.Expiry == known.Effective)) judged = known.Effective;
+            if (TrackingExpiry.IsExpired(judged, receiptDate))
                 throw new StockDocumentService.Abort(ConfigStatus.Conflict, "receipt_expired", [new FieldError($"lines[{d.LineIndex}].tracking[{d.RowIndex}].expiryDate", "receipt_expired")]);
+        }
 
-        // 1. lots: ensure each (item, code) in deterministic order; an existing lot must carry the same dates (CQ-17)
+        // 1. lots: ensure each (item, code) in deterministic order; an existing lot must carry the same dates (CQ-17; the expiry date may be stated as the register date or as the EFFECTIVE (corrected) date, never as any other, S3b D-483)
         var lotIds = new Dictionary<(Guid, string), Guid>();
         foreach (var d in details.Where(x => x.Row.Lot is not null).OrderBy(x => x.ItemId.ToString("N"), StringComparer.Ordinal).ThenBy(x => x.Row.Lot, StringComparer.Ordinal).ThenBy(x => x.LineIndex).ThenBy(x => x.RowIndex))
         {
@@ -67,13 +72,14 @@ internal static class TrackingLedger
                 ins.Parameters.AddWithValue("doc", doc.Id); ins.Parameters.AddWithValue("now", now);
                 if (await ins.ExecuteScalarAsync(ct) is Guid created) { lotIds[key] = created; lotsCreated++; continue; }
             }
-            await using var sel = new NpgsqlCommand($"SELECT {LOT.Id}, {LOT.ManufacturedOn}, {LOT.ExpiresOn} FROM {LOT.Table} WHERE {LOT.ItemId} = @i AND {LOT.LotCode} = @c", work.Connection, work.Transaction);
+            await using var sel = new NpgsqlCommand($"SELECT l.{LOT.Id}, l.{LOT.ManufacturedOn}, {ExpiryCorrections.LotEffective("l")}, l.{LOT.ExpiresOn} FROM {LOT.Table} l WHERE l.{LOT.ItemId} = @i AND l.{LOT.LotCode} = @c", work.Connection, work.Transaction);
             sel.Parameters.AddWithValue("i", d.ItemId); sel.Parameters.AddWithValue("c", d.Row.Lot!);
             await using var r = await sel.ExecuteReaderAsync(ct);
             await r.ReadAsync(ct);
             var existingMf = r.IsDBNull(1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(1);
             var existingEx = r.IsDBNull(2) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(2);
-            if (existingMf != d.Row.Manufactured || existingEx != d.Row.Expiry)
+            var registeredEx = r.IsDBNull(3) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(3);
+            if (existingMf != d.Row.Manufactured || (existingEx != d.Row.Expiry && registeredEx != d.Row.Expiry))
                 throw new StockDocumentService.Abort(ConfigStatus.Conflict, "lot_attribute_mismatch", [new FieldError($"lines[{d.LineIndex}].tracking[{d.RowIndex}]", "lot_attribute_mismatch")]);
             lotIds[key] = r.GetGuid(0);
         }
@@ -150,7 +156,7 @@ internal static class TrackingLedger
         {
             var first = g.OrderBy(x => x.LineIndex).ThenBy(x => x.RowIndex).First();
             Guid? lotId = null; DateOnly? lotExpiry = null;
-            await using (var sel = new NpgsqlCommand($"SELECT {LOT.Id}, {LOT.ExpiresOn} FROM {LOT.Table} WHERE {LOT.ItemId} = @i AND {LOT.LotCode} = @c", work.Connection, work.Transaction))
+            await using (var sel = new NpgsqlCommand($"SELECT l.{LOT.Id}, {ExpiryCorrections.LotEffective("l")} FROM {LOT.Table} l WHERE l.{LOT.ItemId} = @i AND l.{LOT.LotCode} = @c", work.Connection, work.Transaction))
             {
                 sel.Parameters.AddWithValue("i", g.Key.ItemId); sel.Parameters.AddWithValue("c", g.Key.Lot);
                 await using var lr = await sel.ExecuteReaderAsync(ct);
@@ -183,7 +189,7 @@ internal static class TrackingLedger
         foreach (var d in details.Where(x => x.Row.Serial is not null).OrderBy(x => x.ItemId.ToString("N"), StringComparer.Ordinal).ThenBy(x => x.Row.Serial, StringComparer.Ordinal))
         {
             Guid serialId; short state; Guid? at; DateOnly? serialExpiry;
-            await using (var sel = new NpgsqlCommand($"SELECT {SER.Id}, {SER.State}, {SER.WarehouseId}, {SER.ExpiresOn} FROM {SER.Table} WHERE {SER.ItemId} = @i AND {SER.SerialNo} = @s FOR UPDATE", work.Connection, work.Transaction))
+            await using (var sel = new NpgsqlCommand($"SELECT s.{SER.Id}, s.{SER.State}, s.{SER.WarehouseId}, {ExpiryCorrections.SerialEffective("s")} FROM {SER.Table} s WHERE s.{SER.ItemId} = @i AND s.{SER.SerialNo} = @s FOR UPDATE OF s", work.Connection, work.Transaction))
             {
                 sel.Parameters.AddWithValue("i", d.ItemId); sel.Parameters.AddWithValue("s", d.Row.Serial!);
                 await using var r = await sel.ExecuteReaderAsync(ct);
@@ -203,6 +209,15 @@ internal static class TrackingLedger
         await CheckPositionsAsync(work, items, sourceWarehouseId, ct);
         if (targetWarehouseId is { } tw) await CheckPositionsAsync(work, items, tw, ct);
         return new TrackingWriteResult(0, 0, entries);
+    }
+
+    private static async Task<(DateOnly? Registered, DateOnly? Effective)?> ExistingLotDatesAsync(CompanyAuditedWork work, Guid itemId, string lotCode, CancellationToken ct)
+    {
+        await using var q = new NpgsqlCommand($"SELECT l.{LOT.ExpiresOn}, {ExpiryCorrections.LotEffective("l")} FROM {LOT.Table} l WHERE l.{LOT.ItemId} = @i AND l.{LOT.LotCode} = @c", work.Connection, work.Transaction);
+        q.Parameters.AddWithValue("i", itemId); q.Parameters.AddWithValue("c", lotCode);
+        await using var r = await q.ExecuteReaderAsync(ct);
+        if (!await r.ReadAsync(ct)) return null;
+        return (r.IsDBNull(0) ? null : r.GetFieldValue<DateOnly>(0), r.IsDBNull(1) ? null : r.GetFieldValue<DateOnly>(1));
     }
 
     /// <summary>The items of the posting that have tracking entries on it (S2e): a currently tracked item of the posting without entries on it fails closed.</summary>
