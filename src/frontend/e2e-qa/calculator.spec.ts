@@ -7,7 +7,7 @@ import { LOCALES, WORKSPACE_VIEWPORTS, makeDeterministic, recorder, type Locale 
 /**
  * Professional Calculator visual QA (UI roadmap slice 5, docs/UI-SLICE-5-CALCULATOR.md): the journal entry screen with the calculator docked, floating (default place and moved) and after an
  * explicit insertion into a debit field, in Arabic RTL and English LTR at 1920x1080, 1366x768 and 960x600. Evidence for a reviewer to LOOK at against the package screenshots
- * (floating.png, bottom-dock.png); it asserts what each capture is named after and that the floating window, by default, covers no field, total or action; it approves nothing.
+ * (floating.png, bottom-dock.png). The floating overlay leaves the document width unchanged and can move over it when requested.
  */
 const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
 
@@ -98,146 +98,251 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await menu("calculator-side");
       await expect(calc).toHaveAttribute("data-mode", "side");
 
-      // Safe placement. With free room beside the editor (>= 50rem after the window's strip) Float opens the window beside the form; without it Float is unavailable and the calculator stays docked.
-      // Either way nothing may be covered by default: asserted with bounding boxes against every field, total and button of the form, and the lines grid must not scroll sideways.
-      const floatBtn = page.getByTestId("calc-mode");
-      const canFloat = (await floatBtn.getAttribute("aria-disabled")) !== "true";
-      expect(canFloat, "Float is offered exactly when the editor keeps its room (1920 and 1366 yes; 960 no)").toBe(vp.width >= 1366);
+      await page.getByTestId("calc-mode").click();
       const win = page.getByTestId("calc-float");
-      if (canFloat) { await floatBtn.click(); await expect(win).toBeVisible(); }
-      else { await floatBtn.click({ force: true }); await expect(page.getByTestId("calc-message")).toHaveText(t("calc.float_no_room")); await expect(win).toHaveCount(0); await shot("calculator-journal", "float-unavailable-docked", { evidence: [calc] }); }
+      await expect(win).toBeVisible();
       await page.getByTestId("calc-display").focus();
       await page.keyboard.type("12.5+7.5");
       await page.keyboard.press("Enter");
       await expect(page.getByTestId("calc-display")).toHaveValue("20");
-      await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
-      const geometry = await page.evaluate(() => {
-        const calcEl = document.querySelector("[data-testid=calc-float]") ?? document.querySelector("[data-testid=workspace-bottom]") ?? document.querySelector("[data-testid=workspace-toolbay]")!;   // RM-4: at 960x600 the height rule moves the docked calculator into the tool bay of the inline-end column
-        const w = calcEl.getBoundingClientRect();
-        const floating = calcEl.getAttribute("data-testid") === "calc-float";
-        const hit = (r: DOMRect) => r.width > 0 && r.height > 0 && r.left < w.right && r.right > w.left && r.top < w.bottom && r.bottom > w.top;
-        const targets = Array.from(document.querySelectorAll<HTMLElement>("#content input:not([type=hidden]), #content select, #content textarea, #content button, #content tfoot th, #content tfoot td, #content [data-testid=jrn-totals]"));
-        const wraps = Array.from(document.querySelectorAll<HTMLElement>("#content .table-wrap"));
-        return {
-          floating,
-          overlap: floating ? targets.filter((el) => !el.closest("[data-calc-root]") && hit(el.getBoundingClientRect())).map((el) => el.getAttribute("aria-label") ?? el.getAttribute("data-testid") ?? el.tagName) : [],
-          sideways: wraps.filter((el) => el.scrollWidth > el.clientWidth + 1).length,
-          saveChecked: targets.length,
-        };
-      });
-      expect(geometry.saveChecked).toBeGreaterThan(5);
-      expect(geometry.floating).toBe(canFloat);
-      expect(geometry.overlap, "the calculator at its default place must cover no field, total or action").toEqual([]);
-      if (canFloat) expect(geometry.sideways, "the journal lines grid must stay fully visible beside the floating calculator").toBe(0);
-      await shot("calculator-journal", canFloat ? "floating" : "docked-result", { evidence: [canFloat ? win : calc] });
+      await shot("calculator-journal", "floating", { evidence: [win] });
 
-      // Explicit insertion into the focused debit field (moved with the keyboard first when floating).
-      if (canFloat) {
-        await page.getByTestId("calc-grip").focus();
-        for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowDown");
-        await expect(win, "moving with the keyboard keeps the window floating").toBeVisible();
-        await expect(page.getByTestId("calc-grip")).toBeFocused();
-      }
-      await debit.focus();
-      await page.getByTestId("calc-display").focus();
-      await expect(page.getByTestId("calc-insert")).toBeEnabled();
-      await page.getByTestId("calc-insert").click();
-      await expect(debit).toHaveValue("20");
-      await shot("calculator-journal", canFloat ? "floating-moved-inserted" : "docked-inserted", { evidence: canFloat ? [win, debit] : [debit] });
-      if (canFloat) await expect(win, "the floating-moved-inserted capture is of the FLOATING state").toBeVisible();
-    });
-  });
-}
-
-// Review 2 M1 in a real browser: a floating calculator that auto-docks when the window shrinks is closed by the bottom region's own close button and stays closed.
-for (const locale of LOCALES) {
-  const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
-  test.describe(`calculator auto-dock close ${locale}`, () => {
-    test.use({ viewport: { width: 1920, height: 1080 } });
-    test("shrinking docks the floating calculator; the side bay's close button closes it for good", async ({ page }) => {
-      await enterJournal(page, locale, t);
-      await page.getByTestId("view-menu-button").click(); await page.getByTestId("view-menu-calculator").click();
-      await page.getByTestId("calc-mode").click();
-      await expect(page.getByTestId("calc-float")).toBeVisible();
-      await page.setViewportSize({ width: 960, height: 600 });
-      await expect(page.getByTestId("calc-float")).toHaveCount(0);
-      await expect(page.getByTestId("workspace-toolbay")).toBeVisible();
-      await page.getByTestId("workspace-toolbay-close-tool").click();
-      await page.waitForTimeout(400);
-      await expect(page.getByTestId("workspace-bottom")).toHaveCount(0);
-      await expect(page.getByTestId("calculator")).toHaveCount(0);
-      await page.setViewportSize({ width: 1920, height: 1080 });
-      await page.waitForTimeout(400);
-      await expect(page.getByTestId("calc-float")).toHaveCount(0);
-      await expect(page.getByTestId("calculator")).toHaveCount(0);
-    });
-  });
-}
-
-// Review 3 H1: keyboard movement must keep the window floating and keep focus on the grip, and a move toward the form stops at the edge of the reserved strip (nothing is covered).
-async function coveredByWindow(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const w = document.querySelector("[data-testid=calc-float]")!.getBoundingClientRect();
-    const hit = (r: DOMRect) => r.width > 0 && r.height > 0 && r.left < w.right && r.right > w.left && r.top < w.bottom && r.bottom > w.top;
-    return Array.from(document.querySelectorAll<HTMLElement>("#content input:not([type=hidden]), #content select, #content textarea, #content button, #content tfoot th, #content tfoot td"))
-      .filter((el) => !el.closest("[data-calc-root]") && hit(el.getBoundingClientRect())).map((el) => el.getAttribute("aria-label") ?? el.getAttribute("data-testid") ?? el.tagName);
-  });
-}
-for (const locale of LOCALES) {
-  const t = (k: string): string => { const v = catalog[locale][k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
-  test.describe(`calculator keyboard movement ${locale}`, () => {
-    test.use({ viewport: { width: 1920, height: 1080 } });
-    test("arrow keys keep it floating with focus on the grip and never cover the form; a move toward the form clamps at the strip", async ({ page }) => {
-      await enterJournal(page, locale, t);
-      await page.getByRole("button", { name: t("jrn.new") }).click();
-      await expect(page.getByTestId("jrn-lines")).toBeVisible();
-      await page.getByTestId("view-menu-button").click(); await page.getByTestId("view-menu-calculator").click();
-      await page.getByTestId("calc-mode").click();
-      const win = page.getByTestId("calc-float");
-      await expect(win).toBeVisible();
       const grip = page.getByTestId("calc-grip");
       await grip.focus();
-      const toForm = locale === "ar" ? "ArrowRight" : "ArrowLeft";
-      const away = locale === "ar" ? "ArrowLeft" : "ArrowRight";
-      for (const key of ["ArrowDown", "ArrowDown", "ArrowDown", "Shift+ArrowDown", away, "ArrowUp"]) {
-        await page.keyboard.press(key);
-        await page.waitForTimeout(80);
-        await expect(win, `still floating after ${key}`).toBeVisible();
-        await expect(grip, `focus stays on the grip after ${key}`).toBeFocused();
-        expect(await coveredByWindow(page)).toEqual([]);
-      }
-      for (let i = 0; i < 60; i++) await page.keyboard.press(toForm);
-      await page.waitForTimeout(150);
-      await expect(win, "a move toward the form stops at the strip: still floating").toBeVisible();
+      await page.keyboard.press("Shift+ArrowDown");
       await expect(grip).toBeFocused();
-      expect(await coveredByWindow(page)).toEqual([]);
-      const stopped = await win.boundingBox();
-      for (let i = 0; i < 5; i++) await page.keyboard.press(toForm);
-      await page.waitForTimeout(100);
-      expect((await win.boundingBox())?.x, "it stopped at the edge of the form: more presses do not move it").toBe(stopped?.x);
+      await debit.focus();
+      await page.getByTestId("calc-insert").focus();
+      await expect(page.getByTestId("calc-insert")).toBeEnabled();
+      await page.keyboard.press("Enter");
+      await expect(debit).toHaveValue("20");
+      await shot("calculator-journal", "floating-moved-inserted", { evidence: [win, debit] });
     });
   });
 }
 
-// Review 3 M1: with a 20px root font the minimum editor width scales with the font: floating is offered only when the journal grid stays fully visible beside it (else docked).
-for (const width of [1700, 1800, 2200]) {
-  const t = (k: string): string => { const v = catalog.en[k]; if (v === undefined) throw new Error(`missing catalog key ${k}`); return v; };
-  test.describe(`calculator with a 20px root font at ${width}px`, () => {
-    test.use({ viewport: { width, height: 1000 } });
-    test("floats only when the lines grid does not scroll sideways, otherwise stays docked", async ({ page }) => {
-      await enterJournal(page, "en", t);
-      await page.getByRole("button", { name: t("jrn.new") }).click();
-      await expect(page.getByTestId("jrn-lines")).toBeVisible();
-      await page.evaluate(() => { document.documentElement.style.fontSize = "20px"; });
-      await page.getByTestId("view-menu-button").click(); await page.getByTestId("view-menu-calculator").click();
-      await page.getByTestId("calc-mode").click({ force: true });
-      await page.waitForTimeout(300);
-      const floating = (await page.getByTestId("calc-float").count()) > 0;
-      const sideways = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>("#content .table-wrap")).filter((el) => el.scrollWidth > el.clientWidth + 1).length);
-      if (floating) expect(sideways, "floating beside the grid must not push it into sideways scroll").toBe(0);
-      else await expect(page.getByTestId("workspace-toolbay")).toBeVisible();
-      expect(floating, "1700 and 1800 do not have the room at a 20px font; 2200 does").toBe(width >= 2200);
+const CALCULATOR_VIEWS = [{ name: "2560x1440", width: 2560, height: 1440 }, ...WORKSPACE_VIEWPORTS] as const;
+for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
+  test(`RM-8h calculator window ${locale} ${vp.name}`, async ({ page }) => {
+    const t = (key: string) => catalog[locale][key]!;
+    await page.setViewportSize(vp);
+    const api = await enterJournal(page, locale, t);
+    const shot = recorder(page, api, locale, vp);
+    await page.getByRole("button", { name: t("jrn.new") }).click();
+    const debit = page.getByLabel(t("jrn.debit")).first();
+    await debit.fill("7");
+    await page.locator("#jrn-desc").fill("Unsaved calculator window draft");
+    await debit.focus();
+
+    const geometry = () => page.evaluate(() => {
+      const box = (selector: string) => {
+        const r = document.querySelector(selector)?.getBoundingClientRect();
+        return r ? { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom } : null;
+      };
+      return { content: box("#content"), navArea: box(".app-main"),
+        topbar: box(".app-topbar"), footer: box(".workspace-footer"), win: box(".calc-float"),
+        keypad: box(".calc-pad"), display: box(".calc-display"), viewport: { w: document.documentElement.clientWidth, h: innerHeight } };
     });
+    const checkInside = async () => {
+      await expect.poll(async () => {
+        const g = await geometry();
+        return Math.max(Math.max(0, g.navArea!.x) - g.win!.x,
+          g.win!.right - Math.min(g.navArea!.right, g.viewport.w),
+          g.topbar!.bottom - g.win!.y, g.win!.bottom - (g.viewport.h - (g.footer?.h ?? 0)));
+      }).toBeLessThanOrEqual(1);
+      return geometry();
+    };
+    const drag = async (id: string, dx: number, dy: number) => {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, { steps: 4 });
+      await page.mouse.up();
+    };
+    const before = await geometry();
+    await page.getByTestId("view-menu-button").click();
+    await page.getByTestId("view-menu-calculator-floating").click();
+    const win = page.getByTestId("calc-float");
+    await expect(win).toBeVisible();
+    const opened = await checkInside();
+    expect(before.content!.w).toBeGreaterThan(500);
+    expect(opened.content!.w).toBeCloseTo(before.content!.w, 0);
+    expect(opened.content!.h).toBeCloseTo(before.content!.h, 0);
+    const defaultCoverage = await page.evaluate(() => {
+      const w = document.querySelector(".calc-float")!.getBoundingClientRect();
+      const main = document.querySelector(".app-main")!.getBoundingClientRect();
+      const header = document.querySelector(".app-topbar")!.getBoundingClientRect();
+      const rtl = document.documentElement.dir === "rtl";
+      const preferredX = rtl ? main.left + 12 : Math.min(main.right, document.documentElement.clientWidth) - w.width - 12;
+      const fields = [...document.querySelectorAll("#content :is(input:not([type=hidden]), select, textarea, button, .jrn-actions)")];
+      const overlap = (x: number, y: number) => fields.reduce((total, el) => {
+        const r = el.getBoundingClientRect();
+        return total + Math.max(0, Math.min(x + w.width, r.right) - Math.max(x, r.left)) *
+          Math.max(0, Math.min(y + w.height, r.bottom) - Math.max(y, r.top));
+      }, 0);
+      return { actual: overlap(w.x, w.y), previous: overlap(preferredX, header.bottom + 12) };
+    });
+    expect(defaultCoverage.actual).toBeLessThanOrEqual(defaultCoverage.previous + 1);
+    const save = page.getByRole("button", { name: t("jrn.save_draft") });
+    expect(await save.evaluate((button) => {
+      const r = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })).toBe(true);
+    await shot("rm8h", "floating-default");
+
+    const display = page.getByTestId("calc-display");
+    await display.focus();
+    await page.keyboard.type("0.1+0.2");
+    await page.keyboard.press("Enter");
+    await expect(display).toHaveValue("0.3");
+
+    // Stage a centered window so the directional gestures have room even after automatic placement.
+    const centerX = (opened.navArea!.x + opened.navArea!.right - opened.win!.w) / 2;
+    const centerY = (opened.topbar!.bottom + opened.viewport.h - opened.win!.h) / 2;
+    await drag("calc-grip", centerX - opened.win!.x, centerY - opened.win!.y);
+    const centered = await checkInside();
+    const grip = page.getByTestId("calc-grip");
+    await grip.focus();
+    const into = locale === "ar" ? "ArrowRight" : "ArrowLeft";
+    await grip.press(`Shift+${into}`);
+    await grip.press("Shift+ArrowDown");
+    await expect(grip).toBeFocused();
+    const moved = await checkInside();
+    expect(Math.abs(moved.win!.x - centered.win!.x)).toBeGreaterThan(30);
+
+    await drag("calc-grip", locale === "ar" ? 48 : -48, -42);
+    const dragged = await checkInside();
+    expect(Math.abs(dragged.win!.x - moved.win!.x)).toBeGreaterThan(30);
+    await drag("calc-resize-se", 24, 26);
+    const corner = await checkInside();
+    expect(corner.win!.w).toBeGreaterThan(dragged.win!.w + 10);
+    expect(corner.win!.h).toBeGreaterThan(dragged.win!.h + 10);
+    await drag("calc-resize-n", 0, -16);
+    const edged = await checkInside();
+    expect(edged.win!.h).toBeGreaterThan(corner.win!.h + 8);
+
+    const keyboardResize = page.getByTestId("calc-keyboard-resize");
+    await keyboardResize.focus();
+    await keyboardResize.press(into === "ArrowRight" ? "ArrowLeft" : "ArrowRight");
+    await expect(keyboardResize).toBeFocused();
+    const expanded = await checkInside();
+    expect(expanded.win!.w).toBeGreaterThan(edged.win!.w + 8);
+    expect(expanded.keypad!.bottom).toBeLessThanOrEqual(expanded.win!.bottom + 1);
+    await shot("rm8h", "moved-resized");
+
+    const toggle = page.getByTestId("calc-minimize");
+    await toggle.click();
+    await expect(toggle).toBeFocused();
+    await expect(display).toBeHidden();
+    const minimized = await checkInside();
+    expect(minimized.win!.h).toBeLessThan(60);
+    expect(minimized.content!.w).toBeCloseTo(before.content!.w, 0);
+    expect(minimized.content!.h).toBeCloseTo(before.content!.h, 0);
+    await shot("rm8h", "minimized");
+    await toggle.click();
+    await expect(display).toHaveValue("0.3");
+    expect((await geometry()).win).toEqual(expanded.win);
+    await page.getByTestId("calc-more").locator("summary").click();
+    await expect(page.getByTestId("calc-history-0")).toContainText("0.3");
+    await page.getByTestId("calc-more").locator("summary").click();
+
+    await page.setViewportSize({ width: 960, height: 600 });
+    await expect(win).toBeVisible();
+    await checkInside();
+    await page.setViewportSize({ width: 800, height: 460 });
+    await expect(win).toBeVisible();
+    await expect.poll(async () => (await geometry()).win!.h).toBeLessThan(expanded.win!.h);
+    await checkInside();
+    await page.getByTestId("calc-grip").focus();
+    await page.setViewportSize({ width: 960, height: 350 });
+    await expect(win).toHaveCount(0);
+    await expect(page.getByTestId("calculator")).toHaveAttribute("data-mode", "side");
+    await expect(page.getByTestId("calc-placement")).toBeFocused();
+    await expect(display).toHaveValue("0.3");
+    await page.setViewportSize(vp);
+    await expect.poll(async () => {
+      const current = (await geometry()).win;
+      if (!current) return Number.POSITIVE_INFINITY;
+      const original = expanded.win!;
+      return Math.max(Math.abs(current.x - original.x), Math.abs(current.y - original.y),
+        Math.abs(current.w - original.w), Math.abs(current.h - original.h));
+    }).toBeLessThanOrEqual(1);
+    await page.getByTestId("calc-placement").click();
+    await expect(page.getByTestId("calculator")).toHaveAttribute("data-mode", "bottom");
+    await expect(display).toHaveValue("0.3");
+    await page.getByTestId("calc-placement").click();
+    await expect(page.getByTestId("calculator")).toHaveAttribute("data-mode", "side");
+    await page.getByTestId("calc-mode").click();
+    await expect(display).toHaveValue("0.3");
+    await expect(page.locator("#jrn-desc")).toHaveValue("Unsaved calculator window draft");
+    await expect(debit).toHaveValue("7");
+    await expect(page.getByTestId("calc-insert")).toBeEnabled();
+    await page.getByTestId("calc-insert").press("Enter");
+    await expect(debit).toHaveValue("0.3");
+
+    await toggle.click();
+    await page.reload();
+    await expect(win).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect.poll(async () => {
+      const current = (await geometry()).win;
+      if (!current) return Number.POSITIVE_INFINITY;
+      const original = expanded.win!;
+      return Math.max(Math.abs(current.x - original.x), Math.abs(current.y - original.y),
+        Math.abs(current.w - original.w), Math.abs(current.h - original.h));
+    }).toBeLessThanOrEqual(1);
+    await page.getByTestId("calc-reset").click();
+    await expect.poll(async () => (await geometry()).win!.w).toBe(opened.win!.w);
+    await expect.poll(async () => (await geometry()).win!.h).toBe(opened.win!.h);
+    console.log("RM8H", JSON.stringify({ locale, viewport: vp.name, before, opened, expanded, minimized, defaultCoverage }));
+  });
+}
+
+for (const locale of LOCALES) {
+  test(`RM-8h touch drag and intentional overlap ${locale}`, async ({ page }) => {
+    const t = (key: string) => catalog[locale][key]!;
+    await page.setViewportSize({ width: 960, height: 600 });
+    await enterJournal(page, locale, t);
+    await page.getByRole("button", { name: t("jrn.new") }).click();
+    await page.getByTestId("view-menu-button").click();
+    await page.getByTestId("view-menu-calculator-floating").click();
+    const win = page.getByTestId("calc-float");
+    const grip = page.getByTestId("calc-grip");
+    await expect(win).toBeVisible();
+    const before = (await win.boundingBox())!;
+    const handle = (await grip.boundingBox())!;
+    const field = (await page.locator("#jrn-desc").boundingBox())!;
+    const x = handle.x + handle.width / 2;
+    const y = handle.y + handle.height / 2;
+    const dx = field.x + field.width / 2 - before.x - before.width / 2;
+    const dy = field.y + field.height / 2 - before.y - 54;
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + dx, y: y + dy }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } finally { await cdp.detach(); }
+    const after = (await win.boundingBox())!;
+    expect(Math.abs(after.x - before.x) + Math.abs(after.y - before.y)).toBeGreaterThan(20);
+    expect(after.x).toBeLessThan(field.x + field.width);
+    expect(after.x + after.width).toBeGreaterThan(field.x);
+    expect(after.y).toBeLessThan(field.y + field.height);
+    expect(after.y + after.height).toBeGreaterThan(field.y);
+
+    const axe = await new AxeBuilder({ page }).include("[data-testid=calc-float]")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(axe.violations).toEqual([]);
+
+    await page.getByTestId("calc-minimize").click();
+    const minimized = (await win.boundingBox())!;
+    await grip.focus();
+    await grip.press("Shift+ArrowDown");
+    await expect(grip).toBeFocused();
+    expect((await win.boundingBox())!.y).toBeGreaterThan(minimized.y);
+    await page.getByTestId("calc-close").click();
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await expect(win).toHaveCount(0);
   });
 }
 
