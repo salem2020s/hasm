@@ -773,6 +773,31 @@ export interface StockDocumentQuery { type?: StockDocType; status?: StockDocStat
 /** For each action, the ids of the warehouses on which the caller holds the permission. */
 export interface StockDocumentCapabilities { view: string[]; create: string[]; update: string[]; submit: string[]; approve: string[]; cancel: string[]; post: string[]; reverse: string[] }
 
+/** Phase 3.8C S5: server-derived tracking balances and traces (COORDINATION.md (i)). */
+export type TrackingKind = "lot" | "serial";
+export type TrackingExpiryState = "valid" | "expiring_soon" | "expired";
+export interface TrackingBalanceQuery { itemId?: string; warehouseId?: string; kind?: TrackingKind; state?: TrackingExpiryState; asOf?: string; skip?: number; take?: number }
+export interface TrackingBalanceRow {
+  kind: TrackingKind; itemId: string; itemCode: string; warehouseId: string; warehouseCode: string; lotCode?: string | null; serial?: string | null;
+  quantity: number; manufacturedOn?: string | null; expiresOn?: string | null; registeredExpiresOn?: string | null; expiryCorrected: boolean; state: TrackingExpiryState; daysToExpiry?: number | null;
+}
+export interface TrackingBalancePage { items: TrackingBalanceRow[]; total: number; expiringSoonDays: number; operativeDate: string }
+export interface TrackingSetting { expiringSoonDays: number; revision: number; isDefault: boolean; updatedAtUtc?: string | null; updatedBy?: string | null }
+export interface TrackingTraceSubject {
+  kind: TrackingKind; id: string; itemId: string; itemCode: string; lotCode?: string | null; serial?: string | null;
+  manufacturedOn?: string | null; expiresOn?: string | null; registeredExpiresOn?: string | null; expiryCorrected: boolean; inStock?: boolean | null; warehouseId?: string | null; warehouseCode?: string | null;
+}
+export interface TrackingTraceMovement {
+  entryId: string; sourceKind: "stock_document" | "reassignment"; sourceId: string; sourceNumber?: string | null; docType?: StockDocType | null; lineNo?: number | null;
+  warehouseId: string; warehouseCode: string; direction: "in" | "out"; quantity: number; effectiveDate: string; recordedAtUtc: string; isReversal: boolean; sourceReversed: boolean;
+}
+export interface TrackingTracePage { subject: TrackingTraceSubject; items: TrackingTraceMovement[]; total: number }
+export interface TrackingTracePagination { skip?: number; take?: number }
+export interface TrackingLineTraceItem { lotCode?: string | null; serial?: string | null; quantity: number; expiresOn?: string | null; manufacturedOn?: string | null; registered: boolean }
+export interface TrackingLineTracePage {
+  documentId: string; number?: string | null; docType: StockDocType; status: StockDocStatus; lineNo: number; itemId: string; itemCode: string; baseQuantity: number; posted: boolean; reversed: boolean; total: number; items: TrackingLineTraceItem[];
+}
+
 /** Execution of an approved stock document (Phase 3.7B/3.7C). accountingState: 1 pending (draft journal awaiting approval/posting), 2 no journal required, 3 journal posted, 4 failed (journal cancelled outside the reversal), 5 reversed. */
 export interface StockPostingLine { lineNo: number; itemId: string; warehouseId: string; baseQuantity: number; amount: number }
 export interface StockReversal { id: string; costOperationId: string; journalAction: number; journalEntryId: string | null; effectiveDate: string; reversedAtUtc: string; reversedBy: string; reason: string }
@@ -1294,6 +1319,13 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = (...a
       const qs = p.toString();
       return get<{ documents: StockDocumentSummary[]; total: number }>(`/api/v1/company/stock-documents${qs ? "?" + qs : ""}`);
     },
+    // Phase 3.8C S5. Company scope and expiry state are server-owned. No activation/reassignment methods.
+    getStockTrackingSettings: () => get<TrackingSetting>("/api/v1/company/stock-tracking/settings"),
+    updateStockTrackingSettings: (expiringSoonDays: number, expectedRevision: number) => request<TrackingSetting>("PUT", "/api/v1/company/stock-tracking/settings", { body: { expiringSoonDays }, ifMatch: expectedRevision }),
+    listStockTrackingBalances: (q: TrackingBalanceQuery = {}) => get<TrackingBalancePage>("/api/v1/company/stock-tracking/balances" + cashDocQuery(q)),
+    getStockTrackingLotTrace: (q: TrackingTracePagination & { itemId: string; lotCode: string }) => get<TrackingTracePage>("/api/v1/company/stock-tracking/trace/lot" + cashDocQuery(q)),
+    getStockTrackingSerialTrace: (q: TrackingTracePagination & { itemId: string; serial: string }) => get<TrackingTracePage>("/api/v1/company/stock-tracking/trace/serial" + cashDocQuery(q)),
+    getStockTrackingLineTrace: (q: TrackingTracePagination & { documentId: string; lineNo: number }) => get<TrackingLineTracePage>("/api/v1/company/stock-tracking/trace/line" + cashDocQuery(q)),
     listStockBalanceWarehouses: () => get<{ warehouses: StockWarehouseRef[] }>("/api/v1/company/stock-balances/warehouses"),
     searchStockBalanceItems: (search: string) => get<{ items: StockBalanceItem[] }>(`/api/v1/company/stock-balances/items?search=${enc(search)}`),
     listStockBalances: (q: StockBalanceQuery = {}) => {
