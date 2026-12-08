@@ -47,44 +47,45 @@ export function readBounds(): Bounds | null {
   return { left: Math.max(0, r.left), right: Math.min((document.documentElement.clientWidth || window.innerWidth), r.right), top: Math.max(0, barBottom), bottom: window.innerHeight - footer };
 }
 
-/** Prefer a clear opening position without shrinking the editor. If everything is occupied, cover the least field area. */
-export function chooseDefaultPosition(bounds: Bounds | null, size: CalcSize, rtl: boolean, obstacles: Bounds[]): CalcPos {
+/** Prefer a clear opening position without shrinking the editor. Essential controls take priority over other fields.
+ * A minimum of rectangle-overlap area occurs at a boundary of a control or the workspace;
+ * evaluate combinations of those boundaries, rather than only sampling one axis at a time.
+ */
+export function chooseDefaultPosition(bounds: Bounds | null, size: CalcSize, rtl: boolean, obstacles: Bounds[], essential: Bounds[] = []): CalcPos {
   const preferred = clampPos(DEFAULT_POS, bounds, size);
-  if (!bounds || !obstacles.length) return preferred;
+  if (!bounds || (!obstacles.length && !essential.length)) return preferred;
   const maxEnd = Math.max(0, bounds.right - bounds.left - size.w);
   const maxTop = Math.max(0, bounds.bottom - bounds.top - size.h);
-  const ends = [preferred.end, maxEnd / 2, maxEnd];
-  const tops = [preferred.top, maxTop / 3, 2 * maxTop / 3, maxTop];
-  const overlap = ({ end, top }: CalcPos) => {
+  const ends = new Set([preferred.end, 0, maxEnd]);
+  const tops = new Set([preferred.top, 0, maxTop]);
+  const visible = (o: Bounds) => o.right > bounds.left && o.left < bounds.right && o.bottom > bounds.top && o.top < bounds.bottom;
+  const fields = obstacles.filter(visible);
+  const primary = essential.filter(visible);
+  for (const o of [...fields, ...primary]) {
+    const start = rtl ? o.left - bounds.left : bounds.right - o.right;
+    const end = rtl ? o.right - bounds.left : bounds.right - o.left;
+    for (const x of [start - size.w, start, end - size.w, end]) ends.add(clamp(x, 0, maxEnd));
+    for (const y of [o.top - bounds.top - size.h, o.top - bounds.top, o.bottom - bounds.top - size.h, o.bottom - bounds.top]) tops.add(clamp(y, 0, maxTop));
+  }
+  const overlap = ({ end, top }: CalcPos, list: Bounds[]) => {
     const x = rtl ? bounds.left + end : bounds.right - end - size.w;
     const y = bounds.top + top;
-    return obstacles.reduce((area, obstacle) => area +
-      Math.max(0, Math.min(x + size.w, obstacle.right) - Math.max(x, obstacle.left)) *
-      Math.max(0, Math.min(y + size.h, obstacle.bottom) - Math.max(y, obstacle.top)), 0);
+    return list.reduce((area, o) => area +
+      Math.max(0, Math.min(x + size.w, o.right) - Math.max(x, o.left)) *
+      Math.max(0, Math.min(y + size.h, o.bottom) - Math.max(y, o.top)), 0);
   };
+  const score = (p: CalcPos) => [overlap(p, primary), overlap(p, fields), Math.abs(p.end - preferred.end) + Math.abs(p.top - preferred.top)];
   let best = preferred;
-  let least = overlap(best);
-  const consider = (end: number, top: number) => {
-    const candidate = clampPos({ end, top }, bounds, size);
-    if (least === 0) return;
-    const area = overlap(candidate);
-    if (area < least) { best = candidate; least = area; }
-  };
-  for (const top of tops) for (const end of ends) consider(end, top);
-  // Try positions immediately beside visible controls as well as the evenly spaced candidates.
-  for (const obstacle of obstacles) {
-    if (least === 0) break;
-    if (obstacle.bottom <= bounds.top || obstacle.top >= bounds.bottom ||
-        obstacle.right <= bounds.left || obstacle.left >= bounds.right) continue;
-    const before = rtl ? obstacle.left - bounds.left - size.w : bounds.right - obstacle.right - size.w;
-    const after = rtl ? obstacle.right - bounds.left : bounds.right - obstacle.left;
-    for (const top of tops) {
-      consider(before, top);
-      consider(after, top);
-    }
-    for (const end of ends) {
-      consider(end, obstacle.top - bounds.top - size.h);
-      consider(end, obstacle.bottom - bounds.top);
+  let least = score(best);
+  if (least[0] === 0 && least[1] === 0) return best;
+  for (const top of tops) for (const end of ends) {
+    const candidate = { end, top };
+    const next = score(candidate);
+    if (next[0]! < least[0]! ||
+        (next[0] === least[0] && (next[1]! < least[1]! ||
+          (next[1] === least[1] && next[2]! < least[2]!)))) {
+      best = candidate;
+      least = next;
     }
   }
   return best;
@@ -251,7 +252,9 @@ export function FloatingCalculator({ title, pos, size, minimized, onChange, onDo
     if (pos || live) return;
     const obstacles = [...document.querySelectorAll<HTMLElement>("#content :is(input:not([type=hidden]), select, textarea, button, .jrn-actions)")]
       .map((field) => field.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
-    setAutomatic(chooseDefaultPosition(bounds, { w, h }, rtl, obstacles));
+    const essential = [...document.querySelectorAll<HTMLElement>("#content :is(#jrn-branch, .jrn-col-amt input, .jrn-actions)")]
+      .map((field) => field.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
+    setAutomatic(chooseDefaultPosition(bounds, { w, h }, rtl, obstacles, essential));
   }, [bounds, w, h, rtl, pos, live]);
   const effective = { size: { w, h }, pos: clampPos(live?.pos ?? pos ?? automatic, bounds, { w, h }) };
   const edge = bounds ? (rtl ? bounds.left : (document.documentElement.clientWidth || window.innerWidth) - bounds.right) : 0;
