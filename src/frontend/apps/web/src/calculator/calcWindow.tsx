@@ -2,9 +2,12 @@ import { PREFERENCE_KEYS, useI18n, usePreferenceStore, usePreferenceVersion } fr
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MutableRefObject, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-export const CALC_PLACEMENTS = ["side", "floating", "bottom"] as const;
+/** The ONLY two desktop placements (owner decision 2026-12-08, D-497): the default side dock and an independent floating window. */
+export const CALC_PLACEMENTS = ["side", "floating"] as const;
 export type CalcPlacement = typeof CALC_PLACEMENTS[number];
-export type CalcFocusControl = "calc-mode" | "calc-placement";
+/** What the panel is rendered as: a desktop placement, or the phone drawer ("mobile"; not a desktop placement and never stored). */
+export type CalcMode = CalcPlacement | "mobile";
+export type CalcFocusControl = "calc-mode";
 export interface CalcPos { end: number; top: number }
 export interface CalcSize { w: number; h: number }
 interface CalcGeometry { pos: CalcPos; size: CalcSize }
@@ -13,10 +16,14 @@ interface CalcWindowPref { placement: CalcPlacement; pos: CalcPos | null; size: 
 const valid = (value: unknown, min: number): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= min && value <= 20000;
 
+/**
+ * Reads the stored preference defensively. Legacy values migrate without loss: a stored "bottom" placement (the removed desktop bottom dock) becomes the
+ * default side dock, the legacy `mode: "floating"` shape stays floating, anything else (malformed, unknown, wrong type) is the side dock; geometry that is
+ * not a plain finite number in range is dropped (the window is clamped into the workspace when it is drawn).
+ */
 export function readCalcWindow(raw: unknown): CalcWindowPref {
-  const o = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
-  const placement = o.placement === "bottom" || o.placement === "floating" || o.placement === "side"
-    ? o.placement : o.mode === "floating" ? "floating" : "side";
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+  const placement: CalcPlacement = o.placement === "floating" || (o.placement === undefined && o.mode === "floating") ? "floating" : "side";
   return {
     placement,
     pos: valid(o.end, 0) && valid(o.top, 0) ? { end: o.end, top: o.top } : null,
@@ -91,6 +98,14 @@ export function chooseDefaultPosition(bounds: Bounds | null, size: CalcSize, rtl
   return best;
 }
 
+/** True when the stored value still names a removed or unknown placement, so it is rewritten once in the current shape. */
+export function needsCalcMigration(raw: unknown): boolean {
+  if (raw === undefined || raw === null) return false;
+  if (typeof raw !== "object" || Array.isArray(raw)) return true;
+  const o = raw as Record<string, unknown>;
+  return o.placement !== undefined && o.placement !== "side" && o.placement !== "floating" || (o.placement === undefined && o.mode !== undefined);
+}
+
 export function canFitFloating(bounds: Bounds | null, root: number): boolean {
   return !bounds || (bounds.right - bounds.left >= 18 * root && bounds.bottom - bounds.top >= 20 * root);
 }
@@ -126,6 +141,15 @@ export function useCalcWindow() {
   const version = usePreferenceVersion();
   const read = useCallback(() => {
     try { return readCalcWindow(store?.get(PREFERENCE_KEYS.calculator)); } catch { return readCalcWindow(undefined); }
+  }, [store]);
+  useEffect(() => {   // one-time safe migration of a legacy value (bottom dock, legacy shape, malformed): rewritten in the current shape, never throws
+    try {
+      const raw = store?.get(PREFERENCE_KEYS.calculator);
+      if (!needsCalcMigration(raw)) return;
+      const p = readCalcWindow(raw);
+      if (p.placement === "side" && !p.pos && !p.size && !p.minimized) store?.remove(PREFERENCE_KEYS.calculator);
+      else store?.set(PREFERENCE_KEYS.calculator, { placement: p.placement, ...p.pos, ...(p.size && { width: p.size.w, height: p.size.h }), ...(p.minimized && { minimized: true }) });
+    } catch { /* best effort */ }
   }, [store]);
   const [pref, setPref] = useState(read);
   const latest = useRef(pref);
@@ -178,13 +202,12 @@ interface FrameProps {
   minimized: boolean;
   onChange(patch: Partial<CalcWindowPref>): void;
   onDock(): void;
-  onBottom(): void;
   onClose(): void;
   focusRef: MutableRefObject<CalcFocusControl | null>;
   children: ReactNode;
 }
 
-export function FloatingCalculator({ title, pos, size, minimized, onChange, onDock, onBottom, onClose, focusRef, children }: FrameProps) {
+export function FloatingCalculator({ title, pos, size, minimized, onChange, onDock, onClose, focusRef, children }: FrameProps) {
   const { t, direction } = useI18n();
   const rtl = direction === "rtl";
   const ref = useRef<HTMLDivElement>(null);
@@ -310,7 +333,6 @@ export function FloatingCalculator({ title, pos, size, minimized, onChange, onDo
         <button type="button" className="calc-bar-btn calc-grip" data-testid="calc-grip" aria-label={t("calc.move")} title={t("calc.move")} onKeyDown={(e) => key(e)}><span aria-hidden="true">⠿</span></button>
         <strong className="calc-float-title">{title}</strong>
         <button type="button" className="calc-bar-btn" data-testid="calc-mode" aria-label={t("calc.placement.side")} title={t("calc.placement.side")} onClick={onDock}>{rtl ? "⇤" : "⇥"}</button>
-        <button type="button" className="calc-bar-btn" data-testid="calc-placement" aria-label={t("calc.placement.bottom")} title={t("calc.placement.bottom")} onClick={onBottom}>⇩</button>
         <button type="button" className="calc-bar-btn" data-testid="calc-minimize" aria-label={t(minimized ? "calc.restore" : "calc.minimize")}
           title={t(minimized ? "calc.restore" : "calc.minimize")} aria-expanded={!minimized} onClick={() => onChange({ minimized: !minimized })}>{minimized ? "□" : "−"}</button>
         {!minimized && <button type="button" className="calc-bar-btn" data-testid="calc-keyboard-resize" aria-label={t("calc.resize_keyboard")}

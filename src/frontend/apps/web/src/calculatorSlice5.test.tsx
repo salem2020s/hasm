@@ -6,7 +6,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { checkInsert, calcInsertField, calcInsertFieldSigned, insertInto } from "./calculator/insertTarget";
-import { DEFAULT_POS, canFitFloating, chooseDefaultPosition, clampPos, readCalcWindow } from "./calculator/calcWindow";
+import { DEFAULT_POS, canFitFloating, chooseDefaultPosition, clampPos, needsCalcMigration, readCalcWindow } from "./calculator/calcWindow";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, chooseOption, signedIn } from "./test-utils";
 
@@ -259,11 +259,88 @@ describe("floating and docked calculator", () => {
       placement: "floating", pos: { end: 30, top: 40 }, size: null, minimized: false,
     });
     expect(readCalcWindow({ placement: "bottom", mode: "floating", end: Infinity, top: 3, width: 400, height: 480, minimized: true })).toEqual({
-      placement: "bottom", pos: null, size: { w: 400, h: 480 }, minimized: true,
+      placement: "side", pos: null, size: { w: 400, h: 480 }, minimized: true,   // the removed bottom dock maps to the default side dock
     });
-    for (const raw of [null, "floating", { mode: "evil", width: -2, height: 61, minimized: "true" }]) {
+    for (const raw of [null, undefined, 7, true, [], ["floating"], "floating", {}, { placement: "bottom" }, { placement: 3 }, { placement: { x: 1 } }, { mode: "evil", width: -2, height: 61, minimized: "true" },
+      { placement: "bogus", end: NaN, top: -1, width: Infinity, height: "9" }]) {
       expect(readCalcWindow(raw)).toEqual({ placement: "side", pos: null, size: null, minimized: false });
     }
+  });
+
+  it("needsCalcMigration flags exactly the legacy, removed or malformed stored shapes", () => {
+    for (const raw of [{ placement: "bottom" }, { placement: "bogus" }, { mode: "floating" }, "x", 3, [], true]) expect(needsCalcMigration(raw)).toBe(true);
+    for (const raw of [undefined, null, {}, { placement: "side" }, { placement: "floating", end: 1, top: 2 }]) expect(needsCalcMigration(raw)).toBe(false);
+  });
+
+  it.each(["en", "ar"] as const)("%s: a stored bottom placement opens as the side dock, keeps its geometry and is rewritten once", async (locale) => {
+    prefs.set(PREFERENCE_KEYS.calculator, { placement: "bottom", end: 30, top: 40, width: 400, height: 480 });
+    prefs.set(PREFERENCE_KEYS.workspaceBottom, { calculator: true, widgets: false });
+    mount(locale, "#/");
+    const calc = await screen.findByTestId("calculator");
+    expect(calc).toHaveAttribute("data-mode", "side");
+    expect(screen.getByTestId("workspace-toolbay")).toContainElement(calc);
+    expect(screen.queryByTestId("workspace-bottom")).toBeNull();
+    await waitFor(() => expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ placement: "side", end: 30, top: 40, width: 400, height: 480 }));
+    await choose("calculator-floating");                                           // the saved geometry is still there for the floating window
+    expect(await screen.findByTestId("calc-float")).toHaveAttribute("data-end", "30");
+  });
+
+  it("a stored legacy floating state stays floating and a malformed value or a failing store never crashes", async () => {
+    prefs.set(PREFERENCE_KEYS.calculator, { mode: "floating", end: 20, top: 25 });
+    prefs.set(PREFERENCE_KEYS.workspaceBottom, { calculator: true, widgets: false });
+    const first = mount("en", "#/");
+    expect(await screen.findByTestId("calc-float")).toHaveAttribute("data-top", "25");
+    expect(prefs.get(PREFERENCE_KEYS.calculator)).toEqual({ placement: "floating", end: 20, top: 25 });
+    first.unmount();
+    prefs = createMemoryPreferenceStore();
+    prefs.set(PREFERENCE_KEYS.calculator, { placement: "bottom", end: "x", top: [], width: null, height: {}, minimized: "yes" } as never);
+    prefs.set(PREFERENCE_KEYS.workspaceBottom, { calculator: true, widgets: false });
+    const second = mount("ar", "#/");
+    expect(await screen.findByTestId("calculator")).toHaveAttribute("data-mode", "side");
+    await waitFor(() => expect(prefs.get(PREFERENCE_KEYS.calculator)).toBeUndefined());
+    second.unmount();
+    const broken = { ...createMemoryPreferenceStore(), get: () => { throw new Error("storage unavailable"); }, set: () => { throw new Error("quota"); }, remove: () => { throw new Error("quota"); } };
+    mount("en", "#/", {}, broken as never);
+    await screen.findByTestId("view-menu-button");
+    await choose("calculator");
+    expect(await screen.findByTestId("calculator")).toHaveAttribute("data-mode", "side");
+  });
+
+  it.each(["en", "ar"] as const)("%s: only the side dock and the floating window are offered on the desktop; calculator, exact result and focus survive every switch", async (locale) => {
+    await openCalc(locale);
+    await userEvent.click(screen.getByTestId("view-menu-button"));
+    expect(await screen.findByTestId("view-menu-calculator-side")).toBeInTheDocument();
+    expect(screen.getByTestId("view-menu-calculator-floating")).toBeInTheDocument();
+    expect(screen.queryByTestId("view-menu-calculator-bottom")).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByTestId("calculator")).toHaveAttribute("data-mode", "side");
+    expect(screen.queryByTestId("calc-placement")).toBeNull();                       // no bottom button in the docked panel
+    await click("calc-key-digit-0", "calc-key-point", "calc-key-digit-1", "calc-key-op-add", "calc-key-digit-0", "calc-key-point", "calc-key-digit-2", "calc-key-equals");
+    expect(display().value.replace(/[^0-9.]/g, "")).toBe("0.3");                      // exact decimal arithmetic: 0.1 + 0.2 is 0.3, not 0.30000000000000004
+    for (const next of ["floating", "side", "floating", "side"]) {
+      await userEvent.click(screen.getByTestId("calc-mode"));
+      expect(screen.getByTestId("calculator")).toHaveAttribute("data-mode", next);
+      expect(display().value.replace(/[^0-9.]/g, "")).toBe("0.3");
+      expect(screen.getByTestId("calc-mode")).toHaveFocus();
+      expect(screen.queryByTestId("workspace-bottom")).toBeNull();
+      expect(screen.queryByTestId("calc-placement")).toBeNull();
+    }
+    expect(screen.getByTestId("calc-history-0")).toBeInTheDocument();                  // history survived all four switches
+  });
+
+  it("the phone path renders the calculator in the bottom drawer without desktop placement controls", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes("48rem"), media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
+    try {
+      prefs.set(PREFERENCE_KEYS.calculator, { placement: "floating", end: 20, top: 25 });
+      await openCalc("ar");
+      expect(screen.getByTestId("calculator")).toHaveAttribute("data-mode", "mobile");
+      expect(screen.queryByTestId("calc-float")).toBeNull();
+      expect(screen.queryByTestId("calc-mode")).toBeNull();
+      await userEvent.click(screen.getByTestId("view-menu-button"));
+      expect(screen.queryByTestId("view-menu-calculator-floating")).toBeNull();
+      expect(screen.queryByTestId("view-menu-calculator-side")).toBeNull();
+    } finally { window.matchMedia = original; }
   });
 
   it("clampPos keeps the window inside the usable area and never negative", () => {
