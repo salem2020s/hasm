@@ -6,7 +6,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { checkInsert, calcInsertField, calcInsertFieldSigned, insertInto } from "./calculator/insertTarget";
-import { DEFAULT_POS, canFitFloating, chooseDefaultPosition, clampPos, needsCalcMigration, readCalcWindow } from "./calculator/calcWindow";
+import { DEFAULT_POS, canFitFloating, chooseDefaultPlacement, chooseDefaultPosition, clampPos, needsCalcMigration, readCalcWindow } from "./calculator/calcWindow";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, chooseOption, signedIn } from "./test-utils";
 
@@ -546,6 +546,34 @@ describe("workspace fit and non-obstructive default", () => {
     expect(pos).not.toEqual(DEFAULT_POS);
     expect(rtl ? left >= field.right : left + size.w <= field.left).toBe(true);
     expect(bounds.top + pos.top + size.h).toBeLessThanOrEqual(actions.top);
+  });
+
+  it.each([false, true])("opens at the smallest usable size, never smaller, when only that leaves the essential controls clear (RTL %s)", (rtl) => {
+    // The 960x600 journal: the Branch field sits in the middle of the header and the usual 352x400 window cannot avoid it, a 288x320 window can (RM-8h-M2).
+    const area = { left: 0, right: 720, top: 69, bottom: 600 };
+    const branch = rtl ? { left: 323, right: 515, top: 240, bottom: 278 } : { left: 205, right: 397, top: 240, bottom: 278 };
+    const usual = { w: 352, h: 400 }, min = { w: 288, h: 320 };
+    const placed = chooseDefaultPlacement(area, usual, min, rtl, [branch], [branch]);
+    const x = rtl ? area.left + placed.pos.end : area.right - placed.pos.end - placed.size.w;
+    const y = area.top + placed.pos.top;
+    const covers = x < branch.right && x + placed.size.w > branch.left && y < branch.bottom && y + placed.size.h > branch.top;
+    expect(covers).toBe(false);
+    expect(placed.size.w).toBeGreaterThanOrEqual(min.w);
+    expect(placed.size.h).toBeGreaterThanOrEqual(min.h);
+    expect(placed.size).not.toEqual(usual);
+    // a window that is already at its minimum is never made smaller, and with nothing to avoid the usual size and corner stay
+    expect(chooseDefaultPlacement(area, min, min, rtl, [branch], [branch]).size).toEqual(min);
+    expect(chooseDefaultPlacement(area, usual, min, rtl, [], [])).toEqual({ pos: DEFAULT_POS, size: usual });
+  });
+
+  it("keeps the usual size when a clear site exists without shrinking, and stays fast with a realistic number of controls", () => {
+    const area = { left: 0, right: 1100, top: 60, bottom: 700 };
+    const fields = Array.from({ length: 120 }, (_, i) => ({ left: 20 + (i % 6) * 150, right: 150 + (i % 6) * 150, top: 70 + Math.floor(i / 6) * 28, bottom: 94 + Math.floor(i / 6) * 28 }));
+    const started = performance.now();
+    const placed = chooseDefaultPlacement(area, { w: 352, h: 400 }, { w: 288, h: 320 }, false, fields, fields.slice(0, 6));
+    expect(performance.now() - started).toBeLessThan(1500);
+    expect(placed.size.w).toBeGreaterThanOrEqual(288);
+    expect(placed.size.h).toBeGreaterThanOrEqual(320);
   });
 
   it("keeps the normal default in a clear workspace", () => {

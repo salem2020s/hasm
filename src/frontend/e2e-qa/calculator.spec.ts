@@ -7,7 +7,7 @@ import { LOCALES, WORKSPACE_VIEWPORTS, makeDeterministic, recorder, type Locale 
 /**
  * Professional Calculator visual QA (UI roadmap slice 5, docs/UI-SLICE-5-CALCULATOR.md): the journal entry screen with the calculator docked, floating (default place and moved) and after an
  * explicit insertion into a debit field, in Arabic RTL and English LTR at 1920x1080, 1366x768 and 960x600. Evidence for a reviewer to LOOK at against the package screenshots
- * (floating.png, bottom-dock.png). The floating overlay leaves the document width unchanged and can move over it when requested.
+ * (floating.png). The floating overlay leaves the document width unchanged and can move over it when requested.
  */
 const COMPANY = { ar: "شركة الأمل", en: "Amal Co" } as const;
 
@@ -73,29 +73,13 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await menu("info");
       await menu("learning");
 
-      await menu("calculator-bottom");
-      await expect(calc).toHaveAttribute("data-mode", "bottom");
-      if (vp.width === 960) {
-        await expect(page.getByTestId("workspace-bottom")).toHaveCount(0);
-        await expect(page.getByTestId("workspace-toolbay").getByRole("status").filter({ hasText: t("calc.bottom_no_room") })).toBeVisible();
-      } else {
-        const bottom = page.getByTestId("workspace-bottom");
-        await expect(bottom.getByTestId("calculator")).toBeVisible();
-        const sizes = await bottom.evaluate((region) => {
-          const box = region.getBoundingClientRect();
-          const calc = region.querySelector(".calc")!.getBoundingClientRect();
-          const limit = document.querySelector(".jrn-actions")!.getBoundingClientRect().top;
-          const rows = [...document.querySelectorAll(".jrn-grid tbody tr")].filter((r) => r.getBoundingClientRect().bottom <= limit + 1).length;
-          return { viewportHeight: innerHeight, regionBottom: box.bottom, calcBottom: calc.bottom, unused: 1 - calc.width / box.width, rows };
-        });
-        expect(sizes.regionBottom).toBeLessThanOrEqual(sizes.viewportHeight + 1);
-        expect(sizes.calcBottom).toBeLessThanOrEqual(sizes.regionBottom + 1);
-        expect(sizes.unused).toBeLessThanOrEqual(0.25);
-        expect(sizes.rows).toBeGreaterThanOrEqual(vp.width === 1920 ? 2 : 1);
-        console.log("RM5", JSON.stringify({ locale, viewport: vp.name, placement: "bottom", ...sizes }));
-      }
-      await shot("calculator-journal", "bottom");
-      await menu("calculator-side");
+      // The desktop bottom dock no longer exists (D-497): the menu offers only the side dock and the floating window.
+      await page.getByTestId("view-menu-button").click();
+      await expect(page.getByTestId("view-menu-calculator-bottom")).toHaveCount(0);
+      await expect(page.getByTestId("view-menu-calculator-side")).toBeVisible();
+      await expect(page.getByTestId("view-menu-calculator-floating")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("workspace-bottom")).toHaveCount(0);
       await expect(calc).toHaveAttribute("data-mode", "side");
 
       await page.getByTestId("calc-mode").click();
@@ -275,7 +259,7 @@ for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
     await page.setViewportSize({ width: 960, height: 350 });
     await expect(win).toHaveCount(0);
     await expect(page.getByTestId("calculator")).toHaveAttribute("data-mode", "side");
-    await expect(page.getByTestId("calc-placement")).toBeFocused();
+    await expect(display).toBeFocused();                                          // no Float control while the window cannot float: focus falls back to the display
     await expect(display).toHaveValue("0.3");
     await page.setViewportSize(vp);
     await expect.poll(async () => {
@@ -285,11 +269,6 @@ for (const locale of LOCALES) for (const vp of CALCULATOR_VIEWS) {
       return Math.max(Math.abs(current.x - original.x), Math.abs(current.y - original.y),
         Math.abs(current.w - original.w), Math.abs(current.h - original.h));
     }).toBeLessThanOrEqual(1);
-    await page.getByTestId("calc-placement").click();
-    await expect(page.getByTestId("calculator")).toHaveAttribute("data-mode", "bottom");
-    await expect(display).toHaveValue("0.3");
-    await page.getByTestId("calc-placement").click();
-    await expect(page.getByTestId("calculator")).toHaveAttribute("data-mode", "side");
     await page.getByTestId("calc-mode").click();
     await expect(display).toHaveValue("0.3");
     await expect(page.locator("#jrn-desc")).toHaveValue("Unsaved calculator window draft");
@@ -366,7 +345,7 @@ for (const locale of LOCALES) {
 
 for (const locale of LOCALES) {
   const t = (key: string) => catalog[locale][key]!;
-  test(`all six calculator placement transitions preserve the session (${locale})`, async ({ page }) => {
+  test(`calculator placement transitions (side dock and floating window only) preserve the session (${locale})`, async ({ page }) => {
     const vp = WORKSPACE_VIEWPORTS[1];
     await page.setViewportSize(vp);
     const api = await enterJournal(page, locale, t);
@@ -388,7 +367,7 @@ for (const locale of LOCALES) {
     const entries = await page.getByTestId("calc-history").textContent();
     const target = await page.getByTestId("calc-target").textContent();
     const shot = recorder(page, api, locale, vp);
-    for (const [button, placement] of [["calc-placement", "bottom"], ["calc-mode", "floating"], ["calc-mode", "side"], ["calc-mode", "floating"], ["calc-placement", "bottom"], ["calc-placement", "side"]]) {
+    for (const [button, placement] of [["calc-mode", "floating"], ["calc-mode", "side"], ["calc-mode", "floating"], ["calc-mode", "side"]]) {
       await page.getByTestId(button!).click();
       await expect(calculator).toHaveAttribute("data-mode", placement!);
       await expect(page.getByTestId(button!)).toBeFocused();
@@ -398,9 +377,9 @@ for (const locale of LOCALES) {
       await expect(page.getByTestId("calc-target")).toHaveText(target!);
       await expect(page.locator("#jrn-desc")).toHaveValue("Unsaved RM-5 draft");
       await expect(debit).toHaveValue("7");
-      if (placement === "bottom") await expect(page.getByTestId("workspace-bottom").getByTestId("calculator")).toBeVisible();
+      await expect(page.getByTestId("workspace-bottom")).toHaveCount(0);
     }
-    for (const placement of ["side", "floating", "bottom"]) {
+    for (const placement of ["side", "floating"]) {
       await page.getByTestId("view-menu-button").click();
       await page.getByTestId(`view-menu-calculator-${placement}`).click();
       await expect(calculator).toHaveAttribute("data-mode", placement);

@@ -54,48 +54,75 @@ export function readBounds(): Bounds | null {
   return { left: Math.max(0, r.left), right: Math.min((document.documentElement.clientWidth || window.innerWidth), r.right), top: Math.max(0, barBottom), bottom: window.innerHeight - footer };
 }
 
-/** Prefer a clear opening position without shrinking the editor. Essential controls take priority over other fields.
- * A minimum of rectangle-overlap area occurs at a boundary of a control or the workspace;
- * evaluate combinations of those boundaries, rather than only sampling one axis at a time.
- */
-export function chooseDefaultPosition(bounds: Bounds | null, size: CalcSize, rtl: boolean, obstacles: Bounds[], essential: Bounds[] = []): CalcPos {
+/** Lowest-overlap site for ONE window size. Essential controls take priority over other fields; a minimum of rectangle-overlap area occurs at a boundary of a control
+ * or of the workspace, so combinations of those boundaries are evaluated (not one axis at a time). Score: [essential overlap, other-field overlap, distance from the usual corner]. */
+function searchPosition(bounds: Bounds, size: CalcSize, rtl: boolean, fields: Bounds[], primary: Bounds[]): { pos: CalcPos; score: [number, number, number] } {
   const preferred = clampPos(DEFAULT_POS, bounds, size);
-  if (!bounds || (!obstacles.length && !essential.length)) return preferred;
   const maxEnd = Math.max(0, bounds.right - bounds.left - size.w);
   const maxTop = Math.max(0, bounds.bottom - bounds.top - size.h);
   const ends = new Set([preferred.end, 0, maxEnd]);
   const tops = new Set([preferred.top, 0, maxTop]);
-  const visible = (o: Bounds) => o.right > bounds.left && o.left < bounds.right && o.bottom > bounds.top && o.top < bounds.bottom;
-  const fields = obstacles.filter(visible);
-  const primary = essential.filter(visible);
   for (const o of [...fields, ...primary]) {
     const start = rtl ? o.left - bounds.left : bounds.right - o.right;
     const end = rtl ? o.right - bounds.left : bounds.right - o.left;
     for (const x of [start - size.w, start, end - size.w, end]) ends.add(clamp(x, 0, maxEnd));
     for (const y of [o.top - bounds.top - size.h, o.top - bounds.top, o.bottom - bounds.top - size.h, o.bottom - bounds.top]) tops.add(clamp(y, 0, maxTop));
   }
-  const overlap = ({ end, top }: CalcPos, list: Bounds[]) => {
+  const overlap = ({ end, top }: CalcPos, list: Bounds[], limit = Infinity) => {
     const x = rtl ? bounds.left + end : bounds.right - end - size.w;
     const y = bounds.top + top;
-    return list.reduce((area, o) => area +
-      Math.max(0, Math.min(x + size.w, o.right) - Math.max(x, o.left)) *
-      Math.max(0, Math.min(y + size.h, o.bottom) - Math.max(y, o.top)), 0);
+    let area = 0;
+    for (const o of list) {
+      area += Math.max(0, Math.min(x + size.w, o.right) - Math.max(x, o.left)) * Math.max(0, Math.min(y + size.h, o.bottom) - Math.max(y, o.top));
+      if (area > limit) return area;
+    }
+    return area;
   };
-  const score = (p: CalcPos) => [overlap(p, primary), overlap(p, fields), Math.abs(p.end - preferred.end) + Math.abs(p.top - preferred.top)];
+  const distance = (p: CalcPos) => Math.abs(p.end - preferred.end) + Math.abs(p.top - preferred.top);
   let best = preferred;
-  let least = score(best);
-  if (least[0] === 0 && least[1] === 0) return best;
+  let least: [number, number, number] = [overlap(best, primary), overlap(best, fields), 0];
+  if (least[0] === 0 && least[1] === 0) return { pos: best, score: least };
+  least[2] = distance(best);
   for (const top of tops) for (const end of ends) {
     const candidate = { end, top };
-    const next = score(candidate);
-    if (next[0]! < least[0]! ||
-        (next[0] === least[0] && (next[1]! < least[1]! ||
-          (next[1] === least[1] && next[2]! < least[2]!)))) {
-      best = candidate;
-      least = next;
-    }
+    const first = overlap(candidate, primary, least[0]);
+    if (first > least[0]) continue;
+    const second = overlap(candidate, fields, first === least[0] ? least[1] : Infinity);
+    const next: [number, number, number] = [first, second, distance(candidate)];
+    if (first < least[0] || second < least[1] || (second === least[1] && next[2] < least[2])) { best = candidate; least = next; }
   }
-  return best;
+  return { pos: best, score: least };
+}
+
+/** Prefer a clear opening position without shrinking the editor. */
+export function chooseDefaultPosition(bounds: Bounds | null, size: CalcSize, rtl: boolean, obstacles: Bounds[], essential: Bounds[] = []): CalcPos {
+  return chooseDefaultPlacement(bounds, size, size, rtl, obstacles, essential).pos;
+}
+
+/**
+ * The default opening geometry of the floating window (RM-8h-M2, D-497): the usual size at the usual corner when that leaves the entry fields clear; otherwise the
+ * least-overlapping site, and when even that covers an essential control the window may open at its smallest usable size (never below `min`) to find a clear site.
+ * A user-saved position or size is never passed here: the function only chooses the AUTOMATIC default.
+ */
+export function chooseDefaultPlacement(bounds: Bounds | null, size: CalcSize, min: CalcSize, rtl: boolean, obstacles: Bounds[], essential: Bounds[] = []): { pos: CalcPos; size: CalcSize } {
+  if (!bounds || (!obstacles.length && !essential.length)) return { pos: clampPos(DEFAULT_POS, bounds, size), size };
+  const visible = (o: Bounds) => o.right > bounds.left && o.left < bounds.right && o.bottom > bounds.top && o.top < bounds.bottom;
+  const fields = obstacles.filter(visible);
+  const primary = essential.filter(visible);
+  const lo = { w: Math.min(size.w, min.w), h: Math.min(size.h, min.h) };
+  const sizes = [size, { w: size.w, h: lo.h }, { w: lo.w, h: size.h }, lo]
+    .filter((s, i, all) => all.findIndex((o) => o.w === s.w && o.h === s.h) === i);
+  let best: { pos: CalcPos; size: CalcSize; score: number[] } | null = null;
+  for (const candidate of sizes) {
+    const found = searchPosition(bounds, candidate, rtl, fields, primary);
+    const shrink = size.w * size.h - candidate.w * candidate.h;
+    const score = [found.score[0], found.score[1], shrink, found.score[2]];
+    if (!best || score.some((value, i) => i < best!.score.length && score.slice(0, i).every((v, j) => v === best!.score[j]) && value < best!.score[i]!)) {
+      best = { pos: found.pos, size: candidate, score };
+    }
+    if (score[0] === 0 && score[1] === 0 && shrink === 0) break;
+  }
+  return { pos: best!.pos, size: best!.size };
 }
 
 /** True when the stored value still names a removed or unknown placement, so it is rewritten once in the current shape. */
@@ -214,7 +241,7 @@ export function FloatingCalculator({ title, pos, size, minimized, onChange, onDo
   const barRef = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
   const [area, setArea] = useState(() => ({ bounds: readBounds(), barHeight: 36, root: rootPx() }));
-  const [automatic, setAutomatic] = useState(DEFAULT_POS);
+  const [automatic, setAutomatic] = useState<{ pos: CalcPos; size: CalcSize | null }>({ pos: DEFAULT_POS, size: null });
   const [live, setLive] = useState<CalcGeometry | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const closing = useRef(false);
@@ -268,18 +295,24 @@ export function FloatingCalculator({ title, pos, size, minimized, onChange, onDo
   const { bounds, root, barHeight } = area;
   const availableW = bounds ? bounds.right - bounds.left : 40 * root;
   const availableH = bounds ? bounds.bottom - bounds.top : 38 * root;
-  const w = clamp(minimized ? 18 * root : live?.size.w ?? size?.w ?? 22 * root, Math.min(18 * root, availableW), Math.min(40 * root, availableW));
-  const h = minimized ? Math.min(barHeight, availableH) :
-    clamp(live?.size.h ?? size?.h ?? 25 * root, Math.min(20 * root, availableH), Math.min(38 * root, availableH));
+  const minW = Math.min(18 * root, availableW), minH = Math.min(20 * root, availableH);
+  const baseW = clamp(minimized ? 18 * root : live?.size.w ?? size?.w ?? 22 * root, minW, Math.min(40 * root, availableW));
+  const baseH = minimized ? Math.min(barHeight, availableH) :
+    clamp(live?.size.h ?? size?.h ?? 25 * root, minH, Math.min(38 * root, availableH));
+  // Only the AUTOMATIC default may open smaller than the usual size (never below the minimum) to keep the entry fields clear; a saved or live size is never changed.
+  const shrinkable = !pos && !live && !size && !minimized;
+  const w = shrinkable && automatic.size ? automatic.size.w : baseW;
+  const h = shrinkable && automatic.size ? automatic.size.h : baseH;
   useLayoutEffect(() => {
     if (pos || live) return;
     const obstacles = [...document.querySelectorAll<HTMLElement>("#content :is(input:not([type=hidden]), select, textarea, button, .jrn-actions)")]
       .map((field) => field.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
     const essential = [...document.querySelectorAll<HTMLElement>("#content :is(#jrn-branch, .jrn-col-amt input, .jrn-actions)")]
       .map((field) => field.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
-    setAutomatic(chooseDefaultPosition(bounds, { w, h }, rtl, obstacles, essential));
-  }, [bounds, w, h, rtl, pos, live]);
-  const effective = { size: { w, h }, pos: clampPos(live?.pos ?? pos ?? automatic, bounds, { w, h }) };
+    const placed = chooseDefaultPlacement(bounds, { w: baseW, h: baseH }, shrinkable ? { w: minW, h: minH } : { w: baseW, h: baseH }, rtl, obstacles, essential);
+    setAutomatic({ pos: placed.pos, size: shrinkable && (placed.size.w !== baseW || placed.size.h !== baseH) ? placed.size : null });
+  }, [bounds, baseW, baseH, minW, minH, rtl, pos, live, shrinkable]);
+  const effective = { size: { w, h }, pos: clampPos(live?.pos ?? pos ?? automatic.pos, bounds, { w, h }) };
   const edge = bounds ? (rtl ? bounds.left : (document.documentElement.clientWidth || window.innerWidth) - bounds.right) : 0;
   const style = { insetInlineEnd: edge + effective.pos.end, insetBlockStart: (bounds?.top ?? 0) + effective.pos.top, width: w, height: h };
 
