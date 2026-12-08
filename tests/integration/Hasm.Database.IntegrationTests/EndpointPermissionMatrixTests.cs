@@ -151,9 +151,10 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         P("/api/v1/company/stocktakes/{id:guid}/adjustment"), P("/api/v1/company/stock-adjustments/{id:guid}/posting"), P("/api/v1/company/stock-adjustments/{id:guid}/reversal"),
         P("/api/v1/company/stocktakes/"), U("/api/v1/company/stocktakes/{id:guid}"), P("/api/v1/company/stocktakes/{id:guid}/generate-sheet"), P("/api/v1/company/stocktakes/{id:guid}/submit"),
         P("/api/v1/company/stocktakes/{id:guid}/withdraw"), P("/api/v1/company/stocktakes/{id:guid}/approve"), P("/api/v1/company/stocktakes/{id:guid}/reject"), P("/api/v1/company/stocktakes/{id:guid}/cancel"),
-        // stock documents (their posting and reversal belong to PR #107 and are excluded below)
+        // stock documents (including their posting and reversal; the exclusion of the two routes while PR #107 was in flight is gone)
         P("/api/v1/company/stock-documents/"), U("/api/v1/company/stock-documents/{id:guid}"), P("/api/v1/company/stock-documents/{id:guid}/submit"), P("/api/v1/company/stock-documents/{id:guid}/withdraw"),
         P("/api/v1/company/stock-documents/{id:guid}/approve"), P("/api/v1/company/stock-documents/{id:guid}/reject"), P("/api/v1/company/stock-documents/{id:guid}/cancel"),
+        P("/api/v1/company/stock-documents/{id:guid}/posting/"), P("/api/v1/company/stock-documents/{id:guid}/reversal"),
         // taxes
         P("/api/v1/company/taxes/"), U("/api/v1/company/taxes/{id:guid}"), P("/api/v1/company/taxes/{id:guid}/rates"), P("/api/v1/company/taxes/classes"), U("/api/v1/company/taxes/classes/{id:guid}"),
         U("/api/v1/company/taxes/item-classes/{itemId:guid}", stub: ClassStub), U("/api/v1/company/taxes/party-classes/{partyId:guid}", stub: ClassStub), P("/api/v1/company/taxes/rules"),
@@ -168,12 +169,8 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         P("/api/v1/company/cash-transfers/"), U("/api/v1/company/cash-transfers/{id:guid}"), P("/api/v1/company/cash-transfers/{id:guid}/submit"), P("/api/v1/company/cash-transfers/{id:guid}/cancel"),
     ];
 
-    /// <summary>Mutating company routes deliberately NOT in the matrix, each with its reason: an in-flight pull request owns the route and its 403 tests.</summary>
-    public static readonly IReadOnlyDictionary<string, string> Excluded = new Dictionary<string, string>
-    {
-        ["POST /api/v1/company/stock-documents/{id:guid}/posting/"] = "stock posting: PR #107 in flight",
-        ["POST /api/v1/company/stock-documents/{id:guid}/reversal"] = "stock posting reversal: PR #107 in flight",
-    };
+    /// <summary>Mutating company routes deliberately NOT in the matrix, each with its reason. Empty: every mutating route is covered (the two stock posting routes joined the matrix).</summary>
+    public static readonly IReadOnlyDictionary<string, string> Excluded = new Dictionary<string, string>();
 
     // ------------------------------------------------------------------------------------------------------------------------------- fixtures
 
