@@ -99,9 +99,8 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       const api = await enter(page, locale, t, true);
       const shot = recorder(page, api, locale, vp);
       await page.getByTestId("view-menu-button").click();
-      await page.getByTestId("view-menu-calculator-bottom").click();
-      const usesToolBay = vp.name === "960x600"; // RM-4 places the calculator at the inline end at this size.
-      const dock = page.getByTestId(usesToolBay ? "workspace-toolbay" : "workspace-bottom");
+      await page.getByTestId("view-menu-calculator-side").click();
+      const dock = page.getByTestId("workspace-toolbay");   // the side dock is the calculator's only docked place on the desktop
       await expect(dock.getByTestId("calculator")).toBeVisible();
       await expect(page.getByTestId("guide")).toBeVisible();
       await page.getByTestId("guide-primary").click();
@@ -115,7 +114,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await page.getByRole("button", { name: t("jrn.save_draft") }).click();
       await expect(page.getByTestId("guide-explain")).toBeVisible();
       // Compare the guide's docked region to the calculator dock. In the inline-end column, both are children of the side region.
-      const guideRegion = usesToolBay ? page.locator(".workspace-tabsection") : page.locator("#workspace-secondary");
+      const guideRegion = page.locator(".workspace-tabsection");
       const [guideBounds, dockBounds] = await Promise.all([guideRegion.boundingBox(), dock.boundingBox()]);
       expect(guideBounds).not.toBeNull();
       expect(dockBounds).not.toBeNull();

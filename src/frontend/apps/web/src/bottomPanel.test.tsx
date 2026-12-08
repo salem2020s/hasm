@@ -1,7 +1,7 @@
 import { WorkspaceLayoutProvider, I18nProvider, PreferenceStoreProvider, PREFERENCE_KEYS, createMemoryPreferenceStore } from "@hasm/ui";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { catalog } from "./messages";
 import { ALL_PERMISSIONS, signedIn } from "./test-utils";
@@ -19,6 +19,8 @@ async function enter(locale: "en" | "ar" = "en", perms = STOCK) {
 }
 const choose = async (id: string) => { await userEvent.click(screen.getByTestId("view-menu-button")); await userEvent.click(await screen.findByTestId(`view-menu-${id}`)); };
 
+const realMatchMedia = window.matchMedia;
+afterEach(() => { window.matchMedia = realMatchMedia; });
 beforeEach(() => { prefs = createMemoryPreferenceStore(); localStorage.clear(); window.location.hash = ""; });
 
 describe("bottom panel with widgets (W2-S6)", () => {
@@ -57,9 +59,10 @@ describe("bottom panel with widgets (W2-S6)", () => {
     expect(screen.getByTestId("workspace-bottom")).toHaveAttribute("aria-label", "الودجات");
   });
 
-  it("the optional bottom calculator and Widgets share the region through the shared Tabs without losing the calculator state", async () => {
+  it("on a phone the calculator and Widgets share the bottom region through the shared Tabs without losing the calculator state (there is no desktop bottom dock)", async () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes("48rem"), media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
     await enter();
-    await choose("calculator-bottom");
+    await choose("calculator");
     expect(screen.getByTestId("calculator")).toBeInTheDocument();
     expect(screen.queryByRole("tablist")).toBeNull();
     await userEvent.click(screen.getByTestId("calc-key-digit-7"));
