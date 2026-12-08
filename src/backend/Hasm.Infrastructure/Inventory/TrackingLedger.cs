@@ -195,6 +195,97 @@ internal static class TrackingLedger
         return new TrackingWriteResult(0, 0, entries);
     }
 
+    /// <summary>The items of the posting that have tracking entries on it (S2e): a currently tracked item of the posting without entries on it fails closed.</summary>
+    internal static async Task<HashSet<Guid>> ItemsWithEntriesAsync(CompanyAuditedWork work, Guid postingId, CancellationToken ct)
+    {
+        var set = new HashSet<Guid>();
+        await using var q = new NpgsqlCommand($"SELECT DISTINCT {TE.ItemId} FROM {TE.Table} WHERE {TE.PostingId} = @p", work.Connection, work.Transaction);
+        q.Parameters.AddWithValue("p", postingId);
+        await using var r = await q.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) set.Add(r.GetGuid(0));
+        return set;
+    }
+
+    private sealed record Original(long Id, int LineNo, Guid ItemId, Guid WarehouseId, Guid? LotId, Guid? SerialId, short Direction, decimal Quantity);
+
+    /// <summary>
+    /// Phase 3.8C S2e (design 5.2, CT7, CT31, T4, D-480): the tracking of the REVERSAL of a posting. Every entry of the posting is negated by an entry of the opposite direction in the SAME warehouse on the SAME posting line (append-only, nothing is
+    /// edited; the reversal date is the effective date). Runs after the costing engine reversed the cost side (it holds the position locks and applied its own cost rule first). The lot balances move by ONE guarded UPDATE per (item, warehouse, lot) in
+    /// key order: an inflow is taken out again only while the lot still holds the quantity (<c>tracking_lot_consumed</c>); an outflow is put back unconditionally. Serial rows are locked FOR UPDATE in (item, serial) order and a serial is negated only
+    /// while it is still where the posting left it (in that warehouse after an inflow, out after an outflow; <c>tracking_serial_moved</c>); the serial row then follows its new latest entry (the guard function and the deferred triggers of 0056 and 0057 recheck this at commit). Tracking never changes cost (T5).
+    /// </summary>
+    internal static async Task<TrackingWriteResult> ReversePostingAsync(CompanyAuditedWork work, Guid postingId, DateOnly effective, DateTime now, CancellationToken ct)
+    {
+        var originals = new List<Original>();
+        await using (var q = new NpgsqlCommand($"SELECT {TE.Id}, {TE.PostingLineNo}, {TE.ItemId}, {TE.WarehouseId}, {TE.LotId}, {TE.SerialId}, {TE.Direction}, {TE.BaseQuantity} FROM {TE.Table} WHERE {TE.PostingId} = @p ORDER BY {TE.Id} DESC", work.Connection, work.Transaction))
+        {
+            q.Parameters.AddWithValue("p", postingId);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) originals.Add(new Original(r.GetInt64(0), r.GetInt32(1), r.GetGuid(2), r.GetGuid(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.IsDBNull(5) ? null : r.GetGuid(5), r.GetInt16(6), r.GetDecimal(7)));
+        }
+        if (originals.Count == 0) return new TrackingWriteResult(0, 0, 0);
+        var entries = 0;
+
+        // 1. lots: the net change per (item, warehouse, lot) in key order; a net decrease is a guarded UPDATE
+        foreach (var g in originals.Where(x => x.LotId is not null).GroupBy(x => (x.ItemId, x.WarehouseId, Lot: x.LotId!.Value))
+                     .OrderBy(x => x.Key.ItemId.ToString("N"), StringComparer.Ordinal).ThenBy(x => x.Key.WarehouseId.ToString("N"), StringComparer.Ordinal).ThenBy(x => x.Key.Lot.ToString("N"), StringComparer.Ordinal))
+        {
+            var delta = g.Sum(x => x.Direction == 1 ? -x.Quantity : x.Quantity);
+            if (delta < 0)
+            {
+                await using var dec = new NpgsqlCommand(
+                    $"UPDATE {TB.Table} SET {TB.Quantity} = {TB.Quantity} + @d, {TB.UpdatedAtUtc} = @now WHERE {TB.ItemId} = @i AND {TB.WarehouseId} = @w AND {TB.LotId} = @l AND {TB.Quantity} + @d >= 0", work.Connection, work.Transaction);
+                dec.Parameters.AddWithValue("d", delta); dec.Parameters.AddWithValue("now", now); dec.Parameters.AddWithValue("i", g.Key.ItemId); dec.Parameters.AddWithValue("w", g.Key.WarehouseId); dec.Parameters.AddWithValue("l", g.Key.Lot);
+                if (await dec.ExecuteNonQueryAsync(ct) != 1) throw new StockDocumentService.Abort(ConfigStatus.Conflict, "tracking_lot_consumed");
+            }
+            else if (delta > 0)
+            {
+                await using var inc = new NpgsqlCommand(
+                    $"INSERT INTO {TB.Table} ({TB.ItemId}, {TB.WarehouseId}, {TB.LotId}, {TB.Quantity}, {TB.UpdatedAtUtc}) VALUES (@i, @w, @l, @d, @now) " +
+                    $"ON CONFLICT ({TB.ItemId}, {TB.WarehouseId}, {TB.LotId}) DO UPDATE SET {TB.Quantity} = {TB.Table}.{TB.Quantity} + EXCLUDED.{TB.Quantity}, {TB.UpdatedAtUtc} = EXCLUDED.{TB.UpdatedAtUtc}", work.Connection, work.Transaction);
+                inc.Parameters.AddWithValue("d", delta); inc.Parameters.AddWithValue("now", now); inc.Parameters.AddWithValue("i", g.Key.ItemId); inc.Parameters.AddWithValue("w", g.Key.WarehouseId); inc.Parameters.AddWithValue("l", g.Key.Lot);
+                await inc.ExecuteNonQueryAsync(ct);
+            }
+            foreach (var o in g) { await InsertNegationAsync(work, postingId, o, effective, now, ct); entries++; }
+        }
+        // 2. serials: lock, check that the serial is still where the posting's newest entry left it, negate newest first, then set the row from the last negating entry
+        foreach (var g in originals.Where(x => x.SerialId is not null).GroupBy(x => (x.ItemId, Serial: x.SerialId!.Value)).OrderBy(x => x.Key.ItemId.ToString("N"), StringComparer.Ordinal).ThenBy(x => x.Key.Serial.ToString("N"), StringComparer.Ordinal))
+        {
+            short state; Guid? at;
+            await using (var lk = new NpgsqlCommand($"SELECT {SER.State}, {SER.WarehouseId} FROM {SER.Table} WHERE {SER.Id} = @s FOR UPDATE", work.Connection, work.Transaction))
+            {
+                lk.Parameters.AddWithValue("s", g.Key.Serial);
+                await using var r = await lk.ExecuteReaderAsync(ct);
+                await r.ReadAsync(ct);
+                state = r.GetInt16(0); at = r.IsDBNull(1) ? null : r.GetGuid(1);
+            }
+            var ordered = g.OrderByDescending(x => x.Id).ToList();
+            var newest = ordered[0];
+            // the serial must be exactly where the posting left it (an inflow: in stock in that warehouse; an outflow: out); anything else moved it since
+            if (newest.Direction == 1 ? state != 1 || at != newest.WarehouseId : state != 2) throw new StockDocumentService.Abort(ConfigStatus.Conflict, "tracking_serial_moved");
+            Original? last = null;
+            foreach (var o in ordered) { await InsertNegationAsync(work, postingId, o, effective, now, ct); entries++; last = o; }
+            var inStock = last!.Direction == 2;                                                                   // the last negating entry puts the unit back (an outflow was negated) or takes it out
+            await using var upd = new NpgsqlCommand($"UPDATE {SER.Table} SET {SER.State} = @st, {SER.WarehouseId} = @w WHERE {SER.Id} = @id", work.Connection, work.Transaction);
+            upd.Parameters.AddWithValue("st", (short)(inStock ? 1 : 2)); upd.Parameters.AddWithValue("w", inStock ? last.WarehouseId : DBNull.Value); upd.Parameters.AddWithValue("id", g.Key.Serial);
+            await upd.ExecuteNonQueryAsync(ct);
+        }
+        // 3. T1 with a clean refusal in every item and warehouse the posting touched
+        foreach (var wh in originals.Select(x => x.WarehouseId).Distinct().OrderBy(x => x.ToString("N"), StringComparer.Ordinal))
+            await CheckPositionsAsync(work, originals.Where(x => x.WarehouseId == wh).Select(x => x.ItemId), wh, ct);
+        return new TrackingWriteResult(0, 0, entries);
+    }
+
+    private static async Task InsertNegationAsync(CompanyAuditedWork work, Guid postingId, Original o, DateOnly effective, DateTime now, CancellationToken ct)
+    {
+        await using var e = new NpgsqlCommand(
+            $"INSERT INTO {TE.Table} ({TE.PostingId}, {TE.PostingLineNo}, {TE.ItemId}, {TE.WarehouseId}, {TE.LotId}, {TE.SerialId}, {TE.Direction}, {TE.BaseQuantity}, {TE.EffectiveDate}, {TE.CreatedAtUtc}) VALUES (@p, @n, @i, @w, @l, @s, @dir, @q, @d, @now)", work.Connection, work.Transaction);
+        e.Parameters.AddWithValue("p", postingId); e.Parameters.AddWithValue("n", o.LineNo); e.Parameters.AddWithValue("i", o.ItemId); e.Parameters.AddWithValue("w", o.WarehouseId);
+        e.Parameters.AddWithValue("l", (object?)o.LotId ?? DBNull.Value); e.Parameters.AddWithValue("s", (object?)o.SerialId ?? DBNull.Value); e.Parameters.AddWithValue("dir", (short)(o.Direction == 1 ? 2 : 1));
+        e.Parameters.AddWithValue("q", o.Quantity); e.Parameters.AddWithValue("d", effective); e.Parameters.AddWithValue("now", now);
+        await e.ExecuteNonQueryAsync(ct);
+    }
+
     private static async Task InsertMovementEntryAsync(CompanyAuditedWork work, Guid postingId, int postingLineNo, Detail d, Guid warehouseId, Guid? lotId, Guid? serialId, short direction, DateOnly effective, DateTime now, CancellationToken ct)
     {
         await using var e = new NpgsqlCommand(
