@@ -11,6 +11,7 @@ using Hasm.Infrastructure.Taxes;
 using Npgsql;
 using A = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Account;
 using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
+using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentApproval;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
@@ -151,6 +152,46 @@ public class CommercialRevenueEffectTests : RevenueEffectBase
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
         await AssertBusinessAuditSound();
     }
+
+    // P1-9 (D-520): each explicit untaxed category approves, posts the revenue journal with tax total 0 and seals its treatment and rule reference in the tax snapshot
+    private async Task ExplicitCategoryPosts(TaxTreatment category)
+    {
+        await SetupRevenue(true, InvoiceType);
+        await NoDefaultUntaxed(InvoiceType, CommercialDefaults.TaxOperation);
+        var tax = Ok(await Tax.CreateTaxAsync(Admin.Id, Company.Id, new TaxInput("CAT" + (int)category, "فئة", "Category " + category)));
+        var rule = Ok(await Tax.CreateRuleAsync(Admin.Id, Company.Id, new TaxRuleInput(InvoiceType, CommercialDefaults.TaxOperation, null, null, tax.Id, 10, [], new DateOnly(2026, 1, 1), null, null, category))).Rule;
+        await ApproveMapping(Line(InvoiceType));
+        var inv = await On(InvoiceType, 1, Day, 2m);
+        var approved = Ok(await Approve(inv));
+        Assert.Equal((CommercialStatus.Approved, 20m, 0m, 20m), (approved.Status, approved.TotalNet!.Value, approved.TotalTax!.Value, approved.TotalGross!.Value));
+        var id = Assert.Single(await KeyJournals(inv.Id));
+        Assert.Equal([(Receivable, 20m, 0m), (Revenue, 0m, 20m)], await LinesOf(id));       // no tax line: Dr receivable 20 / Cr revenue 20
+        var json = await Sql<string>($"SELECT {CDA.TaxSnapshot}::text FROM {CD.Table} WHERE {CD.Id} = '{inv.Id}'");
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var treatments = new List<int>(); var refs = new List<string>();
+        void Walk(System.Text.Json.JsonElement e)
+        {
+            if (e.ValueKind == System.Text.Json.JsonValueKind.Object) foreach (var pr in e.EnumerateObject())
+            {
+                if (pr.Name.Equals("Treatment", StringComparison.OrdinalIgnoreCase) && pr.Value.ValueKind == System.Text.Json.JsonValueKind.Number) treatments.Add(pr.Value.GetInt32());
+                if (pr.Name.Equals("RuleRef", StringComparison.OrdinalIgnoreCase) && pr.Value.ValueKind == System.Text.Json.JsonValueKind.String) refs.Add(pr.Value.GetString()!);
+                Walk(pr.Value);
+            }
+            else if (e.ValueKind == System.Text.Json.JsonValueKind.Array) foreach (var x in e.EnumerateArray()) Walk(x);
+        }
+        Walk(doc.RootElement);
+        Assert.NotEmpty(treatments); Assert.All(treatments, t => Assert.Equal((int)category, t));
+        Assert.Contains(refs, r => r.StartsWith($"rule:{rule.Id:N}"));
+    }
+
+    [PostgresFact]
+    public Task A_zero_rated_document_posts_its_revenue_journal_with_tax_zero_and_the_sealed_treatment() => ExplicitCategoryPosts(TaxTreatment.ZeroRated);
+
+    [PostgresFact]
+    public Task An_exempt_document_posts_its_revenue_journal_with_tax_zero_and_the_sealed_treatment() => ExplicitCategoryPosts(TaxTreatment.Exempt);
+
+    [PostgresFact]
+    public Task A_not_applicable_document_posts_its_revenue_journal_with_tax_zero_and_the_sealed_treatment() => ExplicitCategoryPosts(TaxTreatment.NotApplicable);
 
     [PostgresFact]
     public async Task The_effective_mapping_is_the_highest_version_and_the_gross_and_net_presentations_of_a_discount_post_the_planned_lines()
