@@ -98,19 +98,21 @@ public sealed class AttachmentRetentionService(CompanyDatabaseResolver resolver,
         var filter = (subjectKind is null ? "" : $" AND {AT.SubjectKind} = @k") + (subjectId is null ? "" : $" AND {AT.SubjectId} = @s");
         void Bind(NpgsqlCommand c) { if (subjectKind is not null) c.Parameters.AddWithValue("k", subjectKind); if (subjectId is not null) c.Parameters.AddWithValue("s", subjectId.Value); }
         await using var conn = await resolver.OpenAsync(companyId, ct);
-        var policies = await LoadPolicies(conn, null, "", _ => { }, false, ct);
-        var holds = await LoadHolds(conn, null, $"{LH.ReleasedAtUtc} IS NULL", _ => { }, false, ct);
+        // ONE snapshot for policies, holds, count and rows (F-141): a concurrent hold, policy approval or removal can never make the answer a mix of two states.
+        await using var snapshot = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var policies = await LoadPolicies(conn, snapshot, "", _ => { }, false, ct);
+        var holds = await LoadHolds(conn, snapshot, $"{LH.ReleasedAtUtc} IS NULL", _ => { }, false, ct);
         var off = ListPaging.ClampOffset(offset);
         var lim = ListPaging.ClampLimit(limit);
         long total;
-        await using (var count = new NpgsqlCommand($"SELECT count(*) FROM {AT.Table} WHERE {AT.State} = 2{filter}", conn)) { Bind(count); total = Convert.ToInt64(await count.ExecuteScalarAsync(ct)); }
+        await using (var count = new NpgsqlCommand($"SELECT count(*) FROM {AT.Table} WHERE {AT.State} = 2{filter}", conn, snapshot)) { Bind(count); total = Convert.ToInt64(await count.ExecuteScalarAsync(ct)); }
         var facts = new List<AttachmentRetentionFacts>();
-        await using (var cmd = new NpgsqlCommand($"SELECT {AT.Id}, {AT.SubjectKind}, {AT.SubjectId}, {AT.Sensitivity}, {AT.RemovedAtUtc}, {AT.KeyId} FROM {AT.Table} WHERE {AT.State} = 2{filter} ORDER BY {AT.RemovedAtUtc}, {AT.Id} LIMIT @lim OFFSET @off", conn))
+        await using (var cmd = new NpgsqlCommand($"SELECT {AT.Id}, {AT.SubjectKind}, {AT.SubjectId}, {AT.Sensitivity}, {AT.RemovedAtUtc}, {AT.KeyId} FROM {AT.Table} WHERE {AT.State} = 2{filter} ORDER BY {AT.RemovedAtUtc}, {AT.Id} LIMIT @lim OFFSET @off", conn, snapshot))
         {
             Bind(cmd); cmd.Parameters.AddWithValue("lim", lim); cmd.Parameters.AddWithValue("off", off);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
-                facts.Add(new AttachmentRetentionFacts(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetInt16(3) == 2, true, r.GetFieldValue<DateTimeOffset>(4), r.IsDBNull(5) ? null : r.GetString(5), false));   // R1 has no purge: nothing is purged
+                facts.Add(new AttachmentRetentionFacts(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetInt16(3) == 2, true, r.GetFieldValue<DateTimeOffset>(4), r.IsDBNull(5) ? null : r.GetString(5), false, RetentionBoundaries.For(r.GetString(1))));   // R1 has no purge: nothing is purged
         }
         var env = new RetentionEnvironment(CompanyBusy: false, BasisConfirmed: RetentionBasis.OwnerConfirmed);
         var now = Now;

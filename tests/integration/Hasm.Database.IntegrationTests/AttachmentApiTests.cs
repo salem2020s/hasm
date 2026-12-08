@@ -96,6 +96,25 @@ public class AttachmentApiTests : HttpApiTestBase
     }
 
     [PostgresFact]
+    public async Task Parallel_removals_of_one_revision_over_http_remove_once_and_the_rest_are_refused_never_overwriting_the_first_reason()
+    {
+        await Start();
+        var cookie = await SignIn(Admin);
+        var id = (await Upload(cookie, Pdf)).Json.GetProperty("id").GetGuid();
+        var answers = await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(() => Send(HttpMethod.Post, $"{Base}/{id}/remove", new { reason = $"reason {i}" }, cookie, ifMatch: "\"1\""))));
+        Assert.Equal(1, answers.Count(a => a.Status == HttpStatusCode.OK));
+        Assert.All(answers.Where(a => a.Status != HttpStatusCode.OK), a => Assert.True(a.Status is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict or HttpStatusCode.NotFound, a.Status.ToString()));
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {AT.Table} WHERE {AT.State} = 2"));
+        var reason = await Sql<string>($"SELECT {AT.RemovalReason} FROM {AT.Table} WHERE {AT.Id} = '{id}'");
+        Assert.StartsWith("reason ", reason);
+        Assert.Equal(1L, await Sql<long>($"SELECT count(*) FROM {AT.Table} WHERE {AT.State} = 2 AND {AT.Revision} = 2"));
+        // a stale retry after the removal never rewrites the reason
+        var late = await Send(HttpMethod.Post, $"{Base}/{id}/remove", new { reason = "late" }, cookie, ifMatch: "\"1\"");
+        Assert.NotEqual(HttpStatusCode.OK, late.Status);
+        Assert.Equal(reason, await Sql<string>($"SELECT {AT.RemovalReason} FROM {AT.Table} WHERE {AT.Id} = '{id}'"));
+    }
+
+    [PostgresFact]
     public async Task Upload_list_download_and_removal_work_end_to_end_with_a_hardened_download()
     {
         await Start();
