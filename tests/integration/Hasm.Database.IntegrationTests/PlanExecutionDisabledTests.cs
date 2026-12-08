@@ -207,7 +207,7 @@ public class PlanExecutionDisabledTests : JournalTestBase
         // T3 (ODC, E2a): a constructor, an accessor or a compiler-generated member of another backend record is accepted only when its OWN compiled body is plain too (every call it makes is permitted, it touches no
         // static field): a hand-written getter or constructor that writes a file, starts a process or reaches a service is refused, wherever the record lives.
         var shapeOk = callee.IsConstructor
-            || (callee.IsSpecialName && (callee.Name.StartsWith("get_", StringComparison.Ordinal) || callee.Name.StartsWith("set_", StringComparison.Ordinal) || callee.Name.StartsWith("init_", StringComparison.Ordinal)))
+            || (callee.IsSpecialName && (callee.Name.StartsWith("get_", StringComparison.Ordinal) || callee.Name.StartsWith("set_", StringComparison.Ordinal)))
             || callee.GetCustomAttribute<System.Runtime.CompilerServices.CompilerGeneratedAttribute>() is not null;
         return shapeOk && BodyIsPlain(callee);
     }
@@ -260,7 +260,7 @@ public class PlanExecutionDisabledTests : JournalTestBase
     }
 
     // ---- T4 (ODC, E2a): the scan of CalleesOf follows only method operands, so a static field is invisible to it. The pure derivation may not WRITE a static field at all (stsfld; the IL has no stsflda) and may READ (ldsfld, ldsflda)
-    // only a static field of an Epoch type of the pure set itself or the compiler's closure cache (<>9...) or a framework field of a plain-data type; a static field of any other backend type is a hook (state, a delegate).
+    // only a static field of an Epoch type of the pure set itself or the compiler's closure cache (<>9...); a static field of any OTHER backend type is a hook (state, a delegate). A static READ of a framework (non-Hasm) field is not refused here: it only yields a value, and every call made on that value is scanned by CalleesOf.
     private static IEnumerable<string> StaticFieldViolations(MethodBase method)
     {
         var il = method.GetMethodBody()?.GetILAsByteArray();

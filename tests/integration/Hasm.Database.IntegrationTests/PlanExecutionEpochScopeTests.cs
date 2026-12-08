@@ -160,10 +160,10 @@ public class PlanExecutionEpochScopeTests : PlanExecutionTestBase
     private const BindingFlags AllMembers = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
     /// <summary>Every method or constructor of <paramref name="types"/> whose code references (call, newobj, ldftn, ldtoken, field, type token) the factory type or a constructor of the scope. Unresolvable tokens fail the scan.</summary>
-    private static List<string> ReferencesToScopeFactory(IEnumerable<Type> types)
+    private static List<(Type Type, string Name)> ReferencesToScopeFactory(IEnumerable<Type> types)
     {
         var scope = typeof(EpochWriteScope); var factory = typeof(EpochWriteScope.EpochWriteScopeFactory);
-        var found = new List<string>();
+        var found = new List<(Type Type, string Name)>();
         foreach (var type in types)
             foreach (var method in type.GetMethods(AllMembers).Cast<MethodBase>().Concat(type.GetConstructors(AllMembers)))
             {
@@ -191,7 +191,7 @@ public class PlanExecutionEpochScopeTests : PlanExecutionTestBase
                             : (MemberInfo?)method.Module.ResolveMember(token, tg, mg);
                         var owner = member as Type ?? member?.DeclaringType;
                         if (owner == factory || (member is ConstructorInfo && owner == scope) || (member is Type t && t == factory))
-                            found.Add(type.FullName + "." + method.Name);
+                            found.Add((type, type.FullName + "." + method.Name));
                     }
                     i += size;
                 }
@@ -205,13 +205,31 @@ public class PlanExecutionEpochScopeTests : PlanExecutionTestBase
         internal static object Make(CompanyAuditedWork work) => EpochWriteScope.EpochWriteScopeFactory.Create(work, Guid.NewGuid());
     }
 
-    private static bool IsExecutor(string callerName) => callerName.Contains("CompensationPlanExecutor", StringComparison.Ordinal);
+    /// <summary>
+    /// The types allowed to reference the factory, by EXACT TYPE IDENTITY (never by name). Empty while no executor exists: the executor of slice E3 (<c>CompensationPlanExecutor</c>) is added here, as a typeof, by the slice that
+    /// creates it. A nested or compiler-generated type (closure, async state machine) is judged by its outermost declaring type.
+    /// </summary>
+    private static readonly Type[] AllowedCallerTypes = [];
+
+    private static bool IsExecutor(Type caller)
+    {
+        while (caller.DeclaringType is { } outer) caller = outer;
+        return AllowedCallerTypes.Contains(caller);
+    }
+
+    /// <summary>Negative control (reviewer mutation M3 of PR 642): not the executor, but a method NAMED like one calls the factory. A name test would let it through; the identity test must refuse it.</summary>
+    private static class CostingHelpersMutant
+    {
+        internal static object CompensationPlanExecutorBypass(CompanyAuditedWork work) => EpochWriteScope.EpochWriteScopeFactory.Create(work, Guid.NewGuid());
+    }
 
     [PostgresFact]
     public void A06_only_the_compensation_plan_executor_references_the_scope_factory_or_the_scope_constructor()
     {
         // positive control: the scan sees the fixture's call
         Assert.NotEmpty(ReferencesToScopeFactory([typeof(ScopeCallerFixture)]));
+        // negative control: a name-alike caller that is not an allowed type is an offender (and so is the fixture)
+        Assert.Contains(ReferencesToScopeFactory([typeof(CostingHelpersMutant)]), r => !IsExecutor(r.Type) && r.Name.Contains("CompensationPlanExecutorBypass", StringComparison.Ordinal));
         var factory = typeof(EpochWriteScope.EpochWriteScopeFactory);
         Assert.Single(typeof(EpochWriteScope).GetConstructors(AllMembers));
         Assert.True(typeof(EpochWriteScope).GetConstructors(AllMembers).Single().IsPrivate, "the scope constructor is private");
@@ -219,7 +237,7 @@ public class PlanExecutionEpochScopeTests : PlanExecutionTestBase
         var assemblies = new[] { typeof(InventoryCostingService).Assembly, typeof(Program).Assembly };
         var types = assemblies.SelectMany(a => a.GetTypes()).Where(t => t != factory).ToList();
         Assert.True(types.Count > 1000, "the scan covers the whole backend");
-        var offenders = ReferencesToScopeFactory(types).Where(n => !IsExecutor(n)).ToList();
+        var offenders = ReferencesToScopeFactory(types).Where(r => !IsExecutor(r.Type)).Select(r => r.Name).ToList();
         Assert.Empty(offenders);
         // the scan also sees the engine's own use of the scope type and finds NO construction there (it only reads the scope)
         Assert.Empty(ReferencesToScopeFactory([typeof(InventoryCostingService)]));
