@@ -58,8 +58,12 @@ public class EngineCallerEnumerationTests
         var files = Sources(Backend())
             .Where(f => !f.EndsWith("CostingModel.cs", StringComparison.Ordinal))
             .Where(f => Regex.IsMatch(File.ReadAllText(f), @"[Tt]rackedItemsAccepted\s*(:|=)\s*(true|[^f\s])", RegexOptions.None)).ToArray();
-        Assert.Equal(["StockPosting.cs"], files.Select(f => Path.GetFileName(f)).ToArray());
-        var text = File.ReadAllText(files[0]);
+        Assert.Equal(["StockPosting.Reversal.cs", "StockPosting.cs"], files.Select(f => Path.GetFileName(f)).OrderBy(n => n, StringComparer.Ordinal).ToArray());   // S2e (D-480): the reversal of a posting is the second, and only other, setter
+        var reversal = File.ReadAllText(files.Single(f => f.EndsWith("StockPosting.Reversal.cs", StringComparison.Ordinal)));
+        Assert.Equal(1, Regex.Matches(reversal, @"TrackedItemsAccepted:\s*").Count);
+        Assert.Contains("TrackedItemsAccepted: tracked)", reversal);                                              // only from the currently tracked items of the posting, with the gate checked just before
+        Assert.Contains("TrackingGateOnAsync", reversal);
+        var text = File.ReadAllText(files.Single(f => f.EndsWith("StockPosting.cs", StringComparison.Ordinal)));
         Assert.Equal(3, Regex.Matches(text, @"TrackedItemsAccepted:\s*").Count);                                  // receipt, issue and transfer request, each from the same set
         Assert.Equal(3, Regex.Matches(text, @"TrackedItemsAccepted: trackedItems\.Count > 0\)").Count);
         Assert.Contains("PrepareNegativeIssueAsync(work, actor, doc, ct, trackedItems.Count > 0)", text);
