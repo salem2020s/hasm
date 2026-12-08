@@ -709,7 +709,7 @@ public class TrackingReassignmentMigrationDrillTests : TrackingReassignmentTestB
         Assert.Equal(before["functions"].Count + 3, after["functions"].Count);
         // triggers: none changed or removed; the additions are exactly the planned ones
         Assert.Empty(before["triggers"].Except(after["triggers"]));
-        Assert.Equal(new[] { $"{H.Table}|{H.TrRow}", $"{H.Table}|{H.TrTruncate}", $"{H.Table}|{H.TrPeriod}", $"{HL.Table}|{HL.TrRow}", $"{HL.Table}|{HL.TrTruncate}", $"{TE.Table}|{PAR.TrCheck}" }.Order(),
+        Assert.Equal(new[] { $"{H.Table}|{H.TrRow}", $"{H.Table}|{H.TrTruncate}", $"{HL.Table}|{HL.TrRow}", $"{HL.Table}|{HL.TrTruncate}", $"{TE.Table}|{PAR.TrCheck}" }.Order(),
             after["triggers"].Except(before["triggers"]).Select(a => a.Split(':')[0] + "|" + a.Split(':')[1]).Order());
         // constraints: none removed (on a server that records NOT NULL as constraints only those two are allowed to go); additions on the new tables or the two new constraints of the entry table
         Assert.All(before["constraints"].Except(after["constraints"]), c => { Assert.StartsWith(TE.Table + ":", c); Assert.Contains("NOT NULL", c); });

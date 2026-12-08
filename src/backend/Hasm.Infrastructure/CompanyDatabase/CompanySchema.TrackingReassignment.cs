@@ -39,7 +39,6 @@ public static partial class CompanySchema
         public const string FnGuard = "f_ec595a0c";
         public const string TrRow = "r_7811feb2";
         public const string TrTruncate = "r_0dce3d2f";
-        public const string TrPeriod = "r_c477e483";
     }
 
     public static class TrackingReassignmentLine
@@ -124,7 +123,6 @@ public static partial class CompanySchema
         ["ItemTrackingEntryParent.ReassignmentLineNo"] = ItemTrackingEntryParent.ReassignmentLineNo,
         ["TrackingReassignment.TrRow"] = TrackingReassignment.TrRow,
         ["TrackingReassignment.TrTruncate"] = TrackingReassignment.TrTruncate,
-        ["TrackingReassignment.TrPeriod"] = TrackingReassignment.TrPeriod,
         ["TrackingReassignmentLine.FnGuard"] = TrackingReassignmentLine.FnGuard,
         ["TrackingReassignmentLine.TrRow"] = TrackingReassignmentLine.TrRow,
         ["TrackingReassignmentLine.TrTruncate"] = TrackingReassignmentLine.TrTruncate,

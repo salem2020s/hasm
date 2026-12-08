@@ -11,9 +11,9 @@ public static partial class MigrationGuard
     /// </summary>
     public static IReadOnlyList<GuardNotNullDrop> ApprovedNotNullDrops { get; } =
     [
-        new("0061_company_tracking_reassignment.sql", "ea420b81d6db5a7bcff4e6ec4837c83c994faea2725a02025f4622760ed2076f", "t_4c535941", "c_f3e0bb7a",
+        new("0061_company_tracking_reassignment.sql", "f491c7aa6a53af8cd1a4a8460a00e00494f67fbd8e59f0e69f2b9c9cb18fd883", "t_4c535941", "c_f3e0bb7a",
             "Owner decision D-485 (OQ-7 option (a)): the posting id of a tracking entry may be null, because the entry of a tracking reassignment has a reassignment line as its parent instead; exactly one parent is enforced by constraint and guard."),
-        new("0061_company_tracking_reassignment.sql", "ea420b81d6db5a7bcff4e6ec4837c83c994faea2725a02025f4622760ed2076f", "t_4c535941", "c_f03579cb",
+        new("0061_company_tracking_reassignment.sql", "f491c7aa6a53af8cd1a4a8460a00e00494f67fbd8e59f0e69f2b9c9cb18fd883", "t_4c535941", "c_f03579cb",
             "Owner decision D-485 (OQ-7 option (a)): the posting line number of a tracking entry may be null for the same reason; both posting columns are set or both are null by constraint."),
     ];
 }

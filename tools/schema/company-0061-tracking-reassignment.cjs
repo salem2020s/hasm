@@ -23,7 +23,7 @@ function parseDictionary(file) {
     for (const c of m[2].matchAll(/public const string (\w+) = "([tcfkr]_[0-9a-f]{8})";/g)) map.set(`${m[1]}.${c[1]}`, c[2]);
   return map;
 }
-const EXISTING = new Map(["CompanySchema.Inventory.cs", "CompanySchema.Warehouses.cs", "CompanySchema.Fiscal.cs", "CompanySchema.LotSerialRegisters.cs", "CompanySchema.TrackingLedger.cs", "CompanySchema.ExpiryCorrection.cs", "CompanySchema.StockPeriodGuard.cs", "CompanySchema.StockPosting.cs"]
+const EXISTING = new Map(["CompanySchema.Inventory.cs", "CompanySchema.Warehouses.cs", "CompanySchema.Fiscal.cs", "CompanySchema.LotSerialRegisters.cs", "CompanySchema.TrackingLedger.cs", "CompanySchema.ExpiryCorrection.cs", "CompanySchema.StockPosting.cs"]
   .flatMap((f) => [...parseDictionary(f)]));
 const ext = (key) => { const v = EXISTING.get(key); if (!v) throw new Error("unknown existing name " + key); return v; };
 
@@ -41,8 +41,8 @@ const TEMPLATE = `-- Migration ${MIGRATION}: the tracking reassignment document 
 --
 -- WHAT THIS IS: a QUANTITY-ONLY document that moves quantity between two LOTS of ONE item in ONE warehouse (CQ-14 (a)): no cost entry, no journal, no cost position change (D-256: no invented cost entries for relabeling). Lots only; a serial number is refused by the line guard.
 -- Life cycle: 1 draft, 2 submitted, 3 POSTED (approval and posting are ONE act of an independent approver), 4 rejected, 5 cancelled. The draft can be edited (reference and reason; revision counted, last editor recorded); the lines are append-only and never edited.
--- Independence (DATABASE-enforced, not only by the service): the approver or rejecter is neither the creator, nor the last editor, nor the submitter (row check). A posted document carries its official number and fiscal year (row check) and exists only for a date in an OPEN fiscal period (header insert guard of
--- migration 0034, unchanged, and the posting transition below: Soft Closed, Final Closed and no period are refused). The header, once decided or cancelled, never changes again and is never deleted.
+-- Independence (DATABASE-enforced, not only by the service): the approver or rejecter is neither the creator, nor the last editor, nor the submitter (row check). A posted document carries its official number and fiscal year (row check) and exists only for a date in an OPEN fiscal period (the header insert and the posting transition below call the posting-availability function of
+-- migration 0006, unchanged, the same function the stock period guard of migration 0034 calls, with allow_soft_closed = false: Soft Closed, Final Closed and no period are refused for every writer). The header, once decided or cancelled, never changes again and is never deleted.
 --
 -- THE SECOND PARENT (owner decision D-485, OQ-7): a tracking entry has EXACTLY ONE parent: a stock posting line (the existing parent) OR a line of a reassignment document, never both and never neither (row check CkParent, together with the replaced guard). The new parent columns and the old ones are
 -- each both set or both null. A reassignment entry names no serial. The balances, serial states and the T1 reconciliation of migrations 0056 and 0057 keep reading the ONE entry table, unchanged.
@@ -125,6 +125,7 @@ BEGIN
         IF NEW.{{TrackingReassignment.Status}} <> 1 OR NEW.{{TrackingReassignment.Revision}} <> 1 OR NEW.{{TrackingReassignment.LastEditedBy}} <> NEW.{{TrackingReassignment.CreatedBy}} THEN
             RAISE EXCEPTION 'a tracking reassignment starts as a draft, revision 1, last edited by its creator';
         END IF;
+        PERFORM [[FiscalCalendar.PostableFunction]](NEW.{{TrackingReassignment.DocumentDate}}, false);
         RETURN NEW;
     END IF;
     IF NEW.{{TrackingReassignment.Id}} <> OLD.{{TrackingReassignment.Id}} OR NEW.{{TrackingReassignment.WarehouseId}} <> OLD.{{TrackingReassignment.WarehouseId}} OR NEW.{{TrackingReassignment.DocumentDate}} <> OLD.{{TrackingReassignment.DocumentDate}}
@@ -163,7 +164,6 @@ END;
 $$;
 CREATE TRIGGER {{TrackingReassignment.TrRow}} BEFORE INSERT OR UPDATE OR DELETE ON {{TrackingReassignment}} FOR EACH ROW EXECUTE FUNCTION {{TrackingReassignment.FnGuard}}();
 CREATE TRIGGER {{TrackingReassignment.TrTruncate}} BEFORE TRUNCATE ON {{TrackingReassignment}} FOR EACH STATEMENT EXECUTE FUNCTION {{TrackingReassignment.FnGuard}}();
-CREATE TRIGGER {{TrackingReassignment.TrPeriod}} BEFORE INSERT ON {{TrackingReassignment}} FOR EACH ROW EXECUTE FUNCTION [[StockPeriodGuard.FnGuard]]('{{TrackingReassignment.DocumentDate}}');
 
 CREATE FUNCTION {{TrackingReassignmentLine.FnGuard}}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE

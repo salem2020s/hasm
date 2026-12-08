@@ -28,7 +28,7 @@ public static partial class MigrationGuard
         new("0029_company_commercial_approval.sql", "c389037260353fc31db7f3986ee87cea175b3663e7017bff7e9db8665742b83a", "f_7d3cbe20",
             "Pre-existing in an applied migration. The document event guard of 0028 is extended with the event kinds and transition checks of the approval workflow."),
         // Company 0061 (tracking reassignment, owner decision D-485, OQ-7 option (a)) replaces EXACTLY ONE function of company 0056: the guard function of the tracking entry table. For a stock posting parent the body is the old one; a second parent (a reassignment line) is added.
-        new("0061_company_tracking_reassignment.sql", "ea420b81d6db5a7bcff4e6ec4837c83c994faea2725a02025f4622760ed2076f", "f_b19bfe10",
+        new("0061_company_tracking_reassignment.sql", "f491c7aa6a53af8cd1a4a8460a00e00494f67fbd8e59f0e69f2b9c9cb18fd883", "f_b19bfe10",
             "Owner decision D-485 (OQ-7 option (a)), independent security and database-integrity review required: the entry guard of 0056 keeps its posting-parent rules word for word and additionally validates the reassignment parent (document submitted, line exists, item, warehouse, date and quantity taken from the line, direction and lot bound to the line, no expired source lot by its effective expiry, no serial, exactly one parent)."),
     ];
 }

@@ -8,8 +8,8 @@
 --
 -- WHAT THIS IS: a QUANTITY-ONLY document that moves quantity between two LOTS of ONE item in ONE warehouse (CQ-14 (a)): no cost entry, no journal, no cost position change (D-256: no invented cost entries for relabeling). Lots only; a serial number is refused by the line guard.
 -- Life cycle: 1 draft, 2 submitted, 3 POSTED (approval and posting are ONE act of an independent approver), 4 rejected, 5 cancelled. The draft can be edited (reference and reason; revision counted, last editor recorded); the lines are append-only and never edited.
--- Independence (DATABASE-enforced, not only by the service): the approver or rejecter is neither the creator, nor the last editor, nor the submitter (row check). A posted document carries its official number and fiscal year (row check) and exists only for a date in an OPEN fiscal period (header insert guard of
--- migration 0034, unchanged, and the posting transition below: Soft Closed, Final Closed and no period are refused). The header, once decided or cancelled, never changes again and is never deleted.
+-- Independence (DATABASE-enforced, not only by the service): the approver or rejecter is neither the creator, nor the last editor, nor the submitter (row check). A posted document carries its official number and fiscal year (row check) and exists only for a date in an OPEN fiscal period (the header insert and the posting transition below call the posting-availability function of
+-- migration 0006, unchanged, the same function the stock period guard of migration 0034 calls, with allow_soft_closed = false: Soft Closed, Final Closed and no period are refused for every writer). The header, once decided or cancelled, never changes again and is never deleted.
 --
 -- THE SECOND PARENT (owner decision D-485, OQ-7): a tracking entry has EXACTLY ONE parent: a stock posting line (the existing parent) OR a line of a reassignment document, never both and never neither (row check CkParent, together with the replaced guard). The new parent columns and the old ones are
 -- each both set or both null. A reassignment entry names no serial. The balances, serial states and the T1 reconciliation of migrations 0056 and 0057 keep reading the ONE entry table, unchanged.
@@ -92,6 +92,7 @@ BEGIN
         IF NEW.c_cab1aba7 <> 1 OR NEW.c_d8518703 <> 1 OR NEW.c_ae60e31c <> NEW.c_b5390ba2 THEN
             RAISE EXCEPTION 'a tracking reassignment starts as a draft, revision 1, last edited by its creator';
         END IF;
+        PERFORM f_a26691bc(NEW.c_b0c40d67, false);
         RETURN NEW;
     END IF;
     IF NEW.c_cceebe2b <> OLD.c_cceebe2b OR NEW.c_122e5660 <> OLD.c_122e5660 OR NEW.c_b0c40d67 <> OLD.c_b0c40d67
@@ -130,7 +131,6 @@ END;
 $$;
 CREATE TRIGGER r_7811feb2 BEFORE INSERT OR UPDATE OR DELETE ON t_e4359e80 FOR EACH ROW EXECUTE FUNCTION f_ec595a0c();
 CREATE TRIGGER r_0dce3d2f BEFORE TRUNCATE ON t_e4359e80 FOR EACH STATEMENT EXECUTE FUNCTION f_ec595a0c();
-CREATE TRIGGER r_c477e483 BEFORE INSERT ON t_e4359e80 FOR EACH ROW EXECUTE FUNCTION f_981674fd('c_b0c40d67');
 
 CREATE FUNCTION f_1fc2f34b() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
