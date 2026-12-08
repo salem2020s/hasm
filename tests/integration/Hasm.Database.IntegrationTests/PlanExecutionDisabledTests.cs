@@ -204,9 +204,35 @@ public class PlanExecutionDisabledTests : JournalTestBase
         if (type == typeof(CostHistoryEntry)) return callee.Name == "SimulationId";
         if (type == typeof(CostingException)) return callee.IsConstructor;
         if (!IsPlainData(type)) return false;
-        if (callee.IsConstructor) return true;
-        if (callee.IsSpecialName && (callee.Name.StartsWith("get_", StringComparison.Ordinal) || callee.Name.StartsWith("set_", StringComparison.Ordinal))) return true;      // property accessors
-        return callee.GetCustomAttribute<System.Runtime.CompilerServices.CompilerGeneratedAttribute>() is not null;
+        // T3 (ODC, E2a): a constructor, an accessor or a compiler-generated member of another backend record is accepted only when its OWN compiled body is plain too (every call it makes is permitted, it touches no
+        // static field): a hand-written getter or constructor that writes a file, starts a process or reaches a service is refused, wherever the record lives.
+        var shapeOk = callee.IsConstructor
+            || (callee.IsSpecialName && (callee.Name.StartsWith("get_", StringComparison.Ordinal) || callee.Name.StartsWith("set_", StringComparison.Ordinal) || callee.Name.StartsWith("init_", StringComparison.Ordinal)))
+            || callee.GetCustomAttribute<System.Runtime.CompilerServices.CompilerGeneratedAttribute>() is not null;
+        return shapeOk && BodyIsPlain(callee);
+    }
+
+    private static bool BodyIsPlain(MethodBase member)
+    {
+        if (!_plainChecking.Add(member)) return true;      // a cycle (a member that reaches itself) adds nothing new
+        try { return CalleesOf(member).All(PermittedCallee) && !StaticFieldViolations(member).Any(); }
+        finally { _plainChecking.Remove(member); }
+    }
+
+    [ThreadStatic] private static HashSet<MethodBase>? _plainCheckingSet;
+    private static HashSet<MethodBase> _plainChecking => _plainCheckingSet ??= [];
+
+    // negative controls R1 and R2 of T3: NEW backend records whose hand-written accessor or constructor reaches the file system; the scan must refuse each, and accept a plain record (positive control)
+    private sealed record PlainSampleRecord(int Value);
+    private sealed record GetterWritesFileRecord(int Value) { internal int Doubled { get { File.WriteAllText("x", "y"); return Value * 2; } } }
+    private sealed record CtorWritesFileRecord { internal CtorWritesFileRecord(int value) { File.WriteAllText("x", "y"); Value = value; } internal int Value { get; } }
+    private static void AssertPlainRecordControls()
+    {
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        Assert.True(PermittedCallee(typeof(PlainSampleRecord).GetConstructors(all).First(c => c.GetParameters().Length == 1 && c.GetParameters()[0].ParameterType == typeof(int))), "a plain record constructor is accepted");
+        Assert.True(PermittedCallee(typeof(PlainSampleRecord).GetMethod("get_Value", all)!), "a plain accessor is accepted");
+        Assert.False(PermittedCallee(typeof(GetterWritesFileRecord).GetMethod("get_Doubled", all)!), "R1: a hand-written getter that writes a file is refused");
+        Assert.False(PermittedCallee(typeof(CtorWritesFileRecord).GetConstructors(all).Single(c => c.GetParameters().Length == 1 && c.GetParameters()[0].ParameterType == typeof(int))), "R2: a constructor that writes a file is refused");
     }
 
     private static bool PermittedCallee(MethodBase callee)
@@ -312,6 +338,7 @@ public class PlanExecutionDisabledTests : JournalTestBase
                 }
         }
         AssertNoStaticFieldHooks(everyMethod);
+        AssertPlainRecordControls();
         Assert.True(offenders.Count == 0, "callees outside the permitted set: " + string.Join("; ", offenders));
         // positive control: the scan sees the calls these functions are known to make
         Assert.Contains("SHA256.HashData", scanned); Assert.Contains("JsonSerializer.SerializeToUtf8Bytes", scanned); Assert.Contains("CostingException..ctor", scanned);
