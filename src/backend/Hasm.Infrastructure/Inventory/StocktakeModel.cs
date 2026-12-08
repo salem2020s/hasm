@@ -41,7 +41,7 @@ public sealed record StocktakeSheetInput(IReadOnlyList<Guid>? ItemIds);
 /// </summary>
 public sealed record StocktakeLineView(int LineNo, Guid ItemId, string ItemCode, string? ItemNameAr, string? ItemNameEn, Guid UnitId, string UnitCode, decimal? CountedQuantity, decimal Factor, decimal? CountedBaseQuantity,
     decimal BookQuantity, decimal? Variance, string BaseUnitCode, string? Reason, decimal CurrentBookQuantity, bool Stale, IReadOnlyList<StockUnitRef>? Units = null,
-    IReadOnlyList<StocktakeTrackingCountView>? Tracking = null);
+    IReadOnlyList<StocktakeTrackingCountView>? Tracking = null, bool IsLot = false, bool IsSerial = false, bool HasExpiry = false);
 
 public sealed record StocktakeView(
     Guid Id, int Status, Guid BranchId, Guid WarehouseId, string CountDate, string? Reference, string? Notes, string? Number, Guid? FiscalYearId, DateTimeOffset SnapshotAtUtc,
