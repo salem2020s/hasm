@@ -1,3 +1,5 @@
+using Hasm.Infrastructure.CompanyDatabase;
+
 namespace Hasm.Infrastructure.SystemDatabase;
 
 // Owner decision D-485 (2026-12-08, OQ-7 option (a)). Changing this file is a SAFEGUARD CHANGE: see docs/MIGRATION-GUARD.md ("Narrow allow path for NOT NULL") and docs/DEVELOPMENT.md, "Migration guard".
@@ -11,9 +13,9 @@ public static partial class MigrationGuard
     /// </summary>
     public static IReadOnlyList<GuardNotNullDrop> ApprovedNotNullDrops { get; } =
     [
-        new("0061_company_tracking_reassignment.sql", "f491c7aa6a53af8cd1a4a8460a00e00494f67fbd8e59f0e69f2b9c9cb18fd883", "t_4c535941", "c_f3e0bb7a",
+        new("0061_company_tracking_reassignment.sql", "f491c7aa6a53af8cd1a4a8460a00e00494f67fbd8e59f0e69f2b9c9cb18fd883", CompanySchema.ItemTrackingEntry.Table, CompanySchema.ItemTrackingEntry.PostingId,
             "Owner decision D-485 (OQ-7 option (a)): the posting id of a tracking entry may be null, because the entry of a tracking reassignment has a reassignment line as its parent instead; exactly one parent is enforced by constraint and guard."),
-        new("0061_company_tracking_reassignment.sql", "f491c7aa6a53af8cd1a4a8460a00e00494f67fbd8e59f0e69f2b9c9cb18fd883", "t_4c535941", "c_f03579cb",
+        new("0061_company_tracking_reassignment.sql", "f491c7aa6a53af8cd1a4a8460a00e00494f67fbd8e59f0e69f2b9c9cb18fd883", CompanySchema.ItemTrackingEntry.Table, CompanySchema.ItemTrackingEntry.PostingLineNo,
             "Owner decision D-485 (OQ-7 option (a)): the posting line number of a tracking entry may be null for the same reason; both posting columns are set or both are null by constraint."),
     ];
 }
