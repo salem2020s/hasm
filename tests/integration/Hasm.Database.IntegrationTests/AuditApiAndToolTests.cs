@@ -286,6 +286,18 @@ public class AuditAdminToolTests : FileEvidenceTestBase
     }
 
     [PostgresFact]
+    public async Task F392_the_admin_tool_itself_records_the_operator_in_the_offline_grant_audit_detail()
+    {
+        // fails when the Hasm.Admin wiring (OfflineOperator on the AccessService) is removed
+        var (company, admin, _, service) = await Written();
+        await using var _s = service;
+        var run = await Tool(new() { ["Hasm__Database__AdminUsername"] = Options.AdminUsername, ["Hasm__Database__AdminPassword"] = Options.AdminPassword }, "grant-fiscal-approver", admin.Login, company.ToString());
+        Assert.True(run.Exit == 0, run.All);
+        var detail = await Scalar<string>($"SELECT {Hasm.Infrastructure.SystemDatabase.SystemSchema.AccessAudit.Detail} FROM {Hasm.Infrastructure.SystemDatabase.SystemSchema.AccessAudit.Table} WHERE {Hasm.Infrastructure.SystemDatabase.SystemSchema.AccessAudit.Detail} LIKE 'scope: company; offline fiscal approver delegation%'");
+        Assert.Equal("scope: company; offline fiscal approver delegation; operator: " + Hasm.Infrastructure.Security.OfflineOperator.Current(), detail);
+    }
+
+    [PostgresFact]
     public async Task Verification_of_an_intact_stream_exits_zero_and_prints_the_verified_range_without_secrets()
     {
         var (company, admin, stream, service) = await Written();

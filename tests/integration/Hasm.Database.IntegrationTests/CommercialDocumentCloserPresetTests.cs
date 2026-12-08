@@ -30,9 +30,9 @@ public class CommercialDocumentCloserPresetTests : CommercialTestBase
         var audit = SystemSchema.AccessAudit.Table;
         Task<long> Count(string detail) => Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} = @d AND {SystemSchema.AccessAudit.ActorUserId} IS NULL AND {SystemSchema.AccessAudit.TargetUserId} = @u", ("d", detail), ("u", member.Id));
         Assert.Equal(AccessService.FiscalApproverStatus.Granted, await offline.GrantCommercialDocumentCloserOfflineAsync(member.Login, Company.Id));
-        Assert.Equal(1L, await Count("scope: company; offline commercial document closer delegation; operator: ops1__operator__root"));
+        Assert.Equal(1L, await Count("scope: company; offline commercial document closer delegation; operator: ops1__operator:_root"));
         Assert.Equal(AccessService.FiscalApproverStatus.Revoked, await offline.RevokeCommercialDocumentCloserOfflineAsync(member.Login, Company.Id));
-        Assert.Equal(1L, await Count("scope: company; offline commercial document closer removal; operator: ops1__operator__root"));
+        Assert.Equal(1L, await Count("scope: company; offline commercial document closer removal; operator: ops1__operator:_root"));
         // a refused grant (unknown login) writes no audit row at all and the plain service (no operator) keeps the unchanged detail
         var before = await Scalar<long>($"SELECT count(*) FROM {audit}");
         Assert.Equal(AccessService.FiscalApproverStatus.UserNotFound, await offline.GrantCommercialDocumentCloserOfflineAsync("no-such-login", Company.Id));

@@ -519,10 +519,10 @@ try
             Console.Write(text);
             if (args.Length >= 3 && !result.Refused)
             {
-                // F-393: owner-only file, no symbolic link, never overwritten without --overwrite.
+                // F-393: owner-only file from creation, no write through a link, never replaced without --overwrite (atomic replace); a relative --out is resolved against the current directory.
                 var written = await ReportFileWriter.WriteAsync(args[2], text, overwrite: args.Length == 4);
-                if (written == ReportFileWriter.Outcome.AlreadyExists) { Console.Error.WriteLine("The --out file already exists; nothing was written (pass --overwrite to replace it)."); return Failed; }
-                if (written == ReportFileWriter.Outcome.Refused) { Console.Error.WriteLine("The --out file could not be written (missing folder, directory, symbolic link or no permission); nothing was written."); return Failed; }
+                if (written.Outcome == ReportFileWriter.Outcome.AlreadyExists) { Console.Error.WriteLine("The --out file already exists; nothing was written (pass --overwrite to replace it)."); return Failed; }
+                if (written.Outcome != ReportFileWriter.Outcome.Written) { Console.Error.WriteLine($"The --out file could not be written ({(written.Outcome == ReportFileWriter.Outcome.Failed ? written.Error : "missing folder, directory or no permission")}); nothing was written."); return Failed; }
             }
             return result.Refused ? AuditFailed : Ok;
         }
