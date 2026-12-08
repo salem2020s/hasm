@@ -65,6 +65,8 @@ public abstract class PlanExecutionTestBase : NegativeStockTestBase
         public string? GrantEpochOverride;
         public Func<string, string, string>? DryRunSql;
         public Dictionary<string, Func<Task>> Hooks { get; } = [];
+        /// <summary>Hooks that receive the unit of work of the executing transaction (slice E2a: the engine is driven inside the very transaction that holds the execution).</summary>
+        public Dictionary<string, Func<CompanyAuditedWork, Task>> WorkHooks { get; } = [];
         public Script Without(string name) { RemoveAll(s => s.Name == name); return this; }
         public Script Set(string name, params string[] sql) { this[FindIndex(s => s.Name == name)] = (name, sql); return this; }
         public Script After(string name, string added, params string[] sql) { Insert(FindIndex(s => s.Name == name) + 1, (added, sql)); return this; }
@@ -237,6 +239,7 @@ public abstract class PlanExecutionTestBase : NegativeStockTestBase
             foreach (var s in sql) { await using var cmd = new NpgsqlCommand((transform is null ? s : transform(name, s)).Replace("@AUDIT@", audit), work.Connection, work.Transaction); await cmd.ExecuteNonQueryAsync(); }
             if (name == "execution" && afterExecution is not null) await afterExecution();
             if (hooks && script.Hooks.TryGetValue(name, out var hook)) await hook();
+            if (hooks && script.WorkHooks.TryGetValue(name, out var workHook)) await workHook(work);
         }
     }
 
