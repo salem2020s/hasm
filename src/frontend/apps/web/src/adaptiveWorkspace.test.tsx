@@ -58,7 +58,7 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace on th
     await choose("learning"); same();
     await choose("info"); same();
     expect(screen.getByTestId("secondary-tabs")).toBeInTheDocument();    // both panels share the region through the shared Tabs
-    await choose("calculator-bottom"); same();
+    await choose("calculator-side"); same();
     await userEvent.click(screen.getByTestId("calc-key-digit-7"));
     await userEvent.click(screen.getByTestId("calc-key-op-add"));
     await userEvent.click(screen.getByTestId("calc-key-digit-5"));
@@ -71,13 +71,13 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace on th
       expect((screen.getByTestId("calc-display") as HTMLInputElement).value).toBe("5");   // the docked calculator is never remounted by a width change
     }
     expect(shell().dataset.navMode).toBe("full");
-    resizeTo(900);                                                        // panel (320) does not fit: drawer, with the calculator still docked under the editor
+    resizeTo(700);                                                        // panel (320) does not fit: drawer; the calculator stays in the side tool bay (no bottom dock exists)
     expect(screen.getByTestId("workspace-backdrop")).toBeInTheDocument();
-    expect(screen.getByTestId("workspace-bottom")).not.toHaveClass("is-drawer");
+    expect(screen.queryByTestId("workspace-bottom")).toBeNull();
     same();
-    await userEvent.keyboard("{Escape}");                                 // folds the panel; the unsaved editor is untouched
-    expect(screen.queryByTestId("workspace-backdrop")).toBeNull();
+    await userEvent.keyboard("{Escape}");                                 // the unsaved editor and the side-docked calculator are untouched by it
     same();
+    expect((screen.getByTestId("calc-display") as HTMLInputElement).value).toBe("5");
     await choose("learning"); await choose("info");                       // switch both off (they were folded, not closed)
     same();
   });
