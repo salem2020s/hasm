@@ -581,6 +581,15 @@ public class TrackingReconciliationMigrationDrillTests : TrackingReconciliationT
     protected override IReadOnlyList<MigrationScript>? CompanyScripts => scripts ??= [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 56)];
     private static IReadOnlyList<MigrationScript> UpTo(int v) => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= v)];
 
+    /// <summary>The runtime-access check of this build requires the table of migration 0059, which this drill (0056 to 0057) never applies: it exists as an EMPTY placeholder throughout.</summary>
+    protected override async Task OnCompanyProvisioned(CompanyRecord company)
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(company.PhysicalDatabaseName));
+        await conn.OpenAsync();
+        await using var create = new NpgsqlCommand($"CREATE TABLE {CompanySchema.ItemExpiryCorrection.Table} (placeholder integer)", conn);
+        await create.ExecuteNonQueryAsync();
+    }
+
     private async Task<HashSet<string>> Lines(string sql) => [.. (await Sql<string?>(sql) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)];
 
     private async Task<Dictionary<string, HashSet<string>>> Catalog() => new()
