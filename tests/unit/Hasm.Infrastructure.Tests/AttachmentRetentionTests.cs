@@ -16,8 +16,8 @@ public class AttachmentRetentionTests
     private static RetentionRule Months(string kind, int months, short sens = 0) => new(kind, sens, months, false);
     private static RetentionRule Forever(string kind, short sens = 0) => new(kind, sens, null, true);
 
-    private static AttachmentRetentionFacts Removed(DateTimeOffset at, string kind = "local_party", bool sensitive = false, string? keyId = null, bool purged = false, Guid? id = null, Guid? subject = null) =>
-        new(id ?? Guid.NewGuid(), kind, subject ?? Guid.NewGuid(), sensitive, true, at, keyId, purged);
+    private static AttachmentRetentionFacts Removed(DateTimeOffset at, string kind = "local_party", bool sensitive = false, string? keyId = null, bool purged = false, Guid? id = null, Guid? subject = null, RelatedRecordBoundary? boundary = null) =>
+        new(id ?? Guid.NewGuid(), kind, subject ?? Guid.NewGuid(), sensitive, true, at, keyId, purged, boundary ?? RelatedRecordBoundary.NoneApplies);   // the helper models a kind decided as removal-based only; D-221 tests pass their own boundary
 
     private static EligibilityResult Check(AttachmentRetentionFacts a, IReadOnlyList<RetentionPolicyVersionView> policies, IReadOnlyList<LegalHoldView>? holds = null, bool busy = false, DateTimeOffset? now = null, bool basis = true) =>
         AttachmentRetentionEligibility.Evaluate(a, policies, holds ?? [], new RetentionEnvironment(busy, basis), now ?? Now);   // basis = true simulates a future owner answer; the services pass RetentionBasis.OwnerConfirmed
@@ -171,7 +171,7 @@ public class AttachmentRetentionTests
         Assert.Equal("eligible", Check(Removed(Now.AddYears(-5), sensitive: true, keyId: "k1"), [policy]).Code);
         Assert.Equal("company_busy", Check(Removed(Now.AddYears(-5)), [policy], busy: true).Code);
         Assert.Equal("check_failed", AttachmentRetentionEligibility.Evaluate(Removed(Now.AddYears(-5)), null!, [], new RetentionEnvironment(false), Now).Code);   // an exception is never "eligible"
-        Assert.All(new[] { "eligible", "not_removed", "already_purged", "no_valid_policy", "indefinite", "not_yet_eligible", "legal_hold", "key_state_unknown", "company_busy", "retention_basis_pending", "check_failed" }, c => Assert.Matches("^[a-z_]+$", c));
+        Assert.All(new[] { "eligible", "not_removed", "already_purged", "no_valid_policy", "indefinite", "not_yet_eligible", "legal_hold", "key_state_unknown", "company_busy", "retention_basis_pending", "legal_basis_unknown", "check_failed" }, c => Assert.Matches("^[a-z_]+$", c));
     }
 
     [Fact]
@@ -201,6 +201,121 @@ public class AttachmentRetentionTests
         Assert.Equal("not_yet_eligible", Check(Removed(Now.AddDays(-3)), [policy], basis: false).Code);
         Assert.Equal("legal_hold", Check(old, [policy], [Hold(LegalHoldScope.Company)], basis: false).Code);
         Assert.Equal("indefinite", Check(old, [Policy(1, [Forever("*")])], basis: false).Code);
+    }
+
+    // ---- D-221: the LATER of the removal-based date and the related record's fiscal/legal boundary; unknown basis = preserve indefinitely
+
+    [Fact]
+    public void An_unknown_boundary_is_the_default_and_never_eligible_even_with_the_basis_confirmed_and_no_hold()
+    {
+        var policy = Policy(1, [Months("*", 1)]);
+        var facts = new AttachmentRetentionFacts(Guid.NewGuid(), "local_party", Guid.NewGuid(), false, true, Now.AddYears(-5), null, false);   // no boundary given
+        Assert.Equal(RelatedBoundaryState.Unknown, facts.EffectiveBoundary.State);
+        var r = Check(facts, [policy], basis: true);
+        Assert.Equal("legal_basis_unknown", r.Code);
+        Assert.False(r.IsEligible);
+        Assert.Null(r.EligibleAtUtc);                                                                  // D-221: no eligibility date is ever presented while the basis is unknown
+        Assert.Equal("legal_basis_unknown", Check(Removed(Now.AddYears(-5), boundary: RelatedRecordBoundary.Unknown), [policy], basis: true).Code);
+    }
+
+    [Fact]
+    public void A_known_boundary_after_the_removal_based_date_wins_and_the_exact_instant_is_the_first_eligible_one()
+    {
+        var policy = Policy(1, [Months("*", 12)]);
+        var removed = new DateTimeOffset(2025, 1, 10, 8, 0, 0, TimeSpan.Zero);                           // removal-based: 2026-01-10
+        var boundary = new DateTimeOffset(2030, 6, 15, 12, 0, 0, TimeSpan.Zero);                         // == Now
+        var a = Removed(removed, boundary: RelatedRecordBoundary.KnownAt(boundary));
+        Assert.Equal("eligible", Check(a, [policy], now: boundary).Code);                                // exactly at the end date
+        var before = Check(a, [policy], now: boundary.AddTicks(-1));
+        Assert.Equal("not_yet_eligible", before.Code);                                                   // one tick earlier is not
+        Assert.Equal(boundary, before.EligibleAtUtc);
+        Assert.Equal("eligible", Check(a, [policy], now: boundary.AddDays(1)).Code);
+    }
+
+    [Fact]
+    public void A_known_boundary_before_the_removal_based_date_never_shortens_it()
+    {
+        var policy = Policy(1, [Months("*", 12)]);
+        var removed = Now.AddMonths(-6);                                                                  // removal-based: in 6 months
+        var a = Removed(removed, boundary: RelatedRecordBoundary.KnownAt(Now.AddYears(-20)));
+        var r = Check(a, [policy]);
+        Assert.Equal(("not_yet_eligible", removed.AddMonths(12)), (r.Code, r.EligibleAtUtc));
+    }
+
+    [Fact]
+    public void A_boundary_in_another_time_zone_is_compared_as_the_same_instant_and_never_by_the_calendar_date()
+    {
+        var policy = Policy(1, [Months("*", 1)]);
+        var utcInstant = new DateTimeOffset(2030, 6, 15, 12, 0, 0, TimeSpan.Zero);
+        var sameInstantEast = new DateTimeOffset(2030, 6, 16, 2, 0, 0, TimeSpan.FromHours(14));          // 2030-06-16 02:00+14:00 == 12:00Z of the 15th
+        var sameInstantWest = new DateTimeOffset(2030, 6, 15, 7, 0, 0, TimeSpan.FromHours(-5));
+        Assert.Equal(utcInstant, sameInstantEast);
+        Assert.Equal("eligible", Check(Removed(Now.AddYears(-3), boundary: RelatedRecordBoundary.KnownAt(sameInstantEast)), [policy], now: utcInstant).Code);
+        Assert.Equal("not_yet_eligible", Check(Removed(Now.AddYears(-3), boundary: RelatedRecordBoundary.KnownAt(sameInstantWest)), [policy], now: utcInstant.AddSeconds(-1)).Code);
+        // a removal expressed in a far-east zone counts from its UTC instant
+        var removedEast = new DateTimeOffset(2030, 5, 16, 1, 0, 0, TimeSpan.FromHours(14));              // 2030-05-15 11:00Z; + 1 month = 2030-06-15 11:00Z
+        Assert.Equal("eligible", Check(Removed(removedEast), [policy], now: new DateTimeOffset(2030, 6, 15, 11, 0, 0, TimeSpan.Zero)).Code);
+        Assert.Equal("not_yet_eligible", Check(Removed(removedEast), [policy], now: new DateTimeOffset(2030, 6, 15, 10, 59, 59, TimeSpan.Zero)).Code);
+    }
+
+    [Fact]
+    public void A_known_boundary_without_a_date_or_an_undefined_state_fails_closed_to_unknown()
+    {
+        var policy = Policy(1, [Months("*", 1)]);
+        Assert.Equal("legal_basis_unknown", Check(Removed(Now.AddYears(-5), boundary: new RelatedRecordBoundary(RelatedBoundaryState.Known, null)), [policy]).Code);
+        Assert.Equal("legal_basis_unknown", Check(Removed(Now.AddYears(-5), boundary: new RelatedRecordBoundary((RelatedBoundaryState)99, Now.AddYears(-9))), [policy]).Code);
+    }
+
+    [Fact]
+    public void With_an_unknown_boundary_the_only_answer_is_legal_basis_unknown_with_no_date_whatever_the_age_hold_key_or_busy_state()
+    {
+        var policy = Policy(1, [Months("*", 1)]);
+        var unknown = RelatedRecordBoundary.Unknown;
+        foreach (var r in new[]
+        {
+            Check(Removed(Now.AddDays(-3), boundary: unknown), [policy]),                                                         // younger than the period: NOT not_yet_eligible
+            Check(Removed(Now.AddYears(-5), boundary: unknown), [policy], [Hold(LegalHoldScope.Company)]),
+            Check(Removed(Now.AddYears(-5), sensitive: true, keyId: null, boundary: unknown), [policy]),
+            Check(Removed(Now.AddYears(-5), boundary: unknown), [policy], busy: true),
+            Check(Removed(Now.AddYears(-5), boundary: unknown), [policy], basis: false),
+            Check(Removed(Now.AddYears(-5), boundary: unknown), [policy], basis: true),
+        })
+        {
+            Assert.Equal("legal_basis_unknown", r.Code);
+            Assert.Null(r.EligibleAtUtc);
+            Assert.False(r.IsEligible);
+        }
+        // the structural refusals that do not depend on the boundary still answer first
+        Assert.Equal("indefinite", Check(Removed(Now.AddYears(-5), boundary: unknown), [Policy(1, [Forever("*")])]).Code);
+        Assert.Equal("no_valid_policy", Check(Removed(Now.AddYears(-5), boundary: unknown), []).Code);
+        Assert.Equal("already_purged", Check(Removed(Now.AddYears(-5), purged: true, boundary: unknown), [policy]).Code);
+        // a KNOWN boundary keeps the other refusals and the pending basis, with dates
+        var known = RelatedRecordBoundary.KnownAt(Now.AddYears(-1));
+        Assert.Equal("retention_basis_pending", Check(Removed(Now.AddYears(-5), boundary: known), [policy], [Hold(LegalHoldScope.Company, released: true)], basis: false).Code);
+        Assert.Equal("legal_hold", Check(Removed(Now.AddYears(-5), boundary: known), [policy], [Hold(LegalHoldScope.Company)]).Code);
+        Assert.Equal("not_yet_eligible", Check(Removed(Now.AddDays(-3), boundary: known), [policy]).Code);
+    }
+
+    [Fact]
+    public void A_known_boundary_with_a_hold_and_a_later_policy_shortening_keeps_the_longest_date_and_the_hold_prevails()
+    {
+        var v1 = Policy(1, [Months("*", 120)], status: RetentionPolicyStatus.Superseded, ended: Now.AddYears(-2));
+        var v2 = Policy(2, [Months("*", 12)], effective: Now.AddYears(-2).UtcDateTime.Date is var d ? DateOnly.FromDateTime(d) : default, approved: Now.AddYears(-3));
+        var removed = Now.AddYears(-4);                                                                    // v1 (120 months) was in force at removal: 10 years
+        var a = Removed(removed, boundary: RelatedRecordBoundary.KnownAt(Now.AddYears(-1)));
+        Assert.Equal(("not_yet_eligible", removed.AddMonths(120)), (Check(a, [v1, v2]).Code, Check(a, [v1, v2]).EligibleAtUtc));
+        var late = Now.AddYears(7);
+        Assert.Equal("legal_hold", Check(a, [v1, v2], [Hold(LegalHoldScope.Attachment, attachment: a.Id)], now: late).Code);
+        Assert.Equal("eligible", Check(a, [v1, v2], [Hold(LegalHoldScope.Attachment, attachment: Guid.NewGuid())], now: late).Code);   // another attachment's hold does not cover it
+    }
+
+    [Fact]
+    public void Every_registered_attachment_record_kind_is_classified_and_every_classification_is_unknown_until_a_recorded_decision()
+    {
+        Assert.Empty(AttachmentSubjects.Kinds.Keys.Except(RetentionBoundaries.ClassifiedKinds));          // a new kind must be classified deliberately
+        Assert.All(AttachmentSubjects.Kinds.Keys, k => Assert.Equal(RelatedBoundaryState.Unknown, RetentionBoundaries.For(k).State));
+        Assert.Equal(RelatedBoundaryState.Unknown, RetentionBoundaries.For("something_else").State);
+        Assert.Equal(RelatedBoundaryState.Unknown, RetentionBoundaries.For(null!).State);
     }
 
     // ---- validation of a draft
