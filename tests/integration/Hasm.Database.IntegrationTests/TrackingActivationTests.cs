@@ -20,7 +20,7 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public class TrackingActivationTests : TrackingReconciliationTestBase
 {
-    private TrackingActivationService Svc() => new(Options, new CompanyRegistry(Options.BuildSystemConnectionString(admin: true)), Audit, Clock);
+    private TrackingActivationService Svc() => new(Options, new CompanyRegistry(Options.BuildSystemConnectionString(admin: true)), Audit, Clock) { Oq3AnsweredForTests = () => true };      // TEST SEAM: the guard of OQ-3 is lifted only here, to reach the remaining logic
     private Task<bool> GateOn() => Sql<bool>($"SELECT {TG.Active} FROM {TG.Table} WHERE {TG.Id} = 1");
     private Task<long> Events(short type) => Sql<long>($"SELECT count(*) FROM {Audit_.Table} WHERE {Audit_.EventType} = {type}");
 
@@ -83,6 +83,22 @@ public class TrackingActivationTests : TrackingReconciliationTestBase
     }
 
     [PostgresFact]
+    public async Task Activation_is_refused_and_audited_until_OQ3_is_answered_even_when_the_precheck_list_and_the_reconciliation_are_clean()
+    {
+        await PrepareAdjustments();
+        var real = new TrackingActivationService(Options, new CompanyRegistry(Options.BuildSystemConnectionString(admin: true)), Audit, Clock);   // production wiring: no seam
+        Assert.Empty((await real.PreCheckAsync(Company.Id))!);                                              // the pre-check stays available
+        Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+        var r = await real.ActivateAsync(Company.Id, "go live");
+        Assert.Equal(TrackingActivationOutcome.RefusedOpenDecision, r.Outcome);
+        Assert.False(await GateOn());
+        Assert.Equal(0L, await Sql<long>($"SELECT {TG.Revision} FROM {TG.Table}"));
+        Assert.Equal((0L, 1L), (await Events(TrackingAuditEvents.GateActivated), await Events(TrackingAuditEvents.GateActivationRefused)));
+        Assert.Contains(TrackingActivationCodes.OpenDecisionOq3, await Sql<string>($"SELECT {Audit_.Detail} FROM {Audit_.Table} WHERE {Audit_.EventType} = {TrackingAuditEvents.GateActivationRefused}"));
+        Assert.False(TrackingActivationPolicy.Oq3Answered);                                                 // flipped only by the slice that implements the owner's answer
+    }
+
+    [PostgresFact]
     public async Task A_freshly_provisioned_company_has_the_gate_off_and_unrevised_nothing_seeds_it_on()
     {
         await PrepareAdjustments();
@@ -112,29 +128,29 @@ public class TrackingScenarioTests : TrackingReconciliationTestBase
     {
         await using var conn = new Npgsql.NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
         await conn.OpenAsync();
-        await using var cmd = new Npgsql.NpgsqlCommand($"SELECT l.{LOT.LotCode}, b.{TB.WarehouseId}, b.{TB.Quantity} FROM {TB.Table} b JOIN {LOT.Table} l ON l.{LOT.Id} = b.{TB.LotId} WHERE b.{TB.ItemId} = '{item.Id}' AND b.{TB.Quantity} > 0 ORDER BY l.{LOT.LotCode}, b.{TB.WarehouseId}", conn);
+        await using var cmd = new Npgsql.NpgsqlCommand($"SELECT l.{LOT.LotCode}, b.{TB.WarehouseId}, b.{TB.Quantity} FROM {TB.Table} b JOIN {LOT.Table} l ON l.{LOT.Id} = b.{TB.LotId} WHERE b.{TB.ItemId} = '{item.Id}' AND b.{TB.Quantity} > 0 ", conn);
         await using var r = await cmd.ExecuteReaderAsync();
         var list = new List<(string, Guid, decimal)>();
         while (await r.ReadAsync()) list.Add((r.GetString(0), r.GetGuid(1), r.GetDecimal(2)));
-        return list;
+        return [.. list.OrderBy(x => x.Item1, StringComparer.Ordinal).ThenBy(x => x.Item2 == W1.Id ? 0 : 1)];   // a stable key: the warehouse GUIDs differ per run
     }
 
     private async Task<List<(string Serial, Guid Wh)>> SerialsInStock(ItemView item)
     {
         await using var conn = new Npgsql.NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
         await conn.OpenAsync();
-        await using var cmd = new Npgsql.NpgsqlCommand($"SELECT {SER.SerialNo}, {SER.WarehouseId} FROM {SER.Table} WHERE {SER.ItemId} = '{item.Id}' AND {SER.State} = 1 ORDER BY {SER.SerialNo}", conn);
+        await using var cmd = new Npgsql.NpgsqlCommand($"SELECT {SER.SerialNo}, {SER.WarehouseId} FROM {SER.Table} WHERE {SER.ItemId} = '{item.Id}' AND {SER.State} = 1 ", conn);
         await using var r = await cmd.ExecuteReaderAsync();
         var list = new List<(string, Guid)>();
         while (await r.ReadAsync()) list.Add((r.GetString(0), r.GetGuid(1)));
-        return list;
+        return [.. list.OrderBy(x => x.Item1, StringComparer.Ordinal)];
     }
 
     [PostgresFact]
     public async Task CT21_a_150_step_deterministic_random_scenario_keeps_the_tracked_quantity_equal_to_the_position_and_the_reconciliation_clean_at_every_step()
     {
         await PrepareAdjustments();
-        var svc = new TrackingActivationService(Options, new CompanyRegistry(Options.BuildSystemConnectionString(admin: true)), Audit, Clock);
+        var svc = new TrackingActivationService(Options, new CompanyRegistry(Options.BuildSystemConnectionString(admin: true)), Audit, Clock) { Oq3AnsweredForTests = () => true };
         Assert.Equal(TrackingActivationOutcome.Activated, (await svc.ActivateAsync(Company.Id, "CT21")).Outcome);
         Task<ItemView> Make(string code, Guid group, bool lot, bool serial) => Inv.CreateItemAsync(Admin.Id, Company.Id, new ItemInput(code, null, code, 1, group, Pcs.Id, null, null, lot, serial, false, null, [])).ContinueWith(t => Ok(t.Result));
         var lotF = await Make("RLF", Fifo.GroupId, true, false);
@@ -160,7 +176,8 @@ public class TrackingScenarioTests : TrackingReconciliationTestBase
                     var code = existing.Count > 0 && rnd.Next(2) == 0 ? existing[rnd.Next(existing.Count)] : "L" + (++lotNo);
                     var q = rnd.Next(1, 6);
                     var p = await Post(await Approved(Receipt(wh, Day, Line(item, q, new StockTrackingInput(code, q, null, null, null)))), Amounts(q * 10m));
-                    if (p.Status == ConfigStatus.Ok) { posted.Add(p.Value!); Hit("receipt"); } else Hit("receipt_refused");
+                    if (p.Status == ConfigStatus.Ok) { posted.Add(p.Value!); Hit("receipt"); }
+                    else { Hit("receipt_refused"); Assert.Equal(ConfigStatus.Conflict, p.Status); }
                     break;
                 }
                 case 2:                                                                                     // receipt of serials

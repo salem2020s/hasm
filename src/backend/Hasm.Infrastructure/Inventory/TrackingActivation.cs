@@ -12,13 +12,13 @@ using TG = Hasm.Infrastructure.CompanyDatabase.CompanySchema.TrackingGate;
 
 namespace Hasm.Infrastructure.Inventory;
 
-/// <summary>Business audit events of the tracking activation gate (Phase 3.8C S2f, D-482). 1187 and 1188 were free; the range 1180-1186 belongs to the negative-stock events.</summary>
+/// <summary>Business audit events of the tracking activation gate (Phase 3.8C S2f, D-482). 1190 and 1191 (1180-1189 is the negative-stock block, 1170-1179 the stocktake block).</summary>
 public static class TrackingAuditEvents
 {
     /// <summary>The gate was switched ON (detail: the operator's reason and the revision after the change).</summary>
-    public const short GateActivated = 1187;
+    public const short GateActivated = 1190;
     /// <summary>An activation was refused (detail: the stable code, the reason given and how many items or discrepancies stood in the way).</summary>
-    public const short GateActivationRefused = 1188;
+    public const short GateActivationRefused = 1191;
 }
 
 /// <summary>Stable codes of the activation action.</summary>
@@ -26,12 +26,23 @@ public static class TrackingActivationCodes
 {
     public const string PreCheckNotEmpty = "tracking_activation_precheck_not_empty";
     public const string ReconciliationFailed = "tracking_activation_reconciliation_failed";
+    /// <summary>Activation is intentionally refused until the owner answers OQ-3 (plan section 11; D-256 CQ-10/11; D-482).</summary>
+    public const string OpenDecisionOq3 = "tracking_activation_awaits_owner_decision_oq3";
+}
+
+/// <summary>
+/// The ONE explicit guard for the owner's open question OQ-3 (how goods whose accounting treatment the model cannot represent are identified as unsupported; plan S2f precondition, section 11). It is NOT answered: a later slice that
+/// implements the owner's answer flips this single value (D-482). Until then <see cref="TrackingActivationService.ActivateAsync"/> refuses every activation, whatever else is clean.
+/// </summary>
+internal static class TrackingActivationPolicy
+{
+    internal static bool Oq3Answered => false;
 }
 
 /// <summary>One line of the CQ-15 pre-check: an item that is already flagged as tracked and holds stock in a warehouse which tracking does not account for (a legacy item: tracked quantity differs from the cost position quantity).</summary>
 public sealed record TrackingLegacyStock(Guid ItemId, string ItemCode, Guid WarehouseId, decimal PositionQuantity, decimal TrackedQuantity);
 
-public enum TrackingActivationOutcome { Activated, AlreadyActive, RefusedPreCheck, RefusedReconciliation, CompanyUnavailable }
+public enum TrackingActivationOutcome { Activated, AlreadyActive, RefusedPreCheck, RefusedReconciliation, RefusedOpenDecision, CompanyUnavailable }
 
 public sealed record TrackingActivationResult(TrackingActivationOutcome Outcome, IReadOnlyList<TrackingLegacyStock> Legacy, IReadOnlyList<CostDiscrepancy> Discrepancies, long Revision);
 
@@ -47,6 +58,10 @@ public sealed record TrackingActivationResult(TrackingActivationOutcome Outcome,
 /// </summary>
 public sealed class TrackingActivationService(HasmDatabaseOptions options, CompanyRegistry registry, AuditTrail trail, TimeProvider clock)
 {
+    /// <summary>TEST SEAM (internal; Hasm.Admin and the production wiring cannot reach it): replaces the OQ-3 guard so tests can exercise the remaining checks. Never set outside tests.</summary>
+    internal Func<bool>? Oq3AnsweredForTests { get; init; }
+    private bool Oq3Answered => Oq3AnsweredForTests?.Invoke() ?? TrackingActivationPolicy.Oq3Answered;
+
     /// <summary>The CQ-15 pre-check, read-only (tracked items with stock the tracking ledger does not account for).</summary>
     public async Task<IReadOnlyList<TrackingLegacyStock>?> PreCheckAsync(Guid companyId, CancellationToken ct = default)
     {
@@ -86,6 +101,12 @@ public sealed class TrackingActivationService(HasmDatabaseOptions options, Compa
         await using (var r = await q.ExecuteReaderAsync(ct)) { await r.ReadAsync(ct); active = r.GetBoolean(0); revision = r.GetInt64(1); }
         if (active) return new TrackingActivationResult(TrackingActivationOutcome.AlreadyActive, [], [], revision);
 
+        if (!Oq3Answered)
+        {
+            await tx.RollbackAsync(ct);
+            await AuditRefusalAsync(companyId, conn, TrackingActivationCodes.OpenDecisionOq3, reason, 0, ct);
+            return new TrackingActivationResult(TrackingActivationOutcome.RefusedOpenDecision, [], [], revision);
+        }
         var legacy = await ListLegacyAsync(conn, ct);
         IReadOnlyList<CostDiscrepancy> discrepancies = legacy.Count == 0 ? await InventoryCostingService.ReconcileAsync(conn, ct) : [];
         if (legacy.Count > 0 || discrepancies.Count > 0)

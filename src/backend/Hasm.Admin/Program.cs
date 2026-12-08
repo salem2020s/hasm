@@ -602,6 +602,9 @@ try
                 case TrackingActivationOutcome.RefusedPreCheck:
                     Console.Error.WriteLine($"{TrackingActivationCodes.PreCheckNotEmpty}: {res.Legacy.Count} tracked item line(s) hold stock without tracking (run tracking-precheck); nothing was changed; the refusal was audited.");
                     return Failed;
+                case TrackingActivationOutcome.RefusedOpenDecision:
+                    Console.Error.WriteLine($"{TrackingActivationCodes.OpenDecisionOq3}: activation stays refused until the owner answers open question OQ-3 (unsupported-goods surfacing); nothing was changed; the refusal was audited.");
+                    return Failed;
                 default:
                     Console.Error.WriteLine($"{TrackingActivationCodes.ReconciliationFailed}: {res.Discrepancies.Count} discrepancy(ies): {string.Join(", ", res.Discrepancies.Take(10).Select(d => d.Check))}; nothing was changed; the refusal was audited.");
                     return Failed;
