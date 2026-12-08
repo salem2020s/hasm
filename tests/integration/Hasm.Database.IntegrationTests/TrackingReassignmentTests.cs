@@ -648,6 +648,8 @@ public class TrackingReassignmentMigrationDrillTests : TrackingReassignmentTestB
             await using var create = new NpgsqlCommand($"CREATE TABLE {table} ({TrackingGateTestSupport.PlaceholderColumns(table)})", conn);
             await create.ExecuteNonQueryAsync();
         }
+        await using var later = new NpgsqlCommand($"CREATE TABLE {CompanySchema.StocktakeTrackingCount.Table} (placeholder integer)", conn);   // Phase 3.8C S4a (migration 0063): the table of a LATER migration stays an empty placeholder (this drill migrates to 0061 only)
+        await later.ExecuteNonQueryAsync();
     }
 
     private async Task<HashSet<string>> Lines(string sql) => [.. (await Sql<string?>(sql) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)];
