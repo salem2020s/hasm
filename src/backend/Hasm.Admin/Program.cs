@@ -6,12 +6,14 @@ using Hasm.Infrastructure.Companies;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Configuration;
 using Hasm.Infrastructure.Identity;
+using Hasm.Infrastructure.Inventory;
 using Hasm.Infrastructure.Installer;
 using Hasm.Infrastructure.Security;
 using Hasm.Infrastructure.SystemDatabase;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 
+//   Hasm.Admin tracking-precheck <company-id>  /  activate-tracking <company-id> --reason <text>  (Phase 3.8C S2f: the CQ-15 pre-check list; audited, fail-closed activation of tracked-item posting; owner connection)
 // Explicit administrative tool. Never started by the API; uses the privileged database account.
 // Usage:
 //   Hasm.Admin init-system-db [--allow-superuser-for-development]  (also provision-company and migrate-companies: these three refuse a PostgreSQL superuser account unless the switch is given; development and tests only; logged)
@@ -105,6 +107,8 @@ var validUsage = command switch
         || (args.Length == 3 && args[1] == "--company" && Guid.TryParse(args[2], out var only) && only != Guid.Empty && (onlyCompany = only) is not null),
     "grant-company-runtime" => (args.Length == 2 || (args.Length == 3 && (rotateCredential = args[2] == "--rotate-credential")))
         && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty,
+    "tracking-precheck" => args.Length == 2 && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty,
+    "activate-tracking" => args.Length == 4 && args[2] == "--reason" && !string.IsNullOrWhiteSpace(args[3]) && Guid.TryParse(args[1], out companyId) && companyId != Guid.Empty,
     "grant-company-admin" => args.Length == 3 && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
     "grant-fiscal-approver" or "revoke-fiscal-approver" or "grant-journal-approver" or "revoke-journal-approver" or "grant-import-approver" or "revoke-import-approver"
         or "grant-cash-account-manager" or "revoke-cash-account-manager" or "grant-cash-account-sensitive-viewer" or "revoke-cash-account-sensitive-viewer" or "grant-commercial-document-closer" or "revoke-commercial-document-closer" => args.Length == 3 && Guid.TryParse(args[2], out companyId) && companyId != Guid.Empty,
@@ -140,7 +144,7 @@ var validUsage = command switch
 };
 if (!validUsage)
 {
-    Console.Error.WriteLine("Usage: Hasm.Admin init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file>] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
+    Console.Error.WriteLine("Usage: Hasm.Admin init-system-db | postgres-preflight [--lang en|ar] | register-company | migrate-companies [--company <id>] | grant-company-runtime <company-id> [--rotate-credential] | grant-system-runtime | bootstrap-admin <login> [display name] | identity-audit-report [--out <file>] | identity-tag (refused until its reviewed-report binding exists) | provision-company <company-id> | tracking-precheck <company-id> | activate-tracking <company-id> --reason <text> | grant-company-admin <login> <company-id> | grant-fiscal-approver <login> <company-id> | grant-journal-approver <login> <company-id> | grant-import-approver <login> <company-id> | revoke-import-approver <login> <company-id> | revoke-journal-approver <login> <company-id> | revoke-fiscal-approver <login> <company-id> | audit-keygen <key-id> | encryption-keygen <key-id> | audit-verify <system|company-id|business:company-id> [--checkpoint-dir <dir>] | audit-anchor <system|company-id|business:company-id> [--establish-baseline] | audit-readiness | backup-company <company-id> <destination-dir> | trial-restore-company <set-dir> <company-id> <attachment-target-dir> [--keep] [--recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--passphrase-stdin]] | backup-recovery-test <run-dir> --recovery-key <file> (--signing-trust <file> | --signing-public-key <pem>) [--keys-export <dir>] [--passphrase-stdin] | drop-trial-restore <kept-file> | backup-recovery-keygen <out-dir> [--separate-passphrases] [--passphrase-stdin] | backup-run <root> | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-replica-verify [--destination <id>] [--all] | backup-replicate <root> [--run <run id>] [--destination <id>] [--newest-first] | backup-signing-keygen | backup-keys <destination-dir> | backup-retention-plan <root> [--json <file>] | backup-retention-apply <root> | backup-hold-place (--run <run-id> | --company <id> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]) --reason <text> | backup-hold-list | encryption-key-retirement-report <backup-root> [<backup-root> ...] [--all-backup-copies-listed] [--json <file>] | backup-status <root> [--max-age-hours N] | backup-retention-preview <root> --keep-last N [--keep-days D]  (all paths absolute)");
     return Usage;
 }
 
@@ -575,6 +579,36 @@ try
                 return Failed;
             }
             return Ok;
+        }
+        case "tracking-precheck":
+        case "activate-tracking":
+        {
+            // Phase 3.8C S2f (D-482): the offline CQ-15 pre-check and the audited, fail-closed activation of tracked-item posting for ONE company. Owner connection; no endpoint or UI exists; nothing calls this by default.
+            var svc = new TrackingActivationService(options, new CompanyRegistry(options.BuildSystemConnectionString(admin: true)), AuditTrail.FromOptions(auditOptions, TimeProvider.System, AnchorWatch.Instance), TimeProvider.System);
+            if (command == "tracking-precheck")
+            {
+                var list = await svc.PreCheckAsync(companyId);
+                if (list is null) { Console.Error.WriteLine("The company does not exist or is not Ready."); return Failed; }
+                foreach (var l in list) Console.WriteLine($"{l.ItemCode}\t{l.ItemId}\twarehouse {l.WarehouseId}\tstock {l.PositionQuantity}\ttracked {l.TrackedQuantity}");
+                Console.WriteLine(list.Count == 0 ? "No tracked item holds stock without tracking." : $"{list.Count} line(s): switch the tracking flags of these items OFF (allowed while no tracking balance exists) before activation.");
+                return list.Count == 0 ? Ok : Failed;
+            }
+            var res = await svc.ActivateAsync(companyId, args[3]);
+            switch (res.Outcome)
+            {
+                case TrackingActivationOutcome.Activated: Console.WriteLine($"Tracked-item posting is ACTIVE for this company (gate revision {res.Revision}); audited."); return Ok;
+                case TrackingActivationOutcome.AlreadyActive: Console.WriteLine("Already active; nothing changed."); return Ok;
+                case TrackingActivationOutcome.CompanyUnavailable: Console.Error.WriteLine("The company does not exist or is not Ready; nothing was changed."); return Failed;
+                case TrackingActivationOutcome.RefusedPreCheck:
+                    Console.Error.WriteLine($"{TrackingActivationCodes.PreCheckNotEmpty}: {res.Legacy.Count} tracked item line(s) hold stock without tracking (run tracking-precheck); nothing was changed; the refusal was audited.");
+                    return Failed;
+                case TrackingActivationOutcome.RefusedOpenDecision:
+                    Console.Error.WriteLine($"{TrackingActivationCodes.OpenDecisionOq3}: activation stays refused until the owner answers open question OQ-3 (unsupported-goods surfacing); nothing was changed; the refusal was audited.");
+                    return Failed;
+                default:
+                    Console.Error.WriteLine($"{TrackingActivationCodes.ReconciliationFailed}: {res.Discrepancies.Count} discrepancy(ies): {string.Join(", ", res.Discrepancies.Take(10).Select(d => d.Check))}; nothing was changed; the refusal was audited.");
+                    return Failed;
+            }
         }
         case "grant-company-runtime":
         {
