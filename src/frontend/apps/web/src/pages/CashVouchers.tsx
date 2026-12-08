@@ -1,7 +1,7 @@
 import { useScreenRefresh } from "../screenRefresh";
 import { ApiError, type Account, type CashDocStatus, type CashVoucher, type CashVoucherInput, type CashVoucherKind, type PartyRole } from "@hasm/api-client";
 import { Combobox, ListToolbar, Pagination, Tabs, useI18n, usePagination, useLatestRequest, type ComboboxOption, type TabItem } from "@hasm/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, tabsWithErrors as errorTabs } from "../formErrors";
@@ -51,6 +51,25 @@ export function CashVouchersPage() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const listHeading = useRef<HTMLDivElement>(null);
+  const editorRegion = useRef<HTMLElement>(null);
+  const listReturn = useRef<{ trigger: HTMLButtonElement; scrollTop: number } | null>(null);
+  const editing = editor !== null;
+  const editorKey = editor?.mode === "open" ? editor.voucher.id : editor?.mode;
+
+  useLayoutEffect(() => {
+    if (editing) {
+      if (window.scrollY !== 0) window.scrollTo({ top: 0 });
+      editorRegion.current?.focus({ preventScroll: true });
+    } else if (listReturn.current) {
+      const { trigger, scrollTop } = listReturn.current;
+      listReturn.current = null;
+      const focusTarget = trigger.isConnected ? trigger : listHeading.current;
+      focusTarget?.focus({ preventScroll: true });
+      if (window.scrollY !== scrollTop) window.scrollTo({ top: scrollTop });
+    }
+  }, [editing, editorKey]);
+
   const begin = useLatestRequest();
   const pager = usePagination([status, kind, account]);
   const query = useMemo(() => ({ status: status === "all" ? undefined : status, kind: kind === "all" ? undefined : kind, cashAccountId: account === "all" ? undefined : account }), [status, kind, account]);
@@ -76,87 +95,105 @@ export function CashVouchersPage() {
   const creatable = creatableAccounts(lookups, auth.canOnBranch);
   const canNew = auth.canAny(`${P}.create`);
 
-  function openEditor(next: Editor) { guard(() => { setNotice(null); setEditor(next); }); }
+  function openEditor(next: Editor, trigger: HTMLButtonElement) {
+    guard(() => {
+      listReturn.current = { trigger, scrollTop: window.scrollY };
+      setNotice(null);
+      setEditor(next);
+    });
+  }
   function changed(v: CashVoucher) { if ((items ?? []).some((c) => c.id === v.id)) setItems((cur) => (cur ?? []).map((c) => (c.id === v.id ? v : c))); else void load(); }
 
+  const feedback = <>
+    {lookups.denied && <Banner kind="warning" testId="lookup-denied">{t("cashd.lookup_denied")}</Banner>}
+    {loadError && <Banner kind="error">{loadError}</Banner>}
+    {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
+  </>;
+
   return (
-    <section aria-labelledby="page-title">
-      <PageHeader
-        title={t("cashv.title")}
-        description={t("cashv.subtitle")}
-        actions={canNew && <button type="button" className="primary" disabled={creatable.length === 0} onClick={() => openEditor({ mode: "new" })}>{t("cashv.new")}</button>}
-      />
-      {lookups.denied && <Banner kind="warning" testId="lookup-denied">{t("cashd.lookup_denied")}</Banner>}
-      {loadError && <Banner kind="error">{loadError}</Banner>}
-      {notice && <Banner kind="success" testId="saved">{notice}</Banner>}
-
-      <Card title={t("cashv.list")}>
-        <ListToolbar pager={pager} testId="cv-toolbar" dirty={status !== "all" || kind !== "all" || account !== "all"} onClear={() => { setStatus("all"); setKind("all"); setAccount("all"); }}
-          filters={{ summary: [status !== "all" ? t(`cashd.status.${status}`) : "", kind !== "all" ? t(`cashv.kind.${kind}`) : "", account !== "all" ? labels.account(account) : ""].filter(Boolean).join(" · ") || t("cashd.filter_all"), children: <>
-          <Field id="cv-f-status" label={t("cashd.filter_status")}>
-            {(aria) => (
-              <select {...aria} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
-                <option value="all">{t("cashd.filter_all")}</option>
-                {(["draft", "submitted", "cancelled"] as const).map((s) => <option key={s} value={s}>{t(`cashd.status.${s}`)}</option>)}
-              </select>
-            )}
-          </Field>
-          <Field id="cv-f-kind" label={t("cashv.filter_kind")}>
-            {(aria) => (
-              <select {...aria} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-                <option value="all">{t("cashv.filter_kind_all")}</option>
-                <option value="receipt">{t("cashv.kind.receipt")}</option>
-                <option value="payment">{t("cashv.kind.payment")}</option>
-              </select>
-            )}
-          </Field>
-          <Field id="cv-f-account" label={t("cashd.filter_account")}>
-            {(aria) => (
-              <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={account} onChange={setAccount}
-                options={[{ value: "all", label: t("cashd.filter_account_all") }, ...lookups.accounts.map((a): ComboboxOption => ({ value: a.id, label: labels.account(a.id) }))]} />
-            )}
-          </Field>
-          </> }} />
-        <div className="table-wrap">
-          <table className="data-table">
-            <caption className="visually-hidden">{t("cashv.list")}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t("cashv.col.date")}</th><th scope="col">{t("cashv.col.kind")}</th><th scope="col">{t("cashv.col.account")}</th><th scope="col">{t("cashv.col.reference")}</th>
-                <th scope="col">{t("cashv.col.total")}</th><th scope="col">{t("cashd.status")}</th><th scope="col">{t("cashd.actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.length === 0 && <tr><td colSpan={7}>{status === "all" && kind === "all" && account === "all" ? t("cashv.none") : t("cashv.none_filtered")}</td></tr>}
-              {items.map((v) => (
-                <tr key={v.id} data-testid={`cv-${v.id}`}>
-                  <td><bdi dir="ltr">{showDate(v.voucherDate, format)}</bdi></td>
-                  <td>{t(`cashv.kind.${v.kind}`)}</td>
-                  <td><bdi>{labels.account(v.cashAccountId)}</bdi></td>
-                  <td>{v.reference ? <bdi>{v.reference}</bdi> : "—"}</td>
-                  <td className="num">{showMoney(v.total, v.currency, format, lookups)}</td>
-                  <td><StatusChip status={v.status} /></td>
-                  <td><RowAction onClick={() => openEditor({ mode: "open", voucher: v })}>{v.status === "draft" && auth.canOnBranch(`${P}.update`, v.branchId) ? t("cashd.edit") : t("cashd.view")}</RowAction></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <Pagination pager={pager} total={total} />
-      </Card>
-
+    <>
       {editor && (
-        <VoucherForm
-          key={editor.mode === "open" ? editor.voucher.id : "new"}
-          initial={editor.mode === "open" ? editor.voucher : null}
-          lookups={lookups}
-          onClose={() => guard(() => setEditor(null))}
-          onChanged={changed}
-          onCreated={(v, message) => { changed(v); setNotice(message); setEditor({ mode: "open", voucher: v }); }}
-          onNotice={setNotice}
-        />
+        <section ref={editorRegion} tabIndex={-1} aria-label={t(editor.mode === "new" ? "cashv.form_new" : "cashv.form_edit")}>
+          {feedback}
+          <VoucherForm
+            key={editor.mode === "open" ? editor.voucher.id : "new"}
+            initial={editor.mode === "open" ? editor.voucher : null}
+            lookups={lookups}
+            onClose={() => guard(() => setEditor(null))}
+            onChanged={changed}
+            onCreated={(v, message) => { changed(v); setNotice(message); setEditor({ mode: "open", voucher: v }); }}
+            onNotice={setNotice}
+          />
+        </section>
       )}
-    </section>
+      <section aria-labelledby="page-title" data-testid="cv-list-workspace">
+        <div ref={listHeading} tabIndex={-1} aria-label={t("cashv.title")}>
+          <PageHeader
+            title={t("cashv.title")}
+            description={t("cashv.subtitle")}
+            actions={canNew && <button type="button" className="primary" disabled={creatable.length === 0} onClick={(event) => openEditor({ mode: "new" }, event.currentTarget)}>{t("cashv.new")}</button>}
+          />
+        </div>
+        {!editing && feedback}
+
+        <Card title={t("cashv.list")}>
+          <ListToolbar pager={pager} testId="cv-toolbar" dirty={status !== "all" || kind !== "all" || account !== "all"} onClear={() => { setStatus("all"); setKind("all"); setAccount("all"); }}
+            filters={{ summary: [status !== "all" ? t(`cashd.status.${status}`) : "", kind !== "all" ? t(`cashv.kind.${kind}`) : "", account !== "all" ? labels.account(account) : ""].filter(Boolean).join(" · ") || t("cashd.filter_all"), children: <>
+            <Field id="cv-f-status" label={t("cashd.filter_status")}>
+              {(aria) => (
+                <select {...aria} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+                  <option value="all">{t("cashd.filter_all")}</option>
+                  {(["draft", "submitted", "cancelled"] as const).map((s) => <option key={s} value={s}>{t(`cashd.status.${s}`)}</option>)}
+                </select>
+              )}
+            </Field>
+            <Field id="cv-f-kind" label={t("cashv.filter_kind")}>
+              {(aria) => (
+                <select {...aria} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+                  <option value="all">{t("cashv.filter_kind_all")}</option>
+                  <option value="receipt">{t("cashv.kind.receipt")}</option>
+                  <option value="payment">{t("cashv.kind.payment")}</option>
+                </select>
+              )}
+            </Field>
+            <Field id="cv-f-account" label={t("cashd.filter_account")}>
+              {(aria) => (
+                <Combobox id={aria.id} describedBy={aria["aria-describedby"]} value={account} onChange={setAccount}
+                  options={[{ value: "all", label: t("cashd.filter_account_all") }, ...lookups.accounts.map((a): ComboboxOption => ({ value: a.id, label: labels.account(a.id) }))]} />
+              )}
+            </Field>
+            </> }} />
+          <div className="table-wrap">
+            <table className="data-table">
+              <caption className="visually-hidden">{t("cashv.list")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t("cashv.col.date")}</th><th scope="col">{t("cashv.col.kind")}</th><th scope="col">{t("cashv.col.account")}</th><th scope="col">{t("cashv.col.reference")}</th>
+                  <th scope="col">{t("cashv.col.total")}</th><th scope="col">{t("cashd.status")}</th><th scope="col">{t("cashd.actions")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.length === 0 && <tr><td colSpan={7}>{status === "all" && kind === "all" && account === "all" ? t("cashv.none") : t("cashv.none_filtered")}</td></tr>}
+                {items.map((v) => (
+                  <tr key={v.id} data-testid={`cv-${v.id}`}>
+                    <td><bdi dir="ltr">{showDate(v.voucherDate, format)}</bdi></td>
+                    <td>{t(`cashv.kind.${v.kind}`)}</td>
+                    <td><bdi>{labels.account(v.cashAccountId)}</bdi></td>
+                    <td>{v.reference ? <bdi>{v.reference}</bdi> : "—"}</td>
+                    <td className="num">{showMoney(v.total, v.currency, format, lookups)}</td>
+                    <td><StatusChip status={v.status} /></td>
+                    <td><RowAction onClick={(event) => openEditor({ mode: "open", voucher: v }, event.currentTarget)}>{v.status === "draft" && auth.canOnBranch(`${P}.update`, v.branchId) ? t("cashd.edit") : t("cashd.view")}</RowAction></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination pager={pager} total={total} />
+        </Card>
+
+      </section>
+
+    </>
   );
 }
 
@@ -287,7 +324,6 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
 
   const linesPanel = (
     <div data-testid="cv-lines">
-      <p className="hint">{t("cashv.lines_hint")}</p>
       {counter?.denied && canEdit && <Banner kind="warning" testId="counter-denied">{t("cashv.counter_denied")}</Banner>}
       {errors.lines && <p className="field-error" role="alert">{errors.lines}</p>}
       <div className="table-wrap">
@@ -299,17 +335,17 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
               <tr key={l.key} data-testid={`cv-line-${n}`}>
                 <td>{n + 1}</td>
                 <td>
-                  <Field id={`cv-l${n}-account`} label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_account")}`} error={errors[`lines[${n}].accountId`]}>
+                  <Field id={`cv-l${n}-account`} label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_account")}`} labelHidden error={errors[`lines[${n}].accountId`]}>
                     {(aria) => <Combobox id={aria.id} invalid={aria["aria-invalid"]} describedBy={aria["aria-describedby"]} value={l.accountId} disabled={!canEdit} clearable placeholder={t("cashv.select_account")} options={counterOptions} selectedLabel={l.accountId ? shortId(l.accountId) : undefined} onChange={(v) => setLine(l.key, { accountId: v })} />}
                   </Field>
                 </td>
                 <td>
-                  <Field id={`cv-l${n}-amount`} label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_amount")}`} error={errors[`lines[${n}].amount`]}>
+                  <Field id={`cv-l${n}-amount`} label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_amount")}`} labelHidden error={errors[`lines[${n}].amount`]}>
                     {(aria) => <input {...aria} type="text" inputMode="decimal" dir="ltr" value={l.amount} readOnly={!canEdit} autoComplete="off" onChange={(e) => setLine(l.key, { amount: e.target.value })} />}
                   </Field>
                 </td>
                 <td>
-                  <Field id={`cv-l${n}-description`} label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_description")}`} error={errors[`lines[${n}].description`]}>
+                  <Field id={`cv-l${n}-description`} label={`${t("cashv.line_n", { n: n + 1 })} — ${t("cashv.line_description")}`} labelHidden error={errors[`lines[${n}].description`]}>
                     {(aria) => <input {...aria} type="text" value={l.description} readOnly={!canEdit} maxLength={500} autoComplete="off" onChange={(e) => setLine(l.key, { description: e.target.value })} />}
                   </Field>
                 </td>
@@ -319,6 +355,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
           </tbody>
         </table>
       </div>
+      <p className="hint">{t("cashv.lines_hint")}</p>
       {canEdit && <div className="actions"><button type="button" disabled={form.lines.length >= MAX_LINES} onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, blankLine()] }))}>{t("cashv.add_line")}</button></div>}
     </div>
   );
@@ -352,7 +389,8 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
   const headerSummary = [t(`cashv.kind.${form.kind}`), accountLabel, form.date, `${t("cashv.total")}: ${showMoney(total, currency, format, lookups)}`].filter((x) => !!x).join(" · ");
 
   return (
-    <Card title={isNew ? t("cashv.form_new") : t("cashv.form_edit")}>
+    <>
+      <h2 className="card-title">{t(isNew ? "cashv.form_new" : "cashv.form_edit")}</h2>
       {!isNew && current.status === "submitted" && <Banner kind="info" testId="form-submitted">{t("cashd.submitted_note")}</Banner>}
       {!isNew && current.status === "cancelled" && <Banner kind="info" testId="form-cancelled">{t("cashd.cancelled_note")}</Banner>}
       {!canEdit && !isNew && current.status === "draft" && <Banner kind="info" testId="form-read-only">{t("form.read_only")}</Banner>}
@@ -411,7 +449,7 @@ function VoucherForm({ initial, lookups, onClose, onChanged, onCreated, onNotice
         {canSubmit && dirty && <p className="hint" data-testid="save-first">{t("cashd.save_first")}</p>}
       </form>
       {cancelling && <CancelDialog busy={busy} onClose={() => setCancelling(false)} onConfirm={(reason) => void act((v) => auth.api.cancelCashVoucher(v.id, reason, v.revision), t("cashv.cancelled"))} />}
-    </Card>
+    </>
   );
 }
 

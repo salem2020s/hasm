@@ -117,6 +117,8 @@ const PINNED = {
   "src/frontend/e2e-geometry/check-tab-strip-run.cjs": "3289a4a25e2c3cba1abb3412764e41cc4b33323e77d73744afa51c6562e95327",
   "src/frontend/e2e-geometry/known-gaps.json": "83be9ba2f8c2eee63969a0c7d6ea6e73f2b085df5e992f9a93d9cf549e4a902f",
   "src/frontend/e2e-geometry/tsconfig.json": "a67e3eba4ab298af16ba34a911de96401d927cb4afaeeadb0009d4f1484536e7",
+  "src/frontend/e2e-qa/tabStrip.spec.ts": "4196a510f11c318eb5fd17138e8ab98a4e8be3b9ee204626975995f784acd921",
+  "src/frontend/playwright.qa.config.ts": "c42c0b6c2840278ed449fb991793df931fedb674b9991e32559ae04cab1ac0be",
   "src/frontend/playwright.geometry.config.ts": "650a47198899293143280946fb0282853c3b5cbf6b476e18f9b83887813a8ee1",
   ".github/workflows/ui-geometry.yml": "ba2771eb4fbaec9574e8d923db4147b47340dd4a845e647d3c6446213fb68ac5"
 };
@@ -258,4 +260,36 @@ test("the separate tab-strip checker rejects missing, duplicate, skipped, retrie
     mutate(changed);
     assert.throws(() => verify(changed), name);
   }
+});
+
+// L-1 (PR 614 review; owner decision D-485(3)): the tab-strip spec and the QA Playwright config its CI step uses are pinned above. Each one-line weakening is applied to a temp copy and must change the hash.
+const shaOf = text => require("node:crypto").createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex");
+const mutate = (file, from, to) => {
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "l1-pin-"));
+  try {
+    const original = read(file);
+    assert.ok(original.includes(from), `mutation anchor present in ${file}`);
+    const copy = path.join(dir, path.basename(file));
+    fs.writeFileSync(copy, original.replace(from, to));
+    return shaOf(fs.readFileSync(copy, "utf8"));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+};
+
+test("the tab-strip spec and its QA config are pinned and unmutated copies hash to the pin", () => {
+  for (const f of ["src/frontend/e2e-qa/tabStrip.spec.ts", "src/frontend/playwright.qa.config.ts"]) {
+    assert.ok(PINNED[f], `${f} is pinned`);
+    assert.strictEqual(shaOf(read(f)), PINNED[f]);
+  }
+});
+
+test("mutation: weakening one assertion of the tab-strip spec is detected by the pin", () => {
+  const f = "src/frontend/e2e-qa/tabStrip.spec.ts";
+  assert.notStrictEqual(mutate(f, "expect(count).toBeGreaterThan(2);", "expect(count).toBeGreaterThan(0);"), PINNED[f]);
+  assert.notStrictEqual(mutate(f, ".toBe(true);", ".toBe(false);"), PINNED[f]);
+});
+
+test("mutation: weakening the QA config (retries, workers, timeout) is detected by the pin", () => {
+  const f = "src/frontend/playwright.qa.config.ts";
+  assert.notStrictEqual(mutate(f, "retries: 0,", "retries: 2,"), PINNED[f]);
+  assert.notStrictEqual(mutate(f, "forbidOnly: !!process.env.CI,", "forbidOnly: false,"), PINNED[f]);
 });
