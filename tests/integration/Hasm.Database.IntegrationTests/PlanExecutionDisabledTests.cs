@@ -73,6 +73,27 @@ public class PlanExecutionDisabledTests : JournalTestBase
         typeof(EpochContent), typeof(EpochContentResult), typeof(EpochEntryContent), typeof(EpochConsumption), typeof(EpochLayerCreation), typeof(EpochLayerKey), typeof(EpochLayerRemaining), typeof(EpochPositionTotal), typeof(EpochLayerState),
         typeof(EpochText), typeof(EpochTextOperation), typeof(EpochTextEntry), typeof(EpochTextLayer), typeof(EpochTextConsumption), typeof(EpochTextRemaining), typeof(EpochTextPosition), typeof(EpochTextInput), typeof(EpochTextResult)];
 
+    // slice E2a: the ONLY two types of the guarded exception (the scope and its nested factory), allowed by exact type identity, never by name, never by namespace or prefix. Their shape is pinned by AssertEpochScopeShape;
+    // who may reference them is pinned by the IL caller scan of PlanExecutionEpochScopeTests. Any further type that matches PlanTypeName is an offender.
+    private static readonly Type[] EpochScopeTypes = [typeof(EpochWriteScope), typeof(EpochWriteScope.EpochWriteScopeFactory)];
+
+    private static void AssertEpochScopeShape()
+    {
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        Assert.True(typeof(EpochWriteScope).IsSealed && !typeof(EpochWriteScope).IsPublic && !typeof(EpochWriteScope).IsAbstract, "the scope is a sealed internal class");
+        Assert.True(typeof(EpochWriteScope.EpochWriteScopeFactory).IsAbstract && typeof(EpochWriteScope.EpochWriteScopeFactory).IsSealed && !typeof(EpochWriteScope.EpochWriteScopeFactory).IsNestedPublic, "the factory is a static class that is not public");
+        // exactly the factory is nested in the scope, and nothing is nested in the factory: no further type can hide under an allowed one
+        // (compiler-generated state machines of the scope's async method, named <...>, are not types anyone can name or construct)
+        Assert.Equal(EpochScopeTypes.Skip(1), typeof(EpochWriteScope).GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).Where(t => !t.Name.StartsWith('<')));
+        Assert.Empty(typeof(EpochWriteScope.EpochWriteScopeFactory).GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).Where(t => !t.Name.StartsWith('<')));
+        // the only way to obtain a scope is the factory: one private constructor, no other static method on the scope that returns one
+        Assert.True(typeof(EpochWriteScope).GetConstructors(all).All(c => c.IsPrivate), "the scope constructor is private");
+        Assert.DoesNotContain(typeof(EpochWriteScope).GetMethods(all), m => m.IsStatic && m.ReturnType == typeof(EpochWriteScope));
+        // nothing here is an entry point of an execution (the same name rule as the services)
+        foreach (var type in EpochScopeTypes)
+            Assert.DoesNotContain(type.GetMethods(all), m => Regex.IsMatch(m.Name, "Execute|Executor|Replay|Storno|Rebook"));
+    }
+
     /// <summary>
     /// Pins the exact shape of the allowed types so the exception cannot hide an executor: EpochSchedule is a static class whose only own methods are Derive (exact signature) and the private Inconsistent; the
     /// records and the enum declare nothing but compiler-generated members; nothing returns a Task or ValueTask; no field, property, constructor, method parameter or return type comes from Npgsql, System.Data,
@@ -183,9 +204,35 @@ public class PlanExecutionDisabledTests : JournalTestBase
         if (type == typeof(CostHistoryEntry)) return callee.Name == "SimulationId";
         if (type == typeof(CostingException)) return callee.IsConstructor;
         if (!IsPlainData(type)) return false;
-        if (callee.IsConstructor) return true;
-        if (callee.IsSpecialName && (callee.Name.StartsWith("get_", StringComparison.Ordinal) || callee.Name.StartsWith("set_", StringComparison.Ordinal))) return true;      // property accessors
-        return callee.GetCustomAttribute<System.Runtime.CompilerServices.CompilerGeneratedAttribute>() is not null;
+        // T3 (ODC, E2a): a constructor, an accessor or a compiler-generated member of another backend record is accepted only when its OWN compiled body is plain too (every call it makes is permitted, it touches no
+        // static field): a hand-written getter or constructor that writes a file, starts a process or reaches a service is refused, wherever the record lives.
+        var shapeOk = callee.IsConstructor
+            || (callee.IsSpecialName && (callee.Name.StartsWith("get_", StringComparison.Ordinal) || callee.Name.StartsWith("set_", StringComparison.Ordinal)))
+            || callee.GetCustomAttribute<System.Runtime.CompilerServices.CompilerGeneratedAttribute>() is not null;
+        return shapeOk && BodyIsPlain(callee);
+    }
+
+    private static bool BodyIsPlain(MethodBase member)
+    {
+        if (!_plainChecking.Add(member)) return true;      // a cycle (a member that reaches itself) adds nothing new
+        try { return CalleesOf(member).All(PermittedCallee) && !StaticFieldViolations(member).Any(); }
+        finally { _plainChecking.Remove(member); }
+    }
+
+    [ThreadStatic] private static HashSet<MethodBase>? _plainCheckingSet;
+    private static HashSet<MethodBase> _plainChecking => _plainCheckingSet ??= [];
+
+    // negative controls R1 and R2 of T3: NEW backend records whose hand-written accessor or constructor reaches the file system; the scan must refuse each, and accept a plain record (positive control)
+    private sealed record PlainSampleRecord(int Value);
+    private sealed record GetterWritesFileRecord(int Value) { internal int Doubled { get { File.WriteAllText("x", "y"); return Value * 2; } } }
+    private sealed record CtorWritesFileRecord { internal CtorWritesFileRecord(int value) { File.WriteAllText("x", "y"); Value = value; } internal int Value { get; } }
+    private static void AssertPlainRecordControls()
+    {
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        Assert.True(PermittedCallee(typeof(PlainSampleRecord).GetConstructors(all).First(c => c.GetParameters().Length == 1 && c.GetParameters()[0].ParameterType == typeof(int))), "a plain record constructor is accepted");
+        Assert.True(PermittedCallee(typeof(PlainSampleRecord).GetMethod("get_Value", all)!), "a plain accessor is accepted");
+        Assert.False(PermittedCallee(typeof(GetterWritesFileRecord).GetMethod("get_Doubled", all)!), "R1: a hand-written getter that writes a file is refused");
+        Assert.False(PermittedCallee(typeof(CtorWritesFileRecord).GetConstructors(all).Single(c => c.GetParameters().Length == 1 && c.GetParameters()[0].ParameterType == typeof(int))), "R2: a constructor that writes a file is refused");
     }
 
     private static bool PermittedCallee(MethodBase callee)
@@ -212,22 +259,86 @@ public class PlanExecutionDisabledTests : JournalTestBase
             name.StartsWith("Func`", StringComparison.Ordinal) || name == "Predicate`1" || name == "Comparison`1" || name.StartsWith("Action`", StringComparison.Ordinal) || name.StartsWith("ValueTuple`", StringComparison.Ordinal);
     }
 
+    // ---- T4 (ODC, E2a): the scan of CalleesOf follows only method operands, so a static field is invisible to it. The pure derivation may not WRITE a static field at all (stsfld; the IL has no stsflda) and may READ (ldsfld, ldsflda)
+    // only a static field of an Epoch type of the pure set itself or the compiler's closure cache (<>9...); a static field of any OTHER backend type is a hook (state, a delegate). A static READ of a framework (non-Hasm) field is not refused here: it only yields a value, and every call made on that value is scanned by CalleesOf.
+    private static IEnumerable<string> StaticFieldViolations(MethodBase method)
+    {
+        var il = method.GetMethodBody()?.GetILAsByteArray();
+        if (il is null) yield break;
+        var generics = method.DeclaringType is { IsGenericType: true } t ? t.GetGenericArguments() : null;
+        var methodGenerics = method.IsGenericMethod ? method.GetGenericArguments() : null;
+        for (var i = 0; i < il.Length;)
+        {
+            short code = il[i++];
+            if (code == 0xFE) code = (short)(0xFE00 | il[i++]);
+            var op = OpCodeTable[code];
+            int size = op.OperandType switch
+            {
+                System.Reflection.Emit.OperandType.InlineNone => 0,
+                System.Reflection.Emit.OperandType.ShortInlineBrTarget or System.Reflection.Emit.OperandType.ShortInlineI or System.Reflection.Emit.OperandType.ShortInlineVar => 1,
+                System.Reflection.Emit.OperandType.InlineVar => 2,
+                System.Reflection.Emit.OperandType.InlineI8 or System.Reflection.Emit.OperandType.InlineR => 8,
+                System.Reflection.Emit.OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(il, i),
+                _ => 4,
+            };
+            if (op.OperandType == System.Reflection.Emit.OperandType.InlineField)
+            {
+                var field = method.Module.ResolveField(BitConverter.ToInt32(il, i), generics, methodGenerics)!;
+                var where = method.DeclaringType!.Name + "." + method.Name + " -> " + field.DeclaringType + "::" + field.Name;
+                var owner = field.DeclaringType!;
+                // the compiler's lambda cache (<>c.<>9, <>9__n_m: names C# source cannot declare) is the only static field the pure code may touch besides the literals of the Epoch types themselves
+                var closureCache = owner.Name.StartsWith("<>c", StringComparison.Ordinal) && field.Name.StartsWith("<>9", StringComparison.Ordinal);
+                if (code == System.Reflection.Emit.OpCodes.Stsfld.Value) { if (!closureCache) yield return "writes a static field: " + where; }
+                else if ((code == System.Reflection.Emit.OpCodes.Ldsfld.Value || code == System.Reflection.Emit.OpCodes.Ldsflda.Value) && (owner.Namespace ?? "").StartsWith("Hasm.", StringComparison.Ordinal))
+                {
+                    var own = PureEpochTypes.Contains(owner) || (owner.DeclaringType is { } outer && PureEpochTypes.Contains(outer));
+                    if (!own && !closureCache && !owner.IsEnum) yield return "reads a static field of a backend type: " + where;
+                }
+            }
+            i += size;
+        }
+    }
+
+    private static class ScanHookSample { internal static IDisposable? Hook = null; internal static int Counter; internal static Func<int, int> Callback = x => x; }
+    private static class ScanSamples
+    {
+        internal static void ReadsHook() { ScanHookSample.Hook?.Dispose(); }
+        internal static void WritesCounter() { ScanHookSample.Counter++; }
+        internal static int InvokesDelegate(IEnumerable<int> v) => v.Select(ScanHookSample.Callback).Sum();
+    }
+
+    private static void AssertNoStaticFieldHooks(IEnumerable<MethodBase> methods)
+    {
+        // negative controls R3 and R4 (the scan must refuse each of these) and a positive control that the scan reads field operands at all
+        const BindingFlags all = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly;
+        Assert.NotEmpty(StaticFieldViolations(typeof(ScanSamples).GetMethod(nameof(ScanSamples.ReadsHook), all)!).Where(v => v.StartsWith("reads", StringComparison.Ordinal)));
+        Assert.NotEmpty(StaticFieldViolations(typeof(ScanSamples).GetMethod(nameof(ScanSamples.WritesCounter), all)!).Where(v => v.StartsWith("writes", StringComparison.Ordinal)));
+        Assert.NotEmpty(StaticFieldViolations(typeof(ScanSamples).GetMethod(nameof(ScanSamples.InvokesDelegate), all)!));
+        var offenders = methods.SelectMany(StaticFieldViolations).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+        Assert.True(offenders.Count == 0, "static field access outside the permitted set: " + string.Join("; ", offenders));
+    }
+
     private static void AssertCalleesPermitted()
     {
         const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-        var scanned = new HashSet<string>(); var offenders = new SortedSet<string>(StringComparer.Ordinal);
+        var scanned = new HashSet<string>(); var offenders = new SortedSet<string>(StringComparer.Ordinal); var everyMethod = new List<MethodBase>();
         foreach (var root in new[] { typeof(EpochSchedule), typeof(EpochContent), typeof(EpochText) })
         {
             var types = new List<Type> { root };
             for (var n = 0; n < types.Count; n++) types.AddRange(types[n].GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic));
             foreach (var type in types)
                 foreach (var method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
+                {
+                    everyMethod.Add(method);
                     foreach (var callee in CalleesOf(method))
                     {
                         scanned.Add(callee.DeclaringType!.Name + "." + callee.Name);
                         if (!PermittedCallee(callee)) offenders.Add(callee.DeclaringType + "::" + callee.Name);
                     }
+                }
         }
+        AssertNoStaticFieldHooks(everyMethod);
+        AssertPlainRecordControls();
         Assert.True(offenders.Count == 0, "callees outside the permitted set: " + string.Join("; ", offenders));
         // positive control: the scan sees the calls these functions are known to make
         Assert.Contains("SHA256.HashData", scanned); Assert.Contains("JsonSerializer.SerializeToUtf8Bytes", scanned); Assert.Contains("CostingException..ctor", scanned);
@@ -285,9 +396,10 @@ public class PlanExecutionDisabledTests : JournalTestBase
         var allowed = new HashSet<string> { nameof(CompensationPlanService), nameof(CompensationPlanApprovalService), nameof(CompensationPlanStore), nameof(CompensationPlanBinding), nameof(CompensationPlanInput),
             nameof(StoredCompensationPlan), nameof(CompensationPlanFingerprints), nameof(CompensationPlan), nameof(CompensationPlanResult), nameof(CompensationLine), nameof(CompensationCalculator), nameof(CompensationDateGuard) };
         // slice E1: the pure derivation types are allowed BY TYPE IDENTITY (never by name: a same-named type elsewhere is an offender) and only in the exact shape AssertPureEpochShape pins
-        var offenders = types.Where(t => PlanTypeName.IsMatch(t.Name) && !allowed.Contains(t.Name) && !PureEpochTypes.Contains(t) && !t.Name.StartsWith("DocumentState", StringComparison.Ordinal)).Select(t => t.FullName).ToList();
+        var offenders = types.Where(t => PlanTypeName.IsMatch(t.Name) && !allowed.Contains(t.Name) && !PureEpochTypes.Contains(t) && !EpochScopeTypes.Contains(t) && !t.Name.StartsWith("DocumentState", StringComparison.Ordinal)).Select(t => t.FullName).ToList();
         Assert.Empty(offenders);
         AssertPureEpochShape();
+        AssertEpochScopeShape();
         AssertCalleesPermitted();
         // no method of the services or of anything in a Costing/plan namespace is an execution entry point
         foreach (var type in new[] { typeof(CompensationPlanService), typeof(CompensationPlanApprovalService), typeof(CompensationPlanStore), typeof(CompensationPlanBinding) })

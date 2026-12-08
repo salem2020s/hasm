@@ -35,7 +35,7 @@ namespace Hasm.Infrastructure.Costing;
 /// (<c>insufficient_stock</c>). Back-dated entries are refused (<c>backdated_not_supported</c>): back-dated movements need the impact preview and recalculation of a later slice.</para>
 /// <para><b>Corrections.</b> Nothing is edited: a correction is a reversal (compensating entries that restore exactly what was consumed or remove exactly what was received) followed by a new operation.</para>
 /// </summary>
-public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, CompanyInventoryService inventory, TimeProvider clock)
+public sealed partial class InventoryCostingService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, CompanyInventoryService inventory, TimeProvider clock)
 {
     private sealed class Replay : Exception;
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -76,6 +76,8 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
         public Dictionary<(Guid Item, Guid Warehouse), Position> Positions { get; } = [];
         /// <summary>Positions whose open negative-stock obligations the caller settles or reverses in this transaction (Phase 3.8B-3); every other inflow into a position with an open obligation is refused.</summary>
         public HashSet<(Guid Item, Guid Warehouse)> ObligationAware { get; } = [];
+        /// <summary>Phase 3.8D E2a: set only by the guarded epoch entry writer; null on every ordinary path (the barrier then answers exactly as before).</summary>
+        public EpochWriteScope? Scope { get; set; }
     }
 
     private static void ValidateKey(string? key)
@@ -252,7 +254,8 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
     /// <summary>Appends one entry to a position (next sequence number), moves the position and returns the entry id. Enforces the no-back-dating rule.</summary>
     private async Task<long> AppendEntryAsync(Context cx, Guid operationId, Position pos, CostEntryKind kind, int direction, DateOnly date, BigInteger quantity, BigInteger amount, long? reverses, CancellationToken ct)
     {
-        if (pos.LastDate is { } last && date < last) throw new CostingException("backdated_not_supported", $"{date} < {last}");
+        // Phase 3.8D E2a: a scope alone opens nothing; the entry is accepted earlier than the position's last date only when the database condition holds for ITS operation (an epoch member of this transaction's execution)
+        if (pos.LastDate is { } last && date < last && (cx.Scope is null || !await cx.Scope.IsMemberOfThisExecutionAsync(cx.Work, operationId, ct))) throw new CostingException("backdated_not_supported", $"{date} < {last}");
         var qtyAfter = pos.Quantity + direction * quantity;
         var valueAfter = pos.Value + direction * amount;
         if (qtyAfter.Sign < 0 || valueAfter.Sign < 0) throw new CostingException("insufficient_stock");
@@ -277,14 +280,14 @@ public sealed class InventoryCostingService(CompanyDatabaseResolver resolver, Co
         }
         // the last average pair (Phase 3.8B-3): the figures after this entry while the position holds stock, retained unchanged when it falls to zero (provisional-cost source 1; no backfill)
         decimal? lastQ = qtyAfter.Sign > 0 ? Q(qtyAfter) : pos.LastAverageQuantity, lastV = qtyAfter.Sign > 0 ? M(valueAfter) : pos.LastAverageValue;
-        await using (var upd = new NpgsqlCommand($"UPDATE {PO.Table} SET {PO.Quantity} = @q, {PO.Value} = @v, {PO.LastSeq} = @s, {PO.LastEffectiveDate} = @d, {PO.UpdatedAtUtc} = @now, {PO.LastAverageQuantity} = @lq, {PO.LastAverageValue} = @lv WHERE {PO.Id} = @id", cx.Work.Connection, cx.Work.Transaction))
+        await using (var upd = new NpgsqlCommand($"UPDATE {PO.Table} SET {PO.Quantity} = @q, {PO.Value} = @v, {PO.LastSeq} = @s, {PO.LastEffectiveDate} = GREATEST({PO.LastEffectiveDate}, @d), {PO.UpdatedAtUtc} = @now, {PO.LastAverageQuantity} = @lq, {PO.LastAverageValue} = @lv WHERE {PO.Id} = @id", cx.Work.Connection, cx.Work.Transaction))
         {
             upd.Parameters.AddWithValue("id", pos.Id); upd.Parameters.AddWithValue("q", Q(qtyAfter)); upd.Parameters.AddWithValue("v", M(valueAfter)); upd.Parameters.AddWithValue("s", seq); upd.Parameters.AddWithValue("d", date); upd.Parameters.AddWithValue("now", Now);
             upd.Parameters.Add(new NpgsqlParameter("lq", NpgsqlDbType.Numeric) { Value = (object?)lastQ ?? DBNull.Value });
             upd.Parameters.Add(new NpgsqlParameter("lv", NpgsqlDbType.Numeric) { Value = (object?)lastV ?? DBNull.Value });
             await upd.ExecuteNonQueryAsync(ct);
         }
-        cx.Positions[(pos.ItemId, pos.WarehouseId)] = pos with { Quantity = qtyAfter, Value = valueAfter, LastSeq = seq, LastDate = date, LastAverageQuantity = lastQ, LastAverageValue = lastV };
+        cx.Positions[(pos.ItemId, pos.WarehouseId)] = pos with { Quantity = qtyAfter, Value = valueAfter, LastSeq = seq, LastDate = pos.LastDate is { } kept && kept > date ? kept : date, LastAverageQuantity = lastQ, LastAverageValue = lastV };
         return id;
     }
 
