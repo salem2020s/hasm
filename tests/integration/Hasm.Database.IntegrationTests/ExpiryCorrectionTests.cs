@@ -139,7 +139,7 @@ public class ExpiryCorrectionTests : StockPostingTestBase
     }
 
     [PostgresFact]
-    public async Task CQ17_a_receipt_that_names_an_existing_lot_must_state_the_effective_date_contradictory_dates_are_still_refused_and_nothing_is_silently_replaced()
+    public async Task CQ17_a_receipt_that_names_an_existing_lot_may_state_the_register_date_or_the_effective_date_any_other_date_is_still_refused_and_nothing_is_silently_replaced()
     {
         await Prepare();
         var who = await Corrector();
@@ -147,11 +147,30 @@ public class ExpiryCorrectionTests : StockPostingTestBase
         Fails(await Post(await Approved(Receipt(W1, "2026-03-02", TL_(LotExp, 1, Lt("OLD", 1, "2027-01-01")))), Amounts(10m)), ConfigStatus.Conflict, "lot_attribute_mismatch");   // contradictory before any correction
         Ok(await CorrMgmt.CorrectAsync(who.Id, Company.Id, new ExpiryCorrectionInput(LotExp.Id, "OLD", null, D("2027-01-01"), "label error", null)));
         var registers = await Registers();
-        Fails(await Post(await Approved(Receipt(W1, "2026-03-03", TL_(LotExp, 1, Lt("OLD", 1, "2026-12-01")))), Amounts(10m)), ConfigStatus.Conflict, "lot_attribute_mismatch");   // the register date is no longer the truth
-        Fails(await Post(await Approved(Receipt(W1, "2026-03-03", TL_(LotExp, 1, Lt("OLD", 1, "2027-02-02")))), Amounts(10m)), ConfigStatus.Conflict, "lot_attribute_mismatch");
-        Ok(await Post(await Approved(Receipt(W1, "2026-03-04", TL_(LotExp, 2, Lt("OLD", 2, "2027-01-01")))), Amounts(20m)));                                                         // the effective date is accepted
+        Fails(await Post(await Approved(Receipt(W1, "2026-03-03", TL_(LotExp, 1, Lt("OLD", 1, "2027-02-02")))), Amounts(10m)), ConfigStatus.Conflict, "lot_attribute_mismatch");   // any other date stays a contradiction
+        Fails(await Post(await Approved(Receipt(W1, "2026-03-03", TL_(LotExp, 1, Lt("OLD", 1, "2026-12-02")))), Amounts(10m)), ConfigStatus.Conflict, "lot_attribute_mismatch");
+        Ok(await Post(await Approved(Receipt(W1, "2026-03-04", TL_(LotExp, 1, Lt("OLD", 1, "2026-12-01")))), Amounts(10m)));                                                         // the register date is not a contradiction
+        Ok(await Post(await Approved(Receipt(W1, "2026-03-05", TL_(LotExp, 2, Lt("OLD", 2, "2027-01-01")))), Amounts(20m)));                                                         // nor is the effective date
         Assert.Equal(registers, await Registers());
-        Assert.Equal(7m, await Sql<decimal>($"SELECT sum({TB.Quantity}) FROM {TB.Table}"));
+        Assert.Equal(8m, await Sql<decimal>($"SELECT sum({TB.Quantity}) FROM {TB.Table}"));
+        Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+    }
+
+    [PostgresFact]
+    public async Task D483_an_expiry_only_batch_keeps_its_code_the_original_date_may_be_received_again_after_a_correction_even_when_it_has_expired_and_the_corrected_batch_dispatches()
+    {
+        await Prepare();
+        var who = await Corrector();
+        var batch = Ok(await Inv.CreateItemAsync(Admin.Id, Company.Id, new ItemInput("XBATCH", null, "XBATCH", 1, Fifo.GroupId, Pcs.Id, null, null, false, false, true, null, [])));
+        StockTrackingInput Day(decimal q, string exp) => new(null, q, exp, null, null);
+        Ok(await Post(await Approved(Receipt(W1, "2026-11-01", TL_(batch, 3, Day(3, "2026-11-12")))), Amounts(30m)));
+        Clock.Advance(TimeSpan.FromDays(5));                                                                           // 2026-11-14: the original date has passed
+        Fails(await Post(await Approved(Issue(W1, "2026-11-14", TL_(batch, 1, Day(1, "2026-11-12"))))), ConfigStatus.Conflict, "lot_expired");
+        Fails(await Post(await Approved(Receipt(W1, "2026-11-14", TL_(batch, 1, Day(1, "2026-11-12")))), Amounts(10m)), ConfigStatus.Conflict, "receipt_expired");   // uncorrected: refused
+        Ok(await CorrMgmt.CorrectAsync(who.Id, Company.Id, new ExpiryCorrectionInput(batch.Id, "2026-11-12", null, D("2027-01-01"), "wrong day on the delivery note", null)));
+        Ok(await Post(await Approved(Receipt(W1, "2026-11-14", TL_(batch, 1, Day(1, "2026-11-12")))), Amounts(10m)));   // the original date is the batch code: accepted, judged by the effective date
+        Ok(await Post(await Approved(Issue(W1, "2026-11-14", TL_(batch, 2, Day(2, "2026-11-12"))))));
+        Assert.Equal(2m, await Sql<decimal>($"SELECT sum({TB.Quantity}) FROM {TB.Table}"));
         Assert.Empty(await Cost.ReconcileAsync(Company.Id));
     }
 
@@ -247,18 +266,59 @@ public class ExpiryCorrectionTests : StockPostingTestBase
     }
 
     [PostgresFact]
-    public async Task Two_concurrent_corrections_of_the_same_lot_are_serialised_exactly_one_wins_and_the_other_is_stale()
+    public async Task M1_a_supplied_sequence_number_is_overwritten_so_the_order_cannot_be_forged_and_later_corrections_still_resolve()
     {
         await Prepare();
-        var a = await Corrector(); var b = await Corrector();
+        var who = await Corrector();
         Ok(await Post(await Approved(Receipt(W1, "2026-03-01", TL_(LotExp, 5, Lt("OLD", 5, "2026-12-01")))), Amounts(50m)));
-        var results = await Task.WhenAll(
-            CorrMgmt.CorrectAsync(a.Id, Company.Id, new ExpiryCorrectionInput(LotExp.Id, "OLD", null, D("2027-01-01"), "first", null)),
-            CorrMgmt.CorrectAsync(b.Id, Company.Id, new ExpiryCorrectionInput(LotExp.Id, "OLD", null, D("2027-02-01"), "second", null)));
-        Assert.Single(results, r => r.IsOk);
-        var lost = Assert.Single(results, r => !r.IsOk);
+        var ids = (Lot: await Sql<Guid>($"SELECT {LOT.Id} FROM {LOT.Table} WHERE {LOT.LotCode} = 'OLD'"), Serial: Guid.Empty);
+        string Raw(string old, string @new, string extra) =>
+            $"INSERT INTO {XC.Table} ({XC.Id}, {XC.Seq}, {XC.ItemId}, {XC.LotId}, {XC.SerialId}, {XC.OldExpiresOn}, {XC.NewExpiresOn}, {XC.Reason}, {XC.CorrectedBy}, {XC.CreatedAtUtc}) {extra} VALUES ('{Guid.NewGuid()}', 999999, '{LotExp.Id}', '{ids.Lot}', NULL, '{old}', '{@new}', 'forged order', '{Guid.NewGuid()}', now())";
+        Assert.Equal((null, null), await Owner(Raw("2026-12-01", "2027-01-01", "OVERRIDING SYSTEM VALUE")));                    // the writer tries to choose the order
+        Assert.Equal(1L, await Sql<long>($"SELECT {XC.Seq} FROM {XC.Table}"));                                                  // the guard assigned it
+        var next = Ok(await CorrMgmt.CorrectAsync(who.Id, Company.Id, new ExpiryCorrectionInput(LotExp.Id, "OLD", null, D("2027-03-01"), "audited correction after the raw row", D("2027-01-01"))));
+        Assert.Equal((D("2027-01-01"), 2L), (next.OldExpiry, next.Seq));
+        Assert.Equal([1L, 2L], await Seqs());
+        Assert.Equal(D("2027-03-01"), Assert.Single(Ok(await CorrMgmt.ListAsync(who.Id, Company.Id, LotExp.Id, "OLD", null)), h => h.Seq == 2).NewExpiry);
+        Ok(await Post(await Approved(Receipt(W1, "2026-03-02", TL_(LotExp, 1, Lt("OLD", 1, "2027-03-01")))), Amounts(10m)));       // the effective date is now the audited one
+        Fails(await Post(await Approved(Receipt(W1, "2026-03-03", TL_(LotExp, 1, Lt("OLD", 1, "2027-01-01")))), Amounts(10m)), ConfigStatus.Conflict, "lot_attribute_mismatch");
+    }
+
+    private async Task<List<long>> Seqs()
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand($"SELECT {XC.Seq} FROM {XC.Table} ORDER BY {XC.Seq}", conn);
+        var list = new List<long>();
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync()) list.Add(r.GetInt64(0));
+        return list;
+    }
+
+    [PostgresFact]
+    public async Task Two_overlapping_corrections_of_the_same_lot_are_serialised_by_the_chain_index_the_overlap_is_forced_and_the_late_one_is_stale()
+    {
+        await Prepare();
+        var who = await Corrector();
+        Ok(await Post(await Approved(Receipt(W1, "2026-03-01", TL_(LotExp, 5, Lt("OLD", 5, "2026-12-01")))), Amounts(50m)));
+        var ids = (Lot: await Sql<Guid>($"SELECT {LOT.Id} FROM {LOT.Table} WHERE {LOT.LotCode} = 'OLD'"), Serial: Guid.Empty);
+        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using (var first = new NpgsqlCommand($"INSERT INTO {XC.Table} ({XC.Id}, {XC.ItemId}, {XC.LotId}, {XC.OldExpiresOn}, {XC.NewExpiresOn}, {XC.Reason}, {XC.CorrectedBy}, {XC.CreatedAtUtc}) VALUES ('{Guid.NewGuid()}', '{LotExp.Id}', '{ids.Lot}', '2026-12-01', '2027-01-01', 'first, uncommitted', '{Guid.NewGuid()}', now())", conn, tx))
+            await first.ExecuteNonQueryAsync();
+        var late = CorrMgmt.CorrectAsync(who.Id, Company.Id, new ExpiryCorrectionInput(LotExp.Id, "OLD", null, D("2027-02-01"), "second", null));   // reads the committed date and blocks on the chain index at its INSERT
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (await Sql<long>("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 0)
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the second correction never blocked on the first");
+            Assert.False(late.IsCompleted, "the second correction finished although the first is uncommitted");
+            await Task.Delay(50);
+        }
+        await tx.CommitAsync();
+        var lost = await late;
         Assert.Equal((ConfigStatus.Conflict, "expiry_correction_stale"), (lost.Status, lost.Code));
-        Assert.Equal((1L, 1L), (await Corrections(), await Events()));
+        Assert.Equal((1L, 0L), (await Corrections(), await Events()));
     }
 
     [PostgresFact]

@@ -145,6 +145,9 @@ public class ExpiryCorrectionRuntimeRoleTests : CompanyRuntimeTestBase
         var refused = await Commit(rt, insert);                                   // INSERT is allowed by the grant; the guard refuses the unknown item
         Assert.Equal("P0001", refused.State);
         Assert.Contains("expiry_correction_item_not_expiry", refused.Message);
+        // the writer cannot choose the order either: a supplied sequence number (with OVERRIDING SYSTEM VALUE too) reaches the same guard, which assigns the number itself (the assignment is proven with data in ExpiryCorrectionTests)
+        var forged = await Commit(rt, $"INSERT INTO {XC.Table} ({XC.Id}, {XC.Seq}, {XC.ItemId}, {XC.LotId}, {XC.OldExpiresOn}, {XC.NewExpiresOn}, {XC.Reason}, {XC.CorrectedBy}, {XC.CreatedAtUtc}) OVERRIDING SYSTEM VALUE VALUES ('{Guid.NewGuid()}', 999999, '{Guid.NewGuid()}', '{Guid.NewGuid()}', '2026-12-01', '2027-01-01', 'raw', '{Guid.NewGuid()}', now())");
+        Assert.NotEqual((null, null), forged);
         Assert.Equal("42501", (await Commit(rt, $"UPDATE {XC.Table} SET {XC.Reason} = 'x'")).State);
         Assert.Equal("42501", (await Commit(rt, $"DELETE FROM {XC.Table}")).State);
         Assert.Equal("42501", (await Commit(rt, $"TRUNCATE {XC.Table}")).State);

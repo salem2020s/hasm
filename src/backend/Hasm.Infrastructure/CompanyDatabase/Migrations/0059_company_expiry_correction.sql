@@ -10,16 +10,15 @@
 --
 -- WHAT THE GUARD REFUSES, FOR EVERY WRITER (raw SQL included): any UPDATE, DELETE and TRUNCATE (append-only); a correction of an item without the expiry flag; a lot or serial that does not exist or belongs to another item; a
 -- lot or serial that has no expiry date to correct; an old date that is not the date effective at that moment (a lost update or a repeated correction); a new date before the manufacturing date of the lot. Corrections of one
--- target form a CHAIN: the guard sets the previous-correction column itself (the sequence number of the correction that was latest when this one was made, none for the first) and a UNIQUE index per target on that column lets exactly one of
--- two concurrent corrections of the same target commit (the second waits for the first and then fails the unique index, which the service reports as expiry_correction_stale). No advisory lock and no table lock is used: the runtime role
--- holds neither the privilege to lock the table nor to update the registers. The table itself refuses an old date equal to the new date, a row that names both or neither of lot and serial,
+-- target form a CHAIN numbered PER TARGET: the guard assigns the sequence number itself (the previous latest number plus one, 1 for the first) and OVERWRITES any value the writer supplied, so the order is unforgeable
+-- (there is no identity column that OVERRIDING SYSTEM VALUE could set). A UNIQUE index per target on (target, number) lets exactly one of two concurrent corrections of the same target commit (the second waits for the
+-- first and then fails the unique index, which the service reports as expiry_correction_stale). No advisory lock and no table lock is used: the runtime role holds neither the privilege to lock the table nor to update the registers. The table itself refuses an old date equal to the new date, a row that names both or neither of lot and serial,
 -- and a reason that is empty, not trimmed or longer than 500 characters. The reason and the user are mandatory; the audit event (old and new date) is written by the service in the same transaction.
 -- The runtime role holds SELECT and INSERT only (grants are outside the migration, see CompanyRuntimePrivileges), never UPDATE, DELETE or TRUNCATE.
 
 CREATE TABLE t_76504118 (
     c_26351169 uuid NOT NULL,
-    c_36fced6b bigint GENERATED ALWAYS AS IDENTITY,
-    c_6d24161f bigint NULL,
+    c_36fced6b bigint NOT NULL,
     c_a4ef09e9 uuid NOT NULL,
     c_7bb3da95 uuid NULL,
     c_b3a53ad2 uuid NULL,
@@ -29,7 +28,6 @@ CREATE TABLE t_76504118 (
     c_3fe478e3 uuid NOT NULL,
     c_19f3eca4 timestamptz NOT NULL,
     CONSTRAINT k_93a09ddc PRIMARY KEY (c_26351169),
-    CONSTRAINT k_595fbf4c UNIQUE (c_36fced6b),
     CONSTRAINT k_03fa2684 FOREIGN KEY (c_a4ef09e9) REFERENCES t_2f2a7184 (c_be51f22e),
     CONSTRAINT k_f70cfdda FOREIGN KEY (c_7bb3da95, c_a4ef09e9) REFERENCES t_e385f7b1 (c_7e5bb70c, c_08a3bc13),
     CONSTRAINT k_31d9fe21 FOREIGN KEY (c_b3a53ad2) REFERENCES t_fa8fc346 (c_70970188),
@@ -37,10 +35,8 @@ CREATE TABLE t_76504118 (
         AND c_5fa4a152 <> c_cd943300
         AND c_a92ac82c = btrim(c_a92ac82c) AND char_length(c_a92ac82c) >= 1)
 );
-CREATE INDEX k_0a954f93 ON t_76504118 (c_7bb3da95, c_36fced6b);
-CREATE INDEX k_b08196af ON t_76504118 (c_b3a53ad2, c_36fced6b);
-CREATE UNIQUE INDEX k_497ec333 ON t_76504118 (c_7bb3da95, COALESCE(c_6d24161f, 0)) WHERE c_7bb3da95 IS NOT NULL;
-CREATE UNIQUE INDEX k_31e838cb ON t_76504118 (c_b3a53ad2, COALESCE(c_6d24161f, 0)) WHERE c_b3a53ad2 IS NOT NULL;
+CREATE UNIQUE INDEX k_497ec333 ON t_76504118 (c_7bb3da95, c_36fced6b) WHERE c_7bb3da95 IS NOT NULL;
+CREATE UNIQUE INDEX k_31e838cb ON t_76504118 (c_b3a53ad2, c_36fced6b) WHERE c_b3a53ad2 IS NOT NULL;
 
 CREATE FUNCTION f_f2170f4b() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -67,7 +63,7 @@ BEGIN
     IF reg_exp IS NULL THEN RAISE EXCEPTION 'expiry_correction_no_expiry'; END IF;
     IF NEW.c_5fa4a152 <> COALESCE(current_exp, reg_exp) THEN RAISE EXCEPTION 'expiry_correction_stale'; END IF;
     IF reg_mfg IS NOT NULL AND NEW.c_cd943300 < reg_mfg THEN RAISE EXCEPTION 'expiry_correction_before_manufacture'; END IF;
-    NEW.c_6d24161f := prev_seq;
+    NEW.c_36fced6b := COALESCE(prev_seq, 0) + 1;
     RETURN NEW;
 END;
 $$;

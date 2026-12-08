@@ -38,7 +38,7 @@ internal static class ExpiryCorrections
 /// The privileged, reasoned, audited correction of the expiry date of a lot or serial (Phase 3.8C slice S3b; design 5.3; D-256 CQ-5 and CQ-17; D-483). It is the ONLY way an expiry date changes: the lot and serial registers stay append-only and
 /// untouched, a correction is a new row of the append-only correction register (company migration 0059) and every expiry decision reads the effective date (the latest correction, otherwise the register date). A correction that makes expired stock
 /// valid again is therefore ordinary evidence in the register and the audit trail and is the only thing that lets that stock be dispatched (no dispatch override exists); one that makes stock expired refuses its dispatch from then on.
-/// Contradictory attributes on a RECEIPT stay refused (CQ-17): a receipt that names an existing lot must state the EFFECTIVE expiry date (<c>lot_attribute_mismatch</c> otherwise); nothing here replaces a date silently.
+/// Contradictory attributes on a RECEIPT stay refused (CQ-17): a receipt that names an existing lot must state the register date or the EFFECTIVE expiry date (<c>lot_attribute_mismatch</c> for any other date; D-483); nothing here replaces a date silently.
 /// Refusals (stable codes): <c>item_not_found</c>, <c>lot_not_found</c>, <c>serial_not_found</c>, <c>expiry_correction_item_not_expiry</c>, <c>expiry_correction_no_expiry</c>, <c>expiry_correction_unchanged</c>, <c>expiry_correction_stale</c>,
 /// <c>expiry_correction_before_manufacture</c>; validation of the body: <c>required</c>, <c>lot_or_serial_required</c>, <c>too_long</c>, <c>invalid_characters</c>.
 /// </summary>
@@ -131,7 +131,7 @@ public sealed class ExpiryCorrectionService(CompanyDatabaseResolver resolver, Co
         await using var q = new NpgsqlCommand(
             $"SELECT x.{XC.Id}, x.{XC.Seq}, x.{XC.ItemId}, it.{I.Code}, l.{LOT.LotCode}, s.{SER.SerialNo}, x.{XC.OldExpiresOn}, x.{XC.NewExpiresOn}, x.{XC.Reason}, x.{XC.CorrectedBy}, x.{XC.CreatedAtUtc} " +
             $"FROM {XC.Table} x JOIN {I.Table} it ON it.{I.Id} = x.{XC.ItemId} LEFT JOIN {LOT.Table} l ON l.{LOT.Id} = x.{XC.LotId} LEFT JOIN {SER.Table} s ON s.{SER.Id} = x.{XC.SerialId} " +
-            $"WHERE x.{XC.ItemId} = @i AND (@l::text IS NULL OR l.{LOT.LotCode} = @l) AND (@s::text IS NULL OR s.{SER.SerialNo} = @s) ORDER BY x.{XC.Seq}", conn);
+            $"WHERE x.{XC.ItemId} = @i AND (@l::text IS NULL OR l.{LOT.LotCode} = @l) AND (@s::text IS NULL OR s.{SER.SerialNo} = @s) ORDER BY x.{XC.CreatedAtUtc}, x.{XC.Seq}", conn);
         q.Parameters.AddWithValue("i", itemId.Value);
         q.Parameters.Add(new NpgsqlParameter("l", NpgsqlDbType.Varchar) { Value = (object?)lot ?? DBNull.Value });
         q.Parameters.Add(new NpgsqlParameter("s", NpgsqlDbType.Varchar) { Value = (object?)ser ?? DBNull.Value });

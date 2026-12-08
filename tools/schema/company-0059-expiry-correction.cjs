@@ -40,16 +40,15 @@ const TEMPLATE = `-- Migration ${MIGRATION}: the privileged expiry correction re
 --
 -- WHAT THE GUARD REFUSES, FOR EVERY WRITER (raw SQL included): any UPDATE, DELETE and TRUNCATE (append-only); a correction of an item without the expiry flag; a lot or serial that does not exist or belongs to another item; a
 -- lot or serial that has no expiry date to correct; an old date that is not the date effective at that moment (a lost update or a repeated correction); a new date before the manufacturing date of the lot. Corrections of one
--- target form a CHAIN: the guard sets the previous-correction column itself (the sequence number of the correction that was latest when this one was made, none for the first) and a UNIQUE index per target on that column lets exactly one of
--- two concurrent corrections of the same target commit (the second waits for the first and then fails the unique index, which the service reports as expiry_correction_stale). No advisory lock and no table lock is used: the runtime role
--- holds neither the privilege to lock the table nor to update the registers. The table itself refuses an old date equal to the new date, a row that names both or neither of lot and serial,
+-- target form a CHAIN numbered PER TARGET: the guard assigns the sequence number itself (the previous latest number plus one, 1 for the first) and OVERWRITES any value the writer supplied, so the order is unforgeable
+-- (there is no identity column that OVERRIDING SYSTEM VALUE could set). A UNIQUE index per target on (target, number) lets exactly one of two concurrent corrections of the same target commit (the second waits for the
+-- first and then fails the unique index, which the service reports as expiry_correction_stale). No advisory lock and no table lock is used: the runtime role holds neither the privilege to lock the table nor to update the registers. The table itself refuses an old date equal to the new date, a row that names both or neither of lot and serial,
 -- and a reason that is empty, not trimmed or longer than 500 characters. The reason and the user are mandatory; the audit event (old and new date) is written by the service in the same transaction.
 -- The runtime role holds SELECT and INSERT only (grants are outside the migration, see CompanyRuntimePrivileges), never UPDATE, DELETE or TRUNCATE.
 
 CREATE TABLE {{ItemExpiryCorrection}} (
     {{ItemExpiryCorrection.Id}} uuid NOT NULL,
-    {{ItemExpiryCorrection.Seq}} bigint GENERATED ALWAYS AS IDENTITY,
-    {{ItemExpiryCorrection.PrevSeq}} bigint NULL,
+    {{ItemExpiryCorrection.Seq}} bigint NOT NULL,
     {{ItemExpiryCorrection.ItemId}} uuid NOT NULL,
     {{ItemExpiryCorrection.LotId}} uuid NULL,
     {{ItemExpiryCorrection.SerialId}} uuid NULL,
@@ -59,7 +58,6 @@ CREATE TABLE {{ItemExpiryCorrection}} (
     {{ItemExpiryCorrection.CorrectedBy}} uuid NOT NULL,
     {{ItemExpiryCorrection.CreatedAtUtc}} timestamptz NOT NULL,
     CONSTRAINT {{ItemExpiryCorrection.Pk}} PRIMARY KEY ({{ItemExpiryCorrection.Id}}),
-    CONSTRAINT {{ItemExpiryCorrection.UqSeq}} UNIQUE ({{ItemExpiryCorrection.Seq}}),
     CONSTRAINT {{ItemExpiryCorrection.FkItem}} FOREIGN KEY ({{ItemExpiryCorrection.ItemId}}) REFERENCES [[Item.Table]] ([[Item.Id]]),
     CONSTRAINT {{ItemExpiryCorrection.FkLot}} FOREIGN KEY ({{ItemExpiryCorrection.LotId}}, {{ItemExpiryCorrection.ItemId}}) REFERENCES [[ItemLot.Table]] ([[ItemLot.Id]], [[ItemLot.ItemId]]),
     CONSTRAINT {{ItemExpiryCorrection.FkSerial}} FOREIGN KEY ({{ItemExpiryCorrection.SerialId}}) REFERENCES [[ItemSerial.Table]] ([[ItemSerial.Id]]),
@@ -67,10 +65,8 @@ CREATE TABLE {{ItemExpiryCorrection}} (
         AND {{ItemExpiryCorrection.OldExpiresOn}} <> {{ItemExpiryCorrection.NewExpiresOn}}
         AND {{ItemExpiryCorrection.Reason}} = btrim({{ItemExpiryCorrection.Reason}}) AND char_length({{ItemExpiryCorrection.Reason}}) >= 1)
 );
-CREATE INDEX {{ItemExpiryCorrection.IxLot}} ON {{ItemExpiryCorrection}} ({{ItemExpiryCorrection.LotId}}, {{ItemExpiryCorrection.Seq}});
-CREATE INDEX {{ItemExpiryCorrection.IxSerial}} ON {{ItemExpiryCorrection}} ({{ItemExpiryCorrection.SerialId}}, {{ItemExpiryCorrection.Seq}});
-CREATE UNIQUE INDEX {{ItemExpiryCorrection.UqLotChain}} ON {{ItemExpiryCorrection}} ({{ItemExpiryCorrection.LotId}}, COALESCE({{ItemExpiryCorrection.PrevSeq}}, 0)) WHERE {{ItemExpiryCorrection.LotId}} IS NOT NULL;
-CREATE UNIQUE INDEX {{ItemExpiryCorrection.UqSerialChain}} ON {{ItemExpiryCorrection}} ({{ItemExpiryCorrection.SerialId}}, COALESCE({{ItemExpiryCorrection.PrevSeq}}, 0)) WHERE {{ItemExpiryCorrection.SerialId}} IS NOT NULL;
+CREATE UNIQUE INDEX {{ItemExpiryCorrection.UqLotChain}} ON {{ItemExpiryCorrection}} ({{ItemExpiryCorrection.LotId}}, {{ItemExpiryCorrection.Seq}}) WHERE {{ItemExpiryCorrection.LotId}} IS NOT NULL;
+CREATE UNIQUE INDEX {{ItemExpiryCorrection.UqSerialChain}} ON {{ItemExpiryCorrection}} ({{ItemExpiryCorrection.SerialId}}, {{ItemExpiryCorrection.Seq}}) WHERE {{ItemExpiryCorrection.SerialId}} IS NOT NULL;
 
 CREATE FUNCTION {{ItemExpiryCorrection.FnGuard}}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -97,7 +93,7 @@ BEGIN
     IF reg_exp IS NULL THEN RAISE EXCEPTION 'expiry_correction_no_expiry'; END IF;
     IF NEW.{{ItemExpiryCorrection.OldExpiresOn}} <> COALESCE(current_exp, reg_exp) THEN RAISE EXCEPTION 'expiry_correction_stale'; END IF;
     IF reg_mfg IS NOT NULL AND NEW.{{ItemExpiryCorrection.NewExpiresOn}} < reg_mfg THEN RAISE EXCEPTION 'expiry_correction_before_manufacture'; END IF;
-    NEW.{{ItemExpiryCorrection.PrevSeq}} := prev_seq;
+    NEW.{{ItemExpiryCorrection.Seq}} := COALESCE(prev_seq, 0) + 1;
     RETURN NEW;
 END;
 $$;
