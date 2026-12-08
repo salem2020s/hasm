@@ -1,6 +1,8 @@
+using Hasm.Infrastructure.Companies;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Inventory;
+using Hasm.Infrastructure.SystemDatabase;
 using Npgsql;
 using CE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostEntry;
 using CO = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostOperation;
@@ -279,5 +281,105 @@ public class StocktakeTrackingCountRuntimeRoleTests : StocktakeTrackingCountTest
         Assert.Equal(Guard, (await Run(rt, $"INSERT INTO {TC.Table} ({TC.StocktakeId}, {TC.LineNo}, {TC.RowNo}, {TC.ItemId}, {TC.LotCode}, {TC.CountedQuantity}, {TC.BookQuantity}) VALUES ('{draft.Id}', 1, 7, '{SerItem.Id}', 'FORGED', 1, 0)")).State);   // another item than its line
         Assert.Equal(Guard, (await Run(rt, $"INSERT INTO {TC.Table} ({TC.StocktakeId}, {TC.LineNo}, {TC.RowNo}, {TC.ItemId}, {TC.LotCode}, {TC.CountedQuantity}, {TC.BookQuantity}) VALUES ('{draft.Id}', 1, 7, '{LotItem.Id}', 'EXTRA', 1, 0)")).State);   // does not add up at commit
         Assert.Equal(4L, await Rows());
+    }
+}
+
+/// <summary>
+/// The pre-merge DRILL for migration 0063 and the before/after CATALOG COMPARISON (CT15): a POPULATED 0062 database (tracked lots received and part-issued, a draft stocktake of an untracked item) upgrades with every existing object and row byte-identical
+/// (the only additions are one table with its columns, constraints and indexes, two functions and three triggers; no existing function, trigger, constraint, index, column or privilege changes), the rerun is a no-op, the new counting works on the old data and
+/// the previous build is refused.
+/// </summary>
+public class StocktakeTrackingCountMigrationDrillTests : StocktakeTrackingCountTestBase
+{
+    private List<MigrationScript>? scripts;
+    protected override IReadOnlyList<MigrationScript>? CompanyScripts => scripts ??= [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 62)];
+    protected override CompanyDatabaseResolver ServiceResolver => Resolver;
+    private static IReadOnlyList<MigrationScript> UpTo(int v) => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= v)];
+
+    /// <summary>The runtime-access check of this build requires the table of the migration under test, so it exists as an EMPTY placeholder while the old data is written and is dropped again just before the migration.</summary>
+    protected override async Task OnCompanyProvisioned(CompanyRecord company)
+    {
+        await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(company.PhysicalDatabaseName));
+        await conn.OpenAsync();
+        await using var create = new NpgsqlCommand($"CREATE TABLE {TC.Table} (placeholder integer)", conn);
+        await create.ExecuteNonQueryAsync();
+    }
+
+    private async Task<HashSet<string>> Lines(string sql) => [.. (await Sql<string?>(sql) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)];
+
+    private async Task<Dictionary<string, HashSet<string>>> Catalog() => new()
+    {
+        ["functions"] = await Lines("SELECT string_agg(p.proname || ':' || md5(p.prosrc) || ':' || p.prosecdef::text || ':' || p.provolatile::text || ':' || COALESCE(p.proacl::text, ''), E'\\n') FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace"),
+        ["triggers"] = await Lines("SELECT string_agg(c.relname || ':' || t.tgname || ':' || t.tgenabled::text || ':' || pg_get_triggerdef(t.oid), E'\\n') FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE NOT t.tgisinternal AND c.relnamespace = 'public'::regnamespace"),
+        ["constraints"] = await Lines("SELECT string_agg(c.relname || ':' || k.conname || ':' || pg_get_constraintdef(k.oid), E'\\n') FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid WHERE c.relnamespace = 'public'::regnamespace"),
+        ["indexes"] = await Lines("SELECT string_agg(tablename || ':' || indexname || ':' || indexdef, E'\\n') FROM pg_indexes WHERE schemaname = 'public'"),
+        ["columns"] = await Lines("SELECT string_agg(table_name || ':' || column_name || ':' || ordinal_position || ':' || data_type || ':' || is_nullable || ':' || COALESCE(column_default, ''), E'\\n') FROM information_schema.columns WHERE table_schema = 'public'"),
+        ["tables"] = await Lines("SELECT string_agg(table_name, E'\\n') FROM information_schema.tables WHERE table_schema = 'public'"),
+        ["privileges"] = await Lines("SELECT string_agg(c.relname || ':' || COALESCE(c.relacl::text, ''), E'\\n') FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'"),
+    };
+
+    private async Task<string[]> BaseTables() => (await Sql<string>($"SELECT string_agg(table_name, ',' ORDER BY table_name) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '{SystemSchema.MigrationJournalTable}'")).Split(',');
+
+    private async Task<string> Digest(string[] tables)
+    {
+        var parts = new List<string>();
+        foreach (var t in tables) parts.Add(t + "=" + await Sql<string>($"SELECT COALESCE(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM {t} r"));
+        return string.Join("|", parts);
+    }
+
+    [PostgresFact]
+    public async Task CT15_a_populated_0062_database_upgrades_with_every_existing_object_and_row_unchanged_only_one_table_two_functions_and_three_triggers_added_the_rerun_a_noop_and_the_previous_build_refused()
+    {
+        await PrepareTracked();
+        await ReceiveLots(LotItem, "2026-03-10", ("A", 6, null), ("B", 4, null));
+        await Receive(Fifo, 10m, 100m);
+        var untracked = Ok(await Count(C(Fifo, Pcs, 9m, "one missing")));
+        Assert.Equal(62L, await Sql<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM pg_proc WHERE proname = '{TC.FnGuard}'"));
+        await Sql($"DROP TABLE {TC.Table}");
+        var before = await Catalog();
+        var oldTables = await BaseTables();
+        var digest = await Digest(oldTables);
+
+        var outcome = Assert.Single(await new CompanyMigrator(Options, Registry, UpTo(63)).MigrateAsync(), o => o.CompanyId == Company.Id);
+        Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
+        Assert.Equal([63], outcome.Applied);
+        scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version == 63));         // the SAME list the resolver holds
+
+        // CT15: nothing that existed is gone or different; the additions are exactly the new table (with its columns, constraints, indexes), two functions and three triggers
+        var after = await Catalog();
+        foreach (var kind in before.Keys) Assert.Empty(before[kind].Except(after[kind]));
+        Assert.Equal([TC.Table], after["tables"].Except(before["tables"]));
+        Assert.All(after["columns"].Except(before["columns"]), c => Assert.StartsWith(TC.Table + ":", c));
+        Assert.All(after["indexes"].Except(before["indexes"]), c => Assert.StartsWith(TC.Table + ":", c));
+        Assert.All(after["constraints"].Except(before["constraints"]), c => Assert.StartsWith(TC.Table + ":", c));
+        Assert.All(after["privileges"].Except(before["privileges"]), c => Assert.StartsWith(TC.Table + ":", c));
+        Assert.Equal(new[] { TC.FnGuard, TC.FnCheck }.Order(), after["functions"].Except(before["functions"]).Select(f => f.Split(':')[0]).Order());
+        Assert.Equal(new[] { $"{TC.Table}|{TC.TrRow}", $"{TC.Table}|{TC.TrTruncate}", $"{TC.Table}|{TC.TrCheck}" }.Order(), after["triggers"].Except(before["triggers"]).Select(a => a.Split(':')[0] + "|" + a.Split(':')[1]).Order());
+        Assert.Equal(digest, await Digest(oldTables));                                                  // every old row is identical
+        Assert.Equal(63L, await Sql<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+        Assert.Equal(0L, await Rows());
+        var checksums = await Sql<string>($"SELECT string_agg(checksum, ',' ORDER BY version) FROM {SystemSchema.MigrationJournalTable}");
+
+        // the old data keeps working and the new counting works on it: the old draft is still there, a lot count of the old stock is stored and the book per lot comes from the old ledger
+        Assert.Equal(1, (await Takes.GetAsync(Company.Id, untracked.Id))!.Status);
+        var counted = Ok(await Count(T(LotItem, null, "drill", L("A", 5m), L("B", 4m))));
+        Assert.Equal(["A:5:6", "B:4:4"], counted.Lines.Single().Tracking!.Select(t => $"{t.LotCode}:{t.CountedQuantity:0.##########}:{t.BookQuantity:0.##########}"));
+        Assert.Empty(await Cost.ReconcileAsync(Company.Id));
+
+        // the rerun is a no-op with the same checksums
+        var second = Assert.Single(await new CompanyMigrator(Options, Registry, UpTo(63)).MigrateAsync(), o => o.CompanyId == Company.Id);
+        Assert.Equal(CompanyMigrationStatus.UpToDate, second.Status);
+        Assert.Empty(second.Applied);
+        Assert.Equal(checksums, await Sql<string>($"SELECT string_agg(checksum, ',' ORDER BY version) FROM {SystemSchema.MigrationJournalTable}"));
+
+        // the previous build (it does not know 0063) is refused: the migrator fails closed and changes nothing, the runtime gate answers schema_incompatible
+        var older = Assert.Single(await new CompanyMigrator(Options, Registry, UpTo(62)).MigrateAsync(), o => o.CompanyId == Company.Id);
+        Assert.Equal(CompanyMigrationStatus.Failed, older.Status);
+        Assert.Equal("migration", older.ErrorCode);
+        Assert.Equal(63L, await Sql<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+        Assert.Equal(ProvisioningState.Ready, (await Registry.GetAsync(Company.Id))!.State);
+        var ex = await Assert.ThrowsAsync<CompanyDatabaseException>(() => SinglePrincipalResolver(Company, scripts: UpTo(62)).OpenAsync(Company.Id));
+        Assert.Equal(CompanyDatabaseException.SchemaIncompatible, ex.Code);
     }
 }
