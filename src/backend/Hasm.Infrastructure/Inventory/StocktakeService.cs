@@ -487,7 +487,7 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
     private static List<StocktakeValidation.Line> LinesOf(StocktakeView v) => [.. v.Lines.Select(l => new StocktakeValidation.Line(l.ItemId, l.UnitId, l.CountedQuantity, l.Reason,
         l.Tracking is { Count: > 0 } t ? [.. t.Select(x => x.Registered
             ? new StocktakeValidation.TrackingCount(x.LotId, x.SerialId, null, null, null, null, x.CountedQuantity)
-            : new StocktakeValidation.TrackingCount(null, null, x.LotCode, x.SerialNo, x.ManufacturedOn is { } mf ? DateOnly.ParseExact(mf, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null, x.ExpiresOn is { } ex ? DateOnly.ParseExact(ex, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null, x.CountedQuantity))] : null))];
+            : new StocktakeValidation.TrackingCount(null, null, x.LotCode, x.Serial, x.ManufacturingDate is { } mf ? DateOnly.ParseExact(mf, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null, x.ExpiryDate is { } ex ? DateOnly.ParseExact(ex, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null, x.CountedQuantity))] : null))];
     private static DateOnly DateOf(StocktakeView v) => DateOnly.ParseExact(v.CountDate, "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     public async Task<ConfigResult<StocktakeView>> CreateAsync(Guid actor, Guid companyId, StocktakeInput? input, CancellationToken ct = default)

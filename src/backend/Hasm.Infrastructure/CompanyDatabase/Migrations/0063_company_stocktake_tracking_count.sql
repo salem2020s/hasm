@@ -1,5 +1,5 @@
 -- Migration 0063: the per-lot and per-serial COUNT rows of a stocktake line (Phase 3.8C slice S4a, CQ-14, plan docs/PHASE-3.8C-IMPLEMENTATION-PLAN.md S4a, owner decision D-490 (OQ-2 option (b)), agent decision D-491).
--- Forward-only and ADDITIVE: ONE new table with its structural guards (two new functions, three new triggers). No existing function, trigger, constraint, table or row is replaced, dropped, read for change or modified; nothing is seeded or
+-- Forward-only and ADDITIVE: ONE new table with its structural guards (three new functions, four new triggers; ONE of the triggers is a new deferred check ON the stocktake line table of migration 0018, whose own function, triggers, constraints and columns stay untouched). No existing function, trigger, constraint, table or row is replaced, dropped, read for change or modified; nothing is seeded or
 -- backfilled; no ALTER of any earlier table; no grant here (grants are outside the migration, see CompanyRuntimePrivileges); no migration-guard allowlist entry is needed. Opaque physical names (D-029) generated deterministically by
 -- tools/schema/company-0063-stocktake-tracking-count.cjs (logical dictionary: CompanySchema.StocktakeTrackingCount.cs). Do not edit by hand: re-run the generator.
 --
@@ -56,6 +56,7 @@ DECLARE
     isexp boolean;
     isserial boolean;
     reg_item uuid;
+    next_row integer;
 BEGIN
     IF TG_LEVEL = 'STATEMENT' THEN RAISE EXCEPTION 'the tracking counts of stocktakes are never emptied as a whole'; END IF;
     IF TG_OP = 'UPDATE' THEN RAISE EXCEPTION 'a tracking count row is never changed (a draft save replaces the rows)'; END IF;
@@ -84,6 +85,10 @@ BEGIN
     IF NEW.c_768768a8 IS NOT NULL AND EXISTS (SELECT 1 FROM t_fa8fc346 t WHERE t.c_b4b9d6e6 = NEW.c_dd2cc17e AND t.c_d8173537 = NEW.c_768768a8) THEN
         RAISE EXCEPTION 'a registered serial number is counted by its register id';
     END IF;
+    -- the row number is assigned HERE (no caller-controlled ordering): the next free number of the line, whatever the writer supplied
+    SELECT COALESCE(max(c.c_93993905), 0) + 1 INTO next_row FROM t_107c5322 c
+        WHERE c.c_2707bf6f = NEW.c_2707bf6f AND c.c_7cc71ae2 = NEW.c_7cc71ae2;
+    NEW.c_93993905 := next_row;
     RETURN NEW;
 END;
 $$;
@@ -110,5 +115,22 @@ BEGIN
 END;
 $$;
 CREATE CONSTRAINT TRIGGER r_c08811a8 AFTER INSERT OR DELETE ON t_107c5322 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_9c79a965();
+
+-- The same invariants from the LINE side (a draft line can still be updated): when a line has count rows, a change of its counted base quantity or of its item must keep (at commit) the rows adding up EXACTLY to the counted base quantity and naming the item of the line.
+-- One NEW function and one NEW trigger ON the stocktake line table of migration 0018; its own function, triggers, constraints and columns are untouched.
+CREATE FUNCTION f_ef70823d() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    total numeric;
+    n bigint;
+    other bigint;
+BEGIN
+    SELECT COALESCE(SUM(c.c_5dd5426c), 0), count(*), count(*) FILTER (WHERE c.c_dd2cc17e <> NEW.c_0ee93266) INTO total, n, other
+        FROM t_107c5322 c WHERE c.c_2707bf6f = NEW.c_f16a23dd AND c.c_7cc71ae2 = NEW.c_1cb4b07f;
+    IF n > 0 AND other > 0 THEN RAISE EXCEPTION 'a tracking count row names the item of its stocktake line'; END IF;
+    IF n > 0 AND NEW.c_48580491 IS DISTINCT FROM total THEN RAISE EXCEPTION 'the per-lot and per-serial counts of a line add up exactly to its counted base quantity'; END IF;
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER r_e4dfce62 AFTER UPDATE OF c_0ee93266, c_48580491 ON t_d1e0ca90 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f_ef70823d();
 
 REVOKE ALL ON TABLE t_107c5322 FROM PUBLIC;

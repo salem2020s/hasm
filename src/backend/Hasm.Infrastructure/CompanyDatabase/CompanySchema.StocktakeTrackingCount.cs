@@ -35,6 +35,8 @@ public static partial class CompanySchema
         public const string TrTruncate = "r_af1df7d9";
         public const string FnCheck = "f_9c79a965";
         public const string TrCheck = "r_c08811a8";
+        public const string FnLineCheck = "f_ef70823d";
+        public const string TrLineCheck = "r_e4dfce62";
     }
 
     private static IReadOnlyDictionary<string, string> StocktakeTrackingCountMap { get; } = new Dictionary<string, string>
@@ -67,5 +69,7 @@ public static partial class CompanySchema
         ["StocktakeTrackingCount.TrTruncate"] = StocktakeTrackingCount.TrTruncate,
         ["StocktakeTrackingCount.FnCheck"] = StocktakeTrackingCount.FnCheck,
         ["StocktakeTrackingCount.TrCheck"] = StocktakeTrackingCount.TrCheck,
+        ["StocktakeTrackingCount.FnLineCheck"] = StocktakeTrackingCount.FnLineCheck,
+        ["StocktakeTrackingCount.TrLineCheck"] = StocktakeTrackingCount.TrLineCheck,
     };
 }

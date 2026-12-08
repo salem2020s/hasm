@@ -75,7 +75,7 @@ public class StocktakeTrackingCountRulesTests
     public void Every_name_is_the_deterministic_derivation_of_its_logical_token_and_collides_with_nothing()
     {
         var entries = CompanySchema.Map.Where(kv => Own(kv.Key)).ToList();
-        Assert.Equal(28, entries.Count);
+        Assert.Equal(30, entries.Count);
         foreach (var (token, physical) in entries) Assert.Equal(Derive(token), physical);
         var names = entries.Select(e => e.Value).ToList();
         Assert.Equal(names.Count, names.Distinct().Count());
@@ -89,10 +89,10 @@ public class StocktakeTrackingCountRulesTests
     {
         var sql = Sql();
         Assert.DoesNotMatch(@"\b(DROP|ALTER|REPLACE|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|TRUNCATE\s+\w|GRANT|SECURITY\s+DEFINER|set_config|SET\s+ROLE)\b",
-            sql.Replace("BEFORE INSERT OR UPDATE OR DELETE", "").Replace("BEFORE TRUNCATE", "").Replace("AFTER INSERT OR DELETE", "").Replace("RAISE EXCEPTION", "").Replace("TG_OP = 'DELETE'", "").Replace("TG_OP = 'UPDATE'", ""));
+            sql.Replace("BEFORE INSERT OR UPDATE OR DELETE", "").Replace("BEFORE TRUNCATE", "").Replace("AFTER INSERT OR DELETE", "").Replace("AFTER UPDATE OF", "").Replace("RAISE EXCEPTION", "").Replace("TG_OP = 'DELETE'", "").Replace("TG_OP = 'UPDATE'", ""));
         Assert.Single(Regex.Matches(sql, @"CREATE TABLE "));
-        Assert.Equal(2, Regex.Matches(sql, @"CREATE FUNCTION ").Count);
-        Assert.Equal(3, Regex.Matches(sql, @"CREATE (?:CONSTRAINT )?TRIGGER ").Count);
+        Assert.Equal(3, Regex.Matches(sql, @"CREATE FUNCTION ").Count);
+        Assert.Equal(4, Regex.Matches(sql, @"CREATE (?:CONSTRAINT )?TRIGGER ").Count);
         Assert.Contains("REVOKE ALL ON TABLE", sql);
     }
 

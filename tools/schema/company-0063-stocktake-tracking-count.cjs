@@ -22,12 +22,12 @@ function parseDictionary(file) {
     for (const c of m[2].matchAll(/public const string (\w+) = "([tcfkr]_[0-9a-f]{8})";/g)) map.set(`${m[1]}.${c[1]}`, c[2]);
   return map;
 }
-const EXISTING = new Map(["CompanySchema.Inventory.cs", "CompanySchema.Stocktake.cs", "CompanySchema.LotSerialRegisters.cs", "CompanySchema.ExpiryCorrection.cs", "CompanySchema.Fiscal.cs"].flatMap((f) => [...parseDictionary(f)]));
+const EXISTING = new Map(["CompanySchema.Inventory.cs", "CompanySchema.Stocktake.cs", "CompanySchema.LotSerialRegisters.cs", "CompanySchema.TrackingLedger.cs", "CompanySchema.ExpiryCorrection.cs", "CompanySchema.Fiscal.cs"].flatMap((f) => [...parseDictionary(f)]));
 const ext = (key) => { const v = EXISTING.get(key.includes(".") ? key : key + ".Table"); if (!v) throw new Error("unknown existing name " + key); return v; };
 
 // NOTE (outside the SQL template): like the 0044 to 0061 functions, the trigger function is NOT SECURITY DEFINER and sets no search_path; it reads no other relation and uses no dynamic SQL.
 const TEMPLATE = `-- Migration ${MIGRATION}: the per-lot and per-serial COUNT rows of a stocktake line (Phase 3.8C slice S4a, CQ-14, plan docs/PHASE-3.8C-IMPLEMENTATION-PLAN.md S4a, owner decision D-490 (OQ-2 option (b)), agent decision D-491).
--- Forward-only and ADDITIVE: ONE new table with its structural guards (two new functions, three new triggers). No existing function, trigger, constraint, table or row is replaced, dropped, read for change or modified; nothing is seeded or
+-- Forward-only and ADDITIVE: ONE new table with its structural guards (three new functions, four new triggers; ONE of the triggers is a new deferred check ON the stocktake line table of migration 0018, whose own function, triggers, constraints and columns stay untouched). No existing function, trigger, constraint, table or row is replaced, dropped, read for change or modified; nothing is seeded or
 -- backfilled; no ALTER of any earlier table; no grant here (grants are outside the migration, see CompanyRuntimePrivileges); no migration-guard allowlist entry is needed. Opaque physical names (D-029) generated deterministically by
 -- tools/schema/company-0063-stocktake-tracking-count.cjs (logical dictionary: CompanySchema.StocktakeTrackingCount.cs). Do not edit by hand: re-run the generator.
 --
@@ -84,6 +84,7 @@ DECLARE
     isexp boolean;
     isserial boolean;
     reg_item uuid;
+    next_row integer;
 BEGIN
     IF TG_LEVEL = 'STATEMENT' THEN RAISE EXCEPTION 'the tracking counts of stocktakes are never emptied as a whole'; END IF;
     IF TG_OP = 'UPDATE' THEN RAISE EXCEPTION 'a tracking count row is never changed (a draft save replaces the rows)'; END IF;
@@ -112,6 +113,10 @@ BEGIN
     IF NEW.{{StocktakeTrackingCount.SerialNo}} IS NOT NULL AND EXISTS (SELECT 1 FROM [[ItemSerial]] t WHERE t.[[ItemSerial.ItemId]] = NEW.{{StocktakeTrackingCount.ItemId}} AND t.[[ItemSerial.SerialNo]] = NEW.{{StocktakeTrackingCount.SerialNo}}) THEN
         RAISE EXCEPTION 'a registered serial number is counted by its register id';
     END IF;
+    -- the row number is assigned HERE (no caller-controlled ordering): the next free number of the line, whatever the writer supplied
+    SELECT COALESCE(max(c.{{StocktakeTrackingCount.RowNo}}), 0) + 1 INTO next_row FROM {{StocktakeTrackingCount}} c
+        WHERE c.{{StocktakeTrackingCount.StocktakeId}} = NEW.{{StocktakeTrackingCount.StocktakeId}} AND c.{{StocktakeTrackingCount.LineNo}} = NEW.{{StocktakeTrackingCount.LineNo}};
+    NEW.{{StocktakeTrackingCount.RowNo}} := next_row;
     RETURN NEW;
 END;
 $$;
@@ -138,6 +143,23 @@ BEGIN
 END;
 $$;
 CREATE CONSTRAINT TRIGGER {{StocktakeTrackingCount.TrCheck}} AFTER INSERT OR DELETE ON {{StocktakeTrackingCount}} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{StocktakeTrackingCount.FnCheck}}();
+
+-- The same invariants from the LINE side (a draft line can still be updated): when a line has count rows, a change of its counted base quantity or of its item must keep (at commit) the rows adding up EXACTLY to the counted base quantity and naming the item of the line.
+-- One NEW function and one NEW trigger ON the stocktake line table of migration 0018; its own function, triggers, constraints and columns are untouched.
+CREATE FUNCTION {{StocktakeTrackingCount.FnLineCheck}}() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    total numeric;
+    n bigint;
+    other bigint;
+BEGIN
+    SELECT COALESCE(SUM(c.{{StocktakeTrackingCount.CountedQuantity}}), 0), count(*), count(*) FILTER (WHERE c.{{StocktakeTrackingCount.ItemId}} <> NEW.[[StocktakeLine.ItemId]]) INTO total, n, other
+        FROM {{StocktakeTrackingCount}} c WHERE c.{{StocktakeTrackingCount.StocktakeId}} = NEW.[[StocktakeLine.StocktakeId]] AND c.{{StocktakeTrackingCount.LineNo}} = NEW.[[StocktakeLine.LineNo]];
+    IF n > 0 AND other > 0 THEN RAISE EXCEPTION 'a tracking count row names the item of its stocktake line'; END IF;
+    IF n > 0 AND NEW.[[StocktakeLine.CountedBaseQuantity]] IS DISTINCT FROM total THEN RAISE EXCEPTION 'the per-lot and per-serial counts of a line add up exactly to its counted base quantity'; END IF;
+    RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER {{StocktakeTrackingCount.TrLineCheck}} AFTER UPDATE OF [[StocktakeLine.ItemId]], [[StocktakeLine.CountedBaseQuantity]] ON [[StocktakeLine]] DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {{StocktakeTrackingCount.FnLineCheck}}();
 
 REVOKE ALL ON TABLE {{StocktakeTrackingCount}} FROM PUBLIC;
 `;

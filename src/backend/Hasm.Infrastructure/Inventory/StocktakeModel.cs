@@ -21,13 +21,13 @@ public static class StocktakeAuditEvents
 public sealed record StocktakeLineInput(Guid? ItemId, Guid? UnitId, decimal? CountedQuantity, string? Reason, IReadOnlyList<StocktakeTrackingCountInput>? Tracking = null);
 
 /// <summary>
-/// Phase 3.8C S4a (CQ-14, D-491): one count row of a TRACKED item, per lot or per serial: exactly ONE of <see cref="LotId"/> / <see cref="SerialId"/> (a registered lot or serial) or <see cref="LotCode"/> / <see cref="SerialNo"/> (a lot or serial that is not registered
+/// Phase 3.8C S4a (CQ-14, D-491): one count row of a TRACKED item, per lot or per serial: exactly ONE of <see cref="LotId"/> / <see cref="SerialId"/> (a registered lot or serial) or <see cref="LotCode"/> / <see cref="Serial"/> (a lot or serial that is not registered
 /// yet, the surplus case, with its dates). <see cref="CountedQuantity"/> is in the BASE unit (a serial is counted 1 or 0). The counted quantity of the line is the exact sum of its rows.
 /// </summary>
-public sealed record StocktakeTrackingCountInput(Guid? LotId, Guid? SerialId, string? LotCode, string? SerialNo, string? ManufacturedOn, string? ExpiresOn, decimal? CountedQuantity);
+public sealed record StocktakeTrackingCountInput(Guid? LotId, Guid? SerialId, string? LotCode, string? Serial, string? ManufacturingDate, string? ExpiryDate, decimal? CountedQuantity);
 
 /// <summary>A count row as stored: <see cref="BookQuantity"/> is the book quantity of that lot or serial in the warehouse as of the count date (0 when unregistered); <see cref="Variance"/> = counted - book (derived, never stored).</summary>
-public sealed record StocktakeTrackingCountView(int RowNo, Guid? LotId, string? LotCode, Guid? SerialId, string? SerialNo, string? ManufacturedOn, string? ExpiresOn, decimal CountedQuantity, decimal BookQuantity, decimal Variance, bool Registered);
+public sealed record StocktakeTrackingCountView(int RowNo, Guid? LotId, string? LotCode, Guid? SerialId, string? Serial, string? ManufacturingDate, string? ExpiryDate, decimal CountedQuantity, decimal BookQuantity, decimal Variance, bool Registered);
 
 /// <summary>The warehouse is chosen on creation and never changes. The count date is also the as-of date of the book quantities.</summary>
 public sealed record StocktakeInput(Guid? WarehouseId, string? CountDate, string? Reference, string? Notes, IReadOnlyList<StocktakeLineInput>? Lines);
@@ -89,17 +89,17 @@ public static class StocktakeValidation
             var r = rows[m];
             var f = $"{field}[{m}]";
             var lotId = r.LotId == Guid.Empty ? null : r.LotId; var serialId = r.SerialId == Guid.Empty ? null : r.SerialId;
-            var rawLot = Clean(r.LotCode); var rawSerial = Clean(r.SerialNo);
-            var lotCode = Code(r.LotCode, 50); var serialNo = Code(r.SerialNo, 100);
-            if ((rawLot is not null && lotCode is null) || (rawSerial is not null && serialNo is null)) { errors.Add(new(f + (rawLot is not null ? ".lotCode" : ".serialNo"), "too_long")); continue; }
-            if ((lotCode ?? serialNo) is { } ctl && ctl.Any(char.IsControl)) { errors.Add(new(f + (lotCode is not null ? ".lotCode" : ".serialNo"), "invalid_characters")); continue; }
+            var rawLot = Clean(r.LotCode); var rawSerial = Clean(r.Serial);
+            var lotCode = Code(r.LotCode, 50); var serialNo = Code(r.Serial, 100);
+            if ((rawLot is not null && lotCode is null) || (rawSerial is not null && serialNo is null)) { errors.Add(new(f + (rawLot is not null ? ".lotCode" : ".serial"), "too_long")); continue; }
+            if ((lotCode ?? serialNo) is { } ctl && ctl.Any(char.IsControl)) { errors.Add(new(f + (lotCode is not null ? ".lotCode" : ".serial"), "invalid_characters")); continue; }
             if ((lotId is not null ? 1 : 0) + (serialId is not null ? 1 : 0) + (lotCode is not null ? 1 : 0) + (serialNo is not null ? 1 : 0) != 1) { errors.Add(new(f, "tracking_row_identification")); continue; }
             if (r.CountedQuantity is not { } q) { errors.Add(new(f + ".countedQuantity", "required")); continue; }
             if (!IsValidCount(q)) { errors.Add(new(f + ".countedQuantity", "invalid_quantity")); continue; }
             if ((serialId is not null || serialNo is not null) && q is not (0m or 1m)) { errors.Add(new(f + ".countedQuantity", "serial_quantity_not_whole")); continue; }
             DateOnly? mfg = null, exp = null;
-            if (Clean(r.ManufacturedOn) is { } ms) { if (!DateOnly.TryParseExact(ms, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) { errors.Add(new(f + ".manufacturingDate", "invalid_date")); continue; } mfg = d; }
-            if (Clean(r.ExpiresOn) is { } es) { if (!DateOnly.TryParseExact(es, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) { errors.Add(new(f + ".expiryDate", "invalid_date")); continue; } exp = d; }
+            if (Clean(r.ManufacturingDate) is { } ms) { if (!DateOnly.TryParseExact(ms, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) { errors.Add(new(f + ".manufacturingDate", "invalid_date")); continue; } mfg = d; }
+            if (Clean(r.ExpiryDate) is { } es) { if (!DateOnly.TryParseExact(es, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) { errors.Add(new(f + ".expiryDate", "invalid_date")); continue; } exp = d; }
             if ((lotId is not null || serialId is not null) && (mfg is not null || exp is not null)) { errors.Add(new(f + (mfg is not null ? ".manufacturingDate" : ".expiryDate"), "tracking_not_allowed")); continue; }   // a registered lot or serial keeps the dates of its register
             var key = lotId is { } l ? "L" + l : serialId is { } s ? "S" + s : lotCode is not null ? "C" + lotCode : "N" + serialNo;
             if (!seen.Add(key)) { errors.Add(new(f, serialId is not null || serialNo is not null ? "serial_duplicate" : "tracking_duplicate")); continue; }

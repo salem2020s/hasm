@@ -55,6 +55,8 @@ public static class StocktakeEndpoints
         {
             lineNo = l.LineNo, itemId = l.ItemId, itemCode = l.ItemCode, itemNameAr = l.ItemNameAr, itemNameEn = l.ItemNameEn, unitId = l.UnitId, unitCode = l.UnitCode, countedQuantity = l.CountedQuantity, factor = l.Factor,
             countedBaseQuantity = l.CountedBaseQuantity, bookQuantity = l.BookQuantity, variance = l.Variance, baseUnitCode = l.BaseUnitCode, reason = l.Reason, currentBookQuantity = l.CurrentBookQuantity, stale = l.Stale,
+            tracking = (l.Tracking ?? []).Select(t => new { rowNo = t.RowNo, lotId = t.LotId, lotCode = t.LotCode, serialId = t.SerialId, serial = t.Serial, manufacturingDate = t.ManufacturingDate, expiryDate = t.ExpiryDate,
+                countedQuantity = t.CountedQuantity, bookQuantity = t.BookQuantity, variance = t.Variance, registered = t.Registered }),
             units = (l.Units ?? []).Select(u => new { id = u.Id, code = u.Code, nameAr = u.NameAr, nameEn = u.NameEn, decimals = u.Decimals, factor = u.Factor, isBase = u.IsBase }),
         }),
         events = d.Events.Select(e => new { id = e.Id, kind = e.Kind, fromStatus = e.FromStatus, toStatus = e.ToStatus, actorUserId = e.ActorUserId, atUtc = e.AtUtc, note = e.Note }),

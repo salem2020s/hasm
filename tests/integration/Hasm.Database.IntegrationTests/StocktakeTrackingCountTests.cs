@@ -1,4 +1,7 @@
 using Hasm.Infrastructure.Companies;
+using System.Net;
+using System.Text.Json;
+using Hasm.Infrastructure.Access;
 using Hasm.Infrastructure.CompanyConfiguration;
 using Hasm.Infrastructure.CompanyDatabase;
 using Hasm.Infrastructure.Inventory;
@@ -119,7 +122,7 @@ public class StocktakeTrackingCountTests : StocktakeTrackingCountTestBase
         var line = d.Lines.Single();
         Assert.Equal((8m, 6m, 2m), (line.CountedBaseQuantity!.Value, line.BookQuantity, line.Variance!.Value));
         var row = line.Tracking!.Single(t => !t.Registered);
-        Assert.Equal(("NEW-1", null, 0m, 2m, "2026-01-01"), (row.LotCode, row.LotId, row.BookQuantity, row.Variance, row.ManufacturedOn));
+        Assert.Equal(("NEW-1", null, 0m, 2m, "2026-01-01"), (row.LotCode, row.LotId, row.BookQuantity, row.Variance, row.ManufacturingDate));
         Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {LOT.Table} WHERE {LOT.ItemId} = '{LotItem.Id}' AND {LOT.LotCode} = 'NEW-1'"));   // nothing registers it here (the register row is the adjustment's, S1b)
         // an expiry item needs the expiry date, and its lot code is that date (CQ-8)
         Invalid(await Count(T(ExpItem, null, null, L("2027-01-01", 1m))), "lines[0].tracking[0].expiryDate", "expiry_date_required");
@@ -138,7 +141,7 @@ public class StocktakeTrackingCountTests : StocktakeTrackingCountTestBase
         var d = Ok(await Count(T(SerItem, null, "S-2 not found", S("S-1", 1m), S("S-2", 0m), S("S-3", 1m), S("S-9", 1m))));
         var line = d.Lines.Single();
         Assert.Equal((3m, 3m, 0m), (line.CountedBaseQuantity!.Value, line.BookQuantity, line.Variance!.Value));
-        Assert.Equal(["S-1:1:1", "S-2:0:1", "S-3:1:1", "S-9:1:0"], line.Tracking!.OrderBy(t => t.SerialNo).Select(t => $"{t.SerialNo}:{t.CountedQuantity:0.##########}:{t.BookQuantity:0.##########}"));
+        Assert.Equal(["S-1:1:1", "S-2:0:1", "S-3:1:1", "S-9:1:0"], line.Tracking!.OrderBy(t => t.Serial).Select(t => $"{t.Serial}:{t.CountedQuantity:0.##########}:{t.BookQuantity:0.##########}"));
         Invalid(await Count(T(SerItem, null, null, S("S-1", 2m))), "lines[0].tracking[0].countedQuantity", "serial_quantity_not_whole");
         Invalid(await Count(T(SerItem, null, null, L("S-1", 1m))), "lines[0].tracking[0]", "tracking_kind_mismatch");
     }
@@ -221,11 +224,18 @@ public class StocktakeTrackingCountTests : StocktakeTrackingCountTestBase
         Assert.Equal(Guard, (await Owner(Row(d.Id, 1, 9, LotItem.Id, $"{TC.LotCode}, {TC.SerialNo}", "'Q2', 'Q3'", 0, 0))).State);                  // two identifications (refused by the guard first, by the CHECK otherwise)
         var sum = await Owner(Row(d.Id, 1, 9, LotItem.Id, $"{TC.LotCode}", "'Q'", 1, 0));
         Assert.Equal(Guard, sum.State);                                                                                                          // the rows no longer add up to the counted base quantity of the line
+        // M1: the LINE side. A draft line can still be updated: a figure its rows do not add up to, or another item, is refused at commit
+        Assert.Equal(Guard, (await Owner($"UPDATE {STL.Table} SET {STL.CountedQuantity} = 99, {STL.CountedBaseQuantity} = 99, {STL.Variance} = 99 - {STL.BookQuantity} WHERE {STL.StocktakeId} = '{d.Id}' AND {STL.LineNo} = 1")).State);
+        Assert.Equal(Guard, (await Owner($"UPDATE {STL.Table} SET {STL.ItemId} = '{ExpItem.Id}' WHERE {STL.StocktakeId} = '{d.Id}' AND {STL.LineNo} = 1")).State);
+        Assert.Equal(9m, await Sql<decimal>($"SELECT {STL.CountedBaseQuantity} FROM {STL.Table} WHERE {STL.StocktakeId} = '{d.Id}' AND {STL.LineNo} = 1"));
+        // the row number is assigned by the guard, never by the writer; a sum-neutral extra row (counted 0) is accepted and numbered 3
+        Assert.Null((await Owner(Row(d.Id, 1, 77, LotItem.Id, $"{TC.LotCode}", "'ZERO'", 0, 0))).State);
+        Assert.Equal(3, await Sql<int>($"SELECT max({TC.RowNo}) FROM {TC.Table} WHERE {TC.StocktakeId} = '{d.Id}' AND {TC.LineNo} = 1"));
         // submitted: neither insert nor delete
         var sub = Ok(await Takes.SubmitAsync(Admin.Id, Company.Id, d.Id, d.Revision));
         Assert.Equal(Guard, (await Owner($"DELETE FROM {TC.Table} WHERE {TC.StocktakeId} = '{sub.Id}'")).State);
         Assert.Equal(Guard, (await Owner(Row(sub.Id, 1, 9, LotItem.Id, $"{TC.LotCode}", "'Q'", 0, 0))).State);
-        Assert.Equal(3L, await Rows());
+        Assert.Equal(4L, await Rows());
     }
 }
 
@@ -280,6 +290,9 @@ public class StocktakeTrackingCountRuntimeRoleTests : StocktakeTrackingCountTest
         var draft = Ok(await Count(T(LotItem, null, "x", L("A", 6m), L("B", 4m))));
         Assert.Equal(Guard, (await Run(rt, $"INSERT INTO {TC.Table} ({TC.StocktakeId}, {TC.LineNo}, {TC.RowNo}, {TC.ItemId}, {TC.LotCode}, {TC.CountedQuantity}, {TC.BookQuantity}) VALUES ('{draft.Id}', 1, 7, '{SerItem.Id}', 'FORGED', 1, 0)")).State);   // another item than its line
         Assert.Equal(Guard, (await Run(rt, $"INSERT INTO {TC.Table} ({TC.StocktakeId}, {TC.LineNo}, {TC.RowNo}, {TC.ItemId}, {TC.LotCode}, {TC.CountedQuantity}, {TC.BookQuantity}) VALUES ('{draft.Id}', 1, 7, '{LotItem.Id}', 'EXTRA', 1, 0)")).State);   // does not add up at commit
+        // M1 AS the runtime role (it holds UPDATE on the line table): a figure the rows do not add up to, or another item, is refused at commit
+        Assert.Equal(Guard, (await Run(rt, $"UPDATE {STL.Table} SET {STL.CountedQuantity} = 99, {STL.CountedBaseQuantity} = 99, {STL.Variance} = 99 - {STL.BookQuantity} WHERE {STL.StocktakeId} = '{draft.Id}' AND {STL.LineNo} = 1")).State);
+        Assert.Equal(Guard, (await Run(rt, $"UPDATE {STL.Table} SET {STL.ItemId} = '{ExpItem.Id}' WHERE {STL.StocktakeId} = '{draft.Id}' AND {STL.LineNo} = 1")).State);
         Assert.Equal(4L, await Rows());
     }
 }
@@ -351,10 +364,10 @@ public class StocktakeTrackingCountMigrationDrillTests : StocktakeTrackingCountT
         Assert.Equal([TC.Table], after["tables"].Except(before["tables"]));
         Assert.All(after["columns"].Except(before["columns"]), c => Assert.StartsWith(TC.Table + ":", c));
         Assert.All(after["indexes"].Except(before["indexes"]), c => Assert.StartsWith(TC.Table + ":", c));
-        Assert.All(after["constraints"].Except(before["constraints"]), c => Assert.StartsWith(TC.Table + ":", c));
+        Assert.All(after["constraints"].Except(before["constraints"]), c => Assert.True(c.StartsWith(TC.Table + ":") || c.StartsWith($"{STL.Table}:{TC.TrLineCheck}:"), c));   // the one new deferred constraint trigger on the stocktake line table
         Assert.All(after["privileges"].Except(before["privileges"]), c => Assert.StartsWith(TC.Table + ":", c));
-        Assert.Equal(new[] { TC.FnGuard, TC.FnCheck }.Order(), after["functions"].Except(before["functions"]).Select(f => f.Split(':')[0]).Order());
-        Assert.Equal(new[] { $"{TC.Table}|{TC.TrRow}", $"{TC.Table}|{TC.TrTruncate}", $"{TC.Table}|{TC.TrCheck}" }.Order(), after["triggers"].Except(before["triggers"]).Select(a => a.Split(':')[0] + "|" + a.Split(':')[1]).Order());
+        Assert.Equal(new[] { TC.FnGuard, TC.FnCheck, TC.FnLineCheck }.Order(), after["functions"].Except(before["functions"]).Select(f => f.Split(':')[0]).Order());
+        Assert.Equal(new[] { $"{TC.Table}|{TC.TrRow}", $"{TC.Table}|{TC.TrTruncate}", $"{TC.Table}|{TC.TrCheck}", $"{STL.Table}|{TC.TrLineCheck}" }.Order(), after["triggers"].Except(before["triggers"]).Select(a => a.Split(':')[0] + "|" + a.Split(':')[1]).Order());
         Assert.Equal(digest, await Digest(oldTables));                                                  // every old row is identical
         Assert.Equal(63L, await Sql<long>($"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
         Assert.Equal(0L, await Rows());
@@ -379,5 +392,64 @@ public class StocktakeTrackingCountMigrationDrillTests : StocktakeTrackingCountT
         Assert.Equal(ProvisioningState.Ready, (await Registry.GetAsync(Company.Id))!.State);
         var ex = await Assert.ThrowsAsync<CompanyDatabaseException>(() => SinglePrincipalResolver(Company, scripts: UpTo(62)).OpenAsync(Company.Id));
         Assert.Equal(CompanyDatabaseException.SchemaIncompatible, ex.Code);
+    }
+}
+
+
+/// <summary>End-to-end HTTP tests of the per-lot / per-serial counting on /api/v1/company/stocktakes (M2 of the review of PR 633): the existing POST and PUT accept the per-line <c>tracking</c> array and every response returns it.</summary>
+public class StocktakeTrackingCountApiTests : StocktakeTrackingCountTestBase
+{
+    private const string Base = "/api/v1/company/stocktakes";
+
+    [PostgresFact]
+    public async Task Counting_per_lot_over_http_returns_the_tracking_rows_keeps_the_etag_rules_and_reports_every_refusal_with_its_field()
+    {
+        await StartApi();
+        await PrepareTracked();
+        await ReceiveLots(LotItem, "2026-03-10", ("A", 6, null), ("B", 4, null));
+        var maker = await SignIn(Admin);
+        var created = await Send(HttpMethod.Post, Base, new { warehouseId = W1.Id, countDate = CountDate, reference = "R1",
+            lines = new[] { new { itemId = LotItem.Id, unitId = Pcs.Id, reason = "one missing", tracking = new object[] { new { lotCode = "a", countedQuantity = 5m }, new { lotCode = "B", countedQuantity = 4m }, new { lotCode = "new-1", manufacturingDate = "2026-01-01", countedQuantity = 0m } } } } }, maker);
+        Assert.Equal((HttpStatusCode.Created, "\"1\""), (created.Status, Etag(created)));
+        var line = created.Json.GetProperty("lines")[0];
+        Assert.Equal((9m, 10m, -1m), (line.GetProperty("countedBaseQuantity").GetDecimal(), line.GetProperty("bookQuantity").GetDecimal(), line.GetProperty("variance").GetDecimal()));
+        var rows = line.GetProperty("tracking").EnumerateArray().ToList();
+        Assert.Equal(3, rows.Count);
+        Assert.Equal(["A:5:6:-1:True:1", "B:4:4:0:True:2", "NEW-1:0:0:0:False:3"], rows.Select(r => $"{r.GetProperty("lotCode").GetString()}:{r.GetProperty("countedQuantity").GetDecimal():0.##}:{r.GetProperty("bookQuantity").GetDecimal():0.##}:{r.GetProperty("variance").GetDecimal():0.##}:{r.GetProperty("registered").GetBoolean()}:{r.GetProperty("rowNo").GetInt32()}"));
+        Assert.Equal("2026-01-01", rows[2].GetProperty("manufacturingDate").GetString());
+        Assert.Equal(JsonValueKind.Null, rows[2].GetProperty("serial").ValueKind);
+        var id = created.Json.GetProperty("id").GetGuid();
+        // an untracked line still returns an empty array; GET returns the same rows
+        var got = await Send(HttpMethod.Get, $"{Base}/{id}", cookie: maker);
+        Assert.Equal(3, got.Json.GetProperty("lines")[0].GetProperty("tracking").GetArrayLength());
+        // validation errors carry the field of the INPUT name
+        async Task<(HttpStatusCode, string?, string?)> Refuse(object row, long rev)
+        {
+            var r = await Send(HttpMethod.Put, $"{Base}/{id}", new { warehouseId = W1.Id, countDate = CountDate, lines = new[] { new { itemId = LotItem.Id, unitId = Pcs.Id, tracking = new[] { row } } } }, maker, ifMatch: $"\"{rev}\"");
+            var f = r.Json.TryGetProperty("fields", out var fs) && fs.GetArrayLength() > 0 ? fs[0] : default;
+            return (r.Status, f.ValueKind == JsonValueKind.Object ? f.GetProperty("field").GetString() : null, f.ValueKind == JsonValueKind.Object ? f.GetProperty("code").GetString() : null);
+        }
+        Assert.Equal((HttpStatusCode.BadRequest, "lines[0].tracking[0]", "tracking_row_identification"), await Refuse(new { countedQuantity = 1m }, 1));
+        Assert.Equal((HttpStatusCode.BadRequest, "lines[0].tracking[0].expiryDate", "tracking_not_allowed"), await Refuse(new { lotCode = "Z", expiryDate = "2027-01-01", countedQuantity = 1m }, 1));
+        Assert.Equal((HttpStatusCode.BadRequest, "lines[0].tracking[0].manufacturingDate", "invalid_date"), await Refuse(new { lotCode = "Z", manufacturingDate = "x", countedQuantity = 1m }, 1));
+        Assert.Equal((HttpStatusCode.BadRequest, "lines[0].tracking[0].countedQuantity", "invalid_quantity"), await Refuse(new { lotCode = "Z", countedQuantity = -1m }, 1));
+        // If-Match unchanged: missing 428, stale 412, right one 200 with the next ETag
+        Assert.Equal(HttpStatusCode.PreconditionRequired, (await Send(HttpMethod.Put, $"{Base}/{id}", new { warehouseId = W1.Id, countDate = CountDate, lines = Array.Empty<object>() }, maker)).Status);
+        Assert.Equal(HttpStatusCode.PreconditionFailed, (await Send(HttpMethod.Put, $"{Base}/{id}", new { warehouseId = W1.Id, countDate = CountDate, lines = Array.Empty<object>() }, maker, ifMatch: "\"9\"")).Status);
+        var ok = await Send(HttpMethod.Put, $"{Base}/{id}", new { warehouseId = W1.Id, countDate = CountDate, lines = new[] { new { itemId = LotItem.Id, unitId = Pcs.Id, reason = "x", tracking = new[] { new { lotCode = "A", countedQuantity = 6m } } } } }, maker, ifMatch: "\"1\"");
+        Assert.Equal((HttpStatusCode.OK, "\"2\""), (ok.Status, Etag(ok)));
+        // submit refuses the lot with stock that was not counted (B)
+        var sub = await Send(HttpMethod.Post, $"{Base}/{id}/submit", null, maker, ifMatch: "\"2\"");
+        Assert.Equal(HttpStatusCode.BadRequest, sub.Status);
+        Assert.Contains(sub.Json.GetProperty("fields").EnumerateArray(), f => f.GetProperty("field").GetString() == "lines[0].tracking" && f.GetProperty("code").GetString() == "tracked_count_incomplete");
+        // 403 without the permission: a viewer cannot create or update
+        var (viewer, _) = await Member([PermissionCatalog.Codes.StocktakeView], ScopeKind.Warehouse, W1.Id);
+        var denied = await Send(HttpMethod.Put, $"{Base}/{id}", new { warehouseId = W1.Id, countDate = CountDate, lines = Array.Empty<object>() }, await SignIn(viewer), ifMatch: "\"2\"");
+        Assert.Equal(HttpStatusCode.Forbidden, denied.Status);
+        // gate OFF: a tracked line is refused as before
+        await TrackingGateTestSupport.SetAsync(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName), false);
+        var off = await Send(HttpMethod.Post, Base, new { warehouseId = W1.Id, countDate = CountDate, lines = new[] { new { itemId = LotItem.Id, unitId = Pcs.Id } } }, maker);
+        Assert.Equal(HttpStatusCode.BadRequest, off.Status);
+        Assert.Contains(off.Json.GetProperty("fields").EnumerateArray(), f => f.GetProperty("field").GetString() == "lines[0].itemId" && f.GetProperty("code").GetString() == "tracked_item_not_supported_yet");
     }
 }
