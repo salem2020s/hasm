@@ -1,4 +1,4 @@
-import type { StockWarehouseRef, TrackingBalancePage, TrackingBalanceRow, TrackingExpiryState, TrackingKind, TrackingTracePage } from "@hasm/api-client";
+import type { StockWarehouseRef, TrackingBalancePage, TrackingBalanceRow, TrackingExpiryState, TrackingKind, TrackingSetting, TrackingTracePage } from "@hasm/api-client";
 import { DataTable, Pagination, useI18n, usePagination } from "@hasm/ui";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
@@ -56,6 +56,7 @@ export function StockTrackingBalances({ warehouses, active }: { warehouses: Stoc
   if (trace) return <StockTrackingTrace key={JSON.stringify([trace.kind, trace.itemId, trace.lotCode, trace.serial])} row={trace} onBack={() => setTrace(null)} />;
   const page = result.page;
   return <section data-testid="stock-tracking-balances">
+    <TrackingExpirySettings key={auth.companyId} onSaved={() => setRetry((n) => n + 1)} />
     <div className="field-row">
       <Field id="tracking-kind" size="S" label={label("kind")}>{(a) => <select {...a} value={kind} onChange={(e) => setKind(e.target.value as TrackingKind | "")}><option value="">{t("inv.filter_all")}</option>{kinds.map((k) => <option key={k} value={k}>{label(k)}</option>)}</select>}</Field>
       <Field id="tracking-state" size="M" label={label("state")}>{(a) => <select {...a} value={state} onChange={(e) => setState(e.target.value as TrackingExpiryState | "")}><option value="">{t("inv.filter_all")}</option>{states.map((s) => <option key={s} value={s}>{label(s)}</option>)}</select>}</Field>
@@ -136,6 +137,63 @@ function StockTrackingTrace({ row, onBack }: { row: TrackingBalanceRow; onBack: 
         <td>{[movement.isReversal && label("reversal"), movement.sourceReversed && label("source_reversed")].filter(Boolean).join(" · ") || "—"}</td>
       </tr>)}</DataTable>
       <Pagination pager={pager} total={page.total} testId="tracking-trace-paging" />
+    </>}
+  </section>;
+}
+
+
+/** Settings are revision-checked by the server. Never retry a write with a
+ * newly fetched revision automatically: the operator must review it first. */
+function TrackingExpirySettings({ onSaved }: { onSaved: () => void }) {
+  const { t } = useI18n();
+  const { api, can, handleError } = useAuth();
+  const editable = can("company.stocktracking.configure");
+  const [setting, setSetting] = useState<TrackingSetting | null>(null);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [saved, setSaved] = useState(false);
+  const live = useRef(false);
+  const tRef = useRef(t);
+  tRef.current = t;
+  useEffect(() => {
+    live.current = true;
+    return () => { live.current = false; };
+  }, []);
+  useEffect(() => {
+    let current = true;
+    setSetting(null); setError(null); setSaved(false);
+    void api.getStockTrackingSettings().then((value) => {
+      if (current) { setSetting(value); setDraft(String(value.expiringSoonDays)); }
+    }).catch((e) => {
+      if (current && !handleError(e)) setError(errorText(tRef.current, e, "stock.error."));
+    });
+    return () => { current = false; };
+  }, [api, handleError, reload]);
+  const valid = /^\d+$/.test(draft) && Number(draft) <= 365;
+  async function save() {
+    if (!editable || !setting || !valid || busy || error || Number(draft) === setting.expiringSoonDays) return;
+    setBusy(true); setSaved(false);
+    try {
+      const value = await api.updateStockTrackingSettings(Number(draft), setting.revision);
+      if (!live.current) return;
+      setSetting(value); setDraft(String(value.expiringSoonDays)); onSaved(); setSaved(true);
+    } catch (e) {
+      if (live.current && !handleError(e)) setError(errorText(tRef.current, e, "stock.error."));
+    } finally { if (live.current) setBusy(false); }
+  }
+  return <section data-testid="tracking-expiry-settings">
+    <h3>{t(prefix + "settings")}</h3>
+    {error && <Banner kind="error">{error} <button type="button" disabled={busy} onClick={() => setReload((n) => n + 1)}>{t(prefix + "reload_settings")}</button></Banner>}
+    {!setting && !error && <Loading />}
+    {setting && <>
+      <div className="field-row">
+        <Field id="tracking-expiry-window" size="S" label={t(prefix + "window")}>{(a) => <input {...a} type="number" min={0} max={365} step={1} dir="ltr" value={draft} readOnly={!editable} disabled={busy} onChange={(e) => { setDraft(e.target.value); setSaved(false); }} />}</Field>
+        {editable && <button type="button" disabled={busy || !!error || !valid || Number(draft) === setting.expiringSoonDays} onClick={() => void save()}>{t(prefix + "save_settings")}</button>}
+      </div>
+      <p className="hint">{t(prefix + "window_hint")}</p>
+      {saved && <Banner kind="success">{t(prefix + "settings_saved")}</Banner>}
     </>}
   </section>;
 }
