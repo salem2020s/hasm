@@ -110,7 +110,9 @@ public class StockTrackingApiTests : StockPostingTestBase
         var stale = await Send(HttpMethod.Put, Base + "/settings", new { expiringSoonDays = 5 }, cookie: cookie, ifMatch: "\"0\"");
         Assert.Equal(HttpStatusCode.PreconditionFailed, stale.Status);
         Assert.Equal(1L, stale.Json.GetProperty("currentRevision").GetInt64());
-        Assert.Equal(10, (await Send(HttpMethod.Get, Base + "/settings", cookie: cookie)).Json.GetProperty("expiringSoonDays").GetInt32());
+        Assert.Equal("\"1\"", ok.Headers.ETag!.Tag);
+        var got = await Send(HttpMethod.Get, Base + "/settings", cookie: cookie);
+        Assert.Equal((10, "\"1\""), (got.Json.GetProperty("expiringSoonDays").GetInt32(), got.Headers.ETag!.Tag));
     }
 
     [PostgresFact]
@@ -207,9 +209,28 @@ public class StockTrackingApiTests : StockPostingTestBase
         var t = line.GetProperty("tracking")[0];
         Assert.Equal(("G1", 3m, "2027-01-01"), (t.GetProperty("lotCode").GetString(), t.GetProperty("baseQuantity").GetDecimal(), t.GetProperty("expiryDate").GetString()));
         var again = await Send(HttpMethod.Get, "/api/v1/company/stock-documents/" + on.Json.GetProperty("id").GetGuid(), cookie: admin);
-        Assert.Equal(JsonValueKind.Array, again.Json.GetProperty("lines")[0].GetProperty("tracking").ValueKind);
+        var tg = again.Json.GetProperty("lines")[0].GetProperty("tracking");
+        Assert.Equal(1, tg.GetArrayLength());
+        Assert.Equal(("G1", 3m, "2027-01-01"), (tg[0].GetProperty("lotCode").GetString(), tg[0].GetProperty("baseQuantity").GetDecimal(), tg[0].GetProperty("expiryDate").GetString()));
         // an untracked line carries an empty array, never a missing field
         var plain = await Send(HttpMethod.Post, "/api/v1/company/stock-documents", new { docType = 1, targetWarehouseId = W1.Id, documentDate = "2026-03-01", lines = new object[] { new { itemId = Fifo.Id, unitId = Pcs.Id, quantity = 1 } } }, cookie: admin);
         Assert.Equal(0, plain.Json.GetProperty("lines")[0].GetProperty("tracking").GetArrayLength());
+    }
+
+    [PostgresFact]
+    public async Task A_line_edited_to_an_untracked_item_no_longer_traces_the_old_lot_details()
+    {
+        await Prepare();
+        var admin = await SignIn(Admin);
+        var made = await Send(HttpMethod.Post, "/api/v1/company/stock-documents", new { docType = 1, targetWarehouseId = W1.Id, documentDate = "2026-03-01", lines = new object[] { new { itemId = LotItem.Id, unitId = Pcs.Id, quantity = 5, tracking = new object[] { new { lotCode = "OLD", baseQuantity = 5, expiryDate = "2027-01-01" } } } } }, cookie: admin);
+        Assert.Equal(HttpStatusCode.Created, made.Status);
+        var id = made.Json.GetProperty("id").GetGuid();
+        var viewer = await SignIn(await Holder(PermissionCatalog.Codes.StockTrackingView));
+        Assert.Equal(1L, (await Send(HttpMethod.Get, Base + $"/trace/line?documentId={id}&lineNo=1", cookie: viewer)).Json.GetProperty("total").GetInt64());
+        var edit = await Send(HttpMethod.Put, "/api/v1/company/stock-documents/" + id, new { docType = 1, targetWarehouseId = W1.Id, documentDate = "2026-03-01", lines = new object[] { new { itemId = Fifo.Id, unitId = Pcs.Id, quantity = 1 } } }, cookie: admin, ifMatch: Etag(made));
+        Assert.Equal(HttpStatusCode.OK, edit.Status);
+        Assert.Equal(0, (await Send(HttpMethod.Get, "/api/v1/company/stock-documents/" + id, cookie: admin)).Json.GetProperty("lines")[0].GetProperty("tracking").GetArrayLength());
+        var trace = await Send(HttpMethod.Get, Base + $"/trace/line?documentId={id}&lineNo=1", cookie: viewer);
+        Assert.Equal((0L, 0, "FIFO1"), (trace.Json.GetProperty("total").GetInt64(), trace.Json.GetProperty("items").GetArrayLength(), trace.Json.GetProperty("itemCode").GetString()));   // the trace agrees with the document read
     }
 }

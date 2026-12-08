@@ -154,15 +154,17 @@ public sealed class TrackingTraceService(CompanyDatabaseResolver resolver)
             posted = r.GetInt64(6) > 0; reversed = r.GetInt64(7) > 0;
         }
         const string Latest = "(SELECT max(m.{0}) FROM {1} m WHERE m.{2} = @d)";
+        // the same validity rule as the document read (StockDocumentService, PR 604 M1): a row counts only for a line that still carries its item and while that item is tracked
+        var from = $"{TL.Table} t JOIN {L.Table} dl ON dl.{L.DocumentId} = t.{TL.DocumentId} AND dl.{L.LineNo} = t.{TL.LineNo} AND dl.{L.ItemId} = t.{TL.ItemId} JOIN {I.Table} ti ON ti.{I.Id} = t.{TL.ItemId} AND (ti.{I.IsLot} OR ti.{I.IsSerial} OR ti.{I.HasExpiry})";
         var where = $"WHERE t.{TL.DocumentId} = @d AND t.{TL.LineNo} = @n AND t.{TL.DocumentRevision} = " + string.Format(Latest, TL.DocumentRevision, TL.Table, TL.DocumentId);
         long total;
-        await using (var c = new NpgsqlCommand($"SELECT count(*) FROM {TL.Table} t {where}", conn)) { c.Parameters.AddWithValue("d", documentId.Value); c.Parameters.AddWithValue("n", lineNo.Value); total = (long)(await c.ExecuteScalarAsync(ct))!; }
+        await using (var c = new NpgsqlCommand($"SELECT count(*) FROM {from} {where}", conn)) { c.Parameters.AddWithValue("d", documentId.Value); c.Parameters.AddWithValue("n", lineNo.Value); total = (long)(await c.ExecuteScalarAsync(ct))!; }
         var items = new List<TrackingLineTraceRow>();
         await using (var q = new NpgsqlCommand(
             $"SELECT t.{TL.LotCode}, t.{TL.SerialNo}, t.{TL.BaseQuantity}, t.{TL.ExpiresOn}, t.{TL.ManufacturedOn}, " +
             $"(CASE WHEN t.{TL.SerialNo} IS NOT NULL THEN EXISTS (SELECT 1 FROM {SER.Table} s WHERE s.{SER.ItemId} = t.{TL.ItemId} AND s.{SER.SerialNo} = t.{TL.SerialNo}) " +
             $"ELSE EXISTS (SELECT 1 FROM {LOT.Table} l WHERE l.{LOT.ItemId} = t.{TL.ItemId} AND l.{LOT.LotCode} = t.{TL.LotCode}) END) registered " +
-            $"FROM {TL.Table} t {where} ORDER BY t.{TL.SerialNo} NULLS FIRST, t.{TL.LotCode} OFFSET @skip LIMIT @take", conn))
+            $"FROM {from} {where} ORDER BY t.{TL.SerialNo} NULLS FIRST, t.{TL.LotCode} OFFSET @skip LIMIT @take", conn))
         {
             q.Parameters.AddWithValue("d", documentId.Value); q.Parameters.AddWithValue("n", lineNo.Value); q.Parameters.AddWithValue("skip", skip); q.Parameters.AddWithValue("take", take);
             await using var r = await q.ExecuteReaderAsync(ct);
