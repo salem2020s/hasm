@@ -372,6 +372,29 @@ public class StocktakeTrackingCountRuntimeRoleTests : StocktakeTrackingCountTest
         }
         Assert.Equal("1,2", await Sql<string>($"SELECT string_agg({TC.RowNo}::text, ',' ORDER BY {TC.RowNo}) FROM {TC.Table} WHERE {TC.StocktakeId} = '{d3.Id}'"));
     }
+
+    [PostgresRoleFact]
+    public async Task A_delete_of_the_rows_of_a_line_serialises_with_a_concurrent_update_of_the_line_so_the_sum_never_breaks_as_the_runtime_role()
+    {
+        await PrepareTracked();
+        await ReceiveLots(LotItem, "2026-03-10", ("A", 6, null), ("B", 4, null));
+        var (cs, _) = await GrantAndConnect();
+        var d = Ok(await Count(T(LotItem, null, "x", L("A", 6m), L("B", 4m))));
+        await using var c1 = await Open(cs); await using var c2 = await Open(cs);
+        // T1 deletes both rows (its own check sees no rows and passes) and holds the line lock; T2 updating the line to 12 must WAIT (without the lock in the DELETE branch it completes at once)
+        await using var t1 = await c1.BeginTransactionAsync();
+        Assert.Null((await InTx(c1, t1, $"DELETE FROM {TC.Table} WHERE {TC.StocktakeId} = '{d.Id}'", commit: false)).State);
+        await using var t2 = await c2.BeginTransactionAsync();
+        var update = InTx(c2, t2, $"UPDATE {STL.Table} SET {STL.CountedQuantity} = 12, {STL.CountedBaseQuantity} = 12, {STL.Variance} = 12 - {STL.BookQuantity} WHERE {STL.StocktakeId} = '{d.Id}' AND {STL.LineNo} = 1", commit: false);
+        await Task.Delay(1500);
+        Assert.False(update.IsCompleted, "the line update must wait for the transaction that deletes the rows of its line");
+        await t1.CommitAsync();
+        Assert.Null((await update).State);
+        Assert.Null((await InTx(c2, t2, ZeroRow(d.Id, "X").Replace(", 0, 0)", ", 2, 0)"), commit: false)).State);                    // the sum would be 2 against 12
+        try { await t2.CommitAsync(); Assert.Fail("the commit must be refused"); }
+        catch (PostgresException ex) { Assert.Equal(Guard, ex.SqlState); }
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {STL.Table} l WHERE l.{STL.StocktakeId} = '{d.Id}' AND l.{STL.CountedBaseQuantity} IS DISTINCT FROM COALESCE((SELECT sum(c.{TC.CountedQuantity}) FROM {TC.Table} c WHERE c.{TC.StocktakeId} = l.{STL.StocktakeId} AND c.{TC.LineNo} = l.{STL.LineNo}), l.{STL.CountedBaseQuantity})"));
+    }
 }
 
 /// <summary>

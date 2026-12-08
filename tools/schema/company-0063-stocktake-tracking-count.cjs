@@ -91,6 +91,8 @@ BEGIN
     IF TG_OP = 'DELETE' THEN
         SELECT s.[[Stocktake.Status]] INTO st FROM [[Stocktake]] s WHERE s.[[Stocktake.Id]] = OLD.{{StocktakeTrackingCount.StocktakeId}} FOR SHARE;
         IF st IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'the tracking counts of a stocktake that is not a draft cannot change'; END IF;
+        -- the same lock, in the same order (stocktake, then line), as an insert: a delete of rows and a concurrent update of the line plus an insert serialise (no write skew on the sum)
+        PERFORM 1 FROM [[StocktakeLine]] l WHERE l.[[StocktakeLine.StocktakeId]] = OLD.{{StocktakeTrackingCount.StocktakeId}} AND l.[[StocktakeLine.LineNo]] = OLD.{{StocktakeTrackingCount.LineNo}} FOR NO KEY UPDATE;
         RETURN OLD;
     END IF;
     SELECT s.[[Stocktake.Status]] INTO st FROM [[Stocktake]] s WHERE s.[[Stocktake.Id]] = NEW.{{StocktakeTrackingCount.StocktakeId}} FOR SHARE;

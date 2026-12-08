@@ -63,6 +63,8 @@ BEGIN
     IF TG_OP = 'DELETE' THEN
         SELECT s.c_941ef8c3 INTO st FROM t_994f8458 s WHERE s.c_2ac20938 = OLD.c_2707bf6f FOR SHARE;
         IF st IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'the tracking counts of a stocktake that is not a draft cannot change'; END IF;
+        -- the same lock, in the same order (stocktake, then line), as an insert: a delete of rows and a concurrent update of the line plus an insert serialise (no write skew on the sum)
+        PERFORM 1 FROM t_d1e0ca90 l WHERE l.c_f16a23dd = OLD.c_2707bf6f AND l.c_1cb4b07f = OLD.c_7cc71ae2 FOR NO KEY UPDATE;
         RETURN OLD;
     END IF;
     SELECT s.c_941ef8c3 INTO st FROM t_994f8458 s WHERE s.c_2ac20938 = NEW.c_2707bf6f FOR SHARE;
