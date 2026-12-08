@@ -1,10 +1,10 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-07",
+  "updatedAt": "2026-12-08",
   "main": {
     "verifiedHead": "NOT VERIFIED",
-    "head": "0c334881d0bf2d75a53c9fe766eee3d2d415861f",
-    "note": "End of session 2026-12-07: main = 0c334881 (PR 607). GitHub Actions stopped starting runs ~19:30 UTC (startup_failure); open PRs 603, 606, 608, 609, 610 independently approved but without exact-head CI; 611 and 612 need delta review. Authoritative: docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-07.",
+    "head": "6f7bd24fd22e096eae3aa3f281505b54137c90a2",
+    "note": "End of session 2026-12-08: main = 6f7bd24f (PR 641). Merged this session: 603, 606, 608-612, 613-630, 632-638, 640, 641 (see docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-08). Open: 642 (3.8D E2a Draft, blocked on one guard test awaiting owner approval), 643 (ChatGPT UI-LEARN-639, changes requested), the issue 631 PR (Claude implementer, chatgpt/rm-8h-m2-8g, WIP checkpoint), and the handover PR. Post-merge push CI of the last merge commits NOT VERIFIED at writing. Authoritative: docs/RESTART-HANDOFF.md.",
     "latestVerifiedGreenBackend": "NOT VERIFIED"
   },
   "baseline": {
@@ -1444,5 +1444,22 @@
       "manual GitHub runner/ruleset actions",
       "F-120/F-122"
     ]
+  },
+  "session2026-12-08": {
+    "migrations": "company 0059-0063 merged; next free 0064",
+    "ownerDecisionsRecorded": [
+      "D-485 (OQ-7 a narrow, OQ-3 b, PR 614 L-1 pin)",
+      "D-490 (OQ-2 b binding)",
+      "temporary UI-track cover by ChatGPT until 2026-12-10",
+      "issue 631 transferred to Claude; temporary four-agent limit while the calculator task is active"
+    ],
+    "ownerOpen": [
+      "Phase 3.13: 9 of 24 decisions (docs/OWNER-DECISION-REPORT-3.13-2026-12-08.md)",
+      "OQ-8 third tracking-entry parent",
+      "E2a guard-test edit approval (PR 642)",
+      "3.12 retention legal boundary per record kind",
+      "audit events for grant-system-runtime and grant-company-runtime"
+    ],
+    "nextFreeDecisionId": "D-497 or higher unless the calculator PR used D-497"
   }
 }
