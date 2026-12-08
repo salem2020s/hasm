@@ -51,6 +51,7 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
             ["PUT /api/v1/company/inventory/settings"] = "stale-revision race",
             ["PUT /api/v1/company/ledger-settings/"] = "stale-revision race",
             ["PUT /api/v1/company/negative-stock/settings"] = "stale-revision race",
+            ["PUT /api/v1/company/stock-tracking/settings"] = "stale-revision race",
             ["PUT /api/v1/company/numbering/{docType}"] = "stale-revision race",
             ["POST /api/v1/company/pricing/policy"] = "version race",
             ["POST /api/v1/company/taxes/policy"] = "append race (409 version_conflict)",
@@ -309,8 +310,8 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
         Assert.True(unclassified.Count == 0, "mutating company routes neither probed nor listed as pending (classify them in EndpointConstraintMatrixPart2Tests):\n" + string.Join("\n", unclassified));
         var stale = listed.Except(all).Order(StringComparer.Ordinal).ToList();
         Assert.True(stale.Count == 0, "listed routes the API no longer maps:\n" + string.Join("\n", stale));
-        Assert.Equal((135, 60, 0), (Probed.Count, CoveredByPart1.Count, Pending.Count));   // 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a: create, update, submit, cancel; there is no withdraw route), 120 with the four mutating cash transfer routes (3.14 S3a, the same four)
-        Assert.Equal([34, 5, 7, 5, 10, 10, 11, 9, 18, 5, 4, 4, 7, 6], Shares.Values.Select(share => share.Count));   // the commercial share is 9 with the short close (D-201); the cash voucher share is 4 (no withdraw route) and so is the cash transfer share
+        Assert.Equal((136, 60, 0), (Probed.Count, CoveredByPart1.Count, Pending.Count));   // 112 with the short close (D-201), 116 with the four mutating cash voucher routes (3.14 S2a: create, update, submit, cancel; there is no withdraw route), 120 with the four mutating cash transfer routes (3.14 S3a, the same four)
+        Assert.Equal([35, 5, 7, 5, 10, 10, 11, 9, 18, 5, 4, 4, 7, 6], Shares.Values.Select(share => share.Count));   // the commercial share is 9 with the short close (D-201); the cash voucher share is 4 (no withdraw route) and so is the cash transfer share
         // AssertRan resolves each probed request to its route through the route table: every route must be reachable by exactly one template (no ambiguity)
         var ambiguous = all.Where(t => ConstraintRaces.TemplateOf(new HttpMethod(t[..t.IndexOf(' ')]), SamplePath(t[(t.IndexOf(' ') + 1)..]), all) != t).Order(StringComparer.Ordinal).ToList();
         Assert.True(ambiguous.Count == 0, "routes the probe resolver cannot tell apart:\n" + string.Join("\n", ambiguous));
@@ -343,6 +344,7 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
         var rounding = await Create("/api/v1/company/accounts", new AccountInput("9402", null, "تقريب", "Rounding", "expense", null, false, null, null));
         await Race("ledger settings", R, HttpMethod.Put, "/api/v1/company/ledger-settings", new LedgerSettingsInput(IdOf(rounding)), "\"0\"");
         await Race("negative-stock settings", R, HttpMethod.Put, "/api/v1/company/negative-stock/settings", new { enabled = true, requireSecondApprover = false, note = "matrix" }, "\"0\"");
+        await Race("stock-tracking settings", R, HttpMethod.Put, "/api/v1/company/stock-tracking/settings", new { expiringSoonDays = 10 }, "\"0\"", caller: await TrackingConfigurer());
         await Race("numbering rule", R, HttpMethod.Put, "/api/v1/company/numbering/journal_entry", new NumberingRuleInput("J", "-", 5, false, false), "\"0\"");
         // a racing writer that passes the revision check meets the version guard (409 version_conflict) or a database guard (409 invariant_violation, the mapped RaiseException)
         await Race("pricing policy", ["412:revision_conflict", "409:version_conflict", "409:invariant_violation"], HttpMethod.Post, "/api/v1/company/pricing/policy", new PricingPolicyInput(2, 2, 5m, (int)MarginAction.Warn, (int)PriceListPrecedence.PriorityThenScope, (int)DiscountPrecedence.PriorityThenSpecificity), "\"0\"");
@@ -482,6 +484,24 @@ public class EndpointConstraintMatrixPart2Tests : JournalTestBase
 
         AssertNoFindings();
         races.AssertRan(Shares[nameof(Journal_entries_from_creation_to_reversal_end_in_a_mapped_4xx_never_a_5xx)]);
+    }
+
+    /// <summary>A member holding the privileged <c>company.stocktracking.configure</c> (in no preset role, so a raw role grant as in the tracking API tests), signed in.</summary>
+    private async Task<string> TrackingConfigurer()
+    {
+        var user = await NewUser("trackcfg");
+        Assert.True((await Rbac.GrantMembershipAsync(Admin.Id, Company.Id, user.Login)).IsOk);
+        var role = await Rbac.CreateRoleAsync(Admin.Id, Company.Id, "trackcfgrole", [PermissionCatalog.Codes.ConfigView]);
+        Assert.True(role.IsOk, role.Code);
+        await using var conn = new Npgsql.NpgsqlConnection(Options.BuildSystemConnectionString(admin: true));
+        await conn.OpenAsync();
+        await using (var rp = new Npgsql.NpgsqlCommand($"INSERT INTO {Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission.Table} ({Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission.RoleId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RolePermission.Permission}) VALUES (@r, @p)", conn))
+        { rp.Parameters.AddWithValue("r", role.Value!.Id); rp.Parameters.AddWithValue("p", PermissionCatalog.Codes.StockTrackingConfigure); await rp.ExecuteNonQueryAsync(); }
+        await using var ins = new Npgsql.NpgsqlCommand(
+            $"INSERT INTO {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.Table} ({Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.Id}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.UserId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.CompanyId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.RoleId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.ScopeKind}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.ScopeId}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.ScopeEpoch}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.GrantedAtUtc}, {Hasm.Infrastructure.SystemDatabase.SystemSchema.RoleAssignment.GrantedBy}) VALUES (@i, @u, @c, @r, 0, NULL, NULL, now(), @g)", conn);
+        ins.Parameters.AddWithValue("i", Guid.NewGuid()); ins.Parameters.AddWithValue("u", user.Id); ins.Parameters.AddWithValue("c", Company.Id); ins.Parameters.AddWithValue("r", role.Value!.Id); ins.Parameters.AddWithValue("g", Admin.Id);
+        await ins.ExecuteNonQueryAsync();
+        return await SignIn(user);
     }
 
     [PostgresFact]

@@ -136,6 +136,8 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         U("/api/v1/company/ledger-settings/"),
         // negative stock
         U("/api/v1/company/negative-stock/settings"), U("/api/v1/company/negative-stock/items/{itemId:guid}"), P("/api/v1/company/stock-documents/{id:guid}/negative-exception/approvals"),
+        // stock tracking (Phase 3.8C S5): the tracking settings window; the privileged company.stocktracking.configure permission is in no preset, pinned by StockTrackingApiTests
+        U("/api/v1/company/stock-tracking/settings"),
         // numbering
         U("/api/v1/company/numbering/{docType}"),
         // parties, party roles, sales representatives
