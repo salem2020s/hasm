@@ -595,6 +595,19 @@ describe("attachment retention screen", () => {
     expect(screen.getAllByText(E("ret.reason.retention_basis_pending")).length).toBeGreaterThan(0);
   });
 
+  it.each(["en", "ar"] as const)("shows only the unknown-legal-basis status and no eligibility date for an unknown basis (%s)", async (loc) => {
+    localStorage.setItem("hasm.locale", loc);
+    const previewRetention = vi.fn().mockResolvedValue({ ...previewData, reasonCounts: { legal_basis_unknown: 1 },
+      items: [{ ...previewData.items[0], reason: "legal_basis_unknown", eligibleAtUtc: "2031-02-03T00:00:00Z" }] });   // even a stray date from a server is never rendered
+    render({ previewRetention });
+    await go();
+    await userEvent.click(await screen.findByRole("tab", { name: new RegExp(`^${catalog[loc]["ret.tab.preview"]}`) }));
+    expect(screen.getAllByText(catalog[loc]["ret.reason.legal_basis_unknown"]!).length).toBeGreaterThan(0);
+    expect(screen.queryByText(catalog[loc]["ret.reason.not_yet_eligible"]!)).not.toBeInTheDocument();
+    expect(screen.queryByText("2031-02-03")).not.toBeInTheDocument();
+    expect(screen.getByText("2026-01-05")).toBeInTheDocument();                                                      // the removal date stays visible
+  });
+
   it("moves between tabs with the keyboard, mirrored in right-to-left", async () => {
     render();
     await go();
