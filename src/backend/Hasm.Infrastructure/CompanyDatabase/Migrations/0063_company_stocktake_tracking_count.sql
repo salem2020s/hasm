@@ -67,7 +67,7 @@ BEGIN
     END IF;
     SELECT s.c_941ef8c3 INTO st FROM t_994f8458 s WHERE s.c_2ac20938 = NEW.c_2707bf6f FOR SHARE;
     IF st IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'the tracking counts of a stocktake that is not a draft cannot change'; END IF;
-    SELECT l.c_0ee93266 INTO line_item FROM t_d1e0ca90 l WHERE l.c_f16a23dd = NEW.c_2707bf6f AND l.c_1cb4b07f = NEW.c_7cc71ae2;
+    SELECT l.c_0ee93266 INTO line_item FROM t_d1e0ca90 l WHERE l.c_f16a23dd = NEW.c_2707bf6f AND l.c_1cb4b07f = NEW.c_7cc71ae2 FOR NO KEY UPDATE;
     IF line_item IS DISTINCT FROM NEW.c_dd2cc17e THEN RAISE EXCEPTION 'a tracking count row names the item of its stocktake line'; END IF;
     SELECT i.c_5a28ea5e, i.c_6617f8f5, i.c_f913e227 INTO islot, isexp, isserial FROM t_2f2a7184 i WHERE i.c_be51f22e = NEW.c_dd2cc17e;
     IF NEW.c_2b29ac85 IS NOT NULL OR NEW.c_768768a8 IS NOT NULL THEN
@@ -120,14 +120,20 @@ CREATE CONSTRAINT TRIGGER r_c08811a8 AFTER INSERT OR DELETE ON t_107c5322 DEFERR
 -- One NEW function and one NEW trigger ON the stocktake line table of migration 0018; its own function, triggers, constraints and columns are untouched.
 CREATE FUNCTION f_ef70823d() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
+    cur_item uuid;
+    cur_counted numeric;
     total numeric;
     n bigint;
     other bigint;
 BEGIN
-    SELECT COALESCE(SUM(c.c_5dd5426c), 0), count(*), count(*) FILTER (WHERE c.c_dd2cc17e <> NEW.c_0ee93266) INTO total, n, other
+    -- the line as it is NOW, at commit (a line updated and updated back within one transaction is judged by its final state, never by the intermediate version of this event)
+    SELECT l.c_0ee93266, l.c_48580491 INTO cur_item, cur_counted FROM t_d1e0ca90 l
+        WHERE l.c_f16a23dd = NEW.c_f16a23dd AND l.c_1cb4b07f = NEW.c_1cb4b07f;
+    IF NOT FOUND THEN RETURN NULL; END IF;
+    SELECT COALESCE(SUM(c.c_5dd5426c), 0), count(*), count(*) FILTER (WHERE c.c_dd2cc17e <> cur_item) INTO total, n, other
         FROM t_107c5322 c WHERE c.c_2707bf6f = NEW.c_f16a23dd AND c.c_7cc71ae2 = NEW.c_1cb4b07f;
     IF n > 0 AND other > 0 THEN RAISE EXCEPTION 'a tracking count row names the item of its stocktake line'; END IF;
-    IF n > 0 AND NEW.c_48580491 IS DISTINCT FROM total THEN RAISE EXCEPTION 'the per-lot and per-serial counts of a line add up exactly to its counted base quantity'; END IF;
+    IF n > 0 AND cur_counted IS DISTINCT FROM total THEN RAISE EXCEPTION 'the per-lot and per-serial counts of a line add up exactly to its counted base quantity'; END IF;
     RETURN NULL;
 END;
 $$;

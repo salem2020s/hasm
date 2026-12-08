@@ -95,7 +95,7 @@ BEGIN
     END IF;
     SELECT s.[[Stocktake.Status]] INTO st FROM [[Stocktake]] s WHERE s.[[Stocktake.Id]] = NEW.{{StocktakeTrackingCount.StocktakeId}} FOR SHARE;
     IF st IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'the tracking counts of a stocktake that is not a draft cannot change'; END IF;
-    SELECT l.[[StocktakeLine.ItemId]] INTO line_item FROM [[StocktakeLine]] l WHERE l.[[StocktakeLine.StocktakeId]] = NEW.{{StocktakeTrackingCount.StocktakeId}} AND l.[[StocktakeLine.LineNo]] = NEW.{{StocktakeTrackingCount.LineNo}};
+    SELECT l.[[StocktakeLine.ItemId]] INTO line_item FROM [[StocktakeLine]] l WHERE l.[[StocktakeLine.StocktakeId]] = NEW.{{StocktakeTrackingCount.StocktakeId}} AND l.[[StocktakeLine.LineNo]] = NEW.{{StocktakeTrackingCount.LineNo}} FOR NO KEY UPDATE;
     IF line_item IS DISTINCT FROM NEW.{{StocktakeTrackingCount.ItemId}} THEN RAISE EXCEPTION 'a tracking count row names the item of its stocktake line'; END IF;
     SELECT i.[[Item.IsLot]], i.[[Item.HasExpiry]], i.[[Item.IsSerial]] INTO islot, isexp, isserial FROM [[Item]] i WHERE i.[[Item.Id]] = NEW.{{StocktakeTrackingCount.ItemId}};
     IF NEW.{{StocktakeTrackingCount.SerialId}} IS NOT NULL OR NEW.{{StocktakeTrackingCount.SerialNo}} IS NOT NULL THEN
@@ -148,14 +148,20 @@ CREATE CONSTRAINT TRIGGER {{StocktakeTrackingCount.TrCheck}} AFTER INSERT OR DEL
 -- One NEW function and one NEW trigger ON the stocktake line table of migration 0018; its own function, triggers, constraints and columns are untouched.
 CREATE FUNCTION {{StocktakeTrackingCount.FnLineCheck}}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
+    cur_item uuid;
+    cur_counted numeric;
     total numeric;
     n bigint;
     other bigint;
 BEGIN
-    SELECT COALESCE(SUM(c.{{StocktakeTrackingCount.CountedQuantity}}), 0), count(*), count(*) FILTER (WHERE c.{{StocktakeTrackingCount.ItemId}} <> NEW.[[StocktakeLine.ItemId]]) INTO total, n, other
+    -- the line as it is NOW, at commit (a line updated and updated back within one transaction is judged by its final state, never by the intermediate version of this event)
+    SELECT l.[[StocktakeLine.ItemId]], l.[[StocktakeLine.CountedBaseQuantity]] INTO cur_item, cur_counted FROM [[StocktakeLine]] l
+        WHERE l.[[StocktakeLine.StocktakeId]] = NEW.[[StocktakeLine.StocktakeId]] AND l.[[StocktakeLine.LineNo]] = NEW.[[StocktakeLine.LineNo]];
+    IF NOT FOUND THEN RETURN NULL; END IF;
+    SELECT COALESCE(SUM(c.{{StocktakeTrackingCount.CountedQuantity}}), 0), count(*), count(*) FILTER (WHERE c.{{StocktakeTrackingCount.ItemId}} <> cur_item) INTO total, n, other
         FROM {{StocktakeTrackingCount}} c WHERE c.{{StocktakeTrackingCount.StocktakeId}} = NEW.[[StocktakeLine.StocktakeId]] AND c.{{StocktakeTrackingCount.LineNo}} = NEW.[[StocktakeLine.LineNo]];
     IF n > 0 AND other > 0 THEN RAISE EXCEPTION 'a tracking count row names the item of its stocktake line'; END IF;
-    IF n > 0 AND NEW.[[StocktakeLine.CountedBaseQuantity]] IS DISTINCT FROM total THEN RAISE EXCEPTION 'the per-lot and per-serial counts of a line add up exactly to its counted base quantity'; END IF;
+    IF n > 0 AND cur_counted IS DISTINCT FROM total THEN RAISE EXCEPTION 'the per-lot and per-serial counts of a line add up exactly to its counted base quantity'; END IF;
     RETURN NULL;
 END;
 $$;

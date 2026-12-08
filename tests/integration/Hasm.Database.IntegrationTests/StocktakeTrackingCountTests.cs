@@ -227,6 +227,9 @@ public class StocktakeTrackingCountTests : StocktakeTrackingCountTestBase
         // M1: the LINE side. A draft line can still be updated: a figure its rows do not add up to, or another item, is refused at commit
         Assert.Equal(Guard, (await Owner($"UPDATE {STL.Table} SET {STL.CountedQuantity} = 99, {STL.CountedBaseQuantity} = 99, {STL.Variance} = 99 - {STL.BookQuantity} WHERE {STL.StocktakeId} = '{d.Id}' AND {STL.LineNo} = 1")).State);
         Assert.Equal(Guard, (await Owner($"UPDATE {STL.Table} SET {STL.ItemId} = '{ExpItem.Id}' WHERE {STL.StocktakeId} = '{d.Id}' AND {STL.LineNo} = 1")).State);
+        // a line updated and updated back within ONE transaction is judged by its final state (net no change passes)
+        Assert.Null((await Owner($"UPDATE {STL.Table} SET {STL.CountedQuantity} = 99, {STL.CountedBaseQuantity} = 99, {STL.Variance} = 99 - {STL.BookQuantity} WHERE {STL.StocktakeId} = '{d.Id}' AND {STL.LineNo} = 1",
+            $"UPDATE {STL.Table} SET {STL.CountedQuantity} = 9, {STL.CountedBaseQuantity} = 9, {STL.Variance} = 9 - {STL.BookQuantity} WHERE {STL.StocktakeId} = '{d.Id}' AND {STL.LineNo} = 1")).State);
         Assert.Equal(9m, await Sql<decimal>($"SELECT {STL.CountedBaseQuantity} FROM {STL.Table} WHERE {STL.StocktakeId} = '{d.Id}' AND {STL.LineNo} = 1"));
         // the row number is assigned by the guard, never by the writer; a sum-neutral extra row (counted 0) is accepted and numbered 3
         Assert.Null((await Owner(Row(d.Id, 1, 77, LotItem.Id, $"{TC.LotCode}", "'ZERO'", 0, 0))).State);
@@ -295,6 +298,80 @@ public class StocktakeTrackingCountRuntimeRoleTests : StocktakeTrackingCountTest
         Assert.Equal(Guard, (await Run(rt, $"UPDATE {STL.Table} SET {STL.ItemId} = '{ExpItem.Id}' WHERE {STL.StocktakeId} = '{draft.Id}' AND {STL.LineNo} = 1")).State);
         Assert.Equal(4L, await Rows());
     }
+
+    private async Task<NpgsqlConnection> Open(NpgsqlConnectionStringBuilder cs) { var c = new NpgsqlConnection(cs.ConnectionString); await c.OpenAsync(); return c; }
+    private static async Task<(string? State, string? Message)> InTx(NpgsqlConnection c, NpgsqlTransaction tx, string sql, bool commit)
+    {
+        try { await using var cmd = new NpgsqlCommand(sql, c, tx); await cmd.ExecuteNonQueryAsync(); if (commit) await tx.CommitAsync(); return (null, null); }
+        catch (PostgresException ex) { return (ex.SqlState, ex.MessageText); }
+    }
+
+    /// <summary>A draft tracked line counted zero WITHOUT rows (so a change of its item alone is consistent), set up by the owner.</summary>
+    private async Task<StocktakeView> ZeroLine()
+    {
+        var d = Ok(await Count(T(LotItem, null, null)));
+        Assert.Null((await Owner($"UPDATE {STL.Table} SET {STL.CountedQuantity} = 0, {STL.CountedBaseQuantity} = 0, {STL.Variance} = 0 - {STL.BookQuantity} WHERE {STL.StocktakeId} = '{d.Id}' AND {STL.LineNo} = 1")).State);
+        return d;
+    }
+
+    private string ZeroRow(Guid st, string code) => $"INSERT INTO {TC.Table} ({TC.StocktakeId}, {TC.LineNo}, {TC.RowNo}, {TC.ItemId}, {TC.LotCode}, {TC.CountedQuantity}, {TC.BookQuantity}) VALUES ('{st}', 1, 1, '{LotItem.Id}', '{code}', 0, 0)";
+
+    [PostgresRoleFact]
+    public async Task Concurrent_runtime_role_writers_of_one_line_serialise_in_either_order_so_a_row_never_names_another_item_than_its_line()
+    {
+        await PrepareTracked();
+        await ReceiveLots(LotItem, "2026-03-10", ("A", 6, null));
+        var (cs, _) = await GrantAndConnect();
+        string Switch(Guid st) => $"UPDATE {STL.Table} SET {STL.ItemId} = '{ExpItem.Id}' WHERE {STL.StocktakeId} = '{st}' AND {STL.LineNo} = 1";
+        string ItemOfRows(Guid st) => $"SELECT count(*) FROM {TC.Table} c JOIN {STL.Table} l ON l.{STL.StocktakeId} = c.{TC.StocktakeId} AND l.{STL.LineNo} = c.{TC.LineNo} WHERE c.{TC.StocktakeId} = '{st}' AND c.{TC.ItemId} <> l.{STL.ItemId}";
+
+        // ORDER 1: T1 changes the item (holds the line lock), T2 inserts a sum-neutral row for the OLD item: T2 must WAIT, and after T1 commits it must be REFUSED
+        var d1 = await ZeroLine();
+        await using (var c1 = await Open(cs)) await using (var c2 = await Open(cs))
+        {
+            await using var t1 = await c1.BeginTransactionAsync();
+            Assert.Null((await InTx(c1, t1, Switch(d1.Id), commit: false)).State);
+            await using var t2 = await c2.BeginTransactionAsync();
+            var second = InTx(c2, t2, ZeroRow(d1.Id, "RACE-1"), commit: false);
+            await Task.Delay(1500);
+            Assert.False(second.IsCompleted, "the row guard must wait for the transaction that changes the item of its line");
+            await t1.CommitAsync();
+            Assert.Equal(Guard, (await second).State);
+        }
+        Assert.Equal(0L, await Sql<long>(ItemOfRows(d1.Id)));
+
+        // ORDER 2: T2 inserts the row first (holds the line lock), T1 changes the item: T1 must WAIT, and it is REFUSED at its commit (the row names the old item)
+        var d2 = await ZeroLine();
+        await using (var c1 = await Open(cs)) await using (var c2 = await Open(cs))
+        {
+            await using var t2 = await c2.BeginTransactionAsync();
+            Assert.Null((await InTx(c2, t2, ZeroRow(d2.Id, "RACE-2"), commit: false)).State);
+            await using var t1 = await c1.BeginTransactionAsync();
+            var first = InTx(c1, t1, Switch(d2.Id), commit: false);
+            await Task.Delay(1500);
+            Assert.False(first.IsCompleted, "the item change must wait for the transaction that inserts a row of its line");
+            await t2.CommitAsync();
+            Assert.Null((await first).State);
+            try { await t1.CommitAsync(); Assert.Fail("the commit must be refused"); }
+            catch (PostgresException ex) { Assert.Equal(Guard, ex.SqlState); }
+        }
+        Assert.Equal(0L, await Sql<long>(ItemOfRows(d2.Id)));
+
+        // two concurrent inserts into one line never collide on the row number (the second waits for the first and gets the next number)
+        var d3 = await ZeroLine();
+        await using (var c1 = await Open(cs)) await using (var c2 = await Open(cs))
+        {
+            await using var t1 = await c1.BeginTransactionAsync();
+            Assert.Null((await InTx(c1, t1, ZeroRow(d3.Id, "R-A"), commit: false)).State);
+            await using var t2 = await c2.BeginTransactionAsync();
+            var other = InTx(c2, t2, ZeroRow(d3.Id, "R-B"), commit: true);
+            await Task.Delay(1000);
+            Assert.False(other.IsCompleted);
+            await t1.CommitAsync();
+            Assert.Null((await other).State);
+        }
+        Assert.Equal("1,2", await Sql<string>($"SELECT string_agg({TC.RowNo}::text, ',' ORDER BY {TC.RowNo}) FROM {TC.Table} WHERE {TC.StocktakeId} = '{d3.Id}'"));
+    }
 }
 
 /// <summary>
@@ -341,7 +418,7 @@ public class StocktakeTrackingCountMigrationDrillTests : StocktakeTrackingCountT
     }
 
     [PostgresFact]
-    public async Task CT15_a_populated_0062_database_upgrades_with_every_existing_object_and_row_unchanged_only_one_table_two_functions_and_three_triggers_added_the_rerun_a_noop_and_the_previous_build_refused()
+    public async Task CT15_a_populated_0062_database_upgrades_with_every_existing_object_and_row_unchanged_only_one_table_three_functions_and_four_triggers_added_the_rerun_a_noop_and_the_previous_build_refused()
     {
         await PrepareTracked();
         await ReceiveLots(LotItem, "2026-03-10", ("A", 6, null), ("B", 4, null));
@@ -419,7 +496,11 @@ public class StocktakeTrackingCountApiTests : StocktakeTrackingCountTestBase
         Assert.Equal("2026-01-01", rows[2].GetProperty("manufacturingDate").GetString());
         Assert.Equal(JsonValueKind.Null, rows[2].GetProperty("serial").ValueKind);
         var id = created.Json.GetProperty("id").GetGuid();
-        // an untracked line still returns an empty array; GET returns the same rows
+        // GET returns the same rows; an UNTRACKED line returns an empty array
+        var plain = await Send(HttpMethod.Post, Base, new { warehouseId = W1.Id, countDate = CountDate, lines = new[] { new { itemId = Fifo.Id, unitId = Pcs.Id } } }, maker);
+        Assert.Equal(HttpStatusCode.Created, plain.Status);
+        Assert.Equal(JsonValueKind.Array, plain.Json.GetProperty("lines")[0].GetProperty("tracking").ValueKind);
+        Assert.Equal(0, plain.Json.GetProperty("lines")[0].GetProperty("tracking").GetArrayLength());
         var got = await Send(HttpMethod.Get, $"{Base}/{id}", cookie: maker);
         Assert.Equal(3, got.Json.GetProperty("lines")[0].GetProperty("tracking").GetArrayLength());
         // validation errors carry the field of the INPUT name
