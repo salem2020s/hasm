@@ -2,7 +2,7 @@
   "schema": 2,
   "updatedAt": "2026-12-09",
   "main": {
-    "verifiedHead": "c9cfdc37 (push CI success on GitHub at 19:45 UTC)",
+    "verifiedHead": "c9cfdc37 (push CI success on GitHub, verified at 19:45 UTC)",
     "head": "c9cfdc37",
     "note": "Session 2ea67414 (2026-12-09) ended: see docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-09. Open Drafts: 662 (awaits explicit owner approval of migration 0064), 672 (below the 10% gain threshold, owner call), 682 (ChatGPT S5 UI, D8 Medium open). New permanent subagent watchdog rule (scripts/ops/agent-watchdog.sh).",
     "latestVerifiedGreenBackend": "NOT VERIFIED"

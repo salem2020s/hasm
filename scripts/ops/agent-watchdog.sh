@@ -44,4 +44,4 @@ for _ in $(seq 1 "$max"); do
   else echo "STALL agent=$id no artifact, transcript or CPU change in ${every}s: INVESTIGATE NOW (no auto-kill)"; procs; fi
   pd=$cd_; pc=$cc
 done
-echo "WATCHDOG-END agent=$id"
+echo "WATCHDOG-END agent=$id (max checks reached: re-arm the watchdog if the agent still runs)"
