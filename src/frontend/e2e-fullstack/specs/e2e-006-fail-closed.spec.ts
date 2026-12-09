@@ -8,8 +8,10 @@ import { expect, test, signedInContext, toEnglish, go, E, API_HEADERS, apiUrl } 
 const ID = "11111111-1111-4111-8111-111111111111";
 const ROOTS = ["cash-vouchers", "cash-transfers"];
 const CLOSED_ACTIONS = ["approve", "reject", "post", "number", "journal", "reverse", "withdraw"];
+// Phase 3.14 S2b (D-522): the cash voucher routes approve and reverse EXIST (inert behind the D-214 gate and in no preset role), so for the administrator they answer 403 like submit and cancel; the transfer routes do not exist yet.
+const VOUCHER_ACTIONS_NOW_ROUTED = ["approve", "reverse"];
 
-test("E2E-006a cash voucher and cash transfer routes refuse a Company Administrator (403 forbidden); approve/reject/post/number/journal/reverse routes do not exist", async ({ context }) => {
+test("E2E-006a cash voucher and cash transfer routes refuse a Company Administrator (403 forbidden); the transfer approve/reverse and every reject/post/number/journal/withdraw route do not exist", async ({ context }) => {
   await signedInContext(context);
   const api = context.request;
   const call = async (method: string, path: string, extra: Record<string, string> = {}) => api.fetch(apiUrl(path), { method, headers: { ...API_HEADERS, ...extra }, data: method === "GET" || method === "DELETE" ? undefined : {} });
@@ -21,12 +23,13 @@ test("E2E-006a cash voucher and cash transfer routes refuse a Company Administra
   for (const root of ROOTS) {
     const base = `/api/v1/company/${root}`;
     for (const [method, path, extra] of [["GET", base, {}], ["GET", `${base}/${ID}`, {}], ["POST", base, {}], ["PUT", `${base}/${ID}`, { "if-match": '"1"' }],
-      ["POST", `${base}/${ID}/submit`, { "if-match": '"1"' }], ["POST", `${base}/${ID}/cancel`, { "if-match": '"1"' }]] as [string, string, Record<string, string>][]) {
+      ["POST", `${base}/${ID}/submit`, { "if-match": '"1"' }], ["POST", `${base}/${ID}/cancel`, { "if-match": '"1"' }],
+      ...(root === "cash-vouchers" ? VOUCHER_ACTIONS_NOW_ROUTED.map((action) => ["POST", `${base}/${ID}/${action}`, { "if-match": '"1"' }]) : [])] as [string, string, Record<string, string>][]) {
       const r = await call(method, path, extra);
       expect(r.status(), `${method} ${path}`).toBe(403);
       expect(await r.json(), `${method} ${path}`).toEqual({ error: "forbidden" });
     }
-    for (const action of CLOSED_ACTIONS) {
+    for (const action of CLOSED_ACTIONS.filter((a) => root !== "cash-vouchers" || !VOUCHER_ACTIONS_NOW_ROUTED.includes(a))) {
       const r = await call("POST", `${base}/${ID}/${action}`);
       expect(r.status(), `POST ${base}/{id}/${action}: no such route`).toBe(404);
     }

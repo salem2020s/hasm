@@ -32,7 +32,7 @@ public class CompanyProvisioningTests : PostgresTestBase
         return c;
     }
 
-    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0064_extra.sql", sql);
+    private static MigrationScript Extra(string sql) => MigrationScript.Parse("0065_extra.sql", sql);
     private static IReadOnlyList<MigrationScript> WithExtra(string sql) => [.. MigrationScript.LoadEmbeddedCompany(), Extra(sql)];
 
     private async Task<bool> DatabaseExists(string name)
@@ -73,14 +73,14 @@ public class CompanyProvisioningTests : PostgresTestBase
 
         Assert.Equal(ProvisioningOutcome.Provisioned, result.Outcome);
         Assert.True(result.DatabaseCreated);
-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63], result.AppliedMigrations);
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64], result.AppliedMigrations);
         var after = (await registry.GetAsync(c.Id))!;
         Assert.Equal(ProvisioningState.Ready, after.State);
         Assert.Equal(1, after.ProvisioningAttempts);
         Assert.Null(after.LastErrorCode);
         Assert.True(await DatabaseExists(c.PhysicalDatabaseName));
         Assert.Equal(c.Id, await InCompany<Guid>(c.PhysicalDatabaseName, $"SELECT {I.CompanyId} FROM {I.Table}"));
-        Assert.Equal(63L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+        Assert.Equal(64L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
     }
 
     // ---- repeated provisioning -----------------------------------------------------------
@@ -213,7 +213,7 @@ public class CompanyProvisioningTests : PostgresTestBase
 
         Assert.Equal(ProvisioningOutcome.Provisioned, retry.Outcome);
         Assert.False(retry.DatabaseCreated);
-        Assert.Equal([64], retry.AppliedMigrations); // migrations 1-63 already applied before the failure
+        Assert.Equal([65], retry.AppliedMigrations); // migrations 1-64 already applied before the failure
         var ready = (await registry.GetAsync(c.Id))!;
         Assert.Equal(ProvisioningState.Ready, ready.State);
         Assert.Equal(2, ready.ProvisioningAttempts);
@@ -266,7 +266,7 @@ public class CompanyProvisioningTests : PostgresTestBase
         Assert.Equal(ProvisioningState.Ready, ready.State);
         Assert.Equal(2, ready.ProvisioningAttempts);
         Assert.Equal(c.Id, await InCompany<Guid>(c.PhysicalDatabaseName, $"SELECT {I.CompanyId} FROM {I.Table}"));
-        Assert.Equal(63L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
+        Assert.Equal(64L, await InCompany<long>(c.PhysicalDatabaseName, $"SELECT count(*) FROM {SystemSchema.MigrationJournalTable}"));
     }
 
     // ---- consistency and safety ----------------------------------------------------------
