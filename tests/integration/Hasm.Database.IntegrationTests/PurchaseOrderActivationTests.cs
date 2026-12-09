@@ -112,6 +112,32 @@ public class PurchaseOrderLifecycleTests : PurchaseOrderTestBase
         Assert.Equal(0L, await Rows(CompanySchema.JournalEntry.Table));
     }
 
+    /// <summary>
+    /// C-4 (PURCHASING-S2-FOLLOWUPS L2): the supplier re-check at submit locks the party and its supplier role FOR SHARE (after the document row, the same order as every write), so a deactivation that is
+    /// in flight is waited for and then seen. Without the lock the check reads the old committed row, the submit succeeds and a document of a deactivated supplier is committed (the stale read).
+    /// </summary>
+    [PostgresTheory]
+    [InlineData("party")]
+    [InlineData("role")]
+    public async Task The_supplier_recheck_at_submit_waits_for_a_concurrent_deactivation_of_the_party_or_its_supplier_role_and_refuses(string what)
+    {
+        await PreparePo();
+        var doc = await PricedDraft(1m);
+        var deactivate = what == "party"
+            ? $"UPDATE {LP.Table} SET {LP.IsActive} = false, {LP.Revision} = {LP.Revision} + 1 WHERE {LP.Id} = '{Supplier}'"
+            : $"UPDATE {CompanySchema.PartyRole.Table} SET {CompanySchema.PartyRole.IsActive} = false, {CompanySchema.PartyRole.Revision} = {CompanySchema.PartyRole.Revision} + 1 WHERE {CompanySchema.PartyRole.PartyId} = '{Supplier}' AND {CompanySchema.PartyRole.Role} = 2";
+        await using var other = new Npgsql.NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+        await other.OpenAsync();
+        await using var otherTx = await other.BeginTransactionAsync();
+        await using (var cmd = new Npgsql.NpgsqlCommand(deactivate, other, otherTx)) Assert.Equal(1, await cmd.ExecuteNonQueryAsync());   // uncommitted: the second session's change is in flight
+        var submit = Task.Run(() => PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, doc.Revision));
+        await Task.Delay(2000);
+        Assert.False(submit.IsCompleted, "the supplier re-check must wait for the in-flight change (a completed submit is the stale read)");
+        await otherTx.CommitAsync();
+        Invalid(await submit.WaitAsync(TimeSpan.FromSeconds(30)), "partyId", what == "party" ? "supplier_required" : "party_role_required");   // the role row is already locked FOR SHARE by the generic party check (pinned here); the party row is the L2 gap
+        Assert.Equal(CommercialStatus.Draft, (await PDocs.GetAsync(Company.Id, doc.Id))!.Status);
+    }
+
     [PostgresFact]
     public async Task Without_a_purchase_tax_rule_the_order_is_refused_no_tax_rule_and_a_missing_tax_policy_refuses_submit()
     {

@@ -95,7 +95,7 @@ public class CommercialReconciliationEffectUnitTests
             foreach (var m in Regex.Matches(text, @"INSERT INTO \{(\w+)\.Table\}").Cast<Match>()) Assert.Contains(m.Groups[1].Value, new[] { "RR", "RRL" });
         }
         var store = Code(Source("CommercialAccounting", "RevenueRecognitionRecordStore.cs"));
-        Assert.Equal(2, Regex.Matches(store, "INSERT INTO").Count);                       // the header and the kind 2 line, nothing else
+        Assert.Equal(3, Regex.Matches(store, "INSERT INTO").Count);                       // the header, the kind 2 line and (S4d-5b) the kind 1 line, nothing else
         var effect = Code(Source("CommercialAccounting", "CommercialReconciliationEffect.cs"));
         Assert.DoesNotContain("INSERT", effect); Assert.DoesNotContain("SELECT", effect); // the effect itself speaks SQL only through the store and the journal service
         // order of the steps: replay and judgment first (in the caller), then amounts, links, plan, the per-line judge, the period gate, and only then the first write

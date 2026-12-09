@@ -38,6 +38,16 @@ const learningOn = async () => {
 beforeEach(() => { persist = false; localStorage.clear(); window.location.hash = ""; });
 
 describe("Learning panel (W3-S2)", () => {
+  it("never exposes obsolete generic question headings in the bilingual catalog", () => {
+    for (const locale of ["ar", "en"] as const) {
+      for (const key of ["what", "why", "when"]) expect(catalog[locale][`learning.${key}`]).toBeUndefined();
+      const entries = Object.entries(catalog[locale]).filter(([key]) => key.startsWith("learning."));
+      for (const [key, value] of entries) {
+        expect(value, key).not.toMatch(/^(?:ما هذه الشاشة|لماذا نستخدمها|متى نستخدمها|الغرض والاستخدام|الأهمية والأثر|حالات الاستخدام|What this page is|Why it is used|When to use it|Purpose and use|Importance and impact|Use cases)(?:[؟?]|$)/i);
+      }
+    }
+  });
+
   it("is hidden by default, opens from the toggle and shows the current page's content (Arabic RTL)", async () => {
     await enter("#/accounting/journal");
     expect(await learningOn()).toBe(false);
@@ -49,6 +59,12 @@ describe("Learning panel (W3-S2)", () => {
     expect(panel).toHaveAttribute("data-page-id", "accounting.journal");
     expect(panel).toHaveAttribute("dir", "rtl");
     expect(within(panel).getByTestId("learning-what")).toHaveTextContent("شاشة قيود اليومية");
+    for (const key of ["what", "why", "when"]) {
+      const paragraph = within(panel).getByTestId(`learning-${key}`);
+      expect(paragraph.tagName).toBe("P");
+      expect(paragraph.parentElement?.querySelector("h3")).toBeNull();
+    }
+    expect(within(panel).getByRole("heading", { name: "خطوات العمل" })).toBeInTheDocument();
     expect(screen.getByTestId("workspace-secondary")).toHaveAttribute("aria-label", "وضع التعلّم");
     // no Tabs and no placeholder tab while there is a single view
     expect(screen.queryByRole("tablist")).toBeNull();
@@ -73,6 +89,12 @@ describe("Learning panel (W3-S2)", () => {
     const panel = await screen.findByTestId("learning-panel");
     await waitFor(() => expect(panel).toHaveAttribute("dir", "ltr"));
     expect(within(panel).getByTestId("learning-what")).toHaveTextContent("The journal entries screen");
+    for (const key of ["what", "why", "when"]) {
+      const paragraph = within(panel).getByTestId(`learning-${key}`);
+      expect(paragraph.tagName).toBe("P");
+      expect(paragraph.parentElement?.querySelector("h3")).toBeNull();
+    }
+    expect(within(panel).getByRole("heading", { name: "Procedure" })).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("view-menu-button"));
     expect(screen.getByTestId("view-menu-learning")).toHaveTextContent("Learning Mode");
     await userEvent.keyboard("{Escape}");

@@ -1,10 +1,10 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-08",
+  "updatedAt": "2026-12-09",
   "main": {
-    "verifiedHead": "NOT VERIFIED",
-    "head": "a925c8da0f3cfa4e823f875b147ba3bf5794bca3",
-    "note": "Session 2ea67414 (2026-12-08/09): merged 642, 647, 645, 648, 646, 649, 650, 651, 652, 654, 655, 656, 653, 657, 658 (see docs/RESTART-HANDOFF.md section SESSION 2026-12-09 PROGRESS). Open: 643 (ChatGPT, changes requested), 659 (A-13 Windows Service host, Draft, security review round 2 in progress). Post-merge push CI of the last merges NOT VERIFIED. Authoritative: docs/RESTART-HANDOFF.md.",
+    "verifiedHead": "c9cfdc37 (push CI success on GitHub, verified at 19:45 UTC)",
+    "head": "c9cfdc37",
+    "note": "Session 2ea67414 (2026-12-09) ended: see docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-09. Open Drafts: 662 (awaits explicit owner approval of migration 0064), 672 (below the 10% gain threshold, owner call), 682 (ChatGPT S5 UI, D8 Medium open). New permanent subagent watchdog rule (scripts/ops/agent-watchdog.sh).",
     "latestVerifiedGreenBackend": "NOT VERIFIED"
   },
   "baseline": {

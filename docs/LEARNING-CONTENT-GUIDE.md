@@ -6,7 +6,11 @@ Contextual assistance content lives in `src/frontend/apps/web/src/learning/` as 
 1. Describe only implemented behaviour. Read the screen and the phase document first; list them in `sources` (SRS section, decision id or `docs/PHASE-*.md`). Do not state an accounting rule that is not in the approved SRS or decisions.
 2. Arabic and English for every field, written natively (not machine-pasted); same number of list items in both.
 3. Short by default (limits in `LIMITS`: 280 characters for what/why/when, 7 items of 220 characters); longer explanation goes in `details` (expandable).
-4. Standard structure: what, why, when, how in HASM (ordered steps), one practical example, common mistakes, tips/precautions, glossary terms, related links.
+4. Start immediately with the actual business or accounting explanation, followed by its impact and relevant use cases as consecutive paragraphs without generic introductory headings.
+   - Keep `what`, `why`, and `when` as internal keys only; never render them as headings.
+   - Do not replace questions such as «ما هذه الشاشة؟» with generic labels such as «الغرض والاستخدام», «الأهمية والأثر» or «حالات الاستخدام» (or their English equivalents).
+   - Valid opening: «شاشة قيود اليومية: تسجّل فيها العمليات المحاسبية كقيود مدينة ودائنة وتتابع حالتها حتى الترحيل.» Preserve concise, professional, equivalent Arabic and English copy.
+   - Use meaningful headings only for structured sections: procedure, practical example, common mistakes, controls, glossary and related links. Apply the same principle to future contextual explanations; genuine interactive prompts are unaffected.
 5. Examples with `lines` use decimal strings; debits must equal credits exactly. A numbering example is labelled illustrative when HASM does not impose it.
 6. Related links reference page ids from the registry; the panel (W3-S2) must show a link only when the user holds the page's permission, otherwise plain text. Never describe a feature that is not available in the user's edition as usable.
 7. A feature is `implemented: true` only when its route exists on `main`; `availability: "available"` requires it.
@@ -27,7 +31,7 @@ An independent, accounting-aware reviewer (separate agent or person, not the aut
 - [ ] No invented rule, mandatory numbering, tax/legal advice or promise about unimplemented features.
 - [ ] Workflow states and permissions are described as the UI shows them (including that buttons depend on permissions).
 - [ ] Arabic and English say the same thing; terminology matches the UI labels and glossary.
-- [ ] Short default text; details are optional.
+- [ ] Short default text; details are optional. The first three paragraphs appear directly, without generic introductory headings in either language; meaningful headings remain for structured sections.
 - [ ] Links point to existing pages and are permission-aware; no excluded educational concept.
 Critical and High findings are fixed before merge; Medium findings are fixed or recorded with a follow-up.
 
