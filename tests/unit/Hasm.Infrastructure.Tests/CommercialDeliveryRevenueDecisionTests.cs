@@ -221,6 +221,7 @@ public class CommercialDeliveryRevenueDecisionTests
             var text = File.ReadAllText(f);
             Assert.DoesNotMatch(@"recognizeSeparateDeliveries\s*:\s*true", Regex.Replace(text, @"//.*|/\*[\s\S]*?\*/", ""));   // comments (documentation) are not code
             var name = Path.GetFileName(f);
+            Assert.False(SwitchesDeliveriesOn(Regex.Replace(text, @"//.*|/\*[\s\S]*?\*/", "")), name);   // named OR positional
             if (name is not ("CommercialDeliveryRevenueEffect.cs" or "CommercialDeliveryRevenueDecision.cs" or "CommercialRevenueAccountingEffect.cs"))
             {
                 Assert.DoesNotContain("CommercialDeliveryRevenueEffect", text, StringComparison.Ordinal);
@@ -230,6 +231,41 @@ public class CommercialDeliveryRevenueDecisionTests
         }
         Assert.Contains("new CommercialAccountingEffectRegistry([])", File.ReadAllText(Path.Combine(Root(), "src", "backend", "Hasm.Api", "Company", "CommercialEndpoints.cs")));
         Assert.Empty(new CommercialAccountingEffectRegistry([]).AccountingTypes);
+    }
+
+    /// <summary>True when a constructor call of the revenue effect passes the delivery switch (5th argument, or the name) as anything but the literal false. Parses the call arguments at top level, so positional and named forms are both caught.</summary>
+    internal static bool SwitchesDeliveriesOn(string code)
+    {
+        const string call = "new CommercialRevenueAccountingEffect(";
+        for (var at = code.IndexOf(call, StringComparison.Ordinal); at >= 0; at = code.IndexOf(call, at + 1, StringComparison.Ordinal))
+        {
+            var args = new List<string>(); var depth = 1; var start = at + call.Length;
+            for (var i = start; i < code.Length && depth > 0; i++)
+            {
+                if (code[i] is '(' or '[' or '{') depth++;
+                else if (code[i] is ')' or ']' or '}') { depth--; if (depth == 0) args.Add(code[start..i]); }
+                else if (code[i] == ',' && depth == 1) { args.Add(code[start..i]); start = i + 1; }
+            }
+            for (var n = 0; n < args.Count; n++)
+            {
+                var a = args[n].Trim();
+                if (a.StartsWith("recognizeSeparateDeliveries", StringComparison.Ordinal)) { if (!Regex.IsMatch(a, @":\s*false$")) return true; }
+                else if (n == 4 && !Regex.IsMatch(a, @"^[A-Za-z]+\s*:") && a != "false") return true;
+            }
+        }
+        return false;
+    }
+
+    [Fact]
+    public void The_scan_catches_positional_and_named_ways_of_passing_true_and_accepts_absent_or_false()
+    {
+        Assert.True(SwitchesDeliveriesOn("new CommercialRevenueAccountingEffect(t, Reg2(), Journal, false, true)"));          // positional (the negative control)
+        Assert.True(SwitchesDeliveriesOn("new CommercialRevenueAccountingEffect(t, r, j, recognizeSeparateDeliveries: true)"));
+        Assert.True(SwitchesDeliveriesOn("new CommercialRevenueAccountingEffect(t, r, j, false, flag)"));                     // anything but the literal false
+        Assert.False(SwitchesDeliveriesOn("new CommercialRevenueAccountingEffect(t, Reg2(), Journal)"));
+        Assert.False(SwitchesDeliveriesOn("new CommercialRevenueAccountingEffect(t, Reg2(), Journal, true)"));                // only the 6d switch
+        Assert.False(SwitchesDeliveriesOn("new CommercialRevenueAccountingEffect(t, r, j, false, false)"));
+        Assert.False(SwitchesDeliveriesOn("new CommercialRevenueAccountingEffect(t, r, j, recognizeSeparateDeliveries: false)"));
     }
 
     private static string Root()

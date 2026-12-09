@@ -306,7 +306,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2774 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (2775 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -541,7 +541,7 @@ jobs:
                 "CommercialReconciliationEffectTests": 18, "CommercialReconciliationFollowUpTests": 3,
                 # Phase 3.13 slice S4d-5b (no migration, TEST composition only): the DELIVERY revenue effect of a separate-mode (2,2) pair on the ORIGINAL order-line terms behind the seam and a test-only switch: Dr unbilled receivable / Cr revenue plus the kind 1 record (outcome 1, and outcome 2 with reasons 1 and 3),
                 # the prior of every non-cancelled recognition (a Draft and a Reversed journal count), the Pending paths (Amends links, a mixed direct-mode execution, the gate closed), a cancelled attempt never re-recognised, the closed period, the 6d reconciliation of a 5b recognition, the sealed-terms trust rules, the full-approval two-session race, and the effect-level two-session lock proof with its control
-                "CommercialDeliveryRevenueEffectTests": 12, "CommercialDeliveryRevenueConcurrencyTests": 2,
+                "CommercialDeliveryRevenueEffectTests": 13, "CommercialDeliveryRevenueConcurrencyTests": 2,
                 # P1 backend (system migration 0043, D-297): per-user preferences, /api/v1/me/preferences: isolation between users, key registry and validation, company access, revisions, persistence, row cap, table guards, the real API (bearer and cookie) and the real restricted runtime role
                 "UserPreferenceTests": 12, "UserPreferenceApiTests": 6, "UserPreferenceRuntimeRoleTests": 2,
                 # W2-S8 (system migration 0044, D-296 P2, D-306): private personal notes, /api/v1/me/notes: privacy between users (also from an administrator), company scope and membership, revisions, text validation, the exact per-user cap, table guards, the real API (bearer and cookie) and the real restricted runtime role

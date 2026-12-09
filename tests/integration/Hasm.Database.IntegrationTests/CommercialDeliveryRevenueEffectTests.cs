@@ -210,6 +210,19 @@ public class CommercialDeliveryRevenueEffectTests : DeliveryRevenueBase
     }
 
     [PostgresFact]
+    public async Task A_fully_discounted_order_under_net_presentation_is_an_outcome_2_record_with_a_gross_above_zero_and_the_deferred_check_accepts_it()
+    {
+        await PrepareDelivery();                                                                              // net presentation
+        Ok(await Pricing.CreateDiscountAsync(Admin.Id, Company.Id, new DiscountRuleInput("D100", "خصم", "Discount 100", 1, new DateOnly(2026, 1, 1), null, true, 100m, null, null, Item, null)));
+        var order = await ApprovedOrder(2m);                                                                  // gross 20, discount 20, net 0
+        var d = await Deliver(order, 2m);
+        Assert.Equal(["1|2|1|False|2"], await Heads1(d.Id));                                                  // no journal, zero reason 1 (zero net recognition)
+        Assert.Equal([new Rec1(2m, 20m, 20m, 0m, true, true)], await Lines1(d.Id));
+        Assert.Empty(await KeyJournals(d.Id));
+        Assert.Equal(AccountingEffectKind.ZeroValueRecorded, Last.Kind);
+    }
+
+    [PostgresFact]
     public async Task A_cancelled_first_attempt_is_never_recognised_again_by_the_effect_and_the_journal_cancel_leaves_the_document_effect_protected()
     {
         await PrepareDelivery();
