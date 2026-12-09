@@ -10,7 +10,11 @@ Sources read (file and line as of `origin/main` at the time of writing): `docs/P
 
 Today a non-zero net of a tracked item is refused (`tracked_adjustment_posting_not_available` with the gate ON, `tracked_item_not_supported_yet` with the gate OFF); a zero net posts nothing (CT25). Counting, variance and naming are built (migration 0063).
 
-**Sub-question OQ-8b (found while reading the code; it is NOT in the plan text and is the reason this package exists as a separate decision).** The existing exactly-one-parent CHECK of migration 0061 (`k_b908b6a3`) is `num_nonnulls(posting parent, reassignment parent) = 1`. A third-parent entry has neither of those two set, so the CHECK must be REPLACED, not added to. PostgreSQL cannot loosen a CHECK in place: replacing means `ALTER TABLE ... DROP CONSTRAINT k_b908b6a3` followed by `ADD CONSTRAINT`. The migration guard refuses EVERY `DROP` (regex `\bDROP\b`, MigrationGuard.cs line 44; the test `Every_other_drop_and_every_other_form_...` lists `ALTER TABLE t_a DROP CONSTRAINT k_a;` as refused). The only DROP with an allow path is `DROP NOT NULL` (ApprovedNotNullDrops.cs). Therefore OQ-8 needs, besides the function replacement, either (i) a new narrow checksum-bound allowlist for exactly ONE `DROP CONSTRAINT` (recommended; section 4.3), or (ii) no third parent. I found no third way: an additive second CHECK cannot widen the old one; a trigger cannot override a CHECK; reusing the existing parent columns would break their foreign keys (to stock posting lines resp. reassignment lines). This is a second, separate safeguard change and is requested explicitly, not implied by the first.
+**Sub-question OQ-8b (found while reading the code; it is NOT in the plan text and is the reason this package exists as a separate decision).** The existing exactly-one-parent CHECK of migration 0061 (`k_b908b6a3`) is `num_nonnulls(posting parent, reassignment parent) = 1`. A third-parent entry has neither of those two set, so the CHECK must be REPLACED, not added to. PostgreSQL cannot loosen a CHECK in place: replacing means `ALTER TABLE ... DROP CONSTRAINT k_b908b6a3` followed by `ADD CONSTRAINT`. The migration guard refuses EVERY `DROP` (regex `\bDROP\b`, MigrationGuard.cs line 44; the test `Every_other_drop_and_every_other_form_...` lists `ALTER TABLE t_a DROP CONSTRAINT k_a;` as refused). The only DROP with an allow path is `DROP NOT NULL` (ApprovedNotNullDrops.cs). Therefore OQ-8 needs, besides the function replacement, either (i) a new narrow checksum-bound allowlist for exactly ONE `DROP CONSTRAINT` (recommended; section 4.3), or (ii) no third parent. Within the single entry table I found no way without the drop: an additive second CHECK cannot widen the old one; a trigger cannot override a CHECK; `ALTER CONSTRAINT` cannot change a CHECK expression; `NOT VALID` only skips validation of existing rows; reusing the existing parent columns would break their foreign keys (to stock posting lines resp. reassignment lines). A route WITHOUT any DROP does exist and is presented as **OQ-8-alt** (section 1a). The drop is a second, separate safeguard change and is requested explicitly, not implied by the first.
+
+### 1a. Alternative OQ-8-alt: a separate adjustment tracking-entry table (no DROP CONSTRAINT)
+
+A new table with its own parent FK to `t_9d086874`, its own guard function and commit trigger, and its own indexes, written only for a tracked adjustment net. No DROP, no CHECK replacement, no change to the 0056 entry table, so OQ-8b disappears. Cost: every function of 0056/0057 that sums or reads the single entry table `t_4c535941` would have to also read the new table, i.e. REPLACE those functions (lot balance `f_ea7bc378`, the serial-state and ordering logic, the tracked-quantity reconciliation functions of 0057, the T1 reconciliation) through the existing function-replacement allowlist, each with a security review, and the ledger would be SPLIT in two tables (balances, serial state and reconciliation must then union both; the plan rejected this as 'a second entry table', D-491, because those readers use the single table). This is likely the larger and riskier safeguard surface (several security-function rewrites versus one constraint drop plus one function replacement), but it avoids the first DROP CONSTRAINT precedent. Which functions exactly would change was only identified, not analysed (NOT VERIFIED). The owner chooses (section 9); the other alternatives stay rejected as stated in D-491 (a synthetic stock document per adjustment: invents a movement and double accounting; reusing the reassignment parent: different cost and journal semantics, T5).
 
 Recommendation (the plan's, line 184, unchanged): approve both, limited as below. The decision is the owner's; the default if unanswered is section 8.
 
@@ -33,7 +37,7 @@ Facts the entry must take from this chain, never from the writer (the D-485 rule
 
 ## 4. Exact text as it would appear (NOT a migration file, not executed)
 
-Names: existing objects keep their real opaque names (D-029). New objects are written `<ADJ_POSTING_ID>`, `<ADJ_LINE_NO>`, `<NEW_CK>`, `<FK_ADJ>`, `<UQ_...>`, `<FN_...>`, `<TR_...>`: their physical names and the migration number are produced by the generator and allocated by the lead at implementation (the next free company number is observed as 0064 in `docs/INTEGRATION-STATUS.md` line 541; it is NOT allocated here). Generator, `--check` and `CompanySchema` constants follow the 0056-0063 pattern.
+Names: existing objects keep their real opaque names (D-029). New objects are written `<ADJ_POSTING_ID>`, `<ADJ_LINE_NO>`, `<NEW_CK>`, `<FK_ADJ>`, `<UQ_...>`, `<FN_...>`, `<TR_...>`: their physical names and the migration number are produced by the generator and allocated by the lead at implementation (`docs/INTEGRATION-STATUS.md` line 541 allocates 0063 and says the next free company migration is 0064; that is the registered next number at the time of writing, not an allocation to this change, and it is NOT allocated here). Generator, `--check` and `CompanySchema` constants follow the 0056-0063 pattern.
 
 ### 4.1 Columns and foreign key
 
@@ -67,7 +71,7 @@ ALTER TABLE t_4c535941 ADD CONSTRAINT <NEW_CK> CHECK (
     AND (c_3bc56fb5 IS NULL OR c_e5da5d67 IS NULL));
 ```
 
-Every old clause is kept (a reassignment entry still names no serial; an adjustment entry may name a serial, because a serial item's net is counted per serial). The new CHECK is validated against every existing row when added (a table scan; every existing row has exactly the posting parent or the reassignment parent, so it passes: NOT VERIFIED on a populated database until the drill of section 7 runs). Whether the loader runs one migration in one transaction (so that no instant exists without any parent CHECK) is NOT VERIFIED here and must be confirmed by the implementer; the drill must show the catalog before/after.
+Every old clause is kept (a reassignment entry still names no serial; an adjustment entry may name a serial, because a serial item's net is counted per serial). The new CHECK is validated against every existing row when added (a table scan; every existing row has exactly the posting parent or the reassignment parent, so it passes: NOT VERIFIED on a populated database until the drill of section 7 runs). The loader runs each migration script and its journal row in ONE transaction (`MigrationRunner.cs` line 74) and PostgreSQL DDL is transactional, so no committed instant exists without a parent CHECK. The independent reviewer applied the DDL of 4.1/4.2 in one transaction on a scratch 5433 cluster with the real opaque names and the existing rows passed; the drill must still show the catalog before/after on a populated database.
 
 Index: one entry per line, direction and lot (and the serial position uniqueness of 0056 stays):
 
@@ -134,12 +138,12 @@ BEGIN
             JOIN t_ef411fe9 h ON h.c_a56d5ec0 = p.c_c4df29e1
             JOIN t_98f8a941 l ON l.c_132a508f = p.c_c4df29e1 AND l.c_17befa84 = pl.c_f8909b7a
             WHERE pl.c_7286ee2d = NEW.<ADJ_POSTING_ID> AND pl.c_f8909b7a = NEW.<ADJ_LINE_NO>
-            FOR SHARE OF p;
+            ;   -- no row lock: adjustment postings are append-only and immutable (their guard refuses UPDATE and DELETE), and the runtime role holds only SELECT and INSERT on them; FOR SHARE would need UPDATE privilege
         IF NOT FOUND THEN RAISE EXCEPTION 'a tracking entry names an existing stock adjustment line'; END IF;
         IF NEW.c_511f5f2e <> a_item OR NEW.c_7d803671 <> a_wh OR NEW.c_9f58e631 <> a_date THEN
             RAISE EXCEPTION 'a tracking entry of a stock adjustment carries the item, warehouse and date of its line';
         END IF;
-        IF NEW.c_32e6bf7f <> CASE WHEN a_dir = 1 THEN 1 ELSE 2 END THEN
+        IF NEW.c_32e6bf7f <> (CASE WHEN a_dir = 1 THEN 1 ELSE 2 END) THEN
             RAISE EXCEPTION 'a tracking entry of a stock adjustment follows the direction of its line (surplus in, shortage out)';
         END IF;
         IF NEW.c_6a20081e > a_qty THEN RAISE EXCEPTION 'a tracking entry of a stock adjustment cannot exceed the quantity of its line'; END IF;
@@ -160,7 +164,7 @@ $$;
 
 The implementation file contains the complete text with no bracketed placeholders; the brackets above only avoid reprinting 40 unchanged lines in this presentation (the review compares old and new function lines, as `TrackingReassignmentSchemaDerivationTests` does for D-487). Points the reviewers must judge (this text is a proposal, NOT VERIFIED by execution):
 
-- Posting timing. The adjustment posting row is inserted before its entries inside one transaction (StockAdjustment.cs line 348 inserts the posting, line 361 its lines); whether the entry insert can legitimately precede the posting line insert in the service is an implementation detail (the FK forces the posting line to exist first). To forbid entries added to an old posting later, the recommended hardening is to also require that the posting row was created by the current transaction (xmin of the locked posting row equals the current transaction id). NOT VERIFIED that this comparison is expressible without a privilege problem in the runtime role; if it is not, the commit-time check below plus the append-only posting tables already prevent a later addition from changing the reconciled quantity, because the tracked-quantity check of 0057 compares ledger and cost position at commit.
+- Posting timing. The adjustment posting row is inserted before its entries inside one transaction (StockAdjustment.cs line 348 inserts the posting, line 361 its lines); whether the entry insert can legitimately precede the posting line insert in the service is an implementation detail (the FK forces the posting line to exist first). To forbid entries added to an old posting later, the recommended hardening is to also require that the posting row was created by the current transaction (its xmin equals the current transaction id, read with SELECT only; `pg_current_xact_id` is already on the guard's allowed system-function list, precedent: Phase 3.8D 'binds a row to the transaction that wrote it'). NOT VERIFIED at runtime; without it, the commit-time check below plus the append-only posting tables already prevent a later addition from changing the reconciled quantity, because the tracked-quantity check of 0057 compares ledger and cost position at commit.
 - Quantity per entry is bounded by the line (`<=`); equality for the whole line is judged at commit (4.5), because a net is named across several lots/serials (D-490).
 - A serial entry keeps its serial rules (quantity 1 by `k_631a6fff`, serial position assigned by the guard, in stock in one warehouse only, OUT only from the warehouse it is in).
 - The OUT expiry rule is the reassignment rule (effective expiry, latest correction of 0059 else the register date, at the later of the adjustment date and the writing date): a shortage may not take stock out of an expired lot. A shortage of an EXPIRED lot's remaining stock therefore stays a disposal question, not an adjustment (the plan's expiry/disposal slice; unchanged by this decision).
@@ -179,7 +183,7 @@ BEGIN
         WHERE pl.c_7286ee2d = NEW.<ADJ_POSTING_ID> AND pl.c_f8909b7a = NEW.<ADJ_LINE_NO>;
     SELECT COALESCE(sum(e.c_6a20081e), 0) INTO entered FROM t_4c535941 e
         WHERE e.<ADJ_POSTING_ID> = NEW.<ADJ_POSTING_ID> AND e.<ADJ_LINE_NO> = NEW.<ADJ_LINE_NO>;
-    IF entered <> a_qty THEN RAISE EXCEPTION 'the tracking entries of a stock adjustment line add up exactly to the quantity of the line'; END IF;
+    IF entered IS DISTINCT FROM a_qty THEN RAISE EXCEPTION 'the tracking entries of a stock adjustment line add up exactly to the quantity of the line'; END IF;
     RETURN NULL;
 END;
 $$;
@@ -188,7 +192,7 @@ CREATE CONSTRAINT TRIGGER <TR_ADJ_CHECK> AFTER INSERT ON t_4c535941 DEFERRABLE I
 
 Together with the existing 0057 commit-time reconciliation (tracked quantity per item and warehouse against the cost position) this makes quantity neither created nor lost: the entries of a line sum to the line quantity, the lot balance check of 0056 keeps every lot non-negative, and the ledger agrees with the costing book. Also required by plan T5: no cost entry, no journal and no costing change comes from tracking entries; the adjustment's own cost operations and journal are unchanged. A tracked line of an adjustment that has NO entries is refused by the service now; at database level the 0057 reconciliation already refuses a tracked item whose ledger and cost position disagree (CT8 pattern); an explicit "tracked line must have entries" trigger is optional hardening (NOT VERIFIED whether 0057 covers every case without it; the implementer proves it by the raw-SQL tests below).
 
-Runtime role: no new grant on the entry table (SELECT and INSERT exist); no DELETE/TRUNCATE; the append-only guard is unchanged; new objects need no `CompanyRuntimePrivileges` entry beyond what the completeness test requires (NOT VERIFIED until implemented).
+Runtime role: no new grant anywhere (the entry table has SELECT and INSERT; the adjustment posting tables have only SELECT and INSERT, `CompanyRuntimePrivileges.cs` line 114, which is why the guard takes no row lock on them: a `FOR SHARE` there raised `permission denied` in the reviewer's reproduction; no UPDATE grant on an append-only posting table is requested); no DELETE/TRUNCATE; the append-only guard is unchanged; new objects need no `CompanyRuntimePrivileges` entry beyond what the completeness test requires (NOT VERIFIED until implemented).
 
 ## 5. Risks
 
@@ -199,7 +203,7 @@ Runtime role: no new grant on the entry table (SELECT and INSERT exist); no DELE
 | R3 | Forged entries: a writer with INSERT on the entry table naming an adjustment line. | The guard takes item, warehouse, date, direction and bounds from the adjustment; commit trigger requires exact line quantity; posting tables append-only; runtime-role test with raw SQL. |
 | R4 | Entries for a shortage out of an expired lot. | Same effective-expiry rule as 0061 (finding N1 pattern). |
 | R5 | Entry timestamps are writer supplied (the schema takes every timestamp from the application clock; accepted for 0061, D-487). | Bounded below by the posting instant; same recorded acceptance. |
-| R6 | Locking: `FOR SHARE OF p` on the posting row vs service locks (item rows, cost position first, then entries). | Lock order is documented and tested with the two-connection race tests; NOT VERIFIED until implemented. |
+| R6 | Locking: the guard takes no lock on the posting row (immutable); the service lock order (item rows, cost position first, then entries) is unchanged. | Lock order is documented and tested with the two-connection race tests; NOT VERIFIED until implemented. |
 | R7 | Table scan when the new CHECK is added on a large production table. | Disclosed; production behaviour otherwise unchanged; the drill measures it. |
 | R8 | Serial and registration side effects (section 4.4, last point). | Separate finding if reviewers find a needed change; this package requests no other safeguard change. |
 
@@ -225,8 +229,8 @@ No third parent. The entry table, its CHECK, its guard and the allowlists stay e
 
 ## 9. What the owner is asked to write back
 
-One of: (A) approve OQ-8 and OQ-8b as presented (both safeguard changes, limited as stated, with the independent security and database-integrity reviews); (B) approve OQ-8 only with an alternative the owner names for the CHECK problem; (C) refuse (default of section 8). Any added condition is recorded verbatim in `docs/INTEGRATION-STATUS.md` and `docs/DECISIONS.md` once.
+One of: (A) approve OQ-8 and OQ-8b as presented (both safeguard changes, limited as stated, with the independent security and database-integrity reviews); (B) approve the third-parent need but choose OQ-8-alt (section 1a, a separate table, no DROP) or name another alternative for the CHECK problem; (C) refuse (default of section 8). Any added condition is recorded verbatim in `docs/INTEGRATION-STATUS.md` and `docs/DECISIONS.md` once.
 
 ## 10. NOT VERIFIED items (summary)
 
-Execution of any SQL in this document; the new CHECK passing on a populated database; single-transaction behaviour of the loader around the drop and add; the xmin hardening; whether 0057 covers a tracked line with no entries without an extra trigger; reversal of an adjustment with tracking entries; registration of new lots/serials by the posting under existing guards; locking order; the runtime-privilege completeness test. Everything cited with file and line was read in the repository at the time of writing; line numbers move with later commits.
+Execution of any SQL in this document; the new CHECK passing on a populated database; the xmin hardening at runtime; the SQL text was compiled and exercised only in a minimal reviewer reproduction (not on a company schema); the exact list of 0056/0057 functions OQ-8-alt would replace; whether 0057 covers a tracked line with no entries without an extra trigger; reversal of an adjustment with tracking entries; registration of new lots/serials by the posting under existing guards; locking order; the runtime-privilege completeness test. Everything cited with file and line was read in the repository at the time of writing; line numbers move with later commits.
