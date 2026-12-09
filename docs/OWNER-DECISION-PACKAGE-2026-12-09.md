@@ -10,7 +10,7 @@ Status: PRESENTATION ONLY (docs only). Nothing in this file is decided. No migra
 - **Classes.** MAND mandatory accounting requirement (for an IFRS-applying entity); CONF configurable accounting policy; BIZ business-workflow preference; SEC security or database-safeguard authorization; TECH technical; GOV governance.
 - **"Needs migration / protected file".** A merged company migration is permanent (the loader refuses DROP; generated names are never reused). A protected file is anything on the "Never self-merged" list of `CLAUDE.md`. Both are stated per decision.
 - **Assumptions are marked "ASSUMPTION".** Items I could not verify are marked "NOT VERIFIED".
-- **Excluded, not asked again.** The PostgreSQL template-database design (PR 665, `docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md`; the owner authorization already given is not re-asked, and the PR is closed, so no decision from it appears here); everything in section 5 of `docs/OWNER-DECISION-REPORT-3.13-2026-12-08.md` ("Already decided"); P1-1 to P1-10 as recorded in D-471 and D-472, except where a question is still open inside them.
+- **Excluded, not asked again.** The PostgreSQL template-database design (PR 665, `docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md`; the owner authorization already given is not re-asked; the PR is closed and merged, so no decision from it appears here); everything in section 5 of `docs/OWNER-DECISION-REPORT-3.13-2026-12-08.md` ("Already decided"); P1-1 to P1-10 as recorded in D-471 and D-472, except where a question is still open inside them.
 
 ## 1. Index
 
@@ -20,11 +20,11 @@ Order is the recommended order of answering (section 3). "Src" is the source doc
 |---|---|---|---|---|
 | 01 | Standing rule for additive migrations (two classes); S4d-5b wording; Q-5b-3 | GOV | OR-9; S4D-5B Q-5b-3 | No migration; changes a gate (needs your recorded decision) |
 | 02 | Revenue date when the invoice carries the revenue (P1-1R) | MAND | OR-1 | No |
-| 03 | Who can hold the commercial-accounting permissions (P3-9) | SEC | OR-16 | Yes: preset migration (system DB) or offline command; protected? NOT VERIFIED |
+| 03 | Who can hold the commercial-accounting permissions (P3-9) | SEC | OR-16 | Yes: preset migration (system DB) or offline command; not on the CLAUDE.md protected list (a system migration under the migration rules) |
 | 04 | Recovery permissions and identity rule (S4d-8 Q4) | SEC | OR-7 | No (code catalog) |
 | 05 | May the re-creator of a cancelled COGS journal be its approver or poster (D-473) | SEC | OR-14 | No |
 | 06 | Cash voucher migration 0064 (PR 662) and Q-A to Q-H | SEC / BIZ | PR 662 package | Yes: company 0064 (additive); Q-A/Q-H later function replacements |
-| 07 | OQ-8, OQ-8b, OQ-8-alt, F9: third parent for tracking entries | SEC | OQ-8 package | Yes: migration plus two allowlist changes (protected-path rules apply) |
+| 07 | OQ-8, OQ-8b, OQ-8-alt, F9: third parent for tracking entries | SEC | OQ-8 package | Yes: migration plus two allowlist changes (merge only on your explicit instruction, `docs/DEVELOPMENT.md`) |
 | 08 | OR-2 (i) activation of cumulative rounding B knowing 80 compositions are newly refused | CONF | OR-2; PR 650 | No migration; activation is S4d-8 |
 | 09 | S4d-7 tax migration and second replacement of `f_8b49ace7`; tax on deliveries (Q-5b-5) | SEC / MAND | OR-10; S4D-5B Q-5b-5 | Yes: migration plus protected guard replacement |
 | 10 | Slice 5k guard replacement: prerequisite questions 1-4 | SEC | OR-11; 5K check | Yes at presentation: protected guard replacement |
@@ -35,7 +35,7 @@ Order is the recommended order of answering (section 3). "Src" is the source doc
 | 15 | Gap in guards 0055/0058 (reversal rows inserted in status 5 or 6) | SEC | OR-15 | Yes: one additive guard migration |
 | 16 | Phase 3.16 sales questions Q-S1 to Q-S10 | BIZ / MAND | PHASE-3.16 | Only where stated |
 | 17 | Phase 3.17 receivables/payables questions Q-R1 to Q-R11 | BIZ / MAND | PHASE-3.17 | Only where stated |
-| 18 | Phase 3.8C reservations questions Q-R1 to Q-R9 | BIZ / TECH | 3.8C contract | Not decided here |
+| 18 | Phase 3.8C reservations questions Q-R1 to Q-R9 | BIZ / TECH | 3.8C contract | The phase needs one additive company migration |
 | 19 | Phase 3.12 retention: boundary per record kind (D-496) | BIZ / LAW | D-496; D-221; D-222 | No (a per-rule offset column would need one) |
 | 20 | Foreign-currency base residual blocks the year end (OD-FIN-F) | MAND | OR-20 | No |
 | 21 | Informational valuation columns (P1-14) | BIZ | OR-21 | Option A needs a migration |
@@ -62,9 +62,9 @@ Items settled by your directions or the fail-closed default and NOT repeated as 
   - Schema: none now.
   - Tests: none new; the migration guard tests stay.
   - Timeline: A causes many small questions and an idle migration slot; B removes that for Class A.
-- **Q-5b-3 (inside this decision).** If the Fulfils link or sealed pricing cannot be read exactly by slice 5b, may a record column be added? Design default: no, 5b stays Pending (`docs/PHASE-3.13-S4D-5B-DESIGN.md` section 8). With B it would be a Class A recognized-amount record inside D-354's list and proceeds without a new question; with A it needs its own authorization. The design concludes 5b needs NO migration (migration 0053 suffices), so this only matters if that conclusion fails.
+- **Q-5b-3 (inside this decision; NOT the same question as Q-S5b-3, the S5b bonus marker in ODP-14).** If the Fulfils link or sealed pricing cannot be read exactly by slice 5b, may a record column be added? Design default: no, 5b stays Pending (`docs/PHASE-3.13-S4D-5B-DESIGN.md` section 8). With B it would be a Class A recognized-amount record inside D-354's list and proceeds without a new question; with A it needs its own authorization. The design concludes 5b needs NO migration (migration 0053 suffices), so this only matters if that conclusion fails.
 - **Fail-closed until answered.** Every 3.13 migration needs its own authorization (S4d-7, recovery record, S5b snapshot, 0055/0058 guard); S4d-5b stays Pending on the edge cases.
-- **Unblocks.** The authorization route of ODP-09, ODP-13, ODP-15 and any 5b column; saves repeated questions.
+- **Unblocks (precisely per OR-9).** Under B only Class A objects (non-accounting additive objects) stop needing one owner authorization each: the S5b cost snapshot columns (ODP-13, OR-13 says "Class A under OR-9 B"), a bonus marker column (ODP-14), and a 5b recognized-amount column inside D-354's list. Under B these stay Class B and STILL need you: the S4d-7 confirmation table and guard (ODP-09), the recovery record, the 0055/0058 guard migration (ODP-15), and the tax CHECK and posting matrix (ODP-11, accounting). So B does not remove your involvement from the migrations that matter most; it removes repeated questions for the smaller ones.
 - **Migration / protected-file.** No migration. It changes a gate; record once in the register. It does NOT touch a protected file by itself.
 
 ### ODP-02. Revenue date when the invoice carries the revenue (OR-1, P1-1R)
@@ -97,7 +97,7 @@ Items settled by your directions or the fail-closed default and NOT repeated as 
   - Timeline: without B or C nobody can acceptance-test 3.13 accounting with real roles.
 - **Fail-closed until answered.** Nobody holds the codes (A).
 - **Unblocks.** Real-role acceptance of 3.13, 3.14 (ODP-06), recovery permissions (ODP-04).
-- **Migration / protected-file.** B and C need a system migration. Whether the preset files are protected is NOT VERIFIED; the offline command is code.
+- **Migration / protected-file.** B and C need a system migration under the normal migration rules; preset roles are not on the `CLAUDE.md` never-self-merged list. The offline command is code.
 
 ### ODP-04. Recovery permissions and identity rule (OR-7, S4d-8 Q4)
 
@@ -130,7 +130,8 @@ Items settled by your directions or the fail-closed default and NOT repeated as 
 - **Options for the migration.** A. Approve exactly as at the reviewed head. B. Refuse (the number 0064 is released; no cash voucher posting is built). C. Approve with conditions you state.
 - **Recommended: A**, after the two independent reviews re-review the final head. Reference: playbook AR-17 (receipt/payment vouchers: Dr cash / Cr AR, Dr AP / Cr cash) and AR-18 (transfers), IFRS 9 recognition and derecognition principles (S05 paras 3.2.3, 3.3.1 as cited there); D-157, D-211, D-212, D-213, D-214, D-254, D-259 in the repository.
 - **Consequences.**
-  - Accounting: the package guarantees one journal entry per voucher, independent approver, official number, funds check at approval (D-213), void kinds 1 and 2; nothing posts because the review gate has no rows.
+  - Accounting: the package guarantees one journal entry per voucher, independent approver, official number, funds check at approval (D-213), void kinds 1 and 2; no voucher is approved because the review gate has no rows.
+  - **Existing flows change on merge, NOT behind the gate** (its section 3): (1) the D-259 cash-account deactivation guard is active immediately: a cash or bank account with a non-zero posted balance or a pending journal line can no longer be deactivated; (2) a share lock on the cash account row is taken for EVERY journal-line insert on a cash-bound ledger account, so ordinary journal postings on cash accounts now serialize with deactivation and with payment approval; (3) an extra probe on every cash voucher UPDATE and a key test on every journal entry INSERT/UPDATE; (4) a guard on journal line INSERT for entries owned by a voucher. Approving "exactly as reviewed" accepts these changes to existing flows (read section 3 of that package at its reviewed head; it may change).
   - Security: gate enforced by PostgreSQL for every writer; runtime role SELECT-only on the review table; nobody holds the permission codes.
   - Schema: forward-only, additive; no DROP, no function replaced; if later changed, a new migration is needed.
   - Tests: listed in section 5 of that package (PostgreSQL lifecycle, funds, gate, guard and runtime-role tests plus unit tests; not re-counted here).
@@ -144,9 +145,9 @@ Items settled by your directions or the fail-closed default and NOT repeated as 
   - **Q-F** re-check D-213 at journal posting and refuse manual journals that overdraw the cash account: rec. build before the gate opens (additive trigger or service rule, own review); alternative accept the residual gap.
   - **Q-G** how the two reviews are recorded and the gate opened: rec. one audited offline `Hasm.Admin` command plus a revocation decision; alternative insert by hand on the owner connection.
   - **Q-H** loosen the deactivation rule: rec. after Q-A-style approval replace the 0040 account guard; alternative keep (restrictive, safe).
-- **Fail-closed until answered.** Cash voucher approval and reversal answer 409 `cash_posting_not_enabled`; vouchers stay draft, submitted or cancelled; Phase 3.14 posting and Block B of 3.15 stay blocked.
+- **Fail-closed until answered.** The gate parts are inert; the changes listed above are not. Cash voucher approval and reversal answer 409 `cash_posting_not_enabled`; vouchers stay draft, submitted or cancelled; Phase 3.14 posting and Block B of 3.15 stay blocked.
 - **Unblocks.** Cash voucher posting (after the gate is opened by ODP-06 Q-G and the reviews), 3.14 cash transfers posting, and downstream 3.17 receipts/allocations.
-- **Migration / protected-file.** Yes: company migration 0064. The package says no protected file changes except the PostgreSQL test registry number (that registry row is a protected-file question: NOT VERIFIED whether it needs the CI-change instruction; the PR owns that statement). Q-A and Q-H need later allowlist entries (protected).
+- **Migration / protected-file.** Yes: company migration 0064. The package says no protected file changes except the PostgreSQL test registry number; that row lives in `.github/workflows/backend.yml`, which is not on the `CLAUDE.md` never-self-merged list, and an expected-count increase is a normal change. Q-A and Q-H need later allowlist entries; `docs/DEVELOPMENT.md` makes those merge only on your explicit instruction.
 
 ### ODP-07. Third parent for tracking entries (OQ-8, OQ-8b, OQ-8-alt, review finding F9)
 
@@ -164,7 +165,7 @@ Items settled by your directions or the fail-closed default and NOT repeated as 
   - Timeline: one migration PR at a time; number allocated by the lead (next free after 0064 for A).
 - **Fail-closed until answered.** No third parent; a non-zero net of a tracked item stays refused (`tracked_adjustment_posting_not_available` with the gate ON, `tracked_item_not_supported_yet` with the gate OFF); zero net posts nothing.
 - **Unblocks.** S4a part 2 (tracked stocktake net posting) in Phase 3.8C.
-- **Migration / protected-file.** Yes: a company migration plus changes to `ApprovedFunctionReplacements.cs`, a new constraint-drop allowlist file and pinned lists in `MigrationGuardTests` (security allowlists; treat as protected, owner instruction quoted in the PR).
+- **Migration / protected-file.** Yes: a company migration plus changes to `ApprovedFunctionReplacements.cs`, a new constraint-drop allowlist file and pinned lists in `MigrationGuardTests`. These are not on the `CLAUDE.md` never-self-merged list, but `docs/DEVELOPMENT.md` (allowlist procedure) says the PR merges only on your explicit instruction, so your answer must be quoted in the PR.
 
 ### ODP-08. Cumulative rounding B: activation knowing 80 compositions become newly refused (OR-2 (i), PR 650)
 
@@ -201,7 +202,7 @@ Items settled by your directions or the fail-closed default and NOT repeated as 
 
 ### ODP-10. Slice 5k: replacement of `f_8b49ace7` and the four prerequisite questions
 
-- **Question.** Four questions from `docs/PHASE-3.13-5K-PREREQUISITE-CHECK.md`: (1) may 5k proceed without slice 5i, with shape-2 types staying refused? (2) must the future production facts provider return an unresolved shape for every separate-mode document until 5i exists? (3) is the existing combination (Pending plus posting guard plus whole-quantity reclass) sufficient as "no longer the only guard against a stranded K", or must the KC remainder check be built before 5k merges? (4) which gates are required before the 5k merge versus allowed in the stated interim state (D-348 recovery path and the 3(h) race, both unbuilt)?
+- **Question.** Four questions from `docs/PHASE-3.13-5K-PREREQUISITE-CHECK.md`: (1) may 5k proceed without slice 5i, with shape-2 types staying refused? (2) must the future production facts provider return an unresolved shape for every separate-mode document until 5i exists? (3) is the existing combination (Pending plus posting guard plus whole-quantity reclass) sufficient as "no longer the only guard against a stranded K", or must the KC remainder check be built before 5k merges? (4) which gates are required before the 5k merge versus allowed in the stated interim state (the check names the D-348 recovery path and the 3(h) race as unbuilt; update: D-523 satisfies the approval-path part of the 3(h) race, so only the recovery re-run path remains open)?
 - **Why it is yours.** The protected-guard authorization of OQ-A / D-471 P1-4 stays with you; there is no advance authorization. Q3 and Q4 decide how much risk the interim state may carry.
 - **Options and the check's defaults.** Q1: A yes for BUILDING the branch (the plan's own condition 3), merge still needs conditions 5 and 6; B 5k waits for 5i (which waits on ODP-02). Q2: A yes (fail closed); B no. Q3: A not sufficient until the independent reviewer says so; B sufficient. Q4: A both required; B accept the interim state (guard lifted, flag closed, nothing postable) explicitly at presentation.
 - **Recommended: Q1 A, Q2 A, Q3 A, Q4 A.** These are the check's own fail-closed defaults. Reference: IAS 2 para 34 supports reclassifying cost to the revenue period without duplicating it (OR-11); otherwise **TEAM JUDGMENT** (protected-guard risk posture; the check says "this is not an accounting rule question").
@@ -214,12 +215,12 @@ Items settled by your directions or the fail-closed default and NOT repeated as 
 
 - **Question.** Should "outside scope" and "not tax-registered" become enforced, reportable tax treatments through additive treatment values (a company migration changing the CHECK 1..4 of migration 0022 and the posting matrix), instead of today's NotApplicable rule on a company-defined tax code?
 - **Why it is yours.** Tax-policy classification affects reporting and requires a permanent migration; D-472 P1-9 requires explicit categories.
-- **Options.** A. Keep today's behaviour: categories distinguished only by the company's tax code; the snapshot cannot tell outside-scope, not-registered and not-applicable apart. B. Add the two values by a company migration (enforced and reportable). C. Defer until the Syrian tax categories are known.
-- **Recommended: C now, B when the tax-law sources are supplied** (ASSUMPTION: you may prefer B immediately). Reference: playbook AR-11 ("distinguish exempt/zero/not subject, refuse missing rule", illustrative); the Syrian category definitions are **reference not in repository** (R-04/R-05); so the recommendation is **TEAM JUDGMENT**.
-- **Consequences.** Accounting: with B each category is enforced and reportable; with A reporting must rely on tax codes. Security: none new. Schema: B changes a CHECK (the same DROP CONSTRAINT problem as ODP-07: the migration guard refuses every DROP except NOT NULL, so a CHECK replacement needs a constraint-drop allowlist; NOT VERIFIED whether 0022's CHECK can be widened additively). Tests: per-category posting and snapshot tests. Timeline: B needs ODP-01 and ODP-07's precedent first.
+- **Options.** A. Keep today's behaviour (status quo; the source's second option): categories distinguished only by the company's tax code; the snapshot cannot tell outside-scope, not-registered and not-applicable apart. B. Add the two values by a company migration (the source's first option; enforced and reportable). C. **The package's own addition, not in the source:** defer until the Syrian tax categories are known.
+- **Recommended: B**, because your direction D-472 P1-9 requires explicit "outside-scope" and "not-tax-registered" categories, and A and C both leave them unenforced; B is conditional on ODP-07 (or an equivalent allowlist for a CHECK change) because the migration guard refuses every DROP except NOT NULL. Option C leans against D-472 P1-9 and is shown only because the Syrian category definitions are **reference not in repository** (R-04/R-05), which might make you want to wait. Reference: playbook AR-11 ("distinguish exempt/zero/not subject, refuse missing rule", illustrative). TEAM JUDGMENT.
+- **Consequences.** Accounting: with B each category is enforced and reportable; with A reporting must rely on tax codes. Security: none new. Schema: B changes a CHECK (the same DROP CONSTRAINT problem as ODP-07: the migration guard refuses every DROP except NOT NULL, so a CHECK replacement needs a constraint-drop allowlist; NOT VERIFIED whether 0022's CHECK can be widened additively). Tests: per-category posting and snapshot tests. Timeline: B needs the CHECK-change route (ODP-07 precedent or a separate allowlist) first.
 - **Fail-closed until answered.** Current behaviour stays; no migration is started.
 - **Unblocks.** Backlog row 17 (per-category treatment enforced and reportable); S4d-7 reporting detail.
-- **Migration / protected-file.** B: company migration; possibly an allowlist entry (protected).
+- **Migration / protected-file.** B: company migration; a CHECK change needs an allowlist entry, which merges only on your explicit instruction (`docs/DEVELOPMENT.md`); NOT VERIFIED whether 0022's CHECK can be widened another way.
 
 ### ODP-12. Below-minimum margin forces an approval round (OR-12; Q-S5b-7)
 
@@ -282,7 +283,7 @@ Source: `docs/PHASE-3.16.md` section of open questions. Common facts: why it is 
 | Q-S9 | Sales of tracked items (lots, serials, expiry) and of reserved stock | A. Refuse tracked items; no reservation (D-257). B. Allow after ODP-07 and ODP-18 | A. AR-04 (cost formula versus lot identity); D-256, D-257 |
 | Q-S10 | Retrospective discounts, rebates, price corrections after posting, contract modification | A. Refuse; any correction is a return plus a new document. B. Design contract modification | A. AR-15; reference: IFRS 15 modification paragraphs are cited in the playbook only through AR-15; no approved design |
 
-Consequences common to every A: no schema change, no new accounting rule, fewer features in 3.16; consequences of a B: new design, review, and in some rows a migration. Timeline: Q-S2, Q-S3, Q-S8 and Q-S9 gate the 3.16 posting blocks; the others can follow.
+Consequences common to every A: no schema change, no new accounting rule, fewer features in 3.16; consequences of a B: new design, review, and in some rows a migration. Timeline: per `docs/PHASE-3.16.md`, Q-S2 and Q-S3 gate blocks B2 and B6 and Q-S1 gates S2; the other questions gate only their named slice (I did not re-derive the mapping for each).
 
 ### ODP-17. Phase 3.17 receivables and payables questions Q-R1 to Q-R11
 
@@ -321,18 +322,18 @@ Source: `docs/PHASE-3.8C-RESERVATIONS-CONTRACT.md` (contract section of open que
 | Q-R9 | Phase boundary: split roadmap 3.8C from a new reservations phase | Split (the plan's recommendation) | Keep in 3.8C |
 
 - **Recommended: the defaults A, with Q-R7 answered by you explicitly because the default is known to conflict with reversals.** TEAM JUDGMENT.
-- **Consequences.** Accounting: none (reservations create no entries; plan T5-like rule: no cost entry). Security: Q-R1 and Q-R7 are the authorization points. Schema: B of Q-R8 would need a migration; the others need none. Tests: two-session races for the guard. Timeline: reservations are not on the critical path of 3.13.
+- **Consequences.** Accounting: none (reservations create no entries; plan T5-like rule: no cost entry). Security: Q-R1 and Q-R7 are the authorization points. Schema: the reservations feature itself needs one additive company migration (a new table, an index, guard triggers, grants; contract section 9, "Does implementation fit without a migration? NO"), class per ODP-01 (guard triggers and grants lean to Class B); Q-R8 B would add a further trigger. Tests: two-session races for the guard. Timeline: reservations are not on the critical path of 3.13.
 - **Fail-closed until answered.** No reservation feature is built beyond the contract; no stock-reducing posting is overridden.
 - **Unblocks.** The reservations phase and 3.16 Q-S9 reserved-stock answer.
-- **Migration / protected-file.** None decided here.
+- **Migration / protected-file.** The phase needs one additive company migration (number allocated by the lead); not decided here and no protected file named.
 
 ### ODP-19. Phase 3.12 retention: related-record boundary per record kind (D-496)
 
 - **Question.** For each attachment subject kind (today `local_party`, `inventory_item`; later documents), which legal or fiscal boundary governs when removed attachments may become eligible for deletion, and who supplies the date once documents become attachment subjects?
 - **Why it is yours.** D-221 (your text) makes the legally applicable basis the later boundary; D-496 recorded that the team may not classify master-data kinds legally, so both kinds are Unknown and nothing is eligible (purge stays disabled).
 - **Options.** A. Keep Unknown (preserve indefinitely; no kind is ever eligible) until a legal opinion exists. B. Adopt ten years after the relevant year-end closing for document-linked kinds, and Unknown for master data. C. Treat master-data kinds as removal-based only (rejected by D-496 as a legal classification needing you). D. A per-rule fiscal offset column set by a company-approved policy (needs a migration and an owner-set period).
-- **Recommended: B for document-linked kinds when documents become subjects (still A for master data until validated).** Reference: Commercial Law 33/2007 Art. 19 (books kept for ten years after closing; reading of the counting convention to confirm), Income Tax Law Art. 14(c) (production of accounting documents, purchase and sale invoices) as recorded in L-1 and L-2 of the standards register; amendments and executive instructions NOT read. For master-data kinds: **reference not in repository, TEAM JUDGMENT**; applicability needs V-13.
-- **Consequences.** Accounting: none directly. Security / legal: A is the safe retention-heavy default (storage growth); B risks deleting too early if the Art. 19 reading is wrong (mitigated by "never shorten retroactively" in D-221 and legal-hold checks). Schema: none for A and B (D-496 is code-only); D needs a migration. Tests: a classification test already forces a deliberate class per new kind. Timeline: low; purge is disabled.
+- **Recommended: A for every kind until V-13 gives a period** (the safe default; ASSUMPTION: you may prefer B once documents become subjects). Option B's ten years is **TEAM JUDGMENT by analogy**, not a legal finding: Commercial Law 33/2007 Art. 19 (as recorded in L-1) concerns keeping the BOOKS for ten years after closing, not attachments or invoices, and Income Tax Law Art. 14(c) (L-2) only requires producing accounting documents and invoices and states NO period. **No source in the repository gives a retention period for attachments or invoices**; amendments and executive instructions were not read; applicability needs V-13.
+- **Consequences.** Accounting: none directly. Security / legal: A is the safe retention-heavy default (storage growth); B risks deleting too early if the by-analogy reading is wrong (mitigated by "never shorten retroactively" in D-221 and legal-hold checks). Schema: none for A and B (D-496 is code-only); D needs a migration. Tests: a classification test already forces a deliberate class per new kind. Timeline: low; purge is disabled.
 - **Fail-closed until answered.** `legal_basis_unknown`: nothing eligible, nothing deleted.
 - **Unblocks.** Any purge feature and attachment retrieval design (D-222 R-Q3).
 - **Migration / protected-file.** None for A, B, C; D needs a migration.
@@ -407,7 +408,7 @@ You need not answer these. Each is settled by your earlier direction or the fail
 
 ## 3. Prioritised order (what unblocks the most work first)
 
-1. **ODP-01** (migration framework): decides how ODP-09, 11, 13, 14 and 15 are authorized; avoids repeated questions. Also settles the 5b migration wording.
+1. **ODP-01** (migration framework): under B it moves only the Class A migrations (S5b snapshot, bonus marker, any 5b column) off your desk; ODP-09, 11 and 15 stay with you either way. Its rank rests on being a single governance letter that ends repeated migration questions and settles the S4d-5b wording, not on unblocking the large slices; if you prefer to rank by work unblocked, ODP-02 and ODP-03/04/05 come first.
 2. **ODP-02** (revenue date): one letter; unblocks slice 5i, recovery R7 and 3.16 Q-S2; backed by IFRS 15 paras 31, 38, 105-108.
 3. **ODP-03 then ODP-04 and ODP-05** together (permissions and the one identity rule): without them nobody can acceptance-test 3.13 or 3.14 accounting with real roles.
 4. **ODP-06** (cash voucher migration 0064): PR 662 is ready and waiting; it gates 3.14 posting, 3.17 cash allocation and Block B of 3.15 context; Q-A to Q-H can stay fail-closed as recommended.
@@ -418,7 +419,7 @@ You need not answer these. Each is settled by your earlier direction or the fail
 9. **ODP-19 to ODP-23** whenever convenient; ODP-20 is one letter; ODP-22 blocks 3.27 only.
 10. **ODP-24** (arrange the V-13 validation) in parallel from now: it is the long pole for commercial Release 1 and for every PENDING-EVIDENCE item. ODP-25 needs no answer.
 
-Top three by work unblocked: **ODP-01**, **ODP-02**, **ODP-03/04/05 (permissions and identity rule)**. ODP-06 and ODP-07 are the two waiting migration PRs/designs and follow immediately.
+Top three: **ODP-01** (governance, cheap, fewer repeated questions), **ODP-02** and **ODP-03/04/05** (these two unblock the most slices). ODP-06 and ODP-07 are the two waiting migration PRs/designs and follow immediately.
 
 ## 4. One-page answer sheet
 
@@ -426,7 +427,7 @@ Fill the last column with an option letter (or "recommended" or "refuse"). "Rec.
 
 | ODP | Source id | Rec. | Option letters (see section) | Your answer |
 |---|---|---|---|---|
-| 01 | OR-9 (+ Q-5b-3) | B | A status quo, B two classes, C broad | |
+| 01 | OR-9 (+ Q-5b-3 of the S4d-5b design) | B | A status quo, B two classes, C broad | |
 | 02 | OR-1 | A | A confirm date at transfer of control, B invoice date, C drop shape 2 | |
 | 03 | OR-16 | C | A fail-closed, B widen admin, C presets plus offline grant, D CanGrant | |
 | 04 | OR-7 | A | A new catalog codes, B reuse approve, C one code plus four-eyes | |
@@ -442,18 +443,18 @@ Fill the last column with an option letter (or "recommended" or "refuse"). "Rec.
 | 10 Q2 | 5K check | A | A yes, B no | |
 | 10 Q3 | 5K check | A | A not sufficient, B sufficient | |
 | 10 Q4 | 5K check | A | A both gates required, B accept interim state | |
-| 11 | A-2b | C now | A keep, B add values by migration, C defer until sources | |
+| 11 | A-2b | B | A keep, B add values by migration, C (package's own) defer until sources | |
 | 12 | OR-12 | A | A force approval, B policies decide | |
 | 12 Q-S5b-7 | S5B | no role = refuse | per design | |
 | 13 | OR-13 | A, at approval | A engine cost, B last purchase, C not computed; seal at approval or submit | |
 | 13 Q-S5b-6 | S5B | not computed | not computed or defined cost | |
-| 14 Q-S5b-3 | S5B | A | A inferred, B marker | |
+| 14 Q-S5b-3 (S5b bonus marker; not Q-5b-3 of ODP-01) | S5B | A | A inferred, B marker | |
 | 14 Q-S5b-5 / OR-18 | S5B, OR-18 | A | A refuse until evidence, B you direct a basis | |
 | 15 | OR-15 | A | A additive guard migration, B accept | |
 | 16 | Q-S1 to Q-S10 | all A | per row A or B | Q-S1 _ Q-S2 _ Q-S3 _ Q-S4 _ Q-S5 _ Q-S6 _ Q-S7 _ Q-S8 _ Q-S9 _ Q-S10 _ |
 | 17 | 3.17 Q-R1 to Q-R11 | all A | per row A or B | Q-R1 _ Q-R2 _ Q-R3 _ Q-R4 _ Q-R5 _ Q-R6 _ Q-R7 _ Q-R8 _ Q-R9 _ Q-R10 _ Q-R11 _ |
 | 18 | 3.8C Q-R1 to Q-R9 | all A (Q-R7 you decide) | per row A or B | Q-R1 _ ... Q-R9 _ |
-| 19 | D-496 | A for master data; B for document-linked | A unknown, B ten years after closing, C removal only, D offset column | |
+| 19 | D-496 | A | A unknown, B ten years after closing (team judgment by analogy), C removal only, D offset column | |
 | 20 | OR-20 | A | A confirm guard, B other rule | |
 | 21 | OR-21 | B (C fallback) | A OD-4, B data-available, C official only | |
 | 22 | OR-22 | accept 1-5, 7, 9-12 | topics 6 and 8 answered separately | |
@@ -470,5 +471,5 @@ Count: 25 decisions (ODP-01 to ODP-25); sub-questions: ODP-06 has 8 (Q-A to Q-H)
 - The PR 662 package and branch may change; only its Q-A to Q-H summary and its stated scope are reproduced; its SQL was not re-reviewed here.
 - Whether the preset-role files, the PostgreSQL test registry and the allowlist files are on the protected list in every case (ODP-03, ODP-06, ODP-07, ODP-11) is NOT VERIFIED; the PR that carries each change states it.
 - Migration numbers: 0063 is S4a (D-490), 0064 is reserved to PR 662 (per its package; `docs/INTEGRATION-STATUS.md` line 541 still names 0064 as next free), so any later migration here follows it. The lead allocates.
-- 3.16 and 3.17 rows summarize only the question and the plan's default; the exact plan text and the "alternative" (B) for those rows is a plain inversion of the default, not a designed option.
-- The retention ten-year reading of Commercial Law Art. 19 concerns the books, not attachments (counting convention to confirm).
+- 3.16, 3.17 and 3.8C rows summarize only the question and the plan's default; the "alternative" (B) for those rows, including the bare B cells of ODP-18 such as "Wider or narrower rights" and "Allow", is a plain inversion of the default, not a designed option.
+- The ten-year retention figure in ODP-19 option B is team judgment by analogy to the books rule (Art. 19 concerns books, not attachments).
