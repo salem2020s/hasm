@@ -50,7 +50,7 @@ HONEST COVERAGE: of the 48 files I opened and inspected 12 (listed below). The o
 | ar-1366x768-stock-document-editor-gate-on | mirrored, actions bar visible; D1 |
 | en-960x600-balances-tracking-gate-on | filters wrap to 2 rows, readable; table below the fold (page scrolls vertically) |
 | ar-960x600-stocktake-editor-gate-on | editor collapsed state, bar visible; item cell wraps; tracking panel not open in this capture |
-| en-960x600-stock-document-editor-gate-off | (AR shown, file name en but page persisted AR? see D7) note column clipped at inline end |
+| en-960x600-stock-document-editor-gate-off | file name says en but the page is rendered in ARABIC (harness language bug, D7); this file is therefore not valid EN evidence; note column clipped at inline end |
 | en-1920x1080-stock-document-editor-gate-on | whole editor visible; D1 (oversized Remove row/Add row buttons) |
 
 ## Defects (reported, not fixed)
@@ -60,7 +60,7 @@ HONEST COVERAGE: of the 48 files I opened and inspected 12 (listed below). The o
 - D4 (Medium): the static hint "Items tracked by lot, serial number or expiry ... are not supported at this stage" remains on the stock document editor while the tracking editor is available (contradicting copy; visible in the 1920 gate-on capture).
 - D5 (Low): item codes such as PHONE-X break mid-code in narrow table cells (AR and EN).
 - D6: `measurements.json`: 4 captures report elements outside the viewport (960 wide: balances-tracking-gate-on EN/AR 33/16 elements, stock-document-editor-gate-off 12; document scrollWidth equals clientWidth in all captures, i.e. inner scroll regions, no page-level horizontal scroll). The note column at 960 gate-off is cut at the inline end (inner table scroll); keyboard reachability of that region was not verified.
-- D7: my capture sequence re-uses one page for gate ON then OFF; the language is kept from the previous iteration, so verify the language of each *-gate-off file when reviewing.
+- D7 (harness defect, mine): the gate-OFF iteration re-uses the browser profile; at least en-960x600-stock-document-editor-gate-off is rendered in Arabic although named en (and possibly others). The gate-off files are NOT reliable language evidence until re-captured; gate-on files showed the expected language in all 11 inspected.
 - Date inputs show browser-locale text (mm/dd/yyyy, Chromium en-US) in both languages; this is the harness locale, not an app defect claim.
 
 ## Limits
