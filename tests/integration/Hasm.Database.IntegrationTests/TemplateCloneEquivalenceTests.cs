@@ -14,15 +14,15 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public class TemplateCloneEquivalenceTests : CompanyRuntimeTestBase
 {
-    private async Task<(string Owner, int Encoding, string Collate, string Ctype, bool AllowConn, string Acl, string? Comment)> Facts(string db)
+    private async Task<(string Owner, int Encoding, string Collate, string Ctype, bool AllowConn, string Acl, string? Comment, long PublicGrants)> Facts(string db)
     {
         await using var conn = new NpgsqlConnection(Options.BuildMaintenanceConnectionString());
         await conn.OpenAsync();
-        await using var cmd = new NpgsqlCommand("SELECT pg_get_userbyid(datdba), encoding, datcollate, datctype, datallowconn, coalesce(datacl::text,''), shobj_description(oid,'pg_database') FROM pg_database WHERE datname=@n", conn);
+        await using var cmd = new NpgsqlCommand("SELECT pg_get_userbyid(datdba), encoding, datcollate, datctype, datallowconn, coalesce(datacl::text,''), shobj_description(oid,'pg_database'), (SELECT count(*) FROM aclexplode(coalesce(datacl, acldefault('d', datdba))) x WHERE x.grantee = 0) FROM pg_database WHERE datname=@n", conn);
         cmd.Parameters.AddWithValue("n", db);
         await using var r = await cmd.ExecuteReaderAsync();
         Assert.True(await r.ReadAsync());
-        return (r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6));
+        return (r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6), r.GetInt64(7));
     }
 
     private async Task<List<string>> Journal(string connection)
@@ -84,7 +84,7 @@ public class TemplateCloneEquivalenceTests : CompanyRuntimeTestBase
         Assert.Equal(fb, fa);
         Assert.True(fa.AllowConn);
         Assert.Null(fa.Comment);
-        Assert.DoesNotContain("=Tc/", fa.Acl);
+        Assert.Equal(0L, fa.PublicGrants);                                               // REVOKE ... FROM PUBLIC ran on the clone (a NULL datacl would still grant CONNECT to PUBLIC: acldefault is counted)
         // two companies of one test never share the generated main-branch id (company 1 clone, company 2 full path)
         var mainA = await InCompany<Guid>(a.PhysicalDatabaseName, $"SELECT {Br.Id} FROM {Br.Table} WHERE {Br.IsMain}");
         var mainB = await InCompany<Guid>(b.PhysicalDatabaseName, $"SELECT {Br.Id} FROM {Br.Table} WHERE {Br.IsMain}");
@@ -108,7 +108,7 @@ public class TemplateCloneEquivalenceTests : CompanyRuntimeTestBase
         Assert.Equal(ff, fm);
         Assert.True(fm.AllowConn);
         Assert.Null(fm.Comment);
-        Assert.DoesNotContain("=Tc/", fm.Acl);                                           // REVOKE ... FROM PUBLIC ran on the clone too
+        Assert.Equal(0L, fm.PublicGrants);                                               // REVOKE ... FROM PUBLIC ran on the clone too
         Assert.Equal(0L, await Scalar<long>($"SELECT count(*) FROM {SystemSchema.Company.Table}"));   // the registry of a new system database is empty
     }
 
