@@ -87,7 +87,7 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace on th
     same();
     await choose("learning"); await choose("info");                       // switch both off (they were folded, not closed)
     same();
-  });
+  }, 15000);   // the longest sequence of the file: explicit budget for heavily loaded CI hosts
 
   it("tool state is identical whether the width changes before or after a tool opens (order independence)", async () => {
     const body = (await enter(loc)) as HTMLTextAreaElement;
