@@ -747,7 +747,9 @@ export interface InventoryCapabilities {
 export type StockDocType = 1 | 2 | 3;
 /** 1 draft, 2 submitted, 3 approved, 4 rejected, 5 cancelled. */
 export type StockDocStatus = 1 | 2 | 3 | 4 | 5;
-export interface StockDocumentLine {
+/** Server-owned flags (D-521). Optional only for older server responses and fixtures; missing is not proof of an untracked item. */
+export interface StockTrackingFlags { isLot?: boolean; isSerial?: boolean; hasExpiry?: boolean }
+export interface StockDocumentLine extends StockTrackingFlags {
   lineNo: number; itemId: string; itemCode: string; itemNameAr: string | null; itemNameEn: string | null; unitId: string; unitCode: string; quantity: number; factor: number; baseQuantity: number; baseUnitCode: string; notes: string | null;
   /** Phase 3.8C S2c: the tracking details of a tracked item (docs/COORDINATION.md section (i)); absent for an untracked item. */
   tracking?: StockTrackingDetail[] | null;
@@ -840,7 +842,7 @@ export interface StockReconciliationAccount { accountId: string; code: string; n
 export interface StockReconciliation { asOf: string; costingValue: number; ledgerValue: number; difference: number; accounts: StockReconciliationAccount[] }
 export interface StockWarehouseRef { id: string; branchId: string; code: string; nameAr: string | null; nameEn: string | null; isActive: boolean }
 export interface StockItemUnit { id: string; code: string; nameAr: string | null; nameEn: string | null; decimals: number; factor: number; isBase: boolean }
-export interface StockItemRef { id: string; code: string; nameAr: string | null; nameEn: string | null; units: StockItemUnit[] }
+export interface StockItemRef extends StockTrackingFlags { id: string; code: string; nameAr: string | null; nameEn: string | null; units: StockItemUnit[] }
 
 // ---- Commercial documents (Phase 3.13 S1/S6). Status: 1 draft, 2 submitted, 3 approved, 4 rejected, 5 cancelled. Mode: 1 direct, 2 separate. Event kind: 1 created, 2 updated, 3 submitted, 4 withdrawn, 5 cancelled,
 // 6 approved, 7 rejected, 8 re-approval requested, 9 reopened. Prices, taxes and totals are produced by the SERVER at submit and sealed at approval; a client never sends one.
@@ -881,7 +883,9 @@ export interface ShortCloseInput { reason: string; idempotencyKey: string; lines
 /** 1 draft, 2 submitted, 3 approved, 4 rejected, 5 cancelled. */
 export type StocktakeStatus = 1 | 2 | 3 | 4 | 5;
 /** Quantities: counted in the line's unit; countedBaseQuantity, bookQuantity (snapshot), currentBookQuantity and variance (counted base - book) in the item's base unit. stale = the current book differs from the snapshot. */
-export interface StocktakeLine {
+export interface StocktakeLine extends StockTrackingFlags {
+  /** Server count detail, in base units (D-491). */
+  tracking?: StocktakeTrackingDetail[];
   lineNo: number; itemId: string; itemCode: string; itemNameAr: string | null; itemNameEn: string | null; unitId: string; unitCode: string; countedQuantity: number | null; factor: number;
   countedBaseQuantity: number | null; bookQuantity: number; variance: number | null; baseUnitCode: string; reason: string | null; currentBookQuantity: number; stale: boolean;
   /** The units the line may be counted in (base first, active alternates and the saved unit) with their exact factors (Phase 3.8B-2, follow-up M2). */
@@ -899,7 +903,9 @@ export interface StocktakeSummary {
   id: string; status: StocktakeStatus; number: string | null; countDate: string; branchId: string; warehouseId: string; reference: string | null; lineCount: number; countedLines: number; varianceLines: number;
   revision: number; createdAtUtc: string; updatedAtUtc: string;
 }
-export interface StocktakeLineInput { itemId: string; unitId: string; countedQuantity: number | null; reason: string | null }
+export interface StocktakeTrackingInput { lotId?: string | null; serialId?: string | null; lotCode?: string | null; serial?: string | null; manufacturingDate?: string | null; expiryDate?: string | null; countedQuantity: number }
+export interface StocktakeTrackingDetail { rowNo: number; lotId: string | null; lotCode: string | null; serialId: string | null; serial: string | null; manufacturingDate: string | null; expiryDate: string | null; countedQuantity: number; bookQuantity: number; variance: number; registered: boolean }
+export interface StocktakeLineInput { itemId: string; unitId: string; countedQuantity: number | null; reason: string | null; tracking?: StocktakeTrackingInput[] | null }
 export interface StocktakeInput { warehouseId: string; countDate: string; reference: string | null; notes: string | null; lines: StocktakeLineInput[] }
 export interface StocktakeQuery { status?: StocktakeStatus; warehouseId?: string; from?: string; to?: string; search?: string; offset?: number; limit?: number }
 /** For each action, the ids of the warehouses on which the caller holds the stocktake permission. */
