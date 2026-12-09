@@ -273,6 +273,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         {
             var cur = await RequireAsync(work, id, expectedRevision.Value, ct);
             await RevenueJournalProtection.GuardMutationAsync(work, cur, ct);   // S4d-6d (design 3.5a, PLACEMENT): the dependents of a delivery's recognition journal, right after the journal row lock, before any other step
+            await VoucherOwnedEntryProtection.GuardAsync(work, id, ct);   // S2b: an entry a cash voucher owns is changed only through the voucher's reverse action
             if (cur.Status != JournalStatus.Draft) throw new Abort(ConfigStatus.Conflict, "entry_not_draft");
             if (cur.Type == JournalType.Reversal) throw new Abort(ConfigStatus.Conflict, "reversal_not_editable");   // a reversal mirrors its original exactly
             var ctx = await PrepareHeaderAsync(work, input, ct);
@@ -344,7 +345,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
     public async Task<ConfigResult<JournalEntryView>> CancelAsync(Guid actor, Guid companyId, Guid id, long? expectedRevision, CancellationToken ct = default)
     {
         if (expectedRevision is null) return ConfigResult<JournalEntryView>.Fail(ConfigStatus.PreconditionRequired, "precondition_required");
-        return await MutateAsync(companyId, work => CancelInWorkAsync(work, actor, id, expectedRevision.Value, ct), ct);
+        return await MutateAsync(companyId, async work => { await VoucherOwnedEntryProtection.GuardAsync(work, id, ct); return await CancelInWorkAsync(work, actor, id, expectedRevision.Value, ct); }, ct);   // S2b: not for an entry a cash voucher owns
     }
 
     /// <summary>
@@ -519,7 +520,7 @@ public sealed class JournalService(CompanyDatabaseResolver resolver, CompanyAudi
         var errors = new List<FieldError>();
         var description = JournalValidation.CleanText(input.Description, 500, "description", errors);
         if (errors.Count > 0) return ConfigResult<JournalEntryView>.Invalid(errors);
-        return await MutateAsync(companyId, work => ReverseInWorkAsync(work, actor, id, expectedRevision.Value, input, description, ct), ct);
+        return await MutateAsync(companyId, async work => { await VoucherOwnedEntryProtection.GuardAsync(work, id, ct); return await ReverseInWorkAsync(work, actor, id, expectedRevision.Value, input, description, ct); }, ct);   // S2b: not for an entry a cash voucher owns
     }
 
     // ------------------------------------------------------------------------------------------------------------- preparation and computation

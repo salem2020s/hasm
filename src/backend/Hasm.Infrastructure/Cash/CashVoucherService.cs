@@ -16,6 +16,9 @@ using CV = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucher;
 using VE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucherEvent;
 using VL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucherLine;
 using TR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashTransfer;
+using AP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucherApproval;
+using VD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CashVoucherVoid;
+using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using PR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.PartyRole;
 
 namespace Hasm.Infrastructure.Cash;
@@ -44,11 +47,11 @@ public sealed class CashDocumentUsageProbe : ICashAccountUsageProbe
 /// The audited company-side store of cash vouchers (Phase 3.14 slice S2a): draft, submitted and cancelled (from submitted the only move is the cancellation: there is no withdrawal). <b>No authorization here by design:</b> <see cref="CashVoucherManagementService"/> wraps it.
 /// Every write is ONE company transaction: the voucher row is locked, the revision is fenced, and the change, its line set, its history event and its audit event commit together. Nothing is ever removed or overwritten: an edit
 /// of a draft writes a new line set under the new revision. Creation is idempotent per (creator, key); a key reused with another payload is refused.
-/// <b>This service creates NO journal entry, allocates NO number and has NO ledger or balance effect</b> (D-214: financial posting for cash and bank stays closed). It has no approve, reject, number, journal or reversal operation.
+/// <b>This service creates NO journal entry, allocates NO number and has NO ledger or balance effect</b> (D-214: financial posting for cash and bank stays closed). Approval, numbering, the journal entry and the reverse action live in <see cref="CashVoucherPostingService"/>, behind the D-214 gate; this service only READS their result and refuses to cancel an approved voucher.
 /// </summary>
 public sealed partial class CashVoucherService(CompanyDatabaseResolver resolver, CompanyAuditedTransactions transactions, TimeProvider clock)
 {
-    private sealed class Abort(ConfigStatus status, string code, IReadOnlyList<FieldError>? fields = null, long? currentRevision = null) : Exception(code)
+    internal sealed class Abort(ConfigStatus status, string code, IReadOnlyList<FieldError>? fields = null, long? currentRevision = null) : Exception(code)
     {
         public ConfigResult<T> To<T>() => status == ConfigStatus.Invalid && fields is not null ? ConfigResult<T>.Invalid(fields) : ConfigResult<T>.Fail(status, code, currentRevision);
     }
@@ -101,7 +104,7 @@ public sealed partial class CashVoucherService(CompanyDatabaseResolver resolver,
     }
 
     /// <summary>The voucher with its CURRENT line set (and, when asked, its history). <paramref name="forUpdate"/> locks the row for a revision-fenced change.</summary>
-    private static async Task<CashVoucherView?> LoadAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid id, bool forUpdate, bool withEvents, CancellationToken ct)
+    internal static async Task<CashVoucherView?> LoadAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid id, bool forUpdate, bool withEvents, CancellationToken ct)
     {
         CashVoucherView head; long linesRevision;
         await using (var q = new NpgsqlCommand($"SELECT {Cols} FROM {CV.Table} v WHERE v.{CV.Id} = @id{(forUpdate ? " FOR UPDATE" : "")}", conn, tx))
@@ -121,7 +124,22 @@ public sealed partial class CashVoucherService(CompanyDatabaseResolver resolver,
             while (await r.ReadAsync(ct))
                 events.Add(new CashVoucherEventView((CashVoucherEventKind)r.GetInt16(0), r.IsDBNull(1) ? null : (CashVoucherStatus)r.GetInt16(1), (CashVoucherStatus)r.GetInt16(2), r.GetInt64(3), r.GetGuid(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetFieldValue<DateTimeOffset>(6)));
         }
-        return head with { Total = lines.Sum(l => l.Amount), Lines = lines, Events = events };
+        return head with { Total = lines.Sum(l => l.Amount), Lines = lines, Events = events, Approval = await ApprovalAsync(conn, tx, id, ct) };
+    }
+
+    /// <summary>The approval of the voucher with its derived accounting state; null while it is not approved (S2b). One query, no lock: the voucher row lock of a writer already serialises approval and void.</summary>
+    internal static async Task<CashVoucherApprovalView?> ApprovalAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid id, CancellationToken ct)
+    {
+        await using var q = new NpgsqlCommand(
+            $"SELECT a.{AP.ApprovedBy}, a.{AP.ApprovedAtUtc}, a.{AP.VoucherRevision}, a.{AP.OfficialNumber}, a.{AP.JournalEntryId}, e.{JE.Status}, d.{VD.Kind}, d.{VD.Reason}, d.{VD.ActorId}, d.{VD.AtUtc}, d.{VD.ReversalEntryId} " +
+            $"FROM {AP.Table} a JOIN {JE.Table} e ON e.{JE.Id} = a.{AP.JournalEntryId} LEFT JOIN {VD.Table} d ON d.{VD.VoucherId} = a.{AP.VoucherId} WHERE a.{AP.VoucherId} = @id", conn, tx);
+        q.Parameters.AddWithValue("id", id);
+        await using var r = await q.ExecuteReaderAsync(ct);
+        if (!await r.ReadAsync(ct)) return null;
+        short? voidKind = r.IsDBNull(6) ? null : r.GetInt16(6);
+        var entryStatus = r.GetInt16(5);
+        var v = voidKind is null ? null : new CashVoucherVoidView(voidKind.Value, r.GetString(7), r.GetGuid(8), r.GetFieldValue<DateTimeOffset>(9), r.IsDBNull(10) ? null : r.GetGuid(10));
+        return new CashVoucherApprovalView(r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.GetInt64(2), r.GetString(3), r.GetGuid(4), entryStatus, CashVoucherRules.Derive(true, entryStatus, voidKind), v);
     }
 
     public async Task<CashVoucherView?> GetAsync(Guid companyId, Guid id, CancellationToken ct = default)
@@ -209,7 +227,7 @@ public sealed partial class CashVoucherService(CompanyDatabaseResolver resolver,
     /// amount that has no more decimals than the base currency. Returns the account's branch and currency. The fiscal period of the date is NOT checked here: the plan checks it at approval and at posting.
     /// PostgreSQL enforces the account and counter-account rules again (migration 0040).
     /// </summary>
-    private static async Task<(Guid BranchId, string Currency)> RequireValidAsync(CompanyAuditedWork work, Guid cashAccountId, IReadOnlyList<CashVoucherLineView> lines, Func<Guid, bool>? mayUseBranch, CancellationToken ct)
+    internal static async Task<(Guid BranchId, string Currency)> RequireValidAsync(CompanyAuditedWork work, Guid cashAccountId, IReadOnlyList<CashVoucherLineView> lines, Func<Guid, bool>? mayUseBranch, CancellationToken ct)
     {
         string? baseCode = null; int? minor = null;
         await using (var c = new NpgsqlCommand($"SELECT cc.{CC.Code}, cu.{CU.MinorUnits} FROM {CC.Table} cc JOIN {CU.Table} cu ON cu.{CU.Code} = cc.{CC.Code} WHERE cc.{CC.IsBase} AND cc.{CC.Enabled}", work.Connection, work.Transaction))
@@ -421,6 +439,7 @@ public sealed partial class CashVoucherService(CompanyDatabaseResolver resolver,
         if (text.Length is < 1 or > CashVoucherRules.MaxTextLength || text.Any(char.IsControl)) return Task.FromResult(ConfigResult<CashVoucherView>.Invalid([new FieldError("reason", "reason_required")]));
         return Transition(companyId, id, expectedRevision, async (work, cur) =>
         {
+            if (cur.Approval is not null) throw new Abort(ConfigStatus.Conflict, "cash_voucher_approved_is_final");   // S2b: an approved voucher is final; only the privileged reverse action undoes it
             if (cur.Status is not (CashVoucherStatus.Draft or CashVoucherStatus.Submitted)) throw new Abort(ConfigStatus.Conflict, "cash_voucher_not_cancellable");
             await SetStatusAsync(work, cur, CashVoucherStatus.Cancelled, cur.SubmittedBy, ct);
             await AppendEventAsync(work, cur.Id, CashVoucherEventKind.Cancelled, cur.Status, CashVoucherStatus.Cancelled, cur.Revision + 1, actor, text, CashVoucherAuditEvents.Cancelled, $"cash voucher cancelled r{cur.Revision + 1}", ct);
