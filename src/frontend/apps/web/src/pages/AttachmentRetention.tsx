@@ -42,7 +42,7 @@ function HoldRecordPicker({ kind, value, onChange, error }: { kind: string; valu
   }, [auth.api, auth.handleError, kind, locale]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!permitted || denied.has(kind)) {
     return (
-      <Field id="ret-hsubject" label={t("ret.hold.subject_id")} required error={error} hint={t("ret.hold.record_unavailable")}>
+      <Field id="ret-hsubject" size="L" label={t("ret.hold.subject_id")} required error={error} hint={t("ret.hold.record_unavailable")}>
         {(p) => <input {...p} dir="ltr" value={value} onChange={(e) => onChange(e.target.value)} />}
       </Field>
     );
@@ -222,28 +222,28 @@ export function AttachmentRetentionPage() {
       {caps.configure && (
         <Card title={t("ret.policy.draft")}>
           <form onSubmit={(e) => { e.preventDefault(); void saveDraft(); }} noValidate>
-            <Field id="ret-effective" label={t("ret.effective_from")} required error={f.effectiveFrom}>
+            <Field id="ret-effective" size="S" label={t("ret.effective_from")} required error={f.effectiveFrom}>
               {(p) => <input {...p} type="date" value={effective} onChange={(e) => setEffective(e.target.value)} />}
             </Field>
-            <Field id="ret-note" label={t("ret.note")} error={f.note}>
+            <Field id="ret-note" size="Fluid" label={t("ret.note")} error={f.note}>
               {(p) => <input {...p} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />}
             </Field>
             {rules.map((r, i) => (
               <fieldset key={r.key}>
                 <legend>{t("ret.rules")} {i + 1}</legend>
                 <div className="fields">
-                <Field id={`ret-kind-${i}`} label={t("ret.rule.kind")} error={f[`rules[${i}].subjectKind`]}>
+                <Field id={`ret-kind-${i}`} size="M" label={t("ret.rule.kind")} error={f[`rules[${i}].subjectKind`]}>
                   {(p) => <select {...p} value={r.kind} onChange={(e) => setRule(i, { kind: e.target.value })}>{KINDS.map((k) => <option key={k} value={k}>{kindLabel(k)}</option>)}</select>}
                 </Field>
-                <Field id={`ret-sens-${i}`} label={t("ret.rule.sensitivity")} error={f[`rules[${i}].sensitivity`]}>
+                <Field id={`ret-sens-${i}`} size="M" label={t("ret.rule.sensitivity")} error={f[`rules[${i}].sensitivity`]}>
                   {(p) => <select {...p} value={r.sensitivity} onChange={(e) => setRule(i, { sensitivity: e.target.value })}>{["0", "1", "2"].map((s) => <option key={s} value={s}>{t(`ret.rule.sens.${s}`)}</option>)}</select>}
                 </Field>
-                <Field id={`ret-mode-${i}`} label={t("ret.rule.period")} error={f[`rules[${i}]`]}>
+                <Field id={`ret-mode-${i}`} size="M" label={t("ret.rule.period")} error={f[`rules[${i}]`]}>
                   {(p) => <select {...p} value={r.mode} onChange={(e) => setRule(i, { mode: e.target.value as RuleDraft["mode"] })}>
                     <option value="months">{t("ret.rule.mode_months")}</option><option value="indefinite">{t("ret.rule.mode_indefinite")}</option></select>}
                 </Field>
                 {r.mode === "months" && (
-                  <Field id={`ret-months-${i}`} label={t("ret.rule.months")} error={monthErr[r.key] || f[`rules[${i}].months`]}>
+                  <Field id={`ret-months-${i}`} size="S" label={t("ret.rule.months")} error={monthErr[r.key] || f[`rules[${i}].months`]}>
                     {(p) => <input {...p} inputMode="numeric" dir="ltr" autoComplete="off" maxLength={4} value={r.months} onChange={(e) => { setMonthErr((m) => ({ ...m, [r.key]: "" })); setRule(i, { months: e.target.value }); }} />}
                   </Field>
                 )}
@@ -294,28 +294,28 @@ export function AttachmentRetentionPage() {
       {caps.hold && (
         <Card title={t("ret.hold.place")}>
           <form onSubmit={(e) => { e.preventDefault(); void placeHold(); }} noValidate>
-            <Field id="ret-scope" label={t("ret.hold.scope")} error={f.scope}>
+            <Field id="ret-scope" size="M" label={t("ret.hold.scope")} error={f.scope}>
               {(p) => <select {...p} value={scope} onChange={(e) => setScope(e.target.value as "1" | "2" | "3")}>{["1", "2", "3"].map((s) => <option key={s} value={s}>{t(`ret.hold.scope.${s}`)}</option>)}</select>}
             </Field>
             {(scope === "2" || (scope === "3" && !attTyped)) && (<>
-              <Field id="ret-hkind" label={t("ret.rule.kind")} error={f.subjectKind}>
+              <Field id="ret-hkind" size="M" label={t("ret.rule.kind")} error={f.subjectKind}>
                 {(p) => <select {...p} value={hKind} onChange={(e) => { setHKind(e.target.value); setHSubject(""); setHAttachment(""); }}>{KINDS.filter((k) => k !== "*").map((k) => <option key={k} value={k}>{kindLabel(k)}</option>)}</select>}
               </Field>
               <HoldRecordPicker kind={hKind} value={hSubject} onChange={(id) => { setHSubject(id); setHAttachment(""); }} error={f.subjectId} />
             </>)}
             {scope === "3" && !attTyped && <HoldAttachmentPicker kind={hKind} subjectId={hSubject.trim()} value={hAttachment} onChange={setHAttachment} error={f.attachmentId} />}
             {scope === "3" && attTyped && (
-              <Field id="ret-hatt" label={t("ret.hold.attachment_id")} required error={f.attachmentId} hint={t("ret.hold.attachment_hint")}>
+              <Field id="ret-hatt" size="L" label={t("ret.hold.attachment_id")} required error={f.attachmentId} hint={t("ret.hold.attachment_hint")}>
                 {(p) => <input {...p} dir="ltr" value={hAttachment} onChange={(e) => setHAttachment(e.target.value)} />}
               </Field>
             )}
             {scope === "3" && (
               <div className="actions"><button type="button" className="ghost" onClick={() => { setAttTyped((v) => !v); setHAttachment(""); }}>{attTyped ? t("ret.hold.attachment_use_picker") : t("ret.hold.attachment_use_id")}</button></div>
             )}
-            <Field id="ret-hreason" label={t("ret.reason")} required error={f.reason}>
+            <Field id="ret-hreason" size="Fluid" label={t("ret.reason")} required error={f.reason}>
               {(p) => <input {...p} value={hReason} maxLength={500} onChange={(e) => setHReason(e.target.value)} />}
             </Field>
-            <Field id="ret-href" label={t("ret.hold.reference")} error={f.reference}>
+            <Field id="ret-href" size="L" label={t("ret.hold.reference")} error={f.reference}>
               {(p) => <input {...p} value={hRef} maxLength={200} onChange={(e) => setHRef(e.target.value)} />}
             </Field>
             <div className="actions"><button type="submit" className="primary" disabled={runner.busy}>{t("ret.hold.place")}</button></div>
@@ -381,7 +381,7 @@ export function AttachmentRetentionPage() {
           confirmLabel={t("ret.policy.approve")} onCancel={closeDialogs} confirmDisabled={approving.shortensAnyPeriod && ack.trim() === ""}
           onConfirm={() => { const p = approving; const a = ack.trim(); closeDialogs(); void runner.run(() => auth.api.approveRetentionPolicy(p.id, p.revision, a || null), t("ret.policy.approved")); }}>
           {approving.shortensAnyPeriod && (
-            <Field id="ret-ack" label={t("ret.policy.ack_label")} required>
+            <Field id="ret-ack" size="Fluid" label={t("ret.policy.ack_label")} required>
               {(p) => <input {...p} value={ack} maxLength={500} onChange={(e) => setAck(e.target.value)} />}
             </Field>
           )}
@@ -390,7 +390,7 @@ export function AttachmentRetentionPage() {
       {revoking && (
         <ConfirmDialog title={t("ret.policy.revoke_title")} message={t("ret.policy.revoke_message")} confirmLabel={t("ret.policy.revoke")} onCancel={closeDialogs} confirmDisabled={dialogReason.trim() === ""}
           onConfirm={() => { const p = revoking; const r = dialogReason.trim(); closeDialogs(); void runner.run(() => auth.api.revokeRetentionPolicy(p.id, p.revision, r), t("ret.policy.revoked")); }}>
-          <Field id="ret-revoke-reason" label={t("ret.reason")} required>
+          <Field id="ret-revoke-reason" size="Fluid" label={t("ret.reason")} required>
             {(p) => <input {...p} value={dialogReason} maxLength={500} onChange={(e) => setDialogReason(e.target.value)} />}
           </Field>
         </ConfirmDialog>
@@ -398,7 +398,7 @@ export function AttachmentRetentionPage() {
       {releasing && (
         <ConfirmDialog title={t("ret.hold.release_title")} message={t("ret.hold.release_message")} confirmLabel={t("ret.hold.release")} onCancel={closeDialogs} confirmDisabled={dialogReason.trim() === ""}
           onConfirm={() => { const h = releasing; const r = dialogReason.trim(); closeDialogs(); void runner.run(() => auth.api.releaseLegalHold(h.id, h.revision, r), t("ret.hold.released_ok")); }}>
-          <Field id="ret-release-reason" label={t("ret.reason")} required>
+          <Field id="ret-release-reason" size="Fluid" label={t("ret.reason")} required>
             {(p) => <input {...p} value={dialogReason} maxLength={500} onChange={(e) => setDialogReason(e.target.value)} />}
           </Field>
         </ConfirmDialog>

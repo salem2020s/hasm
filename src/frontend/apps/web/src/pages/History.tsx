@@ -39,7 +39,7 @@ export function HistoryPage() {
       <PageHeader title={t("history.title")} description={t("history.note")} />
       <Card>
       <div className="toolbar">
-      <Field id="h-entity" label={t("history.filter")}>
+      <Field id="h-entity" size="M" label={t("history.filter")}>
         {(aria) => (
           <select {...aria} value={entity} onChange={(e) => setEntity(e.target.value)}>
             <option value="">{t("history.all")}</option>
