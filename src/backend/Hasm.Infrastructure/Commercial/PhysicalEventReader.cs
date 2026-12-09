@@ -33,6 +33,17 @@ internal static class PhysicalEventReader
         return (decimal)(await q.ExecuteScalarAsync(ct))!;
     }
 
+    /// <summary>The outbound (kind 1) event lines of a commercial document with the delivery line each names and its quantity, ordered by event ordinal and line number (S4d-5b: the kind 1 record names the event line of a stock-bearing line). Read only.</summary>
+    internal static async Task<IReadOnlyList<(Guid DocumentLineId, Guid EventId, int LineNo, decimal Quantity)>> OutboundEventLinesAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct)
+    {
+        var rows = new List<(Guid, Guid, int, decimal)>();
+        await using var q = new NpgsqlCommand($"SELECT l.{PEL.DocumentLineId}, l.{PEL.EventId}, l.{PEL.LineNo}, l.{PEL.Quantity} FROM {PE.Table} e JOIN {PEL.Table} l ON l.{PEL.EventId} = e.{PE.Id} WHERE e.{PE.DocumentId} = @d AND e.{PE.Kind} = 1 ORDER BY e.{PE.Ordinal}, l.{PEL.LineNo}", work.Connection, work.Transaction);
+        q.Parameters.AddWithValue("d", documentId);
+        await using var r = await q.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) rows.Add((r.GetGuid(0), r.GetGuid(1), r.GetInt32(2), r.GetDecimal(3)));
+        return rows;
+    }
+
     /// <summary>Whether the document has any physical event (the service mirror of the 0044 guard: a document with an event can never be cancelled or changed, I-HasEffects).</summary>
     internal static async Task<bool> HasEventAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct)
     {

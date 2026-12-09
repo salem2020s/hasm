@@ -680,8 +680,8 @@ public class CommercialRevenuePlannerTests
         var src = Directory.GetFiles(Path.Combine(dir!.FullName, "src", "backend"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}")).ToList();
         var own = src.Single(f => f.EndsWith("CommercialRevenuePlanner.cs", StringComparison.Ordinal));
-        // S4d-4: the registered seam implementation (CommercialRevenueAccountingEffect) is the ONE referrer, and it is the only one
-        foreach (var f in src.Where(f => f != own && !f.EndsWith("CommercialRevenueAccountingEffect.cs", StringComparison.Ordinal)))
+        // S4d-4: the registered seam implementation (CommercialRevenueAccountingEffect) is the referrer; S4d-5b adds the two files of the delivery revenue effect behind the same seam (the pure decision that calls the planner and the effect that names its stable refusal codes), and nothing else
+        foreach (var f in src.Where(f => f != own && !f.EndsWith("CommercialRevenueAccountingEffect.cs", StringComparison.Ordinal) && !f.EndsWith("CommercialDeliveryRevenueDecision.cs", StringComparison.Ordinal) && !f.EndsWith("CommercialDeliveryRevenueEffect.cs", StringComparison.Ordinal)))
         {
             var text = File.ReadAllText(f);
             Assert.DoesNotContain("CommercialRevenuePlanner", text, StringComparison.Ordinal);

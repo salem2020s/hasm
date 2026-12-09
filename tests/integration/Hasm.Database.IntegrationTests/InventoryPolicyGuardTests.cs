@@ -207,6 +207,21 @@ public class InventoryPolicyGuardTests : StockPostingTestBase
     }
 
     [PostgresFact]
+    public async Task The_accounting_mapping_save_waits_for_the_lock_every_stock_posting_takes_first()
+    {
+        await PrepareGuard();
+        await using var holder = await Resolver.OpenAsync(Company.Id);
+        await using var tx = await holder.BeginTransactionAsync();
+        await using (var lk = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@a, @b)", holder, tx))
+        { lk.Parameters.AddWithValue("a", CompanyBranchService.LockKey1); lk.Parameters.AddWithValue("b", CompanyBranchService.LockKey2); await lk.ExecuteNonQueryAsync(); }
+        var save = Remap(FifoGroup.Id, Acc2.Id);                                   // a group without stock: it would succeed at once without the lock
+        await Task.Delay(1500);
+        Assert.False(save.IsCompleted);
+        await tx.RollbackAsync();
+        Ok(await save.WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    [PostgresFact]
     public async Task An_item_group_change_takes_the_posting_lock_before_it_locks_the_item_row_so_it_cannot_deadlock_with_a_posting()
     {
         await PrepareGuard();
