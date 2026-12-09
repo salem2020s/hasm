@@ -520,6 +520,15 @@ public class MfaPolicyApiTests : AccessTestBase
         Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {UP.Table} WHERE {UP.UserId} = @u AND {UP.CompanyId} = @c", ("u", member.Id), ("c", requiring)));
         // the note is untouched
         Assert.Equal(1L, await Scalar<long>($"SELECT count(*) FROM {PN.Table} WHERE {PN.Id} = @i AND {PN.Title} = 'req-note'", ("i", reqNote)));
+        // L4 (round-2 review): a session WITH the second factor is still served the requiring company's rows by the unscoped routes
+        var (proofToken, _) = await MfaLogin(admin);
+        var adminNote = await SendAsync(HttpMethod.Post, "/api/v1/me/notes", proofToken, new { title = "admin-req-note", body = "b", companyId = requiring });
+        Assert.Equal(HttpStatusCode.Created, adminNote.Status);
+        var adminNoteId = JsonDocument.Parse(adminNote.Body).RootElement.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await SendWithAsync(HttpMethod.Put, $"/api/v1/me/preferences/columns?companyId={requiring}&screen=items.list", proofToken, new { value = new { visible = new[] { "code" } } }, "0")).Status);
+        Assert.Contains("admin-req-note", (await SendAsync(HttpMethod.Get, "/api/v1/me/notes", proofToken)).Body);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, $"/api/v1/me/notes/{adminNoteId}", proofToken)).Status);
+        Assert.Equal(1, JsonDocument.Parse((await SendAsync(HttpMethod.Get, "/api/v1/me/preferences?screen=items.list", proofToken)).Body).RootElement.GetProperty("preferences").GetArrayLength());
     }
 
     [PostgresFact]
