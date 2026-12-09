@@ -216,6 +216,7 @@ BEGIN
             END IF;
         END IF;
     END IF;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;   -- a BEFORE DELETE trigger that returns NULL silently cancels the delete (and would hide the refusal of the older guard)
     RETURN NEW;
 END;
 $$;
