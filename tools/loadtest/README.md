@@ -14,8 +14,8 @@ node tools/loadtest/loadtest.js perf --api https://127.0.0.1:PORT --company <id>
 * Read-only: it never writes to the company. Seed first with `seed` (deterministic: `--seed`, default `hasm-loadtest-1`).
 * Scenarios (single session, run one after another; each has `--warmup` discarded iterations, then `--iterations` timed ones):
   ledger (`ledger_trial_balance`, `ledger_general_ledger_100`), paged lists of 50 with rotating offsets (`list_journal_paged`, `list_stock_docs_paged`,
-  `list_items_paged`, `list_parties_paged`) and single-record lookups (`lookup_journal_by_id`, `lookup_stock_doc_by_id`, and
-  `lookup_item_via_full_collection`, which reads the item collection with no limit parameter, as a client does to find one record; the server answers its default page, so the row count is reported: the cost F-180 / D-2 would remove).
+  `list_items_paged`, `list_parties_paged`) and single-record lookups (`lookup_journal_by_id`, `lookup_stock_doc_by_id`, `lookup_item_by_id`, `lookup_party_by_id`, and
+  `lookup_item_via_full_collection`, which reads the item collection with no limit parameter, as a client does to find one record; the server answers its default page, so the row count is reported: the cost F-180 / D-2 would remove; compare it with `lookup_item_by_id`, the by-id read of the same record).
   A lookup scenario with no target record in the seeded company is reported as skipped, never omitted.
 * Per scenario: samples, errors, min, p50, p95, max (milliseconds, nearest-rank percentiles of the successful samples) and the row count of the last
   response. Failed requests are counted as errors and excluded from the percentiles.

@@ -77,3 +77,15 @@ test("perf command line refuses without the acknowledgement, with 5432, and with
   const noPort = await run(a, { ...base, HASM_LOADTEST_DISPOSABLE: ACK_VALUE });
   assert.ok(noPort.status === 3 && /5433 is required/.test(noPort.stderr), noPort.stderr);
 });
+
+test("perf by-id lookup scenarios for items and parties exist, rotate over real ids, and are skipped without targets", async () => {
+  assert.ok(perf.SCENARIO_IDS.includes("lookup_item_by_id") && perf.SCENARIO_IDS.includes("lookup_party_by_id"));
+  const urls = [];
+  const client = { request: async (method, url) => { urls.push(url); return { status: 200, ms: 1, json: {} }; } };
+  const ctx = { year: 2026, accountIds: ["a"], sizes: {}, itemIds: ["i1", "i2"], partyIds: [] };
+  const r = await perf.runPerf({ client, ctx, warmup: 0, iterations: 4, only: ["lookup_item_by_id", "lookup_party_by_id"] });
+  assert.strictEqual(r[0].samples, 4);
+  assert.ok(r[1].skipped);
+  assert.ok(urls.every((u) => /\/inventory\/items\/i[12]$/.test(u)), urls.join());
+  assert.strictEqual(new Set(urls).size, 2);
+});
