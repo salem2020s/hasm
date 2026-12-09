@@ -21,6 +21,8 @@ public enum TemplateKind { System, Company }
 internal static class PgTemplates
 {
     public const string KillSwitchVar = "HASM_TEST_PG_TEMPLATES";
+    /// <summary>The same switch under a name the local harness keeps: <c>scripts/test-pg/common.sh</c> unsets every <c>HASM_TEST_PG_*</c> variable before a run, so <see cref="KillSwitchVar"/> cannot reach tests started through <c>run-isolated.sh</c>.</summary>
+    public const string KillSwitchLocalVar = "HASM_PG_TEMPLATES";
     public const string StrictVar = "HASM_TEST_PG_TEMPLATES_STRICT";
     /// <summary>Bumped when the build, the digest or the layout of the templates changes: it is part of the key.</summary>
     public const int FormatVersion = 1;
@@ -32,7 +34,7 @@ internal static class PgTemplates
     private static readonly TimeSpan MaxAge = TimeSpan.FromHours(24);
     private static readonly TimeSpan StampRefresh = TimeSpan.FromHours(1);
 
-    public static bool Enabled => Environment.GetEnvironmentVariable(KillSwitchVar) != "0";
+    public static bool Enabled => Environment.GetEnvironmentVariable(KillSwitchVar) != "0" && Environment.GetEnvironmentVariable(KillSwitchLocalVar) != "0";
     private static bool Strict => Environment.GetEnvironmentVariable(StrictVar) == "1";
 
     /// <summary>Test-only mutation seam for the proofs of the design (section 12.2); null in the committed code path, never set by a test.</summary>
