@@ -376,7 +376,8 @@ public class CommercialDeliveryRevenueConcurrencyTests : DeliveryRevenueBase
         var ta = Task.Run(() => Session(a, true));
         await aHolds.Task;
         var tb = Task.Run(() => Session(b, false));
-        return (overlapped, await ta, await tb);
+        var ra = await ta; var rb = await tb;                                                                  // read the flag only after a's session has finished
+        return (overlapped, ra, rb);
     }
 
     [PostgresFact]
