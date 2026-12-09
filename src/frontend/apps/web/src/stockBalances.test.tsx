@@ -42,6 +42,7 @@ function setup(over: Record<string, unknown> = {}, permissions = PERMS) {
     getStockLedger: vi.fn().mockResolvedValue(ledger),
     getStockMovement: vi.fn().mockResolvedValue(movement),
     getStockReconciliation: vi.fn().mockResolvedValue(rec(0)),
+    getStockTrackingSettings: vi.fn().mockResolvedValue({ expiringSoonDays: 30, revision: 1, isDefault: true }),
     ...over,
   }, permissions);
   renderApp(client, prefs);
