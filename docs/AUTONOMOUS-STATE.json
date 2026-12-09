@@ -3,8 +3,8 @@
   "updatedAt": "2026-12-08",
   "main": {
     "verifiedHead": "NOT VERIFIED",
-    "head": "a925c8da0f3cfa4e823f875b147ba3bf5794bca3",
-    "note": "Session 2ea67414 (2026-12-08/09): merged 642, 647, 645, 648, 646, 649, 650, 651, 652, 654, 655, 656, 653, 657, 658 (see docs/RESTART-HANDOFF.md section SESSION 2026-12-09 PROGRESS). Open: 643 (ChatGPT, changes requested), 659 (A-13 Windows Service host, Draft, security review round 2 in progress). Post-merge push CI of the last merges NOT VERIFIED. Authoritative: docs/RESTART-HANDOFF.md.",
+    "head": "92c5f99d7215ee884752989ce0eaba2e4b1326f4",
+    "note": "Session 2ea67414 (2026-12-09): see docs/RESTART-HANDOFF.md section SESSION 2026-12-09 PROGRESS. Latest merge 675 (92c5f99d). Open: 662 (awaits explicit owner approval of migration 0064), 643 (ChatGPT), template-database implementation and B-5 batch in progress. Post-merge push CI NOT VERIFIED at writing.",
     "latestVerifiedGreenBackend": "NOT VERIFIED"
   },
   "baseline": {
