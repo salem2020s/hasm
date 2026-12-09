@@ -18,6 +18,15 @@ internal sealed record StoredRecognition(Guid DeliveryLineId, Guid DeliveryDocum
     public bool IsLive => Outcome == 2 || (Outcome == 1 && JournalStatus == 4 && !ReversalInFlight);
 }
 
+/// <summary>A Fulfils link (kind 1) into a delivery line (S4d-5b): the order line it executes, the order document and the link quantity.</summary>
+internal sealed record StoredFulfilsLink(Guid LinkId, Guid DeliveryLineId, Guid OrderDocumentId, Guid OrderLineId, decimal Quantity);
+
+/// <summary>
+/// What the kind 1 lines already recognised against ONE order line (S4d-5b): the sum over EVERY non-cancelled kind 1 line (outcome 2, or a journal that is not Cancelled, so Draft and Reversed count) of the delivery lines that fulfil it. <paramref name="Unattributable"/> counts the
+/// recognition lines whose delivery line does not carry exactly one Fulfils link (their amounts cannot be attributed to one order line: the caller stays Pending).
+/// </summary>
+internal sealed record StoredPriorRecognition(Guid OrderLineId, decimal Quantity, decimal Gross, decimal Discount, int Unattributable);
+
 /// <summary>An Invoices link (kind 2) into a line of the invoice being approved, with the delivery line it leaves.</summary>
 internal sealed record StoredInvoiceLink(Guid LinkId, Guid FromDocumentId, Guid FromLineId, Guid InvoiceLineId, int InvoiceLineNo, decimal Quantity);
 
@@ -38,10 +47,13 @@ internal static class RevenueRecognitionRecordStore
     private static string Live(string header, string journal) => $"({header}.{RR.Outcome} = 2 OR {journal}.{JE.Status} <> 6)";
 
     /// <summary>The live kind 2 header of the document (at most one: the database refuses a second), or null.</summary>
-    public static async Task<StoredLiveHeader?> LiveReconciliationAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct)
+    public static Task<StoredLiveHeader?> LiveReconciliationAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct) => LiveHeaderAsync(work, documentId, 2, ct);
+
+    /// <summary>The live header of the document for an event kind (1 = revenue recognition, 2 = reconciliation; at most one: the database refuses a second), or null. Live is the database notion: outcome 2, or a journal that is not Cancelled.</summary>
+    public static async Task<StoredLiveHeader?> LiveHeaderAsync(CompanyAuditedWork work, Guid documentId, short kind, CancellationToken ct)
     {
-        await using var q = new NpgsqlCommand($"SELECT h.{RR.Outcome}, h.{RR.JournalEntryId} FROM {RR.Table} h LEFT JOIN {JE.Table} j ON j.{JE.Id} = h.{RR.JournalEntryId} WHERE h.{RR.DocumentId} = @d AND h.{RR.EventKind} = 2 AND {Live("h", "j")} ORDER BY h.{RR.Attempt} DESC LIMIT 1", work.Connection, work.Transaction);
-        q.Parameters.AddWithValue("d", documentId);
+        await using var q = new NpgsqlCommand($"SELECT h.{RR.Outcome}, h.{RR.JournalEntryId} FROM {RR.Table} h LEFT JOIN {JE.Table} j ON j.{JE.Id} = h.{RR.JournalEntryId} WHERE h.{RR.DocumentId} = @d AND h.{RR.EventKind} = @k AND {Live("h", "j")} ORDER BY h.{RR.Attempt} DESC LIMIT 1", work.Connection, work.Transaction);
+        q.Parameters.AddWithValue("d", documentId); q.Parameters.AddWithValue("k", kind);
         await using var r = await q.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct) ? new StoredLiveHeader(r.GetInt16(0), r.IsDBNull(1) ? null : r.GetGuid(1)) : null;
     }
@@ -108,6 +120,38 @@ internal static class RevenueRecognitionRecordStore
         return rows;
     }
 
+    /// <summary>EVERY Fulfils link (kind 1) into the given delivery lines, in a deterministic order. The approval created them from the stored sources before the effect runs; the effect requires exactly one per delivery line (S4d-5b design section 4).</summary>
+    public static async Task<IReadOnlyList<StoredFulfilsLink>> FulfilsLinksAsync(CompanyAuditedWork work, IReadOnlyCollection<Guid> deliveryLines, CancellationToken ct)
+    {
+        var rows = new List<StoredFulfilsLink>();
+        if (deliveryLines.Count == 0) return rows;
+        await using var q = new NpgsqlCommand($"SELECT k.{DL.Id}, k.{DL.ToLineId}, k.{DL.FromDocumentId}, k.{DL.FromLineId}, k.{DL.Quantity} FROM {DL.Table} k WHERE k.{DL.ToLineId} = ANY(@lines) AND k.{DL.Kind} = 1 ORDER BY k.{DL.ToLineId}, k.{DL.FromLineId}, k.{DL.Id}", work.Connection, work.Transaction);
+        q.Parameters.Add(Uuids("lines", deliveryLines));
+        await using var r = await q.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) rows.Add(new StoredFulfilsLink(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetGuid(3), r.GetDecimal(4)));
+        return rows;
+    }
+
+    /// <summary>
+    /// The PRIOR recognition of each given order line (S4d-5b design 5.1 step 4): every non-cancelled kind 1 line whose delivery line fulfils (Kind 1 link) the order line. "Non-cancelled" is the database notion of the 0053 guards and of <c>Live</c>: an outcome 2 header, or a header whose journal is not Cancelled.
+    /// A Draft and a Reversed journal therefore COUNT (a Draft one already consumed the quantity; a Reversed one stays prior until the return or recovery path decides): this is deliberately NOT <see cref="StoredRecognition.IsLive"/>, which is the Posted-and-not-reversed test of the reconciliation. Read AFTER the id-ordered line lock of the approval.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, StoredPriorRecognition>> PriorRecognitionsAsync(CompanyAuditedWork work, IReadOnlyCollection<Guid> orderLines, CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, StoredPriorRecognition>();
+        if (orderLines.Count == 0) return result;
+        await using var q = new NpgsqlCommand(
+            $"SELECT k.{DL.FromLineId}, COALESCE(sum(l.{RRL.Quantity}), 0), COALESCE(sum(l.{RRL.Gross}), 0), COALESCE(sum(l.{RRL.Discount}), 0), " +
+            $"count(*) FILTER (WHERE (SELECT count(*) FROM {DL.Table} k2 WHERE k2.{DL.ToLineId} = l.{RRL.DocumentLineId} AND k2.{DL.Kind} = 1) <> 1) " +
+            $"FROM {RRL.Table} l JOIN {RR.Table} h ON h.{RR.DocumentId} = l.{RRL.DocumentId} AND h.{RR.EventKind} = l.{RRL.EventKind} AND h.{RR.Attempt} = l.{RRL.Attempt} " +
+            $"JOIN {DL.Table} k ON k.{DL.ToLineId} = l.{RRL.DocumentLineId} AND k.{DL.Kind} = 1 LEFT JOIN {JE.Table} j ON j.{JE.Id} = h.{RR.JournalEntryId} " +
+            $"WHERE l.{RRL.EventKind} = 1 AND k.{DL.FromLineId} = ANY(@lines) AND {Live("h", "j")} GROUP BY k.{DL.FromLineId}", work.Connection, work.Transaction);
+        q.Parameters.Add(Uuids("lines", orderLines));
+        await using var r = await q.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) result[r.GetGuid(0)] = new StoredPriorRecognition(r.GetGuid(0), r.GetDecimal(1), r.GetDecimal(2), r.GetDecimal(3), (int)r.GetInt64(4));
+        return result;
+    }
+
     /// <summary>The delivery lines (of the given ones) that carry a return link (kind 3): G4 counts the returned quantity, so such a line can never reach its final condition (OQ-8).</summary>
     public static async Task<IReadOnlySet<Guid>> ReturnLinkedAsync(CompanyAuditedWork work, IReadOnlyCollection<Guid> deliveryLines, CancellationToken ct)
     {
@@ -153,6 +197,21 @@ internal static class RevenueRecognitionRecordStore
         c.Parameters.AddWithValue("m", mode); c.Parameters.AddWithValue("p", presentation); c.Parameters.AddWithValue("mv", mappingVersionId); c.Parameters.AddWithValue("r", receivable);
         c.Parameters.Add(new NpgsqlParameter("u", NpgsqlDbType.Uuid) { Value = (object?)unbilled ?? DBNull.Value }); c.Parameters.Add(new NpgsqlParameter("j", NpgsqlDbType.Uuid) { Value = (object?)journal ?? DBNull.Value });
         c.Parameters.AddWithValue("by", createdBy);
+        await c.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// Inserts ONE kind 1 line (S4d-5b): the delivery line recognised with its WHOLE quantity (the 0053 guard), the outbound physical event line for a stock-bearing (goods) line and NULL for a service line, the gross, the discount, the net (gross minus discount) and the final flag. No link, no reconciled line.
+    /// </summary>
+    public static async Task InsertRecognitionLineAsync(CompanyAuditedWork work, Guid deliveryId, int attempt, int lineNo, Guid deliveryLineId, Guid? eventId, int? eventLineNo, decimal quantity, decimal gross, decimal discount, decimal net, bool final, CancellationToken ct)
+    {
+        await using var c = new NpgsqlCommand(
+            $"INSERT INTO {RRL.Table} ({RRL.DocumentId}, {RRL.EventKind}, {RRL.Attempt}, {RRL.LineNo}, {RRL.DocumentLineId}, {RRL.EventId}, {RRL.EventLineNo}, {RRL.Quantity}, {RRL.Gross}, {RRL.Discount}, {RRL.Amount}, {RRL.IsFinal}) " +
+            "VALUES (@d, 1, @a, @n, @dl, @e, @en, @q, @g, @disc, @net, @f)", work.Connection, work.Transaction);
+        c.Parameters.AddWithValue("d", deliveryId); c.Parameters.AddWithValue("a", attempt); c.Parameters.AddWithValue("n", lineNo); c.Parameters.AddWithValue("dl", deliveryLineId);
+        c.Parameters.Add(new NpgsqlParameter("e", NpgsqlDbType.Uuid) { Value = (object?)eventId ?? DBNull.Value }); c.Parameters.Add(new NpgsqlParameter("en", NpgsqlDbType.Integer) { Value = (object?)eventLineNo ?? DBNull.Value });
+        c.Parameters.Add(new NpgsqlParameter("q", NpgsqlDbType.Numeric) { Value = quantity }); c.Parameters.Add(new NpgsqlParameter("g", NpgsqlDbType.Numeric) { Value = gross });
+        c.Parameters.Add(new NpgsqlParameter("disc", NpgsqlDbType.Numeric) { Value = discount }); c.Parameters.Add(new NpgsqlParameter("net", NpgsqlDbType.Numeric) { Value = net }); c.Parameters.AddWithValue("f", final);
         await c.ExecuteNonQueryAsync(ct);
     }
 
