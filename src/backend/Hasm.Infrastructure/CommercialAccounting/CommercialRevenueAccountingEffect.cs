@@ -70,7 +70,7 @@ public sealed class CommercialRevenueAccountingEffect : ICommercialAccountingEff
         if (judgment.IsPending) return AccountingEffectResult.Pending(judgment.Reason!);
         if (!judgment.IsOk || thisLine is null) return AccountingEffectResult.Refused(CommercialEffectReasons.InputInvalid);   // unreachable: Ok implies a line; fail closed
         if (reconciling) return await CommercialReconciliationEffect.ApplyAsync(journal, work, document, quote, approver, thisLine, versions, t => CommercialEffectJudge.EffectiveLine(versions, t), judgment.Carrier?.Revenue.Kind ?? CarrierKind.Unresolved, key, ct);
-        if (recognizing) return await CommercialDeliveryRevenueEffect.ApplyAsync(journal, work, document, quote, approver, thisLine, versions, key, ct);
+        if (recognizing) return await CommercialDeliveryRevenueEffect.ApplyAsync(types, journal, work, document, quote, approver, thisLine, versions, key, ct);
         // S4d-5a: the judge now accepts the DELIVERY event of a symmetric pair, but this effect still posts only the direct-mode invoice. A delivery needs the cumulative recognised state per source line (prior gross and discount), which no approved record holds without a migration
         // (journals aggregate per account, not per line; S4d-6 design, separate owner migration approval), so the delivery stays Pending with the existing disabled code. Nothing posts, the approval continues.
         if (role.Value != CarrierDocumentRole.Invoice || mode.Value != CarrierFlowMode.Direct) return AccountingEffectResult.Pending(CommercialEffectReasons.DeliveryRevenueDisabled);

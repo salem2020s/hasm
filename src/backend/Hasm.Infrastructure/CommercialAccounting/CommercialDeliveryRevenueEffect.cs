@@ -10,13 +10,10 @@ using Npgsql;
 using NpgsqlTypes;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentApproval;
-using CDR = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentRole;
 using CDS = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentSnapshot;
 using CL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentLine;
 using DL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentLink;
 using Itm = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Item;
-using PE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEvent;
-using PEL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.DocumentPhysicalEventLine;
 
 namespace Hasm.Infrastructure.CommercialAccounting;
 
@@ -41,7 +38,7 @@ internal static class CommercialDeliveryRevenueEffect
     }
 
     /// <summary>Steps 3 to 7, called AFTER the judgment of the caller came back Ok for the delivery of the pair.</summary>
-    public static async Task<AccountingEffectResult> ApplyAsync(JournalService journal, CompanyAuditedWork work, CommercialDocumentView document, SealedAccountingQuote quote, Guid approver, MappingLineView thisLine, IReadOnlyList<MappingVersionView> versions, string key, CancellationToken ct)
+    public static async Task<AccountingEffectResult> ApplyAsync(ICommercialDocumentTypeRegistry types, JournalService journal, CompanyAuditedWork work, CommercialDocumentView document, SealedAccountingQuote quote, Guid approver, MappingLineView thisLine, IReadOnlyList<MappingVersionView> versions, string key, CancellationToken ct)
     {
         if (document.Mode != CommercialMode.Separate || versions.Count == 0) return AccountingEffectResult.Refused(CommercialEffectReasons.InputInvalid);   // unreachable for a judgment that came back Ok for this pair: fail closed
         var minor = await CommercialRevenueAccountingEffect.BaseMinorUnitsAsync(work, ct);
@@ -55,12 +52,12 @@ internal static class CommercialDeliveryRevenueEffect
         var deliveryLineIds = lines.Select(l => l.LineId).ToList();
         var links = await RevenueRecognitionRecordStore.FulfilsLinksAsync(work, deliveryLineIds, ct);
         var orderLineIds = links.Select(l => l.OrderLineId).Distinct().ToList();
-        var orders = await ReadOrderLinesAsync(work, document, orderLineIds, ct);
+        var orders = await ReadOrderLinesAsync(types, work, document, orderLineIds, ct);
         var prior = await RevenueRecognitionRecordStore.PriorRecognitionsAsync(work, orderLineIds, ct);
         var amends = await AmendsLinkedAsync(work, orderLineIds, ct);
-        var direct = await DirectModeLinkedAsync(work, orderLineIds, ct);
+        var direct = await DirectModeLinkedAsync(types, work, orderLineIds, ct);
         var stock = await StockItemsAsync(work, lines.Select(l => l.ItemId).Distinct().ToList(), ct);
-        var events = await EventLinesAsync(work, document.Id, ct);
+        var events = (await PhysicalEventReader.OutboundEventLinesAsync(work, document.Id, ct)).Select(e => new DeliveryEventLineFact(e.DocumentLineId, e.EventId, e.LineNo, e.Quantity)).ToList();
 
         // (4) the pure decision
         var effectiveVersion = versions.OrderByDescending(v => v.Version).First();
@@ -104,15 +101,15 @@ internal static class CommercialDeliveryRevenueEffect
     private static NpgsqlParameter Uuids(string name, IReadOnlyCollection<Guid> ids) => new(name, NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = ids.ToArray() };
 
     /// <summary>
-    /// The ORIGINAL approved terms of each order line (design section 4): the sealed pricing snapshot of the line (written at submit, locked afterwards), accepted only when the order is APPROVED, non-executing (role 0), in the delivery's currency and tax-free, and the snapshot deserialises, equals its stored hash, passes the pricing verifier, carries the stored line net and was
+    /// The ORIGINAL approved terms of each order line (design section 4): the sealed pricing snapshot of the line (written at submit, locked afterwards), accepted only when the order is APPROVED, non-executing (registry role none), in the delivery's currency and tax-free, and the snapshot deserialises, equals its stored hash, passes the pricing verifier, carries the stored line net and was
     /// priced for the stored line quantity. Anything else is an ineligible line (Pending), never a guess (Q-5b-3, Q-5b-5).
     /// </summary>
-    private static async Task<IReadOnlyDictionary<Guid, OrderLineFact>> ReadOrderLinesAsync(CompanyAuditedWork work, CommercialDocumentView delivery, IReadOnlyCollection<Guid> orderLineIds, CancellationToken ct)
+    private static async Task<IReadOnlyDictionary<Guid, OrderLineFact>> ReadOrderLinesAsync(ICommercialDocumentTypeRegistry types, CompanyAuditedWork work, CommercialDocumentView delivery, IReadOnlyCollection<Guid> orderLineIds, CancellationToken ct)
     {
         var result = new Dictionary<Guid, OrderLineFact>();
         if (orderLineIds.Count == 0) return result;
         await using var q = new NpgsqlCommand(
-            $"SELECT l.{CL.Id}, l.{CL.DocumentId}, l.{CL.Quantity}, l.{CDS.PricingSnapshot}, l.{CDS.PricingHash}, l.{CDS.LineNet}, d.{CD.Status}, d.{CDR.PhysicalRole}, d.{CD.Currency}, d.{CDA.TotalTax} " +
+            $"SELECT l.{CL.Id}, l.{CL.DocumentId}, l.{CL.Quantity}, l.{CDS.PricingSnapshot}, l.{CDS.PricingHash}, l.{CDS.LineNet}, d.{CD.Status}, d.{CD.DocType}, d.{CD.Currency}, d.{CDA.TotalTax} " +
             $"FROM {CL.Table} l JOIN {CD.Table} d ON d.{CD.Id} = l.{CL.DocumentId} WHERE l.{CL.Id} = ANY(@lines)", work.Connection, work.Transaction);
         q.Parameters.Add(Uuids("lines", orderLineIds));
         await using var r = await q.ExecuteReaderAsync(ct);
@@ -120,8 +117,8 @@ internal static class CommercialDeliveryRevenueEffect
         {
             var id = r.GetGuid(0); var doc = r.GetGuid(1); var qty = r.GetDecimal(2);
             var json = r.IsDBNull(3) ? null : r.GetString(3); var hash = r.IsDBNull(4) ? null : r.GetString(4); decimal? net = r.IsDBNull(5) ? null : r.GetDecimal(5);
-            var status = r.GetInt16(6); var role = r.GetInt16(7); var currency = r.GetString(8); decimal? tax = r.IsDBNull(9) ? null : r.GetDecimal(9);
-            if (status != 3 || role != 0 || !string.Equals(currency.Trim(), delivery.Currency.Trim(), StringComparison.OrdinalIgnoreCase)) { result[id] = new OrderLineFact(id, doc, qty, null, CommercialAccountingEffectCodes.SnapshotNotRepresentable); continue; }
+            var status = r.GetInt16(6); var docType = r.GetString(7); var currency = r.GetString(8); decimal? tax = r.IsDBNull(9) ? null : r.GetDecimal(9);
+            if (status != 3 || types.RoleOf(docType) != PhysicalRole.None || !string.Equals(currency.Trim(), delivery.Currency.Trim(), StringComparison.OrdinalIgnoreCase)) { result[id] = new OrderLineFact(id, doc, qty, null, CommercialAccountingEffectCodes.SnapshotNotRepresentable); continue; }
             if (tax is not 0m) { result[id] = new OrderLineFact(id, doc, qty, null, tax is null ? CommercialAccountingEffectCodes.SnapshotNotRepresentable : CommercialRevenueRefusals.TaxNotSupported); continue; }
             result[id] = new OrderLineFact(id, doc, qty, Terms(json, hash, net, qty), null);
             if (result[id].Terms is null) result[id] = new OrderLineFact(id, doc, qty, null, CommercialAccountingEffectCodes.SnapshotNotRepresentable);
@@ -157,16 +154,16 @@ internal static class CommercialDeliveryRevenueEffect
         return set;
     }
 
-    /// <summary>The order lines (of the given ones) also executed through a DIRECT-mode invoice (a kind 1 or 2 link into a role 1 document in mode 1): such an execution is recognised at invoice approval and is not in the kind 1 prior of the line, so the delivery stays Pending (never a mixed recognition).</summary>
-    private static async Task<IReadOnlySet<Guid>> DirectModeLinkedAsync(CompanyAuditedWork work, IReadOnlyCollection<Guid> orderLineIds, CancellationToken ct)
+    /// <summary>The order lines (of the given ones) also executed through a DIRECT-mode invoice (a kind 1 or 2 link into a document of a direct-mode invoice type, in mode 1): such an execution is recognised at invoice approval and is not in the kind 1 prior of the line, so the delivery stays Pending (never a mixed recognition).</summary>
+    private static async Task<IReadOnlySet<Guid>> DirectModeLinkedAsync(ICommercialDocumentTypeRegistry types, CompanyAuditedWork work, IReadOnlyCollection<Guid> orderLineIds, CancellationToken ct)
     {
         var set = new HashSet<Guid>();
         if (orderLineIds.Count == 0) return set;
         await using var q = new NpgsqlCommand(
-            $"SELECT DISTINCT k.{DL.FromLineId} FROM {DL.Table} k JOIN {CD.Table} t ON t.{CD.Id} = k.{DL.ToDocumentId} WHERE k.{DL.FromLineId} = ANY(@lines) AND k.{DL.Kind} IN (1, 2) AND t.{CDR.PhysicalRole} = 1 AND t.{CD.Mode} = 1", work.Connection, work.Transaction);
+            $"SELECT DISTINCT k.{DL.FromLineId}, t.{CD.DocType} FROM {DL.Table} k JOIN {CD.Table} t ON t.{CD.Id} = k.{DL.ToDocumentId} WHERE k.{DL.FromLineId} = ANY(@lines) AND k.{DL.Kind} IN (1, 2) AND t.{CD.Mode} = 1", work.Connection, work.Transaction);
         q.Parameters.Add(Uuids("lines", orderLineIds));
         await using var r = await q.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct)) set.Add(r.GetGuid(0));
+        while (await r.ReadAsync(ct)) if (types.RoleOf(r.GetString(1)) == PhysicalRole.ExecutesInDirectMode) set.Add(r.GetGuid(0));
         return set;
     }
 
@@ -179,15 +176,5 @@ internal static class CommercialDeliveryRevenueEffect
         await using var r = await q.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct)) set.Add(r.GetGuid(0));
         return set;
-    }
-
-    private static async Task<IReadOnlyList<DeliveryEventLineFact>> EventLinesAsync(CompanyAuditedWork work, Guid documentId, CancellationToken ct)
-    {
-        var rows = new List<DeliveryEventLineFact>();
-        await using var q = new NpgsqlCommand($"SELECT l.{PEL.DocumentLineId}, l.{PEL.EventId}, l.{PEL.LineNo}, l.{PEL.Quantity} FROM {PE.Table} e JOIN {PEL.Table} l ON l.{PEL.EventId} = e.{PE.Id} WHERE e.{PE.DocumentId} = @d AND e.{PE.Kind} = 1 ORDER BY e.{PE.Ordinal}, l.{PEL.LineNo}", work.Connection, work.Transaction);
-        q.Parameters.AddWithValue("d", documentId);
-        await using var r = await q.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct)) rows.Add(new DeliveryEventLineFact(r.GetGuid(0), r.GetGuid(1), r.GetInt32(2), r.GetDecimal(3)));
-        return rows;
     }
 }
