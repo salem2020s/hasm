@@ -301,3 +301,21 @@ describe("stock tracking balances tab (S5)", () => {
     expect(screen.getByText("وارد")).toBeInTheDocument();
   });
 });
+
+describe("tracking identifiers (D5)", () => {
+  it("keeps item, warehouse and tracking identifiers unbroken in their table cells", async () => {
+    setup({ listStockTrackingBalances: vi.fn().mockResolvedValue({
+      total: 1, expiringSoonDays: 30, operativeDate: "2026-12-08",
+      items: [{ kind: "serial", itemId: "i1", itemCode: "PHONE-X", warehouseId: "w1", warehouseCode: "WH-01",
+        serial: "SN-2026-0001", quantity: 1, expiryCorrected: false, state: "valid" }],
+    }) }, [...PERMS, "company.stocktracking.view"]);
+    await go("#/inventory/stock-balances");
+    await userEvent.click(await screen.findByRole("tab", { name: "أرصدة التتبع" }));
+    const tracking = await screen.findByTestId("stock-tracking-balances");
+    for (const code of ["PHONE-X", "WH-01", "SN-2026-0001"]) {
+      const identifier = await within(tracking).findByText(code);
+      expect(identifier).toHaveAttribute("dir", "auto");
+      expect(identifier.closest("td")).toHaveClass("nowrap");
+    }
+  });
+});

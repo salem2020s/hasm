@@ -708,3 +708,23 @@ describe("stock document tracking editor: D8 scroll isolation", () => {
     expect(screen.queryByTestId("stock-tracking-editor")).toBeNull();
   });
 });
+
+describe("stock document narrow-field and selected-item presentation (D3/D9)", () => {
+  it("shows the selected item in the empty search control without treating it as a new query, and keeps notes at a readable minimum width", async () => {
+    const client = setup();
+    await openDoc();
+    const row = await screen.findByTestId("line-0");
+    const search = within(row).getByLabelText("ابحث عن مادة");
+    expect(search).toHaveValue("");
+    expect(search).toHaveAttribute("placeholder", "APPLE — تفاح");
+    expect(client.searchStockItems).toHaveBeenCalledWith("APPLE");
+    const notes = within(row).getByLabelText(catalog.ar["stock.line_notes"]!);
+    expect(notes.style.minInlineSize).toBe("var(--field-s-min)");
+    expect(notes.closest("td")?.style.minInlineSize).toBe("var(--field-m-min)");
+    await userEvent.type(search, "app");
+    await waitFor(() => expect(client.searchStockItems).toHaveBeenLastCalledWith("app"));
+    await userEvent.selectOptions(await screen.findByLabelText("اختر المادة"), "i1");
+    expect(search).toHaveValue("");
+    expect(search).toHaveAttribute("placeholder", "APPLE — تفاح");
+  });
+});

@@ -269,3 +269,18 @@ describe("stocktake record header (R4-7c)", () => {
     expect(screen.getByTestId("stk-actions")).toHaveClass("jrn-actions");
   });
 });
+
+describe("stocktake narrow reason field (D9)", () => {
+  it("retains a readable reason field within the horizontally scrolling lines table", async () => {
+    setup();
+    await open();
+    const row = await screen.findByTestId("stk-line-0");
+    const reason = within(row).getByLabelText(catalog.ar["stk.reason"]!);
+    expect(reason).toHaveValue("broken");
+    expect(reason.style.minInlineSize).toBe("var(--field-s-min)");
+    expect(reason.closest("td")?.style.minInlineSize).toBe("var(--field-m-min)");
+    await userEvent.clear(reason);
+    await userEvent.type(reason, "damaged");
+    expect(reason).toHaveValue("damaged");
+  });
+});
