@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Builder;
 using Hasm.Api.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -13,7 +14,7 @@ public class WindowsServiceHostTests
     [
         ("Kestrel:Endpoints:Https:Url", "https://localhost:8443"),
         ("Kestrel:Endpoints:Https:Certificate:Path", "cert.pfx"),
-        ("Hasm:Service:LogDirectory", OperatingSystem.IsWindows() ? @"C:\ProgramData\HASM\logs" : "/var/log/hasm"),
+        ("Hasm:Service:LogDirectory", @"C:\ProgramData\HASM\logs"),
     ];
 
     [Fact]
@@ -60,10 +61,84 @@ public class WindowsServiceHostTests
     [InlineData("")]
     [InlineData("logs")]
     [InlineData(@"..\logs")]
-    [InlineData(@"\\server\share\logs")]
-    [InlineData("/var/../log")]
+    [InlineData(@"C:\a\..\logs")]
+    [InlineData(@"C:logs")]                       // drive-relative
+    [InlineData(@"\logs")]                        // root-relative
+    [InlineData(@"\\server\share\logs")]          // UNC
+    [InlineData("//server/share/logs")]
+    [InlineData(@"\\?\C:\logs")]                  // device prefixes
+    [InlineData(@"\\.\C:\logs")]
+    [InlineData(@"\??\C:\logs")]
+    [InlineData(@"\??\UNC\server\share\logs")]
+    [InlineData(@"C:\logs:stream")]               // ADS
+    [InlineData("/var/log/hasm")]
+    [InlineData("C:\\logs\nx")]
     public void Unsafe_log_directories_are_refused(string? path)
         => Assert.NotEmpty(WindowsServiceHost.ValidateLogDirectory(path));
+
+    [Theory]
+    [InlineData(@"C:\ProgramData\HASM\logs")]
+    [InlineData("D:/HASM/logs")]
+    public void Local_fully_qualified_log_directories_are_accepted(string path)
+        => Assert.Empty(WindowsServiceHost.ValidateLogDirectory(path));
+
+    [Fact]
+    public void Endpoint_defaults_certificate_is_not_a_binding_because_kestrel_ignores_it()
+        => Assert.Contains(WindowsServiceHost.Validate(Cfg(("Kestrel:Endpoints:Https:Url", "https://localhost:8443"), ("Kestrel:EndpointDefaults:Certificate:Path", "c.pfx"), Good[2]), true), m => m.Contains("certificate"));
+
+    [Theory]
+    [InlineData("https://localhost")]
+    [InlineData("https://*")]
+    [InlineData("https://localhost:0")]
+    [InlineData("https://localhost:70000")]
+    public void Https_url_without_a_valid_explicit_port_is_refused(string url)
+        => Assert.Contains(WindowsServiceHost.Validate(Cfg(("Kestrel:Endpoints:Https:Url", url), ("Kestrel:Endpoints:Https:Certificate:Path", "c.pfx"), Good[2]), true), m => m.Contains("explicit port"));
+
+    [Theory]
+    [InlineData("https://localhost:8443")]
+    [InlineData("https://*:8443")]
+    [InlineData("https://[::1]:8443")]
+    public void Https_url_with_a_port_is_accepted(string url) => Assert.True(WindowsServiceHost.HasExplicitPort(url));
+
+    [Fact]
+    public void Log_limits_must_be_positive_numbers()
+    {
+        Assert.NotEmpty(WindowsServiceHost.Validate(Cfg(Good.Append(("Hasm:Service:LogRetainedDays", "0")).ToArray()), true));
+        Assert.NotEmpty(WindowsServiceHost.Validate(Cfg(Good.Append(("Hasm:Service:LogMaxFileMegabytes", "x")).ToArray()), true));
+        Assert.Empty(WindowsServiceHost.Validate(Cfg(Good.Append(("Hasm:Service:LogRetainedDays", "7")).ToArray()), true));
+    }
+
+    [Fact]
+    public void Service_mode_disables_configuration_reload_so_endpoints_cannot_change_after_validation()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hasm-svc-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "appsettings.json"), "{}");
+            static bool Reloads(string[] args, string dir)
+            {
+                var b = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = dir });
+                var json = ((IConfigurationRoot)b.Configuration).Providers.OfType<Microsoft.Extensions.Configuration.Json.JsonConfigurationProvider>().ToList();
+                Assert.NotEmpty(json);
+                return json.Any(p => p.Source.ReloadOnChange);
+            }
+            Assert.True(Reloads([], dir));                                           // console default is unchanged
+            Assert.False(Reloads(WindowsServiceHost.ServiceArgs([]), dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Reparse_point_on_the_directory_or_any_parent_is_detected_string_level()
+    {
+        var path = @"C:\ProgramData\HASM\logs";
+        Assert.Equal([path, @"C:\ProgramData\HASM", @"C:\ProgramData", @"C:\"], WindowsServiceHost.SelfAndAncestors(path));
+        Assert.False(WindowsServiceHost.HasReparsePoint(path, _ => false));
+        Assert.True(WindowsServiceHost.HasReparsePoint(path, d => d == path));
+        Assert.True(WindowsServiceHost.HasReparsePoint(path, d => d == @"C:\ProgramData"));
+        Assert.True(WindowsServiceHost.HasReparsePoint(path, d => d == @"C:\"));
+    }
 
     [Fact]
     public void Messages_never_contain_configured_secrets()
@@ -72,17 +147,65 @@ public class WindowsServiceHostTests
         Assert.DoesNotContain(p, m => m.Contains("TopSecret"));
     }
 
-    [Fact]
-    public void Acl_with_write_for_broad_groups_is_not_protected()
-    {
-        Assert.False(WindowsServiceHost.IsProtected([new("S-1-5-32-545", true, true)]));
-        Assert.False(WindowsServiceHost.IsProtected([new("S-1-1-0", true, true)]));
-        Assert.False(WindowsServiceHost.IsProtected([new("S-1-5-11", true, true)]));
-    }
+    private const int Write = 0x2, Read = 0x1 | 0x20, GenericWrite = 0x40000000, GenericAll = 0x10000000, WriteDac = 0x40000, Delete = 0x10000, Append = 0x4;
+    private const string System_ = "S-1-5-18", Admins = "S-1-5-32-544", Svc = "S-1-5-21-1-2-3-1001";
+
+    private static bool Protected(string owner, params (string sid, bool allow, int mask)[] e) => WindowsServiceHost.IsProtected(e.Select(x => new WindowsServiceHost.AclEntry(x.sid, x.allow, x.mask)), owner, Svc);
 
     [Fact]
-    public void Acl_with_read_only_broad_groups_and_privileged_writers_is_protected()
-        => Assert.True(WindowsServiceHost.IsProtected([new("S-1-5-32-545", true, false), new("S-1-5-18", true, true), new("S-1-5-32-544", true, true), new("S-1-1-0", false, true)]));
+    public void Acl_with_only_allowed_writers_and_read_only_others_is_protected()
+        => Assert.True(Protected(Admins, (System_, true, Write), (Admins, true, Write | WriteDac), (Svc, true, Write | Append),
+            ("S-1-5-32-545", true, Read), ("S-1-1-0", true, Read), ("S-1-1-0", false, Write), ("S-1-3-0", true, Write)));
+
+    [Theory]
+    [InlineData("S-1-1-0")]                      // Everyone
+    [InlineData("S-1-5-11")]                     // Authenticated Users
+    [InlineData("S-1-5-32-545")]                 // Users
+    [InlineData("S-1-5-32-547")]                 // Power Users
+    [InlineData("S-1-5-32-555")]                 // Remote Desktop Users
+    [InlineData("S-1-5-21-9-8-7-513")]           // Domain Users
+    [InlineData("S-1-15-2-1")]                   // ALL APPLICATION PACKAGES
+    [InlineData("S-1-5-3")]                      // Batch
+    [InlineData("S-1-5-13")]                     // Terminal Server Users
+    [InlineData("S-1-5-7")]                      // Anonymous
+    [InlineData("S-1-5-4")]                      // Interactive
+    [InlineData("S-1-5-2")]                      // Network
+    [InlineData("S-1-5-21-1-2-3-1002")]          // a single non-allowed local user
+    public void Any_principal_outside_the_allow_list_with_write_is_refused(string sid)
+        => Assert.False(Protected(Admins, (System_, true, Write), (sid, true, Write)));
+
+    [Theory]
+    [InlineData(GenericWrite)]
+    [InlineData(GenericAll)]
+    [InlineData(WriteDac)]
+    [InlineData(Delete)]
+    [InlineData(Append)]
+    public void Generic_and_permission_changing_rights_count_as_write(int mask)
+        => Assert.False(Protected(Admins, ("S-1-5-32-545", true, mask)));
+
+    [Fact]
+    public void Deny_entries_and_read_rights_of_other_principals_do_not_make_the_directory_unprotected()
+        => Assert.True(Protected(System_, ("S-1-5-32-545", false, Write | GenericAll), ("S-1-5-32-545", true, Read)));
+
+    [Theory]
+    [InlineData("S-1-5-32-545")]
+    [InlineData("S-1-5-21-1-2-3-1002")]
+    [InlineData("S-1-3-0")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void Owner_must_be_system_administrators_or_the_service_account(string? owner)
+        => Assert.False(WindowsServiceHost.IsProtected([new WindowsServiceHost.AclEntry(System_, true, Write)], owner, Svc));
+
+    [Theory]
+    [InlineData("S-1-5-18")]
+    [InlineData("S-1-5-32-544")]
+    [InlineData(Svc)]
+    public void Allowed_owners_are_accepted(string owner)
+        => Assert.True(WindowsServiceHost.IsProtected([new WindowsServiceHost.AclEntry(System_, true, Write)], owner, Svc));
+
+    [Fact]
+    public void The_service_account_is_allowed_only_when_it_is_the_configured_one()
+        => Assert.False(WindowsServiceHost.IsProtected([new WindowsServiceHost.AclEntry(Svc, true, Write)], Admins, null));
 
     [Fact]
     public void Service_name_defaults_and_can_be_configured()
@@ -91,22 +214,72 @@ public class WindowsServiceHostTests
         Assert.Equal("HASM-Preview", WindowsServiceHost.ServiceName(Cfg(("Hasm:Service:ServiceName", " HASM-Preview "))));
     }
 
+    private static string TempDir() { var d = Path.Combine(Path.GetTempPath(), "hasm-svc-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(d); return d; }
+
     [Fact]
-    public void Daily_file_logger_writes_information_and_above_with_exception_type_only()
+    public void Daily_file_logger_writes_information_and_above_with_exception_type_only_and_neutralises_line_breaks()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "hasm-svc-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
+        var dir = TempDir();
         try
         {
-            using var provider = new DailyFileLoggerProvider(dir);
-            var log = provider.CreateLogger("T");
-            log.LogDebug("hidden");
-            log.LogError(new InvalidOperationException("password=abc"), "visible");
+            using (var provider = new DailyFileLoggerProvider(dir))
+            {
+                var log = provider.CreateLogger("T");
+                log.LogDebug("hidden");
+                log.LogError(new InvalidOperationException("password=abc"), "visible\r\nFORGED line");
+            }
             var text = File.ReadAllText(Directory.GetFiles(dir, "hasm-*.log").Single());
-            Assert.Contains("visible", text);
+            Assert.Contains("visible__FORGED", text);
+            Assert.Single(text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
             Assert.DoesNotContain("hidden", text);
             Assert.DoesNotContain("password=abc", text);
             Assert.Contains("InvalidOperationException", text);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Daily_file_logger_caps_the_file_size()
+    {
+        var dir = TempDir();
+        try
+        {
+            using (var provider = new DailyFileLoggerProvider(dir, maxFileBytes: 400))
+            {
+                var log = provider.CreateLogger("T");
+                for (var i = 0; i < 50; i++) log.LogInformation("event number {I} with some padding text", i);
+            }
+            var f = Directory.GetFiles(dir, "hasm-*.log").Single();
+            Assert.True(new FileInfo(f).Length < 800);
+            Assert.Contains("LogCapped", File.ReadAllText(f));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Daily_file_logger_prunes_old_files_but_only_matching_names()
+    {
+        var dir = TempDir();
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "hasm-20000101.log"), "old");
+            File.WriteAllText(Path.Combine(dir, "other.log"), "keep");
+            using (var provider = new DailyFileLoggerProvider(dir, retainedDays: 14)) provider.CreateLogger("T").LogInformation("x");
+            Assert.False(File.Exists(Path.Combine(dir, "hasm-20000101.log")));
+            Assert.True(File.Exists(Path.Combine(dir, "other.log")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Daily_file_logger_stops_writing_when_revalidation_fails()
+    {
+        var dir = TempDir();
+        try
+        {
+            using (var provider = new DailyFileLoggerProvider(dir, revalidate: () => throw new WindowsServiceConfigurationException("x")))
+                provider.CreateLogger("T").LogInformation("x");
+            Assert.Empty(Directory.GetFiles(dir));
         }
         finally { Directory.Delete(dir, true); }
     }

@@ -1,5 +1,8 @@
 using System.Security.AccessControl;
+using System.Runtime.Versioning;
 using System.Security.Principal;
+using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Hosting.WindowsServices;
 
 namespace Hasm.Api.Hosting;
@@ -45,7 +48,9 @@ public static class WindowsServiceHost
         var endpoints = configuration.GetSection("Kestrel:Endpoints").GetChildren().ToList();
         if (endpoints.Count == 0)
             problems.Add("Service mode: at least one HTTPS endpoint must be configured in Kestrel:Endpoints.");
-        var defaultCert = configuration.GetSection("Kestrel:Certificates:Default");
+        // Kestrel does NOT read a certificate from Kestrel:EndpointDefaults (it would fall back to a development certificate),
+        // so only the endpoint's own Certificate or Kestrel:Certificates:Default count as a binding.
+        var defaultCert = HasCertificate(configuration.GetSection("Kestrel:Certificates:Default"));
         foreach (var ep in endpoints)
         {
             var url = ep["Url"];
@@ -54,60 +59,125 @@ public static class WindowsServiceHost
                 problems.Add($"Service mode: Kestrel endpoint '{ep.Key}' must have an https:// Url (plain http is refused).");
                 continue;
             }
-            if (!Uri.TryCreate(url.Replace("*", "wildcard").Replace("+", "wildcard"), UriKind.Absolute, out var uri) || uri.Port <= 0)
-                problems.Add($"Service mode: Kestrel endpoint '{ep.Key}' Url is not a valid https URL with a port.");
-            var cert = ep.GetSection("Certificate");
-            var hasCert = HasCertificate(cert)
-                || HasCertificate(configuration.GetSection("Kestrel:EndpointDefaults:Certificate")) || HasCertificate(defaultCert);
-            if (!hasCert)
-                problems.Add($"Service mode: Kestrel endpoint '{ep.Key}' has no certificate binding (Certificate:Path or Certificate:Subject/Store).");
+            if (!HasExplicitPort(url))
+                problems.Add($"Service mode: Kestrel endpoint '{ep.Key}' Url must be an https URL with an explicit port (1-65535).");
+            if (!HasCertificate(ep.GetSection("Certificate")) && !defaultCert)
+                problems.Add($"Service mode: Kestrel endpoint '{ep.Key}' has no certificate binding (its own Certificate:Path or Certificate:Subject, or Kestrel:Certificates:Default).");
         }
 
         problems.AddRange(ValidateLogDirectory(configuration[$"{SectionName}:LogDirectory"]));
+        if (!TryPositive(configuration[$"{SectionName}:LogMaxFileMegabytes"], out _))
+            problems.Add($"Service mode: {SectionName}:LogMaxFileMegabytes must be a positive whole number.");
+        if (!TryPositive(configuration[$"{SectionName}:LogRetainedDays"], out _))
+            problems.Add($"Service mode: {SectionName}:LogRetainedDays must be a positive whole number.");
         return problems;
     }
 
-    private static bool HasCertificate(IConfigurationSection s) =>
-        !string.IsNullOrWhiteSpace(s["Path"]) || (!string.IsNullOrWhiteSpace(s["Subject"]) && !string.IsNullOrWhiteSpace(s["Store"]));
+    private static bool TryPositive(string? text, out int value)
+    {
+        value = 0;
+        return string.IsNullOrWhiteSpace(text) || (int.TryParse(text, out value) && value > 0 && value <= 100_000);
+    }
 
-    /// <summary>Pure path rules: required, absolute, no relative segments, no device or network (UNC) path.</summary>
+    private static bool HasCertificate(IConfigurationSection s) =>
+        !string.IsNullOrWhiteSpace(s["Path"]) || !string.IsNullOrWhiteSpace(s["Subject"]);
+
+    private static readonly Regex PortRule = new(@"^https://[^/?#@\s]+:(?<p>\d{1,5})(/|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>String-level: https://host:port with a port in 1-65535 (a missing port is not accepted).</summary>
+    public static bool HasExplicitPort(string url)
+    {
+        var m = PortRule.Match(url);
+        return m.Success && int.Parse(m.Groups["p"].Value) is >= 1 and <= 65535;
+    }
+
+    /// <summary>
+    /// String-level (OS independent) rules for a Windows log directory: a fully qualified local drive path (X:\ or X:/), no NT/device
+    /// prefix (\\?\, \\.\, \??\), no UNC, no drive-relative (C:logs) or root-relative (\logs) form, no further colon, no ".." segment.
+    /// </summary>
     public static IReadOnlyList<string> ValidateLogDirectory(string? path)
     {
+        const string msg = $"Service mode: {SectionName}:LogDirectory must be a local absolute path on a drive (for example C:\\ProgramData\\HASM\\logs) without relative segments, network or device prefixes.";
         if (string.IsNullOrWhiteSpace(path))
             return [$"Service mode: {SectionName}:LogDirectory is required."];
         var p = path.Trim();
-        if (!Path.IsPathRooted(p) || p.StartsWith(@"\\", StringComparison.Ordinal) || p.StartsWith("//", StringComparison.Ordinal)
-            || p.Split('/', '\\').Contains(".."))
-            return [$"Service mode: {SectionName}:LogDirectory must be a local absolute path without relative segments."];
-        return [];
+        var ok = p.Length >= 4 && char.IsAsciiLetter(p[0]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/')
+            && p.IndexOf(':', 2) < 0 && !p.Contains('?') && !p.Contains('*') && !p.Contains('<') && !p.Contains('>') && !p.Contains('|') && !p.Contains('"')
+            && !p.Split('/', '\\').Contains("..") && !p.Split('/', '\\').Contains(".")
+            && !p[2..].StartsWith("\\\\", StringComparison.Ordinal) && !p[2..].StartsWith("//", StringComparison.Ordinal)
+            && p.All(c => c >= ' ');
+        return ok ? [] : [msg];
     }
 
-    /// <summary>An ACL entry reduced to what the protection rule needs.</summary>
-    public readonly record struct AclEntry(string Sid, bool Allow, bool Writes);
+    /// <summary>The directory, then each ancestor up to the drive root (string-level, OS independent).</summary>
+    public static IEnumerable<string> SelfAndAncestors(string path)
+    {
+        var p = path.Trim().TrimEnd('\\', '/');
+        while (p.Length > 2)
+        {
+            yield return p;
+            var i = p.LastIndexOfAny(['\\', '/']);
+            if (i < 0) yield break;
+            p = p[..i];
+        }
+        if (p.Length == 2) yield return p + "\\";
+    }
 
-    // Everyone, Authenticated Users, Users (BUILTIN\Users), Anonymous, Guests, Interactive, Network
-    private static readonly HashSet<string> BroadSids = new(StringComparer.OrdinalIgnoreCase)
-        { "S-1-1-0", "S-1-5-11", "S-1-5-32-545", "S-1-5-7", "S-1-5-32-546", "S-1-5-4", "S-1-5-2" };
+    /// <summary>True when any of the directory or its ancestors is a reparse point (junction or symbolic link).</summary>
+    public static bool HasReparsePoint(string path, Func<string, bool> isReparsePoint) =>
+        SelfAndAncestors(path).Any(isReparsePoint);
 
-    /// <summary>The directory is protected when no broad principal is allowed write access.</summary>
-    public static bool IsProtected(IEnumerable<AclEntry> entries) =>
-        !entries.Any(e => e.Allow && e.Writes && BroadSids.Contains(e.Sid));
+    /// <summary>An ACL entry reduced to what the protection rule needs: the raw access mask (generic bits included).</summary>
+    public readonly record struct AclEntry(string Sid, bool Allow, int Mask);
 
-    private const FileSystemRights WriteRights = FileSystemRights.WriteData | FileSystemRights.AppendData
-        | FileSystemRights.WriteAttributes | FileSystemRights.WriteExtendedAttributes | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles
-        | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+    private const int WriteMask = 0x2 /*WriteData*/ | 0x4 /*AppendData*/ | 0x10 /*WriteEA*/ | 0x40 /*DeleteChild*/ | 0x100 /*WriteAttributes*/
+        | 0x10000 /*Delete*/ | 0x40000 /*WriteDAC*/ | 0x80000 /*WriteOwner*/ | 0x40000000 /*GENERIC_WRITE*/ | 0x10000000 /*GENERIC_ALL*/;
 
-    /// <summary>Creates the directory if needed and refuses it when a broad principal may write (Windows only).</summary>
-    public static void EnsureProtectedLogDirectory(string path)
+    /// <summary>SYSTEM, Administrators, TrustedInstaller, CREATOR OWNER (resolves to the owner, which is checked separately).</summary>
+    public static readonly IReadOnlySet<string> AlwaysAllowedSids = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { "S-1-5-18", "S-1-5-32-544", "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464", "S-1-3-0" };
+
+    /// <summary>
+    /// ALLOW-LIST rule: only SYSTEM, Administrators, TrustedInstaller and the service account (and CREATOR OWNER) may hold any write,
+    /// delete, change-permission or take-ownership right (generic bits included), and the owner must be SYSTEM, Administrators or
+    /// the service account. Anyone else with such a right, including a single local user, any group or an unknown SID, is refused.
+    /// Deny entries are ignored (they can only narrow).
+    /// </summary>
+    public static bool IsProtected(IEnumerable<AclEntry> entries, string? ownerSid, string? serviceAccountSid)
+    {
+        bool Allowed(string sid) => AlwaysAllowedSids.Contains(sid) || (!string.IsNullOrEmpty(serviceAccountSid) && string.Equals(sid, serviceAccountSid, StringComparison.OrdinalIgnoreCase));
+        if (string.IsNullOrEmpty(ownerSid) || !Allowed(ownerSid) || ownerSid == "S-1-3-0") return false;
+        return !entries.Any(e => e.Allow && (e.Mask & WriteMask) != 0 && !Allowed(e.Sid));
+    }
+
+    /// <summary>
+    /// Creates the directory if needed and refuses it when it, or an ancestor, is a reparse point, or when its owner or ACL
+    /// violates <see cref="IsProtected"/>. Windows only (other platforms: only creation and the reparse check).
+    /// </summary>
+    public static void EnsureProtectedLogDirectory(string path, string? serviceAccountSid)
     {
         Directory.CreateDirectory(path);
-        if (!OperatingSystem.IsWindows()) return;
-        var rules = new DirectoryInfo(path).GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier));
-        var entries = rules.Cast<FileSystemAccessRule>().Select(r => new AclEntry(
-            r.IdentityReference.Value, r.AccessControlType == AccessControlType.Allow, (r.FileSystemRights & WriteRights) != 0));
-        if (!IsProtected(entries))
-            throw new WindowsServiceConfigurationException("Service mode: the log directory grants write access to a broad group (Everyone, Users or Authenticated Users); restrict its ACL to SYSTEM, Administrators and the service account.");
+        if (HasReparsePoint(path, d => Directory.Exists(d) && (File.GetAttributes(d) & FileAttributes.ReparsePoint) != 0))
+            throw new WindowsServiceConfigurationException("Service mode: the log directory or one of its parent directories is a junction or symbolic link, which is refused.");
+        if (OperatingSystem.IsWindows() && !IsProtectedOnDisk(path, serviceAccountSid))
+            throw new WindowsServiceConfigurationException("Service mode: the log directory is not protected; only SYSTEM, Administrators and the service account may own it or have write access.");
     }
+
+    [SupportedOSPlatform("windows")]
+    private static bool IsProtectedOnDisk(string path, string? serviceAccountSid)
+    {
+        var sec = new DirectoryInfo(path).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+        var owner = (sec.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier)?.Value;
+        var entries = sec.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+            .Select(r => new AclEntry(r.IdentityReference.Value, r.AccessControlType == AccessControlType.Allow, (int)r.FileSystemRights));
+        return IsProtected(entries, owner, serviceAccountSid);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static string? CurrentSid() => WindowsIdentity.GetCurrent().User?.Value;
+
+    /// <summary>Arguments for service mode: configuration files are not watched, so Kestrel endpoints cannot change after validation.</summary>
+    public static string[] ServiceArgs(string[] args) => [.. args, "--hostBuilder:reloadConfigOnChange=false"];
 
     /// <summary>Wires the service host. Call only when <see cref="IsServiceMode"/> is true.</summary>
     public static void Configure(WebApplicationBuilder builder)
@@ -116,29 +186,88 @@ public static class WindowsServiceHost
         if (problems.Count > 0)
             throw new WindowsServiceConfigurationException("Invalid Windows service configuration: " + string.Join(" ", problems));
         var logDir = Path.GetFullPath(builder.Configuration[$"{SectionName}:LogDirectory"]!.Trim());
-        EnsureProtectedLogDirectory(logDir);
+        var sid = OperatingSystem.IsWindows() ? CurrentSid() : null;
+        EnsureProtectedLogDirectory(logDir, sid);
         builder.Services.AddWindowsService(o => o.ServiceName = ServiceName(builder.Configuration));
-        builder.Logging.AddProvider(new DailyFileLoggerProvider(logDir));
+        // The Windows Event Log provider (added by the host and by AddWindowsService) would write full exception text to the Application
+        // log. In service mode it is removed: the only provider is the protected daily file, which writes the exception TYPE only.
+        builder.Logging.ClearProviders();
+        var maxMb = int.TryParse(builder.Configuration[$"{SectionName}:LogMaxFileMegabytes"], out var mb) ? mb : 50;
+        var days = int.TryParse(builder.Configuration[$"{SectionName}:LogRetainedDays"], out var d) ? d : 14;
+        builder.Logging.AddProvider(new DailyFileLoggerProvider(logDir, maxMb * 1024L * 1024L, days, revalidate: () => EnsureProtectedLogDirectory(logDir, sid)));
     }
 }
 
-/// <summary>Minimal append-only daily log file (hasm-yyyyMMdd.log) in the protected directory; Information and above.</summary>
-public sealed class DailyFileLoggerProvider(string directory, TimeProvider? time = null) : ILoggerProvider
+/// <summary>
+/// Append-only daily log file (hasm-yyyyMMdd.log), Information and above, in the protected directory. The directory is re-validated
+/// and the file opened ONCE per day (not by path on every line): later writes use that open handle, so replacing the directory by a
+/// junction afterwards does not redirect them. Residual TOCTOU: between the re-validation and the open on day rollover (and at
+/// service start) a privileged-directory attacker is excluded only by the ACL/owner/reparse checks, not by an atomic open.
+/// Size cap per file and day retention are enforced; control characters in messages are neutralised.
+/// </summary>
+public sealed class DailyFileLoggerProvider(string directory, long maxFileBytes = 50L * 1024 * 1024, int retainedDays = 14,
+    TimeProvider? time = null, Action? revalidate = null) : ILoggerProvider
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly object _gate = new();
+    private FileStream? _stream; private string? _day; private bool _capped, _disabled;
 
     public ILogger CreateLogger(string categoryName) => new FileLogger(this, categoryName);
-    public void Dispose() { }
+    public void Dispose() { lock (_gate) { _stream?.Dispose(); _stream = null; } }
+
+    /// <summary>Control characters (CR, LF, tabs, C1, line/paragraph separators) become '_' so one event is one line.</summary>
+    public static string Neutralise(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        var sb = new StringBuilder(text.Length);
+        foreach (var c in text) sb.Append(char.IsControl(c) || c is '\u2028' or '\u2029' ? '_' : c);
+        return sb.ToString();
+    }
 
     internal void Write(string line)
     {
-        var file = Path.Combine(directory, $"hasm-{_time.GetUtcNow():yyyyMMdd}.log");
         lock (_gate)
         {
-            try { File.AppendAllText(file, line + Environment.NewLine); }
+            if (_disabled) return;
+            try
+            {
+                var now = _time.GetUtcNow();
+                var day = now.ToString("yyyyMMdd");
+                if (_stream is null || _day != day)
+                {
+                    _stream?.Dispose(); _stream = null; _capped = false;
+                    revalidate?.Invoke();
+                    var file = Path.Combine(directory, $"hasm-{day}.log");
+                    if (File.Exists(file) && (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) { _disabled = true; return; }
+                    _stream = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.Read);
+                    _day = day;
+                    Prune(now);
+                }
+                if (_capped) return;
+                var bytes = Encoding.UTF8.GetBytes(line + Environment.NewLine);
+                if (_stream.Length + bytes.Length > maxFileBytes)
+                {
+                    _capped = true;
+                    bytes = Encoding.UTF8.GetBytes($"{now:O} LogCapped: daily size limit reached, further events of this day are dropped{Environment.NewLine}");
+                }
+                _stream.Write(bytes); _stream.Flush();
+            }
+            catch (WindowsServiceConfigurationException) { _disabled = true; }   // directory no longer protected: stop writing
             catch (IOException) { /* logging must never take the service down */ }
             catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private void Prune(DateTimeOffset now)
+    {
+        foreach (var f in Directory.EnumerateFiles(directory, "hasm-????????.log"))
+        {
+            var n = Path.GetFileNameWithoutExtension(f)[5..];
+            if (DateTime.TryParseExact(n, "yyyyMMdd", null, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var d)
+                && d < now.UtcDateTime.Date.AddDays(-retainedDays))
+            {
+                try { File.Delete(f); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
         }
     }
 
@@ -149,8 +278,8 @@ public sealed class DailyFileLoggerProvider(string directory, TimeProvider? time
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             if (!IsEnabled(logLevel)) return;
-            var line = $"{owner._time.GetUtcNow():O} {logLevel} {category}: {formatter(state, exception)}";
-            if (exception is not null) line += $" | {exception.GetType().FullName}";   // type only; messages may carry values
+            var line = $"{owner._time.GetUtcNow():O} {logLevel} {Neutralise(category)}: {Neutralise(formatter(state, exception))}";
+            if (exception is not null) line += $" | {Neutralise(exception.GetType().FullName)}";   // type only; messages may carry values
             owner.Write(line);
         }
     }
