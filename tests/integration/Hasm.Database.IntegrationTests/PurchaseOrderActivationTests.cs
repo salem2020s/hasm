@@ -33,8 +33,10 @@ public abstract class PurchaseOrderTestBase : PurchaseTestBase
         {
             var vat = Ok(await Tax.CreateTaxAsync(Admin.Id, Company.Id, new TaxInput("PVAT", "ضريبة", "VAT")));
             Ok(await Tax.AddRateAsync(Admin.Id, Company.Id, vat.Id, new TaxRateInput(Jan, TaxTreatment.Standard, 16m)));
+            await NoDefaultUntaxed(PurchaseDocumentTypes.PurchaseOrder, CommercialDefaults.PurchaseTaxOperation);
             Ok(await Tax.CreateRuleAsync(Admin.Id, Company.Id, new TaxRuleInput(PurchaseDocumentTypes.PurchaseOrder, CommercialDefaults.PurchaseTaxOperation, null, null, vat.Id, 10, [], Jan, null)));
         }
+        else await NoDefaultUntaxed(PurchaseDocumentTypes.PurchaseOrder, CommercialDefaults.PurchaseTaxOperation);   // P1-9 (D-520): no purchase rule at all, so the order is refused
     }
 
     protected async Task<CommercialDocumentView> PricedDraft(params decimal[] quantities)
@@ -111,13 +113,13 @@ public class PurchaseOrderLifecycleTests : PurchaseOrderTestBase
     }
 
     [PostgresFact]
-    public async Task Without_a_purchase_tax_rule_the_order_carries_no_tax_and_a_missing_tax_policy_refuses_submit()
+    public async Task Without_a_purchase_tax_rule_the_order_is_refused_no_tax_rule_and_a_missing_tax_policy_refuses_submit()
     {
         await PreparePo(purchaseTax: false);
-        // a sale rule for the order type does NOT apply to the purchase operation: the tax resolves to nothing, the totals carry no tax (no rule is invented)
+        // P1-9 (D-520): a missing purchase rule is refused `no_tax_rule`, never read as zero tax (the earlier behaviour carried no tax); nothing is invented and the draft stays a draft
         var doc = await PricedDraft(2m);
-        var s = Ok(await PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, doc.Revision));
-        Assert.Equal((20m, 0m, 20m), (s.TotalNet!.Value, s.TotalTax!.Value, s.TotalGross!.Value));
+        Invalid(await PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, doc.Revision), "lines[0]", "no_tax_rule");
+        Assert.Equal(CommercialStatus.Draft, (await PDocs.GetAsync(Company.Id, doc.Id))!.Status);
 
         // no saved tax policy at all: the tax resolver answers no_tax_policy and the submit is refused (nothing is invented)
         await Sql($"ALTER TABLE {CompanySchema.TaxPolicyVersion.Table} DISABLE TRIGGER USER");   // the test cluster only: the guard is append-only, so a company without a policy is simulated by switching it off for one statement

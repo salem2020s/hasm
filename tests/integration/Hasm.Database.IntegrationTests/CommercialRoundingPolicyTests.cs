@@ -24,6 +24,7 @@ public class CommercialRoundingPolicyTests : CommercialTestBase
         Ok(await Tax.AddPolicyAsync(Admin.Id, Company.Id, new TaxPolicyInput(taxMoney, taxMode, TaxRoundingLevel.PerLine)));
         var vat = Ok(await Tax.CreateTaxAsync(Admin.Id, Company.Id, new TaxInput("VAT", "ضريبة", "VAT")));
         Ok(await Tax.AddRateAsync(Admin.Id, Company.Id, vat.Id, new TaxRateInput(Jan, TaxTreatment.Standard, 15m)));
+        await NoDefaultUntaxed(CommercialTestType.Name, CommercialDefaults.TaxOperation);
         Ok(await Tax.CreateRuleAsync(Admin.Id, Company.Id, new TaxRuleInput(CommercialTestType.Name, CommercialDefaults.TaxOperation, null, null, vat.Id, 10, [], Jan, null)));
     }
 
