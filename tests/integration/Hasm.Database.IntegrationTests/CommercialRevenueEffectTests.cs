@@ -358,6 +358,44 @@ public class CommercialRevenueEffectTests : RevenueEffectBase
         Assert.Equal((CommercialStatus.Submitted, 1L), ((await Reload(stale.Id)).Status, await AccountingJournals()));
     }
 
+    /// <summary>The second session of the D-348 3(h) test: just before the revenue effect runs (the stock posting of the same approval has already booked its journal under version 1) ANOTHER connection starts saving inventory accounting version 2; this decorator
+    /// waits until that session is blocked on the company advisory lock (or has completed, which is the failure), then lets the revenue effect run.</summary>
+    private sealed class OtherSessionSavesVersion(ICommercialAccountingEffect inner, Func<Task> startSave, Func<Task<bool>> saveIsBlocked, Func<bool> saveCompleted, Action<bool> record) : ICommercialAccountingEffect
+    {
+        public string DocType => inner.DocType;
+        public async Task<AccountingEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, SealedAccountingQuote quote, Guid approver, CancellationToken ct = default)
+        {
+            await startSave();
+            var deadline = DateTime.UtcNow.AddSeconds(15); var blocked = false;
+            while (DateTime.UtcNow < deadline && !saveCompleted()) { if (blocked = await saveIsBlocked()) break; await Task.Delay(100, ct); }
+            record(blocked);
+            return await inner.ApplyAsync(work, document, quote, approver, ct);
+        }
+    }
+
+    [PostgresFact]
+    public async Task D348_3h_a_second_session_saving_an_inventory_accounting_version_during_an_approval_waits_for_the_approval_so_the_revenue_judge_sees_the_version_the_stock_posting_used()
+    {
+        await SetupRevenue(true, InvoiceType);
+        await ApproveMapping(Line(InvoiceType, 1, 2, cogs: IssueCounter));                                          // COGS equal to the issue counter K of version 1 (D-325)
+        var chart = new ChartOfAccountsService(Resolver, AuditedTx, new AccountUsageGuard(), new FinancialHistoryGuard(), Clock);
+        var other = Ok(await chart.CreateAsync(Admin.Id, Company.Id, new AccountInput("5102", null, "حساب", "Account 5102", "expense", null, false, null, null)));
+        var cur = await Acc.GetAsync(Company.Id);
+        var v1 = cur.Version!.VersionNo;
+        Task<ConfigResult<InventoryAccountingView>>? save = null; var sawBlocked = false;
+        ComposeWith(true, [new OtherSessionSavesVersion(new CommercialRevenueAccountingEffect(InvoiceType, Reg2(), Journal),
+            () => { save = Task.Run(() => Acc.SaveAsync(Admin.Id, Company.Id, v1, new InventoryAccountingInput(cur.DefaultInventoryAccountId, cur.ReceiptCounterAccountId, other.Id, [], "session 2: moved the issue counter mid-approval"))); return Task.CompletedTask; },
+            async () => await Sql<long>("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND wait_event = 'advisory'") > 0,
+            () => save!.IsCompleted, b => sawBlocked = b)]);
+        var inv = await On(InvoiceType, 1, Day, 1m);
+        var approved = Ok(await Approve(inv));                                                                       // judged on version 1 (the version the stock posting used): Ok, not cogs_clearing_not_supported
+        Assert.True(sawBlocked, "the second session must be waiting on the company advisory lock while the approval is open (D-464 PKG-FIN-04: the version save takes the lock every stock posting takes first)");
+        Assert.Equal(CommercialStatus.Approved, approved.Status);
+        Assert.Single(await KeyJournals(inv.Id));
+        Ok(await save!);                                                                                             // only now does version 2 commit
+        Assert.Equal(v1 + 1, (await Acc.GetAsync(Company.Id)).Version!.VersionNo);
+    }
+
     [PostgresFact]
     public async Task A_journal_already_under_the_key_aborts_the_approval_a_cancelled_one_frees_the_key_and_a_reversed_one_keeps_it()
     {

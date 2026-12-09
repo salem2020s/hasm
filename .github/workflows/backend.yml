@@ -306,7 +306,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2753 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (2754 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -535,7 +535,7 @@ jobs:
                 # Phase 3.13 slice S4d3-4 (D-383; no migration): the COGS reclass as a second required event of the derived pending state (recorded reclass_required rows), the inconsistency finding, flag-off rows informational, the probe agreeing with the report
                 "CommercialCogsPendingTests": 4,
                 # Phase 3.13 slice S4d-4 (D-348; no migration, TEST composition only): the accounting seam in the approval transaction: one Draft revenue journal per direct invoice under commdoc:<id>:accounting:revenue on the document date, the judge at effect time (timing refusal, stale COGS equality, Pending outcomes that do not abort), the key rules, and a forced failure at every step of the approval
-                "CommercialRevenueEffectTests": 17, "CommercialRevenueEffectAtomicityTests": 11,
+                "CommercialRevenueEffectTests": 18, "CommercialRevenueEffectAtomicityTests": 11,
                 # Phase 3.13 slice S4d-6d (D-403; no migration, TEST composition only): the unbilled RECONCILIATION effect of a separate-mode invoice behind the seam and a test-only switch: journal Dr receivable / Cr unbilled plus the outcome 1 record, the outcome 2 record without a journal for a zero release,
                 # cumulative rounding, partial and final links, every refusal rolling back, the stock effect untouched, replay, 16-way approvals, the journal-path protection (both lock orders, no deadlock), the service late-link refusal, company isolation and the derived S4b findings (12 tests)
                 "CommercialReconciliationEffectTests": 18, "CommercialReconciliationFollowUpTests": 3,
