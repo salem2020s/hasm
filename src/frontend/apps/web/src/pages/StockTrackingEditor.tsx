@@ -1,5 +1,5 @@
 import type { StockTrackingInput } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { Field, useI18n } from "@hasm/ui";
 import { useId, useRef, useState } from "react";
 import { parseDecimalInput } from "../numberInput";
 
@@ -87,19 +87,19 @@ export function StockTrackingEditor({ kind, receipt, hasExpiry, rows, onChange, 
       {rows.map((row, i) => <fieldset className="fields" key={row.key} data-testid="stock-tracking-row">
         <legend>{t("stock.tracking_editor.title")} <bdi>{i + 1}</bdi></legend>
         <div className="field-row">
-          {kind === "lot" && <label>{t("stock.tracking_editor.lot")}<input type="text" dir="auto" value={row.lotCode} onChange={(e) => change(row.key, "lotCode", e.target.value)} /></label>}
-          {kind === "serial" && <label>{t("stock.tracking_editor.serial")}<input type="text" dir="auto" value={row.serial} onChange={(e) => change(row.key, "serial", e.target.value)} /></label>}
-          {kind !== "serial" && <label>{t("stock.tracking_editor.quantity")}<input type="text" inputMode="decimal" dir="ltr" value={row.quantity} onChange={(e) => change(row.key, "quantity", e.target.value)} /></label>}
-          {(kind === "expiry" || (receipt && hasExpiry)) && <label>{t("stock.tracking_editor.expiry")}<input type="date" dir="ltr" value={row.expiryDate} onChange={(e) => change(row.key, "expiryDate", e.target.value)} /></label>}
-          {receipt && kind === "lot" && <label>{t("stock.tracking_editor.manufacture")}<input type="date" dir="ltr" value={row.manufacturingDate} onChange={(e) => change(row.key, "manufacturingDate", e.target.value)} /></label>}
+          {kind === "lot" && <Field id={`${id}-1-${row.key}`} size="M" label={t("stock.tracking_editor.lot")}>{(aria) => <input {...aria} type="text" dir="auto" value={row.lotCode} onChange={(e) => change(row.key, "lotCode", e.target.value)} />}</Field>}
+          {kind === "serial" && <Field id={`${id}-2-${row.key}`} size="M" label={t("stock.tracking_editor.serial")}>{(aria) => <input {...aria} type="text" dir="auto" value={row.serial} onChange={(e) => change(row.key, "serial", e.target.value)} />}</Field>}
+          {kind !== "serial" && <Field id={`${id}-3-${row.key}`} size="S" label={t("stock.tracking_editor.quantity")}>{(aria) => <input {...aria} type="text" inputMode="decimal" dir="ltr" value={row.quantity} onChange={(e) => change(row.key, "quantity", e.target.value)} />}</Field>}
+          {(kind === "expiry" || (receipt && hasExpiry)) && <Field id={`${id}-4-${row.key}`} size="S" label={t("stock.tracking_editor.expiry")}>{(aria) => <input {...aria} type="date" dir="ltr" value={row.expiryDate} onChange={(e) => change(row.key, "expiryDate", e.target.value)} />}</Field>}
+          {receipt && kind === "lot" && <Field id={`${id}-5-${row.key}`} size="S" label={t("stock.tracking_editor.manufacture")}>{(aria) => <input {...aria} type="date" dir="ltr" value={row.manufacturingDate} onChange={(e) => change(row.key, "manufacturingDate", e.target.value)} />}</Field>}
         </div>
-        {!readOnly && <button type="button" onClick={() => onChange(rows.filter((r) => r.key !== row.key))} aria-label={t("stock.tracking_editor.remove") + " " + (i + 1)}>{t("stock.tracking_editor.remove")}</button>}
+        {!readOnly && <div className="actions"><button type="button" onClick={() => onChange(rows.filter((r) => r.key !== row.key))} aria-label={t("stock.tracking_editor.remove") + " " + (i + 1)}>{t("stock.tracking_editor.remove")}</button></div>}
       </fieldset>)}
-      {!readOnly && <button type="button" onClick={() => onChange([...rows, trackingEditorRow(newKey())])}>{t("stock.tracking_editor.add")}</button>}
+      {!readOnly && <div className="actions"><button type="button" onClick={() => onChange([...rows, trackingEditorRow(newKey())])}>{t("stock.tracking_editor.add")}</button></div>}
       {!readOnly && kind === "serial" && <div className="fields">
-        <label>{t("stock.tracking_editor.paste")}<textarea dir="auto" rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} aria-describedby={id + "-paste"} /></label>
+        <Field id={`${id}-paste-input`} size="L" label={t("stock.tracking_editor.paste")}>{(aria) => <textarea {...aria} dir="auto" rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} aria-describedby={id + "-paste"} />}</Field>
         <p id={id + "-paste"} className="hint">{t("stock.tracking_editor.paste_hint")}</p>
-        <button type="button" disabled={!paste.trim()} onClick={addPasted}>{t("stock.tracking_editor.paste_add")}</button>
+        <div className="actions"><button type="button" disabled={!paste.trim()} onClick={addPasted}>{t("stock.tracking_editor.paste_add")}</button></div>
       </div>}
     </fieldset>
   </section>;
