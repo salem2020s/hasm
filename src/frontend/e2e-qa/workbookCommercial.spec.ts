@@ -137,6 +137,8 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
       for (const f of [...REQUIRED, "cd-number"]) await expect(page.locator(`#${f}`), f).toBeVisible();
       for (const name of [t("inv.cancel"), t("inv.save")]) await expect(page.getByTestId("commercial-actions").getByRole("button", { name, exact: true })).toBeInViewport();
       await noOverflow(page);
+      // RM-7c-6 regression guard: the lines table fits its wrapper with all tools docked (no cell min-width pushes the Remove column out of reach)
+      expect(await page.evaluate(() => { const t = document.querySelector("[data-testid=line-0]")!.closest("table")!; const w = t.parentElement!; return t.getBoundingClientRect().width <= w.clientWidth + 1; }), "lines table fits without inner horizontal scroll").toBe(true);
       console.log(`R4-7b commercial ${locale} ${vp.name} tools-docked header-height=${await headerHeight(page, "doc-header")}`);
       await page.locator("#cd-qty-0").focus();
       const r = await page.evaluate(() => {

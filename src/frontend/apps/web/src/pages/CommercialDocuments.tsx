@@ -361,14 +361,14 @@ function DocumentEditor({ editor, types, branches, prec, onClose, onChanged, onS
                 {form.lines.map((l, i) => (
                   <tr key={l.key} data-testid={`line-${i}`}>
                     <td>{i + 1}</td>
-                    <td style={{ minInlineSize: "var(--field-m-min)" }}><ItemPicker id={`cd-item-${i}`} item={l.item} disabled={!canEdit} error={errors[`lines[${i}].itemId`]}
+                    <td><ItemPicker id={`cd-item-${i}`} item={l.item} disabled={!canEdit} error={errors[`lines[${i}].itemId`]}
                       onPick={(item) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, item, unitId: item.defaultUnitId } : r)) }))} /></td>
-                    <td style={{ minInlineSize: "var(--field-s-min)" }}>
+                    <td>
                       <Field id={`cd-unit-${i}`} size="S" labelHidden label={t("commdoc.unit")} error={errors[`lines[${i}].unitId`]}>
                         {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit || !l.item} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, unitId: e.target.value } : r)) }))}><option value="">{t("form.select")}</option>{(l.item?.units ?? []).map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}</select>}
                       </Field>
                     </td>
-                    <td style={{ minInlineSize: "var(--field-s-min)" }}>
+                    <td>
                       <Field id={`cd-qty-${i}`} size="S" labelHidden label={t("commdoc.quantity")} error={errors[`lines[${i}].quantity`]}>
                         {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
                       </Field>
