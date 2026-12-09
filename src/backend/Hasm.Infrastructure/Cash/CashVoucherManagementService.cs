@@ -7,9 +7,9 @@ namespace Hasm.Infrastructure.Cash;
 /// Authorized entry point for cash vouchers (the only thing the API calls). Permissions are re-read from Hasm_System on every call and are BRANCH-scoped: a voucher belongs to the branch of its cash or bank account, and a voucher of
 /// a branch the caller does not hold is never listed, never returned and never changed, and answers exactly like an unknown id (404). A caller who holds the permission of the action nowhere gets 403 before the company database
 /// is asked anything. Creating needs <c>create</c> on the branch of the chosen cash account (an account of another branch answers like an unknown account); updating needs <c>update</c>; submitting needs
-/// <c>submit</c>; cancelling needs <c>cancel</c>. The business rules live in <see cref="CashVoucherService"/> and PostgreSQL; the client is never trusted for any of them. Nothing here approves, numbers or posts (D-214).
+/// <c>submit</c>; cancelling needs <c>cancel</c>. The business rules live in <see cref="CashVoucherService"/> and PostgreSQL; the client is never trusted for any of them. Approval and the reverse action (S2b, D-522) need <c>approve</c> and <c>reverse</c> on the voucher's branch and are INERT until the D-214 gate is open (<see cref="CashVoucherPostingService"/>); without a posting service they refuse like a closed gate.
 /// </summary>
-public sealed class CashVoucherManagementService(AccessService access, CashVoucherService vouchers)
+public sealed class CashVoucherManagementService(AccessService access, CashVoucherService vouchers, CashVoucherPostingService? posting = null)
 {
     private static ConfigResult<T> Denied<T>() => ConfigResult<T>.Fail(ConfigStatus.Forbidden, "forbidden");
     private static ConfigResult<T> Unknown<T>() => ConfigResult<T>.Fail(ConfigStatus.NotFound, "cash_voucher_not_found");
@@ -59,7 +59,7 @@ public sealed class CashVoucherManagementService(AccessService access, CashVouch
         var created = await vouchers.CreateAsync(userId, companyId, input, branch => eff.Has(PermissionCatalog.Codes.CashVouchersCreate, ScopeTarget.Branch(branch)), ct);
         // a REPLAY returns the current state of the voucher: a caller who may create but no longer view it (or create on its branch) receives only the identifiers, never the party, texts, lines or history
         if (created.IsOk && created.Value!.Replayed && !(eff.Has(PermissionCatalog.Codes.CashVouchersView, ScopeTarget.Branch(created.Value.BranchId)) && eff.Has(PermissionCatalog.Codes.CashVouchersCreate, ScopeTarget.Branch(created.Value.BranchId))))
-            return ConfigResult<CashVoucherView>.Ok(created.Value with { PartyId = null, Reference = null, Note = null, SubmittedBy = null, Total = 0m, Lines = [], Events = [] });
+            return ConfigResult<CashVoucherView>.Ok(created.Value with { PartyId = null, Reference = null, Note = null, SubmittedBy = null, Total = 0m, Lines = [], Events = [], Approval = null });
         return created;
     }
 
@@ -71,4 +71,22 @@ public sealed class CashVoucherManagementService(AccessService access, CashVouch
 
     public async Task<ConfigResult<CashVoucherView>> CancelAsync(Guid userId, Guid companyId, Guid id, long? revision, string? reason, CancellationToken ct = default) =>
         await Refusal(userId, companyId, id, PermissionCatalog.Codes.CashVouchersCancel, ct) ?? await vouchers.CancelAsync(userId, companyId, id, revision, reason, ct);
+
+    public Task<ConfigResult<CashVoucherView>> ApproveAsync(Guid userId, Guid companyId, Guid id, long? revision, CancellationToken ct = default) =>
+        ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashVouchersApprove, () => posting!.ApproveAsync(userId, companyId, id, revision, ct), ct);
+
+    public Task<ConfigResult<CashVoucherView>> ReverseAsync(Guid userId, Guid companyId, Guid id, long? revision, string? reason, DateOnly? reversalDate, CancellationToken ct = default) =>
+        ActAsync(userId, companyId, id, PermissionCatalog.Codes.CashVouchersReverse, () => posting!.ReverseAsync(userId, companyId, id, revision, reason, reversalDate, ct), ct);
+
+    /// <summary>The permission of the action on the voucher's branch (403 / 404 as everywhere), then the action. The result carries the voucher's content only when the caller may also VIEW it on that branch (an approver without view receives the identifiers and the state, never the party, texts, lines or history).</summary>
+    private async Task<ConfigResult<CashVoucherView>> ActAsync(Guid userId, Guid companyId, Guid id, string code, Func<Task<ConfigResult<CashVoucherView>>> action, CancellationToken ct)
+    {
+        if (await Refusal(userId, companyId, id, code, ct) is { } refusal) return refusal;
+        if (posting is null) return ConfigResult<CashVoucherView>.Fail(ConfigStatus.Conflict, CashVoucherPostingCodes.NotEnabled);
+        var r = await action();
+        if (!r.IsOk) return r;
+        var eff = await access.GetEffectivePermissionsAsync(userId, companyId, ct);
+        return eff.Has(PermissionCatalog.Codes.CashVouchersView, ScopeTarget.Branch(r.Value!.BranchId)) ? r
+            : ConfigResult<CashVoucherView>.Ok(r.Value with { PartyId = null, Reference = null, Note = null, SubmittedBy = null, Total = 0m, Lines = [], Events = [], Approval = null });
+    }
 }
