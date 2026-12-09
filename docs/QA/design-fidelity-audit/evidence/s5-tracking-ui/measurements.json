@@ -1,0 +1,754 @@
+[
+ {
+  "lang": "en",
+  "w": 1920,
+  "h": 1080,
+  "name": "balances-tracking-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1920,
+  "h": 1080,
+  "name": "balances-trace-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1920,
+  "h": 1080,
+  "name": "stock-document-editor-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1920,
+  "h": 1080,
+  "name": "stock-document-editor-serial-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1920,
+  "h": 1080,
+  "name": "stock-document-editor-gate-on-hscroll-regions",
+  "scrollers": []
+ },
+ {
+  "lang": "en",
+  "w": 1920,
+  "h": 1080,
+  "name": "stocktake-panel-box",
+  "x": 256,
+  "width": 1648
+ },
+ {
+  "lang": "en",
+  "w": 1920,
+  "h": 1080,
+  "name": "stocktake-editor-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1920,
+  "h": 1080,
+  "name": "balances-gate-off",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1920,
+  "h": 1080,
+  "name": "stock-document-editor-gate-off",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1920,
+  "h": 1080,
+  "name": "stock-document-editor-gate-off-hscroll-regions",
+  "scrollers": []
+ },
+ {
+  "lang": "en",
+  "w": 1920,
+  "h": 1080,
+  "name": "stocktake-editor-gate-off",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1366,
+  "h": 768,
+  "name": "balances-tracking-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1366,
+  "h": 768,
+  "name": "balances-trace-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1366,
+  "h": 768,
+  "name": "stock-document-editor-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1366,
+  "h": 768,
+  "name": "stock-document-editor-serial-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1366,
+  "h": 768,
+  "name": "stock-document-editor-gate-on-hscroll-regions",
+  "scrollers": []
+ },
+ {
+  "lang": "en",
+  "w": 1366,
+  "h": 768,
+  "name": "stocktake-panel-box",
+  "x": 256,
+  "width": 1094
+ },
+ {
+  "lang": "en",
+  "w": 1366,
+  "h": 768,
+  "name": "stocktake-editor-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1366,
+  "h": 768,
+  "name": "balances-gate-off",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1366,
+  "h": 768,
+  "name": "stock-document-editor-gate-off",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 1366,
+  "h": 768,
+  "name": "stock-document-editor-gate-off-hscroll-regions",
+  "scrollers": []
+ },
+ {
+  "lang": "en",
+  "w": 1366,
+  "h": 768,
+  "name": "stocktake-editor-gate-off",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 960,
+  "h": 600,
+  "name": "balances-tracking-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 34
+ },
+ {
+  "lang": "en",
+  "w": 960,
+  "h": 600,
+  "name": "balances-trace-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 960,
+  "h": 600,
+  "name": "stock-document-editor-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 960,
+  "h": 600,
+  "name": "stock-document-editor-serial-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "en",
+  "w": 960,
+  "h": 600,
+  "name": "stock-document-editor-gate-on-hscroll-regions",
+  "scrollers": [
+   {
+    "tab": "0",
+    "name": "Lines",
+    "cls": "table-wrap dt-wrap sticky-head dt-compact"
+   },
+   {
+    "tab": "0",
+    "name": "Horizontal scroll: Lines",
+    "cls": "horizontal-scroll-rail"
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "w": 960,
+  "h": 600,
+  "name": "stocktake-panel-box",
+  "x": 256,
+  "width": 688
+ },
+ {
+  "lang": "en",
+  "w": 960,
+  "h": 600,
+  "name": "stocktake-editor-gate-on",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 26
+ },
+ {
+  "lang": "en",
+  "w": 960,
+  "h": 600,
+  "name": "balances-gate-off",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 10
+ },
+ {
+  "lang": "en",
+  "w": 960,
+  "h": 600,
+  "name": "stock-document-editor-gate-off",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 12
+ },
+ {
+  "lang": "en",
+  "w": 960,
+  "h": 600,
+  "name": "stock-document-editor-gate-off-hscroll-regions",
+  "scrollers": [
+   {
+    "tab": "0",
+    "name": "Lines",
+    "cls": "table-wrap dt-wrap sticky-head dt-compact"
+   },
+   {
+    "tab": "0",
+    "name": "Horizontal scroll: Lines",
+    "cls": "horizontal-scroll-rail"
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "w": 960,
+  "h": 600,
+  "name": "stocktake-editor-gate-off",
+  "htmlLang": "en",
+  "htmlDir": "ltr",
+  "dir": "ltr",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 16
+ },
+ {
+  "lang": "ar",
+  "w": 1920,
+  "h": 1080,
+  "name": "balances-tracking-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1920,
+  "h": 1080,
+  "name": "balances-trace-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1920,
+  "h": 1080,
+  "name": "stock-document-editor-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1920,
+  "h": 1080,
+  "name": "stock-document-editor-serial-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1920,
+  "h": 1080,
+  "name": "stock-document-editor-gate-on-hscroll-regions",
+  "scrollers": []
+ },
+ {
+  "lang": "ar",
+  "w": 1920,
+  "h": 1080,
+  "name": "stocktake-panel-box",
+  "x": 16,
+  "width": 1648
+ },
+ {
+  "lang": "ar",
+  "w": 1920,
+  "h": 1080,
+  "name": "stocktake-editor-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1920,
+  "h": 1080,
+  "name": "balances-gate-off",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1920,
+  "h": 1080,
+  "name": "stock-document-editor-gate-off",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1920,
+  "h": 1080,
+  "name": "stock-document-editor-gate-off-hscroll-regions",
+  "scrollers": []
+ },
+ {
+  "lang": "ar",
+  "w": 1920,
+  "h": 1080,
+  "name": "stocktake-editor-gate-off",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1920,
+  "docClientW": 1920,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1366,
+  "h": 768,
+  "name": "balances-tracking-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1366,
+  "h": 768,
+  "name": "balances-trace-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1366,
+  "h": 768,
+  "name": "stock-document-editor-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1366,
+  "h": 768,
+  "name": "stock-document-editor-serial-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1366,
+  "h": 768,
+  "name": "stock-document-editor-gate-on-hscroll-regions",
+  "scrollers": []
+ },
+ {
+  "lang": "ar",
+  "w": 1366,
+  "h": 768,
+  "name": "stocktake-panel-box",
+  "x": 16,
+  "width": 1094
+ },
+ {
+  "lang": "ar",
+  "w": 1366,
+  "h": 768,
+  "name": "stocktake-editor-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1366,
+  "h": 768,
+  "name": "balances-gate-off",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1366,
+  "h": 768,
+  "name": "stock-document-editor-gate-off",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 1366,
+  "h": 768,
+  "name": "stock-document-editor-gate-off-hscroll-regions",
+  "scrollers": []
+ },
+ {
+  "lang": "ar",
+  "w": 1366,
+  "h": 768,
+  "name": "stocktake-editor-gate-off",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 1366,
+  "docClientW": 1366,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 960,
+  "h": 600,
+  "name": "balances-tracking-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 21
+ },
+ {
+  "lang": "ar",
+  "w": 960,
+  "h": 600,
+  "name": "balances-trace-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 960,
+  "h": 600,
+  "name": "stock-document-editor-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 960,
+  "h": 600,
+  "name": "stock-document-editor-serial-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 960,
+  "h": 600,
+  "name": "stock-document-editor-gate-on-hscroll-regions",
+  "scrollers": [
+   {
+    "tab": "0",
+    "name": "السطور",
+    "cls": "table-wrap dt-wrap sticky-head dt-compact"
+   },
+   {
+    "tab": "0",
+    "name": "تمرير أفقي: السطور",
+    "cls": "horizontal-scroll-rail"
+   }
+  ]
+ },
+ {
+  "lang": "ar",
+  "w": 960,
+  "h": 600,
+  "name": "stocktake-panel-box",
+  "x": 16,
+  "width": 688
+ },
+ {
+  "lang": "ar",
+  "w": 960,
+  "h": 600,
+  "name": "stocktake-editor-gate-on",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 10
+ },
+ {
+  "lang": "ar",
+  "w": 960,
+  "h": 600,
+  "name": "balances-gate-off",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 0
+ },
+ {
+  "lang": "ar",
+  "w": 960,
+  "h": 600,
+  "name": "stock-document-editor-gate-off",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 12
+ },
+ {
+  "lang": "ar",
+  "w": 960,
+  "h": 600,
+  "name": "stock-document-editor-gate-off-hscroll-regions",
+  "scrollers": [
+   {
+    "tab": "0",
+    "name": "السطور",
+    "cls": "table-wrap dt-wrap sticky-head dt-compact"
+   },
+   {
+    "tab": "0",
+    "name": "تمرير أفقي: السطور",
+    "cls": "horizontal-scroll-rail"
+   }
+  ]
+ },
+ {
+  "lang": "ar",
+  "w": 960,
+  "h": 600,
+  "name": "stocktake-editor-gate-off",
+  "htmlLang": "ar",
+  "htmlDir": "rtl",
+  "dir": "rtl",
+  "docScrollW": 960,
+  "docClientW": 960,
+  "outsideViewport": 12
+ }
+]
