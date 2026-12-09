@@ -352,6 +352,7 @@ public sealed partial class InventoryCostingService(CompanyDatabaseResolver reso
         if (await FindReplayAsync(cx, request.Key, CostOperationKind.Receipt, hash, ct) is { } replay) return replay;
         await LockPositionsAsync(cx, request.Lines.Select(l => (l.ItemId, l.WarehouseId)), request.TrackedItemsAccepted, ct);
         var opId = await InsertOperationAsync(cx, request.Key, CostOperationKind.Receipt, hash, request.Source, request.EffectiveDate, actor, null, ct);
+        await EpochEventMemberAsync(cx, request.EpochScope, opId, ct);
         var results = new List<CostLineResult>();
         foreach (var l in request.Lines)
         {
@@ -401,6 +402,7 @@ public sealed partial class InventoryCostingService(CompanyDatabaseResolver reso
         if (await FindReplayAsync(cx, request.Key, CostOperationKind.Issue, hash, ct) is { } replay) return replay;
         await LockPositionsAsync(cx, request.Lines.Select(l => (l.ItemId, l.WarehouseId)), request.TrackedItemsAccepted, ct);
         var opId = await InsertOperationAsync(cx, request.Key, CostOperationKind.Issue, hash, request.Source, request.EffectiveDate, actor, null, ct);
+        await EpochEventMemberAsync(cx, request.EpochScope, opId, ct);
         var results = new List<CostLineResult>();
         foreach (var l in request.Lines)
         {
@@ -431,6 +433,7 @@ public sealed partial class InventoryCostingService(CompanyDatabaseResolver reso
         if (await FindReplayAsync(cx, request.Key, CostOperationKind.Transfer, hash, ct) is { } replay) return replay;
         await LockPositionsAsync(cx, request.Lines.SelectMany(l => new[] { (l.ItemId, request.FromWarehouseId), (l.ItemId, request.ToWarehouseId) }), request.TrackedItemsAccepted, ct);
         var opId = await InsertOperationAsync(cx, request.Key, CostOperationKind.Transfer, hash, request.Source, request.EffectiveDate, actor, null, ct);
+        await EpochEventMemberAsync(cx, request.EpochScope, opId, ct);
         var results = new List<CostLineResult>();
         foreach (var l in request.Lines)
         {
