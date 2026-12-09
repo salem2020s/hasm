@@ -98,7 +98,8 @@ public static class PreferenceEndpoints
     {
         if (!TryUser(http, out var userId)) return Error(401, "unauthenticated");
         if (!TryScope(http, out var companyId, out var screen, out var globalOnly)) return Error(400, "invalid_scope");
-        return Map(await svc.ListAsync(userId, new PreferenceFilter(companyId, screen, globalOnly), http.RequestAborted),
+        if (await Hasm.Api.Auth.MfaEnforcement.RefuseNamedCompanyAsync(http, companyId) is { } mfaRefusal) return mfaRefusal;
+        return Map(await svc.ListAsync(userId, new PreferenceFilter(companyId, screen, globalOnly, await Hasm.Api.Auth.MfaEnforcement.HiddenCompaniesAsync(http)), http.RequestAborted),
             list => Results.Json(new { preferences = list.Select(View) }));
     }
 
@@ -106,6 +107,7 @@ public static class PreferenceEndpoints
     {
         if (!TryUser(http, out var userId)) return Error(401, "unauthenticated");
         if (!TryScope(http, out var companyId, out var screen, out var globalOnly) || globalOnly) return Error(400, "invalid_scope");
+        if (await Hasm.Api.Auth.MfaEnforcement.RefuseNamedCompanyAsync(http, companyId) is { } mfaRefusal) return mfaRefusal;
         return Map(await svc.GetAsync(userId, key, companyId, screen, http.RequestAborted), One);
     }
 
@@ -113,6 +115,7 @@ public static class PreferenceEndpoints
     {
         if (!TryUser(http, out var userId)) return Error(401, "unauthenticated");
         if (!TryScope(http, out var companyId, out var screen, out var globalOnly) || globalOnly) return Error(400, "invalid_scope");
+        if (await Hasm.Api.Auth.MfaEnforcement.RefuseNamedCompanyAsync(http, companyId) is { } mfaRefusal) return mfaRefusal;
         if (body?.Value is not { } value) return Error(400, "invalid_value");
         if (!Hasm.Api.Company.CompanyConfigurationEndpoints.TryReadIfMatch(http, out var expected)) return Error(400, "invalid_if_match");
         return Map(await svc.PutAsync(userId, key, companyId, screen, expected, value, http.RequestAborted), One);
@@ -122,6 +125,7 @@ public static class PreferenceEndpoints
     {
         if (!TryUser(http, out var userId)) return Error(401, "unauthenticated");
         if (!TryScope(http, out var companyId, out var screen, out var globalOnly) || globalOnly) return Error(400, "invalid_scope");
+        if (await Hasm.Api.Auth.MfaEnforcement.RefuseNamedCompanyAsync(http, companyId) is { } mfaRefusal) return mfaRefusal;
         if (!Hasm.Api.Company.CompanyConfigurationEndpoints.TryReadIfMatch(http, out var expected)) return Error(400, "invalid_if_match");
         return Map(await svc.DeleteAsync(userId, key, companyId, screen, expected, http.RequestAborted), _ => Results.NoContent());
     }
@@ -130,6 +134,7 @@ public static class PreferenceEndpoints
     {
         if (!TryUser(http, out var userId)) return Error(401, "unauthenticated");
         if (!TryScope(http, out var companyId, out var screen, out var globalOnly)) return Error(400, "invalid_scope");
-        return Map(await svc.ResetAsync(userId, new PreferenceFilter(companyId, screen, globalOnly), http.RequestAborted), n => Results.Json(new { deleted = n }));
+        if (await Hasm.Api.Auth.MfaEnforcement.RefuseNamedCompanyAsync(http, companyId) is { } mfaRefusal) return mfaRefusal;
+        return Map(await svc.ResetAsync(userId, new PreferenceFilter(companyId, screen, globalOnly, await Hasm.Api.Auth.MfaEnforcement.HiddenCompaniesAsync(http)), http.RequestAborted), n => Results.Json(new { deleted = n }));
     }
 }
