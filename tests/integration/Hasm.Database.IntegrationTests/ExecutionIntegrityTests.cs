@@ -646,7 +646,7 @@ public class ExecutionIntegrityExistingDataTests : ExecutionTestBase
         Assert.Equal((null, ""), await Tx([$"DROP TABLE {TR.Table}", $"DROP TABLE {LS.Table}", $"DROP TABLE {CompanySchema.PurchaseDocumentHeader.Table}", $"DROP TABLE {CompanySchema.PurchaseDocumentLine.Table}", $"DROP TABLE {CompanySchema.ItemMinStock.Table}", .. FlowModeTestTables.All.Concat(CommercialAccountingTestTables.All).Select(t => $"DROP TABLE {t}")]));
         var outcome = Assert.Single(await new CompanyMigrator(Options, Registry).MigrateAsync(), o => o.CompanyId == Company.Id);
         Assert.Equal(CompanyMigrationStatus.Migrated, outcome.Status);
-        Assert.Equal([45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63], outcome.Applied);
+        Assert.Equal([45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64], outcome.Applied);
         scripts!.AddRange(MigrationScript.LoadEmbeddedCompany().Where(s => s.Version is 45 or 46 or 47 or 48 or 49 or 50 or 51 or 52 or 53 or 54 or 55 or 56 or 57 or 58 or 59 or 60 or 61 or 62 or 63));   // the SAME list the resolver holds
 
         // everything that existed is unchanged and every document is role 0; nothing is back-filled
