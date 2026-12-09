@@ -127,11 +127,22 @@ public sealed class RevenueRoundingMeasurementTests(ITestOutputHelper output)
         var a = CommercialRevenuePlanner.Plan(RecognitionTriggers.DeliveryApproval, mapping, true, 2, one, RevenueRounding.PerEvent);
         Assert.Equal(def.Attributions, a.Attributions);
         Assert.Throws<ArgumentOutOfRangeException>(() => CommercialRevenuePlanner.Plan(RecognitionTriggers.DeliveryApproval, mapping, true, 2, one, (RevenueRounding)7));
-        // no production caller selects B
-        var src = Path.Combine(AppContext.BaseDirectory, "../../../../../../src/backend");
-        if (Directory.Exists(src))
-            foreach (var f in Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories).Where(f => !f.EndsWith("CommercialRevenuePlanner.cs") && !f.Contains("/obj/") && !f.Contains("/bin/")))
-                Assert.DoesNotContain("RevenueRounding.Cumulative", File.ReadAllText(f));
+        // no production caller selects B (named member or a cast of the numeric value); the scan must really read files
+        string? root = null;
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null && root is null; dir = dir.Parent)
+            if (Directory.Exists(Path.Combine(dir.FullName, "src", "backend"))) root = Path.Combine(dir.FullName, "src", "backend");
+        Assert.NotNull(root);
+        var scanned = 0;
+        foreach (var f in Directory.EnumerateFiles(root!, "*.cs", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(root!, f).Replace('\\', '/');
+            if (rel.StartsWith("obj/") || rel.Contains("/obj/") || rel.StartsWith("bin/") || rel.Contains("/bin/") || rel.EndsWith("CommercialAccounting/CommercialRevenuePlanner.cs")) continue;
+            scanned++;
+            var text = File.ReadAllText(f);
+            Assert.DoesNotContain("CumulativeGrossAndDiscount", text);
+            Assert.DoesNotContain("(RevenueRounding)", text);
+        }
+        Assert.True(scanned > 50, $"only {scanned} files scanned");
     }
 
     [Fact]
