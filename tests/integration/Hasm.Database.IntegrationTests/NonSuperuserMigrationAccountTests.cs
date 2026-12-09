@@ -18,6 +18,8 @@ namespace Hasm.Database.IntegrationTests;
 [Collection(CompanyBackupSerialCollection.Name)]
 public class NonSuperuserMigrationAccountTests : CompanyRuntimeTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private readonly string work = Path.Combine(Path.GetTempPath(), "hasm-nsu-" + Guid.NewGuid().ToString("N"));
     private readonly List<string> loginRoles = [];
     protected override bool RolesRequired => true;

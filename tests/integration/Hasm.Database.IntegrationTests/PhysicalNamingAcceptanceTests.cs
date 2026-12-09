@@ -42,6 +42,8 @@ namespace Hasm.Database.IntegrationTests;
 [Collection(CompanyBackupSerialCollection.Name)]
 public partial class PhysicalNamingAcceptanceTests : CompanyRuntimeTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private const string Token = "[tcfkr]_[0-9a-f]{8}";
     private static readonly Regex OpaqueName = new($"^{Token}$", RegexOptions.CultureInvariant);
     private static readonly Regex IdentitySequenceName = new($"^({Token})_({Token})_seq$", RegexOptions.CultureInvariant);

@@ -14,6 +14,8 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public class TrackingAcknowledgementTests : TrackingReconciliationTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private TrackingActivationService Svc() => new(Options, new CompanyRegistry(Options.BuildSystemConnectionString(admin: true)), Audit, Clock);
     private Task<long> Events(short type) => Sql<long>($"SELECT count(*) FROM {Audit_.Table} WHERE {Audit_.EventType} = {type}");
 

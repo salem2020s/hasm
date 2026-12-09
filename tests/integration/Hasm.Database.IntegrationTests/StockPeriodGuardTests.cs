@@ -163,6 +163,8 @@ public abstract class StockPeriodGuardTestBase : NegativeStockTestBase
 
 public class StockPeriodGuardTests : StockPeriodGuardTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     [PostgresFact]
     public async Task The_guard_is_one_function_and_nine_enabled_insert_triggers_each_bound_to_its_date_column()
     {

@@ -92,6 +92,8 @@ public abstract class ConfigurationTestBase : CompanyRuntimeTestBase
 
 public class CompanyConfigurationMigrationTests : ConfigurationTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     [PostgresFact]
     public async Task Fresh_provisioning_creates_the_configuration_schema_empty_with_the_currency_reference_seeded()
     {

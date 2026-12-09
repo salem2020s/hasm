@@ -207,6 +207,8 @@ public class LateLinkGuardTests : AccountingEventBase
 /// </summary>
 public class AccountingEventRecordMigrationDrillTests : AccountingEventBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private List<MigrationScript>? scripts;
     protected override IReadOnlyList<MigrationScript>? CompanyScripts => scripts ??= [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 51)];   // lazy (read during base construction); widened after the migration
     private static IReadOnlyList<MigrationScript> UpTo52 => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 52)];   // the build of THIS slice: later migrations (0053) are applied by their own drill

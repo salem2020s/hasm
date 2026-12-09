@@ -12,6 +12,8 @@ namespace Hasm.Database.IntegrationTests;
 /// <summary>Migration 0005: repeatable, upgrade-compatible, history-preserving, not publicly accessible.</summary>
 public class AuditMigrationTests : AuditTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     [PostgresFact]
     public async Task Migration_0005_is_applied_once_and_repeating_is_a_noop()
     {
@@ -103,6 +105,8 @@ public class AuditMigrationTests : AuditTestBase
 /// <summary>A valid authenticated chain, independent streams, stable ordering, company isolation.</summary>
 public class AuditChainTests : AuditTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     [PostgresFact]
     public async Task Access_operations_produce_a_valid_authenticated_chain_anchored_in_the_checkpoint_store()
     {

@@ -20,6 +20,8 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public class PlanExecutionCatalogTests : PlanExecutionTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     [PostgresRoleFact]
     public async Task N17_every_existing_function_trigger_constraint_index_and_column_is_byte_identical_after_the_migration_and_no_trigger_is_disabled()
     {

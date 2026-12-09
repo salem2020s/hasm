@@ -54,6 +54,13 @@ public sealed class CompanyProvisioner(
     /// <summary>TEST SEAM (can only add a refusal, see <see cref="MigrationAccountPolicy"/>): an additional "is a superuser" reading.</summary>
     internal Func<bool>? AdditionalSuperuserReading { get; init; }
 
+    /// <summary>
+    /// TEST SEAM (null in every product binary; set only by the integration-test base classes). Replaces ONLY the <c>CREATE DATABASE</c> statement of <see cref="EnsureDatabaseAsync"/>: it is asked to create the named database
+    /// as a clone of a pre-built, migrated, blank template and answers whether it did; false (or null) means the statement runs as always. The migration runner (journal, checksum, switched-off-trigger checks), the identity
+    /// binding, <c>REVOKE ... FROM PUBLIC</c>, the mapping verification and the state change all still run on the clone.
+    /// </summary>
+    internal Func<string, CancellationToken, Task<bool>>? CreateFromTemplate { get; init; }
+
     public async Task<ProvisioningResult> ProvisionAsync(Guid companyId, CancellationToken ct = default)
     {
         options.EnsureValid(requireAdmin: true);
@@ -174,8 +181,11 @@ public sealed class CompanyProvisioner(
         var quoted = new NpgsqlCommandBuilder().QuoteIdentifier(name);
         try
         {
-            await using var create = new NpgsqlCommand($"CREATE DATABASE {quoted}", conn);
-            await create.ExecuteNonQueryAsync(ct);
+            if (CreateFromTemplate is null || !await CreateFromTemplate(name, ct))
+            {
+                await using var create = new NpgsqlCommand($"CREATE DATABASE {quoted}", conn);
+                await create.ExecuteNonQueryAsync(ct);
+            }
             return true;
         }
         catch (PostgresException ex) when (SystemDatabaseInitializer.IsConcurrentCreation(ex))

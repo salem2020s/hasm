@@ -19,6 +19,8 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public class ApprovalPolicyDuplicateTests : JournalTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private static ApprovalPolicyInput P(string source = "any", decimal min = 0m, int? required = 1, Guid? branch = null, string? jtype = null, bool? rate = null, bool? soft = null, string? closing = null,
         (int Required, Guid? Role)[]? stages = null, string en = "Policy") =>
         new(Doc, source, branch, min, stages is null ? required : null, "سياسة", en, jtype, rate, soft, stages is null ? null : [.. stages.Select(s => new ApprovalStageInput(s.Required, s.Role))], closing);

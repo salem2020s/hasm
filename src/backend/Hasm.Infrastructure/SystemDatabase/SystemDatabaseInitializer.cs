@@ -17,6 +17,13 @@ public sealed class SystemDatabaseInitializer(HasmDatabaseOptions options)
     /// <summary>TEST SEAM (can only add a refusal, see <see cref="MigrationAccountPolicy"/>): an additional "is a superuser" reading, so the order "refuse before anything is created" is testable without a superuser login.</summary>
     internal Func<bool>? AdditionalSuperuserReading { get; init; }
 
+    /// <summary>
+    /// TEST SEAM (null in every product binary; set only by the integration-test base classes). Replaces ONLY the <c>CREATE DATABASE</c> statement: it is asked to create the named database as a clone of a pre-built, migrated
+    /// template and answers whether it did. When it answers false (or is null) the statement runs as always. Everything that follows (the REVOKE ... FROM PUBLIC below and the whole <see cref="MigrationRunner"/> run, with its journal,
+    /// checksum and switched-off-trigger checks) runs on the clone exactly as on a fresh database.
+    /// </summary>
+    internal Func<string, CancellationToken, Task<bool>>? CreateFromTemplate { get; init; }
+
     public async Task<InitializationResult> InitializeAsync(CancellationToken ct = default)
     {
         options.EnsureValid(requireAdmin: true);
@@ -48,8 +55,11 @@ public sealed class SystemDatabaseInitializer(HasmDatabaseOptions options)
         var quoted = new NpgsqlCommandBuilder().QuoteIdentifier(name);
         try
         {
-            await using var create = new NpgsqlCommand($"CREATE DATABASE {quoted}", conn);
-            await create.ExecuteNonQueryAsync(ct);
+            if (CreateFromTemplate is null || !await CreateFromTemplate(name, ct))
+            {
+                await using var create = new NpgsqlCommand($"CREATE DATABASE {quoted}", conn);
+                await create.ExecuteNonQueryAsync(ct);
+            }
             // PostgreSQL grants PUBLIC CONNECT, TEMPORARY on every new database: remove them (the owner keeps its own). grant-system-runtime later grants the runtime account CONNECT only.
             await using var restrict = new NpgsqlCommand($"REVOKE ALL ON DATABASE {quoted} FROM PUBLIC", conn);
             await restrict.ExecuteNonQueryAsync(ct);

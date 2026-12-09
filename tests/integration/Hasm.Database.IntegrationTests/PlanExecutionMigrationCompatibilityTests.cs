@@ -19,6 +19,8 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public class PlanExecutionMigrationCompatibilityTests : PlanExecutionTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private static readonly IReadOnlyList<MigrationScript> All = MigrationScript.LoadEmbeddedCompany();
     private static readonly MigrationScript PlanScript = All.Single(s => s.Sql.Contains(EG.FnEntry));
     private readonly List<MigrationScript> live = [.. All.Where(s => s.Version < PlanScript.Version)];

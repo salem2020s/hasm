@@ -404,6 +404,8 @@ public class StocktakeTrackingCountRuntimeRoleTests : StocktakeTrackingCountTest
 /// </summary>
 public class StocktakeTrackingCountMigrationDrillTests : StocktakeTrackingCountTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private List<MigrationScript>? scripts;
     protected override IReadOnlyList<MigrationScript>? CompanyScripts => scripts ??= [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 62)];
     protected override CompanyDatabaseResolver ServiceResolver => Resolver;

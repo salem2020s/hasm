@@ -58,6 +58,8 @@ public abstract class ChartTestBase : BranchTestBase
 
 public class ChartMigrationTests : ChartTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     [PostgresFact]
     public async Task A_freshly_provisioned_company_has_an_empty_chart_with_defaults_and_no_fabricated_audit_event()
     {

@@ -23,6 +23,8 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public abstract class AccessTestBase : IdentityTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     protected static readonly PermissionCatalog TestCatalog = new(
     [
         .. PermissionCatalog.Default.Resources,

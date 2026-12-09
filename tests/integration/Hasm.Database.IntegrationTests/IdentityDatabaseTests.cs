@@ -41,9 +41,15 @@ public abstract class IdentityTestBase : PostgresTestBase
 
     protected PasswordService Passwords { get; } = new(1000); // low cost keeps the suite fast; production floor is enforced by AuthOptions
 
+    /// <summary>
+    /// True (default): the system database is created as a clone of the pre-built, migrated system template (docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md); the initialiser's journal checks, REVOKE and migration run still run on the clone.
+    /// A suite that tests provisioning, migration, backup/restore or runtime/role isolation sets it to false and keeps today's full path. HASM_TEST_PG_TEMPLATES=0 switches templates off everywhere.
+    /// </summary>
+    protected virtual bool UseTemplateDatabases => true;
+
     protected async Task Start()
     {
-        await new SystemDatabaseInitializer(Options).InitializeAsync();
+        await new SystemDatabaseInitializer(Options) { CreateFromTemplate = UseTemplateDatabases ? PgTemplates.SystemHook(Options) : null }.InitializeAsync();
         Store = new IdentityStore(Options.BuildSystemConnectionString(admin: true), Clock, Audit, keys: SessionKeys);
         Auth = new AuthService(Store, Passwords, AuthSettings);
     }
@@ -139,6 +145,8 @@ public abstract class IdentityTestBase : PostgresTestBase
 
 public class IdentityMigrationTests : IdentityTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     [PostgresFact]
     public async Task Migration_0003_is_applied_once_and_repeating_is_a_noop()
     {

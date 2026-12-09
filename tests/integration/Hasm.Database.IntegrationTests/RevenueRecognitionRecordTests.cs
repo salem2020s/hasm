@@ -997,6 +997,8 @@ public class RevenueRecordConcurrencyTests : RevenueRecordBase
 /// <summary>The pre-merge DRILL for migration 0053: a POPULATED 0052 database (documents with events, links, journals under the three keys, an accounting event record) upgrades with every old row unchanged and nothing backfilled, a rerun is a no-op with identical checksums, the PREVIOUS build is refused as designed, and the new build then writes records and accepts the legacy statements.</summary>
 public class RevenueRecordMigrationDrillTests : RevenueRecordBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private List<MigrationScript>? scripts;
     protected override IReadOnlyList<MigrationScript>? CompanyScripts => scripts ??= [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 52)];
     private static IReadOnlyList<MigrationScript> UpTo52 => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 52)];

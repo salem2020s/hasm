@@ -19,6 +19,8 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public class CommercialDocumentCloserPresetTests : CommercialTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     [PostgresFact]
     public async Task F392_the_offline_grant_and_revoke_record_the_operator_in_the_audit_detail_and_a_hostile_operator_name_cannot_inject_text()
     {

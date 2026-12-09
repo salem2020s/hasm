@@ -469,6 +469,8 @@ public class PurchaseFoundationRuntimeRoleTests : PurchaseTestBase
 /// </summary>
 public class PurchaseFoundationExistingDataTests : PurchaseTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private List<MigrationScript>? scripts;
     protected override IReadOnlyList<MigrationScript>? CompanyScripts => scripts ??= [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 45)];   // lazy (read during base construction); widened after the migration
     /// <summary>The runtime-access check requires the tables of the migration under test, so they exist EMPTY as placeholders while the old data is written; they are dropped again just before the migration.</summary>

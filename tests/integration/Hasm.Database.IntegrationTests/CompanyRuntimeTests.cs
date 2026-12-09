@@ -15,6 +15,8 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public class CompanyRuntimeResolutionTests : CompanyRuntimeTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private static MigrationScript Extra(string sql) => MigrationScript.Parse("0064_extra.sql", sql);
     private static IReadOnlyList<MigrationScript> OnlyFirst => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version == 1)];
 
@@ -224,6 +226,8 @@ public class CompanyRuntimeResolutionTests : CompanyRuntimeTestBase
 
 public class CompanyMigrationTests : CompanyRuntimeTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private static IReadOnlyList<MigrationScript> OnlyFirst => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version == 1)];
     private static MigrationScript Extra(string sql) => MigrationScript.Parse("0064_extra.sql", sql);
 
@@ -418,6 +422,8 @@ public class CompanyMigrationTests : CompanyRuntimeTestBase
 /// <summary>Guards of <c>grant-company-runtime</c> that need no role-creation privilege (so they run on every disposable server).</summary>
 public class CompanyRuntimeGrantGuardTests : CompanyRuntimeTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private static IReadOnlyList<MigrationScript> OnlyFirst => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version == 1)];
 
     private CompanyRuntimeProvisioner Provisioner(HasmDatabaseOptions? options = null) => new(options ?? Configured(), Registry);

@@ -17,6 +17,8 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public class MfaStepUpApiTests : IdentityTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private WebApplicationFactory<Program>? factory;
     private HttpClient client = null!;
     private readonly InMemoryKekRing ring = new("k1", TestIdentityKeys.Master);

@@ -287,6 +287,8 @@ public class IssueLineRecordGuardTests : IssueLineRecordSchemaBase
 /// </summary>
 public class IssueLineRecordMigrationDrillTests : IssueLineRecordSchemaBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private List<MigrationScript>? scripts;
     protected override IReadOnlyList<MigrationScript>? CompanyScripts => scripts ??= [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 50)];   // lazy (read during base construction); widened after the migration
     private static IReadOnlyList<MigrationScript> UpTo50 => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 50)];

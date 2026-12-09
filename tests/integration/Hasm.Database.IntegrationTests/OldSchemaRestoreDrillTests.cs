@@ -20,6 +20,8 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public abstract class OldSchemaRestoreDrillBase : BranchTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     /// <summary>The recorded older schema: migrations up to and including this version are applied before the backup is taken.</summary>
     protected const int OldVersion = 50;
 

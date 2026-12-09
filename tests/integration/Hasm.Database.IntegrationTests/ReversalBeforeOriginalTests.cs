@@ -146,6 +146,8 @@ public class ReversalBeforeOriginalTests : YearEndHardeningBase
 /// <summary>The pre-merge DRILL for migration 0058: a POPULATED 0057 database with an early-dated reversal already POSTED and one still a DRAFT upgrades with every old row unchanged and nothing repaired; the posted history stays, the early draft can be cancelled but not submitted, a rerun is a no-op.</summary>
 public class ReversalBeforeOriginalMigrationDrillTests : YearEndHardeningBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private List<MigrationScript>? scripts;
     protected override IReadOnlyList<MigrationScript>? CompanyScripts => scripts ??= [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 57)];   // lazy (read during base construction); widened after the migration
     /// <summary>The runtime-access check of this build requires the table of migration 0059, which this drill (0057 to 0058) never applies: it exists as an EMPTY placeholder throughout.</summary>

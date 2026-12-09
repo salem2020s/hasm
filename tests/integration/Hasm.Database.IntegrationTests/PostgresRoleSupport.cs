@@ -66,6 +66,7 @@ public abstract class CompanyRuntimeTestBase : IdentityTestBase
     /// <summary>True for suites that create PostgreSQL roles; they additionally require the isolated role-capable service.</summary>
     protected virtual bool RolesRequired => false;
     private readonly List<string> rolesToDrop = [];
+    private int cloneClaimed;      // one template-cloned company per test (per system database): see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 9
 
     protected async Task StartCompanies()
     {
@@ -106,7 +107,10 @@ public abstract class CompanyRuntimeTestBase : IdentityTestBase
         var c = await Registry.RegisterPendingAsync();
         Assert.StartsWith(PostgresTestEnvironment.DatabasePrefix, c.PhysicalDatabaseName);          // safety: only disposable test databases
         lock (rolesToDrop) rolesToDrop.Add(CompanyRuntimeRole.NameFor(c.PhysicalDatabaseName));
-        await new CompanyProvisioner(Options, Registry, scripts ?? CompanyScripts).ProvisionAsync(c.Id);
+        // At most ONE company per test is a template clone (claimed before the clone is attempted and consumed also when it falls back), so the companies of one test never share the generated main-branch id.
+        // A test with its own script list, a suite that opted out, or the kill switch gets today's CREATE DATABASE.
+        var clone = scripts is null && CompanyScripts is null && UseTemplateDatabases && PgTemplates.Enabled && Interlocked.Exchange(ref cloneClaimed, 1) == 0;
+        await new CompanyProvisioner(Options, Registry, scripts ?? CompanyScripts) { CreateFromTemplate = clone ? PgTemplates.CompanyHook(Options) : null }.ProvisionAsync(c.Id);
         var ready = (await Registry.GetAsync(c.Id))!;
         await OnCompanyProvisioned(ready);
         return ready;

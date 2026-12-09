@@ -345,6 +345,8 @@ public class IssueCounterGuardTests : IssueCounterTestBase
 /// <summary>The pre-merge drill of fact 8 (plan S4d3-5): apply 0050 to a POPULATED database created at 0049, upgrade, rerun, and the previous build refuses a database that holds 0050.</summary>
 public class IssueCounterMigrationDrillTests : IssueCounterTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private static IReadOnlyList<MigrationScript> UpTo49 => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 49)];
     private static IReadOnlyList<MigrationScript> UpTo50 => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version <= 50)];   // the build of THIS slice: later migrations (0051) are applied by their own drill
 

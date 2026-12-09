@@ -17,6 +17,8 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public class CompanyRuntimeIsolationTests : CompanyRuntimeTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     protected override bool RolesRequired => true;
 
     private CompanyRuntimeProvisioner Provisioner() => new(Configured(useRoleAdmin: true), Registry);
@@ -551,6 +553,8 @@ public static class AdminTool
 /// <summary>The administrative commands as an operator runs them (exit codes and output), on any disposable server.</summary>
 public class CompanyAdminToolTests : CompanyRuntimeTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private static IReadOnlyList<MigrationScript> OnlyFirst => [.. MigrationScript.LoadEmbeddedCompany().Where(s => s.Version == 1)];
 
     [PostgresFact]
@@ -628,6 +632,8 @@ public class CompanyAdminToolTests : CompanyRuntimeTestBase
 /// <summary>The grant and business-audit verification commands end to end with the real binary, on an isolated role-capable service.</summary>
 public class CompanyAdminToolRoleTests : CompanyRuntimeTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     protected override bool RolesRequired => true;
 
     [PostgresRoleFact]

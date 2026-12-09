@@ -15,6 +15,8 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public class MigrationAdminRefusalTests : CompanyRuntimeTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private Task<InitializationResult> Init() => new SystemDatabaseInitializer(Options).InitializeAsync();
 
     private async Task<T> InCompany<T>(string database, string sql)

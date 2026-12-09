@@ -19,6 +19,8 @@ namespace Hasm.Database.IntegrationTests;
 /// </summary>
 public class CashPresetRolesApiTests : CashAccountTestBase
 {
+    /// <summary>Provisioning, migration or runtime-isolation suite: keeps the full product path (no template clone); see docs/CI-DESIGN-PG-TEMPLATE-DATABASE.md section 8.</summary>
+    protected override bool UseTemplateDatabases => false;
     private const string Number = "SA03 8000 0000 6080 1016 7519";
     private int holders2;
 
