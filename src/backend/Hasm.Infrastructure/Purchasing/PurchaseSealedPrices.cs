@@ -25,10 +25,14 @@ public sealed class PurchasePriceRefusal(int line, string code) : Exception(code
 /// </summary>
 public static class PurchaseSealedPrices
 {
+    /// <summary>
+    /// C-4 (PURCHASING-S2-FOLLOWUPS L2): the supplier check takes FOR SHARE on the party row and its supplier-role row until the transaction ends, so a deactivation in flight is waited for and then seen, and a later one
+    /// waits for the submit. Lock sequence of a submit: the document row FOR UPDATE (first, as for every write), then party, then role (FOR SHARE); the party and role services lock only their own row, so no cycle exists.
+    /// </summary>
     public static async Task<IReadOnlyList<PurchaseSealedLine>> ReadAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CommercialDocumentView doc, CancellationToken ct)
     {
         await using (var q = new NpgsqlCommand(
-            $"SELECT 1 FROM {LP.Table} p JOIN {PR.Table} r ON r.{PR.PartyId} = p.{LP.Id} WHERE p.{LP.Id} = @p AND p.{LP.IsActive} AND r.{PR.Role} = 2 AND r.{PR.IsActive}", conn, tx))
+            $"SELECT 1 FROM {LP.Table} p JOIN {PR.Table} r ON r.{PR.PartyId} = p.{LP.Id} WHERE p.{LP.Id} = @p AND p.{LP.IsActive} AND r.{PR.Role} = 2 AND r.{PR.IsActive} FOR SHARE OF p, r", conn, tx))
         {
             q.Parameters.AddWithValue("p", doc.PartyId);
             if (await q.ExecuteScalarAsync(ct) is null) throw new PurchasePriceRefusal(-1, "supplier_required");

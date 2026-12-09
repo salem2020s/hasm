@@ -525,7 +525,7 @@ jobs:
                 # Phase 3.15 slice S1 (company migration 0046): purchase foundation, inert (header and entered prices of draft purchase documents, guards, duplicate-invoice rule, runtime role, existing-data migration)
                 "PurchaseFoundationLifecycleTests": 4, "PurchaseFoundationGuardTests": 4, "PurchaseFoundationConcurrencyTests": 2, "PurchaseFoundationFootprintTests": 1, "PurchaseFoundationRuntimeRoleTests": 1, "PurchaseFoundationExistingDataTests": 1,
                 # Phase 3.15 slice S2 (D-287; no migration): the purchase order is the only type registered in production; priced from its sealed entered prices, taxed with the purchase operation, numbered PO, no stock or ledger effect; the purchasing permissions gate every generic commercial door; short close and links stay inert.
-                "PurchaseOrderLifecycleTests": 5, "PurchaseOrderAccessTests": 2, "PurchaseOrderApprovalGateTests": 1, "PurchaseOrderInertGatesTests": 1,
+                "PurchaseOrderLifecycleTests": 7, "PurchaseOrderAccessTests": 2, "PurchaseOrderApprovalGateTests": 1, "PurchaseOrderInertGatesTests": 1,
                 # PKG-SEC-02 (F-371, D-441; no migration): a purchase header or price edit makes its author the document's last editor, so the price setter cannot approve
                 "PurchaseOrderPriceSetterIndependenceTests": 2,
                 # Phase 3.13 slice S4-R1 (D-318; no migration): the read-only, company-scoped, permission-gated reconciliation report (stock valuation probe, physical track against stock postings and journals, the unbuilt commercial accounting section)
