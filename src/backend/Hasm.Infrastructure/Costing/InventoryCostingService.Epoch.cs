@@ -49,16 +49,16 @@ public sealed partial class InventoryCostingService
     }
 
     /// <summary>The layers of an item with their deterministic keys (position, creating entry sequence, ordinal in creation order), the keys the derived content names them by.</summary>
-    private static async Task<Dictionary<EpochLayerKey, Guid>> EpochLayerIdsAsync(CompanyAuditedWork work, Guid itemId, CancellationToken ct)
+    private static async Task<Dictionary<(Guid Warehouse, long EntrySequence, int Ordinal), Guid>> EpochLayerIdsAsync(CompanyAuditedWork work, Guid itemId, CancellationToken ct)
     {
-        var map = new Dictionary<EpochLayerKey, Guid>(); var ordinal = new Dictionary<(Guid, long), int>();
+        var map = new Dictionary<(Guid Warehouse, long EntrySequence, int Ordinal), Guid>(); var ordinal = new Dictionary<(Guid, long), int>();
         await using var q = new NpgsqlCommand($"SELECT l.{LY.Id}, l.{LY.WarehouseId}, e.{EN.Seq} FROM {LY.Table} l JOIN {EN.Table} e ON e.{EN.Id} = l.{LY.EntryId} WHERE l.{LY.ItemId} = @i ORDER BY l.{LY.WarehouseId}, e.{EN.Seq}, l.{LY.Seq}", work.Connection, work.Transaction);
         q.Parameters.AddWithValue("i", itemId);
         await using var r = await q.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
         {
             var k = (r.GetGuid(1), r.GetInt64(2)); ordinal[k] = ordinal.TryGetValue(k, out var o) ? o + 1 : 0;
-            map[new EpochLayerKey(k.Item1, k.Item2, ordinal[k])] = r.GetGuid(0);
+            map[(k.Item1, k.Item2, ordinal[k])] = r.GetGuid(0);
         }
         return map;
     }
@@ -103,7 +103,7 @@ public sealed partial class InventoryCostingService
                 var ids = await EpochLayerIdsAsync(work, itemId, ct);
                 foreach (var u in c.Consumptions)
                 {
-                    if (!ids.TryGetValue(u.Layer, out var layerId)) throw new CostingException("epoch_schedule_inconsistent");
+                    if (!ids.TryGetValue((u.Layer.WarehouseId, u.Layer.EntrySequence, u.Layer.Ordinal), out var layerId)) throw new CostingException("epoch_schedule_inconsistent");
                     BigInteger q = CostingMath.ToUnits(u.Quantity, CostingMath.QuantityScale), a = CostingMath.ToUnits(u.Amount, CostingMath.AmountScale);
                     await AdjustLayerAsync(cx, layerId, u.Restores ? q : -q, u.Restores ? a : -a, ct);
                     await AddConsumptionAsync(cx, entryId, layerId, q, a, u.Restores, ct);
@@ -111,12 +111,12 @@ public sealed partial class InventoryCostingService
                 foreach (var l in c.Layers)
                 {
                     Guid? source = null;
-                    if (l.Source is { } sk) source = ids.TryGetValue(sk, out var sid) ? sid : throw new CostingException("epoch_schedule_inconsistent");
+                    if (l.Source is { } sk) source = ids.TryGetValue((sk.WarehouseId, sk.EntrySequence, sk.Ordinal), out var sid) ? sid : throw new CostingException("epoch_schedule_inconsistent");
                     var layerId = await InsertLayerAsync(cx, after, entryId, CostingMath.ToUnits(l.Quantity, CostingMath.QuantityScale), CostingMath.ToUnits(l.Amount, CostingMath.AmountScale), source, ct);
                     await using var rank = new NpgsqlCommand($"SELECT {LY.Seq} FROM {LY.Table} WHERE {LY.Id} = @id", work.Connection, work.Transaction);
                     rank.Parameters.AddWithValue("id", layerId);
                     if ((long)(await rank.ExecuteScalarAsync(ct))! != l.ArrivalRank) throw new CostingException("epoch_schedule_inconsistent");
-                    ids[l.Key] = layerId;
+                    ids[(l.Key.WarehouseId, l.Key.EntrySequence, l.Key.Ordinal)] = layerId;
                 }
             }
             written.Add(entryId);

@@ -290,15 +290,6 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         return await ExecuteAsync(work, actor, doc, amounts, ct, issueCounter, trackingAllowed, epoch);
     }
 
-    /// <summary>Phase 3.8D E2b: the posting id the execution of THIS transaction names (read, never chosen here). A scope of another transaction is refused by the scope; an execution row that is not of this transaction is refused fail-closed.</summary>
-    private static async Task<Guid> ExecutionPostingIdAsync(CompanyAuditedWork work, EpochWriteScope scope, CancellationToken ct)
-    {
-        scope.RequireTransaction(work);
-        await using var q = new NpgsqlCommand($"SELECT {CompanySchema.CompensationPlanExecution.PostingId} FROM {CompanySchema.CompensationPlanExecution.Table} WHERE {CompanySchema.CompensationPlanExecution.Id} = @x AND {CompanySchema.CompensationPlanExecution.CreatedXact} = pg_current_xact_id()", work.Connection, work.Transaction);
-        q.Parameters.AddWithValue("x", scope.ExecutionId);
-        return await q.ExecuteScalarAsync(ct) is Guid id ? id : throw new CostingException("epoch_execution_missing");
-    }
-
     private async Task<StockPostingView> ExecuteAsync(CompanyAuditedWork work, Guid actor, StockDocumentView doc, IReadOnlyDictionary<int, decimal> amounts, CancellationToken ct, IssueCounterOverride? issueCounter = null, bool trackingAllowed = false, EpochWriteScope? epoch = null)
     {
         var type = (StockDocType)doc.DocType;
@@ -399,7 +390,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         }
         // 5. the durable record, its first accounting state and the audit event, in the same transaction
         // Phase 3.8D E2b: the executor's own event posting is the posting its execution row names (the database rule of company migration 0036: a plan-bound document is posted only by the execution of that plan); every ordinary posting generates its id
-        var postingId = epoch is null ? Guid.NewGuid() : await ExecutionPostingIdAsync(work, epoch, ct);
+        var postingId = epoch is null ? Guid.NewGuid() : await EventPostingIdReader.ReadAsync(work, epoch, ct);
         await using (var ins = new NpgsqlCommand(
             $"INSERT INTO {P.Table} ({P.Id}, {P.DocumentId}, {P.DocType}, {P.EffectiveDate}, {P.PostedAtUtc}, {P.PostedBy}, {P.CostOperationId}, {P.AccountingVersionId}, {P.JournalEntryId}, {P.TotalValue}) VALUES (@id, @d, @t, @e, @at, @by, @op, @v, @j, @tv)", work.Connection, work.Transaction))
         {
