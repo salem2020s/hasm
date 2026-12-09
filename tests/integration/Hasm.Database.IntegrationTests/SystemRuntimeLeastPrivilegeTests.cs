@@ -326,7 +326,7 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         var db = Q(Options.SystemDatabaseName!);
         var role = Q(runtimeRole);
         Assert.Equal("CONNECT", await Scalar<string>("SELECT COALESCE(string_agg(x.privilege_type, ',' ORDER BY x.privilege_type), '') FROM pg_database d, aclexplode(d.datacl) x JOIN pg_roles r ON r.oid = x.grantee WHERE d.datname = current_database() AND r.rolname = @r", ("r", runtimeRole)));
-        Assert.Equal(0L, await Scalar<long>("SELECT count(*) FROM pg_database d, aclexplode(d.datacl) x WHERE d.datname = current_database() AND x.grantee = 0"));   // PUBLIC holds nothing on the database
+        Assert.Equal(0L, await Scalar<long>("SELECT count(*) FROM pg_database d, aclexplode(COALESCE(d.datacl, acldefault('d', d.datdba))) x WHERE d.datname = current_database() AND x.grantee = 0"));   // PUBLIC holds nothing on the database
 
         // each way back in is found, refused by the gate the runtime role itself runs, and removed again by the grant routine
         foreach (var (grant, viaPublic) in new[] { ($"GRANT TEMPORARY ON DATABASE {db} TO {role}", false), ($"GRANT CREATE ON DATABASE {db} TO {role}", false), ($"GRANT TEMPORARY ON DATABASE {db} TO PUBLIC", true), ($"GRANT CREATE ON DATABASE {db} TO PUBLIC", true) })
@@ -516,7 +516,7 @@ public class SystemRuntimeLeastPrivilegeTests : CompanyRuntimeTestBase
         Assert.Equal(["runtime_schema_create"], (await Findings()).Violations);
         await Exec("GRANT CREATE ON SCHEMA public TO PUBLIC");
         Assert.Empty((await SystemRuntimeAdministration.GrantAsync(RuntimeOptions)).Findings.Violations);
-        Assert.Equal(0L, await Scalar<long>("SELECT count(*) FROM pg_namespace n, aclexplode(n.nspacl) x WHERE n.nspname = 'public' AND x.grantee = 0"));   // PUBLIC holds nothing on the schema
+        Assert.Equal(0L, await Scalar<long>("SELECT count(*) FROM pg_namespace n, aclexplode(COALESCE(n.nspacl, acldefault('n', n.nspowner))) x WHERE n.nspname = 'public' AND x.grantee = 0"));   // PUBLIC holds nothing on the schema
         await using (var rt = await As(RuntimeOptions)) await Denied(rt, "CREATE FUNCTION zz_trojan() RETURNS int LANGUAGE sql AS 'SELECT 1'");
         // role attributes: CREATEROLE is refused (the role administrator may set this one; CREATEDB and REPLICATION it cannot grant, they follow the same SQL)
         await RoleAdmin($"ALTER ROLE {Q(runtimeRole)} CREATEROLE");
