@@ -119,33 +119,33 @@ function FinancialStatementsScreen() {
           <fieldset disabled={busy}>
             <CollapsibleFilters summary={filterSummary} actions={actions} persistId="statements">
             {years.length > 0 && (
-              <Field id="st-mode" label={t("rep.period_mode")}>
+              <Field id="st-mode" size="M" label={t("rep.period_mode")}>
                 {(a) => <select {...a} value={f.mode} onChange={(x) => setF({ ...f, mode: x.target.value as Mode })}><option value="custom">{t("rep.period_custom")}</option><option value="year">{t("rep.period_year")}</option><option value="period">{t("rep.period_period")}</option></select>}
               </Field>
             )}
             {f.mode !== "custom" && (
-              <Field id="st-year" label={t("rep.fiscal_year")} required>
+              <Field id="st-year" size="L" label={t("rep.fiscal_year")} required>
                 {(a) => <select {...a} value={f.fiscalYearId} onChange={(x) => setF({ ...f, fiscalYearId: x.target.value, fiscalPeriodId: "" })}><option value="">{t("rep.choose")}</option>{years.map((y) => <option key={y.id} value={y.id}>{y.name} ({y.startDate} .. {y.endDate})</option>)}</select>}
               </Field>
             )}
             {f.mode === "period" && (
-              <Field id="st-period" label={t("rep.fiscal_period")} required>
+              <Field id="st-period" size="L" label={t("rep.fiscal_period")} required>
                 {(a) => <select {...a} value={f.fiscalPeriodId} onChange={(x) => setF({ ...f, fiscalPeriodId: x.target.value })}><option value="">{t("rep.choose")}</option>{(selectedYear?.periods ?? []).map((p) => <option key={p.id} value={p.id}>{p.number} ({p.startDate} .. {p.endDate})</option>)}</select>}
               </Field>
             )}
             {f.mode === "custom" && (
               <>
-                {!asOf && <Field id="st-from" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => setF({ ...f, from: x.target.value })} />}</Field>}
-                <Field id="st-to" label={asOf ? t("st.as_of") : t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => setF({ ...f, to: x.target.value })} />}</Field>
+                {!asOf && <Field id="st-from" size="S" label={t("rep.from")} required>{(a) => <input {...a} type="date" value={f.from} onChange={(x) => setF({ ...f, from: x.target.value })} />}</Field>}
+                <Field id="st-to" size="S" label={asOf ? t("st.as_of") : t("rep.to")} required error={f.from > f.to ? t("rep.range_invalid") : undefined}>{(a) => <input {...a} type="date" value={f.to} onChange={(x) => setF({ ...f, to: x.target.value })} />}</Field>
               </>
             )}
-            <Field id="st-comparison" label={t("rep.comparison")}>
+            <Field id="st-comparison" size="M" label={t("rep.comparison")}>
               {(a) => <select {...a} value={f.comparison} onChange={(x) => setF({ ...f, comparison: x.target.value as ReportComparison })}><option value="none">{t("rep.cmp_none")}</option><option value="previous_period">{t("rep.cmp_previous_period")}</option><option value="previous_year">{t("rep.cmp_previous_year")}</option></select>}
             </Field>
-            <Field id="st-branch" label={t("rep.branch")}>{(a) => <select {...a} value={f.branchId} onChange={(x) => setF({ ...f, branchId: x.target.value })}><option value="">{t("common.all")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.code} — {localName(b, locale)}</option>)}</select>}</Field>
-            {centers.length > 0 && <Field id="st-cc" label={t("rep.cost_center")}>{(a) => <select {...a} value={f.costCenterId} onChange={(x) => setF({ ...f, costCenterId: x.target.value })}><option value="">{t("common.all")}</option>{centers.map((c) => <option key={c.id} value={c.id}>{c.code} — {localName(c, locale)}</option>)}</select>}</Field>}
+            <Field id="st-branch" size="M" label={t("rep.branch")}>{(a) => <select {...a} value={f.branchId} onChange={(x) => setF({ ...f, branchId: x.target.value })}><option value="">{t("common.all")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.code} — {localName(b, locale)}</option>)}</select>}</Field>
+            {centers.length > 0 && <Field id="st-cc" size="M" label={t("rep.cost_center")}>{(a) => <select {...a} value={f.costCenterId} onChange={(x) => setF({ ...f, costCenterId: x.target.value })}><option value="">{t("common.all")}</option>{centers.map((c) => <option key={c.id} value={c.id}>{c.code} — {localName(c, locale)}</option>)}</select>}</Field>}
             {versions.length > 0 && (
-              <Field id="st-version" label={t("st.mapping_version")}>
+              <Field id="st-version" size="M" label={t("st.mapping_version")}>
                 {(a) => <select {...a} value={f.mappingVersion} onChange={(x) => setF({ ...f, mappingVersion: x.target.value })}><option value="">{t("st.mapping_current")}</option>{versions.map((v) => <option key={v.id} value={v.versionNo}>{t("st.mapping_version_n", { n: String(v.versionNo) })} — {v.createdAtUtc.slice(0, 10)}</option>)}</select>}
               </Field>
             )}
