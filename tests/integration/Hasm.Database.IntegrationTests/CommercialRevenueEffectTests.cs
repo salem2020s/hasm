@@ -11,6 +11,7 @@ using Hasm.Infrastructure.Taxes;
 using Npgsql;
 using A = Hasm.Infrastructure.CompanyDatabase.CompanySchema.Account;
 using Audit_ = Hasm.Infrastructure.CompanyDatabase.CompanySchema.BusinessAudit;
+using CDA = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocumentApproval;
 using CD = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CommercialDocument;
 using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 using JL = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalLine;
@@ -152,6 +153,46 @@ public class CommercialRevenueEffectTests : RevenueEffectBase
         await AssertBusinessAuditSound();
     }
 
+    // P1-9 (D-520): each explicit untaxed category approves, posts the revenue journal with tax total 0 and seals its treatment and rule reference in the tax snapshot
+    private async Task ExplicitCategoryPosts(TaxTreatment category)
+    {
+        await SetupRevenue(true, InvoiceType);
+        await NoDefaultUntaxed(InvoiceType, CommercialDefaults.TaxOperation);
+        var tax = Ok(await Tax.CreateTaxAsync(Admin.Id, Company.Id, new TaxInput("CAT" + (int)category, "فئة", "Category " + category)));
+        var rule = Ok(await Tax.CreateRuleAsync(Admin.Id, Company.Id, new TaxRuleInput(InvoiceType, CommercialDefaults.TaxOperation, null, null, tax.Id, 10, [], new DateOnly(2026, 1, 1), null, null, category))).Rule;
+        await ApproveMapping(Line(InvoiceType));
+        var inv = await On(InvoiceType, 1, Day, 2m);
+        var approved = Ok(await Approve(inv));
+        Assert.Equal((CommercialStatus.Approved, 20m, 0m, 20m), (approved.Status, approved.TotalNet!.Value, approved.TotalTax!.Value, approved.TotalGross!.Value));
+        var id = Assert.Single(await KeyJournals(inv.Id));
+        Assert.Equal([(Receivable, 20m, 0m), (Revenue, 0m, 20m)], await LinesOf(id));       // no tax line: Dr receivable 20 / Cr revenue 20
+        var json = await Sql<string>($"SELECT {CDA.TaxSnapshot}::text FROM {CD.Table} WHERE {CD.Id} = '{inv.Id}'");
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var treatments = new List<int>(); var refs = new List<string>();
+        void Walk(System.Text.Json.JsonElement e)
+        {
+            if (e.ValueKind == System.Text.Json.JsonValueKind.Object) foreach (var pr in e.EnumerateObject())
+            {
+                if (pr.Name.Equals("Treatment", StringComparison.OrdinalIgnoreCase) && pr.Value.ValueKind == System.Text.Json.JsonValueKind.Number) treatments.Add(pr.Value.GetInt32());
+                if (pr.Name.Equals("RuleRef", StringComparison.OrdinalIgnoreCase) && pr.Value.ValueKind == System.Text.Json.JsonValueKind.String) refs.Add(pr.Value.GetString()!);
+                Walk(pr.Value);
+            }
+            else if (e.ValueKind == System.Text.Json.JsonValueKind.Array) foreach (var x in e.EnumerateArray()) Walk(x);
+        }
+        Walk(doc.RootElement);
+        Assert.NotEmpty(treatments); Assert.All(treatments, t => Assert.Equal((int)category, t));
+        Assert.Contains(refs, r => r.StartsWith($"rule:{rule.Id:N}"));
+    }
+
+    [PostgresFact]
+    public Task A_zero_rated_document_posts_its_revenue_journal_with_tax_zero_and_the_sealed_treatment() => ExplicitCategoryPosts(TaxTreatment.ZeroRated);
+
+    [PostgresFact]
+    public Task An_exempt_document_posts_its_revenue_journal_with_tax_zero_and_the_sealed_treatment() => ExplicitCategoryPosts(TaxTreatment.Exempt);
+
+    [PostgresFact]
+    public Task A_not_applicable_document_posts_its_revenue_journal_with_tax_zero_and_the_sealed_treatment() => ExplicitCategoryPosts(TaxTreatment.NotApplicable);
+
     [PostgresFact]
     public async Task The_effective_mapping_is_the_highest_version_and_the_gross_and_net_presentations_of_a_discount_post_the_planned_lines()
     {
@@ -213,6 +254,7 @@ public class CommercialRevenueEffectTests : RevenueEffectBase
         await ApproveMapping(Line(InvoiceType, 1));                                                                 // now invoice-based: the same kind of document posts ...
         var vat = Ok(await Tax.CreateTaxAsync(Admin.Id, Company.Id, new TaxInput("VAT", "ضريبة", "VAT")));
         Ok(await Tax.AddRateAsync(Admin.Id, Company.Id, vat.Id, new TaxRateInput(new DateOnly(2026, 1, 1), TaxTreatment.Standard, 16m)));
+        await NoDefaultUntaxed(InvoiceType, CommercialDefaults.TaxOperation);
         Ok(await Tax.CreateRuleAsync(Admin.Id, Company.Id, new TaxRuleInput(InvoiceType, CommercialDefaults.TaxOperation, null, null, vat.Id, 10, [], new DateOnly(2026, 1, 1), null)));
         var taxed = Ok(await Approve(await On(InvoiceType, 1, Day, 1m)));                                           // ... unless it carries tax (no tax recognition policy exists before S4d-7): pending, never a guess
         Assert.Empty(await KeyJournals(taxed.Id));
@@ -314,6 +356,44 @@ public class CommercialRevenueEffectTests : RevenueEffectBase
         Refuses(await Approve(stale), "cogs_clearing_not_supported");
         Assert.Equal(before, await Everything2());
         Assert.Equal((CommercialStatus.Submitted, 1L), ((await Reload(stale.Id)).Status, await AccountingJournals()));
+    }
+
+    /// <summary>The second session of the D-348 3(h) test: just before the revenue effect runs (the stock posting of the same approval has already booked its journal under version 1) ANOTHER connection starts saving inventory accounting version 2; this decorator
+    /// waits until that session is blocked on the company advisory lock (or has completed, which is the failure), then lets the revenue effect run.</summary>
+    private sealed class OtherSessionSavesVersion(ICommercialAccountingEffect inner, Func<Task> startSave, Func<Task<bool>> saveIsBlocked, Func<bool> saveCompleted, Action<bool> record) : ICommercialAccountingEffect
+    {
+        public string DocType => inner.DocType;
+        public async Task<AccountingEffectResult> ApplyAsync(CompanyAuditedWork work, CommercialDocumentView document, SealedAccountingQuote quote, Guid approver, CancellationToken ct = default)
+        {
+            await startSave();
+            var deadline = DateTime.UtcNow.AddSeconds(15); var blocked = false;
+            while (DateTime.UtcNow < deadline && !saveCompleted()) { if (blocked = await saveIsBlocked()) break; await Task.Delay(100, ct); }
+            record(blocked);
+            return await inner.ApplyAsync(work, document, quote, approver, ct);
+        }
+    }
+
+    [PostgresFact]
+    public async Task D348_3h_a_second_session_saving_an_inventory_accounting_version_during_an_approval_waits_for_the_approval_so_the_revenue_judge_sees_the_version_the_stock_posting_used()
+    {
+        await SetupRevenue(true, InvoiceType);
+        await ApproveMapping(Line(InvoiceType, 1, 2, cogs: IssueCounter));                                          // COGS equal to the issue counter K of version 1 (D-325)
+        var chart = new ChartOfAccountsService(Resolver, AuditedTx, new AccountUsageGuard(), new FinancialHistoryGuard(), Clock);
+        var other = Ok(await chart.CreateAsync(Admin.Id, Company.Id, new AccountInput("5102", null, "حساب", "Account 5102", "expense", null, false, null, null)));
+        var cur = await Acc.GetAsync(Company.Id);
+        var v1 = cur.Version!.VersionNo;
+        Task<ConfigResult<InventoryAccountingView>>? save = null; var sawBlocked = false;
+        ComposeWith(true, [new OtherSessionSavesVersion(new CommercialRevenueAccountingEffect(InvoiceType, Reg2(), Journal),
+            () => { save = Task.Run(() => Acc.SaveAsync(Admin.Id, Company.Id, v1, new InventoryAccountingInput(cur.DefaultInventoryAccountId, cur.ReceiptCounterAccountId, other.Id, [], "session 2: moved the issue counter mid-approval"))); return Task.CompletedTask; },
+            async () => await Sql<long>("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND wait_event = 'advisory'") > 0,
+            () => save!.IsCompleted, b => sawBlocked = b)]);
+        var inv = await On(InvoiceType, 1, Day, 1m);
+        var approved = Ok(await Approve(inv));                                                                       // judged on version 1 (the version the stock posting used): Ok, not cogs_clearing_not_supported
+        Assert.True(sawBlocked, "the second session must be waiting on an advisory lock (the company branch lock or the audit-chain lock; either alone serializes) while the approval is open");
+        Assert.Equal(CommercialStatus.Approved, approved.Status);
+        Assert.Single(await KeyJournals(inv.Id));
+        Ok(await save!);                                                                                             // only now does version 2 commit
+        Assert.Equal(v1 + 1, (await Acc.GetAsync(Company.Id)).Version!.VersionNo);
     }
 
     [PostgresFact]

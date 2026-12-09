@@ -6,7 +6,7 @@ import { useDisplayFormat } from "../useDisplayFormat";
 import { MAX_ENTRY_DIGITS } from "./decimal";
 import { OP_SIGN, calcReducer, copyText, currentText, initialCalc, insertText, MAX_PRECISION, type CalcAction, type CalcState, type Op } from "./calcState";
 import { checkInsert, insertInto, targetLabel } from "./insertTarget";
-import type { CalcFocusControl, CalcPlacement } from "./calcWindow";
+import type { CalcFocusControl, CalcMode } from "./calcWindow";
 
 /** Latin text -> shown text (company numeral preference, real minus sign). The canonical text stays Latin. */
 const shown = (text: string, f: Pick<DisplayFormat, "numeralSystem">) => applyNumerals(text.replace(/^-/, "−"), f);
@@ -43,8 +43,7 @@ interface PanelProps {
   state: CalcState;
   dispatch: (a: CalcAction) => void;
   /** Placement controls live in the floating title bar or the docked panel header. */
-  mode: CalcPlacement;
-  onOtherDock?: () => void;
+  mode: CalcMode;
   onToggleMode?: () => void;
   /** When set, the Float button takes focus once (after a mode switch moved the panel). */
   focusRef?: MutableRefObject<CalcFocusControl | null>;
@@ -57,7 +56,7 @@ interface PanelProps {
  * exact decimal arithmetic (BigInt, no floating point), keyboard / Numpad and keypad operable, copy, history and an EXPLICIT "Insert into field" for opted-in numeric fields (insertTarget.ts). It reads no
  * application data and never creates, posts or changes anything by itself; it makes no API call.
  */
-export function CalculatorPanel({ state, dispatch, mode, onToggleMode, onOtherDock, focusRef, target }: PanelProps) {
+export function CalculatorPanel({ state, dispatch, mode, onToggleMode, focusRef, target }: PanelProps) {
   const { t } = useI18n();
   const { format } = useDisplayFormat();
   const [note, setNote] = useState<Note>(null);
@@ -70,7 +69,6 @@ export function CalculatorPanel({ state, dispatch, mode, onToggleMode, onOtherDo
     if (!control || mode === "floating") return;
     focusRef.current = null;
     const next = panelRef.current?.querySelector<HTMLElement>(`[data-testid="${control}"]`)
-      ?? panelRef.current?.querySelector<HTMLElement>('[data-testid="calc-placement"]')
       ?? displayRef.current;
     next?.focus();
   }, [focusRef, mode]);
@@ -161,7 +159,6 @@ export function CalculatorPanel({ state, dispatch, mode, onToggleMode, onOtherDo
         <div className="calc-main">
           <div className="calc-top">
             {mode !== "floating" && onToggleMode && <button type="button" className="calc-bar-btn" data-testid="calc-mode" onClick={onToggleMode}>{t("calc.float")}</button>}
-            {onOtherDock && <button type="button" className="calc-bar-btn" data-testid="calc-placement" onClick={onOtherDock}>{t(mode === "side" ? "calc.placement.bottom" : "calc.placement.side")}</button>}
             <div className="calc-trace" data-testid="calc-trace" dir="ltr" aria-hidden={pending ? undefined : true}>{pending || " "}</div>
           </div>
           <input
@@ -193,7 +190,6 @@ export function CalculatorPanel({ state, dispatch, mode, onToggleMode, onOtherDo
           ))}
         </div>
       </div>
-      {mode === "bottom" && <p className="calc-bottom-fallback" role="status">{t("calc.bottom_no_room")}</p>}
       <details className="calc-more" data-testid="calc-more">
         <summary>{t("calc.more")}</summary>
         <div className="calc-more-body">

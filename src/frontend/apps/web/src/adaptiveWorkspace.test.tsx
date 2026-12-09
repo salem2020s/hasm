@@ -36,6 +36,8 @@ async function enter(locale: "en" | "ar") {
   return await screen.findByTestId("note-body");
 }
 const choose = async (id: string) => { await userEvent.click(screen.getByTestId("view-menu-button")); await userEvent.click(await screen.findByTestId(`view-menu-${id}`)); };
+/** Lets the drawer's deferred focus restoration (a requestAnimationFrame scheduled when an earlier drawer closed) run before the next keyboard step, so the key goes to a settled focus owner instead of racing it. */
+const settleFrames = () => act(async () => { for (let i = 0; i < 2; i++) await new Promise<void>((r) => requestAnimationFrame(() => r())); });
 const shell = () => document.querySelector(".app-shell") as HTMLElement;
 
 describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace on the real app (%s, %s)", (loc, dir) => {
@@ -58,7 +60,7 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace on th
     await choose("learning"); same();
     await choose("info"); same();
     expect(screen.getByTestId("secondary-tabs")).toBeInTheDocument();    // both panels share the region through the shared Tabs
-    await choose("calculator-bottom"); same();
+    await choose("calculator-side"); same();
     await userEvent.click(screen.getByTestId("calc-key-digit-7"));
     await userEvent.click(screen.getByTestId("calc-key-op-add"));
     await userEvent.click(screen.getByTestId("calc-key-digit-5"));
@@ -71,16 +73,21 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace on th
       expect((screen.getByTestId("calc-display") as HTMLInputElement).value).toBe("5");   // the docked calculator is never remounted by a width change
     }
     expect(shell().dataset.navMode).toBe("full");
-    resizeTo(900);                                                        // panel (320) does not fit: drawer, with the calculator still docked under the editor
+    resizeTo(700);                                                        // panel (320) does not fit: drawer; the calculator stays in the side tool bay (no bottom dock exists)
     expect(screen.getByTestId("workspace-backdrop")).toBeInTheDocument();
-    expect(screen.getByTestId("workspace-bottom")).not.toHaveClass("is-drawer");
+    expect(screen.queryByTestId("workspace-bottom")).toBeNull();
     same();
-    await userEvent.keyboard("{Escape}");                                 // folds the panel; the unsaved editor is untouched
+    await settleFrames();   // the earlier drawer closing restores focus in a frame; wait for it to have run instead of racing it
+    screen.getByTestId("workspace-secondary").querySelector<HTMLElement>(".workspace-close")!.focus();   // the drawer's own control owns focus (what the drawer moves it to when it opens)
+    await userEvent.keyboard("{Escape}");                                 // Escape folds the modal drawer; the unsaved editor is untouched by it
+    same();
     expect(screen.queryByTestId("workspace-backdrop")).toBeNull();
+    await userEvent.click(screen.getByTestId("workspace-collapse-secondary"));   // unfold it again: the side-docked calculator kept its exact state
+    expect((screen.getByTestId("calc-display") as HTMLInputElement).value).toBe("5");
     same();
     await choose("learning"); await choose("info");                       // switch both off (they were folded, not closed)
     same();
-  });
+  }, 15000);   // the longest sequence of the file: explicit budget for heavily loaded CI hosts
 
   it("tool state is identical whether the width changes before or after a tool opens (order independence)", async () => {
     const body = (await enter(loc)) as HTMLTextAreaElement;

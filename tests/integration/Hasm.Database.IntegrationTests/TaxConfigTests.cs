@@ -269,11 +269,11 @@ public class TaxConfigTests : InventoryTestBase
         Assert.Equal([("EXC", 10.00m), ("VAT", 16.50m)], result.Lines[0].Taxes.Select(t => (t.Code, t.Amount)));
         Assert.Equal(126.50m, result.Lines[0].Gross);
 
-        // different document type or operation: no rule, no tax
-        Assert.Empty(Ok(await TaxMgmt.ResolveAsync(Admin.Id, Company.Id, "purchase_invoice", Sell, plain, customer, Jan)).Components);
+        // different document type or operation: no rule is refused (P1-9, D-520), not read as no tax
+        Fails(await TaxMgmt.ResolveAsync(Admin.Id, Company.Id, "purchase_invoice", Sell, plain, customer, Jan), ConfigStatus.Conflict, "no_tax_rule");
         Fails(await TaxMgmt.ResolveAsync(Admin.Id, Company.Id, "BAD TYPE", Sell, plain, customer, Jan), ConfigStatus.Invalid, "invalid_tax_context");
-        // before the rules apply nothing is taxed; a rule that applies before the first dated rate of its tax is refused, not guessed
-        Assert.Empty(Ok(await TaxMgmt.ResolveAsync(Admin.Id, Company.Id, Sales, Sell, plain, customer, new DateOnly(2025, 12, 31))).Components);
+        // before the rules apply nothing applies and the line is refused (P1-9, D-520); a rule that applies before the first dated rate of its tax is refused, not guessed
+        Fails(await TaxMgmt.ResolveAsync(Admin.Id, Company.Id, Sales, Sell, plain, customer, new DateOnly(2025, 12, 31)), ConfigStatus.Conflict, "no_tax_rule");
         var late2 = await NewTax("LATE", (Jan, TaxTreatment.Standard, 1m));
         Ok(await Tax.CreateRuleAsync(Admin.Id, Company.Id, Rule(late2.Id, 5, from: new DateOnly(2025, 1, 1))));
         Fails(await TaxMgmt.ResolveAsync(Admin.Id, Company.Id, Sales, Sell, plain, customer, new DateOnly(2025, 12, 31)), ConfigStatus.Conflict, "no_tax_rate");
@@ -304,7 +304,7 @@ public class TaxConfigTests : InventoryTestBase
         var rule = Assert.Single(Ok(await TaxMgmt.ListRulesAsync(Admin.Id, Company.Id)));
         Invalid(await Tax.UpdateRuleAsync(Admin.Id, Company.Id, rule.Rule.Id, rule.Revision, Rule(vat.Id, 10, itemClass: food.Id)), "taxId", "tax_inactive");
         Ok(await Tax.UpdateRuleAsync(Admin.Id, Company.Id, rule.Rule.Id, rule.Revision, Rule(vat.Id, 10, itemClass: food.Id) with { IsActive = false }));
-        Assert.Empty(Ok(await TaxMgmt.ResolveAsync(Admin.Id, Company.Id, Sales, Sell, item, null, Jan)).Components);
+        Fails(await TaxMgmt.ResolveAsync(Admin.Id, Company.Id, Sales, Sell, item, null, Jan), ConfigStatus.Conflict, "no_tax_rule");   // P1-9 (D-520): with its only rule off the line is refused, not untaxed
     }
 
     [PostgresFact]

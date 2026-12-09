@@ -1,10 +1,10 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-08",
+  "updatedAt": "2026-12-09",
   "main": {
     "verifiedHead": "NOT VERIFIED",
-    "head": "6f7bd24fd22e096eae3aa3f281505b54137c90a2",
-    "note": "End of session 2026-12-08: main = 6f7bd24f (PR 641). Merged this session: 603, 606, 608-612, 613-630, 632-638, 640, 641 (see docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-08). Open: 642 (3.8D E2a Draft, blocked on one guard test awaiting owner approval), 643 (ChatGPT UI-LEARN-639, changes requested), the issue 631 PR (Claude implementer, chatgpt/rm-8h-m2-8g, WIP checkpoint), and the handover PR. Post-merge push CI of the last merge commits NOT VERIFIED at writing. Authoritative: docs/RESTART-HANDOFF.md.",
+    "head": "92c5f99d7215ee884752989ce0eaba2e4b1326f4",
+    "note": "Session 2ea67414 (2026-12-09): see docs/RESTART-HANDOFF.md section SESSION 2026-12-09 PROGRESS. Latest merge 675 (92c5f99d). Open: 662 (awaits explicit owner approval of migration 0064), 643 (ChatGPT), template-database implementation and B-5 batch in progress. Post-merge push CI NOT VERIFIED at writing.",
     "latestVerifiedGreenBackend": "NOT VERIFIED"
   },
   "baseline": {

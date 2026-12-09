@@ -16,7 +16,7 @@ function BottomRegion({ spec }: { spec: RegionSpec }) {
   return null;
 }
 
-/** Widgets always live in the bottom region. The calculator only joins them for bottom or phone placement. */
+/** Widgets always live in the bottom region. The calculator only joins them on phones (the mobile drawer); desktop placements are the side dock and the floating window. */
 export function useBottomPanels() {
   const { t } = useI18n();
   const ws = useWorkspace();
@@ -43,7 +43,7 @@ export function useBottomPanels() {
   }, [panels, replace]);
 
   const calculator = useCalculatorHost(panels.calculator, setCalculatorOpen);
-  const calcInBottom = panels.calculator && calculator.active === "bottom";
+  const calcInBottom = panels.calculator && calculator.active === "mobile";
   const widgetsOn = hasWidgets && panels.widgets;
   const wantsBottom = calcInBottom || widgetsOn;
 

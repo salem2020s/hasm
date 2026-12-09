@@ -7,7 +7,10 @@ using Hasm.Api.Notes;
 using Hasm.Api.Preferences;
 using Hasm.Infrastructure.Attachments;
 
-var builder = WebApplication.CreateBuilder(args);
+// Windows Service mode is detected from the Service Control Manager only; in console mode and under tests nothing changes.
+var serviceMode = WindowsServiceHost.IsServiceMode();
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = serviceMode ? WindowsServiceHost.ServiceArgs(args) : args, ContentRootPath = serviceMode ? AppContext.BaseDirectory : null });
+if (serviceMode) WindowsServiceHost.Configure(builder);
 
 // Forwarded client-address headers are trusted only from explicitly configured proxies (Hasm:ReverseProxy); invalid or unsafe
 // settings stop the process at startup.

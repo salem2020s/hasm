@@ -91,19 +91,21 @@ public static class PersonalNoteEndpoints
     {
         if (!TryUser(http, out var userId)) return Error(401, "unauthenticated");
         if (!TryScope(http, out var companyId, out var globalOnly)) return Error(400, "invalid_scope");
-        return Map(await svc.ListAsync(userId, new PersonalNoteFilter(companyId, globalOnly), http.RequestAborted), list => Results.Json(new { notes = list.Select(Summary) }));
+        if (await Hasm.Api.Auth.MfaEnforcement.RefuseNamedCompanyAsync(http, companyId) is { } mfaRefusal) return mfaRefusal;
+        return Map(await svc.ListAsync(userId, new PersonalNoteFilter(companyId, globalOnly, await Hasm.Api.Auth.MfaEnforcement.HiddenCompaniesAsync(http)), http.RequestAborted), list => Results.Json(new { notes = list.Select(Summary) }));
     }
 
     private static async Task<IResult> Get(Guid id, HttpContext http, PersonalNoteService svc)
     {
         if (!TryUser(http, out var userId)) return Error(401, "unauthenticated");
-        return Map(await svc.GetAsync(userId, id, http.RequestAborted), One);
+        return Map(await svc.GetAsync(userId, id, await Hasm.Api.Auth.MfaEnforcement.HiddenCompaniesAsync(http), http.RequestAborted), One);
     }
 
     private static async Task<IResult> Create(CreateNoteRequest? body, HttpContext http, PersonalNoteService svc)
     {
         if (!TryUser(http, out var userId)) return Error(401, "unauthenticated");
         if (body is null) return Error(400, "invalid_body");
+        if (await Hasm.Api.Auth.MfaEnforcement.RefuseNamedCompanyAsync(http, body.CompanyId) is { } mfaRefusal) return mfaRefusal;
         return Map(await svc.CreateAsync(userId, body.CompanyId, body.Title, body.Body, http.RequestAborted), n =>
         {
             http.Response.Headers.Location = $"/api/v1/me/notes/{n.Id}";
@@ -117,13 +119,13 @@ public static class PersonalNoteEndpoints
         if (!TryUser(http, out var userId)) return Error(401, "unauthenticated");
         if (body is null) return Error(400, "invalid_body");
         if (!Hasm.Api.Company.CompanyConfigurationEndpoints.TryReadIfMatch(http, out var expected)) return Error(400, "invalid_if_match");
-        return Map(await svc.UpdateAsync(userId, id, expected, body.Title, body.Body, http.RequestAborted), One);
+        return Map(await svc.UpdateAsync(userId, id, expected, body.Title, body.Body, http.RequestAborted, await Hasm.Api.Auth.MfaEnforcement.HiddenCompaniesAsync(http)), One);
     }
 
     private static async Task<IResult> Delete(Guid id, HttpContext http, PersonalNoteService svc)
     {
         if (!TryUser(http, out var userId)) return Error(401, "unauthenticated");
         if (!Hasm.Api.Company.CompanyConfigurationEndpoints.TryReadIfMatch(http, out var expected)) return Error(400, "invalid_if_match");
-        return Map(await svc.DeleteAsync(userId, id, expected, http.RequestAborted), _ => Results.NoContent());
+        return Map(await svc.DeleteAsync(userId, id, expected, http.RequestAborted, await Hasm.Api.Auth.MfaEnforcement.HiddenCompaniesAsync(http)), _ => Results.NoContent());
     }
 }

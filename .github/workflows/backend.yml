@@ -306,7 +306,7 @@ jobs:
 
 
       - if: ${{ steps.reuse.outputs.reuse != 'true' }}
-        name: Registry of the expected PostgreSQL test counts (2729 tests, checked per class by the gates above)
+        name: Registry of the expected PostgreSQL test counts (2780 tests, checked per class by the gates above)
         # Exact expected count per PostgreSQL test class (theory cases counted individually). A new PostgreSQL test class MUST be added here, so a skipped, missing or unregistered test fails the job.
         # This is the single registry of both runner modes: the self-hosted twin of this job (backend-selfhosted.yml) reads it from this file. ci-guard allows it to be raised, never lowered.
         env:
@@ -340,7 +340,7 @@ jobs:
                 "LastAdministratorTests": 7, "AccountEnumerationTests": 2, "ScopeFailClosedTests": 3,
                 "LoginAbuseProtectionTests": 10, "AdministratorContinuityTests": 16, "SecurityHardeningApiTests": 10,
                 # Phase 2.3C-2 cryptographic audit integrity
-                "AuditMigrationTests": 4, "AuditChainTests": 6, "AuditTouchedScopeTests": 2, "MfaStoreTests": 14, "MfaChallengeStoreTests": 6, "MfaLoginTests": 9, "MfaEnrolmentTests": 9, "MfaApiTests": 3, "MfaStepUpTests": 7, "MfaStepUpApiTests": 4, "MfaRequirementTests": 6, "MfaPolicyTests": 12, "MfaPolicyApiTests": 10, "AuditTamperDetectionTests": 18, "AuditAtomicityTests": 9,
+                "AuditMigrationTests": 4, "AuditChainTests": 6, "AuditTouchedScopeTests": 2, "MfaStoreTests": 14, "MfaChallengeStoreTests": 6, "MfaLoginTests": 9, "MfaEnrolmentTests": 9, "MfaApiTests": 3, "MfaStepUpTests": 7, "MfaStepUpApiTests": 4, "MfaRequirementTests": 6, "MfaPolicyTests": 12, "MfaPolicyApiTests": 12, "AuditTamperDetectionTests": 18, "AuditAtomicityTests": 9,
                 "AuditConcurrencyTests": 4, "AuditKeyRotationTests": 4, "AuditFileEvidenceTests": 8, "AuditApiTests": 3,
                 "AuditAdminToolTests": 15, "AuditRecoveryTests": 7,
                 # Phase 3.1A-1 company runtime foundation. The two role suites (CompanyRuntimeIsolationTests, CompanyAdminToolRoleTests) use REAL distinct
@@ -382,13 +382,13 @@ jobs:
                 # Phase 3.2D generic import framework (company migration 0010, system migration 0013): S1 secure infrastructure, S2 mapping and dry run, S3 approval and controlled application.
                 "ImportDatabaseGuardTests": 3, "ImportServiceTests": 15, "ImportRetentionTests": 3, "ImportAccessTests": 2, "ImportApiTests": 4, "ImportDryRunTests": 8, "ImportApprovalTests": 7, "ChartImportTests": 11, "ChartBusinessTemplateTests": 8, "ChartBusinessTemplateApiTests": 2,
                 # Phase 3.3 financial reporting: S1 reporting foundation.
-                "ReportingFoundationTests": 6, "ReportingComparisonTests": 8, "FinancialStatementTests": 13, "ExcelExportTests": 4,
+                "ReportingFoundationTests": 6, "ReportingComparisonTests": 8, "FinancialStatementTests": 13, "StatementIndependentOracleTests": 5, "ExcelExportTests": 4,
                 # Phase 3.4 inventory master data (company migration 0012, system migration 0015).
                 "InventoryMasterDataTests": 16, "InventoryApiTests": 5, "InventoryImportTests": 14, "LotSerialRegistersTests": 8, "TrackingFlagRulesTests": 10,
                 # PKG-FIN-04 (D-464; F-350, F-121; no migration): configuration saves that change an item's valuation method or inventory account are refused while cost positions or stock depend on them.
-                "InventoryPolicyGuardTests": 13,
+                "InventoryPolicyGuardTests": 14,
                 # Phase 3.5 stock movement documents (company migration 0013, system migration 0016).
-                "StockDocumentTests": 17, "StockDocumentApiTests": 5,
+                "StockDocumentTests": 17, "StockDocumentApiTests": 5, "StockItemTrackingFlagsTests": 5,
                 # Phase 3.6 inventory costing engine (company migration 0014).
                 "InventoryCostingTests": 28,
                 # Phase 3.7A inventory accounting configuration (company migration 0015, system migration 0017).
@@ -408,7 +408,7 @@ jobs:
                 # Phase 3.8B-2 stock adjustments from an approved stocktake, posted and reversed (company migration 0019).
                 "StockAdjustmentTests": 12, "StockAdjustmentApiTests": 1,
                 # Phase 3.8B-3 negative-stock exception: obligations, settlements, reversals, close probe (company migration 0020, system migration 0022).
-                "NegativeStockTests": 16, "NegativeStockReviewTests": 4, "NegativeStockApiTests": 1,
+                "NegativeStockTests": 17, "NegativeStockReviewTests": 4, "NegativeStockApiTests": 1,
                 # STOCK-PERIOD-DB (D-220, company migration 0034): the database guard against stock and cost postings into closed or missing periods. The role class needs the CREATEROLE test account (CI service only).
                 "StockPeriodGuardTests": 21, "StockPeriodGuardRuntimeRoleTests": 6,
                 # Phase 3.9A party registry: shared identity, central approval, outbox and reconciliation (company migration 0021, system migration 0023).
@@ -435,11 +435,13 @@ jobs:
                 # Phase 3.9B customers and suppliers: roles, terms, credit-limit data, control accounts, sales representatives (company migration 0023, system migration 0025).
                 "PartyRoleTests": 10, "PartyRoleApiTests": 8,
                 # Phase 3.12 attachments: metadata, hashed and encrypted files, tamper detection, rotation drill, authorization (company migration 0024, system migration 0026).
-                "AttachmentTests": 12, "AttachmentQuotaScanTests": 12, "AttachmentQuotaScanApiTests": 2, "AttachmentApiTests": 9, "AttachmentRetentionDatabaseTests": 11, "AttachmentRetentionApiTests": 1, "AttachmentRetentionRuntimeRoleTests": 1, "ApiInputHardeningTests": 3,
+                "AttachmentTests": 12, "AttachmentQuotaScanTests": 12, "AttachmentQuotaScanApiTests": 2, "AttachmentApiTests": 9, "AttachmentRetentionDatabaseTests": 14, "AttachmentRetentionApiTests": 1, "AttachmentRetentionRuntimeRoleTests": 1, "ApiInputHardeningTests": 3,
                 # Phase 3.9C reusable import mapping templates (company migration 0025).
                 "ImportTemplateTests": 6, "ImportTemplateApiTests": 2,
                 # Phase 4.3 restore drill (pg_dump/pg_restore into an isolated target; the CI service and runner provide the PostgreSQL 16 client tools).
                 "BackupRestoreDrillTests": 2,
+                # V-4 / B-4 (no migration): a backup taken at the older company schema (0050) restored into a clean slot, migrated to the latest schema, then checksums, row counts, audit chain and invariants (the grant variant needs the role-capable service).
+                "OldSchemaRestoreDrillTests": 1, "OldSchemaRestoreGrantDrillTests": 1,
                 # Phase 4.3 slice 3: registry-bound backup, trial restore with the 21.8 pre-cutover checks, kept trial databases and the Hasm.Admin commands (no migration).
                 "CompanyBackupServiceTests": 12, "CompanyRestoreIsolationTests": 2,
                 # Phase 4.3 slice 4: backup run of the whole installation (system database without secret-store data, every Ready company), status, retention preview, Hasm.Admin (no migration).
@@ -497,7 +499,7 @@ jobs:
                 "CompensationPlanTests": 4,
                 "CompensationPlanServiceTests": 12,
                 # Phase 3.8D step 4 (company migration 0036, provisional number): the X1-A database layer driven by SQL through the real runtime role (tests N1-N32 of the plan-execution design; no executor exists)
-                "PlanExecutionGuardTests": 10, "PlanExecutionPlanTests": 7, "PlanExecutionEpochTests": 28, "PlanExecutionCatalogTests": 4,
+                "PlanExecutionGuardTests": 10, "PlanExecutionPlanTests": 7, "PlanExecutionEpochTests": 28, "PlanExecutionEpochScopeTests": 7, "PlanExecutionCatalogTests": 4,
                 # Phase 3.8D step 5 slices 1 and 2: the plan storage and approval services
                 "CompensationPlanStorageTests": 7, "CompensationPlanApprovalTests": 9,
                 # Phase 3.8D part 1 (owner-approved re-scope of PR 48): the execution path is disabled and cannot be activated; migration 0036 is additive and compatible with an existing database
@@ -523,7 +525,7 @@ jobs:
                 # Phase 3.15 slice S1 (company migration 0046): purchase foundation, inert (header and entered prices of draft purchase documents, guards, duplicate-invoice rule, runtime role, existing-data migration)
                 "PurchaseFoundationLifecycleTests": 4, "PurchaseFoundationGuardTests": 4, "PurchaseFoundationConcurrencyTests": 2, "PurchaseFoundationFootprintTests": 1, "PurchaseFoundationRuntimeRoleTests": 1, "PurchaseFoundationExistingDataTests": 1,
                 # Phase 3.15 slice S2 (D-287; no migration): the purchase order is the only type registered in production; priced from its sealed entered prices, taxed with the purchase operation, numbered PO, no stock or ledger effect; the purchasing permissions gate every generic commercial door; short close and links stay inert.
-                "PurchaseOrderLifecycleTests": 5, "PurchaseOrderAccessTests": 2, "PurchaseOrderApprovalGateTests": 1, "PurchaseOrderInertGatesTests": 1,
+                "PurchaseOrderLifecycleTests": 7, "PurchaseOrderAccessTests": 2, "PurchaseOrderApprovalGateTests": 1, "PurchaseOrderInertGatesTests": 1,
                 # PKG-SEC-02 (F-371, D-441; no migration): a purchase header or price edit makes its author the document's last editor, so the price setter cannot approve
                 "PurchaseOrderPriceSetterIndependenceTests": 2,
                 # Phase 3.13 slice S4-R1 (D-318; no migration): the read-only, company-scoped, permission-gated reconciliation report (stock valuation probe, physical track against stock postings and journals, the unbuilt commercial accounting section)
@@ -533,10 +535,13 @@ jobs:
                 # Phase 3.13 slice S4d3-4 (D-383; no migration): the COGS reclass as a second required event of the derived pending state (recorded reclass_required rows), the inconsistency finding, flag-off rows informational, the probe agreeing with the report
                 "CommercialCogsPendingTests": 4,
                 # Phase 3.13 slice S4d-4 (D-348; no migration, TEST composition only): the accounting seam in the approval transaction: one Draft revenue journal per direct invoice under commdoc:<id>:accounting:revenue on the document date, the judge at effect time (timing refusal, stale COGS equality, Pending outcomes that do not abort), the key rules, and a forced failure at every step of the approval
-                "CommercialRevenueEffectTests": 14, "CommercialRevenueEffectAtomicityTests": 11,
+                "CommercialRevenueEffectTests": 18, "CommercialRevenueEffectAtomicityTests": 11,
                 # Phase 3.13 slice S4d-6d (D-403; no migration, TEST composition only): the unbilled RECONCILIATION effect of a separate-mode invoice behind the seam and a test-only switch: journal Dr receivable / Cr unbilled plus the outcome 1 record, the outcome 2 record without a journal for a zero release,
                 # cumulative rounding, partial and final links, every refusal rolling back, the stock effect untouched, replay, 16-way approvals, the journal-path protection (both lock orders, no deadlock), the service late-link refusal, company isolation and the derived S4b findings (12 tests)
                 "CommercialReconciliationEffectTests": 18, "CommercialReconciliationFollowUpTests": 3,
+                # Phase 3.13 slice S4d-5b (no migration, TEST composition only): the DELIVERY revenue effect of a separate-mode (2,2) pair on the ORIGINAL order-line terms behind the seam and a test-only switch: Dr unbilled receivable / Cr revenue plus the kind 1 record (outcome 1, and outcome 2 with reasons 1 and 3),
+                # the prior of every non-cancelled recognition (a Draft and a Reversed journal count), the Pending paths (Amends links, a mixed direct-mode execution, the gate closed), a cancelled attempt never re-recognised, the closed period, the 6d reconciliation of a 5b recognition, the sealed-terms trust rules, the full-approval two-session race, and the effect-level two-session lock proof with its control
+                "CommercialDeliveryRevenueEffectTests": 13, "CommercialDeliveryRevenueConcurrencyTests": 2,
                 # P1 backend (system migration 0043, D-297): per-user preferences, /api/v1/me/preferences: isolation between users, key registry and validation, company access, revisions, persistence, row cap, table guards, the real API (bearer and cookie) and the real restricted runtime role
                 "UserPreferenceTests": 12, "UserPreferenceApiTests": 6, "UserPreferenceRuntimeRoleTests": 2,
                 # W2-S8 (system migration 0044, D-296 P2, D-306): private personal notes, /api/v1/me/notes: privacy between users (also from an administrator), company scope and membership, revisions, text validation, the exact per-user cap, table guards, the real API (bearer and cookie) and the real restricted runtime role
@@ -572,6 +577,6 @@ jobs:
                 # Phase 3.8C S2c (D-478; no migration): receipts of tracked items behind the per-company gate: gate off/on, lot and serial registers, entries and balances, twin item (T5), refusals of the tracking details, 16-way parallel serial and lot receipts, idempotent retries, legacy stock, no reserved quantity (CT24)
                 "TrackedReceiptTests": 20,
                 # Phase 3.8C S2d (D-479; no migration): issues and transfers of tracked items behind the gate: named lots and serials, examples 7.1 to 7.3, twin item (T5), refusals, parallel issues of the last unit (CT6).
-                "TrackedIssueTransferTests": 16, "TrackedIssueNegativeMixTests": 1, "TrackedReversalTests": 6, "TrackedExpiryTests": 5, "TrackingActivationTests": 5, "TrackingScenarioTests": 1, "ExpiryCorrectionTests": 12, "ExpiryCorrectionMigrationDrillTests": 1, "ExpiryCorrectionRuntimeRoleTests": 1, "TrackingBalanceReadTests": 18, "TrackingSettingsRuntimeRoleTests": 1, "TrackingReassignmentTests": 10, "TrackingReassignmentRuntimeRoleTests": 1, "TrackingReassignmentMigrationDrillTests": 1, "TrackingAcknowledgementTests": 7, "TrackingAcknowledgementRuntimeRoleTests": 1, "StockTrackingApiTests": 6, "PurchaseSkeletonLifecycleTests": 6, "StocktakeTrackingCountTests": 8, "StocktakeTrackingCountRuntimeRoleTests": 3, "StocktakeTrackingCountMigrationDrillTests": 1, "StocktakeTrackingCountApiTests": 1, "EndpointReadPermissionMatrixTests": 4,
+                "TrackedIssueTransferTests": 16, "TrackedIssueNegativeMixTests": 1, "TrackedReversalTests": 6, "TrackedExpiryTests": 5, "TrackingActivationTests": 5, "TrackingScenarioTests": 1, "ExpiryCorrectionTests": 12, "ExpiryCorrectionMigrationDrillTests": 1, "ExpiryCorrectionRuntimeRoleTests": 1, "TrackingBalanceReadTests": 18, "TrackingSettingsRuntimeRoleTests": 1, "TrackingReassignmentTests": 10, "TrackingReassignmentRuntimeRoleTests": 1, "TrackingReassignmentMigrationDrillTests": 1, "TrackingAcknowledgementTests": 7, "TrackingAcknowledgementRuntimeRoleTests": 1, "StockTrackingApiTests": 6, "PurchaseSkeletonLifecycleTests": 6, "StocktakeTrackingCountTests": 8, "StocktakeTrackingCountRuntimeRoleTests": 3, "StocktakeTrackingCountMigrationDrillTests": 1, "StocktakeTrackingCountApiTests": 1, "EndpointReadPermissionMatrixTests": 6, "EndpointCashBranchReadTests": 2,
             }
         run: echo "registry carrier (the gates above read the EXPECTED block of this file)"

@@ -361,7 +361,12 @@ public class CompanyProvisioningTests : PostgresTestBase
 
         // grantee 0 = PUBLIC
         var publicGrants = await Scalar<long>(
-            "SELECT count(*) FROM pg_database d, aclexplode(d.datacl) a WHERE d.datname=@n AND a.grantee=0", ("n", c.PhysicalDatabaseName));
+            "SELECT count(*) FROM pg_database d, aclexplode(COALESCE(d.datacl, acldefault('d', d.datdba))) a WHERE d.datname=@n AND a.grantee=0", ("n", c.PhysicalDatabaseName));
         Assert.Equal(0L, publicGrants);
+
+        // a NULL datacl is the PostgreSQL default, which GRANTS CONNECT/TEMPORARY to PUBLIC: the effective ACL (default when NULL) is what is asserted, so skipping the REVOKE fails here
+        var publicConnect = await Scalar<long>(
+            "SELECT count(*) FROM pg_database d, aclexplode(COALESCE(d.datacl, acldefault('d', d.datdba))) a WHERE d.datname=@n AND a.grantee=0 AND a.privilege_type='CONNECT'", ("n", c.PhysicalDatabaseName));
+        Assert.Equal(0L, publicConnect);
     }
 }
