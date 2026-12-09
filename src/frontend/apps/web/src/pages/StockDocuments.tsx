@@ -16,6 +16,7 @@ import { useReportUnsaved, useUnsaved } from "../unsaved";
 import { useStickyActionBar } from "../useStickyActionBar";
 import { blankToNull, invName, stockCost, stockQty } from "./inventoryCommon";
 import { NegativeExceptionPanel } from "./NegativeExceptionPanel";
+import { StockTrackingEditor, trackingEditorRow, trackingEditorInputs, type TrackingEditorRow, type TrackingEditorKind } from "./StockTrackingEditor";
 
 /**
  * Stock movement documents (Phase 3.5): receipt, issue and warehouse-to-warehouse transfer, from draft to approval. ONE implementation for Web and Windows Desktop. The screen only drives the server: every rule
@@ -27,10 +28,12 @@ const TYPES: StockDocType[] = [1, 2, 3];
 /** The user's LOCAL calendar date (not the UTC date: near midnight the UTC date is another day and could pick the wrong fiscal period). */
 const todayIso = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
-interface LineRow { key: number; item: StockItemRef | null; unitId: string; quantity: string; notes: string }
+interface LineRow { key: number; item: StockItemRef | null; unitId: string; quantity: string; notes: string; tracking: TrackingEditorRow[] }
+const trackingKind = (item: StockItemRef | null): TrackingEditorKind | null => item?.isSerial ? "serial" : item?.isLot ? "lot" : item?.hasExpiry ? "expiry" : null;
+const lineTracking = (line: LineRow, receipt: boolean) => { const kind = trackingKind(line.item); return kind ? trackingEditorInputs(line.tracking, kind, receipt, !!line.item?.hasExpiry) : null; };
 interface Form { docType: StockDocType; source: string; target: string; date: string; reference: string; notes: string; lines: LineRow[] }
 let rowKey = 0;
-const snapshot = (f: Form) => JSON.stringify({ ...f, lines: f.lines.map((l) => [l.item?.id ?? "", l.unitId, l.quantity, l.notes]) });
+const snapshot = (f: Form) => JSON.stringify({ ...f, lines: f.lines.map((l) => [l.item?.id ?? "", l.unitId, l.quantity, l.notes, l.tracking]) });
 
 type Editor = { mode: "new"; docType: StockDocType } | { mode: "edit"; id: string };
 
@@ -150,10 +153,10 @@ export function StockDocumentsPage() {
   );
 }
 
-const emptyForm = (docType: StockDocType): Form => ({ docType, source: "", target: "", date: todayIso(), reference: "", notes: "", lines: [{ key: ++rowKey, item: null, unitId: "", quantity: "", notes: "" }] });
+const emptyForm = (docType: StockDocType): Form => ({ docType, source: "", target: "", date: todayIso(), reference: "", notes: "", lines: [{ key: ++rowKey, item: null, unitId: "", quantity: "", notes: "", tracking: [] }] });
 const fromDoc = (d: StockDocument, items: Map<string, StockItemRef>): Form => ({
   docType: d.docType, source: d.sourceWarehouseId ?? "", target: d.targetWarehouseId ?? "", date: d.documentDate, reference: d.reference ?? "", notes: d.notes ?? "",
-  lines: d.lines.map((l) => ({ key: ++rowKey, item: items.get(l.itemId) ?? { id: l.itemId, code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn, units: [{ id: l.unitId, code: l.unitCode, nameAr: null, nameEn: null, decimals: 10, factor: l.factor, isBase: l.factor === 1 }] }, unitId: l.unitId, quantity: String(l.quantity), notes: l.notes ?? "" })),
+  lines: d.lines.map((l) => ({ key: ++rowKey, item: { ...(items.get(l.itemId) ?? { id: l.itemId, code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn, units: [{ id: l.unitId, code: l.unitCode, nameAr: null, nameEn: null, decimals: 10, factor: l.factor, isBase: l.factor === 1 }] }), isLot: l.isLot ?? items.get(l.itemId)?.isLot, isSerial: l.isSerial ?? items.get(l.itemId)?.isSerial, hasExpiry: l.hasExpiry ?? items.get(l.itemId)?.hasExpiry }, unitId: l.unitId, quantity: String(l.quantity), notes: l.notes ?? "", tracking: (l.tracking ?? []).map((r, i) => trackingEditorRow(i + 1, r)) })),
 });
 type SdTab = "lines" | "posting";
 /** Field key to tab/control/label for the shared error summary (R4-3); the control ids are the ones of the Field components below. */
@@ -166,7 +169,7 @@ const sdRules = (t: (k: string, p?: Record<string, string | number>) => string) 
     notes: { tab: null, id: "sd-notes", label: t("stock.notes") }, lines: { tab: "lines", id: null, label: t("stock.tab.lines") },
   },
   lineColumns: {
-    itemId: { id: (i) => `sd-item-${i}`, label: t("stock.item") }, unitId: { id: (i) => `sd-unit-${i}`, label: t("stock.unit") }, quantity: { id: (i) => `sd-qty-${i}`, label: t("stock.quantity") },
+    itemId: { id: (i) => `sd-item-${i}`, label: t("stock.item") }, unitId: { id: (i) => `sd-unit-${i}`, label: t("stock.unit") }, quantity: { id: (i) => `sd-qty-${i}`, label: t("stock.quantity") }, tracking: { id: (i) => `sd-tracking-${i}`, label: t("stock.tracking_editor.title") },
   },
   lineLabel: (n) => t("form.error_summary.line", { n }),
 });
@@ -201,6 +204,18 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const [reverseDate, setReverseDate] = useState(todayIso());
   const [reason, setReason] = useState("");
   const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [openTracking, setOpenTracking] = useState<number | null>(null);
+  const trackingHeading = useRef<HTMLHeadingElement>(null);
+  const selectedTrackingLine = form.lines.find((l) => l.key === openTracking);
+  const selectedTrackingKind = trackingKind(selectedTrackingLine?.item ?? null);
+  // The tracking editor is outside the Lines table scrollport (D8). Bring its
+  // labelled heading into view when switching lines, without scrolling the table.
+  useEffect(() => {
+    if (openTracking !== null && selectedTrackingKind && tab === "lines") {
+      trackingHeading.current?.focus();
+      trackingHeading.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+  }, [openTracking, selectedTrackingKind, tab]);
 
   const load = useCallback(async () => {
     if (editor.mode !== "edit") return;
@@ -238,6 +253,10 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       if (!l.item) v[`lines[${i}].itemId`] = t("field.required");
       if (!l.unitId) v[`lines[${i}].unitId`] = t("field.required");
       if (Number.isNaN(parsePositiveDecimal(l.quantity))) v[`lines[${i}].quantity`] = t("stock.field.invalid_quantity");
+      const kind = trackingKind(l.item);
+      if (kind && (!l.tracking.length || !lineTracking(l, form.docType === 1))) v[`lines[${i}].tracking`] = t("stock.tracking_editor.invalid_input");
+      // Do not silently drop stored details if the server metadata is absent or inconsistent.
+      if (!kind && l.tracking.length) v[`lines[${i}].tracking`] = t("stock.tracking_editor.invalid_input");
     });
     return v;
   }
@@ -251,7 +270,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
   const { barRef, keepFocusAboveBar } = useStickyActionBar(!loading);   // Save/Cancel stay reachable on every tab (shared with the commercial editor)
   const toInput = (): StockDocumentInput => ({
     docType: form.docType, sourceWarehouseId: form.source || null, targetWarehouseId: form.target || null, documentDate: form.date, reference: blankToNull(form.reference), notes: blankToNull(form.notes),
-    lines: form.lines.map((l) => ({ itemId: l.item!.id, unitId: l.unitId, quantity: parsePositiveDecimal(l.quantity), notes: blankToNull(l.notes) })),
+    lines: form.lines.map((l) => ({ itemId: l.item!.id, unitId: l.unitId, quantity: parsePositiveDecimal(l.quantity), notes: blankToNull(l.notes), ...(trackingKind(l.item) ? { tracking: lineTracking(l, form.docType === 1) } : {}) })),
   });
 
   function showServerError(err: unknown, onPosting = false) {
@@ -318,7 +337,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
       content: (
         <div>
           {errors.lines && <Banner kind="error">{errors.lines}</Banner>}
-          {canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, { key: ++rowKey, item: null, unitId: "", quantity: "", notes: "" }] }))}>{t("stock.add_line")}</button>}
+          {canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, { key: ++rowKey, item: null, unitId: "", quantity: "", notes: "", tracking: [] }] }))}>{t("stock.add_line")}</button>}
           <DataTable label={t("stock.tab.lines")} density="compact" columns={[
             { key: "line", header: "#" },
             { key: "item", header: t("stock.item") },
@@ -333,30 +352,35 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
               const q = parsePositiveDecimal(l.quantity);
               const baseQty = unit && Number.isFinite(q) && q > 0 ? multiplyDecimalText(q, unit.factor) : null;
               const preview = baseQty !== null ? `${stockQty(baseQty, format, unitOptions(l.item).find((u) => u.isBase)?.decimals)} ${unitOptions(l.item).find((u) => u.isBase)?.code ?? ""}` : "—";
+              const kind = trackingKind(l.item);
               return (
                 <tr key={l.key} data-testid={`line-${i}`}>
                   <td>{i + 1}</td>
-                  <td style={{ minInlineSize: "var(--field-s-min)" }}>
+                  <td className="cell-s">
                     <ItemPicker id={`sd-item-${i}`} item={l.item} disabled={!canEdit} error={errors[`lines[${i}].itemId`]}
-                      onPick={(item) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, item, unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "" } : r)) }))} />
+                      onPick={(item) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, item, tracking: r.item?.id === item.id ? r.tracking : [], unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "" } : r)) }))} />
                   </td>
-                  <td style={{ minInlineSize: "var(--field-xs-pref)" }}>
+                  <td className="cell-xs">
                     <Field id={`sd-unit-${i}`} label={t("stock.unit")} labelHidden error={errors[`lines[${i}].unitId`]}>
                       {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit || !l.item} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, unitId: e.target.value } : r)) }))}><option value="">{t("form.select")}</option>{unitOptions(l.item).map((u) => <option key={u.id} value={u.id}>{u.code}{u.isBase ? "" : ` (×${u.factor})`}</option>)}</select>}
                     </Field>
                   </td>
-                  <td style={{ minInlineSize: "var(--field-xs-pref)" }}>
+                  <td className="cell-xs">
                     <Field id={`sd-qty-${i}`} label={t("stock.quantity")} labelHidden error={errors[`lines[${i}].quantity`]}>
                       {(aria) => <input {...aria} value={l.quantity} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, quantity: e.target.value } : r)) }))} />}
                     </Field>
                   </td>
                   <td><bdi dir="ltr" data-testid={`base-${i}`}>{doc && !dirty && doc.lines[i] ? `${stockQty(doc.lines[i]!.baseQuantity, format, l.item?.units.find((u) => u.isBase)?.decimals)} ${doc.lines[i]!.baseUnitCode}` : preview}</bdi></td>
-                  <td><input aria-label={t("stock.line_notes")} value={l.notes} readOnly={!canEdit} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, notes: e.target.value } : r)) }))} /></td>
-                  <td>{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("inv.item.remove")}</button>}</td>
+                  <td className="cell-m"><input aria-label={t("stock.line_notes")} value={l.notes} readOnly={!canEdit} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, lines: f.lines.map((r) => (r.key === l.key ? { ...r, notes: e.target.value } : r)) }))} /></td>
+                  <td>{(kind || l.tracking.length > 0) && <button type="button" id={`sd-tracking-${i}`} aria-expanded={openTracking === l.key && !!kind} aria-controls={openTracking === l.key && kind ? "sd-tracking-panel" : undefined} onClick={() => setOpenTracking((k) => k === l.key ? null : l.key)}>{t("stock.tracking_editor.title")} ({l.tracking.length})</button>}{errors[`lines[${i}].tracking`] && <p role="alert">{errors[`lines[${i}].tracking`]}</p>}{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("inv.item.remove")}</button>}</td>
                 </tr>
               );
             })}
           </DataTable>
+          {selectedTrackingLine && selectedTrackingKind && <section id="sd-tracking-panel" className="tracking-panel" aria-labelledby="sd-tracking-heading">
+            <h3 id="sd-tracking-heading" ref={trackingHeading} tabIndex={-1}>{t("form.error_summary.line", { n: form.lines.indexOf(selectedTrackingLine) + 1 })} — <bdi>{selectedTrackingLine.item?.code}</bdi> — <bdi>{selectedTrackingLine.item ? invName(selectedTrackingLine.item, locale) : ""}</bdi></h3>
+            <StockTrackingEditor key={selectedTrackingLine.key} kind={selectedTrackingKind} receipt={form.docType === 1} hasExpiry={!!selectedTrackingLine.item?.hasExpiry} rows={selectedTrackingLine.tracking} readOnly={!canEdit} onChange={(tracking) => setForm((f) => ({ ...f, lines: f.lines.map((r) => r.key === selectedTrackingLine.key ? { ...r, tracking } : r) }))} />
+          </section>}
           <p className="hint">{t("stock.lines_hint")}</p>
         </div>
       ),
@@ -485,7 +509,7 @@ function DocumentEditor({ editor, caps, warehouses, onClose, onChanged, onSwitch
         <div className="actions jrn-actions" data-testid="stock-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>
           {canEdit && <button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : t("inv.save")}</button>}
-          {doc && status === 1 && allDoc(caps.submit) && <button type="button" disabled={busy || dirty} title={dirty ? t("stock.save_first") : undefined} onClick={() => setConfirmSubmit(true)}>{t("stock.submit")}</button>}
+          {doc && status === 1 && allDoc(caps.submit) && <button type="button" disabled={busy || dirty || form.lines.some((l) => trackingKind(l.item) ? !l.tracking.length || !lineTracking(l, form.docType === 1) : l.tracking.length > 0)} title={dirty ? t("stock.save_first") : undefined} onClick={() => setConfirmSubmit(true)}>{t("stock.submit")}</button>}
           {doc && status === 2 && allDoc(caps.update) && <button type="button" disabled={busy} onClick={() => void act(() => auth.api.withdrawStockDocument(doc.id, rev), t("stock.withdrawn"))}>{t("stock.withdraw")}</button>}
           {doc && status === 2 && allDoc(caps.approve) && <button type="button" className="primary" data-testid="approve" disabled={busy || mine} title={mine ? t("stock.self_approval") : undefined} onClick={() => void act(() => auth.api.approveStockDocument(doc.id, rev), t("stock.approved"))}>{t("stock.approve")}</button>}
           {doc && status === 2 && allDoc(caps.approve) && <button type="button" disabled={busy || mine} onClick={() => { setReason(""); setDialog("reject"); }}>{t("stock.reject")}</button>}
@@ -521,16 +545,18 @@ function ItemPicker({ id, item, disabled, error, onPick }: { id: string; item: S
   const [term, setTerm] = useState("");
   const [results, setResults] = useState<StockItemRef[]>([]);
   useEffect(() => {
-    if (!term.trim()) { setResults([]); return; }
-    const h = setTimeout(() => { void auth.api.searchStockItems(term.trim()).then((r) => setResults(r.items)).catch(() => setResults([])); }, 250);
-    return () => clearTimeout(h);
+    setResults([]);
+    if (!term.trim()) return;
+    let live = true;
+    const h = setTimeout(() => { void auth.api.searchStockItems(term.trim()).then((r) => { if (live) setResults(r.items); }).catch(() => { if (live) setResults([]); }); }, 250);
+    return () => { live = false; clearTimeout(h); };
   }, [term, auth.api]);
   return (
     <div>
       {item && <div><bdi dir="ltr">{item.code}</bdi> — <bdi>{invName(item, locale)}</bdi></div>}
       {!disabled && (
         <Field id={id} label={t("stock.find_item")} labelHidden error={error}>
-          {(aria) => <input {...aria} type="search" value={term} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}
+          {(aria) => <input {...aria} type="search" value={term} placeholder={item ? `${item.code} — ${invName(item, locale)}` : t("stock.find_item")} dir="auto" autoComplete="off" onChange={(e) => setTerm(e.target.value)} />}
         </Field>
       )}
       {!disabled && results.length > 0 && (

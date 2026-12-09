@@ -34,7 +34,7 @@ const movement: StockMovementPage = {
   groups: [{ groupId: "g1", code: "FRUIT", nameAr: "فواكه", nameEn: "Fruit", totals: amounts, unitCode: "PCS" }],
 };
 
-function setup(over: Record<string, unknown> = {}) {
+function setup(over: Record<string, unknown> = {}, permissions = PERMS) {
   const client = signedIn({
     listStockBalanceWarehouses: vi.fn().mockResolvedValue({ warehouses: [w1] }),
     listStockBalances: vi.fn().mockResolvedValue(page()),
@@ -42,8 +42,9 @@ function setup(over: Record<string, unknown> = {}) {
     getStockLedger: vi.fn().mockResolvedValue(ledger),
     getStockMovement: vi.fn().mockResolvedValue(movement),
     getStockReconciliation: vi.fn().mockResolvedValue(rec(0)),
+    getStockTrackingSettings: vi.fn().mockResolvedValue({ expiringSoonDays: 30, revision: 1, isDefault: true }),
     ...over,
-  }, PERMS);
+  }, permissions);
   renderApp(client, prefs);
   return client;
 }
@@ -247,5 +248,74 @@ describe("view preferences: filters and columns (W1-S4, D-295)", () => {
     fireEvent.change(screen.getAllByLabelText(catalog.ar["stockbal.as_of"]!)[0]!, { target: { value: "2026-03-31" } });
     await waitFor(() => expect(client.listStockBalances).toHaveBeenLastCalledWith(expect.objectContaining({ asOf: "2026-03-31" })));
     expect(screen.getByTestId("report-filters-summary")).toHaveTextContent("2026-03-31");
+  });
+});
+
+
+describe("stock tracking balances tab (S5)", () => {
+  const view = "company.stocktracking.view";
+  const trackingPage = {
+    total: 1, expiringSoonDays: 30, operativeDate: "2026-12-08",
+    items: [{ kind: "lot", itemId: "i1", itemCode: "APPLE", warehouseId: "w1", warehouseCode: "W1",
+      lotCode: "LOT-0001", quantity: 8, expiresOn: "2026-12-20", registeredExpiresOn: "2026-12-19",
+      expiryCorrected: true, state: "expiring_soon" }],
+  };
+
+  it("does not expose the tab or make tracking requests without company-wide view permission", async () => {
+    const list = vi.fn().mockResolvedValue(trackingPage);
+    setup({ listStockTrackingBalances: list }, PERMS.filter((p) => p !== view));
+    await go("#/inventory/stock-balances");
+    await screen.findByTestId("stock-balances");
+    expect(screen.queryByRole("tab", { name: "أرصدة التتبع" })).not.toBeInTheDocument();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it("loads tracking only on opening the tab and uses the server's expiry state", async () => {
+    const list = vi.fn().mockResolvedValue(trackingPage);
+    setup({ listStockTrackingBalances: list }, [...PERMS, view]);
+    await go("#/inventory/stock-balances");
+    const tab = await screen.findByRole("tab", { name: "أرصدة التتبع" });
+    expect(list).not.toHaveBeenCalled();
+    await userEvent.click(tab);
+    expect(await screen.findByText("LOT-0001")).toBeInTheDocument();
+    const row = screen.getByText("LOT-0001").closest("tr")!;
+    expect(within(row).getByText("قريبة الانتهاء")).toBeInTheDocument();
+    expect(within(row).getByText("2026-12-19")).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("حالة الصلاحية"), "expired");
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ state: "expired", skip: 0 })));
+  });
+
+  it("opens a lot trace with its exact identifier and preserves the server's movement direction", async () => {
+    const trace = vi.fn().mockResolvedValue({
+      total: 1, subject: { kind: "lot", id: "lot1", itemId: "i1", itemCode: "APPLE", lotCode: "LOT-0001", expiryCorrected: false },
+      items: [{ entryId: "entry1", sourceKind: "stock_document", sourceId: "doc1", sourceNumber: "SR-1",
+        warehouseId: "w1", warehouseCode: "W1", direction: "in", quantity: 8, effectiveDate: "2026-12-08",
+        recordedAtUtc: "2026-12-08T10:00:00Z", isReversal: false, sourceReversed: false }],
+    });
+    setup({ listStockTrackingBalances: vi.fn().mockResolvedValue(trackingPage), getStockTrackingLotTrace: trace }, [...PERMS, view]);
+    await go("#/inventory/stock-balances");
+    await userEvent.click(await screen.findByRole("tab", { name: "أرصدة التتبع" }));
+    await userEvent.click(await screen.findByRole("button", { name: "تتبع الحركات" }));
+    await waitFor(() => expect(trace).toHaveBeenCalledWith(expect.objectContaining({ itemId: "i1", lotCode: "LOT-0001", skip: 0 })));
+    expect(await screen.findByText("SR-1")).toBeInTheDocument();
+    expect(screen.getByText("وارد")).toBeInTheDocument();
+  });
+});
+
+describe("tracking identifiers (D5)", () => {
+  it("keeps item, warehouse and tracking identifiers unbroken in their table cells", async () => {
+    setup({ listStockTrackingBalances: vi.fn().mockResolvedValue({
+      total: 1, expiringSoonDays: 30, operativeDate: "2026-12-08",
+      items: [{ kind: "serial", itemId: "i1", itemCode: "PHONE-X", warehouseId: "w1", warehouseCode: "WH-01",
+        serial: "SN-2026-0001", quantity: 1, expiryCorrected: false, state: "valid" }],
+    }) }, [...PERMS, "company.stocktracking.view"]);
+    await go("#/inventory/stock-balances");
+    await userEvent.click(await screen.findByRole("tab", { name: "أرصدة التتبع" }));
+    const tracking = await screen.findByTestId("stock-tracking-balances");
+    for (const code of ["PHONE-X", "WH-01", "SN-2026-0001"]) {
+      const identifier = await within(tracking).findByText(code);
+      expect(identifier).toHaveAttribute("dir", "auto");
+      expect(identifier.closest("td")).toHaveClass("nowrap");
+    }
   });
 });

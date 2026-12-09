@@ -3,7 +3,7 @@ import { ApiError, type StockItemRef, type StockWarehouseRef, type Stocktake, ty
 import { expandExponent, isZeroAmount, multiplyDecimalText, sumDecimalText } from "../format";
 import { parseDecimalInput } from "../numberInput";
 import { Tabs, useI18n, type TabItem } from "@hasm/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorSummary } from "../ErrorSummary";
 import { createErrorRules, firstErrorTab, tabsWithErrors as errorTabs } from "../formErrors";
@@ -14,6 +14,7 @@ import { useStickyActionBar } from "../useStickyActionBar";
 import { blankToNull, invName, stockQty } from "./inventoryCommon";
 import { whName } from "./StockDocuments";
 import { StockAdjustmentPanel } from "./StockAdjustmentPanel";
+import { StocktakeTrackingEditor, countKind, countRow, countInputs, type CountRow } from "./StocktakeTrackingEditor";
 
 /**
  * Stocktake (Phase 3.8B-1): the count sheet of one warehouse with the book quantity of the costing ledger as of the count date and the exact variance per item, from draft to approval. ONE implementation for
@@ -28,10 +29,12 @@ const todayIso = () => { const d = new Date(); const p = (n: number) => String(n
 /** A counted quantity: zero is a valid count, so this is a non-negative decimal with at most 10 decimals (NaN when invalid). */
 const parseCount = (s: string): number => { const n = parseDecimalInput(s); return Number.isFinite(n) && n >= 0 && Number(n.toFixed(10)) === n ? n : Number.NaN; };
 
-interface LineRow { key: number; item: StockItemRef; unitId: string; counted: string; reason: string; book: number | null }
+interface LineRow { key: number; item: StockItemRef; unitId: string; counted: string; reason: string; book: number | null; tracking: CountRow[] }
+const trackingValid = (l: LineRow) => { const kind = countKind(l.item); return kind ? countInputs(l.tracking, kind, !!l.item.hasExpiry) !== null : l.tracking.length === 0; };
+const trackingReady = (l: LineRow) => trackingValid(l) && (!countKind(l.item) || l.tracking.length > 0);
 interface Form { countDate: string; reference: string; notes: string; lines: LineRow[] }
 let rowKey = 0;
-const snap = (f: Form) => JSON.stringify({ ...f, lines: f.lines.map((l) => [l.item.id, l.unitId, l.counted, l.reason]) });
+const snap = (f: Form) => JSON.stringify({ ...f, lines: f.lines.map((l) => [l.item.id, l.unitId, l.counted, l.reason, l.tracking]) });
 
 type Editor = { mode: "new" } | { mode: "edit"; id: string };
 
@@ -155,9 +158,9 @@ export function StocktakesPage() {
 }
 
 const lineOf = (l: Stocktake["lines"][number], known: Map<string, StockItemRef>): LineRow => ({
-  key: ++rowKey, unitId: l.unitId, counted: l.countedQuantity === null ? "" : expandExponent(String(l.countedQuantity)), reason: l.reason ?? "", book: l.bookQuantity,
+  key: ++rowKey, unitId: l.unitId, counted: l.countedQuantity === null ? "" : expandExponent(String(l.countedQuantity)), reason: l.reason ?? "", book: l.bookQuantity, tracking: (l.tracking ?? []).map((r, i) => countRow(i + 1, r)),
   // the server returns the units of every line (follow-up M2 of the 3.8B-1 review), so a reloaded line can be counted in any unit of its item, not only the saved one
-  item: { id: l.itemId, code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn, units: l.units?.length ? l.units : known.get(l.itemId)?.units ?? [{ id: l.unitId, code: l.unitCode, nameAr: null, nameEn: null, decimals: 10, factor: l.factor, isBase: l.factor === 1 }] },
+  item: { isLot: l.isLot ?? known.get(l.itemId)?.isLot, isSerial: l.isSerial ?? known.get(l.itemId)?.isSerial, hasExpiry: l.hasExpiry ?? known.get(l.itemId)?.hasExpiry, id: l.itemId, code: l.itemCode, nameAr: l.itemNameAr, nameEn: l.itemNameEn, units: l.units?.length ? l.units : known.get(l.itemId)?.units ?? [{ id: l.unitId, code: l.unitCode, nameAr: null, nameEn: null, decimals: 10, factor: l.factor, isBase: l.factor === 1 }] },
 });
 const formOf = (d: Stocktake, known: Map<string, StockItemRef>): Form => ({ countDate: d.countDate, reference: d.reference ?? "", notes: d.notes ?? "", lines: d.lines.map((l) => lineOf(l, known)) });
 type StkTab = "lines";
@@ -172,7 +175,7 @@ const stkRules = (t: (k: string, p?: Record<string, string | number>) => string)
   },
   lineColumns: {
     itemId: { id: (i) => `stk-qty-${i}`, label: t("stk.counted") }, unitId: { id: (i) => `stk-unit-${i}`, label: t("stk.unit") },
-    countedQuantity: { id: (i) => `stk-qty-${i}`, label: t("stk.counted") }, reason: { id: (i) => `stk-reason-${i}`, label: t("stk.reason") },
+    countedQuantity: { id: (i) => `stk-qty-${i}`, label: t("stk.counted") }, reason: { id: (i) => `stk-reason-${i}`, label: t("stk.reason") }, tracking: { id: (i) => `stk-tracking-${i}`, label: t("stock.tracking_editor.title") },
   },
   lineLabel: (n) => t("form.error_summary.line", { n }),
 });
@@ -199,6 +202,17 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   const [noteOpen, setNoteOpen] = useState(false);   // the Notes are a disclosure: closed until they hold text or an error
   const [dialog, setDialog] = useState<null | "submit" | "reject" | "cancel" | "adjust">(null);
   const [reason, setReason] = useState("");
+  const [openTracking, setOpenTracking] = useState<number | null>(null);
+  const trackingHeading = useRef<HTMLHeadingElement>(null);
+  const trackedLine = form.lines.find((l) => l.key === openTracking);
+  const trackedKind = trackedLine ? countKind(trackedLine.item) : null;
+  // The panel is outside the Lines table scrollport (D8): bring its heading into view without scrolling the table.
+  useEffect(() => {
+    if (openTracking !== null && trackedKind && tab === "lines") {
+      trackingHeading.current?.focus();
+      trackingHeading.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+  }, [openTracking, trackedKind, tab]);
 
   const load = useCallback(async () => {
     if (editor.mode !== "edit") return;
@@ -222,7 +236,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
     const v: Record<string, string> = {};
     if (isNew && !warehouseId) v.warehouseId = t("field.required");
     if (!form.countDate) v.countDate = t("field.required");
-    form.lines.forEach((l, i) => { if (l.counted.trim() && Number.isNaN(parseCount(l.counted))) v[`lines[${i}].countedQuantity`] = fieldText(t, "invalid_quantity"); });
+    form.lines.forEach((l, i) => { if (!countKind(l.item) && l.counted.trim() && Number.isNaN(parseCount(l.counted))) v[`lines[${i}].countedQuantity`] = fieldText(t, "invalid_quantity"); if (!trackingValid(l)) v[`lines[${i}].tracking`] = t("stock.tracking_editor.invalid_input"); });
     return v;
   }
   const rules = stkRules(t);
@@ -234,7 +248,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
   const fixErrors = () => { setError(t("form.fix_errors")); setSummaryFocus((n) => n + 1); };
   const toInput = (): StocktakeInput => ({
     warehouseId, countDate: form.countDate, reference: blankToNull(form.reference), notes: blankToNull(form.notes),
-    lines: form.lines.map((l) => ({ itemId: l.item.id, unitId: l.unitId, countedQuantity: l.counted.trim() ? parseCount(l.counted) : null, reason: blankToNull(l.reason) })),
+    lines: form.lines.map((l) => { const kind = countKind(l.item); return { itemId: l.item.id, unitId: l.unitId, countedQuantity: kind ? null : l.counted.trim() ? parseCount(l.counted) : null, reason: blankToNull(l.reason), ...(kind && l.tracking.length ? { tracking: countInputs(l.tracking, kind, !!l.item.hasExpiry) } : {}) }; }),
   });
 
   function showServerError(err: unknown) {
@@ -284,7 +298,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
             <summary>{t("inv.actions")}</summary>
             <div className="toolbar">
               <button type="button" data-testid="generate" disabled={busy || dirty} title={dirty ? t("stk.save_first") : t("stk.generate_hint")} onClick={() => void act(() => auth.api.generateStocktakeSheet(doc.id, rev), t("stk.generated"))}>{t("stk.generate")}</button>
-              <ItemPicker onPick={(item) => { known.set(item.id, item); if (!form.lines.some((l) => l.item.id === item.id)) setForm((f) => ({ ...f, lines: [...f.lines, { key: ++rowKey, item, unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "", counted: "", reason: "", book: null }] })); }} />
+              <ItemPicker onPick={(item) => { known.set(item.id, item); if (!form.lines.some((l) => l.item.id === item.id)) setForm((f) => ({ ...f, lines: [...f.lines, { key: ++rowKey, item, unitId: item.units.find((u) => u.isBase)?.id ?? item.units[0]?.id ?? "", counted: "", reason: "", book: null, tracking: [] }] })); }} />
             </div>
           </details>}
           <div className="table-wrap">
@@ -294,25 +308,26 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
               <tbody>
                 {form.lines.map((l, i) => {
                   const saved = !dirty ? doc.lines[i] : undefined;
+                  const kind = countKind(l.item);
                   const unit = l.item.units.find((u) => u.id === l.unitId);
                   const c = l.counted.trim();
-                  const previewBase = unit && !Number.isNaN(parseCount(c)) ? multiplyDecimalText(parseCount(c), unit.factor) : null;
+                  const previewBase = !kind && unit && !Number.isNaN(parseCount(c)) ? multiplyDecimalText(parseCount(c), unit.factor) : null;
                   const countedBase = saved ? saved.countedBaseQuantity : previewBase;
                   const book = saved ? saved.bookQuantity : l.book;
                   const variance = saved ? saved.variance : countedBase !== null && book !== null ? sumDecimalText([countedBase, multiplyDecimalText(book, -1)]) : null;
                   const baseCode = saved?.baseUnitCode ?? l.item.units.find((u) => u.isBase)?.code ?? "";
                   return (
-                    <tr key={l.key} data-testid={`stk-line-${i}`}>
+                    <Fragment key={l.key}><tr data-testid={`stk-line-${i}`}>
                       <td>{i + 1}</td>
                       <td><bdi dir="ltr">{l.item.code}</bdi> — <bdi>{invName(l.item, locale)}</bdi></td>
-                      <td>
-                        <Field id={`stk-unit-${i}`} label={t("stk.unit")} labelHidden error={errors[`lines[${i}].unitId`]}>
+                      <td className="cell-unit">
+                        <Field id={`stk-unit-${i}`} size="S" label={t("stk.unit")} labelHidden error={errors[`lines[${i}].unitId`]}>
                           {(aria) => <select {...aria} value={l.unitId} disabled={!canEdit} onChange={(e) => setLine(l.key, { unitId: e.target.value })}>{l.item.units.map((u) => <option key={u.id} value={u.id}>{u.code}{u.isBase ? "" : ` (×${u.factor})`}</option>)}</select>}
                         </Field>
                       </td>
                       <td>
                         <Field id={`stk-qty-${i}`} label={t("stk.counted")} labelHidden error={errors[`lines[${i}].countedQuantity`] ?? errors[`lines[${i}].itemId`]}>
-                          {(aria) => <input {...aria} value={l.counted} inputMode="decimal" dir="ltr" readOnly={!canEdit} onChange={(e) => setLine(l.key, { counted: e.target.value })} />}
+                          {(aria) => <input {...aria} value={kind && dirty ? "" : l.counted} inputMode="decimal" dir="ltr" readOnly={!canEdit || !!kind} onChange={(e) => setLine(l.key, { counted: e.target.value })} />}
                         </Field>
                       </td>
                       <td><bdi dir="ltr" data-testid={`stk-base-${i}`}>{countedBase === null || countedBase === undefined ? "—" : `${stockQty(countedBase, format)} ${baseCode}`}</bdi></td>
@@ -321,18 +336,22 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
                         {saved?.stale && status <= 3 && <> <span className="chip chip-off" title={`${t("stk.current_book")}: ${stockQty(saved.currentBookQuantity, format)}`} data-testid={`stk-stale-${i}`}>{t("stk.stale_chip")}</span></>}
                       </td>
                       <td><bdi dir="ltr" data-testid={`stk-variance-${i}`} className={variance !== null && variance !== undefined && !isZeroAmount(String(variance)) ? "field-error" : undefined}>{variance === null || variance === undefined ? "—" : stockQty(variance, format)}</bdi></td>
-                      <td>
-                        <Field id={`stk-reason-${i}`} label={t("stk.reason")} labelHidden error={errors[`lines[${i}].reason`]}>
+                      <td className="cell-m">
+                        <Field id={`stk-reason-${i}`} size="M" label={t("stk.reason")} labelHidden error={errors[`lines[${i}].reason`]}>
                           {(aria) => <input {...aria} value={l.reason} readOnly={!canEdit} maxLength={200} onChange={(e) => setLine(l.key, { reason: e.target.value })} />}
                         </Field>
                       </td>
-                      <td>{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("stk.remove")}</button>}</td>
-                    </tr>
+                      <td>{(kind || l.tracking.length > 0) && <button type="button" id={`stk-tracking-${i}`} aria-expanded={openTracking === l.key} onClick={() => setOpenTracking(k => k === l.key ? null : l.key)}>{t("stock.tracking_editor.title")} ({l.tracking.length})</button>}{errors[`lines[${i}].tracking`] && <p role="alert">{errors[`lines[${i}].tracking`]}</p>}{canEdit && <button type="button" onClick={() => setForm((f) => ({ ...f, lines: f.lines.filter((r) => r.key !== l.key) }))}>{t("stk.remove")}</button>}</td>
+                    </tr></Fragment>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          {trackedLine && trackedKind && <section id="stk-tracking-panel" className="tracking-panel" aria-labelledby="stk-tracking-heading" data-testid="stk-tracking-panel">
+            <h3 id="stk-tracking-heading" ref={trackingHeading} tabIndex={-1}>{t("form.error_summary.line", { n: form.lines.indexOf(trackedLine) + 1 })} — <bdi dir="ltr">{trackedLine.item.code}</bdi> — <bdi>{invName(trackedLine.item, locale)}</bdi></h3>
+            <StocktakeTrackingEditor key={trackedLine.key} kind={trackedKind} hasExpiry={!!trackedLine.item.hasExpiry} rows={trackedLine.tracking} readOnly={!canEdit} onChange={tracking => setLine(trackedLine.key, { tracking })} />
+          </section>}
           <p className="hint">{t("stk.lines_hint")}</p>
         </div>
       ),
@@ -392,7 +411,7 @@ function StocktakeEditor({ editor, caps, warehouses, onClose, onChanged, onSwitc
         <div className="actions jrn-actions" data-testid="stk-actions" ref={barRef}>
           <button type="button" onClick={onClose}>{t("inv.cancel")}</button>
           {canEdit && <button type="submit" className="primary" disabled={busy}>{busy ? t("loading") : isNew ? t("stk.create") : t("inv.save")}</button>}
-          {doc && status === 1 && on(caps.submit) && <button type="button" disabled={busy || dirty} title={dirty ? t("stk.save_first") : undefined} onClick={() => setDialog("submit")}>{t("stk.submit")}</button>}
+          {doc && status === 1 && on(caps.submit) && <button type="button" disabled={busy || dirty || form.lines.some(l => !trackingReady(l))} title={dirty ? t("stk.save_first") : undefined} onClick={() => setDialog("submit")}>{t("stk.submit")}</button>}
           {doc && status === 2 && on(caps.update) && <button type="button" disabled={busy} onClick={() => void act(() => auth.api.withdrawStocktake(doc.id, rev), t("stk.withdrawn"))}>{t("stk.withdraw")}</button>}
           {doc && status === 2 && on(caps.approve) && <button type="button" className="primary" data-testid="stk-approve" disabled={busy || mine} title={mine ? t("stk.self_approval") : undefined} onClick={() => void act(() => auth.api.approveStocktake(doc.id, rev), t("stk.approved"))}>{t("stk.approve")}</button>}
           {doc && status === 2 && on(caps.approve) && <button type="button" disabled={busy || mine} onClick={() => { setReason(""); setDialog("reject"); }}>{t("stk.reject")}</button>}
