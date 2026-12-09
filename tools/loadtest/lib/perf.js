@@ -66,7 +66,7 @@ const SCENARIOS = [
   { id: "lookup_journal_by_id", group: "lookup", title: "Single journal entry by id", needs: "journalIds", pick: (c, k) => ({ name: "journalGet", params: { id: c.journalIds[k % c.journalIds.length] } }), rows: (j) => (j && j.entry ? 1 : 0) },
   { id: "lookup_stock_doc_by_id", group: "lookup", title: "Single stock document by id", needs: "stockDocIds", pick: (c, k) => ({ name: "stockDocGet", params: { id: c.stockDocIds[k % c.stockDocIds.length] } }), rows: (j) => (j ? 1 : 0) },
   // F-180 pattern: the UI looks one record up by loading the unpaged collection (no limit). Measured as the cost a by-id read would remove.
-  { id: "lookup_item_via_full_collection", group: "lookup", title: "One item found by reading the unpaged item collection (F-180 pattern)", pick: () => ({ name: "items" }), rows: (j) => (j && j.items || []).length },
+  { id: "lookup_item_via_full_collection", group: "lookup", title: "One item looked up by reading the item collection with no limit (F-180 pattern; server default page)", pick: () => ({ name: "items" }), rows: (j) => (j && j.items || []).length },
 ];
 const SCENARIO_IDS = SCENARIOS.map((s) => s.id);
 
