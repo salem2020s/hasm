@@ -36,6 +36,8 @@ async function enter(locale: "en" | "ar") {
   return await screen.findByTestId("note-body");
 }
 const choose = async (id: string) => { await userEvent.click(screen.getByTestId("view-menu-button")); await userEvent.click(await screen.findByTestId(`view-menu-${id}`)); };
+/** Lets the drawer's deferred focus restoration (a requestAnimationFrame scheduled when an earlier drawer closed) run before the next keyboard step, so the key goes to a settled focus owner instead of racing it. */
+const settleFrames = () => act(async () => { for (let i = 0; i < 2; i++) await new Promise<void>((r) => requestAnimationFrame(() => r())); });
 const shell = () => document.querySelector(".app-shell") as HTMLElement;
 
 describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace on the real app (%s, %s)", (loc, dir) => {
@@ -75,9 +77,14 @@ describe.each([["en", "ltr"], ["ar", "rtl"]] as const)("adaptive workspace on th
     expect(screen.getByTestId("workspace-backdrop")).toBeInTheDocument();
     expect(screen.queryByTestId("workspace-bottom")).toBeNull();
     same();
-    await userEvent.keyboard("{Escape}");                                 // the unsaved editor and the side-docked calculator are untouched by it
+    await settleFrames();   // the earlier drawer closing restores focus in a frame; wait for it to have run instead of racing it
+    screen.getByTestId("workspace-secondary").querySelector<HTMLElement>(".workspace-close")!.focus();   // the drawer's own control owns focus (what the drawer moves it to when it opens)
+    await userEvent.keyboard("{Escape}");                                 // Escape folds the modal drawer; the unsaved editor is untouched by it
     same();
+    expect(screen.queryByTestId("workspace-backdrop")).toBeNull();
+    await userEvent.click(screen.getByTestId("workspace-collapse-secondary"));   // unfold it again: the side-docked calculator kept its exact state
     expect((screen.getByTestId("calc-display") as HTMLInputElement).value).toBe("5");
+    same();
     await choose("learning"); await choose("info");                       // switch both off (they were folded, not closed)
     same();
   });
