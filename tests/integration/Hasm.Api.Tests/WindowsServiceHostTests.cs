@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Builder;
 using Hasm.Api.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -73,6 +74,14 @@ public class WindowsServiceHostTests
     [InlineData(@"C:\logs:stream")]               // ADS
     [InlineData("/var/log/hasm")]
     [InlineData("C:\\logs\nx")]
+    [InlineData(@"ab\logs")]                      // no drive colon
+    [InlineData(@"1:\logs")]
+    [InlineData(@"C:\ProgramData\CON")]          // legacy device names
+    [InlineData(@"C:\ProgramData\nul.txt")]
+    [InlineData(@"C:\ProgramData\Com1\logs")]
+    [InlineData(@"C:\ProgramData\LPT9.log\x")]
+    [InlineData(@"C:\ProgramData\aux ")]
+    [InlineData(@"C:\ProgramData\logs.")]
     public void Unsafe_log_directories_are_refused(string? path)
         => Assert.NotEmpty(WindowsServiceHost.ValidateLogDirectory(path));
 
@@ -280,6 +289,113 @@ public class WindowsServiceHostTests
             using (var provider = new DailyFileLoggerProvider(dir, revalidate: () => throw new WindowsServiceConfigurationException("x")))
                 provider.CreateLogger("T").LogInformation("x");
             Assert.Empty(Directory.GetFiles(dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Theory]
+    [InlineData("CON", true)] [InlineData("con.txt", true)] [InlineData("Lpt1", true)] [InlineData("COM9.x.y", true)] [InlineData("CONOUT$", true)]
+    [InlineData("name ", true)] [InlineData("name.", true)]
+    [InlineData("console", false)] [InlineData("COM10", false)] [InlineData("logs", false)] [InlineData("my.com1", false)]
+    public void Legacy_device_names_are_unsafe_segments_at_string_level(string seg, bool unsafeSegment)
+        => Assert.Equal(unsafeSegment, WindowsServiceHost.IsUnsafeSegment(seg));
+
+    [Fact]
+    public void Ancestor_rule_checks_owner_and_removal_or_permission_rights_but_allows_create_rights()
+    {
+        bool A(string owner, params (string sid, bool allow, int mask)[] e) =>
+            WindowsServiceHost.IsProtectedAncestor(e.Select(x => new WindowsServiceHost.AclEntry(x.sid, x.allow, x.mask)), owner, Svc);
+        Assert.True(A(System_, ("S-1-5-32-545", true, Write | Append), (Admins, true, 0x1F01FF), ("S-1-5-32-545", true, Read)));   // Users may create, not remove
+        Assert.False(A("S-1-5-21-1-2-3-1002", (System_, true, Write)));                 // squatted: owned by a user
+        Assert.False(A(System_, ("S-1-5-21-1-2-3-1002", true, 0x40)));                  // DELETE_CHILD
+        Assert.False(A(System_, ("S-1-5-32-545", true, Delete)));
+        Assert.False(A(System_, ("S-1-5-32-545", true, WriteDac)));
+        Assert.False(A(System_, ("S-1-5-32-545", true, 0x80000)));                      // WRITE_OWNER
+        Assert.False(A(System_, ("S-1-5-32-545", true, GenericWrite)));
+        Assert.False(A(System_, ("S-1-5-32-545", true, GenericAll)));
+        Assert.True(A(System_, ("S-1-5-32-545", false, Delete | GenericAll)));          // deny ignored
+        Assert.False(A("S-1-3-0", (System_, true, Write)));
+    }
+
+    private static bool CanSymlink(string dir)
+    {
+        try { Directory.CreateSymbolicLink(Path.Combine(dir, "probe"), dir); return true; } catch (Exception) { return false; }
+    }
+
+    [Fact]
+    public void Ensure_refuses_a_symlinked_parent_before_creating_anything_and_a_symlinked_leaf()
+    {
+        var root = TempDir(); var real = TempDir();
+        try
+        {
+            if (!CanSymlink(root)) return;
+            var link = Path.Combine(root, "parent"); Directory.CreateSymbolicLink(link, real);
+            Assert.Throws<WindowsServiceConfigurationException>(() => WindowsServiceHost.EnsureProtectedLogDirectory(Path.Combine(link, "logs"), null));
+            Assert.Empty(Directory.GetFileSystemEntries(real));                       // nothing created in the target
+            var leaf = Path.Combine(root, "leaf"); Directory.CreateSymbolicLink(leaf, real);
+            Assert.Throws<WindowsServiceConfigurationException>(() => WindowsServiceHost.EnsureProtectedLogDirectory(leaf, null));
+            WindowsServiceHost.EnsureProtectedLogDirectory(Path.Combine(root, "plain", "logs"), null);   // a plain path is created
+            Assert.True(Directory.Exists(Path.Combine(root, "plain", "logs")));
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(real, true); }
+    }
+
+    [Fact]
+    public void A_symlinked_log_file_disables_logging_once_and_writes_nothing_to_the_target()
+    {
+        var dir = TempDir(); var targetDir = TempDir();
+        try
+        {
+            if (!CanSymlink(dir)) return;
+            var target = Path.Combine(targetDir, "victim.txt");
+            File.CreateSymbolicLink(Path.Combine(dir, $"hasm-{DateTime.UtcNow:yyyyMMdd}.log"), target);
+            var reasons = new List<string>();
+            using (var provider = new DailyFileLoggerProvider(dir) { OnDisabled = reasons.Add })
+            {
+                var log = provider.CreateLogger("T");
+                log.LogInformation("a"); log.LogInformation("b");
+            }
+            Assert.False(File.Exists(target));
+            Assert.Single(reasons);
+        }
+        finally { Directory.Delete(dir, true); Directory.Delete(targetDir, true); }
+    }
+
+    [Fact]
+    public void Failed_revalidation_is_surfaced_exactly_once_and_logging_stops()
+    {
+        var dir = TempDir();
+        try
+        {
+            var reasons = new List<string>();
+            using (var provider = new DailyFileLoggerProvider(dir, revalidate: () => throw new WindowsServiceConfigurationException("x")) { OnDisabled = reasons.Add })
+            {
+                var log = provider.CreateLogger("T");
+                log.LogInformation("a"); log.LogInformation("b");
+            }
+            Assert.Single(reasons);
+            Assert.Contains("no longer protected", reasons[0]);
+            Assert.Empty(Directory.GetFiles(dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Service_logging_keeps_only_the_protected_file_provider()
+    {
+        var dir = TempDir();
+        try
+        {
+            var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+            services.AddLogging(l =>
+            {
+                l.AddDebug(); l.AddConsole();                                           // stand-ins for the Event Log and other default providers
+                using var provider = new DailyFileLoggerProvider(dir);
+                WindowsServiceHost.ConfigureLogging(l, provider);
+            });
+            var descriptors = services.Where(d => d.ServiceType == typeof(ILoggerProvider)).ToList();
+            Assert.Single(descriptors);
+            Assert.Equal(typeof(DailyFileLoggerProvider), (descriptors[0].ImplementationInstance ?? throw new Xunit.Sdk.XunitException("instance")).GetType());
         }
         finally { Directory.Delete(dir, true); }
     }

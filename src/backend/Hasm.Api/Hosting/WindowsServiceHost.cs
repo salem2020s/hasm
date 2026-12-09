@@ -105,8 +105,23 @@ public static class WindowsServiceHost
             && p.IndexOf(':', 2) < 0 && !p.Contains('?') && !p.Contains('*') && !p.Contains('<') && !p.Contains('>') && !p.Contains('|') && !p.Contains('"')
             && !p.Split('/', '\\').Contains("..") && !p.Split('/', '\\').Contains(".")
             && !p[2..].StartsWith("\\\\", StringComparison.Ordinal) && !p[2..].StartsWith("//", StringComparison.Ordinal)
-            && p.All(c => c >= ' ');
+            && p.All(c => c >= ' ')
+            && !p[3..].Split('/', '\\').Any(IsUnsafeSegment);
         return ok ? [] : [msg];
+    }
+
+    private static readonly HashSet<string> DeviceNames = new(StringComparer.OrdinalIgnoreCase)
+        { "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+          "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" };
+
+    /// <summary>Legacy DOS device names (with or without extension, trailing spaces) and segments ending in a space or dot (Windows behaviour NOT VERIFIED).</summary>
+    public static bool IsUnsafeSegment(string segment)
+    {
+        if (segment.Length == 0) return false;
+        if (segment.EndsWith(' ') || segment.EndsWith('.')) return true;
+        var dot = segment.IndexOf('.');
+        var stem = (dot < 0 ? segment : segment[..dot]).TrimEnd(' ');
+        return DeviceNames.Contains(stem);
     }
 
     /// <summary>The directory, then each ancestor up to the drive root (string-level, OS independent).</summary>
@@ -150,27 +165,53 @@ public static class WindowsServiceHost
         return !entries.Any(e => e.Allow && (e.Mask & WriteMask) != 0 && !Allowed(e.Sid));
     }
 
+    private const int RemoveOrChangeMask = 0x40 /*DeleteChild*/ | 0x10000 /*Delete*/ | 0x40000 /*WriteDAC*/ | 0x80000 /*WriteOwner*/
+        | 0x40000000 /*GENERIC_WRITE*/ | 0x10000000 /*GENERIC_ALL*/;
+
     /// <summary>
-    /// Creates the directory if needed and refuses it when it, or an ancestor, is a reparse point, or when its owner or ACL
-    /// violates <see cref="IsProtected"/>. Windows only (other platforms: only creation and the reparse check).
+    /// Rule for every ancestor below the drive root: the owner must be allowed, and no principal outside the allow-list may be able
+    /// to delete or rename children, change the permissions, take ownership or hold generic write/all. Plain create-file and
+    /// create-folder rights (Users on C:\ProgramData) stay permitted because they cannot remove or replace an existing child.
+    /// </summary>
+    public static bool IsProtectedAncestor(IEnumerable<AclEntry> entries, string? ownerSid, string? serviceAccountSid)
+    {
+        bool Allowed(string sid) => AlwaysAllowedSids.Contains(sid) || (!string.IsNullOrEmpty(serviceAccountSid) && string.Equals(sid, serviceAccountSid, StringComparison.OrdinalIgnoreCase));
+        if (string.IsNullOrEmpty(ownerSid) || !Allowed(ownerSid) || ownerSid == "S-1-3-0") return false;
+        return !entries.Any(e => e.Allow && (e.Mask & RemoveOrChangeMask) != 0 && !Allowed(e.Sid));
+    }
+
+    private static bool IsReparsePointOnDisk(string d) => Directory.Exists(d) && (File.GetAttributes(d) & FileAttributes.ReparsePoint) != 0;
+
+    /// <summary>
+    /// Refuses the directory when it, or an existing ancestor, is a reparse point (checked BEFORE anything is created, so a junctioned
+    /// parent never causes a directory to be created in its target), creates it if needed, checks again, and (Windows) applies
+    /// <see cref="IsProtected"/> to the leaf and <see cref="IsProtectedAncestor"/> to every ancestor below the drive root.
     /// </summary>
     public static void EnsureProtectedLogDirectory(string path, string? serviceAccountSid)
     {
+        const string reparse = "Service mode: the log directory or one of its parent directories is a junction or symbolic link, which is refused.";
+        if (HasReparsePoint(path, IsReparsePointOnDisk)) throw new WindowsServiceConfigurationException(reparse);
         Directory.CreateDirectory(path);
-        if (HasReparsePoint(path, d => Directory.Exists(d) && (File.GetAttributes(d) & FileAttributes.ReparsePoint) != 0))
-            throw new WindowsServiceConfigurationException("Service mode: the log directory or one of its parent directories is a junction or symbolic link, which is refused.");
+        if (HasReparsePoint(path, IsReparsePointOnDisk)) throw new WindowsServiceConfigurationException(reparse);
         if (OperatingSystem.IsWindows() && !IsProtectedOnDisk(path, serviceAccountSid))
-            throw new WindowsServiceConfigurationException("Service mode: the log directory is not protected; only SYSTEM, Administrators and the service account may own it or have write access.");
+            throw new WindowsServiceConfigurationException("Service mode: the log directory or a parent directory is not protected; only SYSTEM, Administrators and the service account may own it or be able to write to, delete from or change permissions on it.");
     }
 
     [SupportedOSPlatform("windows")]
     private static bool IsProtectedOnDisk(string path, string? serviceAccountSid)
     {
-        var sec = new DirectoryInfo(path).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
-        var owner = (sec.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier)?.Value;
-        var entries = sec.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
-            .Select(r => new AclEntry(r.IdentityReference.Value, r.AccessControlType == AccessControlType.Allow, (int)r.FileSystemRights));
-        return IsProtected(entries, owner, serviceAccountSid);
+        foreach (var dir in SelfAndAncestors(path))
+        {
+            var isDriveRoot = dir.Length == 3 && dir[1] == ':';
+            if (isDriveRoot) continue;
+            var sec = new DirectoryInfo(dir).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+            var owner = (sec.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier)?.Value;
+            var entries = sec.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+                .Select(r => new AclEntry(r.IdentityReference.Value, r.AccessControlType == AccessControlType.Allow, (int)r.FileSystemRights)).ToList();
+            var ok = dir == path.Trim().TrimEnd('\\', '/') ? IsProtected(entries, owner, serviceAccountSid) : IsProtectedAncestor(entries, owner, serviceAccountSid);
+            if (!ok) return false;
+        }
+        return true;
     }
 
     [SupportedOSPlatform("windows")]
@@ -191,10 +232,29 @@ public static class WindowsServiceHost
         builder.Services.AddWindowsService(o => o.ServiceName = ServiceName(builder.Configuration));
         // The Windows Event Log provider (added by the host and by AddWindowsService) would write full exception text to the Application
         // log. In service mode it is removed: the only provider is the protected daily file, which writes the exception TYPE only.
-        builder.Logging.ClearProviders();
         var maxMb = int.TryParse(builder.Configuration[$"{SectionName}:LogMaxFileMegabytes"], out var mb) ? mb : 50;
         var days = int.TryParse(builder.Configuration[$"{SectionName}:LogRetainedDays"], out var d) ? d : 14;
-        builder.Logging.AddProvider(new DailyFileLoggerProvider(logDir, maxMb * 1024L * 1024L, days, revalidate: () => EnsureProtectedLogDirectory(logDir, sid)));
+        var provider = new DailyFileLoggerProvider(logDir, maxMb * 1024L * 1024L, days, revalidate: () => EnsureProtectedLogDirectory(logDir, sid));
+        ConfigureLogging(builder.Logging, provider);
+        // Fail closed: if the log directory stops being protected, logging stops, the reason goes to stderr and the service is stopped.
+        builder.Services.AddHostedService(sp => new LogGuard(sp.GetRequiredService<IHostApplicationLifetime>(), provider));
+    }
+
+    /// <summary>Removes every logger provider (including the Windows Event Log) and installs only the protected file provider.</summary>
+    public static void ConfigureLogging(ILoggingBuilder logging, DailyFileLoggerProvider provider)
+    {
+        logging.ClearProviders();
+        logging.AddProvider(provider);
+    }
+
+    private sealed class LogGuard(IHostApplicationLifetime lifetime, DailyFileLoggerProvider provider) : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            provider.OnDisabled = reason => { Console.Error.WriteLine(reason); lifetime.StopApplication(); };
+            return Task.CompletedTask;
+        }
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }
 
@@ -211,6 +271,16 @@ public sealed class DailyFileLoggerProvider(string directory, long maxFileBytes 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly object _gate = new();
     private FileStream? _stream; private string? _day; private bool _capped, _disabled;
+
+    /// <summary>Called once, with a fixed message (no configured values), when logging is switched off because the directory is no longer safe. Default: stderr.</summary>
+    public Action<string> OnDisabled { get; set; } = reason => Console.Error.WriteLine(reason);
+
+    private void Disable(string reason)
+    {
+        if (_disabled) return;
+        _disabled = true;
+        try { OnDisabled(reason); } catch (Exception) { /* the callback must not break logging callers */ }
+    }
 
     public ILogger CreateLogger(string categoryName) => new FileLogger(this, categoryName);
     public void Dispose() { lock (_gate) { _stream?.Dispose(); _stream = null; } }
@@ -238,7 +308,7 @@ public sealed class DailyFileLoggerProvider(string directory, long maxFileBytes 
                     _stream?.Dispose(); _stream = null; _capped = false;
                     revalidate?.Invoke();
                     var file = Path.Combine(directory, $"hasm-{day}.log");
-                    if (File.Exists(file) && (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) { _disabled = true; return; }
+                    if (File.Exists(file) && (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) { Disable("HASM log file is a link; logging disabled."); return; }
                     _stream = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.Read);
                     _day = day;
                     Prune(now);
@@ -252,7 +322,7 @@ public sealed class DailyFileLoggerProvider(string directory, long maxFileBytes 
                 }
                 _stream.Write(bytes); _stream.Flush();
             }
-            catch (WindowsServiceConfigurationException) { _disabled = true; }   // directory no longer protected: stop writing
+            catch (WindowsServiceConfigurationException) { Disable("HASM log directory is no longer protected; logging disabled."); }   // directory no longer protected: stop writing
             catch (IOException) { /* logging must never take the service down */ }
             catch (UnauthorizedAccessException) { }
         }
