@@ -46,12 +46,12 @@ public class TaxResolverTests
     public void Only_active_dated_rules_of_the_same_document_type_and_operation_apply()
     {
         var rates = new[] { Rate(Vat, "2020-01-01", 15m) };
-        Assert.Empty(Resolve(Ctx(), rates, Rule(Vat, 1, active: false)));
-        Assert.Empty(Resolve(Ctx(date: "2026-03-01"), rates, Rule(Vat, 1, to: "2026-02-28")));          // expired
-        Assert.Empty(Resolve(Ctx(date: "2019-12-31"), rates, Rule(Vat, 1, from: "2020-01-01")));        // not yet valid
+        Assert.Equal("no_tax_rule", Refusal(Ctx(), rates, Rule(Vat, 1, active: false)));
+        Assert.Equal("no_tax_rule", Refusal(Ctx(date: "2026-03-01"), rates, Rule(Vat, 1, to: "2026-02-28")));          // expired
+        Assert.Equal("no_tax_rule", Refusal(Ctx(date: "2019-12-31"), rates, Rule(Vat, 1, from: "2020-01-01")));        // not yet valid
         Assert.Single(Resolve(Ctx(date: "2026-02-28"), rates, Rule(Vat, 1, to: "2026-02-28")));         // the end date is inclusive
-        Assert.Empty(Resolve(Ctx(doc: "credit-note"), rates, Rule(Vat, 1)));
-        Assert.Empty(Resolve(Ctx(op: "purchase"), rates, Rule(Vat, 1)));
+        Assert.Equal("no_tax_rule", Refusal(Ctx(doc: "credit-note"), rates, Rule(Vat, 1)));
+        Assert.Equal("no_tax_rule", Refusal(Ctx(op: "purchase"), rates, Rule(Vat, 1)));
     }
 
     [Fact]
@@ -60,8 +60,8 @@ public class TaxResolverTests
         var rates = new[] { Rate(Vat, "2020-01-01", 15m) };
         var rule = Rule(Vat, 1, item: Food);
         Assert.Single(Resolve(Ctx(item: Food), rates, rule));
-        Assert.Empty(Resolve(Ctx(item: Medicine), rates, rule));
-        Assert.Empty(Resolve(Ctx(item: null), rates, rule));                                            // an unclassified item does not match a classified rule
+        Assert.Equal("no_tax_rule", Refusal(Ctx(item: Medicine), rates, rule));
+        Assert.Equal("no_tax_rule", Refusal(Ctx(item: null), rates, rule));                                          // an unclassified item does not match a classified rule
         Assert.Single(Resolve(Ctx(item: Medicine, party: Retail), rates, Rule(Vat, 1)));                // an unconstrained rule matches anything
     }
 
@@ -148,5 +148,75 @@ public class TaxResolverTests
         Assert.Equal((TaxTreatment.Exempt, 0m), (c.Treatment, c.RatePercent));
         Assert.EndsWith("@override", c.RuleRef);
         Assert.Equal("no_tax_rate", Refusal(Ctx(), [], Rule(Vat, 10)));
+    }
+
+    // ---- P1-9 / OR-19 (D-520): a missing or expired rule is refused; untaxed is only ever explicit
+
+    [Fact]
+    public void MissingTaxRule_Refused_no_tax_rule()
+    {
+        Assert.Equal("no_tax_rule", Refusal(Ctx(), [Rate(Vat, "2020-01-01", 15m)]));                    // no rule at all
+        Assert.Equal("no_tax_rule", Refusal(Ctx(), []));
+    }
+
+    [Fact]
+    public void ExpiredTaxRule_Refused()
+    {
+        var rates = new[] { Rate(Vat, "2020-01-01", 15m) };
+        Assert.Equal("no_tax_rule", Refusal(Ctx(date: "2026-03-01"), rates, Rule(Vat, 1, to: "2026-02-28")));
+        Assert.Equal("no_tax_rule", Refusal(Ctx(date: "2026-03-01"), rates, Rule(Vat, 1, to: "2026-02-28", over: TaxTreatment.Exempt)));   // an expired explicit category is expired too
+    }
+
+    [Fact]
+    public void An_expired_rule_of_one_tax_is_refused_even_when_another_tax_has_a_current_rule()
+    {
+        var rates = new[] { Rate(Vat, "2020-01-01", 15m), Rate(Lux, "2020-01-01", 10m) };
+        var vatEnded = Rule(Vat, 1, to: "2026-02-28"); var luxOpen = Rule(Lux, 2);
+        Assert.Equal("no_tax_rule", Refusal(Ctx(date: "2026-03-01"), rates, vatEnded, luxOpen));                 // VAT ended, excise open: not excise alone
+        Assert.Equal(2, Resolve(Ctx(date: "2026-02-28"), rates, vatEnded, luxOpen).Count);                       // the end date is inclusive
+        Assert.Equal("LUX", Assert.Single(Resolve(Ctx(date: "2025-01-01"), rates, Rule(Vat, 1, from: "2026-01-01"), luxOpen)).Code);   // a tax configured in advance (VAT from a future date) never refuses current documents: excise only
+        Assert.Single(Resolve(Ctx(date: "2026-03-01"), rates, Rule(Vat, 1, to: "2026-02-28", active: false), luxOpen));   // an inactive rule is not a required rule (but a successor explicit rule is the deliberate end, see D-520)
+        Assert.Equal(TaxTreatment.NotApplicable, Resolve(Ctx(date: "2026-03-01"), rates, vatEnded, Rule(Vat, 3, from: "2026-03-01", over: TaxTreatment.NotApplicable), luxOpen).Single(c => c.Code == "VAT").Treatment);
+        Assert.Equal(2, Resolve(Ctx(date: "2026-03-01"), rates, vatEnded, Rule(Vat, 1, from: "2026-03-01"), luxOpen).Count);   // a successor version covers the gap-free change
+        Assert.Single(Resolve(Ctx(item: Medicine, date: "2026-03-01"), rates, Rule(Vat, 1, item: Food, to: "2026-02-28"), luxOpen));   // an ended rule of ANOTHER class does not matter
+    }
+
+    [Theory]
+    [InlineData(TaxTreatment.ZeroRated)]
+    [InlineData(TaxTreatment.Exempt)]
+    [InlineData(TaxTreatment.NotApplicable)]
+    public void ExplicitZeroRatedExemptOutOfScope_PostWithSnapshot(TaxTreatment category)
+    {
+        // an explicit category needs no dated rate, carries rate 0 and a traceable rule reference, and its snapshot seals like any other
+        var c = Assert.Single(Resolve(Ctx(), [], Rule(Vat, 1, over: category)));
+        Assert.Equal((category, 0m), (c.Treatment, c.RatePercent));
+        Assert.StartsWith("rule:", c.RuleRef);
+        var policy = new TaxPolicy(2, TaxRoundingMode.HalfAwayFromZero, TaxRoundingLevel.PerLine);
+        var snapshot = TaxSnapshots.Create(policy, [new TaxLineInput(1, 1m, 100m, 0m, false, [c])]);
+        Assert.Equal(0m, snapshot.Result.TotalTax);
+        Assert.Equal(100m, snapshot.Result.TotalGross);
+    }
+
+    [Fact]
+    public void A_class_constrained_rule_that_does_not_match_the_line_is_a_missing_rule_not_an_untaxed_line()
+    {
+        var rates = new[] { Rate(Vat, "2020-01-01", 15m) };
+        Assert.Equal("no_tax_rule", Refusal(Ctx(item: Medicine), rates, Rule(Vat, 1, item: Food)));
+        Assert.Single(Resolve(Ctx(item: Medicine), rates, Rule(Vat, 1, item: Food), Rule(Vat, 2, over: TaxTreatment.Exempt)));   // an explicit any-class category covers it
+    }
+
+    [Fact]
+    public void NoHardcodedRateConstants()
+    {
+        // no tax source names a rate: any numeric literal (integer, decimal, fraction, double) other than 0, 1, 100 and the unit scale 1.0m (the engine's structural integer limits are exempt, its decimals and fractions are not) in the resolver, the engine and the snapshot builder fails; every rate comes from the supplied dated versions
+        var dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../src/backend/Hasm.Infrastructure/Taxes"));
+        Assert.True(Directory.Exists(dir));
+        foreach (var name in new[] { "TaxResolver.cs", "TaxEngine.cs", "TaxSnapshot.cs" })
+        {
+            var code = string.Join("\n", File.ReadAllLines(Path.Combine(dir, name)).Select(l => { var c = l.IndexOf("//", StringComparison.Ordinal); return c >= 0 ? l[..c] : l; }));
+            code = System.Text.RegularExpressions.Regex.Replace(code, "\"([^\"\\\\]|\\\\.)*\"", "\"\"");   // string literals do not count
+            var bad = System.Text.RegularExpressions.Regex.Matches(code, name == "TaxEngine.cs" ? @"(?<![\w.])\d+(\.\d+[mMdDfF]?|[mMdDfF])(?![\w])" : @"(?<![\w.])\d+(\.\d+)?[mMdDfF]?(?![\w])").Select(m => m.Value).Where(v => !new[] { "0", "1", "100", "0m", "1m", "100m", "1.0000000000000000000000000000m" }.Contains(v)).ToArray();
+            Assert.True(bad.Length == 0, $"{name}: {string.Join(",", bad)}");
+        }
     }
 }

@@ -114,6 +114,7 @@ The other 29 stay as recorded. Rows 22 and 36 were already actionable and are sc
 | 14 | A-14 | **3.16 Sales and 3.17 AR/AP plan documents**, written the way 3.15 was (Block A skeletons that need nothing unbuilt; Block B posting). Owner questions are collected, not answered. | ROADMAP 3.16, 3.17; playbook AR-12 to AR-16, AR-24 to AR-28 | `docs/PHASE-3.16.md`, `docs/PHASE-3.17.md` | none | none | Y (docs) |
 | 15 | A-15 | **4.4 package verifier tooling** (signature check against the publisher key, compatibility and database-version checks; no apply path). | `docs/PHASE-4.4.md` (PR 152); D-231 to D-233 | `tools/` or `Hasm.Admin` read-only verb | none | signature and tamper tests | Y (lead confirms the 4.4 plan has no newer owner item) |
 | 16 | A-16 | **3.14 S3b transfer posting, inert** (after A-5; the same gate). | PHASE-3.14 section 5b | Cash transfer service | company (after A-5's) | two-sided entry, same branch and currency (Q7), gate-closed | Y* (after A-5) |
+| 17 | A-2b | **P1-9 additive tax category values** (outside-scope and not-tax-registered as enforced treatments; PR 646 follow-up) | OWNER-DECISION register OPEN-2026-12-08-P1-9-CATEGORIES (docs/INTEGRATION-STATUS.md); D-520 | company migration changing the CHECK 1..4 of 0022 and the posting matrix | BLOCKED: owner question, not decided | per-category treatment enforced and reportable | owner |
 
 ### (B) Missing test coverage (real gaps, with evidence)
 

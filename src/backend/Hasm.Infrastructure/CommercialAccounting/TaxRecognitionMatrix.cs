@@ -71,8 +71,8 @@ public static class TaxRecognitionMatrix
     }
 
     /// <summary>
-    /// DOCUMENT level, from the sealed snapshot values only. Not a return: <paramref name="taxTrigger"/> must be 1 or 2 and confirmed (a document carrying any tax component under trigger 0 has no approved policy and is refused; one without components has nothing to recognise).
-    /// Return (<paramref name="isReturn"/>): the trigger is the one recorded with the ORIGINAL effect (not re-judged, so <paramref name="taxTrigger"/> and the confirmation are ignored); a missing or empty record refuses a TAXED return, while a snapshot with no component at all (untaxed original) is accepted like an untaxed document; the snapshot elements are still judged. Zero-rated, exempt and not-applicable components under trigger 0 are refused too (the document carries tax elements without a policy).
+    /// DOCUMENT level, from the sealed snapshot values only. Not a return: <paramref name="taxTrigger"/> must be 1 or 2 and confirmed (under trigger 0 a document carrying a Standard component has no approved policy and is refused; one without components, or whose components are all explicit zero-rated, exempt or not-applicable ones charging no tax, has nothing to recognise: P1-9, D-520, which supersedes D-342 item 8).
+    /// Return (<paramref name="isReturn"/>): the trigger is the one recorded with the ORIGINAL effect (not re-judged, so <paramref name="taxTrigger"/> and the confirmation are ignored); a missing or empty record refuses a TAXED return, while a snapshot with no component at all (untaxed original) is accepted like an untaxed document; the snapshot elements are still judged. Zero-rated, exempt and not-applicable components (explicit categories, P1-9 D-520) are accepted under trigger 0 for a DOCUMENT when no component carries a rate or amount; for a RETURN they need the recorded original recognition, as before.
     /// R2 (delivery tax needs delivery revenue) is NOT re-judged here (no revenue trigger input): the wiring slice must call <see cref="JudgeMapping"/> at effect time as well.
     /// Judged per snapshot: sales output only, base currency, tax-exclusive prices, no compound component, treatment in the closed set, amounts consistent with the treatment (zero-rated, exempt and not-applicable carry no amount and no rate), at most one distinct non-zero Standard tax code.
     /// Cross-document consistency (one code per document TYPE, R4) is not judgeable from one snapshot and stays with the caller.
@@ -82,13 +82,16 @@ public static class TaxRecognitionMatrix
         if (snapshot is null) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.ScenarioUnsupported);
         // a snapshot with no tax component at all (an untaxed document) has nothing to recognise: the same rule for a document and for a return
         var untaxed = snapshot.Lines is { } ls && ls.All(l => l is not null && l.Components is { Count: 0 });
+        // P1-9 (D-520): a missing rule is now refused upstream (no_tax_rule), so an untaxed document is an EXPLICIT one: every component is zero-rated, exempt or not applicable. Such a document charges no tax (the loop below still refuses any rate or amount on it),
+        // so under tax trigger 0 it has nothing to recognise, like a document without components. Standard components under trigger 0 stay refused; returns are unchanged (an explicit-category original needs its recorded recognition).
+        var explicitNoTax = !untaxed && snapshot.Lines is { } el && el.All(l => l is not null && l.Components is not null && l.Components.All(c => c is not null && c.Treatment is TaxTreatment.ZeroRated or TaxTreatment.Exempt or TaxTreatment.NotApplicable));
         if (isReturn)
         {
             if (!untaxed && (original is null || original.Trigger is not (RecognitionTriggers.InvoiceApproval or RecognitionTriggers.DeliveryApproval))) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.OriginalRecognitionMissing);
         }
         else
         {
-            if (taxTrigger is not (RecognitionTriggers.InvoiceApproval or RecognitionTriggers.DeliveryApproval) && !(taxTrigger == RecognitionTriggers.NoTaxRecognition && untaxed))
+            if (taxTrigger is not (RecognitionTriggers.InvoiceApproval or RecognitionTriggers.DeliveryApproval) && !(taxTrigger == RecognitionTriggers.NoTaxRecognition && (untaxed || explicitNoTax)))
                 return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.ScenarioUnsupported);
             if (taxTrigger != RecognitionTriggers.NoTaxRecognition && !(confirmation ?? TaxTriggerConfirmation.NotConfirmed).Confirms(taxTrigger)) return TaxRecognitionVerdict.Refuse(TaxRecognitionReasons.TriggerNotConfirmed);
         }
