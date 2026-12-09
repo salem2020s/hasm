@@ -198,7 +198,9 @@ public class CashAccountUnitTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "backend", "Hasm.slnx"))) dir = dir.Parent;
         Assert.NotNull(dir);
-        var files = Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src", "backend", "Hasm.Infrastructure", "Cash"), "*.cs")
+        // the S2b voucher posting path (D-522, behind the D-214 gate) is the ONLY code of the folder that may touch the journal and the numbering; the two files below carry it and are pinned by CashVoucherApprovalSchemaTests and CashVoucherUnitTests
+        string[] posting = ["CashVoucherPostingService.cs", "CashVoucherManagementService.cs"];
+        var files = Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src", "backend", "Hasm.Infrastructure", "Cash"), "*.cs").Where(f => !posting.Contains(Path.GetFileName(f)))
             .Append(Path.Combine(dir.FullName, "src", "backend", "Hasm.Api", "Company", "CashAccountEndpoints.cs")).ToList();
         Assert.True(files.Count >= 4);
         var forbidden = new Regex(@"\b(JournalService|JournalManagementService|NumberingService|NumberingManagementService|FiscalPeriodGate|DocumentSource|CreateInWorkAsync|PostAsync|ReverseAsync|DocumentTypes)\b");

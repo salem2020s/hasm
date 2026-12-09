@@ -211,14 +211,14 @@ public class CashVoucherLifecycleTests : CashVoucherTestBase
     }
 
     [PostgresFact]
-    public async Task There_is_no_withdrawal_approval_rejection_numbering_posting_reversal_or_delete_route()
+    public async Task There_is_no_withdrawal_rejection_numbering_posting_or_delete_route()
     {
         await StartV();
         var main = await MainBranch(); var box = await Box("c1", main, "1101"); var sales = await Gl("4101", 4);
         var cookie = await AsMember(Clerk);
         var id = IdOf(await Post(cookie, Body("receipt", box, "noroute-key-01", Line(sales, 10m))));
         Assert.Equal(HttpStatusCode.OK, (await Act(cookie, id, "submit", 1)).Status);
-        foreach (var later in new[] { "withdraw", "withdrawal", "return", "reopen", "approve", "reject", "decision", "post", "posting", "reverse", "reversal", "number", "journal", "void" })
+        foreach (var later in new[] { "withdraw", "withdrawal", "return", "reopen", "reject", "decision", "post", "posting", "reversal", "number", "journal", "void" })   // approve and reverse (S2b, D-522) exist but are inert: CashVoucherPostingGateTests
             Assert.True((await Act(cookie, id, later, 2, new { reason = "x" })).Status is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed, later);
         Assert.True((await Send(HttpMethod.Delete, $"{V}/{id}", cookie: cookie, ifMatch: "\"2\"")).Status is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
         Assert.Equal(((short)2, 2L), (await DbStatus(id), await DbRevision(id)));
