@@ -49,6 +49,11 @@ test("E2E-008 a posted journal entry survives a soft-close; a later posting into
   const branchId = (branches.find((b) => b.isMain) ?? branches[0])!.id;
 
   const roleId = (await (await ok(await admin.post(apiUrl("/api/v1/access/roles"), { headers: API_HEADERS, data: { name: "E2E Journal Poster", permissions: ["company.journal.view", "company.journal.create", "company.journal.update", "company.journal.submit", "company.journal.post", "company.accounts.view", "company.fiscalyears.view"] } }), "poster role", 201)).json()).id as string;
+  // the refusal below must be attributable to the period, not to a permission: read the role back and prove the soft-closed-posting code is absent while posting itself is held
+  const roles = (await (await ok(await get("/api/v1/access/roles"), "roles")).json()).roles as { id: string; permissions: string[] }[];
+  const held = roles.find((r) => r.id === roleId)?.permissions ?? [];
+  expect(held, "the poster role may post").toContain("company.journal.post");
+  expect(held, "the poster role lacks the soft-closed posting permission").not.toContain("company.journalsoftclosed.post");
   const userBody = (await (await ok(await admin.post(apiUrl("/api/v1/admin/users"), { headers: API_HEADERS, data: { login: POSTER.login, displayName: POSTER.name, password: POSTER.password, isIdentityAdministrator: false } }), "poster user", 201)).json());
   const userId = (userBody.user?.id ?? userBody.id) as string | undefined;
   expect(userId, "poster user id").toBeTruthy();

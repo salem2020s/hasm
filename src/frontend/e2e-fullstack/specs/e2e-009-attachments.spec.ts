@@ -4,8 +4,8 @@ import { expect, test, signedInContext, API_HEADERS, apiUrl } from "../support";
 /**
  * E2E-009 attachment lifecycle through the REAL API (no mocked response), only what exists on main: upload a file to a record (a local party), read it back (bytes, size, SHA-256, the
  * download-only headers), remove it with a reason (revision-fenced), and check the fail-closed retention behaviour: the removed file is gone from reads, there is no DELETE route, and the
- * read-only retention preview answers `retention_basis_pending` with `basisConfirmed: false` (the retention basis is owner-pending, D-109: nothing is ever eligible for purge).
- * The retrieval of a REMOVED file is an unbuilt question and is deliberately not asserted beyond "not served as a normal download".
+ * read-only retention preview answers `no_valid_policy` (this company has no approved policy; with one it answers `retention_basis_pending` while the basis is owner-pending, D-109) with `basisConfirmed: false`, and nothing is ever eligible for purge.
+ * Retrieval of a REMOVED file is an unbuilt question: only the current behaviour "not served" (content answers 404) is asserted, nothing about a future read-only retrieval.
  */
 const BODY = Buffer.from("E2E-009 attachment body\nline two: مرحبا\n", "utf8");
 const SHA = createHash("sha256").update(BODY).digest("hex");
