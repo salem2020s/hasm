@@ -202,6 +202,14 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
         {
             if (cur.Approval is not { } approval) throw new Abort(ConfigStatus.Conflict, CashVoucherPostingCodes.NotApproved);
             if (approval.Void is not null) throw new Abort(ConfigStatus.Conflict, CashVoucherPostingCodes.AlreadyReversed);
+            // D-213 (review M-1): the reversal of a RECEIPT credits the cash account, so it takes the same row lock as an approval before anything else of this account is read or written
+            Guid gl = Guid.Empty;
+            if (cur.Kind == CashVoucherKind.Receipt)
+            {
+                await using var lockQ = new NpgsqlCommand($"SELECT {CA.AccountId} FROM {CA.Table} WHERE {CA.Id} = @a FOR UPDATE", work.Connection, work.Transaction);
+                lockQ.Parameters.AddWithValue("a", cur.CashAccountId);
+                gl = await lockQ.ExecuteScalarAsync(ct) is Guid g ? g : throw new Abort(ConfigStatus.Conflict, "cash_account_not_found");
+            }
             var entry = await JournalService.LoadViewAsync(work.Connection, work.Transaction, approval.JournalEntryId, true, ct) ?? throw new Abort(ConfigStatus.Conflict, CashVoucherPostingCodes.EntryState);
             Guid? reversalId = null;
             short kind;
@@ -217,6 +225,8 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
                 case JournalStatus.Posted:
                     kind = 2;
                     if (reversalDate is null) throw new Abort(ConfigStatus.Invalid, "validation_failed", [new FieldError("reversalDate", "required")]);
+                    // the money the receipt brought may have been spent since: the credit of its reversal needs the funds like a payment does (the same single-statement figure; the pending reversal then commits them)
+                    if (cur.Kind == CashVoucherKind.Receipt) await RequireFundsAsync(work, cur, gl, ct);
                     var description = $"Reversal of cash voucher {approval.OfficialNumber}";
                     var reversal = await journal.ReverseInWorkAsync(work, actor, approval.JournalEntryId, entry.Header.Revision, new ReversalInput(reversalDate, description), description, ct);
                     reversalId = reversal.Header.Id;

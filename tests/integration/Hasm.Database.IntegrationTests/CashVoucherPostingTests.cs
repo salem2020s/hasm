@@ -481,6 +481,30 @@ public class CashVoucherPostingFundsTests : CashVoucherPostingTestBase
     }
 
     [PostgresFact]
+    public async Task The_reversal_of_a_posted_receipt_is_refused_when_the_money_was_spent_since_and_allowed_when_the_funds_remain()
+    {
+        // review M-1 (D-213): receipt 100 posted, payment 100 posted (box 0): reversing the receipt would credit the box 100 and leave it at -100
+        await StartP(); await OpenGate();
+        var approver = await Approver();
+        var (rc, rr) = await Submitted("receipt", "rev-neg-0001", [100m]);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(approver, rc, rr)).Status);
+        var entry = await EntryOf(rc);
+        await PostEntry(entry, await Sql<long>($"SELECT {JE.Rev} FROM {JE.Table} WHERE {JE.Id} = '{entry}'"));
+        var (p, pr) = await Submitted("payment", "rev-neg-0002", [100m]);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(approver, p, pr)).Status);
+        var pe = await EntryOf(p);
+        await PostEntry(pe, await Sql<long>($"SELECT {JE.Rev} FROM {JE.Table} WHERE {JE.Id} = '{pe}'"));                   // the box holds 0
+        Assert.Equal((HttpStatusCode.Conflict, "cash_insufficient_funds"), Refusal(await Act(approver, rc, "reverse", rr, new { reason = "returned", reversalDate = "2026-03-12" })));
+        Assert.Equal(0L, await Sql<long>($"SELECT count(*) FROM {JE.Table} WHERE {JE.Id} <> '{entry}' AND {JE.Id} <> '{pe}'"));   // no reversal entry was drafted
+        // control: with the funds still in the box the same reversal is allowed (a payment voucher reversal needs no funds either)
+        var (rc2, rr2) = await Submitted("receipt", "rev-neg-0003", [50m]);
+        Assert.Equal(HttpStatusCode.OK, (await Approve(approver, rc2, rr2)).Status);
+        var e2 = await EntryOf(rc2);
+        await PostEntry(e2, await Sql<long>($"SELECT {JE.Rev} FROM {JE.Table} WHERE {JE.Id} = '{e2}'"));                   // the box holds 50
+        Assert.Equal(HttpStatusCode.OK, (await Act(approver, rc2, "reverse", rr2, new { reason = "returned", reversalDate = "2026-03-12" })).Status);
+    }
+
+    [PostgresFact]
     public async Task A_payment_may_spend_exactly_the_posted_balance_and_a_receipt_needs_no_funds()
     {
         await StartP(); await OpenGate();
