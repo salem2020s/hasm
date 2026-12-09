@@ -75,6 +75,8 @@ internal static class PgTemplates
 
     private sealed record Built(string Key, string Name);
     private static readonly ConcurrentDictionary<(TemplateKind, string), Lazy<Task<Built>>> Libraries = new();
+    /// <summary>For the mutation proofs only (never called by a committed test): forgets the per-process result so the next use builds again.</summary>
+    internal static void ResetForMutationProof() => Libraries.Clear();
     private static int warned;
     private static long clones, fallbacks;
     public static long CloneCount => Interlocked.Read(ref clones);
@@ -136,7 +138,7 @@ internal static class PgTemplates
     /// <summary>CREATE DATABASE ... TEMPLATE with a bounded retry for 55006 (a transient session on the source, for example an autovacuum worker). No provisioning step follows here (a raw clone).</summary>
     public static async Task CloneAsync(string maintenanceConnectionString, string template, string name, CancellationToken ct = default)
     {
-        if (!name.StartsWith(PostgresTestEnvironment.DatabasePrefix, StringComparison.Ordinal) || !template.StartsWith(TemplatePrefix, StringComparison.Ordinal))
+        if (!name.StartsWith(PostgresTestEnvironment.DatabasePrefix, StringComparison.Ordinal) || !template.StartsWith(PostgresTestEnvironment.DatabasePrefix + "tpl", StringComparison.Ordinal))
             throw new InvalidOperationException("Refusing to clone: the names must carry the disposable prefix.");
         var q = new NpgsqlCommandBuilder();
         await using var conn = new NpgsqlConnection(maintenanceConnectionString);
@@ -214,6 +216,7 @@ internal static class PgTemplates
                 await ExecAsync(conn, $"COMMENT ON DATABASE {q.QuoteIdentifier(tmp)} IS 'hasm-test-template-build/{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}'");
                 await BuildContentAsync(kind, options, tmp, scripts);
                 if (BuildCorruption is { } corrupt) await corrupt(kind, tmp, maintenance);                    // test-only mutation proof seam, always null otherwise
+                await VerifyAsync(kind, options, tmp, scripts);                                                // content verification BEFORE publishing: a template that differs from a fully provisioned database is never published
                 await ExecAsync(conn, $"COMMENT ON DATABASE {q.QuoteIdentifier(tmp)} IS '{ReadyComment(kind, key, DateTimeOffset.UtcNow)}'");
                 await ExecAsync(conn, $"ALTER DATABASE {q.QuoteIdentifier(tmp)} WITH ALLOW_CONNECTIONS false");
                 for (var attempt = 1; ; attempt++)
@@ -227,7 +230,6 @@ internal static class PgTemplates
                 try { await TestDatabaseDrop.ExecuteAsync(conn, tmp, ifExists: true); } catch (Exception) { /* a leftover build database is dropped by age */ }
                 throw;
             }
-            await VerifyAsync(kind, options, final, scripts);                                                  // a mismatch fails the build: this process (and every later one that verifies) takes the full path
         }
         await SweepOldAsync(conn, maintenance, key);
         return new Built(key, final);
