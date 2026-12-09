@@ -31,11 +31,16 @@ public class StatementIndependentOracleTests : FiscalClosingTestBase
         BuildJournalFacade();
         Ok(await Svc.PutSettingsAsync(Admin.Id, Company.Id, 0, new SettingsInput("en", "yyyy-MM-dd", "latin", "UTC")));
         await InCompany(Company.PhysicalDatabaseName, $"INSERT INTO {CompanySchema.CompanyCurrency.Table} ({CompanySchema.CompanyCurrency.Code}, {CompanySchema.CompanyCurrency.IsBase}, {CompanySchema.CompanyCurrency.Enabled}, {CompanySchema.CompanyCurrency.Revision}, {CompanySchema.CompanyCurrency.UpdatedAtUtc}) VALUES ('JOD', true, true, 1, now())");
+        await InCompany(Company.PhysicalDatabaseName, $"INSERT INTO {CompanySchema.CompanyCurrency.Table} ({CompanySchema.CompanyCurrency.Code}, {CompanySchema.CompanyCurrency.IsBase}, {CompanySchema.CompanyCurrency.Enabled}, {CompanySchema.CompanyCurrency.Revision}, {CompanySchema.CompanyCurrency.UpdatedAtUtc}) VALUES ('USD', false, true, 1, now())");
+        var rates = new ExchangeRateService(Resolver, Tx, Clock);
         Year = Ok(await Cal.CreateYearAsync(Admin.Id, Company.Id, new FiscalYearInput("FY2026", new DateOnly(2026, 1, 1), "monthly")));
+        Ok(await rates.EnterAsync(Admin.Id, Company.Id, 0, new ExchangeRateInput("USD", 0.71m, new DateOnly(2026, 1, 1), null)));              // 1 USD = 0.71 JOD
         Main = await MainBranch();
         B2 = Guid.NewGuid();
         await Sql($"INSERT INTO {Br.Table} ({Br.Id}, {Br.Code}, {Br.NameEn}, {Br.IsActive}, {Br.IsMain}, {Br.ActivationEpoch}, {Br.Revision}, {Br.CreatedAtUtc}, {Br.UpdatedAtUtc}) VALUES ('{B2}', 'B2', 'Second', true, false, 1, 1, now(), now())");
         Acc = Ok(await ChartDomain.ApplyTemplateAsync(Admin.Id, Company.Id, "retail")).ToDictionary(a => a.Code);
+        var cash = Acc["1101"];                                                                                              // cash accepts any currency, so a foreign-currency line can be posted on it
+        Ok(await ChartDomain.UpdateDetailsAsync(Admin.Id, Company.Id, cash.Id, cash.Revision, new AccountDetailsInput(cash.NameAr, cash.NameEn, null, null, "any", null)));
         Rep = new LedgerReportService(Resolver);
         var repMgmt = new LedgerReportManagementService(Rbac, Rep, Journal, new ReportOptions(), Cal);
         var map = new StatementMappingService(Resolver, Tx, Clock);
@@ -48,23 +53,31 @@ public class StatementIndependentOracleTests : FiscalClosingTestBase
     {
         JournalLineInput Dr_(string c, decimal v, Guid? b = null) => Dr(Acc[c].Id, v, null, b);
         JournalLineInput Cr_(string c, decimal v, Guid? b = null) => Cr(Acc[c].Id, v, null, b);
+        await Posted(Entry("2026-01-01", Dr_("1101", 5m), Cr_("4101", 5m)));                                                // first day of the year
         await Posted(Entry("2026-01-05", Dr_("1101", 10000m), Cr_("3101", 10000m)));
         await Posted(Entry("2026-01-10", Dr_("11201", 4000m), Cr_("2101", 4000m)));
         await Posted(Entry("2026-01-20", Dr_("1101", 800m), Cr_("4101", 800m)));
         var jan = Year.Periods[0];                                                                                         // a closed period: the figures of January stay in every later balance
         var soft = Ok(await Cal.SoftCloseAsync(Admin.Id, Company.Id, jan.Id, jan.Revision));
         Ok(await Cal.FinalCloseAsync(Admin.Id, Company.Id, jan.Id, soft.Revision));
+        await Posted(Entry("2026-02-01", Dr_("1101", 30m), Cr_("4101", 30m)));                                              // first day of February
         await Posted(Entry("2026-02-03", Dr_("1101", 1500m), Cr_("4101", 1500m)));
+        await Posted(Entry("2026-02-28", Dr_("1101", 100m), Cr_("4101", 100m)));                                            // ON the end date of February (comparative column of March)
         await Posted(Entry("2026-02-05", Dr_("5101", 600m), Cr_("11201", 600m)));
         await Posted(Entry("2026-03-01", Dr_("5202", 200m), Cr_("1101", 200m)));
         var doomed = await Posted(Entry("2026-03-10", Dr_("1101", 500m), Cr_("4101", 500m)));                              // posted, then reversed on 2026-03-20
         var rev = Ok(await Journal.ReverseAsync(Admin.Id, Company.Id, doomed.Header.Id, doomed.Header.Revision, new ReversalInput(D("2026-03-20"), null)));
         await PostYearEnd(rev.Header.Id);
         await Posted(Entry("2026-03-12", Dr_("5213", 10m), Cr_("1101", 10m)));
+        await Posted(Entry("2026-03-15", Dr(Acc["1101"].Id, 1000m, "USD"), Cr_("4101", 710m)));                            // foreign currency: 1000 USD at 0.71 = 710 JOD; the base amount differs from the entered amount
+        await Posted(Entry("2026-03-31", Dr_("5202", 50m), Cr_("1101", 50m)));                                              // ON the end date of March
         await Posted(Entry("2026-04-02", Dr_("1101", 20m), Cr_("4202", 20m)));
         await Posted(Entry("2026-04-05", Dr_("1101", 300m, B2), Cr_("4101", 300m, B2)));
         await Draft(Entry("2026-05-01", Dr_("1101", 77m), Cr_("4101", 77m)));                                               // a draft: in no report
+        await Posted(Entry("2026-12-31", Dr_("1101", 40m), Cr_("4101", 40m)));                                              // ON the last day of 2026
         Year27 = Ok(await Cal.CreateYearAsync(Admin.Id, Company.Id, new FiscalYearInput("FY2027", new DateOnly(2027, 1, 1), "monthly")));
+        await Posted(Entry("2027-01-01", Dr_("5202", 15m), Cr_("1101", 15m)));                                              // first day of 2027
+        await Posted(Entry("2027-12-31", Dr_("1101", 25m), Cr_("4101", 25m)));                                              // ON the last day of 2027
         await Posted(Entry("2027-02-02", Dr_("1101", 300m), Cr_("4101", 300m)));
         await Posted(Entry("2027-02-03", Dr_("5101", 100m), Cr_("11201", 100m)));
         await Posted(Entry("2027-02-04", Dr_("2101", 400m), Cr_("1101", 400m)));
@@ -143,7 +156,7 @@ public class StatementIndependentOracleTests : FiscalClosingTestBase
         return comparative ? l.Comparative!.Value : l.Current;
     }
 
-    private static List<string> BalanceSheetDiff(StatementResult bs, Expected cur, Expected? cmp, Dictionary<Guid, OAcc> curO)
+    private static List<string> BalanceSheetDiff(StatementResult bs, Expected cur, Expected? cmp, Dictionary<Guid, OAcc> curO, Dictionary<Guid, OAcc>? cmpO = null)
     {
         var d = new List<string>();
         void One(string tag, bool c, Expected e)
@@ -165,6 +178,12 @@ public class StatementIndependentOracleTests : FiscalClosingTestBase
             var a = curO[l.AccountId!.Value];
             if (l.Current != (a.Type == 1 ? a.Closing : -a.Closing)) d.Add($"line {a.Code} {l.Current} vs {a.Closing}");
         }
+        if (cmpO is not null)
+            foreach (var l in bs.Statement.Lines.Where(x => x.Kind == "account" && x.AccountId is not null && cmpO.TryGetValue(x.AccountId.Value, out var a) && a.Type <= 3))
+            {
+                var a = cmpO[l.AccountId!.Value];
+                if (l.Comparative != (a.Type == 1 ? a.Closing : -a.Closing)) d.Add($"comparative line {a.Code} {l.Comparative} vs {a.Closing}");
+            }
         foreach (var a in curO.Values.Where(a => a.Type <= 3 && a.Closing != 0).Where(a => bs.Statement.Lines.All(l => l.AccountId != a.Id))) d.Add($"line {a.Code} missing");
         return d;
     }
@@ -178,7 +197,7 @@ public class StatementIndependentOracleTests : FiscalClosingTestBase
         foreach (var l in pl.Statement.Lines.Where(x => x.Kind == "account" && x.AccountId is not null && cur.ContainsKey(x.AccountId.Value)))
         {
             var a = cur[l.AccountId!.Value];
-            if (Math.Abs(l.Current) != Math.Abs(a.Movement)) d.Add($"line {a.Code} {l.Current} vs {a.Movement}");
+            if (l.Current != (a.Type == 4 ? -a.Movement : a.Movement)) d.Add($"line {a.Code} {l.Current} vs {a.Movement}");
         }
         return d;
     }
@@ -195,12 +214,12 @@ public class StatementIndependentOracleTests : FiscalClosingTestBase
         await Prepare();
         await Seed();
 
-        // 1. The whole of 2026. Hand-computed anchors protect the oracle itself (cash 10000+800+1500-200+500-500-10+20+300; sales 800+1500+500-500+300; result 2600+20-810).
+        // 1. The whole of 2026. Hand-computed anchors protect the oracle itself (cash 10000+800+1500-200+500-500-10+20+300+5+30+100+710-50+40; sales 800+1500+500-500+300+5+30+100+710+40; result 3485+20-860).
         var o26 = await Oracle("2026-01-01", "2026-12-31");
-        Assert.Equal((12410m, 3400m, -2600m, 1810m), (o26[Acc["1101"].Id].Closing, o26[Acc["11201"].Id].Closing, o26[Acc["4101"].Id].Closing, -SumType(o26, a => a.Movement, 4, 5)));
+        Assert.Equal((13245m, 3400m, -3485m, 2645m), (o26[Acc["1101"].Id].Closing, o26[Acc["11201"].Id].Closing, o26[Acc["4101"].Id].Closing, -SumType(o26, a => a.Movement, 4, 5)));
         Assert.Empty(TrialBalanceDiff(await Tb("2026-01-01", "2026-12-31"), o26));
         var bs26 = Ok(await Get(StatementKind.BalanceSheet, new ReportPeriodRequest(Year.Id, null, null, null, ComparisonMode.None)));
-        Assert.Equal((15810m, 4000m, 11810m, 1810m), (BalanceSheetOf(o26).Assets, BalanceSheetOf(o26).Liabilities, BalanceSheetOf(o26).Equity, BalanceSheetOf(o26).Unclosed));
+        Assert.Equal((16645m, 4000m, 12645m, 2645m), (BalanceSheetOf(o26).Assets, BalanceSheetOf(o26).Liabilities, BalanceSheetOf(o26).Equity, BalanceSheetOf(o26).Unclosed));
         Assert.Empty(BalanceSheetDiff(bs26, BalanceSheetOf(o26), null, o26));
         var pl26 = Ok(await Get(StatementKind.ProfitAndLoss, new ReportPeriodRequest(Year.Id, null, null, null, ComparisonMode.None)));
         Assert.Empty(ProfitAndLossDiff(pl26, o26, null));
@@ -213,10 +232,10 @@ public class StatementIndependentOracleTests : FiscalClosingTestBase
         var oFeb = await Oracle("2026-02-01", "2026-02-28");
         Assert.Empty(TrialBalanceDiff(await Tb("2026-03-01", "2026-03-31"), oMar));
         Assert.Empty(TrialBalanceDiff(await Tb("2026-02-01", "2026-02-28"), oFeb));
-        Assert.Empty(BalanceSheetDiff(bsMar, BalanceSheetOf(oMar), BalanceSheetOf(oFeb), oMar));
+        Assert.Empty(BalanceSheetDiff(bsMar, BalanceSheetOf(oMar), BalanceSheetOf(oFeb), oMar, oFeb));
         var plMar = Ok(await Get(StatementKind.ProfitAndLoss, mar));
         Assert.Empty(ProfitAndLossDiff(plMar, oMar, oFeb));
-        Assert.Equal(-210m, -SumType(oMar, a => a.Movement, 4, 5));                                                          // March: the sale and its reversal net to 0; rent 200 and bank charge 10 => loss 210
+        Assert.Equal(450m, -SumType(oMar, a => a.Movement, 4, 5));                                                           // March: sale and reversal net 0; foreign sale +710; rent 200, bank charge 10, 50 => 450
 
         // 3. 2027 against the previous YEAR (comparative column = 2026-12-31): the balance sheet equation holds in both columns without any year-end entry.
         var y27 = new ReportPeriodRequest(Year27.Id, null, null, null, ComparisonMode.PreviousYear);
@@ -225,8 +244,8 @@ public class StatementIndependentOracleTests : FiscalClosingTestBase
         var o27 = await Oracle("2027-01-01", "2027-12-31");
         Assert.Empty(TrialBalanceDiff(await Tb("2027-01-01", "2027-12-31"), o27));
         var e27 = BalanceSheetOf(o27);
-        Assert.Equal((15610m, 3600m, 12010m), (e27.Assets, e27.Liabilities, e27.Equity));
-        Assert.Empty(BalanceSheetDiff(bs27, e27, BalanceSheetOf(o26), o27));
+        Assert.Equal((16455m, 3600m, 12855m), (e27.Assets, e27.Liabilities, e27.Equity));
+        Assert.Empty(BalanceSheetDiff(bs27, e27, BalanceSheetOf(o26), o27, o26));
         var pl27 = Ok(await Get(StatementKind.ProfitAndLoss, y27));
         Assert.Empty(ProfitAndLossDiff(pl27, o27, o26));
         Assert.All(new[] { bs26, bsMar, bs27 }, b => Assert.All(b.Statement.Checks, c => Assert.Equal("passed", c.Status)));
@@ -261,12 +280,12 @@ public class StatementIndependentOracleTests : FiscalClosingTestBase
         var o27 = await Oracle("2027-01-01", "2027-12-31");
         var exp = BalanceSheetOf(o27);
         var comp = BalanceSheetOf(good);                                                                                   // the comparative column of 2027 is the position at 2026-12-31
-        Assert.Empty(BalanceSheetDiff(bs, exp, comp, o27));
-        Assert.NotEmpty(BalanceSheetDiff(Bump(bs, "total_assets"), exp, comp, o27));                                       // assets off by 1: figure and equation
-        Assert.NotEmpty(BalanceSheetDiff(Bump(bs, "total_equity"), exp, comp, o27));
-        Assert.NotEmpty(BalanceSheetDiff(Bump(bs, "total_liabilities"), exp, comp, o27));
-        Assert.NotEmpty(BalanceSheetDiff(Bump(bs, "total_assets", comparative: true), exp, comp, o27));                    // the COMPARATIVE equation is checked too
-        Assert.NotEmpty(BalanceSheetDiff(bs, exp with { Assets = exp.Assets + 1m }, comp, o27));                           // an oracle whose own equation is broken
+        Assert.Empty(BalanceSheetDiff(bs, exp, comp, o27, good));
+        Assert.NotEmpty(BalanceSheetDiff(Bump(bs, "total_assets"), exp, comp, o27, good));                                       // assets off by 1: figure and equation
+        Assert.NotEmpty(BalanceSheetDiff(Bump(bs, "total_equity"), exp, comp, o27, good));
+        Assert.NotEmpty(BalanceSheetDiff(Bump(bs, "total_liabilities"), exp, comp, o27, good));
+        Assert.NotEmpty(BalanceSheetDiff(Bump(bs, "total_assets", comparative: true), exp, comp, o27, good));                    // the COMPARATIVE equation is checked too
+        Assert.NotEmpty(BalanceSheetDiff(bs, exp with { Assets = exp.Assets + 1m }, comp, o27, good));                           // an oracle whose own equation is broken
         Assert.NotEmpty(ProfitAndLossDiff(Bump(pl, "net_result"), good, null));
     }
 }
