@@ -677,3 +677,54 @@ describe("stock documents: shared list toolbar (R4-5)", () => {
     expect(list.mock.calls.length - before).toBe(1);
   });
 });
+
+describe("stock document tracking editor: D8 scroll isolation", () => {
+  it("keeps the selected line editor outside the table and preserves edits when switching between lot and serial lines", async () => {
+    const baseLine = doc().lines[0]!;
+    const tracked = doc({ lines: [
+      { ...baseLine, isLot: true, tracking: [{ lotCode: "LOT-A", serial: null, baseQuantity: 24, expiryDate: null, manufacturingDate: null }] },
+      { ...baseLine, lineNo: 2, itemId: "i2", itemCode: "SERIAL-ITEM", isSerial: true, tracking: [{ lotCode: null, serial: "SN-A", baseQuantity: 1, expiryDate: null, manufacturingDate: null }] },
+    ] });
+    setup({}, caps(), [summary()], tracked);
+    await openDoc();
+    const first = within(screen.getByTestId("line-0")).getByRole("button", { name: /تفاصيل التتبع/ });
+    const second = within(screen.getByTestId("line-1")).getByRole("button", { name: /تفاصيل التتبع/ });
+    await userEvent.click(first);
+    const editor = screen.getByTestId("stock-tracking-editor");
+    expect(editor.closest(".table-wrap")).toBeNull();
+    expect(editor.closest("table")).toBeNull();
+    expect(first).toHaveAttribute("aria-expanded", "true");
+    expect(first).toHaveAttribute("aria-controls", "sd-tracking-panel");
+    expect(screen.getByRole("heading", { name: /APPLE/ })).toHaveFocus();
+    const lot = within(editor).getByDisplayValue("LOT-A");
+    await userEvent.clear(lot);
+    await userEvent.type(lot, "LOT-B");
+    await userEvent.click(second);
+    expect(first).toHaveAttribute("aria-expanded", "false");
+    expect(within(screen.getByTestId("stock-tracking-editor")).getByDisplayValue("SN-A")).toBeInTheDocument();
+    await userEvent.click(first);
+    expect(within(screen.getByTestId("stock-tracking-editor")).getByDisplayValue("LOT-B")).toBeInTheDocument();
+    await userEvent.click(first);
+    expect(screen.queryByTestId("stock-tracking-editor")).toBeNull();
+  });
+});
+
+describe("stock document narrow-field and selected-item presentation (D3/D9)", () => {
+  it("shows the selected item in the empty search control without treating it as a new query, and keeps notes at a readable minimum width", async () => {
+    const client = setup();
+    await openDoc();
+    const row = await screen.findByTestId("line-0");
+    const search = within(row).getByLabelText("ابحث عن مادة");
+    expect(search).toHaveValue("");
+    expect(search).toHaveAttribute("placeholder", "APPLE — تفاح");
+    expect(client.searchStockItems).toHaveBeenCalledWith("APPLE");
+    const notes = within(row).getByLabelText(catalog.ar["stock.line_notes"]!);
+    expect(notes).not.toHaveAttribute("style");
+    expect(notes.closest("td")).toHaveClass("cell-m");
+    await userEvent.type(search, "app");
+    await waitFor(() => expect(client.searchStockItems).toHaveBeenLastCalledWith("app"));
+    await userEvent.selectOptions(await screen.findByLabelText("اختر المادة"), "i1");
+    expect(search).toHaveValue("");
+    expect(search).toHaveAttribute("placeholder", "APPLE — تفاح");
+  });
+});

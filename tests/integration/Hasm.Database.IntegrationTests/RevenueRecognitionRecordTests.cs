@@ -1006,7 +1006,7 @@ public class RevenueRecordMigrationDrillTests : RevenueRecordBase
     {
         await using var conn = new NpgsqlConnection(Options.BuildCompanyAdminConnectionString(company.PhysicalDatabaseName));
         await conn.OpenAsync();
-        foreach (var table in new[] { RR.Table, RRL.Table, CompanySchema.ItemLot.Table, CompanySchema.ItemSerial.Table, CompanySchema.TrackingGate.Table, CompanySchema.ItemTrackingLine.Table, CompanySchema.ItemTrackingEntry.Table, CompanySchema.ItemTrackingBalance.Table, CompanySchema.ItemExpiryCorrection.Table, CompanySchema.TrackingSettings.Table, CompanySchema.TrackingReassignment.Table, CompanySchema.TrackingReassignmentLine.Table, CompanySchema.StocktakeTrackingCount.Table })   // the tables of 0054, 0056 and 0059 stay as placeholders: this drill migrates to 0053 only
+        foreach (var table in new[] { RR.Table, RRL.Table, CompanySchema.ItemLot.Table, CompanySchema.ItemSerial.Table, CompanySchema.TrackingGate.Table, CompanySchema.ItemTrackingLine.Table, CompanySchema.ItemTrackingEntry.Table, CompanySchema.ItemTrackingBalance.Table, CompanySchema.ItemExpiryCorrection.Table, CompanySchema.TrackingSettings.Table, CompanySchema.TrackingReassignment.Table, CompanySchema.TrackingReassignmentLine.Table, CompanySchema.StocktakeTrackingCount.Table, CompanySchema.CashPostingReview.Table, CompanySchema.CashVoucherApproval.Table, CompanySchema.CashVoucherVoid.Table })   // the tables of 0054, 0056 and 0059 stay as placeholders: this drill migrates to 0053 only
         {
             await using var create = new NpgsqlCommand($"CREATE TABLE {table} ({TrackingGateTestSupport.PlaceholderColumns(table)})", conn);
             await create.ExecuteNonQueryAsync();
