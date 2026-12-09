@@ -4,6 +4,14 @@ Status document for resuming autonomous work in a NEW session. It records state 
 
 **The old lead session (2026-11-23 to 2026-11-28) is retired by the owner's instruction of 2026-11-28. A newer session takes over all HASM development from this document and from GitHub.**
 
+## SESSION 2026-12-09 PROGRESS (lead session 2ea67414-39bd-5898-bdc0-01ea06628276; INTERIM, refreshed during the session; AUTHORITATIVE only until the final handover supersedes it; trust GitHub over this text)
+
+**Main at writing: `77361c0cdc2df9409538cc45505591ac06e37e71` (merge of PR 649). Post-merge push CI of d31681be (PR 646) and this merge: NOT VERIFIED at writing.** Merged this session (gates: exact head via verify-head, independent review record, `--match-head-commit`): 642 (3.8D E2a; owner approval OWNER-2026-12-08-PR642-E2A-GUARD-APPROVAL), 647 (docs), 645 (unified calculator, D-497/D-498), 648 (stock tracking flags for issue 628, D-521), 646 (A-2 P1-9 `no_tax_rule`, D-520; open owner question OPEN-2026-12-08-P1-9-CATEGORIES, backlog row A-2b), 649 (3.13 S4d-5b design, no migration, owner questions Q-5b-3 and Q-5b-5 open). Backlog B-1/B-2 were already on main (PR 637). Registry header on main: 2744 after PR 646.
+
+**Open at writing:** 643 (ChatGPT UI-LEARN-639, CHANGES_REQUESTED: evidence folder, merge main); in progress as Draft PRs: A-1 OR-2 measurement test (branch feature/a1-or2-measurement), A-8/B-3 retention eligibility and concurrency tests (feature/a8-b3-retention-eligibility). ChatGPT: issue 628 S5 tracking UI on chatgpt/s5-tracking-ui (reservation granted; backend flags contract merged in PR 648).
+
+**Process notes learned:** the scheduler (CronCreate) runs in UTC, and a session idle at the end of a turn is NOT woken by it: never end a turn while CI or reviews run, work on another task between checks. Every docs or backend merge moves main and puts the other open PRs behind (merge main, own commit, header = main + own delta, CI again); a docs PR that carries review records needs main merged after every other merge.
+
 ## END OF SESSION 2026-12-08 (lead session d092a53a-d01d-54a7-8f06-b0055a63f982; AUTHORITATIVE; trust GitHub over this text; supersedes the 2026-12-07 section below where they differ)
 
 (Superseded: see docs/AUTONOMOUS-STATE.json for the current main.) **FINAL main at handover (lead, 21:05 Vienna): `ed5a872f61da4005ecda5ca5f184989c63f03457` (merge of PR 644, the handover PR; post-merge push CI of this commit NOT VERIFIED at writing; the previous merge 6f7bd24f is PR 641).** **State at writing (about 20:45 Vienna; the final main SHA is in docs/AUTONOMOUS-STATE.json and in the handover PR):** GitHub Actions works (the 2026-12-07 incident ended about 19:49 UTC; cause not established). All merges this session went through the gates: exact head via `verify-head.js`, independent review record, `--match-head-commit`; protected PRs only after the owner label/approval by the owner.
