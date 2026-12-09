@@ -68,7 +68,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await expect(page.locator(".header-tools").getByRole("button", { name: locale === "ar" ? "English" : "العربية" })).toBeVisible();
       const toggle = async (id: string) => { await page.getByTestId("view-menu-button").click(); await page.getByTestId(`view-menu-${id}`).click(); };
       await toggle("learning"); await toggle("info"); await toggle("calculator");
-      await expect(page.getByTestId("calculator")).toBeVisible();   // docked in the bottom region, or (RM-4, 960x600) in the tool bay
+      await expect(page.getByTestId("calculator")).toBeVisible();   // docked in the side tool bay (the desktop bottom dock was removed, D-497)
       const combined = await height();
       expect(await rows(), "header tools on one row (combined)").toBe(1);
       await shot("shell-height", "combined");

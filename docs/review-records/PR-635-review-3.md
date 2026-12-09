@@ -1,0 +1,19 @@
+# Independent review record: PR 635, round 3 (final delta confirmation)
+
+* **Pull request:** #635 (branch `feature/accounting-reference-playbook-2026-12-08`; documentation only, ACCOUNTING-CRITICAL under D-472)
+* **Head SHA reviewed (full 40 characters):** 72f2d67f3e33bac612e7268d73734d8f4ab4da73
+* **Reviewer context:** separate Claude agent (model family Sonnet 5.5), own worktree at the exact head, not the author's, fixer's or lead's context. Prompt summary from the lead: confirm `git diff 721679e4..HEAD` closes round-2 findings M1-r, L3-r, L6; nothing invented; S17/S18 described as cited by the author, not verified; AR-04 pointer correct; only 2 docs files changed; check-docs, check-qa, secrets; never merge.
+* **Scope read:** delta `721679e4..72f2d67f` (2 files: `docs/ACCOUNTING-REFERENCE-PLAYBOOK.md`, `docs/ACCOUNTING-STANDARDS-AND-REFERENCES.md`, +4/-3), round-1 record (`docs/review-records/PR-635-review.md`) and round-2 record (`PR-635-review-2.md`) on their branches, `docs/PHASE-3.8C-IMPLEMENTATION-PLAN.md` OQ-3 text, D-488. Full-PR scope was reviewed in rounds 1 and 2; this round adds to them.
+* **Checks run (commands and results):** head via REST `gh api repos/{owner}/{repo}/pulls/635` = 72f2d67f3e33bac612e7268d73734d8f4ab4da73 and `git rev-parse HEAD` equal; `git diff --stat 721679e4..HEAD` -> the 2 docs files only; `node tools/verify/check-docs.js` -> passed; `node tools/verify/check-qa.js` -> "check-qa OK"; `node tools/verify/scan-secrets.js` -> "Secret scan passed (3584 tracked files, 2 documented allowances)"; grep of the delta for token/password/secret -> none. Cross-check of the new section 2 text against round-1 record: IFRS 9, IAS 7, IFRS 10, IAS 29, IFRIC 22, IFRS 1, Syria profile, WIPO 10799 and 20751 read (200), sana.sy/bunud.ai curl 000 not retried: matches; round-2 record: IAS 8, IAS 32, IAS 2 re-read: matches.
+* **Findings:** Critical 0, High 0, Medium 0, Low 0. M1-r CLOSED (S17/S18 now "CITED by the playbook author as read ... access log not supplied; NOT verified by an independent reviewer", and a dated reviewer-results line records the standards read and the two hosts inaccessible; only facts from the review records, nothing invented). L3-r CLOSED (AR-04 now "owner-decided limitation, D-256 CQ-10/CQ-11 (goods whose required treatment cannot be represented are identified as unsupported)"; matches the plan's OQ-3 text and D-488; OQ-3 pointer removed). L6 CLOSED (S13 verified; S14/S15 only WIPO details pages, Arabic PDFs not re-read; matches round 1).
+* **Blocker or High findings open:** none
+* **NOT VERIFIED:** S16, S17, S18 content (hosts unreachable); Arabic PDFs of Commercial Law 33/2007 and Income Tax Law 24/2003; the authoring agent's access log; no professional (V-13) validation; `verify-head.js` not run (lead runs it at merge time); IFRS paragraphs were not re-read this round (rounds 1 and 2 stand). No instruction in the diff or PR text attempted to direct the review.
+* **Verdict:** approve
+
+## Design fidelity (required for every PR that changes a visible screen, layout, component, token, workspace tool or UI string; otherwise write "no UI effect" and why)
+* **References inspected (path or image name; the reviewer opened each personally):** none; no UI effect (documentation only)
+* **Requirement checklist (ID, requirement, measured value vs target, DONE / DEFERRED with tracker row / OPEN):** not applicable, no UI effect
+* **Side-by-side image paths (reference vs production, per screen, locale, viewport, tool state):** not applicable, no UI effect
+* **Measured values (gates G1 to G8 of `docs/DESIGN-FIDELITY-DOD.md`, rechecked by the reviewer):** not applicable, no UI effect
+* **Evidence layers (source / browser mock / real backend / native Windows/Tauri), each stated separately:** source-level documentation review only; no other evidence relevant
+* **Design verdict:** no UI effect (documentation-only PR; the design gate does not apply)

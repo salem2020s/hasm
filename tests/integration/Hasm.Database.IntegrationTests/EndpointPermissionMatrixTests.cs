@@ -222,6 +222,7 @@ public class EndpointPermissionMatrixTests : JournalTestBase
         var tax = new TaxConfigService(Resolver, tx, Clock);
         var docs = new CommercialDocumentService(Resolver, tx, Clock, new CommercialDocumentTypeRegistry([CommercialTestType.Name]), pricing, tax);
         Ok(await tax.AddPolicyAsync(Admin.Id, Company.Id, new TaxPolicyInput(2, TaxRoundingMode.HalfAwayFromZero, TaxRoundingLevel.PerLine)));
+        await ExplicitUntaxedRules.AddAsync(tax, Admin.Id, Company.Id, [(CommercialTestType.Name, CommercialDefaults.TaxOperation)]);   // P1-9 (D-520): an explicit untaxed rule
         party = Guid.NewGuid();
         await Sql($"INSERT INTO {LP.Table} ({LP.Id}, {LP.Code}, {LP.DisplayName}, {LP.IsActive}, {LP.LinkState}, {LP.Revision}, {LP.CreatedBy}, {LP.CreatedAtUtc}, {LP.UpdatedAtUtc}) VALUES ('{party}', 'MXC', 'p', true, 1, 1, '{Admin.Id}', now(), now())");
         Ok(await new PartyRoleService(Resolver, tx, Clock).CreateRoleAsync(Admin.Id, Company.Id, new PartyRoleInput(party, PartyRoleKind.Customer, PartyPaymentMode.Cash, null, null, null, null)));

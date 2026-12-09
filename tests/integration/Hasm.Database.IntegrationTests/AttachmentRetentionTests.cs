@@ -245,23 +245,22 @@ public class AttachmentRetentionDatabaseTests : InventoryTestBase
         Assert.Equal((3L, false), (page.Total, page.BasisConfirmed));
         string Reason(Guid id) => page.Items.Single(i => i.AttachmentId == id).Reason;
         Assert.Equal("indefinite", Reason(before.Id));                                                           // no period was ever committed to
-        Assert.Equal("not_yet_eligible", Reason(plain.Id));
-        Assert.Equal("not_yet_eligible", Reason(secret.Id));
-        Assert.True(page.Items.Single(i => i.AttachmentId == plain.Id).EligibleAtUtc > Clock.GetUtcNow());
-        Assert.Equal(new Dictionary<string, int> { ["indefinite"] = 1, ["not_yet_eligible"] = 2 }, page.ReasonCounts);
+        Assert.Equal("legal_basis_unknown", Reason(plain.Id));                                                  // D-221: unknown basis, never "not yet eligible" and never a date
+        Assert.Equal("legal_basis_unknown", Reason(secret.Id));
+        Assert.All(page.Items.Where(i => i.Reason == "legal_basis_unknown"), i => Assert.Null(i.EligibleAtUtc));
+        Assert.Equal(new Dictionary<string, int> { ["indefinite"] = 1, ["legal_basis_unknown"] = 2 }, page.ReasonCounts);
 
         // a month later every finite item would be eligible by its date, but the basis is owner-pending: nothing is ever eligible
         Clock.Advance(TimeSpan.FromDays(45));
         var later = await Store.PreviewAsync(Company.Id, null, null);
-        Assert.Equal(["indefinite", "retention_basis_pending", "retention_basis_pending"], later.Items.Select(i => i.Reason).Order());
+        Assert.Equal(["indefinite", "legal_basis_unknown", "legal_basis_unknown"], later.Items.Select(i => i.Reason).Order());
         Assert.DoesNotContain(later.Items, i => i.Reason == "eligible");
 
-        // holds outrank the pending basis in the answer; a release restores it; paging bounds the preview
+        // D-221: an unknown basis is the only answer (a hold does not change it); a release changes nothing; paging bounds the preview
         var hold = Ok(await Store.PlaceHoldAsync(Admin.Id, Company.Id, new LegalHoldInput(LegalHoldScope.Record, "local_party", party, null, "dispute", null)));
-        Assert.Equal(["indefinite", "legal_hold", "legal_hold"], (await Store.PreviewAsync(Company.Id, null, null)).Items.Select(i => i.Reason).Order());
-        Assert.Equal(hold.Id, (await Store.PreviewAsync(Company.Id, null, null)).Items.First(i => i.Reason == "legal_hold").HoldId);
+        Assert.Equal(["indefinite", "legal_basis_unknown", "legal_basis_unknown"], (await Store.PreviewAsync(Company.Id, null, null)).Items.Select(i => i.Reason).Order());   // the unknown basis is the only answer, a hold does not change it
         Ok(await Store.ReleaseHoldAsync((await Approver()).Id, Company.Id, hold.Id, 1, "closed"));
-        Assert.Equal(2, (await Store.PreviewAsync(Company.Id, null, null)).Items.Count(i => i.Reason == "retention_basis_pending"));
+        Assert.Equal(2, (await Store.PreviewAsync(Company.Id, null, null)).Items.Count(i => i.Reason == "legal_basis_unknown"));
         var firstPage = await Store.PreviewAsync(Company.Id, 0, 2);
         Assert.Equal((2, 3L), (firstPage.Items.Count, firstPage.Total));
         Assert.Single((await Store.PreviewAsync(Company.Id, 2, 2)).Items);
@@ -295,6 +294,231 @@ public class AttachmentRetentionDatabaseTests : InventoryTestBase
         Assert.Equal((true, false, false, true, false), (granted.View, granted.Configure, granted.Hold, granted.Approve, granted.Execute));
     }
 
+
+    // ---------------------------------------------------------------------------------------------------------------- F-141 concurrency
+
+    /// <summary>Starts <paramref name="n"/> calls and releases them together through a gate (a deterministic start line), then awaits all of them.</summary>
+    private static async Task<T[]> Race<T>(int n, Func<int, Task<T>> call)
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = 0;
+        var tasks = Enumerable.Range(0, n).Select(i => Task.Run(async () => { Interlocked.Increment(ref started); await gate.Task; return await call(i); })).ToArray();
+        while (Volatile.Read(ref started) < n) await Task.Delay(5);
+        gate.SetResult();
+        return await Task.WhenAll(tasks);
+    }
+
+    private async Task<long> Count(string table, string where) => await Sql<long>($"SELECT count(*) FROM {table} WHERE {where}");
+
+    [PostgresFact]
+    public async Task Two_approvers_racing_on_two_drafts_leave_exactly_one_approved_policy_one_superseded_and_one_approval_audit_per_success()
+    {
+        await Prepare();
+        var d1 = Ok(await Store.DraftPolicyAsync(Admin.Id, Company.Id, new RetentionPolicyInput(Today, "a", [Months("*", 12)])));
+        var d2 = Ok(await Store.DraftPolicyAsync(Admin.Id, Company.Id, new RetentionPolicyInput(Today, "b", [Months("*", 24)])));
+        var (a1, a2) = (await Approver(), await Approver());
+        var answers = await Race(2, i => i == 0 ? Store.ApprovePolicyAsync(a1.Id, Company.Id, d1.Id, d1.Revision, null) : Store.ApprovePolicyAsync(a2.Id, Company.Id, d2.Id, d2.Revision, "longer: acknowledged"));
+        Assert.All(answers.Where(a => !a.IsOk), a => Assert.True(a.Code == "concurrent_change" || a.Fields?.Any(f => f.Field == "shorteningAcknowledgement") == true, a.Code));   // the 12-month draft after the 24-month one would SHORTEN and has no acknowledgement
+        var ok = answers.Count(a => a.IsOk);
+        Assert.True(ok >= 1);
+        Assert.Equal(1L, await Count(RP.Table, $"{RP.Status} = 2"));                                                  // never two approved policies
+        Assert.Equal((long)ok - 1, await Count(RP.Table, $"{RP.Status} = 4"));
+        Assert.Equal((long)ok, await Events(AttachmentRetentionAuditEvents.PolicyApproved));                          // one approval event per success, no more
+        Assert.Equal(1, (await Store.ListPoliciesAsync(Company.Id)).Count(p => p.Status == RetentionPolicyStatus.Approved));
+    }
+
+    [PostgresFact]
+    public async Task Parallel_approvals_of_one_draft_at_one_revision_approve_once_and_the_rest_are_refused()
+    {
+        await Prepare();
+        var draft = Ok(await Store.DraftPolicyAsync(Admin.Id, Company.Id, new RetentionPolicyInput(Today, "a", [Months("*", 12)])));
+        var approvers = new[] { await Approver(), await Approver(), await Approver(), await Approver() };
+        var answers = await Race(8, i => Store.ApprovePolicyAsync(approvers[i % 4].Id, Company.Id, draft.Id, draft.Revision, null));
+        Assert.Equal(1, answers.Count(a => a.IsOk));
+        Assert.All(answers.Where(a => !a.IsOk), a => Assert.Contains(a.Code, new[] { "not_a_draft", "revision_conflict" }));
+        Assert.Equal(1L, await Count(RP.Table, $"{RP.Status} = 2"));
+        Assert.Equal(1L, await Events(AttachmentRetentionAuditEvents.PolicyApproved));
+        Assert.Equal(2L, await Sql<long>($"SELECT {RP.Revision} FROM {RP.Table} WHERE {RP.Id} = '{draft.Id}'"));
+    }
+
+    [PostgresFact]
+    public async Task Parallel_release_of_one_hold_revision_releases_once_and_audits_once()
+    {
+        await Prepare();
+        var hold = Ok(await Store.PlaceHoldAsync(Admin.Id, Company.Id, new LegalHoldInput(LegalHoldScope.Company, null, null, null, "dispute", null)));
+        var releasers = new[] { await Approver(), await Approver() };
+        var answers = await Race(8, i => Store.ReleaseHoldAsync(releasers[i % 2].Id, Company.Id, hold.Id, hold.Revision, $"closed {i}"));
+        Assert.Equal(1, answers.Count(a => a.IsOk));
+        Assert.All(answers.Where(a => !a.IsOk), a => Assert.Contains(a.Code, new[] { "already_released", "revision_conflict" }));
+        Assert.Equal(1L, await Events(AttachmentRetentionAuditEvents.HoldReleased));
+        Assert.Equal(1L, await Count(LH.Table, $"{LH.ReleasedAtUtc} IS NOT NULL"));
+        Assert.StartsWith("closed ", await Sql<string>($"SELECT {LH.ReleaseReason} FROM {LH.Table} WHERE {LH.Id} = '{hold.Id}'"));
+    }
+
+    [PostgresFact]
+    public async Task Hold_placement_racing_a_release_never_leaves_a_hold_released_without_its_audit_or_a_hold_without_its_placement_audit()
+    {
+        await Prepare();
+        var first = Ok(await Store.PlaceHoldAsync(Admin.Id, Company.Id, new LegalHoldInput(LegalHoldScope.Company, null, null, null, "first", null)));
+        var releaser = await Approver();
+        await Race<bool>(7, async i =>
+        {
+            if (i < 6) await Store.PlaceHoldAsync(Admin.Id, Company.Id, new LegalHoldInput(LegalHoldScope.Record, "local_party", party, null, $"case {i}", null));
+            else await Store.ReleaseHoldAsync(releaser.Id, Company.Id, first.Id, first.Revision, "done");
+            return true;
+        });
+        var holds = await Store.ListHoldsAsync(Company.Id, true);
+        Assert.Equal(7, holds.Count);
+        Assert.Equal((long)holds.Count, await Events(AttachmentRetentionAuditEvents.HoldPlaced));
+        Assert.Equal((long)holds.Count(h => !h.IsActive), await Events(AttachmentRetentionAuditEvents.HoldReleased));
+        Assert.False(holds.Single(h => h.Id == first.Id).IsActive);
+        Assert.Equal(6, holds.Count(h => h.IsActive));                                                                // the new holds all stayed active: a release never touches another hold
+    }
+
+    [PostgresFact]
+    public async Task Parallel_removals_of_one_revision_remove_once_keep_the_first_reason_and_a_stale_retry_never_overwrites_it()
+    {
+        await Prepare();
+        var up = Ok(await Attachments.UploadAsync(Admin.Id, Company.Id, "local_party", party, "a.pdf", "application/pdf", Pdf, false));
+        var answers = await Race(8, i => Attachments.RemoveAsync(Admin.Id, Company.Id, up.Id, up.Revision, $"reason {i}", allowSensitive: true));
+        Assert.Equal(1, answers.Count(a => a.IsOk));
+        Assert.All(answers.Where(a => !a.IsOk), a => Assert.Contains(a.Code, new[] { "already_removed", "revision_conflict" }));
+        var winner = answers.Single(a => a.IsOk).Value!;
+        Assert.Equal(1L, await Events(AttachmentAuditEvents.Removed));
+        Assert.Equal(winner.RemovalReason, await Sql<string>($"SELECT {AT.RemovalReason} FROM {AT.Table} WHERE {AT.Id} = '{up.Id}'"));
+        var late = await Attachments.RemoveAsync(Admin.Id, Company.Id, up.Id, up.Revision, "late", allowSensitive: true);
+        Assert.False(late.IsOk);
+        Assert.Equal(winner.RemovalReason, await Sql<string>($"SELECT {AT.RemovalReason} FROM {AT.Table} WHERE {AT.Id} = '{up.Id}'"));
+        Assert.Equal(1L, await Events(AttachmentAuditEvents.Removed));
+    }
+
+    [PostgresFact]
+    public async Task Approving_a_new_version_racing_the_revoke_of_the_approved_one_never_leaves_two_approved_versions_or_an_unaudited_transition()
+    {
+        await Prepare();
+        var p1 = await ApprovedPolicy(Months("*", 12));
+        var d2 = Ok(await Store.DraftPolicyAsync(Admin.Id, Company.Id, new RetentionPolicyInput(Today, "longer", [Months("*", 24)])));
+        var (approver, revoker) = (await Approver(), await Approver());
+        var answers = await Race(2, i => i == 0 ? Store.ApprovePolicyAsync(approver.Id, Company.Id, d2.Id, d2.Revision, null) : Store.RevokePolicyAsync(revoker.Id, Company.Id, p1.Id, p1.Revision, "mistake"));
+        Assert.True(answers[0].IsOk);                                                                                  // the approval of the lengthening draft succeeds whether the predecessor was revoked first or is superseded
+        if (!answers[1].IsOk) Assert.Contains(answers[1].Code, new[] { "not_approved", "revision_conflict" });
+        Assert.Equal(1L, await Count(RP.Table, $"{RP.Status} = 2"));                                                  // exactly one approved version, never two
+        Assert.Equal(d2.Id, (await Store.ListPoliciesAsync(Company.Id)).Single(p => p.Status == RetentionPolicyStatus.Approved).Id);
+        Assert.Equal(answers[1].IsOk ? 1L : 0L, await Events(AttachmentRetentionAuditEvents.PolicyRevoked));         // one revoke event per successful revoke
+        Assert.Equal(answers[1].IsOk ? 0L : 1L, await Count(RP.Table, $"{RP.Id} = '{p1.Id}' AND {RP.Status} = 4"));  // otherwise the old version was superseded
+        Assert.Equal(1L, await Count(RP.Table, $"{RP.Id} = '{p1.Id}' AND {RP.Status} IN (3, 4)"));                    // never both, never still approved
+    }
+
+    [PostgresFact]
+    public async Task A_removal_racing_a_hold_on_the_same_record_keeps_both_effects_and_one_audit_each()
+    {
+        await Prepare();
+        await ApprovedPolicy(Months("*", 1));
+        var up = Ok(await Attachments.UploadAsync(Admin.Id, Company.Id, "local_party", party, "a.pdf", "application/pdf", Pdf, false));
+        var answers = await Race<bool>(2, async i => i == 0
+            ? (await Attachments.RemoveAsync(Admin.Id, Company.Id, up.Id, up.Revision, "gone", allowSensitive: true)).IsOk
+            : (await Store.PlaceHoldAsync(Admin.Id, Company.Id, new LegalHoldInput(LegalHoldScope.Record, "local_party", party, null, "dispute", null))).IsOk);
+        Assert.All(answers, Assert.True);                                                                              // neither refuses the other
+        Assert.Equal(1L, await Events(AttachmentAuditEvents.Removed));
+        Assert.Equal(1L, await Events(AttachmentRetentionAuditEvents.HoldPlaced));
+        Assert.Equal(1L, await Count(AT.Table, $"{AT.Id} = '{up.Id}' AND {AT.State} = 2"));
+        var item = Assert.Single((await Store.PreviewAsync(Company.Id, null, null)).Items);                            // listed, never eligible, never purged
+        Assert.Equal("legal_basis_unknown", item.Reason);
+        Assert.Null(item.EligibleAtUtc);
+        Assert.Equal(1L, await Count(AT.Table, $"{AT.Id} = '{up.Id}'"));
+    }
+
+    [PostgresFact]
+    public async Task Previews_racing_hold_placement_and_policy_revocation_always_answer_one_consistent_state_and_nothing_becomes_eligible()
+    {
+        await Prepare();
+        var policy = await ApprovedPolicy(Months("*", 1));
+        Clock.Advance(TimeSpan.FromDays(60));
+        await UpAndRemove();
+        var revoker = await Approver();
+        var pages = new List<RetentionPreviewPage>();
+        await Race<bool>(10, async i =>
+        {
+            if (i == 0) await Store.RevokePolicyAsync(revoker.Id, Company.Id, policy.Id, policy.Revision, "stop");
+            else if (i % 3 == 1) await Store.PlaceHoldAsync(Admin.Id, Company.Id, new LegalHoldInput(LegalHoldScope.Company, null, null, null, $"case {i}", null));
+            else { var pg = await Store.PreviewAsync(Company.Id, null, null); lock (pages) pages.Add(pg); }
+            return true;
+        });
+        Assert.NotEmpty(pages);
+        Assert.All(pages, pg =>
+        {
+            var i = Assert.Single(pg.Items);
+            Assert.Contains(i.Reason, new[] { "no_valid_policy", "legal_basis_unknown" });                              // Unknown basis: no snapshot says eligible, held or not-yet-eligible
+            Assert.Null(i.EligibleAtUtc);
+            Assert.Equal(1, pg.ReasonCounts.Values.Sum());
+        });
+        Assert.Equal(1L, await Events(AttachmentRetentionAuditEvents.PolicyRevoked));
+    }
+
+    [PostgresFact]
+    public async Task The_preview_is_one_snapshot_even_when_a_writer_commits_between_its_reads_and_it_never_lists_a_date_or_not_yet_eligible_under_an_unknown_basis()
+    {
+        await Prepare();
+        await ApprovedPolicy(Months("*", 1));
+        Clock.Advance(TimeSpan.FromHours(1));
+        var first = await UpAndRemove();
+        var secondUp = Ok(await Attachments.UploadAsync(Admin.Id, Company.Id, "local_party", party, "second.pdf", "application/pdf", Pdf, false));
+        // idempotent read, and no date / not_yet_eligible for the (young) item while the legal basis is unknown
+        var one = await Store.PreviewAsync(Company.Id, null, null);
+        Assert.Equal(("legal_basis_unknown", null), (one.Items.Single().Reason, one.Items.Single().EligibleAtUtc));
+        Assert.Equal(one.Items.Select(i => i.AttachmentId), (await Store.PreviewAsync(Company.Id, null, null)).Items.Select(i => i.AttachmentId));
+
+        // FORCED INTERLEAVING: after the count and before the rows are read, another transaction removes the second attachment and COMMITS. Under REPEATABLE READ the preview still sees one
+        // state (total 1, one row); under READ COMMITTED the count says 1 but the rows say 2.
+        var committed = false;
+        Store.PreviewInterleavingHook = async () =>
+        {
+            Ok(await Attachments.RemoveAsync(Admin.Id, Company.Id, secondUp.Id, secondUp.Revision, "concurrent", allowSensitive: true));
+            committed = true;
+        };
+        RetentionPreviewPage page;
+        try { page = await Store.PreviewAsync(Company.Id, null, null); } finally { Store.PreviewInterleavingHook = null; }
+        Assert.True(committed);                                                                                        // the writer really committed in the middle of the preview
+        Assert.Equal((1L, 1), (page.Total, page.Items.Count));
+        Assert.Equal(first.Id, page.Items.Single().AttachmentId);
+        Assert.Equal(page.Items.Count, page.ReasonCounts.Values.Sum());
+        var after = await Store.PreviewAsync(Company.Id, null, null);                                                  // the next preview sees the committed removal
+        Assert.Equal((2L, 2), (after.Total, after.Items.Count));
+        Assert.All(after.Items, i => { Assert.Equal("legal_basis_unknown", i.Reason); Assert.Null(i.EligibleAtUtc); });
+
+        // concurrent holds, releases and uploads never change the (deterministic) answer or throw
+        var releaser = await Approver();
+        var pages = new List<RetentionPreviewPage>();
+        await Race<bool>(12, async i =>
+        {
+            if (i % 3 == 0) { var h = Ok(await Store.PlaceHoldAsync(Admin.Id, Company.Id, new LegalHoldInput(LegalHoldScope.Company, null, null, null, "case", null))); Ok(await Store.ReleaseHoldAsync(releaser.Id, Company.Id, h.Id, h.Revision, "done")); }
+            else if (i % 3 == 1) await Attachments.UploadAsync(Admin.Id, Company.Id, "local_party", party, "n.pdf", "application/pdf", Pdf, false);
+            else { var pg = await Store.PreviewAsync(Company.Id, null, null); lock (pages) pages.Add(pg); }
+            return true;
+        });
+        Assert.All(pages, pg => { Assert.Equal(2, pg.Items.Count); Assert.All(pg.Items, i => Assert.Equal("legal_basis_unknown", i.Reason)); });
+        Assert.Equal(2L, await Count(AT.Table, $"{AT.State} = 2"));                                                    // nothing was deleted
+    }
+
+    [PostgresFact]
+    public async Task Retention_eligibility_policies_and_holds_are_isolated_per_company()
+    {
+        await Prepare();
+        await ApprovedPolicy(Months("*", 1));
+        Clock.Advance(TimeSpan.FromHours(1));
+        await UpAndRemove();
+        Clock.Advance(TimeSpan.FromDays(45));
+        var other = await ReadyCompany();
+        SinglePrincipalResolver(other);                                                                                // registers the other company's credential for the shared resolver
+        Assert.NotEqual(Company.PhysicalDatabaseName, other.PhysicalDatabaseName);
+        Assert.Single((await Store.PreviewAsync(Company.Id, null, null)).Items);
+        Assert.Empty((await Store.PreviewAsync(other.Id, null, null)).Items);                                          // the other company has no removed attachment
+        Assert.Empty(await Store.ListPoliciesAsync(other.Id));                                                         // and none of this company's policy
+        Ok(await Store.PlaceHoldAsync(Admin.Id, other.Id, new LegalHoldInput(LegalHoldScope.Company, null, null, null, "other company dispute", null)));
+        Assert.Empty(await Store.ListHoldsAsync(Company.Id, true));                                                    // a hold of the other company never reaches this one
+        Assert.Single(await Store.ListHoldsAsync(other.Id, true));
+        Assert.Equal(1L, await Events(AttachmentRetentionAuditEvents.PolicyApproved));
+    }
 }
 
 /// <summary>The real per-company PostgreSQL role (role-capable disposable cluster only): the retention tables must be usable through the runtime role itself, not only through the owner connection the service tests use.</summary>

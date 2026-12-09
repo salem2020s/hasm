@@ -346,7 +346,7 @@ export function AttachmentRetentionPage() {
                   <td>{kindLabel(i.subjectKind)}{i.isSensitive ? ` (${t("ret.preview.sensitive")})` : ""}</td>
                   <td dir="ltr">{i.attachmentId}</td>
                   <td>{day(i.removedAtUtc)}</td>
-                  <td>{day(i.eligibleAtUtc)}</td>
+                  <td>{i.reason === "legal_basis_unknown" ? "-" : day(i.eligibleAtUtc)}</td>
                   <td>{t(`ret.reason.${i.reason}`)}</td>
                 </tr>
               ))}

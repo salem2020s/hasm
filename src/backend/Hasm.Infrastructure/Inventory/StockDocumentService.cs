@@ -89,13 +89,13 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
         if (header is null) return null;
         var lines = new List<StockLineView>();
         await using (var lc = new NpgsqlCommand(
-            $"SELECT l.{L.LineNo}, l.{L.ItemId}, i.{I.Code}, i.{I.NameAr}, i.{I.NameEn}, l.{L.UnitId}, u.{U.Code}, l.{L.Quantity}, l.{L.Factor}, l.{L.BaseQuantity}, bu.{U.Code}, l.{L.Notes} " +
+            $"SELECT l.{L.LineNo}, l.{L.ItemId}, i.{I.Code}, i.{I.NameAr}, i.{I.NameEn}, l.{L.UnitId}, u.{U.Code}, l.{L.Quantity}, l.{L.Factor}, l.{L.BaseQuantity}, bu.{U.Code}, l.{L.Notes}, i.{I.IsLot}, i.{I.IsSerial}, i.{I.HasExpiry} " +
             $"FROM {L.Table} l JOIN {I.Table} i ON i.{I.Id} = l.{L.ItemId} JOIN {U.Table} u ON u.{U.Id} = l.{L.UnitId} JOIN {U.Table} bu ON bu.{U.Id} = i.{I.BaseUnitId} WHERE l.{L.DocumentId} = @id ORDER BY l.{L.LineNo}", conn, tx))
         {
             lc.Parameters.AddWithValue("id", id);
             await using var lr = await lc.ExecuteReaderAsync(ct);
             while (await lr.ReadAsync(ct))
-                lines.Add(new StockLineView(lr.GetInt32(0), lr.GetGuid(1), lr.GetString(2), S(lr, 3), S(lr, 4), lr.GetGuid(5), lr.GetString(6), lr.GetDecimal(7), lr.GetDecimal(8), lr.GetDecimal(9), lr.GetString(10), S(lr, 11)));
+                lines.Add(new StockLineView(lr.GetInt32(0), lr.GetGuid(1), lr.GetString(2), S(lr, 3), S(lr, 4), lr.GetGuid(5), lr.GetString(6), lr.GetDecimal(7), lr.GetDecimal(8), lr.GetDecimal(9), lr.GetString(10), S(lr, 11), null, lr.GetBoolean(12), lr.GetBoolean(13), lr.GetBoolean(14)));
         }
         // Phase 3.8C S2c: the tracking details of the CURRENT revision set of the document (every save of a draft writes a complete new set, so the highest revision is the current one); a row counts only for a line that still carries its item
         var tracking = new Dictionary<int, List<StockTrackingView>>();
@@ -512,18 +512,20 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
     public async Task<IReadOnlyList<StockItemRef>> SearchItemsAsync(Guid companyId, string? search, CancellationToken ct = default)
     {
         await using var conn = await resolver.OpenAsync(companyId, ct);
-        var items = new List<(Guid Id, string Code, string? Ar, string? En, Guid BaseUnit)>();
+        var items = new List<(Guid Id, string Code, string? Ar, string? En, Guid BaseUnit, bool Lot, bool Serial, bool Expiry)>();
+        var gateOn = await TrackingGateOnAsync(conn, null, ct);
         await using (var q = new NpgsqlCommand(
-            $"SELECT i.{I.Id}, i.{I.Code}, i.{I.NameAr}, i.{I.NameEn}, i.{I.BaseUnitId} FROM {I.Table} i WHERE i.{I.IsActive} AND i.{I.ItemType} = 1 AND NOT (i.{I.IsLot} OR i.{I.IsSerial} OR i.{I.HasExpiry}) " +
+            $"SELECT i.{I.Id}, i.{I.Code}, i.{I.NameAr}, i.{I.NameEn}, i.{I.BaseUnitId}, i.{I.IsLot}, i.{I.IsSerial}, i.{I.HasExpiry} FROM {I.Table} i WHERE i.{I.IsActive} AND i.{I.ItemType} = 1 AND (@gate OR NOT (i.{I.IsLot} OR i.{I.IsSerial} OR i.{I.HasExpiry})) " +
             $"AND (@s = '' OR upper(i.{I.Code}) LIKE @like OR upper(coalesce(i.{I.NameAr}, '')) LIKE @like OR upper(coalesce(i.{I.NameEn}, '')) LIKE @like OR EXISTS (SELECT 1 FROM {CompanySchema.ItemBarcode.Table} b WHERE b.{CompanySchema.ItemBarcode.ItemId} = i.{I.Id} AND upper(b.{CompanySchema.ItemBarcode.Barcode}) = @exact)) " +
             $"ORDER BY i.{I.Code} LIMIT 25", conn))
         {
             var term = (search ?? "").Trim().ToUpperInvariant();
+            q.Parameters.AddWithValue("gate", gateOn);
             q.Parameters.AddWithValue("s", term);
             q.Parameters.AddWithValue("like", "%" + term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%");
             q.Parameters.AddWithValue("exact", term);
             await using var r = await q.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct)) items.Add((r.GetGuid(0), r.GetString(1), S(r, 2), S(r, 3), r.GetGuid(4)));
+            while (await r.ReadAsync(ct)) items.Add((r.GetGuid(0), r.GetString(1), S(r, 2), S(r, 3), r.GetGuid(4), r.GetBoolean(5), r.GetBoolean(6), r.GetBoolean(7)));
         }
         if (items.Count == 0) return [];
         var units = new Dictionary<Guid, (string Code, string? Ar, string? En, int Decimals)>();
@@ -543,7 +545,7 @@ public sealed partial class StockDocumentService(CompanyDatabaseResolver resolve
             var list = new List<StockUnitRef>();
             if (units.TryGetValue(it.BaseUnit, out var bu)) list.Add(new StockUnitRef(it.BaseUnit, bu.Code, bu.Ar, bu.En, bu.Decimals, 1m, true));
             foreach (var (uid, f) in alt.GetValueOrDefault(it.Id) ?? []) if (units.TryGetValue(uid, out var au)) list.Add(new StockUnitRef(uid, au.Code, au.Ar, au.En, au.Decimals, f, false));
-            if (list.Count > 0) result.Add(new StockItemRef(it.Id, it.Code, it.Ar, it.En, list));
+            if (list.Count > 0) result.Add(new StockItemRef(it.Id, it.Code, it.Ar, it.En, list, it.Lot, it.Serial, it.Expiry));
         }
         return result;
     }

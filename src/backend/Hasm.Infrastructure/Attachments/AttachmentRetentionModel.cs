@@ -52,7 +52,42 @@ public sealed record RetentionPolicyInput(DateOnly? EffectiveFrom, string? Note,
 public sealed record LegalHoldInput(LegalHoldScope? Scope, string? SubjectKind, Guid? SubjectId, Guid? AttachmentId, string? Reason, string? Reference);
 
 /// <summary>The facts about one attachment the eligibility check needs (nothing about names or paths).</summary>
-public sealed record AttachmentRetentionFacts(Guid Id, string SubjectKind, Guid SubjectId, bool IsSensitive, bool IsRemoved, DateTimeOffset? RemovedAtUtc, string? KeyId, bool AlreadyPurged);
+public sealed record AttachmentRetentionFacts(Guid Id, string SubjectKind, Guid SubjectId, bool IsSensitive, bool IsRemoved, DateTimeOffset? RemovedAtUtc, string? KeyId, bool AlreadyPurged,
+    RelatedRecordBoundary? Boundary = null)
+{
+    /// <summary>The related record's boundary; a missing value is <see cref="RelatedRecordBoundary.Unknown"/> (D-221: an unknown legal basis preserves indefinitely).</summary>
+    public RelatedRecordBoundary EffectiveBoundary => Boundary ?? RelatedRecordBoundary.Unknown;
+}
+
+/// <summary>How the related record's fiscal or legal retention boundary is known (owner decision D-221). Stored nowhere: it is derived per check.</summary>
+public enum RelatedBoundaryState : short { Unknown = 0, NoneApplies = 1, Known = 2 }
+
+/// <summary>
+/// The fiscal or legal retention boundary of the record an attachment belongs to (D-221: eligibility is the LATER of the removal-based date and this boundary). <see cref="Unknown"/> (the default, fail closed):
+/// the legally applicable basis is not known, so nothing is ever eligible. <see cref="NoneApplies"/>: a recorded decision that the record kind has no boundary of its own (removal-based only).
+/// <see cref="KnownAt"/>: the instant (UTC) the related record's own retention ends, supplied by a resolver; no legal period is hard-coded anywhere.
+/// </summary>
+public sealed record RelatedRecordBoundary(RelatedBoundaryState State, DateTimeOffset? EndsAtUtc)
+{
+    public static readonly RelatedRecordBoundary Unknown = new(RelatedBoundaryState.Unknown, null);
+    public static readonly RelatedRecordBoundary NoneApplies = new(RelatedBoundaryState.NoneApplies, null);
+    public static RelatedRecordBoundary KnownAt(DateTimeOffset endsAtUtc) => new(RelatedBoundaryState.Known, endsAtUtc);
+}
+
+/// <summary>
+/// Which boundary each registered attachment record kind has (D-221). EVERY kind is <see cref="RelatedRecordBoundary.Unknown"/> until a recorded decision classifies it: the records of the two current kinds
+/// (parties, items) have no document date or fiscal-year link, and the legal basis is not settled (open question). A kind missing here is Unknown too.
+/// </summary>
+public static class RetentionBoundaries
+{
+    private static readonly IReadOnlyDictionary<string, RelatedRecordBoundary> ByKind = new Dictionary<string, RelatedRecordBoundary>
+    {
+        ["local_party"] = RelatedRecordBoundary.Unknown,
+        ["inventory_item"] = RelatedRecordBoundary.Unknown,
+    };
+    public static RelatedRecordBoundary For(string subjectKind) => ByKind.TryGetValue(subjectKind ?? "", out var b) ? b : RelatedRecordBoundary.Unknown;
+    public static IEnumerable<string> ClassifiedKinds => ByKind.Keys;
+}
 
 /// <summary>
 /// Facts about the environment at the moment of the check. <see cref="BasisConfirmed"/> is false while the owner has not answered D-109 (the retention basis, OWNER-PENDING): then NO item is eligible
@@ -80,6 +115,8 @@ public enum EligibilityReason
     CompanyBusy,
     RetentionBasisPending,
     CheckFailed,
+    /// <summary>D-221: the related record's fiscal/legal retention boundary is unknown, so the item is preserved indefinitely.</summary>
+    LegalBasisUnknown,
 }
 
 /// <summary>The answer: the reason, the date the attachment becomes (or became) eligible when known, the hold that blocks it, and the policy version applied.</summary>
@@ -99,6 +136,7 @@ public sealed record EligibilityResult(EligibilityReason Reason, DateTimeOffset?
         EligibilityReason.KeyStateUnknown => "key_state_unknown",
         EligibilityReason.CompanyBusy => "company_busy",
         EligibilityReason.RetentionBasisPending => "retention_basis_pending",
+        EligibilityReason.LegalBasisUnknown => "legal_basis_unknown",
         _ => "check_failed",
     };
 }
@@ -202,6 +240,12 @@ public static class AttachmentRetentionEligibility
             var period = atRemoval is null ? null : RetentionRules.Max(RetentionRules.PeriodMonths(RetentionRules.Match(atRemoval.Rules, a.SubjectKind, a.IsSensitive)), nowPeriod);
             if (period is null) return new(EligibilityReason.Indefinite, null, null, current.Version);
             var eligibleAt = removedAt.AddMonths(period.Value);
+            // D-221: the LATER of the removal-based date and the related record's own boundary. An unknown boundary is applied after the other refusals (it blocks eligibility, never shortens anything).
+            var boundary = a.EffectiveBoundary;
+            var boundaryUnknown = boundary.State == RelatedBoundaryState.Unknown || (boundary.State == RelatedBoundaryState.Known && boundary.EndsAtUtc is null) || !Enum.IsDefined(boundary.State);
+            // D-221: with an unknown legal basis the ONLY answer is legal_basis_unknown and NO eligibility date is given (the removal date stays in the item; it is not an eligibility date).
+            if (boundaryUnknown) return new(EligibilityReason.LegalBasisUnknown, null, null, current.Version);
+            if (boundary.State == RelatedBoundaryState.Known && boundary.EndsAtUtc!.Value > eligibleAt) eligibleAt = boundary.EndsAtUtc.Value;
             if (now < eligibleAt) return new(EligibilityReason.NotYetEligible, eligibleAt, null, current.Version);
             var hold = holds.FirstOrDefault(h => h.IsActive && Covers(h, a));
             if (hold is not null) return new(EligibilityReason.LegalHold, eligibleAt, hold.Id, current.Version);

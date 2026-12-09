@@ -50,7 +50,7 @@ for (const locale of LOCALES) for (const vp of WORKSPACE_VIEWPORTS) {
       await expect(page.getByTestId("secondary-tabs")).toBeVisible();
       await shot("workspace-journal", "learning+info");
       await toggle("calculator");
-      await expect(page.getByTestId("calculator")).toBeVisible();   // bottom region, or (RM-4, 960x600) the tool bay
+      await expect(page.getByTestId("calculator")).toBeVisible();   // side tool bay (no desktop bottom dock, D-497)
       await shot("workspace-journal", "combined");
       // wide panel (640): at 960 it can only be a drawer, at 1366 it forces the rail, at 1920 it stays docked
       const split = page.getByTestId("workspace-splitter-secondary");

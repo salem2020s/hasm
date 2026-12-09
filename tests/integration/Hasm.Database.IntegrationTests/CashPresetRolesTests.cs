@@ -190,8 +190,8 @@ public class CashPresetRolesToolTests : FileEvidenceTestBase
             foreach (var text in new[] { grant.All, again.All, revoke.All, missing.All }) { Assert.DoesNotContain(Options.AdminPassword!, text); Assert.DoesNotContain(Options.SystemDatabaseName!, text); }
         }
         var audit = SystemSchema.AccessAudit.Table;
-        Assert.Equal(2L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} LIKE 'scope: company; offline cash account % delegation' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
-        Assert.Equal(2L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} LIKE 'scope: company; offline cash account % removal' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
+        Assert.Equal(2L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} LIKE 'scope: company; offline cash account % delegation; operator: {Hasm.Infrastructure.Security.OfflineOperator.Current()}' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
+        Assert.Equal(2L, await Scalar<long>($"SELECT count(*) FROM {audit} WHERE {SystemSchema.AccessAudit.Detail} LIKE 'scope: company; offline cash account % removal; operator: {Hasm.Infrastructure.Security.OfflineOperator.Current()}' AND {SystemSchema.AccessAudit.ActorUserId} IS NULL"));
     }
 }
 

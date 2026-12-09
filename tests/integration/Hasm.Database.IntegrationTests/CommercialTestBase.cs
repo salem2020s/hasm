@@ -27,6 +27,9 @@ public abstract class CommercialTestBase : InventoryTestBase
     protected PricingConfigService Pricing = null!;
     protected TaxConfigService Tax = null!;
     protected ExchangeRateService Rates = null!;
+    /// <summary>The explicit untaxed (NotApplicable) default rule per type and operation (P1-9, D-520); a test that configures real rules for a type calls <see cref="NoDefaultUntaxed"/>.</summary>
+    protected Dictionary<(string Type, string Op), (Guid Id, long Revision)> DefaultUntaxed = [];
+    protected Task NoDefaultUntaxed(string type, string op) => ExplicitUntaxedRules.DeactivateAsync(Tax, Admin.Id, Company.Id, DefaultUntaxed, type, op);
     protected static readonly DateOnly Day = new(2026, 6, 15);
     /// <summary>Per item: the general price list and its entry created by <see cref="NewItemAndUnit"/> (price 10, JOD, valid from 2026-01-01).</summary>
     protected readonly Dictionary<Guid, (Guid List, Guid Entry)> Prices = [];
@@ -66,6 +69,7 @@ public abstract class CommercialTestBase : InventoryTestBase
             await Sql($"INSERT INTO {Cc.Table} ({Cc.Code}, {Cc.IsBase}, {Cc.Enabled}, {Cc.Revision}, {Cc.UpdatedAtUtc}) VALUES ('{code}', {(isBase ? "true" : "false")}, true, 1, now())");
         Ok(await Rates.EnterAsync(Admin.Id, Company.Id, 0, new ExchangeRateInput("USD", 0.71m, new DateOnly(2026, 1, 1), null)));
         Ok(await Tax.AddPolicyAsync(Admin.Id, Company.Id, new TaxPolicyInput(2, TaxRoundingMode.HalfAwayFromZero, TaxRoundingLevel.PerLine)));
+        DefaultUntaxed = await ExplicitUntaxedRules.AddAsync(Tax, Admin.Id, Company.Id);
     }
 
     /// <summary>A company member holding the delegated Commercial Approver preset (granted offline, like the journal approver: the administrator cannot grant a permission the preset lacks).</summary>

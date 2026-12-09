@@ -284,3 +284,5 @@ test("the command line refuses without the acknowledgement; run refuses a compan
   const out = JSON.parse(execFileSync("node", [cli, "plan", "--items", "10", "--parties", "5", "--journals", "3", "--stock-docs", "2"], { encoding: "utf8" }));
   assert.match(out.digest, /^[0-9a-f]{64}$/);
 });
+
+require("./perf.test.js");   // PKG-PERF-00 measurement-logic tests: loaded here so the existing CI step (this file) runs them

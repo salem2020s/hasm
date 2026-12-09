@@ -493,6 +493,25 @@ public class NegativeStockTests : NegativeStockTestBase
     }
 
     [PostgresFact]
+    public async Task L4_a_receipt_reversal_in_the_same_period_as_the_hand_reversed_settlement_journal_is_allowed()
+    {
+        await PrepareNegative();
+        await PostJournal(await ReceiveDoc(Avg, 3m, 15m, "2026-01-10"));
+        await PostJournal(await IssueDoc(Avg, 3m, "2026-01-11"));
+        var issue = await Approved(Issue(W1, "2026-01-12", L(Avg, Pcs, 7m)));
+        Ok(await NegMgmt.ApproveAsync(Excepter.Id, Company.Id, issue.Id, issue.Revision, Why()));
+        await PostJournal(Ok(await Post(issue)));
+        var receipt = await Approved(Receipt(W1, "2026-03-02", L(Avg, Pcs, 7m)));
+        Ok(await Post(receipt, Amounts(42m)));
+        var s = Assert.Single(await SettlementsOf(receipt));
+        await PostJournalEntry(s.JournalEntryId!.Value);
+        var original = (await Journal.GetAsync(Company.Id, s.JournalEntryId!.Value))!;
+        var draft = Ok(await Journal.ReverseAsync(Admin.Id, Company.Id, original.Header.Id, original.Header.Revision, new ReversalInput(new DateOnly(2026, 3, 20), null)));
+        await PostJournalEntry(draft.Header.Id);                                   // reversed by hand in March, the period of the receipt reversal below
+        Ok(await Reverse(receipt, "2026-03-25"));                                  // same fiscal period: F-351 allows it
+    }
+
+    [PostgresFact]
     public async Task Concurrent_receipts_settle_exactly_once_and_concurrent_postings_create_one_obligation()
     {
         await PrepareNegative();

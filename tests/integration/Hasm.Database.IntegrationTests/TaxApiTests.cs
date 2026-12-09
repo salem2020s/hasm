@@ -104,9 +104,8 @@ public class TaxApiTests : HttpApiTestBase
         Assert.Equal((vatId, 15m, 1), (component.GetProperty("taxId").GetGuid(), component.GetProperty("ratePercent").GetDecimal(), component.GetProperty("treatment").GetInt32()));
         Assert.Equal(1, resolved.Json.GetProperty("policyVersion").GetInt32());
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Get, $"{Base}/resolve?documentType=sales_invoice", cookie: cookie)).Status);
-        var before = await Send(HttpMethod.Get, $"{Base}/resolve?documentType=sales_invoice&operation=sale&taxDate=2025-01-01", cookie: cookie);   // no rule is valid yet: nothing applies
-        Assert.Equal(HttpStatusCode.OK, before.Status);
-        Assert.Equal(0, before.Json.GetProperty("components").GetArrayLength());
+        var before = await Send(HttpMethod.Get, $"{Base}/resolve?documentType=sales_invoice&operation=sale&taxDate=2025-01-01", cookie: cookie);   // no rule is valid yet: refused (P1-9, D-520), never read as untaxed
+        Assert.Equal(HttpStatusCode.Conflict, before.Status);
     }
 
     [PostgresFact]

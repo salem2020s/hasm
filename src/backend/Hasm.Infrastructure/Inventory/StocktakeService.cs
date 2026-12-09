@@ -91,7 +91,7 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
         var lines = new List<StocktakeLineView>();
         // the current book quantity is computed with the same rule as the snapshot (costing ledger, this warehouse, effective on or before the count date)
         await using (var lc = new NpgsqlCommand(
-            $"SELECT l.{L.LineNo}, l.{L.ItemId}, i.{I.Code}, i.{I.NameAr}, i.{I.NameEn}, l.{L.UnitId}, u.{U.Code}, l.{L.CountedQuantity}, l.{L.Factor}, l.{L.CountedBaseQuantity}, l.{L.BookQuantity}, l.{L.Variance}, bu.{U.Code}, l.{L.Reason}, " +
+            $"SELECT l.{L.LineNo}, l.{L.ItemId}, i.{I.Code}, i.{I.NameAr}, i.{I.NameEn}, l.{L.UnitId}, u.{U.Code}, l.{L.CountedQuantity}, l.{L.Factor}, l.{L.CountedBaseQuantity}, l.{L.BookQuantity}, l.{L.Variance}, bu.{U.Code}, l.{L.Reason}, i.{I.IsLot}, i.{I.IsSerial}, i.{I.HasExpiry}, " +
             $"COALESCE((SELECT SUM(e.{CE.Direction} * e.{CE.Quantity}) FROM {CE.Table} e WHERE e.{CE.ItemId} = l.{L.ItemId} AND e.{CE.WarehouseId} = s.{S.WarehouseId} AND e.{CE.EffectiveDate} <= s.{S.CountDate}), 0) " +
             $"FROM {L.Table} l JOIN {S.Table} s ON s.{S.Id} = l.{L.StocktakeId} JOIN {I.Table} i ON i.{I.Id} = l.{L.ItemId} JOIN {U.Table} u ON u.{U.Id} = l.{L.UnitId} JOIN {U.Table} bu ON bu.{U.Id} = i.{I.BaseUnitId} " +
             $"WHERE l.{L.StocktakeId} = @id ORDER BY l.{L.LineNo}", conn, tx))
@@ -100,8 +100,8 @@ public sealed class StocktakeService(CompanyDatabaseResolver resolver, CompanyAu
             await using var lr = await lc.ExecuteReaderAsync(ct);
             while (await lr.ReadAsync(ct))
             {
-                var book = lr.GetDecimal(10); var current = lr.GetDecimal(14);
-                lines.Add(new StocktakeLineView(lr.GetInt32(0), lr.GetGuid(1), lr.GetString(2), Str(lr, 3), Str(lr, 4), lr.GetGuid(5), lr.GetString(6), Dn(lr, 7), lr.GetDecimal(8), Dn(lr, 9), book, Dn(lr, 11), lr.GetString(12), Str(lr, 13), current, current != book));
+                var book = lr.GetDecimal(10); var current = lr.GetDecimal(17);
+                lines.Add(new StocktakeLineView(lr.GetInt32(0), lr.GetGuid(1), lr.GetString(2), Str(lr, 3), Str(lr, 4), lr.GetGuid(5), lr.GetString(6), Dn(lr, 7), lr.GetDecimal(8), Dn(lr, 9), book, Dn(lr, 11), lr.GetString(12), Str(lr, 13), current, current != book, null, null, lr.GetBoolean(14), lr.GetBoolean(15), lr.GetBoolean(16)));
             }
         }
         var events = new List<StockEventView>();

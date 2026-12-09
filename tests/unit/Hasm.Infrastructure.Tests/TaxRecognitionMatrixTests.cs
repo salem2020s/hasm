@@ -59,10 +59,10 @@ public class TaxRecognitionMatrixTests
 
     private static TaxRecognitionSnapshot Treated(TaxTreatment t) => t == TaxTreatment.Standard ? Snap(t, 10m, 5m) : Snap(t, 0m, 0m);
 
-    // key: treatment/trigger with both triggers confirmed. Trigger 0 = no approved policy: a document carrying any component is refused. Triggers 1 and 2: all four treatments supported (non-compound, one code).
+    // key: treatment/trigger with both triggers confirmed. Trigger 0 = no approved policy: a document carrying a Standard component is refused; explicit zero-rated, exempt and not-applicable components charge no tax and pass (P1-9, D-520). Triggers 1 and 2: all four treatments supported (non-compound, one code).
     private static readonly Dictionary<string, string> DocumentExpected = new()
     {
-        ["Standard/0"] = Gen, ["ZeroRated/0"] = Gen, ["Exempt/0"] = Gen, ["NotApplicable/0"] = Gen,
+        ["Standard/0"] = Gen, ["ZeroRated/0"] = Ok, ["Exempt/0"] = Ok, ["NotApplicable/0"] = Ok,   // P1-9 (D-520): explicit zero-amount categories post under trigger 0
         ["Standard/1"] = Ok, ["ZeroRated/1"] = Ok, ["Exempt/1"] = Ok, ["NotApplicable/1"] = Ok,
         ["Standard/2"] = Ok, ["ZeroRated/2"] = Ok, ["Exempt/2"] = Ok, ["NotApplicable/2"] = Ok,
     };

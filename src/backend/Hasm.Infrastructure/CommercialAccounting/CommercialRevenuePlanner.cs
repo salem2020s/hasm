@@ -23,6 +23,12 @@ public static class CommercialRevenueRefusals
     public const string ResidualNegative = "accounting_residual_negative";
 }
 
+/// <summary>
+/// Rounding variant of a NON-final event (OR-2 (i), D-472 P1-3). <see cref="PerEvent"/> (option A, the only variant any caller selects today) prorates each event from the line total. <see cref="CumulativeGrossAndDiscount"/> (option B) rounds the CUMULATIVE gross and discount separately,
+/// round(total x cumulative quantity / whole) minus what earlier events took. INERT: nothing passes it before S4d-8 (the seam default is A); it is reachable only from tests.
+/// </summary>
+public enum RevenueRounding { PerEvent = 0, CumulativeGrossAndDiscount = 1 }
+
 /// <summary>The mapping line values the revenue event needs (copied from the effective approved version of the document type: D-325). Policy values use <see cref="RecognitionTriggers"/>.</summary>
 public sealed record RevenueMapping(int RevenueTrigger, int TaxTrigger, int DiscountPresentation, Guid? RevenueAccountId, Guid? ReceivableAccountId, Guid? UnbilledReceivableAccountId, Guid? DiscountAccountId);
 
@@ -60,10 +66,11 @@ public static class CommercialRevenuePlanner
     private const decimal MaxInput = 1_000_000_000_000_000m;   // inputs above 10^15 are refused before any scaling (no overflow paths)
     private static readonly BigInteger QuantityUnit = BigInteger.Pow(10, QuantityScale);
 
-    public static RevenuePlan Plan(int eventTrigger, RevenueMapping mapping, bool isBaseCurrency, int minorUnits, IReadOnlyList<RevenueEventLine> lines)
+    public static RevenuePlan Plan(int eventTrigger, RevenueMapping mapping, bool isBaseCurrency, int minorUnits, IReadOnlyList<RevenueEventLine> lines, RevenueRounding rounding = RevenueRounding.PerEvent)
     {
         ArgumentNullException.ThrowIfNull(mapping);
         ArgumentNullException.ThrowIfNull(lines);
+        if (!Enum.IsDefined(rounding)) throw new ArgumentOutOfRangeException(nameof(rounding));
         if (minorUnits is < 0 or > 8) throw new ArgumentOutOfRangeException(nameof(minorUnits));
         if (lines.Count == 0) throw new ArgumentException("At least one line is required.", nameof(lines));
         if (lines.Any(l => l is null || string.IsNullOrEmpty(l.LineKey))) throw new ArgumentException("Line keys are required.", nameof(lines));
@@ -95,8 +102,9 @@ public static class CommercialRevenuePlanner
             if (!p.EventQuantity.IsZero)
             {
                 final = p.PriorQuantity + p.EventQuantity == p.Quantity;
-                g = final ? p.Gross - p.PriorGross : Prorate(p.Gross, p.EventQuantity, p.Quantity);
-                d = final ? p.Discount - p.PriorDiscount : Prorate(p.Discount, p.EventQuantity, p.Quantity);
+                var cumulative = rounding == RevenueRounding.CumulativeGrossAndDiscount;
+                g = final ? p.Gross - p.PriorGross : cumulative ? Prorate(p.Gross, p.PriorQuantity + p.EventQuantity, p.Quantity) - p.PriorGross : Prorate(p.Gross, p.EventQuantity, p.Quantity);
+                d = final ? p.Discount - p.PriorDiscount : cumulative ? Prorate(p.Discount, p.PriorQuantity + p.EventQuantity, p.Quantity) - p.PriorDiscount : Prorate(p.Discount, p.EventQuantity, p.Quantity);
                 // no negative amount, no discount share above the gross share, and a non-final event may never take the recognised gross, discount OR NET above the document's (all three running bounds hold, so the final residual of every line is always valid: g, d >= 0 and d <= g)
                 if (g.Sign < 0 || d.Sign < 0 || d > g || p.PriorGross + g > p.Gross || p.PriorDiscount + d > p.Discount
                     || (p.PriorGross + g) - (p.PriorDiscount + d) > p.Gross - p.Discount) return RevenuePlan.Refuse(CommercialRevenueRefusals.ResidualNegative);

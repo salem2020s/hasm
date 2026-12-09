@@ -1,10 +1,10 @@
 {
   "schema": 2,
-  "updatedAt": "2026-12-07",
+  "updatedAt": "2026-12-09",
   "main": {
     "verifiedHead": "NOT VERIFIED",
-    "head": "0c334881d0bf2d75a53c9fe766eee3d2d415861f",
-    "note": "End of session 2026-12-07: main = 0c334881 (PR 607). GitHub Actions stopped starting runs ~19:30 UTC (startup_failure); open PRs 603, 606, 608, 609, 610 independently approved but without exact-head CI; 611 and 612 need delta review. Authoritative: docs/RESTART-HANDOFF.md section END OF SESSION 2026-12-07.",
+    "head": "92c5f99d7215ee884752989ce0eaba2e4b1326f4",
+    "note": "Session 2ea67414 (2026-12-09): see docs/RESTART-HANDOFF.md section SESSION 2026-12-09 PROGRESS. Latest merge 675 (92c5f99d). Open: 662 (awaits explicit owner approval of migration 0064), 643 (ChatGPT), template-database implementation and B-5 batch in progress. Post-merge push CI NOT VERIFIED at writing.",
     "latestVerifiedGreenBackend": "NOT VERIFIED"
   },
   "baseline": {
@@ -1444,5 +1444,22 @@
       "manual GitHub runner/ruleset actions",
       "F-120/F-122"
     ]
+  },
+  "session2026-12-08": {
+    "migrations": "company 0059-0063 merged; next free 0064",
+    "ownerDecisionsRecorded": [
+      "D-485 (OQ-7 a narrow, OQ-3 b, PR 614 L-1 pin)",
+      "D-490 (OQ-2 b binding)",
+      "temporary UI-track cover by ChatGPT until 2026-12-10",
+      "issue 631 transferred to Claude; temporary four-agent limit while the calculator task is active"
+    ],
+    "ownerOpen": [
+      "Phase 3.13: 9 of 24 decisions (docs/OWNER-DECISION-REPORT-3.13-2026-12-08.md)",
+      "OQ-8 third tracking-entry parent",
+      "E2a guard-test edit approval (PR 642)",
+      "3.12 retention legal boundary per record kind",
+      "audit events for grant-system-runtime and grant-company-runtime"
+    ],
+    "nextFreeDecisionId": "D-497 or higher unless the calculator PR used D-497"
   }
 }

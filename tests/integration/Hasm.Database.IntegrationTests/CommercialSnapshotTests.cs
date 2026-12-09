@@ -26,6 +26,7 @@ public class CommercialSnapshotTests : CommercialTestBase
         await Prepare();
         var vat = Ok(await Tax.CreateTaxAsync(Admin.Id, Company.Id, new TaxInput("VAT", "ضريبة", "VAT")));
         Ok(await Tax.AddRateAsync(Admin.Id, Company.Id, vat.Id, new TaxRateInput(Jan, TaxTreatment.Standard, 16m)));
+        await NoDefaultUntaxed(CommercialTestType.Name, CommercialDefaults.TaxOperation);
         Ok(await Tax.CreateRuleAsync(Admin.Id, Company.Id, new TaxRuleInput(CommercialTestType.Name, CommercialDefaults.TaxOperation, null, null, vat.Id, 10, [], Jan, null)));
         var branch = await NewBranchId("BA"); var party = await NewCustomerId("C1"); var (item, unit) = await NewItemAndUnit("SN1");
         var draft = await NewDraft(branch, party, item, unit, "snap-key-00001", qty: 3m);

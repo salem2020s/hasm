@@ -72,6 +72,7 @@ public class CrossModuleIsolationScenarioTests : StockReversalTestBase
         var list = Ok(await pricing.CreatePriceListAsync(Admin.Id, Company.Id, new PriceListInput("PL-" + tag, "قائمة", "List " + tag, 10, "USD", new DateOnly(2026, 1, 1), null, true, null)));
         Ok(await pricing.CreateEntryAsync(Admin.Id, Company.Id, list.Id, new PriceEntryInput(Fifo.Id, null, Pcs.Id, 0m, 10m, null)));
         Ok(await tax.AddPolicyAsync(Admin.Id, Company.Id, new TaxPolicyInput(2, TaxRoundingMode.HalfAwayFromZero, TaxRoundingLevel.PerLine)));
+        await ExplicitUntaxedRules.AddAsync(tax, Admin.Id, Company.Id, [(CommercialTestType.Name, CommercialDefaults.TaxOperation)]);   // P1-9 (D-520): an explicit untaxed rule
         var party = Guid.NewGuid();   // created pending, then given the same global party id VALUE in both companies by SQL (link state 2 exactly when a global id is set); no registry identity is created here
         await Sql($"INSERT INTO {LP.Table} ({LP.Id}, {LP.Code}, {LP.DisplayName}, {LP.GlobalPartyId}, {LP.IsActive}, {LP.LinkState}, {LP.Revision}, {LP.CreatedBy}, {LP.CreatedAtUtc}, {LP.UpdatedAtUtc}) VALUES ('{party}', 'CUST', 'Customer {tag}', NULL, true, 1, 1, '{Admin.Id}', now(), now())");
         await Sql($"UPDATE {LP.Table} SET {LP.GlobalPartyId} = '{globalParty}', {LP.LinkState} = 2, {LP.Revision} = {LP.Revision} + 1 WHERE {LP.Id} = '{party}'");

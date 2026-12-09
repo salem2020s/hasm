@@ -33,8 +33,10 @@ public abstract class PurchaseOrderTestBase : PurchaseTestBase
         {
             var vat = Ok(await Tax.CreateTaxAsync(Admin.Id, Company.Id, new TaxInput("PVAT", "ضريبة", "VAT")));
             Ok(await Tax.AddRateAsync(Admin.Id, Company.Id, vat.Id, new TaxRateInput(Jan, TaxTreatment.Standard, 16m)));
+            await NoDefaultUntaxed(PurchaseDocumentTypes.PurchaseOrder, CommercialDefaults.PurchaseTaxOperation);
             Ok(await Tax.CreateRuleAsync(Admin.Id, Company.Id, new TaxRuleInput(PurchaseDocumentTypes.PurchaseOrder, CommercialDefaults.PurchaseTaxOperation, null, null, vat.Id, 10, [], Jan, null)));
         }
+        else await NoDefaultUntaxed(PurchaseDocumentTypes.PurchaseOrder, CommercialDefaults.PurchaseTaxOperation);   // P1-9 (D-520): no purchase rule at all, so the order is refused
     }
 
     protected async Task<CommercialDocumentView> PricedDraft(params decimal[] quantities)
@@ -110,14 +112,40 @@ public class PurchaseOrderLifecycleTests : PurchaseOrderTestBase
         Assert.Equal(0L, await Rows(CompanySchema.JournalEntry.Table));
     }
 
+    /// <summary>
+    /// C-4 (PURCHASING-S2-FOLLOWUPS L2): the supplier re-check at submit locks the party and its supplier role FOR SHARE (after the document row, the same order as every write), so a deactivation that is
+    /// in flight is waited for and then seen. Without the lock the check reads the old committed row, the submit succeeds and a document of a deactivated supplier is committed (the stale read).
+    /// </summary>
+    [PostgresTheory]
+    [InlineData("party")]
+    [InlineData("role")]
+    public async Task The_supplier_recheck_at_submit_waits_for_a_concurrent_deactivation_of_the_party_or_its_supplier_role_and_refuses(string what)
+    {
+        await PreparePo();
+        var doc = await PricedDraft(1m);
+        var deactivate = what == "party"
+            ? $"UPDATE {LP.Table} SET {LP.IsActive} = false, {LP.Revision} = {LP.Revision} + 1 WHERE {LP.Id} = '{Supplier}'"
+            : $"UPDATE {CompanySchema.PartyRole.Table} SET {CompanySchema.PartyRole.IsActive} = false, {CompanySchema.PartyRole.Revision} = {CompanySchema.PartyRole.Revision} + 1 WHERE {CompanySchema.PartyRole.PartyId} = '{Supplier}' AND {CompanySchema.PartyRole.Role} = 2";
+        await using var other = new Npgsql.NpgsqlConnection(Options.BuildCompanyAdminConnectionString(Company.PhysicalDatabaseName));
+        await other.OpenAsync();
+        await using var otherTx = await other.BeginTransactionAsync();
+        await using (var cmd = new Npgsql.NpgsqlCommand(deactivate, other, otherTx)) Assert.Equal(1, await cmd.ExecuteNonQueryAsync());   // uncommitted: the second session's change is in flight
+        var submit = Task.Run(() => PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, doc.Revision));
+        await Task.Delay(2000);
+        Assert.False(submit.IsCompleted, "the supplier re-check must wait for the in-flight change (a completed submit is the stale read)");
+        await otherTx.CommitAsync();
+        Invalid(await submit.WaitAsync(TimeSpan.FromSeconds(30)), "partyId", what == "party" ? "supplier_required" : "party_role_required");   // the role row is already locked FOR SHARE by the generic party check (pinned here); the party row is the L2 gap
+        Assert.Equal(CommercialStatus.Draft, (await PDocs.GetAsync(Company.Id, doc.Id))!.Status);
+    }
+
     [PostgresFact]
-    public async Task Without_a_purchase_tax_rule_the_order_carries_no_tax_and_a_missing_tax_policy_refuses_submit()
+    public async Task Without_a_purchase_tax_rule_the_order_is_refused_no_tax_rule_and_a_missing_tax_policy_refuses_submit()
     {
         await PreparePo(purchaseTax: false);
-        // a sale rule for the order type does NOT apply to the purchase operation: the tax resolves to nothing, the totals carry no tax (no rule is invented)
+        // P1-9 (D-520): a missing purchase rule is refused `no_tax_rule`, never read as zero tax (the earlier behaviour carried no tax); nothing is invented and the draft stays a draft
         var doc = await PricedDraft(2m);
-        var s = Ok(await PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, doc.Revision));
-        Assert.Equal((20m, 0m, 20m), (s.TotalNet!.Value, s.TotalTax!.Value, s.TotalGross!.Value));
+        Invalid(await PDocs.SubmitAsync(Admin.Id, Company.Id, doc.Id, doc.Revision), "lines[0]", "no_tax_rule");
+        Assert.Equal(CommercialStatus.Draft, (await PDocs.GetAsync(Company.Id, doc.Id))!.Status);
 
         // no saved tax policy at all: the tax resolver answers no_tax_policy and the submit is refused (nothing is invented)
         await Sql($"ALTER TABLE {CompanySchema.TaxPolicyVersion.Table} DISABLE TRIGGER USER");   // the test cluster only: the guard is append-only, so a company without a policy is simulated by switching it off for one statement

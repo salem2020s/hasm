@@ -803,6 +803,9 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
 
     // ------------------------------------------------------------------ initial administration (offline only)
 
+    /// <summary>Operating-system operator recorded in the audit detail of the OFFLINE grants and revocations (F-392); null leaves the detail unchanged (the API never sets it).</summary>
+    public string? OfflineOperator { get; init; }
+
     public enum BootstrapStatus { Granted, AlreadyAdministrator, UserNotFound, CompanyUnavailable }
 
     /// <summary>
@@ -835,7 +838,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         ins.Parameters.AddWithValue("r", PresetRoles.CompanyAdministratorId);
         ins.Parameters.AddWithValue("t", clock.GetUtcNow());
         var inserted = await ins.ExecuteNonQueryAsync(ct) == 1;
-        if (inserted) await WriteAuditAsync(conn, tx, null, companyId, userId, PresetRoles.CompanyAdministratorId, AccessEvent.RoleAssigned, "scope: company; bootstrap", ct);
+        if (inserted) await WriteAuditAsync(conn, tx, null, companyId, userId, PresetRoles.CompanyAdministratorId, AccessEvent.RoleAssigned, Security.OfflineOperator.Append("scope: company; bootstrap", OfflineOperator), ct);
         await CommitAuditedAsync(tx, ct);
         return inserted ? BootstrapStatus.Granted : BootstrapStatus.AlreadyAdministrator;
     }
@@ -864,7 +867,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         ins.Parameters.AddWithValue("i", Guid.NewGuid()); ins.Parameters.AddWithValue("u", userId.Value); ins.Parameters.AddWithValue("c", companyId);
         ins.Parameters.AddWithValue("r", roleId); ins.Parameters.AddWithValue("t", clock.GetUtcNow());
         var inserted = await ins.ExecuteNonQueryAsync(ct) == 1;
-        if (inserted) await WriteAuditAsync(conn, tx, null, companyId, userId.Value, roleId, AccessEvent.RoleAssigned, $"scope: company; offline {label} delegation", ct);
+        if (inserted) await WriteAuditAsync(conn, tx, null, companyId, userId.Value, roleId, AccessEvent.RoleAssigned, Security.OfflineOperator.Append($"scope: company; offline {label} delegation", OfflineOperator), ct);
         await CommitAuditedAsync(tx, ct);
         return inserted ? FiscalApproverStatus.Granted : FiscalApproverStatus.AlreadyApprover;
     }
@@ -888,7 +891,7 @@ public sealed class AccessService(Func<string> connectionStringFactory, TimeProv
         rev.Parameters.AddWithValue("t", clock.GetUtcNow()); rev.Parameters.AddWithValue("u", userId.Value);
         rev.Parameters.AddWithValue("c", companyId); rev.Parameters.AddWithValue("r", roleId);
         var revoked = await rev.ExecuteNonQueryAsync(ct) > 0;
-        if (revoked) await WriteAuditAsync(conn, tx, null, companyId, userId.Value, roleId, AccessEvent.RoleAssignmentRevoked, $"scope: company; offline {label} removal", ct);
+        if (revoked) await WriteAuditAsync(conn, tx, null, companyId, userId.Value, roleId, AccessEvent.RoleAssignmentRevoked, Security.OfflineOperator.Append($"scope: company; offline {label} removal", OfflineOperator), ct);
         await CommitAuditedAsync(tx, ct);
         return revoked ? FiscalApproverStatus.Revoked : FiscalApproverStatus.NotApprover;
     }

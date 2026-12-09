@@ -37,3 +37,16 @@ Every refusal in the measured space happens on a non-final event (a final event 
 
 ## Limits of the measurement
 One order line (no multi-line interaction), quantities 1..6 as whole units, enumeration of ALL link matrices but one approval order (invoices in index order), tax 0, base currency, no returns. Amount bands are small by construction; the mismatch share is a worst-case rounding stress, not a production frequency. Real data may contain far fewer split deliveries.
+
+## OR-2 (i) measurement of options A, B and C (backlog A-1, 2026-12-09)
+Pinned by `RevenueRoundingMeasurementTests` (exact integer arithmetic, round half away from zero, same band 1: Q 1..6, G 1..12, D 0..G, 5,670 delivery compositions). The planner variant B (`RevenueRounding.CumulativeGrossAndDiscount`, inert: no caller selects it, the seam default is A) is cross-checked against an independent integer oracle in every composition.
+
+| Option | Refused (permanently Pending) | of which non-final |
+|---|---|---|
+| A per-event (production) | 399 | 399 |
+| B cumulative gross and discount separately | 168 | 168 |
+| C cumulative net only | 0 (non-negativity property only; the gross/discount split is NOT designed, D-351, so C is not implemented) | 0 |
+
+The "168 of 5,670" figure of the PR 630 reviewer is CONFIRMED and the 399 is re-measured. NEW FINDING: B is not a subset of A. Of the 168 compositions B refuses, 88 are also refused by A and 80 are planned by A (B moves the refusal; net 399 - 168 = 231 fewer refused, but 80 newly refused). Totals per line, final-event exactness and no over-allocation hold for B in every composition that is planned. B does not remove the need for the recovery path (OR-3). Activation stays with S4d-8.
+
+S4d-8 note (open, fails closed): variant B must apply to a line from its FIRST event. A line whose earlier events were planned per-event (A) and later events cumulatively (B) is not covered by the measurement: the prior gross and discount handed in are those of A, so B's cumulative rounding absorbs the difference into the next event (the final event stays exact), and a negative or over-bound part is refused, never posted. S4d-8 must select the variant per line at its first event and keep it for the line.

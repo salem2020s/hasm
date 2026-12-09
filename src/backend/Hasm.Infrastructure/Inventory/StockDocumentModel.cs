@@ -34,7 +34,7 @@ public sealed record StockLineInput(Guid? ItemId, Guid? UnitId, decimal? Quantit
 public sealed record StockDocumentInput(int? DocType, Guid? SourceWarehouseId, Guid? TargetWarehouseId, string? DocumentDate, string? Reference, string? Notes, IReadOnlyList<StockLineInput>? Lines);
 
 public sealed record StockLineView(int LineNo, Guid ItemId, string ItemCode, string? ItemNameAr, string? ItemNameEn, Guid UnitId, string UnitCode, decimal Quantity, decimal Factor, decimal BaseQuantity,
-    string BaseUnitCode, string? Notes, IReadOnlyList<StockTrackingView>? Tracking = null);
+    string BaseUnitCode, string? Notes, IReadOnlyList<StockTrackingView>? Tracking = null, bool IsLot = false, bool IsSerial = false, bool HasExpiry = false);
 
 public sealed record StockEventView(long Id, int Kind, int? FromStatus, int ToStatus, Guid ActorUserId, DateTimeOffset AtUtc, string? Note);
 
@@ -48,8 +48,8 @@ public sealed record StockDocumentSummary(Guid Id, int DocType, int Status, stri
 
 public sealed record StockWarehouseRef(Guid Id, Guid BranchId, string Code, string? NameAr, string? NameEn, bool IsActive);
 public sealed record StockUnitRef(Guid Id, string Code, string? NameAr, string? NameEn, int Decimals, decimal Factor, bool IsBase);
-/// <summary>An item the document editor may pick: active, a stock item (not a service) and not tracked by lot, serial or expiry, with its base and alternate units and their exact factors to the base unit.</summary>
-public sealed record StockItemRef(Guid Id, string Code, string? NameAr, string? NameEn, IReadOnlyList<StockUnitRef> Units);
+/// <summary>An item the document editor may pick: active, a stock item (not a service), with its base and alternate units and their exact factors to the base unit. A item tracked by lot, serial or expiry is offered only while the per-company tracking gate is ON; the server-owned flags <see cref="IsLot"/>, <see cref="IsSerial"/>, <see cref="HasExpiry"/> (from the item master) tell the UI which tracking rows the line needs (S5 contract addendum, D-521).</summary>
+public sealed record StockItemRef(Guid Id, string Code, string? NameAr, string? NameEn, IReadOnlyList<StockUnitRef> Units, bool IsLot = false, bool IsSerial = false, bool HasExpiry = false);
 
 public sealed record StockDocumentFilter(int? DocType, int? Status, Guid? WarehouseId, string? From, string? To, string? Search, IReadOnlyCollection<Guid>? VisibleWarehouses, int Offset, int Limit);
 public sealed record StockDocumentPage(IReadOnlyList<StockDocumentSummary> Items, long Total);
