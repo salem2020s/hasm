@@ -282,6 +282,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
                 var again = ReadAmounts(doc, input);
                 if (existing.Lines.Any(l => !again.TryGetValue(l.LineNo, out var a) || a != l.Amount)) throw Conflict("already_posted");
             }
+            if (epoch is not null) throw new CostingException("epoch_event_already_posted");   // E2b: a scoped call never reports success for a document that was already posted
             throw new Replay(existing);                              // nothing was written: the transaction ends without a mutation
         }
         var amounts = ReadAmounts(doc, input);
@@ -294,6 +295,8 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
     {
         var type = (StockDocType)doc.DocType;
         var date = DateOnly.ParseExact(doc.DocumentDate, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        // Phase 3.8D E2b: the issue-counter override adds a journal of its own: refused for the executor's event posting before anything is validated or written
+        if (epoch is not null && issueCounter is not null) throw new CostingException("epoch_event_unsupported");
         // 1. the document is checked again against the live data: nothing that was valid at approval is trusted
         var header = new StockDocumentValidation.Header(type, doc.SourceWarehouseId, doc.TargetWarehouseId, date, doc.Reference, doc.Notes);
         await StockDocumentService.ResolveWarehouses(work, header, ct);
@@ -319,7 +322,7 @@ public sealed partial class StockPostingService(CompanyDatabaseResolver resolver
         // Phase 3.8C S2c/S2d: the tracked items of the document (the gate was checked by ResolveLines above). ONLY these paths set the engine opt-in (T13): the complete tracking is written in this same transaction, below
         var trackedItems = await TrackingLedger.TrackedItemsAsync(work, doc.Lines.Select(l => l.ItemId), ct);
         // Phase 3.8D E2b: the executor's own event posting (a scope is passed) supports the plain receipt, issue and transfer only; every variant that adds writes of its own fails closed
-        if (epoch is not null && (trackedItems.Count > 0 || issueCounter is not null)) throw new CostingException("epoch_event_unsupported");
+        if (epoch is not null && trackedItems.Count > 0) throw new CostingException("epoch_event_unsupported");
         if (type == StockDocType.Receipt)
         {
             // Phase 3.8B-3: open obligations of these positions are settled first (oldest first); only the rest of each line enters the position

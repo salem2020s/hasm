@@ -349,7 +349,7 @@ public sealed partial class InventoryCostingService(CompanyDatabaseResolver reso
         var cx = await BeginAsync(work, ct);
         foreach (var p in request.ObligationAware ?? []) cx.ObligationAware.Add(p);
         var hash = Hash($"receipt|{request.EffectiveDate:yyyy-MM-dd}|{Src(request.Source)}|" + string.Join(";", request.Lines.Select(l => $"{l.ItemId}:{l.WarehouseId}:{D(l.Quantity)}:{D(l.Amount)}")) + (request.Provisional ? "|provisional" : ""));
-        if (await FindReplayAsync(cx, request.Key, CostOperationKind.Receipt, hash, ct) is { } replay) return replay;
+        if (await FindReplayAsync(cx, request.Key, CostOperationKind.Receipt, hash, ct) is { } replay) return request.EpochScope is null ? replay : throw new CostingException("epoch_event_already_posted");
         await LockPositionsAsync(cx, request.Lines.Select(l => (l.ItemId, l.WarehouseId)), request.TrackedItemsAccepted, ct);
         var opId = await InsertOperationAsync(cx, request.Key, CostOperationKind.Receipt, hash, request.Source, request.EffectiveDate, actor, null, ct);
         await EpochEventMemberAsync(cx, request.EpochScope, opId, ct);
@@ -399,7 +399,7 @@ public sealed partial class InventoryCostingService(CompanyDatabaseResolver reso
         if (request.Lines is null || (request.Lines.Count == 0 && !request.Provisional) || request.Lines.Count > 500) throw new CostingException("invalid_lines");
         var cx = await BeginAsync(work, ct);
         var hash = Hash($"issue|{request.EffectiveDate:yyyy-MM-dd}|{Src(request.Source)}|" + string.Join(";", request.Lines.Select(l => $"{l.ItemId}:{l.WarehouseId}:{D(l.Quantity)}")) + (request.Provisional ? "|provisional" : ""));
-        if (await FindReplayAsync(cx, request.Key, CostOperationKind.Issue, hash, ct) is { } replay) return replay;
+        if (await FindReplayAsync(cx, request.Key, CostOperationKind.Issue, hash, ct) is { } replay) return request.EpochScope is null ? replay : throw new CostingException("epoch_event_already_posted");
         await LockPositionsAsync(cx, request.Lines.Select(l => (l.ItemId, l.WarehouseId)), request.TrackedItemsAccepted, ct);
         var opId = await InsertOperationAsync(cx, request.Key, CostOperationKind.Issue, hash, request.Source, request.EffectiveDate, actor, null, ct);
         await EpochEventMemberAsync(cx, request.EpochScope, opId, ct);
@@ -430,7 +430,7 @@ public sealed partial class InventoryCostingService(CompanyDatabaseResolver reso
         if (request.Lines.Select(l => l.ItemId).Distinct().Count() != request.Lines.Count) throw new CostingException("duplicate_item_line");
         var cx = await BeginAsync(work, ct);
         var hash = Hash($"transfer|{request.EffectiveDate:yyyy-MM-dd}|{Src(request.Source)}|{request.FromWarehouseId}>{request.ToWarehouseId}|" + string.Join(";", request.Lines.Select(l => $"{l.ItemId}:{D(l.Quantity)}")));
-        if (await FindReplayAsync(cx, request.Key, CostOperationKind.Transfer, hash, ct) is { } replay) return replay;
+        if (await FindReplayAsync(cx, request.Key, CostOperationKind.Transfer, hash, ct) is { } replay) return request.EpochScope is null ? replay : throw new CostingException("epoch_event_already_posted");
         await LockPositionsAsync(cx, request.Lines.SelectMany(l => new[] { (l.ItemId, request.FromWarehouseId), (l.ItemId, request.ToWarehouseId) }), request.TrackedItemsAccepted, ct);
         var opId = await InsertOperationAsync(cx, request.Key, CostOperationKind.Transfer, hash, request.Source, request.EffectiveDate, actor, null, ct);
         await EpochEventMemberAsync(cx, request.EpochScope, opId, ct);

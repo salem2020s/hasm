@@ -78,6 +78,15 @@ public sealed partial class InventoryCostingService
         if (op.Role == EpochRole.Event) throw new CostingException("epoch_event_written_by_posting");
         if (op.OriginalOperationId is null || createdBy == Guid.Empty || string.IsNullOrWhiteSpace(sourceType) || op.Entries.IsDefaultOrEmpty || content.Select(x => x.Operation).Distinct().Count() > 1) throw new CostingException("epoch_schedule_inconsistent");
         ValidateKey(key);
+        // the content must describe exactly the entries of the plan (one content entry per plan entry, no duplicate, no extra) and agree with each entry, before anything is written
+        if (content.Count != op.Entries.Length || content.Select(x => x.Entry).Distinct().Count() != content.Count || content.Any(x => x.Entry < 0 || x.Entry >= op.Entries.Length)) throw new CostingException("epoch_schedule_inconsistent");
+        foreach (var x in content)
+        {
+            var e = op.Entries[x.Entry];
+            if (x.Sequence != e.Sequence || x.WarehouseId != e.WarehouseId || x.OriginalEntryId != e.OriginalEntryId) throw new CostingException("epoch_schedule_inconsistent");
+            if (!x.Consumptions.IsEmpty && (x.Consumptions.Sum(u => u.Quantity) != e.Quantity || x.Consumptions.Sum(u => u.Amount) != e.Amount)) throw new CostingException("epoch_schedule_inconsistent");      // FIFO: what an entry takes from or gives back to layers is exactly its quantity and amount
+            if (!x.Layers.IsEmpty && (x.Layers.Sum(l => l.Quantity) != e.Quantity || x.Layers.Sum(l => l.Amount) != e.Amount)) throw new CostingException("epoch_schedule_inconsistent");               // and the layers it creates add up to them
+        }
         var cx = await BeginAsync(work, ct);
         cx.Scope = scope;
         await LockPositionsAsync(cx, op.Entries.Select(e => (itemId, e.WarehouseId)), false, ct);
@@ -91,7 +100,7 @@ public sealed partial class InventoryCostingService
         for (var n = 0; n < op.Entries.Length; n++)
         {
             var e = op.Entries[n];
-            var c = content.SingleOrDefault(x => x.Entry == n) ?? throw new CostingException("epoch_schedule_inconsistent");
+            var c = content.Single(x => x.Entry == n);
             var pos = cx.Positions[(itemId, e.WarehouseId)];
             if (pos.LastSeq + 1 != e.Sequence || c.Sequence != e.Sequence || c.WarehouseId != e.WarehouseId) throw new CostingException("epoch_schedule_inconsistent");
             if (pos.Method != CostMethod.Fifo && (!c.Consumptions.IsEmpty || !c.Layers.IsEmpty)) throw new CostingException("epoch_schedule_inconsistent");

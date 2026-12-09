@@ -13,6 +13,7 @@ using LY = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostLayer;
 using OP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostOperation;
 using PO = Hasm.Infrastructure.CompanyDatabase.CompanySchema.CostPosition;
 using SP = Hasm.Infrastructure.CompanyDatabase.CompanySchema.StockPosting;
+using JE = Hasm.Infrastructure.CompanyDatabase.CompanySchema.JournalEntry;
 
 namespace Hasm.Database.IntegrationTests;
 
@@ -317,7 +318,11 @@ public class PlanExecutionEpochWriterTests : PlanExecutionTestBase
         // the plan names a storno of ANOTHER entry (the receipt's): the database refuses an entry that does not mirror the entry it takes back
         var wrong = b.Snapshot.Entries.First(e => e.Direction > 0).Id;
         var tampered = b.Schedule with { Operations = b.Schedule.Operations.SetItem(stornoIndex, b.Schedule.Operations[stornoIndex] with { Entries = [b.Schedule.Operations[stornoIndex].Entries[0] with { OriginalEntryId = wrong }] }) };
-        var error = await Inside(b.Plan, (work, scope) => WriteOne(work, scope, b.Item.Id, tampered, b.Content, stornoIndex, b.Text.Operations[stornoIndex]));
+        // the plan and its content disagree about the original: the writer fails closed before writing
+        Assert.Equal("epoch_schedule_inconsistent", Assert.IsType<CostingException>(await Inside(b.Plan, (work, scope) => WriteOne(work, scope, b.Item.Id, tampered, b.Content, stornoIndex, b.Text.Operations[stornoIndex]))).Code);
+        // both name the wrong entry: the database refuses an entry that does not mirror the entry it takes back
+        var consistent = b.Content with { Entries = [.. b.Content.Entries.Select(e => e.Operation == stornoIndex ? e with { OriginalEntryId = wrong } : e)] };
+        var error = await Inside(b.Plan, (work, scope) => WriteOne(work, scope, b.Item.Id, tampered, consistent, stornoIndex, b.Text.Operations[stornoIndex]));
         Assert.StartsWith(Refusal, Describe(error!));
         // a sequence the position does not have next, and running figures the position does not reach: fail closed with the plan's own code
         var skew = b.Schedule with { Operations = b.Schedule.Operations.SetItem(stornoIndex, b.Schedule.Operations[stornoIndex] with { Entries = [b.Schedule.Operations[stornoIndex].Entries[0] with { Sequence = 99 }] }) };
@@ -400,7 +405,129 @@ public class PlanExecutionEpochWriterTests : PlanExecutionTestBase
             var key = b.Text.Operations[stornoIndex].Key;
             var reversal = await Record.ExceptionAsync(() => Cost.ReverseAsync(work, Executor, new CostingReversalRequest("rev-" + key, key, D3, null)));
             Assert.NotNull(reversal);
+            Assert.StartsWith(Refusal, Describe(reversal!));
+            Assert.Contains("operation_rewritten_by_epoch", Describe(reversal!));                     // the database rule of 0036, not an unrelated failure
         });
         Rethrow(error);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------ the fail-closed refusals of the scoped event posting (review M-1, L-1)
+
+    private async Task<Plan> PlanFor(StockDocumentView doc, ItemView item)
+    {
+        var p = new Plan { Doc = doc, Item = item.Id, Warehouse = W1.Id };
+        Assert.Null(await Rt(PlanInsert(p), Closure(p, item.Id, W1.Id)));
+        Assert.Null(await Rt(ApprovalInsert(p), Approve(p)));
+        return p;
+    }
+
+    private static async Task<(long Operations, long Entries, long Members, long Postings, long Journals)> Written(CompanyAuditedWork work) =>
+        (await One<long>(work, $"SELECT count(*) FROM {OP.Table}"), await One<long>(work, $"SELECT count(*) FROM {EN.Table}"), await One<long>(work, $"SELECT count(*) FROM {EM.Table}"),
+         await One<long>(work, $"SELECT count(*) FROM {SP.Table}"), await One<long>(work, $"SELECT count(*) FROM {JE.Table}"));
+
+    /// <summary>A scoped posting of the plan's document inside the executing transaction is refused with <paramref name="code"/> and leaves nothing written (savepoint rolled back).</summary>
+    private async Task ScopedPostingRefused(Plan p, string code, Func<CompanyAuditedWork, EpochWriteScope, Task> post)
+    {
+        var error = await Inside(p, async (work, scope) =>
+        {
+            var before = await Written(work);
+            var refused = await Assert.ThrowsAsync<CostingException>(() => post(work, scope));
+            Assert.Equal(code, refused.Code);
+            Assert.Equal(before, await Written(work));
+        });
+        Rethrow(error);
+    }
+
+    [PostgresRoleFact]
+    public async Task A_scoped_event_posting_with_an_issue_counter_override_is_refused_as_unsupported_and_writes_nothing()
+    {
+        await PrepareRuntime(executorGrant: true);
+        await ReceiveDoc(Avg, 10m, 100m, "2026-03-10");
+        var p = await PlanFor(await Approved(Issue(W1, "2026-03-13", L(Avg, Pcs, 2m))), Avg);
+        await ScopedPostingRefused(p, "epoch_event_unsupported", (work, scope) => Posting.PostInWorkAsync(work, Executor, p.Doc.Id, p.Doc.Revision, null, default, new IssueCounterOverride(Guid.NewGuid(), "commercial_issue_counter"), scope));
+    }
+
+    [PostgresRoleFact]
+    public async Task A_scoped_event_posting_that_would_settle_an_open_obligation_is_refused_as_unsupported_and_writes_nothing()
+    {
+        await PrepareRuntime(executorGrant: true);
+        await ReceiveDoc(Avg, 3m, 15m, "2026-03-10");
+        Ok(await Post(await Exceptional(Avg, 10m, "2026-03-12")));                                              // 3 covered, 7 into an open obligation
+        var p = await PlanFor(await Approved(Receipt(W1, "2026-03-13", L(Avg, Pcs, 7m))), Avg);
+        await ScopedPostingRefused(p, "epoch_event_unsupported", (work, scope) => Posting.PostInWorkAsync(work, Executor, p.Doc.Id, p.Doc.Revision, Amounts(70m), default, null, scope));
+    }
+
+    [PostgresRoleFact]
+    public async Task A_scoped_event_posting_that_uses_the_negative_stock_exception_is_refused_as_unsupported_and_writes_nothing()
+    {
+        await PrepareRuntime(executorGrant: true);
+        await ReceiveDoc(Avg, 3m, 15m, "2026-03-10");
+        var p = await PlanFor(await Exceptional(Avg, 10m, "2026-03-13"), Avg);                                  // 10 out of 3 on hand: the approved exception
+        await ScopedPostingRefused(p, "epoch_event_unsupported", (work, scope) => Posting.PostInWorkAsync(work, Executor, p.Doc.Id, p.Doc.Revision, null, default, null, scope));
+    }
+
+    [PostgresRoleFact]
+    public async Task A_scoped_event_posting_for_an_execution_that_does_not_exist_in_this_transaction_is_refused_and_writes_nothing()
+    {
+        // the member row (written first, FK to the execution row) refuses before the posting id is read: EventPostingIdReader's own refusal (epoch_execution_missing) is defence in depth behind it
+        await PrepareRuntime(executorGrant: true);
+        await ReceiveDoc(Avg, 10m, 100m, "2026-03-10");
+        var p = await ApprovedPlanOf(Avg, "2026-03-13", 2m);
+        var error = await Inside(p, async (work, _) =>
+        {
+            await work.Transaction.SaveAsync("hasm_e2b_unknown");
+            var before = await Written(work);
+            var foreign = EpochWriteScope.EpochWriteScopeFactory.Create(work, Guid.NewGuid());
+            var refused = await Record.ExceptionAsync(() => Posting.PostInWorkAsync(work, Executor, p.Doc.Id, p.Doc.Revision, Amounts(20m), default, null, foreign));
+            Assert.NotNull(refused);
+            Assert.True(Describe(refused!).StartsWith("23503") || Describe(refused!).StartsWith(Refusal) || refused is CostingException, Describe(refused!));
+            await work.Transaction.RollbackAsync("hasm_e2b_unknown");
+            Assert.Equal(before, await Written(work));
+        });
+        Rethrow(error);
+    }
+
+    [PostgresRoleFact]
+    public async Task A_scoped_call_for_a_document_that_is_already_posted_is_refused_never_reported_as_a_success()
+    {
+        await PrepareRuntime(executorGrant: true);
+        await ReceiveDoc(Avg, 10m, 100m, "2026-03-10");
+        var p = await ApprovedPlanOf(Avg, "2026-03-11", 2m);
+        var error = await Inside(p, async (work, scope) =>
+        {
+            await Posting.PostInWorkAsync(work, Executor, p.Doc.Id, p.Doc.Revision, Amounts(20m), default, null, scope);
+            var before = await Written(work);
+            var again = await Assert.ThrowsAsync<CostingException>(() => Posting.PostInWorkAsync(work, Executor, p.Doc.Id, p.Doc.Revision, Amounts(20m), default, null, scope));
+            Assert.Equal("epoch_event_already_posted", again.Code);
+            Assert.Equal(before, await Written(work));
+        });
+        Rethrow(error);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------ the writer refuses a content that does not describe its operation (review L-2)
+
+    [PostgresRoleFact]
+    public async Task The_writer_refuses_a_duplicated_extra_or_inconsistent_content_before_writing_anything()
+    {
+        var b = await Build(CostMethod.Fifo, 0);
+        var i = b.Schedule.Operations.Select((o, k) => (o, k)).First(x => x.o.Role == EpochRole.Storno).k;
+        var mine = b.Content.Entries.Where(e => e.Operation == i).ToList();
+        var first = mine[0];
+        async Task Refused(ImmutableArray<EpochEntryContent> entries)
+        {
+            var error = await Inside(b.Plan, async (work, scope) =>
+            {
+                var before = await Written(work);
+                var ex = await Assert.ThrowsAsync<CostingException>(() => Cost.WriteEpochOperationAsync(work, scope, b.Item.Id, b.Schedule.Operations[i], entries, b.Text.Operations[i].Key, b.Text.Operations[i].SourceType!, b.Text.Operations[i].CreatedBy));
+                Assert.Equal("epoch_schedule_inconsistent", ex.Code);
+                Assert.Equal(before, await Written(work));
+            });
+            Rethrow(error);
+        }
+        await Refused([first, first]);                                                                          // a duplicated entry index
+        await Refused([first, first with { Entry = 5 }]);                                                       // an entry index outside the operation
+        await Refused([first with { OriginalEntryId = 1 }]);                                                    // a content entry of another original
+        Assert.NotEmpty(first.Consumptions);                                                                    // FIFO: the storno of an issue restores layers
+        await Refused([first with { Consumptions = [first.Consumptions[0] with { Quantity = first.Consumptions[0].Quantity + 1m }, .. first.Consumptions.Skip(1)] }]);   // consumptions that do not add up to the entry
     }
 }
