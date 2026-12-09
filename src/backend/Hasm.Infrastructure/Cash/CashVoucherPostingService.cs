@@ -73,6 +73,7 @@ public sealed partial class CashVoucherPostingService(CompanyDatabaseResolver re
         try { await transactions.ExecuteAsync(companyId, work, ct); return ConfigResult<CashVoucherView>.Ok(default!); }
         catch (Replay) { return ConfigResult<CashVoucherView>.Ok(default!) with { Code = "replay" }; }
         catch (Abort a) { return a.To<CashVoucherView>(); }
+        catch (CashVoucherService.Abort a) { return a.To<CashVoucherView>(); }   // the account and counter-account rules of the voucher service (400 with its field errors, or 409)
         catch (JournalService.Abort a) { return a.To<CashVoucherView>(); }
         catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure) { return ConfigResult<CashVoucherView>.Fail(ConfigStatus.Conflict, "concurrent_change"); }
         catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ForeignKeyViolation) { return ConfigResult<CashVoucherView>.Fail(ConfigStatus.Conflict, "concurrent_change"); }   // a racing writer won; nothing was written
