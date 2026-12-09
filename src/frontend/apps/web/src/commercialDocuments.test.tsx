@@ -1312,3 +1312,28 @@ describe("document header above the tabs (R4-7a, workbook Merge into header)", (
     expect(screen.getByLabelText("ملاحظة")).toHaveFocus();
   });
 });
+
+describe("commercial document semantic field roles (RM-7c-6)", () => {
+  it("uses bounded list filters and puts the populated list before the informational note", async () => {
+    setup();
+    await go("#/commercial/documents");
+    await screen.findByTestId("doc-d1");
+    for (const id of ["cd-type", "cd-status", "cd-branch"]) {
+      expect(document.getElementById(id)?.closest(".field"), id).toHaveAttribute("data-field-size", "m");
+    }
+    expect(screen.getByTestId("commdocs-table").compareDocumentPosition(screen.getByTestId("no-effect-note")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("sizes line controls, keeps their accessible labels and preserves the document notice", async () => {
+    setup();
+    await openDoc();
+    for (const [id, size] of Object.entries({ "cd-item-0": "m", "cd-unit-0": "s", "cd-qty-0": "s" })) {
+      expect(document.getElementById(id)?.closest(".field"), id).toHaveAttribute("data-field-size", size);
+    }
+    expect(document.getElementById("cd-qty-0")).toHaveAccessibleName(catalog.ar["commdoc.quantity"]);
+    expect(document.getElementById("cd-unit-0")).toHaveAccessibleName(catalog.ar["commdoc.unit"]);
+    expect(document.getElementById("cd-item-0")).toHaveAccessibleName(catalog.ar["commdoc.find_item"]);
+    expect(screen.getByTestId("no-effect-note")).toBeInTheDocument();
+    expect(screen.getByTestId("line-0").compareDocumentPosition(screen.getByTestId("no-effect-note")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
