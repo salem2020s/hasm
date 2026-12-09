@@ -39,7 +39,8 @@ async function runPerfCommand(a, client, measured, seedValue, year) {
   const opts = perf.parsePerfArgs(a);
   const accounts = (await client.call("accounts")).json.accounts.filter((x) => x.postable && x.isActive && ["base", "any"].includes(x.currencyPolicy));
   const ctx = { year, accountIds: accounts.map((x) => x.id), sizes: measured,
-    journalIds: await perf.collectIds(client, "journalList", "entries", 200), stockDocIds: await perf.collectIds(client, "stockDocList", "documents", 200) };
+    journalIds: await perf.collectIds(client, "journalList", "entries", 200), stockDocIds: await perf.collectIds(client, "stockDocList", "documents", 200),
+    itemIds: await perf.collectIds(client, "items", "items", 200), partyIds: await perf.collectIds(client, "parties", "parties", 200) };
   if (!ctx.accountIds.length) { log("the company has no active postable base-currency account"); process.exit(1); }
   const startedAtUtc = new Date().toISOString();
   const scenarios = await perf.runPerf({ client, ctx, ...opts, log });
