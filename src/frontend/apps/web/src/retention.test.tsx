@@ -635,3 +635,15 @@ describe("retention catalog", () => {
     for (const v of [...Object.values(retentionAr), ...Object.values(retentionEn)]) expect(v.trim()).not.toBe("");
   });
 });
+
+describe("retention field sizing (RM-7c-5)", () => {
+  it.each(["ar", "en"])("sizes policy dates, rules and notes by purpose in %s", async (locale) => {
+    localStorage.setItem("hasm.locale", locale);
+    render();
+    await go();
+    await screen.findByTestId("policy-2");
+    for (const [id, size] of Object.entries({ "ret-effective": "s", "ret-note": "fluid", "ret-kind-0": "m", "ret-sens-0": "m", "ret-mode-0": "m", "ret-months-0": "s" })) {
+      expect(document.getElementById(id)?.closest(".field"), id).toHaveAttribute("data-field-size", size);
+    }
+  });
+});

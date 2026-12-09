@@ -79,7 +79,7 @@ export function AttachmentsPanel({ kind, subjectId }: { kind: AttachmentSubjectK
         <fieldset disabled={runner.busy} data-testid="att-upload">
           <legend>{t("att.upload")}</legend>
           <p className="hint">{t("att.allowed")}</p>
-          <Field id={`att-file-${kind}`} label={t("att.choose_file")} error={runner.fields.file}>
+          <Field id={`att-file-${kind}`} size="Fluid" label={t("att.choose_file")} error={runner.fields.file}>
             {(a) => <input {...a} key={fileKey} type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />}
           </Field>
           {data.can.sensitiveUpload && <div className="field"><label><input type="checkbox" checked={sensitive} onChange={(e) => setSensitive(e.target.checked)} /> {t("att.sensitive_option")}</label></div>}
@@ -88,7 +88,7 @@ export function AttachmentsPanel({ kind, subjectId }: { kind: AttachmentSubjectK
       )}
       {removing && (
         <ConfirmDialog title={t("att.remove_title")} message={t("att.remove_message")} confirmLabel={t("att.confirm")} cancelLabel={t("att.cancel")} onCancel={() => setRemoving(null)} onConfirm={() => { if (reason.trim()) void remove(); }}>
-          <Field id="att-reason" label={t("att.reason")} required error={runner.fields.reason}>{(a) => <input {...a} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
+          <Field id="att-reason" size="Fluid" label={t("att.reason")} required error={runner.fields.reason}>{(a) => <input {...a} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
         </ConfirmDialog>
       )}
     </div>
