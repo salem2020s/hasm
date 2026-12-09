@@ -264,4 +264,113 @@ public sealed class UpdatePackageVerifierTests : IDisposable
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    // ---- review of PR 694: H1, M1 to M3, L1 to L4 ------------------------------------------------
+
+    /// <summary>Patches the central-directory header of the entry called <paramref name="name"/> in a built package.</summary>
+    private static MemoryStream Patched(MemoryStream built, string name, Action<byte[], int> patch)
+    {
+        var bytes = built.ToArray();
+        var nameBytes = Encoding.UTF8.GetBytes(name);
+        var found = false;
+        for (var i = 0; i + 46 <= bytes.Length; i++)
+        {
+            if (BitConverter.ToUInt32(bytes, i) != 0x02014b50) continue;
+            var nl = BitConverter.ToUInt16(bytes, i + 28);
+            if (nl == nameBytes.Length && bytes.AsSpan(i + 46, nl).SequenceEqual(nameBytes)) { patch(bytes, i); found = true; break; }
+        }
+        Assert.True(found);
+        return new MemoryStream(bytes);
+    }
+
+    private object TrustWithStatus(object status) => new { version = 2, keys = new[] { new { keyId = publisher.Id, publicKeyPem = publisher.Pem, status } } };
+
+    [Fact]
+    public void H1_integer_and_undefined_key_statuses_are_refused_everywhere()
+    {
+        // a carried list may not turn an installed compromised key into status 5 (or 0), numerically or as a numeric string
+        var (oid, okey, opem) = UpdateSigningKeys.Generate();
+        using (okey)
+        {
+            var installed = new UpdateTrust(1, [new TrustedUpdateKey(publisher.Id, publisher.Pem, UpdateKeyStatus.Active), new TrustedUpdateKey(oid, opem, UpdateKeyStatus.Compromised)]);
+            foreach (var status in new object[] { 5, 0, 2, "5", "bogus" })
+                Assert.Equal("manifest_invalid", Refusal(() => UpdatePackageVerifier.Verify(Package(ManifestObject(m => m["trust"] = new { version = 2, keys = new object[] {
+                    new { keyId = publisher.Id, publicKeyPem = publisher.Pem, status = "active" }, new { keyId = oid, publicKeyPem = opem, status } } })), installed)));
+        }
+        // the programmatic installed list refuses an undefined enum value, so it can never be treated as active
+        Assert.Equal("trust_list_invalid", Refusal(() => new UpdateTrust(1, [new TrustedUpdateKey(publisher.Id, publisher.Pem, (UpdateKeyStatus)5)])));
+        // an operator trust file with a numeric or unknown status is refused
+        foreach (var status in new[] { "7", "\"7\"", "\"bogus\"", "1" })
+            Assert.Equal("trust_list_invalid", Refusal(() => UpdateTrust.Parse(Encoding.UTF8.GetBytes($$"""{"version":1,"keys":[{"keyId":"{{publisher.Id}}","publicKeyPem":{{JsonSerializer.Serialize(publisher.Pem)}},"status":{{status}},"retiredUtc":"2026-12-31T00:00:00Z"}]}"""))));
+    }
+
+    [Fact]
+    public void M1_symbolic_link_entries_are_refused()
+    {
+        var unix = Patched(Package(), "payload/win-x64/api.bin", (b, i) => { b[i + 5] = 3; BitConverter.GetBytes(0xA1FFu << 16).CopyTo(b, i + 38); });
+        Assert.Equal("package_entry_symlink", Refusal(() => UpdatePackageVerifier.Verify(unix, InstalledTrust())));
+        var dos = Patched(Package(), "payload/win-x64/api.bin", (b, i) => { b[i + 5] = 0; BitConverter.GetBytes(0x400u).CopyTo(b, i + 38); });
+        Assert.Equal("package_entry_symlink", Refusal(() => UpdatePackageVerifier.Verify(dos, InstalledTrust())));
+        UpdatePackageVerifier.Verify(Patched(Package(), "payload/win-x64/api.bin", (b, i) => { b[i + 5] = 3; BitConverter.GetBytes(0x81A4u << 16).CopyTo(b, i + 38); }), InstalledTrust());   // a regular file is fine
+    }
+
+    [Fact]
+    public void M2_encrypted_entries_and_other_compression_methods_are_refused_by_the_header_parse()
+    {
+        Assert.Equal("package_entry_unsupported", Refusal(() => UpdatePackageVerifier.Verify(Patched(Package(), "payload/win-x64/api.bin", (b, i) => b[i + 8] |= 1), InstalledTrust())));
+        Assert.Equal("package_entry_unsupported", Refusal(() => UpdatePackageVerifier.Verify(Patched(Package(), "payload/win-x64/api.bin", (b, i) => b[i + 8] |= 0x40), InstalledTrust())));
+        Assert.Equal("package_entry_unsupported", Refusal(() => UpdatePackageVerifier.Verify(Patched(Package(), "payload/win-x64/api.bin", (b, i) => b[i + 10] = 9), InstalledTrust())));   // Deflate64
+        Assert.Equal("package_entry_unsupported", Refusal(() => UpdatePackageVerifier.Verify(Patched(Package(), "payload/win-x64/api.bin", (b, i) => b[i + 10] = 12), InstalledTrust())));  // bzip2
+        UpdatePackageVerifier.Verify(Package(), InstalledTrust());   // stored/deflate packages still verify
+    }
+
+    [Fact]
+    public void M3_directory_markers_obey_the_path_rule()
+    {
+        foreach (var name in new[] { "../../evil/", "/abs/", "C:/x/", "a/../b/" })
+            Assert.Equal("package_path_invalid", Refusal(() => UpdatePackageVerifier.Verify(Package(extra: z => z.CreateEntry(name)), InstalledTrust())));
+        UpdatePackageVerifier.Verify(Package(extra: z => z.CreateEntry("payload/")), InstalledTrust());   // a harmless marker is still allowed
+    }
+
+    [Fact]
+    public void L1_null_array_elements_give_stable_codes()
+    {
+        Assert.Equal("manifest_invalid", Refusal(() => UpdatePackageVerifier.Verify(Package(ManifestObject(m => m["entries"] = new object?[] { null })), InstalledTrust())));
+        Assert.Equal("manifest_invalid", Refusal(() => UpdatePackageVerifier.Verify(Package(ManifestObject(m => m["platforms"] = new string?[] { null })), InstalledTrust())));
+        Assert.Equal("manifest_invalid", Refusal(() => UpdatePackageVerifier.Verify(Package(ManifestObject(m => m["trust"] = new { version = 2, keys = new object?[] { null } })), InstalledTrust())));
+        Assert.Equal("manifest_invalid", Refusal(() => UpdatePackageVerifier.Verify(Package(ManifestObject(m => m["database"] = new { systemLevel = 0, companyLevel = 0, migrations = new object?[] { null } })), InstalledTrust())));
+        Assert.Equal("trust_list_invalid", Refusal(() => UpdateTrust.Parse(Encoding.UTF8.GetBytes("""{"version":1,"keys":[null]}"""))));
+    }
+
+    [Fact]
+    public void L2_a_package_may_not_revoke_its_own_signer()
+    {
+        Assert.Equal("signing_key_revoked_by_own_list", Refusal(() => UpdatePackageVerifier.Verify(Package(ManifestObject(m => m["trust"] = TrustWithStatus("compromised"))), InstalledTrust())));
+        Assert.Equal("signing_key_revoked_by_own_list", Refusal(() => UpdatePackageVerifier.Verify(Package(ManifestObject(m => m["trust"] = new { version = 2, keys = new[] { new { keyId = publisher.Id, publicKeyPem = publisher.Pem, status = "retired", retiredUtc = Created.AddDays(-1) } } })), InstalledTrust())));
+    }
+
+    [Fact]
+    public void L3_an_oversized_central_directory_entry_count_is_refused()
+    {
+        var bytes = Package().ToArray();
+        var eocd = bytes.Length - 22;
+        Assert.Equal(0x06054b50u, BitConverter.ToUInt32(bytes, eocd));
+        BitConverter.GetBytes((ushort)(CentralDirectoryCap + 1)).CopyTo(bytes, eocd + 10);
+        Assert.Equal("package_too_many_entries", Refusal(() => UpdatePackageVerifier.Verify(new MemoryStream(bytes), InstalledTrust())));
+    }
+
+    private const int CentralDirectoryCap = 10000;
+
+    [Fact]
+    public void L4_duplicate_keys_and_unknown_members_are_refused_in_the_trust_file_and_the_signature_document()
+    {
+        var pem = JsonSerializer.Serialize(publisher.Pem);
+        Assert.Equal("trust_list_invalid", Refusal(() => UpdateTrust.Parse(Encoding.UTF8.GetBytes($$"""{"version":1,"version":9,"keys":[{"keyId":"{{publisher.Id}}","publicKeyPem":{{pem}},"status":"active"}]}"""))));
+        Assert.Equal("trust_list_invalid", Refusal(() => UpdateTrust.Parse(Encoding.UTF8.GetBytes($$"""{"version":1,"extra":true,"keys":[{"keyId":"{{publisher.Id}}","publicKeyPem":{{pem}},"status":"active"}]}"""))));
+        Assert.Equal("trust_list_invalid", Refusal(() => UpdateTrust.Parse(Encoding.UTF8.GetBytes($$"""{"version":1,"keys":[{"keyId":"{{publisher.Id}}","publicKeyPem":{{pem}},"status":"active","note":"x"}]}"""))));
+        var good = UpdateSigningKeys.Sign(publisher.Key, publisher.Id, [1]);
+        Assert.NotNull(UpdateSignature.Parse(good.ToBytes()));
+        Assert.Null(UpdateSignature.Parse(Encoding.UTF8.GetBytes($$"""{"version":1,"keyId":"{{publisher.Id}}","signature":"{{good.Signature}}","extra":1}""")));
+        Assert.Null(UpdateSignature.Parse(Encoding.UTF8.GetBytes($$"""{"version":1,"keyId":"{{publisher.Id}}","keyId":"sk-0123456789abcdef","signature":"{{good.Signature}}"}""")));
+    }
 }

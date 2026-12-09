@@ -18,7 +18,12 @@ public sealed record TrustedUpdateKey(string KeyId, string PublicKeyPem, UpdateK
 /// <summary>The detached signature document of a package manifest (<c>update-manifest.json.sig</c>): version 1, key id, base64 IEEE-P1363 ECDSA P-256 signature.</summary>
 public sealed record UpdateSignature(int Version, string KeyId, string Signature)
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+    };
     public byte[] ToBytes() => JsonSerializer.SerializeToUtf8Bytes(this, Json);
 
     public static UpdateSignature? Parse(byte[] bytes)
@@ -69,6 +74,7 @@ public sealed class UpdateTrust
         Version = version;
         foreach (var e in entries)
         {
+            if (e is null || !Enum.IsDefined(e.Status)) throw new UpdatePackageException("trust_list_invalid");
             if (UpdateSigningKeys.IsBackupKeyId(e.KeyId)) throw new UpdatePackageException("signing_key_wrong_purpose");
             if (!UpdateSigningKeys.IsKeyId(e.KeyId) || keys.ContainsKey(e.KeyId)) throw new UpdatePackageException("trust_list_invalid");
             if (e.Status == UpdateKeyStatus.Retired && e.RetiredUtc is null) throw new UpdatePackageException("trust_list_invalid");
@@ -90,8 +96,13 @@ public sealed class UpdateTrust
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
     };
+
+    /// <summary>The serializer options every update JSON document uses: no integer enum values, no unknown members, no duplicate keys.</summary>
+    internal static JsonSerializerOptions StrictOptions => Json;
 
     /// <summary>Parses a trust file <c>{"version":n,"keys":[{"keyId","publicKeyPem","status","retiredUtc"}]}</c>; <c>trust_list_invalid</c> when malformed or empty.</summary>
     public static UpdateTrust Parse(byte[] bytes)

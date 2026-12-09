@@ -27,6 +27,58 @@ public sealed record UpdateEnvironment(string? InstalledVersion = null, string? 
 public sealed record UpdateVerifyResult(UpdateManifest Manifest, string SigningKeyId, IReadOnlyList<string> ChecksPerformed, IReadOnlyList<string> ChecksSkipped);
 
 /// <summary>
+/// Independent parse of the ZIP end-of-central-directory and central-directory headers (never trusts the .NET reader for these rules): entry-count cap, encrypted flag, compression method
+/// other than stored (0) or deflate (8), and symbolic links (Unix mode in the external attributes, or the DOS reparse-point attribute). ZIP64 archives are refused.
+/// </summary>
+internal static class CentralDirectory
+{
+    public const int MaxEntries = 10000;
+
+    public static void Check(Stream s)
+    {
+        try
+        {
+            var len = s.Length;
+            var tailLen = (int)Math.Min(len, 22 + 65535);
+            if (tailLen < 22) throw new UpdatePackageException("package_malformed");
+            var tail = new byte[tailLen];
+            s.Position = len - tailLen;
+            s.ReadExactly(tail);
+            var eocd = -1;
+            for (var i = tailLen - 22; i >= 0; i--)
+                if (tail[i] == 0x50 && tail[i + 1] == 0x4b && tail[i + 2] == 5 && tail[i + 3] == 6 && i + 22 + BitConverter.ToUInt16(tail, i + 20) == tailLen) { eocd = i; break; }
+            if (eocd < 0) throw new UpdatePackageException("package_malformed");
+            int count = BitConverter.ToUInt16(tail, eocd + 10);
+            uint cdSize = BitConverter.ToUInt32(tail, eocd + 12), cdOffset = BitConverter.ToUInt32(tail, eocd + 16);
+            if (count == 0xFFFF || cdSize == 0xFFFFFFFF || cdOffset == 0xFFFFFFFF) throw new UpdatePackageException("package_zip64_unsupported");
+            if (count > MaxEntries) throw new UpdatePackageException("package_too_many_entries");
+            if ((long)cdOffset + cdSize > len || cdSize > 64 * 1024 * 1024) throw new UpdatePackageException("package_malformed");
+            var cd = new byte[cdSize];
+            s.Position = cdOffset;
+            s.ReadExactly(cd);
+            var pos = 0;
+            for (var n = 0; n < count; n++)
+            {
+                if (pos + 46 > cd.Length || BitConverter.ToUInt32(cd, pos) != 0x02014b50) throw new UpdatePackageException("package_malformed");
+                var madeByHost = cd[pos + 5];
+                var flags = BitConverter.ToUInt16(cd, pos + 8);
+                var method = BitConverter.ToUInt16(cd, pos + 10);
+                var nameLen = BitConverter.ToUInt16(cd, pos + 28);
+                var extraLen = BitConverter.ToUInt16(cd, pos + 30);
+                var commentLen = BitConverter.ToUInt16(cd, pos + 32);
+                var external = BitConverter.ToUInt32(cd, pos + 38);
+                if ((flags & 0x0001) != 0 || (flags & 0x0040) != 0 || (flags & 0x2000) != 0) throw new UpdatePackageException("package_entry_unsupported"); // encrypted (incl. strong encryption)
+                if (method is not (0 or 8)) throw new UpdatePackageException("package_entry_unsupported");
+                if ((madeByHost == 3 && ((external >> 16) & 0xF000) == 0xA000) || (madeByHost == 0 && (external & 0x400) != 0)) throw new UpdatePackageException("package_entry_symlink");
+                pos += 46 + nameLen + extraLen + commentLen;
+                if (pos > cd.Length) throw new UpdatePackageException("package_malformed");
+            }
+        }
+        catch (Exception ex) when (ex is EndOfStreamException or IOException) { throw new UpdatePackageException("package_malformed"); }
+    }
+}
+
+/// <summary>
 /// READ-ONLY verification of a <c>.hup</c> update package (Phase 4.4, D-171 to D-173): the signature over the exact manifest bytes under the publisher trust, BEFORE the manifest is parsed; every
 /// other entry streamed and hashed (never extracted, never executed; there is NO apply path here); ZIP safety rules; the one-way trust-list rule; and, for the facts the operator states, the version
 /// range, platform, PostgreSQL major and database-level compatibility. Every refusal is a stable <see cref="UpdatePackageException.Code"/>.
@@ -39,8 +91,7 @@ public static partial class UpdatePackageVerifier
     [GeneratedRegex(@"^\d{1,9}\.\d{1,9}\.\d{1,9}$", RegexOptions.CultureInvariant)] private static partial Regex SemVer();
     [GeneratedRegex("^[0-9a-f]{64}$", RegexOptions.CultureInvariant)] private static partial Regex Sha256Hex();
 
-    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
-        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase) } };
+    private static readonly JsonSerializerOptions Json = UpdateTrust.StrictOptions;
 
     public static UpdateVerifyResult VerifyFile(string packagePath, UpdateTrust installedTrust, UpdateEnvironment? environment = null)
     {
@@ -53,6 +104,9 @@ public static partial class UpdatePackageVerifier
 
     public static UpdateVerifyResult Verify(Stream package, UpdateTrust installedTrust, UpdateEnvironment? environment = null)
     {
+        if (!package.CanSeek) throw new UpdatePackageException("package_malformed");
+        CentralDirectory.Check(package);
+        package.Position = 0;
         ZipArchive zip;
         try { zip = new ZipArchive(package, ZipArchiveMode.Read, leaveOpen: true); }
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or IOException) { throw new UpdatePackageException("package_malformed"); }
@@ -74,7 +128,11 @@ public static partial class UpdatePackageVerifier
             ValidateManifestShape(manifest);
 
             // 3. the carried trust list may only tighten the installed one
-            installedTrust.EnsureSuccessorIsNotRegression(new UpdateTrust(manifest.Trust.Version, manifest.Trust.Keys));
+            var carried = new UpdateTrust(manifest.Trust.Version, manifest.Trust.Keys);
+            installedTrust.EnsureSuccessorIsNotRegression(carried);
+            // a package may not revoke its own signer (fail closed): its list must not mark the signing key compromised or retired at or before its own creation time
+            var self = carried.Entries.FirstOrDefault(k => k.KeyId == key.KeyId);
+            if (self is null || self.Status == UpdateKeyStatus.Compromised || (self.Status == UpdateKeyStatus.Retired && self.RetiredUtc <= manifest.CreatedUtc)) throw new UpdatePackageException("signing_key_revoked_by_own_list");
 
             // 4. every other entry: listed, hashed, size-bounded (cut at size + 1)
             VerifyEntries(manifest, entries);
@@ -92,8 +150,9 @@ public static partial class UpdatePackageVerifier
         long total = 0;
         foreach (var e in zip.Entries)
         {
-            if (e.FullName.EndsWith('/') && e.Length == 0) continue; // directory marker
-            if (!IsSafeName(e.FullName)) throw new UpdatePackageException("package_path_invalid");
+            var isDirectory = e.FullName.EndsWith('/') && e.Length == 0;
+            if (!IsSafeName(isDirectory ? e.FullName[..^1] : e.FullName)) throw new UpdatePackageException("package_path_invalid"); // directory markers obey the path rule too
+            if (isDirectory) continue; // marker only; nothing is read from it
             if (!map.TryAdd(e.FullName, e)) throw new UpdatePackageException("package_entry_duplicate");
             if (e.CompressedLength > 0 && e.Length / (double)e.CompressedLength > MaxCompressionRatio && e.Length > 1024 * 1024) throw new UpdatePackageException("package_too_large");
             total += e.Length;
@@ -133,7 +192,8 @@ public static partial class UpdatePackageVerifier
             var m = JsonSerializer.Deserialize<UpdateManifest>(bytes, Json) ?? throw new UpdatePackageException("manifest_invalid");
             if (m.FormatVersion != UpdateManifest.CurrentFormat) throw new UpdatePackageException("manifest_format_unknown");
             if (m.Product != "hasm" || m.UpgradeFrom is null || m.Database is null || m.ApiCompatibility is null || m.Trust is null || m.Entries is null || m.Platforms is null
-                || m.PostgresMajorVersions is null || m.Trust.Keys is null || m.Database.Migrations is null || m.ApiCompatibility.DesktopClients is null) throw new UpdatePackageException("manifest_invalid");
+                || m.PostgresMajorVersions is null || m.Trust.Keys is null || m.Database.Migrations is null || m.ApiCompatibility.DesktopClients is null
+                || m.Platforms.Any(x => x is null) || m.Database.Migrations.Any(x => x is null) || m.Entries.Any(x => x is null) || m.Trust.Keys.Any(x => x is null)) throw new UpdatePackageException("manifest_invalid");
             return m;
         }
         catch (JsonException) { throw new UpdatePackageException("manifest_invalid"); }
