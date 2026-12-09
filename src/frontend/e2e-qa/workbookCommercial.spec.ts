@@ -63,6 +63,25 @@ for (const locale of LOCALES) for (const vp of VIEWS) {
     };
     const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), "no horizontal page scroll").toBe(true);
 
+    test("RM-7c-6: populated list uses semantic roles and exposes its first row", async ({ page }) => {
+      const writes: string[] = [];
+      const api = await enter(page, locale, t, writes);
+      const table = page.getByTestId("commdocs-table");
+      await expect(table).toBeVisible();
+      for (const id of ["cd-type", "cd-status", "cd-branch"]) {
+        await expect(page.locator(`#${id}`).locator("xpath=ancestor::*[@data-field-size][1]")).toHaveAttribute("data-field-size", "m");
+      }
+      await settle(page, api);
+      const row = page.getByTestId(`doc-${DOC_ID}`);
+      const rect = await row.boundingBox();
+      expect(rect, "first row has geometry").not.toBeNull();
+      expect(rect!.y, "first row starts in viewport").toBeGreaterThanOrEqual(0);
+      expect(rect!.y + rect!.height, "complete first row visible without vertical scrolling").toBeLessThanOrEqual(vp.height + 1);
+      await noOverflow(page);
+      await shot(page, api, "rm7c6-list");
+      expect(writes).toEqual([]);
+    });
+
     test("saved document: identity fields, seal metadata and Save are on screen from every tab with zero tab changes", async ({ page }) => {
       const writes: string[] = [];
       const api = await enter(page, locale, t, writes);
