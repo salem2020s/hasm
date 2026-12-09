@@ -334,7 +334,7 @@ public class StatementIndependentOracleTests : FiscalClosingTestBase
 
     /// <summary>
     /// LOW-4 of the review of PR 668: a foreign-currency CREDIT line (the only foreign line of the main test is a debit), conversions that are NOT exact, and the reversal of a foreign entry.
-    /// Rule (documented): <c>CurrencyMath.ConvertToBase</c> = entered amount x rate rounded HALF AWAY FROM ZERO to the minor units of the base currency ("the company-wide rounding rule for base amounts", ExchangeRateModel.cs; D-140);
+    /// Rule (documented): <c>CurrencyMath.ConvertToBase</c> = entered amount x rate rounded HALF AWAY FROM ZERO to the minor units of the base currency ("the company-wide rounding rule for base amounts", ExchangeRateModel.cs; docs/PHASE-3.2B.md section 2 "Exchange rates" and the Rounding bullet);
     /// JOD has 3 minor units (currency table). The reversal copies the base amounts of the original with debit and credit swapped (JournalService.ReverseInWorkAsync), it does not convert again.
     /// Hand anchors: 1 USD x 0.7125 = 0.7125 -> 0.713 (a midpoint: half-even would give 0.712); 333.33 USD x 0.7125 = 237.497625 -> 237.498.
     /// </summary>
