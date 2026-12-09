@@ -1,5 +1,5 @@
 import type { StockItemRef, StocktakeTrackingInput, StocktakeTrackingDetail } from "@hasm/api-client";
-import { useI18n } from "@hasm/ui";
+import { Field, useI18n } from "@hasm/ui";
 import { useId, useRef } from "react";
 import { parseDecimalInput, parsePositiveDecimal } from "../numberInput";
 
@@ -42,14 +42,14 @@ export function StocktakeTrackingEditor({ kind, hasExpiry, rows, onChange, readO
     {rows.map((r, i) => <fieldset key={r.key} className="fields" disabled={readOnly}>
       <legend>{t("stock.tracking_editor.title")} {i + 1}</legend>
       <div className="field-row">
-        {kind !== "expiry" && <label>{(kind === "serial" ? t("stock.tracking_editor.serial") : t("stock.tracking_editor.lot"))}<input dir="auto" value={r.code} readOnly={!!(r.lotId || r.serialId)} onChange={e => set(r.key, { code: e.target.value })} /></label>}
-        {(kind === "expiry" || hasExpiry) && <label>{t("stock.tracking_editor.expiry")}<input type="date" dir="ltr" value={r.expiry} readOnly={!!(r.lotId || r.serialId)} onChange={e => set(r.key, { expiry: e.target.value })} /></label>}
-        {kind === "lot" && <label>{t("stock.tracking_editor.manufacture")}<input type="date" dir="ltr" value={r.manufacture} readOnly={!!r.lotId} onChange={e => set(r.key, { manufacture: e.target.value })} /></label>}
-        <label>{t("stk.counted_base")}<input dir="ltr" inputMode="decimal" value={r.quantity} onChange={e => set(r.key, { quantity: e.target.value })} /></label>
+        {kind !== "expiry" && <Field id={`${id}-1-${r.key}`} size="M" label={(kind === "serial" ? t("stock.tracking_editor.serial") : t("stock.tracking_editor.lot"))}>{(aria) => <input {...aria} dir="auto" value={r.code} readOnly={!!(r.lotId || r.serialId)} onChange={e => set(r.key, { code: e.target.value })} />}</Field>}
+        {(kind === "expiry" || hasExpiry) && <Field id={`${id}-2-${r.key}`} size="S" label={t("stock.tracking_editor.expiry")}>{(aria) => <input {...aria} type="date" dir="ltr" value={r.expiry} readOnly={!!(r.lotId || r.serialId)} onChange={e => set(r.key, { expiry: e.target.value })} />}</Field>}
+        {kind === "lot" && <Field id={`${id}-3-${r.key}`} size="S" label={t("stock.tracking_editor.manufacture")}>{(aria) => <input {...aria} type="date" dir="ltr" value={r.manufacture} readOnly={!!r.lotId} onChange={e => set(r.key, { manufacture: e.target.value })} />}</Field>}
+        <Field id={`${id}-4-${r.key}`} size="S" label={t("stk.counted_base")}>{(aria) => <input {...aria} dir="ltr" inputMode="decimal" value={r.quantity} onChange={e => set(r.key, { quantity: e.target.value })} />}</Field>
         <span>{t("stk.book")}: <bdi>{r.book ?? "—"}</bdi></span><span>{t("stk.variance")}: <bdi>{r.variance ?? "—"}</bdi></span>
       </div>
-      {!readOnly && <button type="button" onClick={() => onChange(rows.filter(x => x.key !== r.key))}>{t("stock.tracking_editor.remove")} {i + 1}</button>}
+      {!readOnly && <div className="actions"><button type="button" onClick={() => onChange(rows.filter(x => x.key !== r.key))}>{t("stock.tracking_editor.remove")} {i + 1}</button></div>}
     </fieldset>)}
-    {!readOnly && <button type="button" onClick={add}>{t("stock.tracking_editor.add")}</button>}
+    {!readOnly && <div className="actions"><button type="button" onClick={add}>{t("stock.tracking_editor.add")}</button></div>}
   </section>;
 }
