@@ -26,6 +26,19 @@ describe("Stock tracking editor DTO boundary", () => {
     expect(trackingEditorInputs([row], "lot", true, false)).toBeNull();
     expect(trackingEditorInputs([], "lot", true, false)).toEqual([]);
   });
+  it("preserves Persian decimal input and rejects blank or non-decimal quantities", () => {
+    const row = { ...trackingEditorRow(1), lotCode: "L1", quantity: "۱۲٫۵" };
+    expect(trackingEditorInputs([row], "lot", false, false)).toEqual([{ lotCode: "L1", baseQuantity: 12.5 }]);
+    for (const quantity of ["", " ", "1e3", "0x10", "Infinity", "٥٬٠٠٠"]) {
+      expect(trackingEditorInputs([{ ...row, quantity }], "lot", false, false)).toBeNull();
+    }
+  });
+  it("rejects missing tracking identifiers without synthesizing them", () => {
+    const row = { ...trackingEditorRow(1), quantity: "2" };
+    expect(trackingEditorInputs([row], "lot", false, false)).toBeNull();
+    expect(trackingEditorInputs([row], "serial", false, false)).toBeNull();
+    expect(trackingEditorInputs([row], "expiry", false, true)).toBeNull();
+  });
   it("leaves duplicate serial validation to the server", () => {
     const rows = [trackingEditorRow(1, { serial: "A" }), trackingEditorRow(2, { serial: "A" })];
     expect(trackingEditorInputs(rows, "serial", false, false)).toEqual([{ serial: "A" }, { serial: "A" }]);
