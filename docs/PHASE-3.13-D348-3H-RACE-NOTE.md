@@ -18,6 +18,8 @@ Step 2 cannot commit between steps 1 and 3 (it waits for T1 to commit). Two inde
 * Company branch advisory lock (`CompanyBranchService.LockKey1/2`, "HBRC"). The approval takes it first (`CommercialDocumentService.Execution.cs`, `LockBranchFirstAsync`, lines 22-35, for every type with a physical effect, a role or sources) and holds it to commit (`pg_advisory_xact_lock`); the stock posting takes it too (`StockPosting.cs` line 272). `SaveAsync` takes the same lock before inserting a version (`InventoryAccounting.cs` line 243, `InventoryPolicyImpact.LockAsync`, added by PKG-FIN-04 / D-464, which postdates D-348).
 * Per-company audit-chain advisory lock (`AuditTrail.cs` line 125, one hash chain per company). The approval appends its first audit event before the stock posting and the revenue effect; `SaveAsync` appends the `Saved` audit event before committing, so it must wait for the approval's transaction. This holds for every audited business mutation.
 
+* Audit-chain unique sequence (third serializer). The save's audit insert waits on the approval's uncommitted audit row of the same chain and, once the approval commits, fails with 23505 (reviewer evidence); so even without any advisory lock the save cannot commit during the approval.
+
 Version rows are append-only (no UPDATE, `INSERT` only grant, `CompanyRuntimePrivileges.cs` line 101) and `SaveAsync` is the only writer. A document without a physical effect has no stock posting in the transaction, so there is nothing for its judge to disagree with.
 
 Experiment (isolated 5433 cluster): a decorator in front of the revenue effect starts a second session that saves inventory accounting version 2 while the approval is open. First attempt (the decorator awaited the save) hung and timed out: the save blocked on the approval. Final test: the second session is observed waiting on an advisory lock in `pg_stat_activity`, the approval judges on version 1 and succeeds, and only after the approval commits does version 2 commit.
@@ -28,15 +30,18 @@ Experiment (isolated 5433 cluster): a decorator in front of the revenue effect s
 
 ## 4. Fix options considered
 
-| Option | What | Lock-order consequence | Needed? |
+| Option | What | Lock-order consequence | Decision |
 |---|---|---|---|
-| A. Nothing in production code; pin the serialization by a test | Two-session test (added) | none | chosen: the race is closed |
-| B. Judge against the version the posting used: read `StockPosting.AccountingVersionId` through the event's stock document and use `IssueLineRecordWriter.CompanyCounterOfVersionAsync` | read only, no lock | none | defence in depth only; prototyped and removed because it changes nothing observable while A holds, and a second source of truth would hide a future loss of the serialization |
-| C. Take `HIAC` (`InventoryAccountingService.LockKey1/2`) FOR SHARE in the approval | new lock after HBRC; `SaveAsync` takes HIAC then HBRC, so HBRC-then-HIAC in the approval would INVERT the order and deadlock | rejected |
+| A. Nothing in production code; pin the serialization by a test | Two-session test (added) | none | chosen (D-523): the approval-path race is closed |
+| B. Judge against the version the posting used: read `StockPosting.AccountingVersionId` through the event's stock document, then `IssueLineRecordWriter.CompanyCounterOfVersionAsync` | read only, no lock | none | not kept for the approval path: it changes nothing observable while the serialization holds. It is the natural implementation of the recovery re-run rule (S4d-8 design 5.2 item 6), where the posting is in an earlier transaction, and may be added there |
+| C1. Take `HIAC` FOR SHARE in the approval BEFORE the branch lock | the order `SaveAsync` uses (HIAC, then branch lock): consistent, no deadlock | acceptable but adds a lock to every approval for a case already excluded; not needed |
+| C2. Take `HIAC` in the approval AFTER the branch lock | inverts `SaveAsync` (HIAC then branch lock): deadlock, aborted by PostgreSQL | rejected |
 
-## 5. Mutation evidence
+## 5. Mutation evidence (corrected)
 
-With ONLY the `SaveAsync` branch lock removed the new test still passes (masked by the audit-chain lock, section 2): this is correct and is stated here so nobody reads the test as pinning one lock only. With BOTH the `SaveAsync` branch lock and the audit-chain lock made non-serializing (local, reverted), the test FAILS ("the second session must be waiting on the company advisory lock while the approval is open"). The test therefore fails when the serialization the race depends on is lost. Mutants were not committed.
+* Removing ONLY the `SaveAsync` branch lock: the test still passes, because the audit-chain advisory lock still serializes. This is expected and no extra test is needed: the audit chain is mandatory for every company business mutation (a mutation without an audit event is refused by `CompanyAuditedTransactions`), so the serialization does not depend on the branch lock; the branch lock's own purpose (the PKG-FIN-04 policy judgement) belongs to `InventoryPolicyGuardTests`.
+* Removing BOTH advisory locks (local, reverted) does NOT remove the serialization: the third serializer (audit-chain unique sequence, section 2) still blocks the save, which fails with 23505 after the approval commits. The test fails there only at its "blocked on an advisory lock" assertion, i.e. the test's detection query, not because the race appeared.
+* Oracle-level check (reviewer mutant): a second session that commits a version 2 row with a different issue counter by a raw INSERT during the approval makes the approval refuse `cogs_clearing_not_supported`, and the test fails; so the approval-outcome oracle detects a genuine mid-approval commit.
 
 ## 6. Test and registry
 
@@ -44,4 +49,4 @@ With ONLY the `SaveAsync` branch lock removed the new test still passes (masked 
 
 ## Questions for the owner
 
-None for this item: no accounting rule, migration or guard change is involved. For the recorded gate: D-348 gate 3(h) for the APPROVAL path can be treated as closed (by existing serialization plus this pinning test); the RECOVERY re-run variant stays an S4d-8 item. Whether 5k may rely on that is the condition 6 decision of `PHASE-3.13-5K-PREREQUISITE-CHECK.md` (fail-closed default there unchanged: both gates required until the owner accepts).
+None for this item: no accounting rule, migration or guard change is involved. Decision D-523 records that the D-348 3(h) gate is satisfied by serialization for the APPROVAL path only; the RECOVERY re-run variant stays an S4d-8 item. Whether 5k may rely on that is condition 6 of `PHASE-3.13-5K-PREREQUISITE-CHECK.md` (fail-closed default there unchanged: both gates required until the owner accepts).

@@ -385,11 +385,11 @@ public class CommercialRevenueEffectTests : RevenueEffectBase
         Task<ConfigResult<InventoryAccountingView>>? save = null; var sawBlocked = false;
         ComposeWith(true, [new OtherSessionSavesVersion(new CommercialRevenueAccountingEffect(InvoiceType, Reg2(), Journal),
             () => { save = Task.Run(() => Acc.SaveAsync(Admin.Id, Company.Id, v1, new InventoryAccountingInput(cur.DefaultInventoryAccountId, cur.ReceiptCounterAccountId, other.Id, [], "session 2: moved the issue counter mid-approval"))); return Task.CompletedTask; },
-            async () => await Sql<long>("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND wait_event = 'advisory'") > 0,
+            async () => await Sql<long>("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND wait_event = 'advisory'") > 0,
             () => save!.IsCompleted, b => sawBlocked = b)]);
         var inv = await On(InvoiceType, 1, Day, 1m);
         var approved = Ok(await Approve(inv));                                                                       // judged on version 1 (the version the stock posting used): Ok, not cogs_clearing_not_supported
-        Assert.True(sawBlocked, "the second session must be waiting on the company advisory lock while the approval is open (D-464 PKG-FIN-04: the version save takes the lock every stock posting takes first)");
+        Assert.True(sawBlocked, "the second session must be waiting on an advisory lock (the company branch lock or the audit-chain lock; either alone serializes) while the approval is open");
         Assert.Equal(CommercialStatus.Approved, approved.Status);
         Assert.Single(await KeyJournals(inv.Id));
         Ok(await save!);                                                                                             // only now does version 2 commit
