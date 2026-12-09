@@ -3,8 +3,8 @@
   "updatedAt": "2026-12-08",
   "main": {
     "verifiedHead": "NOT VERIFIED",
-    "head": "d31681bec933da6cf5321cf082adb90abd25feb6",
-    "note": "Session 2ea67414 (2026-12-08/09): merged PR 642 (3.8D E2a, 0a815468, owner approval OWNER-2026-12-08-PR642-E2A-GUARD-APPROVAL), 647 (docs), 645 (unified calculator, c23741f5; post-merge Backend green), 648 (stock tracking flags for issue 628, 85263970), 646 (A-2 P1-9 no_tax_rule, d31681be; post-merge CI NOT VERIFIED). Open: 643 (ChatGPT UI-LEARN-639, changes requested), 649 (S4d-5b design, independent approve round 3, this docs update). Backlog B-1/B-2 already done on main (PR 637). Authoritative: docs/RESTART-HANDOFF.md.",
+    "head": "a925c8da0f3cfa4e823f875b147ba3bf5794bca3",
+    "note": "Session 2ea67414 (2026-12-08/09): merged 642, 647, 645, 648, 646, 649, 650, 651, 652, 654, 655, 656, 653, 657, 658 (see docs/RESTART-HANDOFF.md section SESSION 2026-12-09 PROGRESS). Open: 643 (ChatGPT, changes requested), 659 (A-13 Windows Service host, Draft, security review round 2 in progress). Post-merge push CI of the last merges NOT VERIFIED. Authoritative: docs/RESTART-HANDOFF.md.",
     "latestVerifiedGreenBackend": "NOT VERIFIED"
   },
   "baseline": {
