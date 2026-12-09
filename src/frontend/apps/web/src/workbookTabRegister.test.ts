@@ -31,7 +31,8 @@ const REGISTER: Record<string, readonly Row[]> = {
   FlowModePolicy: [["policies", ""], ["history", ""]],
   LedgerReports: [["tb", ""], ["gl", ""]],
   InventoryAccounting: [["accounts", ""], ["groups", ""], ["versions", ""]],
-  StockBalances: [["balances", ""], ["movement", ""], ["ledger", ""], ["reconciliation", ""]],
+  // S5 (#628): additive tracking read view, gated by company-wide tracking permission.
+  StockBalances: [["balances", ""], ["movement", ""], ["ledger", ""], ["reconciliation", ""], ["tracking", `auth.can("company.stocktracking.view")`]],
   NegativeStock: [["settings", "canSettings"], ["items", "canSettings"], ["obligations", ""], ["close", "canReport"]],
   InventoryItems: [["general", ""], ["units", ""], ["tracking", "goods"], ["tax", `item && auth.can("company.tax.view")`], ["attachments", `item && auth.can("company.attachments.view")`], ["barcodes", "item"]],
   Parties: [["details", ""], ["identity", ""], ["tax", `doc && auth.can("company.tax.view")`], ["attachments", `doc && auth.can("company.attachments.view")`], ["requests", "doc"]],
@@ -81,12 +82,12 @@ describe("R4-7e workbook tab register guard", () => {
     expect(src).toMatch(/tabs=\{KINDS\.map\(/);
   });
 
-  it("the register totals 59 Retain-or-folded tabs, i.e. 63 workbook rows minus the 4 merged into headers", () => {
+  it("the register totals 60 tabs: 59 original retained tabs plus the S5 tracking tab", () => {
     const retained = Object.values(REGISTER).reduce((n, rows) => n + rows.length, 0) + STATEMENT_KINDS.length;
-    expect(retained).toBe(59);
+    expect(retained).toBe(60);
     expect(Object.keys(REGISTER)).toHaveLength(17);
     expect(["CommercialDocuments", "StockDocuments", "Stocktakes", "CashVouchers"].reduce((n, k) => n + REGISTER[k].length, 0)).toBe(11); // merged screens: 11 retained tabs, the 4 Details/General rows are headers
-    expect(retained - 11 + 4 + 11).toBe(63);
+    expect(retained - 1 - 11 + 4 + 11).toBe(63); // original workbook rows, excluding the additive S5 tab
   });
 
   it("Merge screens keep their own strip test ids and a header above them", () => {

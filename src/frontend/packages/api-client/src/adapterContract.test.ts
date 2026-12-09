@@ -135,3 +135,43 @@ describe("web and desktop are observably identical", () => {
     expect((o.web.result as { error: { code: string; details: { retryAfterSeconds?: number } } }).error).toMatchObject({ code: "request_failed", details: { retryAfterSeconds: 30 } });
   });
 });
+
+
+describe.each(KINDS)("stock tracking S5 contract (%s)", (kind) => {
+  it("uses the documented read routes, encoded identifiers and paging", async () => {
+    const { client, sent } = harness(kind);
+    await client.login("l", "p");
+    await client.getStockTrackingSettings();
+    await client.listStockTrackingBalances({ itemId: "i1", warehouseId: "w1", kind: "lot", state: "expiring_soon", asOf: "2027-01-01", skip: 0, take: 25 });
+    await client.getStockTrackingLotTrace({ itemId: "i1", lotCode: "A & B/01", skip: 25, take: 25 });
+    await client.getStockTrackingSerialTrace({ itemId: "i1", serial: "0000123", skip: 0, take: 25 });
+    await client.getStockTrackingLineTrace({ documentId: "d1", lineNo: 2, skip: 0, take: 25 });
+    const calls = sent.slice(1);
+    const paths = calls.map((r) => new URL(r.url).pathname);
+    expect(paths).toEqual(["settings", "balances", "trace/lot", "trace/serial", "trace/line"].map((p) => "/api/v1/company/stock-tracking/" + p));
+    expect(Object.fromEntries(new URL(calls[1]!.url).searchParams)).toEqual({ itemId: "i1", warehouseId: "w1", kind: "lot", state: "expiring_soon", asOf: "2027-01-01", skip: "0", take: "25" });
+    expect(Object.fromEntries(new URL(calls[2]!.url).searchParams)).toEqual({ itemId: "i1", lotCode: "A & B/01", skip: "25", take: "25" });
+    expect(new URL(calls[3]!.url).searchParams.get("serial")).toBe("0000123");
+    expect(new URL(calls[4]!.url).searchParams.get("lineNo")).toBe("2");
+    expect(calls.every((r) => r.method === "GET" && r.body === undefined)).toBe(true);
+    for (const call of calls) {
+      expect(call.credentials).toBe(kind === "web" ? "include" : "omit");
+      expect(call.authorization).toBe(kind === "desktop" ? "Bearer opaque-token" : undefined);
+    }
+  });
+
+  it("updates only the expiry window using the revision precondition", async () => {
+    const setting = { expiringSoonDays: 0, revision: 8, isDefault: false };
+    const { client, sent } = harness(kind, () => json(setting));
+    expect(await client.updateStockTrackingSettings(0, 7)).toEqual(setting);
+    expect(sent[0]).toMatchObject({ url: "https://x/api/v1/company/stock-tracking/settings", method: "PUT", body: { expiringSoonDays: 0 }, headers: { "If-Match": '"7"', "X-Hasm-Request": "1" } });
+  });
+
+  it("preserves server refusals and revision conflicts", async () => {
+    const { client } = harness(kind, (_url, init) => init.method === "PUT"
+      ? json({ error: "revision_conflict", currentRevision: 9 }, { status: 412 })
+      : json({ error: "forbidden" }, { status: 403 }));
+    await expect(client.listStockTrackingBalances()).rejects.toMatchObject({ status: 403, code: "forbidden" });
+    await expect(client.updateStockTrackingSettings(30, 7)).rejects.toMatchObject({ status: 412, code: "revision_conflict", details: { currentRevision: 9 } });
+  });
+});
